@@ -40,13 +40,13 @@ class AsPdf(unittest.TestCase):
         self.assertEqual(docs.as_pdf("/x/a.PDF", "/tmp"), "/x/a.PDF")
 
     def test_anything_else_needs_the_office_toolchain_and_says_so(self):
-        was = os.environ.pop("BB_DOCS_SOFFICE", None)
+        was = os.environ.pop("AERIE_DOCS_SOFFICE", None)
         try:
             with tempfile.TemporaryDirectory() as d:
                 msg = refused(docs.as_pdf, "deck.pptx", d)
         finally:
             if was is not None:
-                os.environ["BB_DOCS_SOFFICE"] = was
+                os.environ["AERIE_DOCS_SOFFICE"] = was
         self.assertIn("office toolchain", msg)
         self.assertIn("aerie tool docs read", msg)
 
@@ -61,9 +61,9 @@ class Usage(unittest.TestCase):
 
 class Poppler(unittest.TestCase):
     """The pdftoppm and pdfinfo the documents toolchain puts on a node for
-    Claude Code's own PDF reader (R103): what it answers before PyMuPDF is
+    Claude Code's own PDF reader: what it answers before PyMuPDF is
     needed. Drawing pages was walked with Claude Code itself reading a PDF
-    through them (30 Sep)."""
+    through them."""
 
     def exits(self, *argv):
         err = io.StringIO()

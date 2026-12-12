@@ -1,6 +1,6 @@
 // The notebook's Tests view: the test registry, what each test protects and
 // what a run cost. One classic script beside index.html (docs/nodes.md §13):
-// one file per notebook view (R60). A factory makeNotebook calls per notebook.
+// one file per notebook view. A factory makeNotebook calls per notebook.
 
 "use strict";
 
@@ -17,6 +17,7 @@ function nbTestsView({$, nb, project}){
   nb.tests = null;
   nb.testsRev = null;    // the registry's revision as of the last read
   let tstEditing = new Set();   // the rows whose two fields are out
+  let tstFormSeq = 0;           // each drawn editor's own ids, unique while it is out
   nb.tstSuite = ""; nb.tstFlagged = false, nb.tstUndoc = false;
 
   // The run's output, in the project's shell: opened if none is, focused if
@@ -84,7 +85,7 @@ function nbTestsView({$, nb, project}){
     }
     const all = j.tests || [];
     // A redraw comes from the poll as well as from this panel. It patches the
-    // list (R244), and a row's body is its own code's, filled again only when
+    // list, and a row's body is its own code's, filled again only when
     // what it shows moved, so typing stays where it is; when it is filled
     // again (another window described the test) the text somebody is part-way
     // through typing has to come back with the row. Carried only where it DIFFERS
@@ -100,21 +101,21 @@ function nbTestsView({$, nb, project}){
       const p = body.querySelector(".tstP"), n = body.querySelector(".tstN");
       // The mark and its reason are typing too: a tick the redraw took back
       // between ticking it and Save posted the description and no mark, and
-      // said nothing about the difference (B79).
+      // said nothing about the difference.
       const a = body.querySelector(".tstAccept"), w = body.querySelector(".tstWhy");
       const accept = a ? a.checked : !!t?.accepted, why = w ? w.value : (t?.accepted || "");
       if (t && p && n && (p.value !== t.protects || n.value !== t.notes
                           || accept !== !!t.accepted || why !== (t.accepted || "")))
         drafts.set(t.key, {protects: p.value, notes: n.value, accept, why});
     });
-    // A run going right now is said first, before the last run's numbers
-    // (R99): aerie test tells the server at its start and end, and the app
+    // A run going right now is said first, before the last run's numbers:
+    // aerie test tells the server at its start and end, and the app
     // already reads the same fact to time its note.
     const going = j.running
       ? `<b>tests running</b>, started ${esc(ago(j.running.since))}${j.running.by ? " by " + esc(j.running.by) : ""}${
           j.running.cmd ? `: <code>${esc(j.running.cmd)}</code>` : ""}`
       : "";
-    // What has nothing to act on is hidden (R225): the output button
+    // What has nothing to act on is hidden: the output button
     // appears with the first run.
     $("tstOut").hidden = !all.length;
     if (!all.length){
@@ -128,7 +129,7 @@ function nbTestsView({$, nb, project}){
       $("tstFolds").innerHTML = "";
       return;
     }
-    // The glance (R109): what passed of every test and what failed in the
+    // The glance: what passed of every test and what failed in the
     // last run of each, then the time in tests: the sum of every test's last
     // measured duration, what the suite spends *in* its tests, with the last
     // run's own wall time under it, the difference being the harness; then
@@ -212,8 +213,8 @@ function nbTestsView({$, nb, project}){
       for (const ch of JSON.stringify([t.protects, t.notes, t.accepted, t.sits_on, t.was, t.history, tstEditing.has(t.key)]))
         h = (h * 31 + ch.charCodeAt(0)) | 0;
       return String(h); };
-    // Only the rows on show are built, a page at a time (pageLimit, R228
-    // step 13): every row was built and all but 25 hidden.
+    // Only the rows on show are built, a page at a time (pageLimit):
+    // every row was built and all but 25 hidden.
     const lim = pageLimit($("tstList"), "tstList", shown.length);
     patch($("tstList"), shown.length ? shown.slice(0, lim).map(t => `
       <details class="tst${t.suspect ? " flagged" : ""}" data-key="${esc(t.key)}"${
@@ -245,7 +246,7 @@ function nbTestsView({$, nb, project}){
       if (body.dataset.done === sig) return;
       body.dataset.done = sig;
       const draft = drafts.get(box.dataset.key);
-      // A role that reads the project and does not write it (B101): no
+      // A role that reads the project and does not write it: no
       // Edit, and the fields never out.
       const ro = projWriteWhy(project);
       if (ro) tstEditing.delete(t.key);
@@ -271,27 +272,24 @@ function nbTestsView({$, nb, project}){
         };
         return;
       }
-      drawHTML(body, `${sub}
-        <label>What it protects</label>
-        <textarea class="tstP" spellcheck="false"
-          placeholder="the behavior that breaks if this goes red">${
-            esc(draft ? draft.protects : t.protects)}</textarea>
-        <label>What it exercises<span class="help" data-help="fixtures, stubs, what is real and what is faked" tabindex="0">?</span></label>
-        <textarea class="tstN" spellcheck="false"
-          placeholder="e.g. runs the real server; the database is faked">${
-            esc(draft ? draft.notes : t.notes)}</textarea>
-        ${t.sits_on ? `
-        <label class="ndcap"><input type="checkbox" class="tstAccept"${(draft ? draft.accept : t.accepted) ? " checked" : ""}>
-          this test needs ${t.sits_on}s; stop flagging it</label>
-        <textarea class="tstWhy proseline" rows="1" maxlength="20000" placeholder="why: a real boot, a timeout being proved"
-          ${(draft ? draft.accept : t.accepted) ? "" : "hidden"
-            }>${esc(draft ? draft.why : t.accepted)}</textarea>` : ""}
-        <div class="actbar"><span class="sp"></span>
-          <button type="button" class="stop tstCancel"
-            title="discard what was typed">Cancel</button>
-          <button type="button" class="primary tstSave">Save</button></div>`);
+      // One form: the two sentences, and where it sits on a wait, the
+      // tick with its reason under it; Cancel and Save at its foot.
+      const fid = `tstf${++tstFormSeq}`, accepted = draft ? draft.accept : t.accepted;
+      drawHTML(body, `${sub}${formBox({fields: [
+        formField(`${fid}p`, "What it protects", `<textarea id="${fid}p" class="tstP" spellcheck="false"
+          placeholder="the behavior that breaks if this goes red">${esc(draft ? draft.protects : t.protects)}</textarea>`, {wide: true}),
+        formField(`${fid}n`, "What it exercises", `<textarea id="${fid}n" class="tstN" spellcheck="false"
+          placeholder="e.g. runs the real server; the database is faked">${esc(draft ? draft.notes : t.notes)}</textarea>`,
+          {help: "fixtures, stubs, what is real and what is faked", wide: true}),
+        t.sits_on ? `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" class="tstAccept"${accepted ? " checked" : ""}>
+          this test needs ${t.sits_on}s; stop flagging it</label></div>` : "",
+        t.sits_on ? formField(`${fid}w`, "Why it needs the wait", `<textarea id="${fid}w" class="tstWhy proseline" rows="1" maxlength="20000"
+          placeholder="a real boot, a timeout being proved">${esc(draft ? draft.why : t.accepted)}</textarea>`, {wide: true, hidden: !accepted, cls: "tstwhycell"}) : ""],
+        foot: [`<button type="button" class="stop tstCancel" title="discard what was typed">Cancel</button>`,
+               `<button type="button" class="primary tstSave">Save</button>`]})}`);
       const acc = body.querySelector(".tstAccept");
-      if (acc) acc.onchange = () => { body.querySelector(".tstWhy").hidden = !acc.checked; };
+      // The reason it asks for slides in under the tick, and away with it.
+      if (acc) acc.onchange = () => slideShow(body.querySelector(".tstwhycell"), acc.checked);
       body.querySelector(".tstCancel").onclick = () => {
         tstEditing.delete(t.key);
         // The fields go before the redraw reads them for a draft.
@@ -307,10 +305,14 @@ function nbTestsView({$, nb, project}){
         tstEditing.delete(t.key);          // written: back to reading it
         // The mark goes first: describe redraws from its answer, and a
         // second post after that would draw the row twice.
-        if (acc && (why !== (t.accepted || "")) && !await postTests({action: "accept", key: t.key, why}))
-          tstEditing.add(t.key);
-        else if (!await postTests({action: "describe", key: t.key, protects, notes}))
-          tstEditing.add(t.key);           // refused: the fields stay, with the typing
+        // A refusal draws nothing and the fields stay, so the press is
+        // given back here.
+        try{
+          if (acc && (why !== (t.accepted || "")) && !await postTests({action: "accept", key: t.key, why}))
+            tstEditing.add(t.key);
+          else if (!await postTests({action: "describe", key: t.key, protects, notes}))
+            tstEditing.add(t.key);           // refused: the fields stay, with the typing
+        }finally{ if (e.target.isConnected) unbusy(e.target); }
       });
     };
     $("tstList").querySelectorAll(".tst > summary").forEach(sum => {

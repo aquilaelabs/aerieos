@@ -1,4 +1,4 @@
-"""aerie browser (scripts/lib/browser.mjs, R247): Chrome and Firefox with an
+"""aerie browser (scripts/lib/browser.mjs): Chrome and Firefox with an
 unpacked extension loaded, each on its own port and profile, driven from one
 verb and ended by its process group. Run against the toolchain store's
 Playwright browsers where this node has them, skipped where it does not."""
@@ -56,7 +56,7 @@ class Browser(unittest.TestCase):
                 f.write(text)
         self.ext = ext
         self.env = {**os.environ, "XDG_CACHE_HOME": os.path.join(self.tmp, "cache"),
-                    "BB_BROWSER_CHROME": CHROME, "BB_BROWSER_FIREFOX": FIREFOX}
+                    "AERIE_BROWSER_CHROME": CHROME, "AERIE_BROWSER_FIREFOX": FIREFOX}
         site = os.path.join(self.tmp, "site")
         os.makedirs(site)
         with open(os.path.join(site, "index.html"), "w") as f:

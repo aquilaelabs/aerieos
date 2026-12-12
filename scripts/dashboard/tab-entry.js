@@ -1,5 +1,5 @@
 "use strict";
-// A Library entry's own page (R183, the operator, 29 Oct: view details opens
+// A Library entry's own page (view details opens
 // into a page with a back button): Details on a Library card opens that
 // catalog entry's page on the node picked, a page a press opens, with the
 // small top header's Back to where it was opened from. Its head is the
@@ -9,7 +9,7 @@
 // installed thing's page's.
 
 let entryKey = "";   // KIND:NAME on show, on libNode
-// Its own read (R256): the Library's rows are a page of a narrowed list
+// Its own read: the Library's rows are a page of a narrowed list
 // now, which may not hold this entry, so the page asks for its one row.
 let entryLib = null;
 
@@ -22,7 +22,6 @@ function loadEntry(){
     const got = await getJSON(`/api/library?node=${encodeURIComponent(node)}&key=${encodeURIComponent(key)}`);
     if (libNode !== node || entryKey !== key) return;
     entryLib = got;
-    if ((got.rows || []).some(r => r.running || r.queued)) setTimeout(() => { if (entryKey === key) loadEntry(); }, 3000);
   }, {join: 500, about: `${libNode} ${entryKey}`});
 }
 
@@ -55,7 +54,7 @@ function renderEntryInto(i){
   // layout after a reload that did not land on its address): the Library.
   if (!entryKey){ d.list.innerHTML = ""; setTimeout(() => { if (!entryKey) openLibrary(); }, 0); return; }
   if (entryLib === null){
-    drawHTML(d.list, skTpl(pageHead({title: GHOST, facts: [["Node", GHOST]]}) + docSection("entry", "about", "What it is", "", skRows(3))));
+    drawHTML(d.list, skTpl(pageHead({title: GHOST, line: [{value: GHOST, label: ""}]}) + docSection("entry", "about", "What it is", "", skRows(3))));
     if (!readRev("entry") && !readBusy("entry")) loadEntry();
     return;
   }
@@ -70,11 +69,11 @@ function renderEntryInto(i){
   // The card's head: its icon beside its name and pills, where it stands at
   // the action bar's left as on the card's foot, then its one verb.
   // Where it stands, left out when it has no words: an empty one beside the
-  // one verb kept that verb off the head's line, alone under its facts (B976).
+  // one verb kept that verb off the head's line, alone under its facts.
   const st = libState(r), said = st.replace(/<[^>]*>/g, "").trim() ? st : "";
-  const head = pageHead({title: r.label, pills: libPills(r), facts: [["Node", el.name || ""]],
+  const head = pageHead({title: r.label, pills: libPills(r), line: [el.name ? {text: `on ${el.name}`} : null],
     actions: `${said}${libActs(r, may)}`, cls: "entryhead"}).replace('<div class="name">', `<div class="name">${libIcon(r)}`);
-  const bad = packJobErr(r, el.job), err = bad && `<div class="field">${bad}</div>`;
+  const bad = packJobErr(r, el.job, may), err = bad && `<div class="field">${bad}</div>`;
   const about = `${r.about ? `<span class="sub">${esc(r.about)}</span>` : ""}${r.machine && r.name === TC_DRIVER ? libDriverPick(r.machine) : ""}${libDetail(r)}`;
   patch(d.list, `<div data-libnode="${esc(libNode)}" data-entry="${esc(entryKey)}">${head}${err}${
     docSection("entry", "about", "What it is", "", `<div class="field ldetail">${about}</div>`, {open: true})}</div>`);

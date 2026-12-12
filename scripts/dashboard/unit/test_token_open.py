@@ -1,5 +1,5 @@
-"""A terminal's open keeps the newest copy of an account's sealed sign-in
-(B1043). Every open used to write the opened copy from the seal and put the
+"""A terminal's open keeps the newest copy of an account's sealed sign-in.
+Every open used to write the opened copy from the seal and put the
 link in the home's file's place, so a refresh the pass had not sealed yet
 (a plain file renamed over the link, or the opened copy written in place)
 was thrown away for the seal's older copy; a refresh spends the token
@@ -34,6 +34,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, ".."))
 import accountkeys  # noqa: E402
 import agentpkg  # noqa: E402
+import rowsfile  # noqa: E402
 import signing  # noqa: E402
 import tokenkeys  # noqa: E402
 
@@ -41,8 +42,10 @@ AGENT_DIR = os.path.normpath(os.path.join(HERE, "..", "..", "agent"))
 agent = agentpkg.load("token_open")
 tok = agent.module("tokens")
 tok.log = lambda *a, **k: None
-# The shipped agents' sign-ins alone: no pack's table is read off this machine.
-tok.pack_signins = lambda *a, **k: {}
+# Which files are sign-ins is the rows' to say, as a node is handed them
+# in its bundle: this release's agents, read from a bundle made here and
+# never from this machine's own.
+agent.ROOT_BUNDLE_DIR = rowsfile.bundle(tempfile.mkdtemp())
 
 ME, MY_GROUP = os.getuid(), os.getgid()
 NODE, ACCT = "n_1", "u_00000001"
@@ -104,8 +107,8 @@ class Case(unittest.TestCase):
         # The controller's half, as test_tokenkeys.py sets it up.
         ctl = os.path.join(self.d, "controller")
         os.makedirs(ctl)
-        os.environ["BB_INSTALL_KEY_PREVIOUS_FILE"] = os.path.join(ctl, "previous")
-        self.addCleanup(os.environ.pop, "BB_INSTALL_KEY_PREVIOUS_FILE", None)
+        os.environ["AERIE_INSTALL_KEY_PREVIOUS_FILE"] = os.path.join(ctl, "previous")
+        self.addCleanup(os.environ.pop, "AERIE_INSTALL_KEY_PREVIOUS_FILE", None)
         tokenkeys.configure(agent_dir=AGENT_DIR)
         tokenkeys._pub_cache.clear()
         self.addCleanup(setattr, signing, "MASTER", signing.MASTER)
@@ -602,8 +605,7 @@ class ThroughNoLink(Case):
         changed = []
         record = lambda *a, **k: changed.append(a)  # noqa: E731
         someone = SimpleNamespace(pw_uid=ME + 1, pw_gid=MY_GROUP)
-        with mock.patch.multiple(tw.os, chown=record, fchown=record, chmod=record, fchmod=record), \
-                mock.patch.object(tw, "pack_signins", lambda: {}):
+        with mock.patch.multiple(tw.os, chown=record, fchown=record, chmod=record, fchmod=record):
             tw.TokenWatch().watch(self.home, someone)
         self.assertEqual(changed, [], "another account's file is given to nobody")
         # The account's own, through no link, still is.
@@ -611,7 +613,7 @@ class ThroughNoLink(Case):
         os.makedirs(os.path.join(self.home, ".claude"))
         self.wrote_plain(FIRST)
         os.chmod(self.hf, 0o644)
-        with mock.patch.multiple(tw.os, fchown=record, fchmod=record), mock.patch.object(tw, "pack_signins", lambda: {}):
+        with mock.patch.multiple(tw.os, fchown=record, fchmod=record):
             tw.TokenWatch().watch(self.home, someone)
         self.assertEqual(len(changed), 2, "held at 600 and the account's")
 

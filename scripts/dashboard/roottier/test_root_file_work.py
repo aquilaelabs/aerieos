@@ -1,5 +1,4 @@
-"""The root agent's file work in an account's folder, as root for real
-(R240 steps 1 and 2; the audit of 13 Nov).
+"""The root agent's file work in an account's folder, as root for real.
 
 Each test plants what a job or a session could: a link, at the name root is
 about to open, to a file that is root's alone or into a folder only root
@@ -115,19 +114,127 @@ class Downloads(unittest.TestCase):
         job = type("Job", (), {"say": lambda self, t: said.append(t)})()
         cdir = self.w.folder("compose-app", WHO)
         planted(cdir, "data.tar.part", self.w.secret)
-        got = a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/data.tar"}, cdir)
+        got = a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/data.tar"}, cdir, WHO)
         self.assertEqual(got, ("failed", 75), said)
         self.assertEqual(self.w.intact(), "")
         os.remove(os.path.join(cdir, "data.tar.part"))
-        got = a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/data.tar"}, cdir)
+        got = a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/data.tar"}, cdir, WHO)
         self.assertEqual(got, ("succeeded", 0), said)
         st = os.lstat(os.path.join(cdir, "data.tar"))
         self.assertEqual((st.st_uid, st.st_gid), WHO)
         # ...and a path a link leads out of the folder by is refused before anything is asked.
         planted(cdir, "out.tar", self.w.secret)
         asked = len(self.served.gets)
-        self.assertEqual(a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/out.tar"}, cdir), ("failed", 78))
+        self.assertEqual(a.ship_step(job, {"fetch": "devdata?instance=app", "dest": "{cdir}/out.tar"}, cdir, WHO), ("failed", 78))
         self.assertEqual(len(self.served.gets), asked)
+        self.assertEqual(self.w.intact(), "")
+
+    def test_a_shipped_file_is_read_as_the_job_account(self):
+        # work.ship_step's upload: the folder its file is in swapped, after
+        # the path was checked, for a link to a folder of root's whose file
+        # of that name only root reads. Root would send it; the account
+        # cannot open it.
+        a = object.__new__(AGENT.Agent)
+        a.ctl, a.state = self.ctl, {"user": NAME}
+        said = []
+        job = type("Job", (), {"say": lambda self, t: said.append(t)})()
+        cdir = self.w.folder("compose-up", WHO)
+        out = os.path.join(cdir, "out")
+        os.mkdir(out)
+        os.chown(out, *WHO)
+        with open(os.path.join(out, "image.tar"), "wb") as f:
+            f.write(b"layers")
+        os.chown(os.path.join(out, "image.tar"), *WHO)
+        roots = self.w.folder("roots-images")
+        closed = os.path.join(roots, "image.tar")
+        with open(closed, "w") as f:
+            f.write(world.SECRET)
+        os.chmod(closed, 0o600)
+        stp = {"upload": "{cdir}/out/image.tar", "to": "devimage-put?job=j1"}
+        was = os.path.realpath
+
+        def swapped(path, *args, **kw):
+            real = was(path, *args, **kw)
+            if str(path).endswith("out/image.tar"):
+                os.rename(out, os.path.join(cdir, "was"))
+                planted(cdir, "out", roots)
+            return real
+        with mock.patch.object(os.path, "realpath", swapped):
+            self.assertEqual(a.ship_step(job, stp, cdir, WHO), ("failed", 66), said)
+        self.assertEqual((self.served.posts, self.served.cut), ([], []))
+        with open(closed) as f:
+            self.assertEqual(f.read(), world.SECRET, "and what is root's is not removed")
+        self.assertEqual(self.w.intact(), "")
+        # ...and the file itself goes up, and is removed, as the account.
+        os.remove(out)
+        os.rename(os.path.join(cdir, "was"), out)
+        self.assertEqual(a.ship_step(job, stp, cdir, WHO), ("succeeded", 0), said)
+        self.assertEqual([got for _path, got in self.served.posts], [b"layers"])
+        self.assertFalse(os.path.exists(os.path.join(out, "image.tar")))
+
+    def test_into_a_folder_that_is_roots_own_it_arrives_as_root(self):
+        # The controller's own machine: the compose folder is root's and
+        # closed to the job account, so the download into it is root's.
+        a = object.__new__(AGENT.Agent)
+        a.ctl, a.state = self.ctl, {"user": NAME}
+        said = []
+        job = type("Job", (), {"say": lambda self, t: said.append(t)})()
+        cdir = self.w.folder("compose-own", mode=0o700)
+        stp = {"fetch": "devdata?instance=app", "dest": "{cdir}/data.tar"}
+        self.assertEqual(a.ship_step(job, stp, cdir, WHO), ("failed", 75), "the account cannot write there")
+        self.assertEqual(a.ship_step(job, stp, cdir), ("succeeded", 0), said)
+        self.assertEqual(os.lstat(os.path.join(cdir, "data.tar")).st_uid, 0)
+
+
+class RelayKeys(unittest.TestCase):
+    """screen.keys_folder: the relay's certificate and key in a folder of
+    root's own, and what the data store held under their name removed
+    without following a link the store's account left there."""
+
+    def setUp(self):
+        self.w = world.World(self)
+        self.screen = AGENT.module("screen")
+        self.data = self.w.folder("data", WHO)
+        self.mine = os.path.join(self.w.top, "agent", "relay")
+        patch = mock.patch.object(self.screen, "RELAY_KEYS", self.mine)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.relay = object.__new__(self.screen.ScreenRelay)
+        self.relay.agent = type("A", (), {"state": {"stores": {"data": self.data}}})()
+
+    def test_the_pair_is_made_where_only_root_reads_and_the_stores_is_gone(self):
+        old = os.path.join(self.data, "relay")
+        os.mkdir(old)
+        for name in ("relay.key", "relay.crt"):
+            with open(os.path.join(old, name), "w") as f:
+                f.write("a pair the account could read\n")
+        self.assertEqual(self.relay.keys_folder(), self.mine)
+        st = os.lstat(self.mine)
+        self.assertEqual((st.st_uid, st.st_mode & 0o777), (0, 0o700))
+        self.assertFalse(os.path.lexists(old))
+        crt, key, pin = self.screen.relaytls.cert(self.mine)
+        if pin:       # a machine with neither the library nor openssl makes none
+            st = os.lstat(key)
+            self.assertEqual((st.st_uid, st.st_mode & 0o777), (0, 0o600))
+
+    def test_a_link_at_the_stores_name_takes_nothing_of_roots_with_it(self):
+        with open(os.path.join(self.w.vault, "relay.key"), "w") as f:
+            f.write(world.SECRET)
+        planted(self.data, "relay", self.w.vault)
+        self.assertEqual(self.relay.keys_folder(), self.mine)
+        self.assertEqual(os.listdir(self.w.vault), ["relay.key"], "what the link led to is as it was")
+        self.assertFalse(os.path.lexists(os.path.join(self.data, "relay")), "and the link itself is gone")
+
+    def test_a_folder_that_is_not_roots_own_is_refused(self):
+        os.makedirs(os.path.dirname(self.mine))
+        os.mkdir(self.mine)
+        os.chown(self.mine, *WHO)
+        with self.assertRaises(OSError):
+            self.relay.keys_folder()
+        os.rmdir(self.mine)
+        planted(os.path.dirname(self.mine), "relay", self.w.vault)
+        with self.assertRaises(OSError):
+            self.relay.keys_folder()
         self.assertEqual(self.w.intact(), "")
 
 
@@ -215,7 +322,7 @@ if __name__ == "__main__":
 
 class Runners(unittest.TestCase):
     """A CI runner's folder is the jobs account's, and so is all a CI job
-    leaves in it (R247 step 5): root wrote, read and pruned there through
+    leaves in it: root wrote, read and pruned there through
     whatever was at the name."""
     runners = AGENT.module("runners")
     WHO_KW = {"user": UID, "group": GID}
@@ -234,9 +341,9 @@ class Runners(unittest.TestCase):
         w = world.World(self)
         d = w.folder("runner", WHO)
         planted(d, ".service", w.secret)
-        os.mkfifo(os.path.join(d, ".builderbot-url"))
+        os.mkfifo(os.path.join(d, ".aerieos-url"))
         planted(d, ".runner", "/dev/zero")
-        for name in (".service", ".builderbot-url", ".runner"):
+        for name in (".service", ".aerieos-url", ".runner"):
             with self.assertRaises(OSError, msg=name):
                 self.runners.read_small(os.path.join(d, name))
         self.assertEqual(self.runners.unit_of(d), "")

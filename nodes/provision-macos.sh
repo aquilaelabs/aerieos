@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Enroll a Mac as an AerieOS node, a GUEST node (roadmap R23): one
+# Enroll a Mac as an AerieOS node, a GUEST node: one
 # directory and one launchd agent, and nothing outside them. The Mac stays
 # its owner's machine: no accounts made, no daemon, no root, nothing in
 # /etc, and --remove takes exactly what this put there back out again.
@@ -8,11 +8,11 @@
 # What a Mac node is for: building what only a Mac builds (iOS, macOS, the
 # Apple half of a Flutter app) with Xcode, and a toolchain store of its own
 # scope (darwin-arm64 or darwin-x86_64) under the same share the Linux
-# nodes use, so nothing lands on top of theirs (roadmap R19).
+# nodes use, so nothing lands on top of theirs.
 #
 # Run it as yourself, once:
 #
-#   bash provision-macos.sh --controller https://builderbot.example --token bbe_…
+#   bash provision-macos.sh --controller https://controller.example --token bbe_…
 #
 # Written for the bash macOS ships (3.2): no associative arrays, no mapfile,
 # nothing newer than 2007. Its own file rather than a branch of
@@ -21,9 +21,69 @@
 #
 set -eu
 
-FOOT="${BUILDERBOT_HOME:-$HOME/.builderbot}"
-PLIST="$HOME/Library/LaunchAgents/dev.builderbot.agent.plist"
-LABEL="dev.builderbot.agent"
+# The product's words, as its table has them (scripts/lib/names). This script
+# runs on a machine that holds none of the tree, so it carries them, once, and
+# tools/names-carry.py writes them from it: today's word in a path and the
+# ones before it, and the same for the prefix of a variable. The folder's
+# variable set under an earlier prefix is taken over under today's.
+# >>> the product's words, written from scripts/lib/names by tools/names-carry.py: edit the table, never this block
+# shellcheck disable=SC2034  # the table's words, whole, whether this script reads each or not
+{
+PRODUCT_SLUG=aerieos
+PRODUCT_ORIGIN=builderbot
+PRODUCT_EARLIER_SLUGS="builderbot"
+PRODUCT_PREFIX=AERIE
+PRODUCT_EARLIER_PREFIXES="BUILDERBOT BB AERIEOS"
+PRODUCT_RENAMED_VARIABLES="AERIEOS_SLOT=OS_SLOT AERIEOS_TAG=RELEASE_TAG AERIEOS_TREE=RELEASE_TREE BB_AERIEOS_SLOT=OS_SLOT_TOOL BUILDERBOT_NODE=NODE_ID BUILDERBOT_OS_RELEASE=ETC_OS_RELEASE BUILDERBOT_PROJECT=JOB_PROJECT BUILDERBOT_RUN_DIR=SDK_RUN_DIR BUILDERBOT_WORKSPACE=JOB_WORKSPACE"
+PRODUCT_HANDED_VARIABLES="BUILDERBOT_ROLE BUILDERBOT_NODE BUILDERBOT_JOB BUILDERBOT_WORKSPACE BUILDERBOT_PROJECT BUILDERBOT_CACHE BB_TOKEN BB_PROJECT BB_CONTROLLER BB_CONTROLLER_PIN BB_NODE BB_ACCOUNT_UID BB_ACCOUNT_NAME BB_TREE BB_AGENT BB_SLOT BB_LIB BB_BUILD_REV BB_BUILD_AT BB_BUILD_VERSION BB_BUILD_TAG BB_DOCKER_GID BB_DEV_DATA BB_DEV_DATA_DIR"
+}
+# shellcheck disable=SC2329  # the readers, whole, whether this script calls each or not
+{
+# product_found DIR PATTERN: DIR/PATTERN with {slug} as the slug this machine
+# has it under, today's where it has none. The answer is in REPLY.
+product_found() {
+    local s p first=""
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        p="$1/${2//\{slug\}/$s}"
+        [ -n "$first" ] || first="$p"
+        if [ -e "$p" ] || [ -L "$p" ]; then REPLY="$p"; return 0; fi
+    done
+    REPLY="$first"
+}
+# product_unit WORD: the name of the unit SLUG-WORD this machine has
+# (systemd, OpenRC or runit), today's where it has none. In REPLY.
+product_unit() {
+    local s
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        if [ -e "/etc/systemd/system/$s-$1.service" ] || [ -e "/etc/init.d/$s-$1" ] \
+           || [ -e "/etc/local.d/$s-$1.start" ] || [ -d "/etc/sv/$s-$1" ]; then REPLY="$s-$1"; return 0; fi
+    done
+    REPLY="$PRODUCT_SLUG-$1"
+}
+# nft_named FILE WORD: an nftables file written with NFT_TABLE and a line
+# NFT_GONE in it, given its table's name (today's slug and WORD), with each
+# name the table had before taken out first, so a machine set up before is
+# left with one table and not two.
+nft_named() {
+    local tmp
+    tmp="$(mktemp)"
+    awk -v slug="$PRODUCT_SLUG" -v earlier="$PRODUCT_EARLIER_SLUGS" -v w="$2" '
+        $0 == "NFT_GONE" { n = split(earlier, e, " "); for (i = 1; i <= n; i++) printf "table inet %s_%s\ndelete table inet %s_%s\n", e[i], w, e[i], w; next }
+        { gsub(/NFT_TABLE/, slug "_" w); print }' "$1" > "$tmp" && cat "$tmp" > "$1"
+    rm -f "$tmp"
+}
+}
+# <<< the end of the product's words
+for _p in $PRODUCT_EARLIER_PREFIXES; do
+    eval "AERIE_HOME=\"\${AERIE_HOME:-\${${_p}_HOME:-}}\""
+done
+unset _p
+
+# The footprint and the launchd agent under the names this Mac has them by,
+# today's on one that has neither.
+if [ -n "${AERIE_HOME:-}" ]; then FOOT="$AERIE_HOME"; else product_found "$HOME" '.{slug}'; FOOT="$REPLY"; fi
+product_found "$HOME/Library/LaunchAgents" 'dev.{slug}.agent.plist'; PLIST="$REPLY"
+LABEL="$(basename "$PLIST" .plist)"
 CONTROLLER=""; TOKEN=""; TOOLCHAINS=""; REMOVE=0; CHECK_ONLY=0
 # AerieOS's release key, and what the agent that arrives is held to before
 # any of it runs (agent_proved, below), as the Nodes page's command carries
@@ -59,7 +119,7 @@ token and prints this line with the address and the token in it.
                        share the Linux nodes use, mounted over SMB (say
                        /Volumes/SDK): this machine's toolchains land under
                        <path>/darwin-<arch> and nobody else's are touched.
-                       Default: ~/.builderbot/toolchains, on this disk.
+                       Default: toolchains in the footprint, on this disk.
   --release-key KEY[,SPARE]   AerieOS's release key, and its spare after a
                        comma: the agent pins them as it enrolls, and from then
                        on takes only an update a release signed, or as its own
@@ -83,9 +143,8 @@ token and prints this line with the address and the token in it.
                        what you want), and nothing else, because nothing
                        else was put there.
 
-The footprint is ~/.builderbot (BUILDERBOT_HOME to move it) and one launchd
-agent, ~/Library/LaunchAgents/dev.builderbot.agent.plist, that runs as you
-at login. No root is used or asked for.
+The footprint is one folder in your home (AERIE_HOME to move it) and one
+launchd agent in ~/Library/LaunchAgents, that runs as you at login. No root is used or asked for.
 EOF
 }
 
@@ -427,7 +486,7 @@ fi
 say "the footprint: $FOOT"
 mkdir -p "$FOOT/bin" "$FOOT/data" "$FOOT/cache" "$FOOT/artifacts" "$FOOT/log"
 [ -n "$TOOLCHAINS" ] || { TOOLCHAINS="$FOOT/toolchains"; mkdir -p "$TOOLCHAINS"; }
-AGENT="$FOOT/bin/builderbot-agent"
+product_found "$FOOT/bin" '{slug}-agent'; AGENT="$REPLY"
 NODE_JSON="$FOOT/node.json"
 
 say "the agent, from ${CONTROLLER}"
@@ -452,7 +511,7 @@ chmod 755 "${AGENT}.new"; mv -f "${AGENT}.new" "$AGENT"
 # signed, or as its console allows.
 say "enrolling as $(id -un)"
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-BUILDERBOT_NODE_JSON="$NODE_JSON" "$AGENT" enroll --controller "$CONTROLLER" --token "$TOKEN" \
+AERIE_NODE_JSON="$NODE_JSON" "$AGENT" enroll --controller "$CONTROLLER" --token "$TOKEN" \
     --user "$(id -un)" ${RELEASE_KEY:+--release-key "$RELEASE_KEY"} ${CONTROLLER_PIN:+--pin "$CONTROLLER_PIN"} \
     --store "data=$FOOT/data" --store "toolchains=$TOOLCHAINS" \
     --store "cache=$FOOT/cache" --store "artifacts=$FOOT/artifacts"
@@ -472,8 +531,8 @@ cat > "$PLIST" <<EOF
   <array><string>$(command -v python3)</string><string>${AGENT}</string><string>run</string></array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>BUILDERBOT_NODE_JSON</key><string>${NODE_JSON}</string>
-    <key>BUILDERBOT_RUNNER_DIR</key><string>${FOOT}/runner</string>
+    <key>AERIE_NODE_JSON</key><string>${NODE_JSON}</string>
+    <key>AERIE_RUNNER_DIR</key><string>${FOOT}/runner</string>
     <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>HOME</key><string>${HOME}</string>
   </dict>

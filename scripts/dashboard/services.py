@@ -1,8 +1,8 @@
-"""AerieOS's own services on a node, as one table (R172, R264).
+"""AerieOS's own services on a node, as one table.
 
 A service is a deployed thing of AerieOS's that the Library lists as an
-official pack: the model router (router.py), nginx (nginxproxy.py) and the
-Scanners (scanners.py). Each is named here once, what differs between them
+official pack: the model router (router.py), nginx (nginxproxy.py), the
+Scanners (scanners.py) and k3s (k3s.py). Each is named here once, what differs between them
 as plain data, and every list of them reads this table: the kinds a pack's
 service block may name (toolpacks.SERVICES), the packs written under
 packs/services (tools/packs-export.py), which of a node's System containers
@@ -14,7 +14,7 @@ as a change to that entry.
 A service's module answers by the same names as the others, which is all
 this file asks of it:
 
-  pack()                     its Library entry, a manifest, with the
+  pack                     its Library entry, a manifest, with the
                              images it runs (entry, below)
   container_name(nid)        the name its containers go by on that node
   service_deployed(nid)      whether it is on that node
@@ -42,13 +42,27 @@ import seams
 
 # kind (a pack's service.kind) -> the module that is the service; the grant
 # on a node that its Library row comes to (the server's Install and Remove
-# name the same one in their own gates); and whether its settings are a
-# page of its own, so the Library only installs and removes it. The order
-# is the one every list of them keeps.
+# name the same one in their own gates); whether its settings are a
+# page of its own, so the Library only installs and removes it; and what
+# the programs it runs are licensed under, each with its link at its
+# maker's own repository or site, as a shipped toolchain's row says its
+# terms (entry, below, writes them into its pack). The order is the one
+# every list of them keeps.
 TABLE = {
-    "router": {"module": "router", "grant": "configure", "page": False},
-    "nginx": {"module": "nginxproxy", "grant": "docker-write", "page": True},
-    "scanners": {"module": "scanners", "grant": "docker-write", "page": True},
+    "router": {"module": "router", "grant": "configure", "page": False,
+               "terms": [{"label": "LiteLLM (MIT, its enterprise folder under its own license)", "url": "https://github.com/BerriAI/litellm/blob/main/LICENSE"},
+                         {"label": "Ollama (MIT)", "url": "https://github.com/ollama/ollama/blob/main/LICENSE"},
+                         {"label": "PostgreSQL (the PostgreSQL License)", "url": "https://github.com/postgres/postgres/blob/master/COPYRIGHT"}]},
+    "nginx": {"module": "nginxproxy", "grant": "configure", "page": True,
+              "terms": [{"label": "nginx (2-clause BSD)", "url": "https://nginx.org/LICENSE"}]},
+    "scanners": {"module": "scanners", "grant": "configure", "page": True,
+                 "terms": [{"label": "Semgrep (LGPL 2.1)", "url": "https://github.com/semgrep/semgrep/blob/develop/LICENSE"},
+                           {"label": "Trivy (Apache 2.0)", "url": "https://github.com/aquasecurity/trivy/blob/main/LICENSE"},
+                           {"label": "mobsfscan (LGPL 3.0)", "url": "https://github.com/MobSF/mobsfscan/blob/main/LICENSE"}]},
+    # A one-node Kubernetes cluster: installed and removed from its
+    # card, and added to the Clusters page from there.
+    "k3s": {"module": "k3s", "grant": "configure", "page": False,
+            "terms": [{"label": "k3s (Apache 2.0)", "url": "https://github.com/k3s-io/k3s/blob/main/LICENSE"}]},
 }
 KINDS = tuple(TABLE)
 
@@ -56,10 +70,10 @@ KINDS = tuple(TABLE)
 # beside this one that tools/pins.py moves. Each is named by its tag and
 # the digest of what is pulled, and a service's module reads its own by
 # the names the file gives them: nothing of an image is a constant in code.
-# The seam BB_SERVICE_IMAGES_FILE names another file, for the harness alone
+# The seam AERIE_SERVICE_IMAGES_FILE names another file, for the harness alone
 # (seams.py: read in the source tree alone), and the file is read again when it
 # changes.
-IMAGES_FILE = seams.get("BB_SERVICE_IMAGES_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "service-images.json")
+IMAGES_FILE = seams.get("AERIE_SERVICE_IMAGES_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "service-images.json")
 _images = {"at": None, "rows": {}}
 
 
@@ -83,8 +97,13 @@ def images(name):
 
 
 def entry(m):
-    """A service's Library entry `m` with the images it runs, as its row
-    of the file names them: pack format 5's, which the entry then says."""
+    """A service's Library entry `m` with what the table says of it: the
+    licenses of the programs it runs, by its service's kind, and the
+    images it runs, as its row of the file names them: pack format 5's,
+    which the entry then says."""
+    kind = (m.get("service") or {}).get("kind")
+    if kind in TABLE:
+        m = {**m, "terms": [dict(t) for t in TABLE[kind]["terms"]]}
     refs = images(m.get("name", ""))
     if not refs:
         return m

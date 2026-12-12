@@ -1,5 +1,5 @@
 """Behind `aerie ci-log` for a project whose workflows run on GitHub's own
-runners (R115): the runs and a run's failed jobs, read by the controller
+runners: the runs and a run's failed jobs, read by the controller
 with its credential (cilogs.py on the dashboard's side), since the session
 holds none and GitHub hands out a log only to a token.
 
@@ -7,7 +7,7 @@ holds none and GitHub hands out a log only to a token.
     aerie ci-log [RUN]       a run's jobs, and the end of each failed job's log
                           (the newest finished run when none is named)
 
-BB_PROJECT is the project. The auth header is bbapi's own (BB_AUTH_HEADER,
+AERIE_PROJECT is the project. The auth header is bbapi's own (AERIE_AUTH_HEADER,
 from api_py in aerie).
 """
 import os
@@ -17,7 +17,7 @@ import urllib.parse
 import bbapi
 from say import die
 
-proj = os.environ["BB_PROJECT"]
+proj = os.environ["AERIE_PROJECT"]
 args = sys.argv[1:]
 
 

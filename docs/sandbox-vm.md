@@ -72,7 +72,7 @@ whose paths are not AerieOS's. Give the sandbox parity and that mapping
 becomes an identity you can leave empty.
 
 **The dev-data path is the sandbox's alone.** `/devdata`, where a compose
-that opts in with `${BB_DEV_DATA}/...` puts its volumes: needs mounting on
+that opts in with `${AERIE_DEV_DATA}/...` puts its volumes: needs mounting on
 the VM and **not** in AerieOS, which has no setting for it.
 
 The per-instance directory has to exist before a bind can use it, and docker's
@@ -165,7 +165,7 @@ account has the role, the controller's address and `aerie` (from the bundle the
 agent keeps under the toolchain store at `.bb/current`): the same
 environment a dashboard session gets, which is what makes proving the node
 by hand the same path: `sudo -iu builder`, then
-`bb-tty u:<uid>:claude:<project>` with `BB_TOKEN` from `aerie users token
+`bb-tty u:<uid>:claude:<project>` with `AERIE_TOKEN` from `aerie users token
 <project> <account>` on the controller. The projects share has to be mounted
 at `/workspace` for any of it to have a tree to work in: one more row in
 the node's mounts on the Nodes page (Storage).
@@ -350,7 +350,7 @@ then, in that session:
 sudo bash provision-linux.sh --user bb \
     --key "ssh-ed25519 AAAA… bb-sandbox" \
     --nfs nas.lan:/mnt/user/projects:/workspace \
-    --nfs nas.lan:/mnt/user/builderbot/devdata:/devdata
+    --nfs nas.lan:/mnt/user/aerieos/devdata:/devdata
 ```
 
 **It checks the machine before it touches it.** The first thing a run prints
@@ -395,7 +395,7 @@ reason silently breaks the sandbox. On the host:
 
 ```bash
 ssh-keygen -t ed25519 -N "" -C bb-sandbox \
-    -f /mnt/user/appdata/Aerie-Workshop/secrets/ssh/bb_sandbox
+    -f /mnt/user/system/aerie-workshop/secrets/ssh/bb_sandbox
 ```
 
 The private half lands where the entrypoint loads it into the agent at boot;
@@ -459,7 +459,7 @@ Then what differs from Unraid's placeholder, each for a reason:
 | cpu | `host-passthrough` | the same, with a note | it is what puts `/dev/kvm` inside the guest, but only if the **host** has nested virtualization on (`options kvm-amd nested=1` or `kvm-intel`, in `/boot/config/modprobe.d/`, then a reboot). Without it the emulator on this node has no acceleration |
 | rng | *(absent)* | `virtio` from `/dev/urandom` | a fresh guest can otherwise sit at boot waiting on entropy before sshd and the agent's TLS come up |
 | serial | *(absent)* | `pty` | `virsh console` from the Unraid shell, for the day ssh is what broke |
-| GPU | *(absent)* | a commented `hostdev` block | for when the card moves to the node (roadmap R20); the guest half (driver and headless X server) is not in `provision-linux.sh` yet, so it stays commented |
+| GPU | *(absent)* | a commented `hostdev` block | for when the card moves to the node; the guest half (driver and headless X server) is not in `provision-linux.sh` yet, so it stays commented |
 
 ## Unraid settings that matter
 
@@ -522,7 +522,7 @@ Then what differs from Unraid's placeholder, each for a reason:
   ```bash
   sudo bash provision-linux.sh --user bb --key "ssh-ed25519 …" \
       --nfs nas.lan:/mnt/user/projects:/workspace \
-      --nfs nas.lan:/mnt/user/builderbot/devdata:/devdata
+      --nfs nas.lan:/mnt/user/aerieos/devdata:/devdata
   ```
 
   Export them from Unraid first: *Shares → share → NFS Security Settings*,
@@ -559,8 +559,8 @@ Then what differs from Unraid's placeholder, each for a reason:
   exporting all of it: every other container's configuration, handed to the
   machine the VM exists to keep away from them. Give the dev data a share of
   its own, which is what the template now defaults to
-  (`/mnt/user/builderbot/devdata`), or skip `/devdata` entirely until
-  something needs it: a compose that never mentions `${BB_DEV_DATA}` does not
+  (`/mnt/user/aerieos/devdata`), or skip `/devdata` entirely until
+  something needs it: a compose that never mentions `${AERIE_DEV_DATA}` does not
   care.
 
   `ro` instead of `rw` on the spaces share is worth knowing about: the
@@ -631,7 +631,7 @@ Nothing but a sandbox VM is accepted, and the address is only half of what
 decides that. An address of any other kind grays every Docker control out with
 a sentence saying why, rather than half-working, and so does an ssh address
 whose daemon does not **say it is the sandbox**. `provision-linux.sh` writes a
-`builderbot.sandbox` label into `/etc/docker/daemon.json` and restarts the
+`aerieos.sandbox` label into `/etc/docker/daemon.json` and restarts the
 daemon; AerieOS reads it back with `docker info` over the connection it
 already has and refuses to drive anything without it.
 
@@ -684,7 +684,7 @@ comes with it: a rebuild that changes nothing rebuilds nothing.
 
 Nothing of the controller's: no accounts, no notebook, no git credential
 (a node pushes through the controller), and no GPU until the commented
-`hostdev` block above is filled in (roadmap R20). What it does carry, Docker
+`hostdev` block above is filled in. What it does carry, Docker
 and, on a node that runs sessions, the coding agents, the emulator and the
 toolchains installed on it, is a node's and can be put back from the Nodes
 page, and keeping the record off it is what makes throwing it away cheap.

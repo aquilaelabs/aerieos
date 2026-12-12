@@ -1,5 +1,5 @@
 """A node session's git push, fetch, pull and ls-remote, done on the controller
-without trusting the session's repository (B148).
+without trusting the session's repository.
 
 The project tree is the controller's, kept in step with a node's synced copy,
 and a session on a node can write every file in it, .git/config and .git/hooks included. git runs what those
@@ -44,10 +44,13 @@ STATE = None
 paths = None              # set by server.py: paths.py, where what grows is kept
 WORKSPACE = None
 push_record = None      # project -> {"repo", "host", "how"} or None
-token_helper = None     # (project, uid) -> the credential helpers, the acting account's first (R154)
+token_helper = None     # (project, uid) -> the credential helpers, the acting account's first
 parse_url = None        # forges.parse
 host_of = None          # forges.host_of: the real host behind an ssh alias
 git_env = None          # projects._git_env: the environment every git job gets
+# (project, {branch: commit}, uid) after a push that landed: what a space's
+# environments deploy on a push. None in a module test.
+after_push = None
 
 VERBS = ("push", "fetch", "pull", "ls-remote")
 FLAGS = frozenset({"-u", "--set-upstream", "--tags", "--follow-tags", "--delete", "-d",
@@ -360,6 +363,42 @@ def _git(d, *args, stdin=None, timeout=TIMEOUT):
             "err": r.stderr.decode(errors="replace")}
 
 
+def _landed(d, name, flags, pos, head_ref):
+    """{remote ref: commit} when the remote holds everything a push named,
+    read from the remote itself, else None. A push cut at its time limit may
+    have been taken already: the remote answers before git's own last words
+    arrive. Only a push of named branches or the one HEAD is on is judged;
+    one that deletes, or takes every branch or tag, is not."""
+    if {"--all", "--tags", "--follow-tags", "--delete", "-d"} & set(flags):
+        return None
+    want = {}
+    for s in pos[1:] or ["HEAD"]:
+        src, sep, dst = s.removeprefix("+").partition(":")
+        if sep and not src:
+            return None
+        src = src or "HEAD"
+        dst = dst if sep and dst not in ("", "HEAD") else src
+        if dst == "HEAD":
+            dst = head_ref
+        if not dst.startswith("refs/"):
+            dst = f"refs/heads/{dst}"
+        got = _git(d, "rev-parse", "--verify", "--quiet", f"{src}^{{commit}}", timeout=30)
+        oid = got["out"].strip()
+        if got["code"] != 0 or not OID.fullmatch(oid) or not ref_ok(dst):
+            return None
+        want[dst] = oid
+    there = _git(d, "ls-remote", name, *sorted(want), timeout=60)
+    if there["code"] != 0:
+        return None
+    have = dict(reversed(line.split("\t", 1)) for line in there["out"].splitlines() if "\t" in line)
+    if any(have.get(ref) != oid for ref, oid in want.items()):
+        return None
+    for ref, oid in want.items():
+        if ref.startswith("refs/heads/"):
+            _git(d, "update-ref", f"refs/remotes/{name}/{ref[len('refs/heads/'):]}", oid, timeout=30)
+    return want
+
+
 def _shadow_refs(d):
     """The copy's refs after git ran, symbolic ones left out as they are in
     refs(): a fetch may point <remote>/HEAD at a branch, and moving that
@@ -423,13 +462,13 @@ def _lfs(root):
 def run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=True):
     """{code, out, err, apply?} for one relayed verb, or {error} when it
     was refused before any git ran. A push is read for secrets first
-    (pushscan, R219): `scan` True holds one with findings ({held: [...]},
+    (pushscan): `scan` True holds one with findings ({held: [...]},
     no push), "only" answers {held: [...]} and pushes nothing, and False
     pushes what a person has read and approved. `uid`: whose work it is,
-    whose own token is asked first (R154). `token_why`: what keeps the
+    whose own token is asked first. `token_why`: what keeps the
     person's token from being used now (gitcreds.usable), refused after the
     address's own refusals where the remote would need one (https).
-    `workflows` False refuses a push that changes a CI workflow file (B559)."""
+    `workflows` False refuses a push that changes a CI workflow file."""
     try:
         return _run(project, cwd, verb, [str(a) for a in args], scan=scan, uid=uid, token_why=token_why,
                     workflows=workflows)
@@ -454,10 +493,44 @@ def tree_refs(project, cwd):
     return here, next((b for b in ("main", "master") if b in local), "main"), local
 
 
+def protected(project, cwd):
+    """The branch names a session's push is held back from unless the space's
+    policy allows the default branch: main and master always, and what the
+    remote's own HEAD names where the tree records it.
+
+    Both names, whichever the tree holds: the tree is the session's to write,
+    and "the first of main and master among its local branches" let a session
+    on a repository whose default is master make a branch called main and
+    push master. What the tree records of the remote's HEAD only ever adds a
+    name here, so rewriting it lifts nothing.
+    """
+    names = {"main", "master"}
+    try:
+        common, _ = _tree(project, cwd)
+        for remote in sorted((common / "refs" / "remotes").iterdir())[:16]:
+            f = remote / "HEAD"
+            if f.is_file() and not f.is_symlink():
+                v = f.read_text(errors="replace").strip()
+                pre = f"ref: refs/remotes/{remote.name}/"
+                if v.startswith(pre) and len(v) < 300:
+                    names.add(v[len(pre):])
+    except (OSError, Refused):
+        pass
+    return names
+
+
+def odd_dest(dest):
+    """Whether a push's destination names a ref by a path the policy does not
+    read: `heads/main` and `refs/remotes/x` resolve on the remote to refs a
+    plain branch name never spells, so they are refused rather than judged."""
+    return dest.startswith(("heads/", "remotes/", "tags/")) or (
+        dest.startswith("refs/") and not dest.startswith(("refs/heads/", "refs/tags/")))
+
+
 def tree_tags(project, cwd):
     """The tags the tree a relayed verb would run in holds: a push naming one
-    is a tag's, and is refused as one rather than as a branch the tree lacks
-    (B397)."""
+    is a tag's, and is refused as one rather than as a branch the tree lacks.
+    """
     common, _ = _tree(project, cwd)
     return {r[len("refs/tags/"):] for r in refs(common) if r.startswith("refs/tags/")}
 
@@ -468,7 +541,7 @@ def push_plan(args, head):
         {"dests": [branch, ...], "deletes": [branch, ...],
          "every": bool, "tags": bool}
 
-    The policy is about refs, not about verbs (B191): "a session may push its
+    The policy is about refs, not about verbs: "a session may push its
     branch" has to be judged against the ref the push would land on, and until
     this existed the only thing looked at was whether the word `main` appeared
     anywhere in the arguments. Everything else went through, so a session could
@@ -559,7 +632,7 @@ def _push_ranges(d, name, pos, head_ref, branch, tree_refs):
 
 
 # What a git host runs as CI: a push that changes one runs whatever it says
-# with the repository's secrets, so it is the project's to allow (B559).
+# with the repository's secrets, so it is the project's to allow.
 WORKFLOW_PATHS = (".github/workflows/", ".gitea/workflows/", ".forgejo/workflows/", ".gitlab-ci.yml")
 
 
@@ -579,20 +652,22 @@ def _scan(d, project, name, pos, head_ref, branch, tree_refs):
     added lines of each branch it writes, against the remote's copy of that
     branch as this tree last saw it, else the remote's main, else nothing.
     Read in the shadow repository, so nothing the tree's config names runs;
-    a diff git cannot make counts as nothing to flag, said in the log."""
-    found = []
+    a diff git cannot make counts as nothing to flag, said in the log. A
+    line okayed before is not counted toward the most that is read, so a
+    list that stops there (pushscan.capped) is all lines nobody has read."""
+    found, known = [], pushscan.okayed(project)
     for base, src in _push_ranges(d, name, pos, head_ref, branch, tree_refs):
         r = _git(d, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0",
                  "--diff-filter=AM", base, src, timeout=120)
         if r["code"] != 0:
             continue
-        found += pushscan.scan(r["out"][:20_000_000])
+        found += pushscan.scan(r["out"][:20_000_000], known)
     seen, uniq = set(), []
     for f in found:
         if f["key"] not in seen:
             seen.add(f["key"])
             uniq.append(f)
-    return pushscan.fresh(project, uniq)
+    return pushscan.fresh(project, uniq)[:pushscan.MAX_FINDINGS]
 
 
 def _run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=True):
@@ -622,7 +697,7 @@ def _run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=Tr
     if verb == "push" and _lfs(WORKSPACE / project):
         raise Refused("this repository stores files with Git LFS, whose uploads run as a hook the "
                       "relay does not run: push it from the Git view")
-    # A remote that takes a token, and none usable now (R159: the person
+    # A remote that takes a token, and none usable now (the person
     # signed out everywhere, their store locked, nobody's token given): said
     # here, after the address's own refusals, before git asks and fails worse.
     if token_why and kind == "net" and str(where).lower().startswith(("http://", "https://")):
@@ -657,7 +732,7 @@ def _run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=Tr
                               "does not let a session change them (Permissions, On the git host: Change CI "
                               "workflow files); push without them, or ask its owner to turn it on")
         if verb == "push" and scan:
-            # Read before it goes (R219): what nobody has okayed holds it.
+            # Read before it goes: what nobody has okayed holds it.
             found = _scan(d, project, name, pos, head_ref, branch, tree_refs)
             if scan == "only":
                 return {"held": found}
@@ -666,7 +741,7 @@ def _run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=Tr
         if verb == "push" and len(pos) <= 1 and branch and not _last(cfg, f"branch.{branch}.merge") \
                 and not any(f in net for f in ("--all", "--tags", "--delete", "-d")):
             # A branch never pushed: its first push names it and sets its
-            # upstream, as push.autoSetupRemote would (B220), rather than
+            # upstream, as push.autoSetupRemote would, rather than
             # git's refusal with a hint about a setting.
             pos = [(pos[:1] or [name])[0], branch]
             net = [*net, "-u"]
@@ -678,9 +753,26 @@ def _run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=Tr
         else:
             r = _git(d, "fetch", *net, name)
         dry = verb == "push" and ("--dry-run" in flags or "-n" in flags)
+        if verb == "push" and r["code"] == 124 and not dry:
+            # Cut at the time limit: the remote says whether it took it.
+            if _landed(d, name, flags, pos, head_ref):
+                r = {"code": 0, "out": "", "err": f"git push gave no answer in {TIMEOUT} seconds, and "
+                     f"{name} holds what it sent: the push landed\n"}
+            else:
+                r["err"] += (f"{name} does not hold all of what it sent: aerie git ls-remote {name} says "
+                             "what is there, and the push can be given again\n")
         if r["code"] != 0 or dry:
             return r
         after = _shadow_refs(d)
+        if verb == "push" and after_push:
+            # The branches the push wrote, at the commit each now has there.
+            landed = {b: after[f"refs/remotes/{name}/{b}"] for b in push_plan([*flags, *pos], branch)["dests"]
+                      if f"refs/remotes/{name}/{b}" in after}
+            if landed:
+                try:
+                    after_push(project, landed, uid)
+                except Exception as e:                                       # noqa: BLE001
+                    print(f"[gitrelay] after the push of {project}: {type(e).__name__}: {e}", flush=True)
         apply = {}
         changes = [[n, after.get(n, "")] for n in sorted(set(tree_refs) | set(after))
                    if tree_refs.get(n) != after.get(n)]

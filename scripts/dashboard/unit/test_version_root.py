@@ -1,7 +1,7 @@
 """The tree a version or changelog question is asked of (version.root): a
 worktree the caller stands in when it is one of the project's, bb's own or
 one Claude Code made for an agent under the project's .claude/worktrees
-(B212: a changelog line asked for there landed in the main checkout's file),
+(a changelog line asked for there landed in the main checkout's file),
 and never another project's."""
 import os
 import shutil
@@ -24,7 +24,7 @@ class VersionRoot(unittest.TestCase):
             (self.ws / d).mkdir(parents=True)
 
     def at(self, tree):
-        with mock.patch.dict(os.environ, {"BB_VERSION_TREE": str(self.ws / tree) if tree else ""}):
+        with mock.patch.dict(os.environ, {"AERIE_VERSION_TREE": str(self.ws / tree) if tree else ""}):
             return version.root("app")
 
     def test_the_project_its_worktrees_and_its_agents_worktrees(self):

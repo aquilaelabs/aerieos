@@ -1,4 +1,5 @@
-// A person's devices (R272 step 1, R270 step 2): an app signs in with the
+// engines: chromium: it opens no browser, so one run of it is every engine's
+// A person's devices: an app signs in with the
 // person's name and password once and holds a device token of its own
 // (bbd_), which acts as that person on the device door (/api/v1/device/*)
 // and nowhere else; through it the app keeps a project folder in step as a
@@ -7,7 +8,7 @@
 // device, a read-only person's change is refused, and a device waiting on
 // the project wakes when another changes it. The Profile page lists the
 // devices and Disconnect signs one out. No browser.
-import { ok, done, sleep, until, DIR, URL, OWNER as ADMIN, asUser, asSession, section, REPO, aerie } from './lib.mjs';
+import { ok, done, sleep, until, DIR, URL, OWNER as ADMIN, asUser, asSession, section, REPO, aerie, call } from './lib.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync } from 'node:fs';
 
@@ -41,7 +42,7 @@ for (const n of Object.keys(people)) await admin('/api/users', { action: 'edit',
 await admin('/api/roles', { action: 'set', name: 'dv-files-w', scope: 'projects', perms: { projects: 'write', files: 'write' } });
 // dv.none is on alpha with a role that gives no File access: being on the
 // project lets a person's machine in only as far as their roles' File access
-// goes (R104).
+// goes.
 await admin('/api/roles', { action: 'set', name: 'dv-nofiles', scope: 'projects', perms: { projects: 'write' } });
 for (const n of ['dv.rw', 'dv.r']) await admin('/api/roles', { action: 'assign', name: n, project_roles: { alpha: ['dv-files-w'] } });
 await admin('/api/roles', { action: 'assign', name: 'dv.none', project_roles: { alpha: ['dv-nofiles'] } });
@@ -136,26 +137,57 @@ await section("and one written on the controller some other way", async () => {
      `...and a file written on the controller's disk reaches a waiting device by its poll's scan (${Date.now() - t1} ms)`);
 });
 
-// ---- the app itself (apps/windows/bbcompanion), its own command line against this server -----------
+// ---- the app itself (apps/windows/companion), its own command line against this server -----------
 // The agent's sync, shared, on the device door: signed in, a project picked
 // into a folder, the first copy made; then a change made in the folder goes
 // up and one made elsewhere comes down, with nothing but the app running.
+// The phone app's token: the password traded once at sign-in, then
+// that person on the dashboard's own routes as the password was, and ended
+// by Profile's sign-out of the device. A PC's speaks only to its own door.
+await section("a phone's token is its person on the dashboard, until it is signed out", async () => {
+  const phone = await dev('', 'signin', { username: 'dv.rw', password: people['dv.rw'], name: 'PIXEL', kind: 'phone' });
+  const st = tok => fetch(`${base}/api/status`, { headers: { Authorization: `Bearer ${tok}` } });
+  const asPhone = await st(phone.token);
+  const seen = asPhone.status === 200 ? await asPhone.json() : {};
+  ok(phone.status === 200 && asPhone.status === 200 && (seen.projects || []).some(p => p.name === 'alpha'),
+     `the phone's token reads the status as dv.rw, alpha among its spaces (${phone.status} ${asPhone.status})`);
+  ok((await st(a.token)).status === 401, "a PC's token is no sign-in on the dashboard's own routes");
+  // Its terminal's WebView signs in with a cookie, made from the token and
+  // bound to the WebView's own User-Agent the app names.
+  const WV = 'Mozilla/5.0 (Linux; Android 15; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/141.0 Mobile Safari/537.36';
+  const web = await dev(phone.token, 'web', { ua: WV });
+  const page = c => fetch(`${base}/api/status`, { headers: { Cookie: `bb_session=${c}`, 'User-Agent': WV } }).then(r => r.status);
+  ok(web.status === 200 && web.cookie && await page(web.cookie) === 200
+     && await fetch(`${base}/api/status`, { headers: { Cookie: `bb_session=${web.cookie}`, 'User-Agent': 'curl/8' } }).then(r => r.status) !== 200,
+     `the phone's token makes its WebView's cookie, held to that browser (${web.status})`);
+  ok((await dev(a.token, 'web', { ua: WV })).status === 403, "...and a PC's token makes none");
+  const out = await call('/api/profile', { action: 'device-signout', device: phone.device.id }, asUser('dv.rw', people['dv.rw']));
+  ok(out.status === 200 && (await st(phone.token)).status === 401, `signed out from Profile, the phone's token is nobody's (${JSON.stringify(out.body)})`);
+});
+
 await section("the app itself", async () => {
-  const appEnv = { ...process.env, APPDATA: `${DIR}/appdata`, PYTHONPATH: `${REPO}/apps/windows:${REPO}/scripts/agent`,
-                   BB_COMPANION_PASSWORD: people['dv.rw'] };
-  const app = (...args) => { try { return { code: 0, out: execFileSync('python3', ['-m', 'bbcompanion', ...args], { env: appEnv, encoding: 'utf8', timeout: 120000 }) }; }
+  // The companion's command line (apps/windows/companion/Cli), built for
+  // this system from the copy under test: the window is the same core.
+  const built = `${DIR}/companion-app`;
+  // The .NET SDK where a node's toolchain store has it, else on the PATH.
+  const DOTNET = [process.env.SDK_ROOT && `${process.env.SDK_ROOT}/dotnet/dotnet`].find(p => p && existsSync(p)) || 'dotnet';
+  execFileSync(DOTNET, ['build', `${REPO}/apps/windows/companion/Cli/Cli.csproj`, '-c', 'Release', '-o', built, '-nologo', '-v', 'q'],
+               { env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' }, stdio: 'ignore', timeout: 300000 });
+  const BIN = `${built}/companion`;
+  const appEnv = { ...process.env, APPDATA: `${DIR}/appdata`, AERIE_COMPANION_PASSWORD: people['dv.rw'] };
+  const app = (...args) => { try { return { code: 0, out: execFileSync(BIN, args, { env: appEnv, encoding: 'utf8', timeout: 120000 }) }; }
                              catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; } };
   const folder = `${DIR}/pc/alpha`;
   const si = app('signin', base, 'dv.rw'), ad = app('add', 'alpha', folder), once = app('run', '--once');
   ok(si.code === 0 && ad.code === 0 && once.code === 0 && existsSync(`${folder}/device-probe.txt`)
      && readFileSync(`${folder}/device-probe.txt`, 'utf8') === 'from the controller\n' && !existsSync(`${folder}/.git`),
      `the app signs in, keeps alpha in a folder, and makes the first copy there without .git (${[si.out, ad.out, once.out].join(' | ').replace(/\s+/g, ' ').slice(0, 200)})`);
-  // This PC lent to alpha (R270 step 6): a build and the editor's log, set
+  // This PC lent to alpha: a build and the editor's log, set
   // up here by its person; {folder} is the project's folder on this PC.
   writeFileSync(`${folder}/editor.log`, `opened ${folder}/Main.tscn\n`);
   const lent = app('lend', 'alpha', 'build', '--', 'python3', '-c', 'import os; print("built in", os.getcwd())');
   app('lend', 'alpha', 'log', '{folder}/editor.log');
-  const daemon = spawn('python3', ['-m', 'bbcompanion', 'run'], { env: appEnv, stdio: 'ignore' });
+  const daemon = spawn(BIN, ['run'], { env: appEnv, stdio: 'ignore' });
   try {
     writeFileSync(`${folder}/made-on-pc.txt`, 'from the folder\n');
     const up = await until(() => readFileSync(`${tree}/made-on-pc.txt`, 'utf8') === 'from the folder\n', 30000, 500);
@@ -216,7 +248,7 @@ const otherOut = await (await fetch(`${base}/api/profile`, { method: 'POST', hea
 ok(otherOut.error && (await dev(b.token, 'whoami', {})).status === 200,
    `another account cannot sign a person's device out (${otherOut.error})`);
 // ...but an administrator sees each account's devices on the Users page
-// and cuts one off for them (R272 step 8): seeing and revoking, never driving.
+// and cuts one off for them: seeing and revoking, never driving.
 await section("but an administrator sees each account's devices on the Users page", async () => {
   const ul = await (await fetch(`${base}/api/users`, { headers: ADMIN })).json();
   const theirs = (ul.users || []).find(u => u.name === 'dv.rw')?.devices || [];
@@ -227,7 +259,7 @@ await section("but an administrator sees each account's devices on the Users pag
      `an administrator sees an account's devices and disconnects one for them; nobody else sees them (${JSON.stringify(cut)})`);
 });
 
-// ---- the apps this controller offers, from its release (R272 step 3) --------------------------
+// ---- the apps this controller offers, from its release --------------------------
 // A release with the three apps and their sha256 files, as the release
 // workflows attach them; the controller is 0.4.0-dev, so v0.4.0 matches.
 await section("the apps this controller offers, from its release", async () => {
@@ -252,7 +284,7 @@ await section("the apps this controller offers, from its release", async () => {
   assets.push({ name: 'SHA256SUMS', browser_download_url: `file://${rel}/SHA256SUMS` },
               { name: 'SHA256SUMS.sig', browser_download_url: `file://${rel}/SHA256SUMS.sig` });
   writeFileSync(`${DIR}/releases.json`, JSON.stringify([{ tag_name: 'v0.5.0', assets: [] }, { tag_name: 'v0.4.0', assets }]));
-  // The companion and the extension are dev features (the operator, 20 Oct):
+  // The companion and the extension are dev features:
   // on for this block, and checked gone with them off at its end.
   await admin('/api/settings', { set: { offer_unvetted: true } });
   const started = await admin('/api/apps', { action: 'check' });
@@ -300,6 +332,36 @@ await section("the apps this controller offers, from its release", async () => {
   const hidden = await fetch(`${base}/apps/companion/aerieos-companion-0.4.0.exe`, { headers: PERSON });
   ok((plain.apps || []).map(x => x.name).join() === 'android' && hidden.status === 404,
      `without dev features only the Android app is offered, and the companion is not served (${(plain.apps || []).map(x => x.name)}; ${hidden.status})`);
+});
+
+// ---- the bell's asks, answered from a PC's notification ---------------------------------
+// What waits on the PC's person and nothing more: a root ask from a user's
+// session goes to the administrators, so an administrator's PC lists it and
+// answers it, a user's PC sees none, and an editor's token answers none.
+await section("the bell's asks, answered from a PC's notification", async () => {
+  // A root ask is about a machine: alpha bound to the harness's sandbox node for it.
+  const sandbox = ((await (await fetch(`${base}/api/v1/nodes`, { headers: ADMIN })).json()).nodes || []).find(n => n.name === 'sandbox');
+  await admin('/api/prefs', { project: 'alpha', node: sandbox?.id || '' });
+  aerie(['users', 'add', 'dv.admin', '--role', 'admin'], { input: 'dvadminpass1\ndvadminpass1\n', env });
+  const pc = await signin('dv.admin', 'dvadminpass1', 'ADMIN-PC');
+  const mine = await signin('dv.rw', people['dv.rw'], 'USER-PC');
+  const stok = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', 'alpha', 'dv.rw'], { encoding: 'utf8', env }).trim();
+  const asked = await fetch(`${base}/api/phone`, { method: 'POST', headers: asSession(stok),
+    body: JSON.stringify({ action: 'ask', kind: 'root', why: 'from the companion test', cmd: ['true'] }) }).then(r => r.json());
+  const listed = await dev(pc.token, 'asks', {});
+  const theirs = await dev(mine.token, 'asks', {});
+  ok(asked.id && listed.status === 200 && (listed.asks || []).some(x => x.id === asked.id && x.kind === 'root' && /companion test/.test(x.why))
+     && theirs.status === 200 && !(theirs.asks || []).some(x => x.id === asked.id),
+     `an administrator's PC lists the root ask a session made, and a user's PC does not (${listed.status} ${(listed.asks || []).length} ${(theirs.asks || []).length})`);
+  const refused = await dev(mine.token, 'ask', { id: asked.id, allow: true });
+  const denied = await dev(pc.token, 'ask', { id: asked.id, allow: false });
+  const outcome = await fetch(`${base}/api/phone`, { method: 'POST', headers: asSession(stok),
+    body: JSON.stringify({ action: 'outcome', id: asked.id }) }).then(r => r.json());
+  ok(refused.status === 400 && denied.status === 200 && denied.ok && outcome.state === 'denied',
+     `a user's PC cannot allow it, and the administrator's denies it from the door (${refused.status} ${denied.status} ${outcome.state})`);
+  const ed = await dev('', 'signin', { username: 'dv.rw', password: people['dv.rw'], name: 'AN-EDITOR', kind: 'editor' });
+  ok((await dev(ed.token, 'asks', {})).status === 403, "an editor's token answers none of the bell's asks");
+  await admin('/api/prefs', { project: 'alpha', node: '' });
 });
 
 done();

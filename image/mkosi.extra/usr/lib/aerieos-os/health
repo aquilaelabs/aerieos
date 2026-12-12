@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# The health check a trial slot waits on (R161 step 2): the dashboard
+# The health check a trial slot waits on: the dashboard
 # answering on its port and the node's agent running, within ten minutes of
 # the boot; then the slot is marked good (slot good) and stays. A boot that
 # never gets here is counted by GRUB, and the second such boot goes back to
 # the slot before. Says nothing when no trial is on.
 set -euo pipefail
-SLOT="${BB_OS_SLOT:-/usr/lib/aerieos-os/slot}"
-WORK="${BB_OS_WORK:-/var/lib/aerieos-os}"
-# A boot that GRUB brought back to the slot before (R161 step 2): said in a
+SLOT="${AERIE_OS_SLOT:-/usr/lib/aerieos-os/slot}"
+WORK="${AERIE_OS_WORK:-/var/lib/aerieos-os}"
+# A boot that GRUB brought back to the slot before: said in a
 # file the census reports until the next update, and the mark cleared.
 if [ "$(bash "$SLOT" fell-back 2>/dev/null)" = yes ]; then
     mkdir -p "$WORK"
@@ -17,14 +17,27 @@ fi
 # and no slot was ever marked good.
 PORT="$(sed -n 's/^DASHBOARD_PORT=//p' /etc/aerieos-controller/controller.env 2>/dev/null | head -1 || true)"
 PORT="${PORT:-7680}"
+# The product's names, from the table of the release installed here: the
+# agent's unit is under today's slug, or an earlier one on a machine laid
+# before.
+# shellcheck source=/dev/null
+. "${AERIE_NAMES:-/opt/aerieos/scripts/lib/names}" 2>/dev/null || true
+agent_state() {
+    local s st=""
+    for s in ${PRODUCT_SLUG:-aerieos} ${PRODUCT_EARLIER_SLUGS:-}; do
+        st="$(systemctl is-active "$s-agent" 2>/dev/null)" && { echo "$st"; return 0; }
+    done
+    echo "${st:-unknown}"
+    return 1
+}
 # Healthy is the controller's own health answer, 200, which it gives once
 # it is past its state gate and its store answers, three times running
 # (fifteen seconds) with the agent up: never an error, a held start or a
-# page answering for a moment (B471, R191 step 5).
+# page answering for a moment.
 streak=0
 for i in $(seq 1 120); do
     code="$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:${PORT}/api/v1/healthz" 2>/dev/null || true)"
-    if [ "$code" = 200 ] && { systemctl is-active --quiet aerieos-agent 2>/dev/null || systemctl is-active --quiet builderbot-agent 2>/dev/null; }; then
+    if [ "$code" = 200 ] && agent_state > /dev/null; then
         streak=$((streak + 1))
     else
         streak=0
@@ -38,15 +51,15 @@ for i in $(seq 1 120); do
     fi
     sleep 5
 done
-said="not healthy within ten minutes: the dashboard answered '${code:-nothing}', the agent $(systemctl is-active aerieos-agent 2>/dev/null || systemctl is-active builderbot-agent 2>/dev/null || echo unknown); journalctl -u aerieos-controller -u aerieos-agent -u builderbot-agent says why, and the boot menu's Rescue entry gives a root shell at the screen when nothing else answers"
+said="not healthy within ten minutes: the dashboard answered '${code:-nothing}', the agent $(agent_state); journalctl -u aerieos-controller -u ${PRODUCT_SLUG:-aerieos}-agent says why, and the boot menu's Rescue entry gives a root shell at the screen when nothing else answers"
 # This boot is the slot on trial: restart, so GRUB counts it and the second
 # such boot goes back to the slot before by itself. Left running, a machine
 # with no screen sat on a slot that did not work, the dashboard that would
-# offer a restart being what was broken (B471).
+# offer a restart being what was broken.
 if bash "$SLOT" status 2>/dev/null | grep -q '^trial:' \
         && [ "$(bash "$SLOT" current 2>/dev/null)" = "$(bash "$SLOT" next 2>/dev/null)" ]; then
     echo "$said; slot $(bash "$SLOT" current) is on trial, so this machine restarts and GRUB counts the boot" >&2
-    [ -n "${BB_HEALTH_NO_REBOOT:-}" ] || systemctl reboot
+    [ -n "${AERIE_HEALTH_NO_REBOOT:-}" ] || systemctl reboot
     exit 1
 fi
 echo "$said" >&2

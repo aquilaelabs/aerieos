@@ -2,6 +2,7 @@
  "about": "Zig, and a C and C++ cross-compiler (zig cc) for Windows, macOS and Linux; it also links Rust for those.",
  "format": 5,
  "framework": "5.1",
+ "icon": "zig.svg",
  "label": "Zig",
  "layout": {
   "bin": [
@@ -46,6 +47,10 @@
   {
    "label": "Zig (MIT)",
    "url": "https://github.com/ziglang/zig/blob/master/LICENSE"
+  },
+  {
+   "label": "The Zig logo is by the Zig Software Foundation, licensed under CC BY-SA 4.0.",
+   "url": "https://creativecommons.org/licenses/by-sa/4.0/"
   }
  ],
  "tier": "official"

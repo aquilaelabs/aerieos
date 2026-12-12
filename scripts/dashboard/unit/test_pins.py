@@ -678,7 +678,9 @@ class Signed(Case):
             self.gone(url)
 
     def test_one_with_no_version_is_said_and_pin_gives_it_the_one_its_resolver_finds(self):
-        self.assertEqual(packformat.held(self.row("kit"))[0], "pinned", "it reads pinned, and so it must carry its version")
+        # A signature says who published a file, never which release it is:
+        # with no version the row reads open, and once pinned, pinned.
+        self.assertEqual(packformat.held(self.row("kit"))[0], "open")
         rc, out = self.run_tool("check")
         self.assertEqual(rc, 3, out)
         for name in ("kit", "lst"):
@@ -690,6 +692,7 @@ class Signed(Case):
             row = self.row(name)
             self.assertEqual((row["source"]["checksum"]["version"], row["rev"], sdkmeta.signed_version(row)), ("go1.99.0", 2, "go1.99.0"))
             self.assertNotIn("sha256", row["source"]["checksum"], "the signature stays the check")
+            self.assertEqual(packformat.held(row)[0], "pinned")
         rc, out = self.run_tool("check")
         self.assertEqual(rc, 0, out)
         self.assertIn("kit: its version is at go1.99.0 (its resolver finds the version it carries)", out)
@@ -734,10 +737,11 @@ class Signed(Case):
 
 
 class Agents(Case):
-    """The coding agents' install recipes are rows of the tool too, read
-    from the one file that holds them and written back there: an installer
-    with a version in its address, a program a platform, a vendor's one
-    moving script, and a recipe of the older form, which pins nothing."""
+    """The coding agents a release carries are packs, a folder each, and
+    rows of the tool beside the table: what each manifest declares is read
+    from its bbtool.json and written back there. An installer with a
+    version in its address, a program a platform, and a vendor's one moving
+    script."""
 
     INSTALL = "https://dl.example.org/{version}/install.sh"
     PROG = "https://dl.example.org/{version}/kite-{plat}.tar.gz"
@@ -746,26 +750,36 @@ class Agents(Case):
 
     def setUp(self):
         super().setUp()
-        self.recipes = os.path.join(self.d, "agent-recipes.json")
+        self.agents = os.path.join(self.d, "agents")
         self.out("1.4.0")
         self.files[self.SCRIPT] = "a moving installer, as first pinned"
-        rest = {"pin": None, "env": {}, "bin": ".local/bin/kite", "also": [], "fresh": ""}
-        pins.save(self.recipes, {"recipes": {
+        # One of the agents this tree carries, under another name and with
+        # another install: the tool knows no pack from another.
+        with open(os.path.join(pins.AGENTS, sorted(os.listdir(pins.AGENTS))[0], "bbtool.json"), encoding="utf-8") as f:
+            base = json.load(f)
+        for name, install in {
             # Its vendor's installer as each release carries it, its sha256 stated beside it.
-            "kite": {"rev": 2, "fetch": [{"url": self.INSTALL, "version": "1.4.0", "sha256": sha(self.files[self.INSTALL.format(version="1.4.0")]), "to": "dl/install.sh",
-                                          "track": self.TRACK, "found": {"from": "file", "url": "{url}.sha256"}}],
-                     "online": "Its installer downloads the build for this machine from dl.example.org.", "steps": [["sh", "{dir}/dl/install.sh"]],
-                     **rest, "pin": ["KITE_VERSION", "{v}"]},
+            "kite": {"fetch": [{"url": self.INSTALL, "version": "1.4.0", "sha256": sha(self.files[self.INSTALL.format(version="1.4.0")]), "to": "dl/install.sh",
+                                "track": self.TRACK, "found": {"from": "file", "url": "{url}.sha256"}}],
+                     "online": "Its installer downloads the build for this machine from dl.example.org.", "steps": [["sh", "{dir}/dl/install.sh"]]},
             # The program itself, a file a platform, its vendor stating no digest.
-            "wren": {"rev": 5, "fetch": [{"url": self.PROG.replace("{plat}", PLATS[p]), "version": "1.4.0", "sha256": sha(self.files[self.prog("1.4.0", p)]),
-                                          "to": "dl/kite.tar.gz", "platform": p, "track": self.TRACK} for p in PLATS],
-                     "steps": [["mkdir", "-p", "{home}/.local/bin"], ["tar", "-xzf", "{dir}/dl/kite.tar.gz", "-C", "{home}/.local/bin"]], **rest},
+            "wren": {"fetch": [{"url": self.PROG.replace("{plat}", PLATS[p]), "version": "1.4.0", "sha256": sha(self.files[self.prog("1.4.0", p)]),
+                                "to": "dl/kite.tar.gz", "platform": p, "track": self.TRACK} for p in PLATS],
+                     "steps": [["sh", "{dir}/install.sh"]]},
             # A vendor's one moving script: no version, nothing to track.
-            "lark": {"rev": 1, "fetch": [{"url": self.SCRIPT, "sha256": sha(self.files[self.SCRIPT]), "to": "dl/install.sh"}],
-                     "online": "Its installer downloads the rest from get.example.org.", "steps": [["bash", "{dir}/dl/install.sh"]], **rest},
-            # The older form: a vendor's installer handed to a shell as it arrives.
-            "pipit": {"rev": 1, "script": "curl -fsSL https://get.example.org/pipit | bash", **rest},
-        }})
+            "lark": {"fetch": [{"url": self.SCRIPT, "sha256": sha(self.files[self.SCRIPT]), "to": "dl/install.sh"}],
+                     "online": "Its installer downloads the rest from get.example.org.", "steps": [["bash", "{dir}/dl/install.sh"]]},
+        }.items():
+            os.makedirs(os.path.join(self.agents, name))
+            m = {**base, "name": name, "label": name.capitalize(), "install": install, "notes": None}
+            del m["notes"]
+            with open(self.manifest(name), "w", encoding="utf-8") as f:
+                f.write(json.dumps(m, indent=1, sort_keys=True) + "\n")
+        # A folder that holds no manifest is no pack, and is passed over.
+        os.makedirs(os.path.join(self.agents, "empty"))
+
+    def manifest(self, name):
+        return os.path.join(self.agents, name, "bbtool.json")
 
     def prog(self, version, plat):
         return self.PROG.format(version=version, plat=PLATS[plat])
@@ -782,51 +796,61 @@ class Agents(Case):
 
     def run_tool(self, *argv):
         said = []
-        rc = pins.main([*argv, "--file", self.table, "--agents", self.recipes], out=said.append)
+        rc = pins.main([*argv, "--file", self.table, "--agents", self.agents], out=said.append)
         return rc, "\n".join(said)
 
-    def recipe(self, name):
-        with open(self.recipes, encoding="utf-8") as f:
-            return json.load(f)["recipes"][name]
+    def install(self, name):
+        with open(self.manifest(name), encoding="utf-8") as f:
+            return json.load(f)["install"]
 
-    def test_check_asks_each_recipe_by_its_own_data_and_writes_nothing(self):
-        with open(self.recipes, encoding="utf-8") as f:
-            before = f.read()
+    def texts(self):
+        out = {}
+        for name in ("kite", "wren", "lark"):
+            with open(self.manifest(name), encoding="utf-8") as f:
+                out[name] = f.read()
+        return out
+
+    def test_check_asks_each_pack_by_its_own_data_and_writes_nothing(self):
+        before = self.texts()
         rc, out = self.run_tool("check")
         self.assertEqual(rc, 0, out)
         self.assertIn("kite: dl/install.sh is at 1.4.0 " + sha(self.files[self.INSTALL.format(version="1.4.0")])[:12] + " (its track finds the version it is pinned to)", out)
         self.assertIn("wren: dl/kite.tar.gz for linux/arm64 is at 1.4.0", out)
         self.assertIn("lark: dl/install.sh is at " + sha(self.files[self.SCRIPT])[:12], out)
-        self.assertNotIn("pipit", out, "a recipe that pins nothing is not asked about, unless it is named")
         # A file with a version is not downloaded to be checked; the moving script is asked for its bytes.
         self.assertEqual([u for u in self.fetched if "kite" in u], [self.SCRIPT])
-        with open(self.recipes, encoding="utf-8") as f:
-            self.assertEqual(f.read(), before)
-        rc, out = self.run_tool("check", "pipit")
-        self.assertEqual((rc, out.splitlines()[0]), (0, f"pipit: not pinned ({packformat.PIPED_SAID})"))
+        self.assertEqual(self.texts(), before)
         # The table's rows are asked beside them, as before.
-        self.assertIn("go: its download is at go1.99.0", self.run_tool("check")[1])
+        self.assertIn("go: its download is at go1.99.0", out)
+        rc, out = self.run_tool("check", "empty")
+        self.assertEqual((rc, out), (1, "pins: no toolchain or coding agent named empty"))
 
-    def test_move_writes_the_new_pin_into_the_recipes_and_leaves_the_table(self):
-        table = self.read()
+    def test_move_writes_the_new_pin_into_the_manifest_and_leaves_the_table(self):
+        table, before = self.read(), self.texts()
         self.out("1.5.0")
         rc, out = self.run_tool("check", "kite", "wren", "lark")
         self.assertEqual(rc, 3, out)
         self.assertIn("2 row(s) would move", out)
         rc, out = self.run_tool("move", "kite", "wren")
         self.assertEqual(rc, 0, out)
-        kite, wren = self.recipe("kite"), self.recipe("wren")
+        kite, wren = self.install("kite"), self.install("wren")
         new = self.INSTALL.format(version="1.5.0")
-        self.assertEqual((kite["rev"], kite["fetch"][0]["version"], kite["fetch"][0]["sha256"]), (3, "1.5.0", sha(self.files[new])))
+        self.assertEqual((kite["fetch"][0]["version"], kite["fetch"][0]["sha256"]), ("1.5.0", sha(self.files[new])))
         self.assertIn(f"stated by {new}.sha256", out, "its publisher's own statement, with nothing downloaded")
         self.assertNotIn(new, self.fetched)
         # The address keeps its {version}, and everything a node reads beside the pin is as it was.
-        self.assertEqual((kite["fetch"][0]["url"], kite["steps"], kite["online"][:13], kite["pin"]), (self.INSTALL, [["sh", "{dir}/dl/install.sh"]], "Its installer", ["KITE_VERSION", "{v}"]))
+        self.assertEqual((kite["fetch"][0]["url"], kite["steps"], kite["online"][:13]), (self.INSTALL, [["sh", "{dir}/dl/install.sh"]], "Its installer"))
         # A program a platform moves as one set: its vendor states no digest, so each file is hashed here.
-        self.assertEqual((wren["rev"], [(f["platform"], f["version"], f["sha256"]) for f in wren["fetch"]]),
-                         (6, [(p, "1.5.0", sha(self.files[self.prog("1.5.0", p)])) for p in PLATS]))
+        self.assertEqual([(f["platform"], f["version"], f["sha256"]) for f in wren["fetch"]],
+                         [(p, "1.5.0", sha(self.files[self.prog("1.5.0", p)])) for p in PLATS])
         self.assertIn("downloaded and hashed here", out)
-        self.assertEqual(self.recipe("lark")["rev"], 1, "a recipe that was not named is left alone")
+        now = self.texts()
+        self.assertEqual(now["lark"], before["lark"], "a pack that was not named is left alone")
+        # Written back as a manifest is kept, so the diff is the pin's lines.
+        for name in ("kite", "wren"):
+            with open(self.manifest(name), encoding="utf-8") as f:
+                self.assertEqual(now[name], json.dumps(json.load(f), indent=1, sort_keys=True) + "\n", name)
+            self.assertEqual(os.listdir(os.path.join(self.agents, name)), ["bbtool.json"], "what each version changed is the catalog's to keep, never this tree's")
         self.assertEqual(self.read(), table, "no row of the table moved, so the table is not written")
         self.assertEqual(self.run_tool("check")[0], 0)
 
@@ -840,10 +864,10 @@ class Agents(Case):
         self.assertIn(f"lark: NOT ITS PIN: dl/install.sh, {self.SCRIPT} answers sha256 {sha(self.files[self.SCRIPT])}", out)
         rc, out = self.run_tool("move", "lark")
         self.assertEqual(rc, 0, out)
-        self.assertEqual((self.recipe("lark")["rev"], self.recipe("lark")["fetch"][0]["sha256"]), (2, sha(self.files[self.SCRIPT])))
+        self.assertEqual(self.install("lark")["fetch"][0]["sha256"], sha(self.files[self.SCRIPT]))
         self.assertEqual(self.run_tool("verify", "lark")[0], 0)
 
-    def test_verify_holds_each_recipe_s_file_for_a_platform_to_its_pin(self):
+    def test_verify_holds_each_pack_s_file_for_a_platform_to_its_pin(self):
         rc, out = self.run_tool("verify", "kite", "wren", "--platform", "linux/arm64")
         self.assertEqual(rc, 0, out)
         self.assertIn("kite: dl/install.sh is its pin", out)
@@ -851,16 +875,17 @@ class Agents(Case):
         self.assertNotIn("linux/amd64", out)
         self.assertIn("every one of the 2 pinned file(s) asked for is its pin", out)
 
-    def test_the_shipped_recipes_are_the_rows_beside_the_shipped_table(self):
-        # With no file named: the one copy the agent table reads, each
-        # under the name its row in the Library has.
+    def test_the_agents_this_tree_carries_are_rows_beside_the_shipped_table(self):
+        # With no file named: each folder of packs/agents, under its pack's name.
         import agents  # noqa: PLC0415
-        doc = pins.load(pins.AGENTS)
-        self.assertEqual(doc["recipes"], {a.id: a.install for a in agents.TABLE})
-        rows = pins.agent_rows(doc["recipes"])
-        self.assertEqual([r["name"] for r in rows], [a.tool for a in agents.TABLE])
-        self.assertTrue(all(pins.is_pinned(r) for r in rows), "every shipped recipe holds what it fetches")
-        self.assertEqual(sorted(packformat.held(r)[0] for r in rows), sorted(packformat.agent_held(a.install)["word"] for a in agents.TABLE))
+        docs, bad = pins.agent_docs(pins.AGENTS)
+        self.assertEqual(bad, [])
+        rows = [pins.table(d)[0] for d in docs]
+        self.assertEqual([r["name"] for r in rows], list(agents.bundled_ids()))
+        self.assertTrue(all(pins.is_pinned(r) for r in rows), "every one holds what it fetches")
+        self.assertEqual({packformat.held(r)[0] for r in rows}, {"pinned"}, "and its steps run with no network")
+        self.assertTrue(all(any(d["_pack"]["name"] == i for d in pins.shipped_docs() if d.get("_pack")) for i in agents.bundled_ids()),
+                        "and a check of everything this tree ships asks each")
 
 
 class Asks(unittest.TestCase):

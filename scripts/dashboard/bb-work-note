@@ -3,7 +3,7 @@
 has that file open.
 
 Runs before every file-writing tool in a Claude session, with the project and
-the account baked into its command line by bb-tty's claude_scope(). It does two
+the account baked into its command line by bb-tty's settings_scope(). It does two
 things and neither of them is a refusal:
 
   * writes the file (and a guess at the symbol) into overlap.py's notes, so
@@ -32,6 +32,12 @@ import json
 import os
 import re
 import sys
+
+# A variable set under a prefix AerieOS had before is taken over under
+# today's as the table's reader loads (lib/product.py), before anything
+# here reads one: a session started before still has only the earlier name.
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import product  # noqa: E402, F401
 
 # A definition, in the languages this box builds. Anchored at the start of a
 # line because that is the only part of "what function is this" that is cheap
@@ -86,7 +92,7 @@ def house_rules(project, rel, told=()):
     """(what to say, the names) for the conditional rules this path fires,
     read from the store here, on the controller. On a node the same comes
     back in the note's answer (hooks.py), which is how a session there is
-    told at all (B686: it used to be silent on a node, which is every
+    told at all (it used to be silent on a node, which is every
     session). Silent on any failure: a rule that cannot be read is never
     worth taking an edit with."""
     try:
@@ -116,7 +122,7 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     # Recorded relative to the tree, so the same file in two worktrees is one
     # name, and the whole point is comparing across them.
-    root = os.environ.get("BB_TREE") or ""
+    root = os.environ.get("AERIE_TREE") or ""
     rel = os.path.relpath(path, root) if root and path.startswith(root) else path
     symbol = symbol_for(path, spec.get("old_string"))
     rulehook = hooklib()
@@ -135,8 +141,8 @@ def main():
         overlap.configure(state=os.environ.get("DASHBOARD_STATE", "/config"),
                           workspace=os.environ.get("WORKSPACE", "/workspace"),
                           write_json=rulehook.write_json)
-        # Keyed by account and agent (R95), named the same way.
-        me = overlap.key(session, os.environ.get("BB_AGENT") or "claude")
+        # Keyed by account and agent, named the same way.
+        me = overlap.key(session, os.environ.get("AERIE_AGENT") or "")
         others = [overlap.said(o) for o in overlap.others_touching(project, me, rel)]
         overlap.note(project, me, rel, symbol)
         ruled, names = house_rules(project, rel, rulehook.fired(project, req.get("session_id")))
@@ -164,7 +170,7 @@ def main():
     # transcript and the note is still on disk.
     json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                       "additionalContext": say}}, sys.stdout)
-    print(f"\n[builderbot] {say}", file=sys.stderr)
+    print(f"\n{product.said} {say}", file=sys.stderr)
 
 
 if __name__ == "__main__":

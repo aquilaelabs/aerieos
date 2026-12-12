@@ -1,4 +1,4 @@
-"""The LAN card in a bridge on AerieOS (R219): what is written, when it is
+"""The LAN card in a bridge on AerieOS: what is written, when it is
 done at all, and VMs given a port on it, which reaches the host where
 macvtap did not."""
 import os
@@ -37,12 +37,16 @@ class Bridge(unittest.TestCase):
         self.assertIn("MACAddress=52:54:00:12:34:56", netdev)
         self.assertIn("Bridge=br0", files[self.lb.port_path("enp3s0")])
         self.assertIn("ClientIdentifier=mac", files[self.lb.bridge_path()])
-        # The port's file sorts ahead of the image's DHCP and the page's own.
-        names = sorted(os.path.basename(p) for p in (self.lb.port_path("enp3s0"), "80-dhcp.network",
-                                                     "00-builderbot-enp3s0.network"))
-        self.assertEqual(names[0], "00-aerieos-port-enp3s0.network")
-        # ...and the page's file for br0 sorts ahead of the bridge's own.
-        self.assertLess("00-builderbot-br0.network", os.path.basename(self.lb.bridge_path()))
+        # The port's file sorts ahead of the image's DHCP and of the page's
+        # own under any slug, today's or an earlier one...
+        for s in (self.lb.names.SLUG, *self.lb.names.EARLIER_SLUGS, "a", "zz"):
+            names = sorted(os.path.basename(p) for p in (self.lb.port_path("enp3s0"), "80-dhcp.network", f"00-{s}-enp3s0.network"))
+            self.assertEqual(names[0], os.path.basename(self.lb.port_path("enp3s0")), s)
+            # ...and the page's file for br0 sorts ahead of the bridge's own.
+            self.assertLess(f"00-{s}-br0.network", os.path.basename(self.lb.bridge_path()), s)
+        # A port's file as an earlier build named it goes.
+        for p in self.lb.earlier_port_paths("enp3s0"):
+            self.assertIsNone(files[p])
 
     def test_the_cards_mac_is_read(self):
         with open(f"{self.net}/enp3s0/address", "w") as f:
@@ -58,7 +62,7 @@ class Bridge(unittest.TestCase):
         self.assertIsNone(files[self.lb.page_path("enp3s0")])
 
     def test_the_sticks_static_address_is_the_bridges(self):
-        # B944: the stick's static address was for the wired cards, and the
+        # The stick's static address was for the wired cards, and the
         # card, a port of br0, answers on none: the server took a DHCP lease.
         stick = "[Match]\nName=en* eth*\n\n[Network]\nAddress=192.168.1.15/24\nGateway=192.168.1.1\nDNS=192.168.1.1\nDNS=1.1.1.1\n"
         br = self.lb.plan("enp3s0", stick_text=stick)[self.lb.bridge_path()]
@@ -73,7 +77,7 @@ class Bridge(unittest.TestCase):
         self.assertIn("next boot", w("enp3s0", boot=False))
         self.assertIn("already", w("br0"))
         self.assertIn("not a wired card", w("wlan0"))
-        with mock.patch.dict(os.environ, {"BUILDERBOT_NO_LAN_BRIDGE": "1"}):
+        with mock.patch.dict(os.environ, {"AERIE_NO_LAN_BRIDGE": "1"}):
             self.assertIn("switched off", w("enp3s0"))
 
     def test_macvtap_vms_move_to_the_bridge(self):
@@ -117,6 +121,10 @@ class Ensure(unittest.TestCase):
         p = mock.patch.object(self.lb.time, "sleep", lambda s: None)
         p.start()
         self.addCleanup(p.stop)
+        self.pending = os.path.join(tempfile.mkdtemp(), "var", "lan-bridge.pending")
+        p = mock.patch.dict(os.environ, {"AERIE_LAN_BRIDGE_PENDING": self.pending})
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_confirmed(self):
         def reload(_i):
@@ -124,17 +132,64 @@ class Ensure(unittest.TestCase):
         with mock.patch.object(self.lb, "_reload", reload):
             self.assertEqual(self.lb.ensure(True, confirm_s=5), (True, ""))
         self.assertIn("MACAddress=52:54:00:12:34:56", open(f"{self.d}/00-aerieos-br0.netdev").read())
+        self.assertFalse(os.path.exists(self.pending), "nothing left to put back once it held")
 
     def test_put_back_without_an_address(self):
         done, why = self.lb.ensure(True, confirm_s=0.01)
         self.assertFalse(done)
         self.assertIn("put back", why)
         self.assertEqual(sorted(os.listdir(self.d)), ["80-dhcp.network"])
+        self.assertFalse(os.path.exists(self.pending))
+
+    def test_an_agent_that_stops_midway_leaves_the_next_one_what_to_put_back(self):
+        # The agent ends after the files are written and before br0 is seen
+        # to hold an address: what the files were is on disk by then, and
+        # the next agent puts them back where br0 holds none.
+        class Stopped(BaseException):
+            pass
+
+        def dies(_i):
+            raise Stopped()
+        with mock.patch.object(self.lb, "_reload", dies), self.assertRaises(Stopped):
+            self.lb.ensure(True, confirm_s=5)
+        self.assertIn("00-aerieos-br0.netdev", os.listdir(self.d), "the change is half made")
+        self.assertEqual(os.stat(self.pending).st_mode & 0o777, 0o600)
+        reloaded = []
+        with mock.patch.object(self.lb, "_reload", reloaded.append):
+            done, why = self.lb.ensure(True, confirm_s=0.01)
+        self.assertEqual((done, reloaded), (False, ["enp3s0"]))
+        self.assertIn("put back", why)
+        self.assertEqual(sorted(os.listdir(self.d)), ["80-dhcp.network"])
+        self.assertFalse(os.path.exists(self.pending))
+
+    def test_a_change_left_midway_that_held_is_kept(self):
+        class Stopped(BaseException):
+            pass
+
+        def dies(_i):
+            raise Stopped()
+        with mock.patch.object(self.lb, "_reload", dies), self.assertRaises(Stopped):
+            self.lb.ensure(True, confirm_s=5)
+        self.route[0], self.v4 = "br0", True
+        os.makedirs(f"{self.net}/br0/bridge")
+        self.assertEqual(self.lb.ensure(True, confirm_s=5), (False, "already bridged"))
+        self.assertIn("00-aerieos-br0.netdev", os.listdir(self.d))
+        self.assertFalse(os.path.exists(self.pending))
+
+    def test_a_record_that_names_another_folder_writes_nothing(self):
+        import json
+        elsewhere = os.path.join(tempfile.mkdtemp(), "passwd.network")
+        os.makedirs(os.path.dirname(self.pending))
+        with open(self.pending, "w") as f:
+            json.dump({"iface": "enp3s0", "before": {elsewhere: "x"}}, f)
+        self.assertEqual(self.lb.settle(confirm_s=0.01), "")
+        self.assertFalse(os.path.exists(elsewhere))
+        self.assertFalse(os.path.exists(self.pending))
 
 
 class Picked(unittest.TestCase):
     """A VM's network source, model and MAC as the old system's form picks
-    them (R219 step 4): written into the domain and read back."""
+    them: written into the domain and read back."""
     XML = ("<domain><name>v</name><memory unit='KiB'>1048576</memory><currentMemory unit='KiB'>1048576</currentMemory>"
            "<vcpu>1</vcpu><devices><interface type='network'><mac address='52:54:00:01:02:03'/>"
            "<source network='bbvm-n1'/><model type='virtio'/></interface></devices></domain>")
@@ -166,7 +221,7 @@ class Picked(unittest.TestCase):
     def test_the_names_are_checked(self):
         for good in ("project", "lan", "br:br1", "net:default"):
             self.assertTrue(self.hw.net_ok(good), good)
-        # ...and never a container network's bridge picked by name (R247 step 5).
+        # ...and never a container network's bridge picked by name.
         for bad in ("br:", "net:bbvm-n2", "br:a b", "host", "net:../x", "br:docker0", "br:br-08a7d334e448"):
             self.assertFalse(self.hw.net_ok(bad), bad)
 

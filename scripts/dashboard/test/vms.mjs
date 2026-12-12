@@ -1,17 +1,19 @@
 #!/usr/bin/env node
-// The VMs page (R91): a node with VM host installed, enrolled here by hand
+// The VMs page: a node with VM host installed, enrolled here by hand
 // with its census; New VM queues the node's vm job and the row says so; the
 // agent's result and its census make the row running with its address; Stop,
 // a snapshot and Remove each a vm job; a session's aerie vm is held to its
 // project's Make VMs dial (deny refuses, ask goes to the bell, auto does it),
 // and a session never makes Windows.
-import { URL, launch, newPage, ok, done, ready, DIR, until, OWNER as H, asSession, REPO } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, DIR, until, OWNER as H, asSession, REPO, section } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGJ0ZXN0a2V5Zm9ydGhldm1tYW5hZ2VydGVzdHMx test';
 
 const browser = await launch();
+// Pictures of the page for a look by eye, where a folder is named for them.
+const shot = async (p, name) => { if (process.env.AERIE_SHOT_DIR) await p.screenshot({ path: `${process.env.AERIE_SHOT_DIR}/${name}-${process.env.DASHBOARD_TEST_ENGINE || 'chromium'}.png` }); };
 const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
 await page.goto(URL);
 await ready(page);
@@ -19,7 +21,7 @@ await ready(page);
 const base = URL.replace(/\/$/, '');
 const call = async (path, body, headers = H) => {
   const r = await fetch(base + path, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) });
-  // An agent poll with no work for it may answer nothing at all (B173).
+  // An agent poll with no work for it may answer nothing at all.
   const t = await r.text();
   return { status: r.status, ...(t ? JSON.parse(t) : {}) };
 };
@@ -47,6 +49,66 @@ await hello([]);
 ok(en.ok, 'a node with VM host installed is enrolled');
 await call('/api/prefs', { project: 'alpha', nodes: [minted.id], node: minted.id });
 
+// The page is a node's, as the Containers page is: the group's picker and
+// its state pill stand over it, it carries no picker of its own, a node
+// without VM host says so with the way to it, and one pick drives both pages.
+await section('The header picks the node, as on Containers', async () => {
+  await page.evaluate(async () => { await loadVms(); drawPanes(); });
+  await page.waitForFunction(id => [...document.querySelectorAll('.pane .bar #ndPick option')].some(o => o.value === id), minted.id, { timeout: 20000 });
+  const picks = await page.$$eval('.pane .bar #ndPick option', os => os.map(o => [o.value, o.textContent]));
+  ok(picks.some(([v]) => v === minted.id) && !await page.$('#vmPickNode') && !await page.$('.pane .bar .pname'),
+     `the VMs page wears the group's node picker, not the group's name, and has no picker of its own (${picks.map(p => p[1]).join(', ')})`);
+  const other = picks.find(([v]) => v && v !== minted.id);
+  if (other){
+    await page.selectOption('.pane .bar #ndPick', other[0]);
+    await page.waitForSelector('.vmtab .vmnohost', { timeout: 15000 });
+    const said = await page.evaluate(() => ({ page: document.querySelector('.vmtab .vmnohost').textContent.replace(/\s+/g, ' ').trim(),
+      tab: document.querySelector('.pane .bar [data-subnav="vms"]')?.className || '', why: saidOf(document.querySelector('.pane .bar [data-subnav="vms"]')),
+      link: document.querySelector('.vmtab .vmnohost a')?.getAttribute('href') || '' }));
+    await shot(page, 'vms-no-host');
+    ok(/VM host is not installed on this node/.test(said.page) && /kvmbox has it/.test(said.page) && /\boff\b/.test(said.tab)
+       && /VM host is not installed/.test(said.why) && said.link.includes(encodeURIComponent(other[0])),
+       `a node without VM host says so on the page and on its sub-tab, with the way to install it and who has it (${JSON.stringify(said)})`);
+  }
+  await page.selectOption('.pane .bar #ndPick', minted.id);
+  await page.waitForFunction(() => document.querySelector('#bVmNew') && !document.querySelector('#bVmNew').disabled && !document.querySelector('.vmtab .vmnohost'), null, { timeout: 15000 });
+  const head = await page.evaluate(() => ({ pill: document.querySelector('.pane .bar .ndstate')?.textContent.trim() || '',
+    vms: vmsNode, docker: dockerNode, off: /\boff\b/.test(document.querySelector('.pane .bar [data-subnav="vms"]')?.className || '') }));
+  ok(head.pill && head.vms === minted.id && head.docker === minted.id && !head.off,
+     `picked, the header says the node's state beside it and the Containers page follows the same node (${JSON.stringify(head)})`);
+});
+
+// One pick carries across the rail's groups: the node picked on Containers
+// is the one Build and Machines open on, a pick there comes back here, and
+// a reload keeps it.
+await section('The node picked carries from one group of the rail to the next', async () => {
+  const at = async (group, tool) => {
+    await page.evaluate(([g, t]) => railGo(g, t), [group, tool]);
+    await page.waitForFunction(k => tabOf(panes[0])?.kind === k && document.querySelector('.pane .bar #ndPick'), tool, { timeout: 20000 });
+    await page.waitForTimeout(400);
+    return page.$eval('.pane .bar #ndPick', s => s.value);
+  };
+  const build = await at('build', 'library'), machines = await at('machines', 'nodes');
+  ok(build === minted.id && machines === minted.id,
+     `the node picked on Containers is the one Build and Machines open on (${JSON.stringify({ build, machines, picked: minted.id })})`);
+  const other = await page.$$eval('.pane .bar #ndPick option', (os, id) => os.map(o => o.value).find(v => v && v !== id) || '', minted.id);
+  if (other){
+    await page.selectOption('.pane .bar #ndPick', other);
+    const back = await at('containers', 'vms'), lib = await at('build', 'library');
+    ok(back === other && lib === other, `a pick on Machines comes back to Containers and to Build (${JSON.stringify({ back, lib, other })})`);
+  }
+  await at('containers', 'vms');
+  await page.selectOption('.pane .bar #ndPick', minted.id);
+  await page.reload();
+  await ready(page);
+  const kept = await at('build', 'library');
+  ok(kept === minted.id && await page.evaluate(() => localStorage.getItem('bb.node')) === minted.id,
+     `the pick is kept in the browser for every group, across a reload (${kept})`);
+  await at('containers', 'vms');
+  await page.evaluate(async () => { await loadVms(); drawPanes(); });
+  await page.waitForFunction(() => document.querySelector('#bVmNew') && !document.querySelector('#bVmNew').disabled, null, { timeout: 15000 });
+});
+
 // New VM, from the page's dialog.
 await page.evaluate(async () => { await loadVms(); });
 await page.waitForFunction(() => document.querySelector('#bVmNew') && !document.querySelector('#bVmNew').disabled, null, { timeout: 15000 });
@@ -59,7 +121,7 @@ await page.fill('#vmName', 'db');
 await page.selectOption('#vmProject', 'alpha');
 await page.selectOption('#vmOs', 'debian-13');
 // Make it with no key is refused, and the reason is where it can be read,
-// above the dialog's footer, not behind it (B304).
+// above the dialog's footer, not behind it.
 await page.click('#vmGo');
 await page.waitForFunction(() => !document.getElementById('vmWhyF').hidden, null, { timeout: 10000 });
 const seen = await page.evaluate(() => { const w = document.getElementById('vmWhy').getBoundingClientRect();
@@ -67,6 +129,11 @@ const seen = await page.evaluate(() => { const w = document.getElementById('vmWh
   return { text: document.getElementById('vmWhy').textContent, bottom: Math.round(w.bottom), foot: f ? Math.round(f.top) : innerHeight }; });
 ok(/ssh public key/.test(seen.text) && seen.bottom <= seen.foot,
    `a refused Make it says why where it can be read, above the dialog's foot (${JSON.stringify(seen)})`);
+// ...and the press is given back whole: live, its word showing, no ring and
+// no word of the press left as its name.
+const goBack = await page.$eval('#vmGo', b => ({ dead: b.disabled, busy: b.getAttribute('aria-busy'), ring: b.classList.contains('working'), word: b.textContent.trim(), said: b.getAttribute('aria-label') }));
+ok(goBack.dead === false && !goBack.busy && !goBack.ring && goBack.word === 'Make it' && goBack.said !== 'Making',
+   `...and Make it is given back as it was, with no ring left on it (${JSON.stringify(goBack)})`);
 await page.fill('#vmKey', KEY);
 await page.click('#vmGo');
 const job = await until(async () => ((await call('/api/v1/jobs?active=1')).jobs || []).find(x => x.type === 'vm'), 10000, 250);
@@ -76,6 +143,31 @@ ok(job?.spec?.action === 'create' && job.spec.domain === 'bbvm-alpha-db' && job.
 await page.waitForFunction(() => /being made/.test(document.querySelector('.vmtab [data-vm-key="alpha/db"]')?.textContent || ''), null, { timeout: 15000 });
 ok(await page.$eval('.vmtab', e => !!e.querySelector('.dmcard .dmgroup') && /alpha/.test(e.querySelector('.dmgroup').textContent)),
    '...and the row stands in its space\'s card, being made');
+// ...the space's, never the repository's: alpha's
+// space renamed (a session there holds it from a move) heads alpha's VMs
+// by the space's new name, and its own again when renamed back.
+await section("A VM stands under its repository's space, named as the space", async () => {
+  const key = (((await call('/api/status')).projects || []).find(p => p.name === 'alpha') || {}).project;
+  const was = ((await call('/api/status')).repos || {})[key]?.name;
+  const rn = await call('/api/repos', { action: 'rename', key, to: 'Fleet' });
+  await page.evaluate(() => refresh());
+  let last = null;
+  const fleet = await until(async () => {
+    const r = last = await page.evaluate(async k => { await refresh(); drawPanes(); return { heads: [...document.querySelectorAll('.vmtab .dmgroup b')].map(b => b.textContent.trim()),
+      space: state?.repos?.[k]?.name, repo: projLabel('alpha') }; }, key);
+    return r.heads.includes('Fleet') ? r : null;
+  }, 15000, 300);
+  ok(rn.status === 200 && fleet && fleet.space === 'Fleet',
+     `a VM stands under its repository's space, named as the space (${JSON.stringify(fleet || last)} ${rn.error || ''})`);
+  await call('/api/repos', { action: 'rename', key, to: was });
+  await page.evaluate(() => refresh());
+});
+// What it cannot take while it is made is drawn dead, never left out, and
+// the row says why.
+const making = await page.$eval('.vmtab [data-vm-key="alpha/db"]', e => ({
+  start: e.querySelector('[data-vm="start"]')?.disabled, why: e.querySelector('.vmwait')?.textContent || '' }));
+ok(making.start === true && /wait until it is made/.test(making.why),
+   `...its Start drawn dead while it is made, the row saying why (${JSON.stringify(making)})`);
 
 // The agent takes it, it succeeds, and its census says it runs with an address.
 const took = await agent('work', { running: [], wait: 0 });
@@ -89,8 +181,8 @@ const row = await page.$eval('.vmtab [data-vm-key="alpha/db"]', e => ({ text: e.
 ok(/running/.test(row.text) && /ok/.test(row.pill) && /ssh builder@10\.232\.0\.12/.test(row.text) && /Debian 13/.test(row.text)
    && /kvmbox/.test(row.text) && row.stop && row.con && row.snap,
    `once made it runs: its pill, how to reach it, its OS and node, Stop, Console and its snapshot with Revert (${row.text.slice(0, 120)})`);
-// Domains the node's libvirt has that AerieOS did not make (R165 step
-// 1): an administrator reads them under Not AerieOS's, by name, state
+// Domains the node's libvirt has that AerieOS did not make:
+// an administrator reads them under Not AerieOS's, by name, state
 // and size, with Clone into a space alone to press, and the tiles count
 // AerieOS's own.
 await agent('hello', { census: { ...CENSUS, vms: [{ name: 'bbvm-alpha-db', state: 'running', ip: '10.232.0.12', vcpus: 2, mem_mb: 2048, snapshots: ['clean'] }],
@@ -101,10 +193,10 @@ await page.waitForSelector('.vmtab .vmothers', { timeout: 15000 });
 const foreign = await page.evaluate(() => ({
   rows: [...document.querySelectorAll('.vmtab .vmother')].map(r => r.textContent.replace(/\s+/g, ' ').trim()),
   buttons: document.querySelectorAll('.vmtab .vmothers button').length,
-  // Clone into a space (R163 step 12): live on the stopped one, dead with
+  // Clone into a space: live on the stopped one, dead with
   // why on the running one, and nothing else to press.
   clone: [...document.querySelectorAll('.vmtab .vmothers [data-vmclone]')].map(b => `${b.dataset.vmfrom}:${b.disabled ? 'dead' : 'live'}`),
-  running: document.querySelector('.vmtab .tiles')?.textContent.replace(/\s+/g, ' ') || '',
+  running: document.querySelector('.vmtab .pgline')?.textContent.replace(/\s+/g, ' ') || '',
 }));
 ok(foreign.rows.length === 2 && /win11 ?running/.test(foreign.rows[0]) && /4 vCPU · 8 GB/.test(foreign.rows[0]) && foreign.buttons === 2
    && JSON.stringify(foreign.clone) === '["win11:dead","old-box:live"]' && /shut it down to clone it/.test(foreign.rows[0]) && /1 running/.test(foreign.running),
@@ -115,7 +207,7 @@ await page.waitForFunction(() => !document.querySelector('.vmtab .vmothers'), nu
 ok(true, '...and the list goes with the next census that has none');
 
 // A Stop its system did not take (an installer with no ACPI daemon) is said
-// on the row after a while, pointing at Force stop (B308).
+// on the row after a while, pointing at Force stop.
 await page.evaluate(() => { vmStopAsked['alpha/db'] = Date.now() - 60000; readMoved('vms'); drawPanes(); });
 await page.waitForFunction(() => /asked to shut down/.test(document.querySelector('.vmtab [data-vm-key="alpha/db"]')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
 const ignored = await page.evaluate(() => {
@@ -126,7 +218,19 @@ const ignored = await page.evaluate(() => {
 ok(/asked to shut down .* still running/.test(ignored) && /Force stop/.test(ignored),
    `a Stop the VM's system ignored is said on its row, with Force stop named (${(ignored.match(/asked to shut down[^.]*/) || [''])[0]})`);
 
-// The notebook's VMs view (R96): the project's own VMs, beside Docker in
+await shot(page, 'vms-page');
+if (process.env.AERIE_SHOT_DIR){
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.waitForTimeout(600);
+  await shot(page, 'vms-page-393');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => openDocker());
+  await page.waitForTimeout(1500);
+  await shot(page, 'containers-page');
+  await page.evaluate(() => openVmsTab());
+  await page.waitForTimeout(800);
+}
+// The notebook's VMs view: the project's own VMs, beside Docker in
 // its Ship group, drawn from the page's rows, with New VM in its head.
 await page.evaluate(() => openNotebook('alpha', 'vms'));
 await page.waitForFunction(() => /1 running of 1/.test((document.querySelector('.nbview[data-view="vms"] #nvHint')?.textContent || '').replace(/\s+/g, ' ')), null, { timeout: 15000 });
@@ -135,10 +239,45 @@ const nv = await page.evaluate(() => {
   return { ship: [...document.querySelectorAll('.nbsub [data-in="ship"]')].map(b => b.dataset.v).join(),
            row: !!v.querySelector('[data-vm-key="alpha/db"]'), newVm: !v.querySelector('#nvNew').hidden };
 });
-ok(nv.ship === 'artifacts,docker,vms,signing' && nv.row && nv.newVm,
+ok(nv.ship === 'artifacts,docker,vms,kubernetes,discord,signing' && nv.row && nv.newVm,
    `a space's notebook has VMs beside Docker in Ship, its own VM's row and New VM in its head (${JSON.stringify(nv)})`);
+// ...in the Docker view's shape: Cards and List at the head of its control
+// row, the one choice the VMs page keeps, and the node its VMs are on said
+// there before what a session may do.
+const nvShape = await page.evaluate(() => {
+  const v = document.querySelector('.nbview[data-view="vms"]');
+  const said = v.querySelector('.nbhead .nbsaidslot')?.textContent.replace(/\s+/g, ' ').trim() || '';
+  const seg = [...v.querySelectorAll('.nbhead #nvSeg [data-vmview]')].map(b => b.dataset.vmview + (b.classList.contains('on') ? '*' : ''));
+  v.querySelector('#nvSeg [data-vmview="list"]').click();
+  const list = { tbl: !!v.querySelector('#nvList .tbl [data-vm-key="alpha/db"]'), on: v.querySelector('#nvSeg [data-vmview="list"]').classList.contains('on'), kept: vmView };
+  v.querySelector('#nvSeg [data-vmview="cards"]').click();
+  return { said, seg, list, cards: !v.querySelector('#nvList .tbl') && !!v.querySelector('#nvList [data-vm-key="alpha/db"]'), kept: vmView };
+});
+await shot(page, 'notebook-vms');
+if (process.env.AERIE_SHOT_DIR){
+  await page.evaluate(() => openNotebook('alpha', 'docker'));
+  await page.waitForTimeout(1500);
+  await shot(page, 'notebook-docker');
+  await page.evaluate(() => openNotebook('alpha', 'vms'));
+  await page.waitForTimeout(600);
+}
+// ...and its VMs page button opens the page on that node, the group's picker with it.
+const nvGo = await page.evaluate(async id => {
+  groupPick(railGroups().find(g => g.key === 'containers'), (nodesList || []).map(n => n.id).find(v => v !== id && v !== 'local') || id);
+  document.querySelector('.nbview[data-view="vms"] #nvOpen').click();
+  await new Promise(r => setTimeout(r, 1500));
+  const got = { kind: tabOf(panes[0])?.kind, node: vmsNode, pick: document.querySelector('.pane .bar #ndPick')?.value, row: !!document.querySelector('.vmtab [data-vm-key="alpha/db"]') };
+  openNotebook('alpha', 'vms');
+  return got;
+}, minted.id);
+ok(nvGo.kind === 'vms' && nvGo.node === minted.id && nvGo.pick === minted.id && nvGo.row,
+   `the view's VMs page button opens the page on the node its VMs are on, whatever the group had picked (${JSON.stringify(nvGo)})`);
+await page.waitForFunction(() => document.querySelector('.nbview[data-view="vms"] #nvSeg [data-vmview]'), null, { timeout: 15000 });
+ok(/^on kvmbox · a session here/.test(nvShape.said) && nvShape.seg.join() === 'cards*,list' && nvShape.list.tbl && nvShape.list.on && nvShape.list.kept === 'list'
+   && nvShape.cards && nvShape.kept === 'cards',
+   `the notebook's VMs view says its node and switches between cards and a list, as its Docker view does (${JSON.stringify(nvShape)})`);
 // Its VMs may be on more than one node: one band of chips narrows the view
-// to a node, as the Docker view's does (the operator, 19 Nov), and on one
+// to a node, as the Docker view's does, and on one
 // node there is no band.
 const nvChips = await page.evaluate(() => {
   const nb = getNotebook('alpha').nb, v = document.querySelector('.nbview[data-view="vms"]');
@@ -162,7 +301,7 @@ ok(!nvChips.one.band && nvChips.two.band && nvChips.two.chips.length === 3 && /^
 await page.evaluate(() => openVmsTab());
 await page.waitForSelector('.vmtab [data-vm-key="alpha/db"]', { timeout: 10000 });
 
-// The head is Containers' (the operator, 26 Oct): the search, Cards and List
+// The head is Containers': the search, Cards and List
 // as their pictures at a desk, and New VM; List draws each VM as a line
 // that opens into its card, and Cards brings the card back.
 const head = await page.$eval('.vmtab .docbarrow', b => ({ search: !!b.querySelector('#vmSearch'), newVm: !!b.querySelector('#bVmNew'),
@@ -178,9 +317,9 @@ const said = await page.evaluate(() => ({ q: vmsSearch, live: TABKINDS.vms.live(
 ok(narrowed && said.focus === 'vmSearch', `the search narrows the VMs as it is typed, keeping its focus (B368; ${JSON.stringify(said)})`);
 await page.fill('.pane .doc.on .vmtab #vmSearch', '');
 await page.waitForSelector('.vmtab [data-vm-key="alpha/db"]', { timeout: 5000 });
-const top = await page.$eval('.vmtab', t => ({ tiles: [...t.querySelectorAll('.tiles .tile .tl')].map(x => x.textContent).join(),
+const top = await page.$eval('.vmtab', t => ({ tiles: [...t.querySelectorAll('.pgline .pgl')].map(x => x.textContent.replace(/^\s*\d+\s*/, '').split(' ')[0]).join(),
   chips: [...t.querySelectorAll('[data-vmchip]')].map(c => c.textContent.replace(/\d+$/, '').trim()) }));
-ok(/^running,spaces,snapshots/.test(top.tiles), `the VMs page counts what runs, its spaces and snapshots in tiles, as Containers does (${JSON.stringify(top)})`);
+ok(/^running,spaces?,snapshots?/.test(top.tiles), `the VMs page's status line counts what runs, its spaces and snapshots, as Containers' does (${JSON.stringify(top)})`);
 if (top.chips.length > 2){
   const other = await page.$eval('.vmtab [data-vmchip]:not([data-vmchip=""]):not([data-vmchip="alpha"])', c => c.dataset.vmchip);
   await page.click(`.vmtab [data-vmchip="${other}"]`);
@@ -221,7 +360,7 @@ ok(denied.status === 403 && /Make VMs is deny/.test(denied.error || ''), `at den
 await call('/api/prefs', { project: 'alpha', makevms: 'ask' });
 const asked = await call('/api/vms', { action: 'new', name: 'w1', os: 'debian', keys: [KEY], why: 'a test box' }, S);
 const bell = ((await call('/api/phone')).asks || []).find(a => a.id === asked.id);
-ok(asked.id && bell?.kind === 'vm' && /vm new w1 --os debian/.test((bell.cmd || []).join(' ')),
+ok(asked.id && bell?.kind === 'vm' && /vm add w1 --os debian/.test((bell.cmd || []).join(' ')),
    `at ask it waits on the bell with the verb shown (${(bell?.cmd || []).join(' ')})`);
 await call('/api/phone', { action: 'deny', id: asked.id });
 await call('/api/prefs', { project: 'alpha', makevms: 'auto' });
@@ -247,7 +386,7 @@ for (let i = 0; i < 4; i++){
 const left = (await call('/api/vms')).vms.map(v => v.key);
 ok(!left.includes('alpha/db'), `...and once it has run the record is gone (${left.join(', ')})`);
 // A console tab whose VM went while no page watched it is dropped once the
-// records are read (B172); a page opening with one reads them itself.
+// records are read; a page opening with one reads them itself.
 const reaped = await page.evaluate(async () => {
   tabs.push({id: 'vmc-gone', kind: 'term', arg: 'vm:alpha:db', label: 'console db'});
   vmsData = null; vmsAskedForConsoles = false;
@@ -256,12 +395,12 @@ const reaped = await page.evaluate(async () => {
   return !tabs.some(t => t.id === 'vmc-gone');
 });
 ok(reaped, 'a console tab whose VM is gone leaves the dock once the records are read');
-// A Console taken over: the owner's or an administrator's (the operator,
-// 21 Oct), said in the page's data as which projects it may happen on.
+// A Console taken over: the owner's or an administrator's,
+// said in the page's data as which projects it may happen on.
 const take = await call('/api/vms', { action: 'console-take', project: 'alpha', name: 'db' });
 ok(take.ok && (await call('/api/vms')).take?.alpha === true, `the owner may take a VM's Console over (${JSON.stringify(take)})`);
 
-// From an installer (R99): an ISO on the node is offered under From, and
+// From an installer: an ISO on the node is offered under From, and
 // picking it trades the key and the node box for the firmware.
 await agent('hello', { census: { ...CENSUS, vms: [], vm_isos: [{ name: 'ubuntu-26.04-live-server-amd64.iso', mb: 3100 }] },
                        version: shipped.version, digest: shipped.digest });
@@ -284,7 +423,7 @@ const inst = await until(async () => ((await call('/api/v1/jobs?active=1')).jobs
 ok(inst?.spec?.installer?.iso === 'ubuntu-26.04-live-server-amd64.iso' && inst.spec.boot === 'uefi' && !inst.spec.image,
    `...and Make it queues a create from the ISO, UEFI, with no image (${JSON.stringify(inst?.spec?.installer)})`);
 
-// A VM's hardware beyond size (R100): the row says what it was given and
+// A VM's hardware beyond size: the row says what it was given and
 // carries the autostart switch; Hardware… on a stopped VM draws the host's
 // thread pairs and devices, and Save queues the node's hardware job.
 const took2 = await agent('work', { running: [], wait: 0 });

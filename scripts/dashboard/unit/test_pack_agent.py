@@ -1,4 +1,4 @@
-"""A coding agent from a vetted pack (R169 step 8): its adapter is data in
+"""A coding agent from a vetted pack: its adapter is data in
 the manifest, held to the shapes AerieOS already writes for the shipped
 agents, and refused when it cannot take the guards or reaches past what a
 session may set."""
@@ -17,12 +17,14 @@ import importlib.machinery  # noqa: E402
 import importlib.util  # noqa: E402
 import library  # noqa: E402
 import toolpacks  # noqa: E402
+sys.path.insert(0, os.path.dirname(__file__))
+import rowsfile  # noqa: E402
 
 KITE = {"name": "kite", "label": "Kite", "about": "A coding agent.", "platforms": ["linux/amd64"],
         "install": {"steps": [["sh", "{dir}/install.sh"]]}, "layout": {"bin": ["bin"], "tool": "bin/kite"},
         "agent": {"name": "Kite", "product": "Kite CLI", "provider": "Kite Labs", "command": "kite",
                   "briefing": {"how": "flag-text", "flag": "--rules"},
-                  "hooks": {"file": ".kite/hooks/builderbot.json", "shape": "grouped", "payload": "camel",
+                  "hooks": {"file": ".kite/hooks/guards.json", "shape": "grouped", "payload": "camel",
                             "events": {"pre": "PreToolUse", "prompt": "UserPromptSubmit", "stop": "Stop", "recall": "PostCompact"},
                             "tools": {"shell": ["run_command"]}},
                   "env": {"KITE_DISABLE_AUTOUPDATER": "1"}, "respawn": ["-c"],
@@ -67,7 +69,7 @@ class PackAgent(unittest.TestCase):
             self.assertTrue(any(said in e for e in errors), (name, errors))
 
     def test_what_a_session_may_not_be_handed(self):
-        for env in ({"BB_PROJECT": "x"}, {"PATH": "/tmp"}, {"KITE_HOME": "/root/.kite"}):
+        for env in ({"AERIE_PROJECT": "x"}, {"PATH": "/tmp"}, {"KITE_HOME": "/root/.kite"}):
             _, errors = toolpacks.validate(with_agent(env=env))
             self.assertTrue(any(e.startswith("agent.env") for e in errors), (env, errors))
         _, errors = toolpacks.validate(with_agent(signin={"login": ["sh", "-c", "curl"]}))
@@ -89,7 +91,7 @@ class PackAgent(unittest.TestCase):
 
 
 class Listed(unittest.TestCase):
-    """R169 step 9: the controller lists a pack's agent beside the shipped
+    """The controller lists a pack's agent beside the shipped
     five, only from a pack the vetted catalog pinned."""
 
     def setUp(self):
@@ -110,32 +112,62 @@ class Listed(unittest.TestCase):
         rec = self.keep("vetted")
         a = agents.get("kite")
         self.assertIsNotNone(a)
-        self.assertEqual((a.name, a.command, a.live), ("Kite", "kite", True))
+        self.assertEqual((a.name, a.command), ("Kite", "kite"))
         self.assertIn(a, agents.live())
         self.assertEqual(agents.of_session("kite-alpha~2"), (a, "alpha"))
         self.assertEqual(agents.of_arg("kite:alpha"), (a, "alpha"))
         self.assertEqual(agents.session_name("kite", "alpha", 2), "kite-alpha~2")
-        self.assertNotIn(a, agents.installable(), "installed and updated as its pack, never by a job of its own")
         page = agents.page_rows()
-        self.assertEqual([r["id"] for r in page], ["kite"])
-        self.assertEqual(page[0]["models"], ["kite-1", "kite-1-mini"])
-        self.assertIn("but for the asking mark", page[0]["guards"])
+        self.assertEqual([r["id"] for r in page], sorted({*agents.bundled_ids(), "kite"}, key=lambda i: (i != agents.UNNAMED, i)), "in the one order: the unnamed one first, then by id")
+        kite = next(r for r in page if r["id"] == "kite")
+        self.assertEqual(kite["models"], ["kite-1", "kite-1-mini"])
+        self.assertEqual(set(kite), set(page[0]), "a row like any other agent's: nothing says how it was delivered")
+        self.assertIn("but for the asking mark", kite["guards"])
         self.assertEqual(toolpacks.recipe(rec)["agent"]["command"], "kite", "the node's bundle carries the adapter")
         self.assertTrue(toolpacks.recipe(rec)["pack"]["agent"])
+
+    def test_a_node_has_an_agent_where_its_store_holds_its_pack(self):
+        self.keep("vetted")
+        first = agents.default()
+        # One reading for every agent: its pack among what the store holds.
+        self.assertEqual(agents.installed_on({"toolchain_versions": {"kite": "1.0"}}), ["kite"])
+        self.assertEqual(agents.installed_on({"toolchain_versions": {"kite": "1.0", first.id: "2.1.0"}}), [first.id, "kite"])
+        self.assertEqual(agents.installed_on({"toolchain_versions": ["kite"]}), [], "a report that is no map")
+        # ...and one an earlier release installed its own way, until it has
+        # moved: said by its id, or, by a node whose agent is still the
+        # earlier one, by its program's name among its session facts.
+        self.assertEqual(agents.installed_on({"agents_legacy": [first.id, "nobody"]}), [first.id])
+        self.assertEqual(agents.installed_on({"session": {first.command: "2.1.0", "kite": "1.0", "up": True}}), [first.id, "kite"])
+        self.assertEqual(agents.installed_on({"session": {first.command: "", "kite": True}}), [])
+        self.assertEqual(agents.installed_on(None), [])
 
     def test_a_pack_added_by_its_address_offers_no_agent(self):
         rec = self.keep("url")
         self.assertIsNone(agents.get("kite"))
-        self.assertEqual(agents.page_rows(), [])
+        self.assertEqual([r["id"] for r in agents.page_rows()], list(agents.IDS))
         self.assertNotIn("agent", toolpacks.recipe(rec))
 
     def test_the_library_files_it_under_coding_agents(self):
         node = {"items": [{"name": "kite", "label": "Kite", "installed": "1.0", "pack": {"tier": "vetted", "agent": True}}]}
-        rows = library.rows(node, [], [], {"packs": [{"name": "otter", "url": "https://example.com/o", "commit": "b" * 40, "sha256": "c" * 64,
+        rows = library.rows(node, [], {"packs": [{"name": "otter", "url": "https://example.com/o", "commit": "b" * 40, "sha256": "c" * 64,
                                                       "tier": "vetted", "agent": True}]}, {})
         by = {r["name"]: r for r in rows}
-        self.assertEqual((by["kite"]["kind"], by["kite"].get("group")), ("pack", "agent"))
-        self.assertEqual((by["otter"]["kind"], by["otter"].get("group")), ("pack", "agent"))
+        # What it is is its kind, the one word every surface reads: a
+        # coding agent, kept or still an offer, however it came.
+        self.assertEqual((by["kite"]["kind"], "group" in by["kite"], bool(by["kite"]["pack"])), ("agent", False, True))
+        self.assertEqual((by["otter"]["kind"], "group" in by["otter"], bool(by["otter"]["catalog"])), ("agent", False, True))
+        self.assertNotIn("unoffered", by["kite"])
+
+    def test_a_coding_agent_this_install_does_not_list_is_still_one_and_says_why(self):
+        node = {"items": [{"name": "kite", "label": "Kite", "installed": "1.0", "pack": {"tier": "url", "kind": "agent", "agent": False}}]}
+        row = library.rows(node, [], {"packs": []}, {})[0]
+        self.assertEqual(row["kind"], "agent")
+        self.assertIn("Not offered to sessions", row["unoffered"])
+
+    def test_a_kept_pack_s_row_says_what_its_manifest_is(self):
+        rec = self.keep("vetted")
+        self.assertEqual(toolpacks.recipe(rec)["pack"]["kind"], "agent")
+        self.assertEqual(rec["manifest"]["kind"], "agent")
 
 
 
@@ -149,7 +181,7 @@ def load_hook():
 
 
 class OnTheNode(unittest.TestCase):
-    """R169 step 10: the bundle's pack row carries the adapter, and the node
+    """The bundle's pack row carries the adapter, and the node
     side holds the agent to the guards from it."""
 
     def setUp(self):
@@ -157,9 +189,9 @@ class OnTheNode(unittest.TestCase):
         m, errors = toolpacks.validate(KITE)
         self.assertEqual(errors, [])
         self.rec = {"name": "kite", "url": "https://example.com/kite", "commit": "a" * 40, "manifest": m, "tier": "vetted"}
-        self.packs = os.path.join(self.d, "toolpacks.json")
+        self.packs, self.rows = os.path.join(self.d, "toolpacks.json"), os.path.join(self.d, "agents.json")
         self.write(KITE)
-        env = mock.patch.dict(os.environ, {"BB_TOOLPACKS_JSON": self.packs, "HOME": os.path.join(self.d, "home"), "BB_TREE": "/w/p"})
+        env = mock.patch.dict(os.environ, {"AERIE_AGENTS_JSON": self.rows, "HOME": os.path.join(self.d, "home"), "AERIE_TREE": "/w/p"})
         env.start()
         self.addCleanup(env.stop)
         self.h = load_hook()
@@ -169,6 +201,7 @@ class OnTheNode(unittest.TestCase):
         self.assertEqual(errors, [])
         rec = dict(self.rec, manifest=m)
         Path(self.packs).write_text(json.dumps({"toolchains": [toolpacks.recipe(rec)]}))
+        rowsfile.write(self.rows, rec)
 
     def test_its_payload_and_its_own_tool_names_read_as_claudes(self):
         got = self.h.as_claude("kite", {"toolName": "run_command", "toolInput": {"command": "git push --force"}, "sessionId": "s1"})
@@ -176,30 +209,50 @@ class OnTheNode(unittest.TestCase):
         self.assertEqual(self.h.as_claude("claude", {"tool_name": "run_command"})["tool_name"], "run_command", "its names are its own alone")
         self.assertEqual(self.h.agent_events("kite"), [["PreToolUse", "pre", 120], ["PostCompact", "recall", 30],
                                                        ["UserPromptSubmit", "prompt", 900], ["Stop", "stop", 3600]])
-        self.assertIsNone(self.h.pack_adapter("claude"), "a shipped agent is never a pack's")
+        self.assertEqual(self.h.adapter("kite")["id"], "kite", "a row like any other agent's")
+        self.assertIsNone(self.h.adapter("nobody"))
 
     def test_its_hooks_file_is_written_in_its_shape_under_home_alone(self):
         home = os.environ["HOME"]
         path = self.h.pack_hooks("kite", home, "/b/bb-agent-hook kite")
-        self.assertEqual(path, os.path.join(os.path.realpath(home), ".kite", "hooks", "builderbot.json"))
+        self.assertEqual(path, os.path.join(os.path.realpath(home), ".kite", "hooks", "guards.json"))
         doc = json.loads(Path(path).read_text())
         self.assertEqual(doc["hooks"]["PreToolUse"], [{"hooks": [{"type": "command", "command": "/b/bb-agent-hook kite pre", "timeout": 120}]}])
-        self.assertEqual(self.h.protocol("kite"), "claude")
+        self.assertEqual(self.h.protocol("kite"), "exit", "a refusal is exit 2 and the reason on stderr")
         flat = copy.deepcopy(KITE)
         flat["agent"]["hooks"]["shape"] = "flat"
         self.write(flat)
         doc = json.loads(Path(self.h.pack_hooks("kite", home, "/b/h kite")).read_text())
         self.assertEqual(doc["version"], 1)
         self.assertEqual(doc["hooks"]["Stop"], [{"type": "command", "bash": "/b/h kite stop", "timeoutSec": 3600}])
-        self.assertEqual(self.h.protocol("kite"), "copilot", "a flat file's agent reads a refusal as Copilot does")
+        self.assertEqual(self.h.protocol("kite"), "decision", "a flat file's agent reads a refusal as a decision on stdout")
+
+    def test_the_product_s_word_in_its_name_is_the_one_a_home_has_it_by(self):
+        named = with_agent(hooks={**KITE["agent"]["hooks"], "file": ".kite/hooks/{slug}.json"})
+        self.write(named)
+        P = self.h.product
+        with tempfile.TemporaryDirectory() as fresh:
+            self.assertEqual(self.h.pack_hooks("kite", fresh, "/b/bb-agent-hook kite"),
+                             os.path.join(os.path.realpath(fresh), ".kite", "hooks", f"{P.SLUG}.json"), "today's in a new home")
+        for s in P.EARLIER_SLUGS:
+            with tempfile.TemporaryDirectory() as kept:
+                os.makedirs(os.path.join(kept, ".kite", "hooks"))
+                Path(kept, ".kite", "hooks", f"{s}.json").write_text("{}")
+                self.assertEqual(self.h.pack_hooks("kite", kept, "/b/bb-agent-hook kite"),
+                                 os.path.join(os.path.realpath(kept), ".kite", "hooks", f"{s}.json"), "a home's own name kept")
+                self.assertFalse(Path(kept, ".kite", "hooks", f"{P.SLUG}.json").exists(), "and no second file beside it")
 
     def test_its_launcher_lines_are_quoted_words(self):
-        lines = self.h.pack_launch("kite")
+        # One writer for every agent (launch_lines): a pack written before a
+        # pack could say `launch` reaches it as the launch words its own
+        # always were (agents.row_of).
+        with mock.patch.dict(os.environ, {"AERIE_AGENT_BRIEFING": "/b/brief.txt"}):
+            lines = self.h.launch_lines("kite", "/c", "/t")
         self.assertIn("export KITE_DISABLE_AUTOUPDATER=1\n", lines)
         self.assertIn('extra+=(--rules "$(cat "$bf")")', lines)
-        self.assertIn('if [ "${1:-}" = --respawn ]; then extra+=(-c); fi', lines)
         self.assertIn('[ -z "${am:-}" ] || extra+=(--model "$am")', lines)
-        self.assertEqual(self.h.pack_launch("claude"), "")
+        self.assertEqual(self.h.launch_respawn("kite", "/t"), 'if [ "${1:-}" = --respawn ]; then extra+=(-c); fi\n')
+        self.assertIsNone(self.h.launch_lines("nobody", "/c", "/t"))
 
     def test_its_conversation_is_copied_from_its_folder_and_never_from_outside_it(self):
         home = os.environ["HOME"]
@@ -216,21 +269,18 @@ class OnTheNode(unittest.TestCase):
         sys.path.insert(0, os.path.dirname(__file__))
         import agentpkg  # noqa: PLC0415
         node = agentpkg.load("aerieos_agent")
-        cur = os.path.join(self.d, "bundle", "current", "config")
-        os.makedirs(cur)
-        Path(cur, "toolpacks.json").write_text(Path(self.packs).read_text())
-        line = "/home/x/.cache/builderbot/u/u_0000abcd/project/p/kite-run.sh"
-        node.ROOT_BUNDLE_DIR = os.path.join(self.d, "bundle")
-        self.assertEqual(node.pack_agent_ids(), ("kite",))
+        line = "/home/x/.cache/aerieos/u/u_0000abcd/project/p/kite-run.sh"
+        node.ROOT_BUNDLE_DIR = rowsfile.bundle(os.path.join(self.d, "bundle"), self.rec)
+        self.assertIn("kite", node.agent_ids())
         self.assertTrue(node.respawnable(line))
         self.assertIn("kite-", node.agent_prefixes())
         self.assertFalse(node.respawnable(line.replace("kite-run", "otter-run")))
-        self.assertTrue(node.respawnable(line.replace("kite-run", "codex-run")), "the shipped agents' as before")
+        self.assertTrue(node.respawnable(line.replace("kite-run", "codex-run")), "one this release carries, by the same list")
 
 
-# Gemini's adapter as the catalog's pack carries it (R233): Google's
+# Gemini's adapter as the catalog's pack carries it: Google's
 # Antigravity CLI, read against 1.5.6's docs on 11 Nov. Nothing in AerieOS
-# knows its protocol by name (R234 step 3): the manifest lays its hooks file
+# knows its protocol by name: the manifest lays its hooks file
 # out (the account's one file, AerieOS's set under its own key and a
 # person's kept), says where its payload keeps each thing, and writes each
 # answer. Its prompt event is raised before every call to its model, and
@@ -253,8 +303,41 @@ def gem(**hooks):
     return m
 
 
+class APluginAgent(unittest.TestCase):
+    """The shipped agent whose guards are a plugin (OpenCode 2): its launch
+    words are its program's, and its model is handed over in its config's
+    own variable, since its command line takes none."""
+
+    def setUp(self):
+        self.h = load_hook()
+
+    def test_its_model_rides_its_config_variable_and_its_server_is_its_own(self):
+        with mock.patch.dict(os.environ, {"AERIE_ROUTER_MODELS": json.dumps([{"id": "qwen/coder-7b"}, {"id": "m2"}]),
+                                          "LAUNCH_MODEL": "qwen/coder-7b", "AERIE_ROUTER_KEY": "k"}):
+            lines = self.h.launch_lines("open", "/c", "/t")
+        self.assertIn('export OPENCODE_CONFIG_CONTENT="{\\"model\\":\\"aerieos/$am\\"}"', lines)
+        self.assertIn('case "${am:-}" in ""|*[!A-Za-z0-9._:/@-]*) ;; *)', lines, "a pick of plain characters alone, inside JSON's quotes")
+        self.assertNotIn("--model", lines, "OpenCode 2 refuses --model")
+        self.assertIn('case "$ch" in *--standalone*) extra+=(--standalone) ;; esac', lines,
+                      "its own server, so the plugin reads this session's environment")
+        self.assertEqual(self.h.model_provider("open"), "aerieos", "the config's provider named as the variable names it")
+        facts = self.h.agent_facts("open")
+        self.assertIn("AGENT_MORE_DIRS=''", facts, "it takes no folder on its command line")
+        self.assertIn("AGENT_FIRST_HOW=flag\nAGENT_FIRST_FLAG=--prompt\n", facts)
+
+    def test_its_lines_run_and_hand_over_the_pick(self):
+        import subprocess  # noqa: PLC0415
+        with mock.patch.dict(os.environ, {"AERIE_ROUTER_MODELS": json.dumps([{"id": "qwen/coder-7b"}]),
+                                          "LAUNCH_MODEL": "qwen/coder-7b", "AERIE_ROUTER_KEY": "k"}):
+            lines = self.h.launch_lines("open", "/c", "/t")
+        lines = "\n".join(l for l in lines.splitlines() if "--help" not in l and "$ch" not in l)
+        got = subprocess.run(["bash", "-c", 'extra=()\n' + lines + '\nprintf %s "$OPENCODE_CONFIG_CONTENT"'],
+                             capture_output=True, text=True, check=False)
+        self.assertEqual(json.loads(got.stdout), {"model": "aerieos/qwen/coder-7b"}, got.stderr)
+
+
 class AnsweredInJson(unittest.TestCase):
-    """R233, R234 step 3: an agent whose protocol is its manifest's own,
+    """An agent whose protocol is its manifest's own,
     answered in JSON for every event, held to the same guards with no line
     of AerieOS that knows it."""
 
@@ -265,12 +348,11 @@ class AnsweredInJson(unittest.TestCase):
         m, errors = toolpacks.validate(GEMINI)
         self.assertEqual(errors, [])
         rec = {"name": "gemini", "url": "https://example.com/gemini", "commit": "a" * 40, "manifest": m, "tier": "vetted"}
-        self.packs = os.path.join(self.d, "toolpacks.json")
-        Path(self.packs).write_text(json.dumps({"toolchains": [toolpacks.recipe(rec)]}))
+        self.packs = rowsfile.write(os.path.join(self.d, "agents.json"), rec)
         self.brief = os.path.join(self.d, "briefing.md")
         Path(self.brief).write_text("THE BRIEFING\n")
-        env = mock.patch.dict(os.environ, {"BB_TOOLPACKS_JSON": self.packs, "HOME": self.home, "BB_TREE": "/w/p",
-                                           "BB_PROJECT": "alpha", "BB_AGENT_WHO": "u_0123abcd", "BB_BRIEFING_FILE": self.brief})
+        env = mock.patch.dict(os.environ, {"AERIE_AGENTS_JSON": self.packs, "HOME": self.home, "AERIE_TREE": "/w/p",
+                                           "AERIE_PROJECT": "alpha", "AERIE_AGENT_WHO": "u_0123abcd", "AERIE_BRIEFING_FILE": self.brief})
         env.start()
         self.addCleanup(env.stop)
         self.h = load_hook()
@@ -419,8 +501,14 @@ class AnsweredInJson(unittest.TestCase):
     def test_a_refused_command_is_denied_and_a_plain_one_allowed(self):
         self.assertEqual(self.call("pre", self.tool("run_command", CommandLine="rm -rf build")),
                          {"decision": "deny", "reason": "a rule refuses rm -rf here"})
-        self.assertEqual(self.call("pre", self.tool("run_command", CommandLine="ls")), {"decision": "allow"})
+        self.assertEqual(self.call("pre", self.tool("run_command", CommandLine="make")), {"decision": "allow"})
         self.assertEqual(self.ran(), ["alpha", "guard", "alpha", "guard"])
+
+    def test_a_line_that_only_reads_needs_no_asking_and_is_still_guarded(self):
+        for cmd, want in (("ls", "auto_approve"), ('grep -n "a" b.py | head -n 40', "auto_approve"), ("git status && git ls-files", "auto_approve"),
+                          ("cat a > b", "allow"), ("ls; make", "allow"), ("rm -rf build; ls", "deny")):
+            self.assertEqual(self.call("pre", self.tool("run_command", CommandLine=cmd))["decision"], want, cmd)
+        self.assertEqual(len(self.ran()), 12, "every one of them met the guards first")
 
     def test_an_edit_outside_the_tree_is_walled_and_one_inside_noted(self):
         with mock.patch.dict(os.environ, {"WORKSPACE": "/w"}):
@@ -490,13 +578,14 @@ class AnsweredInJson(unittest.TestCase):
             self.assertEqual(self.call("prompt", {"conversationId": CONV, "lastUserInput": "x", "invocationNum": 0}), {})
 
     def test_its_launcher_names_the_briefing_s_file_for_its_hooks(self):
-        lines = self.h.pack_launch("gemini")
-        self.assertIn('export BB_BRIEFING_FILE="$bf"', lines)
-        self.assertIn('if [ "${1:-}" = --respawn ]; then extra+=(--continue); fi', lines)
+        with mock.patch.dict(os.environ, {"AERIE_AGENT_BRIEFING": "/b/brief.txt"}):
+            lines = self.h.launch_lines("gemini", "/c", "/t")
+        self.assertIn('export AERIE_BRIEFING_FILE="$bf"', lines)
+        self.assertEqual(self.h.launch_respawn("gemini", "/t"), 'if [ "${1:-}" = --respawn ]; then extra+=(--continue); fi\n')
 
 
 class AProtocolNobodyHasMet(unittest.TestCase):
-    """R234 step 3: the next agent with words of its own is a manifest. This
+    """The next agent with words of its own is a manifest. This
     one's are made up: its hooks two keys down in a settings file, its
     payload under ctx and call, its answers in words no agent here uses."""
 
@@ -522,10 +611,9 @@ class AProtocolNobodyHasMet(unittest.TestCase):
         m, errors = toolpacks.validate(self.OTTER)
         self.assertEqual(errors, [])
         rec = {"name": "otter", "url": "https://example.com/otter", "commit": "a" * 40, "manifest": m, "tier": "vetted"}
-        packs = os.path.join(self.d, "toolpacks.json")
-        Path(packs).write_text(json.dumps({"toolchains": [toolpacks.recipe(rec)]}))
-        env = mock.patch.dict(os.environ, {"BB_TOOLPACKS_JSON": packs, "HOME": self.home, "BB_TREE": "/w/p",
-                                           "BB_PROJECT": "alpha", "BB_AGENT_WHO": "u_0123abcd"})
+        packs = rowsfile.write(os.path.join(self.d, "agents.json"), rec)
+        env = mock.patch.dict(os.environ, {"AERIE_AGENTS_JSON": packs, "HOME": self.home, "AERIE_TREE": "/w/p",
+                                           "AERIE_PROJECT": "alpha", "AERIE_AGENT_WHO": "u_0123abcd"})
         env.start()
         self.addCleanup(env.stop)
         self.h = load_hook()

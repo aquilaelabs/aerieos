@@ -1,5 +1,5 @@
 """The programs the controller's image takes from their vendors' releases
-as it is built are pinned (R267 step 17): config/image-tools.json says, for
+as it is built are pinned: config/image-tools.json says, for
 cloudflared, the linters, uv and mise, the version and the sha256 of the
 exact file for each architecture, written as a toolchain's pinned source is
 so tools/pins.py checks, moves and verifies it with the other tables. The
@@ -94,8 +94,38 @@ class PinFetch(unittest.TestCase):
 
     def run_it(self, name="tool", plat="linux/amd64", table=None):
         dest = os.path.join(self.d, "kept")
-        p = subprocess.run(["bash", FETCH, table or self.table, name, plat, dest], capture_output=True, text=True, check=False, timeout=60)
+        p = subprocess.run(["bash", FETCH, table or self.table, name, plat, dest], capture_output=True, text=True, check=False, timeout=60,
+                           env=dict(os.environ, PIN_FETCH_WAIT="0"))
         return p, dest
+
+    def test_a_download_that_fails_is_tried_again_whatever_the_failure(self):
+        # A blip of seconds ended a build: curl's own retry leaves a name
+        # that did not resolve and a refused connection alone.
+        class Flaky(Fake):
+            left = [3]
+
+            def do_GET(self):
+                if self.left[0] > 0:
+                    self.left[0] -= 1
+                    Fake.asked.append("dropped")
+                    # Closed with nothing said, as a reset connection is.
+                    self.connection.close()
+                    return
+                Fake.do_GET(self)
+        self.srv.RequestHandlerClass = Flaky
+        p, dest = self.run_it()
+        self.assertEqual((p.returncode, p.stdout.strip()), (0, "9.1"), p.stderr)
+        self.assertEqual(Fake.asked, ["dropped"] * 3 + ["/dl/v9.1/tool-9.1-amd64"])
+        self.assertIn("did not come (try 3 of 5): trying again", p.stderr)
+        with open(dest, "rb") as f:
+            self.assertEqual(f.read(), BODY)
+        # One that never comes is given up on after five, and said.
+        Flaky.left[0] = 99
+        Fake.asked.clear()
+        p, dest = self.run_it()
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(Fake.asked, ["dropped"] * 5)
+        self.assertIn("could not download", p.stderr)
 
     def test_the_pinned_file_is_kept_and_its_version_said(self):
         p, dest = self.run_it()
@@ -186,7 +216,7 @@ class ShippedTable(unittest.TestCase):
             self.assertEqual(packformat.found_refused(ck["found"]), "", name)
 
     def test_the_tool_reads_it_with_the_other_tables(self):
-        self.assertIn((SHIPPED, ""), [(os.path.normpath(t), a) for t, a in pins.SHIPPED], "check with nothing named asks it too")
+        self.assertIn(SHIPPED, [os.path.normpath(t) for t in pins.SHIPPED], "check with nothing named asks it too")
         self.assertIn("tools", pins.LISTS)
         with mock.patch.dict(pins.VERBS, {"check": lambda doc, names, opts, out: out(",".join(r["name"] for r in pins.chosen(doc, names))) or 0}):
             said = []
@@ -468,8 +498,8 @@ case "$1" in
 esac
 """)
         os.chmod(os.path.join(bin_, "npm"), 0o755)
-        env = dict(os.environ, BB_INSTALL_ROOT=root, NO_FETCH="1", PATH=bin_ + ":" + os.environ["PATH"])
-        pre = f'set -euo pipefail\nBB_CONTROLLER_LIB=1 . "{os.path.join(REPO, "nodes", "install-controller.sh")}"\n'
+        env = dict(os.environ, AERIE_INSTALL_ROOT=root, NO_FETCH="1", PATH=bin_ + ":" + os.environ["PATH"])
+        pre = f'set -euo pipefail\nAERIE_CONTROLLER_LIB=1 . "{os.path.join(REPO, "nodes", "install-controller.sh")}"\n'
         r = subprocess.run(["bash", "-c", pre + f'npm_program "{tree}" tool && ! npm_program "{tree}" other'], capture_output=True, text=True, timeout=60, check=False, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         prefix = os.path.join(root, "usr", "local", "lib", "aerieos-npm", "tool")

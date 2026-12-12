@@ -1,4 +1,4 @@
-"""A prepared configuration's first boot (R161 step 8): the stick's root
+"""A prepared configuration's first boot: the stick's root
 step takes aerieos/firstboot.json off the ESP, sets the hostname and the
 time zone, hands the rest over under /run and blanks the file in place; the
 controller then makes the owner from a password hash and the people by name
@@ -34,7 +34,7 @@ def wj(p, d):
 
 class Met(unittest.TestCase):
     def test_the_waits_the_machine_has_met_move_to_done(self):
-        # B634: the From the stick section kept saying the array and the
+        # The From the stick section kept saying the array and the
         # shares were waiting after both had landed.
         import firstboot
         waiting = [{"what": "shares", "said": "a share is served once they are adopted", "count": 2},
@@ -63,8 +63,8 @@ class Take(unittest.TestCase):
             f.write_bytes(body + b" " * (65535 - len(body)) + b"\n")
             run = Path(d, "run")
             r = subprocess.run([sys.executable, TAKE], capture_output=True, text=True, check=False,
-                               env=dict(os.environ, BB_ESP=str(Path(d, "esp")), BB_OS_RUN=str(run), BB_OS_WORK=str(run),
-                                        BB_CONTROLLER_ENV=str(Path(d, "none")), PATH=d))
+                               env=dict(os.environ, AERIE_ESP=str(Path(d, "esp")), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run),
+                                        AERIE_CONTROLLER_ENV=str(Path(d, "none")), PATH=d))
             self.assertEqual(r.returncode, 0, r.stderr)
             got = f.read_bytes()
             self.assertEqual(len(got), 65536, "its size kept, for the next write to find")
@@ -75,7 +75,7 @@ class Take(unittest.TestCase):
             self.assertEqual(oct((run / "firstboot" / "firstboot.json").stat().st_mode & 0o777), "0o600")
             # A blank file is a plain stick: nothing handed over.
             shutil.rmtree(run)
-            subprocess.run([sys.executable, TAKE], env=dict(os.environ, BB_ESP=str(Path(d, "esp")), BB_OS_RUN=str(run), BB_OS_WORK=str(run), PATH=d), check=False)
+            subprocess.run([sys.executable, TAKE], env=dict(os.environ, AERIE_ESP=str(Path(d, "esp")), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run), PATH=d), check=False)
             self.assertFalse(run.exists())
 
 
@@ -92,8 +92,8 @@ class Take(unittest.TestCase):
             khost = Path(d, "khost"); khost.write_text("localhost")
             run = Path(d, "run")
             r = subprocess.run([sys.executable, TAKE], capture_output=True, text=True, check=False,
-                               env=dict(os.environ, BB_ESP=str(Path(d, "esp")), BB_OS_RUN=str(run), BB_OS_WORK=str(run), BB_CONTROLLER_ENV=str(Path(d, "none")),
-                                        BB_ETC=str(etc), BB_ZONEINFO=str(Path(d, "zoneinfo")), BB_KERNEL_HOSTNAME=str(khost), PATH=d))
+                               env=dict(os.environ, AERIE_ESP=str(Path(d, "esp")), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run), AERIE_CONTROLLER_ENV=str(Path(d, "none")),
+                                        AERIE_ETC=str(etc), AERIE_ZONEINFO=str(Path(d, "zoneinfo")), AERIE_KERNEL_HOSTNAME=str(khost), PATH=d))
             self.assertEqual(r.returncode, 0, r.stderr)
             handed = json.loads((run / "firstboot" / "firstboot.json").read_text())
             self.assertEqual(handed["machine"], {"hostname": "applied", "timezone": "applied"}, handed)
@@ -103,7 +103,7 @@ class Take(unittest.TestCase):
             self.assertEqual((etc / "timezone").read_text(), "Europe/Berlin\n")
 
     def test_each_shares_places_start_as_the_old_system_had_them(self):
-        # R163 step 3: a share that wrote to a pool and moved later lands on
+        # A share that wrote to a pool and moved later lands on
         # the pool and moves to the array or its second pool; prefer the
         # other way; one kept on a pool stays; the rest land on the array.
         import firstboot
@@ -119,7 +119,7 @@ class Take(unittest.TestCase):
         self.assertEqual(firstboot.mover_cron({"sharing": {"mover": "40 3 * * *; reboot"}}), "")
 
     def test_kernel_arguments_and_features_from_the_machine_it_replaces(self):
-        # R163 step 16: CPUs kept for VMs and devices held for them, as the
+        # CPUs kept for VMs and devices held for them, as the
         # old machine booted, from the next restart; the IOMMU turned on
         # with the node. An argument outside the list is said, not set.
         with tempfile.TemporaryDirectory() as d:
@@ -131,8 +131,8 @@ class Take(unittest.TestCase):
             feats = Path(d, "lib", "features")
             run = Path(d, "run")
             r = subprocess.run([sys.executable, TAKE], capture_output=True, text=True, check=False,
-                               env=dict(os.environ, BB_ESP=str(Path(d, "esp")), BB_OS_RUN=str(run), BB_OS_WORK=str(run), BB_CONTROLLER_ENV=str(Path(d, "none")),
-                                        BB_SLOT=str(slot), BB_OS_FEATURES=str(feats)))
+                               env=dict(os.environ, AERIE_ESP=str(Path(d, "esp")), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run), AERIE_CONTROLLER_ENV=str(Path(d, "none")),
+                                        AERIE_OS_SLOT_TOOL=str(slot), AERIE_OS_FEATURES=str(feats)))
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(Path(d, "slot.said").read_text(), "args isolcpus=2-5 pcie_acs_override=downstream,multifunction\n")
             self.assertEqual(feats.read_text(), "iommu\nvmhost\n")
@@ -142,7 +142,7 @@ class Take(unittest.TestCase):
             self.assertIn("iommu, vmhost", handed["features"])
 
     def test_a_static_address_becomes_the_sticks_own_network_settings(self):
-        # R161 step 12: the configuration's network written into the stick's
+        # The configuration's network written into the stick's
         # aerieos.env in its 4 KiB, for every boot's network step, and into
         # this boot's /run file; a stick that names an address keeps its own.
         def boot(net, env_lines=""):
@@ -155,21 +155,21 @@ class Take(unittest.TestCase):
                 (esp / "aerieos" / "firstboot.json").write_bytes(body + b" " * (65535 - len(body)) + b"\n")
                 run = Path(d, "run")
                 r = subprocess.run([sys.executable, TAKE], capture_output=True, text=True, check=False,
-                                   env=dict(os.environ, BB_ESP=str(esp), BB_OS_RUN=str(run), BB_OS_WORK=str(run), BB_CONTROLLER_ENV=str(Path(d, "none")), PATH=d))
+                                   env=dict(os.environ, AERIE_ESP=str(esp), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run), AERIE_CONTROLLER_ENV=str(Path(d, "none")), PATH=d))
                 self.assertEqual(r.returncode, 0, r.stderr)
                 env = (esp / "aerieos.env").read_bytes()
                 self.assertEqual(len(env), 4096, "its size kept")
                 net_run = run / "net"
                 handed = json.loads((run / "firstboot" / "firstboot.json").read_text())
-                return ([x for x in env.decode().splitlines() if x.startswith("BB_")],
+                return ([x for x in env.decode().splitlines() if x.startswith("AERIE_")],
                         net_run.read_text() if net_run.exists() else "", handed["machine"].get("network"))
         lines, run_net, said = boot({"interface": "eth0", "address": "192.0.2.20", "netmask": "255.255.255.0", "gateway": "192.0.2.1", "dns": ["1.1.1.1", "9.9.9.9"]})
-        self.assertEqual(lines, ["BB_NET_ADDRESS=192.0.2.20", "BB_NET_MASK=255.255.255.0", "BB_NET_GATEWAY=192.0.2.1", "BB_NET_DNS=1.1.1.1,9.9.9.9"])
+        self.assertEqual(lines, ["AERIE_NET_ADDRESS=192.0.2.20", "AERIE_NET_MASK=255.255.255.0", "AERIE_NET_GATEWAY=192.0.2.1", "AERIE_NET_DNS=1.1.1.1,9.9.9.9"])
         self.assertEqual(run_net.splitlines(), lines, "this boot's network step applies it too")
         self.assertEqual(said, "applied")
-        lines, run_net, said = boot({"address": "192.0.2.20"}, "BB_NET_ADDRESS=192.0.2.9\n")
-        self.assertEqual(lines, ["BB_NET_ADDRESS=192.0.2.9"])
-        self.assertIn("own BB_NET_ADDRESS kept", said)
+        lines, run_net, said = boot({"address": "192.0.2.20"}, "AERIE_NET_ADDRESS=192.0.2.9\n")
+        self.assertEqual(lines, ["AERIE_NET_ADDRESS=192.0.2.9"])
+        self.assertIn("own AERIE_NET_ADDRESS kept", said)
         self.assertEqual(boot("dhcp")[0], [])
         self.assertEqual(boot("dhcp")[2], None, "DHCP is nothing to say")
         lines, _, said = boot({"address": "192.0.2.20", "gateway": "router; rm -rf /"})
@@ -177,7 +177,7 @@ class Take(unittest.TestCase):
         self.assertIn("is not an address: DHCP stands", said)
 
     def test_the_sticks_mirror_is_handed_over_at_every_boot(self):
-        # R169 step 6: a filled catalog-mirror.bin is copied out for the
+        # A filled catalog-mirror.bin is copied out for the
         # controller, the stick left as it is; a blank one hands nothing.
         with tempfile.TemporaryDirectory() as d:
             esp = Path(d, "esp", "aerieos"); esp.mkdir(parents=True)
@@ -186,7 +186,7 @@ class Take(unittest.TestCase):
             head = b"BB-MIRROR-1\n" + f"{len(data):012d}\n".encode()
             f.write_bytes(head + data + b" " * 100 + b"\n")
             run = Path(d, "run")
-            env = dict(os.environ, BB_ESP=str(Path(d, "esp")), BB_OS_RUN=str(run), BB_OS_WORK=str(run), BB_CONTROLLER_ENV=str(Path(d, "none")), PATH=d)
+            env = dict(os.environ, AERIE_ESP=str(Path(d, "esp")), AERIE_OS_RUN=str(run), AERIE_OS_WORK=str(run), AERIE_CONTROLLER_ENV=str(Path(d, "none")), PATH=d)
             r = subprocess.run([sys.executable, TAKE], capture_output=True, text=True, check=False, env=env)
             self.assertEqual(r.returncode, 0, r.stderr)
             got = run / "firstboot" / "catalog-mirror.tar.gz"
@@ -235,7 +235,7 @@ class Apply(unittest.TestCase):
         self.assertEqual(firstboot.view()["waiting"][0]["what"], "shares")
 
     def test_the_old_systems_people_leave_the_controller_fresh_for_a_move(self):
-        # B715: accounts the stick made from the old system's share users (no
+        # Accounts the stick made from the old system's share users (no
         # password, never signed in) are not in use; a move may still land.
         firstboot.apply(str(self.handed))
         self.assertGreater(len(users.all_users()), 1, "the plan's people are made")
@@ -268,7 +268,7 @@ class Apply(unittest.TestCase):
         self.assertEqual(users.load()["users"], {})
         self.assertIn("accounts", [x["what"] for x in r["waiting"]])
         self.assertIsNone(firstboot.apply(self.handed), "once")
-        # B946: its people are kept for this account alone until the owner
+        # Its people are kept for this account alone until the owner
         # is made, then made with their SMB passwords, and the file goes.
         kept = self.tmp / "firstboot-people.json"
         self.assertEqual(oct(kept.stat().st_mode & 0o777), "0o600")

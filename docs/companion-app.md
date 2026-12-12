@@ -10,11 +10,19 @@ its notifications, and how it is kept in step with the dashboard and built.
 minus the terminals: the spaces and their notebooks (roadmap, bugs,
 briefing, wiki, design, artifacts, containers, tests, the repository's state),
 the approvals, the nodes, the jobs, the accounts and your profile, in the
-shape an Android app takes, screens and a bottom bar. Sign in with the dashboard's address and your account;
-the credential is kept in the device's encrypted preferences.
+shape an Android app takes, screens and a bottom bar. Sign in with the dashboard's address and your account,
+and your authenticator's code where the account has a second factor: the
+password is traded once for the phone's own token and kept nowhere, the
+token sits in the device's encrypted preferences, and Profile lists the
+phone under your devices, where Sign out ends it. At an https address the
+app keeps what it met at sign-in, the authorities' word for the name or
+else the dashboard's own key (the one its console prints at every start),
+and refuses another key after; the terminal's page is held to the same key.
+A phone signed in before this trades its kept password for a token at its
+next start.
 
 **More than one AerieOS.** The app pairs with as many dashboards as
-you have (R132): **Add another** under More signs in to the next, with a
+you have: **Add another** under More signs in to the next, with a
 name for it (home, work), and the one in front is picked from Home's title
 or the list under More. Every pairing is watched, and each note names the
 dashboard it came from once there are two, so an ask from one is never
@@ -23,11 +31,11 @@ takes a pairing off, with what the watch remembered about it.
 
 **Its lock.** **Lock the app when it opens**, under More, asks for the
 phone's own lock, a fingerprint, a face or its PIN, every time the app
-comes to the front (R133). Nothing of the app's own is stored for it, and
+comes to the front. Nothing of the app's own is stored for it, and
 a phone with no screen lock set is told to set one first.
 
 **The coding agents, from the phone.** A space opens on its Agent view,
-the dashboard's **Manage agent** chooser in a phone's shape (R128): for
+the dashboard's **Manage agent** chooser in a phone's shape: for
 the node the space runs on (a picker where it runs on several), a row for
 each agent installed there, Claude, ChatGPT (Codex CLI) and Copilot, with
 how you stand on it. A session of yours that is running says whether it is
@@ -96,7 +104,12 @@ path the app reads fails the suite; and the app compares the dashboard's
 number to its own on the More screen and says when either is behind, naming
 the newer APK in AerieOS's own Artifacts view. A field may be added at any
 time; one is removed only in the release after the app stopped reading it,
-with the file, the constant and a changelog line moved in that change.
+with the file, the constant and a changelog line moved in that change. The
+controller says the oldest app it still answers too (`APP_API_MIN`): an app
+from before that is told, in the one sentence every screen of it shows, to
+update from its card on the Library, and `aerie lint` holds the file to the
+copy the newest release carried, so nothing a released app reads leaves
+between releases unsaid.
 
 **Building it.** `.github/workflows/android-app.yml` builds the unsigned
 release APK on a node's runner: the JDK and the Android SDK come from the
@@ -111,7 +124,7 @@ with its own sideload key and attaches to the release (docs/building.md, "A
 release's APK is signed on the space's node"); no key or password is a
 GitHub secret.
 Nothing else is kept as a workflow artifact: one artifact per push filled
-the account's Actions storage in a month (B669). Every file the build
+the account's Actions storage in a month. Every file the build
 resolves is held to its sha256 by `gradle/verification-metadata.xml`, and
 Gradle refuses one that is not those bytes; a change that adds or moves a
 dependency writes the file again, from a clean Gradle home so every file
@@ -120,7 +133,7 @@ sha256 --refresh-dependencies help assembleRelease assembleDebug` in
 `apps/android`, with `GRADLE_USER_HOME` pointed at an empty folder. Locally, `cd android && ./gradlew
 assembleDebug` with `JAVA_HOME` and `ANDROID_HOME` pointed at a node's store.
 On a node the build writes under the node's own disk rather than the
-spaces share (a job's cache folder, or the account's `~/.cache/builderbot/gradle`),
+spaces share (a job's cache folder, or the account's folder in AerieOS's cache under `~/.cache`),
 because a directory emptied and removed in one build on NFS can fail to go
-(B351); `./gradlew bbApk -PbbOut=NAME.apk` puts the debug APK into `dist/`
+; `./gradlew bbApk -PbbOut=NAME.apk` puts the debug APK into `dist/`
 from wherever it was built, and that is what `aerie build` runs.

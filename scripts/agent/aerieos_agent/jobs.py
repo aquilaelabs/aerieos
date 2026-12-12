@@ -14,8 +14,10 @@ import traceback
 import urllib.request
 
 from . import http80
-from .base import AGENT_INSTALLS, AGENT_LOGINS, AGENT_LOGOUTS, ROOT_BUNDLE_DIR, NotHeld, fs_holds, log, pack_signins, root_docker_env
-from .toolchains import sdk_env
+from . import legacy
+from . import names
+from .base import ROOT_BUNDLE_DIR, NotHeld, agent_signins, fs_holds, log, oom_first, root_docker_env, unnamed_agent
+from .toolchains import sdk_env, store_changing
 
 
 # ---------------------------------------------------------------------------
@@ -23,8 +25,8 @@ from .toolchains import sdk_env
 
 def pump(job, stream, keep_blank=True):
     """Read a child's output into a job's log on a thread of its own, and
-    return the thread. The one reader every job uses (the operator, 12 Oct:
-    four had diverged): lines split on newlines, a line a meter redrew in
+    return the thread. The one reader every job uses
+    (four had diverged): lines split on newlines, a line a meter redrew in
     place kept as the frame it ended on, and a meter that never prints a
     newline posted as its last frame once it passes 64 kB, rather than
     held in memory until the child exits."""
@@ -58,7 +60,7 @@ def pump(job, stream, keep_blank=True):
 
 
 # How long a job's output is still waited on once its process and everything
-# left in its group have ended (B983).
+# left in its group have ended.
 TAIL_S = 10
 
 
@@ -115,7 +117,7 @@ def watched(job, p, timeout, keep_blank=True, late="timed out after {n}s, killin
 
 
 def left_holding(job, p, since):
-    """Whether to stop waiting for a job's output (B983). The loops that run
+    """Whether to stop waiting for a job's output. The loops that run
     a job wait for its pipe to close, which a process that left the job's
     group (setsid) can hold for ever after the job's own process and the
     rest of its group have ended, or been killed at the timeout: the job
@@ -141,12 +143,28 @@ def _last_frame(line):
     """A line a progress meter redrew in place (frames joined by carriage
     returns) as the frame it ended on. Every frame used to go into the log:
     sdkmanager's unzip meter was most of a toolchain job's 60 kB, and the
-    lines worth reading were lost among them (the operator, 12 Oct)."""
+    lines worth reading were lost among them."""
     if "\r" not in line:
         return line
     end = "\n" if line.endswith("\n") else ""
     frames = [f for f in line.rstrip("\n").split("\r") if f.strip()]
     return (frames[-1].rstrip() if frames else "") + end
+
+def spec_env(spec, by_root=False):
+    """What a job's spec adds to its environment: its `env`, and its
+    `secret_env` (a deploy's cluster token and registry password),
+    which the controller keeps from every reader of the job and drops from
+    its row when the job ends, and which nothing here says. A job run by the
+    root agent takes neither PATH nor a loader variable from either."""
+    out = {}
+    for part in ("env", "secret_env"):
+        got = spec.get(part) if isinstance(spec, dict) else None
+        for k, v in (got if isinstance(got, dict) else {}).items():
+            if by_root and (str(k) == "PATH" or str(k).startswith("LD_")):
+                continue
+            out[str(k)] = str(v)
+    return out
+
 
 class Job(threading.Thread):
     """One job, on its own thread, reporting as it goes.
@@ -176,7 +194,7 @@ class Job(threading.Thread):
         self.canceled = False
         self.proc = None
         # True once the work has ended and only its end is left to post: the
-        # one state in which an update may leave the job behind (B520).
+        # one state in which an update may leave the job behind.
         self.reporting = False
         self.refused = 0         # the status of the last log post not taken
         self.outputs = []        # what the job left behind, for the result
@@ -203,7 +221,7 @@ class Job(threading.Thread):
             self.pending_step = str(name)[:60]
 
     # What a job may hold unsent while the controller is unreachable: past
-    # this the oldest goes, and one line says how much (B286: a chatty build
+    # this the oldest goes, and one line says how much (a chatty build
     # grew the agent without limit).
     PENDING_CAP = 8 * 1024 * 1024
 
@@ -249,7 +267,7 @@ class Job(threading.Thread):
                 batch, size = [], 0
                 # Measured as the body will be sent, and stopped BEFORE a
                 # chunk that would carry it past the batch: a post over the
-                # controller's cap was refused forever (B520).
+                # controller's cap was refused forever.
                 while self.pending:
                     more = len(json.dumps(self.pending[0]["chunk"]))
                     if batch and size + more > self.BATCH:
@@ -277,9 +295,12 @@ class Job(threading.Thread):
             # Refused for good (a job the controller no longer has, or not
             # this node's): the result loop posts only after a flush that
             # worked, so keeping these retried the job in this agent's count
-            # forever, and every self-update failed "busy" (B519). Dropped,
-            # and the result goes on to be refused in its turn.
-            if st in (400, 401, 403, 404, 413):
+            # forever, and every self-update failed "busy". Dropped,
+            # and the result goes on to be refused in its turn. Not a 401:
+            # that is the token, which the loop mends at its next poll (the
+            # one before tried, or this node taken back), so the log is kept
+            # and posted again with the mended one.
+            if st in (400, 403, 404, 413):
                 with self.lock:
                     left = len(self.pending)
                     self.pending.clear()
@@ -314,7 +335,7 @@ class Job(threading.Thread):
     RUNNERS = {
         "self-update": "self_update",
         "system": "system",
-        # The node's own scanners over its projects (R145, scan.py).
+        # The node's own scanners over its projects (scan.py).
         "scan": "scan",
         "vm": "vm",
         "image": "image",
@@ -324,7 +345,6 @@ class Job(threading.Thread):
         "storage": "storage_measure",
         "avd-remove": "avd_remove",
         "phones-idle": "phones_idle",
-        "claude-update": "claude_update",
         "tell": "tell",
     }
 
@@ -340,7 +360,7 @@ class Job(threading.Thread):
         # Posted now: a job turns running at its first log post, and one
         # that works in this process (a disk measure, a cache clear) said
         # nothing more until its end, so its row read "assigned" all the
-        # while it ran (B250).
+        # while it ran.
         self.flush()
         try:
             kind = self.job.get("type")
@@ -348,11 +368,14 @@ class Job(threading.Thread):
             if runner:
                 state, code = getattr(self.agent, runner)(self, spec)
             elif kind == "compose":
-                # Port 80 let go while containers start (R202).
+                # Port 80 let go while containers start.
                 with http80.paused():
                     state, code = self.agent.compose(self, spec)
             elif kind == "toolchain":
-                state, code = self.agent.toolchain(self, spec)
+                # The census reads the store by running what is in it: not
+                # while this job replaces or removes that.
+                with store_changing():
+                    state, code = self.agent.toolchain(self, spec)
                 # A recipe landed or left: the session environment is built
                 # from the store's layout when the session half is set up,
                 # so a session opened after this would still not find the
@@ -360,43 +383,42 @@ class Job(threading.Thread):
                 # loop makes it again; tmux sessions are untouched. A check
                 # writes nothing, so nothing has moved.
                 if spec.get("action") != "check":
+                    # What an earlier release left of an agent whose pack
+                    # the store now holds goes, so the store's is what runs.
+                    self.agent.legacy_sweep()
                     self.agent.session_renew()
                     # The census before the end: the controller says which
                     # names landed from what the store holds, and read from
                     # the census of before the job, a toolchain that had
-                    # just landed read as failed until the next hello (the
-                    # operator, 12 Oct: Build-Tools, installed, said failed).
+                    # just landed read as failed until the next hello
+                    # (Build-Tools, installed, said failed).
                     self.agent.hello()
-            elif kind in ("claude-login", *AGENT_LOGINS):
-                # Claude's, or another coding agent's (R95 step 3): the same
-                # pty and the same channel, `aerie login --flow` told which.
-                state, code = self.claude_login(spec, AGENT_LOGINS.get(kind, ""))
+            elif kind in ("agent-login", "agent-logout"):
+                # A coding agent's sign-in and sign-out: one pair of jobs
+                # for every agent, the spec naming which, and only one this
+                # node's bundle carries with a sign-in its manifest
+                # describes. A pty and the job's own channel; `aerie login`
+                # drives its screens from the manifest's words
+                # (scripts/lib/login-flow.py).
+                which = str(spec.get("agent") or "") or unnamed_agent()
+                if not re.fullmatch(r"[a-z][a-z0-9]{1,15}", which):
+                    self.say("refused: a coding agent's sign-in names the agent it is for\n")
+                    state, code = "failed", 64
+                elif kind == "agent-login":
+                    state, code = self.agent_login(spec, which)
+                else:
+                    state, code = self.agent_logout(spec, which)
                 # Said on the next heartbeat rather than in five minutes:
                 # the row that asked is waiting to read who signed in.
                 self.agent._logins_at = 0
-            elif kind in ("claude-logout", *AGENT_LOGOUTS):
-                state, code = self.claude_logout(spec, AGENT_LOGOUTS.get(kind, ""))
-                self.agent._logins_at = 0
-            elif kind in ("agent-login", "agent-logout"):
-                # A pack's coding agent's (R233 step 6): one pair of jobs
-                # for all of them, the spec naming which, and only one this
-                # node's bundle carries with a sign-in its pack describes.
-                # The same pty and channel; `aerie login` drives its screens
-                # from the pack's words (scripts/lib/login-flow.py).
-                which = str(spec.get("agent") or "")
-                if not re.fullmatch(r"[a-z][a-z0-9]{1,15}", which) or which in ("claude", *AGENT_LOGINS.values()):
-                    self.say("refused: a pack's agent's sign-in names the agent it is for\n")
-                    state, code = "failed", 64
-                elif kind == "agent-login":
-                    state, code = self.claude_login(spec, which, pack=True)
-                else:
-                    state, code = self.claude_logout(spec, which, pack=True)
-                self.agent._logins_at = 0
-            elif kind in AGENT_INSTALLS:
-                # The other coding agents' installs (R95 step 2).
-                state, code = self.agent.agent_update(self, spec)
-            else:
+            elif kind in ("exec", "", None):
                 state, code = self.exec(spec)
+            else:
+                # A kind of work this agent is from before: said, and
+                # nothing run. It was taken for a command before, and a
+                # spec that happened to carry one ran it.
+                self.say(f"refused: this agent does not know a {kind} job, which a later one does: update this node's agent\n")
+                state, code, error = "failed", 64, f"this agent does not know a {kind} job"
         except NotHeld as e:
             # Work in the account's folder this machine does not do as the
             # account (base.fs_holds): the row says that, and nothing ran as root.
@@ -417,7 +439,7 @@ class Job(threading.Thread):
         # A container came, went or moved: the session network's sets are
         # rebuilt from `docker ps` every ten seconds, and a session told by
         # its rebuild that the instance was up curled its port inside that
-        # window and was refused, the pair not yet in the set (B307). Read
+        # window and was refused, the pair not yet in the set. Read
         # again now, before the controller hears the job is done, so what
         # it reports up is reachable by the time anybody is told.
         if self.job.get("type") == "compose" \
@@ -434,7 +456,7 @@ class Job(threading.Thread):
         # answer waits here, with backoff, until it is taken.
         #
         # ...but not for ever while the controller is there and will not take
-        # it (the operator, 6 Oct: a stuck job should time out, the more so
+        # it (a stuck job should time out, the more so
         # when the controller says it is complete). A log the controller
         # answers and refuses no longer holds the end back: the end is posted
         # anyway, and a controller that has the job as complete takes it as
@@ -454,7 +476,9 @@ class Job(threading.Thread):
                     timeout=20)
                 if st == 200:
                     break
-                if st in (400, 401, 403, 404):
+                # A 401 is the token, not the job: tried again once the
+                # loop has mended it, and given up on with the refusals below.
+                if st in (400, 403, 404):
                     log(f"{self.job['id']}: result refused ({st}); dropping it")
                     break
             if st or (not flushed and self.refused):
@@ -469,31 +493,43 @@ class Job(threading.Thread):
             time.sleep(delay)
             delay = min(delay * 2, 60)
 
-    def pack_bundle(self, agent, into, who, rooted):
-        """The bundle a pack's agent's sign-in runs from: the controller's,
-        fetched now, since what the pack says of its sign-in is in the
-        controller's bundle the moment the pack is added or updated and in
-        the copy kept here only once something fetches it (a sign-in ran a
-        flow from before its pack's update, met on the dev pair); `into`,
-        the copy here, when the controller's cannot be had. '' with the
-        refusal said when neither carries the agent's sign-in."""
+    def signin_env(self):
+        """The environment an agent's sign-in or sign-out runs with: a
+        job's own, whose PATH carries the toolchain store's programs, which
+        is where a session finds an agent's; and ahead of it what an
+        earlier release left pinned on this node, until the store holds
+        that agent's pack (legacy.py), as a session's PATH has it."""
+        env = dict(sdk_env(self.agent.state))
+        older = legacy.path_dirs()
+        if older:
+            env["PATH"] = ":".join([*older, env["PATH"]])
+        return env
+
+    def login_bundle(self, agent, into, who, rooted):
+        """The bundle a coding agent's sign-in runs from: the controller's,
+        fetched now, since what an agent's manifest says of its sign-in is
+        in the controller's bundle the moment its pack is added or updated
+        and in the copy kept here only once something fetches it (a sign-in
+        ran a flow from before its pack's update, met on the dev pair);
+        `into`, the copy here, when the controller's cannot be had. ''
+        with the refusal said when neither carries the agent's sign-in."""
         fresh = self.agent.bundle(self, who)
         if fresh and rooted:
             fresh = os.path.realpath(os.path.join(ROOT_BUNDLE_DIR, "current"))
         for at in (fresh, into):
-            if at and agent in pack_signins(at):
+            if at and agent in agent_signins(at):
                 return at
-        self.say(f"refused: no tool pack on this node brings a coding agent called '{agent}' with a sign-in of its own\n")
+        self.say(f"refused: this node knows no coding agent called '{agent}' with a sign-in of its own\n")
         return ""
 
-    def claude_login(self, spec, agent="", pack=False):
-        """`claude auth login` on this machine, under a pty, as the SESSION
-        account (roadmap R47).
+    def agent_login(self, spec, agent):
+        """A coding agent's own sign-in on this machine, under a pty, as the
+        SESSION account.
 
         A job of its own and not an exec, for two reasons that both matter.
         It drops to the session account rather than the enrolled job one:
         those are different accounts on purpose, and the credential has to
-        land in the home a Claude session will read it from, owned by the
+        land in the home a session will read it from, owned by the
         account that will read it. And it wants a PTY: the flow prints a URL
         and then a prompt with no newline after it, which down a pipe sits in
         a buffer nobody ever sees.
@@ -503,14 +539,14 @@ class Job(threading.Thread):
         since the start. Nothing new is opened toward this machine.
         """
         who_name = self.agent.session_account()
-        env = dict(sdk_env(self.agent.state))
-        env.update({"BUILDERBOT_NODE": self.agent.state.get("node_id", ""),
-                    "BUILDERBOT_JOB": self.job["id"]})
+        env = self.signin_env()
+        names.hand(env, "NODE_ID", self.agent.state.get("node_id", ""))
+        names.hand(env, "JOB", self.job["id"])
         if not who_name:
             self.say("refused: this node reports no session account, so there is "
-                     "no home for a Claude login to land in\n")
+                     "no home for a sign-in to land in\n")
             return "failed", 78
-        # As the account's own user where its home is that user's (R125),
+        # As the account's own user where its home is that user's,
         # from the root-owned bundle; as the session account otherwise.
         try:
             dropper = getattr(self.agent, "drop_for", None)
@@ -524,26 +560,25 @@ class Job(threading.Thread):
         into = root_bb or self.agent.bundle(self, who)
         if not into:
             return "failed", 69
-        if pack:
-            into = self.pack_bundle(agent, into, who, bool(root_bb))
-            if not into:
-                return "failed", 64
+        into = self.login_bundle(agent, into, who, bool(root_bb))
+        if not into:
+            return "failed", 64
         # The AerieOS account, so the bundle's own user_home resolves the
         # same per-account home bb-tty gives a session here. Resolved there
         # rather than here: one implementation of "where does this account
         # live on this machine", and it is that one.
         env["BUILDER_HOME"] = base or env.get("HOME", "")
-        env["BB_ACCOUNT_UID"] = str(spec.get("uid") or "")
+        env["AERIE_ACCOUNT_UID"] = str(spec.get("uid") or "")
         # What the flow reports with, and where: the token the controller
         # minted for this sign-in, the controller's address, and the node
         # shape bb's own checks look for.
         if spec.get("token"):
-            env["BB_TOKEN"] = str(spec["token"])
-        env.setdefault("BB_CONTROLLER", str(self.agent.state.get("controller") or ""))
-        env.setdefault("BUILDERBOT_ROLE", "node")
-        env.setdefault("BB_NODE", str(self.agent.state.get("name") or ""))
-        argv = ["bash", os.path.join(into, "scripts", "aerie"), "login", "--flow"] + (["--agent", agent] if agent else [])
-        # Where sign-ins are sealed (R126), the folder its opened copy lives
+            env["AERIE_TOKEN"] = str(spec["token"])
+        env.setdefault("AERIE_CONTROLLER", str(self.agent.state.get("controller") or ""))
+        names.hand(env, "ROLE", "node", unless_set=True)
+        env.setdefault("AERIE_NODE", str(self.agent.state.get("name") or ""))
+        argv = ["bash", os.path.join(into, "scripts", "aerie"), "login", "--flow", "--agent", agent]
+        # Where sign-ins are sealed, the folder its opened copy lives
         # in is there before the login writes through the home's link to it;
         # the token pass then seals what the login wrote.
         ready = getattr(self.agent, "token_login_ready", None)
@@ -551,11 +586,11 @@ class Job(threading.Thread):
             with contextlib.suppress(Exception):
                 ready(str(spec.get("uid") or ""))
         master, slave = pty.openpty()
-        self.say(f"signing in to {agent or 'Claude'} on this machine; the URL follows\n")
+        self.say(f"signing in to {agent} on this machine; the URL follows\n")
         try:
             self.proc = subprocess.Popen(
                 argv, stdin=slave, stdout=slave, stderr=slave,
-                cwd="/tmp", env=env, start_new_session=True, close_fds=True, **who)
+                cwd="/tmp", env=names.mirror(env), start_new_session=True, close_fds=True, **who)
         except (OSError, ValueError) as e:
             os.close(master), os.close(slave)
             self.say(f"could not start the sign-in: {e}\n")
@@ -564,7 +599,6 @@ class Job(threading.Thread):
         self.tty = master
         deadline = time.monotonic() + int(spec.get("timeout") or 900)
         last_beat = time.time()
-        tail = ""                         # the last of what it said, for a question split across reads
         try:
             while True:
                 if time.monotonic() > deadline:
@@ -590,22 +624,6 @@ class Job(threading.Thread):
                         break
                     said = chunk.decode("utf-8", "replace")
                     self.say(said)
-                    tail = (tail + said)[-400:]
-                    # Copilot CLI with no system keyring on the machine (a
-                    # headless node has none) asks, after the person has
-                    # approved the device, whether to keep its token in its
-                    # config file, and waits on the answer: nothing typed it,
-                    # and the sign-in hung after GitHub said the device was
-                    # connected (the operator, 23 Oct). Answered yes, and
-                    # said: the file is the account's own, 600, where Claude
-                    # Code and Codex keep theirs on the same machine.
-                    if agent == "copilot" and "plaintext config file? (y/N)" in tail:
-                        tail = ""
-                        with contextlib.suppress(OSError):
-                            os.write(master, b"y\n")
-                        self.say("\n[builderbot] no keyring on this machine: Copilot keeps its token in "
-                                 "~/.copilot/config.json in your home here, readable by you alone, as Claude "
-                                 "and ChatGPT keep theirs\n")
                     # Posted now, not at the end: the controller reads the
                     # sign-in URL out of this log and hands the code back,
                     # and the flow does not end until it has the code. Held
@@ -621,21 +639,21 @@ class Job(threading.Thread):
         code = self.proc.wait()
         return ("succeeded" if code == 0 else "failed"), code
 
-    def claude_logout(self, spec, agent="", pack=False):
-        """`claude auth logout` on this machine for one AerieOS account,
+    def agent_logout(self, spec, agent):
+        """A coding agent's own sign-out on this machine for one AerieOS account,
         as its own user or the SESSION account, in that account's home here: the other
-        half of claude_login. The login is this machine's, so this machine
+        half of agent_login. The login is this machine's, so this machine
         is the one that lets go of it; the heartbeat that follows says so."""
         who_name = self.agent.session_account()
-        env = dict(sdk_env(self.agent.state))
+        env = self.signin_env()
         if not who_name:
-            self.say("refused: this node reports no session account, so no Claude login lives here\n")
+            self.say("refused: this node reports no session account, so no sign-in lives here\n")
             return "failed", 78
         uid = str(spec.get("uid") or "")
         if not re.fullmatch(r"u_[0-9a-f]{8}", uid):
             self.say("refused: a sign-out names the account it is for\n")
             return "failed", 64
-        # As the account's own user where its home is that user's (R125),
+        # As the account's own user where its home is that user's,
         # from the root-owned bundle, as the sign-in is; the session account
         # otherwise.
         try:
@@ -650,31 +668,30 @@ class Job(threading.Thread):
         into = root_bb or self.agent.bundle(self, who)
         if not into:
             return "failed", 69
-        if pack:
-            into = self.pack_bundle(agent, into, who, bool(root_bb))
-            if not into:
-                return "failed", 64
+        into = self.login_bundle(agent, into, who, bool(root_bb))
+        if not into:
+            return "failed", 64
         # The session account's home, which is this process's own where the
         # agent is not root and as_user changed nothing.
         env.setdefault("HOME", os.path.expanduser("~"))
         env["BUILDER_HOME"] = base or env["HOME"]
-        env["BB_ACCOUNT_UID"] = uid
-        env.setdefault("BUILDERBOT_ROLE", "node")
-        env.setdefault("BB_NODE", str(self.agent.state.get("name") or ""))
-        self.say(f"signing out of {agent or 'Claude'} on this machine\n")
+        env["AERIE_ACCOUNT_UID"] = uid
+        names.hand(env, "ROLE", "node", unless_set=True)
+        env.setdefault("AERIE_NODE", str(self.agent.state.get("name") or ""))
+        self.say(f"signing out of {agent} on this machine\n")
         try:
-            p = subprocess.run(["bash", os.path.join(into, "scripts", "aerie"), "login", "--out"] + (["--agent", agent] if agent else []),
-                               env=env, cwd="/tmp", capture_output=True, text=True,
+            p = subprocess.run(["bash", os.path.join(into, "scripts", "aerie"), "login", "--out", "--agent", agent],
+                               env=names.mirror(env), cwd="/tmp", capture_output=True, text=True,
                                timeout=int(spec.get("timeout") or 120), check=False, **who)
         except (OSError, subprocess.SubprocessError) as e:
             self.say(f"the sign-out did not run: {e}\n")
             return "failed", 70
         self.say((p.stdout or "") + (p.stderr or ""))
-        # ...and its seal, where sign-ins are sealed (R126): signed out is
+        # ...and its seal, where sign-ins are sealed: signed out is
         # nothing left here to open.
         forget = getattr(self.agent, "token_forget", None)
         if forget and p.returncode == 0:
-            forget(uid, agent or "claude")
+            forget(uid, agent)
         return ("succeeded" if p.returncode == 0 else "failed"), p.returncode
 
     def exec(self, spec):
@@ -697,8 +714,8 @@ class Job(threading.Thread):
         # whole store exists for, and it was the one case that did not get
         # them (bug #45).
         env = dict(sdk_env(self.agent.state))
-        env.update({"BUILDERBOT_NODE": self.agent.state.get("node_id", ""),
-                    "BUILDERBOT_JOB": self.job["id"]})
+        names.hand(env, "NODE_ID", self.agent.state.get("node_id", ""))
+        names.hand(env, "JOB", self.job["id"])
         # Docker work on the controller's own machine runs from the root
         # agent (docker_by_root), on the system's programs alone; on any
         # other node the mark means nothing and the job drops as ever.
@@ -711,8 +728,8 @@ class Job(threading.Thread):
             return "failed", 77
         if by_root:
             env = root_docker_env()
-            env.update({"BUILDERBOT_NODE": self.agent.state.get("node_id", ""),
-                        "BUILDERBOT_JOB": self.job["id"]})
+            names.hand(env, "NODE_ID", self.agent.state.get("node_id", ""))
+            names.hand(env, "JOB", self.job["id"])
         who = {} if by_root else self.agent.drop_privileges(env)
         bbv = [str(a) for a in (spec.get("bb") or [])]
         if bbv:
@@ -727,16 +744,13 @@ class Job(threading.Thread):
             project = re.sub(r"[^A-Za-z0-9._-]", "_", str(spec.get("project") or "project"))
             cwd = os.path.join(stores.get("data") or "/tmp", "emu", project)
             self.agent.own_dir(cwd, who)
-            env["BB_PROJECT"] = str(spec.get("project") or "")
+            env["AERIE_PROJECT"] = str(spec.get("project") or "")
         if not argv:
             self.say("refused: empty argv\n")
             return "failed", 64
         if not os.path.isdir(cwd):
             cwd = "/tmp"
-        for k, v in (spec.get("env") or {}).items():
-            if by_root and (str(k) == "PATH" or str(k).startswith("LD_")):
-                continue
-            env[str(k)] = str(v)
+        env.update(spec_env(spec, by_root))
         # Inputs: files from the project's dist/, fetched into the working
         # directory by name: an APK for the emulator to install.
         for f in (spec.get("files") or [])[:8]:
@@ -778,7 +792,7 @@ class Job(threading.Thread):
             if ws is None:
                 return "failed", 66
             cwd = ws
-            env["BUILDERBOT_WORKSPACE"] = ws
+            names.hand(env, "JOB_WORKSPACE", ws)
             project = re.sub(r"[^A-Za-z0-9._-]", "_", str(src.get("project") or spec.get("project") or "project"))
             cache = os.path.join(stores.get("cache") or "/tmp", project)
             self.agent.own_dir(cache, who)
@@ -789,8 +803,8 @@ class Job(threading.Thread):
                 with open(os.path.join(cache, ".used"), "a"):
                     pass
                 os.utime(os.path.join(cache, ".used"))
-            env["BUILDERBOT_CACHE"] = cache
-            env["BUILDERBOT_PROJECT"] = project
+            names.hand(env, "CACHE", cache)
+            names.hand(env, "JOB_PROJECT", project)
             self.say(f"workspace {ws} ({src.get('files', '?')} files); cache {cache}\n")
         try:
             timeout = float(spec.get("timeout") or 3600)
@@ -799,7 +813,7 @@ class Job(threading.Thread):
         # Below the node's other work when the controller asks (a test run:
         # the emulator, a docker build and a session's own work keep the
         # CPU when they want it, and a run that only yields under contention
-        # is not slower on a quiet box; the operator, 27 Sep). The coreutils
+        # is not slower on a quiet box). The coreutils
         # nice in front of the command, not a fork hook: see preexec_fn
         # below on why this process must not run one.
         try:
@@ -808,8 +822,10 @@ class Job(threading.Thread):
             nice = 0
         if 0 < nice <= 19 and shutil.which("nice"):
             argv = ["nice", "-n", str(nice)] + argv
+        # ...and the kernel's to take before the sessions here.
+        argv = oom_first(argv)
         try:
-            p = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE,
+            p = subprocess.Popen(argv, cwd=cwd, env=names.mirror(env), stdout=subprocess.PIPE,
                                  stderr=subprocess.STDOUT, start_new_session=True,
                                  **who)
         except OSError as e:
@@ -838,8 +854,8 @@ class Job(threading.Thread):
         # TERM first, then up to `grace` seconds for it to finish what it does
         # on TERM (a toolchain install removes its partial download, which
         # for flutter over NFS took longer than the two seconds this gave:
-        # killed mid-delete, half of it stayed and read as installed, the
-        # operator, 12 Oct), then KILL whatever is left of the group.
+        # killed mid-delete, half of it stayed and read as installed),
+        # then KILL whatever is left of the group.
         try:
             os.killpg(p.pid, 15)
         except OSError:

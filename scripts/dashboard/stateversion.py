@@ -15,20 +15,27 @@ a briefed session reads:
     BY the build that ran it. No state.json on a /config that holds records
     is state 0, an install from before the stamp; on one that holds nothing
     it is a fresh install, stamped current with nothing to run.
-  * At start, before anything writes, gate() refuses a /config NEWER than
-    this build (a downgrade: restore the copy taken before the upgrade) and
+  * At start, before anything writes, gate refuses a /config NEWER than
+    this build (a downgrade: put back the copy taken before the upgrade,
+    `stateversion.py back`) and
     one OLDER than SUPPORTED_FROM (nothing updates from it: install fresh),
     each in one sentence, and the controller does not start. The
     entrypoint asks the same question (`stateversion.py check`) before its
     hooks run, so a refused container writes nothing at all.
   * When the state is to move, the copy of /config is taken first
-    (backups/before-VERSION, the newest three kept), then migrate() runs
+    (backups/before-VERSION, the newest three kept), then migrate runs
     every numbered migration past the stamp, in order, once all the
     modules are configured, and stamps the last one that ran.
 
 A migration is statemigrations/NNNN_name.py with run(ctx): idempotent, so a
-start cut short runs it again safely, and never edited once a release has
-shipped it (`aerie lint` holds every one above SUPPORTED_FROM that the
+start cut short runs it again safely, or NNNN_name.sql, a change to the
+database's schema, its statements apart by blank lines (migrations/0001's
+contract) and run in one transaction (one place
+and one numbered sequence for every migration; migrations/ beside db.py is
+the schema every supported install already has, and takes no new file). A
+fresh /config runs no .py, there being nothing in it to move, and every
+.sql past the floor, since its database starts at that schema. Neither is
+edited once a release has shipped it (`aerie lint` holds every one above SUPPORTED_FROM that the
 newest v* tag carries, byte-for-byte). Adding one moves CURRENT, since
 CURRENT is the newest file.
 Stdlib only, and importable on its own: the entrypoint runs it as a script.
@@ -43,6 +50,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import product  # noqa: E402  (the product's names: the database's file)
+
 HERE = Path(__file__).resolve().parent
 MIGRATIONS = HERE / "statemigrations"
 FILE = "state.json"
@@ -51,8 +61,14 @@ KEEP = 3
 
 # The oldest state this build reads, and the state the first migration in
 # the tree runs from: a /config under it is refused, and one at it runs every
-# migration there is. A move from a controller at this state lands.
-SUPPORTED_FROM = 27
+# migration there is. A move from a controller at this state lands. It is
+# the state v0.9.0-dev.6645 wrote, the oldest release there is.
+SUPPORTED_FROM = 44
+# ...and that release by its version: the oldest an install updates from,
+# which is also the oldest whose node agent a controller must still take
+# forward (the docs say it, and the suite that enrolls a released agent
+# starts from it). It moves with the floor, in the same change.
+SUPPORTED_RELEASE = "0.9.0-dev.6645"
 
 # What the copy before a migration leaves out: what grows and is not state
 # (each kind paths.py lets the Settings page move: logs, the trees jobs ran
@@ -63,7 +79,7 @@ SUPPORTED_FROM = 27
 # the git credentials and the wiki are all kept.
 # runner-tokens is a Docker volume of its own, root-only by design and kept
 # across an update by Docker, which this copy (made as the dashboard's
-# account) could not read anyway (B109).
+# account) could not read anyway.
 # The install key, where an install with no secrets folder keeps it beside
 # the state: it unseals every secret the copy holds, so a copy that carried
 # it was the secrets in the clear for whoever read the copy. It is no
@@ -77,13 +93,13 @@ SKIP = {BACKUPS, "logs", "snapshots", "project-snapshots", "images", "gitrelay",
 SKIP_GLOBS = (".reset-*", "*.lock", "*.tmp")
 
 # Why this start migrates nothing, when the copy before it failed; written
-# to /config/state-held too, which aerie doctor says in red (B109).
+# to /config/state-held too, which aerie doctor says in red.
 HELD = ""
 HELD_FILE = "state-held"
 
 
 # An update whose migration failed: /config was put back as it was and the
-# start refused (the operator, 13 Nov). This file, in /config, says which
+# start refused. This file, in /config, says which
 # build and why. The same build does not try again by itself while it is
 # there (each try would copy the whole state and move another aside), and a
 # start that migrates clean takes it away.
@@ -118,25 +134,31 @@ def _held(state, why):
 
 # A /config holding any of these has been used: one without state.json is
 # state 0, not a fresh install.
-RECORDS = ("users.json", "builderbot.db", "settings.json", "projects.json",
+RECORDS = ("users.json", *product.every("{slug}.db"), "settings.json", "projects.json",
            "roadmap.json", "bugs.json", "rules.json")
 
 
 def migrations():
-    """[(number, path)] of statemigrations/NNNN_*.py, in order."""
-    return sorted((int(p.name[:4]), p) for p in MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.py"))
+    """[(number, path)] of statemigrations/NNNN_*.py and NNNN_*.sql, in
+    order: one numbered sequence for /config's files and the database's
+    schema."""
+    if not MIGRATIONS.is_dir():
+        return []
+    return sorted((int(p.name[:4]), p) for p in MIGRATIONS.iterdir()
+                  if re.fullmatch(r"\d{4}_[A-Za-z0-9_]+\.(?:py|sql)", p.name))
 
 
 def current():
-    """The state this build writes: its newest migration's number."""
+    """The state this build writes: its newest migration's number, or the
+    floor's where no migration is past it."""
     ms = migrations()
-    return ms[-1][0] if ms else 0
+    return max(ms[-1][0], SUPPORTED_FROM) if ms else SUPPORTED_FROM
 
 
 def build_version():
-    """This build's version: the image's BB_VERSION, else the tree's
+    """This build's version: the image's AERIE_VERSION, else the tree's
     VERSION file (a checkout run by hand), else "unknown"."""
-    v = (os.environ.get("BB_VERSION") or "").strip()
+    v = (os.environ.get("AERIE_VERSION") or "").strip()
     if not v:
         with contextlib.suppress(OSError):
             v = (HERE.parent.parent / "VERSION").read_text().strip()
@@ -183,12 +205,20 @@ def refusal(state, version=None):
                 f"known. Restore {FILE} from a copy under {Path(state) / BACKUPS}, or put back the "
                 f"build that wrote it.")
     cur = current()
+    if n is None and used(state) and SUPPORTED_FROM > 0:
+        # Used, and its stamp is gone: lost, or a /config from before one
+        # was kept. Which it is cannot be told, so nothing is said to be
+        # beyond saving: the copies kept here are named.
+        back = copy_for(state, version)
+        where = way_back(state, back) if back else f"restore {state} from your own backup"
+        return (f"AerieOS {version} will not start: this /config has been used and its stamp ({FILE}) is missing, so "
+                f"which build wrote it is not known and nothing in it is changed: put {FILE} back from a backup of "
+                f"this /config, or {where}; a /config from before AerieOS kept a stamp is one nothing updates from.")
     if n is None:
         n = 0 if used(state) else cur
     if n > cur:
-        back = _newest_backup(state)
-        where = (f"restore {back} over {state} with the controller stopped" if back
-                 else f"restore {state} from your own backup")
+        back = copy_for(state, version)
+        where = way_back(state, back) if back else f"restore {state} from your own backup"
         return (f"AerieOS {version} will not start: this /config is at state {n}, written by "
                 f"AerieOS {by or 'a newer build'}, and this build reads state {cur} and older. "
                 f"Downgrades are not supported: start {by or 'the newer build'} again, or {where}.")
@@ -212,8 +242,8 @@ def wont_start(state, version=None):
     again = failed_before(state, version)
     if again:
         return (f"AerieOS {version} will not start: {again}\n"
-                f"It is not tried again by itself. Start the release this /config ran before, or, with the cause "
-                f"fixed, remove {Path(state) / FAILED_FILE} and start this one again.")
+                f"It is not tried again by itself. Start the release this /config ran before{ran_before(state)}, or, "
+                f"with the cause fixed, remove {Path(state) / FAILED_FILE} and start this one again.")
     return ""
 
 
@@ -232,6 +262,9 @@ def gate(state, version=None):
     if n is None and not used(state):
         with contextlib.suppress(OSError):
             stamp(state, current(), version)
+        # Its database starts at the floor's schema: migrate() runs the
+        # schema files past it, and nothing else.
+        _COPY["fresh"] = True
         return current()
     n = n or 0
     if n < current():
@@ -271,7 +304,7 @@ def backup(state, version=None):
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     # What this account cannot read (a root-only file an operator put here)
-    # is left out and named, rather than holding the whole upgrade (B109).
+    # is left out and named, rather than holding the whole upgrade.
     unread = []
 
     def copy(src, dst, *, follow_symlinks=False):
@@ -326,36 +359,119 @@ def _copy_db(src, dst):
         a.close()
 
 
-def _newest_backup(state):
-    root = Path(state) / BACKUPS
-    got = sorted((d for d in root.glob("before-*") if d.is_dir()), key=lambda d: d.stat().st_mtime)
-    return got[-1] if got else None
+def ran_before(state):
+    """", AerieOS VERSION" for the release whose stamp `state` carries, the
+    one it last ran, or "" where the stamp names none."""
+    try:
+        _, by = read(state)
+    except ValueError:
+        return ""
+    return f", AerieOS {by}" if by else ""
+
+
+def copy_for(state, version=None):
+    """The copy under backups/ to put back for the build being started, or
+    None: one whose own stamp says a state this build reads. Of those, the
+    one this very build wrote (its stamp's `by`), else the one at the
+    highest state, the newest of equals: the copy a later build took of
+    what this one left, never merely the newest by time, which may hold a
+    state this build refuses as it refuses the /config itself."""
+    version = version or build_version()
+    cur = current()
+    best, key = None, None
+    for d in (Path(state) / BACKUPS).glob("before-*"):
+        if not d.is_dir():
+            continue
+        try:
+            n, by = read(d)
+            when = d.stat().st_mtime
+        except (ValueError, OSError):
+            continue
+        if n is None:
+            n = 0 if used(d) else None
+        if n is None or n > cur or n < SUPPORTED_FROM:
+            continue
+        k = (by == version, n, when)
+        if key is None or k > key:
+            best, key = d, k
+    return best
+
+
+def way_back(state, copy):
+    """How a refusal says to put `copy` back: by the command that does the
+    swap whole, never by copying the folder over /config, since a copy
+    leaves out the install key and the rest of SKIP on purpose."""
+    return (f"put back {copy}, the copy kept from before the update, by running python3 {HERE / 'stateversion.py'} "
+            f"back {state} as the controller's account while the controller is stopped")
+
+
+def held_by_a_server(state):
+    """Whether a controller is running on `state`: it holds the one-server
+    lock there for its whole life."""
+    import fcntl
+    try:
+        f = open(Path(state) / ".server.lock", "a+")           # noqa: SIM115 (closed below)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+    finally:
+        f.close()
+    return False
+
+
+def back(state, version=None):
+    """Put back the copy that matches the build being started (copy_for),
+    with restore's own swap: (the folder what the state held went to, the
+    copy used). A ValueError says why nothing moved: a controller running
+    on the state, a state this build already reads, or no copy that it
+    would read."""
+    if held_by_a_server(state):
+        raise ValueError(f"a controller is running on {state}: stop it first, since it would go on writing into "
+                         "what is moved aside")
+    if not refusal(state, version):
+        raise ValueError(f"this build reads {state} as it is: nothing to put back")
+    copy = copy_for(state, version)
+    if copy is None:
+        raise ValueError(f"there is no copy under {Path(state) / BACKUPS} holding a state this build reads: "
+                         "start the release this /config ran before, or restore your own backup")
+    return restore(state, "", copy=copy), copy
 
 
 def migrate(state, ctx, version=None):
     """Run every migration past the stamp, in order, and stamp each as it
-    lands. One that fails stops the start (the operator, 13 Nov): /config
-    is put back from the copy gate() took before any of them ran, a note in
+    lands. One that fails stops the start: /config
+    is put back from the copy gate took before any of them ran, a note in
     it says which migration and why (FAILED_FILE), and the process exits,
     so the release from before starts on a /config that is as it left it.
     It went on before, with a line in the log, and the new build ran on
     state half changed. Where there is no copy to put back (none could be
-    taken, which gate() said), nothing ran and nothing runs. The numbers
+    taken, which gate said), nothing ran and nothing runs. The numbers
     that ran."""
     if HELD:
         return []
     n, _ = read(state)
     n = n or 0
+    fresh = bool(_COPY.get("fresh"))
     ran = []
     for num, path in migrations():
-        if num <= n:
+        sql = path.suffix == ".sql"
+        if num <= n and not (fresh and sql and num > SUPPORTED_FROM):
             continue
         try:
-            _load(path).run(ctx)
+            if sql:
+                ctx["sql"](path.read_text(encoding="utf-8"), num, path.name)
+            else:
+                _load(path).run(ctx)
         except Exception as e:                                 # noqa: BLE001 (whatever a migration raises)
             _did_not_land(state, version or _COPY["version"] or build_version(), path.name, e, ran)
             break                                              # only where nothing could be put back
-        stamp(state, num, version)
+        if num > n:
+            stamp(state, num, version)      # a fresh one's schema files run under the stamp it has
         ran.append(num)
     if ran:
         print(f"dashboard: /config migrated to state {ran[-1]} ({', '.join(f'{x:04d}' for x in ran)})",
@@ -388,25 +504,27 @@ def _did_not_land(state, version, name, err, ran):
             + f"; what the failed start left is in {aside}.")
     with contextlib.suppress(OSError):
         (Path(state) / FAILED_FILE).write_text(f"build {version}\n{said}\n")
-    print(f"AerieOS {version} will not start: {said}\nStart the release this /config ran before. With the cause "
-          f"fixed, remove {Path(state) / FAILED_FILE} and start this one again.", file=sys.stderr, flush=True)
+    print(f"AerieOS {version} will not start: {said}\nStart the release this /config ran before{ran_before(state)}. "
+          f"With the cause fixed, remove {Path(state) / FAILED_FILE} and start this one again.", file=sys.stderr, flush=True)
     sys.exit(78)
 
 
-def restore(state, version):
+def restore(state, version, copy=None):
     """Put back the copy a build took before it migrated `state`
-    (backups/before-VERSION), for the build before it when a bare-metal
-    install's update did not come up (R90 step 5). With the controller
+    (backups/before-VERSION, or `copy`, a copy's own folder there), for
+    the build before it when an update did not come up. With the controller
     stopped: what the state holds of what the copy kept is moved aside, into
     backups/rolled-back-TIME, never deleted, and the copy's own is put in its
     place; what the copy leaves out on purpose (SKIP: the logs, the
     snapshots, the backups themselves) stays where it is. The folder the
     rest went to, or a ValueError saying why nothing moved."""
     state = Path(state)
-    name = "before-" + re.sub(r"[^A-Za-z0-9._+-]", "_", version or "")
+    name = Path(copy).name if copy else "before-" + re.sub(r"[^A-Za-z0-9._+-]", "_", version or "")
     src = state / BACKUPS / name
+    if copy:
+        version = name
     if not version or not src.is_dir():
-        raise ValueError(f"there is no copy of {state} from before {version or 'that build'} "
+        raise ValueError(f"there is no copy of {state} from before {'that build' if copy or not version else version} "
                          f"({src}) to put back")
     aside = state / BACKUPS / time.strftime("rolled-back-%Y%m%d-%H%M%S")
     aside.mkdir(parents=True)
@@ -434,7 +552,7 @@ def restore(state, version):
                 pass
         raise
     # ...and what the copy could not read is still in what was moved aside:
-    # brought back rather than lost (a root-only file, B109), a file inside
+    # brought back rather than lost (a root-only file), a file inside
     # a folder the copy took the rest of included.
     for rel in _not_copied(src):
         was, now = aside / rel, state / rel
@@ -465,6 +583,21 @@ def _load(path):
     return mod
 
 
+def _as_owner(state):
+    """Root becomes the account whose folder `state` is before anything in
+    it is moved: root following a link that account planted in its own
+    state would move files where the account chose, and what root makes
+    there the controller could not tidy."""
+    if os.geteuid() != 0:
+        return
+    st = os.stat(state)
+    if st.st_uid == 0:
+        return
+    os.setgroups([])
+    os.setgid(st.st_gid)
+    os.setuid(st.st_uid)
+
+
 def main(argv):
     """`stateversion.py check [STATE]`: the gate's question alone, for the
     entrypoint: exit 0 when this build may start, else the sentence and 78.
@@ -472,7 +605,12 @@ def main(argv):
     `stateversion.py policy`: the state this build writes and the oldest it
     migrates from, as JSON, for the upgrade suite and the snapshot tool.
     `stateversion.py restore STATE VERSION`: the copy VERSION took before it
-    migrated, put back (restore())."""
+    migrated, put back (restore()).
+    `stateversion.py back [STATE]`: the way back for whoever starts an older
+    build on a /config a newer one moved on, the container edition above
+    all: the copy this build reads put back (back()), as the account whose
+    folder the state is, with the controller stopped. The install key and
+    whatever else a copy leaves out stay where they are."""
     if argv[:1] == ["policy"]:
         print(json.dumps({"current": current(), "supported_from": SUPPORTED_FROM}))
         return 0
@@ -484,6 +622,17 @@ def main(argv):
             return 1
         print(f"{argv[1]} is back to the copy from before {argv[2]}; what it held is in {aside}")
         return 0
+    if argv[:1] == ["back"] and len(argv) <= 2:
+        state = argv[1] if len(argv) > 1 else os.environ.get("DASHBOARD_STATE", "/config")
+        try:
+            _as_owner(state)
+            aside, copy = back(state)
+        except (ValueError, OSError) as e:
+            print(e, file=sys.stderr)
+            return 1
+        print(f"{state} is back to {copy.name}, the copy from before the update; what it held is in {aside}. "
+              f"The install key was not in the copy and stays where it is. Start the controller again.")
+        return 0
     if argv[:1] == ["newer"]:
         # Whether the state was written by a newer build than this one, and
         # only that (restore-before: a slot picked by hand from the boot
@@ -492,7 +641,7 @@ def main(argv):
         n, _ = read(argv[1] if len(argv) > 1 else os.environ.get("DASHBOARD_STATE", "/config"))
         return 0 if n is not None and n > current() else 1
     if argv[:1] != ["check"]:
-        print("usage: stateversion.py check [STATE] | policy | restore STATE VERSION", file=sys.stderr)
+        print("usage: stateversion.py check [STATE] | policy | restore STATE VERSION | back [STATE]", file=sys.stderr)
         return 2
     why = wont_start(argv[1] if len(argv) > 1 else os.environ.get("DASHBOARD_STATE", "/config"))
     if why:

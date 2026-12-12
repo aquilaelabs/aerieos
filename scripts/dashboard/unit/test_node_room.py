@@ -1,4 +1,4 @@
-"""A node short of room says so on the bell (R110, the operator, 22 Oct):
+"""A node short of room says so on the bell:
 a disk or store under the floor, said once where a store shares the root
 filesystem's numbers, and memory judged over ten minutes, not one sample."""
 import os
@@ -20,6 +20,20 @@ class Room(unittest.TestCase):
         with mock.patch.object(nodes, "node_list", lambda: ns), \
              mock.patch.object(nodes, "samples", lambda nid: (rings or {}).get(nid, [])):
             return nodes.room_attention(10, 92, label=lambda r: {"root": "root"}.get(r, r))
+
+    def test_a_node_s_own_room_over_the_install_s(self):
+        # A node's page sets its own floor and memory warning,
+        # the install's values the default for the rest.
+        smp = {"disks": {"root": [15 * 1024, 500 * 1024]}}
+        big = node("big", smp)
+        big["config"] = {"room_floor_gb": 20}
+        small = node("small", smp)
+        [r] = self.rows([big, small])
+        self.assertEqual((r["id"], r["floor_gb"]), ("big", 20), "15 GB free is short of its own 20, not of the install's 10")
+        self.assertEqual(nodes.room_of(small, "room_floor_gb", 10), 10)
+        for bad in (0, 1001, "20", True, None):
+            self.assertEqual(nodes.room_of({"config": {"room_floor_gb": bad}}, "room_floor_gb", 10), 10, bad)
+        self.assertEqual(nodes.room_of({"config": {"container_mem_gb": 0}}, "container_mem_gb", 4), 0, "0 is a setting there: no limit")
 
     def test_a_disk_under_the_floor_and_a_store_on_it_said_once(self):
         smp = {"disks": {"root": [4 * 1024, 100 * 1024], "docker": [4 * 1024, 100 * 1024]},
@@ -58,7 +72,7 @@ class Room(unittest.TestCase):
 
     def test_a_build_wants_what_the_last_one_took(self):
         # 20 GB free is over the floor, but not enough for a build that
-        # took 30 GB last time (R110 step 7).
+        # took 30 GB last time.
         smp = {"disks": {}, "stores": {"data": 20 * 1024}, "store_totals": {"data": 500 * 1024}}
         with mock.patch.object(nodes, "node", lambda nid: node("n1", smp)):
             self.assertEqual(nodes.room_short("n1", 10, roles=("data",)), "")
@@ -99,7 +113,7 @@ class Room(unittest.TestCase):
         self.assertEqual(short({}), "", "a node that said neither is not refused")
 
     def test_a_project_build_is_held_to_the_data_store(self):
-        # R110 step 7: the data store's room, then the cache's, then the root's.
+        # The data store's room, then the cache's, then the root's.
         n = node("n1", {"disks": {"root": [50 * 1024, 100 * 1024]}, "stores": {"data": 3 * 1024, "cache": 80 * 1024},
                         "store_totals": {"data": 200 * 1024, "cache": 200 * 1024}})
         with mock.patch.object(nodes, "node", lambda nid: n):
@@ -113,8 +127,8 @@ class Room(unittest.TestCase):
 
 
 class Prune(unittest.TestCase):
-    """The prunes the Containers page and the hourly room keeper run (R110
-    step 3): docker's own words for each, and nothing else asked of it."""
+    """The prunes the Containers page and the hourly room keeper run:
+    docker's own words for each, and nothing else asked of it."""
 
     def test_each_kind_is_its_docker_command_and_no_other_is_run(self):
         import devapp

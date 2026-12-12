@@ -1,5 +1,5 @@
 """What a compose file asks of the host past the binds, privileges and
-namespaces the check read before (R227): the other host namespaces, another
+namespaces the check read before: the other host namespaces, another
 container's, volumes_from, device rules, a loosened profile under any name,
 a build that reaches the host, a named volume bound to a host path, and a
 path in the tree that is a link out of it."""
@@ -15,7 +15,7 @@ import devapp  # noqa: E402
 
 class More(unittest.TestCase):
     def setUp(self):
-        self.ws = tempfile.mkdtemp()
+        self.ws = os.path.realpath(tempfile.mkdtemp())
         p = mock.patch.object(devapp, "WORKSPACE", devapp.Path(self.ws))
         p.start()
         self.addCleanup(p.stop)
@@ -52,6 +52,36 @@ class More(unittest.TestCase):
         self.assertIn("builds on the host's own network", got)
         self.assertIn("ssh agent", got)
         self.assertIn("build runs privileged", got)
+
+    def test_another_space_s_tree_is_named_and_this_space_s_own_is_not(self):
+        ws = self.ws
+        with mock.patch.object(devapp, "instances", lambda p: ["main", "next"]):
+            for own in (f"{ws}/web", f"{ws}/web/data", f"{ws}/.worktrees/web/u_1", f"{ws}/web-next-build/data",
+                        "/mnt/media", "/srv/films"):
+                self.assertEqual(self.said({"volumes": [f"{own}:/x"]}), "", own)
+            for other in (f"{ws}/shop", f"{ws}/shop/secrets", f"{ws}/web/../shop", ws, f"{ws}/", f"{ws}/.worktrees/shop/u_1",
+                          f"{ws}/.worktrees", f"{ws}/web-gone-build", f"{ws}/webshop"):
+                self.assertIn("files of another space, not this one's", self.said({"volumes": [f"{other}:/x:ro"]}), other)
+        self.assertIn(f"app mounts {ws}/shop: files of another space", self.said({"volumes": [{"type": "bind", "source": f"{ws}/shop", "target": "/x"}]}))
+        # A repository of the same space is this space's own, its worktrees too.
+        with mock.patch.object(devapp, "siblings", lambda p: ["web", "shop"]):
+            for own in (f"{ws}/shop", f"{ws}/shop/secrets", f"{ws}/.worktrees/shop/u_1"):
+                self.assertEqual(self.said({"volumes": [f"{own}:/x"]}), "", own)
+            self.assertIn("files of another space", self.said({"volumes": [f"{ws}/bank:/x"]}))
+        # A folder that holds the workspace holds every space's tree.
+        self.assertIn("files of another space", self.said({"volumes": [f"{os.path.dirname(ws)}:/x"]}))
+        # By another name: a link in the tree, a named volume, an env file, a build's folder, a secret.
+        os.makedirs(os.path.join(ws, "web"))
+        os.makedirs(os.path.join(ws, "shop"))
+        os.symlink(os.path.join(ws, "shop"), os.path.join(ws, "web", "theirs"))
+        self.assertIn(f"app mounts {ws}/web/theirs, a link to {ws}/shop: files of another space",
+                      self.said({"volumes": [f"{ws}/web/theirs:/x"]}))
+        vols = {"sneak": {"driver_opts": {"type": "none", "o": "bind", "device": f"{ws}/shop"}}}
+        self.assertIn(f"the volume sneak is {ws}/shop by another name", self.said({"volumes": ["sneak:/x"]}, volumes=vols))
+        got = self.said({"env_file": [f"{ws}/shop/.env", f"{ws}/web/.env"], "build": {"context": f"{ws}/shop"}})
+        self.assertEqual(got.count("files of another space"), 2, got)
+        self.assertIn("k (secret) is read from", self.said({}, secrets={"k": {"file": f"{ws}/shop/key"}}))
+        self.assertEqual(self.said({}, secrets={"k": {"file": f"{ws}/web/key"}}), "")
 
     def test_a_named_volume_bound_to_a_host_path(self):
         vols = {"sneak": {"driver": "local", "driver_opts": {"type": "none", "o": "bind", "device": "/etc"}},

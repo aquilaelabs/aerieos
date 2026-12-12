@@ -1,4 +1,4 @@
-"""Behind `aerie tool sound` (R107): sound effects a session makes for an app, and
+"""Behind `aerie tool sound`: sound effects a session makes for an app, and
 the pictures that let it check one it cannot hear.
 
     aerie tool sound make PRESET [--seed N] [--name NAME] [--wav]
@@ -40,6 +40,7 @@ import struct
 import subprocess
 import sys
 import wave
+from say import SAY
 
 RATE = 44100
 PRESETS = {
@@ -55,7 +56,7 @@ PRESETS = {
 
 
 def fail(msg):
-    sys.exit(f"[builderbot] ERROR: {msg}")
+    sys.exit(f"{SAY} ERROR: {msg}")
 
 
 class Params:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""aerie tests unit, across the machine's cores (R130).
+"""aerie tests unit, across the machine's cores.
 
 The unit tier ran as one unittest process, 1460 tests in about 155 s on
 bb-sandbox's eight cores with seven of them idle; its slowest module alone
@@ -12,7 +12,7 @@ already reads.
 
 A module that fails in the whole run is run once more, alone, in a process
 of its own; one that passes then is said as flaky and does not fail the
-tier, as a browser suite that passes alone does not (the operator, 14 Nov).
+tier, as a browser suite that passes alone does not.
 The tier gates every release's tag, and a module can fail for the company
 it kept: the modules of a bucket share a process, so what one leaves set is
 there for the next, and a test bound to a clock loses to sixteen at once.
@@ -65,6 +65,13 @@ def bucket(d, mods):
     """Run these modules in turn, each timed; the report on stdout's last
     line as JSON, what failed above it in unittest's words."""
     os.chdir(d)
+    # The library beside the tests, and not the one beside this runner: run
+    # by an installed aerie, its own folder came first on the path, and a
+    # module the tree had changed was tested against the installed copy.
+    here, lib = os.path.dirname(os.path.realpath(__file__)), os.path.realpath(os.path.join(d, "..", "..", "lib"))
+    sys.path[:] = [p for p in sys.path if os.path.realpath(p or ".") != here]
+    if os.path.isdir(lib):
+        sys.path.insert(0, lib)
     sys.path.insert(0, d)
     report = {"ran": 0, "failures": 0, "errors": 0, "skipped": 0, "times": {}, "failed": {}}
     for m in mods:
@@ -173,7 +180,7 @@ def main(argv):
         parts += [f"errors={errors}"] if errors else []
         # The modules on the last line, which is the one a reader piping
         # through tail keeps: a FAILED with no name left a failure nobody
-        # could find again (B785).
+        # could find again.
         print(f"FAILED ({', '.join(parts) or 'a bucket ended without its report'})"
               + (f": {', '.join(still)}" if still else ""))
         return 1

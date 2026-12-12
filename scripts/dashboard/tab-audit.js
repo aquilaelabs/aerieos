@@ -1,10 +1,10 @@
-// The Audit page (R158 step 8), Controller's, for an account that reads
+// The Audit page, Controller's, for an account that reads
 // the controller's area: who did what to this install, from the audit
 // trail every mutation lands in (db.audit), newest first, a page at a time
 // (the long-lists rule), narrowed to one person or one machine with the
 // two pickers in the bar. Nothing here changes anything.
 //
-// Chrome from docSurface(); the hard rules are uniform.mjs's. Data from
+// Chrome from docSurface; the hard rules are uniform.mjs's. Data from
 // GET /api/audit, read when the page opens, on a filter and for older rows.
 
 "use strict";
@@ -43,7 +43,7 @@ const AUDIT_COLS = [{label: "When", w: "7rem"}, {label: "Who", w: "minmax(0,.7fr
 // target as recorded (a project, an account, a container).
 function auditRows(rows){
   if (!rows.length) return `<div class="empty">nothing recorded${auditPerson || auditMachine ? " for this pick" : " yet"}</div>`;
-  return tblWrap(AUDIT_COLS, rows.map(r => `<div class="row auditrow" title="${esc(new Date(r.at * 1000).toLocaleString())}">${tblLine(AUDIT_COLS, [
+  return tblWrap(AUDIT_COLS, rows.map(r => `<div class="row auditrow" title="${esc(fmtTime(r.at * 1000))}">${tblLine(AUDIT_COLS, [
     esc(ago(r.at)), esc(r.who), esc(r.action), esc(r.machine || r.target || "")])}</div>`).join(""), "audittbl");
 }
 
@@ -59,14 +59,15 @@ function renderAuditInto(i){
   d.setBar("");
   if (data === null){
     drawHTML(d.list, auditErr ? `<div class="field"><div class="notice bad">${esc(auditErr)}</div></div>`
-      : skTpl(pageHead({facts: [["Recorded", GHOST], ["Shown", GHOST]]})
+      : skTpl(pageHead({line: [{value: GHOST, label: "recorded"}]})
         + docSection("audit", "trail", "What was done", "", skRows(6))));
     if (!auditErr) loadAudit();
     return;
   }
   const rows = data.rows || [];
-  patch(d.list, pageHead({facts: [["Recorded", String(data.total || 0)], ["Shown", String(rows.length)],
-      ["Since", rows.length ? new Date(rows[rows.length - 1].at * 1000).toLocaleDateString() : ""]],
+  // One line: what is shown of what is recorded, and since when.
+  patch(d.list, pageHead({line: [{text: `${rows.length} of ${data.total || 0} recorded${
+      rows.length ? `, since ${fmtTime(rows[rows.length - 1].at * 1000, {year: "numeric", month: "numeric", day: "numeric"})}` : ""}`}],
       actions: pick("auditPerson", "Person", (data.people || []).map(p => [p, p]), auditPerson)
         + pick("auditMachine", "Machine", (data.machines || []).map(m => [m.id, m.name]), auditMachine)})
     + (auditErr ? `<div class="notice bad">${esc(auditErr)}</div>` : "")

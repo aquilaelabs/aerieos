@@ -2,8 +2,8 @@
 
 Everything AerieOS keeps lives in its state directory (/config) by
 default. The directories here are the ones that grow with use, and each can
-be put somewhere else on the controller's disks, where there is room: the
-operator's ask of 10 Oct. What stays in /config whatever is set: the JSON
+be put somewhere else on the controller's disks, where there is room.
+What stays in /config whatever is set: the JSON
 records and the database (small, and what a backup of /config is for), and
 the signing keys and git credentials, which belong with the rest of the
 container's secrets rather than wherever there happened to be space.
@@ -16,6 +16,7 @@ Reset AerieOS moves the state directory aside and with it this file,
 so a directory kept elsewhere is left where it is, and found by nothing,
 until it is named here again.
 """
+import sys
 import json
 import os
 import shutil
@@ -23,6 +24,8 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product
 import statefile
 
 STATE = Path("/config")
@@ -34,7 +37,7 @@ _moving = {}              # name -> {"to", "started", "error"}
 # name -> (directory under STATE by default, what it holds, as the page says it)
 KINDS = {
     "project-snapshots": ("project-snapshots",
-                          "each space's daily snapshots (R165): one copy of every file that changed"),
+                          "each space's daily snapshots: one copy of every file that changed"),
     "job-snapshots": ("snapshots", "the trees jobs are run from, kept a few per space"),
     "images": ("images", "dev-instance images on their way from the node that built them to the one they run on"),
     "gitrelay": ("gitrelay", "a bare repository per space, through which a node pushes and fetches"),
@@ -48,7 +51,7 @@ def configure(*, state, workspace):
 
 
 def _load():
-    d = statefile.read_json(STATE / FILE)   # read once while the same file (R228 step 1)
+    d = statefile.read_json(STATE / FILE)   # read once while the same file
     if not isinstance(d, dict):
         return {}
     return {k: str(v) for k, v in d.items() if k in KINDS and isinstance(v, str)}
@@ -72,10 +75,10 @@ def of(name):
 
 
 def pinned(name):
-    """Why `name` cannot be set here, or "": the logs follow BB_LOG_DIR or a
+    """Why `name` cannot be set here, or "": the logs follow AERIE_LOG_DIR or a
     /logs mount when the container is given one, which wins over this."""
-    if name == "logs" and (os.environ.get("BB_LOG_DIR") or Path("/logs").is_dir()):
-        return "set by the container (BB_LOG_DIR or a /logs mount), which wins over this"
+    if name == "logs" and (os.environ.get("AERIE_LOG_DIR") or Path("/logs").is_dir()):
+        return "set by the container (AERIE_LOG_DIR or a /logs mount), which wins over this"
     return ""
 
 
@@ -102,9 +105,10 @@ def room():
         except OSError:
             pass
     size = 0
-    for name in ("builderbot.db", "builderbot.db-wal"):
+    db = product.found(STATE, "{slug}.db")
+    for f in (db, db.with_name(db.name + "-wal")):
         try:
-            size += (STATE / name).stat().st_size
+            size += f.stat().st_size
         except OSError:
             pass
     if size:
@@ -119,6 +123,12 @@ def problem(name, path):
     if pinned(name):
         return f"{name} is {pinned(name)}"
     p = str(path or "").strip()
+    # A place inside the folder the store is in now: its entries would be
+    # moved into one of themselves, and the old folder's clearing after the
+    # move would take the new one with everything in it.
+    cur = os.path.realpath(of(name))
+    if os.path.realpath(p or default(name)).startswith(cur.rstrip("/") + "/"):
+        return f"{p or default(name)} is inside the folder {name} is in now"
     if not p:
         return ""
     if not p.startswith("/") or "\0" in p or any(x in ("..", ".") for x in p.split("/")):
@@ -127,13 +137,48 @@ def problem(name, path):
     ws = os.path.realpath(WORKSPACE)
     if real == ws or real.startswith(ws + "/"):
         # Nodes reach the projects through their synced copies; nothing kept
-        # here belongs where a node's writes land (B618, R165).
+        # here belongs where a node's writes land.
         return f"{p} is inside the spaces at {WORKSPACE}, where nodes' writes land"
     if real in ("/", "/etc", "/usr", "/bin", "/sbin", "/lib", "/proc", "/sys", "/dev", "/boot"):
         return f"{p} is the system's"
     for other in KINDS:
         if other != name and os.path.realpath(of(other)) == real:
             return f"{p} already holds {other}"
+    return ""
+
+
+# The system's own folders, which hold nothing of the controller's.
+SYSTEM = ("/etc", "/usr", "/bin", "/sbin", "/lib", "/proc", "/sys", "/dev", "/boot")
+
+
+def inside(path, folder):
+    """Whether `path` is `folder` or somewhere under it, each read through
+    its links and compared a component at a time: /config2 is not inside
+    /config."""
+    a, b = os.path.realpath(path), os.path.realpath(folder)
+    return a == b or a.startswith(b.rstrip("/") + "/")
+
+
+def carried_problem(name, path, state, workspace):
+    """Why a store that came in a bundle cannot land at `path`, or "": the
+    path is the one the bundle's own record names, so it is held to more
+    than a person's choice on the page is. A kind there is, at a path of its
+    own: under the state only the kind's own folder (never the folder a
+    start runs hooks from, nor the records), and nowhere in the spaces or
+    the system's folders."""
+    if name not in KINDS:
+        return f"{name} is not a kind of storage"
+    p = str(path or "")
+    if not p.startswith("/") or "\0" in p or any(x in ("..", ".") for x in p.split("/")):
+        return f"{p!r} is not an absolute path"
+    if os.path.realpath(p) == os.path.realpath(Path(state) / KINDS[name][0]):
+        return ""
+    if inside(p, state):
+        return f"{p} is inside the state, where {name} has a folder of its own"
+    if inside(p, workspace):
+        return f"{p} is inside the spaces"
+    if os.path.realpath(p) == "/" or any(inside(p, s) for s in SYSTEM):
+        return f"{p} is the system's"
     return ""
 
 
@@ -152,7 +197,7 @@ def set_path(name, path):
     try:
         made = not want.exists()
         want.mkdir(parents=True, exist_ok=True)
-        # The controller's alone (R90 step 15): a session or job account on
+        # The controller's alone: a session or job account on
         # the same machine, beside a controller installed bare metal, enters
         # nothing it keeps, wherever on the machine it is kept.
         if made or (want.stat().st_uid == os.getuid() and not any(want.iterdir())):
@@ -185,8 +230,11 @@ def _commit(name, want):
 def _move(name, cur, want):
     """Each entry across: a rename where both are on one filesystem, else a
     copy and then the original's removal. The setting flips only once all of
-    it is there; an error leaves the old place in use and says what."""
+    it is there; an error leaves the old place in use and says what. Only
+    an entry that was copied is removed from the old place: one that
+    arrived there while the copy ran is in no copy, and stays."""
     try:
+        copied = []
         for entry in list(cur.iterdir()):
             dest = want / entry.name
             try:
@@ -196,8 +244,9 @@ def _move(name, cur, want):
                     shutil.copytree(entry, dest, symlinks=True)
                 else:
                     shutil.copy2(entry, dest, follow_symlinks=False)
+                copied.append(entry)
         _commit(name, want)
-        for entry in list(cur.iterdir()):
+        for entry in copied:
             if entry.is_dir() and not entry.is_symlink():
                 shutil.rmtree(entry, ignore_errors=True)
             else:

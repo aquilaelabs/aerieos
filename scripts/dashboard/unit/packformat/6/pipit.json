@@ -1,0 +1,54 @@
+{
+  "about": "The Pipit compiler, packed as a toolchain: its programs on a session's PATH and no command of its own under aerie tool.",
+  "format": 6,
+  "framework": "6.5",
+  "install": {
+    "fetch": [
+      {
+        "sha256": "60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752",
+        "to": "dl/kestrel-up.sh",
+        "url": "https://get.pipit.example.org/1.8.0/pipit-up.sh"
+      }
+    ],
+    "online": "Its installer, pipit-up, downloads the compiler and the standard library for this machine from releases.pipit.example.org.",
+    "steps": [
+      [
+        "sh",
+        "{dir}/dl/kestrel-up.sh",
+        "--prefix",
+        "{dir}",
+        "--version",
+        "1.8.0"
+      ]
+    ],
+    "verify": [
+      "{dir}/bin/pipit",
+      "--version"
+    ]
+  },
+  "kind": "toolchain",
+  "label": "Pipit",
+  "layout": {
+    "bin": [
+      "bin"
+    ],
+    "tool": "bin/pipit"
+  },
+  "maker": "Pipit Project",
+  "name": "pipit",
+  "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+  ],
+  "terms": [
+    {
+      "label": "BSD-3-Clause",
+      "url": "https://opensource.org/license/bsd-3-clause"
+    }
+  ],
+  "touches": {
+    "hosts": [
+      "releases.pipit.example.org"
+    ]
+  }
+}

@@ -22,7 +22,7 @@ function fxFilter(rows, st){
               .toLowerCase().includes(q)));
 }
 
-// `dead`: the page's placeholder (R218, the operator 18 Oct), the same
+// `dead`: the page's placeholder, the same
 // controls there and dead until the findings land.
 function fxBarHtml(rows, st, extra, dead = false){
   const per = {};
@@ -38,7 +38,7 @@ function fxBarHtml(rows, st, extra, dead = false){
       ${optionList([["", "every level"], ...lvls.map(l => [l, `${l} · ${per[l]}`])], st.level)}
     </select>
     <input class="fxFind" type="search" maxlength="80" autocomplete="off" aria-label="search the findings"
-      placeholder="search rules, paths, messages" value="${esc(st.find || "")}"${dead ? " disabled" : ""}>`;
+      placeholder="search rules, paths, messages" data-ph-short="search" value="${esc(st.find || "")}"${dead ? " disabled" : ""}>`;
 }
 
 // The same bar wearing its own band, for the notebook's Analysis view, which
@@ -56,7 +56,7 @@ function fxWireBar(root, st, redraw){
   // list under the reader's cursor for nothing the last keystroke does not
   // already deliver.
   // ...and never mid-word in an input method: the list narrows when the
-  // word is finished (R244 step 4).
+  // word is finished.
   let t = null;
   const narrow = () => { clearTimeout(t); t = setTimeout(() => {
     st.find = inp.value; redraw();
@@ -80,7 +80,7 @@ function openFindingsTab(){
   // Ghosted, not silent: the button says why on hover and this is the same
   // sentence, for the paths a disabled button does not cover: a saved layout,
   // a keyboard, a restored tab.
-  // A page now (R218), which says on itself why it has nothing, rather than a
+  // A page now, which says on itself why it has nothing, rather than a
   // red toast that stood over the pages after it.
   openTab({kind: "findings", arg: "__findings", label: "Analysis"});
   if (!findingsOff()) loadFindings();
@@ -127,6 +127,9 @@ function fxRemember(e){
   if (!(d instanceof HTMLDetailsElement) || !d.classList.contains("rule") || !d.dataset.key) return;
   if (d.open) fxOpen.add(d.dataset.key); else fxOpen.delete(d.dataset.key);
 }
+// A report is a scanner's words, and a node may have sent it up: every
+// value is escaped, and a rule's link is followed only to http or https.
+const fxLink = u => /^https?:\/\//i.test(String(u || "")) ? String(u) : "";
 function findingsRulesHtml(rows, limit = Infinity){
   const by = (xs, k) => xs.reduce((m, x) => ((m[x[k] ?? "none"] ??= []).push(x), m), {});
   const rules = by(rows, "rule");
@@ -135,12 +138,12 @@ function findingsRulesHtml(rows, limit = Infinity){
   const order = Object.keys(rules).sort((a, b) =>
     (LEVEL_ORDER[rules[a][0].level] ?? 9) - (LEVEL_ORDER[rules[b][0].level] ?? 9)
     || rules[b].length - rules[a].length);
-  // A rule is a row that opens (R234, rows-you-open): closed, the level,
+  // A rule is a row that opens (rows-you-open): closed, the level,
   // the rule, how many places and the first of them; open, every place, the
   // description, the message whole and the CVEs. The whole message on every
   // closed row made a report a wall.
   // `limit`: the first so many rules alone, a list built a page at a time
-  // (pageLimit, R228 step 13).
+  // (pageLimit).
   let html = "";
   for (const rid of order.slice(0, limit)){
     const hits = rules[rid];
@@ -149,15 +152,15 @@ function findingsRulesHtml(rows, limit = Infinity){
     html += `<details class="rule chev" data-key="${esc(rid)}"${fxOpen.has(rid) ? " open" : ""}>
       <summary class="rid">
         <span class="pill ${levelClass(f.level)}">${esc(f.level)}</span>
-        <span class="rname">${f.uri ? `<a href="${esc(f.uri)}" target="_blank" rel="noopener">${esc(rid)}</a>`
+        <span class="rname">${fxLink(f.uri) ? `<a href="${esc(fxLink(f.uri))}" target="_blank" rel="noopener">${esc(rid)}</a>`
                 : esc(rid)}</span>
-        <span class="loc">${esc(f.path)}:${f.line}${hits.length > 1 ? ` <span class="dim">and ${hits.length - 1} more</span>` : ""}</span>
+        <span class="loc">${esc(f.path)}:${esc(f.line)}${hits.length > 1 ? ` <span class="dim">and ${hits.length - 1} more</span>` : ""}</span>
       </summary>
       <div class="rbody">
         <div class="desc">${esc(f.desc || "(no description)")}</div>
         ${cves.map(c => `<a class="cve" target="_blank" rel="noopener"
             href="https://nvd.nist.gov/vuln/detail/${esc(c)}">${esc(c)}</a>`).join("")}
-        ${hits.length > 1 ? `<div>${hits.map(h => `<div class="loc">${esc(h.path)}:${h.line}</div>`).join("")}</div>` : ""}
+        ${hits.length > 1 ? `<div>${hits.map(h => `<div class="loc">${esc(h.path)}:${esc(h.line)}</div>`).join("")}</div>` : ""}
         ${f.message && f.message !== f.desc
             ? `<div class="msg">${esc(f.message)}</div>` : ""}
       </div>
@@ -198,7 +201,7 @@ function renderFindingsInto(i){
     loadFindings();
   }
   if (!findings || findings.loading){
-    // Its template (R218 step 16): the bar's three narrowing controls stand
+    // Its template: the bar's three narrowing controls stand
     // where they will, their boxes shimmering; the findings are on their way.
     d.setBar(fxBarHtml([], fxState, `<select aria-label="space" disabled><option>all spaces</option></select>`, true));
     // As it lands across projects: a project's name over its card.

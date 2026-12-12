@@ -32,7 +32,7 @@ class Membership(unittest.TestCase):
         membership.configure(state=self.tmp, write_json=write_json)
         import roles
         roles.configure(state=self.tmp, write_json=write_json)
-        # An invitation names the role it offers, a role on a project (R155).
+        # An invitation names the role it offers, a role on a project.
         roles.set_role("dev", "projects", {"projects": "write"})
         membership.on_create("app", "ada")
 
@@ -47,7 +47,7 @@ class Membership(unittest.TestCase):
         self.assertEqual(membership.member_refusal(self.me("bob"), "app"), "")
         self.assertNotEqual(membership.member_refusal(self.me("cy"), "app"), "")
         # A plain account is refused for what it is, not told the project
-        # is invite only when it is not (B36).
+        # is invite only when it is not.
         self.assertNotIn("invite only", membership.member_refusal(self.me("cy"), "app"))
         self.assertIn("ada", membership.member_refusal(self.me("cy"), "app"))
 
@@ -65,11 +65,11 @@ class Membership(unittest.TestCase):
         self.assertIn("invite only", r.get("error", ""))
         self.assertNotIn("app", users.get("bob")["projects"])
 
-    def test_only_the_owner_or_builderbots_restricts_or_hands_it_on(self):
+    def test_only_the_owner_or_aerieoss_restricts_or_hands_it_on(self):
         self.assertEqual(membership.set_owner(self.me("bob"), "app", restrict=True)[1], 403)
         self.assertEqual(membership.set_owner(self.me("bob"), "app", owner="bob")[1], 403)
 
-    def test_builderbots_owner_hands_it_on_at_once(self):
+    def test_aerieoss_owner_hands_it_on_at_once(self):
         r, st = membership.set_owner(self.me("sean"), "app", owner="bob")
         self.assertEqual(st, 200, r)
         self.assertEqual(r["owner"], "bob")

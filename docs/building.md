@@ -11,7 +11,7 @@ are in [toolchains.md](toolchains.md).
 **Building there.** A space names its node in its settings (Nodes): one
 node for everything it does off this box: containers, builds, tests, CI and
 emulation, and gives its build and test commands and the output globs. It
-can add other nodes it also works on (R82): its containers may live on any
+can add other nodes it also works on: its containers may live on any
 of those and nowhere else, and a session start asks which node when there
 is more than one. A space with no node has no default to fall to and is
 told to set one.
@@ -52,26 +52,38 @@ at all: `aerie tests ingest` parses a run's own output, because a self-reported
 estimate is a guess that ages and reads exactly like a measurement.
 
 ```bash
-BB_TEST_TIMING=1 aerie dashboard test 2>&1 | tee /tmp/run.log
+AERIE_TEST_TIMING=1 aerie dashboard test 2>&1 | tee /tmp/run.log
 aerie tests ingest /tmp/run.log
 ```
 
 How many workers a test run may use on a node is the node's to say: **Test
 workers** in the Sessions section of its page under Nodes, 0 for the
-machine's cores, handed to every test job there as `BB_TEST_WORKERS` for
+machine's cores, handed to every test job there as `AERIE_TEST_WORKERS` for
 the space's own test command to read (`pytest -n`, `--test-concurrency`,
 `--max-workers`) and read by this harness as the most suites it runs at once
-(roadmap R81), which is never more than half the machine's cores: a suite
+, which is never more than half the machine's cores: a suite
 is a server, a browser and its node beside each other, and on sixteen cores
 a whole run at eight workers took 9 minutes with nothing failed, at ten 14
-with three suites run again, at sixteen 40 with ten
-(`BB_TEST_SUITES_AT_ONCE=N` is the harness's own number for a run that wants
+with three suites run again, at sixteen 40 with ten. Nor is it more than
+the run's memory holds at about 1.5 GB a suite: what the machine has free,
+or less where the run is held to a share of it, as a node's CI runner is
+(`AERIE_TEST_SUITES_AT_ONCE=N` is the harness's own number for a run that wants
 another). Under that ceiling its workers take suites from one queue,
-longest first, each taking the next only while the machine has room (1.5 GB
-of memory free and a load under one and a half times its cores; the suites
-run at the lowest priority, so their own load does not hold the next back),
-so a node busy with the emulator or a docker build runs fewer; the run's last lines say what bounded
-it, a suite that was its floor, the machine, or its reruns (R130).
+longest first, each taking the next only while the run has room (1.5 GB
+of the memory it may take free and a load under one and a half times the
+cores; the suites run at the lowest priority, so their own load does not
+hold the next back), so a node busy with the emulator or a docker build
+runs fewer. A worker that has waited five minutes with no memory to start
+another suite stands down and leaves its suites to the others, the first
+never does; the run's last lines say what bounded it, a suite that was its
+floor, the machine, or its reruns.
+
+A test run, a build and a command run through `aerie run` start with the
+kernel's mark to be taken first if the machine runs out of memory (an OOM
+score of 500, which whatever they start inherits: a Gradle daemon, a
+suite's browsers, the emulator), ahead of the coding agents' own sessions,
+and a build or a run started where less than 2 GB is left waits up to five
+minutes for room, saying so, before it starts anyway.
 
 Ingesting is the CLI's and deliberately not an endpoint: every body the server
 takes is capped at 64kB and a run log is a couple of hundred, so an action for
@@ -121,7 +133,7 @@ to fix.
 
 ## CI runners
 
-The **CI runner** page (Build > CI runner) lists every node's CI runner
+The **CI runner** page (Machines > CI runner) lists every node's CI runner
 (this container runs none), one row each with its state (listening, idle;
 running a job; quiet; install failed, with when and why; installing;
 removing), above the chosen node's runner section, where one is installed,
@@ -144,7 +156,7 @@ request that leaves them as they are.
 **CI runners per node, one per git host.** The runner section lists the
 node's runners and adds one with its host, address and token (kept root-only on
 the controller): GitHub's runner and Gitea's `act_runner` (published as gitea-runner since it moved to gitea/runner) side by side,
-each registered with labels `builderbot, self-hosted, linux, <arch>, <node
+each registered with labels `aerieos, self-hosted, linux, <arch>, <node
 name>` plus any extra, so a workflow's `runs-on` names the node it should
 land on whichever host its repository is on. Each row says whether its
 runner is listening or busy; Remove deregisters it first. A runner's
@@ -213,7 +225,7 @@ hosted label rather than `self-hosted`, `aerie ci-log` asks the controller
 token or the shared PAT: `--list` is the newest runs, and a run (the newest
 finished one when none is named) is its jobs, the step that failed, and the
 last 400 lines of each failed job's log. The log answers with a redirect to
-GitHub's storage, and the token is not sent on to it. R115.
+GitHub's storage, and the token is not sent on to it.
 
 **CI watched without anybody asking.** A space's CI drifts on GitHub's
 schedule, not the space's: a runner label is repointed, an action's old
@@ -228,7 +240,7 @@ on it (its warnings about a retired Node or a label about to move). What it
 finds is kept under `ciwatch/` in the state, shown as the Git view's CI
 section (with Check now), printed by `aerie catchup`, and, while main is red,
 a bell row. It reads and never changes anything; nothing in a repository
-needs setting up, so every AerieOS and every space gets it. R117.
+needs setting up, so every AerieOS and every space gets it.
 
 ## Static analysis reports
 
@@ -262,7 +274,7 @@ aerie findings sample --remove
 The scanner is the host's and a development stack has none, so the Analysis
 page, the notebook's Analysis view and the findings log have nothing to show
 in a dev instance. `aerie findings sample` writes one obviously-fake report,
-tool `builderbot-sample`, with a finding in each of the first few spaces on
+tool named for AerieOS with `-sample` after it, with a finding in each of the first few spaces on
 the share and one on a path that places nowhere, so every shape those surfaces
 draw has something to draw. It refuses to sit beside a real report, and it
 refuses a read-only `/reports`, which is what a box with a real scanner has.
@@ -322,7 +334,7 @@ reasons it is (no mount, nothing in it, or nothing in it that parses).
 
 **Dev builds do not pile up.** A build named with `aerie version --file` carries
 its dev version (`0.1.0-dev.17-9e09ad3`). Of each product (the name before
-the version: `Shebang-DevBoard-`, `Shebang-Voice-`) `dist/` keeps every file
+the version: `Sample-TaskBoard-`, `Sample-Voice-`) `dist/` keeps every file
 of its newest few builds, whatever follows the version (the space's
 settings say how many, Dev builds kept: 3 unless changed, and 0 keeps
 everything), and a build that has been signed keeps its signed copy alone,
@@ -421,7 +433,10 @@ which is not a failure. Only the release's own run is signed from: the one
 the tag itself started (its push, or its release published), on that tag and
 on the commit the tag names on GitHub, a run of a workflow in the space's
 tree that uploads the artifact or calls the one that does, with its commit
-from the repository itself. A pull request's run, a fork's, a branch's, a run
+from the repository itself. The tag is a release's, as `aerie version release`
+names one (vX.Y.Z, a component's COMP-vX.Y.Z, a pre-release's -LABEL.N after
+it), and where those workflows gate a job on an environment, a person
+approved the run's deployment there on GitHub. A pull request's run, a fork's, a branch's, a run
 started by hand, one of another workflow and one on another commit are each
 refused with the reason, which `aerie sign release` says run by run, and a
 release the controller waits for whose only APK came from such a run is a
@@ -477,7 +492,7 @@ the default for a package with no line, unless the signing named one
 (`aerie sign FILE --key NAME`). Sharing one key between apps is allowed, and
 sensible for apps meant to trust each other; a key of their own keeps one
 app's lost key from being every app's. A session reads which keys exist and
-proposes a new one or a mapping (`aerie sign keys`, `aerie sign key new NAME --for
+proposes a new one or a mapping (`aerie sign keys`, `aerie sign key add NAME --for
 sideload`, `aerie sign map PACKAGE KEY`) under **Agents may: Manage signing
 keys**, ask by default, which puts it in front of the space's owner.
 
@@ -510,7 +525,7 @@ such key, no such build, no node) is refused before anybody is asked.
 **A release from a session.** `aerie version release --why "..."` tags the
 commit and publishes the release the way **Release** on the Artifacts view
 does, on the controller and with the space's own credentials, which the
-session never holds (R138). It is its own dial, **Agents may: Tag and
+session never holds. It is its own dial, **Agents may: Tag and
 publish a release**, named apart from signing, which makes a build rather
 than a release: auto releases at once, **ask** (the default) puts the tag
 and the commit it would mark in front of the space's owner in their bell
@@ -526,21 +541,55 @@ only from a commit that is on the branch builds come from; a dev build is
 tagged on the branch it was built on. From a branch other than the one builds ship
 from, a session's release is the dev build's (`--dev`, a pre-release on
 the dev channel) unless `--stable` says otherwise, and its first line
-names the channel it lands on (R190).
+names the channel it lands on.
 
-**Rehearsing one.** `aerie version rehearse` runs every build a release's tag
-runs (the controller bundle packed, the OS image built and booted, the
-Android app, the companion and the VS Code extension built) on the pushed
-branch, publishing nothing, with the checks a tag is held to; its last job
-gathers what was built as a tag's does, and its summary says which of the
-files the release must carry were built. That job also seals what was
+**Rehearsing one.** `aerie version rehearse` first asks every question the
+release would ask of the tree and the git host (a Fixed line owed, the
+catalog's floor, the upgrade snapshot's state, what the host owes the tag's
+workflows) and refuses on the first that fails, saying it, so no rehearsal
+goes green on a commit the release then refuses; an Android APK that could
+not be signed yet is said and does not stop it. It then commits the changelog's
+section for the dev build and pushes it, so what is rehearsed is the commit
+the release will tag. It then runs every step a release's tag runs on the
+pushed branch, publishing nothing, with the checks a tag is held to and
+the same tools: the agent signed by `tools/sign-agent.py` with a key made
+in the job; the container image built with that agent by the tag's own
+build step, pushed nowhere, started on each release's `/config`
+(`tools/upgrade-image.sh`) and its root tier run in it
+(`tools/root-tier.sh`); the controller bundle packed by
+`tools/release-pack.sh` and the notes written by `tools/release-notes.sh`;
+the OS image built with the signed agent and booted; the Android app, the
+companion and the VS Code extension built. Its last job gathers what was
+built as a tag's does, and its summary says which of the files the release
+must carry were built. What only a tag proves is said at the top of the
+workflow: the release environment's approval and key, the attestations,
+the image's push, the Windows code signing, the controller's signing of
+the Android app, and the release published. That job also seals what was
 built, dry: the Android app signed with a key made in the job, as the
 controller signs a release's, and the seal's own check of it run on the
 runner's apksigner, so a change in what apksigner prints is met here and
 not by a tag's seal. A release is then tagged once. GitHub starts it only once the
 repository's default branch carries `.github/workflows/release-rehearsal.yml`.
 
-**The files a release carries.** `.release-files` at the tree's root lists
+**What the git host's settings owe a release.** Some of what keeps a
+release a release is set on the git host, not in the tree, and only its
+owner sets it. `aerie forge owed` reads each from the repository's own
+workflows and asks GitHub, and `aerie version release` refuses while one is
+owed (what the space's token may not read is said, not held against it):
+
+- each environment a job is gated by (here `release` and
+  `windows-signing`, in the catalog `sign`) waits for a required reviewer,
+  under Settings, Environments;
+- no repository-level secret has the name of one an environment holds,
+  since a repository's secret is read by any workflow with nobody's
+  approval (the catalog's `CATALOG_SIGNING_KEY` belongs to `sign` alone);
+- where a workflow runs on a pushed tag, a tag ruleset is active, so only
+  who may release makes one, under Settings, Rules;
+- where a workflow runs on pull requests, an outside contributor's runs
+  wait for approval, under Settings, Actions, General.
+
+**The files a release carries.** `.aerie/release-files` in the tree (or
+`.release-files` at its root, where a repository keeps it there) lists
 them, one a line with `@VER@` for the version. The controller checks each
 release it made against the list at its own tag as the runs the tag started
 on GitHub end (after three hours where they cannot be read): a release
@@ -560,7 +609,7 @@ on Gitea, Forgejo and Codeberg with the token the space's link stored,
 asked at the address that token was stored for, plain http on a port for a
 Gitea on a LAN; on GitLab the same, with each build put in the space's
 generic package registry under the version and linked from the release,
-since a GitLab release holds links rather than files (R124). A forge that
+since a GitLab release holds links rather than files. A forge that
 says no leaves the tag as the release and the Artifacts row says why, and a
 host with no release API (Bitbucket, plain git) says that instead.
 
@@ -574,7 +623,7 @@ address of the file of that name on the release, which is how a
 screenshot attached by the same edit is shown. It is under the release's
 own dial, and on ask every edit is its own ask: the space's owner reads
 the notes whole and each file by its name and size before Allow. Nothing
-here moves a tag (R139).
+here moves a tag.
 
 A file comes off a release with `aerie version release --remove NAME --why
 "..."` (once for each name), and only that way: its own ask under the same
@@ -588,9 +637,16 @@ the file itself stays in the package registry.
 A release made by mistake is taken back with `aerie version release --withdraw
 TAG --why "..."`: the forge's release and its tag deleted together, and the
 tag taken out of the controller's copy, so the number can be cut again from
-a fixed commit (R190). It is always the space owner's answer on the bell,
-whatever the dial (deny refuses), since nothing undoes it; a tag whose
-release is already gone is withdrawn alone.
+a fixed commit. On GitHub the container image its build pushed goes
+too, the package version tagged with the release's version, unless it also
+carries a tag people follow (dev, latest), which is said and kept, as it is
+where the space's token lacks `delete:packages`; on GitLab
+its builds leave the package registry. It is always the space owner's answer
+on the bell, whatever the dial (deny refuses), since nothing undoes it; a tag
+whose release is already gone is withdrawn alone. A tag whose push started
+no build on GitHub (an outage can drop the event) is said on the bell twenty
+minutes on, since a run started by hand is never its own and its APK could
+never be signed: withdraw it and release again.
 
 **What is signed says so.** The node reports what `apksigner verify` (or
 `jarsigner -verify` for a bundle) found: the certificate's SHA-256 and the

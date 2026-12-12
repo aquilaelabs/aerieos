@@ -1,7 +1,7 @@
-"""The VMs a node runs (R91): KVM through libvirt, on a node whose VM host
+"""The VMs a node runs: KVM through libvirt, on a node whose VM host
 feature is installed. Every command is built here from a fixed table with
 checked arguments, run as the jobs account (in the libvirt group), or as the
-agent itself on the controller's own machine (R165 step 1: the jobs account is
+agent itself on the controller's own machine (the jobs account is
 kept out of libvirt's group there, which is root), never by a
 session; the controller sends what to make, never a command line."""
 import contextlib
@@ -18,14 +18,14 @@ import urllib.request
 import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml (libvirt's own XML for this node's domains, from virsh)
 from xml.sax.saxutils import escape, quoteattr  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml (escaping for XML this file writes; nothing is parsed)
 
-from . import lanbridge, vmhw
-from .base import _run
+from . import lanbridge, names, vmhw
+from .base import _run, fs_holds, write_atomic
 from .names import VAR
 
 VIRSH = ["virsh", "-c", "qemu:///system"]
 # Where the VM host feature keeps the cached cloud images and each VM's disk,
 # its cloud-init seed and its XML: the jobs account's, made by the install.
-VM_DIR = os.environ.get("BUILDERBOT_VM_DIR", VAR + "/vms")
+VM_DIR = os.environ.get("AERIE_VM_DIR", VAR + "/vms")
 DOMAIN_RE = re.compile(r"bbvm-[a-z0-9][a-z0-9-]{0,62}")
 NETWORK_RE = re.compile(r"bbvm-[a-z0-9][a-z0-9-]{0,14}")
 IMAGE_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,40}")
@@ -36,9 +36,9 @@ KEY_RE = re.compile(r"(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)) [A-Za-z0
 ACTIONS = ("create", "start", "stop", "restart", "remove", "snapshot", "revert", "snapshot-rm",
            "eject", "disk-grow", "disk-add", "iso-add", "iso-rm", "hardware", "autostart", "vbios",
            "usb-give", "usb-take", "clone")
-# A domain another system or a person made, as libvirt names it (R163 step 12).
+# A domain another system or a person made, as libvirt names it.
 FOREIGN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}")
-# An installer ISO a person fetched onto this node (R99), by its own name.
+# An installer ISO a person fetched onto this node, by its own name.
 ISO_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,100}\.iso")
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 MAC_RE = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
@@ -47,10 +47,16 @@ VNC_PW_RE = re.compile(r"[A-Za-z0-9._-]{1,8}")
 DISK_DEVS = ("vda", "vdb", "vdc", "vdd")
 # The marker every domain this agent makes carries, beside its name prefix:
 # libvirt's own <metadata>, so a domain somebody else made is never ours.
-META_NS = "https://builderbot.dev/vm/1"
+# The namespace of AerieOS's own metadata in a domain's XML, as the first
+# VMs were made with it: frozen, read and written under it for good.
+META_NS = f"https://{names.ORIGIN}.dev/vm/1"
 # What a VM may be given, whatever is asked: the controller's limits are the
-# real ones (R91 step 7); these keep a typo from asking for a terabyte.
+# real ones; these keep a typo from asking for a terabyte.
 MAX_VCPUS, MAX_MEM_MB, MAX_DISK_GB = 64, 262144, 4096
+# What a VM's state reads as where libvirt did not say within its time: no
+# state's word, so it is neither off nor running to whoever asked, and never
+# taken for a VM that is not there.
+NO_ANSWER = "unanswered"
 
 
 def _state_word(s):
@@ -60,14 +66,36 @@ def _state_word(s):
             "crashed": "crashed", "pmsuspended": "suspended"}.get(s, s or "unknown")
 
 
+def _answered(argv, timeout):
+    """What a command printed where it ran and exited 0, else "": what it
+    said of its own failure is never read as its answer."""
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return p.stdout if p.returncode == 0 else ""
+
+
+def _guest_ip(text):
+    """An address a guest names for itself, as ipaddress writes it, or ""
+    for what is no address, the loopback, or a link-local one."""
+    try:
+        ip = ipaddress.ip_address(text.split("%", 1)[0])
+    except ValueError:
+        return ""
+    return "" if ip.is_loopback or ip.is_link_local or ip.is_unspecified else str(ip)
+
+
 def guest_facts(name):
     """What a running VM's QEMU guest agent says of it, the way VMware Tools
-    would (R110 step 8, the operator, 22 Oct): {hostname, os, kernel, ips,
+    would: {hostname, os, kernel, ips,
     users, fs: [[mount, used MB, total MB], ...]}, or {} where the agent does
-    not answer. One guestinfo call; libvirt's lines are key : value."""
+    not answer. One guestinfo call; libvirt's lines are key: value. The
+    guest wrote every word of it: an address is kept only where it reads
+    as one."""
     got = {}
-    for ln in _run(VIRSH + ["guestinfo", name, "--os", "--hostname", "--interface", "--user", "--filesystem"],
-                   timeout=10).splitlines():
+    for ln in _answered(VIRSH + ["guestinfo", name, "--os", "--hostname", "--interface", "--user", "--filesystem"],
+                        timeout=10).splitlines():
         k, _, v = ln.partition(":")
         if v:
             got[k.strip()] = v.strip()
@@ -78,8 +106,7 @@ def guest_facts(name):
         m = re.fullmatch(r"fs\.(\d+)\.(mountpoint|used-bytes|total-bytes)", k)
         if m:
             fs.setdefault(m.group(1), {})[m.group(2)] = v
-    ips = [v for k, v in got.items() if re.fullmatch(r"if\.\d+\.addr\.\d+\.addr", k)
-           and not v.startswith(("127.", "::1", "fe80"))]
+    ips = [ip for ip in (_guest_ip(v) for k, v in got.items() if re.fullmatch(r"if\.\d+\.addr\.\d+\.addr", k)) if ip]
     return {"hostname": got.get("hostname", "")[:64], "os": got.get("os.pretty-name", "")[:80],
             "kernel": got.get("os.kernel-release", "")[:64], "ips": ips[:8],
             "users": int(got["user.count"]) if got.get("user.count", "").isdigit() else 0,
@@ -91,7 +118,7 @@ def guest_facts(name):
 def vm_memory():
     """{domain: [usable MB, available MB]} for every running VM AerieOS
     made, from the balloon's statistics in one domstats call, for the
-    heartbeat (R110 step 8). A VM whose balloon has no stats period yet is
+    heartbeat. A VM whose balloon has no stats period yet is
     given one, so its next heartbeat has them."""
     out, cur = {}, ""
     for ln in _run(VIRSH + ["domstats", "--balloon", "--state-running"], timeout=15).splitlines():
@@ -114,16 +141,16 @@ WALL_FILE = "/etc/bb-session.wall"
 
 
 def own_here():
-    """Whether this node is its controller's own machine (R90): the wall
+    """Whether this node is its controller's own machine: the wall
     between the controller and the sessions is in force here, and a VM job
     runs as the agent itself (root) rather than the jobs account, which is
-    kept out of libvirt's group on that machine (R165 step 1)."""
-    return os.path.exists(os.environ.get("BB_WALL_FILE") or WALL_FILE)
+    kept out of libvirt's group on that machine."""
+    return os.path.exists(os.environ.get("AERIE_WALL_FILE") or WALL_FILE)
 
 
 def vms_other():
-    """The libvirt domains on this machine that AerieOS did not make
-    (R165 step 1): a name without the bbvm- prefix, or one with the prefix
+    """The libvirt domains on this machine that AerieOS did not make:
+    a name without the bbvm- prefix, or one with the prefix
     and without the agent's own metadata marker. Name, state, vCPUs and
     memory, for the VMs page to list read-only for an administrator;
     nothing here ever acts on one."""
@@ -131,7 +158,7 @@ def vms_other():
         return []
     out = []
     # One name a line: a name may have spaces in it (one made on another
-    # system, R163 step 11), which a split on whitespace cut in two.
+    # system), which a split on whitespace cut in two.
     for name in [n.strip() for n in _run(VIRSH + ["list", "--all", "--name"], timeout=15).splitlines() if n.strip()][:128]:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}", name):
             continue
@@ -167,7 +194,7 @@ def vms_now():
         ip = ""
         if info.get("state") == "running":
             # Its project's network's lease, else what its guest agent says
-            # (a VM on the LAN, R100), the loopback aside.
+            # (a VM on the LAN), the loopback aside.
             for src in ("lease", "agent"):
                 for line in _run(VIRSH + ["domifaddr", name, "--source", src], timeout=10).splitlines():
                     m = re.search(r"ipv4\s+([0-9.]+)/", line)
@@ -178,15 +205,15 @@ def vms_now():
                     break
         snaps = [s for s in _run(VIRSH + ["snapshot-list", name, "--name"], timeout=10).split() if SNAP_RE.fullmatch(s)]
         mem = re.match(r"(\d+)", info.get("max memory", ""))
-        # Its screen while it runs (R99), and an installer's ISO still in
+        # Its screen while it runs, and an installer's ISO still in
         # its drive, which the row offers to eject.
-        screen = info.get("state") == "running" and _run(VIRSH + ["domdisplay", name], timeout=10).startswith("vnc://")
+        screen = info.get("state") == "running" and vmhw.screen_at(_run(VIRSH + ["dumpxml", name], timeout=10))
         iso = ""
         for line in _run(VIRSH + ["domblklist", name], timeout=10).splitlines():
             p = line.split(None, 1)
             if len(p) == 2 and p[0] == "sda" and p[1].strip().startswith(iso_dir() + "/"):
                 iso = os.path.basename(p[1].strip())
-        # Its hardware beyond size (R100), read off its own XML, and whether
+        # Its hardware beyond size, read off its own XML, and whether
         # it starts with its host.
         hw = vmhw.read(_run(VIRSH + ["dumpxml", name, "--inactive"], timeout=10))
         facts = guest_facts(name) if info.get("state") == "running" else {}
@@ -199,7 +226,7 @@ def vms_now():
     return out
 
 
-VMNET_TABLE = "builderbot_vmnet"
+VMNET_TABLE = names.table("vmnet")
 # What a VM may not reach unless the node's owner lets its VMs onto the LAN:
 # every private, shared, link-local and loopback range, the same list the
 # sessions are kept from.
@@ -208,7 +235,7 @@ VMNET_PRIVATE = ("10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
 
 
 def vmnet_table(ctl, lan=False):
-    """The VMs' own firewall (R91 step 8), whole: a VM reaches the internet,
+    """The VMs' own firewall, whole: a VM reaches the internet,
     the controller (its address and port) and its own project's network;
     not another project's VMs, not the LAN unless `lan`, and of this node
     only the DHCP and DNS libvirt serves it. Nothing starts a connection
@@ -257,7 +284,7 @@ def vmnet_keep(ctl, lan=False, now=0.0, nft="nft"):
                               check=False).returncode != 0
     if want == _vmnet["applied"] and not gone:
         return ""
-    p = subprocess.run([nft, "-f", "-"], input=f"table inet {VMNET_TABLE}\ndelete table inet {VMNET_TABLE}\n" + want,
+    p = subprocess.run([nft, "-f", "-"], input=names.gone_before("vmnet") + f"table inet {VMNET_TABLE}\ndelete table inet {VMNET_TABLE}\n" + want,
                        capture_output=True, text=True, check=False)
     if p.returncode:
         return f"nft refused the VMs' table: {(p.stderr or p.stdout).strip()[:200]}"
@@ -266,7 +293,7 @@ def vmnet_keep(ctl, lan=False, now=0.0, nft="nft"):
 
 
 def usb_kept(name):
-    """The USB devices a VM was given from the node's page (R116), as the
+    """The USB devices a VM was given from the node's page, as the
     controller named them (vendor, product, serial, port, name), kept beside
     its disk so each is found again at its start wherever it is plugged in
     now; nothing for a VM given none."""
@@ -283,7 +310,22 @@ def usb_kept(name):
     return out[:8]
 
 
-def usb_keep(name, rows):
+def _new_file(path, who, text=False):
+    """A new file in the VMs' folder, open for writing: made as `who`, the
+    account whose folder it is where the agent is root and the VMs are
+    that account's (base.fs_holds), and through no link, whatever was at
+    the name taken away first. Root's own open would write through a link
+    the account left at the name, into any file of the machine."""
+    with fs_holds(who):
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o644)
+    return os.fdopen(fd, "w", encoding="utf-8") if text else os.fdopen(fd, "wb")
+
+
+def usb_keep(name, rows, who=None):
+    """What usb_kept reads, written as `who` (_new_file), or taken away
+    for a VM that holds no device."""
     path = os.path.join(VM_DIR, "disks", name + ".usb.json")
     if not rows:
         try:
@@ -291,7 +333,7 @@ def usb_keep(name, rows):
         except OSError:
             pass
         return
-    with open(path, "w") as f:
+    with _new_file(path, who, text=True) as f:
         json.dump(rows, f)
 
 
@@ -335,6 +377,9 @@ def sums_lookup(text, filename):
 
 
 ENROLL_HEAD = "#!/usr/bin/env bash\n# AerieOS: enroll "
+# Where a VM made a node keeps the enroll script for its first boot: the
+# name a seed that carries one is known by.
+ENROLL_PATH = "/root/bb-enroll.sh"
 
 
 def user_data(hostname, user, keys, enroll=""):
@@ -345,19 +390,19 @@ def user_data(hostname, user, keys, enroll=""):
     lines = ["#cloud-config", f"hostname: {hostname}", "ssh_pwauth: false", "users:",
              f"  - name: {user}", "    sudo: ALL=(ALL) NOPASSWD:ALL", "    shell: /bin/bash",
              # One uid on every image, which a shared folder's files are
-             # inside the VM (R100, vmhw.GUEST_UID).
+             # inside the VM (vmhw.GUEST_UID).
              f"    uid: {vmhw.GUEST_UID}",
              "    ssh_authorized_keys:"]
     lines += [f"      - {json.dumps(k)}" for k in keys]
     # bash where the image has none (Alpine's): the account's shell, and
-    # what the enroll script runs in, which never started there (R97's walk).
+    # what the enroll script runs in, which never started there.
     # ...and sudo, which the account is given and Alpine does not carry.
     bash = "command -v bash >/dev/null && command -v sudo >/dev/null || apk add --no-cache bash sudo >/dev/null 2>&1 || true"
     # ...and Alpine's sshd turns a key away for an account whose password is
     # locked (!), which cloud-init leaves; no password (*) lets the key in.
     bash += f'; if command -v apk >/dev/null; then sed -i "s/^{user}:!/{user}:*/" /etc/shadow; fi'
     # ...and QEMU's guest agent, which says a VM's address when it is on the
-    # LAN (R100), where the LAN's DHCP gives it and libvirt keeps no lease.
+    # LAN, where the LAN's DHCP gives it and libvirt keeps no lease.
     bash += ("; command -v qemu-ga >/dev/null || { apk add --no-cache qemu-guest-agent || "
              "{ apt-get update -qq && apt-get install -y -qq qemu-guest-agent; } || dnf install -y -q qemu-guest-agent || "
              "zypper -n -q in qemu-guest-agent || pacman -S --noconfirm qemu-guest-agent; } >/dev/null 2>&1; "
@@ -365,9 +410,9 @@ def user_data(hostname, user, keys, enroll=""):
              ">/dev/null 2>&1 || true")
     if enroll:
         import base64
-        lines += ["write_files:", "  - path: /root/bb-enroll.sh", "    permissions: '0700'", "    encoding: b64",
+        lines += ["write_files:", f"  - path: {ENROLL_PATH}", "    permissions: '0700'", "    encoding: b64",
                   f"    content: {base64.b64encode(enroll.encode()).decode()}",
-                  "runcmd:", f"  - [sh, -c, '{bash}; bash /root/bb-enroll.sh > /root/bb-enroll.log 2>&1; rm -f /root/bb-enroll.sh']"]
+                  "runcmd:", f"  - [sh, -c, '{bash}; bash {ENROLL_PATH} > /root/bb-enroll.log 2>&1; rm -f {ENROLL_PATH}']"]
     else:
         lines += ["runcmd:", f"  - [sh, -c, '{bash}']"]
     return "\n".join(lines) + "\n"
@@ -422,12 +467,14 @@ def domain_xml(name, project, vcpus, mem_mb, disk, seed, network, boot="bios", f
     `lan`, the host's interface, puts it on the LAN instead (macvtap), as a
     VM made a node is: the controller reaches a node at its own address,
     which a project network behind the host's NAT does not have.
-    R99: `installer` boots `seed` (then an installer's ISO) before the disk;
+    `installer` boots `seed` (then an installer's ISO) before the disk;
     `extra` are further disks (vdb on); every disk gives freed space back
-    (discard); a screen over VNC on the loopback, with `vnc_pw` when given,
-    for the dock's Screen; `mac` keeps the address a DHCP reservation knows."""
+    (discard); a screen over VNC on a unix socket libvirt makes in the
+    domain's own folder (never a loopback port, which any account of the
+    machine could dial), with `vnc_pw` when given, for the dock's Screen;
+    `mac` keeps the address a DHCP reservation knows."""
     mac_el = f"<mac address={quoteattr(mac)}/>" if mac else ""
-    # On the LAN: a port on the host's bridge where it has one (R219), which
+    # On the LAN: a port on the host's bridge where it has one, which
     # reaches the host too, else macvtap on the card, which does not.
     nic = (lanbridge.nic_xml(lan, mac_el)
            if lan else f"<interface type='network'>{mac_el}<source network={quoteattr(network)}/><model type='virtio'/></interface>")
@@ -461,7 +508,7 @@ def domain_xml(name, project, vcpus, mem_mb, disk, seed, network, boot="bios", f
     <disk type='file' device='disk'><driver name='qemu' type='qcow2' discard='unmap'/><source file={quoteattr(disk)}/><target dev='vda' bus='virtio'/>{serial('vda')}</disk>{disks}
     <disk type='file' device='cdrom'><driver name='qemu' type='raw'/><source file={quoteattr(seed)}/><target dev='sda' bus='sata'/><readonly/></disk>
     {nic}
-    <graphics type='vnc' listen='127.0.0.1' autoport='yes'{pw}/>
+    <graphics type='vnc'{pw}><listen type='socket'/></graphics>
     <video><model type='virtio'/></video>
     <input type='tablet' bus='usb'/>
     <serial type='pty'><target port='0'/></serial>
@@ -523,11 +570,11 @@ class VmsMixin:
             job.say("refused: this node's VM host feature is not installed (its Features section installs it)\n")
             return "failed", 78
         # The jobs account, in libvirt's group; on the controller's own
-        # machine the agent itself, since that group is root there (R165
-        # step 1) and the wall keeps the jobs account out of it.
+        # machine the agent itself, since that group is root there
+        # and the wall keeps the jobs account out of it.
         who = {} if own_here() else self.drop_privileges({})
         if not who and os.geteuid() == 0:
-            self._vm_dirs_roots(job)
+            self._vm_dirs_roots(job, self.drop_privileges({}))
         # Two projects' names can make one libvirt name (bbvm-foo-bar-web is
         # foo's bar-web and foo-bar's web): an action on a domain another
         # project's marker names is refused, whatever the controller asked.
@@ -539,15 +586,23 @@ class VmsMixin:
                 job.say(f"refused: {name} is {owner or 'another space'}'s VM, not {want}'s\n")
                 return "failed", 77
         job.say(f"vm {action} {name}{' as the root agent' if not who and os.geteuid() == 0 else ''}\n")
+        if action in ("start", "stop", "restart"):
+            self._vm_seed_spent(job, name, who)
         state, code = getattr(self, "_vm_" + action.replace("-", "_"))(job, spec, name, who)
         self.hello_again(f"the VM {name}: {action}")
         return state, code
 
-    def _vm_dirs_roots(self, job):
+    def _vm_dirs_roots(self, job, account=None):
         """Where the root agent writes VMs' files, root's alone, and no link
-        in them (B552): a machine provisioned before handed them to the jobs
+        in them: a machine provisioned before handed them to the jobs
         account, and every write here follows a link, so one it left named
-        any file on the machine for root to write over."""
+        any file on the machine for root to write over. What that account
+        (`account`, as drop_privileges names it) still owns in them is made
+        root's too, a file as much as a folder: the owner of a definition
+        or a disk writes into it whoever the folder is, between the agent's
+        write and libvirt's read. A running VM's disk, which libvirt has
+        given to its emulator's account for the time, is left as it is."""
+        uid = (account or {}).get("user")
         for d in [VM_DIR] + [os.path.join(VM_DIR, s) for s in ("images", "disks", "iso", vmhw.VBIOS_DIR)]:
             try:
                 if os.path.islink(d):
@@ -555,14 +610,25 @@ class VmsMixin:
                     job.say(f"removed a link at {d}: this is the agent's own folder\n")
                 if not os.path.isdir(d):
                     continue
+                # The folder first: once it is root's, nothing in it changes
+                # hands under the look at each name.
+                try:
+                    st = os.lstat(d)
+                    if st.st_uid != 0 or st.st_mode & 0o022:
+                        os.lchown(d, 0, 0)
+                        os.chmod(d, 0o755)
+                except OSError as e:
+                    job.say(f"could not keep {d} the agent's own: {e}\n")
                 for e in os.scandir(d):
                     if e.is_symlink():
                         os.unlink(e.path)
                         job.say(f"removed a link at {e.path}: nothing the agent writes here may be one\n")
-                st = os.lstat(d)
-                if st.st_uid != 0 or st.st_mode & 0o022:
-                    os.lchown(d, 0, 0)
-                    os.chmod(d, 0o755)
+                        continue
+                    st = e.stat(follow_symlinks=False)
+                    if uid and st.st_uid == uid:
+                        os.lchown(e.path, 0, 0)
+                        if st.st_mode & 0o022:
+                            os.chmod(e.path, st.st_mode & 0o7755)
             except OSError as e:
                 job.say(f"could not keep {d} the agent's own: {e}\n")
 
@@ -581,17 +647,44 @@ class VmsMixin:
     def _vm_exists(self, name, who):
         return subprocess.run(VIRSH + ["dominfo", name], capture_output=True, check=False, **who).returncode == 0
 
+    def _vm_disks_clash(self, name, extra, who):
+        """Why a VM called `name` with `extra` disks beside its first may not
+        be made here, or "": a VM's further disks are NAME-d1, NAME-d2 and so
+        on, the file a VM of that very name keeps its first disk in, and
+        making one over the other's is the end of what was on it."""
+        m = re.fullmatch(r"(.+)-d([0-9]+)", name)
+        if m and os.path.exists(os.path.join(VM_DIR, "disks", name + ".qcow2")) and self._vm_exists(m.group(1), who):
+            return f"{name}'s disk would be the file {m.group(1)} keeps its disk {int(m.group(2)) + 1} in; give it another name"
+        for i in range(1, extra + 1):
+            if self._vm_exists(f"{name}-d{i}", who):
+                return f"{name}'s disk {i + 1} would be the file the VM {name}-d{i} keeps its disk in; give it another name, or fewer disks"
+        return ""
+
     @staticmethod
     def _vm_state(name, who, timeout=15):
         """A VM's state in virsh's words ("running", "shut off", "paused"),
-        or None where virsh has none to say: it knows no such VM, or it did
-        not answer within `timeout` seconds."""
+        None where virsh knows no such VM, and NO_ANSWER where it did not
+        answer within `timeout` seconds, which says nothing of the VM."""
         try:
             r = subprocess.run(VIRSH + ["domstate", name], capture_output=True, text=True, check=False,
                                timeout=timeout, **who)
         except subprocess.TimeoutExpired:
-            return None
+            return NO_ANSWER
         return r.stdout.strip() if r.returncode == 0 else None
+
+    def _vm_off(self, job, name, who, why):
+        """Whether a VM is shut off. Where it is not, False with `why` said
+        for a VM in another state, and for a libvirt that did not answer
+        that it did not: the VM may be off already, and stopping it again
+        would change nothing."""
+        state = self._vm_state(name, who)
+        if state == NO_ANSWER:
+            job.say(f"refused: libvirt did not say what state {name} is in; try again in a moment\n")
+            return False
+        if "shut off" not in (state or ""):
+            job.say(why)
+            return False
+        return True
 
     def _vm_image(self, job, spec, who):
         """The cached base image for spec's OS, fetched and checked by the
@@ -620,7 +713,7 @@ class VmsMixin:
         part = path + ".part"
         job.step(f"downloading {iid}")
         try:
-            with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:  # noqa: S310  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+            with urllib.request.urlopen(url, timeout=60) as r, _new_file(part, who) as f:  # noqa: S310  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 total = int(r.headers.get("Content-Length") or 0)
                 got, said = 0, 0
                 while True:
@@ -642,10 +735,8 @@ class VmsMixin:
             job.say(f"{iid} does not match its publisher's checksum; not kept\n")
             os.unlink(part)
             return ""
-        os.replace(part, path)
-        if who:
-            with contextlib.suppress(OSError):
-                os.chown(path, who["user"], who["group"])
+        with fs_holds(who):
+            os.replace(part, path)
         job.say(f"image {iid}: downloaded and checked\n")
         return path
 
@@ -660,9 +751,9 @@ class VmsMixin:
             job.say("refused: the network is not a space's (bbvm-NAME on a /24)\n")
             return False
         if subprocess.run(VIRSH + ["net-info", net], capture_output=True, check=False, **who).returncode != 0:
-            with tempfile.NamedTemporaryFile("w", suffix=".xml", dir=VM_DIR, delete=False) as f:
+            with fs_holds(who), tempfile.NamedTemporaryFile("w", suffix=".xml", dir=VM_DIR, delete=False) as f:
                 f.write(network_xml(net, subnet))
-            os.chmod(f.name, 0o644)              # virsh reads it as the jobs account
+                os.fchmod(f.fileno(), 0o644)     # virsh reads it as the jobs account
             try:
                 if self._vm_run(job, VIRSH + ["net-define", f.name], who) != 0:
                     return False
@@ -675,9 +766,14 @@ class VmsMixin:
         return True
 
     def _vm_seed(self, job, path, hostname, user, keys, who, enroll=""):
-        """The cloud-init seed: cidata on an ISO, by whichever tool is here."""
-        with tempfile.TemporaryDirectory(dir=VM_DIR) as d:
-            ud, md = os.path.join(d, "user-data"), os.path.join(d, "meta-data")
+        """The cloud-init seed: cidata on an ISO, by whichever tool is here,
+        made in a folder of the agent's own and put in the VMs' folder as
+        the account whose folder that is. One that carries the enroll
+        script, and the token in it, is its owner's alone to read: libvirt
+        hands a VM's disks to its emulator's account for as long as it
+        runs."""
+        with tempfile.TemporaryDirectory() as d:
+            ud, md, made = os.path.join(d, "user-data"), os.path.join(d, "meta-data"), os.path.join(d, "seed.iso")
             with open(ud, "w") as f:
                 f.write(user_data(hostname, user, keys, enroll))
             with open(md, "w") as f:
@@ -685,21 +781,46 @@ class VmsMixin:
             for tool in ("cloud-localds", "genisoimage", "mkisofs", "xorrisofs"):
                 if not shutil.which(tool):
                     continue
-                argv = ([tool, path, ud, md] if tool == "cloud-localds"
-                        else [tool, "-output", path, "-volid", "cidata", "-joliet", "-rock", ud, md])
+                argv = ([tool, made, ud, md] if tool == "cloud-localds"
+                        else [tool, "-output", made, "-volid", "cidata", "-joliet", "-rock", ud, md])
                 if self._vm_run(job, argv, {}, say=False) == 0:
-                    if who:
-                        with contextlib.suppress(OSError):
-                            os.chown(path, who["user"], who["group"])
+                    with open(made, "rb") as f:
+                        data = f.read()
+                    with fs_holds(who):
+                        write_atomic(path, data, mode=0o600 if enroll else 0o644)
                     return True
             job.say("could not make the cloud-init seed: no cloud-localds, genisoimage, mkisofs or xorrisofs here\n")
             return False
+
+    def _vm_seed_spent(self, job, name, who):
+        """The seed of a VM made a node, out of its drive and off this
+        machine at the first start, stop or restart asked for after the
+        start it was made with: the enroll script in it ran at that first
+        boot, and the token it carries has no more work to do. A seed with
+        no enroll script stays; so does one its drive does not give up."""
+        seed = os.path.join(VM_DIR, "disks", name + "-seed.iso")
+        try:
+            fd = os.open(seed, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        except OSError:
+            return
+        with os.fdopen(fd, "rb") as f:
+            if ENROLL_PATH.encode() not in f.read(16 << 20):
+                return
+        state = self._vm_state(name, who)
+        if state is None or state == NO_ANSWER:
+            return
+        argv = VIRSH + ["change-media", name, "sda", "--eject", "--config"] + (["--live"] if "running" in state else [])
+        if self._vm_run(job, argv, who, say=False) != 0:
+            return
+        with contextlib.suppress(OSError):
+            os.unlink(seed)
+        job.say("the enroll script it started with, spent at its first boot, is out of its drive and off this machine\n")
 
     def _vm_create(self, job, spec, name, who):
         project = str(spec.get("project") or "")
         user = str(spec.get("user") or "builder")
         keys = [str(k).strip() for k in (spec.get("keys") or [])][:8]
-        # From an installer (R99): its ISO on this node, a blank disk, no seed.
+        # From an installer: its ISO on this node, a blank disk, no seed.
         iso = str((spec.get("installer") or {}).get("iso") or "") if isinstance(spec.get("installer"), dict) else ""
         try:
             vcpus, mem, disk_gb = int(spec.get("vcpus") or 0), int(spec.get("mem_mb") or 0), int(spec.get("disk_gb") or 0)
@@ -719,6 +840,10 @@ class VmsMixin:
             return "failed", 64
         if self._vm_exists(name, who):
             job.say(f"refused: {name} is there already\n")
+            return "failed", 73
+        clash = self._vm_disks_clash(name, len(extra_gb), who)
+        if clash:
+            job.say(f"refused: {clash}\n")
             return "failed", 73
         base = ""
         if iso:
@@ -791,7 +916,7 @@ class VmsMixin:
             return "failed", 70
         text = domain_xml(name, project, vcpus, mem, disk, seed, str(spec.get("network") or ""), boot, fw,
                           nvram, lan, extra=extra, installer=bool(iso), mac=mac, vnc_pw=vnc_pw)
-        # Its hardware beyond size (R100), where New VM gave any.
+        # Its hardware beyond size, where New VM gave any.
         hw, why = vmhw.clean(spec.get("hw"), vcpus, mem, project=str(spec.get("project") or ""))
         if hw is None or (hw and not self._vm_hw_ok(job, hw)):
             if why:
@@ -800,12 +925,12 @@ class VmsMixin:
         if hw:
             text = vmhw.apply(text, hw, vcpus, mem, lan=lan or lan_iface(), network=str(spec.get("network") or ""),
                               vbios_dir=os.path.join(VM_DIR, vmhw.VBIOS_DIR), fsd=vmhw.virtiofsd())
-        with open(xml, "w") as f:
+        with _new_file(xml, who, text=True) as f:
             f.write(text)
         job.step("starting it")
         if self._vm_run(job, VIRSH + ["define", xml], who) != 0:
             return "failed", 70
-        # Starting with its host is asked for (R100), but for a node, whose
+        # Starting with its host is asked for, but for a node, whose
         # whole point is to be there.
         if spec.get("autostart") is True or enroll:
             self._vm_run(job, VIRSH + ["autostart", name], who, say=False)
@@ -838,8 +963,7 @@ class VmsMixin:
         if dev not in DISK_DEVS or not 2 <= gb <= MAX_DISK_GB:
             job.say("refused: a disk is vda to vdd and a size in GB\n")
             return "failed", 64
-        if "shut off" not in (self._vm_state(name, who) or ""):
-            job.say("refused: stop the VM first; a disk grows while it is off\n")
+        if not self._vm_off(job, name, who, "refused: stop the VM first; a disk grows while it is off\n"):
             return "failed", 75
         i = DISK_DEVS.index(dev)
         path = os.path.join(VM_DIR, "disks", name + (".qcow2" if i == 0 else f"-d{i}.qcow2"))
@@ -861,8 +985,7 @@ class VmsMixin:
         if not 1 <= gb <= MAX_DISK_GB:
             job.say("refused: a disk is 1 GB to 4 TB\n")
             return "failed", 64
-        if "shut off" not in (self._vm_state(name, who) or ""):
-            job.say("refused: stop the VM first; a disk is added while it is off\n")
+        if not self._vm_off(job, name, who, "refused: stop the VM first; a disk is added while it is off\n"):
             return "failed", 75
         ddir = os.path.join(VM_DIR, "disks")
         i = next((k for k in range(1, len(DISK_DEVS)) if not os.path.exists(os.path.join(ddir, f"{name}-d{k}.qcow2"))), 0)
@@ -882,10 +1005,20 @@ class VmsMixin:
 
     def _vm_hw_ok(self, job, hw):
         """What the host must hold for `hw`: a passed device not the host's own
-        display's, PCI ones under an IOMMU, a LAN that is wired, virtiofsd for
-        a share. Said and False when it does not."""
+        (its display's card, its LAN, its disks, what it uses over USB), PCI
+        ones under an IOMMU, a LAN that is wired, virtiofsd for a share. Said
+        and False when it does not."""
         host = vmhw.host_hw()
         for d in hw.get("devices") or []:
+            # A USB device the host uses (the stick it boots from, a disk it
+            # has mounted): named here by vendor and product, which libvirt
+            # attaches the first of, so any alike that the host uses.
+            if d["type"] == "usb":
+                used = next((u for u in host["usb"] if u["vendor"] == d["vendor"] and u["product"] == d["product"]
+                             and u["use"]), None)
+                if used:
+                    job.say(f"refused: the host uses {used['name']}: {'; '.join(used['use'])}\n")
+                    return False
             if d["type"] == "pci":
                 if not host["iommu"]:
                     job.say("refused: this machine's IOMMU is off (intel_iommu=on or amd_iommu=on on its kernel's "
@@ -895,14 +1028,31 @@ class VmsMixin:
                 if not row:
                     job.say(f"refused: no PCI device {d['addr']} here\n")
                     return False
-                if row["driver"] == "nvidia" and subprocess.run(["systemctl", "is-active", "--quiet", "builderbot-gpu-display"],
+                # One the host needs (its LAN card, a disk controller with a
+                # disk mounted, the USB controller of a device it uses), or one
+                # in an IOMMU group with such a device, which goes to the VM
+                # with it.
+                if row["host"]:
+                    job.say(f"refused: {d['addr']} is the host's own: {row['host']}\n")
+                    return False
+                kin = next((p for p in host["pci"] if row["group"] and p["group"] == row["group"] and p["host"]), None)
+                if kin:
+                    job.say(f"refused: {d['addr']} shares IOMMU group {row['group']} with {kin['addr']}, which the host "
+                            f"needs ({kin['host']}), and a group goes to a VM whole\n")
+                    return False
+                if row["driver"] == "nvidia" and subprocess.run(["systemctl", "is-active", "--quiet", os.path.basename(names.found("/etc/systemd/system", "{slug}-gpu-display.service"))[:-len(".service")]],
                                                                 check=False).returncode == 0:
                     job.say(f"refused: {d['addr']} is the card the host's own display runs on (the emulators' GPU); "
                             "switch the GPU display off on the node's page first\n")
                     return False
-        if hw.get("net") == "lan" and os.path.isdir(f"/sys/class/net/{lan_iface()}/wireless"):
-            job.say("refused: this machine's LAN is Wi-Fi, which will not carry a second machine's address\n")
-            return False
+        if hw.get("net") == "lan":
+            lan = lan_iface()
+            if not lan:
+                job.say("refused: this machine has no default route to put a VM on the LAN by\n")
+                return False
+            if os.path.isdir(f"/sys/class/net/{lan}/wireless"):
+                job.say("refused: this machine's LAN is Wi-Fi, which will not carry a second machine's address\n")
+                return False
         if hw.get("share") and not vmhw.virtiofsd():
             job.say("refused: a shared folder needs virtiofsd and VM host's wrapper for it, which are not all on this machine: "
                     "press Bring in shared folders on VM host's row in the node's Features section\n")
@@ -918,8 +1068,7 @@ class VmsMixin:
         if not self._vm_exists(name, who):
             job.say(f"{name} is not on this machine\n")
             return "failed", 66
-        if "shut off" not in (self._vm_state(name, who) or ""):
-            job.say("refused: stop the VM first; its hardware changes while it is off\n")
+        if not self._vm_off(job, name, who, "refused: stop the VM first; its hardware changes while it is off\n"):
             return "failed", 75
         xml = subprocess.run(VIRSH + ["dumpxml", name, "--inactive", "--security-info"], capture_output=True, text=True,
                              check=False, **who).stdout
@@ -939,7 +1088,7 @@ class VmsMixin:
             job.say(f"refused: {e}\n")
             return "failed", 65
         path = os.path.join(VM_DIR, "disks", name + ".xml")
-        with open(path, "w") as f:
+        with _new_file(path, who, text=True) as f:
             f.write(text)
         if self._vm_run(job, VIRSH + ["define", path], who) != 0:
             return "failed", 70
@@ -955,21 +1104,25 @@ class VmsMixin:
 
     def _vm_vbios(self, job, spec, name, who):
         """A GPU's vBIOS dumped through sysfs, as root, or a .rom given on
-        the VMs page kept in its place (R100)."""
+        the VMs page kept in its place."""
         if spec.get("rom"):
-            got = vmhw.vbios_keep(str(spec.get("addr") or ""), str(spec["rom"]),
-                                  os.path.join(VM_DIR, vmhw.VBIOS_DIR), job.say)
+            self.own_dir(os.path.join(VM_DIR, vmhw.VBIOS_DIR), who)
+            with fs_holds(who):
+                got = vmhw.vbios_keep(str(spec.get("addr") or ""), str(spec["rom"]),
+                                      os.path.join(VM_DIR, vmhw.VBIOS_DIR), job.say)
             return ("succeeded", 0) if got else ("failed", 70)
         if os.geteuid() != 0:
             job.say("refused: dumping a vBIOS is root's, and this agent is not\n")
             return "failed", 77
-        got = vmhw.vbios_dump(str(spec.get("addr") or ""), os.path.join(VM_DIR, vmhw.VBIOS_DIR), job.say)
+        self.own_dir(os.path.join(VM_DIR, vmhw.VBIOS_DIR), who)
+        got = vmhw.vbios_dump(str(spec.get("addr") or ""), os.path.join(VM_DIR, vmhw.VBIOS_DIR), job.say,
+                              held=lambda: fs_holds(who))
         return ("succeeded", 0) if got else ("failed", 70)
 
     def _vm_iso_add(self, job, spec, name, who):
         """An installer's ISO onto this node, kept only when it matches the
         SHA-256 given: from an https address, or uploaded on the VMs page
-        and fetched from the controller with this node's own token (R99)."""
+        and fetched from the controller with this node's own token."""
         iso = spec.get("iso") if isinstance(spec.get("iso"), dict) else {}
         fname, url, want = str(iso.get("name") or ""), str(iso.get("url") or ""), str(iso.get("sha256") or "").lower()
         upload = str(iso.get("upload") or "")
@@ -982,7 +1135,7 @@ class VmsMixin:
         if os.path.isfile(path):
             # The same name is not the same file: ISOs are the node's, so one
             # a person added from their own address answered another's ask
-            # for the official one with success (R247 step 5).
+            # for the official one with success.
             h = hashlib.sha256()
             with open(path, "rb") as f:
                 for chunk in iter(lambda: f.read(1 << 20), b""):
@@ -996,11 +1149,13 @@ class VmsMixin:
         part = path + ".part"
         if upload:
             job.step(f"fetching {fname} from the controller")
-            code, _ = self.ctl.fetch(f"iso?job={job.job['id']}&upload={upload}", part, timeout=7200)
+            code, _ = self.ctl.fetch_into(f"iso?job={job.job['id']}&upload={upload}", lambda: _new_file(part, who), timeout=7200)
             if code != 200:
+                with contextlib.suppress(OSError):
+                    os.unlink(part)
                 job.say(f"could not fetch {fname} from the controller ({code})\n")
                 return "failed", 69
-        elif not self._vm_iso_download(job, fname, url, part):
+        elif not self._vm_iso_download(job, fname, url, part, who):
             return "failed", 69
         h = hashlib.sha256()
         with open(part, "rb") as f:
@@ -1010,18 +1165,16 @@ class VmsMixin:
             job.say(f"{fname} does not match the SHA-256 given ({h.hexdigest()}); not kept\n")
             os.unlink(part)
             return "failed", 65
-        os.replace(part, path)
-        if who:
-            with contextlib.suppress(OSError):
-                os.chown(path, who["user"], who["group"])
+        with fs_holds(who):
+            os.replace(part, path)
         job.say(f"{fname}: {'uploaded' if upload else 'downloaded'} and checked, {os.path.getsize(path) // 2**20} MB\n")
         return "succeeded", 0
 
     @staticmethod
-    def _vm_iso_download(job, fname, url, part):
+    def _vm_iso_download(job, fname, url, part, who):
         job.step(f"downloading {fname}")
         try:
-            with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:  # noqa: S310 (https, checked by the caller)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+            with urllib.request.urlopen(url, timeout=60) as r, _new_file(part, who) as f:  # noqa: S310 (https, checked by the caller)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 total = int(r.headers.get("Content-Length") or 0)
                 got, said = 0, 0
                 for chunk in iter(lambda: r.read(1 << 20), b""):
@@ -1055,16 +1208,20 @@ class VmsMixin:
 
     def _vm_start(self, job, spec, name, who):
         # A USB device given by its numbers (two alike on the host) has new
-        # ones after a replug or a reboot (R116): its hostdev pointed at
+        # ones after a replug or a reboot: its hostdev pointed at
         # where it is now before the VM starts, by its serial or its port.
         kept = usb_kept(name)
-        if kept and self._vm_exists(name, who):
+        if self._vm_exists(name, who):
             xml = subprocess.run(VIRSH + ["dumpxml", name, "--inactive", "--security-info"], capture_output=True, text=True,
                                  check=False, **who).stdout
-            fresh = vmhw.usb_refresh(xml, kept, vmhw.host_hw()["usb"])
+            fresh = vmhw.usb_refresh(xml, kept, vmhw.host_hw()["usb"]) if kept else None
+            # ...and a screen an older agent put on a loopback port goes onto
+            # a socket of libvirt's own, its password kept: from this start
+            # on no other account of the machine can dial it.
+            fresh = vmhw.screen_private(fresh or xml) or fresh
             if fresh:
                 path = os.path.join(VM_DIR, "disks", name + ".xml")
-                with open(path, "w") as f:
+                with _new_file(path, who, text=True) as f:
                     f.write(fresh)
                 self._vm_run(job, VIRSH + ["define", path], who)
         return self._vm_simple(job, name, who, ["start", name])
@@ -1076,7 +1233,7 @@ class VmsMixin:
         return self._vm_usb(job, spec, name, who, give=False)
 
     def _vm_usb(self, job, spec, name, who, give):
-        """A USB device given to a VM, or taken back (R116 step 3): libvirt's
+        """A USB device given to a VM, or taken back: libvirt's
         hostdev attached live to a running VM and written into its
         definition (detached and struck out for a take), so it has it now
         and at its next start. Refused for a device the host boots from,
@@ -1118,7 +1275,7 @@ class VmsMixin:
             xml = vmhw.usb_hostdev(dev, by_address=alike)
             verb = "detach-device"
         path = os.path.join(VM_DIR, "disks", name + ".hostdev.xml")
-        with open(path, "w") as f:
+        with _new_file(path, who, text=True) as f:
             f.write(xml)
         rc = self._vm_run(job, VIRSH + [verb, name, path, "--persistent"], who)
         if rc != 0 and give:
@@ -1129,7 +1286,7 @@ class VmsMixin:
         if give:
             kept.append({"vendor": dev["vendor"], "product": dev["product"], "serial": dev.get("serial") or "",
                          "port": dev.get("port") or "", "name": dev.get("name") or said})
-        usb_keep(name, kept[:8])
+        usb_keep(name, kept[:8], who)
         if give:
             job.say(f"{name} has {said} {'now, and keeps it at its next start' if running else 'from its next start'}"
                     f"{' (by its numbers, since two alike are here; found again by its serial or its port when it starts)' if alike else ''}\n")
@@ -1145,7 +1302,7 @@ class VmsMixin:
         return self._vm_simple(job, name, who, ["reboot", name])
 
     def _vm_clone(self, job, spec, name, who):
-        """A VM AerieOS did not make, made one of a space's (R163 step 12):
+        """A VM AerieOS did not make, made one of a space's:
         each of its disk files copied into this node's VM folder as qcow2
         (the originals untouched), its UEFI variables copied, and the domain
         defined again under `name` with AerieOS's marker, its own UUID, and
@@ -1164,6 +1321,9 @@ class VmsMixin:
         if state is None:
             job.say(f"refused: {src} is not a VM on this node\n")
             return "failed", 66
+        if state == NO_ANSWER:
+            job.say(f"refused: libvirt did not say what state {src} is in; try again in a moment\n")
+            return "failed", 75
         if state not in ("shut off", "crashed"):
             job.say(f"refused: {src} is {state}: shut it down first, so its disks are copied whole\n")
             return "failed", 75
@@ -1173,6 +1333,11 @@ class VmsMixin:
         except ET.ParseError:
             job.say(f"refused: {src}'s definition could not be read\n")
             return "failed", 65
+        files = sum(1 for d in dom.findall("devices/disk") if d.get("device") != "cdrom" and d.get("type") == "file")
+        clash = self._vm_disks_clash(name, max(0, files - 1), who)
+        if clash:
+            job.say(f"refused: {clash}\n")
+            return "failed", 73
         ddir = os.path.join(VM_DIR, "disks")
         self.own_dir(ddir, who)
         made, n = [], 0
@@ -1211,6 +1376,26 @@ class VmsMixin:
                 made.append(dst)
                 nv.text = dst
                 nv.set("format", "qcow2")
+            elif nv is not None and (nv.text or "").strip():
+                # No file of the original's to copy (it never started, or
+                # its file is out of this account's reach): the clone's own
+                # all the same, never the original's path, where the two
+                # would write over each other. From the firmware's template
+                # where one is known, else made by libvirt at its first
+                # start, as the original's would have been.
+                loader = (dom.findtext("os/loader") or "").strip()
+                tpl = nv.get("template") or next((v for c, v in OVMF_PAIRS if c == loader), "")
+                if tpl and os.path.isfile(tpl):
+                    dst = os.path.join(ddir, name + "_VARS.qcow2")
+                    fmt = "qcow2" if nv.get("templateFormat") == "qcow2" else "raw"
+                    if self._vm_run(job, ["qemu-img", "convert", "-f", fmt, "-O", "qcow2", tpl, dst], who, say=False) != 0:
+                        raise RuntimeError("its UEFI variables could not be made from the firmware's template (above)")
+                    made.append(dst)
+                    nv.set("format", "qcow2")
+                else:
+                    dst = os.path.join(ddir, name + ("_VARS.qcow2" if nv.get("format") == "qcow2" else "_VARS.fd"))
+                nv.text = dst
+                job.say(f"{src} has no UEFI variables file to copy: the clone's start fresh from the firmware's defaults\n")
         except RuntimeError as e:
             for f in made:
                 with contextlib.suppress(OSError):
@@ -1226,7 +1411,7 @@ class VmsMixin:
         ET.register_namespace("bb", META_NS)
         ET.SubElement(md, f"{{{META_NS}}}vm", project=project)
         tmp = os.path.join(ddir, name + ".clone.xml")
-        with open(tmp, "w", encoding="utf-8") as f:
+        with _new_file(tmp, who, text=True) as f:
             f.write(ET.tostring(dom, encoding="unicode"))
         try:
             rc = self._vm_run(job, VIRSH + ["define", tmp], who)
@@ -1242,8 +1427,27 @@ class VmsMixin:
                 f"{src} stays defined until you remove it, and the two share a MAC address, so run one at a time\n")
         return "succeeded", 0
 
+    def _vm_files(self, name, who):
+        """The files in this node's VM folder that a domain's own definition
+        names and that carry its name: each of its disks, however many a
+        clone gave it, its seed and its firmware's variables. Read before
+        the domain is undefined; nothing for a definition that does not
+        read."""
+        xml = subprocess.run(VIRSH + ["dumpxml", name, "--inactive"], capture_output=True, text=True, check=False, **who).stdout
+        try:
+            dom = ET.fromstring(xml or "")
+        except ET.ParseError:
+            return []
+        ddir = os.path.join(VM_DIR, "disks")
+        named = [s.get("file") or "" for s in dom.findall("devices/disk/source")] + [(nv.text or "").strip() for nv in dom.findall("os/nvram")]
+        return [p for p in named if p and os.path.dirname(os.path.normpath(p)) == ddir
+                and os.path.basename(p).startswith((name + ".", name + "-", name + "_"))]
+
     def _vm_remove(self, job, spec, name, who):
+        ddir = os.path.join(VM_DIR, "disks")
+        files = []
         if self._vm_exists(name, who):
+            files = self._vm_files(name, who)
             subprocess.run(VIRSH + ["destroy", name], capture_output=True, check=False, **who)
             for snap in subprocess.run(VIRSH + ["snapshot-list", name, "--name"], capture_output=True, text=True,
                                        check=False, **who).stdout.split():
@@ -1252,9 +1456,18 @@ class VmsMixin:
             if self._vm_run(job, VIRSH + ["undefine", name, "--nvram"], who) != 0 \
                     and self._vm_run(job, VIRSH + ["undefine", name], who) != 0:
                 return "failed", 70
-        for suffix in (".qcow2", "-seed.iso", ".xml", "_VARS.fd", "_VARS.qcow2", *(f"-d{i}.qcow2" for i in range(1, len(DISK_DEVS)))):
+        # What its definition named, and what is kept beside its disk under
+        # its name: its seed, its XML as last written, the USB devices it was
+        # given. A further disk left by a VM whose definition is gone is
+        # known by its name alone, which is also another VM's first disk
+        # when that VM is called NAME-d1: left where such a VM is here.
+        files += [os.path.join(ddir, name + suffix) for suffix in
+                  (".qcow2", "-seed.iso", ".xml", ".clone.xml", ".hostdev.xml", ".usb.json", "_VARS.fd", "_VARS.qcow2")]
+        files += [os.path.join(ddir, f"{name}-d{i}.qcow2") for i in range(1, len(DISK_DEVS))
+                  if not self._vm_exists(f"{name}-d{i}", who)]
+        for path in files:
             with contextlib.suppress(OSError):
-                os.unlink(os.path.join(VM_DIR, "disks", name + suffix))
+                os.unlink(path)
         job.say(f"{name} removed, with its disk and its snapshots\n")
         return "succeeded", 0
 
@@ -1284,9 +1497,9 @@ class VmsMixin:
         m = re.search(r"<nvram([^>]*)>([^<]+)</nvram>", xml)
         if not m or "qcow2" in m.group(1):
             return True
-        if "shut off" not in (self._vm_state(name, who) or ""):
-            job.say("refused: this VM boots by UEFI and was made before its firmware's variables were kept in qcow2, "
-                    "which a snapshot needs; stop it once and take the snapshot again, and they are moved while it is off\n")
+        if not self._vm_off(job, name, who,
+                            "refused: this VM boots by UEFI and was made before its firmware's variables were kept in qcow2, "
+                            "which a snapshot needs; stop it once and take the snapshot again, and they are moved while it is off\n"):
             return False
         raw = m.group(2).strip()
         new = os.path.join(VM_DIR, "disks", name + "_VARS.qcow2")
@@ -1302,7 +1515,7 @@ class VmsMixin:
             job.say("its UEFI settings start fresh from the firmware's defaults: the old file was libvirt's to read\n")
         fixed = xml.replace(m.group(0), f"<nvram format='qcow2'>{escape(new)}</nvram>")
         path = os.path.join(VM_DIR, "disks", name + ".xml")
-        with open(path, "w") as f:
+        with _new_file(path, who, text=True) as f:
             f.write(fixed)
         if self._vm_run(job, VIRSH + ["define", path], who) != 0:
             return False

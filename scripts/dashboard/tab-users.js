@@ -1,12 +1,12 @@
 // The Users tab: who may sign in, and which projects they see. Step 3 of
 // roadmap #22; the design and the reasoning are docs/users.md and are not
-// repeated here. A page of settings (the operator, 17 Oct): the accounts a
+// repeated here. A page of settings: the accounts a
 // list beside the picked one's settings, its name, roles and projects,
 // profile and password saved together and Remove at their foot; Add user
 // at the right of the page's bar, in a dialog. Its own classic script beside index.html, per the
 // new-surface rule: same page, same global scope, one file per surface.
 //
-// Chrome comes from docSurface() and the hard rules are held by uniform.mjs;
+// Chrome comes from docSurface and the hard rules are held by uniform.mjs;
 // this file fills slots. Every rule about WHO may do WHAT lives on the server
 // (users.py): a row that cannot be deleted is drawn without the control and
 // says why, rather than being offered one that fails, but the store refuses
@@ -20,7 +20,7 @@ let usersMeta = {owner: "", me: "", roles: [], role_names: [], projects: [], rol
 // What is typed into Add somebody, kept across the repaints a reload brings:
 // the form is drawn afresh each time, and a reload landing between typing
 // and Add emptied it, so Add said only "a name and a password" and sent
-// nothing (B422). Cleared once an add lands.
+// nothing. Cleared once an add lands.
 let usersAddDraft = {name: "", pw: "", role: "user"};
 
 function openUsersTab(){
@@ -42,18 +42,20 @@ function loadUsers(){
 }
 
 // `say`, when given, is where a refusal is written (a dialog's own line);
-// without it a refusal is a toast. True when it landed.
-async function usersAct(body, say = null){
+// without it a refusal is a toast. `now`, where the page knows the result
+// before the answer, draws it on the press and gives back how to take it
+// away (drawNow), which a refusal does. True when it landed.
+async function usersAct(body, say = null, now = null){
   const refuse = t => { if (say) say(t); else notify(t, true); return false; };
-  const j = await postJSON("/api/users", body);
-  if (j.error) return refuse(j.error);
+  const j = now ? await drawNow(now, () => postJSON("/api/users", body)) : await postJSON("/api/users", body);
+  if (j.error) return now ? false : refuse(j.error);
   if (body.action === "add"){ usersAddDraft = {name: "", pw: "", role: "user"}; usersPick = body.name; usersPhoneOpen = true; }
   if (body.action === "remove"){ usersPick = ""; usersPhoneOpen = false; }
   notify(body.action === "remove" ? `${body.name} removed`
        : body.action === "add" ? `${body.name} added`
        : `${body.name} updated`);
   // The roles data names the accounts whose roles this one may give, so an
-  // account added or removed is read there too (B32).
+  // account added or removed is read there too.
   if (body.action === "add" || body.action === "remove") await loadRoles();
   await loadUsers();
   return true;
@@ -66,7 +68,7 @@ let usersPick = "";              // the account on show
 let usersPhoneOpen = false;      // on a phone, the settings are over the list
 let usersMoveNext = "";          // the slide the next draw plays
 let usersEdit = null;            // what is typed into the picked account's fields
-let usersRolesAsked = false;     // /api/roles read once for the roles fields
+let usersRolesAsked = "";        // the accounts /api/roles was last read for, the roles fields' read
 const USER_KEYS = ["name", "full", "email", "git_name", "git_email", "pw"];
 
 function usersEditFrom(u){
@@ -84,11 +86,11 @@ function usersDirty(){
 }
 function usersRedraw(){ readMoved("users"); drawPanes(); }
 // Accounts and roles Read without its Write: the page is there to read, its
-// fields dead and the reason said over them (B34).
+// fields dead and the reason said over them.
 function usersReadOnly(){ return state?.can?.admin === false; }
 
 // An account's row: its name with what it holds as pills on one line, and
-// when it was last seen a fact under it (the operator, 18 Oct: the pills
+// when it was last seen a fact under it (the pills
 // and the seen ran together under the name).
 function userRow(u){
   const on = u.name === usersPick;
@@ -110,31 +112,30 @@ function usersDetail(u){
   if (!usersEdit || usersEdit.for !== u.name) usersEdit = usersEditFrom(u);
   const e = usersEdit, isMe = u.name === usersMeta.me, isOwner = u.role === "owner", ro = usersReadOnly();
   const f = (id, key, label, type = "text", extra = "", help = "") =>
-    `<div class="setcell">${lbl(id, label, help)}<input id="${id}" data-ufield="${key}" type="${type}" value="${esc(e[key] || "")}"
-       autocomplete="off" spellcheck="false" ${extra}${ro ? " disabled" : ""}></div>`;
+    formField(id, label, `<input id="${id}" data-ufield="${key}" type="${type}" value="${esc(e[key] || "")}" autocomplete="off" spellcheck="false" ${extra}${ro ? " disabled" : ""}>`, {help});
   const facts = [agentLogins(u) || "signed in to no agent yet", u.seen ? `seen ${esc(ago(u.seen))}` : "never seen",
                  u.projects?.length ? `on ${u.projects.length} space${u.projects.length === 1 ? "" : "s"}` : "on no space yet"];
-  // While the roles are read, their two fields in their places (the
-  // operator, 7 Nov: a block that grew in after the rest read as pop-in).
+  // While the roles are read, their two fields in their places
+  // (a block that grew in after the rest read as pop-in).
   const access = rolesData === null
     ? `<div class="setrow col ctlrow">${lbl("", "Everywhere roles", "hold on every space and on AerieOS itself, as far as each one's areas say")}<div class="loading">${skRows(1)}</div></div>
        <div class="setrow col ctlrow">${lbl("", "Spaces", "a role on a space puts the account on it; taken off, it is not on it")}<div class="loading">${skRows(2)}</div></div>`
     : rolesAccessFields(u.name);
   return `<div class="rhead" data-uback><span class="shback" role="img" aria-label="Back to People">\u2039</span><b>${esc(u.name)}</b> <span class="dim">${facts.join(" · ")}</span></div>
-    ${u.claude_shared_with?.length ? `<div class="sub warn">the same Claude account as ${u.claude_shared_with.map(esc).join(", ")
-      }, allowed only while one person is behind both</div>` : ""}
-    <div class="setgrid">
-      ${isMe ? f("ueName", "name", "Account name", "text", "disabled", "your own account name changes on your Profile, which keeps this browser signed in")
-             : f("ueName", "name", "Account name", "text", "", "what they sign in with. Changing it signs their browsers out")}
-      ${f("ueFull", "full", "Their name")}
-      ${f("ueEmail", "email", "Their email", "email")}
-      ${f("ueGitName", "git_name", "Git name", "text", "", "on their commits. Blank means their name")}
-      ${f("ueGitEmail", "git_email", "Git email", "email", "", "on their commits. Blank means their email")}
-      ${f("uePw", "pw", "New password", "password", 'autocomplete="new-password"', "blank keeps the current one. Set without the old one, which is the way back in for somebody locked out")}
-    </div>
-    <div class="setrow col ueaccess ctlrow">${lbl("", "Roles and spaces", "what this account may do; what each role holds is on the Roles page")}<div id="ueAccess">${access}</div></div>
-    <div class="sub bad" id="ueErr" hidden></div>
-    ${ro ? "" : saveBar({save: 'id="ueSave"', revert: 'id="ueRevert"', state: usersDirty() ? "unsaved" : "", dead: !usersDirty()})}
+    ${Object.entries(u.shared_with || {}).map(([agent, names]) => `<div class="sub warn">the same ${esc(agentById(agent)?.name || agent)} account as ${names.map(esc).join(", ")
+      }: a provider's account is commonly one person's alone</div>`).join("")}
+    ${formBox({groups: [{fields: [
+        isMe ? f("ueName", "name", "Account name", "text", "disabled", "your own account name changes on your Profile, which keeps this browser signed in")
+             : f("ueName", "name", "Account name", "text", "", "what they sign in with. Changing it signs their browsers out"),
+        f("ueFull", "full", "Their name"),
+        f("ueEmail", "email", "Their email", "email"),
+        f("ueGitName", "git_name", "Git name", "text", "", "on their commits. Blank means their name"),
+        f("ueGitEmail", "git_email", "Git email", "email", "", "on their commits. Blank means their email"),
+        f("uePw", "pw", "New password", "password", 'autocomplete="new-password"', "blank keeps the current one. Set without the old one, which is the way back in for somebody locked out")]},
+      {head: "Roles and spaces", says: "What this account may do; what each role holds is on the Roles page.",
+       fields: [`<div class="fcell fwide ueaccess"><div id="ueAccess">${access}</div><div class="sub bad" id="ueErr" hidden></div></div>`]}],
+      state: ro ? "" : `<span class="state">${usersDirty() ? "unsaved" : ""}</span>`,
+      foot: ro ? [] : saveVerbs({save: 'id="ueSave"', revert: 'id="ueRevert"', dead: !usersDirty()})})}
     ${u.devices ? `<div class="uedevices"><span class="lbl">Devices${helpIcon("the apps signed in as this account on its machines; Disconnect cuts one off for them, as a lost laptop needs")}</span>${
       profileDevices(u.devices, u.name)}</div>` : ""}
     ${ro ? "" : `<div class="rfoot">${isOwner ? `<span class="sub dim">The owner cannot be deleted: rename it instead.</span>`
@@ -146,20 +147,20 @@ function renderUsersInto(i){
   const d = docSurface(i, "users");
   if (!d) return;
   // A count where Jobs and Sessions keep theirs, not a sentence about the
-  // page (the operator, 18 Oct: a bar holds what the page acts on).
+  // page (a bar holds what the page acts on).
   // Refused outright (a plain account by link), there is nothing to count
-  // or add, and the refusal is the page (B38).
+  // or add, and the refusal is the page.
   const refused = usersErr && !(usersList || []).length;
-  // No count beside the button (the operator, 25 Oct: no loose words at a
+  // No count beside the button (no loose words at a
   // page's top): the list says how many.
-  // Add user on the head (the operator, 29 Oct: not a row of its own).
+  // Add user on the head (not a row of its own).
   d.setBar("");
   const addUser = refused || usersReadOnly() ? "" : `<button type="button" class="primary" id="uAddOpen">Add user</button>`;
   if (usersList === null){
-    // Its template (R218 step 16): the list beside the settings, whose
+    // Its template: the list beside the settings, whose
     // labels are the page's own; the accounts are on their way.
     const field = label => skField(label, 16);
-    drawHTML(d.list, skTpl(`${pageHead({facts: [["Accounts", GHOST], ["Administrators", GHOST]], actions: addUser})}<div class="rsplit"><div class="rlist">${skRows(3)}</div><div class="rdetail">${
+    drawHTML(d.list, skTpl(`${pageHead({line: [{value: GHOST, label: "accounts"}], actions: addUser})}<div class="rsplit"><div class="rlist">${skRows(3)}</div><div class="rdetail">${
       field("Account name") + field("Their name") + field("Roles and spaces")}</div></div>`));
     loadUsers();
     wireUsersBar(d.el);
@@ -169,7 +170,14 @@ function renderUsersInto(i){
     drawHTML(d.list, `<div class="row bad"><div class="grow">${esc(usersErr)}</div></div>`);
     return;
   }
-  if (rolesData === null && !usersRolesAsked){ usersRolesAsked = true; loadRoles().then(usersRedraw); }
+  // The roles read for the accounts listed, and read again when the list
+  // names one that read does not know (added in another browser, by aerie
+  // or the API): its roles read as not this person's to give.
+  // Once for each list of names, so an account
+  // the read leaves out on purpose asks for nothing more.
+  const names = usersList.map(x => x.name).sort().join("\n");
+  const unknown = rolesData && usersList.some(x => !(rolesData.people || []).some(p => p.name === x.name));
+  if ((rolesData === null || unknown) && usersRolesAsked !== names){ usersRolesAsked = names; loadRoles().then(usersRedraw); }
   if (!usersPicked()) usersPick = usersList[0]?.name || "";
   const u = usersPicked();
   // The page's head, as every page of settings has one (the operator, 29
@@ -178,7 +186,8 @@ function renderUsersInto(i){
   const seen = usersList.filter(x => x.seen && Date.now() / 1000 - x.seen < 86400 * 7).length;
   patch(d.list, `
     ${usersErr ? `<div class="row bad"><div class="grow">${esc(usersErr)}</div></div>` : ""}
-    ${pageHead({facts: [["Accounts", String(usersList.length)], ["Administrators", String(admins)], ["Seen this week", String(seen)]], actions: addUser})}
+    ${pageHead({line: [{value: usersList.length, label: usersList.length === 1 ? "account" : "accounts"},
+                     {value: admins, label: admins === 1 ? "administrator" : "administrators"}, {value: seen, label: "seen this week"}], actions: addUser})}
     <div class="rsplit${usersPhoneOpen ? " open" : ""}">
       <div class="rlist">${usersList.map(userRow).join("") || `<div class="empty">nobody yet</div>`}</div>
       <div class="rdetail">${u ? usersDetail(u) : `<div class="empty">nobody to show</div>`}</div>
@@ -202,13 +211,13 @@ function wireUsers(el){
   });
   // The picked account's head is the way back on a phone (splitSects).
   el.querySelectorAll("[data-uback]").forEach(b => b.onclick = () => { if (!isPhone()) return; usersPhoneOpen = false; usersMoveNext = "back"; usersRedraw(); });
-  // What is typed is kept across the repaints a poll brings (B422's lesson).
+  // What is typed is kept across the repaints a poll brings.
   el.querySelectorAll("[data-ufield]").forEach(f => f.oninput = f.onchange = () => {
     usersEdit[f.dataset.ufield] = f.value;
     const st = el.querySelector(".rdetail .actbar .state");
     if (st) st.textContent = usersDirty() ? "unsaved" : "";
-    // Save and Revert awake only while something here is unsaved (the
-    // operator, 26 Oct), as every save bar is.
+    // Save and Revert awake only while something here is unsaved,
+    // as every save bar is.
     for (const b of el.querySelectorAll("#ueSave, #ueRevert")) if (!b.dataset.busy) b.disabled = !usersDirty();
   });
   const box = el.querySelector("#ueAccess");
@@ -217,13 +226,25 @@ function wireUsers(el){
   if (rv) rv.onclick = () => { usersEdit = null; rolesPeopleDraft = null; usersRedraw(); };
   const sv = el.querySelector("#ueSave");
   if (sv) sv.onclick = () => usersSave(el, sv);
-  // An account's key store purged for them (R154), for one that cannot sign
+  // An account's key store purged for them, for one that cannot sign
   // in to purge its own.
   const pg = el.querySelector("#uePurge");
-  if (pg) pg.onclick = async () => { busy(pg, "Purging"); await keyStorePurge(usersPick); loadUsers(); };
+  // Its question comes first and the button holds its ring after it, until
+  // the purge has answered (the press's own promise).
+  if (pg) pg.onclick = async () => { await keyStorePurge(usersPick); loadUsers(); };
   const rm = el.querySelector("#ueRemove");
+  // The account leaves the list on the press, and
+  // comes back saying why on a refusal.
   if (rm) rm.onclick = async () => {
-    if (await askYes(`Remove ${usersPick}? They lose access immediately.`)) usersAct({action: "remove", name: usersPick});
+    const name = usersPick;
+    if (!await askYes(`Remove ${name}? They lose access immediately.`)) return;
+    return usersAct({action: "remove", name}, null, () => {
+      const was = {list: usersList, pick: usersPick, open: usersPhoneOpen, edit: usersEdit};
+      usersList = usersList.filter(x => x.name !== name);
+      usersPick = ""; usersPhoneOpen = false; usersEdit = null;
+      usersRedraw();
+      return () => { usersList = was.list; usersPick = was.pick; usersPhoneOpen = was.open; usersEdit = was.edit; usersRedraw(); };
+    });
   };
 }
 
@@ -245,7 +266,7 @@ async function usersSave(el, btn){
     if (!(await rolesAccessSave())) return;
     const was = usersEditFrom(u);
     // Only its roles changed: the list and the header are read again all
-    // the same, since they show what it holds (B33).
+    // the same, since they show what it holds.
     if (!USER_KEYS.some(k => was[k] !== e[k])){ usersEdit = null; await loadUsers(); return; }
     const body = {action: "edit", name: u.name, to: u.name === usersMeta.me ? "" : e.name.trim(),
                   profile: {full_name: e.full, email: e.email, git_name: e.git_name, git_email: e.git_email},
@@ -260,7 +281,7 @@ async function usersSave(el, btn){
 }
 
 // ---- Add user, a dialog ---------------------------------------------------
-// What an account gets is the docs' to say (the operator, 16 Oct), not a
+// What an account gets is the docs' to say, not a
 // block of prose here; a new one holds no role, given beside its account.
 function usersAddOpen(){
   let m = document.getElementById("uaddmodal");
@@ -271,19 +292,21 @@ function usersAddOpen(){
     document.body.appendChild(m);
     armModal(m);
   }
+  // The account beside the person's name, and the password beside itself
+  // typed again: one form, the dialog's foot its verbs.
   drawHTML(m, `<div class="box"><h3>Add user</h3>
-    <div class="field">${lbl("uNewName", "Account name")}<input id="uNewName" autocomplete="off"></div>
-    <div class="field">${lbl("uNewPw", "Password", "at least 8 characters. They can change it on their Profile")}
-      <input id="uNewPw" type="password" autocomplete="new-password"></div>
-    <div class="field">${lbl("uNewPw2", "The password again")}<input id="uNewPw2" type="password" autocomplete="new-password"></div>
-    <div class="field">${lbl("uNewFull", "Name", "optional: how they are addressed. Their git name and email are set on their Profile, or here once the account exists")}
-      <input id="uNewFull" autocomplete="off"></div>
-    <div class="field">${lbl("uNewEmail", "Email", "optional")}<input id="uNewEmail" type="email" autocomplete="off"></div>
+    <div class="field">${formBox({fields: [
+      formField("uNewName", "Account name", `<input id="uNewName" autocomplete="off">`),
+      formField("uNewFull", "Name", `<input id="uNewFull" autocomplete="off">`,
+        {help: "optional: how they are addressed. Their git name and email are set on their Profile, or here once the account exists"}),
+      formField("uNewPw", "Password", `<input id="uNewPw" type="password" autocomplete="new-password">`, {help: "at least 8 characters. They can change it on their Profile"}),
+      formField("uNewPw2", "The password again", `<input id="uNewPw2" type="password" autocomplete="new-password">`),
+      formField("uNewEmail", "Email", `<input id="uNewEmail" type="email" autocomplete="off">`, {help: "optional"})]})}</div>
     <div class="field"><div class="hint">A new account holds no role: give it one beside its account once it is added.</div></div>
     <div class="field" id="uAddWhyF" hidden><div class="hint bad" id="uAddWhy"></div></div>
     ${dlgFoot(`<button type="button" id="uAddCancel">Cancel</button>`, `<button type="button" id="uAdd" class="primary" disabled>Add</button>`)}</div>`);
   // Add wakes once there is a name and a password of 8 or more typed the
-  // same twice (the operator, 18 Oct); why it sleeps is said in the dialog
+  // same twice; why it sleeps is said in the dialog
   // once something is typed, and a refusal from the server lands there too.
   const say = t => { m.querySelector("#uAddWhy").textContent = t; m.querySelector("#uAddWhyF").hidden = !t; };
   const why = () => {
@@ -312,7 +335,7 @@ function usersAddOpen(){
   m.querySelector("#uAdd").onclick = async () => {
     const name = m.querySelector("#uNewName").value.trim();
     const pw = m.querySelector("#uNewPw").value;
-    // Typed twice (R134): a password nobody can read back is one a slip
+    // Typed twice: a password nobody can read back is one a slip
     // locks somebody out with.
     if (!name || pw.length < 8 || pw !== m.querySelector("#uNewPw2").value) return ready();
     const full = m.querySelector("#uNewFull").value.trim(), email = m.querySelector("#uNewEmail").value.trim();

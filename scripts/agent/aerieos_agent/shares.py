@@ -1,16 +1,17 @@
-"""SMB and NFS shares on the controller's own machine (R162 step 1): each
+"""SMB and NFS shares on the controller's own machine: each
 share as AerieOS's own two files say it (/etc/samba/smb.conf.d/
-builderbot.conf, included by smb.conf; /etc/exports.d/builderbot.exports),
+SLUG.conf, included by smb.conf; /etc/exports.d/SLUG.exports, under the slug the machine has them by),
 read whole for the census and written whole by the storage-share job, which
 checks the name, the path (a folder under /mnt or /srv that is there) and
 the users and clients named before Samba and NFS are told to read again.
 Who may reach a share is a Unix user the machine has (an account's own,
-R125, or one named) or everybody as a guest. The SMB passwords the accounts
-set on Profile (R164 step 1) come with the hello as Samba keeps them (the
+or one named) or everybody as a guest. The SMB passwords the accounts
+set on Profile come with the hello as Samba keeps them (the
 NT hash per Unix user) and are imported into Samba's own database here,
 the users made where they are missing and the ones gone removed; a share
 may be a Mac's Time Machine target.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -19,27 +20,28 @@ import shutil
 import subprocess
 import time
 
+from . import names
 from .base import env_or, log, run_out, write_atomic, write_json
 from .accounts import accounts_moved
 from .stores import save_state
 from .names import ETC
 
-SMB_FILE = "/etc/samba/smb.conf.d/builderbot.conf"
+SMB_FILE = names.found("/etc/samba/smb.conf.d", "{slug}.conf")
 # The shares nothing serves: a folder that is a share, kept here since neither
-# Samba's file nor NFS's says it (the operator, 4 Nov).
+# Samba's file nor NFS's says it.
 INTERNAL_FILE = ETC + "/shares-internal.json"
 SMB_MAIN = "/etc/samba/smb.conf"
 SMB_MAP = "/etc/samba/aerieos-users.map"
-NFS_FILE = "/etc/exports.d/builderbot.exports"
+NFS_FILE = names.found("/etc/exports.d", "{slug}.exports")
 # The accounts' SMB passwords as handed over, written for pdbedit to import
 # (smbpasswd's line format) and removed once read.
-SMB_USERS_FILE = "/run/builderbot/smbusers"
+SMB_USERS_FILE = os.path.join(names.found("/run", "{slug}"), "smbusers")
 # A share's name and its folder's path may hold single spaces between words
 # (TV Shows, as another NAS names one), never a leading, trailing or doubled
 # one, nor a character Samba's or NFS's file would read as its own.
 NAME_RE = re.compile(r"(?=.{1,63}$)[A-Za-z0-9][A-Za-z0-9_.-]*(?: [A-Za-z0-9_.-]+)*")
 # Samba's own sections, which a share of that name would reopen: [global]'s
-# path, guest ok and force user would be every share's after it (R247 step 5).
+# path, guest ok and force user would be every share's after it.
 SAMBA_OWN = {"global", "homes", "printers"}
 
 
@@ -64,7 +66,7 @@ def shares_now():
     from AerieOS's own two files; [] where neither is here."""
     smb, nfs = {}, {}
     cur = None
-    for line in _read(env_or("BB_SMB_FILE", SMB_FILE)).splitlines():
+    for line in _read(env_or("AERIE_SMB_FILE", SMB_FILE)).splitlines():
         line = line.strip()
         m = re.fullmatch(r"\[([^\]]+)\]", line)
         if m:
@@ -88,7 +90,7 @@ def shares_now():
                 smb[cur]["writers"] = [u for u in v.split() if USER_RE.fullmatch(u)][:64]
             elif k == "fruit:time machine":
                 smb[cur]["tm"] = v.lower() == "yes"
-    for line in _read(env_or("BB_NFS_FILE", NFS_FILE)).splitlines():
+    for line in _read(env_or("AERIE_NFS_FILE", NFS_FILE)).splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
@@ -123,7 +125,7 @@ def shares_now():
                         "nfs": {"on": True, "ro": n["ro"], "clients": n["clients"]}})
     # The shares that are folders and nothing more.
     try:
-        kept = json.loads(_read(env_or("BB_SHARES_INTERNAL", INTERNAL_FILE)) or "[]")
+        kept = json.loads(_read(env_or("AERIE_SHARES_INTERNAL", INTERNAL_FILE)) or "[]")
     except ValueError:
         kept = []
     for k in kept if isinstance(kept, list) else []:
@@ -147,34 +149,58 @@ def _make_folder(path):
     """A share's missing folder made where it is on a disk the machine has: one
     level under a mounted pool or array or deeper, never on the root's tmpfs.
     "" when it is there now, or why not. Closed to everybody but Samba's
-    account, which everyone named on the share writes as."""
+    account, which everyone named on the share writes as.
+
+    Where the part of the path that is there really is, is under /mnt or
+    /srv before anything is made, and each folder still missing is made
+    under a descriptor on the one before it with no link followed: a link a
+    share's user left on the way takes nothing made, and no change of
+    owner, out of there."""
     if os.path.isdir(path):
         return ""
-    probe = os.path.dirname(path)
+    probe = os.path.dirname(path.rstrip("/"))
     while probe not in ("", "/") and not os.path.exists(probe):
         probe = os.path.dirname(probe)
-    at = probe
+    real = os.path.realpath(probe)
+    if not (real + "/").startswith(ROOTS):
+        return f"{path} is a link out of /mnt or /srv"
+    at = real
     while at not in ("", "/", "/mnt", "/srv") and not os.path.ismount(at):
         at = os.path.dirname(at)
     if at in ("", "/", "/mnt", "/srv"):
         return f"{path} is not on a disk this machine has mounted"
+    fd = -1
     try:
         import pwd
         import grp
-        os.makedirs(path, exist_ok=True)
-        os.chown(path, pwd.getpwnam("nobody").pw_uid, grp.getgrnam("nogroup").gr_gid)
-        os.chmod(path, 0o770)
+        uid, gid = pwd.getpwnam("nobody").pw_uid, grp.getgrnam("nogroup").gr_gid
+        fd = os.open(real, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        if os.readlink(f"/proc/self/fd/{fd}") != real:
+            raise OSError(f"{real} is not where it was")
+        parts = os.path.relpath(path, probe).split("/")
+        for n, part in enumerate(parts):
+            last = n == len(parts) - 1
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(part, 0o700 if last else 0o755, dir_fd=fd)
+            nxt = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            os.close(fd)
+            fd = nxt
+        os.fchown(fd, uid, gid)
+        os.fchmod(fd, 0o770)
     except (OSError, KeyError) as e:
         return f"{path} could not be made: {e}"
+    finally:
+        if fd >= 0:
+            os.close(fd)
     return ""
 
 
 def _samba_hooks(main=None):
     """smb.conf told about the shares file and the names' map, once, in its
-    [global] section, where the image's own says nothing of them (B672). The
+    [global] section, where the image's own says nothing of them. The
     file's kept in /etc, so a boot keeps it; False when it could not be written."""
-    main = main or env_or("BB_SMB_MAIN", SMB_MAIN)
-    want = [f"   username map = {env_or('BB_SMB_MAP', SMB_MAP)}", f"   include = {env_or('BB_SMB_FILE', SMB_FILE)}"]
+    main = main or env_or("AERIE_SMB_MAIN", SMB_MAIN)
+    want = [f"   username map = {env_or('AERIE_SMB_MAP', SMB_MAP)}", f"   include = {env_or('AERIE_SMB_FILE', SMB_FILE)}"]
     try:
         with open(main, encoding="utf-8") as f:
             text = f.read()
@@ -220,14 +246,14 @@ def render(shares):
                     smb.append(f"    read list = {' '.join(readers)}\n")
                 # A folder made for the share is nobody's and each person named
                 # on it writes as that, so two people see each other's files,
-                # as a NAS's share is (B672). A folder that was somebody's
+                # as a NAS's share is. A folder that was somebody's
                 # before keeps its owners.
                 if _nobodys(s["path"]):
                     # Group-write too: without it a file written over the
                     # network cannot be saved over again (found by a real
                     # client: new files worked, overwriting them was denied).
                     smb.append("    force user = nobody\n    force group = nogroup\n    create mask = 0664\n    directory mask = 0775\n")
-            # A Mac's Time Machine target (R164 step 1): fruit says so to the
+            # A Mac's Time Machine target: fruit says so to the
             # Finder, catia keeps the names it writes; the Mac finds it by
             # mDNS, which Samba registers itself.
             smb.append("    vfs objects = catia fruit streams_xattr\n    fruit:metadata = stream\n"
@@ -243,7 +269,7 @@ class SharesMixin:
     """Agent's share jobs: one of the parts class Agent (agent.py) is made of."""
 
     def smb_users_want(self, rows):
-        """The accounts' SMB passwords as the hello hands them (R164 step 1):
+        """The accounts' SMB passwords as the hello hands them:
         [{user, nt}], applied once per change (its digest kept in node.json):
         each user made where it is missing (a system user, no login shell,
         the bbu group), the set imported into Samba's database whole, and
@@ -286,9 +312,9 @@ class SharesMixin:
                 continue
             # X: the password does not expire, and a real time it last changed;
             # LCT-00000000 tells Samba it must change first, which no share
-            # client can do (B672).
+            # client can do.
             lines.append(f"{r['user']}:{uid}:{'X' * 32}:{r['nt']}:[UX         ]:LCT-{int(time.time()):08X}:\n")
-        path = env_or("BB_SMB_USERS_FILE", SMB_USERS_FILE)
+        path = env_or("AERIE_SMB_USERS_FILE", SMB_USERS_FILE)
         try:
             os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -305,9 +331,9 @@ class SharesMixin:
             except OSError:
                 pass
         # The name a person signs in with, onto the Unix user Samba knows them
-        # as (B672).
+        # as.
         try:
-            write_atomic(env_or("BB_SMB_MAP", SMB_MAP),
+            write_atomic(env_or("AERIE_SMB_MAP", SMB_MAP),
                          "".join(f'{r["user"]} = "{r["name"]}"\n' for r in want if re.fullmatch(r"[A-Za-z0-9._@+-]{1,64}", r["name"])),
                          mode=0o644)
         except OSError as e:
@@ -341,7 +367,7 @@ class SharesMixin:
         if os.geteuid() != 0:
             say("refused: shares are written as root, and this agent is not root\n")
             return "failed", 77
-        # Many at once (R163 step 9, an adopted system's shares): each the
+        # Many at once (an adopted system's shares): each the
         # same set as one alone, in turn, each said; one refused leaves the
         # others served.
         if cfg.get("share") == "set-many":
@@ -409,7 +435,7 @@ class SharesMixin:
                         # when the share names it, as it would be at the
                         # account's first sign-in: a share adopted from
                         # another system names people who have never signed
-                        # in (B633, the VM walk of 2 Nov: 'backups' for two
+                        # in (the VM walk of 2 Nov: 'backups' for two
                         # people refused). A name that is not an account's
                         # is still refused.
                         if not re.fullmatch(r"bbu-[0-9a-f]{8}", u):
@@ -445,14 +471,14 @@ class SharesMixin:
             say("smb.conf could not be told about the shares file: Samba will not serve them until it can\n")
         # What nothing serves is kept apart, and is still a share.
         try:
-            write_json(env_or("BB_SHARES_INTERNAL", INTERNAL_FILE),
+            write_json(env_or("AERIE_SHARES_INTERNAL", INTERNAL_FILE),
                        [{"name": x["name"], "path": x["path"]} for x in rest if not x["smb"]["on"] and not x["nfs"]["on"]],
                        makedirs=True)
         except OSError as e:
             say(f"the list of internal shares did not write: {e}\n")
             return "failed", 67
         smb_text, nfs_text = render(rest)
-        smb_file, nfs_file = env_or("BB_SMB_FILE", SMB_FILE), env_or("BB_NFS_FILE", NFS_FILE)
+        smb_file, nfs_file = env_or("AERIE_SMB_FILE", SMB_FILE), env_or("AERIE_NFS_FILE", NFS_FILE)
         try:
             for f, text in ((smb_file, smb_text), (nfs_file, nfs_text)):
                 os.makedirs(os.path.dirname(f), exist_ok=True)

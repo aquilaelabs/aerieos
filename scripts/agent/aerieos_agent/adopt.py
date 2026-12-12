@@ -1,4 +1,4 @@
-"""An array and pools another NAS made, taken as they are (R163 step 8): a
+"""An array and pools another NAS made, taken as they are: a
 disk-per-filesystem array's data disks each mounted with the filesystem it
 already holds, its parity disk left alone, its pools mounted writable, and
 its paths kept (/mnt/diskN, /mnt/POOL, the merged /mnt/user and /mnt/user0)
@@ -7,7 +7,7 @@ were.
 
 Nothing here makes, wipes, partitions or upgrades anything: there is no
 mkfs, wipefs, partition tool or zpool upgrade in this module, and a unit test
-holds that (the way back to the old system, R163 step 5). The data disks are
+holds that (the way back to the old system). The data disks are
 read-only unless the person picked writable, since a write the old system's
 parity did not see leaves that parity stale until a parity sync on the way
 back; the pools carry no such parity, so they are writable either way. A ZFS
@@ -21,23 +21,28 @@ file lands on a pool. Release unmounts all of it and forgets it, every disk
 as it was.
 """
 import contextlib
+import errno
 import glob
+import hashlib
 import ipaddress
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
 import xml.etree.ElementTree as ET
 from typing import Callable
-from .base import env_or, read_json, write_atomic, write_json
+from . import names
+from .base import env_or, log, read_json, write_atomic, write_json
 from .names import ETC, VAR
 
 RECORD = ETC + "/adopted.json"
 FSTAB = "/etc/fstab"
-MARK = "# builderbot-adopted"
+MARKS = names.marks("adopted")
+MARK = MARKS[0]
 FS = ("xfs", "btrfs", "zfs")
 ACTIONS = ("dry", "adopt", "release", "read-apps", "define-vms", "docker-network", "vm")
 # What may be done to an adopted VM: the VMs page acts only on its own.
@@ -45,6 +50,9 @@ VM_OPS = {"start": ["start"], "shutdown": ["shutdown"], "off": ["destroy"],
           "autostart-on": ["autostart"], "autostart-off": ["autostart", "--disable"]}
 DATA_RE = re.compile(r"disk([1-9][0-9]?)")
 POOL_RE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
+# A ZFS pool's own name as a disk carries it (blkid's LABEL): a letter, then
+# what ZFS allows, and never a word zpool would read as an option.
+ZPOOL_RE = re.compile(r"[A-Za-z][A-Za-z0-9_.:-]{0,63}")
 # Names a pool may not take: the merged trees under /mnt, and AerieOS's.
 NOT_POOLS = {"user", "user0", "disks", "remotes", "addons", "rootshare", "array", "parity", "other", "cache-mover"}
 # What a read-only mount adds so the filesystem writes nothing at all.
@@ -102,9 +110,9 @@ def holding(d, fs, blk):
 
 
 def mnt():
-    """Where the old paths go: /mnt, or under BB_ADOPT_ROOT for a proof
+    """Where the old paths go: /mnt, or under AERIE_ADOPT_ROOT for a proof
     that must not touch the machine's own."""
-    return env_or("BB_ADOPT_ROOT", "") + "/mnt"
+    return env_or("AERIE_ADOPT_ROOT", "") + "/mnt"
 
 
 def plan(want, disks, blk=blkid):
@@ -148,6 +156,16 @@ def plan(want, disks, blk=blkid):
             return False
         return True
 
+    def twin(uuid, part):
+        # Another device here with the same filesystem UUID: one data disk
+        # under single parity has a parity partition that is its copy byte
+        # for byte, and a mount by UUID may take either.
+        for d in disks:
+            for n in [p.get("name") for p in d.get("parts") or []] + [d.get("name")]:
+                if n and n != part and blk(n).get("UUID") == uuid:
+                    return n
+        return ""
+
     data = []
     for x in want.get("data") or []:
         slot = str(x.get("slot") or "")
@@ -174,6 +192,9 @@ def plan(want, disks, blk=blkid):
         data.append(slot)
         if fs == "zfs":
             pool = row.get("LABEL") or slot
+            if not ZPOOL_RE.fullmatch(pool):
+                no(f"{what}: the ZFS pool on {d['name']} is named {pool[:40]!r}, which is not a pool's name: it is left alone")
+                continue
             out["zfs"].append({"pool": pool, "where": where, "readonly": not writable, "slot": slot})
             say(f"{slot}: {d['name']} ({d.get('model') or 'disk'}), the ZFS pool {pool} imported{' read-only' if not writable else ''} at {where}")
         else:
@@ -182,7 +203,18 @@ def plan(want, disks, blk=blkid):
                 no(f"{what}: {part} gives no filesystem UUID to mount it by: its filesystem is not one blkid reads (unformatted, encrypted and locked, or damaged); "
                    "unlock or repair it on the old system, or leave it out of the plan")
                 continue
-            out["mounts"].append({"what": f"UUID={uuid}", "where": where, "fs": fs, "ro": not writable, "dev": part})
+            what_ = f"UUID={uuid}"
+            other = twin(uuid, part)
+            if other:
+                # By the partition's own id then, which no copy of what is
+                # in it carries.
+                if not row.get("PARTUUID"):
+                    no(f"{what}: {other} carries the same filesystem as {part} (a parity disk that is its copy), and {part} has no "
+                       "partition id to tell them apart by: it is left alone")
+                    continue
+                what_ = f"PARTUUID={row['PARTUUID']}"
+                say(f"{slot}: {other} carries the same filesystem as {part} (a parity disk that is its copy), so {part} is mounted by its partition's id")
+            out["mounts"].append({"what": what_, "where": where, "fs": fs, "ro": not writable, "dev": part})
             say(f"{slot}: {d['name']} ({d.get('model') or 'disk'}), its {fs} on {part} at {where}, {'read-only' if not writable else 'writable'}")
 
     for x in want.get("parity") or []:
@@ -193,7 +225,7 @@ def plan(want, disks, blk=blkid):
             continue
         seen.add(d["name"])
         # Its id kept with it: a takeover finds the disk again by it, never
-        # by the kernel name, which a reboot may give another disk (B718).
+        # by the kernel name, which a reboot may give another disk.
         out["parity"].append({"slot": str(x.get("slot") or "parity"), "dev": d["name"], "id": str(x.get("id") or "")})
         say(f"{what}: {d['name']}, left alone: never mounted or written")
 
@@ -217,7 +249,7 @@ def plan(want, disks, blk=blkid):
             say(f"{name}: the ZFS pool imported as it is at {where}, writable")
             continue
         # A pool the old system kept in its cache slot, with no pool record
-        # to name its UUID (B625): the disk by its id, the UUID off it.
+        # to name its UUID: the disk by its id, the UUID off it.
         if not uuid and x.get("disk_id"):
             d0 = find_disk(disks, x.get("disk_id"))
             for n in ([p.get("name") for p in d0.get("parts") or []] + [d0.get("name")]) if d0 else []:
@@ -291,10 +323,10 @@ def render_fstab(p):
 
 
 def write_fstab(p):
-    path = env_or("BB_ADOPT_FSTAB", FSTAB)
+    path = env_or("AERIE_ADOPT_FSTAB", FSTAB)
     try:
         with open(path, encoding="utf-8") as f:
-            kept = [ln for ln in f.read().splitlines(True) if not ln.rstrip().endswith(MARK)]
+            kept = [ln for ln in f.read().splitlines(True) if not ln.rstrip().endswith(MARKS)]
     except OSError:
         kept = []
     text = "".join(kept)
@@ -304,11 +336,11 @@ def write_fstab(p):
 
 
 def read_record():
-    return read_json(env_or("BB_ADOPT_RECORD", RECORD), {})
+    return read_json(env_or("AERIE_ADOPT_RECORD", RECORD), {})
 
 
 def write_record(rec):
-    path = env_or("BB_ADOPT_RECORD", RECORD)
+    path = env_or("AERIE_ADOPT_RECORD", RECORD)
     if not rec:
         try:
             os.unlink(path)
@@ -337,7 +369,7 @@ def adopted_now():
 
 
 def top_folders(root):
-    """The folders at the top of the merged tree (R163 step 13): each one
+    """The folders at the top of the merged tree: each one
     the old system shared or a folder made on a disk directly, which the
     page offers as a share where the plan has no settings for it."""
     try:
@@ -347,7 +379,7 @@ def top_folders(root):
     return [n for n in names if re.fullmatch(r"(?=.{1,63}$)[A-Za-z0-9][A-Za-z0-9_.-]*(?: [A-Za-z0-9_.-]+)*", n)][:128]
 
 
-# ---- the containers and VMs another system ran (R163 steps 10 and 11) ----
+# ---- the containers and VMs another system ran ----
 # Its Docker and libvirt keep their state in image files on the disks just
 # adopted; each is opened read-only (loop, no journal replayed) to read what
 # ran: the containers set to start with the machine and the exact image each
@@ -365,23 +397,71 @@ CIDR_RE = re.compile(r"\d{1,3}(\.\d{1,3}){3}/\d{1,2}")
 IP_RE = re.compile(r"\d{1,3}(\.\d{1,3}){3}")
 
 
+def _walk_in(root, rel):
+    """(a descriptor on the folder holding `rel`'s last part, that part),
+    each folder from `root` down opened through no link: the old
+    system's image or folder is its, and an absolute link in it names this
+    machine's own files (an autostart file leading to /etc/shadow)."""
+    parts = [x for x in rel.split("/") if x]
+    if not parts or any(x in (".", "..") for x in parts):
+        raise OSError(errno.EINVAL, f"{rel} is not a path inside")
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        for part in parts[:-1]:
+            nfd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            os.close(fd)
+            fd = nfd
+    except OSError:
+        os.close(fd)
+        raise
+    return fd, parts[-1]
+
+
+def read_in(root, rel, limit=8 << 20):
+    """The text of the plain file `rel` under `root`, read through no link
+    and only so far; OSError otherwise."""
+    d, last = _walk_in(root, rel)
+    try:
+        fd = os.open(last, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=d)
+    finally:
+        os.close(d)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError(errno.EINVAL, f"{rel} is not a plain file")
+        return os.read(fd, limit).decode("utf-8", errors="replace")
+    finally:
+        os.close(fd)
+
+
+def kind_in(root, rel):
+    """What `rel` under `root` is, its last part not followed: "file", "dir",
+    "link" or "" for nothing there or a link along the way."""
+    try:
+        d, last = _walk_in(root, rel)
+    except OSError:
+        return ""
+    try:
+        st = os.stat(last, dir_fd=d, follow_symlinks=False)
+    except OSError:
+        return ""
+    finally:
+        os.close(d)
+    return "file" if stat.S_ISREG(st.st_mode) else "dir" if stat.S_ISDIR(st.st_mode) else "link" if stat.S_ISLNK(st.st_mode) else ""
+
+
 def read_docker_root(root, autostart_name=""):
     """What a Docker data directory says ran: {"autostart": [names],
     "containers": {name: {"image", "digest"}}}. The digest is the image's
     repo@sha256 the daemon pulled, so the same image runs again."""
     out = {"autostart": [], "containers": {}}
     if autostart_name and "/" not in autostart_name:
-        try:
-            with open(os.path.join(root, autostart_name), encoding="utf-8") as f:
-                out["autostart"] = [ln.split()[0] for ln in f if ln.strip()][:256]
-        except OSError:
-            pass
+        with contextlib.suppress(OSError):
+            out["autostart"] = [ln.split()[0] for ln in read_in(root, autostart_name).splitlines() if ln.strip()][:256]
     digests = {}
     for drv in sorted(os.listdir(os.path.join(root, "image"))) if os.path.isdir(os.path.join(root, "image")) else []:
         try:
-            with open(os.path.join(root, "image", drv, "repositories.json"), encoding="utf-8") as f:
-                repos = json.load(f).get("Repositories") or {}
-        except (OSError, ValueError):
+            repos = json.loads(read_in(root, f"image/{drv}/repositories.json")).get("Repositories") or {}
+        except (OSError, ValueError, AttributeError):
             continue
         for refs in repos.values():
             for ref, iid in (refs or {}).items():
@@ -391,8 +471,7 @@ def read_docker_root(root, autostart_name=""):
     found = []
     for cid in sorted(os.listdir(cdir)) if os.path.isdir(cdir) else []:
         try:
-            with open(os.path.join(cdir, cid, "config.v2.json"), encoding="utf-8") as f:
-                c = json.load(f)
+            c = json.loads(read_in(root, f"containers/{cid}/config.v2.json"))
         except (OSError, ValueError):
             continue
         name = str(c.get("Name") or "").lstrip("/")
@@ -401,14 +480,13 @@ def read_docker_root(root, autostart_name=""):
         found.append((cid, name, c))
         out["containers"][name] = {"image": str((c.get("Config") or {}).get("Image") or ""),
                                    "digest": digests.get(str(c.get("Image") or ""), "")}
-    # Each one's settings, for a compose file of it (the operator, 10 Nov:
-    # a zip of compose files to import rather than containers made here).
+    # Each one's settings, for a compose file of it
+    # (a zip of compose files to import rather than containers made here).
     names = {cid: name for cid, name, _ in found}
     out["specs"] = {}
     for cid, name, c in found[:256]:
         try:
-            with open(os.path.join(cdir, cid, "hostconfig.json"), encoding="utf-8") as f:
-                h = json.load(f)
+            h = json.loads(read_in(root, f"containers/{cid}/hostconfig.json"))
         except (OSError, ValueError):
             h = {}
         out["specs"][name] = container_spec(cid, c, h if isinstance(h, dict) else {},
@@ -442,8 +520,7 @@ def image_config(root, image_id):
         return {}
     for f in glob.glob(os.path.join(root, "image", "*", "imagedb", "content", "sha256", hexid)):
         try:
-            with open(f, encoding="utf-8") as fh:
-                got = json.load(fh).get("config") or {}
+            got = json.loads(read_in(root, os.path.relpath(f, root))).get("config") or {}
             return got if isinstance(got, dict) else {}
         except (OSError, ValueError, AttributeError):
             continue
@@ -575,21 +652,29 @@ def read_libvirt_root(root):
         if not fn.endswith(".xml"):
             continue
         try:
-            with open(os.path.join(q, fn), encoding="utf-8") as f:
-                xml = f.read()
+            xml = read_in(root, f"qemu/{fn}")
             dom = ET.fromstring(xml)
         except (OSError, ET.ParseError):
             continue
         name = (dom.findtext("name") or "").strip()
         if not VM_NAME_RE.fullmatch(name):
             continue
-        nv = (dom.findtext("os/nvram") or "").strip()
-        kept = os.path.join(q, "nvram", os.path.basename(nv)) if nv else ""
+        nv = os.path.basename((dom.findtext("os/nvram") or "").strip())
+        kept = os.path.join(q, "nvram", nv) if nv and kind_in(root, f"qemu/nvram/{nv}") == "file" else ""
         uuid = (dom.findtext("uuid") or "").strip().lower()
-        out.append({"name": name, "xml": xml, "autostart": os.path.exists(os.path.join(q, "autostart", fn)),
-                    "nvram": kept if kept and os.path.isfile(kept) else "",
+        out.append({"name": name, "xml": xml, "autostart": kind_in(root, f"qemu/autostart/{fn}") != "",
+                    "nvram": kept,
                     "tpm": tpm_state(root, uuid) if dom.find("devices/tpm") is not None else ""})
     return out[:64]
+
+
+def file_stem(name):
+    """A domain's name as the start of a file's name here: itself where it
+    is letters, digits, dots, dashes and underscores, and otherwise with
+    each other character an underscore and a few digits of the name's own
+    hash after it, so "Windows 10" and "Windows_10" never share a file."""
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", name)
+    return safe if safe == name else f"{safe}-{hashlib.sha256(name.encode()).hexdigest()[:8]}"
 
 
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -607,7 +692,7 @@ def tpm_state(root, uuid, depth=4):
         if here.count("/") - base >= depth:
             dirs[:] = []
             continue
-        if os.path.basename(here).lower() == uuid and os.path.isdir(os.path.join(here, "tpm2")):
+        if os.path.basename(here).lower() == uuid and kind_in(here, "tpm2") == "dir":
             return here
     return ""
 
@@ -622,8 +707,7 @@ def read_libvirt_networks(root):
         if not fn.endswith(".xml"):
             continue
         try:
-            with open(os.path.join(q, fn), encoding="utf-8") as f:
-                xml = f.read()
+            xml = read_in(root, f"qemu/networks/{fn}")
             net = ET.fromstring(xml)
         except (OSError, ET.ParseError):
             continue
@@ -632,7 +716,7 @@ def read_libvirt_networks(root):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,31}", name):
             continue
         out.append({"name": name, "bridge": br.get("name", "") if br is not None else "", "xml": xml,
-                    "autostart": os.path.exists(os.path.join(q, "autostart", fn))})
+                    "autostart": kind_in(root, f"qemu/networks/autostart/{fn}") != ""})
     return out[:16]
 
 
@@ -672,7 +756,7 @@ def rewrite_domain(xml, emulator, ovmf_pair, nvram_path, lan, nets=None):
         nv.set("template", ovmf_pair[1])
     on_br = bool(lan) and os.path.isdir(f"/sys/class/net/{lan}/bridge")
     for iface in (dev.findall("interface") if dev is not None else []):
-        # A host with its card in a bridge (R219, AerieOS): the VM's port is
+        # A host with its card in a bridge (AerieOS): the VM's port is
         # on it, so it reaches this machine as well as the LAN.
         if on_br and iface.get("type") in ("bridge", "direct"):
             src = iface.find("source")
@@ -698,7 +782,7 @@ def rewrite_domain(xml, emulator, ovmf_pair, nvram_path, lan, nets=None):
     return ET.tostring(dom, encoding="unicode"), said
 
 
-# What an adopted domain or network may carry (R247 step 5, B843): its XML
+# What an adopted domain or network may carry: its XML
 # is a backup's, which anybody could have written, and libvirt runs what it
 # says as root. What is optional (the old system's extra QEMU settings, a
 # shared folder, an ISO, a console to a file, dnsmasq's options) is left out
@@ -908,16 +992,21 @@ def carry_tpm(x, here, swtpm_dir=None):
     uuid = (ET.fromstring(x["xml"]).findtext("uuid") or "").strip().lower()
     state = x.get("tpm") or ""
     if state and os.path.isdir(state) and UUID_RE.fullmatch(uuid):
-        dest = os.path.join(swtpm_dir or env_or("BB_SWTPM_DIR", SWTPM_DIR), uuid)
+        dest = os.path.join(swtpm_dir or env_or("AERIE_SWTPM_DIR", SWTPM_DIR), uuid)
         if not os.path.exists(dest):
             os.makedirs(os.path.dirname(dest), exist_ok=True)
-            shutil.copytree(state, dest, symlinks=True)
+            # Its folders and plain files, and never a link: one kept as a
+            # link led swtpm, which writes its state as root, wherever it
+            # pointed.
+            shutil.copytree(state, dest, symlinks=True,
+                            ignore=lambda d, names: [n for n in names if not os.path.isdir(os.path.join(d, n)) and not os.path.isfile(os.path.join(d, n))
+                                                     or os.path.islink(os.path.join(d, n))])
         return ["its TPM's state kept (a Windows guest may still ask for its BitLocker recovery key once, since the firmware is this machine's)"]
     return ["its TPM starts empty (the old system's state was not found): BitLocker asks for its recovery key once"]
 
 
 def read_apps():
-    return read_json(env_or("BB_ADOPT_APPS", APPS), {})
+    return read_json(env_or("AERIE_ADOPT_APPS", APPS), {})
 
 
 def apps_now():
@@ -956,21 +1045,49 @@ class AdoptMixin:
                 self._zfs_import(None, z)
         for m in p.get("mounts") or []:
             if not os.path.ismount(m["where"]) and os.path.isdir(m["where"]):
-                subprocess.run(["mount", "-T", env_or("BB_ADOPT_FSTAB", FSTAB), m["where"]], capture_output=True, timeout=60, check=False)
+                subprocess.run(["mount", "-T", env_or("AERIE_ADOPT_FSTAB", FSTAB), m["where"]], capture_output=True, timeout=60, check=False)
         for where, branches in (p.get("merged") or {}).items():
             # Only over every branch mounted: a disk missing at boot leaves
             # its empty folder, which mergerfs would take as the disk, its
-            # files gone from the tree and new ones written to memory (B718).
+            # files gone from the tree and new ones written to memory.
             if not os.path.ismount(where) and os.path.isdir(where) and branches_mounted(branches):
-                subprocess.run(["mount", "-T", env_or("BB_ADOPT_FSTAB", FSTAB), where], capture_output=True, timeout=60, check=False)
+                subprocess.run(["mount", "-T", env_or("AERIE_ADOPT_FSTAB", FSTAB), where], capture_output=True, timeout=60, check=False)
 
     def _zfs_import(self, job, z):
         """Import one pool as it is: no -f, never upgraded; read-only where
-        asked. The rc."""
-        argv = ["zpool", "import", "-o", "cachefile=none"] + (["-o", "readonly=on"] if z.get("readonly") else []) + [z["pool"]]
-        if job is None:
-            return subprocess.run(argv, capture_output=True, timeout=120, check=False).returncode
-        return self._sh(job, argv, timeout=120)
+        asked. Imported with nothing mounted, then each of its datasets
+        mounted only where its mountpoint is the plan's place for it or under
+        it: the mountpoints are the disk's to say, and one saying /etc or
+        /usr/local/sbin had root mount the disk's files there. The rc."""
+        pool, where = str(z.get("pool") or ""), str(z.get("where") or "").rstrip("/")
+        say = job.say if job is not None else (lambda t: log("adopt: " + t.rstrip("\n")))
+
+        def run(argv):
+            if job is None:
+                return subprocess.run(argv, capture_output=True, timeout=120, check=False).returncode
+            return self._sh(job, argv, timeout=120)
+        if not ZPOOL_RE.fullmatch(pool) or not where.startswith("/mnt/"):
+            say(f"refused: {pool[:40] or 'no pool'} at {where or 'nowhere'} is not a pool's name and a place under /mnt\n")
+            return 64
+        rc = run(["zpool", "import", "-N", "-o", "cachefile=none"] + (["-o", "readonly=on"] if z.get("readonly") else []) + [pool])
+        if rc != 0 and pool not in subprocess.run(["zpool", "list", "-H", "-o", "name"], capture_output=True, text=True,
+                                                  timeout=60, check=False).stdout.split():
+            return rc
+        listed = subprocess.run(["zfs", "list", "-H", "-r", "-t", "filesystem", "-o", "name,mountpoint,canmount,mounted", pool],
+                                capture_output=True, text=True, timeout=60, check=False).stdout
+        worst = 0
+        for line in listed.splitlines():
+            parts = line.split("\t")
+            if len(parts) != 4:
+                continue
+            name, mp, canmount, mounted = parts
+            if canmount == "off" or mp in ("none", "legacy", "-") or mounted == "yes":
+                continue
+            if mp == where or mp.startswith(where + "/"):
+                worst = worst or run(["zfs", "mount", name])
+            else:
+                say(f"{name} is not mounted: its mountpoint {mp[:80]} is outside {where}, where this machine puts the pool\n")
+        return worst
 
     def _mount_image(self, job, img):
         """An image file opened read-only at a folder of its own, its journal
@@ -1018,7 +1135,7 @@ class AdoptMixin:
         return f"Docker: the controller did not take the containers' settings ({(r or {}).get('error') or st}), so it has no compose files of them"
 
     def _apply_apps(self, job, action, cfg):
-        """read-apps, define-vms and docker-network (R163 steps 10, 11)."""
+        """read-apps, define-vms and docker-network."""
         say = job.say
         if action == "read-apps":
             got, said = {}, []
@@ -1047,7 +1164,7 @@ class AdoptMixin:
                         doms = read_libvirt_root(d)
                         os.makedirs(NVRAM_KEPT, exist_ok=True)
                         for x in doms:
-                            safe = re.sub(r"[^A-Za-z0-9._-]", "_", x["name"])
+                            safe = file_stem(x["name"])
                             if x["nvram"]:
                                 keep = os.path.join(NVRAM_KEPT, safe + ".fd")
                                 shutil.copyfile(x["nvram"], keep)
@@ -1070,7 +1187,7 @@ class AdoptMixin:
                     self._unmount_image(job, d)
             got["said"] = said
             got["at"] = int(time.time())
-            write_json(env_or("BB_ADOPT_APPS", APPS), got, makedirs=True)
+            write_json(env_or("AERIE_ADOPT_APPS", APPS), got, makedirs=True)
             for line in said:
                 say(line + "\n")
             self.hello_again("the old system's containers and VMs were read")
@@ -1142,7 +1259,7 @@ class AdoptMixin:
             if n in have:
                 say(f"{n}: defined here already, left as it is\n")
                 continue
-            nv = os.path.join(NVRAM_DIR, re.sub(r"[^A-Za-z0-9._-]", "_", n) + "_VARS.fd")
+            nv = os.path.join(NVRAM_DIR, file_stem(n) + "_VARS.fd")
             xml, said = rewrite_domain(x["xml"], emulator, pair, nv, lan, bybridge)
             try:
                 xml, left, why = vet_domain(xml)
@@ -1213,11 +1330,15 @@ class AdoptMixin:
             for m in p.get("mounts") or []:
                 if os.path.ismount(m["where"]):
                     self._sh(job, ["umount", m["where"]], timeout=60)
-            for z in p.get("zfs") or []:
-                self._sh(job, ["zpool", "export", z["pool"]], timeout=120)
+            # A pool whose export failed and that is still imported is still
+            # in use: forgetting it would leave it here with no record of it.
+            held = [z["pool"] for z in p.get("zfs") or []
+                    if self._sh(job, ["zpool", "export", z["pool"]], timeout=120) != 0
+                    and self._sh(job, ["zpool", "list", "-H", "-o", "name", z["pool"]], timeout=60) == 0]
             busy = [w for w in [*(p.get("merged") or {}), *(m["where"] for m in p.get("mounts") or [])] if os.path.ismount(w)]
-            if busy:
-                say(f"still mounted, so nothing was forgotten: {', '.join(busy)} (something has a file open there)\n")
+            if busy or held:
+                still = [*busy, *(f"the pool {n}" for n in held)]
+                say(f"still in use, so nothing was forgotten: {', '.join(still)} (something has a file open there)\n")
                 return "failed", 1
             write_fstab({})
             write_record({})
@@ -1257,15 +1378,15 @@ class AdoptMixin:
                 say(f"{z['pool']} was not imported (above): a pool the old system did not export says it was in use on another system, "
                     "and it is not forced\n")
         for m in p["mounts"]:
-            if self._sh(job, ["mount", "-T", env_or("BB_ADOPT_FSTAB", FSTAB), m["where"]], timeout=60) != 0:
+            if self._sh(job, ["mount", "-T", env_or("AERIE_ADOPT_FSTAB", FSTAB), m["where"]], timeout=60) != 0:
                 failed.append(m["where"])
                 if m.get("ro"):
                     say(f"{m['where']} did not mount read-only (above). A disk the old system did not shut down cleanly may need its "
                         "journal replayed, which writes it: mount it once on the old system and shut that down cleanly, or adopt writable\n")
         for where, branches in p["merged"].items():
             # Never over a branch that did not mount: its empty folder would
-            # stand in for the disk (B718).
-            if not branches_mounted(branches) or self._sh(job, ["mount", "-T", env_or("BB_ADOPT_FSTAB", FSTAB), where], timeout=60) != 0:
+            # stand in for the disk.
+            if not branches_mounted(branches) or self._sh(job, ["mount", "-T", env_or("AERIE_ADOPT_FSTAB", FSTAB), where], timeout=60) != 0:
                 failed.append(where)
         if failed:
             say(f"adopted, but not mounted yet: {', '.join(failed)}; tried again every minute, and Release undoes all of it\n")

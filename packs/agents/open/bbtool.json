@@ -1,62 +1,223 @@
 {
- "about": "OpenCode, run by sessions as opencode",
+ "about": "OpenCode, as a session's agent on the models of the space's own model router: handed the briefing and held by AerieOS's guards through a plugin of AerieOS's.",
  "agent": {
-  "briefing": "instructions-file",
   "command": "opencode",
-  "guards": "plugin",
-  "install": {
-   "also": [
-    ".local/bin/opencode"
-   ],
-   "bin": ".opencode/bin/opencode",
-   "env": {},
-   "fetch": [
-    {
-     "sha256": "a2dd59522b9a091b6cdb2e4870c0f2135f7da09807cd5a7e04222d4316925b72",
-     "to": "dl/install",
-     "track": {
-      "repo": "anomalyco/opencode",
-      "resolver": "github-release",
-      "trim_prefix": "v"
-     },
-     "url": "https://raw.githubusercontent.com/anomalyco/opencode/v{version}/install",
-     "version": "1.19.6"
-    }
-   ],
-   "fresh": "",
-   "online": "Its installer downloads the OpenCode build for this machine from github.com/anomalyco/opencode's releases, and checks it against nothing.",
-   "pin": [
-    "VERSION",
-    "{v}"
-   ],
-   "rev": 2,
-   "steps": [
-    [
-     "bash",
-     "{dir}/dl/install",
-     "--no-modify-path"
-    ]
-   ]
+  "hooks": {
+   "background": {
+    "arg": "background"
+   },
+   "events": {
+    "asking": "permission.evaluate",
+    "pre": "tool.execute.before",
+    "prompt": "session.prompt",
+    "recall": "event.session.compaction.ended",
+    "stop": "session.experimental.idle"
+   },
+   "file": "plugins/{slug}.js",
+   "home": ".config/opencode",
+   "home_env": "OPENCODE_CONFIG_DIR",
+   "log": {
+    "from": "own"
+   },
+   "payload": {
+    "cwd": "cwd",
+    "input": "args",
+    "prompt": "prompt",
+    "session": "session_id",
+    "tool": "tool"
+   },
+   "shape": "plugin"
   },
-  "latest_url": "https://registry.npmjs.org/opencode-ai/latest",
-  "login_job": "",
-  "logout_job": "",
+  "launch": {
+   "briefing": {
+    "how": "config"
+   },
+   "env": {
+    "OPENCODE_DISABLE_AUTOUPDATE": "1"
+   },
+   "env_from": {
+    "BB_ROUTER_KEY": "{router_key}",
+    "BB_TRANSCRIPT_DIR": "{tdir}/{id}",
+    "OPENCODE_CONFIG": "{dir}/opencode.json"
+   },
+   "first_prompt": {
+    "flag": "--prompt",
+    "how": "flag"
+   },
+   "model_env": {
+    "OPENCODE_CONFIG_CONTENT": "{\"model\":\"aerieos/{model}\"}"
+   },
+   "own_server": "--standalone",
+   "respawn": [
+    "--continue"
+   ],
+   "resume": {
+    "args": [
+     "--session",
+     "{id}"
+    ],
+    "store": {
+     "bring": [
+      "session",
+      "import",
+      "--standalone",
+      "{file}"
+     ],
+     "has": [
+      "session",
+      "export",
+      "--standalone",
+      "{id}"
+     ]
+    }
+   }
+  },
+  "log": "export",
+  "model_from": "router",
+  "name": "Any model",
+  "page": {
+   "guards": "the same guards through a plugin of AerieOS's in OpenCode (before a tool, a prompt, the turn's end, its permission ask and after a summary); its keys are the router's, never a sign-in of its own"
+  },
   "product": "OpenCode",
   "provider": "",
-  "reported": "opencode",
-  "state": "plugin",
-  "tool": "opencode",
-  "transcripts": ".local/share/opencode",
-  "update_job": "opencode-update"
+  "transcripts": {
+   "dir": ".local/share/opencode"
+  }
  },
- "format": 5,
- "framework": "5.1",
+ "format": 7,
+ "framework": "7.6",
+ "icon": "icon.svg",
+ "install": {
+  "fetch": [
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux/amd64",
+    "sha256": "2f98ccdfaeb230b02cefc2088cf550bd35bc4e25118d1e4def4da953acd3e128",
+    "to": "dl/opencode.tar.gz",
+    "track": {
+     "repo": "anomalyco/opencode",
+     "resolver": "github-release",
+     "trim_prefix": "v"
+    },
+    "url": "https://github.com/anomalyco/opencode/releases/download/v{version}/opencode-linux-x64.tar.gz",
+    "version": "2.5.0"
+   },
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux/amd64",
+    "sha256": "2f98ccdfaeb230b02cefc2088cf550bd35bc4e25118d1e4def4da953acd3e128",
+    "to": "dl/opencode-baseline.tar.gz",
+    "track": {
+     "repo": "anomalyco/opencode",
+     "resolver": "github-release",
+     "trim_prefix": "v"
+    },
+    "url": "https://github.com/anomalyco/opencode/releases/download/v{version}/opencode-linux-x64-baseline.tar.gz",
+    "version": "2.5.0"
+   },
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux/arm64",
+    "sha256": "23ca0076a63c187405eb16a659cb4de319200b16d022915baa84fda5f759836c",
+    "to": "dl/opencode.tar.gz",
+    "track": {
+     "repo": "anomalyco/opencode",
+     "resolver": "github-release",
+     "trim_prefix": "v"
+    },
+    "url": "https://github.com/anomalyco/opencode/releases/download/v{version}/opencode-linux-arm64.tar.gz",
+    "version": "2.5.0"
+   },
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux-musl/amd64",
+    "sha256": "0040672eb894b35f2e159c52122f746c97474787358dee30114029b78f4ede4b",
+    "to": "dl/opencode-musl.tar.gz",
+    "track": {
+     "repo": "anomalyco/opencode",
+     "resolver": "github-release",
+     "trim_prefix": "v"
+    },
+    "url": "https://github.com/anomalyco/opencode/releases/download/v{version}/opencode-linux-x64-musl.tar.gz",
+    "version": "2.5.0"
+   },
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux-musl/amd64",
+    "sha256": "0040672eb894b35f2e159c52122f746c97474787358dee30114029b78f4ede4b",
+    "to": "dl/opencode-baseline-musl.tar.gz",
+    "track": {
+     "repo": "anomalyco/opencode",
+     "resolver": "github-release",
+     "trim_prefix": "v"
+    },
+    "url": "https://github.com/anomalyco/opencode/releases/download/v{version}/opencode-linux-x64-baseline-musl.tar.gz",
+    "version": "2.5.0"
+   },
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux-musl/arm64",
+    "sha256": "9c45bca60defc295fa9dc7c3a63870ca2e64b72e49c3d9682e242a1356637603",
+    "to": "dl/opencode-musl.tar.gz",
+    "track": {
+     "repo": "anomalyco/opencode",
+     "resolver": "github-release",
+     "trim_prefix": "v"
+    },
+    "url": "https://github.com/anomalyco/opencode/releases/download/v{version}/opencode-linux-arm64-musl.tar.gz",
+    "version": "2.5.0"
+   }
+  ],
+  "steps": [
+   [
+    "sh",
+    "{dir}/install.sh"
+   ]
+  ],
+  "verify": [
+   "sh",
+   "{dir}/verify.sh"
+  ]
+ },
+ "kind": "agent",
  "label": "Any model",
+ "layout": {
+  "bin": [
+   "bin"
+  ],
+  "tool": "bin/opencode"
+ },
  "maker": "Anomaly",
  "name": "open",
+ "notes": {
+  "from": "github-release",
+  "url": "https://github.com/anomalyco/opencode/releases/tag/v{version}"
+ },
  "platforms": [
-  "linux/*"
+  "linux/amd64",
+  "linux/arm64"
  ],
- "terms": [],
+ "terms": [
+  {
+   "label": "OpenCode (MIT)",
+   "url": "https://github.com/anomalyco/opencode/blob/dev/LICENSE"
+  },
+  {
+   "label": "OpenCode and the OpenCode logo are trademarks of Anomaly.",
+   "url": "https://opencode.ai/brand"
+  }
+ ],
  "tier": "official"
 }

@@ -1,5 +1,5 @@
-"""Copying or moving a container to another node, its data with it (the
-operator, 10 Oct): the jobs each half runs, the data passed only to the jobs
+"""Copying or moving a container to another node, its data with it:
+the jobs each half runs, the data passed only to the jobs
 that send and fetch it, a copy beside the original, a move that takes the
 old node's containers down only once it is up, and the way back when one
 fails."""
@@ -8,8 +8,10 @@ import os
 import shutil
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -69,7 +71,7 @@ class Relocate(unittest.TestCase):
         devactions.act = lambda p, i, a, req, **kw: (self.acted.append((p, i, a, req)) or ({"ok": True}, 200))
         self.addCleanup(setattr, devactions, "act", real)
         # Running, unless a test says otherwise: what the old node does
-        # around the data depends on it (B725).
+        # around the data depends on it.
         self.running = True
         was_running = devactions._running
         devactions._running = lambda p, i=devapp.MAIN: self.running
@@ -84,8 +86,8 @@ class Relocate(unittest.TestCase):
         return devactions.compose_done(j, state)
 
     def test_a_written_container_that_builds_an_image_ships_too(self):
-        # A container written on the Docker tab for alpha, building an image
-        # (B716): moved to n2, which is not alpha's, its image is built on
+        # A container written on the Docker tab for alpha, building an image:
+        # moved to n2, which is not alpha's, its image is built on
         # alpha's node and shipped, never built on n2, which holds no code.
         d = devapp._load()
         d["web"] = {"main": {"source": "file", "for": "alpha", "node": "n1"}}
@@ -141,7 +143,7 @@ class Relocate(unittest.TestCase):
         self.assertEqual(p.read_bytes(), body)
 
     def test_the_data_may_come_in_pieces(self):
-        """Through a tunnel's edge a request may carry at most 100 MB (R170): the
+        """Through a tunnel's edge a request may carry at most 100 MB: the
         agent sends offset and total, a piece that landed already is not
         taken twice, and the file is whole only when the last piece is."""
         r = relocate.start("alpha", "main", "copy", "n2", "alpha-web")
@@ -153,18 +155,87 @@ class Relocate(unittest.TestCase):
         self.assertEqual(relocate.data_put("n1", q(3, 6), io.BytesIO(b"def"), 3), ({"ok": True, "bytes": 6}, 200))
         self.assertEqual(relocate._data_file("alpha", "alpha-web").read_bytes(), b"abcdef")
 
-    def test_data_bigger_than_the_room_here_is_refused_before_a_byte(self):
-        """The old node says how big its data is; a box that was taken over
-        would otherwise fill the controller's disk (R92)."""
+    def _parts(self, name="alpha-web"):
+        dest = relocate._data_file("alpha", name)
+        return sorted(p.name for p in dest.parent.iterdir() if p.name.startswith(f".{dest.name}."))
+
+    def test_a_sending_that_was_cut_is_not_in_the_way_of_the_next(self):
+        """The first try stops with half the data here. The next try is
+        another job: its first piece, shorter than what was left, is taken
+        as the start of the data, and the old pieces go."""
         r = relocate.start("alpha", "main", "copy", "n2", "alpha-web")
         self.q.jobs[r["job"]]["state"] = "running"
-        was = relocate.DATA_KEEP_FREE
-        self.addCleanup(setattr, relocate, "DATA_KEEP_FREE", was)
-        relocate.DATA_KEEP_FREE = shutil.disk_usage(paths.of("images").parent).free
+        q = lambda jid, off, tot: {"job": [jid], "offset": [str(off)], "total": [str(tot)]}  # noqa: E731
+        self.assertEqual(relocate.data_put("n1", q(r["job"], 0, 12), io.BytesIO(b"OLDOLD"), 6)[0].get("more"), True)
+        self.assertEqual(len(self._parts()), 1)
+        # A second job sending to the same place, as a new try is.
+        again = dict(self.q.jobs[r["job"]], id="j_again")
+        self.q.jobs["j_again"] = again
+        got = relocate.data_put("n1", q("j_again", 0, 6), io.BytesIO(b"abc"), 3)
+        self.assertEqual(got, ({"ok": True, "bytes": 3, "more": True}, 200), "the piece is taken, and more is asked for")
+        self.assertEqual(len(self._parts()), 1, "the cut try's pieces are gone")
+        self.assertEqual(relocate.data_put("n1", q("j_again", 3, 6), io.BytesIO(b"def"), 3), ({"ok": True, "bytes": 6}, 200))
+        self.assertEqual(relocate._data_file("alpha", "alpha-web").read_bytes(), b"abcdef")
+        self.assertEqual(self._parts(), [])
+
+    def test_a_piece_sent_again_is_read_against_what_landed(self):
+        r = relocate.start("alpha", "main", "copy", "n2", "alpha-web")
+        self.q.jobs[r["job"]]["state"] = "running"
+        q = lambda off, tot=9: {"job": [r["job"]], "offset": [str(off)], "total": [str(tot)]}  # noqa: E731
+        put = lambda off, body: relocate.data_put("n1", q(off), io.BytesIO(body), len(body))   # noqa: E731
+        put(0, b"abc")
+        put(3, b"def")
+        # The same bytes: landed, and the sender is told there is more to send.
+        self.assertEqual(put(3, b"def"), ({"ok": True, "bytes": 6, "again": True, "more": True}, 200))
+        self.assertEqual(put(0, b"abc"), ({"ok": True, "bytes": 6, "again": True, "more": True}, 200))
+        # Other bytes at a place that landed: refused, never taken for the same.
+        got, status = put(3, b"XYZ")
+        self.assertEqual((status, got.get("error")), (409, "that piece is not the one that landed here"))
+        # A piece cut part way by a stop of the controller is taken again from its start.
+        part = relocate._data_part(relocate._data_file("alpha", "alpha-web"), r["job"])
+        with open(part, "ab") as f:
+            f.write(b"g")
+        self.assertEqual(put(6, b"ghi"), ({"ok": True, "bytes": 9}, 200))
+        self.assertEqual(relocate._data_file("alpha", "alpha-web").read_bytes(), b"abcdefghi")
+        # The last piece again, its answer lost: the whole data is what it is read against.
+        self.assertEqual(put(6, b"ghi"), ({"ok": True, "bytes": 9, "again": True}, 200))
+        self.assertEqual(put(6, b"gh!")[1], 409)
+        # A first piece that differs begins the data again with what it brought.
+        r2 = relocate.data_put("n1", q(0, 4), io.BytesIO(b"WX"), 2)
+        self.assertEqual(r2, ({"ok": True, "bytes": 2, "more": True}, 200))
+        self.assertEqual(relocate.data_put("n1", q(0, 4), io.BytesIO(b"wx"), 2), ({"ok": True, "bytes": 2, "more": True}, 200))
+        self.assertEqual(relocate.data_put("n1", q(2, 4), io.BytesIO(b"yz"), 2), ({"ok": True, "bytes": 4}, 200))
+        self.assertEqual(relocate._data_file("alpha", "alpha-web").read_bytes(), b"wxyz")
+        self.assertEqual(self._parts(), [])
+
+    def test_a_copy_that_fails_while_sending_leaves_no_pieces(self):
+        r = relocate.start("alpha", "main", "copy", "n2", "alpha-web")
+        self.q.jobs[r["job"]]["state"] = "running"
+        relocate.data_put("n1", {"job": [r["job"]], "offset": ["0"], "total": ["12"]}, io.BytesIO(b"abcdef"), 6)
+        dest = relocate._data_file("alpha", "alpha-web")
+        self.assertEqual(len(self._parts()), 1)
+        self.end(r["job"], "failed")
+        self.assertEqual(self._parts(), [], "what the sending made is removed with it")
+        self.assertFalse(dest.exists())
+
+    def test_data_bigger_than_the_room_here_is_refused_before_a_byte(self):
+        """The old node says how big its data is; a box that was taken over
+        would otherwise fill the controller's disk."""
+        r = relocate.start("alpha", "main", "copy", "n2", "alpha-web")
+        self.q.jobs[r["job"]]["state"] = "running"
+        # The room is a figure given here, on this module's own name for
+        # shutil: the disk's real one moves under every other test's
+        # temporary files between one reading of it and the next.
+        room = [relocate.DATA_KEEP_FREE + 2]
+        self.addCleanup(setattr, relocate, "shutil", relocate.shutil)
+        relocate.shutil = types.SimpleNamespace(**{**vars(shutil), "disk_usage": lambda _p: mock.Mock(free=room[0])})
         q = {"job": [r["job"]], "offset": ["0"], "total": ["3"]}
         got, status = relocate.data_put("n1", q, io.BytesIO(b"abc"), 3)
         self.assertEqual(status, 507, got)
-        self.assertFalse(relocate._data_file("alpha", "alpha-web").with_name(".data.tar.part").exists())
+        self.assertEqual(self._parts(), [], "not a byte of it was kept")
+        room[0] += 1
+        got, status = relocate.data_put("n1", q, io.BytesIO(b"abc"), 3)
+        self.assertEqual((status, got.get("bytes")), (200, 3), "with room for the whole of it, it lands")
 
     def test_a_move_switches_node_after_the_data_and_takes_the_old_down_once_up(self):
         r = relocate.start("alpha", "main", "move", "n3")
@@ -192,8 +263,8 @@ class Relocate(unittest.TestCase):
                                  "spec": {"project": "alpha", "instance": "main", "action": "rebuild"}}, "failed")
         rec = devapp._read_rec("alpha", "main")
         self.assertEqual(rec.get("node"), "n1", "back where it was")
-        # Said in the bell, where it can be put away, not on the row for ever
-        # (the operator, 11 Oct); gone once the container starts again.
+        # Said in the bell, where it can be put away, not on the row for ever;
+        # gone once the container starts again.
         self.assertIsNone(relocate.view("alpha", "main"), "the row says nothing of it")
         rows = relocate.attention(lambda nid: nid)
         self.assertEqual([(r["kind"], r["id"], r["why"]) for r in rows],
@@ -208,7 +279,7 @@ class Relocate(unittest.TestCase):
 
     def test_an_arriving_container_builds_and_stays_down(self):
         # The real plan (devactions._plan), with the record at the move's
-        # last stage: build, down, and no up (R208, the operator, 13 Oct).
+        # last stage: build, down, and no up.
         import importlib
         real = importlib.import_module("devactions")
         plain = [st["name"] for st in real._plan("alpha", "main", "rebuild")]
@@ -219,7 +290,7 @@ class Relocate(unittest.TestCase):
         relocate._set("alpha", "main", relocating=None)
 
     def test_the_data_is_unpacked_on_arrival_unless_the_archive_is_to_stay(self):
-        # The dialog's choice (the operator, 14 Oct): unpack at once, or
+        # The dialog's choice: unpack at once, or
         # carry the archive and unpack from the row later.
         r = relocate.start("alpha", "main", "copy", "n3", "two")
         self.q.jobs[r["job"]]["state"] = "running"
@@ -289,7 +360,7 @@ class Relocate(unittest.TestCase):
         self.assertFalse(devapp.env_path("alpha", "alpha-web").exists())
 
     def test_a_remove_on_a_quiet_node_queues_the_down_and_keeps_the_row(self):
-        # B597: a node reads quiet for a minute every few (B550), and a remove
+        # A node reads quiet for a minute every few, and a remove
         # landing then forgot the row and left the container running.
         devapp._avail_hosts.clear()
         devapp._avail.update(val=None, when=0)
@@ -314,7 +385,7 @@ class Relocate(unittest.TestCase):
         self.assertTrue(relocate.start("alpha", "main", "move", "n3", data="")["ok"], "nothing said is unpack")
 
     def test_one_that_is_down_is_neither_stopped_nor_started_around_the_data(self):
-        # B725: start on no containers exited 1, failing a copy after its
+        # Start on no containers exited 1, failing a copy after its
         # data was sent, and leaving a failed move down at home.
         self.running = False
         r = relocate.start("alpha", "main", "copy", "n3", "two")
@@ -334,7 +405,7 @@ class Relocate(unittest.TestCase):
                          "it was down, so it stays down")
 
     def test_no_data_sends_the_container_alone(self):
-        # The third choice (the operator, 14 Oct): a copy is the record and
+        # The third choice: a copy is the record and
         # a build on the new node, nothing on the old; a running move stops
         # here first, a down one does not even that.
         r = relocate.start("alpha", "main", "copy", "n3", "two", data="none")
@@ -369,7 +440,7 @@ class Relocate(unittest.TestCase):
 
 class OneAtATime(unittest.TestCase):
     def test_a_second_press_while_the_first_starts_is_refused(self):
-        # B555: the check and the mark were apart, so two presses both started.
+        # The check and the mark were apart, so two presses both started.
         import threading
         from unittest import mock
         go, inside = threading.Event(), threading.Event()
@@ -394,7 +465,7 @@ if __name__ == "__main__":
 class UnpackTrustsNoManifest(unittest.TestCase):
     """The unpack script runs on the new node over an archive the old node
     packed, and a hosting-only box that was taken over writes that archive:
-    it writes the moved instance's own volumes and no other (R92)."""
+    it writes the moved instance's own volumes and no other."""
 
     def run_unpack(self, manifest, have=(), labels=None):
         import json

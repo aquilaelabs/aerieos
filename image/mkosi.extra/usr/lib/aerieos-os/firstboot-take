@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A prepared configuration's first boot (R161 step 8), as root, before the
+"""A prepared configuration's first boot, as root, before the
 controller starts: aerieos/firstboot.json on the ESP holds, after its
 marker line, the JSON a stick maker's --config wrote (format 1, docs/image.md).
 When it does, the machine's own part is applied here (the hostname, the time
@@ -16,14 +16,14 @@ import re
 import subprocess
 import sys
 
-ESP = os.environ.get("BB_ESP", "/boot/efi")
-RUN = os.path.join(os.environ.get("BB_OS_RUN", "/run/aerieos-os"), "firstboot")
+ESP = os.environ.get("AERIE_ESP", "/boot/efi")
+RUN = os.path.join(os.environ.get("AERIE_OS_RUN", "/run/aerieos-os"), "firstboot")
 # Where the prepared configuration is handed over: on the stick's data
 # partition, not in memory, so a reset or a failed start before the
-# controller applies it does not lose it once the stick's copy is blanked
-# (B943). The controller removes it once applied.
-HAND = os.path.join(os.environ.get("BB_OS_WORK", "/var/lib/aerieos-os"), "firstboot")
-ENV = os.environ.get("BB_CONTROLLER_ENV", "/etc/aerieos-controller/controller.env")
+# controller applies it does not lose it once the stick's copy is blanked.
+# The controller removes it once applied.
+HAND = os.path.join(os.environ.get("AERIE_OS_WORK", "/var/lib/aerieos-os"), "firstboot")
+ENV = os.environ.get("AERIE_CONTROLLER_ENV", "/etc/aerieos-controller/controller.env")
 MARK = b"AERIE-FIRSTBOOT-1\n"
 HOST = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 ZONE = re.compile(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+){0,2}")
@@ -34,7 +34,8 @@ def account():
     try:
         with open(ENV, encoding="utf-8") as f:
             for line in f:
-                if line.startswith("BB_ACCOUNT="):
+                # Under today's prefix, or the one a file written before has.
+                if re.match(r"[A-Z]+_ACCOUNT=", line):
                     name = line.split("=", 1)[1].strip().strip('"') or name
     except OSError:
         pass
@@ -52,9 +53,9 @@ def run(*argv):
         return str(e)
 
 
-ETC = os.environ.get("BB_ETC", "/etc")
-ZONEINFO = os.environ.get("BB_ZONEINFO", "/usr/share/zoneinfo")
-KHOST = os.environ.get("BB_KERNEL_HOSTNAME", "/proc/sys/kernel/hostname")
+ETC = os.environ.get("AERIE_ETC", "/etc")
+ZONEINFO = os.environ.get("AERIE_ZONEINFO", "/usr/share/zoneinfo")
+KHOST = os.environ.get("AERIE_KERNEL_HOSTNAME", "/proc/sys/kernel/hostname")
 
 
 def set_hostname(host):
@@ -91,13 +92,13 @@ def set_timezone(zone):
     return "applied"
 
 
-NETKEYS = (("address", "BB_NET_ADDRESS"), ("netmask", "BB_NET_MASK"), ("gateway", "BB_NET_GATEWAY"), ("dns", "BB_NET_DNS"))
+NETKEYS = (("address", "AERIE_NET_ADDRESS"), ("netmask", "AERIE_NET_MASK"), ("gateway", "AERIE_NET_GATEWAY"), ("dns", "AERIE_NET_DNS"))
 ADDR = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9]{1,2}")
 
 
 def network(net):
     """A static address in the configuration becomes the stick's own network
-    settings (R161 step 12): BB_NET_* lines added to aerieos.env in its
+    settings: AERIE_NET_* lines added to aerieos.env in its
     4 KiB, so every boot's network step applies them, this one included
     (they go to its file under /run too). A line the stick already has, as
     a stick maker's --set wrote it, is kept over the configuration's."""
@@ -111,7 +112,7 @@ def network(net):
             return f"{k} {v!r} is not an address: DHCP stands"
         if v:
             lines.append(f"{key}={v}")
-    if not lines or not lines[0].startswith("BB_NET_ADDRESS="):
+    if not lines or not lines[0].startswith("AERIE_NET_ADDRESS="):
         return "no address in it: DHCP stands"
     path = os.path.join(ESP, "aerieos.env")
     try:
@@ -119,8 +120,8 @@ def network(net):
             raw = f.read()
     except OSError:
         return "the stick has no aerieos.env to write the address into: DHCP stands; set the address on the Network page once the dashboard is up"
-    if any(x.split("=", 1)[0].strip() == "BB_NET_ADDRESS" for x in raw.decode("utf-8", "replace").splitlines()):
-        return "the stick's own BB_NET_ADDRESS kept"
+    if any(x.split("=", 1)[0].strip() == "AERIE_NET_ADDRESS" for x in raw.decode("utf-8", "replace").splitlines()):
+        return "the stick's own AERIE_NET_ADDRESS kept"
     body = raw.rstrip(b" \n") + b"\n"
     add = "".join(x + "\n" for x in lines).encode()
     if not raw.endswith(b"\n") or len(body) + len(add) > len(raw) - 1:
@@ -147,8 +148,8 @@ KARGS = {"isolcpus", "nohz_full", "rcu_nocbs", "irqaffinity", "intel_iommu", "am
          "hugepages", "hugepagesz", "default_hugepagesz", "transparent_hugepage", "pcie_aspm",
          "initcall_blacklist", "modprobe.blacklist"}
 KARG = re.compile(r"[a-z][a-z0-9_.-]{0,63}(=[A-Za-z0-9_.,:=/@+-]{1,256})?")
-SLOT = os.environ.get("BB_SLOT", "/usr/lib/aerieos-os/slot")
-FEATURES = os.environ.get("BB_OS_FEATURES", "/var/lib/aerieos-os/features")
+SLOT = os.environ.get("AERIE_OS_SLOT_TOOL", "/usr/lib/aerieos-os/slot")
+FEATURES = os.environ.get("AERIE_OS_FEATURES", "/var/lib/aerieos-os/features")
 
 
 def kernel_args(args):
@@ -187,7 +188,7 @@ def features(want):
 
 
 def mirror(pw):
-    """The catalog's mirror a stick maker's --mirror wrote (R169 step 6):
+    """The catalog's mirror a stick maker's --mirror wrote:
     handed to the controller at every boot while the stick holds one, which
     imports it once per mirror. The stick keeps it: it holds nothing secret."""
     path = os.path.join(ESP, "aerieos", "catalog-mirror.bin")

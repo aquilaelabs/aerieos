@@ -1,0 +1,7 @@
+{
+ ".github/actionlint.yaml": 1,
+ "config/catalog.pub": 2,
+ "docs/decisions.md": 1,
+ "scripts/dashboard/migrations/0004_toolchains.sql": 1,
+ "scripts/dashboard/unit/test_qr.py": 2
+}

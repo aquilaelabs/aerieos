@@ -1,15 +1,15 @@
-"""The install key made by the install and changed from the page (R154,
-installkey.py): a change seals what is kept under the key again under the
+"""The install key made by the install and changed from the page
+(installkey.py): a change seals what is kept under the key again under the
 new one at once, opens with the one before meanwhile, keeps that one only
 while the nodes still need it, and a key set in the environment is never
 changed here; the fingerprint names a key and opens nothing."""
-import base64
 import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -28,9 +28,9 @@ class InstallKey(unittest.TestCase):
         self.kd = self.d / "install-key"
         self.kd.mkdir()
         (self.kd / "key").write_bytes(OLD)
-        self.env = {"BB_INSTALL_KEY_DIR": str(self.kd), "BB_INSTALL_KEY_IN": "secrets",
-                    "BB_SIGNING_SECRET_FILE": str(self.kd / "key"),
-                    "BB_INSTALL_KEY_PREVIOUS_FILE": str(self.kd / "key-previous")}
+        self.env = {"AERIE_INSTALL_KEY_DIR": str(self.kd), "AERIE_INSTALL_KEY_IN": "secrets",
+                    "AERIE_SIGNING_SECRET_FILE": str(self.kd / "key"),
+                    "AERIE_INSTALL_KEY_PREVIOUS_FILE": str(self.kd / "key-previous")}
         self.was = {k: os.environ.get(k) for k in self.env}
         os.environ.update(self.env)
         self.master = signing.MASTER, signing.PREVIOUS
@@ -63,14 +63,14 @@ class InstallKey(unittest.TestCase):
         self.assertNotEqual((self.kd / "key").read_bytes(), OLD)
         self.assertEqual(body["resealed"], 2)
         # The one before is kept until the next start has sealed everything
-        # again with both (B550), then let go, nothing on the nodes needing it.
+        # again with both, then let go, nothing on the nodes needing it.
         self.assertEqual((self.kd / "key-previous").read_bytes(), OLD)
         self.assertEqual(installkey.status()["previous"], True)
         installkey.settle()
         self.assertIsNone(signing.PREVIOUS)
         self.assertFalse((self.kd / "key-previous").exists())
         raw = (self.d / "gitcreds" / "web").read_text().strip()
-        self.assertTrue(signing.current(base64.b64decode(raw[len(gitcreds.SEALED):])))
+        self.assertTrue(signing.current(gitcreds.sealtext.unwrap(raw)))
         self.assertEqual(gitcreds.read_line("web"), "https://x:tok@github.com")
         self.assertEqual(accountkeys.key_of("u_00000001"), acct)
 
@@ -88,7 +88,7 @@ class InstallKey(unittest.TestCase):
         self.assertEqual(installkey.change()[1], 200)
 
     def test_what_a_pass_left_is_sealed_again_at_the_next_start(self):
-        # B550: a pass that failed for one thing at the change had its old
+        # A pass that failed for one thing at the change had its old
         # seal opened by nothing once the key before was dropped at once.
         calls = []
         def flaky(again=False):
@@ -104,6 +104,46 @@ class InstallKey(unittest.TestCase):
         self.assertEqual(installkey.settle(), 1)
         self.assertFalse((self.kd / "key-previous").exists(), "let go once every pass has run")
 
+    def test_a_second_change_finishes_the_first_before_the_key_before_goes(self):
+        # What a pass left at one change is still under the key before it:
+        # a second change run before a start settled it put the new
+        # key-previous over that one, and what was left opened for nothing.
+        seen, fail = [], [True]
+        def flaky(again=False):
+            seen.append(signing.PREVIOUS)
+            if fail[0]:
+                raise OSError("busy")
+            return 1
+        was = installkey.reseal
+        installkey.reseal = was + (flaky,)
+        self.addCleanup(setattr, installkey, "reseal", was)
+        self.assertEqual(installkey.change()[1], 200)
+        first = (self.kd / "key").read_bytes()
+        self.assertEqual(installkey.status()["left"], [flaky.__module__])
+        body, code = installkey.change()
+        self.assertEqual(code, 409, body)
+        self.assertIn("not finished", body["error"])
+        self.assertRegex(body["error"], r"^[^.\n]+$", "one sentence")
+        self.assertEqual((self.kd / "key-previous").read_bytes(), OLD, "kept: something is still sealed under it")
+        self.assertEqual((self.kd / "key").read_bytes(), first, "and today's key is as it was")
+        self.assertEqual(signing.PREVIOUS, OLD)
+        # Once the pass runs, the change goes through: finished with both keys first.
+        fail[0] = False
+        del seen[:]
+        self.assertEqual(installkey.change()[1], 200)
+        self.assertEqual(seen, [OLD, first], "run with the key before still loaded, then under the new one")
+        self.assertEqual((self.kd / "key-previous").read_bytes(), first)
+
+    def test_a_key_before_that_cannot_be_removed_is_not_written_over(self):
+        self.assertEqual(installkey.change()[1], 200)
+        first = (self.kd / "key").read_bytes()
+        with mock.patch.object(Path, "unlink", side_effect=OSError("read-only")):
+            body, code = installkey.change()
+        self.assertEqual(code, 409, body)
+        self.assertIn("not finished", body["error"])
+        self.assertEqual((self.kd / "key-previous").read_bytes(), OLD)
+        self.assertEqual((self.kd / "key").read_bytes(), first)
+
     def test_a_pasted_key_and_a_bad_one(self):
         self.assertEqual(installkey.change("short")[1], 400)
         self.assertEqual(installkey.change("b" * 40)[1], 200)
@@ -118,10 +158,10 @@ class InstallKey(unittest.TestCase):
         self.assertFalse(installkey.status()["saved"])
 
     def test_the_environments_key_is_shown_and_never_changed(self):
-        os.environ["BB_INSTALL_KEY_IN"] = "env"
-        os.environ["BB_INSTALL_KEY_ADOPTED"] = "yes"
+        os.environ["AERIE_INSTALL_KEY_IN"] = "env"
+        os.environ["AERIE_INSTALL_KEY_ADOPTED"] = "yes"
         self.assertEqual(installkey.status()["adopted"], "yes")
-        os.environ.pop("BB_INSTALL_KEY_ADOPTED")
+        os.environ.pop("AERIE_INSTALL_KEY_ADOPTED")
         self.assertFalse(installkey.status()["changeable"])
         self.assertEqual(installkey.change()[1], 409)
         self.assertEqual(installkey.reveal()[1], 409)
@@ -140,7 +180,7 @@ class InstallKey(unittest.TestCase):
         # raising, and the whole move was undone for the key (a file stands
         # in for the folder here, since the tests may run as root).
         (self.d / "notadir").write_text("")
-        os.environ["BB_INSTALL_KEY_DIR"] = str(self.d / "notadir" / "install-key")
+        os.environ["AERIE_INSTALL_KEY_DIR"] = str(self.d / "notadir" / "install-key")
         why = installkey.landed(b"b" * 64)
         self.assertIn("could not be written", why or "")
         self.assertEqual((self.kd / "key").read_bytes(), OLD)

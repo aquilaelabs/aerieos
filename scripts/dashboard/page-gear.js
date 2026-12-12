@@ -21,7 +21,7 @@ const THEME_IDS = new Set(THEMES.map(t => t[0]));
 // cookie, userTZ), with its own Apply.
 let tzDraft = null;
 
-// The scheme's other half (R216): each has a dark and a light palette, and
+// The scheme's other half: each has a dark and a light palette, and
 // which is on is this switch: dark, light, or the device's own setting,
 // followed as it changes. Kept exactly as the scheme is: in localStorage
 // for the paint path and on the account for a browser that has none.
@@ -115,7 +115,7 @@ function applyTheme(id){
   if (use === "default") delete root.dataset.theme;
   else root.dataset.theme = use;
   applyMode(currentMode(), {save: false});
-  // ...with whose it is (B491): a browser's choice wins for the account
+  // ...with whose it is: a browser's choice wins for the account
   // that made it, and another account signing in here gets its own.
   try{ localStorage.setItem("bb.theme", use); localStorage.setItem("bb.theme.who", state?.me || ""); }catch(e){ /* private mode */ }
   themeSaved = use;
@@ -145,7 +145,7 @@ function adoptTheme(t, who){
   }catch(e){ return; }              // no storage: leave the default alone
   // The browser's own choice stands for the account that made it. Another
   // account signing in here takes its own scheme, the default for one that
-  // never picked (B491: a new account inherited the first one's colors).
+  // never picked (a new account inherited the first one's colors).
   const same = !who || !had || (whose || "") === who;
   if (had && same) return;
   const use = t && /^[a-z]{2,12}$/.test(t) ? t : "default";
@@ -185,11 +185,11 @@ function drawUiMenu(){
   const mode = currentMode();
   drawHTML(el, `<div class="popbar"><b>Preferences</b></div>
     <h4>Appearance</h4><div class="popbody">
-    <div class="pseg modeseg" role="group" aria-label="dark or light">${MODES.map(([id, label]) => `
+    <div class="uilook"><div class="pseg modeseg" role="group" aria-label="dark or light">${MODES.map(([id, label]) => `
       <button type="button" data-mode="${id}" class="${id === mode ? "on" : ""}"
         role="menuitemradio" aria-checked="${id === mode}">${esc(label)}</button>`).join("")}</div>
     <label class="uimotion"><input type="checkbox" id="uiMotion"${document.documentElement.dataset.motion === "reduce" ? " checked" : ""}> Reduce motion${
-      helpIcon("pages switch, menus open and sections fold at once, in every browser you sign in to; off, the page follows what this device asks for")}</label></div>
+      helpIcon("pages switch, menus open and sections fold at once, in every browser you sign in to; off, the page follows what this device asks for")}</label></div></div>
     <h4>Color scheme</h4><div class="popbody">
     <div class="swgrid">${THEMES.map(([id, label]) => `
       <button type="button" class="sw${id === cur ? " on" : ""}" data-theme="${id}"
@@ -200,8 +200,8 @@ function drawUiMenu(){
       </button>`).join("")}</div></div>
     <h4>Time zone</h4><div class="popbody">
     <div class="tzrow">
-      <select id="uiTZ" aria-label="this browser's time zone">${tzOptions(tzDraft ?? userTZ())}</select>
-      <button type="button" id="uiTZApply"${tzDraft === null || tzDraft === userTZ() ? " disabled" : ""}>Apply</button>
+      <select id="uiTZ" aria-label="this browser's time zone">${tzOptions(tzDraft ?? browserTZ(), {browser: true})}</select>
+      <button type="button" id="uiTZApply"${tzDraft === null || tzDraft === browserTZ() ? " disabled" : ""}>Apply</button>
     </div>
     <div class="tzsaid">times here read ${esc(fmtTime(Date.now(), {hour: "2-digit", minute: "2-digit", timeZoneName: "short"}))}</div></div>
     <h4>Account</h4><div class="popbody">
@@ -214,17 +214,17 @@ function drawUiMenu(){
     b.onclick = () => applyTheme(b.dataset.theme));
   el.querySelectorAll("[data-mode]").forEach(b =>
     b.onclick = () => applyMode(b.dataset.mode));
-  // Less motion beside the scheme's half (the operator, 19 Oct): the
+  // Less motion beside the scheme's half: the
   // account's own, kept as the scheme is (page-motion.js applyMotion).
   el.querySelector("#uiMotion").onchange = e => applyMotion(e.target.checked);
   // The graduation (docs/nodes.md §13): the gear keeps what is this
   // BROWSER's and everything the controller owns lives on the Controller
   // page, where it has room to say what it costs.
-  // The time zone is this browser's, beside its scheme (R218 step 31): a
+  // The time zone is this browser's, beside its scheme: a
   // pick, then Apply, as any setting (the settings rule's one exception is
   // the scheme, which is looked at rather than decided).
   const tz = el.querySelector("#uiTZ"), tzApply = el.querySelector("#uiTZApply");
-  tz.onchange = () => { tzDraft = tz.value; tzApply.disabled = tzDraft === userTZ(); };
+  tz.onchange = () => { tzDraft = tz.value; tzApply.disabled = tzDraft === browserTZ(); };
   // Said in place, not by drawing the menu again: a redraw took the pressed
   // button out of the menu before the press reached the page's listener,
   // which read it as a press elsewhere and shut the menu.
@@ -234,13 +234,16 @@ function drawUiMenu(){
     tzApply.disabled = true;
     const said = el.querySelector(".tzsaid");
     if (said) said.textContent = `times here read ${fmtTime(Date.now(), {hour: "2-digit", minute: "2-digit", timeZoneName: "short"})}`;
-    notify(userTZ() ? `times on this browser are in ${userTZ()} now` : "times on this browser follow this device again");
+    const b = browserTZ();
+    notify(b === "device" ? "times on this browser follow this device"
+      : b ? `times on this browser are in ${b} now`
+      : state?.tz ? `times on this browser follow your own zone again (${state.tz})` : "times on this browser follow this device again");
     drawPanes();
   };
   el.querySelector("#uiProfile").onclick = () => { toggleUiMenu(false);
     openProfileTab(); };
   // On a narrow phone the header's bug and sign-out live here, so the search
-  // beside the logo keeps room to be typed into (B744).
+  // beside the logo keeps room to be typed into.
   el.querySelector("#uiReport").onclick = () => { toggleUiMenu(false); openReport(""); };
   el.querySelector("#uiOut").onclick = () => askSignOut();
 }
@@ -259,16 +262,10 @@ function logSection(){
         : `${L.files} file${L.files === 1 ? "" : "s"}, ${humanBytes(L.bytes)}`}${
         L.ci ? ` · ${L.ci} CI run${L.ci === 1 ? "" : "s"}` : ""}${
         L.oldest ? ` · reaching back ${back} day${back === 1 ? "" : "s"}` : ""}</div>
-      <div class="logdays setrow col ctlrow">
-        ${lbl("logDays", "Days of logs kept", "older files are deleted when this is applied")}
-        <input id="logDays" type="number" min="1" max="3650" step="1"
-               value="${sdVal("logDays", L.days)}" inputmode="numeric">
-      </div>
-      <div class="actbar">
-        <span class="state">applies at once, and anything already past it is cropped</span>
-        <button type="button" id="logApply"
-          title="save it, and crop anything already past it">Apply</button>
-      </div>
+      ${formBox({fields: [formField("logDays", "Days of logs kept", `<input id="logDays" type="number" min="1" max="3650" step="1" value="${sdVal("logDays", L.days)}" inputmode="numeric">`,
+          {help: "older files are deleted when this is applied"})],
+        state: `<span class="state">applies at once, and anything already past it is cropped</span>`,
+        foot: [`<button type="button" id="logApply" title="save it, and crop anything already past it">Apply</button>`]})}
       <!-- An action bar like every other: what the links are on the left,
            the verbs at the right (R119 step 6). -->
       <div class="actbar logacts">
@@ -334,10 +331,11 @@ function toggleUiMenu(open){
   const el = $("uiMenu"), btn = $("bCards");
   uiMenuOpen = open === undefined ? !uiMenuOpen : open;
   btn.setAttribute("aria-expanded", uiMenuOpen ? "true" : "false");
+  popoutFocus(btn, el, uiMenuOpen);
   if (uiMenuOpen){
     // A close still playing is stopped, and its end hides only a menu still
     // meant to be shut: pressed again inside its 120ms, the menu opened and
-    // was then hidden by the close's own finish (B855).
+    // was then hidden by the close's own finish.
     el.getAnimations().forEach(a => a.cancel());
     el.hidden = false;
     drawUiMenu();
@@ -360,7 +358,7 @@ function toggleUiMenu(open){
 // Sessions page presses. With none running the box is not offered.
 function askSignOut(){
   const m = $("outModal");
-  if (!m) { location.href = "/logout"; return; }
+  if (!m) { signOutGo("/logout"); return; }
   const ss = state?.sessions || [];
   const agentSs = ss.filter(s => agentOfSession(tmuxBase(s.name))), claude = agentSs.length;
   $("outEndRow").hidden = !ss.length;
@@ -372,7 +370,7 @@ function askSignOut(){
     busy(go, "Signing out");
     if ($("outEnd").checked)
       await Promise.all(ss.map(s => endSession(s.name, s.node_id || "").catch(() => {})));
-    location.href = "/logout";
+    signOutGo("/logout");
   };
   $("outCancel").onclick = () => { m.hidden = true; };
   m.onclick = e => { if (e.target === m) m.hidden = true; };

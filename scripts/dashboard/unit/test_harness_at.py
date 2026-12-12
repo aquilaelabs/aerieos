@@ -1,4 +1,4 @@
-"""A suite run on a commit (R55): run.sh's --at copies the commit with git
+"""A suite run on a commit: run.sh's --at copies the commit with git
 archive, so an edit in the working tree is not in it, and without --at the
 copy is the working tree's, as it always was. The block is run.sh's own,
 run against a scratch repository with the exec that starts the copy's
@@ -17,7 +17,7 @@ EXEC = 'exec bash "$_dst/scripts/dashboard/test/run.sh" "$@"'
 
 
 def block():
-    start = SRC.index("# A run on a commit (R55)")
+    start = SRC.index("# A run on a commit: --at REF")
     end = SRC.index("\nfi\n", SRC.index(EXEC, start)) + len("\nfi\n")
     return SRC[start:end].replace(EXEC, 'echo "RAN $_dst $*"')
 
@@ -56,7 +56,7 @@ class At(unittest.TestCase):
         self.assertIn("running commit", r.stderr)
 
     def test_the_environment_says_it_too(self):
-        r, dst, _ = self.run_block("cards", env={"BB_TEST_AT": "HEAD"})
+        r, dst, _ = self.run_block("cards", env={"AERIE_TEST_AT": "HEAD"})
         self.assertEqual(self.read(dst), "committed\n", r.stderr)
 
     def test_without_it_the_working_tree(self):
@@ -70,7 +70,7 @@ class At(unittest.TestCase):
 
 
 class LauncherGone(unittest.TestCase):
-    """B926: run.sh's launcher_watch ends the run once whoever started it
+    """run.sh's launcher_watch ends the run once whoever started it
     is gone, the way a TERM ends it, and spares a kept one."""
     def watch(self, env=None):
         start = SRC.index("launcher_watch() {")
@@ -96,7 +96,7 @@ class LauncherGone(unittest.TestCase):
         self.assertEqual(self.watch(), "ended")
 
     def test_a_kept_run_outlives_it(self):
-        self.assertEqual(self.watch({"BB_TEST_HOLD": "1"}), "outlived")
+        self.assertEqual(self.watch({"AERIE_TEST_HOLD": "1"}), "outlived")
 
 
 if __name__ == "__main__":

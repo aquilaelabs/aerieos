@@ -63,8 +63,12 @@ class Case(unittest.TestCase):
             json.dump(state, f)
 
     def read(self):
+        """The record without the format the agent writes into the file,
+        which is the file's own and never the record's."""
         with open(self.nj) as f:
-            return json.load(f)
+            got = json.load(f)
+        self.assertIn(got.pop("format", 1), (1,))
+        return got
 
 
 class Decided(Case):
@@ -85,7 +89,7 @@ class Decided(Case):
         for sig, why in (("", "the controller sent no signature with it"),
                          (self.sign(other), "its signature is not under a release key the controller named"),
                          (self.sign(self.k, "sha256:" + "cd" * 32), "its signature is not under a release key the controller named"),
-                         (self.k.sign(self.release.TOOLS_MESSAGE + DIGEST.encode()).hex(), "its signature is not under a release key")):
+                         (self.k.sign(b"aerieos bundle v1\n" + DIGEST.encode()).hex(), "its signature is not under a release key")):
             ok, said = self.release.may_install({}, DIGEST, sig, named)
             self.assertTrue(ok)
             self.assertIn("not checked: no release key is pinned here", said)
@@ -154,7 +158,7 @@ class Written(Case):
         self.assertTrue(self.stores.pin_release([self.pub, self.spare]))
         self.assertEqual(self.read(), dict(RECORD, release_key=self.pub, release_spare=self.spare))
         self.assertEqual(os.stat(self.nj).st_mode & 0o777, 0o600)
-        self.assertEqual([n for n in os.listdir(self.d) if n not in ("node.json", ".node.json.lock")], [], "no half-written file is left")
+        self.assertEqual([n for n in os.listdir(self.d) if n not in ("node.json", "node.json.kept", ".node.json.lock")], [], "no half-written file is left")
         # The agent's own save, from a copy made before, keeps it.
         self.stores.save_state(dict(RECORD, token="bbn_2"))
         self.assertEqual(self.read(), dict(RECORD, token="bbn_2", release_key=self.pub, release_spare=self.spare))

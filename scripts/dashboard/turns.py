@@ -11,8 +11,9 @@ notebook, the hooks and the relay are proven under many writers at once
 
 WHAT COUNTS AS WORKING. Two sources, because neither is enough alone:
 
-  * The heartbeat. Every node reports its tmux panes' titles, and a Claude
-    pane's title carries a spinner while it works (server.claude_state).
+  * The heartbeat. Every node reports its tmux panes' titles, and the pane
+    of an agent whose row says state_from title carries its working mark
+    while it works (server.title_state).
     Exact, and as old as the last heartbeat, which is up to one poll.
   * The claims. A session's UserPromptSubmit hook asks here before a prompt
     starts (bb-gate --turn), and its Stop hook says when the turn is over.
@@ -155,7 +156,7 @@ def watch(node, present, heart, now=None):
     """A heartbeat of `node`: `present` the coding agents' sessions there (by
     tmux name), `heart` the ones working.
 
-    THE GUARD THAT WENT QUIET (B1009). A session's hooks speak to the
+    THE GUARD THAT WENT QUIET. A session's hooks speak to the
     controller at every turn: the prompt's before it starts, a stop's when it
     ends, and several between. A coding agent passes over a hook that cannot
     be run, so a session whose hooks are gone works on with no gate and says

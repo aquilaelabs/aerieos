@@ -1,0 +1,14 @@
+{
+ "files": {
+  "roadmap.json": "b3ed476188885ece637f5a15c769426089b4b4d44c8b5c476539cf573c041f92",
+  "settings.json": "36693805664cb71ca8cf1bf283c76eadc7498816bbbe9f832cbdbb778cf8d2f5",
+  "users.json": "77273744da9917ebf15645600d6d449f8d9eb0302fbd121580ee68cd08c35852"
+ },
+ "format": 2,
+ "key": "dba75d11c5c7eab3fe79dda6789970f48dea951786ddf59a6f9f91286c1e5fd4",
+ "password": "a kept backup's own password",
+ "plain": "a credential sealed at rest, as this release sealed it",
+ "seal": "BBSEAL2",
+ "token": "kept-bundle-token-0123456789abcdefghijklmno",
+ "version": "0.9.0-dev.6752"
+}

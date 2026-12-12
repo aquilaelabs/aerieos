@@ -25,7 +25,7 @@ runner's token is typed on the CI runner page.
 | `BANNER_LINK_LABEL` | *(empty)* | The link's words; "more" when empty |
 | `FEATURES_OFF_WHY` | *(empty)* | The sentence a switched-off feature shows; "switched off on this install" when empty |
 | `SCANNER_REPORTS_PATH` | `/mnt/user/appdata/scanners/reports` | deprecated in 0.9.0, removed in the release after: the directory a scanner on the host writes SARIF into, mounted read-only at `/reports` and still read by `aerie findings` and the Analysis view beside what the Scanners page's own scanners send up ([scanners.md](scanners.md)); empty where no host scanner runs |
-| `AERIE_PULL` | `missing` | AerieOS's own dev instance only: compose's pull policy, `build` to build this checkout (with `AERIE_TAG=dev`); `BUILDERBOT_PULL` and `BUILDERBOT_TAG` are read too until 0.10 |
+| `AERIE_PULL` | `missing` | AerieOS's own dev instance only: compose's pull policy, `build` to build this checkout (with `AERIE_TAG=dev`) |
 
 Mounts: the projects folder, the state directories (`home`, `config`), the
 `/sdk` (the browsers `aerie capture shot` uses; a node keeps its own
@@ -50,10 +50,10 @@ mounts it names the folders:
 | `BUILDER_HOME` | `/var/lib/aerieos-controller/home` | The controller's own home, compose's `/home/builder` |
 | `WORKSPACE` | `/srv/aerieos/projects` | The projects, compose's `/workspace` (the installer's `--workspace`); never `/workspace`, which is the machine's own node's synced copy |
 | `SDK_ROOT` | `/var/lib/aerieos-controller/sdk` | The toolchain store, compose's `/sdk` |
-| `BB_SECRETS_DIR` | `/etc/aerieos-controller/secrets` | The root-only secrets folder, compose's `/secrets`: `*.env` files and `ssh/` |
+| `AERIE_SECRETS_DIR` | `/etc/aerieos-controller/secrets` | The root-only secrets folder, compose's `/secrets`: `*.env` files and `ssh/` |
 | `SSH_AUTH_SOCK` | `/run/aerieos-controller/ssh-agent.sock` | The deploy-key agent's socket, in a folder only the controller's account enters |
-| `BB_ACCOUNT` | `builderbot` | The account the controller runs as, written by the installer (`--account`); change it by running the installer again |
-| `BB_INSTALL` | `bare-metal` | What the install is, written by the installer and read by the controller, never guessed: on a bare-metal install the first run's node is the machine's own, set up by the installer, and Finish waits for it |
+| `AERIE_ACCOUNT` | `aerieos` | The account the controller runs as, written by the installer (`--account`); change it by running the installer again |
+| `AERIE_INSTALL` | `bare-metal` | What the install is, written by the installer and read by the controller, never guessed: on a bare-metal install the first run's node is the machine's own, set up by the installer, and Finish waits for it |
 
 A value with spaces in it goes in double quotes. After an edit, `sudo
 systemctl restart aerieos-controller`. The file is root's and readable by
@@ -71,13 +71,13 @@ sign-in cookies' key is made from it too.
 An install makes its own at its first start, so there is nothing to set:
 32 random bytes in an `install-key` folder only the controller's account
 reads, inside the secrets folder (compose's `/secrets`, the template's
-**Secrets directory**, a bare-metal install's `BB_SECRETS_DIR`) when that is
+**Secrets directory**, a bare-metal install's `AERIE_SECRETS_DIR`) when that is
 mounted read-write, and beside the state in `/config/.install-key` when
 there is none. Kept beside the state, a copy of `/config` carries the key,
 so the Keys page and `aerie doctor` say so; mount a secrets folder the
 controller may write to and the next start moves the key into it. On
 a NAS host that is the container's **Edit**, **Secrets directory** set to a
-folder such as `/mnt/user/appdata/Aerie-Workshop/secrets` with access
+folder outside the state's backup, such as `/mnt/user/system/aerie-workshop/secrets`, with access
 **Read/Write**, then **Apply**: an install from a template before 0.8.0
 keeps the read-only mount it was made with until it is changed there.
 
@@ -132,8 +132,9 @@ first start copies that key into its key folder (never beside the state),
 and the Keys page says so: take `INSTALL_KEY` out and restart, and the
 install carries on with the same key, changed on the page from then on.
 Until it is copied, the Keys page says to change it there, with the old one as `INSTALL_KEY_PREVIOUS=` beside it until each
-sign-in has moved. `SIGNING_SECRET=`, its name before 0.8.0, is read for one
-release.
+sign-in has moved. `SIGNING_SECRET=`, its name before 0.8.0, is read no
+more: a start that finds it set and `INSTALL_KEY=` not stops and says to
+rename it, rather than make a new key over what the old one sealed.
 
 ## The `aerie` helper
 
@@ -163,12 +164,20 @@ aerie version bump major|minor|patch    move the target, if the policy allows it
                    never moved or deleted from the dashboard.
                    A repo that carries its number somewhere else as well
                    (an agent's protocol number, a template's stamp) declares
-                   that by carrying an executable `tools/version-stamp`, run
+                   that by carrying an executable `.aerie/version-stamp`, run
                    from the repo root with the new version and the part that
                    moved. Whatever it changes is committed with VERSION, so
                    the bump is one commit or none: a hook that fails refuses
                    the bump rather than leaving the number moved and its twin
-                   behind. A repo without one is unaffected
+                   behind. A repo without one is unaffected. Everything a
+                   repository carries for AerieOS is under .aerie/ at its
+                   top: version-stamp, release-files (the files a release
+                   must carry), after-release, discord.yml, and release.json,
+                   where it asks to be held to a release rule by naming the
+                   path the rule reads (upgrade_snapshots, catalog_floor,
+                   rehearsal). The places some of these were read from
+                   before (tools/version-stamp, .release-files,
+                   deploy/discord.yml) are still read
 aerie version init X.Y.Z  give this space (or --for DIR) its first VERSION
 aerie version set X.Y.Z   straight to a later version in one commit, allowed
                    when the policy allows the largest part it moves; from a
@@ -195,7 +204,9 @@ aerie version release --why "..." [--without-apk] [--dev|--stable]
                    committed and pushed, and is tagged on that commit; a stable
                    one gathers every pre-release section since the last stable
                    into its own. Refused while aerie changelog missing lists a
-                   bug the last release carried with no Fixed line.
+                   bug the last release carried with no Fixed line, and, in a
+                   tree with a release rehearsal, a pre-release on a commit
+                   no rehearsal passed on (aerie version rehearse first).
                    From a branch other than the one builds ship from it is a
                    dev release unless --stable says otherwise; the first line
                    printed names the channel it lands on
@@ -220,7 +231,16 @@ aerie version release --withdraw TAG --why "..."
 aerie version rehearse  run every build a release's tag runs on this branch as it
                    is pushed (.github/workflows/release-rehearsal.yml),
                    publishing nothing; its summary lists what the release
-                   would carry (.release-files). Tag once it is green
+                   would carry (.release-files). The changelog's section for
+                   the dev build is committed and pushed first, so the
+                   release tags the very commit rehearsed. Tag once it is green
+aerie version follow [TAG] [--check]
+                   what a published release owes, done: each repository of the
+                   space that carries an executable .aerie/after-release runs
+                   it in its own folder, given the tag and a checkout of it
+                   (AERIE_RELEASE_TAG, AERIE_RELEASE_TREE); --check says what is still
+                   owed. Runs here, never on the controller; it may rebuild
+                   containers, so run it in the background
 aerie version --list  every version this repo carries: its own, and any component
 aerie version --for DIR   ask about a component: a directory with its own VERSION
 aerie version line [X.Y.Z|none]   the release this branch works toward: a branch
@@ -268,13 +288,19 @@ aerie changelog edit N "..."  reword one of them: a change that tweaks something
                    which is what a pass over the wording is
 aerie changelog merge N M "..."   one line for several, carrying all their commits
 aerie changelog split N     back into one line per commit it carries
-aerie changelog rm N        drop one that stopped being true
+aerie changelog remove N        drop one that stopped being true
 aerie changelog missing [TAG]  the bugs fixed since the last release (or TAG)
                    that it carried, or may have, with no Fixed line and no
-                   answer: a release is refused while there are any
+                   answer: a release is refused while there are any. Bugs
+                   closed late, whose fix that release had already, are named
+                   too. Where .aerie/release.json names a file for the rule
+                   `accounted`, so is each commit that changes what ships and
+                   has no line, no closed bug and no reason, and a release
+                   waits for those as well
 aerie changelog skip N "why"   a fixed bug that needs no Fixed line, and why
                    (the release never had it, nobody using it meets it); kept
-                   in the bug's notes, as add's --bug N is for the line itself
+                   in the bug's notes, as add's --bug N is for the line itself.
+                   HASH [HASH...] "why" says it of commits, in that file
 aerie changelog link N BUG...  the unreleased line N answers these bugs: kept in
                    the notebook, where each bug's row lists the line and the
                    release that carried it; the public line names its commits
@@ -295,10 +321,9 @@ aerie git policy      what a session may push here (its own branches, main) from
                    are the operator's whatever the two settings say
                    git's network half, run where the credential is: from a
                    session on a node it goes through the controller
-aerie emu start [api] | stop | status | list | log [-p] | adopt
+aerie emu start [api] | stop | status | list | log [-p]
                    the space's own emulator: its phones are this space's
-                   alone, made on the first start; adopt moves the account's
-                   phones from before that into this space, once
+                   alone, made on the first start
 aerie emu touch tap X Y | hold X Y --ms N | glide X Y X Y... [--hand NAME] [--seed N] [--pre MS] [--hold MS] [--mark FILE]
                    a timed touch on the running emulator, in screen pixels;
                    a glide moves like a hand (steady, normal, shaky, or
@@ -397,25 +422,28 @@ aerie devapp probe [--port N] [--path /x]
                    whether it answers on its node's loopback: each published port
                    open or refused, and the HTTP status of a GET of the path; a read,
                    so no root ask; --container NAME for another of the space's
-aerie devapp rebuild [--why "..."]
+aerie devapp rebuild [--ask] [--why "..."]
                    build it and bring it up. Only where the space has handed that
                    over: Agents may: Run its container, in its settings dialog and
                    the new-project dialog, reads deny (the default, refused with the
                    sentence that names it), ask (the reason goes to a person and the
-                   command waits for Approve) or auto. Up, Down and a container of
-                   any other shape stay the operator's. The build sees BB_BUILD_REV,
-                   BB_BUILD_AT and BB_BUILD_VERSION, for a compose whose build.args
-                   interpolate them, BB_BUILD_TAG, the version as an image tag
-                   can carry it, and BB_DOCKER_GID, the node's docker group; its
+                   command waits for Approve) or auto. --ask waits for Approve
+                   under auto too, for a container others use. Up, Down and a
+                   container of any other shape stay the operator's. The build sees AERIE_BUILD_REV,
+                   AERIE_BUILD_AT and AERIE_BUILD_VERSION, for a compose whose build.args
+                   interpolate them, AERIE_BUILD_TAG, the version as an image tag
+                   can carry it, and AERIE_DOCKER_GID, the node's docker group; its
                    other options are the compose file's own
-aerie devapp new [NAME] [--branch REF] [--compose FILE] [--override FILE] [--node NODE] [--env FILE] [--why "..."]
+aerie devapp add [NAME] [--branch REF] [--compose FILE] [--override FILE] [--node NODE] [--env FILE] [--why "..."]
                    send the space to Docker, as the Artifacts view's Send to Docker
                    manager does, under the same setting: a container made from its
                    own compose file on its node, then built and started, and this
                    waits for the verdict. Unnamed, it is the space's own container
                    while it has none, then another beside it named for the space
                    with -2, -3 and on; a second needs ports of its own, so give it
-                   an env that sets them with --env. --branch builds it
+                   an env that sets them with --env, and where the compose file
+                   fixes container_name, a name of its own, set by an override
+                   (the build is refused before it starts otherwise). --branch builds it
                    from that branch; --compose names another of its compose
                    files (site/compose.yml), the root's own by default; --override
                    lays another compose file from the tree over it, for this one
@@ -438,7 +466,7 @@ aerie devapp override FILE|none
                    (compose's -f after -f), or none; the next rebuild takes it, and a
                    service it adds is asked about as any new one is. On ask it is a
                    person's, in the container's settings
-aerie devapp ls       every container that belongs to this space, with the nginx routes to it, on every node it has one
+aerie devapp list       every container that belongs to this space, with the nginx routes to it, on every node it has one
 aerie devapp log NAME one of those containers' log
 aerie devapp start|stop|restart NAME [--why "..."]
                    one of those, under the same setting; --container NAME on the
@@ -456,7 +484,7 @@ aerie sign FILE [--for play|sideload] [--why "..."]
                    mapped to, else the space's default
 aerie sign keys       the space's keys by name, their fingerprints and which
                    package each signs (never a key or a password)
-aerie sign key new NAME --for play|sideload --why "..."
+aerie sign key add NAME --for play|sideload --why "..."
 aerie sign map PACKAGE KEY --why "..."
 aerie sign rotate OLD NEW --why "..."
                    a new key made on the controller, or an app's package mapped
@@ -481,7 +509,7 @@ aerie sign release [--again TAG] --why "..."
                    a release is signed once: --again TAG replaces the signed
                    APK on TAG's release with its own run's, signed again,
                    which waits for the owner whatever the setting
-aerie emu create API  build the AVD for an API level, installing its image if missing
+aerie emu add API  build the AVD for an API level, installing its image if missing
 aerie emu install APK install an APK on the running emulator
 aerie emu shot [FILE] screenshot the emulator into dist/emu/
 aerie emu gfx PKG     a package's per-frame timings (gfxinfo framestats) into
@@ -502,9 +530,10 @@ aerie findings history   what the scanner stopped and started saying here
                       (-n N, --since 7d, --find TEXT, as the other logs)
 aerie findings sample [--remove]   write a clearly-fake report, so the Analysis
                       surfaces can be worked on where no scanner runs
-aerie token keep      store BB_TOKEN where this account's sessions on this
+aerie token keep      store AERIE_TOKEN where this account's sessions on this
                    machine read it; the agent runs it for an idle session
-aerie roadmap            this space's roadmap: items are R1, R2, ...; bugs are B1, B2
+aerie roadmap            this space's roadmap, an item a line with its steps still open: items
+                   are R1, R2, ...; bugs are B1, B2; --full prints each with its details
 aerie roadmap show N     one item in full: its details, its steps and theirs (N is R12 or 12)
 aerie roadmap add "..."  put something on it; `done N` finished, `rm N [why]` abandoned
 aerie roadmap restore N  put a dropped one back from the history, as it was
@@ -512,7 +541,7 @@ aerie roadmap reopen N   put back one finished since the last release, for the s
 aerie roadmap shelve N   park one without dropping it; `mv N up|down` moves it
 aerie roadmap unshelve N [WHY]   ask for one back: held for a person on the space to approve
 aerie roadmap add "..." --step "..." --step "..."   an ordered group of steps
-aerie roadmap edit N "..."               reword one; `step add|edit|rm|done` for one step
+aerie roadmap edit N "..."               reword one; `step add|edit|remove|done` for one step
 aerie roadmap info N [M] "..."           add the technical details to one, or step M,
                                       under what is there (--replace sets them)
 aerie roadmap target N X.Y.Z             the release one is meant for (`none` clears); --target
@@ -521,7 +550,8 @@ aerie roadmap target N X.Y.Z             the release one is meant for (`none` cl
                                       sends it back to its item's, and --target lists an item
                                       for any step meant for that release
 aerie roadmap step mv N M TO [POS]       step M of N moved whole to item TO (at POS); N says where
-                                      it went, and `show N.M` finds it by its old number
+                                      it went, and `show N.M` finds it by its old number; TO N itself
+                                      moves it to place POS on its own item
 aerie roadmap split N --into "TITLE" M...   N's steps M... moved to a new item, --into repeated
                                       for each; `fold N INTO M[.K]` makes N a step of M
                                       (its words on step K's details), N leaving the list
@@ -552,8 +582,8 @@ aerie tests run [ARGS]  run the space's test command, time it, and record the ru
                    and the fact that nothing after it ran. A crash prints no `FAIL` line and no totals, so a
                    run that only said "failures above" cost four whole runs to read once. ARGS go to the
                    command, so `aerie tests run auth cards` times and records those two files and nothing else
-                   else. On the test node a repository's settings name (Tests run, under Build and test;
-                   R151) the suites run there as a job, this tree snapshotted, with as
+                   else. On the test node a repository's settings name (Tests run, under Build and test)
+                   the suites run there as a job, this tree snapshotted, with as
                    many workers as its cores and memory allow, the lines streamed here and the
                    run recorded as a local one; aerie dashboard test and the gate go there too
 
@@ -563,7 +593,7 @@ aerie tests log [-f]  the last run's output, whole; -f follows a run still going
 aerie devapp test [ARGS]  the space's test command inside its running dev instance, as a compose job on
                    its node: the whole log, and the job's exit code. `aerie test` takes this path on its own
                    where "Tests run" in the space's settings says the dev instance, so a suite that
-                   tests AerieOS cannot disturb the AerieOS it runs on (roadmap R48). Only for an
+                   tests AerieOS cannot disturb the AerieOS it runs on. Only for an
                    image that carries its tests: one built to ship has none, and a run inside it finds
                    nothing and passes. Agents may: Run its container is not asked: a test runs in a
                    container that is already up
@@ -588,18 +618,18 @@ aerie tests lab       the lab suites (test/lab-*.mjs) against real services rath
                    are read from: commit it with the work.
                    Two services are known. A Gitea: the `gitea` service of AerieOS's own dev
                    stack, under its compose file's `lab` profile, brought up from the Containers page
-                   like any space's stack (`BB_LAB_GITEA`, the local one by default), and
-                   a Forgejo beside it (`BB_LAB_FORGEJO`, port 3001), which the forge suite
+                   like any space's stack (`AERIE_LAB_GITEA`, the local one by default), and
+                   a Forgejo beside it (`AERIE_LAB_FORGEJO`, port 3001), which the forge suite
                    runs against a second time under its own catalog entry. A real node,
-                   through the controller it is enrolled on: `BB_LAB_CONTROLLER` (that dashboard's
-                   address), `BB_LAB_TOKEN` (`user:password` for an administrator there, the lab's
-                   own) and `BB_LAB_NODE` (the node by name or id). A job runs on that node, so name
+                   through the controller it is enrolled on: `AERIE_LAB_CONTROLLER` (that dashboard's
+                   address), `AERIE_LAB_TOKEN` (`user:password` for an administrator there, the lab's
+                   own) and `AERIE_LAB_NODE` (the node by name or id). A job runs on that node, so name
                    one you are willing to have that happen to. A VM host there as well
-                   (`BB_LAB_VMHOST`, with `BB_LAB_KEY` an ssh public key) walks every Linux
+                   (`AERIE_LAB_VMHOST`, with `AERIE_LAB_KEY` an ssh public key) walks every Linux
                    system Enroll node offers as a VM made a node, enrolled to Uninstall
                    (lab-systems, slow: each system takes its ten to twenty minutes);
-                   with `BB_LAB_SSH` (that key's private half, a path on the VM host) and
-                   `BB_LAB_REF` (a pushed ref) it installs a controller bare metal in a VM
+                   with `AERIE_LAB_SSH` (that key's private half, a path on the VM host) and
+                   `AERIE_LAB_REF` (a pushed ref) it installs a controller bare metal in a VM
                    and tries the wall around its own node (lab-baremetal)
 aerie tests projection  when a run should finish, from what the last one took (--secs for the number)
 aerie tests accept KEY "why"   the wait is the work: stop flagging it, saying why (--no undoes)
@@ -609,7 +639,7 @@ aerie rules add NAME "..." [--files ...] [--words ...] [--doc PATH] [--check CMD
                    [--refuse "CMD, CMD"]: commands it refuses outright when a session runs one
                    [--replaces RULE]: the global rule it takes the place of in this space
                    [--why "..."]: the reason behind it, kept for show and the tab, never sent
-aerie rules edit NAME "..." | rm NAME ["why"]            change or drop yours
+aerie rules edit NAME "..." | remove NAME ["why"]            change or drop yours
 aerie rules check [NAME|--all]   run the checks of the rules whose files you changed
 aerie rules history   what has changed them, by either of you
 aerie rules pending   rules a session added that are waiting for your approval
@@ -619,7 +649,8 @@ aerie preamble        what a session started here is handed: rules, roadmap, bug
 aerie router-key      the model router's address, this space's own key and its models, for an Any model session
 aerie help TOPIC      one topic of the session briefing in full (start, where, map, build, tidy,
                    speed, capture, asks, notebook, versions, git, android, gpu, containers);
-                   aerie help topics lists them, aerie help VERB one verb's lines
+                   aerie help topics lists them, aerie help VERB one verb's lines, and
+                   aerie help verb VERB a verb's that shares a topic's name
 aerie brief           the brief this space was started from: waiting for its first
                    session, whichever agent runs it, or kept after that session started
 aerie design          what this space looks like, from the notebook's Design view:
@@ -645,7 +676,7 @@ aerie wiki save NAME FILE|- [--why "..."]   write a page whole, new or rewritten
                    for the operator, deny refuses it, hidden keeps the whole
                    wiki from a session, reading included. A page changed since the
                    save began is refused rather than overwritten
-aerie wiki rm NAME [--why "..."]   take a page out, under the same setting
+aerie wiki remove NAME [--why "..."]   take a page out, under the same setting
 aerie wiki mv OLD NEW   rename one; aerie wiki history: the last changes
 aerie transcripts     your own conversations on this space, from every coding agent
                    you use, each marked with its agent, newest first, as the
@@ -670,12 +701,12 @@ aerie memory show NAME   one of them whole
 aerie memory add NAME --type user|feedback|space|reference --about "one line" "what to remember"
                    save one, with its line in the index: a fact about one
                    repository on that repository
-aerie memory forget NAME   take one out
+aerie memory remove NAME   take one out
 aerie tests           the test registry: where the suite's time goes, slowest first
 aerie tests show KEY  one test: what it protects, what it exercises, its history
 aerie tests note KEY "..." [--how "..."]   what it protects, and what it really runs
 aerie tests describe --from FILE.json      fill many at once, in one write
-aerie tests ingest [LOG]  record a run's real durations (BB_TEST_TIMING=1 output)
+aerie tests ingest [LOG]  record a run's real durations (AERIE_TEST_TIMING=1 output)
 aerie tests drift     what the runner reported that this list does not, and back
 aerie tests flagged   the ones sitting on a round timeout rather than working
 aerie history         one search over the notebook's logs: roadmap, bugs, memory
@@ -708,9 +739,9 @@ aerie phone touch tap X Y | hold X Y [--ms N] | glide X Y X Y... [--hand NAME] [
                    in front (another space's keyboard), and Approve for this
                    session does not cover it; aerie phone ui prints the screen's
                    layout under the same rule
-aerie vm [list]       this space's VMs (R91): state, OS, node, address, size, snapshots
+aerie vm [list]       this space's VMs: state, OS, node, address, size, snapshots
 aerie vm os           the operating systems a VM is made from
-aerie vm new NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE] [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "..."
+aerie vm add NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE] [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "..."
                    a VM on one of the space's nodes with VM host installed,
                    letting in this session's ssh key (made when there is none);
                    the space's Make VMs setting decides: deny refuses, ask
@@ -719,17 +750,17 @@ aerie vm new NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [
                    an administrator always allows; --disks gives it up to
                    three more, --pin, --mem-max and --share are as aerie vm
                    hardware says, --autostart starts it when its node boots
-aerie vm start|stop|restart|rm NAME [--force]
+aerie vm start|stop|restart|remove NAME [--force]
                    one VM, under the same setting; stop asks it to shut down,
                    --force pulls the plug
-aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-rm NAME SNAP
+aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-remove NAME SNAP
                    its state saved under a name and gone back to; a running
                    VM's memory is kept too, so a revert lands mid-program
 aerie vm grow NAME [vda|vdb|vdc|vdd] GB | disk-add NAME GB | eject NAME
                    a stopped VM's disk made larger or another added, and an
                    installer's ISO taken out of its drive
 aerie vm hardware NAME [--pin 2,3|none] [--share-cpus] [--mem-max 8G|none] [--share PATH|none] [--ro]
-                   a stopped VM's hardware beyond its size (R100), what is
+                   a stopped VM's hardware beyond its size, what is
                    named and no more: its vCPUs pinned to host threads, the
                    memory it may balloon up to, a folder of the space seen
                    inside it by mount -t virtiofs space /mnt; the LAN and a
@@ -737,7 +768,7 @@ aerie vm hardware NAME [--pin 2,3|none] [--share-cpus] [--mem-max 8G|none] [--sh
 aerie vm autostart NAME on|off
                    whether it starts when its node boots
 aerie vm devices [NODE]
-                   the USB devices on the space's VM hosts (R116), each
+                   the USB devices on the space's VM hosts, each
                    with what holds it: the host, a VM, or nothing
 aerie vm usb NAME give|take VENDOR:PRODUCT[:SERIAL] [--port 1-3]
                    a USB device to a VM, or back: a running VM has it now,
@@ -745,8 +776,49 @@ aerie vm usb NAME give|take VENDOR:PRODUCT[:SERIAL] [--port 1-3]
                    person on the bell, since a device can be a disk or a key
 aerie vm ip NAME | ssh NAME [COMMAND...]
                    its address, and ssh in as its account
+aerie k8s [status] [ENV]
+                   this space's Kubernetes environments: each
+                   workload's ready of desired, its version, its pods and
+                   where it answers, read through the controller, which
+                   holds every credential; a session never holds a kubeconfig
+aerie k8s logs ENV POD [--tail N] [--container NAME]
+                   the end of a pod's log
+aerie k8s deploy ENV [BRANCH|TAG|COMMIT] --why "..."
+aerie k8s rollback ENV --why "..."
+                   the repository at that ref built and deployed there (HEAD
+                   when none is named), or the last good deploy before the
+                   newest deployed again, its job followed to its end; under
+                   the space's *Agents may: Deploy to Kubernetes*: refused at
+                   deny, asked at ask, started at auto, and an environment
+                   marked production asks a person whatever it says
+aerie discord [status]
+                   this space's Discord server: the server its bot is
+                   in and the last plans, read through the controller, which
+                   holds the bot's token; a person connects it in the space's
+                   settings
+aerie discord pull    the server as it stands, written into .aerie/discord.yml
+                   in this repository, uncommitted, so a server is adopted
+aerie discord plan    what applying that layout would add, change and
+                   remove, each change that asks a person marked
+aerie discord apply --why "..."
+                   the layout made so, under the space's *Agents may: Manage
+                   Discord*: refused at deny, asked at ask, made at auto, and
+                   whatever removes, changes a permission or reaches members
+                   asks a person whatever it says
+aerie schedule [ls]
+                   this space's own schedules: each one's timetable in words,
+                   what a run does, its next run and its last
+aerie schedule add NAME "MIN HOUR DAY MONTH WEEKDAY" [--why "..."] -- ACTION [ARGS]
+                   one named action on a timetable, never a script: rebuild
+                   [CONTAINER], or deploy ENV [BRANCH|TAG|COMMIT]; cron's five
+                   fields in the controller's time, hourly at the most often;
+                   under the space's *Agents may: Set schedules* and the
+                   action's own dial: refused at deny, asked at ask, made at
+                   auto, and every run held to both again at its minute
+aerie schedule pause NAME | resume NAME | run NAME | remove NAME
+                   one of them put to sleep, woken, run once now, or removed
 aerie container       what container asks are waiting on an administrator
-aerie container new --why "..." --name NAME --compose FILE [--env FILE] [--node NODE] [--for PROJECT]
+aerie container add --why "..." --name NAME --compose FILE [--env FILE] [--node NODE] [--for PROJECT]
                    a container built from a compose file the session wrote,
                    under the space's *Agents may: Run its container*: refused
                    at deny, asked at ask (an administrator reads the file on
@@ -778,6 +850,12 @@ aerie ci-log          what CI printed on its last run here (`--list` for the run
 aerie forge whoami    what this space's token may do on its git host (GitHub,
                    GitLab, Gitea), as measured, and what to ask for; `measure`
                    asks the host again
+aerie forge owed      what the git host's settings owe this repository's own
+                   workflows: each environment a job is gated by has a
+                   required reviewer, no repository-level secret stands in
+                   for an environment's, a tag ruleset where a workflow runs
+                   on tags, outside contributors' runs approved first; a
+                   release is refused while one is owed (GitHub)
 aerie forge pr|issue|run|release ACTION [ARGS]
                    the git host worked through the controller with the
                    space's token, which never reaches a session: pr list,
@@ -789,10 +867,13 @@ aerie forge pr|issue|run|release ACTION [ARGS]
                    [--branch B], view ID, log ID [--lines N] [--job], rerun
                    ID [--failed], dispatch WORKFLOW --ref B [-f NAME=VALUE];
                    release list, view TAG. --state open|closed|all on a list,
-                   --json for the host's answer whole. Each needs what the
+                   --json for the host's answer whole, --body-file FILE (-
+                   for standard input) for a --body read from a file; an
+                   option no verb takes is refused. Each needs what the
                    token allows and the space's Permissions, On the git
                    host, permit (docs/git-hosts.md)
-aerie logs [-f] [N]   this boot's log
+aerie logs [-f] [N]   this boot's log; on a node the controller's, read
+                   through its diagnostics (aerie diag log), and not followed
 aerie logs -p [N]     a previous boot's log
 aerie logs --list     the kept boot logs, newest first
 aerie logs --node NAME [--agent|--runner|--nginx|--system|--kernel|--crash] [N]
@@ -826,6 +907,14 @@ aerie diag [--json] [SECTION...]
                    the Debug page, and its account has Controller Write.
                    Its `reports` section is what sessions on any space
                    reported about AerieOS, kept until a person clears them
+aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]
+                   the controller's own log whole, redacted as the rest: the
+                   last N lines (300, at most 5000), or the last of those
+                   holding WORDS in any case; the dashboard's own output
+                   (the default), the boot log with every warning after it,
+                   or the Docker manager's compose calls; this start's, or
+                   the one STARTS back. Asked for by name, never in the
+                   whole report, under the diagnostics' own grants
 aerie report "..." [--area A] [--repro "..." --reproduces always|sometimes|once|untried]
                    a problem with AerieOS itself, from a session on any
                    space: it goes into the controller's diagnostics rather
@@ -851,11 +940,15 @@ aerie pc [VERB] [--why "..."]
 aerie doctor          check everything that usually goes wrong
 
 # developing AerieOS itself, from inside it
-aerie dashboard test [SUITE...] [--at REF] [--loaded]  browser-test the dashboard from
-                   this checkout, isolated; --at runs a commit as it was (git archive, not the
-                   working tree); --loaded runs one suite beside a whole run's load, the gate's
-                   workers taking the longest of the rest, so a suite that fails only in a gate
-                   fails on demand
+aerie dashboard test [SUITE...] [--at REF] [--loaded] [--engine NAME]  browser-test the dashboard
+                   from this checkout, isolated, each suite in every engine the store carries
+                   (Chromium, Firefox, WebKit: aerie capture browsers), each engine a fresh world
+                   and its results named by it; --engine (again for more, or AERIE_TEST_ENGINES)
+                   narrows, and a suite that needs Chromium's own protocol says so at its head and
+                   is said skipped in the others; --at runs a commit as it was (git archive, not
+                   the working tree); --loaded runs one suite beside a whole run's load, the
+                   gate's workers taking the longest of the rest, so a suite that fails only in a
+                   gate fails on demand; aerie tests probe FILE takes --engine the same way
 aerie dashboard dev   serve the live dashboard from ./scripts/dashboard (--off reverts)
 aerie dashboard status  which copy of the dashboard is serving
 aerie dashboard trace [SECONDS]  what the dashboard was asked over the last SECONDS, by endpoint and who asked, with how long each took
@@ -897,7 +990,7 @@ aerie capture browsers | devices [WORDS]
                    the screen; --scheme dark|light and --set NAME=VALUE the
                    rest of what a browser's context takes (locale, timezoneId,
                    reducedMotion)
-aerie capture ls      the captures in this space's dist/ (reels and emulator
+aerie capture list      the captures in this space's dist/ (reels and emulator
                    shots), each with who asked and when: the Artifacts view's
                    Captures fold, in the terminal
 aerie capture prune [--days N] [NAME...]
@@ -939,6 +1032,45 @@ aerie tool sound make PRESET [--seed N] [--name N] [--wav]  a sound effect for a
                    recording says with its times (whisper), which need the
                    audio toolchain
 aerie toolchains             SDKs kept outside the image: status, check, install X, update X, remove X
+
+Who each verb is for, and what a release may change of it:
+  public     a person's and a script's to rely on. Its name, its flags and what
+             it prints as data stay as they are within a major release, and
+             a spelling that is replaced keeps working. Data is --json, on
+             every verb that has it a document that says its format (a number)
+             and its kind first and only ever gains fields within a format;
+             --format json|yaml|markdown is the same document in another dress.
+             The one exception is aerie forge --json, the git host's own answer
+  session    a coding agent's session's alone: what it asks of a person, what it
+             reports, what it is handed. Its name and flags are kept the same
+             way; its words are written for the agent and may be reworded
+  internal   AerieOS's own plumbing, and the tools of AerieOS's own tree: may
+             change in any release
+
+One word each for listing, removing and making, on every verb: list, remove
+and add. A spelling a verb had before (ls, rm, new, create, forget) still
+works and is no longer shown. aerie forge keeps its git host's own words.
+
+How a verb ends, by its exit code, so a script tells them apart unread:
+  0          done
+  1          failed, or refused: the line that starts [aerie] ERROR says why
+  10         held: asked, and it waits for a person; nothing has changed yet
+  11         denied: a person answered no
+  12         unanswered: asked, and nobody answered in the time the verb waits
+  A few verbs have one more of their own, said where the verb is: 2 from
+  aerie roadmap when the list changed since it was read, 3 from aerie capture
+  shot when the page did not answer, 75 from aerie rules check when the rules
+  could not be read
+
+  public     status, version, changelog, projects, work, catchup, history, roadmap, bug,
+             rules, design, wiki, memory, brief, transcripts, settings, build, test, run,
+             tests, jobs, node, nodes, logs, ci-log, diag, doctor, lint, git, forge, devapp,
+             vm, k8s, discord, schedule, emu, browser, capture, tool, toolchains, sign, gpu,
+             proc, tidy, map, users, findings
+  session    container, phone, tool install, report, root, pc, preamble
+  internal   tests unit, tests root, tests lab, tests keep, tests probe, tests coverage,
+             tests preflight, tests bisect, login, token, router-key, shell, ci-labels,
+             dashboard, drift
 ```
 
 ## The apps a person installs
@@ -954,7 +1086,7 @@ once.
 | Where | What |
 |---|---|
 | Build, Apps | each offered app with its version, **Download**, and how to connect it |
-| Settings, Profile | the browsers signed in as you, each with **Sign out**, and the devices, each with **Disconnect** |
+| You, Profile | the browsers signed in as you, each with **Sign out**, and the devices, each with **Disconnect** |
 | `GET /apps/NAME/FILE` | one file the controller holds (`android`), for anybody signed in |
 | `GET /api/apps` | what is offered and held: each app's files, their sha256 and size, the release, when it last looked |
 | `POST /api/v1/device/apps` | the same for a device's app (its own token), to update itself from; `GET /api/v1/device/app-file?app=NAME&file=FILE` fetches one |

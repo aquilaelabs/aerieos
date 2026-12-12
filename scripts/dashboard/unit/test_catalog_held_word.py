@@ -76,7 +76,7 @@ class Word(unittest.TestCase):
     def test_an_offer_s_row_carries_the_word_and_why(self):
         idx = parsed(entry("pinned", held="pinned"), entry("installer", held="installer", online=SENTENCE), entry("bare", held="installer"),
                      entry("opened", held="open"), entry("none"), entry("whoami", kind="app", held="pinned"), entry("loose", kind="app", held="open"))
-        rows = {r["name"]: r for r in library.rows({"items": [], "platform": "linux/amd64"}, [], [], idx, {})}
+        rows = {r["name"]: r for r in library.rows({"items": [], "platform": "linux/amd64"}, [], idx, {})}
         self.assertEqual({n: r["held"] for n, r in rows.items()}, {
             "pinned": {"word": "pinned", "why": packformat.PINNED_SAID},
             "installer": {"word": "installer", "why": SENTENCE},

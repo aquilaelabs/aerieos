@@ -1,4 +1,4 @@
-"""The NVIDIA container toolkit (R102): the agent's census of it, the row
+"""The NVIDIA container toolkit: the agent's census of it, the row
 the Library and the Installed page draw from that census, what a job is refused for first,
 and the gate a compose file that reserves the GPU meets before it starts.
 test_sandbox_gpu.py runs the helper's own install and removal."""
@@ -239,6 +239,24 @@ class ComposeGate(unittest.TestCase):
             self.asked.append((project, nid))
             return text
         devapp.gpu_why = f
+
+    def test_a_fixed_container_name_another_container_holds_is_said_before_the_build(self):
+        cfg = {"services": {"app": {"container_name": "Aerie-Workshop"}, "db": {"image": "postgres"}}}
+        was = devapp._pname
+        self.addCleanup(lambda: setattr(devapp, "_pname", was))
+        devapp._pname = lambda project, instance="main": f"{project}-{instance}"
+        mine = devapp._pname("p", "second")
+        there = {"containers": [{"name": "Aerie-Workshop", "project": "somebody-elses"}, {"name": "db-1", "project": mine}]}
+        got = devapp.name_gate("p", "second", cfg, there)
+        self.assertIn("names its container Aerie-Workshop", got)
+        self.assertIn("an override that sets another container_name", got)
+        # Its own container of that name is the one Up replaces.
+        own = {"containers": [{"name": "Aerie-Workshop", "project": mine}]}
+        self.assertEqual(devapp.name_gate("p", "second", cfg, own), "")
+        # A name nobody holds, and a compose that fixes none, hold nothing;
+        # the second never reads the daemon.
+        self.assertEqual(devapp.name_gate("p", "second", cfg, {"containers": []}), "")
+        self.assertEqual(devapp.name_gate("p", "second", {"services": {"web": {"image": "nginx"}}}), "")
 
     def test_a_compose_that_does_not_ask_is_not_held_and_nothing_is_asked(self):
         self.why("x has no NVIDIA container toolkit")

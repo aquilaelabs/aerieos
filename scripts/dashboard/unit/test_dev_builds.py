@@ -1,8 +1,8 @@
-"""artifacts.sweep_dev_builds (R105): of each product's dev builds in a
+"""artifacts.sweep_dev_builds: of each product's dev builds in a
 project's dist/, the files of the newest few builds stay, whatever they are
 named after the version, and a signed build keeps its signed copy alone. A
 product is the name before the version; a release and a file with no
-version are never swept by count (the operator, 6 Oct)."""
+version are never swept by count."""
 import os
 import sys
 import tempfile
@@ -32,7 +32,7 @@ class DevBuilds(unittest.TestCase):
         return name
 
     def test_the_newest_three_builds_stay_whatever_they_are_named(self):
-        # Shebang-DevBoard's dist/ on 6 Oct: its first builds were -debug,
+        # One space's dist/: its first builds were -debug,
         # its later ones -release, and the old name was "the newest of its
         # kind" for good. A build is its number, so the old names go.
         debug = [self.make(f"P-0.1.0-dev.{n}-abcdef{n}-debug.apk") for n in (54, 60, 63)]

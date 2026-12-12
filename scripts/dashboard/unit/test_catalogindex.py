@@ -1,4 +1,4 @@
-"""The vetted catalog's index (R169 step 2): signed by the maintainers'
+"""The vetted catalog's index: signed by the maintainers'
 key, verified against the public half the install ships before an entry
 is read, a tampered or re-signed index refused with the one before kept,
 each entry held to its shape, and a withdrawn pack the install holds put
@@ -31,18 +31,26 @@ class Index(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
+        # What a test here points at its own folder goes back as it was: the
+        # modules of a bucket share a process, and the next to read the
+        # catalog's key would be reading a file that is gone.
+        was = {k: getattr(catalogindex, k) for k in ("PUB_FILE", "FRESH_PUB_FILE", "STATE", "mirror_index")}
+        self.addCleanup(lambda: [setattr(catalogindex, k, v) for k, v in was.items()])
+        self.addCleanup(lambda: catalogindex._cache.update(at=0.0, index=None, error="", missed={}))
+        # A catalog asked behind a read lands before the folder goes.
+        self.addCleanup(catalogindex.settle)
         catalogindex.configure(state=self.d)
         catalogindex._cache.update(at=0.0, index=None, error="")
         self.priv = ed25519.Ed25519PrivateKey.generate()
         self.pub = self.priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         pubfile = os.path.join(self.d, "catalog.pub")
-        open(pubfile, "w").write("builderbot-catalog-ed25519 " + self.pub.hex() + "\n")
+        open(pubfile, "w").write(f"{catalogindex.product.ORIGIN}-catalog-ed25519 " + self.pub.hex() + "\n")
         catalogindex.PUB_FILE = pubfile
 
     def signed(self, packs, generated="2026-10-28T00:00:00Z"):
         """index.json and index.sig over it; `generated` None leaves the date out."""
         data = json.dumps({"version": 1, **({} if generated is None else {"generated": generated}), "packs": packs}).encode()
-        sig = "builderbot-catalog-ed25519-signature " + self.priv.sign(data).hex() + "\n"
+        sig = f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + self.priv.sign(data).hex() + "\n"
         return data, sig
 
     def served(self, packs, generated="2026-10-28T00:00:00Z"):
@@ -54,6 +62,65 @@ class Index(unittest.TestCase):
     def on_disk(self):
         with open(os.path.join(self.d, "catalog-index.json"), encoding="utf-8") as f:
             return json.load(f)
+
+    def test_an_index_is_current_as_long_as_its_freshness_statement_says(self):
+        # A frozen index (one a mirror keeps answering after it
+        # was replaced) is said on the Doctor once it is no longer current.
+        import calendar
+        import hashlib
+        import time
+        fresh = ed25519.Ed25519PrivateKey.generate()
+        fpub = fresh.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        data, sig = self.signed([ENTRY], generated="2026-11-01T00:00:00Z")
+        made = calendar.timegm(time.strptime("2026-11-01T00:00:00Z", "%Y-%m-%dT%H:%M:%SZ"))
+
+        def stmt(sha, expires="2026-12-01T00:00:00Z", key=fresh):
+            body = json.dumps({"version": 1, "index_sha256": sha, "made": "2026-11-17T00:00:00Z", "expires": expires}).encode()
+            return body, f"{catalogindex.product.ORIGIN}-catalog-fresh-ed25519-signature " + key.sign(body).hex() + "\n"
+        sha = hashlib.sha256(data).hexdigest()
+        until = calendar.timegm(time.strptime("2026-12-01T00:00:00Z", "%Y-%m-%dT%H:%M:%SZ"))
+        now = made + 20 * 86400
+        self.assertEqual(catalogindex.fresh_until(data, made, *stmt(sha), keys=[fpub], now=now), until)
+        self.assertEqual(catalogindex.fresh_until(data, made, *stmt("0" * 64), keys=[fpub], now=now), made + catalogindex.FRESH_GRACE_S,
+                         "a statement about another index says nothing of this one")
+        self.assertEqual(catalogindex.fresh_until(data, made, *stmt(sha, key=self.priv), keys=[fpub], now=now),
+                         made + catalogindex.FRESH_GRACE_S, "the index's own key does not say it is current")
+        self.assertEqual(catalogindex.fresh_until(data, made, None, None, keys=[fpub], now=now), made + catalogindex.FRESH_GRACE_S)
+        self.assertEqual(catalogindex.fresh_until(data, made, *stmt(sha, "2030-01-01T00:00:00Z"), keys=[fpub], now=now),
+                         now + catalogindex.FRESH_MOST_S, "never more than sixty days on")
+        # Fetched with the statement beside it, and the Doctor's word on it.
+        fpubfile = os.path.join(self.d, "catalog-fresh.pub")
+        open(fpubfile, "w").write(f"{catalogindex.product.ORIGIN}-catalog-fresh-ed25519 " + fpub.hex() + "\n")
+        was = catalogindex.FRESH_PUB_FILE
+        catalogindex.FRESH_PUB_FILE = fpubfile
+        self.addCleanup(setattr, catalogindex, "FRESH_PUB_FILE", was)
+        fb, fs = stmt(sha)
+        files = {"index.json": data, "index.sig": sig.encode(), "fresh.json": fb, "fresh.sig": fs.encode()}
+        got = catalogindex.fetch("https://mirror.example/", opener=lambda u: files[u.rsplit("/", 1)[1]])
+        self.assertEqual(got["index"]["fresh_until"], until)
+        self.assertEqual(catalogindex.doctor_lines("https://mirror.example/", now=until - 60), [])
+        lines = catalogindex.doctor_lines("https://mirror.example/", now=until + 60)
+        self.assertEqual([ln["level"] for ln in lines], ["warn"])
+        self.assertIn("has not said its index is current since 01 Dec", lines[0]["text"])
+        catalogindex.FRESH_PUB_FILE = os.path.join(self.d, "none.pub")
+        self.assertEqual(catalogindex.doctor_lines("https://mirror.example/", now=until + 60), [], "an install shipping no freshness key asks for none")
+
+    def test_the_doctor_says_a_catalog_that_could_not_be_taken(self):
+        # No answer, or a signature that does not hold: the Library shows
+        # what was kept, or nothing, so the Doctor is where the why is said.
+        was = dict(catalogindex._cache)
+        self.addCleanup(lambda: (catalogindex._cache.clear(), catalogindex._cache.update(was)))
+        catalogindex._cache.update(at=0.0, index=None, error="", missed={})
+        self.assertEqual(catalogindex.doctor_lines("https://down.example/"), [])
+
+        def nothing(u):
+            raise OSError("no route to host")
+        got = catalogindex.index("https://down.example/", fresh=True, opener=nothing)
+        self.assertIn("did not answer", got["error"])
+        lines = catalogindex.doctor_lines("https://down.example/")
+        self.assertEqual([ln["level"] for ln in lines], ["warn"])
+        self.assertIn("the vetted catalog could not be taken: the catalog did not answer", lines[0]["text"])
+        self.assertEqual(catalogindex.doctor_lines("https://other.example/"), [], "another address's trouble is not this one's")
 
     def test_an_older_signed_index_is_refused_and_the_kept_one_still_answers(self):
         # Whoever can answer at the catalog's address can serve an index the
@@ -128,7 +195,7 @@ class Index(unittest.TestCase):
         self.assertNotIn("error", catalogindex.fetch(url, opener=self.served([ENTRY], "2026-10-29T00:00:00Z")))
         # Once a dated one is kept, one with no date is refused again.
         self.assertIn("does not say when it was made", catalogindex.fetch(url, opener=self.served([ENTRY], None))["error"])
-        # The index kept is one address's (B443): another catalog's first
+        # The index kept is one address's: another catalog's first
         # answer is not measured against it.
         other = catalogindex.fetch("https://other.example/", opener=self.served([ENTRY], "2026-10-01T00:00:00Z"))
         self.assertNotIn("error", other, other)
@@ -146,6 +213,27 @@ class Index(unittest.TestCase):
             catalogindex.mirror_index = lambda g=mirror_made: {"generated": g, "packs": [], "mirror": True}
             got = catalogindex.fetch(url, opener=down)["index"]
             self.assertEqual(bool(got.get("mirror")), answers, mirror_made)
+
+    def test_a_kept_index_from_before_a_new_floor_never_hands_the_read_to_an_older_mirror(self):
+        # A release's floor that moved past the kept index made every mirror
+        # answer in its place, one older than the kept index too (review of
+        # 22 Nov): the choice compares the two moments alone.
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        was = catalogindex.PUB_FILE
+        catalogindex.PUB_FILE = os.path.join(d, "catalog.pub")
+        self.addCleanup(setattr, catalogindex, "PUB_FILE", was)
+        with open(os.path.join(d, "catalog-floor"), "w") as f:
+            f.write("2026-11-20T00:00:00Z\n")
+        self.addCleanup(setattr, catalogindex, "mirror_index", None)
+        kept = {"generated": "2026-11-10T00:00:00Z", "packs": []}
+        for mirror_made, answers in (("2026-11-01T00:00:00Z", False), ("2026-11-10T00:00:00Z", False),
+                                     ("2026-11-15T00:00:00Z", True), ("soon", False)):
+            catalogindex.mirror_index = lambda g=mirror_made: {"generated": g, "packs": [], "mirror": True}
+            self.assertEqual(bool(catalogindex._newest(kept).get("mirror")), answers, mirror_made)
+        # A kept index that says no moment yields to a mirror that does.
+        catalogindex.mirror_index = lambda: {"generated": "2026-11-01T00:00:00Z", "packs": [], "mirror": True}
+        self.assertTrue(catalogindex._newest({"packs": []}).get("mirror"))
 
     def test_an_imported_mirror_is_a_floor_under_what_the_catalog_answers(self):
         # Two signed indexes and no word in either on which is the newest:
@@ -194,7 +282,7 @@ class Index(unittest.TestCase):
         self.assertEqual([p["name"] for p in r2["index"]["packs"]], ["ghidra"], "the index kept before stands")
         # Signed by another key: the same refusal.
         other = ed25519.Ed25519PrivateKey.generate()
-        files3 = {"index.json": data, "index.sig": ("builderbot-catalog-ed25519-signature " + other.sign(data).hex()).encode()}
+        files3 = {"index.json": data, "index.sig": (f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + other.sign(data).hex()).encode()}
         self.assertIn("does not match", catalogindex.fetch("https://catalog.example/", opener=lambda u: files3[u.rsplit("/", 1)[1]])["error"])
         # The network gone: the one before, with the reason.
         def down(u):
@@ -203,11 +291,34 @@ class Index(unittest.TestCase):
         self.assertIn("did not answer", r4["error"])
         self.assertEqual(len(r4["index"]["packs"]), 1)
         # Another address under Controller settings: neither the cache nor
-        # the kept index is the old catalog's answer (B443).
+        # the kept index is the old catalog's answer.
         r5 = catalogindex.index("https://other.example/", opener=down)
         self.assertIn("did not answer", r5["error"])
         self.assertIsNone(r5["index"])
         self.assertEqual(len(catalogindex.index("https://catalog.example/", opener=down)["index"]["packs"]), 1)
+
+    def test_a_test_world_asks_no_catalog_but_one_on_its_own_machine(self):
+        kept = {"packs": [dict(ENTRY)], "fetched_at": 0}
+        json.dump(kept, open(os.path.join(self.d, "catalog-index.json"), "w"))
+        asked = []
+
+        def urlopen(u, timeout=0):
+            asked.append(u)
+            raise OSError("nobody home")
+        with mock.patch.object(catalogindex.urllib.request, "urlopen", urlopen):
+            with mock.patch.dict(os.environ, {"AERIE_CATALOG_OFFLINE": "1"}):
+                for url in (None, "https://example.com/catalog/", "http://192.0.2.1/c/"):
+                    got = catalogindex.fetch(url)
+                    self.assertEqual((got["error"], got["index"]["packs"][0]["name"]), ("the catalog did not answer: " + catalogindex.OFFLINE, "ghidra"), url)
+                self.assertEqual(asked, [], "nothing went out")
+                # One a suite serves itself is asked as ever, and so is a reader handed in.
+                self.assertIn("nobody home", catalogindex.fetch("http://127.0.0.1:9/")["error"])
+                self.assertEqual(asked, ["http://127.0.0.1:9/index.json"])
+                self.assertIn("handed", catalogindex.fetch("https://example.com/catalog/", lambda u: (_ for _ in ()).throw(OSError("handed")))["error"])
+            # Without the seam the catalog is asked.
+            os.environ.pop("AERIE_CATALOG_OFFLINE", None)
+            self.assertIn("nobody home", catalogindex.fetch("https://example.com/catalog/")["error"])
+            self.assertEqual(len(asked), 2)
 
     def test_the_index_as_last_read_is_answered_without_asking(self):
         # What a press on Update reads: never the network.
@@ -255,19 +366,19 @@ class Index(unittest.TestCase):
             self.assertIn('"catalog_index": catalogindex.said(settings.get("catalog_url") or None) if users.is_admin(who) else None,', f.read())
 
     def test_an_index_signed_by_the_spare_is_read_as_one_signed_by_the_key(self):
-        # R232: the install ships the key and its spare; an index signed by
+        # The install ships the key and its spare; an index signed by
         # either is read, and a third key's is still refused.
         data, sig = self.signed([ENTRY])
         spare = ed25519.Ed25519PrivateKey.generate()
         spare_pub = spare.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         other = ed25519.Ed25519PrivateKey.generate()
-        open(catalogindex.PUB_FILE, "a").write("builderbot-catalog-ed25519 " + spare_pub.hex() + "\n")
+        open(catalogindex.PUB_FILE, "a").write(f"{catalogindex.product.ORIGIN}-catalog-ed25519 " + spare_pub.hex() + "\n")
         self.assertEqual(catalogindex._pubkeys(), [self.pub, spare_pub])
         self.assertEqual(catalogindex.verify(data, sig), "")
-        self.assertEqual(catalogindex.verify(data, "builderbot-catalog-ed25519-signature " + spare.sign(data).hex()), "")
-        self.assertIn("does not match", catalogindex.verify(data, "builderbot-catalog-ed25519-signature " + other.sign(data).hex()))
+        self.assertEqual(catalogindex.verify(data, f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + spare.sign(data).hex()), "")
+        self.assertIn("does not match", catalogindex.verify(data, f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + other.sign(data).hex()))
         # A file of three keys, or one with a line that is not a key, is no key at all.
-        open(catalogindex.PUB_FILE, "a").write("builderbot-catalog-ed25519 " + spare_pub.hex() + "\n")
+        open(catalogindex.PUB_FILE, "a").write(f"{catalogindex.product.ORIGIN}-catalog-ed25519 " + spare_pub.hex() + "\n")
         self.assertEqual(catalogindex._pubkeys(), [])
         self.assertIn("ships no catalog key", catalogindex.verify(data, sig))
 
@@ -287,12 +398,47 @@ class Index(unittest.TestCase):
         # Within the hour the kept copy answers without the network.
         self.assertEqual(len(catalogindex.index("https://catalog.example/", opener=down_fail)["index"]["packs"]), 2)
 
+    def test_an_index_kept_past_its_hour_answers_at_once_and_the_catalog_is_asked_behind_it(self):
+        # The read waited on the network, two fetches of 20 seconds
+        # each with the host down, and the Library stalled every few minutes.
+        url = "https://catalog.example/"
+        catalogindex.fetch(url, opener=self.served([ENTRY], "2026-10-29T00:00:00Z"))
+        kept = self.on_disk()
+        kept["fetched_at"] = 0
+        with open(os.path.join(self.d, "catalog-index.json"), "w", encoding="utf-8") as f:
+            json.dump(kept, f)
+        catalogindex._cache.update(at=0.0, index=None, missed={})
+        import threading
+        asked, gate = [], threading.Event()
+        newer = self.served([ENTRY, dict(ENTRY, name="newer")], "2026-10-29T00:00:01Z")
+
+        def slow(u):
+            asked.append(u)
+            gate.wait(5)
+            return newer(u)
+        got = catalogindex.index(url, opener=slow)
+        self.assertEqual((got["error"], len(got["index"]["packs"])), ("", 1), "the kept index, at once")
+        again = catalogindex.index(url, opener=slow)
+        self.assertEqual(len(again["index"]["packs"]), 1)
+        gate.set()
+        catalogindex.settle()
+        self.assertEqual(len([u for u in asked if u.endswith("index.json")]), 1, "asked once behind both reads")
+        self.assertEqual(len(catalogindex.index(url, opener=down_fail)["index"]["packs"]), 2, "and what it brought is read next")
+
 
 def down_fail(u):
     raise AssertionError("the kept index should have answered")
 
 
 class Made(unittest.TestCase):
+    def setUp(self):
+        # No floor but one a test writes: the shipped one moves at every
+        # release, past the moments compared here.
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        self.addCleanup(setattr, catalogindex, "PUB_FILE", catalogindex.PUB_FILE)
+        catalogindex.PUB_FILE = os.path.join(d, "catalog.pub")
+
     def test_an_index_s_date_is_read_as_a_time_and_compared_one_way(self):
         made, older = catalogindex.made, catalogindex.older
         self.assertEqual(made({"generated": "1970-01-01T00:00:10Z"}), 10)
@@ -356,6 +502,11 @@ class Made(unittest.TestCase):
             self.assertEqual(version.floor_behind("p"), "", "a tree that ships no floor")
             (tree / "config").mkdir()
             (tree / "config" / "catalog-floor").write_text("# the oldest taken\n2026-11-12T21:34:58Z\n")
+            # A file of that name holds a release to nothing: the
+            # repository says it ships a floor, and where (.aerie/release.json).
+            self.assertEqual(version.floor_behind("p"), "", "a file of the same name asks for nothing")
+            (tree / ".aerie").mkdir()
+            (tree / ".aerie" / "release.json").write_text('{"catalog_floor": "config/catalog-floor"}')
             said = version.floor_behind("p")
             self.assertEqual(said, "config/catalog-floor says 2026-11-12T21:34:58Z and the catalog's newest signed index was made at "
                                    "2026-11-20T08:00:00Z: move the floor to it, commit, then release")
@@ -374,12 +525,12 @@ class Made(unittest.TestCase):
         src = open(version.__file__, encoding="utf-8").read()
         self.assertEqual(src.count("if why := floor_behind(project, comp):"), 2)
         server = open(os.path.join(os.path.dirname(version.__file__), "server.py"), encoding="utf-8").read()
-        self.assertIn("version.catalog_made = lambda: str((catalogindex.index(settings.get(\"catalog_url\") or None)", server)
+        self.assertRegex(server, r"give\(version,\n(?:.*\n){0,12}?\s+catalog_made=lambda: str\(\(catalogindex\.index\(settings\.get\(\"catalog_url\"\) or None\)")
 
 
 class Folders(unittest.TestCase):
     def test_an_entry_in_a_folder_keeps_its_path_and_a_bad_one_is_dropped(self):
-        # R170 step 6: the catalog's own packs live in folders of its repository.
+        # The catalog's own packs live in folders of its repository.
         good = {**ENTRY, "name": "jdk", "path": "packs/official/jdk", "kind": "app"}
         bad = {**ENTRY, "name": "evil", "path": "../etc"}
         plain = {**ENTRY, "name": "plain"}
@@ -390,7 +541,7 @@ class Folders(unittest.TestCase):
 
 class Kinds(unittest.TestCase):
     def test_an_entrys_kind_and_folder_are_kept(self):
-        # R170 steps 6 and 7, R172: a pack, a Docker app or a service, in a folder of its repository.
+        # A pack, a Docker app or a service, in a folder of its repository.
         rows = [{**ENTRY, "name": "jdk", "path": "packs/official/jdk"}, {**ENTRY, "name": "whoami", "kind": "app", "path": "packs/apps/whoami"},
                 {**ENTRY, "name": "model-router", "kind": "service"}, {**ENTRY, "name": "evil", "path": "../etc"}, {**ENTRY, "name": "odd", "kind": "thing"}]
         idx, why = catalogindex.parse(json.dumps({"version": 1, "generated": "x", "packs": rows}).encode())
@@ -402,7 +553,7 @@ class Kinds(unittest.TestCase):
 
 class Shipped(unittest.TestCase):
     def test_a_coding_agent_s_entry_says_its_recipe_s_rev(self):
-        # R169 step 13: an install fetches an agent's pack only when the
+        # An install fetches an agent's pack only when the
         # index says its install recipe is newer than the release's.
         packs = [dict(ENTRY, name="open", tier="official", path="packs/agents/open", install_rev=3),
                  dict(ENTRY, name="grok", tier="official", path="packs/agents/grok", install_rev="3"),
@@ -424,16 +575,16 @@ class Shipped(unittest.TestCase):
         idx, why = catalogindex.parse(json.dumps({"version": 1, "packs": [dict(ENTRY, name="gemini", label=" Gemini "), dict(ENTRY, name="otter", label=7)]}).encode())
         self.assertEqual(why, "")
         self.assertEqual([p.get("label") for p in idx["packs"]], ["Gemini", None])
-        by = {r["name"]: r["label"] for r in library.rows({"items": []}, [], [], idx, {})}
+        by = {r["name"]: r["label"] for r in library.rows({"items": []}, [], idx, {})}
         self.assertEqual(by, {"gemini": "Gemini", "otter": "otter"})
 
     def test_the_image_carries_the_key_the_index_is_checked_against(self):
         # Left out, every released install said it ships no catalog key and
-        # trusted no index (B451); a bare-metal install lays out by the same lines.
+        # trusted no index; a bare-metal install lays out by the same lines.
         root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
         with open(os.path.join(root, "Dockerfile"), encoding="utf-8") as f:
             self.assertIn("COPY config/catalog.pub /opt/aerieos/config/catalog.pub", f.read())
-        # ...the key and its spare on the second line (R232), a key of its own.
+        # ...the key and its spare on the second line, a key of its own.
         keys = catalogindex._pubkeys(os.path.join(root, "config", "catalog.pub"))
         self.assertEqual(len(set(keys)), 2, "the repository names the catalog's key and a spare for it")
 

@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# AerieOS's own page on this machine's own screen: a compositor that shows
+# one window full screen (cage) and a small browser in it (cog, WPE WebKit),
+# opened on the dashboard this machine serves. No second program draws an
+# installer or a setup: the page a phone on the LAN gets is the page here.
+#
+#   kiosk display   whether a screen is connected (exit 0), for the unit's
+#                   condition: with none, nothing starts and the console is
+#                   what it was
+#   kiosk ready     as root, before the session: wait for the dashboard to
+#                   answer, then bring the unit's terminal to the front, so
+#                   the session that starts on it is the one on show
+#   kiosk run       the browser alone, as the account that owns nothing
+#   kiosk console   as root, after it ends: the first terminal to the front
+#                   again, so a screen that would not draw shows the console
+#
+# It runs on a terminal of its own (the unit's), so the console's login on
+# the first one is never taken: Ctrl+Alt+F1 is the way there.
+set -euo pipefail
+ENV="${AERIE_CONTROLLER_ENV:-/etc/aerieos-controller/controller.env}"
+DRM="${AERIE_DRM_DIR:-/sys/class/drm}"
+
+display() {
+    local s
+    for s in "$DRM"/card*-*/status; do
+        [ -r "$s" ] && [ "$(cat "$s" 2>/dev/null)" = connected ] && return 0
+    done
+    return 1
+}
+
+page() {
+    local port
+    port="$(sed -n 's/^DASHBOARD_PORT=//p' "$ENV" 2>/dev/null | tail -n 1 | tr -dc '0-9' || true)"
+    echo "http://127.0.0.1:${port:-7680}/"
+}
+
+# The terminal N brought to the front and waited for: the kernel's own two
+# calls (VT_ACTIVATE, VT_WAITACTIVE), since the image carries no chvt.
+front() {
+    python3 -c 'import fcntl, os, sys
+fd = os.open("/dev/tty0", os.O_RDWR | os.O_NOCTTY)
+fcntl.ioctl(fd, 0x5606, int(sys.argv[1]))
+fcntl.ioctl(fd, 0x5607, int(sys.argv[1]))' "$1"
+}
+
+ready() {
+    local url
+    url="$(page)"
+    # The controller is a few seconds behind this on a disk and a minute or
+    # two on a medium read for the first time: the screen keeps the boot's
+    # own lines until the page answers.
+    for _ in $(seq 1 900); do
+        curl -s -o /dev/null --max-time 3 "$url" && break
+        sleep 2
+    done
+    # A session is the one on show when its terminal is the one in front as
+    # it starts; one started behind another waits to be switched to, and the
+    # compositor gives up waiting.
+    front "${1:-7}" || echo "aerieos-kiosk: terminal ${1:-7} could not be brought to the front"
+}
+
+run() {
+    local url
+    url="$(page)"
+    # What logind makes of this session, said once on the console: a screen
+    # that stays dark is read from these lines.
+    echo "aerieos-kiosk: session ${XDG_SESSION_ID:-none}: $(loginctl show-session "${XDG_SESSION_ID:-}" -p Active -p State -p VTNr -p Seat -p Class -p Type 2>&1 | tr '\n' ' '), in front: $(cat /sys/class/tty/tty0/active 2>/dev/null)"
+    # A machine with no card a driver draws with still shows the page, drawn
+    # by the processor; and its pointer is drawn with the page, since a
+    # virtual screen's own pointer plane is often not there.
+    export WLR_RENDERER_ALLOW_SOFTWARE=1 WLR_NO_HARDWARE_CURSORS=1
+    # Where the compositor keeps its socket: the session's own folder where
+    # logind made one, this unit's otherwise.
+    if [ ! -d "${XDG_RUNTIME_DIR:-}" ] || [ ! -w "${XDG_RUNTIME_DIR:-}" ]; then
+        export XDG_RUNTIME_DIR="${HOME:-/run/aerieos-kiosk}"
+    fi
+    # A start that ended (the unit starts it again) is tried the other way
+    # the next time: the compositor drawing with no card's help at all, then
+    # the first way again, so a screen neither way draws on is said on the
+    # console by both and one that either draws on comes up.
+    local tries="${HOME:-/run/aerieos-kiosk}/starts" n=0
+    n="$(cat "$tries" 2>/dev/null || echo 0)"
+    echo "$(( n + 1 ))" > "$tries" 2>/dev/null || true
+    if [ "$(( n % 2 ))" = 1 ]; then
+        echo "aerieos-kiosk: start $(( n + 1 )), drawing without the card"
+        export WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1
+    fi
+    exec cage -s -- cog --platform=wl "$url"
+}
+
+case "${1:-}" in
+    display) display ;;
+    ready) ready "${2:-7}" ;;
+    run) run ;;
+    console) front 1 || true ;;
+    *) echo "usage: kiosk display|ready [N]|run|console" >&2; exit 64 ;;
+esac

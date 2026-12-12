@@ -1,9 +1,9 @@
-"""The files a release must carry, checked on the forge when its CI ends
-(R190 step 4, R206 step 6): a project lists them in `.release-files` at its
+"""The files a release must carry, checked on the forge when its CI ends:
+a project lists them in `.release-files` at its
 root, one name a line with @VER@ for the release's version, and a release
 whose page is short of one is a red row on the bell naming the file and
 why; one that has them all is said complete. The 0.9.0 dev release went out
-with no APK and nothing said so until somebody looked (the operator, 30 Oct).
+with no APK and nothing said so until somebody looked.
 
 The list is read at the release's own tag, so a later commit changing it
 does not change what an older release is held to. `*` matches as a shell
@@ -19,16 +19,17 @@ host, which ends its watch.
 
     configure(state=, workspace=, write_json_fn=)
     wanted(project, tag)   the names the release must carry, or []
+    drafts(project)        the drafts waiting, each with what it still lacks
+    draft(project, act, tag, notes)   a draft's notes kept, or the draft published
     expect(project, tag)   a release's tag just pushed: check it as CI ends
     check(project)         check the expected releases that are due
     attention(projects)    the bell's rows
-    start()                the loop
+    start                the loop
 """
 import fnmatch
 import hashlib
 import json
 import os
-import subprocess
 import threading
 import time
 from pathlib import Path
@@ -41,12 +42,15 @@ STATE = Path("/config")
 WORKSPACE = Path("/workspace")
 write_json = None
 
-MANIFEST = ".release-files"
-WAIT_S = int(os.environ.get("BB_RELEASEFILES_WAIT", str(3 * 3600)))
+# The list's places in a repository, read at a tag: .aerie/release-files,
+# then .release-files where it was before (lib/repofiles.py's, said here
+# because a tag is read through git, not from the tree).
+MANIFESTS = (".aerie/release-files", ".release-files")
+WAIT_S = int(os.environ.get("AERIE_RELEASEFILES_WAIT", str(3 * 3600)))
 GIVE_UP_S = 3 * 86400
 # How often a release past GIVE_UP_S whose row still stands is asked after.
 GONE_S = 86400
-TICK_S = int(os.environ.get("BB_RELEASEFILES_TICK", "180"))
+TICK_S = int(os.environ.get("AERIE_RELEASEFILES_TICK", "180"))
 # The signed Android app is the controller's own to attach, within a look or
 # two of the release being made: missing alone, and not failed, it is waited
 # for this long after the runs end before it is said.
@@ -81,11 +85,10 @@ def wanted(project, tag):
     HEAD when the tag is not here yet), @VER@ filled in; [] with no list."""
     root = WORKSPACE / project
     text = ""
-    for ref in (tag, "HEAD"):
-        try:
-            r = subprocess.run(["git", "-C", str(root), "show", f"{ref}:{MANIFEST}"],
-                               capture_output=True, text=True, timeout=20, check=False)
-        except (OSError, subprocess.SubprocessError):
+    import git as gitview                               # noqa: PLC0415
+    for ref, at in ((ref, at) for ref in (tag, "HEAD") for at in MANIFESTS):
+        r = gitview.read_run(root, "show", f"{ref}:{at}", timeout=20)
+        if r is None:
             return []
         if r.returncode == 0:
             text = r.stdout
@@ -196,6 +199,36 @@ def missing(project, tag):
     return [w for w in wanted(project, tag) if not fnmatch.filter(have, w)], url
 
 
+def drafts(project):
+    """The drafts waiting to be read and published, each with the files it
+    still lacks. No release page to read (no forge, no token) is no drafts,
+    and no error to the page that asks. (payload, status)."""
+    d = forgerelease.drafts(project)
+    if d.get("error"):
+        return {"drafts": [], "why": d["error"]}, 200
+    for x in d["drafts"]:
+        try:
+            x["missing"] = missing(project, x["tag"])[0]
+        except forgerelease.Refused as e:
+            x["missing"], x["missing_error"] = [], str(e)
+    return d, 200
+
+
+def draft(project, act, tag, notes):
+    """A draft's notes kept (release-draft-notes), or the draft published
+    with them (release-publish), the files it still lacks said first. It
+    is the read before anybody else sees the release. (payload, status)."""
+    if act == "release-draft-notes":
+        r = forgerelease.draft_notes(project, tag, notes or "")
+    else:
+        try:
+            miss = missing(project, tag)[0]
+        except forgerelease.Refused as e:
+            return {"error": str(e)}, 400
+        r = forgerelease.publish_draft(project, tag, notes, miss)
+    return r, 400 if r.get("error") else 200
+
+
 def check(project, now=None):
     """Check each expected release of the project that is due: one whose
     runs have all ended, or, where its runs cannot be read or it started
@@ -247,7 +280,7 @@ def check(project, now=None):
             if rec.get("url"):
                 # Read before, and not there now: deleted on the git host,
                 # on purpose. Not a release short of a file: its watch ends,
-                # and its row with it (B780).
+                # and its row with it.
                 rec.update(checked=now, done=now, deleted=True, gone=[], error="")
             elif not late:
                 # The run that makes the release failed before it did.
@@ -258,7 +291,7 @@ def check(project, now=None):
                 rec.update(checked=now, error=str(e))
         if not rec.get("gone") and not rec.get("error") and not rec.get("done"):
             rec["done"] = now
-            # Complete, and said so once (R206 step 6): how many files, and
+            # Complete, and said so once: how many files, and
             # whether it is out or waits for its owner to read it.
             n = len(wanted(project, tag))
             draft = _is_draft(project, tag)

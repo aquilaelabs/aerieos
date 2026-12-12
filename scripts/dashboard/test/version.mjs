@@ -38,7 +38,7 @@ const bb = (...a) => {
 
 // A project with three commits and a target of 0.4.0. The ordinal is the
 // commit count, so it is knowable rather than guessed at.
-rmSync(ROOT, { recursive: true, force: true });
+rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 mkdirSync(ROOT, { recursive: true });
 execFileSync('git', ['-C', ROOT, 'init', '-q', '.'], { env });
 writeFileSync(`${ROOT}/a.txt`, 'one');
@@ -123,7 +123,7 @@ ok(r.code === 0 && readFileSync(`${ROOT}/VERSION`, 'utf8').trim() === '0.4.0', '
 // is read by everything after this.
 await section("the release: the second gesture, and the outward-facing one", async () => {
   const R = `${WS}/relproj`;
-  rmSync(R, { recursive: true, force: true });
+  rmSync(R, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   mkdirSync(R, { recursive: true });
   execFileSync('git', ['-C', R, 'init', '-q', '.'], { env });
   writeFileSync(`${R}/f`, 'x');
@@ -163,7 +163,7 @@ print(json.dumps(m.release('relproj', **json.loads(${
   rel = relOf({ push: false });
   ok(!rel.ok && /v1\.2\.0 already exists/.test(rel.error || ''),
      `...and what is beside the commit is never read: with VERSION saying 1.3.0 uncommitted, the release is still the commit's 1.2.0 (${rel.error})`);
-  rmSync(R, { recursive: true, force: true });
+  rmSync(R, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 // ---- the commit that ships is not always the one you are standing on -------
@@ -171,7 +171,7 @@ print(json.dumps(m.release('relproj', **json.loads(${
 // the MERGE commit on the default branch, while the checkout stays on the
 // branch that was merged. Releasing there tags a commit no image was ever
 // built from, and leaves the build that did ship reading -dev forever, which
-// is what would have happened to 0.5.0, measured (B94).
+// is what would have happened to 0.5.0, measured.
 //
 // A real bare remote rather than a stub: the whole question is what
 // origin/HEAD points at and whether HEAD is behind it, and a fake answer to
@@ -179,8 +179,8 @@ print(json.dumps(m.release('relproj', **json.loads(${
 await section("the commit that ships is not always the one you are standing on", async () => {
   const P = `${WS}/shipproj`;
   const REMOTE = `${DIR}/shipproj.git`;
-  rmSync(P, { recursive: true, force: true });
-  rmSync(REMOTE, { recursive: true, force: true });
+  rmSync(P, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSync(REMOTE, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   execFileSync('git', ['init', '-q', '--bare', REMOTE], { env });
   mkdirSync(P, { recursive: true });
   execFileSync('git', ['-C', P, 'init', '-q', '-b', 'main', '.'], { env });
@@ -228,8 +228,8 @@ print(json.dumps(m.release('shipproj', push=False)))`], { env })
   ok(r.ok && r.tag === 'v2.0.0',
      `...and on the commit the branch is actually at, the release goes through (${
        r.tag || r.error})`);
-  rmSync(P, { recursive: true, force: true });
-  rmSync(REMOTE, { recursive: true, force: true });
+  rmSync(P, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSync(REMOTE, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 // ---- start: the first version, and nothing after ---------------------------
@@ -238,7 +238,7 @@ print(json.dumps(m.release('shipproj', push=False)))`], { env })
 // session write the first VERSION was to hand it the bumping too.
 await section("start: the first version, and nothing after", async () => {
   const S = `${WS}/startpol`;
-  rmSync(S, { recursive: true, force: true });
+  rmSync(S, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   mkdirSync(S, { recursive: true });
   execFileSync('git', ['-C', S, 'init', '-q', '.'], { env });
   writeFileSync(`${S}/f`, 'x');
@@ -261,7 +261,7 @@ await section("start: the first version, and nothing after", async () => {
   ok(t.code !== 0 && /first version and no more/.test(t.out)
      && readFileSync(`${S}/VERSION`, 'utf8').trim() === '0.1.0',
      '...and may not move it afterwards, which is the whole point of the policy');
-  rmSync(S, { recursive: true, force: true });
+  rmSync(S, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 // ---- the bump commits one path -------------------------------------------
@@ -305,7 +305,7 @@ git('checkout', '-q', '--', 'VERSION');
 // commit only knows tracked paths, so without the add this wrote the file
 // and then failed, leaving it half-mutated.
 const FRESH = `${WS}/fresh-version`;
-rmSync(FRESH, { recursive: true, force: true });
+rmSync(FRESH, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 mkdirSync(FRESH, { recursive: true });
 execFileSync('git', ['-C', FRESH, 'init', '-q', '.'], { env });
 writeFileSync(`${FRESH}/f`, 'x');
@@ -320,7 +320,7 @@ try {
 } catch (e) { rf = { out: (e.stdout + '' + e.stderr).toString(), code: e.status }; }
 ok(rf.code === 0 && /0\.1\.0 -> 0\.1\.1/.test(rf.out),
    'a never-committed VERSION can still be bumped and committed');
-rmSync(FRESH, { recursive: true, force: true });
+rmSync(FRESH, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 // ---- degrading honestly --------------------------------------------------
 // A malformed file must not hand back a git-describe string that could end up
@@ -336,7 +336,7 @@ git('checkout', '-q', '--', 'VERSION');
 // its section. Left unreleased they would ride into the next bump and be
 // labeled as changes since a release they are part of.
 const Y = `${WS}/young`;
-rmSync(Y, { recursive: true, force: true });
+rmSync(Y, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 mkdirSync(Y, { recursive: true });
 execFileSync('git', ['-C', Y, 'init', '-q', '.'], { env });
 writeFileSync(`${Y}/f`, 'x');
@@ -369,7 +369,7 @@ await section("An entry goes under a category, and the tool is where a session l
      && body.indexOf('### Fixed') < body.indexOf('### Upgrading'),
      "a space's own category is kept as typed and goes on the end, while the six keep their usual order among themselves");
   // The verb stamps HEAD, and an entry that names HEAD itself was written
-  // with the hash twice (B336): a stamp typed on the end is the entry's own.
+  // with the hash twice: a stamp typed on the end is the entry's own.
   const head = execFileSync('git', ['-C', Y, 'rev-parse', '--short=7', 'HEAD'], { env }).toString().trim();
   yb('changelog', 'add', `Named its own commit (${head})`, '--cat', 'Fixed');
   const once = readFileSync(`${Y}/CHANGELOG.md`, 'utf8').split('\n').find(l => l.includes('Named its own commit'));
@@ -381,12 +381,12 @@ yb('version', 'init', '0.1.0');
 const born = yb('changelog').out;
 ok(/## 0\.1\.0: \d{4}-\d{2}-\d{2}/.test(born) && !/## Unreleased/.test(born),
    '...and init dates the accrued entries as the first version\u2019s section');
-rmSync(Y, { recursive: true, force: true });
+rmSync(Y, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 // A project that has not adopted this still answers: the point is that every
 // project can be asked, not that every project has opted in.
 const BARE = `${WS}/unversioned`;
-rmSync(BARE, { recursive: true, force: true });
+rmSync(BARE, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 mkdirSync(BARE, { recursive: true });
 execFileSync('git', ['-C', BARE, 'init', '-q', '.'], { env });
 writeFileSync(`${BARE}/f`, 'x');
@@ -422,8 +422,8 @@ ok(bare('--msi').code !== 0,
    '...but a format that cannot be produced without one refuses');
 ok(/no VERSION file/.test(bare().out), '...and says how to opt in');
 
-rmSync(ROOT, { recursive: true, force: true });
-rmSync(BARE, { recursive: true, force: true });
+rmSync(ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+rmSync(BARE, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 // ---- a repo that ships two products --------------------------------------
 // One number cannot state two maturities: an extension at 2.1 beside a new
@@ -431,7 +431,7 @@ rmSync(BARE, { recursive: true, force: true });
 // its ordinal counts only the commits that touched it; otherwise a shipped
 // extension appears to change every time the app beside it is edited.
 const M = `${WS}/two-products`;
-rmSync(M, { recursive: true, force: true });
+rmSync(M, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 mkdirSync(`${M}/extension`, { recursive: true });
 mkdirSync(`${M}/app`, { recursive: true });
 execFileSync('git', ['-C', M, 'init', '-q', '.'], { env });
@@ -631,8 +631,8 @@ await section("categories: the shape a changelog reader already knows", async ()
      'the numbered list names each category, an uncategorised line above them all, and counts straight through');
   cl('rm', numOf('LOOSE'));
 
-  // The limit is on what is being written, not on what the file holds
-  // (B352): a line longer than it, there by hand, refused every add after
+  // The limit is on what is being written, not on what the file holds:
+  // a line longer than it, there by hand, refused every add after
   // it in words that blamed the new line, and the verbs could not shorten
   // it either, since each of them writes the whole section.
   const long = 'LONGLINE ' + 'a line that ran on '.repeat(60);
@@ -744,7 +744,7 @@ ok(reopened.indexOf('## Unreleased') !== -1
 // number keeps its section, and a plain bump keeps the one it leaves.
 await section("set renumbers a version nobody released", async () => {
   const R = `${WS}/renumber`;
-  rmSync(R, { recursive: true, force: true });
+  rmSync(R, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   mkdirSync(R, { recursive: true });
   execFileSync('git', ['-C', R, 'init', '-q', '.'], { env });
   writeFileSync(`${R}/VERSION`, '0.1.0\n');
@@ -821,14 +821,14 @@ ok(!/deep/.test(mb('--list').out),
 const deep = mb('init', '0.1.0', '--for', 'deep/lib');
 ok(deep.code !== 0 && /one level under/.test(deep.out),
    '...and init refuses to create one there');
-rmSync(M, { recursive: true, force: true });
+rmSync(M, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 // ---- taking a bump back, while it is still nobody's release --------------
 // The code never reverts; the number returns and the changelog section the
 // bump dated dissolves into Unreleased with whatever was logged after, so
 // the next bump dates the whole group as one release.
 const U = `${WS}/rethink`;
-rmSync(U, { recursive: true, force: true });
+rmSync(U, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 mkdirSync(U, { recursive: true });
 execFileSync('git', ['-C', U, 'init', '-q', '.'], { env });
 writeFileSync(`${U}/f`, 'x');
@@ -872,14 +872,14 @@ ok(/already returned/.test(ub('version', 'unbump').out),
 const goneVerb = ub('version', 'suggest');
 ok(goneVerb.code !== 0, 'the mechanical estimate is gone, not merely unused');
 
-rmSync(U, { recursive: true, force: true });
+rmSync(U, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 // ---- putting the question to the session ---------------------------------
 // The estimate a function can make is a starting input, not the answer: a
 // session can read the code and be argued with. The prompt has to carry the
 // policy, because what it may do about the answer differs.
 const AK = `${WS}/askme`;
-rmSync(AK, { recursive: true, force: true });
+rmSync(AK, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 mkdirSync(AK, { recursive: true });
 execFileSync('git', ['-C', AK, 'init', '-q', '.'], { env });
 writeFileSync(`${AK}/f`, 'x');
@@ -925,7 +925,7 @@ ok(/is at 0\.4\.0: is that still right\?/.test(holds.text)
    'with a version, the ask becomes "is this still right"');
 ok(holds.text.length < 250,
    `...and that one is short too (${holds.text.length} chars)`);
-rmSync(AK, { recursive: true, force: true });
+rmSync(AK, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 
 // ---- the same module, in the Artifacts tab head --------------------------
 // The display answers "what is this at" and needs no decision. The buttons
@@ -968,7 +968,7 @@ await ready(page);
 await page.evaluate(() => openNotebook('alpha'));
 await page.waitForSelector('#roadmapList, .nb', { timeout: 20000 });
 await nbGo(page, 'artifacts', NB);
-// One section open at a time in a notebook (the operator, 5 Oct): Build is
+// One section open at a time in a notebook: Build is
 // first, so Version is opened.
 await page.waitForSelector(`${NB} [data-sect="artifacts:version"]`, { timeout: 20000 });
 await openFold(page, `${NB} [data-sect="artifacts:version"]`);
@@ -1006,7 +1006,7 @@ await section("Build and Version are sections of this tab, and a shut one still 
 // The SHAPE, and the ordinal against git rather than against a literal. The
 // ordinal is the commit count, and alpha is the shared fixture: an earlier
 // file in a full run commits into it, so a hardcoded 3 was right when this
-// file ran alone and wrong when it ran after git.mjs (B85). What the
+// file ran alone and wrong when it ran after git.mjs. What the
 // assertion is actually about is that the line is the version, built from the
 // target, the count and the sha.
 await section("The SHAPE, and the ordinal against git rather than against a literal", async () => {
@@ -1045,6 +1045,34 @@ ok(!/staged:/.test(await page.$eval(`${NB} #verBox`, e => e.textContent)),
 await page.click(`${NB} #verBox [data-verbump="minor"]`);
 await page.click(`${NB} [data-ssave="artifacts:version"]`);
 await waitTarget('0.5.0');
+// The take-back of that bump, refused by the server: every control of the
+// section is live again as it was, where a fast refusal used to leave the
+// section's buttons and selects dead.
+await section('taking a bump back', async () => {
+  const sel = `${NB} #verBox [data-verunbump]`, all = `${NB} #verBox :is(button, select)`;
+  await page.waitForSelector(sel, { state: 'attached', timeout: 15000 }).catch(() => {});
+  const offered = !!await page.$(sel);
+  ok(offered, 'a version just bumped offers to take it back');
+  if (offered){
+    const was = await page.$$eval(all, xs => xs.map(x => x.disabled));
+    let unbumps = 0; const asked0 = page.dialogs.length;
+    await page.route('**/api/version', r => /"unbump"/.test(r.request().postData() || '') && ++unbumps
+      ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'the take-back is refused here' }) }) : r.continue());
+    await page.$eval(sel, b => b.click());
+    await page.waitForFunction(s => /the take-back is refused here/.test(document.body.textContent)
+      && document.querySelector(s)?.disabled === false, sel, { timeout: 15000 }).catch(() => {});
+    const now = await page.$$eval(all, xs => xs.map(x => x.disabled));
+    const why = await page.evaluate(() => ({ said: /the take-back is refused here/.test(document.body.textContent),
+      reads: [...readings.entries()].filter(([k, r]) => /version/.test(k) && r.busy).map(([k]) => k),
+      dialog: (document.querySelector('.modal.askdlg:not([hidden])')?.textContent || '').slice(0, 160) }));
+    await page.unroute('**/api/version');
+    // No more of them dead than before the press: a redraw in between may
+    // have given one back, and never takes one away.
+    const dead = xs => xs.filter(Boolean).length;
+    ok(was.length > 1 && now.length > 1 && dead(now) <= dead(was) && await page.$eval(sel, b => b.disabled === false),
+       `a take-back the server refuses leaves the Version section's controls as live as they were (${JSON.stringify({ was, now, why, unbumps, asked: page.dialogs.length - asked0 })})`);
+  }
+});
 ok((await rows())['building towards'] === '0.5.0',
    'Save commits the staged bump: the operator can, whatever the policy');
 ok(execFileSync('git', ['-C', A, 'log', '-1', '--format=%s'], { env }).toString().trim()
@@ -1056,7 +1084,7 @@ ok(!execFileSync('git', ['-C', A, 'status', '--porcelain'], { env }).toString().
 // The policy is the answer to "when should this be incremented" for a
 // session: the operator decides how much of the decision to delegate. The
 // Version section says it and opens the Permissions view, where it is set
-// beside every other dial (R223); that view writes it with the same call.
+// beside every other dial; that view writes it with the same call.
 ok(await page.$eval(`${NB} #verBox .verpol`, e => /Agent access/.test(e.textContent) && !!e.querySelector('[data-verpolgo]')),
    'the Version section says the agent\'s access and offers Change on Permissions');
 const polSet = await page.evaluate(async () => (await postJSON('/api/version', {project: 'alpha', action: 'policy', policy: 'minor'})).error || 'written');
@@ -1093,7 +1121,7 @@ NB = nb('beta');
 // same thing initWith below works around.
 let polOpts = [];
 for (let t = 0; t < 30 && !polOpts.length; t++){
-  // Move the version is a dial on the Permissions view (R223), its first
+  // Move the version is a dial on the Permissions view, its first
   // choice on a repository the space's own (inherit), left out here.
   polOpts = await page.$$eval('#rnGateVersion option',
                               os => os.map(o => o.value).filter(v => v !== 'inherit')).catch(() => []);
@@ -1137,9 +1165,9 @@ async function initWith(val){
 }
 await page.waitForSelector(`${NB} .nbtabs`, { timeout: 20000 });
 await nbGo(page, 'artifacts', NB);
-await page.waitForSelector(`${NB} #verBox .verln`, { timeout: 20000 });
+await page.waitForSelector(`${NB} #verBox .verinit`, { timeout: 20000 });
 const fallback = (await page.$eval(`${NB} #verBox`, e => e.textContent)).replace(/\s+/g, ' ');
-ok(/No version yet/.test(fallback) && /start at/.test(fallback),
+ok(/No version yet/.test(fallback) && /Start at/.test(fallback),
    '...and its tab says so, offering a starting point rather than inventing one');
 ok((await page.$$(`${NB} #verBox [data-verlog]`)).length === 1,
    '...while the changelog stays reachable: entries accrue before a version exists');
@@ -1154,8 +1182,21 @@ ok((await page.$$(`${NB} #verBox [data-verinit]`)).length === 1,
    '...but offering to create one, since nothing else can');
 ok((await page.$$(`${NB} #verBox [data-verask]:not([data-verask="@fold"])`)).length === 1,
    '...and offering to put the question to the space\u2019s own session');
+// A question the server refuses to send gives its button back whole.
+await section('an ask the server refuses', async () => {
+  const sel = `${NB} #verBox [data-verask]:not([data-verask="@fold"])`;
+  await page.route('**/api/version', r => /"action":\s*"ask"/.test(r.request().postData() || '')
+    ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'the ask is refused here' }) }) : r.continue());
+  await page.$eval(sel, b => b.click());
+  await page.waitForFunction(s => /the ask is refused here/.test(document.body.textContent)
+    && document.querySelector(s)?.disabled === false, sel, { timeout: 15000 }).catch(() => {});
+  const askBack = await page.$eval(sel, b => ({ dead: b.disabled, busy: b.getAttribute('aria-busy'), ring: b.classList.contains('working'), word: b.textContent.trim(), said: b.getAttribute('aria-label') }));
+  await page.unroute('**/api/version');
+  ok(askBack.dead === false && !askBack.busy && !askBack.ring && askBack.said !== 'Sending',
+     `a version question the server refuses to send says why and gives its button back, with no ring left on it (${JSON.stringify(askBack)})`);
+});
 // Two products with different maturities is a state a fresh project can
-// already be in (StreamLift proposed 0.2.0 for the app and 0.1.0 for its
+// already be in (one proposed 0.2.0 for the app and 0.1.0 for its
 // extension while neither file existed), so the component door has to be
 // visible before the root version is, not only after.
 ok(await page.$(`${NB} #verBox .veradd .vdir`) !== null,
@@ -1167,7 +1208,7 @@ await initWith('v1.2');
 await quiet(400);
 ok(!existsSync(`${B}/VERSION`), 'a malformed starting version is refused, not written');
 // ...by the server too, not only by the page's pattern, which sends nothing
-// for it (B820): asked directly, it says no and writes nothing.
+// for it: asked directly, it says no and writes nothing.
 // Asked from here, not the page, whose console would carry the refusal.
 const malformed = await call('/api/version', { project: 'beta', action: 'init', value: 'v1.2', component: '' });
 malformed.body = malformed.body || {};
@@ -1198,17 +1239,17 @@ ok(!dirs.includes('.git'), '...and not the ones that are nobody\'s product');
 // querySelector cannot parse, so the polling stays on this side.
 await page.click(`${NB} #verBox [data-verlog]`);
 let paneText = "";
-// Ten seconds of 200ms polls on a quiet box, and BB_TEST_SLOW's multiple of
+// Ten seconds of 200ms polls on a quiet box, and AERIE_TEST_SLOW's multiple of
 // that on a busy one: this waits on a fetch the pane makes when it opens, and
 // CI runs it beside everything else this machine does (bug #13).
 await until(async () => {
   paneText = await page.$eval(`${NB} .verlogpane`, e => e.textContent).catch(() => "");
   // The pane's own words (nb-artifacts.js): "here" was never in them, so
-  // this polled the whole ten seconds (twenty under BB_TEST_SLOW) every run
+  // this polled the whole ten seconds (twenty under AERIE_TEST_SLOW) every run
   // and then passed on the line below.
-  return /no CHANGELOG\.md yet/.test(paneText);
+  return /no CHANGELOG\.md yet/i.test(paneText);
 }, 10000, 200);
-ok(/no CHANGELOG\.md yet/.test(paneText),
+ok(/no CHANGELOG\.md yet/i.test(paneText),
    'the changelog pane says how to opt in when there is no file');
 // The flake this suite carried for weeks, as a rule instead. The pane used to
 // live in #verBox and be MOVED into the sheet, so a repaint of that box while
@@ -1221,7 +1262,7 @@ await page.evaluate(() => drawPanes());
 await settled(page, { quiet: 400 });
 const panes = await page.$$eval('.verlogpane', es => es.map(e => ({
   inSheet: !!e.closest('#sheetSlot'), text: e.textContent.slice(0, 40) })));
-ok(panes.length === 1 && panes[0].inSheet && /no CHANGELOG/.test(panes[0].text),
+ok(panes.length === 1 && panes[0].inSheet && /no CHANGELOG/i.test(panes[0].text),
    `...and a repaint under the open sheet leaves exactly one, in the sheet (${
      JSON.stringify(panes)})`);
 // It reads in the same window a history does, and fills it: a document in a
@@ -1331,7 +1372,7 @@ await section("the editor: the arrangement is a gesture, not a file to hand-edit
 
   const arranged = await shape();
   // A mark on a row the editor drew before the Save: a redraw from the
-  // answer replaces the rows, so the mark going is the proof it drew (B820).
+  // answer replaces the rows, so the mark going is the proof it drew.
   await page.$eval(`${NB} .clog .clrow`, r => { r.dataset.beforeSave = '1'; });
   await page.click(`${NB} .clog #clSave`);
   await until(async () => /saved/.test(
@@ -1477,7 +1518,7 @@ ok(cleanSoFar.length === 0, `no console errors from the version block${cleanSoFa
 // A project may carry its version somewhere else, and a bump that moves one
 // and not the other commits a lie. AerieOS is the case: its minor IS the
 // compatibility window, written again in the agent, and 0.5.0 only came out
-// consistent because a person moved both by hand before pressing Bump (B91).
+// consistent because a person moved both by hand before pressing Bump.
 //
 // The hook is generic (an executable tools/version-stamp, run from the repo
 // root with the new version and the part), so this exercises the mechanism on
@@ -1485,7 +1526,7 @@ ok(cleanSoFar.length === 0, `no console errors from the version block${cleanSoFa
 // than on the shared fixture, whose ordinal everything above depends on.
 await section("a repo's own stamps travel with the number", async () => {
   const S = `${WS}/stampproj`;
-  rmSync(S, { recursive: true, force: true });
+  rmSync(S, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   mkdirSync(`${S}/tools`, { recursive: true });
   execFileSync('git', ['-C', S, 'init', '-q', '.'], { env });
   writeFileSync(`${S}/VERSION`, '0.4.0\n');
@@ -1495,7 +1536,7 @@ await section("a repo's own stamps travel with the number", async () => {
   chmodSync(`${S}/tools/version-stamp`, 0o755);
   execFileSync('git', ['-C', S, 'add', '-A'], { env });
   execFileSync('git', ['-C', S, 'commit', '-qm', 'first'], { env });
-  registerProject('stampproj');      // made here, not by create (R154)
+  registerProject('stampproj');      // made here, not by create
   setPolicyFor('stampproj', 'minor');
   const sb = (...a) => { try {
       return { out: execFileSync('bash', [BB, 'version', ...a], { cwd: S, env }).toString(), code: 0 };
@@ -1543,16 +1584,16 @@ await section("a repo's own stamps travel with the number", async () => {
   ok(undone.includes('stamped.txt') && undone.includes('VERSION'),
      `...in one commit, the way it went (${undone.join(', ')})`);
 
-  // ---- what a window move costs, before it is pressed (B92) --------------
+  // ---- what a window move costs, before it is pressed --------------
   // One project can move the compatibility window: the one whose checkout IS
   // AerieOS. What that window holds, now a session's briefing is assembled
-  // per session and cannot be from another one (R63 step 3), is a node's
+  // per session and cannot be from another one, is a node's
   // AGENT: every project bound to a node is held until that node is updated,
   // and the sessions on it end. Nothing said so before the button was pressed.
   // The two files that move the window are the test, rather than a project's
   // name.
   mkdirSync(`${S}/scripts/agent`, { recursive: true });
-  writeFileSync(`${S}/scripts/agent/builderbot-agent.py`, 'AGENT_VERSION = "0.5.1"\n');
+  writeFileSync(`${S}/scripts/agent/main.py`, 'AGENT_VERSION = "0.5.1"\n');
   // A project on an agent node is what the window holds, so bind one: the
   // harness enrolls `sandbox` for the whole suite.
   const sbox = await page.evaluate(async () =>
@@ -1579,7 +1620,7 @@ await section("a repo's own stamps travel with the number", async () => {
     await fetch('/api/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({ project: 'alpha', node: '' }) });
   });
-  rmSync(S, { recursive: true, force: true });
+  rmSync(S, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 // A project with no session says so rather than silently doing nothing.
@@ -1595,7 +1636,7 @@ ok(/no session is running/.test(askDead.error || ''),
 ok((await page.errors).every(e => /400/.test(e)),
    '...and the only failed request afterwards is the refusal just asked for');
 
-// ---- where a bump lands (B338) -----------------------------------------------
+// ---- where a bump lands -----------------------------------------------
 // A bump commits on whatever branch the checkout is on and never pushes, and
 // that stays. What a project released from main met was the row not saying
 // so: it was bumped to 0.8.0 on a branch already merged into main, unpushed,
@@ -1603,8 +1644,8 @@ ok((await page.errors).every(e => /400/.test(e)),
 // with a bare remote, the branch merged the way a pull request merges it.
 await section("where a bump lands", async () => {
   const L = `${WS}/landproj`, REMOTE = `${DIR}/landproj.git`;
-  rmSync(L, { recursive: true, force: true });
-  rmSync(REMOTE, { recursive: true, force: true });
+  rmSync(L, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSync(REMOTE, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   const g = (...a) => execFileSync('git', ['-C', L, ...a], { encoding: 'utf8', env }).trim();
   execFileSync('git', ['init', '-q', '--bare', REMOTE], { env });
   mkdirSync(L, { recursive: true });
@@ -1623,9 +1664,9 @@ await section("where a bump lands", async () => {
   g('checkout', '-q', 'claude/polish');
 
   const LNB = nb('landproj');
-  await takeOn('landproj');            // made by hand here, so the owner takes it on (R135)
+  await takeOn('landproj');            // made by hand here, so the owner takes it on
   await refreshUntil(page, () => state?.projects?.some(p => p.name === 'landproj'), { timeout: 20000 });
-  // Drafts (the operator, 1 Nov): a project on no forge has none and says
+  // Drafts: a project on no forge has none and says
   // nothing; one with drafts shows each one's notes, and Publish waits for a
   // release that is whole.
   const asked = [];
@@ -1655,7 +1696,7 @@ await section("where a bump lands", async () => {
                     said: await draftRow('v9.9.9-dev.1').textContent() };
   ok(drafted.notes === 'whole' && drafted.shut && !drafted.open && /Not whole yet: the\.iso/.test(drafted.said),
      `a draft shows its notes to correct, and Publish waits until it is whole (${JSON.stringify(drafted).slice(0, 120)})`);
-  // What else holds a draft back is said on its row (R206 step 3): a tag
+  // What else holds a draft back is said on its row: a tag
   // that is not on the git host stops the press, placeholder notes are put
   // right in the box, so its press stays.
   const held = { notes: await draftRow('v9.9.8').locator('[data-drafthold="notes"]').textContent(),
@@ -1688,10 +1729,10 @@ await section("where a bump lands", async () => {
      && /switch to main on the Git view and pull first/.test(staged.text),
      `a bump staged on a branch already merged into main says where Save would commit it and how to bump main (${staged?.text})`);
   // Red as an error is everywhere, beside the plain staged line's yellow, and
-  // in the value column with it: the class drew nothing until B338, and a
+  // in the value column with it: a class that draws nothing leaves it plain, and a
   // long line dropped under the label.
   // Found and read in the one call, and only once both lines are in the
-  // page and laid out (B487, B662): the row is drawn again as the bump
+  // page and laid out: the row is drawn again as the bump
   // lands, and lines found by one call and read by the next were read off a
   // copy already taken out, where every computed color is an empty string.
   const look = await page.waitForFunction(name => {
@@ -1738,8 +1779,8 @@ await section("where a bump lands", async () => {
   g('checkout', '-q', 'main');
   ok(!/branch\s/.test(lb().out), '...and on main, level with the remote, it says nothing');
   await page.evaluate(() => { tabs.filter(t => t.kind === 'notebook' && t.arg === 'landproj').forEach(t => dropTab(t.id)); });
-  rmSync(L, { recursive: true, force: true });
-  rmSync(REMOTE, { recursive: true, force: true });
+  rmSync(L, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSync(REMOTE, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 // The briefing every session is handed. It is read into the prompt of every
@@ -1747,7 +1788,7 @@ await section("where a bump lands", async () => {
 // thousands of conversations see, and one did exactly what a number in a
 // briefing does: a session asked to give a new project its first version read
 // 0.4.0 out of the file it had been briefed with and proposed it, having
-// derived nothing. The file changed under R63 step 3; the trap did not.
+// derived nothing. The file has changed since; the trap has not.
 await section("The briefing every session is handed", async () => {
   const brief = readFileSync(new globalThis.URL(
     '../../../config/templates/briefing.md', import.meta.url), 'utf8');
@@ -1760,18 +1801,18 @@ await section("The briefing every session is handed", async () => {
 // fresh() removes stray projects but does not reach inside a fixture, so the
 // commits and the VERSION file this planted in alpha and beta have to go;
 // otherwise every later file runs against projects this one changed.
-for (const d of [A, B]) rmSync(`${d}/.git`, { recursive: true, force: true });
+for (const d of [A, B]) rmSync(`${d}/.git`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 rmSync(`${A}/VERSION`, { force: true });
 rmSync(`${A}/a.txt`, { force: true });
 rmSync(`${A}/b.txt`, { force: true });
 rmSync(`${B}/readme.txt`, { force: true });
 rmSync(`${B}/VERSION`, { force: true });
-rmSync(`${B}/sub`, { recursive: true, force: true });
+rmSync(`${B}/sub`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 execFileSync('git', ['-C', A, 'init', '-q', '.'], { env });
 execFileSync('git', ['-C', B, 'init', '-q', '.'], { env });
 execFileSync('git', ['-C', A, 'remote', 'add', 'origin',
                      'git@github.com:owner/alpha.git'], { env });
-// ---- Move the version, with the other Agents may dials (B448) ---------------
+// ---- Move the version, with the other Agents may dials ---------------
 // An owner who set every dial on the settings panel to auto still found the
 // version locked, since the policy lived on the Artifacts tab alone. The
 // panel carries it now and writes the same policy.

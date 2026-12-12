@@ -1,4 +1,4 @@
-"""A project's git token, as the controller keeps it (R135): one line, the
+"""A project's git token, as the controller keeps it: one line, the
 URL git's credential store would write (scheme, user, token, host), in
 /config/gitcreds/<project>, 0600, sealed under the install key where there
 is one, so a copy of /config pushes nowhere.
@@ -10,42 +10,43 @@ read_line. Sealing is the server's: seal, unseal and sealing are set by it
 from signing's, as for the signing keys and two-factor secrets.
 
 A token a person gives a project is kept in their own key store
-(accountkeys.py, sealed under their key; the operator, 27 Oct), and the
+(accountkeys.py, sealed under their key), and the
 project's file then says `account:UID:ID`, nothing secret, one line per
-person who gave one (R159: every git action is a person's, with their own
+person who gave one (every git action is a person's, with their own
 token). A person's own git work (their session's aerie git, their presses in
 the Git view, the release they cut, the wiki they sync) is handed their own
 token, while they hold a live sign-in anywhere (logins.live); signed out
 everywhere, their sessions' aerie git waits for them. Work that is nobody's
 in the moment (watching CI) takes the token of any giver signed in now and
 pauses while none is. A project keeps no token of its own; a line kept as
-the project's from before (an install with no key to seal a store with)
-is read as it was until a person gives theirs. Tokens kept as a project's
-before 0.8.0 go to the project owner's store at the first start that can
-seal them (adopt).
+the project's (an install with no key to seal a store with) is read as it
+is until a person gives theirs.
 """
-import base64
 import contextlib
 import contextvars
 import os
-import re
 import shlex
 import threading
-import urllib.parse
 from pathlib import Path
 
-import unlocks            # the opened tokens and their handouts (R158 step 5)
+import unlocks            # the opened tokens and their handouts
+import sealtext
 
 STATE = None
-# Whose work a git command is (R159): the server sets it for a person's
+# Whose work a git command is: the server sets it for a person's
 # request, so a call that names no account (version.release, the wiki's
 # push, the address check) is handed theirs.
 ACTING = contextvars.ContextVar("gitcreds_acting", default="")
 seal = None               # bytes -> bytes
 unseal = None             # bytes -> bytes, or raises
 sealing = None            # () -> whether an install key is loaded now
-SEALED = "bbseal:"
 LINKED = "account:"
+# The space's own token as a connection (connections.py): told
+# when one is written or forgotten, and when git work is handed it. Set by
+# the server; None in a process with no ledger.
+on_added = None           # (project) -> None
+on_gone = None            # (project) -> None
+on_used = None            # (project) -> None
 HELPER = Path(__file__).resolve().with_name("git-credential-bb")
 
 
@@ -69,13 +70,13 @@ def path(project):
 def open_text(text):
     """A file's content as its plain line: opened if sealed, "" when it
     cannot be (another install key, or none)."""
-    # The project's own line is the first that is not a giver's (R157: a
+    # The project's own line is the first that is not a giver's (a
     # token moved to the project sits beside the `account:` lines).
     lines = [ln for ln in (text or "").splitlines() if ln.strip() and not ln.startswith(LINKED)]
     text = lines[0].strip() if lines else ""
-    if text.startswith(SEALED):
+    if sealtext.is_sealed(text):
         try:
-            text = unseal(base64.b64decode(text[len(SEALED):])).decode() if unseal else ""
+            text = unseal(sealtext.unwrap(text)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or damaged: no token)
             return ""
     return text.splitlines()[0] if text else ""
@@ -137,30 +138,38 @@ def acting():
 
 def read_line(project, uid=None, live_only=True, why="read"):
     """The credential line git work on this project is handed, plain, or
-    "" for none: the acting person's own (`uid`, else ACTING) when they
-    gave one and are signed in, else any giver's who is signed in now,
-    else a line kept as the project's own from before. Each opening is a
-    use the person reads on their Profile (`why` says what for)."""
+    "" for none: a person's work (`uid`, else ACTING) is handed their own
+    alone, when they gave one and are signed in; work that is nobody's
+    (uid "") any giver's who is signed in now; then a line kept as the
+    project's own from before. Each opening is a use the person reads on
+    their Profile (`why` says what for)."""
     uid = acting() if uid is None else uid
     g = givers(project)
-    if uid and any(u == uid for u, _ in g) and (not live_only or _live(uid)):
-        line = _accounts().forge_line(uid, given_by(project, uid), why=why, project=project, by=uid)
-        if line or _locked(uid):
-            return line
-    for u, fid in g:
-        if (not live_only or _live(u)) and not _locked(u):
-            line = _accounts().forge_line(u, fid, why=why, project=project, by=uid or "")
-            if line:
+    # Each person's own token, with their own rights, never another's:
+    # a person who gave none is handed none.
+    if uid:
+        if any(u == uid for u, _ in g) and (not live_only or _live(uid)):
+            line = _accounts().forge_line(uid, given_by(project, uid), why=why, project=project, by=uid)
+            if line or _locked(uid):
                 return line
+    else:
+        for u, fid in g:
+            if (not live_only or _live(u)) and not _locked(u):
+                line = _accounts().forge_line(u, fid, why=why, project=project, by="")
+                if line:
+                    return line
     try:
-        return open_text(path(project).read_text())
+        line = open_text(path(project).read_text())
     except OSError:
         return ""
+    if line and on_used and why != "read":
+        on_used(project)
+    return line
 
 
 def own_line(project):
     """Whether the project keeps a line of its own (from before accounts,
-    or moved to it when its giver took their key, R157)."""
+    or moved to it when its giver took their key)."""
     try:
         return bool(open_text(path(project).read_text()))
     except OSError:
@@ -170,7 +179,7 @@ def own_line(project):
 def keep_as_own(project, line):
     """`line` kept as the project's own, sealed, before its givers' lines:
     what a project's background work runs with when the person whose token
-    it was holds their own key (R157)."""
+    it was holds their own key."""
     if not line or "\n" in line:
         return False
     _settled(project)
@@ -195,7 +204,7 @@ def _locked(uid):
 
 
 def usable(project, uid):
-    """What git work by `uid` on this project would run with (R159):
+    """What git work by `uid` on this project would run with:
     {"by": uid or "", "mine": bool, "live": bool, "given": bool, "why": ""}.
     `why` says, in a sentence, what stops a push when nothing would run."""
     uid = uid or acting()
@@ -211,9 +220,15 @@ def usable(project, uid):
         return {"by": uid, "mine": True, "live": False, "given": True,
                 "why": "your token for this space is used only while you are signed in, and you are "
                        "signed out everywhere: aerie git waits for you to sign in to the dashboard"}
-    other = next((u for u, _ in g if _live(u) and not _locked(u)), "")
+    # Nobody's work (no person) runs with any signed-in giver's; a person's
+    # with their own alone.
+    other = "" if uid else next((u for u, _ in g if _live(u) and not _locked(u)), "")
     if other:
         return {"by": other, "mine": False, "live": True, "given": False, "why": ""}
+    if uid and not own_line(project):
+        return {"by": "", "mine": False, "live": False, "given": False,
+                "why": "you have not given this space a token: your pushes and pulls run with your own, "
+                       "given under Repository in its notebook's Settings"}
     if g and not own_line(project):
         shut = [u for u, _ in g if _live(u) and _locked(u)]
         return {"by": "", "mine": False, "live": False, "given": False,
@@ -246,7 +261,7 @@ def _write_givers(project, rows, keep_own=True):
 
 # Each read of a project's givers and the write after it, as one: two
 # people giving a project a token at once each read the givers, and one
-# rewrite lost the other's line (B549). Re-entrant, so a writer may call
+# rewrite lost the other's line. Re-entrant, so a writer may call
 # another.
 _glock = threading.RLock()
 
@@ -276,6 +291,22 @@ def linked_projects(uid, fid=None):
             if any(u == uid and (fid is None or x == fid) for u, x in givers(f.name))]
 
 
+def kept(uid, host):
+    """What `uid` keeps for `host` in their own key store, newest first,
+    with no token: [{id, host, login, scheme, at}]."""
+    if not uid:
+        return []
+    acc = _accounts()
+    return [f for f in acc.forges_of(uid) if f["host"] == acc._bare(host)]
+
+
+def kept_line(uid, fid, why="", project=""):
+    """One of `uid`'s own kept credential lines, opened for a use that is
+    theirs (a link or a clone they asked for, a look at what it reaches);
+    "" where they keep no such entry or their store is locked."""
+    return _accounts().forge_line(uid, str(fid), why=why, project=project, by=uid) if uid and fid else ""
+
+
 def keep_for(project, uid, line, login):
     """A token a person gave the project, into their own store and the
     project linked to it. The helper line, or "" when the install has no
@@ -303,35 +334,6 @@ def remap(uid, olds, new):
             if any(u == uid and x in olds for u, x in rows):
                 moved = [(u, new if u == uid and x in olds else x) for u, x in rows]
                 _write_givers(f.name, list(dict.fromkeys(moved)))
-
-
-def adopt(owner_of):
-    """Each token kept as a project's own (from before tokens were a
-    person's) moved into its project owner's store, the project linked to
-    it: AerieOS's owner where a project has none (owner_of says). Done
-    once a key can seal it; returns how many moved."""
-    if not (seal and sealing and sealing()):
-        return 0
-    d = STATE / "gitcreds"
-    n = 0
-    for f in (sorted(d.iterdir()) if d.is_dir() else []):
-        try:
-            text = f.read_text().strip()
-        except OSError:
-            continue
-        if not text or givers(f.name):
-            continue
-        line = open_text(text)
-        uid = owner_of(f.name) if line else ""
-        m = re.match(r"https?://([^:@/]*):[^@/]*@", line)
-        if not uid or not m:
-            continue
-        got, _code = _accounts().link_forge(uid, line.rsplit("@", 1)[-1], line, urllib.parse.unquote(m.group(1)))
-        if got.get("ok"):
-            # The owner's now, in their store: the project's own line goes.
-            _write_givers(f.name, [(uid, got["id"])], keep_own=False)
-            n += 1
-    return n
 
 
 def _gone_file():
@@ -397,18 +399,19 @@ def _settled(project):
 
 def helpers(project, uid=None, why="git"):
     """The credential helpers for git work on this project, in the order
-    git asks them (R159): a handout of the acting person's own token, when
-    they gave this project one and are signed in with their store open;
-    else a handout of any signed-in giver's whose store is open; then the
-    project's helper for a line kept as the project's own from before. A
-    handout (unlocks.handout) is the opened line in a file of its own for
-    the window, so the helper opens nothing itself and each opening is a
-    use on the person's Profile (R158 step 5)."""
+    git asks them: a handout of the acting person's own token, when
+    they gave this project one and are signed in with their store open,
+    and never another person's; for work that is
+    nobody's (uid "", watching CI) a handout of any signed-in giver's whose
+    store is open; then the project's helper for a line kept as the
+    project's own from before. A handout (unlocks.handout) is the opened
+    line in a file of its own for the window, so the helper opens nothing
+    itself and each opening is a use on the person's Profile."""
     uid = acting() if uid is None else uid
     out = []
     g = givers(project)
     handed = ""
-    for u, fid in ([(uid, given_by(project, uid))] if uid and given_by(project, uid) else []) + [x for x in g if x[0] != uid]:
+    for u, fid in ([(uid, given_by(project, uid))] if given_by(project, uid) else []) if uid else g:
         if not _live(u) or _locked(u):
             continue
         e = _accounts().entry_for(u, fid)
@@ -423,6 +426,10 @@ def helpers(project, uid=None, why="git"):
         h = helper(project)
         if h:
             out.append(h)
+            # Handed to git work that reaches the remote: a use of the
+            # space's own token (connections.py's last used).
+            if on_used:
+                on_used(project)
     return out
 
 
@@ -430,15 +437,15 @@ def git_c(project, uid=None, why="git"):
     """git's -c arguments that hand a command AerieOS's credential for this
     project, wherever it is kept (the account's own store, the project's),
     whatever the tree's own config names: every git that reaches a remote
-    for AerieOS goes through these or through helpers() written into a
-    config of its own (the operator, 27 Oct). [] where there is none."""
+    for AerieOS goes through these or through helpers written into a
+    config of its own. [] where there is none."""
     hs = helpers(project, uid, why)
     return ["-c", "credential.helper=", *[x for h in hs for x in ("-c", f"credential.helper={h}")]] if hs else []
 
 
 def _kept(line):
     if seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(line.encode())).decode()
+        return sealtext.wrap(seal(line.encode()))
     return line
 
 
@@ -450,6 +457,8 @@ def write_line(project, line):
     fd = os.open(path(project), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as fh:
         fh.write(_kept(line) + "\n")
+    if on_added:
+        on_added(project)
 
 
 def helper(project):
@@ -460,19 +469,32 @@ def helper(project):
 
 def names_helper(value, project):
     """Whether a repository's credential.helper value is this project's:
-    git-credential-bb on its token file (projects.scoped_to_token)."""
+    git-credential-bb on its token file (projects.scoped_to_token). The
+    helper is known by its name, not by the directory it was written from:
+    a repository linked before the install moved to /opt/aerieos names it
+    under the earlier path, a link to the same file, and asked for the resolved
+    path it read as no credential at all, its pushes refused."""
     f = str(path(project))
-    return str(HELPER) in value and f in value
+    for line in value.splitlines():
+        try:
+            words = shlex.split(line.strip().lstrip("!"))
+        except ValueError:
+            continue
+        if words and Path(words[0]).name == HELPER.name and f in words[1:]:
+            return True
+    return False
 
 
 def forget(project):
     with contextlib.suppress(OSError):
         path(project).unlink()
+    if on_gone:
+        on_gone(project)
 
 
 def seal_all(again=False):
     """Every line kept open sealed, once the install has a key: at start.
-    `again`, after the install key changed (R154): every sealed one sealed
+    `again`, after the install key changed: every sealed one sealed
     once more, under today's key. Returns how many."""
     if not (seal and sealing and sealing()):
         return 0
@@ -487,8 +509,8 @@ def seal_all(again=False):
             continue
         # Through keep_as_own, which writes the line with the givers' lines
         # after it: write_line kept the one line and every person who had
-        # given the project a token was gone from it (B543).
-        if text and not text.startswith(SEALED):
+        # given the project a token was gone from it.
+        if text and not sealtext.is_sealed(text):
             keep_as_own(f.name, text.splitlines()[0])
             n += 1
         elif again and text and (line := open_text(text)):

@@ -1,5 +1,5 @@
 """The catalog's newer rows reach a node as a file beside the shipped
-catalog, and the three readers there take it (R267 step 6).
+catalog, and the three readers there take it.
 
 The bundle carried config/toolchains.json rewritten with the vetted
 catalog's newer rows, so the file a node read was never the one its release
@@ -7,7 +7,7 @@ shipped and no release could sign it. It goes as it is now, and the merged
 rows ride as config/toolchains.catalog.json: aerie's shell half
 (sdk.sh sdk_meta_file), its python half (sdkmeta.CATALOG) and the agent's own
 reader (toolchains.read_catalog) read that file where it is there and the
-shipped one where it is not. BB_TOOLCHAINS_JSON still names another catalog
+shipped one where it is not. AERIE_TOOLCHAINS_JSON still names another catalog
 outright."""
 import json
 import os
@@ -35,7 +35,7 @@ class Beside(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.b, True)
         os.makedirs(os.path.join(self.b, "scripts", "lib"))
         os.makedirs(os.path.join(self.b, "config"))
-        for name in ("sdkmeta.py", "sdk.sh", "common.sh"):
+        for name in ("sdkmeta.py", "sdk.sh", "common.sh", "takeover.sh", "names", "product.py"):
             shutil.copy(os.path.join(REPO, "scripts", "lib", name), os.path.join(self.b, "scripts", "lib"))
         self.shipped = os.path.join(self.b, "config", "toolchains.json")
         self.newer = os.path.join(self.b, "config", "toolchains.catalog.json")
@@ -47,8 +47,8 @@ class Beside(unittest.TestCase):
             f.write(doc if isinstance(doc, str) else json.dumps(doc))
 
     def env(self, **more):
-        return {**{k: v for k, v in os.environ.items() if k != "BB_TOOLCHAINS_JSON"}, "PATH": "/usr/bin:/bin",
-                "BB_SCRIPTS": os.path.join(self.b, "scripts"), "BB_LIB": os.path.join(self.b, "scripts", "lib"), **more}
+        return {**{k: v for k, v in os.environ.items() if k != "AERIE_TOOLCHAINS_JSON"}, "PATH": "/usr/bin:/bin",
+                "AERIE_SCRIPTS": os.path.join(self.b, "scripts"), "AERIE_LIB": os.path.join(self.b, "scripts", "lib"), **more}
 
     def sh(self, script):
         lib = os.path.join(self.b, "scripts", "lib")
@@ -73,7 +73,7 @@ class Beside(unittest.TestCase):
         self.assertEqual(os.path.realpath(self.sh("sdk_meta_file")), os.path.realpath(self.newer))
         self.assertEqual(self.sh("sdk_checkable").split(), ["zig", "go"], "and what reads the catalog through it still does")
 
-    def test_the_python_half_reads_them_too_and_a_catalog_is_named_by_words(self):
+    def test_the_python_half_reads_them_too_and_no_environment_names_another(self):
         show = "import json; print(json.dumps([sdkmeta.CATALOG, sdkmeta.catalog()]))"
         path, rows = json.loads(self.py(show))
         self.assertEqual((os.path.realpath(path), self.revs(rows)), (os.path.realpath(self.shipped), {"zig": 1, "go": 1}))
@@ -83,13 +83,9 @@ class Beside(unittest.TestCase):
         other = os.path.join(self.b, "other.json")
         with open(other, "w") as f:
             json.dump({"toolchains": [{"name": "fake", "rev": 9}]}, f)
-        # An install's copy reads no catalog an environment names: it is
-        # handed one as its first words, as held-run.sh hands it a row.
-        path, rows = json.loads(self.py(show, BB_TOOLCHAINS_JSON=other))
+        # An install's copy reads no catalog an environment names.
+        path, rows = json.loads(self.py(show, AERIE_TOOLCHAINS_JSON=other))
         self.assertEqual(os.path.realpath(path), os.path.realpath(self.newer))
-        r = subprocess.run([sys.executable, os.path.join(self.b, "scripts", "lib", "sdkmeta.py"), "--catalog", other, "names"],
-                           capture_output=True, text=True, env=self.env(), timeout=60, check=False)
-        self.assertEqual((r.returncode, r.stdout.split()), (0, ["fake"]), r.stderr)
 
     def test_the_file_is_chosen_by_what_is_beside_the_shipped_one(self):
         self.assertEqual(sdkmeta.catalog_file(self.shipped), self.shipped)

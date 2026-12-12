@@ -5,7 +5,7 @@ import time
 from . import AGENT_VERSION
 from .base import DEFAULT_STORES, NODE_JSON, harden, log, own_digest
 from .controller import KEY_PIN, Controller
-from .stores import load_state, make_store, record_set, save_state, store_path_ok
+from .stores import load_state, make_store, own_address_set, record_set, save_state, store_path_ok
 from .census import Sampler, census
 from .agent import Agent
 
@@ -25,7 +25,7 @@ def had_state():
 
 
 def stores_kept(stores, given, had):
-    """The stores an enrollment lands with (B658): a role the flags left
+    """The stores an enrollment lands with: a role the flags left
     at its default keeps the path the node's record already has, so a
     script run again on an enrolled node (which hands the provisioner
     nothing for a store it did not name) does not move the toolchains,
@@ -41,7 +41,7 @@ def stores_kept(stores, given, had):
 
 
 def cmd_enroll(args):
-    opts = {"--controller": "", "--token": "", "--user": "bb", "--pin": "",
+    opts = {"--controller": "", "--token": "", "--token-file": "", "--user": "bb", "--pin": "",
             "--session-user": "", "--reach": "", "--door": "", "--door-host": "",
             "--release-key": ""}
     stores = dict(DEFAULT_STORES)
@@ -65,6 +65,16 @@ def cmd_enroll(args):
             opts[a] = next(it, "")
         else:
             raise SystemExit(f"unknown option {a}")
+    # The token from a file: what the provisioner hands over, since a
+    # command line is every account's to read while the command runs.
+    if opts["--token-file"]:
+        if opts["--token"]:
+            raise SystemExit("--token and --token-file hand over the same token: one or the other")
+        try:
+            with open(opts["--token-file"], encoding="utf-8") as f:
+                opts["--token"] = f.read().strip()
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"--token-file: {e}") from None
     stores = stores_kept(stores, given, had_state())
     if not opts["--controller"] or not opts["--token"]:
         raise SystemExit("enroll needs --controller URL and --token bbe_…")
@@ -85,7 +95,7 @@ def cmd_enroll(args):
     if opts["--reach"] not in ("", "public"):
         raise SystemExit("--reach takes public: the controller published at a hostname by a tunnel "
                          "from home, verified by the system's CAs")
-    # Through a public hostname (R170) the controller's own certificate is
+    # Through a public hostname the controller's own certificate is
     # never seen, only the name's public one: verified by CA, never pinned.
     if opts["--reach"] == "public":
         opts["--pin"] = Controller.CA
@@ -102,7 +112,7 @@ def cmd_enroll(args):
     if opts["--reach"]:
         state["reach"] = opts["--reach"]
         state["tunnel"] = {"kind": opts["--reach"], "host": ctl.host}
-    # The door in for SSH (R174): which client the provisioner installed,
+    # The door in for SSH: which client the provisioner installed,
     # and its name, so the census says so and the row's switch finds it.
     if opts["--door"]:
         if opts["--door"] not in ("cloudflared", "tailscale"):
@@ -204,8 +214,8 @@ def cmd_run():
 def cmd_selfcheck():
     """This agent loaded as `run` loads it, every module of it compiled, and
     this node's state read, said in one line: what a self-update asks of the
-    file it is about to install, before that file replaces the running one
-    (R241). It dials nothing and changes nothing. Reaching here is the first
+    file it is about to install, before that file replaces the running one.
+    It dials nothing and changes nothing. Reaching here is the first
     half: the entry imported this module, and with it everything `run`
     imports. The rest are compiled and not run, so a module that is only
     loaded when its work comes up, and may want a library this machine does
@@ -259,7 +269,7 @@ def cmd_status():
 
 
 def cmd_follow(args):
-    """follow URL EXPECT (R175 step 3): the line the new controller's Nodes
+    """follow URL EXPECT: the line the new controller's Nodes
     page gives for a node that outlived the old controller, so it was never
     told the move. Knocks there at once with this node's own token, checks
     the answer against EXPECT, and on the right answer writes the new
@@ -379,9 +389,9 @@ def _release_also(state, verb, args):
     state["release_also"] = added + [key]
     save_state(state, console=True)
     print(f"added {key[:16]}…: this node takes "
-          + ("agent updates, root's tools and the bundle's files signed by it, beside what the release key signs"
+          + ("agent updates and the bundle's files (root's tools among them) signed by it, beside what the release key signs"
              if release.keys(state)
-             else "only agent updates, root's tools and the bundle's files signed by a key added here"))
+             else "only agent updates and the bundle's files (root's tools among them) signed by a key added here"))
 
 
 def cmd_unsigned(args):
@@ -420,16 +430,40 @@ def cmd_older(args):
 
 
 def cmd_record(args):
-    """record session-user NAME | record tunnel ADDR: what the provisioner
-    writes into this node's record on a run after its enrollment, written
-    as the agent's own save writes (stores.record_set): under its lock, in
-    one step, and kept by a running agent's next save. An empty NAME takes
-    the session account out. Says "changed" when the record moved."""
+    """record session-user NAME | record tunnel ADDR | record own-address
+    ADDR: what the provisioner writes into this node's record on a run
+    after its enrollment, written as the agent's own save writes
+    (stores.record_set): under its lock, in one step, and kept by a running
+    agent's next save. An empty NAME takes the session account out.
+    own-address is the controller's installer's, at a boot of a machine
+    that is its own controller's node and whose address moved: the
+    controller's address in the record goes to ADDR, which has to be an
+    address this machine itself holds, and the agent's service is restarted
+    by whoever asked. Says "changed" when the record moved."""
     import ipaddress
     import re
-    usage = "record takes session-user NAME, or tunnel ADDR (the WireGuard address the controller reaches this node at)"
-    if len(args) != 2 or args[0] not in ("session-user", "tunnel"):
+    usage = "record takes session-user NAME, tunnel ADDR (the WireGuard address the controller reaches this node at), or own-address ADDR"
+    if len(args) != 2 or args[0] not in ("session-user", "tunnel", "own-address"):
         raise SystemExit(usage)
+    if args[0] == "own-address":
+        import socket
+        try:
+            ip = ipaddress.ip_address(args[1])
+        except ValueError:
+            raise SystemExit(usage) from None
+        # A socket binds only to an address the machine holds: the one
+        # proof that the controller named is this machine and no other.
+        try:
+            with socket.socket(socket.AF_INET6 if ip.version == 6 else socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.bind((str(ip), 0))
+        except OSError:
+            raise SystemExit(f"{ip} is not an address this machine holds: a node follows its controller to another machine with follow") from None
+        try:
+            if own_address_set(str(ip)):
+                print("changed")
+        except (OSError, ValueError) as e:
+            raise SystemExit(f"the record could not be written: {e}") from None
+        return
     if args[0] == "session-user":
         if args[1] and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,31}", args[1]):
             raise SystemExit("that is not an account's name")
@@ -516,7 +550,7 @@ def cmd_check_update(args):
 
 def cmd_root_asks(args):
     """root-asks [on|off]: whether this machine runs a root command the
-    controller sends (R227 step 2)."""
+    controller sends."""
     state = load_state()
     if not args:
         print("root commands from the controller: "

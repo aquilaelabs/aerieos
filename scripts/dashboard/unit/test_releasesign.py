@@ -1,4 +1,4 @@
-"""releasesign.py (R106): a release's APK built unsigned in CI and signed on
+"""releasesign.py: a release's APK built unsigned in CI and signed on
 the project's node with its sideload key. Against a stand-in for
 GitHub's API, its artifact storage and its upload host on a local port: the
 run's bb-release-apk-TAG artifact is fetched (its storage never handed the
@@ -44,16 +44,23 @@ import signnode  # noqa: E402
 SEEN = []
 REL = {}
 # What the stand-in says of runs beyond its four: a tag's own run, still
-# going or ended, with the APK it handed over (R206 step 1).
+# going or ended, with the APK it handed over.
 MORE = []
 # The artifacts each run handed over, by run; the commit each tag names, and
 # the tags that are annotated (their ref names a tag object, which names it).
 ARTS = {}
+# A run's environment approvals, by run id.
+APPROVALS = {}
 TAGS = {}
 ANNOTATED = set()
 # The workflow files on the default branch, by name: GitHub starts a
 # workflow only from there.
 MAIN = {}
+# The workflow files a tag's commit carries, by name, where they are not
+# the tree's own (None: that commit has no such file), and the tree itself.
+# "*" set makes GitHub answer 502 for any of them.
+AT = {}
+TREE = []
 C7, C8 = "7" * 40, "8" * 40
 # The workflow that builds the APK: started by a release, and called as a
 # job of the tag's own run, which is how a release that makes itself in CI
@@ -139,6 +146,8 @@ class GitHub(BaseHTTPRequestHandler):
                 run(9, "v0.1.0", event="release", path=BUILDS, created_at="2020-01-01T00:00:00Z")]})
         if m := re.match(r"/repos/o/app/actions/runs/(\d+)/artifacts", p):
             return self.answer({"artifacts": ARTS.get(int(m.group(1)), [])})
+        if m := re.match(r"/repos/o/app/actions/runs/(\d+)/approvals", p):
+            return self.answer(APPROVALS.get(int(m.group(1)), []))
         # A tag's ref: the commit, or for an annotated tag the tag object
         # that names it.
         if p.startswith("/repos/o/app/git/ref/tags/"):
@@ -168,6 +177,15 @@ class GitHub(BaseHTTPRequestHandler):
                 return self.answer({"message": "Not Found"}, 404)
             return self.answer({"name": m.group(1), "encoding": "base64",
                                 "content": base64.b64encode(MAIN[m.group(1)].encode()).decode()})
+        if m := re.fullmatch(r"/repos/o/app/contents/\.github/workflows/([A-Za-z0-9._-]+)\?ref=[0-9a-f]{40}", p):
+            if "*" in AT:
+                return self.answer({"message": "Bad Gateway"}, 502)
+            f = TREE[0] / ".github" / "workflows" / m.group(1)
+            text = AT[m.group(1)] if m.group(1) in AT else f.read_text() if f.is_file() else None
+            if text is None:
+                return self.answer({"message": "Not Found"}, 404)
+            return self.answer({"name": m.group(1), "type": "file", "encoding": "base64",
+                                "content": base64.b64encode(text.encode()).decode()})
         return self.answer({"message": "Not Found"}, 404)
 
     def do_POST(self):
@@ -203,7 +221,8 @@ class GitHub(BaseHTTPRequestHandler):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        SEEN.clear(); REL.clear(); MORE.clear(); ARTS.clear(); TAGS.clear(); ANNOTATED.clear(); MAIN.clear()
+        SEEN.clear(); REL.clear(); MORE.clear(); ARTS.clear(); TAGS.clear(); ANNOTATED.clear(); MAIN.clear(); APPROVALS.clear()
+        AT.clear(); TREE.clear()
         releasesign._bare.clear()
         TAGS.update({"v0.7.0": C7, "v0.8.0": C8, "v0.1.0": "1" * 40})
         ARTS.update({19: handed("v0.6.0"), 31: handed("v0.8.0"),
@@ -217,6 +236,7 @@ class Base(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
         app = self.tmp / "ws" / "app"
+        TREE.append(app)
         (app / ".github" / "workflows").mkdir(parents=True)
         (app / ".github" / "workflows" / "android.yml").write_text(FLOW)
         (app / ".github" / "workflows" / "release.yml").write_text(TAGRUN)
@@ -235,8 +255,8 @@ class Base(unittest.TestCase):
         signing.configure(state=self.tmp / "state", project_name=re.compile(r"[A-Za-z0-9._-]+"))
         # The token the look asks GitHub with, named here rather than read
         # through gitcreds, whose state another module in the tier leaves
-        # pointed elsewhere: without it check() ends before the overdue
-        # expectation is marked, and attention() had no row (B642).
+        # pointed elsewhere: without it check ends before the overdue
+        # expectation is marked, and attention had no row.
         from unittest import mock
         tok = mock.patch.object(cilogs, "_token", lambda project, uid=None: "tok")
         tok.start()
@@ -295,6 +315,21 @@ class Signs(Base):
         # The run older than an artifact is kept is not asked about.
         self.assertFalse([p for m, p, a in SEEN if "/runs/9/" in p])
 
+    def test_a_run_run_again_whole_hands_over_its_newest_attempt_s_apk(self):
+        # GitHub lists every attempt's artifact of the name: the first
+        # listed was signed, whichever attempt had made it.
+        old = {"id": 70, "name": "bb-release-apk-v0.7.0", "expired": False, "created_at": "2026-11-30T13:00:00Z"}
+        new = {"id": 77, "name": "bb-release-apk-v0.7.0", "expired": False, "created_at": "2026-11-30T15:00:00Z"}
+        gone = {"id": 99, "name": "bb-release-apk-v0.7.0", "expired": True, "created_at": "2026-11-30T16:00:00Z"}
+        for listed in ([old, new, gone], [gone, new, old]):
+            releasesign._bare.clear()
+            ARTS[21] = listed
+            got = releasesign._waiting("app", "o/app", "tok")
+            self.assertEqual([(rid, aid, tag) for rid, aid, tag, _, _ in got], [(21, 77, "v0.7.0")], listed)
+        # ...and by its id where GitHub says no time of either.
+        ARTS[21] = [{"id": 77, "name": "bb-release-apk-v0.7.0"}, {"id": 70, "name": "bb-release-apk-v0.7.0"}]
+        self.assertEqual([x[1] for x in releasesign._waiting("app", "o/app", "tok")], [77])
+
     def test_a_second_look_signs_nothing_twice(self):
         releasesign.check("app")
         n = len(self.signed)
@@ -305,7 +340,7 @@ class Signs(Base):
         self.assertEqual(len([p for m, p, a in SEEN if "/runs/20/artifacts" in p]), asked)
 
     def test_a_run_that_only_just_ended_is_asked_about_again(self):
-        # GitHub can list a run as ended before it lists its artifact (B467).
+        # GitHub can list a run as ended before it lists its artifact.
         releasesign.check("app")
         asked = len([p for m, p, a in SEEN if "/runs/22/artifacts" in p])
         releasesign.check("app")
@@ -343,9 +378,9 @@ class Signs(Base):
         self.assertFalse(releasesign.status("app")["looking"])
 
     def test_a_release_whose_apk_never_came_is_said(self):
-        # The look expect() starts on a thread of its own is the test's here,
+        # The look expect starts on a thread of its own is the test's here,
         # as OneRun's are: run beside the test it saved the file over the
-        # backdated expectation, and nothing was due (B921).
+        # backdated expectation, and nothing was due.
         self.addCleanup(setattr, releasesign, "check_soon", releasesign.check_soon)
         releasesign.check_soon = lambda *a, **k: False
         releasesign.expect("app", "v0.9.0")
@@ -379,6 +414,34 @@ jobs:
     runs-on: ubuntu-24.04
     steps: [{run: "true"}]
 """
+
+
+class Gone(Base):
+    """A failed release's row ends when GitHub says the release is gone, and
+    not when GitHub could not be asked."""
+
+    def failed(self, tag):
+        d = releasesign._load()
+        rec = d.setdefault("app", {"runs": {}, "signed": {}, "failed": {}, "expect": {}})
+        rec.setdefault("failed", {})[tag] = {"why": f"no run handed over an unsigned APK for {tag}", "at": 1, "run": 0}
+        releasesign._save(d)
+
+    def test_a_row_for_a_deleted_release_goes_at_the_next_look(self):
+        # v0.0.9 has no release, not even a draft; v0.7.0 has one.
+        self.failed("v0.0.9")
+        self.failed("v0.7.0")
+        self.assertIn("v0.0.9", [f["tag"] for f in releasesign.status("app")["failed"]])
+        releasesign.check("app")
+        tags = [a.get("tag") for a in releasesign.attention(["app"]) if a["bad"]]
+        self.assertNotIn("v0.0.9", tags, "a release deleted on GitHub keeps no red row")
+
+    def test_a_row_is_kept_while_github_cannot_be_asked(self):
+        self.failed("v0.0.9")
+        from unittest import mock
+        with mock.patch.object(forgerelease, "_req", side_effect=forgerelease.Refused("could not reach GitHub")):
+            self.assertFalse(releasesign._release_gone("o/app", "tok", "v0.0.9"))
+        self.assertTrue(releasesign._release_gone("o/app", "tok", "v0.0.9"))
+        self.assertFalse(releasesign._release_gone("o/app", "tok", "v0.7.0"))
 
 
 class Seals(Base):
@@ -562,6 +625,115 @@ class Own(Base):
         self.refused("it is a run of .github/workflows/lint.yml",
                      ".github/workflows/android.yml, .github/workflows/release.yml")
 
+    def test_a_tag_that_is_not_a_releases_is_refused(self):
+        # A branch's workflow could upload for any tag a person pushed,
+        # one no ruleset covers; only a release's tag is signed for.
+        TAGS["nightly"] = C7
+        self.other(tag="nightly")
+        self.refused("nightly is not a release's tag", tag="nightly")
+
+    def test_a_gated_run_is_signed_only_once_a_person_approved_it(self):
+        # Where the handing workflows gate a job on an environment,
+        # the run's own approval is asked of GitHub.
+        flow = self.tmp / "ws" / "app" / ".github" / "workflows" / "android.yml"
+        flow.write_text(flow.read_text().replace("    runs-on: ubuntu-24.04\n", "    runs-on: ubuntu-24.04\n    environment: release\n", 1))
+        self.other()
+        self.refused("no approval of the environment release was given on this run")
+        # Another environment's approval is not the release's, and neither is a rejection of it.
+        APPROVALS[41] = [{"state": "approved", "environments": [{"name": "windows-signing"}]},
+                         {"state": "rejected", "environments": [{"name": "release"}]}]
+        SEEN.clear()
+        self.refused("no approval of the environment release was given on this run")
+        APPROVALS[41] = [{"state": "approved", "environments": [{"name": "release"}]}]
+        r = releasesign.check("app", force=True)
+        self.assertEqual(r["signed"], ["v0.7.0"], r)
+
+    GATED = "    runs-on: ubuntu-24.04\n    environment: release\n"
+
+    def test_an_approval_read_before_failed_jobs_were_run_again_still_stands(self):
+        # GitHub answers a run's approvals for its newest attempt alone: a
+        # run a person approved read as approved by nobody once a failed
+        # job was run again, and its app was never signed.
+        flow = self.tmp / "ws" / "app" / ".github" / "workflows" / "android.yml"
+        flow.write_text(FLOW.replace("    runs-on: ubuntu-24.04\n", self.GATED, 1))
+        # The run still going, approved, its release not made yet: read, nothing signed.
+        self.other(status="in_progress", conclusion=None)
+        REL.pop("v0.7.0")
+        APPROVALS[41] = [{"state": "approved", "environments": [{"name": "release"}]}]
+        self.assertEqual(releasesign.check("app", force=True)["signed"], [])
+        kept = json.loads((self.tmp / "release-signing.json").read_text())["app"]["approved"]
+        self.assertEqual((kept["41"]["sha"], kept["41"]["of"]), (C7, ["release"]))
+        # Attempt 2 ran the failed job again: GitHub lists no approval, and the one read stands.
+        MORE[0].update(status="completed", conclusion="success", run_attempt=2)
+        APPROVALS[41] = []
+        REL["v0.7.0"] = {"id": 7, "html_url": "https://github.com/o/app/releases/tag/v0.7.0", "body": "", "assets": []}
+        self.assertEqual(releasesign.check("app", force=True)["signed"], ["v0.7.0"])
+
+    def test_an_approval_kept_is_this_run_s_on_this_commit_for_this_environment(self):
+        self.assertTrue(releasesign._kept_approval({"sha": C7, "of": ["release"]}, C7, {"release"}))
+        self.assertTrue(releasesign._kept_approval({"sha": C7, "of": ["release"]}, C7, {releasesign.ANY}))
+        for kept, sha, names in (({"sha": C8, "of": ["release"]}, C7, {"release"}),
+                                 ({"sha": C7, "of": ["staging"]}, C7, {"release"}),
+                                 ({"sha": "", "of": ["release"]}, "", {"release"}),
+                                 (None, C7, {"release"}), ({}, C7, {"release"})):
+            self.assertFalse(releasesign._kept_approval(kept, sha, names), (kept, sha, names))
+        # A run on attempt 2 nobody's approval was read for is refused, and says what to do.
+        flow = self.tmp / "ws" / "app" / ".github" / "workflows" / "android.yml"
+        flow.write_text(FLOW.replace("    runs-on: ubuntu-24.04\n", self.GATED, 1))
+        self.other(run_attempt=2)
+        why = self.refused("GitHub lists no approval of the environment release for this run's attempt 2",
+                           "it lists a run's newest attempt alone",
+                           "run all its jobs again from its page on GitHub and approve the release there")
+        self.assertEqual(why.count(". "), 0, "one sentence on the row")
+        self.assertEqual(json.loads((self.tmp / "release-signing.json").read_text())["app"]["approved"], {}, "nothing kept that was not read")
+
+    def test_a_tree_that_lost_the_line_does_not_take_the_approval_away(self):
+        # The tree alone decided: one on another branch, or an edit that
+        # dropped the line, and a look signed a run nobody had approved.
+        AT["android.yml"] = FLOW.replace("    runs-on: ubuntu-24.04\n", self.GATED, 1)
+        self.other()
+        self.refused("no approval of the environment release was given on this run")
+        APPROVALS[41] = [{"state": "approved", "environments": [{"name": "release"}]}]
+        self.assertEqual(releasesign.check("app", force=True)["signed"], ["v0.7.0"])
+
+    def test_a_tag_whose_workflow_names_no_environment_does_not_either(self):
+        # Whoever may push a tag writes its workflow: the tree's gate stands.
+        flow = self.tmp / "ws" / "app" / ".github" / "workflows" / "android.yml"
+        flow.write_text(FLOW.replace("    runs-on: ubuntu-24.04\n", self.GATED, 1))
+        AT["android.yml"] = FLOW
+        self.other()
+        APPROVALS[41] = [{"state": "approved", "environments": [{"name": "release"}]}]
+        self.refused("gate a release on the environment release", "the workflow the tag's commit carries names none")
+        # ...nor one that names another, whatever was approved there.
+        AT["android.yml"] = FLOW.replace("    runs-on: ubuntu-24.04\n", "    runs-on: ubuntu-24.04\n    environment:\n      name: staging\n", 1)
+        APPROVALS[41] = [{"state": "approved", "environments": [{"name": "staging"}]}]
+        SEEN.clear()
+        self.refused("the workflow the tag's commit carries names staging", "an approval of another environment is not the release's")
+
+    def test_a_gate_that_could_not_be_read_at_the_tag_s_commit_signs_nothing(self):
+        self.other()
+        AT["*"] = ""
+        self.refused("whether this run's workflow asks for a release approval could not be read at the tag's commit")
+        AT.clear()
+        AT["release.yml"] = None
+        SEEN.clear()
+        self.refused("GitHub has no .github/workflows/release.yml at the tag's commit 777777777777")
+
+    def test_the_environments_a_workflow_names_are_read_in_each_way_it_writes_one(self):
+        for text, names in (("jobs:\n  a:\n    environment: release\n", {"release"}),
+                            ("jobs:\n  a:\n    environment: 'release'   # where the key is\n", {"release"}),
+                            ("jobs:\n  a:\n    environment:\n      name: release\n      url: https://x\n", {"release"}),
+                            ("jobs:\n  a:\n    environment: {name: release, url: x}\n", {"release"}),
+                            ("jobs:\n  a:\n    environment: ${{ inputs.where }}\n", {releasesign.ANY}),
+                            ("jobs:\n  a:\n    environment: release\n  b:\n    environment: windows-signing\n", {"release", "windows-signing"}),
+                            ("jobs:\n  a:\n    # environment: release\n    runs-on: x\n", set()),
+                            ("environment: release\n", set())):
+            self.assertEqual(releasesign._environments(text), names, text)
+        # A run's are its workflow's and those of each workflow it calls as a job.
+        files = {RELEASES: TAGRUN, BUILDS: FLOW.replace("    runs-on: ubuntu-24.04\n", self.GATED, 1)}
+        self.assertEqual(releasesign._run_environments(RELEASES, files.get), {"release"})
+        self.assertEqual(releasesign._run_environments(BUILDS, {BUILDS: FLOW}.get), set())
+
     def test_a_run_by_hand_is_refused_and_says_what_to_run(self):
         self.other(event="workflow_dispatch")
         self.refused("it was started by hand", "Re-run all jobs")
@@ -638,6 +810,33 @@ class Own(Base):
         self.assertNotIn("an old line", REL["v0.7.0"]["body"])
         self.assertEqual(REL["v0.7.0"]["body"].count("Signed by AerieOS:"), 1)
 
+    def test_a_published_sealed_release_s_apk_is_not_signed_again_even_when_asked(self):
+        # Asked again for a release that was out, the APK was replaced and
+        # the seal then failed, leaving a published file its signed list
+        # does not name.
+        ARTS[21] = handed("v0.7.0")
+        releasesign.check("app")
+        REL["v0.7.0"]["draft"] = False
+        REL["v0.7.0"]["assets"] += [{"id": 300, "name": "SHA256SUMS"}, {"id": 301, "name": "SHA256SUMS.sig"}]
+        n = len(SEEN)
+        r = releasesign.check("app", force=True, again="v0.7.0")
+        self.assertEqual((r["signed"], r["failed"], len(self.signed)), ([], [], 1))
+        self.assertFalse([1 for m, p, _ in SEEN[n:] if m in ("POST", "PATCH", "DELETE") or "/actions/artifacts/" in p],
+                         "nothing fetched, nothing replaced")
+        row = self.rows()[0]
+        self.assertEqual(row["state"], "not signed again")
+        self.assertIn("v0.7.0 is published with a signed list of its files, and no file of a published release is replaced", row["why"])
+        last = json.loads((self.tmp / "release-signing.json").read_text())["app"]["last"]
+        self.assertEqual(last["said"], ["v0.7.0 was not signed again: the runs above say why"])
+        self.assertFalse([a for a in releasesign.attention(["app"]) if a["bad"]], "and it is no failure")
+        # A draft that is sealed is signed again, and its list made again after.
+        REL["v0.7.0"]["draft"] = True
+        self.assertEqual(releasesign.check("app", force=True, again="v0.7.0")["signed"], ["v0.7.0"])
+        # ...and so is a published release that carries no signed list.
+        REL["v0.7.0"]["draft"] = False
+        REL["v0.7.0"]["assets"] = [a for a in REL["v0.7.0"]["assets"] if not a["name"].startswith("SHA256SUMS")]
+        self.assertEqual(releasesign.check("app", force=True, again="v0.7.0")["signed"], ["v0.7.0"])
+
     def test_a_refusal_is_asked_for_a_tag_asked_again_too(self):
         # Asking again is no way around whose run it is.
         ARTS[21] = handed("v0.7.0")
@@ -682,10 +881,43 @@ class Own(Base):
         self.assertIn("no run of v0.7.0's own handed over an unsigned APK within 12 hours: run 41 did and was "
                       "refused, since it ran on main, not on the tag v0.7.0", bad[0]["why"])
 
+    def test_a_tag_whose_push_started_no_run_says_withdraw_and_release_again(self):
+        """v0.8.0's push started nothing (GitHub dropped the event);
+        a run by hand is never its own, so twenty minutes on the bell says
+        the way out, and a run of its own that starts after all still signs
+        it and takes the row away."""
+        releasesign.expect("app", "v0.8.0")
+        d = json.loads((self.tmp / "release-signing.json").read_text())
+        d["app"]["expect"]["v0.8.0"] = int(time.time()) - releasesign.NO_RUN_S - 5
+        (self.tmp / "release-signing.json").write_text(json.dumps(d))
+        self.other(tag="v0.8.0", event="workflow_dispatch")
+        self.assertEqual(releasesign.check("app")["failed"], ["v0.8.0"])
+        bad = [a for a in releasesign.attention(["app"]) if a["bad"]]
+        self.assertEqual([a["tag"] for a in bad], ["v0.8.0"])
+        self.assertEqual(bad[0]["why"], "v0.8.0's push started no build on GitHub, so its APK can never be signed: "
+                                        "withdraw it and release again")
+        self.assertIn("withdraw the release and cut it again", self.rows("v0.8.0")[0]["why"])
+        self.assertFalse(releasesign.due("app"), "nothing is waited for")
+        # Said once, then a run of its own after all: signed, the row gone.
+        self.assertEqual(releasesign.check("app")["failed"], [])
+        REL["v0.8.0"] = {"id": 8, "html_url": "https://github.com/o/app/releases/tag/v0.8.0", "body": "notes", "assets": []}
+        self.other(rid=42, tag="v0.8.0")
+        self.assertEqual(releasesign.check("app")["signed"], ["v0.8.0"])
+        self.assertFalse([a for a in releasesign.attention(["app"]) if a["bad"]])
+
+    def test_a_tag_whose_own_run_failed_was_started_one(self):
+        releasesign.expect("app", "v0.7.0")
+        d = json.loads((self.tmp / "release-signing.json").read_text())
+        d["app"]["expect"]["v0.7.0"] = int(time.time()) - releasesign.NO_RUN_S - 5
+        (self.tmp / "release-signing.json").write_text(json.dumps(d))
+        self.other(conclusion="failure")
+        releasesign.check("app")
+        self.assertFalse([a for a in releasesign.attention(["app"]) if a["bad"]], "its build ran and failed: no row yet")
+
 
 class OneRun(Base):
     """The tag's own run hands the APK over and makes the release as its
-    last job (R206 step 1): the artifact is there hours before the release,
+    last job: the artifact is there hours before the release,
     and the run is not over until the release is whole."""
 
     def setUp(self):
@@ -742,7 +974,7 @@ class OneRun(Base):
         self.assertEqual(sorted(a["name"] for a in was["assets"]), ["app-0.7.0.apk", "app-0.7.0.apk.sha256"])
         self.assertFalse(releasesign.due("app") and "v0.8.0" in json.loads(
             (self.tmp / "release-signing.json").read_text())["app"]["expect"], "no longer expected once signed")
-        # The draft is said back a draft, with its tag (B590, B696).
+        # The draft is said back a draft, with its tag.
         patch = [b for m, p, b in SEEN if m == "PATCH" and p.endswith("/releases/8")][-1]
         self.assertEqual((patch["draft"], patch["tag_name"]), (True, "v0.8.0"))
         # Signed once: the run going on, and then ended, signs nothing again.

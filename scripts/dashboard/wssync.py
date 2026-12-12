@@ -1,5 +1,5 @@
-"""A node's projects as a synced copy (R162), the one way a node holds them:
-no node mounts the controller's disk (R163).
+"""A node's projects as a synced copy, the one way a node holds them:
+no node mounts the controller's disk.
 
 The controller's copy stays the original. A node holds each project bound
 to it as a local copy under /workspace, and its
@@ -21,7 +21,11 @@ A put whose base is not what the controller has now is a CONFLICT: whichever
 reached the controller first stays, and the node's version is kept beside it
 as NAME.conflict-NODE-TIME.EXT (inside .git, under .git/bbsync-conflicts/,
 where a stray file would not be a file in the project), which syncs to
-everyone like any file, and is listed in the bell until it is deleted.
+everyone like any file, and is listed in the bell until it is deleted. A
+file git ignores (a log, a build's output) has its copy under
+.git/bbsync-conflicts/ignored/NODE/ at its own path, the newest alone: a
+copy beside it would be a file the tree's ignore rules do not name, new at
+every collision of something both sides write all day.
 
 The index is a table (migrations/0005): one row per file with its hash,
 size, mtime, mode, a symlink's target and the revision it last changed at;
@@ -37,12 +41,20 @@ import os
 import re
 import stat as st
 import subprocess
+import sys
 import tarfile
 import threading
 import time
 from pathlib import Path
 
 import db
+import refusals
+
+# The names an agent's id is taken back out of (scripts/lib/agentids.py).
+_lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
+if _lib not in sys.path:
+    sys.path.append(_lib)
+import agentids  # noqa: E402
 
 WORKSPACE = None
 nodes = None              # nodes.py: sync_hint, node
@@ -57,7 +69,7 @@ SKIP_DIRS = {"node_modules", ".gradle", "__pycache__", ".venv", "venv", ".next",
              ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 # ...and what is out by where it is: Claude Code's worktrees for its own
 # agents, each a checkout whose .git file the controller refuses, so syncing
-# them held the project behind and aerie git push with it (B68).
+# them held the project behind and aerie git push with it.
 SKIP_UNDER = (".claude/worktrees",)
 TMP = ".bbsync-"
 MAX_FILE = 512 * 1024 * 1024
@@ -71,7 +83,7 @@ _scanned = {}             # project -> monotonic time of the last scan
 _conflicts = []           # [{project, path, kept_as, node, at}], newest last
 _moved = threading.Condition()   # notified on every change: a device's long poll waits on it
 
-# A person's device (R270, R272): its id is "dev:" and the device's id, in
+# A person's device: its id is "dev:" and the device's id, in
 # the place a node's id goes. The device route has already checked that its
 # person may edit the project (the editor's door, ftp.access_for), so the
 # node scope does not apply; .git is never served to one or taken from one,
@@ -132,40 +144,115 @@ def skipped(rel):
 # A second account's worktree of a project (session_dir in lib/common.sh):
 # its own sync unit beside the project, named for where it lives under the
 # projects root, so it reaches every node holding the project and comes back
-# from the one it was made on (B615). A dot directory, so no project scan
+# from the one it was made on. A dot directory, so no project scan
 # meets it.
-# ...or one of its agents' other than Claude's (u_xxxxxxxx-codex, R95), or a
-# slot past the first (u_xxxxxxxx-2, u_xxxxxxxx-codex-2, R143): the
+# ...or one of its agents' other than Claude's (u_xxxxxxxx-codex), or a
+# slot past the first (u_xxxxxxxx-2, u_xxxxxxxx-codex-2): the
 # account's all the same, so the uid is still the group a check reads.
-WT_UNIT = re.compile(r"\.worktrees/([A-Za-z0-9][A-Za-z0-9._-]*)/(u_[0-9a-f]{8})(?:-[a-z]+)?(?:-[2-9])?")
+WT_UNIT = re.compile(r"\.worktrees/([A-Za-z0-9][A-Za-z0-9._-]*)/" + agentids.TREE)
 
 
 def _worktrees():
-    return Path(os.environ.get("BB_WORKTREES") or str(WORKSPACE / ".worktrees"))
+    return Path(os.environ.get("AERIE_WORKTREES") or str(WORKSPACE / ".worktrees"))
 
 
 def worktree_of(unit):
     """(project, uid, folder) for a worktree's unit name, else None: the
-    folder is the uid, or the uid and its agent (u_xxxxxxxx-codex, R95)."""
+    folder is the uid, or the uid and its agent (u_xxxxxxxx-codex)."""
     m = WT_UNIT.fullmatch(unit or "")
     return (m.group(1), m.group(2), unit.rsplit("/", 1)[1]) if m else None
 
 
+WT_FOLDER = re.compile(agentids.TREE)
+
+
+def _registered(project, folder):
+    """Whether git still has the worktree `folder` of the project: its
+    record in the project's own .git, which git writes when the worktree is
+    made and takes away when it is removed, on whichever machine that was,
+    and which reaches here with the project. The record's files and never
+    its folder alone, since a removal carried here file by file leaves the
+    folder."""
+    reg = WORKSPACE / project / ".git" / "worktrees" / folder
+    return (reg / "HEAD").is_file() or (reg / "gitdir").is_file()
+
+
 def worktrees_of(project):
-    """The unit names of a project's worktrees here."""
+    """The unit names of a project's worktrees here: the folders git still
+    has a worktree for. One removed on a node is no unit from the moment
+    its record is gone, so no node is handed the folder that is left here
+    to make again."""
     d = _worktrees() / project
     try:
         return sorted(f".worktrees/{project}/{u.name}" for u in d.iterdir()
-                      if u.is_dir() and not u.is_symlink() and re.fullmatch(r"u_[0-9a-f]{8}(?:-[a-z]+)?(?:-[2-9])?", u.name))
+                      if u.is_dir() and not u.is_symlink() and WT_FOLDER.fullmatch(u.name) and _registered(project, u.name))
     except OSError:
         return []
 
 
+# A worktree's folder that git has no worktree for, by when it was first
+# seen so: what a removal on a node left here, taken away after
+# REMOVED_AFTER seconds of staying that way.
+_unregistered = {}
+REMOVED_AFTER = 60
+
+
+def sweep_removed(now=None):
+    """Finish here the removal of a worktree that was removed on a node:
+    git's record of it went from the project's .git, and its folder here is
+    what the sync did not carry (its .git line, which no node sends, and
+    whatever was still on its way when the folder went there). A folder
+    that holds nothing but that line and empty folders is deleted; one
+    that still holds a file is set aside beside it as
+    .removed-NAME-TIME, which is no unit, so nothing of it reaches a
+    worktree made under the name again and nothing a person had is lost.
+    Only in a project whose .git is here to say so, and only once the
+    folder has been without its record for REMOVED_AFTER seconds. The
+    units taken away."""
+    import shutil
+    now = time.time() if now is None else now
+    out, seen = [], set()
+    for project in _all_projects():
+        if not (WORKSPACE / project / ".git").is_dir():
+            continue
+        d = _worktrees() / project
+        try:
+            folders = [u for u in d.iterdir() if u.is_dir() and not u.is_symlink() and WT_FOLDER.fullmatch(u.name)]
+        except OSError:
+            continue
+        for u in folders:
+            unit = f".worktrees/{project}/{u.name}"
+            if _registered(project, u.name):
+                continue
+            seen.add(unit)
+            if now - _unregistered.setdefault(unit, now) < REMOVED_AFTER:
+                continue
+            with _lock(unit):
+                if _registered(project, u.name):
+                    continue
+                try:
+                    holds = any(files and (Path(base) != u or set(files) - {".git"}) for base, _dirs, files in os.walk(u))
+                    if holds:
+                        u.rename(d / f".removed-{u.name}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}")
+                    else:
+                        shutil.rmtree(u)
+                except OSError as e:
+                    print(f"[wssync] {unit}: what its removal left could not be taken away: {type(e).__name__}: {e}", flush=True)
+                    continue
+            print(f"[wssync] {unit}: git has no worktree for it any more, so its folder here was "
+                  + ("set aside with the files it still held" if holds else "removed"), flush=True)
+            out.append(unit)
+    for unit in [k for k in _unregistered if k not in seen or k in out]:
+        del _unregistered[unit]
+    return out
+
+
 def worktree_unit(project, uid):
     """The unit of this account's worktree of the project, when the
-    controller holds one: the session gate waits for it on a node."""
+    controller holds one: the session gate waits for it on a node. A
+    folder git has no worktree for is none, and nothing waits for it."""
     unit = f".worktrees/{project}/{uid}"
-    return unit if worktree_of(unit) and (_worktrees() / project / uid).is_dir() else ""
+    return unit if worktree_of(unit) and (_worktrees() / project / uid).is_dir() and _registered(project, uid) else ""
 
 
 def _root(project, make=False):
@@ -175,21 +262,24 @@ def _root(project, make=False):
         # .git line git itself writes (a node never sends that file:
         # git_guard), so git on the controller finds it as the worktree it is.
         if not _there(wt[0]):
-            raise ValueError("no such space")
+            raise ValueError(refusals.NO_SPACE)
         r = _worktrees() / wt[0] / wt[2]
         if not r.is_dir():
-            if not make or not (WORKSPACE / wt[0] / ".git" / "worktrees" / wt[2]).is_dir():
+            if not make or not _registered(wt[0], wt[2]):
                 raise ValueError("no such worktree")
             r.mkdir(parents=True, exist_ok=True)
+        elif make and not _registered(wt[0], wt[2]):
+            # What a removal left: nothing is written into it.
+            raise ValueError("no such worktree")
         dot = r / ".git"
         if make and not dot.exists():
             dot.write_text(f"gitdir: {WORKSPACE / wt[0] / '.git' / 'worktrees' / wt[2]}\n")
         return r
     if not re.fullmatch(r"[A-Za-z0-9._-]+", project or "") or project.startswith("."):
-        raise ValueError("no such space")
+        raise ValueError(refusals.NO_SPACE)
     r = WORKSPACE / project
     if not r.is_dir():
-        raise ValueError("no such space")
+        raise ValueError(refusals.NO_SPACE)
     return r
 
 
@@ -390,7 +480,7 @@ def _row_out(r):
 
 def may(nid, project, write=False):
     """Why this node may not sync the project, or "". A project a bound
-    project reads comes down to the node read-only (R163): it may be read,
+    project reads comes down to the node read-only: it may be read,
     never written. A worktree is its project's: read and written by the
     nodes the project is bound to, and no other."""
     wt = worktree_of(project)
@@ -448,7 +538,7 @@ _names = list             # set by configure_projects: () -> [project names]
 def _there(p):
     """A project on the controller's disk: a name the settings still carry
     for a project since deleted is none, or a node holding it is told of one
-    that answers "no such space" forever (walkme on the dev controller,
+    that answers that it is not a space, forever (walkme on the dev controller,
     9 Oct)."""
     return bool(re.fullmatch(r"[A-Za-z0-9._-]+", p or "")) and not p.startswith(".") \
         and (WORKSPACE / p).is_dir()
@@ -458,13 +548,13 @@ def _all_projects():
     return [p for p in _names() if _there(p)]
 
 
-# The controller's own look at the copies the nodes hold (B643, 11 Oct): a
+# The controller's own look at the copies the nodes hold: a
 # change made straight in a project here, not through a verb that scans, is
 # found by this every LOOK_EVERY seconds and announced to the nodes holding
 # it in their held work request. Before, each node asked `since` for every
 # project every ten seconds and that ask was what scanned: 87 posts a
 # minute at 0.44s each with two synced nodes, most of the server's time.
-LOOK_EVERY = float(os.environ.get("BB_SYNC_LOOK_EVERY") or 10)
+LOOK_EVERY = float(os.environ.get("AERIE_SYNC_LOOK_EVERY") or 10)
 
 
 def held():
@@ -488,6 +578,7 @@ def look_loop():
     while True:
         time.sleep(LOOK_EVERY)
         try:
+            sweep_removed()
             units = held()
         except Exception as e:   # noqa: BLE001 (the loop outlives one bad pass)
             print(f"[wssync] look: {type(e).__name__}: {e}", flush=True)
@@ -509,14 +600,14 @@ def projects(nid):
     conf = (nodes.node(nid) or {}).get("config") or {}
     mode = conf.get("workspace") or "sync"
     if mode != "sync":
-        # Off its synced copy (R164): nothing held, and the clean-up the
+        # Off its synced copy: nothing held, and the clean-up the
         # page asked for, by its token, until the node answers it.
         return {"mode": "off", "projects": {}, "reads": {}, "clean": str(conf.get("clean") or "")}
     own = bound_projects(nid)
     return {"mode": mode, "projects": {p: rev_of(p) for p in own}
             | {u: rev_of(u) for p in own for u in worktrees_of(p)},
             "reads": {p: rev_of(p) for p in read_projects(nid)},
-            # Leaving (R164): kept in step as ever, so what is waiting goes up.
+            # Leaving: kept in step as ever, so what is waiting goes up.
             "leaving": bool(conf.get("leaving"))}
 
 
@@ -605,10 +696,30 @@ def tar_writer(nid, project):
     return write, None
 
 
-def _conflict_name(rel, who):
+def _ignored(root, rel):
+    """Whether `rel` is a file git ignores in the repository whose tree is
+    `root`: asked of git through the controller's own git dir (git.py's
+    read), which obeys nothing the tree names. False for a path inside
+    .git, for a tree whose .git is not a directory here (a worktree's is a
+    file, and holds no copies), and wherever git could not say."""
+    if ".git" in rel.split("/") or not (root / ".git").is_dir():
+        return False
+    try:
+        import git as treegit                               # noqa: PLC0415
+        r = treegit.read_run(root, "check-ignore", "-q", "--", rel, timeout=10)
+    except Exception:                                       # noqa: BLE001 (no answer: kept beside the file, as any other)
+        return False
+    return r is not None and r.returncode == 0
+
+
+def _conflict_name(rel, who, ignored=False):
     stamp = time.strftime("%Y%m%d-%H%M%S")
     who = re.sub(r"[^A-Za-z0-9_-]", "-", who or "node")[:30]
     parts = rel.split("/")
+    if ignored:
+        # One copy a node and a path, written over by the next: what both
+        # sides write all day does not grow the share.
+        return f".git/bbsync-conflicts/ignored/{who}/{rel}"
     if ".git" in parts:
         return f".git/bbsync-conflicts/{who}-{stamp}/" + "/".join(parts[parts.index(".git") + 1:])
     d, _, name = rel.rpartition("/")
@@ -617,7 +728,7 @@ def _conflict_name(rel, who):
     return (d + "/" if d else "") + base
 
 
-# What a node may not write into git's own directory (B618): the controller
+# What a node may not write into git's own directory: the controller
 # runs git in every project tree (the status poll, the Git view, a relayed
 # aerie version), and git runs what its config and hooks name. A key here is
 # one whose value is a program, or that points git somewhere else. Matched
@@ -636,7 +747,7 @@ def git_config_danger(path, have=None):
     pointed git elsewhere, as "key", or "" when there is none. Read by git
     itself, which runs nothing to read a file; one it cannot read is
     refused, since a config git cannot parse is not one to hand it.
-    `have` is the config already here (B732): a key and value git already
+    `have` is the config already here: a key and value git already
     runs from this tree, the project's own credential helper the controller
     wrote, is not planted by a node sending it back, so only what the file
     adds to that counts."""
@@ -690,7 +801,7 @@ def _refused(nid, project, rel, why):
 
 def git_guard(rel, link):
     """Why a node's write to `rel` (a symlink to `link`, or a file) is refused
-    before it is read, or "" (B618). Nothing in .git/hooks, no .git file at
+    before it is read, or "". Nothing in .git/hooks, no .git file at
     a tree's top (it names another directory as the repository), no link
     inside .git, and no link anywhere that climbs out of the project."""
     parts = rel.split("/")
@@ -708,10 +819,19 @@ def git_guard(rel, link):
         return "git hooks run on the controller; a node does not write them"
     if link:
         return "a link inside .git is not synced from a node"
+    # What names ANOTHER place as this repository's own: a commondir or a
+    # gitdir at the repository's top sends git to a config, refs and objects
+    # no check here ever read, and an alternates file borrows another
+    # object store. A worktree's own two (worktrees/NAME/commondir, gitdir)
+    # are how a worktree is found, and are not the repository's.
+    if inside[-1] in ("commondir", "gitdir") and "worktrees" not in inside[:-1]:
+        return f"{inside[-1]} names another directory as the repository; not synced from a node"
+    if inside[-3:-1] == ["objects", "info"] and inside[-1] in ("alternates", "http-alternates"):
+        return "an alternates file borrows another repository's objects; not synced from a node"
     return ""
 
 
-# Removals a node sends in one call (B789): after a git gc packs the loose
+# Removals a node sends in one call: after a git gc packs the loose
 # objects, a tick holds thousands, and one request each took many minutes.
 GONE_MAX = 1000
 
@@ -752,14 +872,17 @@ def put(nid, project, q, stream, length):
     gone = q.get("gone", [""])[0] == "1"
     link = q.get("link", [""])[0]
     try:
-        mode = int(q.get("mode", ["420"])[0]) & 0o7777
+        # The permission bits and no more: a setuid or setgid file a node
+        # sends would be the controller's account's, in a tree other
+        # accounts can run from.
+        mode = int(q.get("mode", ["420"])[0]) & 0o777
     except ValueError:
         mode = 0o644
     if _is_dev(nid) and "mode" not in q:
         # A device on a system without POSIX modes sends none: the file
         # keeps its own (a script stays executable), a new one is 644.
         with contextlib.suppress(OSError):
-            mode = (root / rel).stat().st_mode & 0o7777
+            mode = (root / rel).stat().st_mode & 0o777
     if link and os.path.isabs(link):
         return {"error": "a link out of the space is not synced"}, 400
     if (why := git_guard(rel, link)):
@@ -770,7 +893,7 @@ def put(nid, project, q, stream, length):
     target = root / rel
     # Judged where it really lands, not as the path reads: a link to "."
     # then a link under it to ".." put the project's parent in reach, every
-    # other project's tree read and written through it (B531).
+    # other project's tree read and written through it.
     if not _inside(root, target.parent) or (link and not _inside(root, os.path.join(os.path.realpath(target.parent), link))):
         _refused(nid, project, rel, "a path or a link that leads out of the space")
         return {"error": "a path or a link that leads out of the space is not synced"}, 403
@@ -796,9 +919,9 @@ def put(nid, project, q, stream, length):
             if left:
                 return {"error": "the body ended early"}, 400
             sha = h.hexdigest()
-            # A git config file is read before it can land (B618): one that
+            # A git config file is read before it can land: one that
             # sets a key naming a program is refused, the rest go through.
-            # Unless it is the one already here (B732): the controller writes
+            # Unless it is the one already here: the controller writes
             # the project's own credential helper into its config and the
             # sync carries that down, so the node sending the same bytes back
             # is handing git nothing it did not have, and refusing it left
@@ -829,7 +952,7 @@ def put(nid, project, q, stream, length):
             # git's index is a cache of the tree it was written beside, and
             # the node's tree is where the work is: its index wins a
             # disagreement, since one kept here instead put the node's index
-            # back to before its own commit (B617), and a conflict copy of an
+            # back to before its own commit, and a conflict copy of an
             # index is no use to anybody.
             if base != cur and rel.split("/")[-2:] != [".git", "index"] \
                     and not (rel.startswith(".git/worktrees/") and rel.endswith("/index")):
@@ -837,16 +960,20 @@ def put(nid, project, q, stream, length):
                     # Deleted there, changed here: the change stays, and
                     # comes back down to the node.
                     return {"conflict": True, "kept_as": "", "rev": rev_of(project), "sha": cur}, 200
-                kept = _conflict_name(rel, who)
+                kept = _conflict_name(rel, who, _ignored(root, rel))
                 kp = root / kept
                 kp.parent.mkdir(parents=True, exist_ok=True)
                 if link:
+                    with contextlib.suppress(FileNotFoundError):
+                        kp.unlink()
                     os.symlink(link, kp)
                 else:
                     os.chmod(tmp, mode)
                     os.replace(tmp, kp)
                     tmp = None
                 _look(project, root, kept)
+                # A copy written over is one row, its newest.
+                _conflicts[:] = [c for c in _conflicts if (c["project"], c["kept_as"]) != (project, kept)]
                 _conflicts.append({"project": project, "path": rel, "kept_as": kept, "node": who,
                                    "at": int(time.time())})
                 del _conflicts[:-CONFLICTS_KEPT]

@@ -1,13 +1,20 @@
-"""The app kept current by its controller (R270 step 9): a person's device,
+"""The app kept current by its controller: a person's device,
 not a machine of the controller's, so nothing pushes to it; the app asks.
 
 At start and once a day it asks its controller's door what the controller
-holds of it (the apps verb, R272), and when that is newer than itself it
+holds of it (the apps verb), and when that is newer than itself it
 fetches the file it runs as (the .exe, or the .pyz), checks it against the
-controller's sha256 and, where this copy is signed, that the new one is
-signed too, and leaves it beside itself. The next start swaps it in
-(apply_pending) and starts again from it. Run from a checkout, it is never
-replaced: the checkout is somebody's working tree.
+controller's sha256 and the release's signed list of files and, where this
+copy is signed, that the new one is signed by the same signer, and leaves
+it beside itself. The next start swaps it in (apply_pending) and starts
+again from it. Run from a checkout, it is never replaced: the checkout is
+somebody's working tree.
+
+Nothing here rests on the controller's word alone. The version an update
+is taken to be is the one in its file's name, which the signed list names
+with its sha256, so an older release's file under a newer number is no
+update; and a stable version's list is held to the release key's own
+namespace, as the controller holds a stable tag (apps.py).
 """
 import hashlib
 import os
@@ -23,7 +30,7 @@ NEEDS_DOOR = 1          # the oldest controller door this app works with
 
 def headers():
     """What this app says on every call: the door it speaks and which app
-    and release it is, so a controller can refuse it by name (R79 step 8)."""
+    and release it is, so a controller can refuse it by name."""
     return {"X-BB-Door": str(DOOR), "X-BB-App": f"companion/{version()}"}
 
 
@@ -52,12 +59,32 @@ def version():
 
 
 def _parts(v):
-    m = re.match(r"v?(\d+)\.(\d+)\.(\d+)", str(v or ""))
-    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+    """Where a version stands: X.Y.Z, then a dev build (-dev.N) before the
+    release it leads to and by its number, so one dev build is newer than
+    the last (-dev.N was ignored, and a dev companion never moved)."""
+    m = re.match(r"v?(\d+)\.(\d+)\.(\d+)(?:-[a-z][a-z0-9]*\.(\d+))?", str(v or ""))
+    if not m:
+        return (0, 0, 0, 0, 0)
+    return (int(m[1]), int(m[2]), int(m[3]), 0 if m[4] else 1, int(m[4] or 0))
 
 
 def newer(theirs, mine):
     return _parts(theirs) > _parts(mine)
+
+
+FILE = re.compile(r"aerieos-companion-(\d+\.\d+\.\d+(?:-[a-z][a-z0-9]*\.\d+(?:-[0-9a-f]{7,40})?)?)\.(exe|pyz)")
+
+
+def named_version(file):
+    """The version a release's file of this app is, from its name
+    (aerieos-companion-VERSION.exe or .pyz), or "" for any other name."""
+    m = FILE.fullmatch(str(file or ""))
+    return m[1] if m else ""
+
+
+def stable(version):
+    """Whether a version is a stable release's: X.Y.Z with nothing after."""
+    return bool(re.fullmatch(r"v?\d+\.\d+\.\d+", str(version or "")))
 
 
 def running_as():
@@ -109,6 +136,100 @@ def signed(path):
     return ctypes.windll.wintrust.WinVerifyTrust(None, ctypes.byref(action), ctypes.byref(td)) == 0
 
 
+def signer(path):
+    """Who signed the file: the subject of its Authenticode signature's
+    certificate, as Windows reads it, or "" for a file with none, off
+    Windows, or where it cannot be read."""
+    if os.name != "nt":
+        return ""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",  # noqa: S603, S607
+                            "(Get-AuthenticodeSignature -LiteralPath $env:AERIE_SIGNED_FILE).SignerCertificate.Subject"],
+                           env={**os.environ, "AERIE_SIGNED_FILE": path}, capture_output=True, text=True,
+                           check=False, timeout=60, creationflags=0x08000000)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return (r.stdout or "").strip()
+
+
+def same_signer(me, new):
+    """Whether the update is signed as this copy is: a copy with no
+    signature Windows trusts asks nothing; a signed one takes only a file
+    Windows trusts too, signed by the very subject that signed it."""
+    if not signed(me):
+        return True
+    mine = signer(me)
+    return bool(signed(new)) and bool(mine) and signer(new) == mine
+
+
+# Who may sign a release, as AerieOS's own config/release-signers names them,
+# carried in this copy (the build puts the file beside VERSION), and the
+# namespace each signs in (apps.py's SIG_RELEASE and SIG_DEV).
+NAMESPACES = ("aerieos-release", "aerieos-dev")
+
+
+def signers():
+    """The release signers this copy carries, as ssh-keygen's allowed
+    signers lines; a checkout reads the repository's own file."""
+    try:
+        text = (pkgutil.get_data("bbcompanion", "release-signers") or b"").decode()
+    except OSError:
+        text = ""
+    if not text.strip():
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "config", "release-signers")
+        try:
+            with open(here, encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            text = ""
+    return [ln for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+
+
+def proven(proof, name, sha):
+    """Why the file `name` with `sha` is not one the release's signed list
+    names under a key this copy carries, or "" when it is: the list's
+    signature checked here with Windows' own ssh-keygen (OpenSSH Client),
+    never on the controller's word. A stable version's file is held to the
+    release key's namespace alone: the key dev builds are signed with signs
+    no stable release."""
+    keys = signers()
+    if not keys:
+        return "this copy carries no release signer to check the update with"
+    if not isinstance(proof, dict) or not proof.get("sums") or not proof.get("sig"):
+        return "the controller sent no signed list of the release's files"
+    import base64
+    import tempfile
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            allowed, sigf = os.path.join(d, "signers"), os.path.join(d, "SHA256SUMS.sig")
+            with open(allowed, "w", encoding="utf-8") as f:
+                f.write("\n".join(keys) + "\n")
+            with open(sigf, "wb") as f:
+                f.write(base64.b64decode(proof["sig"]))
+            by = ""
+            for ns in NAMESPACES:
+                r = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", allowed, "-I", ns, "-n", ns, "-s", sigf],
+                                   input=proof["sums"].encode(), capture_output=True, check=False, timeout=30,
+                                   **({"creationflags": 0x08000000} if os.name == "nt" else {}))
+                if r.returncode == 0:
+                    by = ns
+                    break
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return "this PC has no ssh-keygen to check the update's signature with (Windows' OpenSSH Client)"
+    if not by:
+        return "the release's list of files is signed by no key this copy carries"
+    if by != NAMESPACES[0] and stable(named_version(name)):
+        return "the list of a stable release's files is signed by the key dev builds are signed with"
+    listed = {}
+    for line in proof["sums"].splitlines():
+        parts = line.split()
+        if len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0].lower()):
+            listed[parts[1].lstrip("*")] = parts[0].lower()
+    if listed.get(name) != str(sha or "").lower():
+        return f"{name} is not in the release's signed list as it was fetched"
+    return ""
+
+
 def check(ctl):
     """Ask the controller what it holds of this app and fetch it when it is
     newer: {current | pending | said}. `ctl` is the door's connection."""
@@ -124,9 +245,15 @@ def check(ctl):
         return {"current": mine}
     if not kind:
         return {"said": f"{app['version']} is out; this copy runs from a checkout, which is never replaced"}
-    f = next((x for x in app.get("files") or [] if x.get("file", "").endswith("." + kind)), None)
+    f = next((x for x in app.get("files") or [] if str(x.get("file") or "").endswith("." + kind)), None)
     if not f:
         return {"said": f"{app['version']} is out, but not as a .{kind}"}
+    # The version is the file's own, which the signed list names: what the
+    # controller says beside it is not what is compared.
+    theirs = named_version(f["file"])
+    if not newer(theirs, mine):
+        return {"said": f"the controller says {app['version']} is out, and the file it offers is "
+                        f"{'not one of this app' if not theirs else 'no newer than this copy'}: not fetched"}
     dest = me + ".new"
     code, _ = ctl.fetch("app-file?app=companion&file=" + urllib.parse.quote(f["file"]), dest)
     if code != 200:
@@ -134,12 +261,17 @@ def check(ctl):
     if _sha256(dest) != f.get("sha256"):
         os.remove(dest)
         return {"said": "the update did not match the controller's sha256: not kept"}
-    if signed(me) and not signed(dest):
+    # ...and its sha256 one the release's signed list gives it, the list's
+    # signature checked here with the keys this copy carries.
+    if why := proven(r.get("proof"), f["file"], _sha256(dest)):
         os.remove(dest)
-        return {"said": "the update is not signed where this copy is: not kept"}
+        return {"said": f"{why}: the update is not kept"}
+    if not same_signer(me, dest):
+        os.remove(dest)
+        return {"said": "the update is not signed by the signer of this copy: not kept"}
     with open(dest + ".sha256", "w") as w:
         w.write(f["sha256"] + "\n")
-    return {"pending": app["version"]}
+    return {"pending": theirs}
 
 
 def apply_pending(argv=None):

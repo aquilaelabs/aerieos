@@ -1,5 +1,5 @@
 """What a push would send, read for secrets and private things before it
-goes (R219, the operator, 14 Oct): a token, a key, a password, a private key
+goes: a token, a key, a password, a private key
 block, a connection string with a password in it, an email address, an IP
 address. The added lines of the diff the push would land are scanned; a
 line that matches is a FINDING, keyed by the file and the line's text, and
@@ -14,8 +14,9 @@ a placeholder (`${VAR}`, `<your token>`, `changeme`, `example`), a value
 read from the environment, a documentation address (example.com,
 localhost, 192.0.2.x), and a line okayed before.
 
-The whitelist is STATE/pushok.json: {project: {key: {at, by, path, text}}},
-written by okay() and read by fresh(). Nothing here runs git: gitrelay.py
+The whitelist is STATE/pushok.json: {project: {key: {at, by, path, kind}}},
+written by okay and read by fresh; the line itself is never kept, since an
+approved line may be a real secret. Nothing here runs git: gitrelay.py
 makes the diff in its own repository and hands the text over.
 """
 import hashlib
@@ -40,7 +41,7 @@ def configure(*, state, write_json):
 # A kind is the word the bell shows, so it is the thing, not the regex.
 PATTERNS = [
     ("a private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY( BLOCK)?-----")),
-    ("a GitHub token", re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{22,})")),
+    ("a GitHub token", re.compile(r"\b(gh[pousr]_[A-Za-z0-9._-]{30,}|github_pat_[A-Za-z0-9_]{22,})")),
     ("a GitLab token", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")),
     ("a Slack token", re.compile(r"\bxox[abpr]-[A-Za-z0-9-]{10,}")),
     ("an AWS key", re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b")),
@@ -75,6 +76,7 @@ DOC_HOST = re.compile(r"(@|\.)(example\.(com|org|net)|localhost|invalid|test|loc
 DOC_IP = re.compile(r"^(0\.|127\.|255\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|169\.254\.|224\.|2[3-9]\d\.)|^(\d+\.){3}0$|^(\d+\.){3}255$")
 MAX_FINDINGS = 200
 MAX_LINE = 300
+SHOWN = 60                   # the findings one question lists, and so the most one answer okays
 
 
 def _is_placeholder(value):
@@ -127,31 +129,43 @@ def key_of(path, text):
     return hashlib.sha256(f"{path}\n{text.strip()}".encode()).hexdigest()[:20]
 
 
-def scan(diff):
+def scan(diff, known=()):
     """The findings in a unified diff's added lines: [{path, line, text,
-    kind, key}], in the diff's order, at most MAX_FINDINGS."""
-    out, path, line = [], "", 0
+    kind, key}], in the diff's order, at most MAX_FINDINGS of them, a key
+    in `known` (the lines okayed before) not counted. A hunk's header says
+    how many lines it adds, and inside that count a line is content
+    whatever it starts with: only outside it is `+++ ` a file's header."""
+    out, path, line, left = [], "", 0, 0
     for raw in diff.splitlines():
-        if raw.startswith("+++ "):
+        if left <= 0 and raw.startswith("+++ "):
             p = raw[4:].strip()
             path = p[2:] if p.startswith("b/") else ("" if p == "/dev/null" else p)
             continue
-        if raw.startswith("@@"):
-            m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", raw)
+        if left <= 0 and raw.startswith("@@"):
+            m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", raw)
             line = int(m.group(1)) if m else 0
+            left = int(m.group(2) or 1) if m else 0
             continue
-        if raw.startswith("+") and not raw.startswith("+++"):
+        if raw.startswith("+") and (left > 0 or not raw.startswith("+++")):
+            left -= 1
             text = raw[1:]
             kind = classify(text)
-            if kind and path:
+            if kind and path and key_of(path, text) not in known:
                 out.append({"path": path, "line": line, "text": text.strip()[:MAX_LINE], "kind": kind,
                             "key": key_of(path, text)})
                 if len(out) >= MAX_FINDINGS:
                     break
             line += 1
         elif raw.startswith(" "):
+            left -= 1
             line += 1
     return out
+
+
+def capped(findings):
+    """Whether the list stopped at the most that is read: there may be
+    more lines behind it that nobody has been shown."""
+    return len(findings) >= MAX_FINDINGS
 
 
 # ---- the whitelist --------------------------------------------------------------
@@ -189,7 +203,7 @@ def okay(project, findings, by=""):
         rows = d.setdefault(str(project), {})
         now = int(time.time())
         for f in findings:
-            rows[f["key"]] = {"at": now, "by": by or "", "path": f["path"], "text": f["text"][:80], "kind": f["kind"]}
+            rows[f["key"]] = {"at": now, "by": by or "", "path": f["path"], "kind": f["kind"]}
         write_json(_file(), d)
 
 
@@ -209,4 +223,4 @@ def summary(findings):
         kinds[f["kind"]] = kinds.get(f["kind"], 0) + 1
     n = len(findings)
     named = ", ".join(f"{k} ({c})" if c > 1 else k for k, c in sorted(kinds.items(), key=lambda kv: -kv[1])[:4])
-    return f"{n} line{'s' if n != 1 else ''} look{'s' if n == 1 else ''} sensitive: {named}"
+    return f"{n}{' or more' if capped(findings) else ''} line{'s' if n != 1 else ''} look{'s' if n == 1 else ''} sensitive: {named}"

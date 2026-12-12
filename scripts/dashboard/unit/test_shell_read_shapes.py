@@ -1,6 +1,6 @@
 """What a login shell reads is words of a known shape, each in single quotes.
 
-/etc/profile.d/builderbot-session.sh is sourced by every login shell of the
+/etc/profile.d/aerieos-session.sh is sourced by every login shell of the
 session account. The agent and the provisioner each write the toolchain
 store's path and the controller's address into it, so a store is taken only
 at a plain path (letters, digits and . _ / + @ -, no .. part), a
@@ -75,7 +75,7 @@ class Profile(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.profile = os.path.join(self.tmp, "builderbot-session.sh")
+        self.profile = os.path.join(self.tmp, "aerieos-session.sh")
         with open(self.profile, "w") as f:
             f.write("# from the provisioner\n")
         self.canary = os.path.join(self.tmp, "pwned")
@@ -98,7 +98,7 @@ class Profile(unittest.TestCase):
         script = os.path.join(self.tmp, "run.sh")
         with open(script, "w") as f:
             f.write(f"id() {{ echo {who}; }}\nhostname() {{ echo box; }}\n. {self.profile}\n"
-                    'printf "%s\\n%s\\n%s\\n" "$BB_CONTROLLER" "$BB_CONTROLLER_PIN" "$PATH"\n')
+                    'printf "%s\\n%s\\n%s\\n" "$AERIE_CONTROLLER" "$AERIE_CONTROLLER_PIN" "$PATH"\n')
         p = subprocess.run(["sh", script], capture_output=True, text=True, timeout=20, check=False,
                            env={"PATH": "/usr/bin:/bin", "HOME": "/home/builder"})
         self.assertEqual(p.returncode, 0, p.stderr + text)
@@ -109,8 +109,8 @@ class Profile(unittest.TestCase):
     def test_plain_values_are_written_in_single_quotes_and_read_back(self):
         pin = "sha256//" + "A" * 43 + "="
         text = self.written("/mnt/tank/tc/n_0123abcd", "https://aerie.example.org:8443", pin=pin)
-        self.assertIn("export BB_CONTROLLER='https://aerie.example.org:8443'\n", text)
-        self.assertIn(f"export BB_CONTROLLER_PIN='{pin}'\n", text)
+        self.assertIn("export AERIE_CONTROLLER='https://aerie.example.org:8443'\n", text)
+        self.assertIn(f"export AERIE_CONTROLLER_PIN='{pin}'\n", text)
         self.assertIn("PATH='/mnt/tank/tc/n_0123abcd/.bb/current/scripts':\"$PATH\"\n", text)
         os.makedirs("/tmp") if not os.path.isdir("/tmp") else None
         ctl, got_pin, path = self.sourced(text)[:3]
@@ -121,13 +121,13 @@ class Profile(unittest.TestCase):
         for bad in HOSTILE_PATHS + [f"/mnt/x'; touch {self.tmp}/pwned; '", f"/mnt/$(touch {self.tmp}/pwned)"]:
             text = self.written(bad, "http://10.0.0.5:8080")
             self.assertNotIn(".bb/current/scripts", text, bad)
-            self.assertIn("export BB_CONTROLLER='http://10.0.0.5:8080'\n", text)
+            self.assertIn("export AERIE_CONTROLLER='http://10.0.0.5:8080'\n", text)
             self.sourced(text)
 
     def test_an_address_at_another_shape_is_left_out_and_nothing_of_it_runs(self):
         for bad in HOSTILE_URLS + [f"http://h'; touch {self.tmp}/pwned; '", f"http://$(touch {self.tmp}/pwned)"]:
             text = self.written("/mnt/tank/tc", bad, pin="sha256//" + "A" * 43 + "=")
-            self.assertNotIn("BB_CONTROLLER", text, bad)
+            self.assertNotIn("AERIE_CONTROLLER", text, bad)
             self.assertIn("PATH='/mnt/tank/tc/.bb/current/scripts'", text)
             self.sourced(text)
 
@@ -145,10 +145,10 @@ class Provisioner(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         with open(os.path.join(REPO, "nodes", "provision-linux.sh"), encoding="utf-8") as f:
             text = f.read()
-        m = re.search(r'\n(    prof_ctl="\$\{CONTROLLER%/\}".*?\} > /etc/profile\.d/builderbot-session\.sh\n    fi\n)', text, re.S)
+        m = re.search(r'\n(    prof_ctl="\$\{CONTROLLER%/\}".*?\} > "\$SESSION_PROFILE"\n    fi\n)', text, re.S)
         self.assertTrue(m, "the provisioner writes the session profile from held values")
         self.out = os.path.join(self.tmp, "profile.sh")
-        self.piece = m.group(1).replace("/etc/profile.d/builderbot-session.sh", self.out)
+        self.piece = m.group(1).replace('"$SESSION_PROFILE"', self.out)
 
     def write(self, ctl, store, name="builder", key=""):
         if os.path.exists(self.out):
@@ -166,8 +166,8 @@ class Provisioner(unittest.TestCase):
         key = "sha256//" + "A" * 43 + "="
         text = self.write("https://aerie.example.org:8443/", "/mnt/tank/tc", key=key)
         self.assertIn("    builder)\n", text)
-        self.assertIn("        export BB_CONTROLLER='https://aerie.example.org:8443'\n", text)
-        self.assertIn(f"        export BB_CONTROLLER_PIN='{key}'\n", text)
+        self.assertIn("        export AERIE_CONTROLLER='https://aerie.example.org:8443'\n", text)
+        self.assertIn(f"        export AERIE_CONTROLLER_PIN='{key}'\n", text)
         self.assertIn("        [ -d '/mnt/tank/tc/.bb/current/scripts' ] \\\n"
                       "            && PATH='/mnt/tank/tc/.bb/current/scripts':\"$PATH\"\n", text)
         self.assertEqual(subprocess.run(["sh", "-n", self.out], capture_output=True, check=False).returncode, 0)
@@ -177,11 +177,11 @@ class Provisioner(unittest.TestCase):
             if "\n" in bad:
                 continue
             text = self.write(bad, "/mnt/tank/tc")
-            self.assertNotIn("BB_CONTROLLER", text, bad)
+            self.assertNotIn("AERIE_CONTROLLER", text, bad)
         for bad in [*HOSTILE_PATHS, "/mnt/../etc"]:
             text = self.write("http://h", bad)
             self.assertNotIn("current/scripts", text, bad)
-            self.assertIn("export BB_CONTROLLER='http://h'\n", text)
+            self.assertIn("export AERIE_CONTROLLER='http://h'\n", text)
         self.assertIsNone(self.write("http://h", "/mnt/tank/tc", name="a b"))
 
 

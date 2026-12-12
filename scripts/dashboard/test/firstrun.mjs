@@ -1,4 +1,4 @@
-// First run (R199, R267): after the owner is made, the page is the setup
+// First run: after the owner is made, the page is the setup
 // page until Finish: four step cards at the reading width with nothing
 // beside them (no rail, no panes, so no dock, no search), each with its
 // state and its own action; the node's buttons open the Nodes page's own
@@ -6,7 +6,7 @@
 // a node and lands on Home, whose Getting started card keeps what is left.
 // The fixture starts with setup done, so it is put back to first run here,
 // as making the owner does, and Finish puts it right again.
-import { URL, launch, newPage, ok, done, DIR, until, holdPoll, freePoll, api, section } from './lib.mjs';
+import { URL, launch, newPage, ok, done, DIR, until, holdNodes, freePoll, api, section } from './lib.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, rmSync, openSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -23,6 +23,12 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
   await page.goto(URL);
   await page.waitForFunction(() => typeof state !== 'undefined' && state?.settings && document.body.classList.contains('firstrun'), null, { timeout: 20000 });
   await page.waitForSelector('#setupPanel .setstep', { timeout: 20000 });
+  // The node step's state is the nodes list's, which the setup page asks
+  // for as it draws. Read before the list had landed, the step said to do,
+  // turned done under the walk, and its Enroll node was gone before the
+  // press that the walk then made on it.
+  await page.waitForFunction(() => nodesList !== null && !readBusy('nodes'), null, { timeout: 20000 });
+  await page.evaluate(() => drawSetup());
 
   // ---- the page, and nothing beside it ---------------------------------------
   const frame = await page.evaluate(() => {
@@ -33,7 +39,7 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
     return { steps, rail: vis('#rail'), panes: vis('#panes'), jump: vis('#jump'), bell: vis('#bBell'),
              about: !document.getElementById('aboutModal').hidden, width: Math.round(page.width), inner: innerWidth };
   });
-  ok(frame.steps.map(s => s.title).join(' | ') === 'Your first node | Your name and email | Claude Code on your node | A first space',
+  ok(frame.steps.map(s => s.title).join(' | ') === 'Your first node | Your name and email | A coding agent on your node | A first space',
      `the setup page is four steps, in order, ${where} (${frame.steps.map(s => s.title).join(' | ')})`);
   ok(frame.steps.every(s => /^(to do|waiting|done)$/.test(s.state || '')),
      `...each with its state as a pill (${frame.steps.map(s => s.state).join(', ')})`);
@@ -57,6 +63,10 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
   }
   ok(await page.evaluate(n => document.getElementById('setupFinish').disabled === !n, nodeDone),
      `Finish ${nodeDone ? 'is live with a node answering' : 'waits for a node'} ${where}`);
+  // The one thing an install tells its makers is said before Finish, with where it is switched off.
+  const counted = await page.evaluate(() => document.querySelector('#setupPanel .setfinish .setcount')?.textContent.replace(/\s+/g, ' ') || '');
+  ok(/This install is counted/.test(counted) && /nothing that names it/.test(counted) && /Update checks/.test(counted),
+     `first run says this install is counted, and where that is switched off ${where} (${counted.slice(0, 60)})`);
 
   // ---- the name and email: Save wakes on both, and the profile has them --------
   if (frame.steps[1].state !== 'done'){
@@ -104,13 +114,13 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
        `Finish lands on Home, where Getting started keeps what is left ${where} (${card ? card.count + ': ' + card.rows.join('; ') : 'all four done'})`);
     if (card){
       // The coding agent's step sends a person where agents are managed.
-      const step = await page.$eval('.doc.on .hstart', c => c.querySelector('[data-hstart="claude"]')?.textContent || '');
+      const step = await page.$eval('.doc.on .hstart', c => c.querySelector('[data-hstart="agent"]')?.textContent || '');
       ok(step === '' || step === 'Library', `...its coding agent step opens the Library, where agents are installed (${step || 'done'})`);
       await page.click('.doc.on .hstart [data-hstart="hide"]');
       await page.waitForFunction(() => !document.querySelector('.doc.on .hstart'), null, { timeout: 10000 });
       ok(true, '...and Put away takes the card off Home');
       // A node that has dialed in before is still the first node while its
-      // agent is quiet (B651): the card drawn with every node's agent not
+      // agent is quiet: the card drawn with every node's agent not
       // heard from lately keeps the node step done.
       const quiet = await page.evaluate(() => {
         const keep = nodesList, hid = homeStartHidden;
@@ -129,11 +139,11 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
 // Left as the fixture had it.
 await firstRun(false);
 
-// ---- a bare-metal install's first run (R90) -----------------------------------
+// ---- a bare-metal install's first run -----------------------------------
 // The container's first run needs a node the person enrolls; a controller
 // installed bare metal has one already, its own machine, enrolled by the
-// installer, and Finish waits for that one and for no other (the operator,
-// 22 Oct). Told by the install's marker in its env file, BB_INSTALL. Each
+// installer, and Finish waits for that one and for no other.
+// Told by the install's marker in its env file, AERIE_INSTALL. Each
 // on a controller of its own, from a fresh state, beside the harness's.
 await section("a bare-metal install's first run", async () => {
   const DASH = fileURLToPath(new globalThis.URL('..', import.meta.url));
@@ -146,33 +156,45 @@ await section("a bare-metal install's first run", async () => {
               'Content-Type': 'application/json' };
   // Every controller started here ends with the suite, whatever stopped the
   // section it was for: one a failed check left running outlived the run
-  // under the first process (B928).
+  // under the first process.
   const ctrls = [];
   process.on('exit', () => ctrls.forEach(p => { try { p.kill('SIGKILL'); } catch (e) { /* gone */ } }));
   const controller = async (kind, { noOwner = false } = {}) => {
     const w = `${DIR}/firstrun-${kind}`;
-    rmSync(w, { recursive: true, force: true });
+    rmSync(w, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     for (const d of ['config', 'workspace', 'home']) mkdirSync(`${w}/${d}`, { recursive: true });
     const env = { ...process.env, DASHBOARD_STATE: `${w}/config`, WORKSPACE: `${w}/workspace` };
-    // Nobody's yet when asked (a move's destination, R90 step 12).
+    // Nobody's yet when asked (a move's destination).
     if (!noOwner) execFileSync('python3', [`${LIB}/users-verbs.py`, 'claim', `${DASH}/users.py`, OWNER.username],
-                               { env: { ...env, BB_USERS_PW: OWNER.password } });
-    const port = await freePort();
-    const out = openSync(`${w}/server.log`, 'a');
-    const proc = spawn('python3', ['-u', `${DASH}/server.py`], { stdio: ['ignore', out, out], env: {
-      ...env, DASHBOARD_PORT: String(port), BUILDER_HOME: `${w}/home`,
-      BB_DOCTOR_FIXTURE: `${DIR}/doctor.txt`, TC_AUTOCHECK: '0', BB_NODE_POLL: '3',
-      BB_CLAUDE_LATEST_URL: 'file:///nonexistent', BB_CLAUDE_CHECK_DELAY: '3600',
-      BB_NGINX_CHECK_DELAY: '3600', BB_APPS_RELEASES_URL: 'file:///nonexistent', BB_APPS_BOOT_DELAY: '3600',
-      BB_IMAGE_CHECK_DELAY: '3600', BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', BB_COVERAGE_OUT: '',
-      ...(kind === 'bare' ? { BB_INSTALL: 'bare-metal' } : {}) } });
-    ctrls.push(proc);
-    const base = `http://127.0.0.1:${port}`;
-    // Its own server, which under a whole run's load took more than 30 s to
-    // answer; when it never does, its log says why, not "fetch failed".
-    if (!await until(async () => (await fetch(`${base}/login`)).status === 200, 90000, 250)) {
-      let said = '';
-      try { said = readFileSync(`${w}/server.log`, 'utf8').trim().split('\n').slice(-6).join(' | '); } catch (e) { said = String(e); }
+                               { env: { ...env, AERIE_USERS_PW: OWNER.password } });
+    // The port is free when asked for and taken by the server only once it
+    // starts, and under a whole run's load an outgoing connection can take
+    // it in that gap: the server then ends on Address already in use.
+    // Started again on another port when that is what ended it,
+    // three times at most; any other end is the answer, its log saying why.
+    let proc, base;
+    for (let tries = 1; ; tries++){
+      const from = (() => { try { return readFileSync(`${w}/server.log`, 'utf8').length; } catch { return 0; } })();
+      const port = await freePort();
+      const out = openSync(`${w}/server.log`, 'a');
+      proc = spawn('python3', ['-u', `${DASH}/server.py`], { stdio: ['ignore', out, out], env: {
+        ...env, DASHBOARD_PORT: String(port), BUILDER_HOME: `${w}/home`,
+        AERIE_DOCTOR_FIXTURE: `${DIR}/doctor.txt`, TC_AUTOCHECK: '0', AERIE_NODE_POLL: '3',
+        AERIE_NGINX_CHECK_DELAY: '3600', AERIE_APPS_RELEASES_URL: 'file:///nonexistent', AERIE_APPS_BOOT_DELAY: '3600',
+        AERIE_RELEASE_BOOT_DELAY: '3600',
+        AERIE_IMAGE_CHECK_DELAY: '3600', AERIE_ROLE: 'controller', AERIE_TOKEN: '', AERIE_COVERAGE_OUT: '',
+        ...(kind === 'bare' ? { AERIE_INSTALL: 'bare-metal' } : {}) } });
+      ctrls.push(proc);
+      let ended = false;
+      proc.on('exit', () => { ended = true; });
+      base = `http://127.0.0.1:${port}`;
+      // Its own server, which under a whole run's load took more than 30 s to
+      // answer; when it never does, its log says why, not "fetch failed".
+      const up = await until(async () => ended || (await fetch(`${base}/login`)).status === 200, 90000, 250);
+      const log = (() => { try { return readFileSync(`${w}/server.log`, 'utf8'); } catch { return ''; } })();
+      if (up && !ended) break;
+      if (ended && tries < 3 && /Address already in use/.test(log.slice(from))) continue;
+      const said = log.trim().split('\n').slice(-6).join(' | ');
       throw new Error(`the ${kind} controller did not answer in 90 s: ${said || 'its log is empty'}`);
     }
     const post = async (path, body, h = H) => (await fetch(base + path, { method: 'POST', headers: h, body: JSON.stringify(body) })).json();
@@ -195,7 +217,7 @@ await section("a bare-metal install's first run", async () => {
     return { base, proc, enroll, finish, land: () => post('/api/move-land', {}), stop: () => proc.kill('SIGTERM') };
   };
 
-  // The own machine's disks (R161 step 3): the stick it runs from, three
+  // The own machine's disks: the stick it runs from, three
   // hard disks of one size, a larger one holding something, and an SSD.
   const TB = 1048576 * 4;
   var OWN_DISKS = [
@@ -213,7 +235,7 @@ await section("a bare-metal install's first run", async () => {
   await (await ctr.enroll('box1', false)).go();
   const fin = await ctr.finish();
   ok(!fin.error, `...and finishes once one answers (${fin.error || 'ok'})`);
-  // Moving a controller in is the first setup's alone (the operator, 6 Nov):
+  // Moving a controller in is the first setup's alone:
   // once finished, a landing is refused, never merged.
   const late = await ctr.land();
   ok(/only while a controller is first being set up/.test(late.error || ''), `a move is refused once the setup is finished (${late.error || 'landed'})`);
@@ -247,7 +269,7 @@ await section("a bare-metal install's first run", async () => {
      `its setup page shows this machine as the node being set up, with where it is, and Finish waits (${JSON.stringify(before)})`);
   ok(before.more === 'Enroll another machine' && !before.primary, '...and offers Enroll for more machines, as an option');
 
-  // ---- its disks (R161 step 3) ------------------------------------------------
+  // ---- its disks ------------------------------------------------
   // What they are for and how many may fail, the layout picked from them
   // and said with why, nothing written until Make it names every disk.
   const plans = await page.evaluate(disks => {
@@ -286,6 +308,17 @@ await section("a bare-metal install's first run", async () => {
       own: !!setupSteps().own, bare: state?.bare_metal, read: await (await fetch('/api/storage')).json() }));
     ok(false, `the disks step drew no disks (${JSON.stringify(why).slice(0, 900)})`);
   }
+  // A read of the machine's storage that fails leaves the card as it was
+  // read, its disks and what was picked on them with it.
+  const keptOwn = await page.evaluate(async () => {
+    const real = getJSON, was = setupDisks.own;
+    getJSON = (path, o) => path === '/api/storage'
+      ? Promise.resolve({ error: 'the controller did not answer', unreached: true }) : real(path, o);
+    try{ await setupDisksLoad(); }finally{ getJSON = real; }
+    return { had: !!was, same: setupDisks.own === was, disks: !!document.querySelector('#setupPanel .setdisk') };
+  });
+  ok(keptOwn.had && keptOwn.same && keptOwn.disks,
+     `...and a read of its storage that fails leaves the card and its disks as they were read (${JSON.stringify(keptOwn)})`);
   const card = await page.evaluate(() => {
     const s = [...document.querySelectorAll('#setupPanel .setstep')].find(x => x.querySelector('h3')?.textContent === 'Your disks');
     return { second: [...document.querySelectorAll('#setupPanel .setstep h3')][1]?.textContent, rows: s.querySelectorAll('.setdisk').length,
@@ -294,7 +327,7 @@ await section("a bare-metal install's first run", async () => {
   });
   ok(card.second === 'Your disks' && card.rows === 5 && card.held && /A ZFS raidz1 of 3 disks/.test(card.plan) && /one disk may fail/.test(card.plan) && card.fast,
      `the first run's second step is the disks: each but the stick a row, one holding data kept unless ticked, the plan in words and the SSD a fast pool (${JSON.stringify(card)})`);
-  // A disk SMART calls failing says so on its row (B771: the page read a
+  // A disk SMART calls failing says so on its row (the page read a
   // field nothing sends, so no disk could ever be marked).
   const failing = await page.evaluate(() => {
     const disks = setupDisks.own?.disks?.disks || setupDisks.own?.disks || [];
@@ -315,7 +348,7 @@ await section("a bare-metal install's first run", async () => {
   });
   ok(!failing.none && failing.well.length === 0 && failing.ill.length === 1 && failing.ill[0] === failing.disk,
      `a disk SMART calls failing wears it on its row, and a healthy one does not (${JSON.stringify(failing)})`);
-  // The disks a stick's plan adopts are the old system's (B637): each a
+  // The disks a stick's plan adopts are the old system's: each a
   // row with whose it is and no box, left out of the plan and of Make it;
   // when every disk is theirs the step points at This machine and makes
   // nothing.
@@ -349,7 +382,7 @@ await section("a bare-metal install's first run", async () => {
     ok(some.all.pill === 'in the walk' && /Every disk here belongs to the system the stick's plan came from: 4 data disks, the parity disk/.test(some.all.text)
        && !some.all.make && some.all.boxes === 0 && some.all.walk === 'Walk me through it' && some.anyLink === 0,
        `...and with every disk theirs the step leads into the walk, offers nothing to make, and no link on the page leads where nothing can show (B662) (${JSON.stringify(some.all).slice(0, 300)})`);
-    // B945: a pool met by its disk, a disk the plan sets apart, and a disk
+    // A pool met by its disk, a disk the plan sets apart, and a disk
     // with a partition that holds no filesystem (an old parity) are never
     // offered to erase.
     const apart = await page.evaluate(() => {
@@ -371,7 +404,7 @@ await section("a bare-metal install's first run", async () => {
        && !apart.ticked.includes('sdc') && /holds a partition: kept unless you tick it/.test(apart.sdc),
        `the old system's pool disk and a disk it set apart are its own, and a disk with a bare partition is kept unless ticked (${JSON.stringify(apart).slice(0, 400)})`);
   }
-  // A new start on a stick (B666, B671; the operator, 4 Nov): the place for the
+  // A new start on a stick: the place for the
   // projects is a step, named by itself once a pool is made; a project waits for
   // it; a share is a folder, internal until it is exported.
   {
@@ -382,6 +415,11 @@ await section("a bare-metal install's first run", async () => {
       return r.fallback();
     });
     await page.route('**/api/v1/jobs?id=j_y', r => r.fulfill({ json: { id: 'j_y', state: 'succeeded' } }));
+    // The status poll held while the walk below plants its own state: it
+    // waits on calls in between, and a status read landing there redrew the
+    // setup panel from the server's; and the nodes' read, which put
+    // the server's node back under the one the walk plants its pool on.
+    await holdNodes(page);
     const fresh = await page.evaluate(async () => {
       const keepFb = state.firstboot, n = (nodesList || []).find(x => x.config?.own), was = n.reported, keepD = setupDisks.own;
       // What is drawn here is said here: no read from the server lands under it.
@@ -419,6 +457,7 @@ await section("a bare-metal install's first run", async () => {
       return out;
       async function until_(f){ for (const end = Date.now() + 15000; !f() && Date.now() < end;) await new Promise(r => setTimeout(r, 50)); }
     });
+    await freePoll(page);
     await page.unroute('**/api/v1/nodes'); await page.unroute('**/api/v1/jobs?id=j_y');
     ok(fresh.titles.includes('Where the spaces and containers go') && fresh.projectDead === true && /Once the spaces have a place/.test(fresh.why),
        `a new start on a stick has a step for where the spaces go, and a space waits for it (B666) (${fresh.titles.join(' | ')})`);
@@ -432,10 +471,14 @@ await section("a bare-metal install's first run", async () => {
        `...and left unticked, the shares are made on the main pool, one at a time, and not served (${JSON.stringify(shares).slice(0, 200)})`);
     ok(/internal: only on this machine/.test(fresh.madeCard), `...and it says so once made (${fresh.madeCard?.slice(0, 120)})`);
   }
-  // Moving here (R214): a stick whose plan names disks opens on the walk, its
+  // Moving here: a stick whose plan names disks opens on the walk, its
   // steps in the order they have to happen, each done in place with This
   // machine's and Controller settings' own controls, read from the machine.
   {
+    // The status poll held while the walk plants its own state and waits
+    // between draws: a read landing there redrew it from the server's,
+    // the nodes' read as much as the status poll's.
+    await holdNodes(page);
     const walk = await page.evaluate(async () => {
       const keep = state.firstboot, n = (nodesList || []).find(x => x.config?.own), was = n.reported;
       const panel = () => document.getElementById('setupPanel');
@@ -455,24 +498,34 @@ await section("a bare-metal install's first run", async () => {
         toDo: pill("The old system's disks"), landHeld: step('Land the controller')?.querySelector('[data-moveland]')?.disabled,
         heldWhy: /It waits for the step before/.test(words('Land the controller')) && !/the spaces need a place first/.test(words('Land the controller')), links: panel().querySelectorAll('a.pagelink').length,
         back: words('If you go back'), rail: getComputedStyle(document.getElementById('rail') || document.body).display };
-      // In order (the operator, 8 Nov): the pool step waits on the disks,
+      // In order: the pool step waits on the disks,
       // saying so; and a system job in flight holds every step that would
       // start another, the page saying what runs.
       out.orderHeld = !!step('Where the spaces and containers go')?.classList.contains('held')
         && /After step \d+, The old system's disks/.test(words('Where the spaces and containers go'));
       out.orderSaid = [step('Where the spaces and containers go')?.className, titles().join('|'), [...panel().querySelectorAll('section.setstep')].map(c => c.className + ':' + (c.querySelector('h3')?.textContent || '')).join(' / ')].join(' ## ');
-      { const jobsWere = n.jobs; n.jobs = [{ id: 'j_1', apply: 'storage-adopt', step: 'mounting /mnt/disk2', started: Math.floor(Date.now() / 1000) - 400 }]; redraw({});
+      { const jobsWere = n.jobs, adoptBtn = () => step("The old system's disks")?.querySelector('[data-adopt="adopt"]'), adoptWas = adoptBtn()?.disabled;
+        n.jobs = [{ id: 'j_1', apply: 'storage-adopt', step: 'mounting /mnt/disk2', started: Math.floor(Date.now() / 1000) - 400 }]; redraw({});
+        out.jobDimmed = !!step("The old system's disks")?.classList.contains('held');
         out.jobBand = panel().querySelector('.setjobband')?.textContent.replace(/\s+/g, ' ') || '';
         out.jobHeld = step("The old system's disks")?.querySelector('[data-adopt="adopt"]')?.disabled === true;
-        n.jobs = jobsWere; redraw({}); out.jobGone = !panel().querySelector('.setjobband'); }
-      // Adopted writable, not taken over: the walk offers no Take (the
-      // operator, 8 Nov: the parity comes after, from This machine), and
+        n.jobs = jobsWere; redraw({}); out.jobGone = !panel().querySelector('.setjobband');
+        // The job over, its hold is lifted: the step it held is live again,
+        // while the one after it waits on it still.
+        out.jobFreed = { held: !!step("The old system's disks")?.classList.contains('held'), dead: adoptBtn()?.disabled, was: adoptWas,
+                         taken: step("The old system's disks")?.querySelectorAll('[data-taken]').length,
+                         next: !!step('Where the spaces and containers go')?.classList.contains('held'),
+                         said: step('Where the spaces and containers go')?.querySelectorAll('.setwhy.held').length }; }
+      // Adopted writable, not taken over: the walk offers no Take
+      // (the parity comes after, from This machine), and
       // says where it comes from.
       redraw({ adopted: { writable: true, taken: false, parity: ['sdd'], mounts: [{ where: '/mnt/disk1', fs: 'xfs', ro: false, mounted: true }] } });
       out.noTake = !step("The old system's disks")?.querySelector('[data-adopttake]') && /Take the array over builds/.test(words("The old system's disks"));
-      // The two presses at the top (the operator, 9 Nov), in place of a step:
-      // live while nothing runs, dead for a job, and the login's says so once
-      // the machine has one. Generating shows the password once and sends it.
+      // The two presses at the top, in place of a step:
+      // live while nothing runs, and live for a job too, since the server
+      // queues either behind it and the press says so;
+      // the login's says so once the machine has one. Generating shows the
+      // password once and sends it.
       { const top = () => panel().querySelector('.setuptitle');
         redraw({ console: { os: true, set: false, open: true } });
         out.conGen = top()?.querySelector('[data-setconsole]')?.textContent;
@@ -480,7 +533,9 @@ await section("a bare-metal install's first run", async () => {
         out.conLive = !top()?.querySelector('[data-setconsole]')?.disabled && !top()?.querySelector('[data-setoff]')?.disabled;
         out.conNoStep = !titles().includes('A password for this screen');
         const was = n.jobs; n.jobs = [{ id: 'j_1', apply: 'storage-adopt', started: Math.floor(Date.now() / 1000) }]; redraw({ console: { os: true, set: false, open: true } });
-        out.conDead = !!top()?.querySelector('[data-setconsole]')?.disabled && !!top()?.querySelector('[data-setoff]')?.disabled;
+        out.conQueued = !top()?.querySelector('[data-setconsole]')?.disabled && !top()?.querySelector('[data-setoff]')?.disabled
+          && /^Shutting down is queued: .+ is adopting the old system's disks first/.test(setupAhead(n, 'Shutting down'))
+          && /Pressed now, either is queued: this machine is adopting the old system's disks first/.test(top()?.textContent || '');
         n.jobs = was;
         redraw({ console: { os: true, set: false, open: true } });
         redraw({ console: { os: true, set: true, open: false } });
@@ -491,12 +546,12 @@ await section("a bare-metal install's first run", async () => {
       redraw({ adopted: { writable: false, mounts: [{ where: '/mnt/disk1', fs: 'xfs', ro: true, mounted: true }] } });
       out.stuck = words('Where the spaces and containers go'); out.doneDisks = pill("The old system's disks");
       out.pick0 = [...(step('Where the spaces and containers go')?.querySelectorAll('#stickPool option') || [])].map(o => o.value);
-      // A btrfs cache adopted writable is a pool to pick (B663); a data disk is not.
+      // A btrfs cache adopted writable is a pool to pick; a data disk is not.
       redraw({ adopted: { writable: true, mounts: [{ where: '/mnt/disk1', fs: 'xfs', ro: false, mounted: true }, { where: '/mnt/cache', fs: 'btrfs', ro: false, mounted: true }] } });
       out.pick = [...(step('Where the spaces and containers go')?.querySelectorAll('#stickPool option') || [])].map(o => o.value);
       out.backRw = words('If you go back');
       // A projects folder named: the way back says to give it back first, and how
-      // from the old system (B665); the step says what it costs before it is pressed.
+      // from the old system; the step says what it costs before it is pressed.
       out.costs = words('Where the spaces and containers go');
       stick.projects = '/mnt/user/development/projects'; stick.projects_bound = true; setupSig = ''; drawSetup();
       out.backFolder = words('If you go back');
@@ -506,12 +561,12 @@ await section("a bare-metal install's first run", async () => {
       out.landFields = !!step('Land the controller')?.querySelector('#landTok') && !!step('Land the controller')?.querySelector('#landFile');
       // The old controller ran on this machine, so its address cannot answer:
       // the bundle alone; and the token given on the first page is not asked
-      // again (the operator, 10 Nov).
+      // again.
       out.oldNoFrom = !step('Land the controller')?.querySelector('#landFrom');
       setupLand = { fresh: true, owner: true, stick: true, held: '', token_kept: true }; setupSig = ''; drawSetup();
       out.keptNoTok = !step('Land the controller')?.querySelector('#landTok') && !!step('Land the controller')?.querySelector('#landFile')
         && /the one you gave on the first page/.test(words('Land the controller'));
-      // A bundle picked stays picked when the page draws again (B776: the
+      // A bundle picked stays picked when the page draws again (the
       // redraw set the file field's value, which a file field refuses, so
       // the file was gone and Land said to pick it first).
       { const f = step('Land the controller')?.querySelector('#landFile'), dt = new DataTransfer();
@@ -531,7 +586,7 @@ await section("a bare-metal install's first run", async () => {
       setupLand = { fresh: false, owner: true, stick: true, held: '' }; setupSig = ''; drawSetup();
       out.notFresh = words('Land the controller');
       // A plain stick, with no plan: the same walk with the steps it has, its own
-      // disks made, and not a word of an old system (the operator, 4 Nov).
+      // disks made, and not a word of an old system.
       { const fb = state.firstboot; state.firstboot = null; setupWalk = 'move'; n.reported = { ...was, os_stick: { ...stick, pool: '', ready: false } };
         setupSig = ''; drawSetup();
         out.plain = { titles: titles(), text: panel().textContent.replace(/\s+/g, ' ') };
@@ -565,11 +620,12 @@ await section("a bare-metal install's first run", async () => {
       }
       return out;
     });
-    if (process.env.BB_SHOTS){
+    await freePoll(page);
+    if (process.env.AERIE_SHOTS){
       await page.setViewportSize({ width: 1440, height: 2100 }); await atWidth(1440);
-      await page.screenshot({ path: `${process.env.BB_SHOTS}/walk-desk.png`, fullPage: true });
+      await page.screenshot({ path: `${process.env.AERIE_SHOTS}/walk-desk.png`, fullPage: true });
       await page.setViewportSize({ width: 393, height: 3000 }); await atWidth(393);
-      await page.screenshot({ path: `${process.env.BB_SHOTS}/walk-phone.png`, fullPage: true });
+      await page.screenshot({ path: `${process.env.AERIE_SHOTS}/walk-phone.png`, fullPage: true });
       await page.setViewportSize({ width: 1280, height: 720 }); await atWidth(1280);
     }
     await page.evaluate(() => { try{ localStorage.removeItem('bb.setupWalk'); }catch(e){} setupWalk = ''; setupLand = null; state.firstboot = null; loadNodes(); setupSig = ''; drawSetup(); });
@@ -582,10 +638,13 @@ await section("a bare-metal install's first run", async () => {
     ok(walk.orderHeld, `...the pool step waits on the disks step, saying which (${walk.orderSaid})`);
     ok(/adopting the old system's disks/.test(walk.jobBand) && /mounting \/mnt\/disk2, 6 min so far/.test(walk.jobBand) && /One job runs on a machine at a time/.test(walk.jobBand) && walk.jobHeld && walk.jobGone,
        `...and while a system job runs every step that would start another waits, the page saying what runs, its step and how long (${walk.jobBand})`);
+    ok(walk.jobDimmed && walk.jobFreed && !walk.jobFreed.held && walk.jobFreed.dead === walk.jobFreed.was && walk.jobFreed.taken === 0
+       && walk.jobFreed.next && walk.jobFreed.said === 1,
+       `...and when the job ends its hold lifts: the step it held is live as before it, the one after it waiting still and saying so once (${JSON.stringify(walk.jobFreed)})`);
     ok(walk.noTake, '...and the walk never offers to take the array over: that comes after it, from This machine');
     ok(walk.conGen === 'Generate console login' && walk.conOffBtn === 'Shut down' && walk.conLive && walk.conNoStep,
        `...the top of the page has Generate console login and Shut down, live, and no step asks for a password (${walk.conGen}, ${walk.conOffBtn}, ${walk.conLive}, ${walk.conNoStep})`);
-    ok(walk.conDead, '...both dead while the machine runs a job');
+    ok(walk.conQueued, '...both live while the machine runs a job, a line under them and a press saying it is queued behind that job');
     ok(/^[a-z2-9]{4}(-[a-z2-9]{4}){3}$/.test(walk.conShown || '') && walk.conSent?.action === 'console' && walk.conSent?.password === walk.conShown && /log in as admin/.test(walk.conAsked || ''),
        `...Generate sends a password a person can type at a KVM and shows it once, with the name (${walk.conShown}, ${JSON.stringify(walk.conSent)})`);
     ok(walk.conAgain === 'New console login' && walk.conNone, `...it reads New console login once one is set, and Shut down is there on a machine with no such screen (${walk.conAgain}, ${walk.conNone})`);
@@ -600,7 +659,7 @@ await section("a bare-metal install's first run", async () => {
     ok(/Let it go in the step above before you shut down/.test(walk.backFolder) && /bash \/mnt\/user\/development\/projects\/\.aerieos-give-back\.sh/.test(walk.backFolder),
        `...and with one named, the way back says to give it back first and how from the old system (B665) (${walk.backFolder.slice(0, 240)})`);
     ok(walk.oldNoFrom && walk.keptNoTok, `...the land form asks for the bundle alone where the old controller ran here, and not the token given on the first page (${JSON.stringify([walk.oldNoFrom, walk.keptNoTok])})`);
-    // The page is patched (R244): the field is the same one, its file still in it.
+    // The page is patched: the field is the same one, its file still in it.
     ok(walk.fileKept && !walk.fileKept.threw && walk.fileKept.kept && walk.fileKept.name === 'moved.aeriemove',
        `...and a bundle picked there is still picked after the page draws again (${JSON.stringify(walk.fileKept)})`);
     ok(walk.pickLine, '...the system pool is a label over its field, and the field and its button share a line');
@@ -644,7 +703,7 @@ await section("a bare-metal install's first run", async () => {
      `...and makes it with the Storage page's own calls: the raidz1 and the fast pool (${JSON.stringify(sent)})`);
   const fin2 = await bm.finish();
   ok(!fin2.error, `a bare-metal first run finishes with only its own node (${fin2.error || 'ok'})`);
-  // This controller (R90 step 8; split the operator, 9 Nov): the rail's
+  // This controller (split the operator): the rail's
   // Controller group opens on it, with what is the controller's; the machine
   // as a node is on the Nodes page, in its picker and every other node page's
   // but the containers', and a project's node picker names it This machine.
@@ -662,16 +721,39 @@ await section("a bare-metal install's first run", async () => {
     own: ownMachine()?.id }));
   ok(/Release/.test(mp.head) && /Sessions kept apart/.test(mp.head) && mp.updates && !mp.row && mp.link === `#/machines/nodes/${mp.own}`,
      `This controller draws the head and the Updates section, no node row, and links to the machine's row on the Nodes page (${mp.link})`);
+  // Check for updates shows what it found: the answer rides the status poll,
+  // and the section is drawn again on it. This world's releases answer
+  // nothing and its own check waits an hour, so the section starts unchecked.
+  const updLine = () => page.evaluate(() => document.querySelector('.machinetab [data-group="Updates"] .sub')?.textContent.replace(/\s+/g, ' ') || '');
+  const updWas = await updLine();
+  await page.evaluate(() => { const d = document.querySelector('.machinetab details[data-sect="nodes:updates"]'); if (d && !d.open) d.querySelector(':scope > summary').click(); });
+  await page.click('.machinetab [data-relcheck]');
+  const updNow = await until(async () => { const t = await updLine(); return /\(checked /.test(t) ? t : ''; }, 10000, 200) || await updLine();
+  ok(/not checked yet/.test(updWas) && /\(checked [^)]*did not answer/.test(updNow),
+     `Check for updates draws the Updates section again with its answer (${updWas.slice(-60)} -> ${updNow.slice(-110)})`);
+  // Everything about updating the machine drawn once: the
+  // update window here beside Updates, and neither in Controller settings.
+  const win = await page.waitForSelector('.machinetab details[data-sect="nodes:updwin"] #set_update_window, .machinetab details[data-sect="nodes:updwin"] select', { timeout: 15000 }).then(() => true, () => false);
+  await page.evaluate(() => openSettingsTab());
+  await page.waitForSelector('.settingstab details[data-sect="settings:controller"]', { timeout: 15000 });
+  const inSettings = await page.evaluate(() => ({ win: !!document.querySelector('.settingstab details[data-sect="settings:updwin"]'),
+    channel: !!document.querySelector('.settingstab #relChannel'), updates: !!document.querySelector('.settingstab details[data-sect="settings:updates"]') }));
+  ok(win && !inSettings.win && !inSettings.channel && !inSettings.updates,
+     `This controller holds the update window beside Updates, and Controller settings draws no Updates of its own (${JSON.stringify({ win, inSettings })})`);
   await page.evaluate(() => { openNodesTab(ownMachine().id); readMoved('nodes'); drawPanes(); });
   await page.waitForSelector('.nodestab .ndrow[data-node]', { timeout: 15000 });
   const np = await page.evaluate(() => ({
     tag: !!document.querySelector('.nodestab .ndrow .tag.ndown'),
     sects: [...document.querySelectorAll('.nodestab .ndsections details.sect')].map(d => d.dataset.sect),
-    live: Object.fromEntries(['library', 'installed', 'files', 'emulator', 'docker', 'nginx'].map(k => [k, machinesLive(k).some(n => n.id === ownMachine().id)])) }));
+    live: Object.fromEntries(['library', 'installed', 'files', 'emulator', 'docker', 'nginx'].map(k => [k, machinesLive(k).some(n => n.id === ownMachine().id)])),
+    nginx: toolOff('nginx', ownMachine().id) }));
   ok(np.tag && np.sects.includes('nodes:health') && np.sects.includes('nodes:advanced'), `the machine is a row on the Nodes page, with a node's sections (${np.sects.join(',')})`);
-  ok(np.live.library && np.live.installed && np.live.files && np.live.emulator && np.live.docker && !np.live.nginx,
-     `its node is in the Library's and every node page's picker, the Containers page's too, and not the nginx page's (${JSON.stringify(np.live)})`);
-  // A held start (R56 step 9): not held on this first boot, armed for the
+  // Every page's picker offers every node, this one among them; the nginx
+  // page, not built for the controller's own machine, says so for it.
+  ok(np.live.library && np.live.installed && np.live.files && np.live.emulator && np.live.docker && np.live.nginx
+     && /not offered on the controller's own machine/.test(np.nginx),
+     `its node is in every node page's picker, the nginx page's too, which says nginx is not offered on the controller's own machine (${JSON.stringify(np.live)}; ${np.nginx})`);
+  // A held start: not held on this first boot, armed for the
   // next by its press, and Start says there was nothing to lift.
   const h0 = await page.evaluate(() => state?.held || null);
   ok(h0 && h0.held === false && h0.armed === false, `a bare-metal install's first start is not held (${JSON.stringify(h0)})`);
@@ -683,8 +765,8 @@ await section("a bare-metal install's first run", async () => {
   await bmApi('/api/v1/nodes', { action: 'hold-next', on: false });
   const started = await bmApi('/api/v1/nodes', { action: 'start-held' });
   ok(started.ok && /not held/.test(started.note || ''), `Start with nothing held says so (${JSON.stringify(started)})`);
-  // ...and holding the next start is a checkbox beside Reboot and Shut down
-  // (R161 step 11), ticked while armed, the head's button gone.
+  // ...and holding the next start is a checkbox beside Reboot and Shut down,
+  // ticked while armed, the head's button gone.
   {
     await bmApi('/api/v1/nodes', { action: 'hold-next', on: true });
     await page.evaluate(async () => { await refresh(); readMoved('nodes'); drawPanes(); });
@@ -694,7 +776,7 @@ await section("a bare-metal install's first run", async () => {
     ok(box.row && !box.head, `hold the next start is a checkbox in the Reboot or shut down row, ticked while armed (${JSON.stringify(box)})`);
     await bmApi('/api/v1/nodes', { action: 'hold-next', on: false });
   }
-  // A stick boot (R161 step 10): The stick section says where docker and the
+  // A stick boot: The stick section says where docker and the
   // VMs write and what the stick has written, with the system pool picker.
   {
     const st = await page.evaluate(() => {
@@ -709,7 +791,7 @@ await section("a bare-metal install's first run", async () => {
        && st.pick.includes('/mnt/pools/fast'),
        `a stick boot's The stick says docker and the VMs wait for a system pool, what is still on the stick and what it has written, with the pools to pick (${st.text.slice(0, 160)})`);
   }
-  // The disks the stick's plan names (R163 step 9): each found here by its
+  // The disks the stick's plan names: each found here by its
   // serial or not, the parity disk left alone, read only or writable, Check
   // and Adopt; once adopted, what is mounted and Release.
   {
@@ -717,10 +799,9 @@ await section("a bare-metal install's first run", async () => {
     // page (the machine's disks, what it adopted, the first boot's plan)
     // and drawn from that, and a poll landing between the saying and the
     // draw puts the server's own back, which has none of it.
-    await holdPoll(page);
     // ...and the nodes' own re-read with it, which a node's every check-in
     // asks for: it puts back a machine that has adopted nothing.
-    await page.evaluate(() => { if (!window.__heldLoadNodes){ window.__heldLoadNodes = loadNodes; loadNodes = async () => {}; } });
+    await holdNodes(page);
     const ad = await page.evaluate(() => {
       const n = ownMachine();
       n.reported = { ...n.reported, disks: [{ name: 'sdb', by_id: '/dev/disk/by-id/ata-WDC_X_SER111', serial: 'SER111' },
@@ -737,15 +818,15 @@ await section("a bare-metal install's first run", async () => {
                radios: [...(sect?.querySelectorAll('input[name="adoptMode"]') || [])].map(r => r.value + (r.checked ? '*' : '')),
                acts: [...(sect?.querySelectorAll('[data-adopt]') || [])].map(x => x.dataset.adopt) };
     });
-    if (process.env.BB_SHOTS){
+    if (process.env.AERIE_SHOTS){
       console.log('[machine sections] ' + (await page.evaluate(() => window.__machineSections.join(' | '))));
       const vp = page.viewportSize();
       const openAll = () => page.evaluate(() => document.querySelectorAll('.nodestab details.sect').forEach(d => { d.open = true; }));
       await openAll();
       await page.setViewportSize({ width: 1440, height: 7000 }); await atWidth(1440);
-      await page.screenshot({ path: `${process.env.BB_SHOTS}/machine-desk.png` });
+      await page.screenshot({ path: `${process.env.AERIE_SHOTS}/machine-desk.png` });
       await page.setViewportSize({ width: 393, height: 16000 }); await atWidth(393);
-      await page.screenshot({ path: `${process.env.BB_SHOTS}/machine-phone.png` });
+      await page.screenshot({ path: `${process.env.AERIE_SHOTS}/machine-phone.png` });
       await page.setViewportSize(vp); await atWidth(vp.width);
     }
     ok(ad.there && /here as sdb/.test(ad.text) && /WDC_Y_GONE22 · not on this machine/.test(ad.text) && /here as sdc, left alone/.test(ad.text)
@@ -761,6 +842,9 @@ await section("a bare-metal install's first run", async () => {
       // since the step above: the plan is set again with its shares.
       state.firstboot = { ...(state.firstboot || window.__fbPlan), shares: { rows: [{ name: 'media', path: '/mnt/user/media', smb: { on: true, guest: true, ro: false, tm: false, users: [] }, nfs: { on: false, ro: false, clients: [] } }],
                                  notes: [{ name: 'docs', said: 'secure: its writers by name' }] } };
+      // Kept for the steps after this one to plant again.
+      window.__adopted = n.reported.adopted;
+      window.__fbShares = state.firstboot;
       readMoved('nodes'); drawPanes();
       const sect = document.querySelector('.nodestab details[data-sect="nodes:adopted"]');
       return { there: !!sect, gone: !document.querySelector('.nodestab details[data-sect="nodes:adopt"]'), text: sect?.textContent.replace(/\s+/g, ' ') || '',
@@ -775,10 +859,15 @@ await section("a bare-metal install's first run", async () => {
     ok(done.there && done.gone && /\/mnt\/disk1xfs, read-only/.test(done.text) && /not mounted yet/.test(done.text) && /sdc, left alone/.test(done.text) && done.release,
        `once adopted, Adopted disks says each mount and Release takes the plan's place (${done.text.slice(0, 200)})`);
     // The folders at /mnt/user's top with no share settings, offered to
-    // tick (R163 step 13), and the same section on the Storage page (step 9).
+    // tick, and the same section on the Storage page (step 9).
+    // Planted again whole: the share call just above moves the nodes
+    // revision, and the reread it starts can replace what the step before
+    // planted before this one draws (offered nothing, the section
+    // gone with its plan).
     const folders = await page.evaluate(() => {
       const n = ownMachine();
-      n.reported = { ...n.reported, adopted: { ...n.reported.adopted, folders: ['media', 'TV Shows', 'appdata'] }, shares: [{ name: 'appdata', path: '/mnt/user/appdata', smb: { on: true }, nfs: { on: false } }] };
+      state.firstboot = window.__fbShares;
+      n.reported = { ...n.reported, adopted: { ...window.__adopted, folders: ['media', 'TV Shows', 'appdata'] }, shares: [{ name: 'appdata', path: '/mnt/user/appdata', smb: { on: true }, nfs: { on: false } }] };
       readMoved('nodes'); drawPanes();
       const sect = document.querySelector('.nodestab details[data-sect="nodes:adopted"]');
       return { offered: [...(sect?.querySelectorAll('[data-adoptfolder]') || [])].map(x => x.dataset.adoptfolder),
@@ -786,7 +875,7 @@ await section("a bare-metal install's first run", async () => {
     });
     ok(JSON.stringify(folders.offered) === '["TV Shows"]' && folders.ticked === 0 && folders.btn,
        `a folder with no share settings is offered unticked, and the plan's and the served ones are not (${JSON.stringify(folders)})`);
-    // Taking the array over (R163 step 3) and the way back (step 5).
+    // Taking the array over and the way back (step 5).
     const take = await page.evaluate(() => {
       const n = ownMachine(), was = n.reported.adopted;
       const read = () => { readMoved('nodes'); drawPanes();
@@ -797,7 +886,7 @@ await section("a bare-metal install's first run", async () => {
       const old = read();
       n.reported.adopted = { ...was, taken: false };
       // Each share's places, from the old system's settings, set before
-      // the takeover and kept across a redraw (R163).
+      // the takeover and kept across a redraw.
       const fbWas = state.firstboot;
       state.firstboot = { ...fbWas, moves: [{ share: 'TV Shows', land: 'cache', from: 'cache', to: 'array' }, { share: 'isos', land: 'array', from: '', to: '' }], mover_cron: '0 4 * * *' };
       const offered = read();
@@ -842,7 +931,7 @@ await section("a bare-metal install's first run", async () => {
       ok(lay.groups.length === 2 && lay.groups.every(x => x === lay.label) && lay.bars.every(b => b.tops === 1 && b.gaps.every(g => g >= 8)) && lay.bars.some(b => b.n === 2),
          `on a phone each share's group sits at the field's margin, and each bar keeps its buttons on one line, apart (${JSON.stringify(lay)})`);
     }
-    if (process.env.BB_SHOTS){
+    if (process.env.AERIE_SHOTS){
       // Each share's places before the takeover, at a desk and on a phone.
       const vp = page.viewportSize();
       await page.evaluate(() => { const n = ownMachine(); window.__adWas = [n.reported.adopted, state.firstboot]; });
@@ -853,7 +942,7 @@ await section("a bare-metal install's first run", async () => {
           n.reported.adopted = { ...window.__adWas[0], taken: false };
           state.firstboot = { ...window.__adWas[1], moves: [{ share: 'TV Shows', land: 'cache', from: 'cache', to: 'array' }, { share: 'appdata', land: 'cache', from: '', to: '' }, { share: 'isos', land: 'array', from: '', to: '' }], mover_cron: '0 4 * * *', mover_words: 'daily at 4:00' };
           readMoved('nodes'); drawPanes(); const d = document.querySelector('.nodestab details[data-sect="nodes:adopted"]'); if (d) d.open = true; }); await painted();
-        await page.locator('.nodestab details[data-sect="nodes:adopted"]').screenshot({ path: `${process.env.BB_SHOTS}/moves-${name}.png` });
+        await page.locator('.nodestab details[data-sect="nodes:adopted"]').screenshot({ path: `${process.env.AERIE_SHOTS}/moves-${name}.png` });
       }
       await page.setViewportSize(vp);
       await page.evaluate(() => { const n = ownMachine(); [n.reported.adopted, state.firstboot] = window.__adWas; readMoved('nodes'); drawPanes(); });
@@ -886,8 +975,8 @@ await section("a bare-metal install's first run", async () => {
     });
     ok(onStorage.there && onStorage.release && onStorage.folder,
        `the Storage page of the machine draws the same Adopted disks, Release and the folders to serve (${JSON.stringify(onStorage)})`);
-    // The Nodes page points to the Containers page, where they are (the
-    // operator, 10 Nov: looked for there and never found on the Nodes page).
+    // The Nodes page points to the Containers page, where they are
+    // (looked for there and never found on the Nodes page).
     const pointer = await page.evaluate(() => {
       openNodesTab(ownMachine().id); state.firstboot = state.firstboot || window.__fbKeep;
       state.firstboot.apps_from = { docker: { image: '/mnt/user/system/docker/docker.img', autostart_file: 'auto' }, vms: { image: '/mnt/user/system/libvirt/libvirt.img' },
@@ -897,9 +986,9 @@ await section("a bare-metal install's first run", async () => {
       return { there: !!p, button: !!p?.querySelector('[data-oldapps]'), read: !!p?.querySelector('[data-adoptapp]') };
     });
     ok(pointer.there && pointer.button && !pointer.read, `the Nodes page says the old system's containers and VMs are on the Containers page (${JSON.stringify(pointer)})`);
-    // ...and what the old system ran (R163 steps 10, 11): read first, then
-    // its containers as compose files to download (the operator, 10 Nov:
-    // imported from New container, never made here on a press) and its VMs
+    // ...and what the old system ran: read first, then
+    // its containers as compose files to download
+    // (imported from New container, never made here on a press) and its VMs
     // to define and run.
     const apps = await page.evaluate(() => {
       const n = ownMachine();
@@ -925,14 +1014,14 @@ await section("a bare-metal install's first run", async () => {
                acts: [...(sect?.querySelectorAll('[data-adoptapp], [data-adoptnet], [data-adoptvm]') || [])].map(x => x.dataset.adoptapp || x.dataset.adoptnet || x.dataset.adoptvm),
                tick: sect?.querySelector('[data-adoptvmauto="Windows 11"]')?.checked === false };
     });
-    ok(/not read yet/.test(apps.unread) && /Read what ran/.test(apps.unread) && /nothing in them changes/.test(apps.unread),
+    ok(/not read yet/.test(apps.unread) && /Read what ran/.test(apps.unread) && /opens each read-only and runs nothing/.test(apps.unread),
        `before a read, the old system's containers and VMs offer Read what ran, which changes nothing (${apps.unread.slice(0, 160)})`);
     ok(/1 started with the machine/.test(apps.text) && /plex br0 · starts with the machine/.test(apps.text) && /Import a compose file/.test(apps.text)
        && /Windows 11 shut off/.test(apps.text) && /Ubuntu not defined here yet/.test(apps.text)
        && ['read', 'br0', 'zip', 'start', 'define'].every(x => apps.acts.includes(x)) && !apps.acts.includes('make') && apps.tick,
        `once read: each container's row, the network it joins and Download compose files, each VM defined or not with Start and its Starts with the machine tick, Define the VMs (${JSON.stringify(apps.acts)}; ${apps.tick}; ${apps.text.slice(0, 200)})`);
     // Each VM still to define is a tick, ticked; one taken off is not
-    // defined, and the button says how many are (the operator, 1 Nov).
+    // defined, and the button says how many are.
     // The VM's tick drawn: read a moment after the list was, it was not there yet.
     await page.waitForSelector('.dmtab [data-adpick="v:Ubuntu"]', { state: 'attached', timeout: 15000 }).catch(() => {});
     const picked = await page.evaluate(() => {
@@ -961,10 +1050,9 @@ await section("a bare-metal install's first run", async () => {
     const noneHeld = await bmApi('/api/v1/nodes', { action: 'storage-adopt', id: own, adopt: 'release' });
     ok(/xfs, btrfs or zfs/.test(badFs.error || '') && !badFs.job && /nothing is adopted/.test(noneHeld.error || '') && !noneHeld.job,
        `storage-adopt refuses a filesystem it does not take and a Release with nothing adopted, before any job (${badFs.error}; ${noneHeld.error})`);
-    await page.evaluate(() => { if (window.__heldLoadNodes){ loadNodes = window.__heldLoadNodes; window.__heldLoadNodes = null; } });
     await freePoll(page);
   }
-  // Name and time (R161 step 3): the own machine's section, Apply asleep
+  // Name and time: the own machine's section, Apply asleep
   // until a field moves, and the press a system job on its node.
   const nt = await page.evaluate(() => {
     const sect = document.querySelector('.nodestab details[data-sect="nodes:machine"]');
@@ -987,7 +1075,7 @@ await section("a bare-metal install's first run", async () => {
   await page.close();
   bm.stop();
 
-  // Moving a controller (R90 step 12, and its second pass R175): a source
+  // Moving a controller: a source
   // with a node arms a move (the token shown once, the node told from its
   // next hello, the bundle packed fresh per download), a destination nobody
   // owns pulls the bundle from the source with the token on its first page
@@ -997,14 +1085,14 @@ await section("a bare-metal install's first run", async () => {
   // with its challenge in the moved answer; the destination's Nodes page
   // lists the node not yet here with its follow line until it says hello.
   {
-    // The first page asks (the operator, 4 Nov): moving a controller here, or a
+    // The first page asks: moving a controller here, or a
     // new start; yes opens the next page on the walk, on any install.
     {
       const lan = await controller('landing', { noOwner: true });
       // A browser of nobody's: the suite's newPage signs in as its own account,
       // which this controller has never heard of.
       const lctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-      await lctx.addInitScript(() => { window.BB_NO_TOUR = true; });
+      await lctx.addInitScript(() => { window.AERIE_NO_TOUR = true; });
       const lp = await lctx.newPage();
       await lp.goto(lan.base);
       await lp.waitForSelector('input[name="walk"]', { timeout: 15000 });
@@ -1013,7 +1101,7 @@ await section("a bare-metal install's first run", async () => {
         nobody: /Nobody owns this install yet/.test(document.body.textContent) }));
       ok(/moving a controller here from somewhere else/.test(ask.legend || '') && ask.checked === 'fresh' && ask.now === '/login/move' && ask.nobody,
          `the first page asks whether a controller is moving here, and anywhere but a stick can land it at once (${JSON.stringify(ask)})`);
-      if (process.env.BB_SHOTS) await lp.screenshot({ path: `${process.env.BB_SHOTS}/landing-desk.png` });
+      if (process.env.AERIE_SHOTS) await lp.screenshot({ path: `${process.env.AERIE_SHOTS}/landing-desk.png` });
       await lp.check('input[name="walk"][value="move"]');
       const swap = await lp.evaluate(() => ({ acct: document.querySelector('#forNew').hidden, tok: !document.querySelector('#forMove').hidden, btn: document.querySelector('#setupGo').textContent }));
       ok(swap.acct && swap.tok && swap.btn === 'Continue', `...yes asks for the move token in place of an account (${JSON.stringify(swap)})`);
@@ -1053,7 +1141,7 @@ await section("a bare-metal install's first run", async () => {
     const pieces = (await sApi('/api/move?pieces=1')).pieces || [];
     ok(pieces.some(p => p.key === 'state' && p.fixed && p.size > 0) && pieces.some(p => p.key === 'repos' && !p.on) && pieces.some(p => p.key === 'install_key'),
        `what a bundle may carry is listed with sizes, the state fixed and the repositories off (${pieces.map(p => p.key).join(',')})`);
-    // A backup to keep (the operator, 6 Nov): its own token, nothing armed.
+    // A backup to keep: its own token, nothing armed.
     const bkp = await sApi('/api/move', { action: 'backup', repos: false, stores: [] });
     const bst = await sApi('/api/move');
     const bfile = await fetch(`${src.base}/api/move-backup?name=${encodeURIComponent(bkp.bundle || '')}`, { headers: sH });

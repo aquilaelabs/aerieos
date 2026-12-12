@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A person's devices (R272 step 1): an app a person signed in with on a
+"""A person's devices: an app a person signed in with on a
 machine of their own (the Windows companion today; the phone and an editor
 in time), each holding a token of its own that acts as that person for the
 app's calls and nothing else.
@@ -34,7 +34,7 @@ ACCESS = None                   # (account, project) -> "rw" | "r" | "": the edi
 PROJECTS = None                 # (account) -> [project names this account may see]
 FLAGS = None                    # (account, project) -> {archived, locked, locked_why}: projects.app_flags
 WAIT_MAX = 25                   # seconds a device's long poll is held
-# The door's compatibility window (R270 step 9, R79 step 8), as the agent's:
+# The door's compatibility window, as the agent's:
 # an app says which door it speaks in X-BB-Door (none is 1) and which app and
 # release it is in X-BB-App ("companion/0.3.1"), and one from before DOOR_MIN
 # is refused with the way to update rather than half working. The controller
@@ -61,7 +61,7 @@ def door_refused(said, app=""):
             "update the app from the Library, or let it update itself")
 
 
-UNLOCK = None            # (uid, key) -> unlocks.unlock, set by the server (R157)
+UNLOCK = None            # (uid, key) -> unlocks.unlock, set by the server
 
 
 def configure(*, users, access=None, projects=None, flags=None, unlock=None):
@@ -85,6 +85,17 @@ def _account(uid):
         if isinstance(rec, dict) and rec.get("uid") == uid:
             return {**rec, "name": name}
     return None
+
+
+def _cut(account, d):
+    """Whether this device's sign-in ended with its account's password: a
+    phone's token is the whole person, as a browser's cookie is, and an
+    editor's is that person for a space's files and its agents' sessions,
+    so one made before the password last changed is signed out with the
+    browsers. A PC's speaks to its own door alone and stays until
+    Disconnect. The second matters: a device signed in again in the same
+    second as the change is the new password's."""
+    return d["kind"] in ("phone", "editor") and int(d["created"] or 0) < int((account or {}).get("password_at") or 0)
 
 
 def mint_for(account, name, kind):
@@ -116,7 +127,7 @@ def authenticate(bearer):
         return {"error": "this device is signed out: sign in again"}
     d = rows[0]
     account = _account(d["uid"])
-    if not account:
+    if not account or _cut(account, d):
         return {"error": "this device is signed out: sign in again"}
     now = int(time.time())
     if not d["seen"] or now - d["seen"] >= SEEN_EVERY:
@@ -131,13 +142,13 @@ def listed(account):
         return []
     rows = _rows("SELECT id, name, kind, created, seen FROM devices WHERE uid = ? AND revoked = 0 "
                  "ORDER BY COALESCE(seen, created) DESC", (uid,))
-    return [dict(r) for r in rows]
+    return [dict(r) for r in rows if not _cut(account, r)]
 
 
 def revoke(account, did, by=""):
     """Sign one of this account's devices out. Another account's id is not
     found, the same as one that does not exist. `by` is an administrator
-    doing it for them (R272 step 8: a lost laptop cut off without its
+    doing it for them (a lost laptop cut off without its
     owner), the audit's principal in place of the account's own."""
     uid = (account or {}).get("uid") or ""
     rows = _rows("SELECT id, name FROM devices WHERE id = ? AND uid = ? AND revoked = 0", (str(did or ""), uid))
@@ -155,7 +166,7 @@ def revoke(account, did, by=""):
 # editor uses: a project the person may edit there (ftp.access_for's
 # "editor" door) comes down and goes up, one they may read comes down only,
 # any other is not there. The sync is the node's (wssync), with the device in
-# a node's place: R270 step 2.
+# a node's place.
 
 def _access(auth, project):
     if not project or not ACCESS:
@@ -169,22 +180,33 @@ def _nid(auth):
 
 
 APPS = None
-PC = None               # pcwork.py: a PC lent to a project (R270 step 6)
+PC = None               # pcwork.py: a PC lent to a project
 
 
 def configure_pc(mod):
     globals()["PC"] = mod
 
 
+ASKS = None             # phone.py: the bell's asks a person answers (requests_open, decide)
+ADMIN = None            # (account) -> whether it is an administrator (users.is_admin)
+
+
+def configure_asks(mod, is_admin):
+    """phone.py and who is an administrator, for the asks and ask verbs: the
+    bell's asks that wait on a PC's person, answered from its notification."""
+    globals().update(ASKS=mod, ADMIN=is_admin)
+
+
 def configure_apps(mod):
     """apps.py, for the apps verb and app-file: how a device's app keeps
-    itself current (R270 step 9)."""
+    itself current."""
     globals()["APPS"] = mod
 
 
 def verb(name, auth, req):
-    """A JSON verb: whoami, projects, sync (state, since with an optional
-    wait), apps (what this controller holds for the apps to update from)."""
+    """A JSON verb: whoami, signout, projects, sync (state, since with an
+    optional wait, gone for several removals at once), apps (what this
+    controller holds for the apps to update from)."""
     if auth.get("error"):
         return {"error": auth["error"]}, 401
     if name == "pc-work" and PC:
@@ -200,8 +222,22 @@ def verb(name, auth, req):
         return {"work": PC.work(auth["device"], wait)}, 200
     if name == "pc-result" and PC:
         return PC.result(auth["device"], req.get("id"), req)
+    if name in ("asks", "ask") and ASKS:
+        # The bell's asks that wait on this person (root, a rebuild, a
+        # container, a signing, a release...), and the answer to one, from a
+        # PC's notification, with no more right than the person has on the
+        # bell. A phone answers on the dashboard's own routes; an editor's
+        # token answers none.
+        if auth.get("kind") != "pc":
+            return {"error": "only a PC's companion answers the bell's asks through this door"}, 403
+        acct = auth["account"]
+        uid, admin = acct.get("uid", ""), bool(ADMIN and ADMIN(acct))
+        if name == "asks":
+            return {"asks": ASKS.requests_open(uid, admin)}, 200
+        r = ASKS.decide(req.get("id"), bool(req.get("allow")), uid, acct.get("name", ""), admin)
+        return r, (400 if r.get("error") else 200)
     if name == "unlock":
-        # The key its person keeps, held by the app (R157): their store
+        # The key its person keeps, held by the app: their store
         # opened for their window, as a passkey would.
         if not UNLOCK:
             return {"error": "this controller takes no unlock from a device"}, 400
@@ -210,7 +246,14 @@ def verb(name, auth, req):
     if name == "apps":
         v = APPS.view() if APPS else {"apps": []}
         return {"version": v.get("version", ""), "door": DOOR, "door_min": DOOR_MIN,
-                "apps": [{k: a[k] for k in ("name", "version", "files")} for a in v["apps"] if a["offered"]]}, 200
+                "apps": [{k: a[k] for k in ("name", "version", "files")} for a in v["apps"] if a["offered"]],
+                # The release's signed list of files and its signature, which
+                # the companion checks with keys it carries.
+                "proof": v.get("proof")}, 200
+    if name == "signout":
+        # A device ends its own sign-in, as Profile's Sign out ends it for
+        # its person: the token opens nothing after.
+        return revoke(auth["account"], auth["device"]), 200
     if name == "whoami":
         return {"device": auth["device"], "name": auth["name"], "kind": auth["kind"],
                 "account": auth["account"]["name"]}, 200
@@ -219,7 +262,7 @@ def verb(name, auth, req):
         for p in (PROJECTS(auth["account"]) if PROJECTS else []):
             a = _access(auth, p)
             if a:
-                # ...with its archive and lock (R128), for the app's list.
+                # ...with its archive and lock, for the app's list.
                 out.append({"project": p, "access": a, "rev": wssync.rev_of(p),
                             **(FLAGS(auth["account"], p) if FLAGS else {})})
         return {"projects": out, "door": DOOR, "door_min": DOOR_MIN}, 200
@@ -238,6 +281,13 @@ def verb(name, auth, req):
             if wait > 0:
                 wssync.wait_moved(project, rev, wait)
             return wssync.since(_nid(auth), project, rev)
+        if act == "gone":
+            # Several removals in one call, as the agent's door takes them
+            # and as a device's sync sends them: each is a sync-put's gone,
+            # so it is the same right, the person's to edit the space.
+            if _access(auth, project) != "rw":
+                return {"error": f"{project or 'that space'} is read-only for this account"}, 403
+            return wssync.gone(_nid(auth), project, req.get("paths"))
         return {"error": f"no such sync action: {act}"}, 400
     return {"error": f"no such verb: {name}"}, 404
 

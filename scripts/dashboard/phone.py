@@ -31,6 +31,9 @@ one that can disconnect it, and the only one asked when a session wants to
 touch it: a request from a session goes to the owner's bell and Phone page and
 nobody else's. Everybody else sees the connection and cannot drive it.
 """
+import os
+import sys
+import agents
 import hashlib
 import json
 import ipaddress
@@ -39,6 +42,8 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product
 import statefile
 from fields import field
 
@@ -60,48 +65,61 @@ env_writer = None
 ctl_runner = None
 remover = None
 # containers.create_container, injected the same way: what Allow on a container
-# ask calls (R71). None where no docker path is wired up. container_free is
-# its name check, asked before a request is queued (B309), and
-# container_builds whether the file would build from an empty directory
-# (B329), asked at the same moment.
+# ask calls. None where no docker path is wired up. container_free is
+# its name check, asked before a request is queued, and
+# container_builds whether the file would build from an empty directory,
+# asked at the same moment.
 container_maker = None
-# A VM's create or action, run on Allow (R91): vms.create or vms.act, as the
+# A VM's create or action, run on Allow: vms.create or vms.act, as the
 # page runs them, with the asking session's project.
 vm_runner = None
-# (project, held, by) -> the tool a session asked for (R169 step 5), installed
+# (project, held, by) -> the tool a session asked for, installed
 # on the node the ask names by the person who allowed it: {ok, job, said}.
 pack_runner = None
 # signing.start(principal, project, file, route), set by the server: what
-# Allow on a session's `aerie sign` runs (R106), queued as the session asked.
+# Allow on a session's `aerie sign` runs, queued as the session asked.
 signer = None
-# What Allow on a session's key change runs (R106 step 6), set by the
+# What Allow on a session's key change runs, set by the
 # server: keymaker(action, project, args) -> (payload, status), where
 # action is generate (args: key, route) or map (args: package, key).
 keymaker = None
 # releaser(project, comp, asker_name, principal, dev=False, pre="") -> (payload, status): the
-# release a session asked for, run as Release on the Artifacts tab runs it
-# (R138). Set by the server.
+# release a session asked for, run as Release on the Artifacts tab runs it.
+# Set by the server.
 releaser = None
+# (project, action, env, ref, principal, uid, asker, allowed by) -> {ok, job}
+# or {error}: a session's deploy or rollback, allowed.
+deployer = None
 # (project, plan, asker_name, principal) -> (payload, status): an edit of a
-# published release (R139), the controller's, with the project's token.
+# published release, the controller's, with the project's token.
 release_editor = None
+# (project, layout text, principal, allowed by) -> {ok, done, left} or {error}:
+# a session's Discord layout applied, a person having allowed it.
+discorder = None
 # (project, plan, asker_name, principal) -> (payload, status): files taken
-# off a published release, its own ask (the operator, 5 Oct).
+# off a published release, its own ask.
 release_remover = None
 release_withdrawer = None
 # (project) -> (payload, status): a release's APK looked for and signed
-# again (releasesign.check, R134), what Allow on a session's ask runs.
+# again (releasesign.check), what Allow on a session's ask runs.
 release_signer = None
+# (project, what was held, allowed by) -> {schedule, said} or {error}: a
+# space's schedule a session asked for, made on a person's Allow
+# (spaceschedules.allowed).
+scheduler = None
+# A session's suites on its space's test node, queued once allowed:
+# nodes.suites_allowed(project, run, who), given by the server.
+suites_runner = None
 container_free = None
 container_builds = None
-pusher = None         # a held push run after Approve (R219): (record, by) -> {code, out, err, apply?}
-# ...and what verb() needs to know about the one asking, set by server.py
+pusher = None         # a held push run after Approve: (record, by) -> {code, out, err, apply?}
+# ...and what verb needs to know about the one asking, set by server.py
 # beside the rest: the account store, the projects an account sees, the
 # node a project builds on and its Run its container dial, a container's
-# node held to its project's (R79), the dial's refusal, and the sessions'
-# networks told when a container is made (R79).
+# node held to its project's, the dial's refusal, and the sessions'
+# networks told when a container is made.
 users = None
-leasing = None        # phonelease, set by server.py: a phone lent to a project (R113)
+leasing = None        # phonelease, set by server.py: a phone lent to a project
 project_names = None
 project_node = None
 project_hosts = None  # a project -> the nodes it hosts containers on (prefs.hosts), set by server.py
@@ -162,7 +180,7 @@ def _rec(nid):
 def by_node(uid):
     """{node id: {owner, mine, lease}} for every node with a phone connected,
     from one read of the store and no adb: what a project row says about its
-    node's phone (R120). `lease` is {project, by_name, left} or None."""
+    node's phone. `lease` is {project, by_name, left} or None."""
     out, now = {}, time.time()
     for nid, rec in (load().get("nodes") or {}).items():
         if not isinstance(rec, dict):
@@ -229,7 +247,7 @@ def forget(nid, ip, me=None, admin=False):
     keep = [r for r in rows if r.get("ip") != ip]
     if len(keep) == len(rows):
         return {"error": f"nothing remembered at {ip} on this node"}
-    # A row is its maker's to forget, or an administrator's (B490).
+    # A row is its maker's to forget, or an administrator's.
     if me is not None and not admin:
         for r in rows:
             if r.get("ip") == ip and (r.get("by") or "") != me:
@@ -291,7 +309,7 @@ def devices(nid, force=False):
         return list(c["devs"])
     # Not asked of a node that has no adb: the census says what the node
     # carries, and a probe there is a job that fails on every poll, which
-    # filled a fresh node's Jobs tab with 'could not start adb' rows (B138).
+    # filled a fresh node's Jobs tab with 'could not start adb' rows.
     # The tab says what is missing instead (no_adb).
     if no_adb(nid):
         _dev_fail[nid] = True
@@ -309,7 +327,7 @@ def devices(nid, force=False):
         line = line.strip()
         if not line or "\t" not in line and " " not in line:
             continue
-        if line.startswith("[builderbot]") or line.startswith("*"):
+        if product.unsaid(line)[0] or line.startswith("*"):
             continue
         serial = line.split()[0]
         state = line.split()[1] if len(line.split()) > 1 else "?"
@@ -431,8 +449,8 @@ def connect(nid, ip, port, uid, name):
     # The port comes from the phone: the companion app reads it off its own
     # adbd's announcement, or the person types it from the Wireless debugging
     # screen. Never scanned for: probing thousands of ports on a phone across
-    # a VPN is what a provider or a network flags as port scanning (the
-    # operator, 9 Oct), whoever's phone it is.
+    # a VPN is what a provider or a network flags as port scanning,
+    # whoever's phone it is.
     n = _valid_port(port)
     if not n:
         return {"error": "the phone's connect port is needed: the AerieOS app finds it, or read "
@@ -440,7 +458,7 @@ def connect(nid, ip, port, uid, name):
                          "number after the colon) and type it in"}
     # "connected to" is a socket, not a phone: the port of something else
     # says it and the phone never becomes a device, which the app took for
-    # success while the Phone tab said not connected (B598).
+    # success while the Phone tab said not connected.
     r = _adb(nid, "connect", f"{ip}:{n}", timeout=30, by=f"user:{name}")
     if "connected to" not in r["out"]:
         return {"error": (r["out"].strip().splitlines() or ["connect failed"])[-1]}
@@ -463,7 +481,7 @@ def connect(nid, ip, port, uid, name):
 
 
 def disconnect(nid, uid, name, admin=False):
-    """The owner ends it, or an administrator (R120, the operator 4 Oct): a
+    """The owner ends it, or an administrator: a
     phone left connected and lent is a machine-wide fact somebody has to be
     able to end. Nobody else: a connection another person made is theirs to
     drop, and the refusal names them. Its lease goes with it."""
@@ -490,7 +508,7 @@ def _node_row(n, uid, probe, who=None):
     mine = bool(rec and rec.get("owner") == uid)
     admin = bool(who is not None and users.is_admin(who))
     me = (who or {}).get("name") or ""
-    # Another account's phone (B490): that one is connected, and whose, and
+    # Another account's phone: that one is connected, and whose, and
     # nothing that names it (no model, no serial, no address); the remembered
     # rows are the account's own, every row an administrator's.
     shown = dev
@@ -505,7 +523,7 @@ def _node_row(n, uid, probe, who=None):
             "owner": owner_of(n["id"]) if rec else None,
             "mine": mine,
             "may_drive": may_drive(n["id"], uid),
-            # R113: who the phone is lent to, and (for its owner) which
+            # Who the phone is lent to, and (for its owner) which
             # projects on this node it could be.
             "lease": leasing.view(n["id"]) if leasing is not None else None,
             # Allowed for a session (the owner's to see and take back).
@@ -523,7 +541,9 @@ def payload(uid, node="", probe=False, admin=False, project="", who=None):
     rows = []
     for n in (nodes.phone_nodes() if nodes is not None else []):
         rows.append(_node_row(n, uid, probe and n["id"] == node, who))
-    return {"nodes": rows, "asks": requests_open(uid, admin, project)}
+    return {"nodes": rows, "asks": requests_open(uid, admin, project),
+            # ...and an account's own that ended; a session's view has none.
+            "ended": [] if project else requests_ended(uid, admin)}
 
 
 def summary(nid, uid, node=None):
@@ -646,6 +666,8 @@ def push(nid, node, rel, size, project, apk, uid, name, by="phone"):
                       {"argv": ["sh", "-c", PUSH_SH, "push", dest, apk, dev["serial"], ADB_PORT],
                        "env": {"ANDROID_ADB_SERVER_PORT": ADB_PORT},
                        "timeout": 12 * 3600, "files": [rel], "sizes": {rel: size},
+                       # Named in words on the Jobs page and Home, not as its shell line.
+                       "title": f"push {Path(rel).name} to the phone in Firefox"[:120],
                        "project": project}, project)
     if r.get("error"):
         return r
@@ -714,16 +736,28 @@ def _req_public(r):
            "node_name": r["node_name"], "project": r["project"],
            "kind": r.get("kind") or "phone", "asker": r.get("asker") or "",
            "left": max(0, WAIT_SECONDS - (int(time.time()) - r["at"]))}
+    # How an answered or expired one ended, and when: the bell moves
+    # it from Active to Earlier, saying so.
+    if r["state"] != "pending":
+        out["ended"] = int(r.get("ended") or 0)
+        if r["state"] == "done":
+            out["code"] = int(r.get("code") or 0)
     # A container ask is approved by READING it, the way a root ask is
     # approved by reading its argv: the compose file is the request. The env
     # file is not shown whole, since that is where a token would be; its
     # keys are, so the reader knows what it sets.
     # ...and a rebuild that creates the container or writes its env says so,
     # with the env's keys for the same reason.
-    # A release names the tag and the commit it would mark (R138).
+    # A release names the tag and the commit it would mark.
     if r.get("kind") == "release":
         out["tag"], out["sha"] = r.get("tag") or "", r.get("sha") or ""
-    # ...and an edit of one (R139) is approved by reading it: the notes it
+    # A Discord apply is read change by change, each that asks marked.
+    if r.get("kind") == "discord":
+        out["detail"] = r.get("detail") or ""
+    # A deploy names its environment and what it would send there.
+    if r.get("kind") == "deploy":
+        out["env"], out["ref"], out["production"] = r.get("env") or "", r.get("ref") or "", bool(r.get("production"))
+    # ...and an edit of one is approved by reading it: the notes it
     # would put on the page, whole, and each file with its size.
     if r.get("kind") == "release-edit":
         out["tag"] = r.get("tag") or ""
@@ -746,7 +780,7 @@ def _req_public(r):
                            if "=" in ln and not ln.lstrip().startswith("#")]
         out["name"] = r.get("name") or ""
         out["for"] = r.get("for") or ""
-    # A push (R219) is approved by reading the lines that look sensitive:
+    # A push is approved by reading the lines that look sensitive:
     # each with its file and line, whole, in a box.
     if r.get("kind") == "push":
         out["detail"] = r.get("detail") or ""
@@ -755,6 +789,11 @@ def _req_public(r):
     # on which node; its address and pin stay off the row.
     if r.get("kind") == "pack":
         out["name"] = (r.get("pack") or {}).get("name") or ""
+    # A schedule is read as its row will say it: the timetable in words and
+    # what each run does.
+    if r.get("kind") == "schedule":
+        held = r.get("sched") or {}
+        out["name"], out["words"], out["said"] = held.get("name") or "", held.get("words") or "", held.get("said") or ""
     return out
 
 
@@ -770,16 +809,18 @@ def _for(r, uid, admin):
     # Root and a rebuild are both an administrator's to allow: root because a
     # sandbox is shared, a rebuild because starting and stopping containers is
     # docker-write, which a user does not have on a project they otherwise own.
-    if r.get("kind") in ("root", "rebuild", "container") and not admin:
+    # A run on the test node is a job outside every session's view, the same.
+    if r.get("kind") in ("root", "rebuild", "container", "tests") and not admin:
         return False
     # A signing, or a key change, waits on the project's owner, whatever
     # their role.
     if r.get("kind") in ("sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw",
                          "release-sign"):
         return r["to"] == uid
-    # A held push (R219) is the asking account's to answer, and an
-    # administrator's, since what it would send is the project's.
-    if r.get("kind") == "push":
+    # A held push is the asking account's to answer, and an
+    # administrator's, since what it would send is the project's; a deploy
+    # and a Discord apply are the space's owner's, and an administrator's.
+    if r.get("kind") in ("push", "schedule", "deploy", "discord"):
         return admin or r["to"] == uid
     if r["to"] == "admins":
         return bool(admin)
@@ -796,6 +837,7 @@ def requests_open(uid=None, admin=False, project=""):
         for r in _reqs:
             if r["state"] == "pending" and time.time() - r["at"] > WAIT_SECONDS:
                 r["state"] = "expired"
+                r["ended"] = r["at"] + WAIT_SECONDS
         if project:
             return [_req_public(r) for r in _reqs
                     if r["state"] == "pending" and r.get("project") == project]
@@ -803,7 +845,25 @@ def requests_open(uid=None, admin=False, project=""):
                 if r["state"] == "pending" and (uid is None or _for(r, uid, admin))]
 
 
-def ask(why, argv, nid, node_name, project, by="claude", asker="", asker_uid=""):
+# How long an ask that ended stays in the bell's Earlier section.
+ENDED_SHOWN_S = 86400
+
+
+def requests_ended(uid, admin=False):
+    """The asks that waited on this account and ended in the last day,
+    approved, denied or expired, newest first:
+    the bell's Earlier section says how each went, where it used to vanish
+    the moment it was answered. Kept with the others, the latest MAX_REQS,
+    so a restart forgets them as it forgets the pending ones."""
+    now = time.time()
+    requests_open(uid, admin)            # an ask past its wait is expired before it is listed
+    with _lock:
+        ended = [r for r in _reqs if r["state"] != "pending" and _for(r, uid, admin)
+                 and now - int(r.get("ended") or r["at"]) < ENDED_SHOWN_S]
+        return [_req_public(r) for r in sorted(ended, key=lambda r: -int(r.get("ended") or r["at"]))]
+
+
+def ask(why, argv, nid, node_name, project, by=agents.SESSION_WORD, asker="", asker_uid=""):
     """A session asking to reach the phone on its project's node. The
     request goes to whoever connected that phone, the asker when it is
     their own. `asker` names the account whose session asks, for the row.
@@ -816,8 +876,8 @@ def ask(why, argv, nid, node_name, project, by="claude", asker="", asker_uid="")
             isinstance(a, str) and a for a in argv):
         return {"error": "nothing to run" if not argv else "an empty argument: the command "
                          "shown must be the command run"}
-    if len(argv) > 40 or any(len(a) > 500 for a in argv):
-        return {"error": "that command is too long to put in front of somebody"}
+    if why_long := _too_long(argv):
+        return {"error": why_long}
     if not nid:
         return {"error": f"{project or 'this space'} has no node, so there is no phone "
                          "to reach: a phone is driven from the space's node"}
@@ -830,7 +890,7 @@ def ask(why, argv, nid, node_name, project, by="claude", asker="", asker_uid="")
                                      extra={"asker_uid": asker_uid}))
 
 
-# ---- Allow for this session (the operator, 4 Oct) ----------------------------
+# ---- Allow for this session ----------------------------
 # Answering every command a session sends to a phone was too much: the
 # owner's second answer, "Allow for this session", lets the commands that
 # account's sessions in that project send to that phone run without asking
@@ -900,7 +960,7 @@ def untrust(nid, uid, project="", asker_uid="", all_=False):
 
 
 def wait_token(uid, admin=False):
-    """What the companion app's live connection waits on (R125): a short
+    """What the companion app's live connection waits on: a short
     hash of the asks waiting on this account, the lease revision and the
     grants. It moves exactly when the app has something new to post or to
     take out of the shade."""
@@ -926,7 +986,7 @@ def _allow_if_trusted(q):
         return q
     with _lock:
         r = _find(q["id"])
-    # A touch on whatever app is in front (--any-app, B485) is asked every
+    # A touch on whatever app is in front (--any-app) is asked every
     # time: the owner trusted the session with the lease's apps, not the phone.
     if r and r.get("kind") in ("phone", "phone-use") and not (r.get("args") or {}).get("anyapp") \
             and trusted(r["node"], r["project"], r.get("asker_uid") or ""):
@@ -951,8 +1011,43 @@ def _queue(kind, why, argv, nid, node_name, project, by, to, to_name, asker="",
         # and the row already names the container it would rebuild.
         r.update(extra or {})
         _reqs.append(r)
-        del _reqs[:-MAX_REQS]
+        _trim()
     return {"ok": True, "id": r["id"], "to": to_name, "node": node_name or nid}
+
+
+# Asks still waiting on a person or still running, kept up to this many: a
+# bound for a runaway, far past what any bell holds.
+MAX_LIVE = 200
+
+
+def _trim():
+    """The list cut, under _lock: every ask still waiting or running
+    (the newest twenty were kept whatever their state, and every phone use
+    is an ask, auto-allowed ones too, so twenty of them dropped another
+    session's root ask from the bell, and its verb ended 'no such
+    request'), and the newest MAX_REQS of those that are over."""
+    live = [r for r in _reqs if r["state"] in ("pending", "running")][-MAX_LIVE:]
+    over = [r for r in _reqs if r["state"] not in ("pending", "running")]
+    keep = {id(r) for r in live} | {id(r) for r in over[-MAX_REQS:]}
+    _reqs[:] = [r for r in _reqs if id(r) in keep]
+
+
+# What a person is shown as one command: at most this many arguments, each at
+# most this long.
+ARGS_MAX, ARG_MAX = 40, 500
+
+
+def _too_long(argv):
+    """Why `argv` is too long to put in front of somebody, naming the limit it
+    passed (the refusal named none, so a session shortened its command
+    by guessing), or ""."""
+    if len(argv) > ARGS_MAX:
+        return f"that command is too long to put in front of somebody: {len(argv)} arguments, where {ARGS_MAX} is the most"
+    longest = max((len(a) for a in argv), default=0)
+    if longest > ARG_MAX:
+        return (f"that command is too long to put in front of somebody: an argument of {longest} characters, "
+                f"where {ARG_MAX} is the most")
+    return ""
 
 
 def _reason(why):
@@ -976,30 +1071,34 @@ def _owner_ask(kind, why, hint, project, cmd, to_uid, to_name, asker_name="", ex
         cmd = cmd()
         if isinstance(cmd, dict):
             return cmd
-    return _queue(kind, why, cmd, "", "", project, "claude", to_uid, to_name, asker_name,
+    return _queue(kind, why, cmd, "", "", project, agents.SESSION_WORD, to_uid, to_name, asker_name,
                   extra=extra() if callable(extra) else extra)
 
 
 def ask_push(project, cwd, args, findings, asker_uid="", asker_name="", asker_admin=False):
-    """A session's push held for a person (R219): the lines pushscan
+    """A session's push held for a person: the lines pushscan
     flagged, in a box on the bell, for the account whose session pushes
     (and any administrator). Approve runs the push on the controller
     (pusher) and okays those lines; Deny drops it. Returns the request."""
     import pushscan                                       # noqa: PLC0415
     if not findings:
         return {"error": "nothing to ask about"}
+    if pushscan.capped(findings):
+        # Approve okays what the box lists and pushes: a list that stopped
+        # at the most that is read has lines behind it nobody was shown.
+        return {"error": "more lines look sensitive than one ask lists: the Git view's Push asks about them in parts"}
     why = pushscan.summary(findings)
     to = asker_uid or "admins"
     to_name = f"{asker_name or 'you'} (your own account)" if asker_uid else "the administrators"
-    return _queue("push", why, ["git", "push", *[str(a) for a in args]], "", "", project, "claude", to, to_name,
+    return _queue("push", why, ["git", "push", *[str(a) for a in args]], "", "", project, agents.SESSION_WORD, to, to_name,
                   asker_name, extra={"cwd": str(cwd), "args": [str(a) for a in args],
-                                     "findings": findings, "detail": pushscan.block(findings)})
+                                     "findings": findings, "detail": pushscan.block(findings, limit=len(findings))})
 
 
-def ask_root(why, argv, nid, node_name, project, sandbox, by="claude",
+def ask_root(why, argv, nid, node_name, project, sandbox, by=agents.SESSION_WORD,
              asker_uid="", asker_name="", asker_admin=False, locked=""):
-    """A session asking for ONE command as root on its project's node
-    (roadmap R38). Not sudo, which would be every command from then on
+    """A session asking for ONE command as root on its project's node.
+    Not sudo, which would be every command from then on
     with nobody reading them, and not a sudo that pretends. This is the
     phone's shape applied to root: the reason and the exact command go to
     a person, they allow or deny, and the node runs that command and
@@ -1019,8 +1118,8 @@ def ask_root(why, argv, nid, node_name, project, sandbox, by="claude",
         # reads must be exactly what the node runs.
         return {"error": "nothing to run" if not argv else "an empty argument: the command "
                          "shown must be the command run"}
-    if len(argv) > 40 or any(len(a) > 500 for a in argv):
-        return {"error": "that command is too long to put in front of somebody"}
+    if why_long := _too_long(argv):
+        return {"error": why_long}
     if not nid:
         return {"error": f"{project or 'this space'} has no node, so there is no machine "
                          "to run anything on as root: root is asked for on the space's node"}
@@ -1041,7 +1140,7 @@ def ask_root(why, argv, nid, node_name, project, sandbox, by="claude",
 
 def ask_sign(why, project, file, route, to_uid, to_name, asker_name="", principal="", key=""):
     """A session asking to sign a build with one of its project's keys, on a
-    project whose dial is `ask` (Agents may: Sign a build, R106). It goes
+    project whose dial is `ask` (Agents may: Sign a build). It goes
     to the project's owner, who reads which build and which key; Allow
     queues the signing as the session's own."""
     return _owner_ask(
@@ -1053,7 +1152,7 @@ def ask_sign(why, project, file, route, to_uid, to_name, asker_name="", principa
 
 def ask_release(why, project, comp, plan, to_uid, to_name, asker_name="", principal="", dev=False, pre=""):
     """A session asking to tag and publish a release, on a project whose
-    dial is `ask` (Agents may: Tag and publish a release, R138). It goes to
+    dial is `ask` (Agents may: Tag and publish a release). It goes to
     the project's owner, who reads the tag and the commit it would mark;
     Allow runs Release as the Artifacts view does, with the project's own
     credentials, which the session never holds."""
@@ -1067,8 +1166,39 @@ def ask_release(why, project, comp, plan, to_uid, to_name, asker_name="", princi
                        **({"pre": str(pre)} if pre else {})})
 
 
+def ask_deploy(why, project, action, env, ref, to_uid, to_name, asker_name="", principal="", uid=""):
+    """A session asking to deploy to, or roll back, one of its space's
+    Kubernetes environments, where the space's Deploy to
+    Kubernetes dial is `ask` or the environment is marked production. It
+    goes to the space's owner (and any administrator), who reads which
+    environment and which ref; Allow starts it as the session's own, with
+    the session's account's git token where its registry needs one."""
+    words = ["k8s", action, str(env.get("name") or "")] + ([str(ref)] if action == "deploy" and ref else [])
+    if env.get("production"):
+        words.append("(production)")
+    return _owner_ask(
+        "deploy", why, "say what it is for: --why \"...\" (the fix for testers, the release ...)", project,
+        words, to_uid, to_name, asker_name,
+        extra={"action": action, "env": str(env.get("name") or ""), "ref": str(ref or ""), "principal": principal,
+               "uid": str(uid or ""), "asker_name": str(asker_name or ""), "production": bool(env.get("production"))})
+
+
+def ask_discord(why, project, text, changes, to_uid, to_name, asker_name="", principal=""):
+    """A session asking to apply its space's Discord layout where its
+    Manage Discord dial is `ask`, or where the plan removes something,
+    changes a permission or reaches members, which asks whatever the dial
+    says. It goes to the space's owner (and any administrator), who reads
+    each change before Allow; Allow applies all of them."""
+    asks = [c["said"] for c in changes if c.get("asks")]
+    return _owner_ask(
+        "discord", why, "say what it is for: --why \"...\" (the channels for the launch ...)", project,
+        ["discord", "apply", f"({len(changes)} change{'s' if len(changes) != 1 else ''}, {len(asks)} a person allows)"], to_uid, to_name, asker_name,
+        extra={"text": str(text or "")[:200000], "principal": principal, "asker_name": str(asker_name or ""),
+               "detail": "\n".join(("! " if c.get("asks") else "  ") + c["said"] for c in changes)[:20000]})
+
+
 def ask_release_edit(why, project, plan, to_uid, to_name, asker_name="", principal=""):
-    """A session asking to change its project's published release (R139):
+    """A session asking to change its project's published release:
     the notes replaced, files attached. Every edit is its own ask, to the
     project's owner, who reads the notes whole and each file by its name
     and size before Allow."""
@@ -1087,8 +1217,8 @@ def ask_release_edit(why, project, plan, to_uid, to_name, asker_name="", princip
 def ask_release_remove(why, project, plan, to_uid, to_name, asker_name="", principal=""):
     """A session asking to take files off its project's published release:
     always its own ask, never part of an edit, since it is the one change
-    that takes something away from the people downloading (the operator,
-    5 Oct). The files are named as the forge listed them, with their sizes."""
+    that takes something away from the people downloading.
+    The files are named as the forge listed them, with their sizes."""
     return _owner_ask(
         "release-remove", why, "say why they come off: --why \"...\" (a build that was broken, a duplicate ...)", project,
         lambda: ["version", "release", "--remove", plan["tag"]] + [
@@ -1099,8 +1229,8 @@ def ask_release_remove(why, project, plan, to_uid, to_name, asker_name="", princ
 
 
 def ask_release_withdraw(why, project, plan, to_uid, to_name, asker_name="", principal=""):
-    """A session asking to take a published release back, its tag with it
-    (R190 step 3): always an ask, whatever the dial, since nothing undoes
+    """A session asking to take a published release back, its tag with it:
+    always an ask, whatever the dial, since nothing undoes
     it. The person reads which tag, whether it is a pre-release and how
     many files go with it."""
     def cmd():
@@ -1117,8 +1247,8 @@ def ask_release_withdraw(why, project, plan, to_uid, to_name, asker_name="", pri
 
 def ask_release_sign(why, project, to_uid, to_name, asker_name="", tag=""):
     """A session asking for its project's release APKs to be looked for and
-    signed again, as the Signing view's Look for unsigned APKs now does
-    (R134 step 5), under its Sign a build dial. 0.7.0's retry after its key
+    signed again, as the Signing view's Look for unsigned APKs now does,
+    under its Sign a build dial. 0.7.0's retry after its key
     was added had to be a person's press. With `tag`, the release whose
     signed APK is to be replaced by its own run's, signed again."""
     return _owner_ask("release-sign", why,
@@ -1133,12 +1263,12 @@ def _size(n):
 
 def ask_keys(why, project, action, args, to_uid, to_name, asker_name=""):
     """A session proposing a new key or a package's key, on a project whose
-    Manage signing keys dial is `ask` (R106 step 6). It goes to the project's
+    Manage signing keys dial is `ask`. It goes to the project's
     owner: a new sideload key is an app's identity for good, which is why a
     person says yes to it."""
     def cmd():
         if action == "generate":
-            return ["sign", "key", "new", str(args.get("key")), "--for", str(args.get("route"))]
+            return ["sign", "key", "add", str(args.get("key")), "--for", str(args.get("route"))]
         if action == "map":
             return ["sign", "map", str(args.get("package")), str(args.get("key") or "default")]
         if action == "rotate":
@@ -1185,13 +1315,13 @@ def ask_rebuild(why, project, instance, name, asker_uid="", asker_name="",
     override = str(override or "") if create else ""
     host = str(host or "") if create else ""
     cmd = (["devapp", ctl, name] if ctl
-           else ["devapp", "new", name] + (["--branch", ref] if ref else [])
+           else ["devapp", "add", name] + (["--branch", ref] if ref else [])
            + (["--compose", compose] if compose else []) + (["--override", override] if override else [])
            + (["--node", host_name or host] if host else []) if create
            else ["devapp", "remove", name] if remove
            else ["devapp", "env", "set", name] if env is not None
            else ["devapp", "rebuild", name])
-    return _queue("rebuild", why, cmd, node, "", project, "claude", to, to_name, asker_name,
+    return _queue("rebuild", why, cmd, node, "", project, agents.SESSION_WORD, to, to_name, asker_name,
                   extra={"instance": str(instance or ""), "create": bool(create), "remove": bool(remove),
                          "env": None if env is None else str(env),
                          "target": str(target or ""), "ctl": str(ctl or ""),
@@ -1201,7 +1331,7 @@ def ask_rebuild(why, project, instance, name, asker_uid="", asker_name="",
 def ask_container(why, name, compose, env, nid, node_name, project, for_project="",
                   asker_name=""):
     """A session asking for a CONTAINER: a compose file it wrote, built and
-    started on a node once an administrator approves (roadmap R71).
+    started on a node once an administrator approves.
 
     The root shape applied to docker. The session names nothing docker runs:
     it hands over the file, and Allow gives that file to the same function
@@ -1224,15 +1354,15 @@ def ask_container(why, name, compose, env, nid, node_name, project, for_project=
         return {"error": "that is too long to put in front of somebody: a compose file "
                          "under 64kB and an env file under 16kB"}
     where = node_name or nid or "the default node"
-    return _queue("container", why, ["container", "create", name, "on", where],
-                  nid, node_name, project, "claude", "admins", "the administrators",
+    return _queue("container", why, ["container", "add", name, "on", where],
+                  nid, node_name, project, agents.SESSION_WORD, "admins", "the administrators",
                   asker_name,
                   extra={"name": name, "compose": compose, "env": str(env or ""),
                          "for": str(for_project or "")})
 
 
 def ask_vm(why, project, req, asker_name=""):
-    """A session asking for a VM, or for one thing done to one (R91), with
+    """A session asking for a VM, or for one thing done to one, with
     its project's Make VMs dial at ask: held for the administrators as a
     container is, since a VM is a machine on a node. Allow runs the same
     create or action the VMs page runs."""
@@ -1243,7 +1373,7 @@ def ask_vm(why, project, req, asker_name=""):
     name = str(req.get("name") or "")
     flags = [(f, str(req.get(k))) for f, k in (("--os", "os"), ("--vcpus", "vcpus"), ("--mem-mb", "mem_mb"),
                                                  ("--disk-gb", "disk_gb")) if req.get(k) not in (None, "")]
-    shown = (["vm", "new", name] + [x for pair in flags for x in pair]
+    shown = (["vm", "add", name] + [x for pair in flags for x in pair]
              if action == "new" else ["vm", action, name] + ([str(req.get("snapshot"))] if req.get("snapshot") else []))
     keep = {k: req.get(k) for k in ("action", "name", "os", "vcpus", "mem_mb", "disk_gb", "keys", "user", "node",
                                      "snapshot", "note", "force", "node_agent", "ctl", "hw", "autostart", "on",
@@ -1252,7 +1382,7 @@ def ask_vm(why, project, req, asker_name=""):
     if keep.get("node_agent"):
         shown.append("--node-agent")
     # What the person allowing reads on the bell: the hardware as aerie vm's
-    # own words (R100), a disk's size, autostart's way.
+    # own words, a disk's size, autostart's way.
     hw = keep.get("hw") if isinstance(keep.get("hw"), dict) else {}
     if "cpuset" in hw:
         shown += ["--pin", ",".join(map(str, hw["cpuset"])) or "none"]
@@ -1267,7 +1397,7 @@ def ask_vm(why, project, req, asker_name=""):
         shown += [str(keep["disk"])] * bool(keep.get("disk")) + [f"{keep['gb']}G"]
     if action == "autostart":
         shown.append("on" if keep.get("on") else "off")
-    # A USB device to a VM (R116), as aerie vm usb names it.
+    # A USB device to a VM, as aerie vm usb names it.
     if action in ("usb-give", "usb-take") and isinstance(keep.get("usb"), dict):
         u = keep["usb"]
         shown = ["vm", "usb", name, "give" if action == "usb-give" else "take",
@@ -1277,12 +1407,12 @@ def ask_vm(why, project, req, asker_name=""):
     if keep.get("autostart") is True and action == "new":
         shown.append("--autostart")
     return _queue("vm", why, [a for a in shown if a], str(req.get("node") or ""), str(req.get("node") or ""), project,
-                  "claude", "admins", "the administrators", asker_name, extra={"vm": keep})
+                  agents.SESSION_WORD, "admins", "the administrators", asker_name, extra={"vm": keep})
 
 
 def ask_pack(why, project, held, asker_name=""):
     """A session asking for a tool on the node it runs on (aerie tool
-    install, R169 step 5), its project's Install a tool pack dial at ask:
+    install), its project's Install a tool pack dial at ask:
     held for the administrators, since a toolchain goes into a node's
     store and a pack joins every node's catalog. `held` names the tool, the
     node, whether it is a toolchain AerieOS ships and, for a pack of the
@@ -1296,7 +1426,38 @@ def ask_pack(why, project, held, asker_name=""):
     keep = {k: held.get(k) for k in ("name", "url", "commit", "sha256", "path", "tier", "format", "framework", "toolchain") if k in held}
     return _queue("pack", why, ["tool", "install", str(held.get("name") or "")],
                   str(held.get("node") or ""), str(held.get("node_name") or ""), project,
-                  "claude", "admins", "the administrators", asker_name, extra={"pack": keep})
+                  agents.SESSION_WORD, "admins", "the administrators", asker_name, extra={"pack": keep})
+
+
+def ask_tests(project, run, asker_uid="", asker_name="", asker_admin=False):
+    """A session asking to run its space's suites on the space's own test
+    node (nodes.suites_run). A job there runs as the node's own account,
+    outside the session's view, so each run is an administrator's to allow,
+    reading the command it is; Allow queues it and the session follows it."""
+    to, to_name = (("admins", "the administrators") if not (asker_admin and asker_uid)
+                   else (asker_uid, f"{asker_name or 'you'} (your own account: it is on your bell)"))
+    return _queue("tests", "the suites run the tree as it stands when you approve, as the node's own account, outside the session's walls",
+                  run["argv"], run["node"], run["node_name"], project, agents.SESSION_WORD, to, to_name, asker_name, extra={"run": dict(run)})
+
+
+def ask_schedule(why, project, held, to_uid, to_name, asker_name=""):
+    """A session asking for a schedule of one of its space's named actions
+    (aerie schedule add), where its Set schedules dial or the action's own
+    says ask. `held` is what would be kept: the name, the timetable with its
+    words, the action and what it acts on, the node a run lands on. It goes
+    to whoever allows the action itself (the administrators for a rebuild,
+    the space's owner for a deploy), who reads when it would run and what
+    each run does; Allow makes the schedule, and every run is theirs."""
+    why = _reason(why)
+    if not why:
+        return {"error": "say what the schedule is for: --why \"...\" (the site reads a number that moves daily ...)"}
+    if not to_uid:
+        return {"error": f"{project} has no owner to ask"}
+    does = held.get("does") or {}
+    cmd = ["schedule", "add", str(held.get("name") or ""), f'"{held.get("cron") or ""}"', "--", str(does.get("action") or ""),
+           *[str(x) for x in held.get("args") or []]]
+    return _queue("schedule", why, cmd, str(held.get("node") or ""), str(held.get("node_name") or ""), project,
+                  agents.SESSION_WORD, to_uid, to_name, asker_name, extra={"sched": dict(held)})
 
 
 def _find(rid):
@@ -1329,6 +1490,7 @@ def decide(rid, allow, uid, name="", admin=False, session=False):
         if r["state"] != "pending":
             return {"error": f"that one was already {r['state']}"}
         r["state"] = "running" if allow else "denied"
+        r["ended"] = int(time.time())
     # Allow for this session: this one runs, and the next ones from the same
     # account's sessions in this project to this phone do not ask.
     if allow and session and r.get("kind") in ("phone", "phone-use"):
@@ -1385,7 +1547,7 @@ def decide(rid, allow, uid, name="", admin=False, session=False):
         if not res.get("error") and (r.get("create") or r.get("env") is None):
             # Allow is the answer the project's `ask` puts a person in front
             # of, so the build does not stop again at the confirmation a
-            # person's own Build on the row gives (the operator, 26 Sep).
+            # person's own Build on the row gives.
             res = rebuilder(key, r.get("instance") or "", gate=False) or {}
         elif not res.get("error"):
             res = {"job": "env written"}
@@ -1426,6 +1588,21 @@ def decide(rid, allow, uid, name="", admin=False, session=False):
             r.update(state="done", code=1 if got.get("error") else 0,
                      out=str(got.get("error") or got.get("job") or "started"))
         return {"error": got["error"]} if got.get("error") else {"ok": True}
+    if r.get("kind") == "discord":
+        res = (discorder(r["project"], r.get("text") or "", r.get("principal") or "", name or "")
+               if discorder is not None else {"error": "nothing here reaches Discord"})
+        with _lock:
+            r.update(state="done", code=1 if res.get("error") else 0,
+                     out=str(res.get("error") or f"applied {len(res.get('done') or [])}"))
+        return {"error": res["error"]} if res.get("error") else {"ok": True}
+    if r.get("kind") == "deploy":
+        res = (deployer(r["project"], r.get("action") or "deploy", r.get("env") or "", r.get("ref") or "",
+                        r.get("principal") or "", r.get("uid") or "", r.get("asker_name") or "", name or "")
+               if deployer is not None else {"error": "nothing here deploys"})
+        with _lock:
+            r.update(state="done", code=1 if res.get("error") else 0,
+                     out=str(res.get("error") or res.get("job") or "started"))
+        return {"error": res["error"]} if res.get("error") else {"ok": True}
     if r.get("kind") == "release":
         res = (releaser(r["project"], r.get("comp") or "", r.get("asker_name") or "", r.get("principal") or "",
                         dev=r.get("dev") is True, **({"pre": str(r["pre"])} if r.get("pre") else {}))
@@ -1512,19 +1689,31 @@ def decide(rid, allow, uid, name="", admin=False, session=False):
             return {"error": res["error"]}
         return {"ok": True}
     if r.get("kind") == "vm":
-        # The VMs page's own create or action, under the session's project
-        # (R91); its refusal comes back to whoever pressed Allow as well.
+        # The VMs page's own create or action, under the session's project;
+        # its refusal comes back to whoever pressed Allow as well.
         res = vm_runner(r.get("project") or "", r.get("vm") or {}, name or "a person") if vm_runner else \
             {"error": "no VM path is wired up here"}
         with _lock:
             r.update(state="done", code=1 if res.get("error") else 0,
                      out=str(res.get("error") or res.get("job") or "done"))
         return {"error": res["error"]} if res.get("error") else {"ok": True}
+    if r.get("kind") == "tests":
+        res = suites_runner(r.get("project") or "", r.get("run") or {}, name or "a person") if suites_runner else \
+            {"error": "no test node is wired up here"}
+        with _lock:
+            r.update(state="done", code=1 if res.get("error") else 0, out=str(res.get("error") or res.get("job") or ""))
+        return {"error": res["error"]} if res.get("error") else {"ok": True}
+    if r.get("kind") == "schedule":
+        res = scheduler(r.get("project") or "", r.get("sched") or {}, name or "a person") \
+            if scheduler else {"error": "no schedule is wired up here"}
+        with _lock:
+            r.update(state="done", code=1 if res.get("error") else 0, out=str(res.get("error") or res.get("said") or "made"))
+        return {"error": res["error"]} if res.get("error") else {"ok": True, "said": str(res.get("said") or "")}
     if r.get("kind") == "pack":
-        # A tool a session asked for (R169 step 5), installed on the node it
+        # A tool a session asked for, installed on the node it
         # asked from: the outcome names the job, for the session's verb, and
         # the answer to this press carries it too, for the person's toast.
-        # Allow used to keep the pack and install it nowhere (B1040).
+        # Allow used to keep the pack and install it nowhere.
         res = pack_runner(r.get("project") or "", {**(r.get("pack") or {}), "node": r.get("node") or "",
                                                   "node_name": r.get("node_name") or ""}, name or "a person") \
             if pack_runner else {"error": "no tool pack path is wired up here"}
@@ -1536,7 +1725,7 @@ def decide(rid, allow, uid, name="", admin=False, session=False):
             return {"error": res["error"]}
         return {"ok": True, **{k: res[k] for k in ("job", "said") if res.get(k)}}
     if r.get("kind") == "phone-use":
-        # A lent phone's command, allowed by its owner (R120): run as the
+        # A lent phone's command, allowed by its owner: run as the
         # lease would have run it, on a thread (a recording takes its
         # seconds), its answer kept as JSON for the session's verb to read.
         def finish_use():
@@ -1591,7 +1780,7 @@ ROOT_HEAD = "# root on this node, allowed by "
 
 
 def root_said(log):
-    """A root job's log as the session that asked reads it (B58): from who
+    """A root job's log as the session that asked reads it: from who
     allowed it on, without the agent's lines about the job before that,
     which the Jobs page keeps. A log without that line is left whole."""
     at = log.find(ROOT_HEAD)
@@ -1772,8 +1961,8 @@ def verb(action, req, who, fresh):
         r = forget(nid, field(req, "ip"), me=me, admin=users.is_admin(who))
     elif act == "ask":
         # A session asking to reach the phone on its project's node,
-        # or, with kind "root", for one command as root there (roadmap
-        # R38). It runs nothing itself; the account that connected that
+        # or, with kind "root", for one command as root there.
+        # It runs nothing itself; the account that connected that
         # phone, or an administrator, is asked, and on Allow the node
         # runs it. The project is the session's own; a person asking
         # through the API names one they may see.
@@ -1790,7 +1979,7 @@ def verb(action, req, who, fresh):
         asker_uid = str(acct.get("uid") or "")
         asker_name = str(acct.get("name") or "")
         if field(req, "kind") == "container":
-            # A container asked for (roadmap R71): the compose file the
+            # A container asked for: the compose file the
             # session wrote, on the node it names or the project's own.
             # Always the administrators', whoever asks. The node is
             # resolved here so the row can say where, and so a name that
@@ -1813,8 +2002,8 @@ def verb(action, req, who, fresh):
                 return {"error": f"not a space: {under}"}, 400
             # ...and it lands on that project's node: a node named that
             # is not the project's is refused now, since a container
-            # anywhere else is out of reach of the project's sessions
-            # (R79, the operator 25 Sep); a project with no node has to
+            # anywhere else is out of reach of the project's sessions;
+            # a project with no node has to
             # be given one first.
             if under:
                 why, un = on_project_node(under, target["id"] if target else "")
@@ -1822,8 +2011,8 @@ def verb(action, req, who, fresh):
                     return {"error": why}, 400
                 target = nodes.node(un) if nodes is not None else None
             # A session's is under its project's dial, Agents may: Run
-            # its container, like every other container verb (B250, the
-            # operator, 24 Sep: at auto it was still asked). Refused at
+            # its container, like every other container verb
+            # (at auto it was still asked). Refused at
             # deny; at auto, its own project's on its own node is made
             # now and built, the way Allow would; one for another project
             # or on a node it names is always a person's.
@@ -1839,14 +2028,14 @@ def verb(action, req, who, fresh):
                         return r, 400
                     net_nudge()
                     # Built whatever the compose asks for: auto is the
-                    # project's answer (the operator, 26 Sep).
+                    # project's answer.
                     built = rebuilder(r["project"], r["instance"], gate=False) or {}
                     if built.get("error"):
                         return r | {"error": f"{r['name']} is registered on the Docker "
                                              f"tab, and its build did not start: {built['error']}"}, 400
                     return r | {"job": built.get("job")}, 200
             # A name nothing could build under is refused here, before the
-            # request is on anybody's bell (B309), with the words the
+            # request is on anybody's bell, with the words the
             # create would use.
             why = container_free(field(req, "name")) if container_free is not None else ""
             if not why and container_builds is not None:
@@ -1861,8 +2050,8 @@ def verb(action, req, who, fresh):
                               for_project=under, asker_name=asker_name)
         elif field(req, "kind") == "root":
             # On the project's node, or on one of the nodes the project
-            # hosts its containers on when the ask names it (the operator,
-            # 11 Oct): a hosting-only node runs no session, so a session
+            # hosts its containers on when the ask names it:
+            # a hosting-only node runs no session, so a session
             # reaches root there only by name, and the node's own root-asks
             # switch decides, as it does for the project's node.
             rn = pn
@@ -1904,15 +2093,23 @@ def verb(action, req, who, fresh):
         if st != 200:
             return r, st
     elif act == "use":
-        # A session's verb on the phone lent to its project (R113): its own
-        # project only, and phonelease says what a lease allows. Since R120
-        # (the operator, 4 Oct) every one but reading the lease ASKS the
+        # A session's verb on the phone lent to its project: its own
+        # project only, and phonelease says what a lease allows.
+        # Every one but reading the lease ASKS the
         # phone's owner, and runs on their Allow: whether a session drives a
         # phone is its owner's call each time, not a project's setting.
         proj = who.get("session") or field(req, "project")
         if not proj or (not who.get("session") and not users.may_see(who, proj)):
             return {"error": "which space's phone?"}, 400
         op = field(req, "op")
+        # A person drives a lent phone only as its owner: anybody else who
+        # sees the space reads its status, and the rest is its owner's Allow
+        # on a session's ask (seeing the space
+        # drove the phone somebody lent it, with nobody asked).
+        if not who.get("session") and op != "status":
+            lnid, _got = leasing.leased_to(proj)
+            if not lnid or (_rec(lnid) or {}).get("owner") != uid:
+                return {"error": "a lent phone is driven by its owner, or by a session on its Allow"}, 403
         if op == "status" or not who.get("session"):
             # A touch beyond the lease's apps (anyapp) is only ever its
             # owner's Allow on a session's ask, never asked for directly.

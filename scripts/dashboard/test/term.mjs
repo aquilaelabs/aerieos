@@ -1,4 +1,4 @@
-// AerieOS's own terminal (R133): a shell tab is drawn by xterm.js in the
+// AerieOS's own terminal: a shell tab is drawn by xterm.js in the
 // page and joined to /termws, which runs bb-tty in a pty on this
 // controller. What is typed reaches the shell and what it prints reaches
 // the screen; the screen fits its box and the pty follows; a terminal that
@@ -6,7 +6,7 @@
 // session; a tab popped out opens the same terminal on a page of its own
 // (terminal.html); a closed tab's socket goes with it. Driven through the
 // page, as a person at the dock would.
-import { launch, newPage, ok, done, ready, finger, until, quiet, URL, DIR, member, projectKey, OWNER, section } from './lib.mjs';
+import { launch, newPage, ok, done, ready, finger, until, quiet, URL, DIR, member, projectKey, OWNER, section, ENGINE, skip, found } from './lib.mjs';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
@@ -95,7 +95,7 @@ await section("The look is the person's", async () => {
   await quiet(1500);
   const there = await opts();
   const padThere = await page.evaluate(() => getComputedStyle(document.querySelector('#pane1 .slot.on.ownterm')).backgroundColor);
-  // A space has no colors of its own now (R223): Profile's are every space's.
+  // A space has no colors of its own now: Profile's are every space's.
   ok(pad === 'rgb(250, 250, 250)' && padThere === pad,
      `the room around the text wears the terminal's color, Profile's in every space (${pad} then ${padThere})`);
   ok(mine.size === 16 && mine.cursor === 'bar' && mine.bg === '#fafafa' && there.bg === '#fafafa' && there.size === 16,
@@ -107,7 +107,10 @@ await section("The look is the person's", async () => {
 // On a phone (step 11): a finger dragged down scrolls back through a
 // shell's history, by the line, in tmux's copy mode; a press held on a word
 // selects it, with grips and Copy; Copy puts it on the clipboard.
-await section("On a phone (step 11)", async () => {
+// Its drags are real touch through Chromium's gesture recognizer (finger):
+// said skipped in the other engines.
+if (ENGINE !== 'chromium') skip('On a phone (step 11)', "its drags are a real touch through Chromium's gesture recognizer");
+else await section("On a phone (step 11)", async () => {
   const phone = await newPage(browser, { viewport: { width: 393, height: 800 }, hasTouch: true, isMobile: true });
   await phone.goto(URL);
   await ready(phone);
@@ -125,7 +128,7 @@ await section("On a phone (step 11)", async () => {
     return null; };
   await phone.evaluate(() => { const r = [...TERMS.values()].find(r => r.t.arg === 'sh:9:alpha'); r.term.focus(); });
   // The shell's prompt first: typed before the new shell is up, the line
-  // went nowhere and every check after it read an empty screen (B328).
+  // went nowhere and every check after it read an empty screen.
   await until(rows => rows.some(l => /[$#] *$/.test(l)), 20000);
   let typed = null;
   for (let i = 0; i < 3 && !typed; i++){
@@ -139,7 +142,7 @@ await section("On a phone (step 11)", async () => {
   phone.on('request', r => { if (r.url().includes('/api/keys')) asked.push(r.postData() || ''); });
   const box = await phone.$eval('#pane1 .slot.on .xterm-screen', e => { const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, top: b.top + 20, h: b.height }; });
   // Under a full run's load one drag's lines did not always reach the
-  // screen in time (B328): a second drag, said in the result.
+  // screen in time: a second drag, said in the result.
   const scrolled = rows => rows.some(l => /\[\d+\/\d+\]/.test(l)) && !rows.some(l => /^pick-me-word/.test(l)) && rows;
   await finger(phone, box.x, box.top, box.x, box.top + box.h * 0.6);
   let back = await until(scrolled, 5000), drags = 1;
@@ -177,7 +180,7 @@ await section("On a phone (step 11)", async () => {
   await phone.close();
 });
 
-// Popped out (R8): the same terminal on a page of its own, terminal.html on
+// Popped out: the same terminal on a page of its own, terminal.html on
 // /termws, the tmux session the tab had; Reattach brings it back.
 await section("Popped out (R8)", async () => {
   const [win] = await Promise.all([page.waitForEvent('popup'), page.evaluate(id => popOut(id), id)]);
@@ -205,10 +208,10 @@ await page.waitForFunction(() => ![...TERMS.values()].some(r => r.t.arg === 'sh:
 const after = await page.evaluate(() => [...TERMS.values()].filter(r => r.t.arg === 'sh:7:alpha').map(r => r.key));
 ok(before === 1 && after.length === 0, `closing the tab closes its terminal (${before}: ${JSON.stringify(after)})`);
 
-// A log in the dock (R133 step 12): the page's own terminal, read-only, following the controller's log as it is written.
+// A log in the dock: the page's own terminal, read-only, following the controller's log as it is written.
 await section("A log in the dock", async () => {
   mkdirSync(`${DIR}/state/logs`, { recursive: true });
-  appendFileSync(`${DIR}/state/logs/builderbot.log`, 'log-follow-first\n');
+  appendFileSync(found(`${DIR}/state/logs`, '{slug}.log'), 'log-follow-first\n');
   await page.evaluate(() => openLogTab('log:controller', 'Log: the controller'));
   await page.waitForSelector('#pane1 .slot.on.ownterm .xterm', { timeout: 20000 }).catch(() => {});
   const logText = () => page.evaluate(() => { const r = [...TERMS.values()].find(r => r.t.arg === 'log:controller' && r.term);
@@ -216,7 +219,7 @@ await section("A log in the dock", async () => {
     for (let i = 0; i < b.length; i++) out.push(b.getLine(i)?.translateToString(true) || ''); return out.join('\n'); });
   const seen = re => until(async () => re.test(await logText()), 10000, 250);
   const first = await seen(/log-follow-first/);
-  appendFileSync(`${DIR}/state/logs/builderbot.log`, 'log-follow-second\n');
+  appendFileSync(found(`${DIR}/state/logs`, '{slug}.log'), 'log-follow-second\n');
   const second = await seen(/log-follow-second/);
   const ro = await page.evaluate(() => [...TERMS.values()].find(r => r.t.arg === 'log:controller')?.term?.options.disableStdin === true);
   ok(first && second && ro, `the controller's log opens in the dock, read-only, and follows what is written to it (${first} ${second} ${ro})`);
@@ -252,71 +255,77 @@ await section("A log in the dock", async () => {
   await page.evaluate(() => dropTab(tabs.find(t => t.arg === 'log:dm::bad name').id));
 });
 
-// A grant taken away ends the terminal it opened (R133 step 9): an account
-// on alpha opens a shell there, is taken off alpha, and within the server's
-// re-check (every few seconds) its socket closes, saying why.
-await section("A grant taken away ends the terminal it opened", async () => {
+// A shell on this controller is an administrator's:
+// it runs as the dashboard's own account, so an account with Terminal
+// Write on a space with no node is told the shell opens on a node; and a
+// terminal is its account's alone: an administrator naming the
+// owner's account on the argument opens one of their own, never the owner's
+// session, whose screen holds what the owner typed above. (A grant taken
+// away ends a terminal it opened: now a node's shell's, which
+// this fixture's nodes do not serve.)
+await section("A shell on this controller is an administrator's, and opens as one's own account", async () => {
   const h = OWNER;
   const base = URL.replace(/\/$/, '');
-  await fetch(`${base}/api/users`, { method: 'POST', headers: h,
-    body: JSON.stringify({ action: 'add', name: 'w.term', password: 'w.term-pass-1', role: 'user' }) });
-  await member('w.term');
-  // ...with a role on alpha that opens a shell there.
-  await fetch(`${base}/api/roles`, { method: 'POST', headers: h, body: JSON.stringify({ action: 'set', name: 'termer', scope: 'projects',
-    perms: { projects: 'write', terminal: 'write' }, note: 'a suite\'s shell' }) });
-  await fetch(`${base}/api/roles`, { method: 'POST', headers: h,
-    body: JSON.stringify({ action: 'assign', name: 'w.term', project_roles: { [projectKey('alpha')]: ['termer'] } }) });
-  // A shell is refused an account with no author for its commits.
-  await fetch(`${base}/api/users`, { method: 'POST', headers: h,
-    body: JSON.stringify({ action: 'edit', name: 'w.term', profile: { full_name: 'W Term', email: 'w.term@example.invalid' } }) });
-  await fetch(`${base}/api/users`, { method: 'POST', headers: h,
-    body: JSON.stringify({ action: 'edit', name: 'w.term', projects: [projectKey('alpha')] }) });
-  // The header sent up front, as lib's pages send theirs: a websocket's
-  // handshake carries no credentials the browser was only asked for.
-  const ctx = await browser.newContext({ extraHTTPHeaders: { Authorization: 'Basic ' + Buffer.from('w.term:w.term-pass-1').toString('base64') } });
-  const other = await ctx.newPage();
-  await other.goto(URL);
-  // A terminal is its account's alone (R133 step 8): naming the owner's
-  // account on the argument opens one of its own, never the owner's session,
-  // whose screen holds what the owner typed above.
-  const ownerUid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
-  const forged = await other.evaluate(arg => new Promise(res => {
+  const account = async (name, role, roles) => {
+    await fetch(`${base}/api/users`, { method: 'POST', headers: h,
+      body: JSON.stringify({ action: 'add', name, password: `${name}-pass-1`, role }) });
+    await member(name);
+    if (roles) await fetch(`${base}/api/roles`, { method: 'POST', headers: h,
+      body: JSON.stringify({ action: 'assign', name, project_roles: { [projectKey('alpha')]: roles } }) });
+    // A shell is refused an account with no author for its commits.
+    await fetch(`${base}/api/users`, { method: 'POST', headers: h,
+      body: JSON.stringify({ action: 'edit', name, profile: { full_name: name, email: `${name}@example.invalid` } }) });
+    await fetch(`${base}/api/users`, { method: 'POST', headers: h,
+      body: JSON.stringify({ action: 'edit', name, projects: [projectKey('alpha')] }) });
+    // The header sent up front, as lib's pages send theirs: a websocket's
+    // handshake carries no credentials the browser was only asked for.
+    const ctx = await browser.newContext({ extraHTTPHeaders: { Authorization: 'Basic ' + Buffer.from(`${name}:${name}-pass-1`).toString('base64') } });
+    const p = await ctx.newPage();
+    await p.goto(URL);
+    return { ctx, p };
+  };
+  // What a terminal's socket said: until the server shuts it, or until what
+  // it drew has stood still for a second and a half (a shell's first screen,
+  // or another's kept one, is whole by then). Never a count of seconds from
+  // the start: under a whole run's load a shell took longer than four to
+  // draw, and the socket was shut on a session not yet made.
+  const open = (p, arg) => p.evaluate(arg => new Promise(res => {
     const ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/termws?arg=' + encodeURIComponent(arg) + '&cols=80&rows=20');
     ws.binaryType = 'arraybuffer';
-    let seen = '';
-    ws.onmessage = e => { seen += new TextDecoder().decode(e.data instanceof ArrayBuffer ? e.data : new Uint8Array()); };
-    setTimeout(() => { ws.close(); res(seen); }, 4000);
-  }), `u:${ownerUid}:sh:7:alpha`);
-  const termUid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users['w.term'].uid;
+    let seen = '', closed = null, still = 0, over = false;
+    const end = () => { if (over) return; over = true; clearTimeout(still); try { ws.close(); } catch {} res({ seen, closed }); };
+    ws.onmessage = e => {
+      seen += new TextDecoder().decode(e.data instanceof ArrayBuffer ? e.data : new Uint8Array());
+      clearTimeout(still);
+      if (seen.trim()) still = setTimeout(end, 1500);
+    };
+    ws.onclose = e => { closed = { code: e.code, reason: e.reason }; end(); };
+    setTimeout(end, 45000);
+  }), arg);
+  // ...with a role on alpha that would open a shell there, were it a node's.
+  await fetch(`${base}/api/roles`, { method: 'POST', headers: h, body: JSON.stringify({ action: 'set', name: 'termer', scope: 'projects',
+    perms: { projects: 'write', terminal: 'write' }, note: 'a suite\'s shell' }) });
+  const plain = await account('w.term', 'user', ['termer']);
+  const refused = await open(plain.p, 'sh:8:alpha');
+  await plain.ctx.close();
+  ok(/administrator's/.test(refused.closed?.reason || refused.seen) && /node/.test(refused.closed?.reason || refused.seen),
+     `a shell on this controller is refused an account that is not an administrator, saying it opens on a node (${JSON.stringify(refused.closed)})`);
+  const admin = await account('w.admin', 'admin');
+  const ownerUid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
+  const forged = await open(admin.p, `u:${ownerUid}:sh:7:alpha`);
+  await admin.ctx.close();
+  const adminUid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users['w.admin'].uid;
   let sessions = '';
   await until(() => {
     try { sessions = execFileSync('tmux', ['list-sessions', '-F', '#{session_name}'], { encoding: 'utf8' }); } catch { sessions = ''; }
-    return sessions.split('\n').includes(`${termUid}~shell-alpha-7`);
+    return sessions.split('\n').includes(`${adminUid}~shell-alpha-7`);
   });
-  ok(!/own-42-terminal/.test(forged) && sessions.split('\n').includes(`${termUid}~shell-alpha-7`),
-     `naming another account on a terminal's argument opens one of your own, never theirs (${forged.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\s+/g, ' ').trim().slice(-60)})`);
-  const opened = await other.evaluate(() => new Promise(res => {
-    const ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/termws?arg=' + encodeURIComponent('sh:8:alpha') + '&cols=80&rows=20');
-    ws.binaryType = 'arraybuffer';
-    window.bbWs = ws; window.bbClosed = null;
-    ws.onclose = e => { window.bbClosed = { code: e.code, reason: e.reason }; };
-    ws.onopen = () => setTimeout(() => res(window.bbClosed ? 'closed' : 'open'), 1500);
-    setTimeout(() => res(window.bbClosed ? 'closed' : 'pending'), 8000);
-  }));
-  // Its roles on alpha taken away, which is what being on it is (R155).
-  await fetch(`${base}/api/roles`, { method: 'POST', headers: h,
-    body: JSON.stringify({ action: 'assign', name: 'w.term', project_roles: { [projectKey('alpha')]: [] } }) });
-  await fetch(`${base}/api/users`, { method: 'POST', headers: h,
-    body: JSON.stringify({ action: 'edit', name: 'w.term', projects: [] }) });
-  const closed = await other.waitForFunction(() => window.bbClosed, null, { timeout: 20000 })
-    .then(x => x.jsonValue(), () => null);
-  await ctx.close();
-  ok(opened === 'open' && closed && closed.reason,
-     `a terminal whose grant is taken away while it is open is ended, saying why (${opened}; ${JSON.stringify(closed)})`);
+  ok(!/own-42-terminal/.test(forged.seen) && sessions.split('\n').includes(`${adminUid}~shell-alpha-7`),
+     `naming another account on a terminal's argument opens one of your own, never theirs (${forged.seen.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\s+/g, ' ').trim().slice(-60)}${forged.closed ? `; shut ${JSON.stringify(forged.closed)}` : ''})`);
 });
 
-// A terminal closed while a frame of its own is still pending (B802): xterm
-// runs the frame after dispose() and reads a renderer that is gone, which
+// A terminal closed while a frame of its own is still pending: xterm
+// runs the frame after dispose and reads a renderer that is gone, which
 // the console showed as "reading 'dimensions'" whenever a terminal's start
 // was a little slow and it was closed at once. Terminals made as termMount
 // makes them and dropped by termDrop at a few delays; disposed at once, 18
@@ -352,7 +361,7 @@ await section("A terminal closed while a frame of its own is still pending", asy
      `a terminal closed with a frame of its own still pending throws nothing${thrown.length ? ': ' + thrown.join(' | ').slice(0, 200) : ''}`);
 });
 
-// A terminal not on show writes nothing until it is shown (R228 step 14),
+// A terminal not on show writes nothing until it is shown,
 // but answers a question as it comes: tmux asks who the terminal is as it
 // attaches, and an answer held until the tab was shown reached it after it
 // had stopped waiting and was typed into the shell as "1;2c0;276;0c".
@@ -391,6 +400,44 @@ await section("A terminal not on show holds its output and answers its questions
   ok(/\\u001b\[\?/.test(got.asked) && /held line/.test(got.afterAsk) && !/after it/.test(got.afterAsk),
      `...a question in it is answered as it comes, with what came before it drawn (${got.asked}; ${got.afterAsk.replace(/\|+$/, '')})`);
   ok(/held line/.test(got.shown) && /after it/.test(got.shown), `...and shown, the rest is drawn (${got.shown.replace(/\|+$/, '')})`);
+});
+
+// A terminal closed while its key-store question is up opens nothing when
+// the question is answered: the question and the socket are stood in.
+await section("a terminal closed while its key store is asked for opens no socket", async () => {
+  const r = await page.evaluate(async () => {
+    const realUnlock = keyStoreUnlock, realStore = state.store, RealSocket = window.WebSocket, key = 'suite-closed-meanwhile';
+    const out = { opened: 0 };
+    let answer;
+    keyStoreUnlock = () => new Promise(go => { answer = go; });
+    state.store = { own: true, locked: true };
+    window.WebSocket = function(){ out.opened++; return { close(){}, readyState: 3 }; };
+    const el = document.createElement('div');
+    el.innerHTML = '<div class="xend"></div>';
+    const rec = { t: { id: 'suite-closed', kind: 'term', arg: 'sh:1:alpha' }, key, el, term: { reset(){}, cols: 80, rows: 24 }, fit: null, ws: null, ended: '' };
+    try{
+      TERMS.set(key, rec);
+      termConnect(rec);                         // asks, and waits on the answer
+      out.asked = rec.unlockAsked === true && typeof answer === 'function' && out.opened === 0;
+      TERMS.delete(key); rec.gone = true;       // its tab closed meanwhile
+      answer();
+      await Promise.resolve(); await Promise.resolve();
+      // ...while one still open is connected by the same answer.
+      const open = { ...rec, key: key + '-open', gone: false, unlockAsked: false };
+      TERMS.set(open.key, open);
+      const before = out.opened;
+      termConnect(open);
+      answer();
+      await Promise.resolve(); await Promise.resolve();
+      out.openOnes = out.opened - before;
+      TERMS.delete(open.key);
+    }finally{
+      keyStoreUnlock = realUnlock; state.store = realStore; window.WebSocket = RealSocket; TERMS.delete(key);
+    }
+    return out;
+  });
+  ok(r.asked && r.opened === 1 && r.openOnes === 1,
+     `the answer opens the socket of a terminal still open and none for one closed meanwhile (${JSON.stringify(r)})`);
 });
 
 await done(browser);

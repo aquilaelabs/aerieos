@@ -1,43 +1,125 @@
 {
- "about": "Claude Code, run by sessions as claude",
+ "about": "Anthropic's coding agent, Claude Code, as a session's agent: handed the briefing and held by AerieOS's guards through its own hooks. It signs in with a Claude account, from its page or in its own terminal.",
  "agent": {
   "allow": {
    "how": "settings",
    "rule": "Bash({cmd} *)"
   },
-  "briefing": "system-prompt-file",
   "command": "claude",
-  "guards": "hooks",
-  "install": {
-   "also": [
-    ".local/share/claude"
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "hooks": {
+   "background": {
+    "arg": "run_in_background"
+   },
+   "events": {
+    "asking": "Notification",
+    "pre": "PreToolUse",
+    "prompt": "UserPromptSubmit",
+    "recall": "SessionStart",
+    "stop": "Stop"
+   },
+   "log": {
+    "from": "payload"
+   },
+   "matchers": {
+    "asking": "permission_prompt",
+    "recall": "compact"
+   },
+   "payload": "snake",
+   "plan": [
+    "TodoWrite"
    ],
-   "bin": ".local/bin/claude",
-   "env": {},
-   "fetch": [
-    {
-     "sha256": "2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44",
-     "to": "dl/install.sh",
-     "url": "https://claude.ai/install.sh"
-    }
-   ],
-   "fresh": ".local/share/claude/versions/{v}",
-   "online": "Its installer downloads the Claude Code program for this machine from downloads.claude.ai and checks it against the sha256 that release's manifest states; the program then sets up its own launcher.",
-   "pin": null,
-   "rev": 2,
-   "steps": [
-    [
-     "bash",
-     "{dir}/dl/install.sh"
-    ]
-   ]
+   "shape": "settings"
   },
-  "latest_url": "",
-  "login_job": "claude-login",
-  "logout_job": "claude-logout",
+  "launch": {
+   "base": [
+    "--remote-control",
+    "{project}"
+   ],
+   "briefing": {
+    "flag": "--append-system-prompt-file",
+    "how": "flag-file"
+   },
+   "effort_args": [
+    "--effort",
+    "{effort}"
+   ],
+   "env": {
+    "DISABLE_AUTOUPDATER": "1"
+   },
+   "first_prompt": {
+    "how": "after-dashdash"
+   },
+   "model_args": [
+    "--model",
+    "{model}"
+   ],
+   "respawn": {
+    "flag": "--resume",
+    "newest": ""
+   },
+   "resume": {
+    "args": [
+     "--resume",
+     "{id}"
+    ],
+    "store": {
+     "own": true
+    }
+   },
+   "signed_in": {
+    "here": true,
+    "out_squeezed": "\"loggedIn\":false",
+    "plan": "subscriptionType",
+    "status": [
+     "claude",
+     "auth",
+     "status",
+     "--json"
+    ]
+   },
+   "trust": {
+    "how": "own"
+   },
+   "view": {
+    "own": ".claude/sessions",
+    "tmp": "claude-{uid}"
+   }
+  },
+  "log": "messages",
+  "mcp": {
+   "file": ".claude.json",
+   "key": "mcpServers"
+  },
+  "model_from": "space",
+  "models": [
+   "opus",
+   "sonnet",
+   "haiku",
+   "fable"
+  ],
+  "name": "Claude",
+  "page": {
+   "extras": "Changed with /plugin and /mcp in a Claude session, for you alone.",
+   "guards": "every guard, through Claude Code's own hooks: the hold while AerieOS updates, the node's turn limit, the house rules' command guard and their recall after a summary, the work note, the prompt relay, the stop check and the asking mark",
+   "plugins": true
+  },
+  "pasted": "[Pasted text",
+  "plugins": {
+   "enabled": {
+    "file": ".claude/settings.json",
+    "key": "enabledPlugins"
+   },
+   "installed": ".claude/plugins/installed_plugins.json"
+  },
   "product": "Claude Code",
   "provider": "Anthropic",
-  "reported": "claude",
   "signin": {
    "flow": {
     "ends": "exit",
@@ -68,19 +150,105 @@
     "login"
    ]
   },
-  "state": "hooks",
-  "tool": "claude-code",
-  "transcripts": ".claude/projects",
-  "update_job": "claude-update"
+  "state_from": "title",
+  "title": {
+   "fresh": "Claude Code",
+   "waiting": [
+    "\u2733"
+   ],
+   "working": [
+    "\u25d0",
+    "\u25d3",
+    "\u25d1",
+    "\u25d2"
+   ]
+  },
+  "transcripts": {
+   "dir": ".claude/projects"
+  }
  },
- "format": 5,
- "framework": "5.2",
+ "format": 7,
+ "framework": "7.6",
+ "install": {
+  "fetch": [
+   {
+    "found": {
+     "from": "json",
+     "path": "platforms.linux-x64.checksum",
+     "url": "https://downloads.claude.ai/claude-code-releases/{version}/manifest.json"
+    },
+    "platform": "linux/amd64",
+    "sha256": "a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026",
+    "to": "dl/claude",
+    "track": {
+     "match": "^([0-9]+\\.[0-9]+\\.[0-9]+)\\s*$",
+     "resolver": "match",
+     "url": "https://downloads.claude.ai/claude-code-releases/stable"
+    },
+    "url": "https://downloads.claude.ai/claude-code-releases/{version}/linux-x64/claude",
+    "version": "2.1.332"
+   },
+   {
+    "found": {
+     "from": "json",
+     "path": "platforms.linux-arm64.checksum",
+     "url": "https://downloads.claude.ai/claude-code-releases/{version}/manifest.json"
+    },
+    "platform": "linux/arm64",
+    "sha256": "50c305fcb8912851ce774429131d94ed6f84edbe3d8d0ed7a59dade5d893acc0",
+    "to": "dl/claude",
+    "track": {
+     "match": "^([0-9]+\\.[0-9]+\\.[0-9]+)\\s*$",
+     "resolver": "match",
+     "url": "https://downloads.claude.ai/claude-code-releases/stable"
+    },
+    "url": "https://downloads.claude.ai/claude-code-releases/{version}/linux-arm64/claude",
+    "version": "2.1.332"
+   }
+  ],
+  "steps": [
+   [
+    "sh",
+    "{dir}/install.sh"
+   ]
+  ],
+  "verify": [
+   "sh",
+   "{dir}/verify.sh"
+  ]
+ },
+ "kind": "agent",
  "label": "Claude",
+ "layout": {
+  "bin": [
+   "bin"
+  ],
+  "tool": "bin/claude"
+ },
  "maker": "Anthropic",
  "name": "claude",
+ "notes": {
+  "file": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
+  "from": "section",
+  "url": "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+ },
  "platforms": [
-  "linux/*"
+  "linux/amd64",
+  "linux/arm64"
  ],
- "terms": [],
+ "terms": [
+  {
+   "label": "Anthropic's Consumer Terms of Service (Free, Pro, Max and Ultra plans)",
+   "url": "https://www.anthropic.com/legal/consumer-terms"
+  },
+  {
+   "label": "Anthropic's Commercial Terms of Service (Team, Enterprise and API use)",
+   "url": "https://www.anthropic.com/legal/commercial-terms"
+  },
+  {
+   "label": "Anthropic's Usage Policy",
+   "url": "https://www.anthropic.com/legal/aup"
+  }
+ ],
  "tier": "official"
 }

@@ -1,10 +1,11 @@
-// The Installed page (R172): under Machines beside Nodes and Storage, one
+// The Installed page: under Machines beside Nodes and Storage, one
 // node picked, what the Library put there by kind, each row opening on
 // what the catalog's card does not show: an agent's sign-in, a toolchain's
 // path and system packages, a service's Configure from its config block
 // (the model router's providers, endpoints, Ollama and projects, saved to
 // the router's own record), and Remove.
-import { launch, newPage, ok, done, ready, URL, section, until, libraryShow } from './lib.mjs';
+import { launch, newPage, ok, done, ready, URL, DIR, section, until, libraryShow, refreshUntil, ownNode, holdsAgents } from './lib.mjs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
@@ -22,30 +23,99 @@ await page.waitForFunction(() => inst && !inst.nonode && Array.isArray(inst.rows
 ok(await page.waitForFunction(() => location.hash === '#/machines/installed/' + encodeURIComponent(instNode), null, { timeout: 10000 }).then(() => true, () => false),
    `the address names the page and its node (${await page.evaluate(() => location.hash)})`);
 const sects = await page.$$eval('.doc .installedtab details.sect', ds => ds.map(d => d.dataset.sect));
-ok(sects.includes('installed:agent') && sects.includes('installed:service') && !sects.includes('installed:app'),
+ok(sects.includes('installed:service') && !sects.includes('installed:app'),
    `a section per kind with anything on the node, never apps or companions (${sects.join(', ')})`);
-ok(await page.evaluate(() => inst.rows.filter(r => r.kind === 'agent' && !r.installed && r.agent !== 'claude').length > 0
-   && [...document.querySelectorAll('.doc .installedtab .irow[data-irow^="agent:"]')].every(e => { const r = inst.rows.find(x => `${x.kind}:${x.name}` === e.dataset.irow); return r.installed || r.agent === 'claude'; })),
-   'an agent not installed is not a row, but Claude Code is, so a sign-in has a place');
+ok(await page.evaluate(() => inst.rows.filter(r => r.kind === 'agent' && !r.installed).length > 0
+   && [...document.querySelectorAll('.doc .installedtab .irow[data-irow^="agent:"]')].every(e => { const r = inst.rows.find(x => `${x.kind}:${x.name}` === e.dataset.irow); return r.installed || r.unknown; })),
+   'a coding agent a node is known not to hold is not a row here, whichever it is: the Library installs it');
 ok(await page.$$eval('.doc .installedtab [data-instact="install"]', bs => bs.every(b => b.dataset.instkind === 'service')) && await page.$('.doc .installedtab [data-libact]') === null,
    'nothing installs from here but a configured service: the Library installs');
+// A node that has not listed its store says nothing of what it holds: its
+// rows say so, never installed, and the head counts them apart from what
+// is installed.
+await section('rows with nothing to say of their versions', async () => {
+  const unsaid = await page.evaluate(() => {
+    const kept = inst;
+    inst = { ...kept, error: '', name: 'quietbox', rows: [
+      { kind: 'toolchain', tier: 'official', name: 'zz-one', label: 'Zz one', about: '', version: '', latest: '', pinned: [], platforms: [], terms: [], credits: [], maker: '', unknown: true, installed: false },
+      { kind: 'toolchain', tier: 'official', name: 'zz-two', label: 'Zz two', about: '', version: '', latest: '', pinned: [], platforms: [], terms: [], credits: [], maker: '', unknown: true, installed: false }] };
+    try{
+      readMoved('installed'); drawPanes();
+      const tab = document.querySelector('.doc .installedtab');
+      return { head: tab?.querySelector('.pghead')?.textContent.replace(/\s+/g, ' ').trim() || '',
+               states: [...(tab?.querySelectorAll('.irow[data-irow^="toolchain:zz-"] .state') || [])].map(s => s.textContent.trim()) };
+    }finally{ inst = kept; readMoved('installed'); drawPanes(); }
+  });
+  ok(/\b0 installed/.test(unsaid.head) && /\b2 not reported by quietbox yet/.test(unsaid.head)
+     && unsaid.states.length === 2 && unsaid.states.every(s => /not reported by the node yet/.test(s) && !/installed/.test(s)),
+     `a node that has not listed its store draws its rows as not reported, never as installed, and its head counts them apart (${JSON.stringify(unsaid)})`);
+});
 
-// ---- an agent's page: its sign-in (R181 step 2) -------------------------
+// A folder on the store named for a node never enrolled here is said on
+// the head with a Remove in the danger tone, its question naming each
+// folder and that another AerieOS may still use it; a retired
+// node's is never offered, since it goes with its retirement.
+await section('a folder from a node not enrolled here', async () => {
+  const seen = await page.evaluate(() => {
+    const was = inst.cleanable;
+    inst.cleanable = [{ dir: 'n_0ldd0ne1', what: "a node's no longer enrolled here", why: 'unknown' },
+                      { dir: 'n_dead2222', what: "gone's, a node since retired", why: 'retired' }];
+    try{
+      readMoved('installed'); drawPanes();
+      const head = document.querySelector('.doc .installedtab .pghead');
+      return { head: (head?.textContent || '').replace(/\s+/g, ' ').trim(), rm: !!head?.querySelector('[data-instclean].danger') };
+    }finally{ inst.cleanable = was; readMoved('installed'); drawPanes(); }
+  });
+  ok(/\b1 folder on the store from a node not enrolled here/.test(seen.head) && seen.rm,
+     `the head says the one never enrolled here, not the retired one, with Remove in the danger tone (${seen.head})`);
+  page.answers.push(() => false);
+  const asked = page.dialogs.length;
+  await page.evaluate(() => { const was = inst.cleanable; inst.cleanable = [{ dir: 'n_0ldd0ne1', what: '', why: 'unknown' }];
+    readMoved('installed'); drawPanes(); document.querySelector('.doc .installedtab [data-instclean]')?.click(); inst.cleanable = was; });
+  for (let i = 0; i < 40 && page.dialogs.length === asked; i++) await new Promise(r => setTimeout(r, 100));
+  ok(/n_0ldd0ne1/.test(page.dialogs.at(-1) || '') && /Another AerieOS sharing this store may still use it/.test(page.dialogs.at(-1) || ''),
+     `...and Remove's question names the folder and that another AerieOS may still use it (${(page.dialogs.at(-1) || '').slice(0, 120)})`);
+  await page.evaluate(() => { readMoved('installed'); drawPanes(); });
+});
+
+// ---- an agent's page: its sign-in -------------------------
 await section("an agent's page", async () => {
-  const CL = '.doc .installedtab .irow[data-irow="agent:claude-code"]';
+  // A node of this file's own whose store holds two coding agents, picked
+  // for this part: the page's first node holds none.
+  const first = await page.evaluate(() => instNode);
+  const box = await ownNode('instbox', holdsAgents({ claude: '2.1.0', codex: '0.170.0' }));
+  // (enrolled since the page listed its nodes: the list is read until it
+  // holds the node, as it would be by the time a person could name it)
+  await page.waitForFunction(async id => { await loadNodes(); return (nodesList || []).some(n => n.id === id && n.live); }, box.id, { timeout: 20000, polling: 500 });
+  await page.evaluate(id => openInstalledOn(id), box.id);
+  await page.waitForFunction(id => instNode === id && inst && !inst.nonode
+    && !!document.querySelector('.doc .installedtab details.sect[data-sect="installed:agent"] .irow[data-irow="agent:claude"]'), box.id, { timeout: 20000 });
+  ok(await page.$$eval('.doc .installedtab details.sect[data-sect="installed:agent"] .irow', rs => rs.map(r => r.dataset.irow).sort().join()) === 'agent:claude,agent:codex',
+     'a node whose store holds coding agents lists each under Coding agents, and no agent it does not hold');
+  const CL = '.doc .installedtab .irow[data-irow="agent:claude"]';
   ok(await page.$eval(CL, r => !r.querySelector('.idetail') && r.querySelector('[data-instopen]')?.textContent.trim() === 'Open'),
      'a row is a row: Open beside its name, nothing opened in place');
   await page.click(`${CL} [data-instopen]`);
   await page.waitForSelector('.doc .thingtab [data-signin][data-siagent="claude"]', { timeout: 10000 });
-  const pg = await page.evaluate(() => ({ facts: /session account/.test(document.querySelector('.doc .thingtab').textContent),
-    hash: location.hash, want: '#/machines/installed/' + encodeURIComponent(instNode) + '/' + encodeURIComponent('agent:claude-code'),
+  const pg = await page.evaluate(() => ({ facts: /Claude Code, the program a Claude session runs/.test(document.querySelector('.doc .thingtab').textContent)
+      && /Comes with this AerieOS/.test(document.querySelector('.doc .thingtab').textContent),
+    hash: location.hash, want: '#/machines/installed/' + encodeURIComponent(instNode) + '/' + encodeURIComponent('agent:claude'),
     back: document.querySelector('.pane .bar .backhead [data-shellback]')?.textContent.trim() || '',
-    name: document.querySelector('.pane .bar .backhead .backof')?.textContent.trim() || '' }));
-  ok(pg.facts && pg.hash === pg.want && /Installed/.test(pg.back) && /Claude Code/.test(pg.name),
+    name: document.querySelector('.pane .bar .backhead .backof')?.textContent.trim() || '',
+    said: document.querySelector('.doc .thingtab').textContent.replace(/\s+/g, ' ').slice(0, 400) }));
+  ok(pg.facts && pg.hash === pg.want && /Installed/.test(pg.back) && /^Claude/.test(pg.name),
      `Open is Claude Code's own page: its address, the top header's Back to Installed, its facts and this person's sign-in (${JSON.stringify(pg)})`);
   await page.click('.pane .bar [data-shellback]');
   await page.waitForFunction(() => tabOf(panes[0])?.kind === 'installed', null, { timeout: 10000 });
   ok(true, '...and Back returns to the Installed page');
+  // Every agent's page has the same sections, whichever it is.
+  const sectsOf = async key => { await page.evaluate(([id, k]) => openThing(id, k), [box.id, key]);
+    await page.waitForSelector(`.doc .thingtab [data-thing="${key}"] details.sect`, { timeout: 10000 });
+    return page.$$eval(`.doc .thingtab [data-thing="${key}"] details.sect`, ds => ds.map(d => d.dataset.sect).join()); };
+  const a = await sectsOf('agent:claude'), b = await sectsOf('agent:codex');
+  ok(a === b && /thing:about/.test(a) && /thing:signin/.test(a), `each agent's page is the same sections (${a} / ${b})`);
+  await page.evaluate(id => openInstalledOn(id), first);
+  await page.waitForFunction(id => instNode === id && inst && !inst.nonode && Array.isArray(inst.rows), first, { timeout: 20000 });
 });
 
 // ---- the model router's page: Configure, saved to its own record ----------
@@ -77,6 +147,29 @@ await section("the model router's page", async () => {
      '...the field empties with "type to replace" in its place, and Install comes live');
   const st = await page.evaluate(async () => (await (await fetch('/api/router?node=' + encodeURIComponent(instNode))).json()));
   ok(st.providers?.anthropic === true && st.custom?.[0]?.name === 'groq', 'what the row saved is the router\'s own record');
+  // Connected services: the key saved is listed, shared by
+  // spaces, with who added it, and never its value.
+  {
+    const conn = await page.evaluate(async () => (await (await fetch('/api/connections')).json()));
+    const node = await page.evaluate(() => instNode);
+    const row = (conn.rows || []).find(r => r.kind === 'router' && r.ref === `${node}/anthropic`);
+    ok(row && row.whose === 'shared' && row.by && row.at && !/sk-|ant-/.test(JSON.stringify(conn)),
+       `Connected services lists the router's key as shared by spaces, with who added it and never its value (${JSON.stringify(row)})`);
+    // ...and a space the router allows says so in its settings (step 10),
+    // read-only, the router's node a link to its page.
+    // Allow needs a deployed router answering its API, which this world has
+    // none of: the grant it leaves on the router's record is written here.
+    const rf = `${DIR}/state/router.json`, was = readFileSync(rf, 'utf8');
+    const rec = JSON.parse(was);
+    rec[node] = { ...(rec[node] || {}), projects: { ...(rec[node]?.projects || {}), alpha: { key: '', made: 1 } } };
+    writeFileSync(rf, JSON.stringify(rec));
+    await refreshUntil(page, () => (state?.projects || []).find(p => p.name === 'alpha')?.router_on?.length > 0, { timeout: 20000 });
+    await page.evaluate(() => openProjectSettings('alpha', 'sees'));
+    await page.waitForSelector('#rnRouterSaid [data-rnrouter]', { timeout: 20000 });
+    const said = await page.$eval('#rnRouterSaid', e => e.textContent.replace(/\s+/g, ' '));
+    ok(/may use the router on .+: granted on its page/.test(said), `a space the router allows says so in its settings, read-only (${said})`);
+    writeFileSync(rf, was);
+  }
   // ...and the Library's card for it says Install is live now, its Details the entry alone.
   await page.evaluate(() => { libNode = instNode; lib = null; openLibrary(); });
   await page.waitForFunction(() => lib && Array.isArray(lib.rows), null, { timeout: 20000 });
@@ -84,7 +177,7 @@ await section("the model router's page", async () => {
      'the Library\'s card for it offers Install now and draws no Configure of its own');
 });
 
-// ---- nginx and the Scanners are services too (R264) ------------------------
+// ---- nginx and the Scanners are services too ------------------------
 // Installed from their cards in the Library, as the router is; on Installed
 // once they are on the node, where Open leads to each one's own page.
 await section("nginx and the Scanners are services", async () => {
@@ -123,25 +216,25 @@ await section("nginx and the Scanners are services", async () => {
 await section("a pack that brings a coding agent sits with the agents", async () => {
   await page.evaluate(() => openInstalledTab());
   await page.waitForFunction(() => inst && !inst.nonode && Array.isArray(inst.rows)
-    && !!document.querySelector('.doc.on .installedtab details.sect[data-sect="installed:agent"]'), null, { timeout: 20000 });
+    && !!document.querySelector('.doc.on .installedtab details.sect'), null, { timeout: 20000 });
   // Drawn and read in one turn of the page: its next read of the node would
   // take a row the fixture's node does not hold away again.
   const got = await page.evaluate(() => {
-    agentsAdopt([{ id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example' }]);
-    const row = { kind: 'pack', group: 'agent', tier: 'vetted', name: 'kite', label: 'Kite', about: 'A coding agent from a pack.', installed: true,
+    agentsAdopt({ ...state.agents_table, agents: [...state.agents_table.agents, { id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example' }] });
+    // What it is is its kind, a coding agent; that it came as a pack is its pack.
+    const row = { kind: 'agent', tier: 'vetted', name: 'kite', label: 'Kite', about: 'A coding agent from a pack.', installed: true,
                   version: '1.0', pack: { url: 'https://example.test/kite', commit: 'a'.repeat(40), tier: 'vetted' } };
     inst.rows.push(row);
     readMoved('installed'); drawPanes();
-    const at = sel => !!document.querySelector(`.doc.on .installedtab details.sect[data-sect="${sel}"] .irow[data-irow="pack:kite"]`);
-    const signin = THING_SECTS.pack.find(s => s[0] === 'signin')[2];
+    const at = sel => !!document.querySelector(`.doc.on .installedtab details.sect[data-sect="${sel}"] .irow[data-irow="agent:kite"]`);
+    const signin = THING_SECTS.agent.find(s => s[0] === 'signin')[2];
     const out = { agents: at('installed:agent'), packs: at('installed:pack'),
                   says: signin(row).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
-                  plain: signin({ ...row, group: undefined }), away: signin({ ...row, installed: false }) };
-    // One whose pack says how it signs in is signed in here, as a shipped
-    // agent is (R233 step 6): the card by what the flow says of itself, a
+                  plain: THING_SECTS.pack.some(s => s[0] === 'signin') ? 'a sign-in' : '', away: signin({ ...row, installed: false }) };
+    // One whose manifest says how it signs in is signed in here: the card by what the flow says of itself, a
     // field for a code pasted back, the code itself for one typed on the
     // provider's page.
-    agentsAdopt([{ id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example', signin: true }]);
+    agentsAdopt({ ...state.agents_table, agents: [...state.agents_table.agents, { id: 'kite', name: 'Kite', product: 'Kite CLI', command: 'kite', provider: 'Example', signin: true }] });
     const text = h => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
     const was = state.signin;
     out.here = signin(row);
@@ -156,7 +249,7 @@ await section("a pack that brings a coding agent sits with the agents", async ()
     // Edit is for a pack a person added themselves, here as on the Library.
     out.edit = { catalog: /data-instact="edit"/.test(instActs(row, { install: true })), own: /data-instact="edit"/.test(instActs({ ...row, tier: 'sideloaded' }, { install: true })),
                  remove: /data-instact="remove"/.test(instActs(row, { install: true })) };
-    inst.rows.pop(); agentsAdopt([]); readMoved('installed'); drawPanes();
+    inst.rows.pop(); agentsAdopt(state.agents_table); readMoved('installed'); drawPanes();
     return out;
   });
   ok(!got.edit.catalog && got.edit.own && got.edit.remove,
@@ -177,7 +270,7 @@ await section("a pack that brings a coding agent sits with the agents", async ()
   ok(editOrder.join('; ') === 'read; open walk-pack on the rows',
      `Edit on a pack a person added reads the store's rows first, so its own dialog opens (${editOrder.join('; ')})`);
   ok(got.here.button && /You are not signed in to Kite on \S+: sign in here, or in the terminal of a Kite session there/.test(got.here.text),
-     `a pack agent whose pack says how it signs in has Sign in on its page, and the page says its terminal is the other way (${got.here.text.slice(0, 120)})`);
+     `an agent whose manifest says how it signs in has Sign in on its page, and one that starts signed out is told its terminal is the other way (${got.here.text.slice(0, 120)})`);
   ok(got.paste.field && got.paste.link && /sign in to Example, and paste the code it gives you/.test(got.paste.text),
      `its flow that takes a code back draws the link and the field for the code (${got.paste.text.slice(0, 120)})`);
   ok(got.device.code && !got.device.field && /enter this code there/.test(got.device.text),
@@ -203,7 +296,7 @@ await page.evaluate(() => { nodesList = null; nodesStale = true; instNode = ''; 
 await page.waitForSelector('.pane .bar #ndPick', { timeout: 20000 });
 
 // ---- an install's receipt ----------------------------------------------------
-// What a pack's install left on a node (R234; the operator, 13 Nov: what it
+// What a pack's install left on a node (what it
 // downloads from somewhere else had no paper trail): the manifest commit the
 // copy came from, when, how many files and how big, one hash over them all,
 // and each thing the receipt shows that a person would act on.
@@ -255,7 +348,7 @@ await section("an install's receipt", async () => {
   ok(said.stale.length === 2 && /^WARN This copy is from an earlier manifest: the one kept now is bbbbbbbbbbbb\. Install again takes what that one installs\.$/.test(said.stale[1]),
      `...a copy from an earlier manifest than the one kept now says so, and what to do (${said.stale[1]})`);
   // ...and its row and its Library card say it where the state is read,
-  // with Install again to press (B799): it read installed, nothing to press.
+  // with Install again to press: it read installed, nothing to press.
   const rows = await page.evaluate(() => {
     const r = { kind: 'toolchain', name: 'zig', label: 'Zig', installed: true, pack: null,
                 receipt: { commit: 'a'.repeat(40), tree: '1'.repeat(64), stale: 'b'.repeat(40) } };
@@ -285,7 +378,7 @@ await section("an install's receipt", async () => {
   ok(/^It declares what it downloads, each held to its sha256 before its steps run with no network: dl\/hexkit\.tgz from https:\/\/example\.com\/hexkit\.tgz \(abababababab\)\.$/.test(said.seen[0])
      && /^It declares no downloads: what its install steps fetch is not checked/.test(said.seen[1]) && said.seen[2] === '',
      `...and Look says what it declares it downloads, or that it declares none, before it is added (${JSON.stringify(said.seen)})`);
-  // Pack format 5 (R267): a download may be held by its publisher's
+  // Pack format 5: a download may be held by its publisher's
   // signature and be for one platform, a pack may declare that it downloads
   // nothing, and an installer that fetches the rest by itself says so.
   ok(/each held to its sha256 or its publisher's signature before its steps run with no network: dl\/hexkit\.tgz from https:\/\/example\.com\/hexkit\.tgz \(abababababab\) on linux\/amd64; dl\/tern\.tar\.xz from https:\/\/example\.com\/tern\.tar\.xz \(signed, key tern\.asc\)\.$/.test(said.seen[3])

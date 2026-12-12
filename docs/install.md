@@ -35,7 +35,7 @@ chown -R 99:100 /mnt/user/appdata/Aerie-Workshop
 | Dir | Holds |
 |---|---|
 | `home/` | each account's home on the controller (shell history, npm globals, which agent logins each node reported for it); survives image updates |
-| `config/` | your custom startup hooks (`config/startup.d/*.sh`) + persistent logs (`config/logs/`) |
+| `config/` | your custom startup hooks (`config/startup.d/*.sh`; each waits for an administrator's approval under Controller settings, Startup hooks) + persistent logs (`config/logs/`) |
 
 Keep `home/` on a cache/SSD-backed share: it does heavy small-file IO.
 (Logs can be relocated to the array; see step 5.)
@@ -45,19 +45,19 @@ Keep `home/` on a cache/SSD-backed share: it does heavy small-file IO.
 Root-owned, so its contents are **never readable by sessions**:
 
 ```bash
-mkdir -p /mnt/user/appdata/Aerie-Workshop/secrets/ssh
+mkdir -p /mnt/user/system/aerie-workshop/secrets/ssh
 
-cp /path/to/git-key /mnt/user/appdata/Aerie-Workshop/secrets/ssh/id_ed25519
+cp /path/to/git-key /mnt/user/system/aerie-workshop/secrets/ssh/id_ed25519
 
 # any publishing token a controller shell should use: any *.env file here
 # is loaded the same way, as NAME=value lines read as words and never run.
 # The install key is made here by the first start.
-cat > /mnt/user/appdata/Aerie-Workshop/secrets/aerie.env <<'EOF'
+cat > /mnt/user/system/aerie-workshop/secrets/aerie.env <<'EOF'
 NPM_TOKEN=npm_xxxxxxxxxxxxxxxx
 EOF
 
-chown -R root:root /mnt/user/appdata/Aerie-Workshop/secrets
-chmod -R go-rwx    /mnt/user/appdata/Aerie-Workshop/secrets
+chown -R root:root /mnt/user/system/aerie-workshop/secrets
+chmod -R go-rwx    /mnt/user/system/aerie-workshop/secrets
 ```
 
 The install key seals the settings' tokens, the signing keys and the git
@@ -67,7 +67,7 @@ What this buys you: SSH keys are served by a root-owned `ssh-agent`
 (sessions can push with them, never read them), a token in a `*.env` file
 here never enters a session's environment, and all logs are redacted of
 token patterns *and* the literal secret values. A node's runner token is
-not a file here: it is typed on the CI runner page (under Build) and kept
+not a file here: it is typed on the CI runner page (under Machines) and kept
 root-only by the controller. Details and threat model: [docs/unraid.md, Shielding
 secrets](unraid.md#shielding-secrets-pat--ssh-keys-from-sessions).
 
@@ -95,7 +95,7 @@ Required / usually touched:
 |---|---|
 | Spaces folder | One mapping for all of them: `/mnt/user/projects` → `/workspace`. Every folder inside it is a space |
 | State paths | Pre-wired to `/mnt/user/appdata/Aerie-Workshop/{home,config}` |
-| **Secrets directory** | The folder from step 2 (or leave empty if unshielded) |
+| **Secrets directory** | The folder from step 2: the field comes filled with `/mnt/user/system/aerie-workshop/secrets` |
 
 Everything else has sane defaults: full reference in [reference.md](reference.md#configuration-reference).
 
@@ -119,7 +119,10 @@ docker logs -f Aerie-Workshop          # banner → hooks → ready
 docker exec -it Aerie-Workshop aerie doctor
 ```
 
-Then open the dashboard. The first page makes the owner account; the setup
+Then open the dashboard. The first page makes the owner account. It is open
+for 15 minutes after AerieOS starts, so somebody else on the network cannot
+claim the controller before you do; past that, restart AerieOS to open it
+again. The setup
 page after it is four steps, each a card with its own button: your first
 node (**Enroll node** for a machine you already have, **New VM**
 for a new VM), your name and email, Claude Code on that node, and a first
@@ -152,7 +155,7 @@ account each node reported for you.
 
 **CI runs on a node, not in this container.** Take the node the setup
 enrolled, or enroll another (**Enroll node** on the Nodes page gives the
-command to run on the machine; [nodes.md](nodes.md) walks it), open the CI runner page (under Build) with that node picked, add a runner
+command to run on the machine; [nodes.md](nodes.md) walks it), open the CI runner page (under Machines) with that node picked, add a runner
 for your git host and press **Install runner** on it. It registers under the node's own name,
 which is the label a workflow uses:
 
@@ -190,7 +193,7 @@ repository or the wrong ownership in red.
 **The apps for your machines**: the Android app is a card on the
 **Library**, under Build, in its For you section, with Download, fetched
 by the controller from its own release and kept current there. The devices signed in as you are the last
-section of your **Profile**, under Settings, each with Disconnect. Which are offered is the **Apps** section of
+section of your **Profile**, under You, each with Disconnect. Which are offered is the **Apps** section of
 the Controller settings page, or `/config/seed.json` before the first start
 ([reference.md](reference.md#the-seed-file)).
 
@@ -217,12 +220,12 @@ and move it on when you choose to upgrade.
 
 **What is supported:**
 
-- From any release to any later release, in one step, from the first one
-  after `0.9.0-dev.5641` on.
-- **Nothing from `0.9.0-dev.5641` or earlier.** No release updates from one of
+- From any release to any later release, in one step, from
+  `0.9.0-dev.6645` on.
+- **Nothing from before `0.9.0-dev.6645`.** No release updates from one of
   those: install fresh, with a new `/config`, and add your spaces again from
-  their repositories. A controller started on such a `/config` stops and says
-  so.
+  their repositories. A controller started on such a `/config` does not
+  start, and says so on its port.
 - **No downgrades.** Going back is restoring the backup the upgrade made,
   below, with the older image. A node that holds the release key takes no
   older agent than it runs, so going back across an agent's window holds
@@ -235,10 +238,18 @@ at a time, after copying `/config` to `/config/backups/before-VERSION` (the
 last three are kept). It refuses to start on state older than it can move
 forward, and it refuses state from
 a newer release rather than reading what it does not understand. A step
-that fails is undone: `/config` is put back from that copy, the container
-stops saying which step failed and why, and the release you came from starts
-on `/config` as it left it ([machines.md](machines.md#upgrades-and-config)
-has the whole of it).
+that fails is undone: `/config` is put back from that copy, the dashboard
+does not start, and the release you came from starts on `/config` as it
+left it ([machines.md](machines.md#upgrades-and-config) has the whole of
+it).
+
+**A start that is refused is said in the browser.** The container stays up
+and answers on the dashboard's port with one plain page: the sentence
+saying why this image does not start on this `/config`, and the way back.
+The same sentence is in `docker logs`. Nothing in `/config` was changed.
+Once `/config` is one the image starts on, the page ends and the container
+restarts into the dashboard (start it yourself where it has no restart
+policy).
 
 **Nodes and apps follow.** After the controller, update each node's agent
 from its page when the dashboard asks; a node on an agent from before a
@@ -253,8 +264,33 @@ earlier builds kept for the ones before them, and its notes' Upgrading line
 says what that asks of you.
 
 **Rolling back.** Stop the container, put the image back to the release you
-came from, replace `/config` with `/config/backups/before-VERSION`, and start
-it.
+came from, and put the copy back with the command that does the swap, run
+from that older image while the container is stopped:
+
+```bash
+docker compose run --rm --no-deps --entrypoint python3 aerie-workshop \
+    /opt/aerieos/scripts/dashboard/stateversion.py back
+```
+
+Then start the container. Where the older image is already up and serving
+its page that it does not start, the same thing is `docker exec
+Aerie-Workshop python3 /opt/aerieos/scripts/dashboard/stateversion.py back`,
+and the dashboard follows by itself. Without compose it is the same command under
+`docker run --rm --entrypoint python3` with your `/config` mounted as the
+container has it. It picks the copy
+that holds the state the older image reads, moves what `/config` holds now
+into `/config/backups/rolled-back-TIME` (nothing is deleted), and puts the
+copy's files in its place. It refuses while a controller runs on that
+`/config`.
+
+Do not copy `/config/backups/before-VERSION` over `/config` by hand, and do
+not empty `/config` first. A copy holds the records, the database, the
+signing keys, the git credentials and the wikis. It does not hold the
+install key (`/config/.install-key`, where you mount no `/secrets` folder),
+the logs, the snapshots or the earlier copies: the key opens every sealed
+secret the copy holds, so it is never written into a copy, and a `/config`
+replaced by one has secrets nothing can open. The command leaves all of
+those where they are.
 
 ## Bare metal
 
@@ -287,7 +323,7 @@ writes `/etc/aerieos-controller/controller.env` (yours to edit; every
 setting is in [reference.md](reference.md#a-controller-installed-bare-metal-its-env-file)),
 starts `aerieos-controller`, and then makes this machine a node of
 itself. Open `http://ADDRESS:7680` and make the owner account, as on a
-container install. The setup page's first step is then **This machine**,
+container install (the page is open for 15 minutes after a start, as there). The setup page's first step is then **This machine**,
 the node the installer set up, with where it stands, and Finish waits for
 it to answer rather than for a node you enroll; Enroll another machine is
 there for more, and none is needed. `sudo aerie ...` is the container's `docker exec -it
@@ -341,7 +377,7 @@ no going back by hand: a release moves forward only, and the
 [Upgrading](#upgrading) policy is the same.
 
 The page does the same without a shell: a newer release is a line on the
-bell and the **Updates** section under Controller settings says which
+bell and the **Updates** section on This controller says which
 release this install runs and which is newest (checked weekly unless
 Update checks says otherwise, **Check for updates** sooner); **Update** runs the installer through this machine's own
 node, whose root agent is the only account that runs it, and the page comes
@@ -356,10 +392,69 @@ puts it back on them. `--remove --purge` takes all but the spaces.
 installed edition from the appliance image instead: Debian pinned to a
 snapshot with the controller staged in, a read-only root in two slots so an
 update is a whole image and a bad one falls back, and the machine its own
-node at its first boot. Each release carries it as a USB stick's image, which is how a new
-machine is set up today, and as an ISO that a machine already running it updates from (the ISO
-is not an installer: one on the machine's own screen is being built); [image.md](image.md) says
-what it is, how the stick is written and how it is built.
+node at its first boot. Each release carries it as a USB stick's image, which a machine runs
+from, and as an ISO, which installs it onto a disk of the machine from a page on the machine's
+own screen and is what a machine already running it updates from; [image.md](image.md) says
+what it is, how the stick is written, how the ISO installs and how it is built.
+
+## Checking a download yourself
+
+Every file a release carries is in its `SHA256SUMS`, and that list is signed
+by a key `config/release-signers` names: `aerieos-dev` for a pre-release
+(vX.Y.Z-dev.N and the like), `aerieos-release` alone for a stable one.
+Anybody can check a file with nothing but OpenSSH and the release's page:
+
+```bash
+TAG=v0.9.0-dev.6665                       # the release you downloaded from
+REL=https://github.com/aquilaelabs/aerieos/releases/download/$TAG
+curl -fLO "$REL/SHA256SUMS" -fLO "$REL/SHA256SUMS.sig"
+curl -fL "https://raw.githubusercontent.com/aquilaelabs/aerieos/$TAG/config/release-signers" -o release-signers
+ssh-keygen -lf <(grep -v '^#' release-signers | cut -d' ' -f3-4)   # compare with aerieos.org's
+ssh-keygen -Y verify -f release-signers -I aerieos-dev -n aerieos-dev -s SHA256SUMS.sig < SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS  # each file you have, against the signed list
+```
+
+For a stable release, `-I aerieos-release -n aerieos-release` in place of
+the two `aerieos-dev`. The keys' fingerprints are also printed on
+aerieos.org, so the signers file is not taken on the repository's word
+alone.
+
+The container image is named by its digest in the release's own
+`aerieos-image-X.Y.Z.digest`, a file the signed list holds, so the image a
+release ships is the one with that digest, whatever a tag on the registry
+says now:
+
+```bash
+curl -fLO "$REL/aerieos-image-${TAG#v}.digest" && sha256sum --ignore-missing -c SHA256SUMS
+docker pull "$(cat aerieos-image-${TAG#v}.digest)"   # by digest, never by tag
+```
+
+The container edition makes this check itself once a day: it reads its own
+version's signed list, and where the registry serves another image under
+that version's tag than the list names, the bell says so.
+
+The image is also signed keylessly with cosign by the tag's own build, and
+the signature is in the public transparency log, so with
+[cosign](https://docs.sigstore.dev/cosign/system_config/installation/):
+
+```bash
+cosign verify "$(cat aerieos-image-${TAG#v}.digest)" \
+  --certificate-identity "https://github.com/aquilaelabs/aerieos/.github/workflows/build-image.yml@refs/tags/$TAG" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The controller bundle, the OS image, the stick and the Windows companion also
+carry a build attestation, which says which workflow built them from which
+commit; with the GitHub CLI:
+
+```bash
+gh attestation verify aerieos-controller-0.9.0-dev.6665.tar.gz --repo aquilaelabs/aerieos \
+  --signer-workflow aquilaelabs/aerieos/.github/workflows/build-image.yml --source-ref "refs/tags/$TAG"
+```
+
+The companion's are `.github/workflows/companion-app.yml`'s. Each was built on
+GitHub's hosted runners; an attestation from any other workflow or ref is
+not a release's.
 
 ## Building locally instead of pulling
 
@@ -371,8 +466,7 @@ docker compose build && docker compose up -d
 
 ## Moving a controller
 
-A controller moves to another home without losing its nodes (R90 step 12,
-R175): from a container to another container on another host, from a
+A controller moves to another home without losing its nodes: from a container to another container on another host, from a
 container to a machine of its own, and back.
 
 1. On the old controller, Controller settings, **Move this controller**:
@@ -397,12 +491,17 @@ container to a machine of its own, and back.
    so a controller can be prepared days ahead, and the section says how
    many nodes have heard it.
 2. Install the new home (the image, an AerieOS stick or disk, or bare metal)
-   and open its page. It asks whether you are moving a controller here: say yes
+   and open its page, within 15 minutes of its start: past that the first
+   page takes nothing until the new home is restarted. It asks whether you are moving a controller here: say yes
    and give the move token, with no account to make, and the next page, **Moving here**, walks through
    what the move takes, in order and on that page: on a stick its disks and where
    the spaces go, then the bundle, or the old controller's address while it
    still runs (the new home pulls the bundle from it, packed at that moment,
-   under a proof derived from the token). The token given on the first page
+   under a proof derived from the token that is good once and for five
+   minutes by the old controller's clock, so the two clocks have to agree to
+   within that; the old controller says in turn which pack it handed over,
+   so an older pack of the same move cannot stand in for it, and one on a
+   build from before that is updated first). The token given on the first page
    is kept for the landing, sealed, so it is not asked for again; where the
    old controller ran on the same machine the step asks for the bundle alone.
    Until the move lands, signing in from
@@ -420,7 +519,10 @@ container to a machine of its own, and back.
    bundle was packed: what changed on the old controller after that does not
    come, so download it last, right before you shut the old one down. What it
    could not bring is said when it lands: a space whose folder is not here,
-   and the old install's key when it was not ticked. The state's own copies
+   and the old install's key when it was not ticked. The old controller's own
+   startup hooks land set aside, as `startup.d.carried` in the config folder,
+   and run again only once you have read them and put them back in
+   `startup.d` by hand. The state's own copies
    (those taken before each update, and a stick's configuration copies) never
    travel. Sign in with an
    account it had. A move lands only while the new home is first being set

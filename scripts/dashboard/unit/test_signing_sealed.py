@@ -1,7 +1,9 @@
-"""The signing keys sealed at rest (R111 step 2): with an install key every
+"""The signing keys sealed at rest: with an install key every
 keystore and its passwords are ciphertext in /config, opened in memory for
 the one who signs; a key sealed under another secret is locked and says so;
-without one they are kept as before; keys from before are sealed at start."""
+without one they are kept as before; keys from before are sealed at start;
+and a seal of the format before today's is said to be one, never opened and
+never sealed over."""
 import os
 import shutil
 import sys
@@ -85,6 +87,52 @@ class Sealed(unittest.TestCase):
         self.assertNotIn("s3cret", rec)
         self.assertEqual(signing.secret("web", "sideload")[0], KS)
         self.assertEqual(signing.seal_all(), 0, "once")
+
+    def test_a_keystore_that_could_not_be_written_again_is_said_by_the_pass(self):
+        # After the install key changed, a keystore that opens and could not
+        # be written stays under the key before: the pass raises, so that
+        # key is kept, where a quiet skip let it go.
+        from unittest import mock
+        self.master("a" * 64)
+        self.keep()
+        signing.MASTER, signing.PREVIOUS = b"b" * 64, b"a" * 64
+        self.addCleanup(setattr, signing, "PREVIOUS", None)
+        before = self.disk()
+        with mock.patch.object(signing, "_write_private", side_effect=OSError("no space")), self.assertRaises(OSError):
+            signing.seal_all(again=True)
+        self.assertEqual(self.disk(), before, "left as it was")
+        self.assertEqual(signing.seal_all(again=True), 1)
+        self.assertTrue(signing.current(self.disk()[0]))
+        self.assertEqual(signing.seal_all(again=True), 0)
+        # One that does not open under either key is left, and is no failure.
+        signing.MASTER, signing.PREVIOUS = b"c" * 64, None
+        self.assertEqual(signing.seal_all(again=True), 0)
+
+    def test_a_seal_of_the_format_before_is_refused_in_one_sentence_and_left_alone(self):
+        self.master("a" * 64)
+        self.keep()
+        old = signing.OLD + b"\0" * 16 + b"what that format held" + b"\0" * 32
+        ks = signing._dir("web") / "sideload.ks"
+        ks.write_bytes(old)
+        with self.assertRaises(signing.Locked) as got:
+            signing.unseal(old)
+        self.assertEqual(str(got.exception), signing.TOO_OLD)
+        self.assertRegex(signing.TOO_OLD, r"^[^.\n]+$", "one sentence")
+        with self.assertRaises(signing.Locked):
+            signing.open_with(b"k" * 32, old)
+        self.assertIsNone(signing.secret("web", "sideload"), "a keystore of that format is not opened")
+        for again in (False, True):
+            signing.seal_all(again)
+            self.assertEqual(ks.read_bytes(), old, "never taken for a key kept open and sealed a second time")
+        # ...and a record whose passwords are sealed that way says the sentence on its row.
+        import base64
+        import json
+        rec = signing._dir("web") / "sideload.json"
+        d = json.loads(rec.read_text())
+        d["sealed"] = base64.b64encode(old).decode()
+        rec.write_text(json.dumps(d))
+        self.assertEqual(signing.locked("web", "sideload"), signing.TOO_OLD)
+        self.assertEqual(signing.at_rest("web"), "locked")
 
     def test_a_short_secret_is_none(self):
         self.master("short")

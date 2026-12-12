@@ -4,20 +4,21 @@ name: publish release
 # once its notes are read (the operator, 1 Nov: aerie version publish, or the
 # Artifacts view's Publish); a dev build's is published by CI once every
 # file is on it, its signed list last (the operator, 11 Nov;
-# seal-release.yml), which starts this by name. Publishing it is what moves
-# the image tags
-# people follow onto the version the tag built: :dev for every release, and
-# :latest and :MAJOR.MINOR for a stable one. A release published by a
-# person's token starts this; one published by a workflow's own token would
-# not, so the dispatch does the same by name.
+# seal-release.yml), which starts this by name. Publishing it is what
+# names the image the tag built by its version (:X.Y.Z, which the tag's own
+# build never pushes) and moves the image tags people follow onto it: :dev
+# for every release, and :latest and :MAJOR.MINOR for a stable one. A
+# release published by a person's token starts this; one published by a
+# workflow's own token would not, so the dispatch does the same by name.
 #
 # Which image that is comes from the release, never from the registry's
 # word for a tag: the release has to be published and sealed (its
 # SHA256SUMS signed by a key config/release-signers names, in a namespace
 # its tag may carry), and the tags are moved onto the digest its signed
 # list names (aerieos-image-X.Y.Z.digest). A run by hand for a tag whose
-# release is a draft, or unsealed, moves nothing; and whatever was pushed
-# under :X.Y.Z since is not what :dev and :latest are pointed at.
+# release is a draft, or unsealed, moves nothing. Every tag written here
+# names the signed manifest itself, by its own digest, which is what an
+# install compares with the signed list.
 
 on:
   release:
@@ -44,9 +45,12 @@ jobs:
   follow:
     runs-on: ubuntu-24.04
     steps:
-      # The signers this run's own tree names, and nothing else of it.
+      # The signers the default branch names, and nothing else of it: the
+      # tag's own tree is the one being judged, and a tag cut from a branch
+      # that added a key would have vouched for itself (R290).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1, pinned by commit (R206)
         with:
+          ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: |
             config/release-signers
           sparse-checkout-cone-mode: false
@@ -102,12 +106,65 @@ jobs:
           fi
           docker buildx imagetools inspect "$ref" >/dev/null \
             || no "$ref is not in the registry: the tag's image build did not push it, or it is gone"
+          # A tag pointed at the signed manifest itself, and read back: a
+          # copy of the one manifest, where the tool by itself wraps one in
+          # a list of its own with another digest, which an install then
+          # reads as another image than its release names.
+          point() {   # point NAME
+            docker buildx imagetools create --prefer-index=false -t "$img:$1" "$ref"
+            local got
+            got="$(docker buildx imagetools inspect "$img:$1" --format '{{json .Manifest}}' \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin).get("digest", ""))')" || got=""
+            [ "$got" = "${ref#*@}" ] \
+              || no "$img:$1 serves ${got:-nothing that could be read} after it was pointed at ${ref#*@}: it is not the signed image by its own digest"
+          }
+          # The version's own tag, written here and nowhere else: onto the
+          # signed digest whatever it named before.
+          point "$ver"
+          echo "$img:$ver is ${ref#*@}" | tee -a "$GITHUB_STEP_SUMMARY"
           follow=(dev)
           case "$ver" in
             *-*) ;;
             *) follow+=(latest "$(printf '%s' "$ver" | cut -d. -f1-2)") ;;
           esac
+          # Forward only (R290): a tag people follow that names a newer
+          # release already stays there, so publishing an older release late,
+          # or again, never moves it back. Its version is the image's own label.
+          newer() {
+            python3 -c 'import re, sys
+          k = lambda v: (lambda m: (int(m[1]), int(m[2]), int(m[3]), 0 if m[4] else 1, int(m[4] or 0)) if m else None)(
+              re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-[a-z][a-z0-9]*\.(\d+))?", v.strip()))
+          a, b = k(sys.argv[1]), k(sys.argv[2])
+          sys.exit(0 if a and b and a > b else 1)' "$1" "$2"
+          }
+          # What a tag people follow names now, said only on the registry's
+          # own answer: the version its image says of itself, or nothing
+          # where the registry says there is no such tag. An answer that
+          # did not come is asked for again, and one that never comes moves
+          # nothing: read as "no tag yet", it moved the tag back onto an
+          # older release published late.
+          names_now() {   # names_now REF: the version on stdout, or 1 where it could not be read
+            local try
+            for try in 1 2 3; do
+              if docker buildx imagetools inspect "$1" --format '{{json .Image}}' > inspect.out 2> inspect.err; then
+                python3 -c 'import json, sys
+          d = json.load(sys.stdin); d = d if "config" in d else next(iter(d.values()), {})
+          print(((d.get("config") or {}).get("Labels") or {}).get("org.opencontainers.image.version", ""))' < inspect.out && return 0
+              elif grep -qiE 'not found|manifest unknown' inspect.err; then
+                return 0
+              fi
+              cat inspect.err >&2
+              [ "$try" -lt 3 ] && sleep "${INSPECT_WAIT_S:-20}"
+            done
+            return 1
+          }
           for t in "${follow[@]}"; do
-            docker buildx imagetools create -t "$img:$t" "$ref"
+            cur="$(names_now "$img:$t")" \
+              || no "what $img:$t names now could not be read from the registry, so it is not moved: run this again for $TAG (Actions, publish release, Run workflow)"
+            if [ -n "$cur" ] && newer "$cur" "$ver"; then
+              echo "$img:$t is $cur, newer than $ver: left there" | tee -a "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            point "$t"
             echo "$img:$t is $ver (${ref#*@})" | tee -a "$GITHUB_STEP_SUMMARY"
           done

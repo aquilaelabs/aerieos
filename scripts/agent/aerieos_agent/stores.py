@@ -5,8 +5,10 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import threading
+import time
 from . import names
 from . import release
 from .base import NODE_JSON, STORE_DENY_EXACT, STORE_DENY_UNDER, StatTimeout, _run, log, statvfs_within
@@ -127,7 +129,7 @@ def prune_made(made):
 def mount_covering(path, mounts):
     """The bb-sandbox mount this path would live inside, or None.
 
-    The deepest match wins, so /mnt/tank/builderbot/toolchains is answered by
+    The deepest match wins, so /mnt/tank/aerieos/toolchains is answered by
     /mnt/tank rather than by /mnt if both are configured. This is what makes
     an unmounted share detectable: the mount is in fstab, the directory
     under it is not, and mkdir would quietly make a local one.
@@ -160,7 +162,7 @@ STORE_ID_FILE = ".bb-store-id"
 
 
 # ---------------------------------------------------------------------------
-# the toolchain store, a directory per node (R196)
+# the toolchain store, a directory per node
 #
 # One share can serve any number of machines only if their binaries do not
 # land on top of each other: a node's root is therefore <store>/<node id>,
@@ -172,8 +174,8 @@ STORE_ID_FILE = ".bb-store-id"
 # fetch a second copy per node.
 
 
-# This node's own directory under the toolchain store (R196, the operator, 12
-# Oct): its node id, so no two machines share a directory of toolchains,
+# This node's own directory under the toolchain store:
+# its node id, so no two machines share a directory of toolchains,
 # whatever distro each runs, and an id is never renamed or reused. Set by the
 # agent from its state at start and on every hello (use_scope). An agent that
 # has no id has no toolchain directory: tc_root is "" and every toolchain
@@ -240,7 +242,7 @@ def store_id(path):
 
 def store_here(path, role, node_id, made=()):
     """Why `path` already is a store, said before anything is copied into
-    it (B661): "marked" when it carries the controller's marker, "mine"
+    it: "marked" when it carries the controller's marker, "mine"
     when it is a toolchain store holding this node's own folder, "own"
     when this agent made it for the store before (the folder the page nested
     for the node), and "" when none of those. The page asks the same of the
@@ -267,7 +269,7 @@ def _stores(stores, used=False):
         try:
             # Within seconds or not at all: a store on a share that stopped
             # answering blocked statvfs, and with it every turn of the
-            # agent's loop, which samples the stores (B980).
+            # agent's loop, which samples the stores.
             st = statvfs_within(path)
             out[role] = {"path": path, "id": store_id(path),
                          "free_mb": st.f_bavail * st.f_frsize // (1024 * 1024),
@@ -389,11 +391,11 @@ def store_dirs(state):
     # An empty directory is no toolchain: a delete that could not finish
     # (a file still open over NFS) or a mount point leaves one, and listed,
     # an empty android/platform-tools read as two Android rows installed on
-    # a store wiped to start over (the operator, 12 Oct).
+    # a store wiped to start over.
     def full(d):
         # ...nor one an install has not finished (its marker beside it,
         # sdk.sh sdk_mark_partial): half a toolchain left by an Abort read
-        # as installed (the operator, 12 Oct).
+        # as installed.
         if os.path.exists(os.path.join(os.path.dirname(d), ".bb-installing." + os.path.basename(d))):
             return False
         with contextlib.suppress(OSError):
@@ -408,7 +410,7 @@ def store_dirs(state):
     with contextlib.suppress(OSError):
         out["android"] = sorted(x for x in os.listdir(os.path.join(store, "android"))
                                 if x.startswith(".") or full(os.path.join(store, "android", x)))[:64]
-    # ...and the versions under android's versioned families (B712): what a
+    # ...and the versions under android's versioned families: what a
     # project pins (ndkVersion, buildToolsVersion, compileSdk) is a directory
     # here, one listdir each, and the controller says which pins this store
     # lacks. The key is sent even when empty: it is absent only where there
@@ -437,7 +439,7 @@ def store_dirs(state):
             out.setdefault("incomplete", []).append(entry["name"])
     # ...and the directories at the top of the store, whose names say whose
     # they are (a node's id, `shared`, the controller's own): a retired
-    # node's is the controller's to offer for removal (R196).
+    # node's is the controller's to offer for removal.
     base = (state.get("stores") or {}).get("toolchains") or ""
     if base:
         with contextlib.suppress(OSError):
@@ -500,6 +502,20 @@ class State(dict):
             return dict(self)
 
 
+# node.json's format, written into the file as `format`: what an agent of
+# another build reads to know what it holds. Keys are added and none
+# changes its meaning, so every agent starts on the file whichever agent
+# wrote it: an update that does not come up goes back to the agent before
+# it, which reads what the newer one left. The number is for a later agent
+# that has to tell an older file from its own, and nothing refuses one.
+NODE_FORMAT = 1
+# The copy of the last file written, beside it: what answers when node.json
+# itself is no longer JSON (a hand edit, a damaged disk). Written right
+# after the file, from the same text, so it never holds a token older than
+# the file's: a retired token read back would look like a stolen copy.
+KEPT = ".kept"
+
+
 def load_state():
     try:
         with open(NODE_JSON) as f:
@@ -509,14 +525,44 @@ def load_state():
         raise SystemExit(f"{NODE_JSON} is missing; enroll this node first: "
                          f"{names.command()} enroll --controller URL --token …") from e
     except ValueError as e:
+        got = _kept_back(e)
+        if got is not None:
+            return got
         raise SystemExit(f"{NODE_JSON} is not JSON ({e}); enroll again") from e
+
+
+def _kept_back(why):
+    """The copy kept beside node.json put in its place where the file is no
+    longer JSON, the bad file set aside by its time: the state it holds, or
+    None where there is no copy to read."""
+    try:
+        with open(NODE_JSON + KEPT) as f:
+            text = f.read()
+        got = json.loads(text)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(got, dict):
+        return None
+    aside = f"{NODE_JSON}.unreadable-{time.strftime('%Y%m%d-%H%M%S')}"
+    try:
+        os.replace(NODE_JSON, aside)
+        fd, tmp = tempfile.mkstemp(prefix=".node.json.", dir=os.path.dirname(NODE_JSON) or ".")
+        with os.fdopen(fd, "w") as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(text)
+        os.replace(tmp, NODE_JSON)
+    except OSError:
+        pass
+    sys.stderr.write(f"aerieos-agent: {NODE_JSON} was not JSON ({why}); the copy kept beside it is in its place, "
+                     f"and the file as it was is {os.path.basename(aside)}\n")
+    return State(got)
 
 
 # What this machine's console alone decides: the release key pinned here,
 # the keys added beside it, whether an unsigned agent is taken, whether an
 # older one may be put back and whether a person chose to pin no key
 # (release.py), and whether a root
-# command the controller sends is run at all (root_off, R227 step 2). A running agent holds
+# command the controller sends is run at all (root_off). A running agent holds
 # node.json in memory and writes it whole at every token it is handed, so
 # what the console wrote is read back from the file and kept, never the
 # agent's older copy of it.
@@ -557,6 +603,28 @@ def record_set(key, value):
     return True
 
 
+def own_address_set(ip):
+    """The controller's address in node.json taken to `ip`, its scheme and
+    port kept: for a node on its controller's own machine, whose address
+    on its network moved. Under the save's lock and through its whole-file
+    write, the rest of the record as it was. Whether it changed; ValueError
+    where the record names no controller by an address."""
+    d = os.path.dirname(NODE_JSON)
+    with _save_lock, open(os.path.join(d, ".node.json.lock"), "a") as held:
+        fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+        with open(NODE_JSON) as f:
+            cur = json.load(f)
+        m = re.fullmatch(r"(https?://)(\[[0-9A-Fa-f:]+\]|[0-9.]+)((?::[0-9]{1,5})?)/?", str(cur.get("controller") or "") if isinstance(cur, dict) else "")
+        if not m:
+            raise ValueError("this node's record names its controller by no address of a machine")
+        host = f"[{ip}]" if ":" in ip else ip
+        if m.group(2).lower() == host.lower():
+            return False
+        cur["controller"] = m.group(1) + host + m.group(3)
+        _save(cur, True, d)
+    return True
+
+
 def console_said():
     """The console's keys as node.json has them now, {} when it has none."""
     try:
@@ -567,7 +635,7 @@ def console_said():
     return {k: cur[k] for k in CONSOLE_KEYS if isinstance(cur, dict) and k in cur}
 
 
-# One save at a time (B982): node.json is saved by the agent's loop, its job
+# One save at a time: node.json is saved by the agent's loop, its job
 # threads and the configuration plane (a new token at every hello among
 # them), and by the console's own commands in another process. Two saves
 # through one fixed .tmp could interleave into a file that is not JSON,
@@ -657,7 +725,7 @@ def _save(state, console, d):
                     state[k] = cur[k]
                 else:
                     state.pop(k, None)
-    text = json.dumps(state, indent=2)
+    text = json.dumps({**state, "format": NODE_FORMAT}, indent=2)
     fd, tmp = tempfile.mkstemp(prefix=".node.json.", dir=d)
     try:
         with os.fdopen(fd, "w") as f:
@@ -676,6 +744,17 @@ def _save(state, console, d):
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+    # ...and the copy beside it, from the same text (KEPT): never worth a
+    # failed save, since the file itself is written.
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".node.json.", dir=d)
+        with os.fdopen(fd, "w") as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(text)
+        os.replace(tmp, NODE_JSON + KEPT)
+    except OSError:
+        with contextlib.suppress(OSError, NameError):
+            os.unlink(tmp)
     try:
         fd = os.open(d, os.O_RDONLY)
         try:

@@ -40,6 +40,7 @@ import errno
 import fcntl
 import json
 import os
+import sys
 import tempfile
 import threading
 import time
@@ -79,13 +80,13 @@ _landing = []
 
 def landing_begins(folder):
     """The state under `folder` is being replaced whole (a move's bundle or
-    a backup landing, R227 step 8): from here every state file another
+    a backup landing): from here every state file another
     thread of this process would write there is refused, at once and
     without waiting, since what that thread holds is the state that is
     going. A writer already renaming its file finishes first. Refused, never
     held: a writer made to wait while it holds its module's lock would stop
     the landing, which takes those locks. The landing's own thread writes as
-    before. It stays so until landing_over(), or until the process ends,
+    before. It stays so until landing_over, or until the process ends,
     which is how a landing that worked ends."""
     with _gate:
         _landing[:] = [os.path.realpath(str(folder)), threading.get_ident()]
@@ -137,7 +138,7 @@ def _sync(f):
     """The file's bytes on the disk before it is renamed into place: without
     it a power cut after the rename could leave the name pointing at a file
     cut short, which every loader then read as empty and the next save wrote
-    over (B763). Never fatal: a filesystem that cannot sync keeps the rename."""
+    over. Never fatal: a filesystem that cannot sync keeps the rename."""
     with contextlib.suppress(OSError, ValueError):
         f.flush()
         os.fsync(f.fileno())
@@ -193,7 +194,146 @@ def set_aside(folder, name):
     return os.path.basename(dst)
 
 
-# ---- a state file read once while it stays the same file (R228 step 1) ----
+# ...and the same for a file that goes bad while this runs: a hand
+# edit with a syntax error, a restore cut short. Its loader reads it as
+# empty, as at start, and the next save writes that over it; a copy is kept
+# first, once for each state of the file, and the log names it. Which files
+# were kept is remembered by what they are on disk, so a loader asked a
+# thousand times keeps one copy.
+_kept_aside = set()
+_kept_lock = threading.Lock()
+
+
+def keep_unreadable(path, why=""):
+    """A file that is there and cannot be read: a copy kept beside it
+    (set_aside), the first time this state of it is met, and said on the
+    log. The copy's name, or "" where none was made now."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ""
+    sig_ = (str(path), st.st_mtime_ns, st.st_size)
+    with _kept_lock:
+        if sig_ in _kept_aside:
+            return ""
+        _kept_aside.add(sig_)
+    kept = set_aside(os.path.dirname(str(path)), os.path.basename(str(path)))
+    print(f"dashboard: {path} cannot be read{f' ({why})' if why else ''}; what it held reads as empty until it is mended"
+          + (f", and a copy is kept as {kept}" if kept else ""), file=sys.stderr, flush=True)
+    return kept
+
+
+# ---- never a save over a file that could not be read ----
+# A loader reads a file that is there and is not JSON as empty: no owners,
+# no second factors, numbering from 1. A save after that wrote the empty
+# view over what a person could still have mended, and for good. So the one
+# writer of JSON here refuses to replace such a file (Unreadable), keeps a
+# copy beside it the first time, and says which file: what the store holds
+# stops changing until it is mended or a copy is put back, and nothing is
+# lost. A file that is missing or empty is nothing to lose, and is written.
+class Unreadable(OSError):
+    """A state file that is there and cannot be read, which a save would
+    have written over with the empty view of it."""
+
+
+# What under the state holds only answers that can be asked again: a save
+# replaces one of these whatever it holds, since nothing in it is anybody's
+# to mend. Everything else is real state. A file by its name, and every
+# file under a folder named here.
+CACHES = frozenset((
+    "catalog-index.json", "catalog-toolchains.json", "imagecheck.json", "lastread.json", "tabs.json",
+    "bell-dismissed.json", "claude-plugins.json", "session-seen.json", "session-work.json", "toolchain-versions.json",
+    "toolchain-queue.json", "space-jobs-waiting.json", "checks.json", "csp-reports.json"))
+CACHE_DIRS = frozenset(("apps", "catalog-mirror", "ciwatch", "forge-access", "history", "gitrelay", "gitview", "snapshots"))
+
+# path -> what the file was on disk when it last read as JSON here, so a
+# store saved a hundred times is parsed for this once.
+_read_ok = {}
+
+
+def droppable(path):
+    """Whether a file is one of the kept answers a save may replace
+    whatever it holds (CACHES, CACHE_DIRS)."""
+    path = _p(path)
+    return os.path.basename(path) in CACHES or not CACHE_DIRS.isdisjoint(os.path.dirname(path).split(os.sep))
+
+
+def bad(path):
+    """Why a state file is there and is not JSON, or "": for a store whose
+    empty view would itself do harm (mounts taken down, builds pruned, a
+    second factor not asked), to hold that while the file cannot be read.
+    A missing or empty file is not a bad one."""
+    path = _p(path)
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ""
+    key = (st.st_ino, st.st_size, st.st_mtime_ns)
+    if not st.st_size or _read_ok.get(path) == key:
+        return ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        if text.strip():
+            json.loads(text)
+    except (OSError, ValueError) as e:
+        return str(e)[:160]
+    if len(_read_ok) > 4096:
+        _read_ok.clear()
+    _read_ok[path] = key
+    return ""
+
+
+# The real stores found unreadable, at start or by a save that was refused:
+# {path: why}, which the Doctor says while each still cannot be read.
+_unread = {}
+
+
+def note_unreadable(path, why):
+    """A real store that cannot be read, remembered for the Doctor's line;
+    nothing for one of the kept answers."""
+    path = _p(path)
+    if not droppable(path):
+        _unread[path] = str(why)[:160]
+
+
+def doctor_lines():
+    """The Doctor's line while a store cannot be read: nothing is saved
+    over it, so what it holds does not change until it is mended, and only
+    a refused press said so before."""
+    for path in list(_unread):
+        if not bad(path):
+            _unread.pop(path, None)
+    if not _unread:
+        return []
+    names = sorted(os.path.basename(p) for p in _unread)
+    n = len(names)
+    return [{"level": "FAIL", "text": f"{n} state file{'s' if n != 1 else ''} cannot be read, and nothing is saved over {'them' if n != 1 else 'it'}",
+             "detail": f"{', '.join(names[:6])}{' and more' if n > 6 else ''}: what {'each' if n != 1 else 'it'} holds reads as empty until the file is mended "
+                       "or a copy is put back from /config/backups; a copy of each as it is now is kept beside it"}]
+
+
+def _held(path):
+    """Refuse to replace a real state file that cannot be read (Unreadable),
+    a copy of it kept beside it first."""
+    if droppable(path):
+        return
+    why = bad(path)
+    if why:
+        keep_unreadable(path, why)
+        note_unreadable(path, why)
+        raise Unreadable(f"{os.path.basename(path)} cannot be read, so nothing is saved over it: mend the file, or put back a copy of it from a backup")
+
+
+def _wrote(path):
+    try:
+        st = os.stat(path)
+        _read_ok[path] = (st.st_ino, st.st_size, st.st_mtime_ns)
+    except OSError:
+        _read_ok.pop(path, None)
+
+
+# ---- a state file read once while it stays the same file ----
 # The text of each state file read through here, kept by what the file is on
 # disk (its inode, size and times): on a /config served over the network each
 # open and read was a round trip, and one status read opened users.json
@@ -238,6 +378,16 @@ def _forget(path):
         seen.pop(path, None)
         seen.pop(("sig", path), None)
     _here.wrote = getattr(_here, "wrote", 0) + 1
+
+
+def _look_again(path):
+    """This thread's request looks at the file anew: its own kept text and
+    its own look at what the file is on disk are dropped, and nothing of
+    any other thread's."""
+    seen = getattr(_here, "seen", None)
+    if seen is not None:
+        seen.pop(path, None)
+        seen.pop(("sig", path), None)
 
 
 def forget(path):
@@ -325,7 +475,7 @@ def read_json(path, default=None):
         return default
 
 
-def write_json(path, obj, mode=0o644, sync=True):
+def write_json(path, obj, mode=0o644, sync=True, over=False):
     """Atomically replace `path` with `obj` as JSON. `mode` is the file's
     from the moment it is in place: a file of password hashes was 0644
     for the instant between the rename and the chmod that followed it.
@@ -333,9 +483,14 @@ def write_json(path, obj, mode=0o644, sync=True):
     session is editing which file, what a session last saw): still replaced
     whole, never half-written, but not waited onto the disk, which is tens
     of milliseconds a write and was paid on every edit a session made. A
-    power cut can cost such a store its last minutes and nothing else."""
+    power cut can cost such a store its last minutes and nothing else.
+    A file that is there and cannot be read is not replaced (Unreadable)
+    unless it is one of the kept answers (droppable) or the caller says the
+    write is the mending of it (`over`)."""
     path = _p(path)
     _not_landing(path)
+    if not over:
+        _held(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path) or ".",
                                prefix=os.path.basename(path) + ".",
@@ -351,6 +506,7 @@ def write_json(path, obj, mode=0o644, sync=True):
             _not_landing(path)
             os.replace(tmp, path)
         _forget(path)
+        _wrote(path)
         if sync:
             _sync_dir(path)
     except BaseException:
@@ -362,7 +518,7 @@ def write_json(path, obj, mode=0o644, sync=True):
 def write_text(path, text, mode=0o644, encoding="utf-8"):
     """Atomically replace `path` with `text`: a temporary of its own name
     beside it, renamed over it, so a reader never meets it half-written and
-    two writers never share a temp file (B196). The one copy of this: git.py,
+    two writers never share a temp file. The one copy of this: git.py,
     gitrelay.py, changelog.py and memory.py each carried their own and each
     met the fixed-temp-file race on its own before this."""
     path = _p(path)
@@ -447,11 +603,16 @@ class Store:
         path = self._path()
         if self._cached:
             d = read_json(path)
+            if d is None and os.path.isfile(path):
+                keep_unreadable(path)
         else:
             try:
                 with open(path) as f:
                     d = json.load(f)
-            except (OSError, ValueError):
+            except OSError:
+                d = None
+            except ValueError as e:
+                keep_unreadable(path, str(e)[:160])
                 d = None
         if not isinstance(d, dict):
             d = {}
@@ -490,6 +651,11 @@ def locked(path):
     which is what there was before this existed. Refusing to let somebody read
     their roadmap because a lock could not be taken would be a worse failure
     than the one being prevented.
+
+    What this thread's request already read of the file is forgotten as the
+    lock is taken, so a read under it is the file as it is now: what is
+    read, changed and written back under the lock starts from every save
+    made before it, another thread's and another process's too.
     """
     key = _p(path)
     with _guard:
@@ -498,7 +664,15 @@ def locked(path):
     try:
         if ent[1] == 0:
             ent[2] = _flock(key)
+            _look_again(key)
         ent[1] += 1
+    except BaseException:
+        # A lock that was never taken is not counted as held: counted, it
+        # would be let go of once too often and this process would never
+        # ask for the other processes' lock on this file again.
+        ent[0].release()
+        raise
+    try:
         yield
     finally:
         ent[1] -= 1

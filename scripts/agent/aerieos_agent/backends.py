@@ -3,6 +3,7 @@ import contextlib
 import os
 import shutil
 import subprocess
+from . import names
 from .base import (
     APK_BIN,
     APT_BIN,
@@ -63,7 +64,7 @@ def pkg_backend():
         # The lock is waited for, five minutes, where apt-get gave up at once:
         # unattended-upgrades holds it on a fresh Ubuntu, and so did the apt
         # of a job lost to an agent restart, which failed the install after
-        # it (B838). dnf waits for its own lock unasked.
+        # it. dnf waits for its own lock unasked.
         return "apt", [DPKG_BIN, "-s"], [APT_BIN, "-o", "DPkg::Lock::Timeout=300", "install", "-y", "-qq"]
     if _have(RPM_BIN) and _have(ZYPPER_BIN) and not _have(DNF_BIN):
         return "zypper", [RPM_BIN, "-q"], [ZYPPER_BIN, "-n", "-q", "install", "-y"]
@@ -295,7 +296,7 @@ class NetworkdNet(FilesNet):
         # matches a device and ignores the rest; the distribution's own sit
         # at 10- and 20-, so ours sorts ahead of them or it is never read,
         # and the job would then report success with the old address.
-        return [os.path.join(NETWORKD_DIR, f"00-builderbot-{iface}.network")]
+        return [names.found(NETWORKD_DIR, f"00-{{slug}}-{iface}.network")]
 
     def render(self, iface, mode, addr, gw, dns, routes=()):
         lines = ["[Match]", f"Name={iface}", "", "[Network]"]

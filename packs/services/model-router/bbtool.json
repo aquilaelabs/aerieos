@@ -81,8 +81,8 @@
  "format": 5,
  "framework": "5.1",
  "images": {
-  "db": "postgres:16-alpine@sha256:1d5b02d3a9941fbd52437db4107f8c52d6297dac553ca1e5c299ebb3756b4857",
-  "litellm": "ghcr.io/berriai/litellm:main-stable@sha256:ef798594ca3db8d81bad2e1439f536f49b71fe095ee9f20416f5e149b4e22035",
+  "db": "postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d",
+  "litellm": "ghcr.io/berriai/litellm:main-stable@sha256:3c608333c550304e7fbfa2bcfc0cb9d6a901bba99d9b797d0ea1e3dcb268ed6f",
   "ollama": "ollama/ollama:0.40.16@sha256:910d0d8107b538fb0894e63163eb195de0cc7aefcbc666dc62d3b18f71124592"
  },
  "label": "Model router",
@@ -95,6 +95,19 @@
  "service": {
   "kind": "router"
  },
- "terms": [],
+ "terms": [
+  {
+   "label": "LiteLLM (MIT, its enterprise folder under its own license)",
+   "url": "https://github.com/BerriAI/litellm/blob/main/LICENSE"
+  },
+  {
+   "label": "Ollama (MIT)",
+   "url": "https://github.com/ollama/ollama/blob/main/LICENSE"
+  },
+  {
+   "label": "PostgreSQL (the PostgreSQL License)",
+   "url": "https://github.com/postgres/postgres/blob/master/COPYRIGHT"
+  }
+ ],
  "tier": "official"
 }

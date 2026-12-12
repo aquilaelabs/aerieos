@@ -1,17 +1,19 @@
-// patch(): a redraw that keeps what a person is doing (R244). The new markup
+// patch: a redraw that keeps what a person is doing. The new markup
 // is patched into what is there: every element it can be matched to is kept
 // and brought up to date, so typing, its caret and an IME composition, a fold
 // turned and a dialog open outlive a redraw from the poll, and what the
 // markup changes on purpose (a Revert, a draft drawn, a section opened by an
 // address) still lands. Each rule is held on a scratch element of the real
 // page, with markup written here.
-import { URL, launch, newPage, ok, done, ready, section } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, section, ENGINE, skip } from './lib.mjs';
 
 const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
 await page.goto(URL);
 await ready(page);
-const cdp = await page.context().newCDPSession(page);
+// An IME composition is typed through Chromium's own Input protocol; in
+// the other engines the field's focus, value and caret are held without it.
+const cdp = ENGINE === 'chromium' ? await page.context().newCDPSession(page) : null;
 
 // A scratch element on the page, drawn once with `html`; what each part then
 // does is its own.
@@ -38,7 +40,8 @@ await section("the same markup is no change, and a change keeps the elements it 
 await section("typing, its caret and a composition outlive a redraw", async () => {
   await fresh('<div class="field"><input type="text" data-k="name" value="old"></div><span>3 running</span>');
   await page.evaluate(() => { const f = document.querySelector('#r244 input'); f.focus(); f.value = 'abcd'; f.setSelectionRange(2, 2); });
-  await cdp.send('Input.imeSetComposition', { text: 'か', selectionStart: 1, selectionEnd: 1 });
+  if (cdp) await cdp.send('Input.imeSetComposition', { text: 'か', selectionStart: 1, selectionEnd: 1 });
+  else skip('a composition outlives a redraw', "an IME composition is typed through Chromium's Input protocol");
   const r = await page.evaluate(() => {
     const el = document.querySelector('#r244'), f = el.querySelector('input');
     let ended = 0; f.addEventListener('compositionend', () => ended++); f.addEventListener('blur', () => ended++);
@@ -46,7 +49,7 @@ await section("typing, its caret and a composition outlive a redraw", async () =
     return { kept: el.querySelector('input') === f, focus: document.activeElement === f, value: f.value, caret: f.selectionStart,
              ended, text: el.querySelector('span').textContent };
   });
-  await cdp.send('Input.insertText', { text: '' });
+  if (cdp) await cdp.send('Input.insertText', { text: '' });
   ok(r.kept && r.focus && /^abか?cd$/.test(r.value) && r.caret >= 2 && r.caret <= 3 && r.ended === 0 && r.text === '4 running',
      `the field is kept with its focus, its value, its caret and its composition while the rest moves (${JSON.stringify(r)})`);
   const back = await page.evaluate(() => {
@@ -196,8 +199,23 @@ await section("a press's own state is the markup's again at the next draw", asyn
     ab.disabled = true; ab.textContent = 'stopping';           // a press in flight
     busy(me, 'Asking');                                         // busy(): disabled, aria-busy, its dots
     patch(el, '<button type="button" data-k="abort">Abort</button><button type="button" data-k="measure">Measure now</button><i>2</i>');
-    return { abort: [ab.isConnected, ab.disabled, ab.textContent], measure: [me.isConnected, me.disabled, me.getAttribute('aria-busy'), me.textContent, !!me.querySelector('.dots')] };
+    return { abort: [ab.isConnected, ab.disabled, ab.textContent], measure: [me.isConnected, me.disabled, me.getAttribute('aria-busy'), me.textContent, !!me.querySelector('.dots')],
+             // ...its ring and the name it ran under with it (Measure now kept
+             // its ring for good when only the attributes were given back).
+             ring: [me.classList.contains('working'), me.classList.contains('ringrel'), me.getAttribute('aria-label'), me.dataset.busyRing ?? null, me.dataset.busyNamed ?? null] };
   });
+  // A button no draw records (the top bar's doctor ↻), its press ended with
+  // no word: its words are its own still, never emptied.
+  const bare = await page.evaluate(() => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = '\u21bb';
+    document.body.append(b);
+    busy(b, 'Running'); unbusy(b);
+    const out = { text: b.textContent, disabled: b.disabled, label: b.getAttribute('aria-label'), working: b.classList.contains('working') };
+    b.remove();
+    return out;
+  });
+  ok(bare.text === '\u21bb' && !bare.disabled && bare.label === null && !bare.working,
+     `a press that ends with no word leaves its button's words as they were (${JSON.stringify(bare)})`);
   const back = await page.evaluate(async () => {
     const el = document.querySelector('#r244');
     el.innerHTML = ''; patch(el, '<button type="button" data-nd="gpu-apply">Apply</button><i>1</i>');
@@ -214,6 +232,27 @@ await section("a press's own state is the markup's again at the next draw", asyn
     const now = el.querySelector('button');
     return { same, other: { replaced: now !== c, nd: now.dataset.nd, disabled: now.disabled } };
   });
+  // A press that named its work while it ran and met no draw: its end takes
+  // the ring and the name with it. One its markup draws busy keeps them.
+  const named = await page.evaluate(async () => {
+    const el = document.querySelector('#r244');
+    el.innerHTML = ''; patch(el, '<button type="button" data-nd="scrub">Scrub</button><i>1</i>');
+    const b = el.querySelector('button');
+    let during = null;
+    await pressing(b, async () => { busy(b, 'Scrubbing'); during = b.getAttribute('aria-label'); });
+    const ended = { during, label: b.getAttribute('aria-label'), busy: b.getAttribute('aria-busy'), working: b.classList.contains('working'),
+                    ring: b.dataset.busyRing ?? null, named: b.dataset.busyNamed ?? null, disabled: b.disabled };
+    await pressing(b, async () => {
+      busy(b, 'Scrubbing');
+      patch(el, '<button type="button" data-nd="scrub" aria-busy="true" disabled>Scrub</button><i>2</i>');
+    });
+    return { ended, drawn: { label: b.getAttribute('aria-label'), busy: b.getAttribute('aria-busy'), disabled: b.disabled } };
+  });
+  ok(named.ended.during === 'Scrubbing' && named.ended.label === null && named.ended.busy === null && !named.ended.working
+     && named.ended.ring === null && named.ended.named === null && !named.ended.disabled,
+     `...and a press that said its word while it ran is given back without the ring or the word (${JSON.stringify(named.ended)})`);
+  ok(named.drawn.label === 'Scrubbing' && named.drawn.busy === 'true' && named.drawn.disabled,
+     `...while one its markup draws busy keeps them (${JSON.stringify(named.drawn)})`);
   const label = await page.evaluate(() => {
     const el = document.querySelector('#r244');
     el.innerHTML = ''; patch(el, '<button type="button" data-menuopen><span class="name">master</span></button><i>1</i>');
@@ -228,7 +267,8 @@ await section("a press's own state is the markup's again at the next draw", asyn
      `...and a press that gives its button back gives it as the markup has it now, not the label kept from before the press (${JSON.stringify(label)})`);
   ok(back.same.kept && back.same.after && back.other.replaced && back.other.nd === 'to-sync' && back.other.disabled,
      `...and a press that ends gives its button back as the markup has it now, and another action's button is never the pressed one renamed (${JSON.stringify(back)})`);
-  ok(JSON.stringify(r.abort) === '[true,false,"Abort"]' && JSON.stringify(r.measure) === '[true,false,null,"Measure now",false]',
+  ok(JSON.stringify(r.abort) === '[true,false,"Abort"]' && JSON.stringify(r.measure) === '[true,false,null,"Measure now",false]'
+     && JSON.stringify(r.ring) === '[false,false,null,null,null]',
      `a button a press disabled, relabeled or marked busy is given back by the next draw, as a whole draw gave it back (${JSON.stringify(r)})`);
 });
 
@@ -406,7 +446,7 @@ await section("what the code takes away for a role it gives back as the markup h
      `taken away by each draw for a role that does not give them, and given back as the markup draws them by the first that does (${JSON.stringify(r)})`);
 });
 
-// ---- R9: what a press sends, what a page reads, what a draw brings -----------
+// ---- what a press sends, what a page reads, what a draw brings ---------------
 
 await section("a request that never lands answers in words, and so does one answered in other words", async () => {
   await page.route('**/api/r9-gone', r => r.abort('failed'));

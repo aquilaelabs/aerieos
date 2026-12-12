@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 #
 # PID 1 payload (running as `builder`), or a bare-metal install's main
-# process under systemd (running as its account, R90): the same loop either
+# process under systemd (running as its account): the same loop either
 # way, since a `systemctl stop` is the SIGTERM a `docker stop` is.
 #
 # Keeps the container alive and owns the graceful shutdown below. Neither CI
 # nor a Claude session runs here any more: every runner is on a node
-# (docs/nodes.md phase 7) and so is every session (R47), and the emulator left
+# (docs/nodes.md phase 7) and so is every session, and the emulator left
 # with them (ccce6ee). So what a stop has to be careful with is the terminals,
 # and nothing here is slow.
 #
@@ -42,7 +42,7 @@ set -euo pipefail
 # container; recreating its terminal would produce a new session wearing the old
 # one's name, which is exactly the confusion the tab pruning already avoids.
 SESSION_DIR="${DASHBOARD_STATE:-/config}/sessions"
-# A constant, not a setting (roadmap R29): nobody had a reason to change it,
+# A constant, not a setting: nobody had a reason to change it,
 # and a variable that nobody changes is five places to keep in step.
 SESSION_LINES=2000
 
@@ -79,7 +79,7 @@ shutdown() {
     # A few seconds, and only for the dashboard: it writes its state on the
     # way out. There is nothing else slow here. This used to wait up to 90s
     # for an emulator to power off, and the emulator left the controller in
-    # ccce6ee, so the wait was for a process that cannot be running (B177).
+    # ccce6ee, so the wait was for a process that cannot be running.
     local t0 waited grace=5
     t0=$(date +%s)
     log "shutdown: stopping cleanly"
@@ -108,23 +108,23 @@ shutdown() {
 trap shutdown TERM INT
 
 # The container NAME is what `docker exec` needs, and it is not the hostname:
-# A NAS host may name the container AerieOS while the hostname is builderbot,
+# A NAS host may name the container AerieOS while its hostname is another word,
 # and docker matches names case-sensitively. Such a host exports HOST_CONTAINERNAME;
 # fall back to the hostname elsewhere.
 CONTAINER_NAME="${HOST_CONTAINERNAME:-${HOSTNAME:-}}"
-# ...and on a controller installed bare metal (R90) there is no container to
+# ...and on a controller installed bare metal there is no container to
 # exec into: the installer's bb on the PATH runs as the controller's account,
 # with its env file, for anybody who may sudo.
-if [ "${BB_INSTALL:-}" = bare-metal ]; then
+if [ "${AERIE_INSTALL:-}" = bare-metal ]; then
     SHELL_HOW="sudo aerie shell"
-    SHELL_WHO="the controller's account (${USER:-builderbot})"
+    SHELL_WHO="the controller's account (${USER:-${AERIE_ACCOUNT:-its own}})"
 else
     SHELL_HOW="docker exec -it ${CONTAINER_NAME} aerie shell"
     SHELL_WHO="the builder user"
 fi
 
 cat <<EOF
-[builderbot] ready.
+[$PRODUCT_SAY] ready.
 
   A Claude session runs on its project's node, opened from the dashboard.
   A shell as ${SHELL_WHO}:
@@ -135,7 +135,7 @@ $(find "$WORKSPACE" -maxdepth 1 -mindepth 1 -type d -printf '      %p\n' 2>/dev/
 EOF
 
 # Stay in the foreground and watch the dashboard: nothing restarted it when it
-# died, and the container read healthy as long as this loop ran (B282). It is
+# died, and the container read healthy as long as this loop ran. It is
 # started again through its own hook, which starts only what is not listening,
 # at most five times an hour: a server that cannot start is said once in the
 # log rather than retried forever. The sleep is a background job waited on, so
@@ -148,19 +148,34 @@ while :; do
     if ! dashboard_pid >/dev/null 2>&1; then
         # A dashboard that ended because this build may not start on /config
         # (an update whose migration failed and was put back, a state it
-        # does not read) is not started again: the container stops with the
-        # sentence, as it would have at boot, and what starts next is the
-        # person's choice of image.
+        # does not read) is not started again. In the container the
+        # sentence is served on the dashboard's port in this loop's place,
+        # as it would have been at boot, the terminals saved and ended
+        # first as a stop does; a bare-metal install's service ends with
+        # the sentence. What starts next is the person's choice.
         if ! why="$(python3 /opt/aerieos/scripts/dashboard/stateversion.py check "${DASHBOARD_STATE:-/config}" 2>&1)"; then
             printf '%s\n' "$why" >&2
-            die "${DASHBOARD_STATE:-/config} is not one this build may start on; the container stops"
+            if holds_refused; then
+                warn "${DASHBOARD_STATE:-/config} is not one this build may start on"
+                save_sessions
+                tmux kill-server 2>/dev/null || true
+                hold_refused
+            fi
+            die "${DASHBOARD_STATE:-/config} is not one this build may start on; the service stops"
         fi
         now=$(date +%s)
         if [ $((now - window_start)) -ge 3600 ]; then restarts=0; window_start=$now; fi
         if [ "$restarts" -lt 5 ]; then
             restarts=$((restarts + 1))
             warn "the dashboard is not running; starting it again (${restarts}/5 this hour)"
-            bash /opt/aerieos/scripts/startup.d/15-dashboard.sh 2>&1 | sed 's/^/[dashboard] /' || true
+            # In the background and waited on, its output this script's
+            # own: through a pipe, the server the hook starts kept the pipe
+            # open for as long as it lived, so this line never ended, and a
+            # stop asked of this script after its first restart was not
+            # heard until it was killed (the sessions unsaved, the dashboard
+            # never asked to finish).
+            bash /opt/aerieos/scripts/startup.d/15-dashboard.sh 2>&1 &
+            wait $! 2>/dev/null || true
         elif [ "$restarts" -eq 5 ]; then
             restarts=6
             warn "the dashboard died five times in an hour and is left down: read $(bb_log_dir)/dashboard.log"

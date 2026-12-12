@@ -1,5 +1,5 @@
-"""Plain http://THE-MACHINE/ on a controller's own machine finds the dashboard
-(R202, the operator, 1 Nov): the dashboard stays on its port, and while nothing
+"""Plain http://THE-MACHINE/ on a controller's own machine finds the dashboard:
+the dashboard stays on its port, and while nothing
 else wants port 80 this answers there with a redirect to it.
 
 It wants nothing for itself. It lets go the moment a nginx container exists
@@ -50,7 +50,7 @@ class paused:                                                   # noqa: N801 (a 
 def dashboard_port():
     port = 7680
     with contextlib.suppress(OSError, ValueError):
-        with open(os.environ.get("BB_CONTROLLER_ENV", ENV), encoding="utf-8") as f:
+        with open(os.environ.get("AERIE_CONTROLLER_ENV", ENV), encoding="utf-8") as f:
             for line in f:
                 if line.startswith("DASHBOARD_PORT="):
                     port = int(line.split("=", 1)[1].strip().strip('"'))
@@ -177,7 +177,7 @@ def _turn(st, listen_port):
 
 def start():
     """The redirect, on a controller's own machine alone."""
-    if not os.path.isfile(os.environ.get("BB_OWN_NODE_MARK", MARK)):
+    if not os.path.isfile(os.environ.get("AERIE_OWN_NODE_MARK", MARK)):
         return False
-    threading.Thread(target=_loop, args=(int(os.environ.get("BB_HTTP80_PORT", PORT)),), name="http80", daemon=True).start()
+    threading.Thread(target=_loop, args=(int(os.environ.get("AERIE_HTTP80_PORT", PORT)),), name="http80", daemon=True).start()
     return True

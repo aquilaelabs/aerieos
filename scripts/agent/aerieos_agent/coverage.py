@@ -1,4 +1,4 @@
-"""Function coverage (roadmap R76), under aerie tests coverage only."""
+"""Function coverage, under aerie tests coverage only."""
 import contextlib
 import json
 import os
@@ -7,7 +7,7 @@ import threading
 import time
 
 
-# ---- function coverage (roadmap R76) ----------------------------------------
+# ---- function coverage ----------------------------------------
 # Under `aerie tests coverage` the harness names a file (PID in the name is this
 # process's, so an agent that re-execs itself on a self-update keeps its
 # counts apart from its successor's), and every function of this package any
@@ -16,11 +16,11 @@ import time
 # otherwise; the agent on a node never sees the variable.
 # PID and the start time: an agent that re-executes itself keeps its PID, and
 # its successor must not write over the counts of the process it replaced.
-_COV_OUT = os.environ.get("BB_COVERAGE_OUT", "").replace("PID", f"{os.getpid()}-{int(time.time() * 1000)}")
+_COV_OUT = os.environ.get("AERIE_COVERAGE_OUT", "").replace("PID", f"{os.getpid()}-{int(time.time() * 1000)}")
 _cov_counts = {}
 _cov_lock = threading.Lock()
 _COV_ME = os.path.dirname(os.path.realpath(__file__))   # the package: every module of it counts
-_COV_AS = os.environ.get("BB_COVERAGE_AS", "")
+_COV_AS = os.environ.get("AERIE_COVERAGE_AS", "")
 _cov_mine = {}      # code object -> whether it is this file's, decided once
 
 
@@ -35,7 +35,7 @@ def _cov_profile(frame, event, arg):
         mine = _cov_mine[co] = os.path.dirname(os.path.realpath(co.co_filename)) == _COV_ME
     if not mine:
         return
-    # Named as the tree knows it (BB_COVERAGE_AS, the package's directory
+    # Named as the tree knows it (AERIE_COVERAGE_AS, the package's directory
     # there), since the suite may run a copy from elsewhere, as it does to
     # prove the self-update.
     where = f"{_COV_AS}/{os.path.basename(co.co_filename)}" if _COV_AS else co.co_filename
@@ -46,7 +46,7 @@ def _cov_profile(frame, event, arg):
 
 def _cov_write():
     with _cov_lock:
-        body = json.dumps({"suite": os.environ.get("BB_COVERAGE_SUITE") or "agent",
+        body = json.dumps({"suite": os.environ.get("AERIE_COVERAGE_SUITE") or "agent",
                            "counts": dict(_cov_counts)})
     with contextlib.suppress(OSError):
         tmp = _COV_OUT + ".tmp"

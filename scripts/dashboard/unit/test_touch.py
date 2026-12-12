@@ -1,5 +1,5 @@
 """touch.py's mapping from a screen pixel to the touch panel's own frame and
-range, at each rotation (R101). test/capture.mjs drives it through a
+range, at each rotation. test/capture.mjs drives it through a
 stand-in adb; this pins the arithmetic."""
 import contextlib
 import io
@@ -48,7 +48,7 @@ class Panel(unittest.TestCase):
     (report 43: sorted as text, event10 came before event2)."""
 
     def test_no_device_at_all_says_the_emulator_is_not_answering(self):
-        # A dying emulator lists nothing (B321, diagnostics #128), which read
+        # A dying emulator lists nothing (diagnostics #128), which read
         # as an emulator with no touch panel.
         for said, want in (("", "not answering"),
                            ("add device 1: /dev/input/event1\n  name: \"keys\"", "no touch panel")):
@@ -69,14 +69,14 @@ class Panel(unittest.TestCase):
                       f'  name:     "virtio_input_multi_touch_{n - 1}"',
                       "    0035  : value 0, min 0, max 32767",
                       "    0036  : value 0, min 0, max 32767"]
-        was, was_env = touch.shell, os.environ.pop("BB_TOUCH_DEV", None)
+        was, was_env = touch.shell, os.environ.pop("AERIE_TOUCH_DEV", None)
         touch.shell = lambda a, *w: "\n".join(lines)
         try:
             self.assertEqual(touch.panel("adb")[0], "/dev/input/event2")
         finally:
             touch.shell = was
             if was_env is not None:
-                os.environ["BB_TOUCH_DEV"] = was_env
+                os.environ["AERIE_TOUCH_DEV"] = was_env
 
 
 class Root(unittest.TestCase):
@@ -104,14 +104,24 @@ class Root(unittest.TestCase):
 
 
 FAKE_ADB = """#!/bin/sh
-# A device whose sendevent costs 8 ms, the shape of an emulator's: the
-# gesture's own shell is run here for real, with its sleeps and its clock.
+# A device whose sendevent costs 8 ms, the shape of an emulator's, on a clock
+# of its own: the gesture's shell is run here for real, and its sleep, its
+# sendevent and its date move and read a count of nanoseconds, so the time
+# a stroke takes is the device's arithmetic whatever else the machine does.
 case "$1 $2 $3" in
   "shell getevent -p") printf 'add device 2: /dev/input/event2\\n  0035  : value 0, min 0, max 32767\\n  0036  : value 0, min 0, max 32767\\n' ;;
   "shell wm size") echo "Physical size: 1080x2400" ;;
   "shell dumpsys input") echo "  SurfaceOrientation: 0" ;;
   "shell id -u") echo 0 ;;
-  "shell "*) shift; exec sh -c "sendevent() { sleep 0.008; }; $*" ;;
+  "shell "*) shift; exec sh -c 'T=1000000000000000
+sendevent() { T=$((T + 8000000)); }
+date() { echo "$T"; }
+sleep() {
+  case "$1" in *.*) i=${1%.*}; f=${1#*.} ;; *) i=$1; f= ;; esac
+  f="${f}000000000"; f=${f%"${f#?????????}"}
+  T=$((T + ${i:-0} * 1000000000 + 1$f - 1000000000))
+}
+'"$*" ;;
 esac
 """
 
@@ -119,8 +129,8 @@ esac
 class Pace(unittest.TestCase):
     """A glide takes the time it was asked to on a device where one move
     costs more than the hand's 10 ms between samples, and --mark is made
-    when the finger arrives to be held (Shebang-DevBoard, 5 Oct: a 3.6 s
-    stroke ran long, and a shot timed by a sleep caught the first key)."""
+    when the finger arrives to be held (a 3.6 s stroke ran long, and a shot
+    timed by a sleep caught the first key)."""
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -133,7 +143,7 @@ class Pace(unittest.TestCase):
     def run_touch(self, *args):
         lib = os.path.join(os.path.dirname(__file__), "..", "..", "lib", "touch.py")
         return subprocess.run([sys.executable, lib, *args], capture_output=True, text=True, timeout=60,
-                              env={**os.environ, "BB_CAPTURE_ADB": self.adb})
+                              env={**os.environ, "AERIE_CAPTURE_ADB": self.adb})
 
     def test_the_stroke_keeps_its_pace_and_says_how_long_it_took(self):
         mark = os.path.join(self.tmp, "held")
@@ -144,7 +154,7 @@ class Pace(unittest.TestCase):
         self.assertTrue(m, r.stdout)
         took, asked = int(m.group(1)), int(m.group(2))
         self.assertGreater(int(m.group(3)), 10, "the moves are spaced to what one costs")
-        self.assertLess(abs(took - asked), asked * 0.35, r.stdout)
+        self.assertLess(abs(took - asked), asked * 0.05, r.stdout)
         self.assertTrue(os.path.exists(mark), "--mark is made when the finger is held")
 
 

@@ -1,4 +1,4 @@
-"""A session's push held for a person (R219): the flagged lines go to the
+"""A session's push held for a person: the flagged lines go to the
 account whose session pushes, and to the administrators; Approve runs the
 push through the relay's own repository with the lines okayed, and the
 outcome the waiting bb reads carries the push's apply; Deny runs nothing."""
@@ -54,8 +54,50 @@ class PushAsk(unittest.TestCase):
         self.assertEqual(self.ran, [])
         self.assertEqual(phone.outcome(r["id"], "alpha")["state"], "denied")
 
+    def test_an_ask_that_ended_is_listed_with_how_it_went(self):
+        # Answered or expired, an ask moves to the bell's Earlier,
+        # saying how it ended; it is the asked account's, not another's.
+        done = phone.ask_push("alpha", "/workspace/alpha", ["origin", "topic"], FOUND, asker_uid="u_00000002", asker_name="ada")
+        no = phone.ask_push("alpha", "/workspace/alpha", ["origin", "x"], FOUND, asker_uid="u_00000002", asker_name="ada")
+        old = phone.ask_push("alpha", "/workspace/alpha", ["origin", "y"], FOUND, asker_uid="u_00000002", asker_name="ada")
+        phone.decide(done["id"], True, "u_00000002", name="ada", admin=False)
+        phone.decide(no["id"], False, "u_00000002", name="ada", admin=False)
+        with phone._lock:
+            next(r for r in phone._reqs if r["id"] == old["id"])["at"] -= phone.WAIT_SECONDS + 5
+        ended = {x["id"]: x for x in phone.requests_ended("u_00000002", False)}
+        self.assertEqual((ended[done["id"]]["state"], ended[done["id"]]["code"]), ("done", 0))
+        self.assertEqual(ended[no["id"]]["state"], "denied")
+        self.assertEqual(ended[old["id"]]["state"], "expired")
+        self.assertTrue(all(ended[i].get("ended") for i in (done["id"], no["id"], old["id"])))
+        self.assertFalse([x for x in phone.requests_open("u_00000002", False) if x["id"] in ended], "none of them waits any more")
+        self.assertFalse([x for x in phone.requests_ended("u_00000009", False) if x["id"] in ended], "another user's list has none")
+
+    def test_a_deploy_and_a_discord_apply_wait_on_the_owner_and_any_administrator(self):
+        asks = (phone.ask_deploy("the fix for testers", "alpha", "deploy", {"name": "staging"}, "v1", "u_00000002", "ada"),
+                phone.ask_discord("the channels for the launch", "alpha", "layout", [{"said": "add #launch", "asks": True}], "u_00000002", "ada"))
+        for r in asks:
+            self.assertTrue(r.get("ok"), r)
+            self.addCleanup(phone.decide, r["id"], False, "u_00000002", "ada")
+            self.assertTrue([x for x in phone.requests_open("u_00000002", False) if x["id"] == r["id"]], "the owner")
+            self.assertTrue([x for x in phone.requests_open("u_00000009", True) if x["id"] == r["id"]], "an administrator")
+            self.assertFalse([x for x in phone.requests_open("u_00000007", False) if x["id"] == r["id"]], "nobody else")
+            with phone._lock:
+                rec = phone._find(r["id"])
+            self.assertTrue(phone._for(rec, "u_00000009", True) and not phone._for(rec, "u_00000007", False))
+
     def test_nothing_to_ask_about_is_refused(self):
         self.assertIn("nothing", phone.ask_push("alpha", "/w", [], [], asker_uid="u_1")["error"])
+
+    def test_the_box_lists_every_line_its_approve_okays(self):
+        import pushscan  # noqa: PLC0415
+        many = [{"path": "a.txt", "line": i, "text": f"ops{i}@acme.io", "kind": "an email address", "key": f"k{i}"} for i in range(1, 91)]
+        r = phone.ask_push("alpha", "/workspace/alpha", [], many, asker_uid="u_00000002", asker_name="ada")
+        mine = next(x for x in phone.requests_open("u_00000002", False) if x["id"] == r["id"])
+        self.assertIn("a.txt:90  (an email address)", mine["detail"])
+        self.assertNotIn("more", mine["detail"])
+        # A list that stopped at the most that is read is not one ask.
+        full = [dict(many[0], line=i, key=f"c{i}") for i in range(pushscan.MAX_FINDINGS)]
+        self.assertIn("more lines look sensitive than one ask lists", phone.ask_push("alpha", "/w", [], full, asker_uid="u_00000002")["error"])
 
 
 if __name__ == "__main__":

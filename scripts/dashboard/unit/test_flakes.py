@@ -1,5 +1,5 @@
 """The harness remembers its flakes, and the pre-push gate fails on one
-(R7 step 3; the operator's choice of 14 Nov: recorded and counted, a gate
+(recorded and counted, a gate
 fails on a flake in a suite it ran, a release's tag still counts it as
 passed).
 
@@ -14,6 +14,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the names table's reader, in the library)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -55,6 +57,16 @@ class Record(unittest.TestCase):
                 f.write(body)
             self.logs.append(p)
 
+    def test_a_suite_run_in_each_engine_is_read_by_its_name(self):
+        # Each engine's part under a banner of its own: the check that
+        # failed is found under the suite's name, the engine named in it.
+        p = os.path.join(self.d, "engines.log")
+        with open(p, "w") as f:
+            f.write("[dashboard-test] == usb.mjs [chromium] ==\nPASS  Give to a VM queues it\n"
+                    "[dashboard-test] == usb.mjs [firefox] ==\nFAIL  [firefox] Give to a VM queues it (undefined)\n"
+                    f"{product.said} == usb.mjs [webkit] again ==\nFAIL  a rerun's own\n")
+        self.assertEqual(flakes.first_fails([p]), {"usb": "[firefox] Give to a VM queues it (undefined)"})
+
     def test_a_flake_is_a_line_with_the_first_check_that_failed_in_the_run(self):
         rows = flakes.record(self.file, ["cards.mjs", "devapp.mjs"], 8, "14.6", self.logs, now=1794700000)
         self.assertEqual(len(rows), 2)
@@ -66,7 +78,7 @@ class Record(unittest.TestCase):
         self.assertEqual(got[1][1:], ("devapp", "8", "14.6", "the instance comes up (state: starting)"))
 
     def test_what_it_waited_for_is_kept_and_said_on_its_bug(self):
-        # R250 step 2: the [wait] line under the first FAIL, or the error a
+        # The [wait] line under the first FAIL, or the error a
         # suite stopped on, kept with the line; the bug that names the suite
         # found; and the note said from the last sighting.
         p = os.path.join(self.d, "worker-2.log")
@@ -79,7 +91,8 @@ class Record(unittest.TestCase):
         rows = flakes.read_causes(self.file)
         self.assertEqual(rows[0][4:], ("every view's first band starts at one height",
                                        '[wait] timed out; the page at that moment: {"tabs":[]}'))
-        self.assertEqual(rows[1][4:], ("", "route.fulfill: Route is already handled!"))
+        self.assertEqual(rows[1][4:], ("", "route.fulfill: Route is already handled! "
+                                           "(after 1 checks passed, the last 'a node enrolls')"))
         self.assertEqual(flakes.read(self.file)[1], (1794700000, "nodes", "8", "9.1", ""), "read keeps its five")
         bugs = ["  [ ] B927  (low)  uniform-b's 'every view's first band starts at one height' finds ...",
                 "  [ ] B924  (low)  test/nodes.mjs stops in busyList with 'route.fulfill ...",
@@ -93,8 +106,55 @@ class Record(unittest.TestCase):
         self.assertEqual(flakes.bug_for("agent", bugs), "", "a common word in a sentence is not the suite")
         said = flakes.said(rows, "nodes", "35117c1")
         self.assertIn("flaked again in a gate at 35117c1 (8 workers, load 9.1), 1 sightings on record", said)
-        self.assertIn("failed 'before its first check', having waited: route.fulfill: Route is already handled!", said)
+        self.assertIn("it stopped with no check failed: route.fulfill: Route is already handled! "
+                      "(after 1 checks passed, the last 'a node enrolls'); passed when run again alone", said)
+        self.assertIn("it failed 'every view's first band starts at one height', having waited: [wait] timed out",
+                      flakes.said(rows, "uniform-b"))
         self.assertEqual(flakes.said(rows, "cards"), "")
+
+    def test_no_flake_is_on_record_with_nothing_of_how_it_failed(self):
+        # A part with no FAIL line and no error the reader knows by shape
+        # says the last line it printed; a part that ended with every check
+        # passed (an engine before the one that failed) says nothing.
+        p = os.path.join(self.d, "worker-3.log")
+        with open(p, "w") as f:
+            f.write("[dashboard-test] == keys.mjs [chromium] ==\nPASS  a key is listed\n1 passed, 0 failed\n"
+                    "[dashboard-test] == keys.mjs [firefox] ==\nPASS  a key is listed\n"
+                    "the browser went away with nothing said\n\n"
+                    "[dashboard-test] == veil.mjs ==\nelementHandle.click: Target closed\n"
+                    "[dashboard-test] == sessions.mjs ==\nPASS  one\n"
+                    f"{product.said} ERROR: sessions.mjs took longer than its limit and was ended\n"
+                    "[dashboard-test] == home.mjs ==\nPASS  one\n1 passed, 0 failed\n")
+        got = flakes.fails_and_causes([p])
+        self.assertEqual(got["keys"], ("", "its last line: the browser went away with nothing said"))
+        self.assertEqual(got["veil"], ("", "elementHandle.click: Target closed (before its first check)"))
+        self.assertIn("ERROR: sessions.mjs took longer than its limit", got["sessions"][1])
+        self.assertIn("(after 1 checks passed, the last 'one')", got["sessions"][1])
+        self.assertNotIn("home", got)
+        flakes.record(self.file, ["keys.mjs"], 8, "9.1", [p], now=1794700000)
+        self.assertIn("it stopped with no check failed: its last line: the browser went away",
+                      flakes.said(flakes.read_causes(self.file), "keys"))
+        self.assertIn("the run's log kept nothing of how it failed",
+                      flakes.said([(1794700000, "x", "8", "1", "", "")], "x"))
+
+    def test_the_load_on_record_is_the_one_the_workers_ran_under(self):
+        # Measured as the workers end, before the reruns, and handed to the
+        # record: read at the end of the run it was the load of a machine
+        # the run had left.
+        with open(os.path.join(ROOT, "scripts", "dashboard", "test", "run.sh"), encoding="utf-8") as f:
+            src = f.read()
+        measured = src.index('run_load="$(awk')
+        reruns = src.index("local again_failed=()")
+        recorded = src.index('FLAKE_LOAD="$run_load" flakes_record "$n" "${logs[*]}" "${flaky[@]}"')
+        self.assertLess(measured, reruns)
+        self.assertLess(reruns, recorded)
+        self.assertIn('--load "${FLAKE_LOAD:-$(cut', src)
+        with open(os.path.join(self.d, "load.samples"), "w") as f:
+            f.write("14.0\n16.5\n15.1\n")
+        awk = src[measured:].split("$(", 1)[1].split(' "$S/load.samples"', 1)[0]
+        out = subprocess.run(["bash", "-c", f'{awk} "$1"', "bash", os.path.join(self.d, "load.samples")],
+                             capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out, "15.20")
 
     def test_one_with_no_log_to_read_is_still_recorded_and_a_name_that_is_not_one_is_not(self):
         flakes.record(self.file, ["sessions.mjs", "../../etc/passwd\tx"], 1, "0.4", [], now=1794700000)
@@ -152,16 +212,16 @@ class Wired(unittest.TestCase):
 
     def test_the_gate_fails_on_one_and_the_tags_gate_does_not_read_them(self):
         pre = self.read("scripts", "lib", "preflight.sh")
-        at = pre.index('flk="$(python3 "$BB_LIB/flakes.py" of-log "$rl"')
+        at = pre.index('flk="$(python3 "$AERIE_LIB/flakes.py" of-log "$rl"')
         gate = pre[at:pre.index("    local c\n", at)]
         self.assertIn("rc=1", gate)
         self.assertIn("flaky in this gate", gate)
         for wf in ("dashboard.yml", "build-image.yml", "lint.yml"):
             self.assertNotIn("flakes.py", self.read(".github", "workflows", wf), wf)
-        self.assertIn('python3 "$BB_LIB/flakes.py" list --file "${BB_REPO:-$PWD}/.bb-map/flakes.tsv"', self.read("scripts", "aerie"))
+        self.assertIn('python3 "$AERIE_LIB/flakes.py" list --file "${AERIE_REPO:-$PWD}/.bb-map/flakes.tsv"', self.read("scripts", "aerie"))
 
     def test_a_harness_change_fails_only_on_a_flake_the_change_itself_touches(self):
-        # The operator, 14 Nov: when every suite runs only because lib.mjs
+        # When every suite runs only because lib.mjs
         # or run.sh changed, a flake in a suite the change does not touch by
         # itself is recorded and named, and does not fail the gate.
         pre = self.read("scripts", "lib", "preflight.sh")

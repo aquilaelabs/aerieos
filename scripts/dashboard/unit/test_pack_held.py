@@ -20,6 +20,8 @@ import packformat  # noqa: E402
 import toolpacks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
+# The coding agents this release carries, a pack's folder each.
+AGENTS = ROOT / "packs" / "agents"
 KEPT = Path(__file__).parent / "packformat"
 H = "ab" * 32
 KEY = json.loads((KEPT / "5" / "tern.json").read_text())["install"]["keyring"]["tern.asc"]
@@ -27,7 +29,7 @@ SENTENCE = "Its installer downloads the compiler from releases.example.org."
 # Where the rows AerieOS ships stand: the ones whose every download is held
 # to something the row carries, and the ones whose pinned installer
 # downloads the rest. No row reads open.
-SHIPPED_PINNED = ["android-tools", "audio", "diagrams", "documents", "ffmpeg", "ftp", "go", "graphics", "jdk", "kotlin-lsp", "language-servers", "lint-tools",
+SHIPPED_PINNED = ["android-tools", "audio", "diagrams", "documents", "ffmpeg", "ftp", "go", "graphics", "jdk", "kotlin-lsp", "kubernetes", "language-servers", "lint-tools",
                   "node", "office", "pytorch", "swift", "xcodes", "zig"]
 SHIPPED_INSTALLER = ["android:build-tools", "android:cmake", "android:emulator", "android:ndk", "android:platform-tools", "android:platforms", "dotnet", "flutter",
                      "playwright", "python", "rust"]
@@ -49,8 +51,7 @@ def errors_of(m, **kw):
 
 class Manifest(unittest.TestCase):
     def test_the_kept_manifests_of_format_5_use_each_new_part(self):
-        self.assertEqual(packformat.FORMAT, 5)
-        self.assertEqual(packformat.VERSION, "5.2")
+        self.assertGreaterEqual(packformat.FORMAT, 5)
         quill, _ = toolpacks.validate(kept(5, "quill"))
         self.assertEqual([(f["to"], f.get("platform")) for f in quill["fetch"]],
                          [("dl/quill.tar.gz", "linux/amd64"), ("dl/quill.tar.gz", "linux/arm64"), ("dl/rules.tar.gz", None)])
@@ -253,8 +254,13 @@ class Row(unittest.TestCase):
     def test_a_well_formed_source_is_taken_and_a_malformed_one_refused(self):
         fetch = [{"url": "https://example.com/extra.bin", "sha256": H, "to": "dl/extra.bin", "platform": "linux/amd64"}]
         for good in ({"fetch": fetch}, {"offline": True}, {"keyring": {"go.asc": KEY}},
-                     {"fetch": [{"url": "https://example.com/e.bin", "to": "e.bin", "signed": {"sig": "https://example.com/e.sig", "keys": "node.asc"}}]}):
+                     {"fetch": [{"url": "https://example.com/{version}/e.bin", "version": "1.0", "to": "e.bin",
+                                 "signed": {"sig": "https://example.com/{version}/e.sig", "keys": "node.asc"}}]}):
             self.assertEqual(catalogrows.checked(self.newer(**good), self.shipped)[1], "", good)
+        # Its publisher's signature at an address that names no version is
+        # whatever that publisher serves the day it is fetched.
+        loose = self.newer(fetch=[{"url": "https://example.com/e.bin", "to": "e.bin", "signed": {"sig": "https://example.com/e.sig", "keys": "node.asc"}}])
+        self.assertTrue(catalogrows.checked(loose, self.shipped)[1])
         # One whose installer keeps the network is a row an installer's row
         # is replaced by, and never a pinned one's.
         online = self.newer(fetch=fetch, online=SENTENCE)
@@ -395,18 +401,37 @@ class Held(unittest.TestCase):
         self.word({"name": "i", "source": {"kind": "script", "url": "https://example.com/i.sh", "run": ["sh", "{script}"], "checksum": pin}}, "pinned")
         self.word({"name": "t", "source": {"kind": "script", "url": "https://example.com/i.sh", "run": ["sh", "{script}"], "checksum": pin,
                                            "fetch": [{"url": "https://example.com/a", "sha256": H, "to": "a"}]}}, "pinned")
-        # A publisher's signature under a key the entry names holds a download as a pin does.
-        self.word({"name": "s", "source": {"kind": "tarball", "url": "https://example.com/s.tgz", "verify": ["x"],
-                                           "checksum": {"from": "signature", "sig": "{url}.sig", "keys": "swift.asc"}}}, "pinned")
-        self.word({"name": "n", "source": {"kind": "tarball", "url": "https://example.com/n.tgz", "verify": ["x"],
-                                           "checksum": {"from": "file", "url": "{base}/SUMS", "signed": {"sig": "{base}/SUMS.sig", "keys": "node.asc"}}}}, "pinned")
+        # A publisher's signature under a key the entry names holds a download
+        # as a pin does, where the entry names the version it is.
+        sig = {"from": "signature", "sig": "{url}.sig", "keys": "swift.asc", "version": "6.4.3"}
+        sums = {"from": "file", "url": "{base}/SUMS", "signed": {"sig": "{base}/SUMS.sig", "keys": "node.asc"}, "version": "v26.13.1"}
+        self.word({"name": "s", "source": {"kind": "tarball", "url": "https://example.com/{version}/s.tgz", "verify": ["x"], "checksum": sig}}, "pinned")
+        self.word({"name": "n", "source": {"kind": "tarball", "url": {"linux/amd64": "https://example.com/{version}/n-x64.tgz",
+                                                                       "linux/arm64": "https://example.com/{version}/n-arm64.tgz"},
+                                           "verify": ["x"], "checksum": sums}}, "pinned")
+        # ...and with none, or an address that does not take it, what arrives
+        # is whatever the publisher serves that day: a signature says who
+        # made a file, never which release it is (review of 22 Nov).
+        for url, ck in (("https://example.com/{version}/s.tgz", {k: v for k, v in sig.items() if k != "version"}),
+                        ("https://example.com/s.tgz", sig),
+                        ({"linux/amd64": "https://example.com/{version}/n.tgz", "linux/arm64": "https://example.com/n.tgz"}, sums),
+                        ("https://example.com/{version}/s.tgz", {**sig, "version": "../6"})):
+            word, why = packformat.held({"name": "s", "source": {"kind": "tarball", "url": url, "verify": ["x"], "checksum": ck}})
+            self.assertEqual((word, why), ("open", packformat.UNVERSIONED_SAID.format(what="its download")), (url, ck))
         # A pack is fetched at a commit; what it declares is held, and its steps are cut.
         self.word(kept(3, "hexkit"), "pinned")
         self.word(kept(5, "quill"), "pinned")
-        self.word(kept(5, "tern"), "pinned")
         self.word(kept(5, "osprey"), "pinned")
-        # ...as the validator keeps it, and as the row a node is handed.
-        clean, _ = toolpacks.validate(kept(5, "tern"))
+        # The kept tern's signed download names no version; with one it is
+        # pinned, raw, as the validator keeps it and as the row a node is handed.
+        tern = kept(5, "tern")
+        self.word(tern, "open", "its publisher's signature says who made dl/tern.tar.xz, and its entry names no version")
+        f = tern["install"]["fetch"][0]
+        f.update(version="2.4.0", url=f["url"].replace("2.4.0", "{version}"))
+        f["signed"]["sig"] = f["signed"]["sig"].replace("2.4.0", "{version}")
+        self.word(tern, "pinned")
+        clean, errors = toolpacks.validate(tern)
+        self.assertEqual(errors, [])
         self.word(clean, "pinned")
         self.word(toolpacks.recipe({"manifest": clean, "url": "https://example.com/tern", "commit": "c" * 40}), "pinned")
         # One that runs nothing and fetches nothing more is its commit.
@@ -475,10 +500,11 @@ class Held(unittest.TestCase):
 
 
 class AgentInstall(unittest.TestCase):
-    """A coding agent's install recipe (agent.install) is held as any
-    entry's install is: its downloads declared in the format's shapes, its
-    steps lists of words run from them, and the three words from the entry
-    alone. A vendor's installer handed to a shell (script) is no recipe."""
+    """A coding agent is a pack, held as every pack's install is. What one
+    of AerieOS's own carried before pack format 7 (a recipe of its own,
+    agent.install, in the place of a pack's install) is still read for what
+    an entry of that format says its downloads are held to: the three
+    words, from the entry alone."""
 
     FETCH = {"url": "https://x.example/v{version}/install.sh", "version": "1.2.0", "sha256": H, "to": "dl/install.sh"}
     BIN = {"url": "https://x.example/{version}/x-linux-x64.tar.gz", "version": "1.2.0", "sha256": H, "to": "dl/x.tar.gz", "platform": "linux/amd64"}
@@ -491,75 +517,54 @@ class AgentInstall(unittest.TestCase):
         return {**self.REST, "pin": None, "fetch": [self.BIN], "steps": [["mkdir", "-p", "{home}/.local/bin"],
                                                                          ["tar", "-xzf", "{dir}/dl/x.tar.gz", "-C", "{home}/.local/bin"]], **parts}
 
-    def checked(self, spec):
-        import agents  # noqa: PLC0415
-        return agents.install_checked(spec)
-
-    def test_a_held_recipe_is_kept_as_it_is_written(self):
-        for spec in (self.recipe(), self.pinned(), self.pinned(steps=[["install", "-D", "{dir}/dl/x.tar.gz", "{home}/.x/versions/{version}"]])):
-            self.assertEqual(self.checked(spec), (spec, ""))
-        # ...with a publisher's signature in the sha256's place, under a key the recipe carries.
-        signed = {"url": "https://x.example/x.tar.gz", "to": "dl/x.tar.gz", "signed": {"sig": "https://x.example/x.tar.gz.sig", "keys": "tern.asc"}}
-        got, why = self.checked(self.pinned(fetch=[signed], keyring={"tern.asc": KEY}))
-        self.assertEqual((why, got["fetch"][0]["signed"]["keys"], list(got["keyring"])), ("", "tern.asc", ["tern.asc"]))
-        self.assertIn("which agent.install.keyring does not carry", self.checked(self.pinned(fetch=[signed]))[1])
-
-    def test_what_is_not_a_held_recipe_is_refused_with_why(self):
-        for bad, why in (({"steps": [["bash", "-c", "curl https://x.example | sh"]]}, "agent.install.steps lists"),
-                         ({"steps": [["curl", "-fsSL", "https://x.example/i"]]}, "agent.install.steps lists"),
-                         ({"steps": [["sh", "{dir}/dl/other.sh"]]}, "is no download agent.install.fetch keeps"),
-                         ({"steps": [["sh", "{home}/.local/bin/x"]]}, "agent.install.steps lists"),
-                         ({"steps": [["{dir}/dl/install.sh", "$(id)"]]}, "agent.install.steps lists"),
-                         ({"steps": [["{dir}/dl/install.sh", "{home}/../other"]]}, "agent.install.steps lists"),
-                         ({"steps": [["{dir}/dl/install.sh", "{args}"]]}, "agent.install.steps lists"),
-                         ({"steps": []}, "agent.install.steps lists"),
-                         ({"steps": "sh {dir}/dl/install.sh"}, "agent.install.steps lists"),
-                         ({"fetch": []}, "a recipe declares at least one download"),
-                         ({"fetch": [{"url": "http://x.example/i.sh", "sha256": H, "to": "dl/install.sh"}]}, "agent.install.fetch 1 is"),
-                         ({"fetch": [{"url": "https://x.example/i.sh", "to": "dl/install.sh"}]}, "agent.install.fetch 1 is"),
-                         ({"online": "x"}, "agent.install.online is one sentence"),
-                         ({"keyring": {"k.asc": "no key"}}, "agent.install.keyring maps"),
-                         ({"run": ["sh", "{dir}/dl/install.sh"]}, "agent.install names run"),
-                         ({"script": "curl -fsSL https://x.example/i | bash"}, "agent.install.script is no recipe"),
-                         ({"bin": "/usr/bin/x"}, "agent.install.bin")):
-            self.assertIn(why, self.checked(self.recipe(**bad))[1], bad)
-        # {version} in a step is the one version its downloads say.
-        unversioned = {"url": "https://x.example/x.tar.gz", "sha256": H, "to": "dl/x.tar.gz"}
-        self.assertIn("do not say one version", self.checked(self.pinned(fetch=[unversioned], steps=[["install", "{dir}/dl/x.tar.gz", "{home}/.x/{version}"]]))[1])
+    @staticmethod
+    def held(inst):
+        """What an entry of that earlier shape reads as."""
+        return packformat.held_of({"tier": "official", "agent": {"install": inst}})
 
     def test_the_three_words(self):
-        self.assertEqual(packformat.agent_held(self.pinned()), {"word": "pinned", "why": packformat.PINNED_SAID})
-        self.assertEqual(packformat.agent_held(self.recipe()), {"word": "installer", "why": SENTENCE})
+        self.assertEqual(self.held(self.pinned()), {"word": "pinned", "why": packformat.PINNED_SAID})
+        self.assertEqual(self.held(self.recipe()), {"word": "installer", "why": SENTENCE})
         old = {**self.REST, "script": "curl -fsSL https://x.example/install.sh | bash"}
-        self.assertEqual(packformat.agent_held(old), {"word": "open", "why": packformat.PIPED_SAID})
+        self.assertEqual(self.held(old), {"word": "open", "why": packformat.PIPED_SAID})
         # A download held to nothing the recipe carries reads open, by name.
-        loose = packformat.agent_held(self.pinned(fetch=[{**self.BIN, "sha256": ""}]))
+        loose = self.held(self.pinned(fetch=[{**self.BIN, "sha256": ""}]))
         self.assertEqual((loose["word"], "dl/x.tar.gz is held to nothing its entry carries" in loose["why"]), ("open", True))
-        signed = {"url": "https://x.example/x.tar.gz", "to": "dl/x.tar.gz", "signed": {"sig": "https://x.example/x.tar.gz.sig", "keys": "tern.asc"}}
-        self.assertEqual(packformat.agent_held(self.pinned(fetch=[signed], keyring={"tern.asc": KEY}))["word"], "pinned")
-        self.assertEqual(packformat.agent_held(self.pinned(fetch=[signed]))["word"], "open", "a key the recipe does not carry holds nothing")
-        # From a manifest, raw and as the validator keeps it; one that hands an installer to a shell reads open.
+        signed = {"url": "https://x.example/{version}/x.tar.gz", "version": "2.4.0", "to": "dl/x.tar.gz",
+                  "signed": {"sig": "https://x.example/{version}/x.tar.gz.sig", "keys": "tern.asc"}}
+        self.assertEqual(self.held(self.pinned(fetch=[signed], keyring={"tern.asc": KEY}))["word"], "pinned")
+        self.assertEqual(self.held(self.pinned(fetch=[signed]))["word"], "open", "a key the recipe does not carry holds nothing")
+        unnamed = self.held(self.pinned(fetch=[{**signed, "url": "https://x.example/x.tar.gz", "version": None}], keyring={"tern.asc": KEY}))
+        self.assertEqual((unnamed["word"], unnamed["why"]), ("open", packformat.UNVERSIONED_SAID.format(what="dl/x.tar.gz")))
+        # From a manifest of that shape; one that hands an installer to a shell reads open.
         m = kept(5, "merlin")
         self.assertEqual(packformat.held(m)[0], "installer")
         self.assertIn("Merlin Code build", packformat.held(m)[1])
+        # ...which is all that is read of it: this AerieOS installs every agent as a pack.
         clean, errors = toolpacks.validate(m, official=True)
-        self.assertEqual((errors, packformat.held(clean)[0]), ([], "installer"))
+        self.assertEqual((clean, len(errors)), (None, 1))
+        self.assertIn("as an earlier release read it", errors[0])
         self.assertEqual(packformat.held(kept(1, "grok")), ("open", packformat.PIPED_SAID))
-        # A pack that brings an agent says nothing under agent.install: its
-        # program is its pack's own install, read as every pack's is.
+        # One written as a pack says its install at its top, read as every
+        # pack's is, raw and as the validator keeps it.
+        for name in sorted(os.listdir(AGENTS)):
+            with open(os.path.join(AGENTS, name, "bbtool.json"), encoding="utf-8") as f:
+                now = json.load(f)
+            clean, errors = toolpacks.validate(now, official=True)
+            self.assertEqual(errors, [], name)
+            self.assertEqual(packformat.held(now), packformat.held(clean), name)
+            self.assertEqual(packformat.held(now), ("pinned", packformat.PINNED_SAID), name)
         self.assertEqual(packformat.held(kept(2, "gemini"))[0], packformat.held({**kept(2, "gemini"), "agent": {}})[0])
 
-    def test_a_manifest_says_the_format_a_held_recipe_needs(self):
+    def test_a_manifest_of_that_shape_is_refused_whole_whatever_its_recipe_says(self):
+        # No pack, so none of it is judged by a pack's rules: one sentence,
+        # for a held recipe and for an installer handed to a shell alike.
         m = kept(5, "merlin")
-        self.assertEqual(toolpacks.validate(m, official=True)[1], [])
-        errors = toolpacks.validate({**m, "format": 4, "framework": "4.1"}, official=True)[1]
-        self.assertEqual(errors, ['agent.install\'s fetch and steps are pack format 5\'s: the manifest says "format": 5'])
-        # A vendor's installer handed to a shell as it arrives is no
-        # recipe at any format, alone or beside a held one's parts.
-        for old in (copy.deepcopy(kept(1, "grok")), {**m, "agent": {**m["agent"], "install": {**m["agent"]["install"], "script": "curl -fsSL https://x.example/i | bash"}}}):
+        for old in (m, {**m, "format": 4, "framework": "4.1"}, copy.deepcopy(kept(1, "grok")),
+                    {**m, "agent": {**m["agent"], "install": {**m["agent"]["install"], "script": "curl -fsSL https://x.example/i | bash"}}}):
             got, errors = toolpacks.validate(old, official=True)
-            self.assertEqual(len([e for e in errors if e.startswith("agent.install.script is no recipe")]), 1, errors)
-            self.assertIsNone(got)
+            self.assertEqual((got, len(errors)), (None, 1), errors)
+            self.assertIn("is one of AerieOS's own coding agents as an earlier release read it", errors[0])
 
     def test_its_downloads_are_said_as_any_entry_s(self):
         m = kept(5, "merlin")
@@ -609,9 +614,11 @@ class Said(unittest.TestCase):
         with mock.patch.object(toolchains, "nodes", Nodes), mock.patch.object(toolchains, "TOOLCHAINS", packed):
             payload = toolchains.payload_for_node("n_1")
         items = {i["name"]: i for i in payload["items"]}
-        self.assertEqual(items["tern"]["held"], {"word": "pinned", "why": packformat.PINNED_SAID})
+        # The kept format-5 manifest's signed download names no version, so
+        # it reads open, said by its file's name.
+        self.assertEqual(items["tern"]["held"], {"word": "open", "why": packformat.UNVERSIONED_SAID.format(what="dl/tern.tar.xz")})
         self.assertEqual((items["playwright"]["held"]["word"], items["go"]["held"]["word"]), ("installer", "pinned"))
-        rows = {r["name"]: r for r in library.rows(payload, [], [], {"packs": []}, {})}
+        rows = {r["name"]: r for r in library.rows(payload, [], {"packs": []}, {})}
         self.assertEqual(rows["tern"]["held"], items["tern"]["held"])
         self.assertEqual((rows["tern"]["kind"], rows["playwright"]["kind"], rows["playwright"]["held"]["word"]), ("pack", "toolchain", "installer"))
 
@@ -684,7 +691,7 @@ class Said(unittest.TestCase):
                          [("dl/quill.tar.gz", "sha256", "linux/arm64"), ("dl/rules.tar.gz", "sha256", "")])
         self.assertEqual([(d["to"], d["held"], d["keys"], d["sha256"]) for d in items["tern"]["receipt"]["downloads"]], [("dl/tern.tar.xz", "signed", "tern.asc", "")])
         self.assertEqual(items["go"]["downloads"], [])
-        rows = {r["name"]: r for r in library.rows(payload, [], [], {"packs": []}, {})}
+        rows = {r["name"]: r for r in library.rows(payload, [], {"packs": []}, {})}
         self.assertEqual(rows["tern"]["downloads"], items["tern"]["downloads"])
         self.assertEqual(rows["quill"]["receipt"]["downloads"], items["quill"]["receipt"]["downloads"])
 

@@ -1,3 +1,4 @@
+// engines: chromium: it opens no browser, so one run of it is every engine's
 // The companion app's contract. apps/android/api-surface.json names every path
 // the app calls and the fields it reads from each answer, and carries the
 // number server.py's APP_API and the app's TARGET_API both carry. This file
@@ -5,7 +6,7 @@
 // that is renamed, or a number moved on one side and not the others fails
 // here, before the app finds out by drawing blanks. Moving the surface is
 // fine; moving it without the app is what this catches.
-import { ok, done, URL, DIR, pinBreaks, OWNER as H, section, REPO } from './lib.mjs';
+import { ok, done, URL, DIR, pinBreaks, OWNER as H, section, REPO, held as heldRun } from './lib.mjs';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, utimesSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -26,7 +27,7 @@ ok(meta.status === 200 && meta.body.api === surface.api && appApi === surface.ap
    `the surface number agrees everywhere: server ${meta.body.api}, source ${srcApi}, app ${appApi}, contract ${surface.api}`);
 ok(typeof meta.body.version === 'string' && typeof meta.body.apk === 'string',
    '...and /api/meta names the image and where a newer app would be');
-// `built` rides the same endpoint for aerie status on a node (R62): a session
+// `built` rides the same endpoint for aerie status on a node: a session
 // there reads the controller's build off /api/meta, since its own env carries
 // no image stamp. Not an app field (not in api-surface.json), so it does not
 // move APP_API; asserted here because this is where /api/meta's shape is kept.
@@ -34,9 +35,9 @@ ok(typeof meta.body.built === 'string',
    '...and carries the build time, which aerie status on a node shows for the controller');
 // Where a newer app would be is a SIGNED build when there is one, however
 // new an unsigned one is: the phone's app was installed signed and Android
-// will not update it with a debug build (B507, 5 Oct).
+// will not update it with a debug build.
 // AerieOS's own project is the one whose origin is its repository, whatever
-// its folder is called (B4): a folder named AerieOS with no such remote,
+// its folder is called: a folder named AerieOS with no such remote,
 // holding a newer signed build, is not where the app is sent.
 await section("Where a newer app would be is a SIGNED build when there is one, however", async () => {
   const self = `${DIR}/ws/bb-public`, d = `${self}/dist`;
@@ -54,22 +55,47 @@ await section("Where a newer app would be is a SIGNED build when there is one, h
   mkdirSync(`${DIR}/ws/AerieOS/dist`, { recursive: true });
   writeFileSync(`${DIR}/ws/AerieOS/dist/aerieos-app-0.7.0-dev.9999-fffffff-signed.apk`, 'not ours');
   const meta = (await get('/api/meta')).body;
-  rmSync(self, { recursive: true, force: true });
-  rmSync(`${DIR}/ws/AerieOS`, { recursive: true, force: true });
+  rmSync(self, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSync(`${DIR}/ws/AerieOS`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   ok(meta.apk === signed, `the app is offered the signed build, not a newer unsigned one (${meta.apk})`);
   ok(meta.apk_sha256 === createHash('sha256').update('signed').digest('hex'),
      `...read from the space whose origin is AerieOS's repository, not a folder named AerieOS (${meta.apk_sha256})`);
 });
 
+// ---- an app from before the window is told so --------------------------------------------
+// The app says the API it speaks in its User-Agent. One older than the
+// controller still answers is refused in a sentence on every route but
+// /api/meta, which is how it learns where the newer app is.
+await section('an app from before the window is told so', async () => {
+  const minApi = Number((serverPy.match(/^APP_API_MIN = (\d+)/m) || [])[1]);
+  const as = n => ({ ...H, 'User-Agent': `AerieOS-app/0.0.1 api/${n}` });
+  const ask = async (p, n, body) => { const r = await fetch(base + p, body ? { method: 'POST', headers: { ...as(n), 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: as(n) });
+    return { status: r.status, body: await r.json().catch(() => ({})) }; };
+  ok(minApi >= 1 && minApi <= surface.api && meta.body.api_min === minApi, `/api/meta says the oldest app API it answers, never above its own (${meta.body.api_min} of ${meta.body.api})`);
+  const floor = await ask('/api/status', minApi);
+  ok(floor.status === 200, `an app at the oldest it answers is answered (${floor.status})`);
+  const old = await ask('/api/status', minApi - 1);
+  ok(old.status === 426 && old.body.error === `this AerieOS app speaks API ${minApi - 1} and the controller needs ${minApi} or newer: update the app from its card on the controller's Library`
+     && old.body.api === surface.api && old.body.api_min === minApi,
+     `one from before it is refused in a sentence that says what to do (${old.status}: ${old.body.error})`);
+  const write = await ask('/api/prefs', minApi - 1, { project: 'alpha', prefs: {} });
+  ok(write.status === 426, `...a write as much as a read (${write.status})`);
+  const where = await ask('/api/meta', minApi - 1);
+  ok(where.status === 200 && typeof where.body.apk === 'string' && where.body.api_min === minApi,
+     `...while /api/meta still answers it, so it can say where the newer app is (${where.status})`);
+  const browser = await fetch(base + '/api/status', { headers: { ...H, 'User-Agent': 'Mozilla/5.0 (Android 14; Mobile; rv:130.0) Gecko/130.0 Firefox/130.0' } });
+  ok(browser.status === 200, `a browser on the same phone is asked no such number (${browser.status})`);
+});
+
 // ---- a row in each list the app reads ----------------------------------------------
 // A row's types are held only where there is a row, and the fixture leaves
-// most of these lists empty, so a type changed on one went unseen (B107).
+// most of these lists empty, so a type changed on one went unseen.
 // Each list the notebook or the tree fills gets a row here, through the verbs
 // a session or a person uses; the world is put back before the next file.
 await section("a row in each list the app reads", async () => {
-  const ENV = { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
-                WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha', BB_ROADMAP_PROJECT: 'alpha', BB_BUG_PROJECT: 'alpha',
-                BB_TESTS_PROJECT: 'alpha' };
+  const ENV = { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+                WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: 'alpha', AERIE_ROADMAP_PROJECT: 'alpha', AERIE_BUG_PROJECT: 'alpha',
+                AERIE_TESTS_PROJECT: 'alpha' };
   const bb = (...a) => execFileSync(join(REPO, 'scripts', 'aerie'), a, { env: ENV, encoding: 'utf8' });
   const post = async (p, b) => (await fetch(base + p, { method: 'POST', headers: H, body: JSON.stringify(b) })).json();
   bb('roadmap', 'add', 'a row the contract types', '--step', 'and a step');
@@ -77,7 +103,7 @@ await section("a row in each list the app reads", async () => {
   bb('rules', 'add', 'contract-row', 'A rule the contract types.', '--words', 'contract');
   // Held for the operator: the gate set to ask, and a session's add.
   await post('/api/prefs', { project: 'alpha', gate: { roadmap: 'ask' } });
-  bb('roadmap', 'add', 'a held row the contract types');
+  heldRun(() => bb('roadmap', 'add', 'a held row the contract types'));
   await post('/api/wiki', { project: 'alpha', action: 'save', name: 'Contract row', text: 'A page the contract types.' });
   mkdirSync(`${DIR}/ws/alpha/dist/shot`, { recursive: true });
   writeFileSync(`${DIR}/ws/alpha/dist/contract-row.apk`, 'an artifact');
@@ -118,7 +144,7 @@ for (const e of surface.endpoints) {
   const r = await get(path);
   if (r.status !== 200) { missing.push(`${e.path}: HTTP ${r.status} ${r.body?.error || ''}`); continue; }
   for (const f of e.fields || []) if (!(f in r.body)) missing.push(`${e.path}: no "${f}" in the answer`);
-  // ...and each as the type the app reads it as (R79 step 8).
+  // ...and each as the type the app reads it as.
   typed.push(...pinBreaks(r.body, (surface.types || {})[e.path], e.path));
   // The rows' fields, on the first row where there is one; a field pinned
   // with ? is one only some rows carry (a kind's own), so it may be absent.
@@ -134,7 +160,7 @@ for (const e of surface.endpoints) {
 ok(missing.length === 0, `every path the app reads answers with the fields it draws${missing.length ? ': ' + missing.join('; ') : ''}`);
 // Every row field the app reads is pinned a type, so a list the fixture
 // leaves empty still says what its rows hold, and is held to it wherever a
-// row turns up (B107).
+// row turns up.
 const untyped = [];
 for (const e of surface.endpoints) {
   if (e.method !== 'GET' || e.needs) continue;
@@ -159,7 +185,7 @@ ok(typed.length === 0 && unpinned.length === 0,
 // ---- every POST action the app sends is one the server knows --------------------------
 // Read from the source rather than sent: a real send would change the
 // fixture. The handler for each path, or the module it calls into (a
-// handler is a gate plus one call, R77), names its actions as `act == "x"`
+// handler is a gate plus one call), names its actions as `act == "x"`
 // or a tuple, and each one the contract lists must appear in one of them.
 const DASH = join(REPO, 'scripts', 'dashboard');
 const serverSrc = readdirSync(DASH).filter(f => f.endsWith('.py'))

@@ -1,32 +1,32 @@
-// Every Linux system Enroll node offers, walked on a real machine (roadmap
-// R97 step 5): for each, a VM made a node on a real VM host, then what a
+// Every Linux system Enroll node offers, walked on a real machine:
+// for each, a VM made a node on a real VM host, then what a
 // node does (toolchains, features, nginx, storage, a project synced, a
 // terminal), then Uninstall and the VM gone. What the vetted note in
 // systems.py says was walked is what this runs, so a change to the
 // provisioner is proved on every system again before a release.
 //
-//   BB_LAB_CONTROLLER  the dashboard to ask, e.g. http://controller.lan:7680
-//   BB_LAB_TOKEN       "user:password" for an administrator there (the lab's own)
-//   BB_LAB_VMHOST      the node with VM host installed that makes the VMs
-//   BB_LAB_PROJECT     a project there to make them in and to move onto each (hello)
-//   BB_LAB_HOME        that project's own node, which it goes back to (the VM host)
-//   BB_LAB_KEY         an ssh public key for the VMs' own account
-//   BB_LAB_SYSTEMS     the catalog's OS ids, comma-separated (every Linux one)
+//   AERIE_LAB_CONTROLLER  the dashboard to ask, e.g. http://controller.lan:7680
+//   AERIE_LAB_TOKEN       "user:password" for an administrator there (the lab's own)
+//   AERIE_LAB_VMHOST      the node with VM host installed that makes the VMs
+//   AERIE_LAB_PROJECT     a project there to make them in and to move onto each (hello)
+//   AERIE_LAB_HOME        that project's own node, which it goes back to (the VM host)
+//   AERIE_LAB_KEY         an ssh public key for the VMs' own account
+//   AERIE_LAB_SYSTEMS     the catalog's OS ids, comma-separated (every Linux one)
 //
 // Skipped in one line without them, like every lab suite. Slow by nature:
 // each system boots, provisions itself and walks for ten to twenty minutes.
 import { get } from 'node:http';
 import { ok, done, sleep, failed, record } from './lib.mjs';
 
-const CTL = (process.env.BB_LAB_CONTROLLER || '').replace(/\/$/, '');
-const CRED = process.env.BB_LAB_TOKEN || '';
-const HOST = process.env.BB_LAB_VMHOST || '';
-const KEY = process.env.BB_LAB_KEY || '';
+const CTL = (process.env.AERIE_LAB_CONTROLLER || '').replace(/\/$/, '');
+const CRED = process.env.AERIE_LAB_TOKEN || '';
+const HOST = process.env.AERIE_LAB_VMHOST || '';
+const KEY = process.env.AERIE_LAB_KEY || '';
 if (!CTL || !CRED || !HOST || !KEY){
-  console.log('SKIP  lab-systems: BB_LAB_CONTROLLER, BB_LAB_TOKEN, BB_LAB_VMHOST and BB_LAB_KEY are not all set');
+  console.log('SKIP  lab-systems: AERIE_LAB_CONTROLLER, AERIE_LAB_TOKEN, AERIE_LAB_VMHOST and AERIE_LAB_KEY are not all set');
   process.exit(0);
 }
-const PROJECT = process.env.BB_LAB_PROJECT || 'hello';
+const PROJECT = process.env.AERIE_LAB_PROJECT || 'hello';
 const auth = 'Basic ' + Buffer.from(CRED).toString('base64');
 const api = async (path, body) => {
   const r = await fetch(CTL + path, body === undefined
@@ -47,9 +47,9 @@ const nodes = async () => (await api('/api/v1/nodes')).nodes || [];
 const host = (await nodes()).find(n => n.id === HOST || n.name === HOST);
 ok(host && host.reported?.features?.vmhost?.installed, `the VM host named is enrolled with VM host installed (${host ? host.name : 'no node called ' + HOST})`);
 if (!host){ await done(null); process.exit(0); }
-const home = process.env.BB_LAB_HOME || host.id;
+const home = process.env.AERIE_LAB_HOME || host.id;
 const catalog = ((await api('/api/vms')).images || []).filter(i => !i.person).map(i => i.id);
-const SYSTEMS = (process.env.BB_LAB_SYSTEMS || catalog.join(',')).split(',').map(s => s.trim()).filter(Boolean);
+const SYSTEMS = (process.env.AERIE_LAB_SYSTEMS || catalog.join(',')).split(',').map(s => s.trim()).filter(Boolean);
 
 // One job on a node, waited for, its log's end.
 const exec = async (nid, argv) => {
@@ -68,7 +68,7 @@ for (const os of SYSTEMS){
   ok(made.ok, `[${os}] a VM made a node (${made.error || made.domain})`);
   if (!made.ok) continue;
   // Failed at once, not after 45 minutes, when the VM never takes an
-  // address (R107: Gentoo's image sat at its boot loader, and the walk
+  // address (Gentoo's image sat at its boot loader, and the walk
   // waited the whole time): its Screen on the VMs page shows why.
   const started = Date.now();
   let stuck = '';
@@ -95,7 +95,7 @@ for (const os of SYSTEMS){
     for (const [action, want] of [['install', true], ['remove', false]]){
       await api('/api/toolchains', { action, names: ['node'], node: nid });
       const d = await wait(async () => { const t = await api(`/api/toolchains?node=${nid}`); return t.job?.running ? null : t; }, 30 * 60000);
-      // An item says whether it is installed (B194: it has no state).
+      // An item says whether it is installed (it has no state).
       const it = (d?.items || []).find(i => i.name === 'node');
       ok(it?.installed === want, `[${os}] a toolchain ${action}s (${it ? `installed ${it.installed}${it.version ? ` ${it.version}` : ''}` : 'no node item'}${d?.job?.errors ? `; ${JSON.stringify(d.job.errors).slice(0, 200)}` : ''})`);
     }
@@ -111,7 +111,7 @@ for (const os of SYSTEMS){
       const up = !!x?.state?.running;
       ok(!!x && up === (action === 'deploy'), `[${os}] nginx ${action === 'deploy' ? 'runs as a container there' : 'comes off again'}${x && up !== (action === 'deploy') ? ` (running ${up})` : ''}`);
     }
-    // The Features section's installs where they apply (R107 step 3): VM
+    // The Features section's installs where they apply: VM
     // host where the machine has /dev/kvm (a VM made on a host that passes
     // virtualization through), the IOMMU on an Intel or AMD machine, each
     // installed and removed as a system job; the hosting firewall is a
@@ -148,8 +148,8 @@ for (const os of SYSTEMS){
       }
       ok(true, `[${os}] the hosting firewall does not apply here: this node runs sessions, and a GPU driver needs a card (${rep.gpu_card ? 'one reported' : 'none reported'})`);
     }
-    // Its disks measured on the Storage page (R107: storage, as R97's step
-    // 2 named): Measure now runs, and the page lists the node's filesystems.
+    // Its disks measured on the Storage page:
+    // Measure now runs, and the page lists the node's filesystems.
     const meas = await api('/api/v1/nodes', { action: 'storage', id: nid });
     if (meas.job) await wait(async () => ['succeeded', 'failed', 'canceled'].includes((await api(`/api/v1/jobs?id=${meas.job}`)).state), 10 * 60000, 5000);
     const st = await wait(async () => {
@@ -165,7 +165,7 @@ for (const os of SYSTEMS){
     ok(!!synced, `[${os}] ${PROJECT} syncs there`);
     ok(/README|\.git/.test(await exec(nid, ['sh', '-c', `ls -a /workspace/${PROJECT}`])), `[${os}] ...and its files are on the machine`);
     // What a terminal there would be, asked plainly: one that opens is told
-    // to ask for its websocket. node:http, not fetch (B196).
+    // to ask for its websocket. node:http, not fetch.
     const page = await new Promise(res => get(`${CTL}/termws?arg=sh:1:${PROJECT}`, { headers: { Authorization: auth } }, r => {
       let b = ''; r.setEncoding('utf8'); r.on('data', c => { b += c; }); r.on('end', () => res(b)); r.on('error', e => res(String(e)));
     }).on('error', e => res(String(e))));

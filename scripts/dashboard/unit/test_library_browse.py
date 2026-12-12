@@ -1,6 +1,6 @@
-"""The Library however big the catalog grows (R256): the index's topics and
+"""The Library however big the catalog grows: the index's topics and
 the day each entry was added are read, an index past what this build reads
-says so rather than dropping the rest unsaid (B975), and one look at the
+says so rather than dropping the rest unsaid, and one look at the
 Library is narrowed, counted and paged on the server: the front page's
 shelves of eight, a list a page at a time, every chip's count under the
 other narrowings, and what runs only on other systems counted and left out
@@ -54,7 +54,7 @@ class Index(unittest.TestCase):
 class Browse(unittest.TestCase):
     def setUp(self):
         idx, _ = catalogindex.parse(json.dumps({"version": 1, "packs": catalog(3000)}).encode())
-        self.rows = library.rows({"items": [], "platform": "linux/amd64"}, [], [], idx, {})
+        self.rows = library.rows({"items": [], "platform": "linux/amd64"}, [], idx, {})
 
     def look(self, **k):
         return library.browse(self.rows, kinds=KINDS, **k)

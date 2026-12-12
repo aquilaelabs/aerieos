@@ -1,5 +1,5 @@
 """A shipped toolchain's recipe, read from the catalog when the catalog's is
-newer (R234 step 4).
+newer.
 
 Every toolchain AerieOS ships is a row of config/toolchains.json, and each
 is also an official pack in the catalog, written from that row
@@ -103,6 +103,11 @@ def manifest_of(row):
             # Who the tool is by, and each of them where it carries several
             # makers' (packformat.maker_of), where the row says.
             **{k: row[k] for k in ("maker", "credits") if row.get(k)},
+            # Where its maker's notes for a version are (packformat.notes_refused).
+            **({"notes": row["notes"]} if row.get("notes") else {}),
+            # Its maker's own icon, a file the pack carries under the name
+            # the row gives it (config/pack-icons).
+            **({"icon": row["icon"]} if row.get("icon") else {}),
             **({"framework": packformat.least(numbered)} if packformat.least(numbered) else {}),
             "platforms": row.get("platforms") or ["linux/amd64"], "terms": row.get("terms") or [],
             "layout": {k: v for k, v in lay.items() if k in ("bin", "env", "tool")},
@@ -119,7 +124,7 @@ def row_of(m):
     row = {"name": m.get("name"), "label": m.get("label"), "about": m.get("about", ""),
            "platforms": m.get("platforms") or [], "terms": m.get("terms") or [], "layout": lay}
     row.update({k: sh[k] for k in SHIPPED_KEYS if k in sh})
-    row.update({k: m[k] for k in ("maker", "credits") if m.get(k)})
+    row.update({k: m[k] for k in ("maker", "credits", "notes", "icon") if m.get(k)})
     if rev_of(sh) > 1:
         row["rev"] = rev_of(sh)
     return row
@@ -245,7 +250,7 @@ def wanted(index, shipped_rows):
         # An index names a toolchain with its colon as a hyphen.
         name = next((n for n in have if n.replace(":", "-") == e.get("name")), None)
         rev = e.get("shipped_rev")
-        if name and e.get("tier") == "official" and not e.get("withdrawn") and e.get("kind", "pack") == "pack" \
+        if name and e.get("tier") == "official" and not e.get("withdrawn") and packformat.packed(e) \
                 and isinstance(rev, int) and not isinstance(rev, bool) and rev > have[name]:
             out.append((name, e))
     return out

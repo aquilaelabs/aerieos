@@ -1,5 +1,5 @@
-"""A project's tree as it was each day, kept for the days its settings say
-(R165), so a node gone wrong, or compromised, cannot destroy the original
+"""A project's tree as it was each day, kept for the days its settings say,
+so a node gone wrong, or compromised, cannot destroy the original
 through its synced copy.
 
 What is kept is exactly what a node can change: every file the sync
@@ -28,6 +28,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import beneath
 import paths
 import wssync
 
@@ -37,7 +38,11 @@ projects = None           # set by server.py: () -> [project names]
 audit = None
 CHECK_EVERY = 1800        # seconds between looks for a project with no snapshot today
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}(T\d{6}-before-restore)?")
-_lock = threading.Lock()
+# Held by every take, by the daily pass and by a restore, one inside
+# another in one thread: an object a take has stored is named by no day
+# until its day is written, and the pass that removes unnamed objects must
+# not run in between.
+_lock = threading.RLock()
 
 
 def configure(*, workspace, days, names, audit_fn=None):
@@ -106,43 +111,46 @@ def _put_object(path, size):
 
 def take(project, why=""):
     """Snapshot the project's tree now. `why` names one that is not the
-    day's own (before a restore), kept beside the day's rather than over it."""
-    root = _root(project)
-    prev = {}
-    kept = days(project)
-    if kept:
-        prev = (_manifest(project, kept[0]["day"]) or {}).get("files") or {}
-    files = {}
-    for rel in wssync._walk(root):
-        p = root / rel
-        e = wssync._entry(p)
-        if e is None:
-            continue
-        size, mtime, mode, link = e  # noqa: F841 (size rides the manifest below)
-        if link:
-            files[rel] = ["", 0, mtime, 0o777, link]
-            continue
-        was = prev.get(rel)
-        if was and was[0] and was[1] == size and was[2] == mtime and _obj(was[0]).exists():
-            files[rel] = [was[0], size, mtime, mode, ""]
-            continue
-        try:
-            files[rel] = [_put_object(p, size), size, mtime, mode, ""]
-        except OSError:
-            continue
-    now = time.time()
-    name = datetime.fromtimestamp(now).strftime("%Y-%m-%d") \
-        + (datetime.fromtimestamp(now).strftime("T%H%M%S") + "-" + why if why else "")
-    d = _days_dir(project)
-    d.mkdir(parents=True, exist_ok=True)
-    tmp = d / f".{name}.json"
-    tmp.write_text(json.dumps({"at": int(now), "why": why, "files": files}))
-    os.replace(tmp, d / f"{name}.json")
-    return {"ok": True, "day": name, "files": len(files)}
+    day's own (before a restore), kept beside the day's rather than over it.
+    Under the lock the daily pass holds, so what it stores is never removed
+    as unnamed before its day is written."""
+    with _lock:
+        root = _root(project)
+        prev = {}
+        kept = days(project)
+        if kept:
+            prev = (_manifest(project, kept[0]["day"]) or {}).get("files") or {}
+        files = {}
+        for rel in wssync._walk(root):
+            p = root / rel
+            e = wssync._entry(p)
+            if e is None:
+                continue
+            size, mtime, mode, link = e  # noqa: F841 (size rides the manifest below)
+            if link:
+                files[rel] = ["", 0, mtime, 0o777, link]
+                continue
+            was = prev.get(rel)
+            if was and was[0] and was[1] == size and was[2] == mtime and _obj(was[0]).exists():
+                files[rel] = [was[0], size, mtime, mode, ""]
+                continue
+            try:
+                files[rel] = [_put_object(p, size), size, mtime, mode, ""]
+            except OSError:
+                continue
+        now = time.time()
+        name = datetime.fromtimestamp(now).strftime("%Y-%m-%d") \
+            + (datetime.fromtimestamp(now).strftime("T%H%M%S") + "-" + why if why else "")
+        d = _days_dir(project)
+        d.mkdir(parents=True, exist_ok=True)
+        tmp = d / f".{name}.json"
+        tmp.write_text(json.dumps({"at": int(now), "why": why, "files": files}))
+        os.replace(tmp, d / f"{name}.json")
+        return {"ok": True, "day": name, "files": len(files)}
 
 
 def pin(project, day, on=True):
-    """Keep one day whatever the days kept say (R105, the operator, 22 Oct),
+    """Keep one day whatever the days kept say,
     or let it go with the rest again: a mark in the day's own record."""
     if not DAY.fullmatch(str(day or "")):
         return {"error": "not a day kept here"}
@@ -163,8 +171,8 @@ def pin(project, day, on=True):
 
 
 def prune(project, keep):
-    """Days older than `keep` go, and a pinned day stays. At 0 nothing goes
-    (the operator, 13 Nov): 0 is no snapshot taken, and the ones a
+    """Days older than `keep` go, and a pinned day stays. At 0 nothing goes:
+    0 is no snapshot taken, and the ones a
     repository has are a person's to let go, by keeping some days again.
     It removed them all, so a repository set to 0 lost what it could be
     restored from at the next daily look."""
@@ -230,7 +238,12 @@ def start():
 def restore(project, day, rel="", who=""):
     """The whole tree as of `day`, or the one file `rel`. The tree as it is
     now is snapshotted first. Files are written whole into place; in a whole
-    restore, files the day did not have are removed. Answers what changed."""
+    restore, files the day did not have are removed. Answers what changed.
+    A day whose stored contents are not all there any more is not restored
+    in part: the answer says how many are missing, and nothing is written.
+    Every write is held inside the tree (beneath): a file whose folder is
+    now a link out of it, a link that would climb out, and a file where a
+    folder now is are left alone and counted in the answer's `skipped`."""
     if not DAY.fullmatch(day or ""):
         return {"error": "not a snapshot"}
     m = _manifest(project, day)
@@ -240,42 +253,45 @@ def restore(project, day, rel="", who=""):
     if rel and rel not in files:
         return {"error": f"{rel} was not in {project} on {day}"}
     with _lock:
-        before = take(project, why="before-restore")
         root = _root(project)
-        wrote = removed = 0
+        missing = 0
+        for path, v in files.items():
+            if (rel and path != rel) or not wssync._rel_ok(path) or v[4] or _obj(v[0]).exists():
+                continue
+            cur = wssync._entry(root / path)
+            with contextlib.suppress(OSError):
+                if cur and not cur[3] and wssync._sha_file(root / path) == v[0]:
+                    continue                  # as it was that day already: nothing to fetch
+            missing += 1
+        if missing:
+            return {"error": f"the store no longer holds {missing} of that day's files, so nothing was restored"}
+        before = take(project, why="before-restore")
+        wrote = removed = skipped = 0
         for path, v in sorted(files.items()):
             if rel and path != rel:
                 continue
             if not wssync._rel_ok(path):
+                skipped += 1
                 continue
             sha, _size, _mtime, mode, link = v
             p = root / path
             cur = wssync._entry(p)
-            if link:
-                if cur and cur[3] == link:
+            try:
+                if link:
+                    if cur and cur[3] == link:
+                        continue
+                    beneath.link(root, path, link, make=True)
+                    wrote += 1
                     continue
-                p.parent.mkdir(parents=True, exist_ok=True)
-                with contextlib.suppress(FileNotFoundError):
-                    p.unlink()
-                os.symlink(link, p)
+                if cur and not cur[3] and wssync._sha_file(p) == sha:
+                    continue
+                with open(_obj(sha), "rb") as s, \
+                        beneath.replacing(root, path, make=True, tmp=f".bbsync-restore-{p.name}", mode=st.S_IMODE(mode) or 0o644) as out:
+                    for chunk in iter(lambda: s.read(1 << 20), b""):
+                        out.write(chunk)
                 wrote += 1
-                continue
-            if cur and not cur[3] and wssync._sha_file(p) == sha:
-                continue
-            src = _obj(sha)
-            if not src.exists():
-                continue
-            p.parent.mkdir(parents=True, exist_ok=True)
-            tmp = p.with_name(f".bbsync-restore-{p.name}")
-            with open(src, "rb") as s, open(tmp, "wb") as out:
-                for chunk in iter(lambda: s.read(1 << 20), b""):
-                    out.write(chunk)
-            os.chmod(tmp, st.S_IMODE(mode) or 0o644)
-            if p.is_dir() and not p.is_symlink():
-                tmp.unlink(missing_ok=True)
-                continue
-            os.replace(tmp, p)
-            wrote += 1
+            except (beneath.Outside, IsADirectoryError, NotADirectoryError):
+                skipped += 1
         if not rel:
             for path in list(wssync._walk(root)):
                 if path not in files:
@@ -287,5 +303,5 @@ def restore(project, day, rel="", who=""):
         wssync.changed(project)
     if audit:
         audit(who or "operator", "snapshot-restore", project, {"day": day, "path": rel, "wrote": wrote,
-                                                              "removed": removed, "undo": before.get("day")})
-    return {"ok": True, "wrote": wrote, "removed": removed, "undo": before.get("day")}
+                                                              "removed": removed, "skipped": skipped, "undo": before.get("day")})
+    return {"ok": True, "wrote": wrote, "removed": removed, "skipped": skipped, "undo": before.get("day")}

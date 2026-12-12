@@ -1,4 +1,4 @@
-// The Keys page (R154), Controller's, an administrator's: the install key
+// The Keys page, Controller's, an administrator's: the install key
 // and everything the install keeps sealed under it. With INSTALL_KEY not
 // set the install made its own key at its first start (lib/boot.sh), which
 // this page shows to save and changes, live: what is kept under it is
@@ -6,7 +6,7 @@
 // shown and changed there. Each account's own key, for its sign-ins on the
 // nodes, is on its Profile (keyMineSection).
 //
-// Chrome from docSurface(); the hard rules are uniform.mjs's. Data from
+// Chrome from docSurface; the hard rules are uniform.mjs's. Data from
 // POST /api/keys, read when the page opens and after each change.
 
 "use strict";
@@ -33,8 +33,9 @@ function loadKeys(){
 // Where the key is kept, in a person's words.
 const KEYS_WHERE = {secrets: "the secrets folder", state: "beside the state, in /config", env: "the environment (INSTALL_KEY)"};
 const KEYS_KIND = {git: "Git token", setting: "Controller setting", signing: "Signing key", "two-factor": "Two-factor",
-                   account: "Account key", forge: "Linked forge", "sign-in": "Agent sign-in", reach: "Bell destination", router: "Model router"};
-const KEYS_WHEN = s => s ? new Date(s * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
+                   account: "Account key", forge: "Linked forge", "sign-in": "Agent sign-in", reach: "Bell destination", router: "Model router",
+                   tls: "Certificate key", certificate: "Certificate key", share: "Share password", adopted: "Adopted containers"};
+const KEYS_WHEN = s => s ? fmtTime(s * 1000, {day: "numeric", month: "short", year: "numeric"}) : "";
 
 function keysNotices(k){
   const out = [];
@@ -91,14 +92,16 @@ function renderKeysInto(i){
   if (keysData === null){
     d.setBar("");
     drawHTML(d.list, keysErr ? `<div class="field"><div class="notice bad">${esc(keysErr)}</div></div>`
-      : skTpl(pageHead({facts: [["Install key", GHOST], ["Kept in", GHOST], ["Saved", GHOST]]})
+      : skTpl(pageHead({about: true, facts: [["Install key", GHOST], ["Kept in", GHOST], ["Saved", GHOST]]})
         + docSection("keys", "install", "Install key", "", skRows(1)) + docSection("keys", "kept", "Kept under it", "", skRows(3))));
     if (!keysErr) loadKeys();
     return;
   }
   const k = keysData.install || {}, rows = keysData.kept || [];
   d.setBar("");
-  patch(d.list, pageHead({facts: k.where ? [
+  // One line: a key not saved yet is news; the rest is Details.
+  patch(d.list, pageHead({line: [k.where ? {text: `kept in ${KEYS_WHERE[k.where]}`} : {text: "no install key"},
+                                 k.where && k.changeable && !k.saved ? {text: "not saved yet", tone: "warn"} : null], about: true, facts: k.where ? [
       ["Install key", k.fingerprint, {cls: "keyfp"}], ["Kept in", KEYS_WHERE[k.where]],
       ["Made", KEYS_WHEN(k.made)], ["Changed", k.changed && k.changed !== k.made ? KEYS_WHEN(k.changed) : ""],
       ["Saved", k.changeable ? (k.saved ? "yes" : "not yet") : ""]] : [["Install key", "none"]]})
@@ -115,6 +118,10 @@ function keysGo(r){
   if (where === "profile") return openProfileTab();
   if (where === "user") return openUsersTab();
   if (where === "agents") return arg ? openLibraryOn(arg) : openLibrary();
+  // The router's keys on its node's page, the certificate on the Network
+  // page's Connection: both opened nothing.
+  if (where === "nodes") return openThing(arg, "service:model-router");
+  if (where === "settings") return openNetworkTab();
 }
 
 async function keysChange(btn){
@@ -150,13 +157,12 @@ function wireKeys(root){
   });
   on("bKeyHide", () => { keysShown = ""; readMoved("keys"); drawPanes(); });
   on("bKeyCopy", async () => {
-    try{ await navigator.clipboard.writeText(keysShown); notify("install key copied"); }
-    catch(e){ notify("copy: " + failWords(e), true); }
+    await copyText(keysShown, "install key copied");
   });
   on("bKeyDown", () => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([`INSTALL_KEY=${keysShown}\n`], {type: "text/plain"}));
-    a.download = "builderbot-install-key.env";
+    a.download = "install-key.env";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
@@ -171,21 +177,21 @@ function wireKeys(root){
 }
 
 // ---- an account's own key store, on its Profile ---------------------------
-// What is kept under the account's own key (R154): the key, made for it and
+// What is kept under the account's own key: the key, made for it and
 // kept by the controller, which its coding agents' sign-ins on the nodes are
 // sealed with; and each token it gave a repository (a project's settings, a
 // clone, a link to a host), kept here and not in the install's store, with
-// the projects that use it (the operator, 27 Oct). Nothing is added here:
+// the projects that use it. Nothing is added here:
 // a token arrives with the repository it was given for. Never shown and
 // never downloaded: Change makes another key, Remove takes out a token no
 // project uses, and Purge empties the store after a plain confirmation, no
 // password or code asked, since a person who forgot theirs, or fears it
 // stolen, must still be able to.
 //
-// An unlock that gives up less (R158 step 5): a token is opened per use for
+// An unlock that gives up less: a token is opened per use for
 // the window picked here (a quarter of an hour, an hour, eight hours, or
 // while signed in), Lock lets go of everything opened, and the uses are
-// listed under the store. A key of the person's own (R157): Hold the key
+// listed under the store. A key of the person's own: Hold the key
 // yourself moves the store under a passkey's PRF secret or a key they keep,
 // which the controller never holds, so it opens only while they unlock it.
 let keyMine = null;
@@ -239,12 +245,11 @@ function keyMineSection(){
       ? `<div class="notice">Locked: nothing of yours opens until you unlock it, your pushes and pulls wait, and a terminal you open on a node asks for it first.</div>`
       : m.own ? `<div class="hint">Not even this AerieOS's owner opens what is here without ${m.how === "passkey" ? "your passkey" : "the key you keep"}. Forgetting it means signing in to every agent again and giving each space a token again; Purge still works without it.</div>` : ""}
     ${forgesHtml}
-    <div class="actbar"><label class="pick"><span class="pickw">Unlock for</span>
-        <select id="ksFor">${KS_FOR.map(([v, l]) => `<option value="${v}"${v === m.for ? " selected" : ""}>${l}</option>`).join("")}</select></label>
-      ${locked ? `<button type="button" class="primary" id="bKsUnlock">Unlock</button>` : `<button type="button" id="bKsLock">Lock</button>`}
-      ${m.own ? `<button type="button" id="bKsOwnBack"${locked ? " disabled" : ""}>Give the key back</button>`
-              : `${m.has ? `<button type="button" id="bKeyMine">Change key</button>` : ""}<button type="button" id="bKsOwn">Hold the key yourself</button>`}
-      <button type="button" class="danger" id="bKsPurge">Purge</button></div>`;
+    ${formBox({fields: [formField("ksFor", "Unlock for", `<select id="ksFor">${KS_FOR.map(([v, l]) => `<option value="${v}"${v === m.for ? " selected" : ""}>${l}</option>`).join("")}</select>`)],
+      foot: [`<button type="button" class="danger lead" id="bKsPurge">Purge</button>`,
+        m.own ? `<button type="button" id="bKsOwnBack"${locked ? " disabled" : ""}>Give the key back</button>`
+              : `${m.has ? `<button type="button" id="bKeyMine">Change key</button>` : ""}<button type="button" id="bKsOwn">Hold the key yourself</button>`,
+        locked ? `<button type="button" class="primary" id="bKsUnlock">Unlock</button>` : `<button type="button" id="bKsLock">Lock</button>`]})}`;
   const uses = (keyMineUses || []).slice(0, 20);
   const usesHtml = uses.length
     ? tblWrap(KS_USE_COLS, uses.map(u => `<div class="row">${tblLine(KS_USE_COLS, [
@@ -296,7 +301,7 @@ async function keyStoreUnlock(said = "Unlock your key store?"){
   return true;
 }
 
-// The move under a key of the person's own (R157 step 1): how it is held,
+// The move under a key of the person's own: how it is held,
 // the projects whose background work runs with a token of theirs, said
 // before they choose, and what it costs.
 async function keyStoreOwn(b){

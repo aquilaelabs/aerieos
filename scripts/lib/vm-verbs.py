@@ -1,12 +1,12 @@
-"""Behind `aerie vm` (cmd_vm in bb): a project's VMs (R91), made, listed, started,
+"""Behind `aerie vm` (cmd_vm in bb): a project's VMs, made, listed, started,
 stopped, snapshotted and removed through /api/vms. A session works on its own
 project's under its Make VMs dial: deny refuses, ask waits for the
 administrators on their bell, auto does it now. A new VM is made from an OS
 in the catalog (aerie vm os) and lets in the session's own ssh key, made here
 when the session has none.
 
-BB_PROJECT is the project; the rest is argv: the verb, then its words. The
-auth header is bbapi's own (BB_AUTH_HEADER, from aerie).
+AERIE_PROJECT is the project; the rest is argv: the verb, then its words. The
+auth header is bbapi's own (AERIE_AUTH_HEADER, from aerie).
 """
 import os
 import re
@@ -16,15 +16,16 @@ import time
 
 import bbapi
 import waits
-from say import die
+from say import SAY, die
+import product  # noqa: E402  (the product's names)
 
-PROJECT = os.environ.get("BB_PROJECT", "")
+PROJECT = os.environ.get("AERIE_PROJECT", "")
 USAGE = """usage: aerie vm [list]
        aerie vm os
-       aerie vm new NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE]
+       aerie vm add NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE]
                  [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "what it is for"
-       aerie vm start|stop|restart|rm NAME [--force]
-       aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-rm NAME SNAP
+       aerie vm start|stop|restart|remove NAME [--force]
+       aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-remove NAME SNAP
        aerie vm grow NAME [vda|vdb|vdc|vdd] GB | disk-add NAME GB | eject NAME
        aerie vm hardware NAME [--pin 2,3|none] [--share-cpus] [--mem-max 8G|none] [--share PATH|none] [--ro]
        aerie vm autostart NAME on|off
@@ -61,7 +62,7 @@ def cmd_list(_args):
 
 
 def hw_said(v):
-    """What a VM was given beyond its size (R100), in the words its row uses."""
+    """What a VM was given beyond its size, in the words its row uses."""
     hw, bits = v.get("hw") or {}, []
     if hw.get("cpuset"):
         bits.append(f"pinned to threads {', '.join(map(str, hw['cpuset']))}")
@@ -108,11 +109,11 @@ def own_key(path):
     pub = os.path.join(home, "id_ed25519.pub")
     if not os.path.isfile(pub):
         os.makedirs(home, mode=0o700, exist_ok=True)
-        r = subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"builderbot {PROJECT}",
+        r = subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"{product.SLUG} {PROJECT}",
                             "-f", pub[:-4]], capture_output=True, text=True, check=False)
         if r.returncode:
             die(f"could not make an ssh key for the VM: {r.stderr.strip()}")
-        print(f"[builderbot] made {pub[:-4]} for the VM to let this session in", file=sys.stderr)
+        print(f"{SAY} made {pub[:-4]} for the VM to let this session in", file=sys.stderr)
     return open(pub, encoding="utf-8").read().strip()
 
 
@@ -125,12 +126,12 @@ def answered(r, what):
     if r.get("error"):
         die(r["error"])
     if r.get("id") and not r.get("job"):
-        print(f"[builderbot] asked {r.get('to') or 'the administrators'} (#{r['id']}): {what} is on their bell, "
+        print(f"{SAY} asked {r.get('to') or 'the administrators'} (#{r['id']}): {what} is on their bell, "
               "waiting up to 15 minutes for Allow (Make VMs is ask)", file=sys.stderr)
         o = waits.outcome("", r["id"], "denied on the dashboard; nothing ran")
         if o.get("code"):
             die(o.get("out") or "refused")
-        print(f"[builderbot] allowed: {o.get('out')}")
+        print(f"{SAY} allowed: {o.get('out')}")
         return o.get("out")
     return r.get("job")
 
@@ -145,7 +146,7 @@ def wait_state(name, until, minutes=30):
             return None
         st = v.get("state") or ""
         if st != said:
-            print(f"[builderbot] {name}: {st}", file=sys.stderr)
+            print(f"{SAY} {name}: {st}", file=sys.stderr)
             said = st
         if st not in until:
             return v
@@ -199,9 +200,9 @@ def cmd_new(args):
             die(USAGE)
         opts[k.lstrip("-")] = rest.pop(0)
     if not opts["os"]:
-        die("aerie vm new needs --os: aerie vm os lists what there is")
+        die("aerie vm add needs --os: aerie vm os lists what there is")
     if not opts["why"]:
-        die('aerie vm new needs --why "what it is for": a person may read it before allowing')
+        die('aerie vm add needs --why "what it is for": a person may read it before allowing')
     body = {"action": "new", "name": name, "os": opts["os"], "node": opts["node"], "why": opts["why"],
             "keys": [own_key(opts["key"])], "user": opts["user"] or "builder", "node_agent": agent}
     if opts["vcpus"]:
@@ -220,7 +221,7 @@ def cmd_new(args):
     v = wait_state(name, ("making",))
     if not v or v.get("state") == "failed":
         die(f"{name} was not made: {(v or {}).get('error') or 'its job on the Jobs page says why'}")
-    print(f"[builderbot] {name} is made on {v.get('node_name')}: aerie vm ssh {name} once it has its address (aerie vm list)")
+    print(f"{SAY} {name} is made on {v.get('node_name')}: aerie vm ssh {name} once it has its address (aerie vm list)")
 
 
 def cmd_action(verb, args):
@@ -237,7 +238,7 @@ def cmd_action(verb, args):
     if "--force" in args:
         body["force"] = True
     job = answered(post(body), f"{verb} {name}")
-    print(f"[builderbot] {verb} {name}: queued" + (f" as {job}" if job else ""))
+    print(f"{SAY} {verb} {name}: queued" + (f" as {job}" if job else ""))
 
 
 def cmd_disk(verb, args):
@@ -254,11 +255,11 @@ def cmd_disk(verb, args):
         if verb == "grow":
             body["disk"] = rest[0] if len(rest) > 1 else "vda"
     job = answered(post(body), f"{verb} {name}")
-    print(f"[builderbot] {verb} {name}: queued" + (f" as {job}" if job else ""))
+    print(f"{SAY} {verb} {name}: queued" + (f" as {job}" if job else ""))
 
 
 def cmd_hardware(args):
-    """A stopped VM's hardware beyond its size (R100), what is named and no
+    """A stopped VM's hardware beyond its size, what is named and no
     more: --pin, --mem-max, --share, each none to take it off."""
     if not args or args[0].startswith("-"):
         die(USAGE)
@@ -267,11 +268,11 @@ def cmd_hardware(args):
     if left or not hw:
         die(USAGE)
     job = answered(post({"action": "hardware", "name": name, "hw": hw, "why": f"hardware of {name}"}), f"{name}'s hardware")
-    print(f"[builderbot] {name}'s hardware: queued" + (f" as {job}" if job else "") + "; it takes effect at its next start")
+    print(f"{SAY} {name}'s hardware: queued" + (f" as {job}" if job else "") + "; it takes effect at its next start")
 
 
 def cmd_devices(args):
-    """The USB devices on this project's VM hosts (R116), each with what
+    """The USB devices on this project's VM hosts, each with what
     holds it, for a session to name one in aerie vm usb."""
     d = read()
     hosts = [h for h in d.get("hosts") or [] if not args or h.get("name") == args[0] or h.get("id") == args[0]]
@@ -290,7 +291,7 @@ def cmd_devices(args):
 
 
 def cmd_usb(args):
-    """A USB device to a VM, or back (R116 step 6): always held for a person
+    """A USB device to a VM, or back: always held for a person
     on the bell, since a device can be a disk or a key."""
     if len(args) < 3 or args[1] not in ("give", "take"):
         die(USAGE)
@@ -306,7 +307,7 @@ def cmd_usb(args):
         die(USAGE)
     r = post({"action": f"usb-{verb}", "name": name, "usb": usb, "why": f"{verb} {dev} {'to' if verb == 'give' else 'from'} {name}"})
     job = answered(r, f"{dev} {'to' if verb == 'give' else 'back from'} {name}")
-    print(f"[builderbot] {dev} {'to' if verb == 'give' else 'back from'} {name}: queued" + (f" as {job}" if job else "")
+    print(f"{SAY} {dev} {'to' if verb == 'give' else 'back from'} {name}: queued" + (f" as {job}" if job else "")
           + "; a running VM has it now, a stopped one from its next start")
 
 
@@ -316,7 +317,7 @@ def cmd_autostart(args):
     on = args[1] == "on"
     answered(post({"action": "autostart", "name": args[0], "on": on, "why": f"autostart {args[1]} for {args[0]}"}),
              f"{args[0]} starting with its host")
-    print(f"[builderbot] {args[0]} {'starts' if on else 'no longer starts'} with its host")
+    print(f"{SAY} {args[0]} {'starts' if on else 'no longer starts'} with its host")
 
 
 def cmd_ip(args):
@@ -334,7 +335,7 @@ def cmd_ssh(args):
     # The key own_key made and the hosts it met, named from $HOME as it made
     # them: ssh reads the Unix account's home from the password file, which
     # for an account's session is the shared session account's, where there
-    # is no key and .ssh cannot be written (B307).
+    # is no key and .ssh cannot be written.
     home = os.path.expanduser("~/.ssh")
     key = os.path.join(home, "id_ed25519")
     pick = (["-i", key, "-o", "IdentitiesOnly=yes"] if os.path.isfile(key) else []) \

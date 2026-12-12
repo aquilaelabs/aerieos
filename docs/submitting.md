@@ -90,14 +90,15 @@ mkdir -p "$d/bin" && tar -xzf "$d/dl/hexkit.tgz" -C "$d/bin" hexkit && rm "$d/dl
 
 Every field is in [Writing one](tool-packs.md#writing-one); what a verb may
 run is in [Verbs](tool-packs.md#verbs). A new version of the tool is a new
-commit of your pack, and a new pin in the catalog.
+commit of your pack, and a new pin in the catalog, which the catalog takes
+from your repository by itself ([After it is in](#after-it-is-in)).
 
 **Every download is held.** A script that fetches for itself is held by
 nothing AerieOS can see, and the pack's card says **open**. A manifest that
 declares each file instead (`install.fetch`, pack format 5, as above: its
 address, the sha256 of what the address answers or its publisher's
-signature, and where in the pack it is kept) has each one fetched and
-checked, and its steps run with no network. The card of such a pack says
+signature with the version it is, and where in the pack it is kept) has
+each one fetched and checked, and its steps run with no network. The card of such a pack says
 **pinned**. One whose pinned installer has to
 download the rest from its vendor says so in one sentence
 (`install.online`), and its card says **installer**, with the sentence.
@@ -158,8 +159,8 @@ What each part means, and what an agent needs to be taken at all:
 
 - **The guards are not optional.** `hooks.events` must name the agent's own
   event before a tool (`pre`), on a prompt (`prompt`) and at the end of a
-  turn (`stop`). An agent with no hooks to hold it by is refused, as a
-  shipped one would be. An agent whose hooks are not one of the two named
+  turn (`stop`). An agent with no hooks to hold it by is refused, as one
+  of AerieOS's own would be. An agent whose hooks are not one of the two named
   shapes describes its own protocol as data
   ([A protocol of its own](tool-packs.md#a-protocol-of-its-own)).
 - **The sign-in is described, never scripted.** `signin.flow` says how the
@@ -170,7 +171,7 @@ What each part means, and what an agent needs to be taken at all:
   without it the agent signs in in its session's terminal. Every key is in
   [A sign-in from the page](tool-packs.md#a-sign-in-from-the-page).
 - **Its name is its sessions' name** (`kite-myspace`): 2 to 16 lowercase
-  letters and digits, never a shipped agent's.
+  letters and digits, never the name of an agent AerieOS carries.
 - `"framework"` says the newest thing the manifest uses
   ([The framework's version](tool-packs.md#the-frameworks-version)), and
   the check holds a manifest to the version it says: here 2.2, for a
@@ -269,7 +270,12 @@ maintainer will read.
 pack**, and give it your repository (or paste the manifest, or upload the
 folder). **Look** reads the manifest and shows what it would fetch and run,
 every verb with the exact words it runs, its terms and what it touches, or
-says in a sentence what is wrong with the manifest. **Add** keeps it, as
+says in a sentence what is wrong with the manifest. It names, on a line of
+its own, each key it does not read, wherever it is, by its dotted path
+(Not read by this AerieOS: `agent.hooks.promt_fires`): a key AerieOS does
+not know is passed over rather than refused, so a misspelled one would turn
+its feature off in silence. Put each right, or start a note of your own
+with `x-`. **Add** keeps it, as
 Sideloaded. Install it on a node from its card, tick it in a space's
 **Settings**, **Toolchains**, and run its verbs from a session there
 (`aerie tool hexkit dump FILE`). [Adding one](tool-packs.md#adding-one) has
@@ -323,7 +329,7 @@ AerieOS's own validators as every supported release carries them.
    | `format` | The manifest's `format`, when it is more than 1. |
    | `held` | What the manifest's downloads are held to, the word **Look** shows for your pack: `pinned` or `installer`. With `installer`, `online` repeats the manifest's sentence. The check works the word out from your manifest and refuses an entry that says another, says none, or reads `open`. |
    | `works_with` | The manifest's `works_with`, when it names any: an install on another release line does not list the entry. |
-   | `kind` | `"app"` for a Docker app; left out for a pack. |
+   | `kind` | `"app"` for a Docker app; left out for a pack. What your entry is ([What an entry is](tool-packs.md#what-an-entry-is)) is read from your manifest, and the catalog's own tool writes the word here for you. |
    | `agent`, `label` | `true` and the agent's name, for a pack that brings a coding agent. |
    | `withdrawn` | `false`. |
 
@@ -338,12 +344,15 @@ AerieOS's own validators as every supported release carries them.
    The first line fetches each AerieOS release the catalog supports
    (`aerieos-releases` lists them); the second holds your entry to every
    one that reads its format. It prints each problem in a sentence and
-   ends `0 problems` when there are none. Where the first line says no
+   ends `0 problems` when there are none. A key every release it asks
+   leaves unread is one, and a key only some of them name (a release from
+   before naming keys inside an object names the top alone) is said as a
+   note: each by its dotted path, as **Look** names it. Where the first line says no
    release is listed yet, name AerieOS's branch for it to fetch instead:
    `tools/aerieos-checkouts.sh main`.
 
-Do not sign anything: `index.sig` is the maintainers', and a pull request
-that changes it is not merged.
+Do not sign anything: never change `index.sig`, which the maintainers' sign
+workflow commits to the change's branch before it is merged.
 
 ## Open the pull request
 
@@ -386,9 +395,12 @@ The check runs on the pull request. A red check says why in its log.
   not, and its page says so. Declare what your install downloads
   ([Declared downloads](tool-packs.md#declared-downloads)): each file's
   address and sha256 in the manifest, so AerieOS fetches and checks it and
-  your steps run with no network.
-- **Sign and merge.** The index is signed with the maintainers' key and the
-  pull request merged. From then on every install lists the entry at its
+  your steps run with no network. Your steps write inside your pack's own
+  folder and nowhere else: a node runs them in a view where the rest is
+  read-only or out of sight ([Where its steps run](tool-packs.md#declared-downloads)).
+- **Sign and merge.** A maintainer runs the catalog's `sign` workflow for
+  the change's branch, whose key only a maintainer's approval releases;
+  it commits the signed index there, and the pull request is merged. From then on every install lists the entry at its
   next look at the catalog.
 
 Vetting says the pack does what its manifest says and fetches what it says
@@ -399,11 +411,21 @@ from whom it says. It is not a promise about the tool itself.
 - **A pin is for good.** An entry stays at the commit it pins until a later
   signed index pins a newer one. So the commit must stay in your
   repository: never rewrite the branch it is on.
-- **An update is another pull request** that moves `commit` and `sha256`
-  (and `framework` or `format`, if the manifest now uses more). An install
-  that holds the pack sees **Manifest update** on its card, with what the
-  new pin changes marked verb by verb, and takes it when a person says so.
-  Nothing updates by itself.
+- **An update needs no pull request of yours.** The catalog looks at your
+  repository's default branch every day. A newer commit that moves a pin
+  and nothing else (a declared download's version and its sha256) is
+  pinned and signed there by itself once it has waited a few days, where
+  the maintainers marked your entry to be followed when they took it.
+  Where they did not, or where the commit changes anything more (a step,
+  an address, a file), the catalog's own job opens the pull request for
+  the maintainers to read, saying what changed. To have your pack's own
+  pins move without you as well, add the catalog's
+  `templates/follow-pins.yml` to your repository: it runs AerieOS's pin
+  tool there once a day, by what each download's `track` and `found` say,
+  and commits what moved.
+- **An install takes an update when a person says so.** One that holds the
+  pack sees **Manifest update** on its card, with what the new pin changes
+  marked verb by verb. Nothing updates on an install by itself.
 - **What is there is never rewritten.** The framework only grows: a
   manifest valid today is valid on every later AerieOS, so no change to
   AerieOS or to the catalog will ask you to rewrite an entry.

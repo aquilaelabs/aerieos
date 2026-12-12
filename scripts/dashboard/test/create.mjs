@@ -4,7 +4,7 @@
 // clone path is tested up to its URL allow-list: the list is the thing under
 // test, and a real clone would need GitHub on the other end.
 import { launch, newPage, ok, done, ready, URL, DIR, animatedDuring, tmuxNew, tmuxKill,
-         refreshUntil, unfold, projectKey, holdPoll, freePoll, settled, OWNER, asUser, section } from './lib.mjs';
+         refreshUntil, unfold, projectKey, holdPoll, freePoll, settled, OWNER, asUser, section, SLUG } from './lib.mjs';
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync, chmodSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 800 } });
 
 // The create dialog, as first run and Getting started open it: a project
-// made around the repository it makes (R138). The Projects page's own New
+// made around the repository it makes. The Projects page's own New
 // project asks for a name alone, and a card's Add repository opens this
 // dialog into that project; both are checked under "projects first".
 const newProject = async () => {
@@ -41,7 +41,7 @@ const postJson = (body, api = '/api/create') => page.evaluate(async ([b, u]) => 
   return { status: r.status, body: await r.json().catch(() => ({})) };
 }, [body, api]);
 
-// ---- what is offered (roadmap R54, step 6) --------------------------------
+// ---- what is offered --------------------------------
 // Off, the dialog's host list is the vetted hosts and the catch-all, and a
 // clone naming another is refused with the sentence that names the switch;
 // on, every host is listed and the unvetted ones carry `dev`.
@@ -70,7 +70,7 @@ await page.waitForSelector('#bNewProjTab', { timeout: 15000 });
 ok(await page.$eval('#bNewProjTab', b => b.textContent.includes('New space')),
    'New space sits in the Spaces page\'s bar');
 
-// ---- projects first (R138) -------------------------------------------
+// ---- projects first -------------------------------------------
 // New project asks for a name alone, spaces and punctuation kept, and makes
 // a project with nothing in it; its card's Add repository opens the dialog
 // into it, without the node and the dials, which are the project's.
@@ -86,26 +86,43 @@ await section("projects first", async () => {
   // name typed, its title kept to check.
   let asked = null;
   page.answers.push(q => { asked = q; return { index: 0, text: 'Web shop, v2' }; });
+  // The ring is worn for a couple of seconds from the moment the space is
+  // made, and the first-repository dialog is answered before this looks: the
+  // cards that wear it are written down as they do, so a slow walk to the
+  // check does not find it already faded (WebKit under a gate's load).
+  await page.evaluate(() => {
+    window.__ringed = [];
+    new MutationObserver(ms => { for (const m of ms) if (m.target.classList?.contains('pjnew') && m.target.dataset.pkey) window.__ringed.push(m.target.dataset.pkey); })
+      .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  });
   await page.click('#bNewProjTab');
   await page.waitForFunction(() => Object.values(state?.repos || {}).some(r => r.name === 'Web shop, v2'), null, { timeout: 15000 });
   ok(asked?.title === 'New space' && JSON.stringify(asked?.choices) === '["Create"]',
      `New space asks for a name alone (${JSON.stringify(asked)})`);
   const key = await page.evaluate(() => Object.entries(state.repos).find(([, r]) => r.name === 'Web shop, v2')[0]);
+  // ...then its first repository at once, named for it, where the card's
+  // Add repository was a second trip with the name typed again;
+  // Cancel there leaves a space with no repository.
+  await page.waitForSelector('#pmodal:not([hidden])', { timeout: 10000 });
+  const first = await page.evaluate(() => ({ name: $('pName').value, mode: pMode, into: pInto }));
+  ok(first.name === 'Web shop, v2' && first.mode === 'init' && first.into === key,
+     `...and asks its first repository at once, into it and named for it (${JSON.stringify(first)})`);
+  await page.click('#pCancel');
+  await page.waitForFunction(() => $('pmodal').hidden, null, { timeout: 5000 });
   const card = `.pgrid .pcard[data-pkey="${key}"]`;
   await page.waitForSelector(card, { timeout: 15000 });
-  // The page goes to it, and it wears a ring in the accent that fades
-  // (the operator, 26 Oct).
-  await page.waitForSelector(`${card}.pjnew`, { timeout: 5000 }).catch(() => {});
+  // The page goes to it, and it wears a ring in the accent that fades.
+  await page.waitForFunction(k => window.__ringed.includes(k), key, { timeout: 5000 }).catch(() => {});
   // The scroll to it is smooth: read once the card is inside the page's box.
   await page.waitForFunction(c => { const el = document.querySelector(c), r = el.getBoundingClientRect(), d = el.closest('.doc').getBoundingClientRect();
     return r.top >= d.top - 1 && r.bottom <= d.bottom + 1; }, card, { timeout: 10000 }).catch(() => {});
   const fresh = await page.$eval(card, c => { const r = c.getBoundingClientRect(), d = c.closest('.doc').getBoundingClientRect();
-    return { ring: c.classList.contains('pjnew'), seen: r.top >= d.top - 1 && r.bottom <= d.bottom + 1 }; });
+    return { ring: window.__ringed.includes(c.dataset.pkey), seen: r.top >= d.top - 1 && r.bottom <= d.bottom + 1 }; });
   ok(fresh.ring && fresh.seen, `a new space's card is scrolled into sight and wears the new ring (${JSON.stringify(fresh)})`);
   await page.waitForFunction(c => !document.querySelector(c).classList.contains('pjnew'), card, { timeout: 5000 }).catch(() => {});
   ok(!await page.$eval(card, c => c.classList.contains('pjnew')), '...which goes after a moment');
   // A project with no repository is a place to run an agent that builds
-  // containers and VMs (R208): its card says so and its Start agent is live.
+  // containers and VMs: its card says so and its Start agent is live.
   // Start agent is drawn as on any card: in this fixture, with no node to
   // run on, it is dead for that reason and no other (never "Add a
   // repository first").
@@ -126,7 +143,7 @@ await section("projects first", async () => {
   ok(await page.evaluate(() => tabs.length) === tabsWas, 'opening its notebook opens its settings dialog instead, no tab');
   await page.click('#rnCancel');
   await page.waitForFunction(() => $('rnmodal').hidden, null, { timeout: 5000 });
-  // The card's Settings is the project's own dialog (R208): on a project
+  // The card's Settings is the project's own dialog: on a project
   // with no repository the sections and dials that need code are not drawn.
   await page.click(`${card} .pcfront [data-pedit]`);
   await page.waitForSelector(`${card}.flipped .pcback [data-rn]`, { timeout: 5000 });
@@ -186,7 +203,7 @@ await section("projects first", async () => {
   await page.waitForFunction(k => JSON.stringify(state?.repos?.[k]?.members) === '["webshop"]', key, { timeout: 15000 });
   ok(await page.$eval(card, c => [...c.querySelectorAll('.pcfront .pcrepo > .namelink')].map(b => b.textContent.trim()).join() === 'webshop'),
      '...and the repository made is on the space\'s card');
-  // A new repository's dials start on "as the project" (R208 step 6): its
+  // A new repository's dials start on "as the project": its
   // notebook's Permissions view inherits the project's defaults until it
   // sets one apart, and the project's door draws no such choice.
   await page.evaluate(() => openNotebook('webshop', 'permissions'));
@@ -223,25 +240,22 @@ await section("projects first", async () => {
 
 await newProject();
 ok(await page.$eval('#pmodal', el => !el.hidden), 'the dialog opens');
-// The four gates are on the dialog (R78): what a session may enter into
+// The four gates are on the dialog: what a session may enter into
 // the notebook, auto on every open, so it is a choice made rather than a
 // default found later in the settings dialog.
-// All nine, as the project settings have them (1 Oct), each at what a new
+// All nine, as the project settings have them, each at what a new
 // project starts on: auto where it lands in the notebook or the settings,
 // ask where it reaches past them (its container, a signed build, a key,
-// a published release: R138).
+// a published release).
 await section("The four gates are on the dialog", async () => {
-  const g = await page.$$eval('#pGateField select', s => Object.fromEntries(s.map(x => [x.id, [x.value, x.options.length]])));
-  const want = { pGateRoadmap: 'auto', pGateBugs: 'auto', pGateRules: 'auto', pGateDesign: 'auto', pGateWiki: 'auto', pGateSettings: 'auto',
-                 pGateDocker: 'ask', pGateSign: 'ask', pGateRelease: 'ask', pGateKeys: 'ask', pGateReport: 'auto' };
-  // The wiki's dial has a fourth choice, hidden (2 Oct).
-  // The dials are not asked in the dialog any more (R245): they ride the
-  // submit at their defaults, said in one line, and live on the project's
+  // The dials are not asked in the dialog any more: they ride the
+  // submit at their defaults, said in one line, and live on the space's
   // Settings view.
-  ok(Object.keys(g).length === 11 && Object.entries(want).every(([id, v]) => g[id]?.[0] === v)
-     && g.pGateReport[1] === 2 && g.pGateWiki[1] === 4
-     && Object.entries(g).filter(([id]) => !['pGateReport', 'pGateWiki'].includes(id)).every(([, [, n]]) => n === 3)
-     && await page.$eval('#pGateField', el => !el.hidden && el.querySelector('.prefrow').hidden && /defaults/.test(el.textContent)),
+  const g = await page.evaluate(() => ({ start: P_GATE_START, dials: document.querySelectorAll('#pGateField select').length,
+                                         line: $('pGateField').hidden ? '' : $('pGateField').textContent }));
+  const want = { gate: { roadmap: 'auto', bugs: 'auto', rules: 'auto', settings: 'auto', design: 'auto', wiki: 'auto' },
+                 devbuild: 'ask', sign: 'ask', keys: 'ask', release: 'ask', report: 'auto' };
+  ok(JSON.stringify(g.start) === JSON.stringify(want) && g.dials === 0 && /defaults/.test(g.line),
      `the eleven Claude gates ride a new space at their defaults, said in a line rather than asked (${JSON.stringify(g)})`);
 });
 const idle = () => page.evaluate(() => document.activeElement?.tagName || '');
@@ -280,8 +294,8 @@ ok(await page.$eval('#pName', el => el.value) === 'radarr-4k',
 await page.fill('#pUrl', '');
 await page.click('#pLocal');
 ok(await page.$eval('#pNameField', el => !el.hidden), 'back to local keeps the name field');
-// The name typed is the one shown (R154), by GitHub's rule for a
-// repository's name (the operator, 9 Oct): the preview says when that
+// The name typed is the one shown, by GitHub's rule for a
+// repository's name: the preview says when that
 // changes it, and is quiet when it does not.
 await page.fill('#pName', 'My New App');
 ok(await page.$eval('#pNamePreview', el => !el.hidden && /Shown as My-New-App/.test(el.textContent)),
@@ -294,9 +308,9 @@ ok(await page.$eval('#pNamePreview', el => !el.hidden && /shown as beta-2\b/.tes
 await page.fill('#pName', 'plain');
 ok(await page.$eval('#pNamePreview', el => el.hidden),
    '...and stays quiet when there is nothing to say');
-// A folder a deleted project had is never handed out again, purged or not
-// (R154): the shown name is free, the folder is numbered, and the preview
-// says so before Create rather than leaving the -2 to be found (B63). The
+// A folder a deleted project had is never handed out again, purged or not:
+// the shown name is free, the folder is numbered, and the preview
+// says so before Create rather than leaving the -2 to be found. The
 // list is the dialog's own fetch's; a deleted one is planted in it, since
 // purging a fixture here would take a project other blocks use.
 await section("A folder a deleted project had is never handed out again, purged or not", async () => {
@@ -309,7 +323,7 @@ await section("A folder a deleted project had is never handed out again, purged 
        && /Shown as relic, in the folder relic-2: a deleted space had relic/.test(el.textContent)),
      '...and a name whose folder a deleted space had says it is shown as itself in the folder Name-2');
   // ...while a folder a live project is in says which, not that a deleted
-  // project had it (B93).
+  // project had it.
   // The poll held: one landing between the plant and the typing put the
   // server's projects back, and the preview found no live one.
   await holdPoll(page);
@@ -359,7 +373,7 @@ await page.waitForFunction(() => [...document.querySelectorAll('.pgrid .pcard .n
   .some(n => n.textContent === 'zeta'), { timeout: 15000 });
 ok(true, 'the new space appears in the card');
 ok(existsSync(`${DIR}/ws/zeta/.git`), 'zeta is a git repository');
-// Born with a starting version (the operator, 25 Sep): the tree as made is
+// Born with a starting version: the tree as made is
 // the first commit and VERSION at 0.1.0 the second, so the Artifacts tab has
 // a version to move from the moment the project exists.
 await section("Born with a starting version", async () => {
@@ -376,17 +390,17 @@ await section("Born with a starting version", async () => {
 await section("The brief is a task for the first session, not standing instructions", async () => {
   const tracked = execFileSync('git', ['-C', `${DIR}/ws/zeta`, 'ls-files'], { encoding: 'utf8' });
   const st = execFileSync('git', ['-C', `${DIR}/ws/zeta`, 'status', '--porcelain'], { encoding: 'utf8' });
-  ok(readFileSync(`${DIR}/ws/zeta/BUILDERBOT-BRIEF.md`, 'utf8').includes('A widget frobnicator')
+  ok(readFileSync(`${DIR}/ws/zeta/${SLUG.toUpperCase()}-BRIEF.md`, 'utf8').includes('A widget frobnicator')
      && !existsSync(`${DIR}/ws/zeta/CLAUDE.md`) && !existsSync(`${DIR}/ws/zeta/CLAUDE.local.md`),
-     'the brief typed is kept as BUILDERBOT-BRIEF.md, and no CLAUDE.md is written');
-  ok(!/BUILDERBOT-BRIEF/.test(tracked) && !/BUILDERBOT-BRIEF/.test(st),
+     `the brief typed is kept as ${SLUG.toUpperCase()}-BRIEF.md, and no CLAUDE.md is written`);
+  ok(!/-BRIEF\.md/.test(tracked) && !/-BRIEF\.md/.test(st),
      `...kept out of git, so the first commit does not take it (${JSON.stringify(st.trim())})`);
   ok(await page.evaluate(() => state.projects.find(p => p.name === 'zeta')?.brief === true),
      '...and the space row says a brief is waiting');
 });
 
 // A project made after anything has been pinned is not pinned for anyone:
-// what Home shows is each person's to choose (the operator, 23 Oct). It is
+// what Home shows is each person's to choose. It is
 // on the Projects page all the same, which shows every project. Unpinning
 // first is what brings the pins file into existence; while there is none,
 // everything is pinned anyway and this would prove nothing.
@@ -444,7 +458,7 @@ await section("starting a local repo from an archive", async () => {
      '...without the wrapper folder or the desktop junk');
   ok((statSync(`${DIR}/ws/fromtar/build.sh`).mode & 0o111) !== 0,
      '...and a script keeps its executable bit');
-  ok(!existsSync(`${DIR}/ws/fromtar/CLAUDE.md`) && !existsSync(`${DIR}/ws/fromtar/BUILDERBOT-BRIEF.md`),
+  ok(!existsSync(`${DIR}/ws/fromtar/CLAUDE.md`) && !existsSync(`${DIR}/ws/fromtar/${SLUG.toUpperCase()}-BRIEF.md`),
      'a space from an archive gets neither a CLAUDE.md nor a brief: nothing is drafted for a tree that arrived');
   // The server holds the same line: a brief beside an archive is refused
   // before anything is made.
@@ -572,14 +586,14 @@ with zipfile.ZipFile('${fx}/slip.zip', 'w') as z:
 });
 
 // ---- renaming ----------------------------------------------------------
-// A rename is the name shown (R154): the directory, and everything keyed by
+// A rename is the name shown: the directory, and everything keyed by
 // it, stays where it is, so nothing has to follow it and nothing is lost.
 const rn = await postJson({ name: 'pinme', to: 'Pinned Again' }, '/api/rename');
 ok(rn.status === 200 && rn.body.name === 'pinme' && rn.body.label === 'Pinned-Again',
    `renaming answers with the directory and the name it is shown under now, spelled as GitHub would (${JSON.stringify(rn.body).slice(0, 120)})`);
 ok(existsSync(`${DIR}/ws/pinme/.git`) && !existsSync(`${DIR}/ws/Pinned Again`),
    '...the directory did not move');
-// Its pin is its project's (R138), kept by the project's key.
+// Its pin is its project's, kept by the project's key.
 const pinmeKey = await page.evaluate(() => state.projects.find(p => p.name === 'pinme')?.project);
 ok(Object.values(JSON.parse(readFileSync(`${DIR}/state/pinned-projects.json`, 'utf8'))).flat().includes(pinmeKey),
    `...so what is keyed by it is still its own (${pinmeKey})`);
@@ -612,7 +626,7 @@ for (const url of ['ext::sh -c id', 'file:///etc', 'https://github.com/owner-onl
                    'https://gitea.example/onlyone'])
   ok(await post({ mode: 'clone', url }) === 400, `clone refused: ${url}`);
 ok(!existsSync(`${DIR}/ws/repo`), 'a refused clone leaves no directory behind');
-// A name in use is no refusal since R154: the new project gets a directory
+// A name in use is no refusal: the new project gets a directory
 // nothing has had (the sanitized name, numbered) and is shown as Name-2.
 // Every one of these sanitizes to `alpha`, which exists.
 for (const name of ['alpha', '../alpha', 'alpha!', '.alpha', '_alpha'])
@@ -642,11 +656,11 @@ await section("and a gate picked on the dialog is written with the project, the 
   ok(g.roadmap === 'ask' && g.bugs === 'deny' && g.rules === 'auto' && g.settings === 'auto',
      `...and the space carries them, the unnamed ones auto (${JSON.stringify(g)})`);
   // ...and Run its container, so a session can create the first one by request.
-  // Read where the create wrote it, which it does before it answers (B606):
+  // Read where the create wrote it, which it does before it answers:
   // the page's copy is a status poll away, and on a loaded box, with every
   // project's git to walk, the polls ran past the wait.
   const docked = await postJson({ name: 'Docked App', mode: 'init', devbuild: 'ask' });
-  // A dial is the project's (R138): read on the key of the project it was made in.
+  // A dial is the project's: read on the key of the project it was made in.
   const dockedKey = Object.entries(JSON.parse(readFileSync(`${DIR}/state/project-repos.json`, 'utf8')).projects || {})
     .find(([, r]) => (r.members || []).includes('Docked-App'))?.[0];
   const dockedPrefs = JSON.parse(readFileSync(`${DIR}/state/claude-prefs.json`, 'utf8')).projects?.[dockedKey] || {};
@@ -657,7 +671,7 @@ await section("and a gate picked on the dialog is written with the project, the 
   const signed = await postJson({ name: 'Signed App', mode: 'init', sign: 'auto', keys: 'deny', release: 'auto', report: 'deny' });
   // Read where the create wrote them, as Run its container is above: the
   // page's copy is a status poll away, and under a whole run's load the
-  // polls ran past a 15 s wait (B916).
+  // polls ran past a 15 s wait.
   const signedKey = Object.entries(JSON.parse(readFileSync(`${DIR}/state/project-repos.json`, 'utf8')).projects || {})
     .find(([, r]) => (r.members || []).includes('Signed-App'))?.[0];
   const sp = JSON.parse(readFileSync(`${DIR}/state/claude-prefs.json`, 'utf8')).projects?.[signedKey] || {};
@@ -698,7 +712,7 @@ ws = tempfile.mkdtemp()
 os.makedirs(os.path.join(ws, 'proj', '.git'))
 open(os.path.join(ws, 'proj', 'a.js'), 'w').write('function f(){ return 1; }\\n')
 m.configure(workspace=ws, codemap=${JSON.stringify(new globalThis.URL('../../lib/codemap.py', import.meta.url).pathname)})
-os.environ['BB_MAP_SLOW'] = '1.5'
+os.environ['AERIE_MAP_SLOW'] = '1.5'
 out = {'started': m.start('proj'), 'again': m.start('proj')}
 time.sleep(0.3)
 out['held'] = m.held('proj')
@@ -822,7 +836,7 @@ await page.waitForSelector('#pmodal:not([hidden])');
 await page.click('#pClone');
 await page.waitForFunction(() => document.querySelectorAll('#pForge option').length > 1);
 // The Host row sits under the address and is always there, so nothing pops
-// up as the address is typed (the operator, 13 Oct): it reads the address
+// up as the address is typed: it reads the address
 // back, locked with the reason on the row, and is a question only for a
 // server nobody has answered for.
 const forgeRow = () => page.$eval('#pForgeField', el => el.hidden ? null : {
@@ -845,7 +859,7 @@ await page.keyboard.press('Escape');
 // And the answer is kept against the host: cloning from it declares it, so
 // the next address on the same server is not a question again. Refused for
 // asking push with nothing to push with, which is after the address has
-// been accepted (a name in use is no refusal since R154).
+// been accepted (a name in use is no refusal).
 const selfHosted = await postJson({ mode: 'clone', url: 'https://git.home.lan:3000/owner/alpha.git',
                                     forge: 'gitea', push: true });
 ok(selfHosted.status === 400 && /pushing needs/.test(selfHosted.body.error || ''),
@@ -928,11 +942,11 @@ ok(tj.gone, 'and forgetting one removes it');
 
 // ---- which credential the remote actually uses -------------------------
 // At the module for the same reason as the store above: the interesting half
-// is what gets written into `git remote set-url`, and a real remote would put
-// GitHub on the other end of a unit test. `run` is stubbed to answer the one
-// question set_auth asks and to record the one command it issues.
+// is what gets written as the remote's address, and a real remote would put
+// GitHub on the other end of a unit test. The space is a real repository in a
+// scratch folder; only the ssh alias's lookup is stubbed.
 const authOut = execFileSync('python3', ['-c', `
-import importlib.util, json, os, sys, tempfile
+import importlib.util, json, os, subprocess, sys, tempfile
 # projects.py imports its peer forges.py, so the directory it lives in has to
 # be importable; loading one file by path does not put its neighbors on the
 # path for it.
@@ -942,33 +956,24 @@ spec = importlib.util.spec_from_file_location('p', ${
   JSON.stringify(new globalThis.URL('../projects.py', import.meta.url).pathname)})
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 d = tempfile.mkdtemp()
-state = {'url': 'git@bb-depkey:Owner/Repo.git'}
+# A real repository for the space: its remote and its credential line are
+# read and written as its config's own words, never by git run in the tree.
+ws = os.path.join(d, 'ws'); tree = os.path.join(ws, 'alpha')
+os.makedirs(tree)
+subprocess.run(['git', 'init', '-q', '-b', 'main', tree], check=True)
+subprocess.run(['git', '-C', tree, 'remote', 'add', 'origin', 'git@bb-depkey:Owner/Repo.git'], check=True)
 issued = []
-state['helper'] = ''
+def origin():
+    return subprocess.run(['git', 'config', '--file', os.path.join(tree, '.git', 'config'), 'remote.origin.url'],
+                          capture_output=True, text=True).stdout.strip()
 def fake_run(cmd, **k):
-    if cmd[3:5] == ['remote', 'get-url']:
-        return {'code': 0, 'out': state['url'], 'err': ''}
-    if cmd[3:5] == ['remote', 'set-url']:
-        issued.append(cmd[-1]); state['url'] = cmd[-1]
-        return {'code': 0, 'out': '', 'err': ''}
-    # The credential helper, remembered: whether the repo is pointed at its own
-    # token is what tells "access token" from "disabled", so a stub that always
-    # answered empty would make every https remote read as disabled.
-    if cmd[3:6] == ['config', '--local', '--replace-all']:
-        state['helper'] = ''
-        return {'code': 0, 'out': '', 'err': ''}
-    if cmd[3:6] == ['config', '--local', '--add']:
-        state['helper'] = cmd[-1]
-        return {'code': 0, 'out': '', 'err': ''}
-    if cmd[3:6] == ['config', '--local', '--get-all']:
-        return {'code': 0, 'out': state['helper'], 'err': ''}
     # What the deploy-key alias actually stands for. ssh reads it out of
     # ~/.ssh/config with no network, and it is the only way back from
     # bb-depkey to a hostname an https remote can name.
     if cmd[:2] == ['ssh', '-G']:
         return {'code': 0, 'out': 'hostname github.com', 'err': ''}
     return {'code': 0, 'out': '', 'err': ''}
-m.configure(run=fake_run, workspace='/tmp',
+m.configure(run=fake_run, workspace=ws,
             agent_keys=lambda: [], gh_authed=lambda: False,
             ensure_deploy_alias=lambda *a: '',
             project_name=None,
@@ -976,22 +981,24 @@ m.configure(run=fake_run, workspace='/tmp',
             write_json=lambda p, v: open(p, 'w').write(json.dumps(v)))
 out = {}
 m.grant_push('alpha', 'github.com', 'owner/repo', 'key')
-out['ssh_seen'] = m.remote_auth('/tmp/alpha')
+out['ssh_seen'] = m.remote_auth(tree)
 # No token yet: the switch has to refuse rather than write a remote that
 # cannot authenticate.
-out['no_token'] = m.set_auth('alpha', '/tmp/alpha', 'https')[1]
-out['bad_mode'] = m.set_auth('alpha', '/tmp/alpha', 'nonsense')[1]
+out['no_token'] = m.set_auth('alpha', tree, 'https')[1]
+out['bad_mode'] = m.set_auth('alpha', tree, 'nonsense')[1]
 m.write_token('alpha', 'ghp_ExampleTokenValue123', 'github.com')
-out['opts_on_key'] = m.auth_options('alpha', '/tmp/alpha')
-out['to_https'] = m.set_auth('alpha', '/tmp/alpha', 'https')
-out['now_https'] = m.remote_auth('/tmp/alpha', 'alpha')
-out['opts_on_token'] = m.auth_options('alpha', '/tmp/alpha')
+out['opts_on_key'] = m.auth_options('alpha', tree)
+out['to_https'] = m.set_auth('alpha', tree, 'https')
+issued.append(origin())
+out['now_https'] = m.remote_auth(tree, 'alpha')
+out['opts_on_token'] = m.auth_options('alpha', tree)
 out['token_kept'] = bool(m.token_helper('alpha'))
-out['back'] = m.set_auth('alpha', '/tmp/alpha', 'ssh')
+out['back'] = m.set_auth('alpha', tree, 'ssh')
+issued.append(origin())
 # ...and off altogether, which is its own answer rather than a broken second
 # one: an https remote with the helper taken off it authenticates with nothing.
-out['off'] = m.set_auth('alpha', '/tmp/alpha', 'none')
-out['now_off'] = m.remote_auth('/tmp/alpha', 'alpha')
+out['off'] = m.set_auth('alpha', tree, 'none')
+out['now_off'] = m.remote_auth(tree, 'alpha')
 out['issued'] = issued
 # A credential is filed under the host it is for. git matches a stored line on
 # the scheme and the host, so one written against the wrong server is a file it
@@ -1003,7 +1010,7 @@ print(json.dumps(out))
 const aj = JSON.parse(authOut.trim().split('\n').pop());
 ok(aj.ssh_seen === 'ssh',
    'a deploy-key alias is read as ssh, host and all: it is the URL form that decides');
-ok(/no access token/.test(aj.no_token),
+ok(/nobody has given this space a token/.test(aj.no_token),
    'switching to a token nobody stored is refused, not written');
 ok(aj.opts_on_key.now === 'ssh' && aj.opts_on_key.token && aj.opts_on_key.ssh,
    'with both credentials present the dialog is offered a real choice');
@@ -1122,6 +1129,20 @@ await page.waitForFunction(() => {
 }, { timeout: 15000 });
 ok(true, '...and says how long it has been going');
 
+// A read of the job that is not answered is a blip, not a finish: the row
+// stays the running job's and the job is asked about again.
+const blip = await page.evaluate(async () => {
+  const real = getJSON;
+  getJSON = (path, o) => path === '/api/project-job'
+    ? Promise.resolve({ error: 'the controller did not answer', unreached: true }) : real(path, o);
+  try{ await pJobPoll(); }finally{ getJSON = real; }
+  return { running: state.project_job?.running, name: state.project_job?.name, watched: !!pJobTimer,
+           row: document.querySelector('.pjjob .row.job .name')?.textContent || '',
+           failed: !!document.querySelector('.pjjob .row.jobfail') };
+});
+ok(blip.running === true && blip.name === 'slowclone' && blip.watched && blip.row === 'slowclone' && !blip.failed,
+   `...and a read of it that is not answered leaves the running job on its row, watched still, never a failed one (${JSON.stringify(blip)})`);
+
 await page.click('#bJobStop');
 await page.waitForFunction(() => !document.querySelector('.pjjob .row.job'),
                            { timeout: 30000 });
@@ -1146,23 +1167,25 @@ ok(await page.$('.pgrid .pcard[data-row="beta"] [data-l]') !== null
    "the chain is in every repo's menu, linked or not");
 await unfold(page, 'alpha');
 await page.click('.pgrid .pcard[data-row="alpha"] [data-l]');
-await page.waitForSelector('#rnmodal:not([hidden])');
-ok(/GitHub/.test(await page.$eval('#rnTitle', el => el.textContent))
-   && await page.$eval('#rnNameField', el => el.hidden),
-   '...and on a linked one it opens that space\'s GitHub settings, not the link form');
-await page.click('#rnCancel');
+await page.waitForFunction(() => /alpha\/settings/.test(location.hash)
+  && document.querySelector('.nbsettings details[data-sect="rn:repo"]')?.checkVisibility(), null, { timeout: 15000 }).catch(() => {});
+ok(await page.evaluate(() => /alpha\/settings/.test(location.hash) && document.getElementById('pmodal').hidden
+     && /Linked to GitHub/.test(document.getElementById('rnRepoSay').textContent)),
+   '...and on a linked one it opens that space\'s Settings at Repository, not the link form');
+await page.evaluate(() => openProjectsTab());
+await page.waitForSelector('.pgrid .pcard[data-row="beta"]', { timeout: 15000 });
 await unfold(page, 'beta');
 await page.click('.pgrid .pcard[data-row="beta"] [data-l]');
 // The dialog draws before its catalog lands (the keys and the git hosts are
 // one fetch per open), so every assertion below about the host picker is
 // reading a payload that may still be in flight. Waited on the list being in
 // hand rather than on a tick going by, which is what made this file red about
-// one run in three on a busy box (B99).
+// one run in three on a busy box.
 await page.waitForFunction(() => !document.getElementById('pmodal').hidden
   && document.getElementById('pForge')?.options.length > 1, null, { timeout: 20000 });
 ok(await page.$eval('#pTitle', el => el.textContent === 'Link beta to a git host'),
    'the dialog names the space it is linking');
-// Linking looks like the bottom of the clone form (the operator, 13 Oct):
+// Linking looks like the bottom of the clone form:
 // the address first and the Host row under it, read from the address. A
 // hostname does not say what runs on it, so a server nobody has answered
 // for is the one case that is a question; git.home.lan was answered above.
@@ -1184,8 +1207,8 @@ ok(await post({ name: 'beta', url: 'https://github.com/owner/beta', forge: 'gite
 // Waited on this open's own answer, not the list: the host picker above
 // can be drawn from the last open's catalog while this one's is still out.
 // An answer with no keys in it can be the agent's listing (ssh-add, with a
-// time limit) given up on a loaded box, and the list then never fills
-// (B521): the dialog is opened again for a fresh answer, as a person would.
+// time limit) given up on a loaded box, and the list then never fills:
+// the dialog is opened again for a fresh answer, as a person would.
 for (let i = 0; i < 3; i++){
   const keys = await page.evaluate(async () => ((await pFetch)?.keys || []).length);
   if (keys || i === 2) break;
@@ -1276,7 +1299,7 @@ await section("unlinking", async () => {
   const before = history();
   ok(cfg().includes('[remote "origin"]'), 'alpha starts out linked');
   // The stored token is USABLE through the relay and never READABLE, which is
-  // the whole bargain (roadmap R15). Claude runs on a node, and a node has no
+  // the whole bargain. Claude runs on a node, and a node has no
   // /config, so what has to hold is that nothing the API hands out carries
   // the value: the row says whether there is one, not what it is. Asked of
   // the payloads a project row is drawn from, and of the tree a session owns.
@@ -1333,7 +1356,7 @@ await section("unlinking", async () => {
 
 // ---- linking to another host: what can be checked without one ----------
 // The Gitea, GitLab and Bitbucket paths cannot be exercised against a live
-// server here (roadmap R43 is that proof), so what is checked is the part
+// server here, so what is checked is the part
 // of them that is this code's rather than the host's: the credential line
 // git will read, which owner a repository is created under, and a host
 // remembered with its port.
@@ -1403,7 +1426,10 @@ await section("A rename that carries a new token in the same save", async () => 
      `renaming with a new token in the same save works, the directory staying put (${r.status}: ${JSON.stringify(r.body).slice(0, 120)})`);
   ok(/^http:\/\/oauth2:gitea0123456789abcdef0123456789abcdef@git\.home\.lan:3000$/.test(line),
      `...and the token is stored for the remote's host, port and scheme (${line.replace(/:[^@]*@/, ':…@')})`);
-  rmSync(`${DIR}/ws/tokrn`, { recursive: true, force: true });
+  // Tried again while the server still writes into the tree it is leaving
+  // (ENOTEMPTY under a gate's load): every recursive removal in the
+  // suites retries the way this one does.
+  rmSync(`${DIR}/ws/tokrn`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(`${DIR}/state/gitcreds/tokrn`, { force: true });
 });
 
@@ -1422,10 +1448,10 @@ writeFileSync(`${DIR}/ws/.trash/oldproj/keep.txt`, 'still here\n');
 // icon rule missed this button (an `.ic`) and its SVG got the browser
 // default (fill:black, stroke:none), which draws nothing at all, because
 // every path in it is an open stroke.
-// (laid out first: measured mid-draw it read no stroke, no fill and 0px, B602)
-// On the Projects page's bar now (R218 step 3).
+// (laid out first: measured mid-draw it read no stroke, no fill and 0px)
+// On the Projects page's bar now.
 await page.evaluate(() => openProjectsTab());
-// Found, laid out and read in the one call (B723): the page's bar is drawn
+// Found, laid out and read in the one call: the page's bar is drawn
 // again by the poll and by a page switch's fade, and an icon found by one
 // call and read by the next was read off a copy already taken out of the
 // page, where every computed style is an empty string. The fade's still
@@ -1445,7 +1471,7 @@ await page.waitForFunction(() => document.querySelector('#tList .trow'),
                            { timeout: 10000 });
 // The delete-for-good button draws its bin: an svg in a button without the
 // icon class got the browser's fill:black/stroke:none and was an empty red
-// square (B699).
+// square.
 ok(await page.$eval('#tList .trow [data-tpurge] svg', s => {
      const c = getComputedStyle(s); return c.stroke !== 'none' && c.fill === 'none' && c.width === '16px'; }),
    'the delete-for-good button beside Put back draws its bin icon');
@@ -1458,14 +1484,14 @@ await page.waitForFunction(() => !document.querySelector('#tList .trow[data-t="o
                            { timeout: 10000 });
 ok(existsSync(`${DIR}/ws/oldproj/keep.txt`) && !existsSync(`${DIR}/ws/.trash/oldproj`),
    '...and Put back is a move, so the files arrive with the name');
-// From before projects came first it was in none (R138): back in a project
+// From before projects came first it was in none: back in a project
 // of its own, as every repository was made one then, with nothing asked.
 await refreshUntil(page, () => Object.values(state?.repos || {}).some(r => r.members.includes('oldproj')), { timeout: 15000 });
 ok(true, '...into a space of its own, as one deleted before spaces came first');
 
 // Destroying one asks for the name to be typed. A click is not enough for the
 // one control here with nothing behind it.
-rmSync(`${DIR}/ws/oldproj`, { recursive: true, force: true });
+rmSync(`${DIR}/ws/oldproj`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 mkdirSync(`${DIR}/ws/.trash/oldproj`, { recursive: true });
 writeFileSync(`${DIR}/ws/.trash/oldproj/keep.txt`, 'still here\n');
 await page.evaluate(() => drawTrash());
@@ -1481,16 +1507,21 @@ ok(await page.$eval('#tList .dropbox .danger', b => b.disabled),
 await page.fill('#tList .dropbox input', 'oldproj');
 ok(!await page.$eval('#tList .dropbox .danger', b => b.disabled),
    '...and wakes on the name itself');
+// Its row goes on the press, before the server has answered
+// (a press must never look as if nothing happened).
+const purged = page.waitForResponse(r => r.url().includes('/api/trash-purge'), { timeout: 15000 });
 await page.click('#tList .dropbox .danger');
-await page.waitForFunction(() => !document.querySelector('#tList .trow[data-t="oldproj"]'),
-                           { timeout: 10000 });
+ok(await page.evaluate(() => !document.querySelector('#tList .trow[data-t="oldproj"]')),
+   'Delete for good takes its row away on the press');
+await purged;
+await page.waitForFunction(() => !document.querySelector('#tList .loading'), { timeout: 10000 });
 ok(!existsSync(`${DIR}/ws/.trash/oldproj`),
-   'and then it is gone, files and all: the one thing here with nothing after it');
+   'and once the server has answered it is gone, files and all: the one thing here with nothing after it');
 await page.click('#tClose');
 await page.waitForFunction(() => document.getElementById('tmodal').hidden);
 
 // ---- an administrator's new project is theirs to work on ------------------
-// Taken on by whoever made it (the operator, 24 Sep). An administrator sees
+// Taken on by whoever made it. An administrator sees
 // every project and may change only those on their own list, and a new one
 // was not on it: read-only to the person who had just made it, and the node
 // the dialog picked was dropped for the same reason.
@@ -1503,8 +1534,8 @@ await section("an administrator's new project is theirs to work on", async () =>
   await call('/api/users', { action: 'edit', name: 'w.maker', projects: [] }, H);
   const madeBy = await call('/api/create', { name: 'maker-made', mode: 'init' }, MAKER);
   const listed = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users['w.maker'].projects || [];
-  const worked = await call('/api/prefs', { project: 'maker-made', color: 'teal' }, MAKER);
-  // Kept by its project (R138): the key of the project made around it, given
+  const worked = await call('/api/prefs', { project: 'maker-made', build: 'make' }, MAKER);
+  // Kept by its project: the key of the project made around it, given
   // as the project list places the new repository.
   await fetch(URL.replace(/\/$/, '') + '/api/status', { headers: MAKER }).catch(() => {});
   const makerKey = projectKey('maker-made');
@@ -1514,7 +1545,7 @@ await section("an administrator's new project is theirs to work on", async () =>
 });
 
 // A notebook on a project that is no longer there (a layout saved before
-// the project was deleted) is put away once the project list says so (B40).
+// the project was deleted) is put away once the project list says so.
 await section("A notebook on a project that is no longer there", async () => {
   await page.evaluate(() => { tabs.push({ id: 't9001', kind: 'notebook', arg: 'gone-project', label: 'gone-project' }); drawPanes(); });
   await refreshUntil(page, () => !tabs.some(t => t.arg === 'gone-project'), { timeout: 15000 });
@@ -1522,7 +1553,7 @@ await section("A notebook on a project that is no longer there", async () => {
      'a notebook tab on a space that is gone is put away at the next poll');
 });
 // ...and one on show when its project goes (deleted from its Settings, or
-// elsewhere) gives way to Projects, not to the Profile (B94).
+// elsewhere) gives way to Projects, not to the Profile.
 await section("and one on show when its project goes", async () => {
   const made = await page.evaluate(async () => (await postJSON('/api/create', { name: 'gone-front', mode: 'init' })).name);
   await refreshUntil(page, () => state?.projects?.some(p => p.name === 'gone-front'), { timeout: 15000 });

@@ -1,10 +1,10 @@
 """Windows' rules for a file's name, which a project made on Linux need not
-keep (R270 step 3): a name Windows cannot hold is left out of the copy and
+keep: a name Windows cannot hold is left out of the copy and
 said, rather than failing the sync on every tick.
 
 Windows refuses the device names (CON, PRN, AUX, NUL, COM1-9, LPT1-9, with or
 without an extension), a name ending in a dot or a space, and the characters
-< > : " | ? * and the control characters; and it holds Foo and foo as one
+< >: " | ? * and the control characters; and it holds Foo and foo as one
 file, so of two paths that differ only by case the first (in sorted order)
 is kept and the rest said.
 """
@@ -34,20 +34,41 @@ def path_why(rel):
     return ""
 
 
-def held(paths):
+def held(paths, have=(), gone=()):
     """Of a project's paths: ({path kept}, {path left out: why}). A path
-    differing from a kept one only by case is left out, as Windows would
-    write one over the other."""
-    kept, out, seen = set(), {}, {}
+    differing only by case from one kept, or lying in a folder that differs
+    only by case from one kept, is left out, as Windows would write one over
+    the other. What is kept already counts first: `have` is the paths this
+    copy holds, less `gone`, the ones leaving in the same answer, so a name
+    that changed only its case is kept under the new one. Among `paths`
+    themselves the first in sorted order is kept."""
+    kept, out, files, dirs = set(), {}, {}, {}
+
+    def above(rel):
+        parts = rel.split("/")
+        return ["/".join(parts[:i]) for i in range(1, len(parts))]
+
+    def note(rel):
+        files[rel.lower()] = rel
+        for d in above(rel):
+            dirs.setdefault(d.lower(), d)
+
+    for rel in have:
+        if rel not in gone:
+            note(rel)
     for rel in sorted(paths):
         why = path_why(rel)
         if why:
             out[rel] = why
             continue
-        low = rel.lower()
-        if low in seen:
-            out[rel] = f"Windows holds it and {seen[low]} as one file: only {seen[low]} is kept"
+        other = files.get(rel.lower(), rel)
+        if other != rel:
+            out[rel] = f"Windows holds it and {other} as one file: only {other} is kept"
             continue
-        seen[low] = rel
+        other = next((dirs[d.lower()] for d in above(rel) if dirs.get(d.lower(), d) != d), "")
+        if other:
+            out[rel] = f"Windows holds its folder and {other} as one: only what is under {other} is kept"
+            continue
+        note(rel)
         kept.add(rel)
     return kept, out

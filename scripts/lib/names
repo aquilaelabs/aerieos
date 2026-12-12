@@ -1,0 +1,63 @@
+# The product's names, said once. Everything that shows a name, answers to
+# one or builds one into a path reads it from here: the command and its
+# library (lib/common.sh sources this file), the dashboard and the python
+# behind the verbs (lib/product.py), and through them the page, the
+# briefing and the help. A rename is an edit to this file: the new name on
+# its line, and the one it replaces added to the earlier names of the same
+# kind, which is what keeps an install, a script or a session that still
+# says the old one answered.
+#
+# KEY="value" lines, read by a shell and by product.py alike: nothing else,
+# no expansion, one a line.
+
+# The name people read.
+PRODUCT_NAME="AerieOS"
+# The name said short, where the product speaks of itself as a maker
+# (Packaged by, before it): one word, letters and digits.
+PRODUCT_SHORT="Aerie"
+# The container edition's name, the AI workshop alone on a host somebody
+# already runs. Its container and its folder take it with a hyphen for each
+# space, and its host name that in lower case; an install keeps the names it
+# was made with.
+PRODUCT_EDITION="Aerie Workshop"
+# The command people and sessions type.
+PRODUCT_COMMAND="aerie"
+# The word in brackets at the head of every line the command says of its
+# own (as against what a program it ran printed).
+PRODUCT_SAY="aerie"
+# The prefix of every variable: a setting in .env, what a session and a job
+# are handed, a test's stand-in.
+PRODUCT_PREFIX="AERIE"
+# The name in paths, packages, units and images.
+PRODUCT_SLUG="aerieos"
+# Where the project lives.
+PRODUCT_DOMAIN="aerieos.org"
+PRODUCT_MAKER="aquilaeLabs"
+PRODUCT_REPOSITORY="aquilaelabs/aerieos"
+PRODUCT_IMAGE="ghcr.io/aquilaelabs/aerieos"
+
+# The word the formats made under the product's first name are labeled with:
+# a key's derivation, a seal's or a bundle's mark, the catalog's signature
+# words. Kept as it is through every rename, since what was made with it is
+# read with it.
+PRODUCT_ORIGIN="builderbot"
+
+# The names before these, still answered to, apart by spaces: a variable
+# set under an earlier prefix is taken over under today's at start (the
+# first of them is the one a kept file's keys were written with, and is
+# written beside today's), a file is found under each earlier slug, and a
+# kept log's lines are read under each earlier word.
+PRODUCT_EARLIER_NAMES="BuilderBot"
+PRODUCT_EARLIER_COMMANDS=""
+PRODUCT_EARLIER_SAYS="builderbot"
+PRODUCT_EARLIER_PREFIXES="BUILDERBOT BB AERIEOS"
+# A variable whose name changed with its prefix, because another of today's
+# already had the plain one: its whole earlier name, and today's without the
+# prefix.
+PRODUCT_RENAMED_VARIABLES="BUILDERBOT_NODE=NODE_ID BUILDERBOT_OS_RELEASE=ETC_OS_RELEASE BUILDERBOT_RUN_DIR=SDK_RUN_DIR BUILDERBOT_WORKSPACE=JOB_WORKSPACE BUILDERBOT_PROJECT=JOB_PROJECT AERIEOS_TAG=RELEASE_TAG AERIEOS_TREE=RELEASE_TREE AERIEOS_SLOT=OS_SLOT BB_AERIEOS_SLOT=OS_SLOT_TOOL"
+# What a session, a job, a build or a pack's install step is handed under the
+# name it had before as well as today's, because a script or a manifest
+# written then reads that one: each by its whole earlier name. Nothing else
+# is set under an earlier name; everything is read under one.
+PRODUCT_HANDED_VARIABLES="BUILDERBOT_ROLE BUILDERBOT_NODE BUILDERBOT_JOB BUILDERBOT_WORKSPACE BUILDERBOT_PROJECT BUILDERBOT_CACHE BB_TOKEN BB_PROJECT BB_CONTROLLER BB_CONTROLLER_PIN BB_NODE BB_ACCOUNT_UID BB_ACCOUNT_NAME BB_TREE BB_AGENT BB_SLOT BB_LIB BB_BUILD_REV BB_BUILD_AT BB_BUILD_VERSION BB_BUILD_TAG BB_DOCKER_GID BB_DEV_DATA BB_DEV_DATA_DIR"
+PRODUCT_EARLIER_SLUGS="builderbot"

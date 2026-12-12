@@ -7,12 +7,18 @@ import { mkdirSync } from 'node:fs';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'module';
-import { writeFileSync, readFileSync } from 'fs';
+import { writeFileSync, readFileSync, existsSync } from 'fs';
 import { execFileSync } from 'child_process';
 // require, not import: ESM resolution ignores NODE_PATH, and the image's
 // Playwright is a global install (/usr/lib/node_modules), not a dependency
 // of this directory. CJS resolution honors NODE_PATH, which run.sh sets.
-const { chromium } = createRequire(import.meta.url)('playwright');
+const playwright = createRequire(import.meta.url)('playwright');
+const { chromium } = playwright;
+// Which engine this run of the suite is in
+// (every suite in all three): run.sh runs each suite once per engine the
+// store carries and says which here. Chromium unless told.
+export const ENGINE = process.env.DASHBOARD_TEST_ENGINE || 'chromium';
+if (!playwright[ENGINE]) throw new Error(`no Playwright engine called ${ENGINE}`);
 
 // run.sh hands the URL over; the port in it is picked per run, so there is no
 // default worth having: a hardcoded one would run the suite against whatever
@@ -27,23 +33,28 @@ const CREDS = { username: 'test', password: 'test' };
 let pass = 0, fail = 0;
 // Where a suite spends its time, on request. A file that runs real jobs
 // against a real agent is minutes long, and until this existed the only way
-// to find the slow part was to guess: BB_TEST_TIMING=1 prefixes each result
+// to find the slow part was to guess: AERIE_TEST_TIMING=1 prefixes each result
 // with the seconds since the last one, so the gaps name themselves.
-const TIMING = process.env.BB_TEST_TIMING === '1';
+const TIMING = process.env.AERIE_TEST_TIMING === '1';
 const startedAt = Date.now();
 let lastAt = startedAt;
 export const ok = (cond, name) => {
   const gap = TIMING ? `[+${((Date.now() - lastAt) / 1000).toFixed(1)}s] ` : '';
   lastAt = Date.now();
-  console.log((cond ? 'PASS' : 'FAIL') + '  ' + gap + name);
+  // Named by its engine outside Chromium, so a result, a flake and a
+  // failure in one engine are told apart from the same check in another.
+  console.log((cond ? 'PASS' : 'FAIL') + '  ' + gap + (ENGINE === 'chromium' ? '' : `[${ENGINE}] `) + name);
   cond ? pass++ : fail++;
 };
-// What a lab suite walked, for the lab's own record (R3 step 8): one line
+// What a lab suite walked, for the lab's own record: one line
 // for a subject (a system, a git host) and what it said it was, printed only
-// when nothing has failed since `since` (failed(), read before the
+// when nothing has failed since `since` (failed, read before the
 // subject's first check). `aerie tests lab` reads these lines off the run and
 // keeps each, dated, in scripts/dashboard/lab-record.json, which the vetted
 // lines are read from.
+// A check this engine cannot make: said as skipped, with why,
+// never passed. The register reads SKIP lines as their own status.
+export const skip = (name, why) => console.log(`SKIP  ${ENGINE === 'chromium' ? '' : `[${ENGINE}] `}${name}: ${why}`);
 export const failed = () => fail;
 export const record = (suite, subject, said, since = 0) => {
   if (fail > since) return false;
@@ -51,7 +62,7 @@ export const record = (suite, subject, said, since = 0) => {
   return true;
 };
 // A part of a suite, run so that what throws inside it is one FAIL under
-// its name and the file goes on to its next part (R7 step 6). A suite is a
+// its name and the file goes on to its next part. A suite is a
 // run of blocks, each about one thing; a wait that ran out or a press on
 // something that was not there threw, the file ended there with no total,
 // and everything after it in the file went unrun and unsaid: the next
@@ -78,13 +89,20 @@ export const section = async (name, fn) => {
 export const done = async browser => {
   for (const ctx of browser?.contexts() || [])
     for (const p of ctx.pages()){ await leaveNotebooks(p); await flushCoverage(p); }
+  // A request a suite's route still held as the browser closed (a poll the
+  // page sent after its last check, fetched for the route's own answer)
+  // threw from the route with nobody to catch it, and ended a suite that
+  // had passed every check as a failure. Each page's routes are taken off
+  // first, with what they still hold let go.
+  for (const ctx of browser?.contexts() || [])
+    for (const p of ctx.pages()) await p.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
   await browser?.close();
   console.log(`\n${pass} passed, ${fail} failed`
               + (TIMING ? ` in ${((Date.now() - startedAt) / 1000).toFixed(1)}s` : ''));
   process.exit(fail ? 1 : 0);
 };
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-// What in an answer breaks a released app's pin (R79 step 8): a field the
+// What in an answer breaks a released app's pin: a field the
 // pin names gone or of another type, on the answer or on a row. The
 // language is test/device-api.json's: types are string, number, boolean,
 // object, array, null, any or a union like string|null; KEY? is checked
@@ -119,8 +137,8 @@ export function pinBreaks(body, reads, where){
 // The page's requests have landed and nothing new has been asked for
 // `quiet` ms: what a fixed sleep after opening a tab or a view was standing
 // in for. A sleep of 400ms paid 400ms whether the fetch took 30ms or 300,
-// and uniform.mjs paid it on every one of its 27 kinds in every section
-// (R211). Capped, because a page that keeps asking (a poll in flight) is
+// and uniform.mjs paid it on every one of its 27 kinds in every section.
+// Capped, because a page that keeps asking (a poll in flight) is
 // still a page to measure.
 export async function settled(page, { quiet = 150, cap = 3000 } = {}){
   const t0 = Date.now();
@@ -133,7 +151,7 @@ export async function settled(page, { quiet = 150, cap = 3000 } = {}){
   }
 }
 
-// A window says it has left its notebooks before it goes (B144). A person's
+// A window says it has left its notebooks before it goes. A person's
 // browser does this itself, on pagehide, with its session cookie; a harness
 // page authenticates with an injected header, which a request sent during
 // unload does not carry, and Playwright's close runs no pagehide at all. So
@@ -146,14 +164,14 @@ export async function leaveNotebooks(p){
     .catch(() => {});
 }
 
-// Function coverage (roadmap R76): under `aerie tests coverage` the copy the
+// Function coverage: under `aerie tests coverage` the copy the
 // run is made from is instrumented and every page keeps its counts in
 // window.__bbcovc; they are written out when a page closes and when a
 // suite is done, one file per page, for the run to merge into the tree's
 // .bb-map/coverage.json. Nothing here does anything without the directory
 // the harness names.
 export async function flushCoverage(p){
-  const dir = process.env.BB_COVERAGE_DIR;
+  const dir = process.env.AERIE_COVERAGE_DIR;
   if (!dir) return;
   try {
     const counts = await p.evaluate(() => (typeof __bbcovc === 'undefined' ? null : __bbcovc));
@@ -170,7 +188,18 @@ export async function closePage(p){
   await p.close();
 }
 
-export const launch = () => chromium.launch({ executablePath: CHROME });
+// The engine's browser; Chromium's is the store's binary run.sh found, the
+// others Playwright's own from the store (PLAYWRIGHT_BROWSERS_PATH). Firefox
+// takes no isMobile, so a context asked for one there is made without it
+// (a phone's size, touch and density still hold).
+export const launch = async () => {
+  const b = ENGINE === 'chromium' ? await chromium.launch({ executablePath: CHROME }) : await playwright[ENGINE].launch();
+  if (ENGINE === 'firefox'){
+    const made = b.newContext.bind(b);
+    b.newContext = (o = {}) => { const { isMobile, ...rest } = o; return made(rest); };
+  }
+  return b;
+};
 
 // A page with the test credentials, console errors collected on page.errors,
 // and dialogs auto-accepted (recorded on page.dialogs): the confirmations
@@ -184,15 +213,15 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
     extraHTTPHeaders: { Authorization: 'Basic '
       + Buffer.from(`${CREDS.username}:${CREDS.password}`).toString('base64') },
     ...opts });
-  // The first-use tour (R94) would stand over every page a suite looks at:
+  // The first-use tour would stand over every page a suite looks at:
   // off unless the suite asks for it.
-  if (!tour) await ctx.addInitScript(() => { window.BB_NO_TOUR = true; });
+  if (!tour) await ctx.addInitScript(() => { window.AERIE_NO_TOUR = true; });
   const page = await ctx.newPage();
   // Every wait in this suite is a guess about how long a poll, a subprocess and
   // a repaint take on THIS box, and this box also runs CI, the live dashboard
   // and whatever the operator is doing. Rather than re-guess at two hundred
   // call sites, the default is set here and the explicit ones are stretched by
-  // the same multiple below: BB_TEST_SLOW=2 doubles them, which is what the CI
+  // the same multiple below: AERIE_TEST_SLOW=2 doubles them, which is what the CI
   // job sets. A wait that is too long costs seconds on a failure; one that is
   // too short costs a red run that was never about the code (bug #13).
   page.setDefaultTimeout(patience(30000));
@@ -201,11 +230,11 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
   // absent element.
   // Each request by when it began, not a count that goes up and down: a
   // request cut off by a reload or a navigation never says it finished or
-  // failed (measured 14 Nov: twelve in flight at a reload stayed counted
+  // failed (twelve in flight at a reload stayed counted
   // for good, and cards.mjs, which reloads often, read 34 in flight on a
   // page at rest), so a suite that reloads read as asking the server
   // forever: every wait that ran out was given three budgets, and
-  // settled() never saw the page at rest (R228 step 19). What
+  // settled never saw the page at rest. What
   // is still open when the page asks for a new document of its own is the
   // old document's and is dropped; and a request that began longer ago
   // than BUSY_MS is not a page about to answer.
@@ -227,12 +256,47 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
   for (const ev of ["requestfinished", "requestfailed"]) page.on(ev, r => { open.delete(r); lastDone = Date.now(); });
   // For settled() below: what is in flight, and when the last answer came.
   page.inFlight = () => ({ n: inFlight(), lastDone });
+  // What the page held when a wait, or a press that never landed, ran out
+  // of time: printed before the error is thrown on, since a suite that ends
+  // on an uncaught timeout says only what it waited for. `sel` is the
+  // press's own target: how many of it the page has now, and where the page
+  // is, tell a control a redraw took from one that was never drawn.
+  page.timedOut = async (what, sel) => {
+    try {
+      const seen = await page.evaluate(sel => ({
+        tabs: (typeof tabs !== "undefined" ? tabs : []).map(t => t.kind),
+        active: typeof active !== "undefined" ? active : null,
+        // Which tab each pane shows and which view a shown notebook is
+        // on: a wait for something drawn in a panel that is not on
+        // screen times out looking exactly like one that never drew.
+        panes: (typeof panes !== "undefined" ? panes : []).map(id =>
+          id ? ((typeof tabs !== "undefined" ? tabs : []).find(t => t.id === id)?.kind || "?") + ":" + id : null),
+        nbView: [...document.querySelectorAll(".nbview:not([hidden])")]
+          .filter(v => v.offsetParent !== null).map(v => v.dataset.view),
+        projects: (state?.projects || []).map(p => p.name),
+        sessions: (state?.sessions || []).map(s => s.name),
+        nodes: (state?.node_runners || []).length,
+        // What ready() waits on, which is the most common wait there is:
+        // the doctor dot going ok. A failing check anywhere keeps it red.
+        docDot: (() => { const d = document.getElementById("docDot");
+                         return d ? `${d.hidden ? "hidden " : ""}${d.className}` : "absent"; })(),
+        doctor: (state?.doctor?.checks || [])
+          .filter(c => c.level !== "ok").map(c => `${c.level} ${c.text}`).slice(0, 4),
+        ...(sel ? { at: location.hash, body: document.body.className,
+                    has: (() => { try { return document.querySelectorAll(sel).length; } catch (e) { return "?"; } })(),
+                    open: [...document.querySelectorAll("dialog[open], .modal:not([hidden])")].map(d => d.id).slice(0, 4) } : {}),
+      }), typeof sel === "string" ? sel : null);
+      console.log(`[${what}] timed out; the page at that moment: ` + JSON.stringify(seen));
+    } catch { /* the page may be gone, which is its own answer */ }
+    if (page.errors?.length)
+      console.log(`[${what}] console errors so far: ` + page.errors.slice(-3).join(" | "));
+  };
   for (const m of ["waitForFunction", "waitForSelector"]){
     const real = page[m].bind(page);
     page[m] = async (...args) => {
       // waitForFunction(fn, arg, options): options passed second, where the
       // function's argument goes (208 waits did), were the 30s default with
-      // the object handed to the page (B556). Moved to where they belong
+      // the object handed to the page. Moved to where they belong
       // when there is nothing third, never below that default, which every
       // one of them has run on: a 40s wait now waits 40s, and a 10s one
       // keeps the 30s it was proven against.
@@ -240,16 +304,27 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
           && !Array.isArray(args[1]) && Object.keys(args[1]).every(k => k === "timeout" || k === "polling"))
         args = [args[0], null, { ...args[1], ...(typeof args[1].timeout === "number"
           ? { timeout: Math.max(args[1].timeout, 30000) } : {}) }];
+      // `tell` among a wait's options is its owner's own question for the
+      // page, asked only when the wait times out and printed beside the
+      // page's state: what a part that has flaked wants known the next time
+      // (which rows, which chip, what was still out), so one sighting
+      // explains it. It is handed the wait's own argument.
+      let tell = null;
+      const opts = args[args.length - 1];
+      if (args.length > 1 && opts && typeof opts === "object" && !Array.isArray(opts) && typeof opts.tell === "function"){
+        tell = opts.tell;
+        args = [...args.slice(0, -1), Object.fromEntries(Object.entries(opts).filter(([k]) => k !== "tell"))];
+      }
       const last = args[args.length - 1];
       if (last && typeof last === "object" && typeof last.timeout === "number")
         args[args.length - 1] = { ...last, timeout: patience(last.timeout) };
-      // A wait has one budget (R7 step 7). It had three: one that ran out
+      // A wait has one budget. It had three: one that ran out
       // while the page had requests in flight, or while the machine's load
       // was at its cores, was given the same time twice more, since four
-      // workers on four cores timed out a dozen checks a day (27 Sep). The
+      // workers on four cores timed out a dozen checks a day. The
       // suites wait on what they check now and run at half the cores, and a
       // whole run with one budget and no doubling flaked no more than one
-      // with three (15 Nov); what the spare budgets did by then was make a
+      // with three; what the spare budgets did by then was make a
       // wait that could never come true cost three times as long.
       const budget = () => (typeof args[args.length - 1]?.timeout === "number" ? args[args.length - 1].timeout : patience(30000));
       // A predicate that answers with a Promise (an async function, or one
@@ -299,34 +374,10 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
         // restarting beside the suite) files that pass alone timed out at
         // ready() and passed four times running minutes later: that one is
         // the box, and the dump shows a page that never finished arriving.
-        if (e && e.name === "TimeoutError"){
-          try {
-            const seen = await page.evaluate(() => ({
-              tabs: (typeof tabs !== "undefined" ? tabs : []).map(t => t.kind),
-              active: typeof active !== "undefined" ? active : null,
-              // Which tab each pane shows and which view a shown notebook is
-              // on: a wait for something drawn in a panel that is not on
-              // screen times out looking exactly like one that never drew
-              // (B297).
-              panes: (typeof panes !== "undefined" ? panes : []).map(id =>
-                id ? ((typeof tabs !== "undefined" ? tabs : []).find(t => t.id === id)?.kind || "?") + ":" + id : null),
-              nbView: [...document.querySelectorAll(".nbview:not([hidden])")]
-                .filter(v => v.offsetParent !== null).map(v => v.dataset.view),
-              projects: (state?.projects || []).map(p => p.name),
-              sessions: (state?.sessions || []).map(s => s.name),
-              nodes: (state?.node_runners || []).length,
-              // What ready() waits on, which is the most common wait there is:
-              // the doctor dot going ok. A failing check anywhere keeps it red.
-              docDot: (() => { const d = document.getElementById("docDot");
-                               return d ? `${d.hidden ? "hidden " : ""}${d.className}` : "absent"; })(),
-              doctor: (state?.doctor?.checks || [])
-                .filter(c => c.level !== "ok").map(c => `${c.level} ${c.text}`).slice(0, 4),
-            }));
-            console.log("[wait] timed out; the page at that moment: "
-                        + JSON.stringify(seen));
-          } catch { /* the page may be gone, which is its own answer */ }
-          if (page.errors?.length)
-            console.log("[wait] console errors so far: " + page.errors.slice(-3).join(" | "));
+        if (e && e.name === "TimeoutError") await page.timedOut("wait");
+        if (tell && e && e.name === "TimeoutError"){
+          try { console.log("[wait] what this wait asks of the page: " + JSON.stringify(await page.evaluate(tell, m === "waitForFunction" ? args[1] : null))); }
+          catch (e2) { console.log("[wait] its own question could not be asked: " + String(e2).split("\n")[0]); }
         }
         throw e;
       }
@@ -340,7 +391,7 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
   // With the URL, because "Failed to load resource: 400" names neither what
   // asked nor what was asked for, and a console error nobody can locate is
   // one nobody fixes.
-  // The box's own networks changing under the browser (B753): a suite that
+  // The box's own networks changing under the browser: a suite that
   // brings a compose project up or down beside this one makes or takes a
   // Docker network, and Chromium cuts what it has in flight with
   // ERR_NETWORK_CHANGED. That is this machine, not the page: what it cut
@@ -357,22 +408,56 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
   });
   // Only what names the cut itself: the three seconds after one in which a
   // failed fetch or a name not defined was let through as its doing came
-  // off with the other layers (R7 step 7).
+  // off with the other layers.
   const cutByNet = text => /ERR_NETWORK_CHANGED/.test(text);
+  // WebKit's line for a load of the page's own origin it canceled itself,
+  // under a gate's load ("Fetch API cannot load URL due to access control
+  // checks"). Nothing the server does is worded so (proven 24 Nov in
+  // WebKit: a dropped or reset connection is "Connection terminated
+  // unexpectedly", a refusal "the server responded with a status of N", a
+  // real cross-origin refusal "Origin ... is not allowed by
+  // Access-Control-Allow-Origin"), and each of those is still an error.
+  const cutByWebKit = text => {
+    // Read whole: a line WebKit ends with a break, or prefixes, matched no
+    // anchored pattern and was counted (cards.mjs, 26 Nov).
+    const m = /Fetch API cannot load (\w+:\s*\/+\S+?)\.?\s+due to access control checks\.?\s*$/.exec(String(text).trim());
+    if (!m) return false;
+    // The page's origin, or the harness's own server's: mid-reload WebKit
+    // can say the page is elsewhere (sessions.mjs's phone).
+    // Any loopback name for the same port is the same server: the page and
+    // the harness name it 127.0.0.1 or localhost by turns.
+    const loop = h => ['127.0.0.1', 'localhost', '[::1]', '::1'].includes(h) ? 'loopback' : h;
+    const key = u => { try { const x = new globalThis.URL(u); return `${x.protocol}//${loop(x.hostname)}:${x.port}`; } catch { return ''; } };
+    const own = [page.url(), URL].map(key).filter(Boolean);
+    return own.includes(key(m[1].replace(/^(\w+):\s*\/+/, '$1://')));
+  };
   page.on('console', m => {
     if (m.type() !== 'error') return;
     const url = m.location()?.url || '';
-    if (url.includes('/term') || cutByNet(m.text())) return;
-    page.errors.push(url ? `${m.text()} [${url.replace(/^https?:\/\/[^/]+/, '')}]` : m.text());
+    if (url.includes('/term') || cutByNet(m.text()) || cutByWebKit(m.text())) return;
+    const at = url ? ` [${url.replace(/^https?:\/\/[^/]+/, '')}]` : '';
+    // Firefox and WebKit write an Error logged whole as JSHandle@object:
+    // its name and message are read off it, so the failure says what it was.
+    // Its place in the list is taken at once, filled when read.
+    if (!/JSHandle@/.test(m.text())){ page.errors.push(m.text() + at); return; }
+    const i = page.errors.push(m.text() + at) - 1;
+    Promise.all(m.args().map(a => a.evaluate(v => v instanceof Error ? `${v.name}: ${v.message}` : typeof v === 'object' ? JSON.stringify(v) : String(v)).catch(() => '?')))
+      .then(parts => { const said = parts.join(' '); if (!cutByNet(said)) page.errors[i] = said + at; }).catch(() => {});
   });
   // ...and a name the cut script would have defined, missed right after it.
+  // WebKit's cancel line comes here, not to the console: its source is the
+  // script's, which Playwright raises as a page error, the line cut at its
+  // first colon into a name and a message ("...cannot load http: /127...",
+  // one slash gone), which is the form cutByWebKit reads. Forgiven on the
+  // console alone, it failed cards, sessions, roadmap and mouse under a
+  // gate's load.
   page.on('pageerror', e => {
     const t = String(e);
-    if (cutByNet(t)) return;
+    if (cutByNet(t) || cutByWebKit(t)) return;
     page.errors.push(t);
   });
   page.on('dialog', d => { page.dialogs.push(d.message()); d.accept(); });
-  // The page's own questions (page-ask.js, R121) are answered the way the
+  // The page's own questions (page-ask.js) are answered the way the
   // browser's were: their words recorded on page.dialogs, and the first
   // answer pressed on the modal, unless a test queued another on
   // page.answers: an index into the choices, -1 for Cancel, {index, text}
@@ -383,8 +468,8 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
     const a = page.answers.length ? page.answers.shift() : 0;
     return typeof a === 'function' ? a(q) : a;
   });
-  // The project settings are sections, one open at a time (the operator,
-  // 7 Oct). A person opens the section a field is in before using it, and so
+  // The project settings are sections, one open at a time.
+  // A person opens the section a field is in before using it, and so
   // does a suite: before an action on, or a wait for, a field inside a shut
   // section, its heading is pressed. Only those sections; a check of which
   // one a door opens reads the folds with $eval, which this leaves alone.
@@ -412,13 +497,73 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
       await new Promise(r => setTimeout(r, 100));
     }
   };
+  // A dialog put away gives its history entry back a task later
+  // (backRelease), and the going back lands later still: an address gone to
+  // in between is undone by it, and the page is left where the dialog was
+  // opened (cards in WebKit, 28 Nov: a reload at #/people/users found the
+  // page at #/spaces). Nobody types an address that fast; a suite does, so a
+  // navigation waits out a give-back that is on its way.
+  for (const m of ['goto', 'reload']){
+    const real = page[m].bind(page);
+    page[m] = async (...args) => {
+      await page.evaluate(() => new Promise(r => setTimeout(r, 0)))
+        .then(() => page.waitForFunction(() => typeof backGiving === 'undefined' || !backGiving, null, { timeout: 5000 }))
+        .catch(() => {});
+      return real(...args);
+    };
+  }
+  // A press waits for what it presses to arrive. A row a chip's change
+  // brings in waits its turn drawn small (the move's delay, filled
+  // backwards) and then grows into its place, its × a button's half-width
+  // from where it will be. Standing still as it waits, it reads to
+  // Playwright as ready: the press went down on the ×, the row grew under
+  // it, the lift landed beside the ×, and the two made no click, with nothing
+  // said (notices in Firefox, twice in two gates; measured in Chromium and
+  // Firefox with a press held across the move). Nobody presses a row not yet
+  // drawn; a suite does, so it waits out a move of the control or of
+  // anything around it, where the move is one that ends.
+  const arrived = async sel => {
+    if (typeof sel !== 'string') return;
+    const h = await page.$(sel).catch(() => null);
+    if (!h) return;
+    await h.evaluate(async el => {
+      const moving = [];
+      for (let e = el; e && e.getAnimations; e = e.parentElement)
+        for (const a of e.getAnimations()){
+          const t = a.effect?.getComputedTiming?.();
+          if (a.playState !== 'running' || !t || !Number.isFinite(t.endTime)) continue;
+          if (a.effect.getKeyframes().some(k => k.transform && k.transform !== 'none')) moving.push(a.finished.catch(() => {}));
+        }
+      if (moving.length) await Promise.race([Promise.all(moving), new Promise(r => setTimeout(r, 2000))]);
+      // ...and a scroll the page itself has under way (it follows a card it
+      // moved, smoothly): a press that went down on a button then and
+      // lifted thirty pixels of scroll later made no click. Where the
+      // target is one frame on is where it was, or it is waited on until
+      // it has stood still for three.
+      const at = () => { const r = el.getBoundingClientRect(); return `${r.left},${r.top}`; };
+      const frame = () => new Promise(r => { requestAnimationFrame(() => r()); setTimeout(r, 120); });
+      let was = at();
+      await frame();
+      if (at() !== was){
+        const until = performance.now() + 2000;
+        for (let still = 0; still < 3 && performance.now() < until;){ was = at(); await frame(); still = at() === was ? still + 1 : 0; }
+      }
+    }).catch(() => {});
+    await h.dispose().catch(() => {});
+  };
   for (const m of ['fill', 'selectOption', 'click', 'check', 'uncheck', 'type', 'press', 'setChecked', 'waitForSelector']){
     const real = page[m].bind(page);
     page[m] = async (sel, ...rest) => {
       const opts = rest[rest.length - 1];
       const hidden = m === 'waitForSelector' && ['hidden', 'detached', 'attached'].includes(opts?.state);
       if (!hidden) await openRnFor(sel, typeof opts?.timeout === 'number' ? opts.timeout : undefined);
-      return real(sel, ...rest);
+      if (m === 'waitForSelector') return real(sel, ...rest);
+      if (['click', 'check', 'uncheck', 'setChecked'].includes(m)) await arrived(sel);
+      try { return await real(sel, ...rest); }
+      catch (e) {
+        if (e && e.name === 'TimeoutError') await page.timedOut(m, sel);
+        throw e;
+      }
     };
   }
   return page;
@@ -547,17 +692,17 @@ export async function animatedDuring(page, act){
 // take on THIS machine, and this machine also runs CI, an emulator and the
 // operator's sessions. A full suite has gone red three times in a day on three
 // different waits, each of which passed alone seconds later (bug #13), so the
-// honest fix is not another guess but a multiplier: BB_TEST_SLOW=2 doubles
+// honest fix is not another guess but a multiplier: AERIE_TEST_SLOW=2 doubles
 // every wait that goes through here, and a run under load can afford it.
 //
 // Slow by default is deliberate. A wait that is too long only costs seconds
 // on the rare failure; one that is too short costs a red run that is not
 // about the code, and then an hour proving that.
-export const SLOW = Number(process.env.BB_TEST_SLOW || 1) || 1;
+export const SLOW = Number(process.env.AERIE_TEST_SLOW || 1) || 1;
 export const patience = ms => Math.round(ms * SLOW);
 // Until `fn` answers something true, looked at every `every` ms, for `ms`
 // at most (stretched as every wait here is): what a fixed sleep was a guess
-// at (R7 step 4). It answers what `fn` last did, so the check after it
+// at. It answers what `fn` last did, so the check after it
 // reads the thing that was waited for and fails in its own words when it
 // never came. For the page itself, page.waitForFunction; this is for what
 // a suite reads from outside it: a file, a tmux session, a job's row.
@@ -575,15 +720,15 @@ export const until = async (fn, ms = 5000, every = 50) => {
 // sleep so that what is left of the fixed pauses says it is one of these.
 export const quiet = ms => sleep(ms);
 
-// A project's settings save a section at a time (the operator, 10 Oct):
+// A project's settings save a section at a time:
 // each section's bar has Save, or with a session of this account running and
 // a change it takes only at its start (the author, reads, the model) both
 // Save, keep it running and Save and end it at once. sectSave presses one
 // section's and waits for it to finish: "" when it saved, else what its bar
 // says went wrong. `end` picks Save and end it where the bar offers it.
 // A page of settings (a project's Settings view, Controller settings,
-// Profile) shows one section at a time, picked from the list beside it (the
-// operator, 16 Oct); the project's dialog shows them all. A suite picks the
+// Profile) shows one section at a time, picked from the list beside it;
+// the project's dialog shows them all. A suite picks the
 // section before it touches a field there; where there is no list this does
 // nothing.
 export async function splitPick(page, id){
@@ -598,6 +743,9 @@ export const faded = page => page.waitForFunction(() => !document.querySelector(
   null, { timeout: 5000 });
 export const rnSect = splitPick;
 
+// A section bar's own verbs: a form's foot holds others beside them (the
+// Repository section's Unlink), as the page's RN_VERBS says.
+const RN_VERBS = '[data-rnsave],[data-rnkeep],[data-rnrevert],[data-rnend]';
 export async function sectSave(page, sect, { end = false, timeout = 15000 } = {}){
   timeout = patience(timeout);
   await rnSect(page, sect);
@@ -605,9 +753,9 @@ export async function sectSave(page, sect, { end = false, timeout = 15000 } = {}
   const which = await page.$eval(bar, (b, end) => b.querySelector('[data-rnkeep]').hidden ? 'data-rnsave'
                                                    : end ? 'data-rnend' : 'data-rnkeep', end);
   await page.click(`${bar} [${which}]`);
-  await page.waitForFunction(sel => { const b = document.querySelector(sel);
-    return !b || (!b.dataset.busy && (b.querySelector('.state.bad') || [...b.querySelectorAll('button')].every(x => x.disabled))); },
-  bar, { timeout });
+  await page.waitForFunction(([sel, verbs]) => { const b = document.querySelector(sel);
+    return !b || (!b.dataset.busy && (b.querySelector('.state.bad') || [...b.querySelectorAll(verbs)].every(x => x.disabled))); },
+  [bar, RN_VERBS], { timeout });
   return page.$eval(bar, b => b.querySelector('.state.bad')?.textContent || '').catch(() => '');
 }
 
@@ -619,11 +767,11 @@ export async function saveDialog(page, { end = false, timeout = 15000 } = {}){
   // The dialog wakes its bars on a 0 ms timer after a change (index.html's
   // rnmodal wiring), and a check that has just resolved is in the same tick:
   // read the bars after the page's own timers have run, or a change made
-  // this instant reads as nothing to save (B691).
+  // this instant reads as nothing to save.
   await page.evaluate(() => new Promise(r => setTimeout(r, 0)));
   for (let i = 0; i < 12; i++){
     const sect = await page.evaluate(() => [...document.querySelectorAll('.rnbar')]
-      .find(b => !b.dataset.busy && [...b.querySelectorAll('button:not([data-rnrevert])')].some(x => !x.hidden && !x.disabled))
+      .find(b => !b.dataset.busy && [...b.querySelectorAll('[data-rnsave],[data-rnkeep],[data-rnend]')].some(x => !x.hidden && !x.disabled))
       ?.dataset.rnbar || '');
     if (!sect) break;
     const err = await sectSave(page, sect, { end, timeout });
@@ -657,26 +805,45 @@ export async function refreshUntil(page, fn, { timeout = 60000, every = 1000 } =
 // (state.docker = {on:false}, an attention row, a session that is not there)
 // and then makes several assertions about it is racing that timer: usually
 // it wins, and about one run in three a tick lands mid-block and the page
-// redraws from the truth instead. That is bug B99's whole family, and it
+// redraws from the truth instead, which
 // cost a bisect that blamed a commit.
 //
 // So: plant, assert, release. `refresh` is a top-level function declaration,
 // so the binding can be swapped and put back; nothing in the page has to
 // know about this. A poll already out when the hold goes on still lands, so
 // the hold waits for it: landing after the caller planted its rows, it put
-// the server's back over them (B295).
+// the server's back over them.
+//
+// Every read already out is waited for too: one asked just before
+// the hold landed after it, under a gate's load where a read takes long
+// enough to straddle, and put the server's back where the caller had planted
+// its own. The revisions poll is left running: a walk that waits on a job
+// reads its end through it (devapp's dead daemon). A walk that plants a node
+// holds the nodes' read as well (holdNodes).
 export const holdPoll = async page => {
   await page.evaluate(() => {
     if (!window.__heldRefresh){ window.__heldRefresh = refresh; refresh = async () => {}; }
   });
-  await page.waitForFunction(() => !refreshBusy, null, { timeout: 30000 });
+  await page.waitForFunction(() => !refreshBusy && ![...readings.values()].some(r => r.busy), null, { timeout: 30000 });
 };
 export const freePoll = page => page.evaluate(() => {
   if (window.__heldRefresh){ refresh = window.__heldRefresh; window.__heldRefresh = null; }
-  // The status poll is a chain each read schedules the next of (R218 step
-  // 10): a timer that fired into the held no-op scheduled nothing.
+  if (window.__heldLoadNodes){ loadNodes = window.__heldLoadNodes; window.__heldLoadNodes = null; }
+  // The status poll is a chain each read schedules the next of:
+  // a timer that fired into the held no-op scheduled nothing.
   if (typeof statusLater === 'function') statusLater();
 });
+// The hold for a walk that plants a node of its own (its report, its
+// disks): the status poll, and the nodes' read, which the revisions poll
+// asks for whenever a node's heartbeat moves the registry. Held first and
+// the reads out waited for after, so the node the walk then finds in the
+// list is the one its draws read to the end (firstrun's place step put its
+// pool on a node a read then replaced: 17 sightings). freePoll
+// gives both back.
+export const holdNodes = async page => {
+  await page.evaluate(() => { if (!window.__heldLoadNodes){ window.__heldLoadNodes = loadNodes; loadNodes = async () => {}; } });
+  await holdPoll(page);
+};
 
 // One section is open at a time on a tab and in a notebook view (5 and
 // 6 Oct): a check opens the one it works in first, by its key
@@ -693,7 +860,7 @@ export async function openSection(page, key, scope = ''){
   await page.waitForFunction(s => document.querySelector(s)?.open, sel, { timeout: 5000 }).catch(() => {});
 }
 
-// The Projects page's Archived fold opened (the operator, 18 Oct: a locked
+// The Projects page's Archived fold opened (a locked
 // project is archived, its card folded away at the page's foot), so an
 // archived card can be read and pressed; the fixture's delta is one.
 export async function openArchived(page){
@@ -761,14 +928,24 @@ export async function closeFold(page, sel){
   throw last;
 }
 
+// The Doctor's first verdict, which under a whole gate's load comes late:
+// its budget is an option, the third argument. Passed as the second it was
+// the function's argument, and every suite's first wait gave up at
+// Playwright's own thirty seconds, "before its first check".
+// A warning counts as a verdict: the world's catalog is the real one, and
+// what it answers on the day (nothing, or an index its signature does not
+// cover) is a line on the Doctor, not a page that never came up.
 export const ready = page => page.waitForFunction(() => {
   const d = document.getElementById('docDot');
-  return d && !d.hidden && d.className.includes('ok');
-}, { timeout: 40000 });
+  return d && !d.hidden && /\b(ok|warn)\b/.test(d.className);
+}, null, { timeout: patience(60000) });
 
 // A real touch gesture through Chromium's gesture recognizer (not synthetic
 // pointer events): down at (x,y), optional hold, glide to (x2,y2), lift.
+// Chromium's own protocol: a suite using it says `// engines: chromium` at
+// its head, and the runner skips it elsewhere, saying so.
 export async function finger(page, x, y, x2, y2, holdMs){
+  if (ENGINE !== 'chromium') throw new Error(`finger() is Chromium's real touch, and this is ${ENGINE}: say "// engines: chromium" at the suite's head`);
   const cdp = await page.context().newCDPSession(page);
   const touch = (type, tx, ty) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: tx, y: ty }] });
@@ -795,7 +972,7 @@ export const nbShown = (page) =>
 // the others says so once, here, rather than every test in it knowing which
 // tab the panel happens to start on.
 // A notebook view by its button, its group first when the button is in a
-// group that is shut (R259: the strip is five groups, a group's views in a
+// group that is shut (the strip is five groups, a group's views in a
 // row under it). `scope` narrows to one notebook.
 export async function nbGo(page, v, scope = '.pane .nb'){
   // Found as Playwright finds it, so a scope in its own selector language
@@ -833,7 +1010,7 @@ export const nbGone = (page) =>
   page.waitForFunction(() => !document.querySelector('.pane .nb'),
                        { timeout: 20000 });
 
-// A repository's settings as the server reads them (R138): its own record
+// A repository's settings as the server reads them: its own record
 // with its project's laid over it, where the node, the dials and what it
 // reads, sees and reaches are kept. Read straight from the state file, so a
 // suite sees what was written, not what the page last polled.
@@ -853,7 +1030,7 @@ export function prefsOf(name){
   return { ...(all[name] || {}), ...Object.fromEntries(GROUP_FIELDS.filter(f => f in proj).map(f => [f, proj[f]])) };
 }
 
-// A project's controls are on its card's back (R138): a check that presses
+// A project's controls are on its card's back: a check that presses
 // one of them turns the card over with Edit first, the way a person would.
 export async function unfold(page, project){
   await page.evaluate(() => { if (tabOf(panes[active])?.kind !== 'projects') openProjectsTab(); });
@@ -874,11 +1051,11 @@ export async function unfold(page, project){
   if (turning) await sleep(Math.max(0, 500 - (Date.now() - pressed)));
 }
 
-// The owner takes a project on (R135): a suite that drops a project
+// The owner takes a project on: a suite that drops a project
 // directory into the workspace, or makes one outside the create dialog,
 // gives it to the owner's own list the way the Users tab does, since "*"
 // lists every project and takes none on.
-// A folder made by hand is no project since R154 (the operator, 8 Oct): only
+// A folder made by hand is no project: only
 // create, clone and import record one. A suite that drops a project directory
 // into the workspace records it the way an import would, in projects.json,
 // which the server reads again when the file changes.
@@ -916,21 +1093,30 @@ export async function takeOn(...names) {
   return (await r.json()).projects || [];
 }
 
-// What a plain account could do before R152 (the operator, 7 Oct: there is
+// What a plain account does (there is
 // no user role now, and an account holds nothing until given a role), as a
 // role a suite gives the accounts it makes, the way an administrator would
 // on the Roles tab: work on the projects the account is on, and read their
 // settings, releases, credential and containers, with the shielded console.
-// ---- asking the server from outside the page (R7 step 5) --------------------
+// ---- asking the server from outside the page --------------------
 // Who asks and how were written out in suite after suite: the owner's Basic
-// header by hand in fifty-six files, an api() of one of two shapes in
-// thirty-three, asUser() in four, a session's token minted by a python
+// header by hand in fifty-six files, an api of one of two shapes in
+// thirty-three, asUser in four, a session's token minted by a python
 // snippet in four. One of each, here.
 //
 // asUser(name, password): the headers an account asks with. OWNER is the
 // fixture's own owner. asSession(token): a session's.
 export const asUser = (u, pw) => ({ Authorization: 'Basic ' + Buffer.from(`${u}:${pw}`).toString('base64'),
                                     'Content-Type': 'application/json' });
+// What a node's census says of the coding agents its toolchain store holds,
+// for a suite's own node: each agent is its pack's folder at the store's
+// top, said with the version there ({id: version}), which is the one place
+// the controller reads which agents a node has. Spread into a census.
+export const holdsAgents = (held, also = []) => ({
+  stores: { toolchains: { path: '/var/lib/aerieos/toolchains', free_mb: 40000, total_mb: 90000 } },
+  toolchain_versions: { ...held },
+  store_dirs: { top: [...Object.keys(held), ...also], android: [] },
+});
 export const OWNER = asUser(CREDS.username, CREDS.password);
 export const asSession = token => ({ Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' });
 // call(path, body, headers): a GET when there is no body, else a POST of it
@@ -946,13 +1132,31 @@ export const call = async (path, body, headers = OWNER) => {
   return { status: r.status, body: j };
 };
 export const api = async (path, body, headers = OWNER) => (await call(path, body, headers)).body;
+// ownNode(name, census): a node of a suite's own, enrolled and dialed in as
+// its agent would be: { id, asNode (what its agent speaks with), beat(sample)
+// (its heartbeat, which is also how it takes its next job) }. A session
+// account and nothing else unless the census says more (holdsAgents).
+export async function ownNode(name, census = {}){
+  const box = await api('/api/v1/nodes', { action: 'enroll', name });
+  const said = { cpu: 2, mem_mb: 4096, arch: 'x86_64', system: 'linux',
+                 session: { up: true, term: true, user: 'bb', workspace: true, writable: true, boot: '1.1', up_s: 5000 }, ...census };
+  const agent = await api('/api/v1/agent/enroll', { user: 'bb', version: 'harness', census: said },
+                          { Authorization: 'Bearer ' + box.token, 'Content-Type': 'application/json' });
+  const asNode = { Authorization: 'Bearer ' + agent.token, 'Content-Type': 'application/json' };
+  const beat = (sample = {}) => api('/api/v1/agent/work', { sample: { cpu_pct: 1, mem_mb: 4096, mem_used_mb: 512, ...sample }, running: [], wait: 0 }, asNode);
+  await beat({ sessions: [] });
+  return { id: box.id, asNode, beat };
+}
 // jobEnd(id, { ms, step, headers, base }): a job waited for from outside the
 // page, asked for by its id every `step` ms until it has succeeded, failed
-// or been canceled. Answers its row, or null when `ms` ran out first; the
-// time is the caller's own and is not stretched as until's is. Asked as the
-// owner of this run's server unless `headers` and `base` say who and where.
+// or been canceled. Answers its row, or null when `ms` ran out first.
+// Stretched as every other wait is (patience): a gate that counts coverage
+// runs the server and the agent counted too, and a job that ends in seconds
+// alone passed its unstretched thirty there (agent.mjs's failed build).
+// Asked as the owner of this run's server unless `headers` and
+// `base` say who and where.
 export async function jobEnd(id, { ms = 60000, step = 250, headers = OWNER, base = URL } = {}){
-  const at = `${base.replace(/\/$/, '')}/api/v1/jobs?id=${id}`, end = Date.now() + ms;
+  const at = `${base.replace(/\/$/, '')}/api/v1/jobs?id=${id}`, end = Date.now() + patience(ms);
   while (Date.now() < end){
     const j = await (await fetch(at, { headers })).json().catch(() => null);
     if (j && ['succeeded', 'failed', 'canceled'].includes(j.state)) return j;
@@ -973,6 +1177,47 @@ export async function pageCall(page, path, body){
 // REPO: the checkout the suite runs from, with no trailing slash, for a
 // suite that reads a file of the tree or runs one of its scripts.
 export const REPO = fileURLToPath(new globalThis.URL('../../..', import.meta.url)).replace(/\/$/, '');
+// The word in brackets the command's own lines start with, from the one table
+// of the product's names (scripts/lib/names): a suite that writes or reads such
+// a line says SAY, never the word.
+const NAMES = readFileSync(new globalThis.URL('../../lib/names', import.meta.url), 'utf8');
+const named = key => (new RegExp(`^PRODUCT_${key}="([^"]*)"`, 'm').exec(NAMES) || [, ''])[1];
+export const SAY = '[' + named('SAY') + ']';
+// The word in paths, packages and file names (the table's slug).
+export const SLUG = named('SLUG');
+// The command's name, which a metric's or a verb's name is made from.
+export const COMMAND = named('COMMAND');
+// The short name, which the page says where it says who packaged a tool.
+export const SHORT = named('SHORT');
+// The product's own web address, which its default addresses are made on.
+export const DOMAIN = named('DOMAIN');
+// The slugs before it, newest first, and the word formats made under the
+// first name are labeled with (a catalog's signature words), which a rename
+// never moves.
+export const EARLIER_SLUGS = named('EARLIER_SLUGS').split(' ').filter(Boolean);
+export const ORIGIN = named('ORIGIN');
+// An environment for a program from a release before the variables' prefix
+// moved (an older agent): every AERIE_ name set under each name it had
+// before as well, as the table says them.
+export const earlierToo = env => {
+  const prefix = named('PREFIX'), was = named('EARLIER_PREFIXES').split(' ').filter(Boolean);
+  const renamed = Object.fromEntries(named('RENAMED_VARIABLES').split(' ').filter(Boolean).map(p => p.split('=')).map(([o, n]) => [n, o]));
+  const out = { ...env };
+  for (const [k, v] of Object.entries(env)) {
+    if (!k.startsWith(prefix + '_')) continue;
+    const rest = k.slice(prefix.length + 1);
+    if (renamed[rest]) out[renamed[rest]] ??= v;
+    for (const p of was) out[`${p}_${rest}`] ??= v;
+  }
+  return out;
+};
+// The path of a file of that kind in a folder ("{slug}.db"), as product.found
+// has it: today's name where it is there or where none is, an earlier one
+// where only that is.
+export const found = (dir, pattern) => {
+  const names = [named('SLUG'), ...named('EARLIER_SLUGS').split(' ').filter(Boolean)].map(s => `${dir}/${pattern.replace('{slug}', s)}`);
+  return names.find(p => existsSync(p)) || names[0];
+};
 // aerie(args, { env, cwd, input, timeout }): the checkout's own aerie run with
 // those arguments, and what it printed. `env` is laid over this process's,
 // `input` is what it reads, and a run that fails throws as execFileSync does,
@@ -980,6 +1225,15 @@ export const REPO = fileURLToPath(new globalThis.URL('../../..', import.meta.url
 export function aerie(args, { env = {}, cwd, input, timeout } = {}){
   return execFileSync('bash', [`${REPO}/scripts/aerie`, ...args],
     { encoding: 'utf8', env: { ...process.env, ...env }, cwd, input, timeout });
+}
+// held(run): what a verb printed when its ask is held for a person, which it
+// says with exit code 10 (scripts/lib/say.py EXIT_HELD). `run` runs the
+// verb, as aerie() or execFileSync does; one that ends any other way throws,
+// so a call here is also the check that held is told apart from done.
+export function held(run){
+  try { run(); }
+  catch (e) { if (e.status === 10) return String(e.stdout || ''); throw e; }
+  throw new Error('the verb ended 0 where its ask was to be held (exit code 10)');
 }
 // usersPy(expr): users.py asked for `expr` over the fixture's own state, and
 // what it printed. mint(project, who, ttl): a session's token for a space,
@@ -1003,7 +1257,7 @@ export async function member(...names) {
   const base = URL.replace(/\/$/, '');
   await fetch(`${base}/api/roles`, { method: 'POST', headers: h,
     body: JSON.stringify({ action: 'set', name: 'member', scope: 'projects', perms: MEMBER, note: 'a suite\'s plain account' }) });
-  // A role on a project is given on the project (R155). A suite's plain
+  // A role on a project is given on the project. A suite's plain
   // account holds it on every project, and the projects it is on (set
   // before this or after) decide which it reaches, as its list did before.
   const d = await (await fetch(`${base}/api/roles`, { headers: h })).json();
@@ -1018,7 +1272,7 @@ export async function member(...names) {
   }
 }
 
-// The Library narrowed as a person would (R256): it opens on shelves of
+// The Library narrowed as a person would: it opens on shelves of
 // eight, so a suite after a card past them, or every card of a kind, asks
 // for it: `q` its search, `kind` a chip (its every page brought in), `all`
 // the cards for other systems too (left out, as the page leaves them). Resolves once the list is drawn whole.
@@ -1035,7 +1289,7 @@ export async function libraryShow(page, { q = '', kind = '', all = false } = {})
 }
 // ...and back to the front page's shelves.
 export async function libraryFront(page){ await libraryShow(page, { all: false }); }
-// What is wrong with the Library's Rows as drawn, card by card (R256): the
+// What is wrong with the Library's Rows as drawn, card by card: the
 // verbs on the card's own lines (its name, who made it and its pills) at
 // the card's right edge, the name never squeezed under a few words' width,
 // anything else the card carries (the driver's version, a failed job's
@@ -1047,7 +1301,14 @@ export async function libraryRowsWrong(page, sel = '.doc .librarytab .lgrid.lrow
     const icon = c.querySelector('.lcicon'), name = c.querySelector('.lchead .name'), meta = c.querySelector('.lchead .lcmeta');
     const acts = c.querySelector(':scope > .pcacts');
     if (!icon || !name || !acts) return [`${c.dataset.lrow}: no name or verbs`];
+    // A card with no box, or none for its own lines, is said as that, with
+    // what would say why, where it was measured as a row of zeros.
+    const said = () => `hidden ${c.hidden}, visible ${c.checkVisibility?.()}, class ${c.className}, ${c.getAnimations({ subtree: true }).length} animations, its page ${
+      c.closest('.doc')?.className || 'none'}, ${c.parentElement.querySelectorAll(':scope > .lcard').length} cards, the foot ${
+      c.closest('.libone')?.querySelector('.pagemore')?.textContent.replace(/\s+/g, ' ').trim() || 'none'}`;
+    if (!card.width && !card.height) return [`${c.dataset.lrow}: the card is not laid out (${said()})`];
     const own = [icon, name, meta].filter(e => e && r(e).height).map(r);
+    if (!own.length) return [`${c.dataset.lrow}: its icon, name and pills have no box in a card ${Math.round(card.width)} by ${Math.round(card.height)} (${said()})`];
     const top = Math.min(...own.map(b => b.top)), bottom = Math.max(...own.map(b => b.bottom));
     const a = r(acts), n = r(name), wrong = [];
     const mid = a.top + a.height / 2;
@@ -1062,8 +1323,119 @@ export async function libraryRowsWrong(page, sel = '.doc .librarytab .lgrid.lrow
       if (b.top < bottom - 1) wrong.push(`${c.dataset.lrow}: its ${x.className || x.tagName} is on the card's own lines, not under them`);
       if (b.width < (card.width - 2 * 24) * 0.9) wrong.push(`${c.dataset.lrow}: its ${x.className || x.tagName} is ${Math.round(b.width)}px of the card's ${Math.round(card.width)}`);
     }
-    if (innerWidth < 600 && card.height - extra > 96) wrong.push(`${c.dataset.lrow}: ${Math.round(card.height)}px tall on a phone`);
+    // A long name wraps on a phone rather than being cut (the operator, 22
+    // Nov): its own lines past the first are the name's, not the row's.
+    const nameLines = Math.max(0, n.height - parseFloat(getComputedStyle(name).fontSize) * 1.5);
+    if (innerWidth < 600 && card.height - extra - nameLines > 96) wrong.push(`${c.dataset.lrow}: ${Math.round(card.height)}px tall on a phone`);
     if (c.scrollWidth > c.clientWidth + 1) wrong.push(`${c.dataset.lrow}: runs past its card`);
     return wrong;
   }));
+}
+
+// A Kubernetes API server the suites stand up the way agent-stub stands in
+// for a node: it answers /version, nodes and namespaces, and keeps
+// what it is sent (POST makes, PUT replaces) by path, so a space's
+// environment saved through the page makes its namespace, its deployer and
+// their Role here. `token` is what it takes as a bearer token; `forbid` the
+// paths a POST to is refused (403); `calls` what it was asked, in order.
+// A deployer's token it mints (TokenRequest) reaches that namespace alone;
+// a collection's GET lists what is kept under it, PATCH merges into what is
+// kept (a /scale into its workload), and `logs` holds a pod's log by name.
+export async function kubeApi({ token = 'good', namespaces = [] } = {}){
+  const { createServer } = await import('node:http');
+  const api = { token, forbid: new Set(), calls: [], objs: new Map(), deployers: new Map(), logs: new Map() };
+  for (const ns of namespaces) api.objs.set(`/api/v1/namespaces/${ns.metadata.name}`, ns);
+  const srv = createServer((req, res) => {
+    let raw = '';
+    req.on('data', c => { raw += c; });
+    req.on('end', () => {
+      const send = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+      api.calls.push(`${req.method} ${req.url}`);
+      // A deployer's token reaches its own namespace and
+      // nothing else, as its Role does on a real cluster.
+      const bearer = String(req.headers.authorization || '').replace(/^Bearer /, '');
+      const nsOf = api.deployers.get(bearer);
+      if (bearer !== api.token && !nsOf) return send(401, { message: 'Unauthorized' });
+      if (nsOf && !req.url.includes(`/namespaces/${nsOf}/`)) return send(403, { message: `deployer may not reach ${req.url}` });
+      const path = req.url.split('?')[0];
+      if (req.method === 'POST' && /\/serviceaccounts\/aerie-deployer\/token$/.test(path)){
+        const ns = path.split('/')[4], t = `deployer-${ns}-${api.deployers.size}`;
+        api.deployers.set(t, ns);
+        return send(201, { status: { token: t, expirationTimestamp: '2099-01-01T00:00:00Z' } });
+      }
+      if (req.method === 'GET' && /\/pods\/[^/]+\/log$/.test(path))
+        { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(api.logs.get(path.split('/')[6]) || ''); }
+      if (req.method === 'GET' && /\/namespaces\/[^/]+\/[a-z]+$/.test(path) && !/^\/api\/v1\/namespaces\/[^/]+$/.test(path))
+        return send(200, { items: [...api.objs].filter(([p]) => p.startsWith(path + '/') && !p.slice(path.length + 1).includes('/')).map(([, o]) => o) });
+      if (req.method === 'PATCH'){
+        const scale = path.endsWith('/scale'), key = scale ? path.slice(0, -6) : path, o = api.objs.get(key);
+        if (!o) return send(404, { message: 'not found' });
+        const merge = (a, b) => { for (const [k, v] of Object.entries(b)) a[k] = v && typeof v === 'object' && !Array.isArray(v) ? merge(a[k] || {}, v) : v; return a; };
+        merge(o, JSON.parse(raw || '{}'));
+        return send(200, o);
+      }
+      if (req.method === 'GET'){
+        if (req.url === '/version') return send(200, { gitVersion: 'v1.37.3+k3s1' });
+        if (req.url === '/api/v1/nodes') return send(200, { items: [{ status: { conditions: [{ type: 'Ready', status: 'True' }], allocatable: { cpu: '4', memory: '8Gi' } } },
+                                                                    { status: { conditions: [{ type: 'Ready', status: 'False' }], allocatable: { cpu: '4', memory: '8Gi' } } }] });
+        // metrics-server's answer, as k3s carries it: what each node uses now.
+        if (req.url === '/apis/metrics.k8s.io/v1beta1/nodes') return send(200, { items: [{ usage: { cpu: '500m', memory: '1Gi' } }, { usage: { cpu: '250m', memory: '512Mi' } }] });
+        if (req.url === '/api/v1/namespaces')
+          return send(200, { items: [{ metadata: { name: 'default' } }, ...[...api.objs].filter(([p]) => /^\/api\/v1\/namespaces\/[^/]+$/.test(p)).map(([, o]) => o)] });
+        const o = api.objs.get(req.url);
+        return o ? send(200, o) : send(404, { message: 'not found' });
+      }
+      const body = raw ? JSON.parse(raw) : {};
+      if (req.method === 'POST'){
+        if (api.forbid.has(req.url)) return send(403, { message: `${req.url.split('/').pop()} is forbidden` });
+        const p = `${req.url}/${body.metadata?.name}`;
+        if (api.objs.has(p)) return send(409, { message: 'already exists' });
+        api.objs.set(p, body);
+        return send(201, body);
+      }
+      if (req.method === 'PUT'){
+        if (!api.objs.has(req.url)) return send(404, { message: 'not found' });
+        api.objs.set(req.url, body);
+        return send(200, body);
+      }
+      return send(405, { message: 'not here' });
+    });
+  });
+  // A pod's exec: the channel protocol over a websocket, its token
+  // held to its namespace as above; what comes in on stdin goes back on
+  // stdout as "echo: ...", and each resize is kept on `resizes`.
+  api.resizes = [];
+  srv.on('upgrade', async (req, sock) => {
+    const { createHash } = await import('node:crypto');
+    const bearer = String(req.headers.authorization || '').replace(/^Bearer /, '');
+    const nsOf = api.deployers.get(bearer);
+    api.calls.push(`EXEC ${req.url}`);
+    if (!nsOf || !req.url.includes(`/namespaces/${nsOf}/`) || !/\/exec\?/.test(req.url))
+      return sock.end('HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\n\r\n{"message":"pods/exec is forbidden"}');
+    const accept = createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\nSec-WebSocket-Protocol: v4.channel.k8s.io\r\n\r\n`);
+    const send = buf => { const h = buf.length < 126 ? Buffer.from([0x82, buf.length]) : Buffer.concat([Buffer.from([0x82, 126]), Buffer.from([buf.length >> 8, buf.length & 255])]); sock.write(Buffer.concat([h, buf])); };
+    send(Buffer.from([1, ...Buffer.from('$ ')]));
+    let buf = Buffer.alloc(0);
+    sock.on('data', d => {
+      buf = Buffer.concat([buf, d]);
+      while (buf.length >= 2){
+        let n = buf[1] & 127, i = 2;
+        if (n === 126){ if (buf.length < 4) return; n = buf.readUInt16BE(2); i = 4; }
+        if (buf.length < i + 4 + n) return;
+        const mask = buf.subarray(i, i + 4), body = Buffer.from(buf.subarray(i + 4, i + 4 + n)).map((b, j) => b ^ mask[j % 4]);
+        const op = buf[0] & 15;
+        buf = buf.subarray(i + 4 + n);
+        if (op === 8){ sock.end(); return; }
+        if (body[0] === 0) send(Buffer.concat([Buffer.from([1]), Buffer.from('echo: '), body.subarray(1)]));
+        if (body[0] === 4) api.resizes.push(JSON.parse(body.subarray(1).toString()));
+      }
+    });
+    sock.on('error', () => {});
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  api.url = `http://127.0.0.1:${srv.address().port}`;
+  api.close = () => srv.close();
+  api.kubeconfig = (user = `    token: ${api.token}\n`) => `apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    server: ${api.url}\n  name: lab\ncontexts:\n- context:\n    cluster: lab\n    user: me\n  name: lab\ncurrent-context: lab\nusers:\n- name: me\n  user:\n${user}`;
+  return api;
 }

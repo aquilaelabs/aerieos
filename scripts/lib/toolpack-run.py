@@ -1,4 +1,4 @@
-"""Behind `aerie tool PACK [VERB ARGS...]` for a tool pack (R77): the verb's
+"""Behind `aerie tool PACK [VERB ARGS...]` for a tool pack: the verb's
 words from the pack's manifest, as the catalog carries them, with the
 placeholders filled in, run in place of this process. Nothing here is a
 shell: a verb is a list of words a person approved when the pack was added,
@@ -23,7 +23,7 @@ if name == "--list":
     packs = [p for p in sdkmeta.catalog() if p.get("pack")]
     if packs:
         print("\n  tool packs added here (aerie tool PACK lists a pack's verbs):")
-    off = set(os.environ.get("BB_TOOLCHAINS_OFF", "").split())
+    off = set(os.environ.get("AERIE_TOOLCHAINS_OFF", "").split())
     for p in packs:
         # One this project's settings switch off is said so here, where a
         # session looks first, not only when it is run.
@@ -50,7 +50,7 @@ if not rest or rest[0] in ("-h", "--help"):
     usage()
     raise SystemExit(0)
 verb, args = rest[0], rest[1:]
-if name in os.environ.get("BB_TOOLCHAINS_OFF", "").split():
+if name in os.environ.get("AERIE_TOOLCHAINS_OFF", "").split():
     die(f"{name} is switched off for this space: its settings' Toolchains group turns it on")
 spec = verbs.get(verb)
 if not spec:
@@ -69,10 +69,10 @@ for w in spec["run"]:
     argv.append(w)
 if "{dist}" in " ".join(spec["run"]):
     os.makedirs(dist, exist_ok=True)
-# What the pack is configured with on this node (R172): the agent writes
+# What the pack is configured with on this node: the agent writes
 # the fields that name an environment variable into the store, owned by
 # the session account, and the verb reads them from there; then this
-# person's own answers from their home (R172 step 5), which win.
+# person's own answers from their home, which win.
 for conf in (os.path.join(os.path.dirname(pack_dir), ".bb", "config", name + ".env"),
              os.path.join(os.path.expanduser("~"), ".bb", "config", name + ".env")):
     try:

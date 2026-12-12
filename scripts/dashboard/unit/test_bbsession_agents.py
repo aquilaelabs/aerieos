@@ -1,8 +1,9 @@
-"""bb-session's worktree verb takes a pack's coding agent as it takes a
-shipped one (B783): the agents it knows are the five AerieOS ships and the
-ones the node's own bundle lists with an adapter, and a branch is the
-agent's own, AGENT/NAME. A name the bundle does not list is refused, so
-the verb makes no tree under a word a caller invents."""
+"""bb-session's worktree verb takes any coding agent the node's own bundle
+lists (config/agents.json, every agent's pack as the controller read it),
+and a branch is the agent's own, AGENT/NAME. A name the bundle does not
+list is refused, so the verb makes no tree under a word a caller invents,
+and the program keeps no list of its own. The one whose tree goes by no
+agent's name is the bundle's stored word for it."""
 import importlib.machinery
 import importlib.util
 import json
@@ -27,25 +28,49 @@ class Agents(unittest.TestCase):
         self.s = load()
         self.d = tempfile.mkdtemp()
         os.makedirs(os.path.join(self.d, "config"))
-        Path(self.d, "config", "toolpacks.json").write_text(json.dumps({"toolchains": [
-            {"name": "gemini", "agent": {"command": "agy"}}, {"name": "hexkit"}, {"name": "claude", "agent": {}},
-            {"name": "Bad-Name", "agent": {}}, {"name": "otter", "agent": "yes"}]}))
+        Path(self.d, "config", "agents.json").write_text(json.dumps({"agents": [
+            {"id": "claude"}, {"id": "grok"}, {"id": "gemini", "command": "agy"}, {"id": "Bad-Name"}, "codex", {"name": "otter"}]}))
+        os.makedirs(os.path.join(self.d, "scripts", "dashboard"))
+        Path(self.d, "scripts", "dashboard", "agent-words.json").write_text(json.dumps({"unnamed": "claude"}))
         self.c = {"BUNDLE": self.d}
 
-    def test_the_pack_agents_are_the_bundle_s_rows_with_an_adapter(self):
-        self.assertEqual(self.s.pack_agents(self.c), ("gemini",))
-        self.assertEqual(self.s.pack_agents({"BUNDLE": ""}), ())
-        self.assertEqual(self.s.pack_agents({"BUNDLE": os.path.join(self.d, "nowhere")}), ())
+    def test_the_agents_are_the_bundle_s_rows(self):
+        self.assertEqual(self.s.agent_ids(self.c), ("claude", "grok", "gemini"))
+        self.assertEqual(self.s.agent_ids({"BUNDLE": ""}), ())
+        Path(self.d, "config", "agents.json").write_text("[")
+        self.assertEqual(self.s.agent_ids(self.c), ())
 
-    def test_a_shipped_agent_and_a_pack_s_each_take_a_branch_of_their_own(self):
+    def test_the_one_whose_tree_goes_by_no_agent_s_name_is_the_bundle_s_word(self):
+        self.assertEqual(self.s.unnamed_agent(self.c), "claude")
+        self.assertEqual(self.s.unnamed_agent({"BUNDLE": ""}), "")
+        tree = str(PATH.parents[1])
+        with open(os.path.join(tree, "scripts", "dashboard", "agent-words.json"), encoding="utf-8") as f:
+            self.assertEqual(self.s.unnamed_agent({"BUNDLE": tree}), json.load(f)["unnamed"])
+
+    def test_every_agent_takes_a_branch_of_its_own(self):
         for agent, branch, ok in (("claude", "claude/pat", True), ("grok", "grok/pat-2", True), ("gemini", "gemini/pat", True),
                                   ("gemini", "gemini/pat.smith@x-3", True), ("gemini", "claude/pat", False), ("gemini", "gemini/", False),
                                   ("gemini", "gemini/../x", False), ("otter", "otter/pat", False), ("hexkit", "hexkit/pat", False),
                                   ("release", "release/1", False), ("", "/pat", False)):
             self.assertEqual(self.s.agent_branch(self.c, agent, branch), ok, (agent, branch))
 
-    def test_with_no_bundle_the_shipped_agents_are_as_before(self):
-        self.assertTrue(self.s.agent_branch({"BUNDLE": ""}, "codex", "codex/pat"))
+    def test_what_a_view_keeps_for_an_agent_is_its_row_s_held_to_plain_names(self):
+        rows = [{"id": "claude", "launch": {"view": {"tmp": "claude-{uid}", "own": ".claude/sessions"}}},
+                {"id": "kite", "launch": {"view": {"tmp": "kite"}}},
+                {"id": "grok", "launch": {}},
+                # Each of these says something no view binds: a path out of
+                # /tmp, two {uid}, a path above the home, a single part.
+                {"id": "sly", "launch": {"view": {"tmp": "../etc", "own": "../../etc/shadow"}}},
+                {"id": "two", "launch": {"view": {"tmp": "a-{uid}-{uid}", "own": "sessions"}}},
+                {"id": "Bad-Name", "launch": {"view": {"tmp": "x"}}}, "odd"]
+        Path(self.d, "config", "agents.json").write_text(json.dumps({"agents": rows}))
+        self.assertEqual(self.s.agent_views(self.c), [("claude", {"tmp": "claude-{uid}", "own": ".claude/sessions"}), ("kite", {"tmp": "kite"})])
+        self.assertEqual(self.s.agent_views({"BUNDLE": ""}), [])
+
+    def test_with_no_bundle_nothing_is_an_agent(self):
+        # A worktree is made only where accounts are their own users, which
+        # is where root keeps a bundle: with none there is no table to say.
+        self.assertFalse(self.s.agent_branch({"BUNDLE": ""}, "grok", "grok/pat"))
         self.assertFalse(self.s.agent_branch({"BUNDLE": ""}, "gemini", "gemini/pat"))
 
 

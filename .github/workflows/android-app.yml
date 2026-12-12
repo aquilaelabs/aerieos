@@ -107,7 +107,7 @@ jobs:
         # which a session has no token for (B665).
         run: |
           set -o pipefail
-          dir="${BB_CI_LOG_DIR:-}"
+          dir="${AERIE_CI_LOG_DIR:-}"
           if [ -z "$dir" ]; then
             if [ -w /config ]; then dir=/config/ci-logs; else dir="$HOME/ci-logs"; fi
           fi
@@ -133,7 +133,7 @@ jobs:
       - name: Read the repository's version
         id: v
         run: |
-          # BB_RELAYED, because this is a CI checkout under the runner's work
+          # AERIE_RELAYED, because this is a CI checkout under the runner's work
           # directory and not a project the controller knows: without it `bb
           # version` tries to relay, finds no session, and answers nothing.
           # That is what shipped `aerieos-app-.apk`, an artifact named
@@ -141,9 +141,9 @@ jobs:
           # Every one falls back, so a version that cannot be read costs a
           # worse name and not a wrong one.
           sha="$(git rev-parse --short HEAD)"
-          v="$(BB_RELAYED=1 bash scripts/aerie version --file 2>/dev/null || true)"
-          s="$(BB_RELAYED=1 bash scripts/aerie version --semver 2>/dev/null || true)"
-          c="$(BB_RELAYED=1 bash scripts/aerie version --code 2>/dev/null || true)"
+          v="$(AERIE_RELAYED=1 bash scripts/aerie version --file 2>/dev/null || true)"
+          s="$(AERIE_RELAYED=1 bash scripts/aerie version --semver 2>/dev/null || true)"
+          c="$(AERIE_RELAYED=1 bash scripts/aerie version --code 2>/dev/null || true)"
           {
             echo "file=${v:-$sha}"
             echo "semver=${s:-0.0.0-unknown+$sha}"
@@ -171,7 +171,9 @@ jobs:
           set -o pipefail
           exec > >(tee -a "$CI_LOG") 2>&1
           echo "== Build the unsigned APK"
-          ./gradlew --no-daemon --console=plain assembleRelease \
+          # --stacktrace: a plugin that cannot be resolved is said without why
+          # (the repository's status, a timeout) unless the chain is printed.
+          ./gradlew --no-daemon --console=plain --stacktrace assembleRelease \
             -PbbVersion='${{ steps.v.outputs.semver }}' -PbbCode='${{ steps.v.outputs.code }}'
           echo "apk=app/build/outputs/apk/release/app-release-unsigned.apk" >> "$GITHUB_OUTPUT"
 

@@ -1,4 +1,4 @@
-"""Bugs, commits and changelog lines tied in the notebook (R255): a bug keeps
+"""Bugs, commits and changelog lines tied in the notebook: a bug keeps
 the commits that fixed it and the words of the lines that answer it, never a
 number in the public file; its row finds each line and the release that
 carried it, a line reworded, merged or saved from the editor keeps its bugs,
@@ -42,6 +42,10 @@ class Links(unittest.TestCase):
         bugs.configure(write_json=write_json, state=self.tmp, workspace=str(self.ws),
                        changelog_refs=lambda p, k, linked=None, commits=None: roadmap.changelog_refs(p, k, linked, commits),
                        changelog_lines=roadmap.unreleased_lines)
+        # The stamp a close takes is version.py's, which keeps the folders it
+        # was last given: each test's own, whichever test asks first.
+        import version
+        version.configure(workspace=self.ws, state=Path(self.tmp), write_json=write_json)
         self.env = mock.patch.dict(os.environ, {"WORKSPACE": str(self.ws)})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -106,6 +110,47 @@ class Links(unittest.TestCase):
                                                      "words": "A move lands on a stick", "by": "commit"}])
         self.assertEqual(bugs.set_status("p", self.bug, "open")["bug"].get("commits"), None, "reopened, it names none")
 
+    def test_a_fix_names_the_commit_of_the_workspace_configured_last(self):
+        # One process, two workspaces: the paths this module gave version.py
+        # for the first are replaced when it is configured for the second,
+        # and paths somebody else gave it are left as they are.
+        import version
+        self.addCleanup(setattr, version, "WORKSPACE", version.WORKSPACE)
+        self.addCleanup(setattr, version, "STATE", version.STATE)
+        self.addCleanup(setattr, bugs, "_stamped", bugs._stamped)
+        version.WORKSPACE = version.STATE = bugs._stamped = None
+        self.assertEqual(bugs.set_status("p", self.bug, "fixed")["bug"].get("commits"), [self.head])
+        ws = Path(self.tmp) / "ws2"
+        d = ws / "p"
+        d.mkdir(parents=True)
+        git(d, "init", "-q")
+        (d / "b.txt").write_text("two\n")
+        git(d, "add", "-A")
+        git(d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "two")
+        bugs.configure(write_json=write_json, state=self.tmp, workspace=str(ws))
+        self.assertEqual(bugs.set_status("p", self.other, "fixed")["bug"].get("commits"),
+                         [git(d, "rev-parse", "--short=7", "HEAD")], "the second workspace's own commit")
+        version.configure(workspace=str(self.ws), state=self.tmp, write_json=write_json)
+        bugs._stamp("p")
+        self.assertEqual(version.WORKSPACE, self.ws, "another's paths are not replaced")
+
+    def test_a_file_nobody_added_does_not_lose_the_fixs_commit(self):
+        # The stamp is dirty for a file git does not track, which changes
+        # nothing the commit holds: the fix is still the commit the tree is on.
+        (self.d / "VERSION").write_text("1.2.0\n")
+        git(self.d, "add", "-A")
+        git(self.d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a version")
+        self.head = git(self.d, "rev-parse", "--short=7", "HEAD")
+        (self.d / "left-here.log").write_text("x\n")
+        r = bugs.set_status("p", self.bug, "fixed", note="it lands")
+        self.assertTrue((r["bug"].get("fixed_in") or "").endswith("dirty"), r["bug"].get("fixed_in"))
+        self.assertEqual(r["bug"].get("commits"), [self.head])
+
+    def test_an_edit_not_committed_names_no_commit(self):
+        (self.d / "a.txt").write_text("not committed\n")
+        r = bugs.set_status("p", self.bug, "fixed", note="it lands")
+        self.assertEqual(r["bug"].get("commits"), None)
+
     def test_a_line_added_for_a_bug_names_its_fix_not_the_newest_commit(self):
         # Two fixes committed, then logged one after the other: the first
         # line is about the first fix, whatever HEAD is when it is written.
@@ -116,7 +161,7 @@ class Links(unittest.TestCase):
         out = subprocess.run([sys.executable, str(here / "lib" / "changelog-verbs.py"), str(here / "dashboard" / "version.py"),
                               "p", "add", "A move lands on a stick", "--cat", "Fixed", "--bug", f"B{self.bug}"],
                              capture_output=True, text=True, check=False,
-                             env={**os.environ, "BB_WORKSPACE": str(self.ws), "DASHBOARD_STATE": self.tmp})
+                             env={**os.environ, "AERIE_WORKSPACE": str(self.ws), "DASHBOARD_STATE": self.tmp})
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn(f"- A move lands on a stick ({self.head})", (self.d / "CHANGELOG.md").read_text())
         tie = bugs.payload("p")["changelog"][f"B{self.bug}"][0]
@@ -136,6 +181,71 @@ class Links(unittest.TestCase):
         self.assertIn("say why", bugs.no_line("p", self.bug, "  ").get("error", ""))
         self.assertTrue(bugs.no_line("p", self.bug, "no release had it").get("ok"))
         self.assertRegex(self.row(self.bug)["notes"], r"Changelog: needs no line: no release had it$")
+
+
+class Accounted(unittest.TestCase):
+    """What the fixed bugs alone never say: a fix that went out with its bug
+    still open, and, where the repository asks, a commit nothing speaks for."""
+    def setUp(self):
+        Links.setUp(self)
+        import releasegaps
+        import version
+        self.rg = releasegaps
+        releasegaps.configure(version_mod=version, bugs_mod=bugs, changelog_mod=changelog)
+        self.commit("CHANGELOG.md", "# Changelog\n\n## Unreleased\n\n## 1.0.0: 2026-01-01\n\n- First\n", "the log")
+        git(self.d, "tag", "v1.0.0")
+
+    def commit(self, path, text, msg):
+        f = self.d / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+        git(self.d, "add", "-A")
+        git(self.d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", msg)
+        return git(self.d, "rev-parse", "--short=7", "HEAD")
+
+    def ask(self):
+        self.commit(".aerie/release.json", json.dumps({"accounted": ".aerie/no-changelog"}), "ask for it")
+
+    def test_a_commit_nothing_speaks_for_is_named_until_a_line_a_bug_or_a_reason_does(self):
+        self.commit("src/a.py", "1\n", "before it was asked for")
+        self.assertEqual(self.rg.unaccounted("p"), [], "only where the repository asks")
+        self.ask()
+        line, bug, why = (self.commit(f"src/{n}.py", "1\n", f"change {n}") for n in ("line", "bug", "why"))
+        self.commit("test/a.py", "1\n", "a test alone")
+        self.commit("docs/a.md", "1\n", "prose alone")
+        self.assertEqual([r[1] for r in self.rg.unaccounted("p")], ["before it was asked for", "change line", "change bug", "change why"])
+        self.assertIn("4 commits", self.rg.unaccounted_refusal(self.rg.unaccounted("p")))
+        log = (self.d / "CHANGELOG.md").read_text().replace("## Unreleased\n", f"## Unreleased\n\n- A line ({line})\n")
+        self.commit("CHANGELOG.md", log, "its line")
+        bugs.set_status("p", self.bug, "fixed", "done", commits=[bug])
+        first = self.rg.unaccounted("p")[0][0]
+        self.assertIn("error", self.rg.keep_reason("p", [why], " "))
+        self.assertIn("error", self.rg.keep_reason("p", ["deadbee"], "gone"))
+        self.assertEqual(self.rg.keep_reason("p", [why, first], "inside only")["kept"], [why, first])
+        self.assertEqual(self.rg.unaccounted("p"), [])
+        self.assertEqual(self.rg.unaccounted_refusal([]), "")
+
+    def test_reasons_a_release_holds_are_let_go_with_the_next_one_kept(self):
+        self.ask()
+        old = self.commit("src/a.py", "1\n", "old")
+        self.rg.keep_reason("p", [old], "inside only")
+        git(self.d, "add", "-A")
+        git(self.d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "reasons")
+        git(self.d, "tag", "v1.1.0")
+        new = self.commit("src/b.py", "1\n", "new")
+        self.rg.keep_reason("p", [new], "inside only")
+        self.assertEqual(list(self.rg.reasons("p")), [new])
+
+    def test_a_bug_closed_after_its_fix_went_out_is_late(self):
+        fix = self.commit("src/a.py", "1\n", "a fix")
+        git(self.d, "tag", "v1.1.0")
+        b = {"id": 9, "status": "fixed", "title": "A thing", "commits": [fix], "closed_at": 2 ** 33}
+        with mock.patch.object(bugs, "load", lambda: {"projects": {"p": [b]}}):
+            self.assertEqual([r["id"] for r in self.rg.late("p")], [9])
+            self.assertEqual(self.rg.gaps("p")["owed"], [], "what let it through")
+            for said in ({"closed_at": 1}, {"notes": "Changelog: no line: nobody meets it"}, {"status": "open"}):
+                with mock.patch.dict(b, said):
+                    self.assertEqual(self.rg.late("p"), [], said)
 
 
 class Gate(unittest.TestCase):

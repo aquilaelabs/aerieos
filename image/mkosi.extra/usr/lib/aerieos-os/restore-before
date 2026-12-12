@@ -1,22 +1,28 @@
 #!/usr/bin/env bash
-# A boot GRUB brought back to the slot before (B472): the controller's
-# configuration put back to the copy the update took under this slot
-# (osimage.keep_state_before, before/VERSION.tar.gz), when the newer slot
-# moved it on so far that this build's state gate refuses it. Run before the
+# A boot GRUB brought back to the slot before: the controller's
+# configuration put back to a copy this slot reads, when the newer slot
+# moved it on so far that this build's state gate refuses it. The copy the
+# newer build took itself at its first start, just before it migrated
+# (backups/before-VERSION under the configuration, the database through
+# SQLite's own backup), is the first choice: it is the configuration as it
+# was when the machine restarted, where the copy the update took under this
+# slot (osimage.keep_state_before, before/VERSION.tar.gz) is from when the
+# slot was written, which may be days before. That older copy is put back
+# only where the first is not there or does not go back. Run before the
 # controller starts. What the configuration held is moved aside, never
 # deleted. Says nothing on a boot that did not fall back, or when this build
 # reads the configuration as it is.
 set -euo pipefail
-SLOT="${BB_OS_SLOT:-/usr/lib/aerieos-os/slot}"
-WORK="${BB_OS_WORK:-/var/lib/aerieos-os}"
-STATE="${BB_OS_STATE:-/var/lib/aerieos-controller/config}"
-OPT="${BB_OS_OPT:-/opt/aerieos}"
-RELEASE="${BB_OS_RELEASE:-/usr/lib/aerieos-os/release}"
+SLOT="${AERIE_OS_SLOT:-/usr/lib/aerieos-os/slot}"
+WORK="${AERIE_OS_WORK:-/var/lib/aerieos-os}"
+STATE="${AERIE_OS_STATE:-/var/lib/aerieos-controller/config}"
+OPT="${AERIE_OS_OPT:-/opt/aerieos}"
+RELEASE="${AERIE_OS_RELEASE:-/usr/lib/aerieos-os/release}"
 
-CMDLINE="${BB_CMDLINE:-/proc/cmdline}"
+CMDLINE="${AERIE_CMDLINE:-/proc/cmdline}"
 MARK="$WORK/kept-set-aside"
 
-# A visit to a kept older version (R201) ended: the configuration it set
+# A visit to a kept older version ended: the configuration it set
 # aside comes back, and what the visit did to the one it ran on is set aside.
 kept=""
 line=""
@@ -35,17 +41,25 @@ if [ -z "$kept" ] && [ -s "$MARK" ]; then
 fi
 # The mark is read and left for the health check, which says it.
 [ -d "$STATE" ] || exit 0
-ver="$(sed -n "s/^BUILDERBOT_OS_VERSION=//p" "$RELEASE" 2>/dev/null | head -1 || true)"
-bbver="$(sed -n "s/^BB_VERSION=//p" "$OPT/build.env" 2>/dev/null | head -1 || true)"
+ver="$(sed -n "s/^[A-Z]*_OS_VERSION=//p" "$RELEASE" 2>/dev/null | head -1 || true)"
+bbver="$(sed -n "s/^[A-Z]*_VERSION=//p" "$OPT/build.env" 2>/dev/null | head -1 || true)"
 if [ -z "$kept" ] && [ "$(bash "$SLOT" fell-back keep 2>/dev/null)" != yes ]; then
     # Not a fall back: the older slot picked by hand from the boot menu.
     # Its copy goes back only when a newer build wrote the configuration,
     # never over one that is unreadable or too old, or the controller sits
     # refusing the newer state with no word on the screen.
-    BB_VERSION="$bbver" python3 "$OPT/scripts/dashboard/stateversion.py" newer "$STATE" >/dev/null 2>&1 || exit 0
+    AERIE_VERSION="$bbver" python3 "$OPT/scripts/dashboard/stateversion.py" newer "$STATE" >/dev/null 2>&1 || exit 0
 fi
-if BB_VERSION="$bbver" python3 "$OPT/scripts/dashboard/stateversion.py" check "$STATE" >/dev/null 2>&1; then
+if AERIE_VERSION="$bbver" python3 "$OPT/scripts/dashboard/stateversion.py" check "$STATE" >/dev/null 2>&1; then
     echo "restore-before: this slot reads the configuration as it is: nothing put back"
+    exit 0
+fi
+# The newer build's own copy from its first start, swapped in whole or not
+# at all by the state gate's own tool (stateversion.py back), which says
+# where what the configuration held went. A visit to a kept version has a
+# copy of its own, below.
+if [ -z "$kept" ] && said="$(AERIE_VERSION="$bbver" python3 "$OPT/scripts/dashboard/stateversion.py" back "$STATE" 2>/dev/null)"; then
+    echo "restore-before: $said"
     exit 0
 fi
 copy="$WORK/before/${ver:-unknown}.tar.gz"
@@ -84,7 +98,7 @@ mv "$tmp/$name" "$STATE"
 for keep in "${moved[@]}"; do
     mkdir -p "$STATE/$keep"
     # A bind, then the old place let go: mount --move is refused (EINVAL)
-    # under systemd's shared mounts, which left the logs on the stick (B730).
+    # under systemd's shared mounts, which left the logs on the stick.
     if mount --bind "$aside/$name/$keep" "$STATE/$keep"; then
         umount -l "$aside/$name/$keep" || true
     else

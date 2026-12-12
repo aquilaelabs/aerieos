@@ -1,4 +1,4 @@
-"""A stick written rarely (R161 step 10): on a stick boot the initramfs puts
+"""A stick written rarely: on a stick boot the initramfs puts
 the logs and the journal in memory and holds docker, containerd and libvirt
 until a system pool is named; the system-pool tool says the stick's state
 and refuses a pool it cannot take; the agent reports it and runs the move
@@ -56,10 +56,10 @@ class TheImage(unittest.TestCase):
             f.write("aerieslot=a aerietoram=1\n" if stick else "aerieslot=a\n")
         with open(os.path.join(d, "env"), "w") as f:
             f.write(f"SDK_ROOT={d}/sdk\nWORKSPACE={d}/ws\n")
-        env = dict(os.environ, BB_OS_WORK=f"{d}/work", BB_OS_RUN=f"{d}/run", BB_CMDLINE=f"{d}/cmd", BB_CONTROLLER_ENV=f"{d}/env",
-                   BB_SP_DOCKER=f"{d}/docker", BB_SP_CONTAINERD=f"{d}/containerd", BB_SP_LIBVIRT=f"{d}/libvirt",
-                   BB_SP_HOME=f"{d}/home", BB_SP_WORKSPACE=f"{d}/workspace", BB_SP_SECRETS=f"{d}/secrets",
-                   BB_SP_NO_SYSTEMCTL="1")
+        env = dict(os.environ, AERIE_OS_WORK=f"{d}/work", AERIE_OS_RUN=f"{d}/run", AERIE_CMDLINE=f"{d}/cmd", AERIE_CONTROLLER_ENV=f"{d}/env",
+                   AERIE_SP_DOCKER=f"{d}/docker", AERIE_SP_CONTAINERD=f"{d}/containerd", AERIE_SP_LIBVIRT=f"{d}/libvirt",
+                   AERIE_SP_HOME=f"{d}/home", AERIE_SP_WORKSPACE=f"{d}/workspace", AERIE_SP_SECRETS=f"{d}/secrets",
+                   AERIE_SP_NO_SYSTEMCTL="1")
         return subprocess.run(["bash", TOOL, *argv], capture_output=True, text=True, env=env, check=False)
 
     def test_the_tool_says_what_is_on_the_stick_and_refuses_what_it_cannot_take(self):
@@ -77,7 +77,7 @@ class TheImage(unittest.TestCase):
             self.assertEqual(json.loads(self.tool(d, "status", stick=False).stdout), {"stick": False})
 
     def test_set_moves_nothing_through_a_bind_that_will_not_go(self):
-        # B613 (B476's hazard): a place still a mount after the umount (two
+        # A place still a mount after the umount (two
         # binds stacked) would carry the copy and the delete through to the
         # old pool. Fakes stand in for findmnt and umount: the place reads
         # as mounted as many times as the counter says, and umount counts
@@ -98,7 +98,7 @@ class TheImage(unittest.TestCase):
                 f.write("#!/bin/sh\nexit 0\n")
             for p in ("findmnt", "umount", "mount"):
                 os.chmod(f"{fakes}/{p}", 0o755)
-            env = {"PATH": fakes + ":" + os.environ["PATH"], "BB_SP_MOUNTED": "1", "BB_SP_NO_MOUNT": "1"}
+            env = {"PATH": fakes + ":" + os.environ["PATH"], "AERIE_SP_MOUNTED": "1", "AERIE_SP_NO_MOUNT": "1"}
             with open(f"{d}/stacked", "w") as f:
                 f.write("2\n")
             with open(f"{d}/stuck", "w") as f:
@@ -119,7 +119,7 @@ class TheImage(unittest.TestCase):
                 self.assertFalse(os.path.exists(f"{d}/docker/x"))
 
     def test_another_installs_data_on_a_pool_is_never_taken(self):
-        # The operator, 6 Nov: a reinstall over an old system never takes its
+        # A reinstall over an old system never takes its
         # data (containers, VMs, spaces, the accounts' homes with their
         # sign-ins); that comes over only through a move token.
         with tempfile.TemporaryDirectory() as d:
@@ -133,7 +133,7 @@ class TheImage(unittest.TestCase):
                 with open(f"{fakes}/{p}", "w") as f:
                     f.write(body)
                 os.chmod(f"{fakes}/{p}", 0o755)
-            env = {"PATH": fakes + ":" + os.environ["PATH"], "BB_SP_MOUNTED": "1", "BB_SP_NO_MOUNT": "1"}
+            env = {"PATH": fakes + ":" + os.environ["PATH"], "AERIE_SP_MOUNTED": "1", "AERIE_SP_NO_MOUNT": "1"}
             with mock.patch.dict(os.environ, env):
                 for mark in (None, "someone-else"):
                     if mark:
@@ -145,16 +145,16 @@ class TheImage(unittest.TestCase):
                     self.assertIn("move token", r.stderr)
                     self.assertEqual(json.loads(self.tool(d, "status").stdout)["pool"], "", "the pool is not named")
                 self.assertEqual(read(d, "pool", "aerieos-system", ".aerieos-install"), "someone-else", "nothing on it touched")
-                # B939: the pool a restored configuration names as its own (its
+                # The pool a restored configuration names as its own (its
                 # stick died; this one has another id) is taken back as it is,
                 # and its id becomes this stick's; another id never is.
                 os.makedirs(f"{d}/pool5/aerieos-system/home/bb")
                 old = "a" * 32
                 with open(f"{d}/pool5/aerieos-system/.aerieos-install", "w") as f:
                     f.write(old)
-                with mock.patch.dict(os.environ, {"BB_SP_ADOPT_ID": "b" * 32}):
+                with mock.patch.dict(os.environ, {"AERIE_SP_ADOPT_ID": "b" * 32}):
                     self.assertEqual(self.tool(d, "set", f"{d}/pool5").returncode, 3, "an id it does not carry: refused")
-                with mock.patch.dict(os.environ, {"BB_SP_ADOPT_ID": old}):
+                with mock.patch.dict(os.environ, {"AERIE_SP_ADOPT_ID": old}):
                     r = self.tool(d, "set", f"{d}/pool5")
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertIn("taken back as it is", r.stdout)
@@ -169,7 +169,7 @@ class TheImage(unittest.TestCase):
                 self.assertEqual(read(d, "pool2", "aerieos-system", ".aerieos-install"), read(d, "work", "install-id")[:64])
                 # ...and set again by the same install, holding its own data now.
                 self.assertEqual(self.tool(d, "set", f"{d}/pool2").returncode, 0)
-                # Set aside when asked (the operator, 8 Nov): renamed beside it,
+                # Set aside when asked: renamed beside it,
                 # .old then .old-2, nothing in it read or deleted, and the pool
                 # taken on an empty folder.
                 for n, was in ((1, "aerieos-system.old"), (2, "aerieos-system.old-2")):
@@ -185,19 +185,19 @@ class TheImage(unittest.TestCase):
                     with open(f"{d}/pool4/aerieos-system/.aerieos-install", "w") as f:
                         f.write("x")
                 self.assertTrue(os.path.isdir(f"{d}/pool4/aerieos-system.old/home"))
-                # A pool in memory (the stick's own root, a tmpfs) is never one (B719).
+                # A pool in memory (the stick's own root, a tmpfs) is never one.
                 os.makedirs(f"{d}/pool3")
                 for fst in ("tmpfs", "overlay"):
-                    with mock.patch.dict(os.environ, {"BB_SP_FSTYPE": fst}):
+                    with mock.patch.dict(os.environ, {"AERIE_SP_FSTYPE": fst}):
                         r = self.tool(d, "set", f"{d}/pool3")
                     self.assertEqual(r.returncode, 2, fst)
                     self.assertIn("is not on a disk", r.stderr)
                     self.assertFalse(os.path.exists(f"{d}/pool3/aerieos-system"), "nothing moved")
 
     def test_the_projects_are_held_until_they_have_a_place_on_the_disks(self):
-        # The operator, 1 Nov: never on the stick, on any stick.
+        # Never on the stick, on any stick.
         with tempfile.TemporaryDirectory() as d:
-            with mock.patch.dict(os.environ, {"BB_SP_NO_MOUNT": "1"}):
+            with mock.patch.dict(os.environ, {"AERIE_SP_NO_MOUNT": "1"}):
                 r = self.tool(d, "apply")
                 self.assertIn("the spaces are held", r.stdout)
                 self.assertEqual(json.loads(self.tool(d, "status").stdout)["projects_home"], "held")
@@ -207,7 +207,7 @@ class TheImage(unittest.TestCase):
                 self.assertNotIn("held", self.tool(d, "apply").stdout)
 
     def test_a_home_on_the_stick_moves_to_the_pool_through_the_images_mount(self):
-        # B669: /home and /workspace are bound from the data partition, so they
+        # /home and /workspace are bound from the data partition, so they
         # read as mounted and must still move, and nothing is left behind.
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(f"{d}/home/ada"); open(f"{d}/home/ada/.signin", "w").close()
@@ -218,7 +218,7 @@ class TheImage(unittest.TestCase):
                 with open(f"{fakes}/{p}", "w") as f:
                     f.write("#!/bin/sh\nexit 0\n")
                 os.chmod(f"{fakes}/{p}", 0o755)
-            with mock.patch.dict(os.environ, {"BB_SP_NO_MOUNT": "1", "BB_SP_MOUNTED": "1", "PATH": fakes + ":" + os.environ["PATH"]}):
+            with mock.patch.dict(os.environ, {"AERIE_SP_NO_MOUNT": "1", "AERIE_SP_MOUNTED": "1", "PATH": fakes + ":" + os.environ["PATH"]}):
                 r = self.tool(d, "set", f"{d}/pool")
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue(os.path.exists(f"{d}/pool/aerieos-system/home/ada/.signin"), r.stdout)
@@ -231,10 +231,10 @@ class TheImage(unittest.TestCase):
             with open(f"{fakes}/{p}", "w") as f:
                 f.write("#!/bin/sh\nexit 0\n")
             os.chmod(f"{fakes}/{p}", 0o755)
-        return {"BB_SP_NO_MOUNT": "1", "BB_SP_MOUNTED": "1", "PATH": fakes + ":" + os.environ["PATH"]}
+        return {"AERIE_SP_NO_MOUNT": "1", "AERIE_SP_MOUNTED": "1", "PATH": fakes + ":" + os.environ["PATH"]}
 
     def test_the_secrets_go_to_the_pool_and_off_the_stick(self):
-        # The operator, 7 Nov: the stick alone opens nothing the controller
+        # The stick alone opens nothing the controller
         # sealed, so the install key and the secrets live on the pool.
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(f"{d}/secrets/install-key")
@@ -249,7 +249,7 @@ class TheImage(unittest.TestCase):
             self.assertEqual(os.stat(f"{d}/pool/aerieos-system/secrets").st_mode & 0o067, 0, "nobody else's to read, list or write")
 
     def test_the_controller_keeps_its_way_to_its_key_when_the_pool_is_placed(self):
-        # B777: a controller's start opens the secrets folder to its account
+        # A controller's start opens the secrets folder to its account
         # for the key folder alone (0710). Placing the pool shut the pool's
         # copy outright, so the running controller lost its key until its
         # next start, and a move landing right after was refused at the key
@@ -290,7 +290,7 @@ class TheImage(unittest.TestCase):
                 self.assertEqual(read(d, "pool", "aerieos-system", "secrets", "install-key", "key"), "k" * 64)
 
     def test_a_folder_on_the_disks_is_named_the_projects_folder_and_let_go(self):
-        # R163 (the operator, 1 Nov): a controller moved here without its
+        # A controller moved here without its
         # repositories takes the folder another system kept them in.
         with tempfile.TemporaryDirectory() as d:
             share = f"{d}/mnt/user/projects"
@@ -299,7 +299,7 @@ class TheImage(unittest.TestCase):
             os.makedirs(f"{d}/ws/left")
             was = 0o775
             os.chmod(share, was)
-            env = {"BB_SP_NO_MOUNT": "1"}
+            env = {"AERIE_SP_NO_MOUNT": "1"}
 
             def run(*argv, stick=True):
                 with mock.patch.dict(os.environ, env):
@@ -318,8 +318,8 @@ class TheImage(unittest.TestCase):
             self.assertEqual(got["projects"], share)
             self.assertNotIn("projects", got["on_stick"], "the named folder is no longer the stick's to hold")
             self.assertIn(f"the spaces are {share}", run("apply").stdout)
-            # Who had it is kept on the disks, and Let it go gives it back
-            # (B665); the second naming writes nothing over the first's record.
+            # Who had it is kept on the disks, and Let it go gives it back;
+            # the second naming writes nothing over the first's record.
             back = f"{share}/.aerieos-give-back.sh"
             with open(back) as f:
                 said = f.read()
@@ -328,7 +328,7 @@ class TheImage(unittest.TestCase):
             self.assertIn(back, run("projects", share).stdout)
             os.chmod(share, 0o750)
             # The folder's copy is its files' owner's to change: what is
-            # added there never runs as root (B719).
+            # added there never runs as root.
             with open(back, "a") as f:
                 f.write(f"touch {d}/ran-as-root\n")
             r = run("projects", "--release")
@@ -352,13 +352,13 @@ class TheAgent(unittest.TestCase):
             fake = os.path.join(d, "system-pool")
             with open(fake, "w") as f:
                 f.write('echo \'{"stick": true, "pool": "/mnt/fast", "ready": true, "on_stick": ["projects"], "written_kb": 2048, "boot_written_kb": 12}\'\n')
-            with mock.patch.dict(os.environ, {"BB_OS_POOL": fake}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_POOL": fake}):
                 got = self.av.stick_status()
             # The stick's own partition's room rides along, measured here.
             self.assertTrue(isinstance(got.pop("var_total_mb"), int) and isinstance(got.pop("var_free_mb"), int))
             self.assertEqual(got, {"stick": True, "pool": "/mnt/fast", "ready": True, "on_stick": ["projects"], "written_kb": 2048, "boot_written_kb": 12,
                                    "projects": "", "projects_bound": False, "projects_home": "", "others": [], "install_id": "", "other_marks": {}})
-            with mock.patch.dict(os.environ, {"BB_OS_POOL": os.path.join(d, "none")}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_POOL": os.path.join(d, "none")}):
                 self.assertEqual(self.av.stick_status(), {})
 
     def test_the_job_refuses_a_machine_without_the_tool_and_a_relative_path(self):
@@ -372,11 +372,11 @@ class TheAgent(unittest.TestCase):
             def hello_again(self, why):
                 self.said = why
         with tempfile.TemporaryDirectory() as d:
-            with mock.patch.dict(os.environ, {"BB_OS_POOL": os.path.join(d, "none")}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_POOL": os.path.join(d, "none")}):
                 self.assertEqual(A()._apply_system_pool(Job(), {"path": "/mnt/fast"}), ("failed", 77))
             with open(os.path.join(d, "tool"), "w"):
                 pass
-            with mock.patch.dict(os.environ, {"BB_OS_POOL": os.path.join(d, "tool")}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_POOL": os.path.join(d, "tool")}):
                 self.assertEqual(A()._apply_system_pool(Job(), {"path": "mnt"}), ("failed", 64))
                 a = A()
                 self.assertEqual(a._apply_system_pool(Job(), {"path": "/mnt/fast"}), ("succeeded", 0))
@@ -405,7 +405,7 @@ class TheAgentsProjectsFolder(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             with open(os.path.join(d, "tool"), "w"):
                 pass
-            with mock.patch.dict(os.environ, {"BB_OS_POOL": os.path.join(d, "tool")}):
+            with mock.patch.dict(os.environ, {"AERIE_OS_POOL": os.path.join(d, "tool")}):
                 self.assertEqual(A()._apply_projects_folder(Job(), {"path": "mnt"}), ("failed", 64))
                 a = A()
                 self.assertEqual(a._apply_projects_folder(Job(), {"path": "/mnt/user/projects", "names": ["alpha", "../x", ".hidden", 3]}),
@@ -468,7 +468,7 @@ class TheController(unittest.TestCase):
         self.assertEqual(nodes.node_projects_folder("user:t", "n_nothere", "/mnt/user/projects").get("error"), "no such node")
 
     def test_the_install_id_is_kept_and_sent_with_the_system_pool(self):
-        # B939: a ready stick's id kept in the state, and named to the
+        # A ready stick's id kept in the state, and named to the
         # system-pool step, which takes back a pool marked with it.
         import nodes
         got = nodes._census({"os_stick": {"stick": True, "pool": "/mnt/fast", "ready": True, "install_id": "c" * 32}})

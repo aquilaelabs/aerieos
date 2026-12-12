@@ -22,7 +22,7 @@ fix for the right worry. What makes the roadmap safe to share is not a lock,
 it is that every change carries who made it and lands in a history nobody can
 quietly edit. So that is what this has now.
 
-Two things still hold the line. bb-tty's claude_scope() denies Edit, Write and
+Two things still hold the line. bb-tty's settings_scope denies Edit, Write and
 NotebookEdit on the file, so the only way in is a verb that checks ownership;
 and the whole-list replace behind the tab is a person's, because a session
 rewriting every rule at once is the thing the per-rule check exists to stop.
@@ -53,7 +53,7 @@ because two ways to say the same thing is two things to keep in step.
 The honest limit, which the tab states rather than implying otherwise: this is
 not the sibling-project deny list. That one is a refusal from the file tools.
 A rule is a request the model can still fumble, except where it names the
-commands it refuses (R200): those a hook stops on a session's shell call,
+commands it refuses: those a hook stops on a session's shell call,
 with the rule as the reason (bb-rule-hook, scripts/lib/cmdmatch.py).
 
 Same arrangement as roadmap.py and bugs.py: the server or the bb CLI hands over
@@ -81,7 +81,8 @@ import share  # noqa: E402
 # carries where it does not carry this directory).
 _lib = os.path.join(os.path.dirname(_here), "lib")
 if _lib not in sys.path:
-    sys.path.insert(0, _lib)
+    sys.path.append(_lib)
+import agentids  # noqa: E402
 import rulehook  # noqa: E402
 from pathlib import Path  # noqa: E402
 
@@ -101,7 +102,7 @@ def configure(*, write_json, state, actor=None):
 def _by_whom():
     """{"who": name} for the account behind this change, or {}.
 
-    "you" and "claude" say a person or a session and stop there; with two
+    "you" and the session's word say a person or a session and stop there; with two
     people on a project that answers nothing about which of them it was.
     The Nodes page's audit has recorded the account since accounts existed
     (server._principal), and this is the same thing for the notebook.
@@ -115,13 +116,13 @@ def replay(project, verb, args):
     """A held rule, replayed on approval, or an edit that rode behind one."""
     if verb == "add":
         return add(project, args.get("name", ""), args.get("text", ""),
-                   paths=args.get("paths", ""), words=args.get("words", ""), by="claude",
+                   paths=args.get("paths", ""), words=args.get("words", ""), by=agents.SESSION_WORD,
                    doc=args.get("doc", ""), check=args.get("check", ""),
                    refuse=args.get("refuse", ""), replaces=args.get("replaces", ""),
                    why=args.get("why", ""))
     if verb == "edit":
         return edit(project, args.get("name", ""), text=args.get("text"),
-                    paths=args.get("paths"), words=args.get("words"), by="claude",
+                    paths=args.get("paths"), words=args.get("words"), by=agents.SESSION_WORD,
                     doc=args.get("doc"), check=args.get("check"),
                     refuse=args.get("refuse"), replaces=args.get("replaces"), why=args.get("why"))
     return {"error": f"not a rules change that can be replayed: {verb}"}
@@ -146,11 +147,11 @@ MAX_TEXT = 8000
 MAX_RULES = 40
 MAX_NAMED = 2000
 MAX_TRIGGERS = 100
-# What a rule may refuse outright (R200 step 3): commands as typed, the start
+# What a rule may refuse outright: commands as typed, the start
 # of each one a session's Bash call may not run while the rule is on.
 MAX_REFUSE = 200
 
-# Global rules (R63) live under a key no project can be called: a project is a
+# Global rules live under a key no project can be called: a project is a
 # directory on the projects share, and `*` is not a name one can have. So the
 # same store, the same shapes, the same history and the same triggers serve
 # both, and only the reading differs.
@@ -160,7 +161,7 @@ GLOBAL = "*"
 # image would bring an edited one back, and a change nobody can see reverted
 # is worse than no change, so the operator turns one off instead.
 #
-# THE LINE BETWEEN THESE AND THE BRIEFING (the operator, 2 Oct): a rule is a
+# THE LINE BETWEEN THESE AND THE BRIEFING: a rule is a
 # global rule when there is value in turning it off, and otherwise it is said
 # in the briefing. So each of these is a way of working an operator might
 # reasonably not want (let a session install with root asks, keep the tracker
@@ -175,9 +176,10 @@ BUILTIN = [
     {"name": "ask-do-not-install",
      "text": "Never install a tool with a system package manager: it is invisible"
              " to `aerie toolchains` and gone when the node is rebuilt. Say what is"
-             " missing and which toolchain carries it (`aerie toolchains`); installing is"
-             " the operator's, from the Library.",
-     # Refused, not only said (R200): the one rule here a command shows
+             " missing and which toolchain carries it (`aerie toolchains`), and ask"
+             " for it with `aerie tool install NAME --why \"...\"`; what the space's"
+             " settings refuse is the operator's to install, from the Library.",
+     # Refused, not only said: the one rule here a command shows
      # being broken, so the guard stops it with this text as the reason.
      "refuse": ["apt install", "apt-get install", "apt-get -y install", "aptitude install",
                 "dnf install", "yum install", "zypper install", "apk add",
@@ -188,17 +190,16 @@ BUILTIN = [
     {"name": "file-what-you-find",
      "text": "What you notice goes on the record as you meet it, not only in a"
              " reply: a bug that was there before your task with `aerie bug add`,"
-             " work worth doing with `aerie roadmap add`. A bug your own task"
-             " caused is not filed: it is fixed as part of the work. Close what you"
+             " work worth doing with `aerie roadmap add`. Close what you"
              " finish as it lands: `aerie bug fix`, `aerie roadmap step done`,"
              " `aerie roadmap done`."},
     {"name": "side-quests",
      "text": "A bug your own task caused is fixed as part of the work and never"
-             " filed. One that was there before your task is filed with `aerie bug"
-             " add`, and fixed only when it blocks the work: the smallest fix, in its"
-             " own commit, said in the reply, the bug closed with `aerie bug fix`."
-             " Anything else is filed and left. One level deep: a bug found while"
-             " fixing one of those is filed, not chased."},
+             " filed. One that was there before your task is fixed when it blocks"
+             " the work or sits on a surface or in a file the task already changes:"
+             " in its own commit, said in the reply, filed with `aerie bug add` and"
+             " closed with `aerie bug fix`. Anything else is filed and left. One"
+             " level deep: a bug found while fixing one of those is filed, not chased."},
     {"name": "prove-in-the-app",
      "text": "Tests passing is not done: where the space has a dev instance"
              " (`aerie devapp`) or an app on the emulator, use the change there the way"
@@ -206,52 +207,58 @@ BUILTIN = [
              " to see it), and say what you saw."},
 ]
 
-# What the briefing says a session never does, refused by the guard as well
-# (R200 step 3). Not rules, and not switchable, for the reason BUILTIN gives:
+# What the briefing says a session never does, refused by the guard as well.
+# Not rules, and not switchable, for the reason BUILTIN gives:
 # each is a mistake that only ever costs something (a shell killing itself,
 # an emulator nobody can stop or save, a commit identity written over the
 # one the account carries), so the line in config/templates/briefing.md and
 # its refusal here are one decision said twice, and nothing a session or a
 # project's dial turns off.
 ALWAYS = [
+    # A pgrep -f that only lists is let run: it names its own shell among
+    # what it finds, and no more. What acts on its answer is refused: a
+    # loop waiting on it never ends, and a kill fed by it ends the call.
     {"name": "pkill-by-pid",
-     "text": "A `pkill -f PATTERN` or `pgrep -f PATTERN` run from a tool call matches the shell running"
-             " that call, because the pattern is on its command line: pkill kills it, and a wait on"
-             " pgrep never ends (B736). `aerie proc PATTERN` lists what holds it, `aerie proc stop PATTERN`"
-             " ends it and `aerie proc wait PATTERN` waits for it to go, never touching the call's own"
-             " shell; or end a process by its pid, or with `pkill -x NAME`.",
-     "refuse": ["pkill -f", "pkill --full", "pkill -* -f", "pkill -*f",
-                "pgrep -f", "pgrep --full", "pgrep -* -f", "pgrep -*f"]},
+     "text": "A `pkill -f PATTERN` run from a tool call matches the shell running that call, because"
+             " the pattern is on its command line, and kills it; a `pgrep -f PATTERN` lists that shell"
+             " too, so a loop waiting on it never ends and a kill fed by it ends the call (B736)."
+             " `aerie proc PATTERN` lists what holds it, `aerie proc stop PATTERN` ends it and"
+             " `aerie proc wait PATTERN` waits for it to go, never touching the call's own shell; or end"
+             " a process by its pid, or with `pkill -x NAME`.",
+     "refuse": ["pkill -f", "pkill --full", "pkill -* -f", "pkill -*f"]
+               + [f"{at} pgrep {f}" for at in ("until", "while", "do", "$(")
+                  for f in ("-f", "--full", "-* -f", "-*f")]
+               + [f"pgrep {f} * | *kill*" for f in ("-f", "--full", "-* -f", "-*f")]},
     {"name": "emulator-through-bb",
      "text": "The emulator is started with `aerie emu start` and stopped with `aerie emu stop`, never the"
              " emulator binary: aerie picks the GPU, waits for the boot, keeps the log and saves its"
              " state on stop.",
      "refuse": ["emulator -avd", "emulator @*"]},
     # Only a call that is not in the background (`foreground`): a run started
-    # with run_in_background is what the line asks for (the operator, 12 Oct:
-    # a run held every reply, so a new ask could never cut into it).
+    # with run_in_background is what the line asks for
+    # (a run held every reply, so a new ask could never cut into it).
     {"name": "tests-in-the-background",
      "text": "Start a build, a test run, a probe or a dev instance's rebuild in the background,"
-             " the way your tool runs one detached (Claude Code's run_in_background), and wait on its"
+             " the way your tool runs one detached (Claude Code with run_in_background), and wait on its"
              " notification, answering meanwhile: one in the foreground holds every reply until it"
              " ends, so a new ask cannot cut into it the way the space's While a test runs setting"
              " says. The unit tier (aerie tests unit) is quick enough to run either way.",
      # A probe is a run against the kept fixture, a rebuild is minutes of a
-     # job, and a build can be longer than either (the operator, 16 Oct:
-     # messages queued behind them, on every project as on this one).
+     # job, and a build can be longer than either
+     # (messages queued behind them, on every project as on this one).
      "refuse": [f"{cli} {verb}" for cli in ("aerie",)
                 for verb in ("build", "test", "tests run", "tests preflight", "tests lab", "tests coverage",
                              "tests probe", "devapp rebuild", "dashboard test")]
                + ["*/dashboard/test/run.sh"]
-               # the plan only: nothing runs (B698), and a verb's usage, which runs nothing either (B278).
+               # the plan only: nothing runs, and a verb's usage, which runs nothing either.
                + [f"!{cli} {tail}" for cli in ("aerie",)
                   for tail in ("tests preflight* --dry*", "* --help*", "* -h", "*help")],
      "foreground": True},
-    # ...and the wait for one is not a foreground loop either (the operator,
-    # 16 Oct: a session went unresponsive while it watched a gate's log).
+    # ...and the wait for one is not a foreground loop either
+    # (a session went unresponsive while it watched a gate's log).
     # The waiter's own test is the shape read: a grep for "exited", the line
     # a background run's notification file ends on, as a loop's test or in
-    # its body; a grep for the word on its own is a search, and runs (B699).
+    # its body; a grep for the word on its own is a search, and runs.
     {"name": "notified-not-waited",
      "text": "A run started in the background says when it ends: its notification arrives by"
              " itself. Never wait for it in the foreground with a loop over its log (until grep"
@@ -260,7 +267,7 @@ ALWAYS = [
              " turn, and act on the notification.",
      "refuse": [f"{loop} grep *exited*" for loop in ("until", "while", "do")],
      "foreground": True},
-    # git's network half goes through aerie git (the operator, 27 Oct): the
+    # git's network half goes through aerie git: the
     # controller holds the credential and the project's git policy and its
     # secret scan stand in front of it, so a session's own git push or fetch,
     # with a token it was handed, would go round all three. A local git
@@ -318,8 +325,8 @@ def _off():
 
 
 def project_off(project):
-    """The names of the global rules turned off for this project alone (the
-    operator, 2 Oct): a rule worth having everywhere can still be wrong for
+    """The names of the global rules turned off for this project alone:
+    a rule worth having everywhere can still be wrong for
     one project, and turning it off there is the project's own choice."""
     with _lock:
         d = load()
@@ -358,7 +365,7 @@ def builtins():
     out = []
     for i, r in enumerate(BUILTIN):
         r = _clean(dict(r), i)
-        r["scope"], r["builtin"], r["by"] = "global", True, "builderbot"
+        r["scope"], r["builtin"], r["by"] = "global", True, agentids.SHIPPED_WORD
         # Every one has a switch: what nobody would turn off is said in the
         # briefing instead (see BUILTIN).
         r["disabled"] = r["name"] in off
@@ -382,7 +389,7 @@ def effective(project):
         return globals_now()
     here = project_off(project)
     own = rules(project)
-    # A project rule that names the global rule it replaces (R200 step 4)
+    # A project rule that names the global rule it replaces
     # takes that one's place: a session here reads the project's alone,
     # rather than both and an instruction to prefer one.
     gone = {r.get("replaces") for r in own if r.get("replaces")}
@@ -432,7 +439,7 @@ def _clean(r, i):
     name = name.strip("-")[:40].strip("-")
     if not NAME_RE.match(name):
         name = f"rule-{i + 1}"
-    # A framework's two halves (roadmap R31): the document in the repo that
+    # A framework's two halves: the document in the repo that
     # defines it in full, and the command that verifies it. A path is kept
     # repo-relative and cannot climb; a command is any line, run from the
     # project root by whoever runs `aerie rules check`, which is a session on its
@@ -447,10 +454,10 @@ def _clean(r, i):
             "doc": doc,
             "check": " ".join(str(r.get("check") or "").split())[:300],
             # Why the rule is what it is, kept for `aerie rules show` and the
-            # tab, never sent in the block (R202): a reason read at a rule's
+            # tab, never sent in the block: a reason read at a rule's
             # volume dilutes the rule.
             "why": str(r.get("why") or "").strip()[:MAX_TEXT],
-            # Commands it refuses outright (R200 step 3), each the start of a
+            # Commands it refuses outright, each the start of a
             # command as typed; commas between them, since one has spaces.
             "refuse": _refusals(r.get("refuse")),
             # The global rule this one takes the place of in its project.
@@ -459,7 +466,7 @@ def _clean(r, i):
             # to the operator is deliberate: this field arrived after rules
             # did, and a rule written before it existed was written on the
             # tab, which is theirs.
-            "by": "claude" if r.get("by") == "claude" else "you",
+            "by": agents.SESSION_WORD if r.get("by") == agents.SESSION_WORD else "you",
             "at": int(r.get("at") or time.time())}
 
 
@@ -496,7 +503,7 @@ def _rev_of(rows):
 # What a project with no rules hashes to. The poll used to say 0 for a
 # project absent from the file while the payload said this, so the panel
 # read itself as behind and fetched its rules (and the code base beside
-# them) twice more on every first open (B218).
+# them) twice more on every first open.
 EMPTY_REV = _rev_of([])
 
 
@@ -557,7 +564,7 @@ def replace(project, rules, rev=None, force=False):
         # The tab writes the WHOLE list, so a list that moved since it was
         # loaded is somebody else's work about to be overwritten: a rule a
         # session added with `aerie rules add`, one an administrator approved
-        # from the pending queue, another person's reword (B195). It used to
+        # from the pending queue, another person's reword. It used to
         # go through, and the log then said "you removed" a rule the person
         # saving had never seen. Checked inside the lock that guards the
         # write, against the number the tab was handed when it loaded, and
@@ -591,7 +598,7 @@ def _log(d, project, by, ev):
     roadmap.py's, since one merged history is what `aerie history` reads."""
     h = d.setdefault("history", {}).setdefault(project, [])
     h.append({"at": int(time.time()),
-              "by": "claude" if by == "claude" else "you", **agents.asker(by),
+              "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
               **_by_whom(),
               **({"approved": True} if pending.replaying() else {}), **ev})
     del h[:-MAX_HISTORY]
@@ -612,7 +619,7 @@ def history(project, limit=None, since=None, find=None):
     return rows[:limit] if limit else rows
 
 
-def add(project, name, text, paths="", words="", by="claude", doc="", check="", refuse="", replaces="", why=""):
+def add(project, name, text, paths="", words="", by=agents.SESSION_WORD, doc="", check="", refuse="", replaces="", why=""):
     """One rule, appended. The session's verb; the tab replaces the list.
 
     A session's rule is marked as its own, which is what lets it change one
@@ -621,14 +628,14 @@ def add(project, name, text, paths="", words="", by="claude", doc="", check="", 
     """
     if not str(text or "").strip():
         return {"error": "a rule needs something to say"}
-    if project == GLOBAL and by == "claude":
+    if project == GLOBAL and by == agents.SESSION_WORD:
         return {"error": _NOT_YOURS}
     bad = _replaces_bad(project, replaces)
     if bad:
         return {"error": bad}
     # The gate (roadmap #27): a session's rule may be held or refused per
     # project. Keyed by the name it would get, which the replay re-derives.
-    if by == "claude" and not pending.replaying():
+    if by == agents.SESSION_WORD and not pending.replaying():
         g = pending.mode(project, "rules")
         if g == "deny":
             return {"error": pending.refusal("rules")}
@@ -732,7 +739,7 @@ def _mine(rs, name, by):
     """
     for i, r in enumerate(rs):
         if r.get("name") == name:
-            if by == "claude" and r.get("by") != "claude":
+            if by == agents.SESSION_WORD and r.get("by") != agents.SESSION_WORD:
                 return None, ("that rule is the operator's: you can read it and "
                               "cannot change it. Say what you think is wrong with "
                               "it in your reply; they edit it on the space's Overview")
@@ -740,9 +747,9 @@ def _mine(rs, name, by):
     return None, f"no rule called {name} here"
 
 
-def edit(project, name, *, text=None, paths=None, words=None, by="claude",
+def edit(project, name, *, text=None, paths=None, words=None, by=agents.SESSION_WORD,
          doc=None, check=None, refuse=None, replaces=None, why=None):
-    if project == GLOBAL and by == "claude":
+    if project == GLOBAL and by == agents.SESSION_WORD:
         return {"error": _NOT_YOURS}
     if project == GLOBAL and str(name or "").strip().lower() in _builtin_names():
         return {"error": "that rule ships with AerieOS and is read-only: turn "
@@ -773,8 +780,8 @@ def edit(project, name, *, text=None, paths=None, words=None, by="claude",
     return {"ok": True, "rule": rs[i]}
 
 
-def remove(project, name, why="", by="claude"):
-    if project == GLOBAL and by == "claude":
+def remove(project, name, why="", by=agents.SESSION_WORD):
+    if project == GLOBAL and by == agents.SESSION_WORD:
         return {"error": _NOT_YOURS}
     if project == GLOBAL and str(name or "").strip().lower() in _builtin_names():
         return {"error": "that rule ships with AerieOS and is read-only: turn "
@@ -881,7 +888,7 @@ def _block(rs, triggers):
         return (" (" + "; ".join(bits) + ")") if bits else ""
     for r in rs:
         if not conditional(r):
-            out.append((("* " if r.get("by") == "claude" else "")
+            out.append((("* " if r.get("by") == agents.SESSION_WORD else "")
                         + r["text"] + frame(r)) + "\n")
     named = [r for r in rs if conditional(r)]
     if named:
@@ -900,7 +907,7 @@ def _block(rs, triggers):
             for r in named:
                 on = "; ".join(x for x in [", ".join(r.get("paths") or []),
                                            ", ".join(r.get("words") or [])] if x)
-                mine = "*" if r.get("by") == "claude" else ""
+                mine = "*" if r.get("by") == agents.SESSION_WORD else ""
                 out.append(f"  {mine}{r['name']}: {on}{frame(r, short=True)}")
         else:
             # The names alone, and the two things about one that a session
@@ -908,7 +915,7 @@ def _block(rs, triggers):
             # hands back, and which have a document to read first.
             out.append("The rules are longer than their share of your prompt, so this leaves out "
                        "what calls for each: `aerie rules` lists them with it.")
-            out.append("  " + ", ".join(("*" if r.get("by") == "claude" else "") + r["name"] for r in named))
+            out.append("  " + ", ".join(("*" if r.get("by") == agents.SESSION_WORD else "") + r["name"] for r in named))
             checked = [r["name"] for r in named if r.get("check")]
             if checked:
                 out.append("Checked before handing back, each with `aerie rules check NAME`: "
@@ -962,27 +969,27 @@ def matching(project, *, prompt="", path=""):
     return out
 
 
-# Whether a project has no repository (R208), from the server
+# Whether a project has no repository, from the server
 # (repos.is_work); nothing when nobody set it.
 work_of = None
-# What a session on a project with no repository is refused (R208): git,
+# What a session on a project with no repository is refused: git,
 # since nothing there is under it; the build, test and tree verbs; and the
 # notebook's writes, since it has none. The reason is the rule's text.
 WORK_GUARD = {
     "name": "no-repository",
     "text": "This space has no repository: nothing here is under git, there is no code to build or test, "
             "no map, and no notebook to write to (its roadmap, bugs, rules, wiki, design and memories do not "
-            "exist). Its folder holds what a container or a VM needs, and the work is `aerie container new` "
+            "exist). Its folder holds what a container or a VM needs, and the work is `aerie container add` "
             "and `aerie vm`. What you would have put on the record goes in your reply.",
-    "refuse": ["git", "aerie git", "aerie build", "aerie test", "aerie tests", "aerie map", "aerie devapp new",
+    "refuse": ["git", "aerie git", "aerie build", "aerie test", "aerie tests", "aerie map", "aerie devapp add", "aerie devapp new",
                "aerie devapp rebuild", "aerie devapp override", "aerie version", "aerie changelog",
-               "aerie roadmap", "aerie bug", "aerie rules add", "aerie rules rm", "aerie rules edit",
+               "aerie roadmap", "aerie bug", "aerie rules add", "aerie rules remove", "aerie rules rm", "aerie rules edit",
                "aerie design", "aerie wiki", "aerie memory", "aerie forge", "aerie ci-log"],
 }
 
 
 def guards(project):
-    """What the Bash guard refuses in this project (R200 step 3): each rule
+    """What the Bash guard refuses in this project: each rule
     in effect that refuses something, then the briefing's never-do lines,
     as {name, text, refuse, by}. What a node's guard caches."""
     out = [{"name": r["name"], "text": r["text"], "refuse": list(r["refuse"]),
@@ -992,7 +999,7 @@ def guards(project):
     with contextlib.suppress(Exception):                        # a store that cannot answer refuses nothing extra
         if work_of and work_of(project):
             always.append(WORK_GUARD)
-    return out + [dict(g, by="builderbot") for g in always]
+    return out + [dict(g, by=agentids.SHIPPED_WORD) for g in always]
 
 
 def refusing(project, command, background=False):
@@ -1023,7 +1030,7 @@ def said(hit, *, path="", again=False):
         lead = "House rules for this space cover what you are about to do:"
     out = [lead]
     for r in hit:
-        who = ("* a note a session left, yours to change" if r.get("by") == "claude"
+        who = ("* a note a session left, yours to change" if r.get("by") == agents.SESSION_WORD
                else "the operator's, not yours to change")
         doc = f"\nDefined in full in {r['doc']}; read it first." if r.get("doc") else ""
         chk = f"\nRun `aerie rules check {r['name']}` before calling the work done." if r.get("check") else ""
@@ -1162,7 +1169,7 @@ def verb(name, act, req):
 
 
 def global_verb(act, req):
-    """The rules that apply to EVERY project (R63), saved by an
+    """The rules that apply to EVERY project, saved by an
     administrator. A shipped rule is read-only and is turned off rather
     than edited, so the only thing this writes for one is whether it is
     on. (payload, status)."""

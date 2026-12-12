@@ -33,7 +33,7 @@ def page(blocks, **kw):
 
 
 class OtherHalf(unittest.TestCase):
-    """A theme's other half (R216): the same tokens for the opposite mode,
+    """A theme's other half: the same tokens for the opposite mode,
     kept with the theme, a bad hex dropped like any color's, and written
     out wherever the theme's colors are."""
     THEME = {"name": "Night", "mode": "dark",
@@ -62,44 +62,49 @@ class OtherHalf(unittest.TestCase):
         self.assertNotIn("Its dark half", text, "Day has one palette")
 
 
-class Migration(unittest.TestCase):
-    def test_pre_theme_record_becomes_one_theme(self):
-        got, found = clean({"scheme": "abyss", "colors": {"bg": "#000000"}})
-        self.assertEqual(found, [])
-        self.assertEqual(len(got["themes"]), 1)
-        bg = [c for c in got["themes"][0]["colors"] if c["name"] == "bg"]
-        self.assertEqual(bg[0]["hex"], "#000000")
+class Published(unittest.TestCase):
+    """The file a repository publishes names no item of the notebook: a
+    rule may cite the roadmap item or the bug behind it, and the file is
+    written without the citation, the words beside it kept."""
 
-    def test_language_choices_carry_to_every_theme_lacking_them(self):
-        got, found = clean({"font": "serif", "themes": [
-            {"name": "A", "mode": "dark", "colors": []},
-            {"name": "B", "mode": "light", "colors": [], "font": "mono"}]})
-        self.assertEqual(found, [])
-        self.assertEqual([t["font"] for t in got["themes"]], ["serif", "mono"])
+    def test_a_citation_is_left_out_and_its_sentence_stands(self):
+        for said, written in (
+                ("**What is live glows (R218 step 7).** A dot", "**What is live glows.** A dot"),
+                ("lit and carry color (R321; the operator, 2 Dec: flat)", "lit and carry color (the operator, 2 Dec: flat)"),
+                ("`--r-surface` (6px, R218 step 7) for boxes", "`--r-surface` (6px) for boxes"),
+                ("one header (R177, R178, the operator, 28 Oct)", "one header (the operator, 28 Oct)"),
+                ("bare metal (R90 step 8, R56 step 8; the operator)", "bare metal (the operator)"),
+                ("pages as one, R170, the operator 28 Oct; Emulator", "pages as one, the operator 28 Oct; Emulator"),
+                ("off its sub-nav: R264, the operator, 19 Nov, where", "off its sub-nav: the operator, 19 Nov, where"),
+                ("the Containers group's, R181; CI runner", "the Containers group's; CI runner"),
+                ("the browser's default (B711). Nothing", "the browser's default. Nothing"),
+                ("its step (the operator, 26 Nov, R284 step 4: the step", "its step (the operator, 26 Nov: the step"),
+                ("The nginx tab (roadmap R171) is a tab", "The nginx tab is a tab")):
+            self.assertEqual(design.public_text(said), written)
 
-    def test_language_rules_go_to_the_first_theme_only(self):
-        rule = {"name": "radii", "text": "all corners 6px"}
-        got, found = clean({"rules": [rule], "themes": [
-            {"name": "A", "mode": "dark", "colors": []},
-            {"name": "B", "mode": "dark", "colors": []}]})
-        self.assertEqual(found, [])
-        self.assertEqual([r["name"] for r in got["themes"][0]["rules"]], ["radii"])
-        self.assertEqual(got["themes"][1]["rules"], [])
+    def test_what_is_no_citation_is_as_it_was_written(self):
+        for said in ("a radius of 6px (the cards)", "RGB 255, 0, 0 (red)", "Until R218 step 3 lands, the strip stays",
+                     "the B612 face", "an R2 bucket", ""):
+            self.assertEqual(design.public_text(said), said)
 
-    def test_custom_map_follows_the_rules_to_the_first_theme_only(self):
-        # B386: carried into a theme without the rule, it refused the record.
-        got, found = clean({"corners": "custom", "custom": {"corners": "radii"},
-                            "rules": [{"name": "radii", "text": "6px"}],
-                            "themes": [{"name": "A", "mode": "dark", "colors": []},
-                                       {"name": "B", "mode": "dark", "colors": []}]})
-        self.assertEqual(found, [])
-        self.assertEqual(got["themes"][0]["custom"], {"corners": "radii"})
-        self.assertEqual(got["themes"][1]["custom"], {})
+    def test_the_file_is_written_without_them_and_the_record_keeps_them(self):
+        rule = {"name": "glow", "text": "What is live glows (R218 step 7), a dot or a ring (B40, the operator).", "paths": [], "words": []}
+        got, _ = clean({"themes": [{**OtherHalf.THEME, "rules": [rule]}]})
+        self.assertIn("(R218 step 7)", got["themes"][0]["rules"][0]["text"])
+        text = design.file_text({"language": got, "pages": []})
+        self.assertIn("What is live glows, a dot or a ring (the operator).", text)
+        self.assertNotRegex(text, r"\b[RB]\d+\b")
 
-    def test_choices_with_no_theme_get_a_theme_to_hold_them(self):
-        got, _ = clean({"font": "mono"})
-        self.assertEqual(len(got["themes"]), 1)
-        self.assertEqual(got["themes"][0]["font"], "mono")
+
+class Language(unittest.TestCase):
+    def test_what_is_each_themes_own_is_refused_on_the_language_by_name(self):
+        # Migration 0038 wrote older records with these on their themes; a
+        # save that still sends them is told where they go, never dropped.
+        _, found = clean({"scheme": "abyss", "colors": {"bg": "#000000"}, "font": "serif",
+                          "rules": [{"name": "radii", "text": "6px"}]})
+        self.assertEqual(found, ["colors, scheme, font, rules are each theme's own: put them in a theme under themes"])
+        _, found = clean({"themes": [{"name": "A", "mode": "dark", "colors": [], "rules": "notes"}]})
+        self.assertEqual(found, ["the rules of the theme A are a list of objects with a name and a text, not 'notes'"])
 
     def test_an_empty_language_is_a_language(self):
         got, found = clean({})
@@ -117,6 +122,18 @@ class Refusals(unittest.TestCase):
                                 [page([block()], key="k"), page([block()], key="k")])
         self.assertTrue(any("two themes" in f for f in found), found)
         self.assertTrue(any("two pages carry the key" in f for f in found), found)
+
+    def test_a_record_says_its_format_and_a_later_one_is_refused_whole(self):
+        self.assertEqual(design.RECORD_FORMAT, 1)
+        self.assertEqual(design.format_refused({"language": {}, "pages": []}), "", "one from before it said any is read as the first")
+        self.assertEqual(design.format_refused({"format": 1}), "")
+        self.assertIn("written by a later AerieOS", design.format_refused({"format": design.RECORD_FORMAT + 1}))
+        for bad in (0, -1, "1", True, 1.5):
+            self.assertIn("whole number", design.format_refused({"format": bad}), repr(bad))
+        got, status = design.save("alpha", {"format": design.RECORD_FORMAT + 1, "language": {}, "pages": []})
+        self.assertEqual(status, 400, "refused before anything is read or written")
+        self.assertIn("reads up to 1", got["error"])
+        self.assertIn(f'"format": {design.RECORD_FORMAT},', design.schema_text())
 
     def test_too_many_themes(self):
         many = [{"name": f"T{i}", "mode": "dark", "colors": []} for i in range(design.THEMES_MAX + 1)]

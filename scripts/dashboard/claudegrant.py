@@ -10,7 +10,7 @@ lets this container carry no Claude.
 That is not a convenience given up lightly: every failure this has had came
 from one OAuth grant living on several machines. A refresh ROTATES the
 refresh token, so two copies sign each other out (bug #64), and a node that
-was away holds one the server has retired (B100). Claude issues a grant per
+was away holds one the server has retired. Claude issues a grant per
 login, so a login per machine is the supported shape.
 
 **What the controller keeps is what each node reported**, per AerieOS
@@ -24,7 +24,7 @@ account and another node in to another, and the row of each says which.
 The Users page says when two AerieOS accounts are on one Anthropic
 account, since Anthropic's terms allow one person per Claude account.
 
-The other coding agents (R95 step 3) keep the same record, one file per
+The other coding agents keep the same record, one file per
 agent: what each node reported the account is signed in to ChatGPT (Codex
 CLI) or GitHub (Copilot CLI) as there. Every function takes the agent's id,
 Claude's when none is named, whose file is where it always was.
@@ -46,18 +46,42 @@ MARK = ".bb-grant.json"
 MAX_NODES = 64
 
 
-def _path(home, agent="claude"):
-    """Claude's record where it always was; another agent's beside it, in
+def _path(home, agent=""):
+    """The table's first agent's record where it always was (and the one a
+    caller that names no agent means); another agent's beside it, in
     the account's own .claude. Not under .config: on the controller that is
-    one of the box's shared dotfiles (BB_SHARED_DOTFILES), so every account
+    one of the box's shared dotfiles (AERIE_SHARED_DOTFILES), so every account
     read and wrote one file, and a node's report that a second account had
-    no Codex login took the first one's away (B236)."""
-    if agent == "claude":
+    no Codex login took the first one's away."""
+    if agent in ("", agents.default().id):
         return Path(home) / ".claude" / MARK
     return Path(home) / ".claude" / f".bb-grant-{agent}.json"
 
 
-def _read(home, agent="claude"):
+def sealed_on(tokseal, uid, agent=""):
+    """Whether a node's census (its reported tokseal) holds this account's
+    sealed sign-in to `agent`. Such a seal is a sign-in there, which the
+    next terminal opens again, whatever a check that could not see it
+    said; only a sign-out takes it away."""
+    sealed = (tokseal or {}).get("sealed") if isinstance(tokseal, dict) else None
+    mine = sealed.get(str(uid or "")) if isinstance(sealed, dict) else None
+    return bool(uid) and isinstance(mine, dict) and isinstance(mine.get(agent or agents.default().id), dict)
+
+
+def rev(home):
+    """A number that moves when a node reports this account's sign-in to any
+    coding agent, or that it is gone: the newest of the account's records.
+    The page re-reads on it (a sign-in finished on
+    the node and the page said so only after a reload)."""
+    if not home:
+        return 0
+    try:
+        return max((x.stat().st_mtime_ns for x in (Path(home) / ".claude").glob(".bb-grant*.json")), default=0)
+    except OSError:
+        return 0
+
+
+def _read(home, agent=""):
     try:
         d = json.loads(_path(home, agent).read_text())
         return d if isinstance(d, dict) else {}
@@ -65,7 +89,7 @@ def _read(home, agent="claude"):
         return {}
 
 
-def _write(home, d, agent="claude"):
+def _write(home, d, agent=""):
     p = _path(home, agent)
     p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".new")
@@ -74,7 +98,7 @@ def _write(home, d, agent="claude"):
     os.replace(tmp, p)
 
 
-def nodes_of(home, agent="claude"):
+def nodes_of(home, agent=""):
     """{node id: {email, plan, at}}: every node that reports this account
     signed in, which is what the node rows and the project rows draw."""
     if not home:
@@ -90,13 +114,13 @@ def nodes_of(home, agent="claude"):
             if isinstance(v, dict) and v.get("email")}
 
 
-def on(home, node_id, agent="claude"):
+def on(home, node_id, agent=""):
     """What this account is signed in as on one node: {email, plan, at}, or
     {} when that node reports no login of theirs."""
     return nodes_of(home, agent).get(str(node_id or ""), {})
 
 
-def report(home, node_id, email, plan="", signed_in=True, agent="claude"):
+def report(home, node_id, email, plan="", signed_in=True, agent=""):
     """A node saying what this account is signed in as there, or that it is
     not. {ok, plan} or {error}. An empty plan leaves a stored one be, and
     the answer carries what is stored: the plan is asked of Claude Code only
@@ -132,7 +156,7 @@ def report(home, node_id, email, plan="", signed_in=True, agent="claude"):
 def emails_of(home):
     """{agent id: "a@x, b@y"}: the accounts each live coding agent is signed
     in as on any node, for whoever is shown them (People, Profile), an agent
-    with none left out (B296: a ChatGPT sign-in read as no login at all)."""
+    with none left out (a ChatGPT sign-in read as no login at all)."""
     out = {}
     for a in agents.live():
         emails = sorted({v["email"] for v in nodes_of(home, a.id).values() if v.get("email")}, key=str.lower)
@@ -142,24 +166,31 @@ def emails_of(home):
 
 
 def logins_of(rows):
-    """Which Anthropic accounts each AerieOS account is signed in as, on
-    any node, and whether two of them share one, for the Users page.
+    """Which accounts each AerieOS account is signed in to a coding agent
+    as, on any node, and whether two of them share one, for the Users page.
 
-    From the record, not from a credential: no login lives on this container
-    (R47), and what it keeps instead is what each node reported.
+    From the record, not from a credential: no login lives on this container,
+    and what it keeps instead is what each node reported.
 
-    Anthropic's consumer terms allow one person per Claude account, so two
-    AerieOS accounts on one login is said on the row rather than left for
-    somebody to work out.
+    A provider's terms commonly allow one person per account, so two
+    AerieOS accounts on one login of an agent is said on the row rather
+    than left for somebody to work out: `shared_with`, {agent: [names]}.
+    The agent a record that names none is for is also said in the two
+    fields a row had before every agent had a sign-in (claude,
+    claude_shared_with).
     """
     out = []
     for u in rows:
         home = home_for(u.get("uid", "")) or os.environ.get("BUILDER_HOME", str(Path.home()))
         emails = sorted({v["email"] for v in nodes_of(home).values()}, key=str.lower)
-        out.append(u | {"claude": ", ".join(emails), "agents": emails_of(home), "_emails": {e.lower() for e in emails}})
+        by = {a.id: {v["email"].lower() for v in nodes_of(home, a.id).values() if v.get("email")} for a in agents.rows()}
+        out.append(u | {"claude": ", ".join(emails), "agents": emails_of(home), "_emails": {e.lower() for e in emails}, "_by": by})
     for u in out:
         u["claude_shared_with"] = [o["name"] for o in out
                                    if o["name"] != u["name"] and o["_emails"] & u["_emails"]]
+        shared = {a: [o["name"] for o in out if o["name"] != u["name"] and o["_by"].get(a, set()) & mine]
+                  for a, mine in u["_by"].items() if mine}
+        u["shared_with"] = {a: names for a, names in shared.items() if names}
     for u in out:
-        del u["_emails"]
+        del u["_emails"], u["_by"]
     return out

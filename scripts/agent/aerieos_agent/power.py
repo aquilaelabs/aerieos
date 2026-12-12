@@ -1,4 +1,4 @@
-"""The machine's power and its own packages (R164 step 3): a UPS through
+"""The machine's power and its own packages: a UPS through
 NUT, read for the census (on line, on battery, low battery; charge, the
 minutes left, the load) so the bell says when the machine runs on battery,
 with upsmon's clean shutdown the feature's own; and the host's own package
@@ -10,6 +10,7 @@ its updates are whole images (osimage.py), and nothing here runs there.
 import os
 import re
 import shutil
+import threading
 import time
 
 from .base import run_out
@@ -25,6 +26,11 @@ STATUS_WORDS = {"OL": "on line", "OB": "on battery", "LB": "low battery", "CHRG"
 
 # Under this name the unit tests stand in for it.
 _out = run_out
+# apt is one at a time: the hourly count's `apt-get update` holds apt's
+# lists lock, and a host-update job started beside it would stop on that
+# lock. The job waits for a count that is running; the count, met by a job,
+# answers what it has kept and runs nothing.
+_APT = threading.Lock()
 
 
 def ups_now():
@@ -65,9 +71,14 @@ def host_updates_now(state):
     was = state.get("host_updates") if isinstance(state.get("host_updates"), dict) else {}
     if was and time.time() - int(was.get("checked") or 0) < CHECK_EVERY_S:
         return {**was, "reboot": os.path.exists(REBOOT_FLAG)}
-    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LC_ALL="C")
-    _out([apt, "-qq", "update"], timeout=300, env=env)
-    sim = _out([apt, "-s", "-o", "Debug::NoLocking=true", "upgrade"], timeout=120, env=env)
+    if not _APT.acquire(False):
+        return {**was, "reboot": os.path.exists(REBOOT_FLAG)} if was else {}
+    try:
+        env = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LC_ALL="C")
+        _out([apt, "-qq", "update"], timeout=300, env=env)
+        sim = _out([apt, "-s", "-o", "Debug::NoLocking=true", "upgrade"], timeout=120, env=env)
+    finally:
+        _APT.release()
     pending = security = 0
     m = re.search(r"(\d+) upgraded, (\d+) newly installed", sim)
     if m:
@@ -98,14 +109,17 @@ class PowerMixin:
             say("refused: AerieOS updates as a whole image (Controller settings, Updates), never package by package\n")
             return "failed", 64
         quiet = ["env", "DEBIAN_FRONTEND=noninteractive", "LC_ALL=C", apt]
-        say("apt-get update\n")
-        if self._sh(job, quiet + ["-q", "update"], timeout=600) != 0:
-            return "failed", 1
-        say("apt-get upgrade: every package to its newest, the configuration files kept as they are\n")
-        rc = self._sh(job, quiet + ["-y", "-q", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "upgrade"], timeout=7200)
-        if rc != 0:
-            return "failed", rc
-        self._sh(job, quiet + ["-y", "-q", "autoremove"], timeout=600)
+        # Held from the first apt to the last, so the hourly count never
+        # takes apt's lock under this job; one that is counting is waited for.
+        with _APT:
+            say("apt-get update\n")
+            if self._sh(job, quiet + ["-q", "update"], timeout=600) != 0:
+                return "failed", 1
+            say("apt-get upgrade: every package to its newest, the configuration files kept as they are\n")
+            rc = self._sh(job, quiet + ["-y", "-q", "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold", "upgrade"], timeout=7200)
+            if rc != 0:
+                return "failed", rc
+            self._sh(job, quiet + ["-y", "-q", "autoremove"], timeout=600)
         self.state.pop("host_updates", None)
         save_state(self.state)
         reboot = os.path.exists(REBOOT_FLAG)

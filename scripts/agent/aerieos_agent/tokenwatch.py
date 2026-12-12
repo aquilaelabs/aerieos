@@ -1,4 +1,4 @@
-"""Who reads a coding agent's token on this node (R125 step 6).
+"""Who reads a coding agent's token on this node.
 
 Where accounts run as their own users, an account's sign-ins are files in its
 home that only it and root can open. Root cannot be kept out by a file mode,
@@ -19,19 +19,15 @@ import struct
 import threading
 import time
 
-from .base import SIGNINS, folder_at, log, pack_signins
+from .base import agent_signins, folder_at, log
 
-# The folder in an account's home, and the file in it that is the sign-in:
-# the shipped agents', from where each row says its own is kept.
-TOKENS = dict(os.path.split(row["kept"]) for row in SIGNINS.values())
 
 
 def watched():
-    """{folder under a home: the file in it that is a sign-in}: the shipped
-    agents', and the file each pack's agent keeps its own in, where its pack
-    says (R233 step 6)."""
-    out = dict(TOKENS)
-    for row in pack_signins().values():
+    """{folder under a home: the file in it that is a sign-in}: the file
+    each coding agent keeps its own in, where its manifest says."""
+    out = {}
+    for row in agent_signins().values():
         folder, name = os.path.split(row["kept"])
         if folder and name:
             out.setdefault(folder, name)
@@ -181,7 +177,7 @@ class TokenWatch:
                     with contextlib.suppress(OSError):
                         os.close(efd)
                 folder, name = os.path.split(path)
-                if not st or self.names.get(folder, TOKENS.get(os.path.basename(folder))) != name:
+                if not st or self.names.get(folder, watched().get(os.path.basename(folder))) != name:
                     continue
                 got = judge(path, pid, st.st_uid, self.me)
                 if got:

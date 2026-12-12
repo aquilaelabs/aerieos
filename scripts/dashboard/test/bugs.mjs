@@ -3,7 +3,7 @@
 // report is a form submitted once, not a list curated in place), and nothing
 // is ever deleted: a bug closes as fixed or wontfix, each with a note, because
 // a closed bug is the record that stops the same report being chased twice.
-import { launch, newPage, ok, done, ready, nbShown, tmuxCapture, URL, DIR, openFold, closeFold, nbGo, section, pageCall } from './lib.mjs';
+import { launch, newPage, ok, done, ready, nbShown, tmuxCapture, URL, DIR, openFold, closeFold, nbGo, section, pageCall, until } from './lib.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -11,10 +11,10 @@ import { dirname, join } from 'node:path';
 
 const BB = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'aerie');
 const bbBug = (...a) => execFileSync(BB, ['bug', ...a],
-  { env: { ...process.env, BB_BUG_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_BUG_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } }).toString();
 const bbRoadmapBatch = (...a) => execFileSync(BB, ['roadmap', ...a],
-  { env: { ...process.env, BB_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } }).toString();
 const FILE = `${DIR}/state/bugs.json`;
 const read = () => existsSync(FILE)
@@ -26,13 +26,13 @@ await page.goto(URL);
 await ready(page);
 
 // ---- the way in ----------------------------------------------------------
-const row = n => `.pgrid .pcard[data-row="${n}"]`;   // the project's card on the Projects page (R218 step 3)
+const row = n => `.pgrid .pcard[data-row="${n}"]`;   // the project's card on the Projects page
 await page.evaluate(n => openNotebook(n), 'alpha');
 await nbShown(page);
 await nbGo(page, 'bugs');
 await page.waitForSelector('#bugList .nbempty', { timeout: 15000 });
 ok(await page.$eval('#bugList .nbempty', e => /reaches every session in this space/.test(e.textContent))
-   && !(await page.$('#bugHint .tile')) && await page.$eval('#bugNew', b => b.checkVisibility() && b.classList.contains('primary')),
+   && !(await page.$('#bugHint .pgl')) && await page.$eval('#bugNew', b => b.checkVisibility() && b.classList.contains('primary')),
    'the Bugs tab opens empty: no tiles of zeros, Report a bug on its control row, and where reports end up its empty state (R119 step 4, R109)');
 
 // ---- reporting one from the panel -----------------------------------------
@@ -46,7 +46,7 @@ await page.fill('.bugform .bfArea', 'scripts/dashboard/index.html (the picker)')
 await page.fill('.bugform .bfRepro', '1. open the picker on a phone\n2. rotate');
 await page.fill('.bugform .bfExpected', 'the selection survives');
 await page.fill('.bugform .bfActual', 'it resets to the first entry');
-// Whether those steps show it (R124): one of four, Not tried until pressed.
+// Whether those steps show it: one of four, Not tried until pressed.
 const reprWas = await page.$eval('.bugform .bfRepr .on', b => b.dataset.repr);
 await page.click('.bugform .bfRepr [data-repr="sometimes"]');
 await page.click('.bugform .bfGo');
@@ -120,7 +120,7 @@ ok(true, 'the tab picks up what a session filed');
 
 // ---- closing one, with the note that is the point --------------------------
 page.dialogs = [];
-// The note is typed in the row (R254 step 6), not in the browser's prompt.
+// The note is typed in the row, not in the browser's prompt.
 // (no question modal, either: page.dialogs, emptied above, stays empty)
 await openFold(page, '#bugList .bug[data-id="1"]');
 await page.click('#bugList .bug[data-id="1"] .bFix');
@@ -130,11 +130,12 @@ ok(page.dialogs.length === 0 && /Close as fixed/.test(await page.$eval('#bugList
 await page.fill('#bugList .bug[data-id="1"] .dropbox textarea', 'the select re-measures on rotate now');
 await page.click('#bugList .bug[data-id="1"] .dropbox .primary');
 await page.waitForFunction(() => document.querySelector('#bugList .bug[data-id="1"] .bstat')?.textContent === 'fixed', { timeout: 10000 });
-ok(read().find(b => b.id === 1).status === 'fixed'
-   && read().find(b => b.id === 1).status_note === 'the select re-measures on rotate now',
-   'marking one fixed asks what fixed it, and keeps the answer on the bug');
+// Drawn closed on the press; the tracker follows.
+ok(await until(() => read().find(b => b.id === 1).status === 'fixed'
+   && read().find(b => b.id === 1).status_note === 'the select re-measures on rotate now', 10000),
+   'marking one fixed asks what fixed it, shows it closed on the press, and keeps the answer on the bug');
 ok(!/picker loses/.test(bbBug()), '...and it leaves the open list');
-// What a report knows is facts above its verbs (R254 step 3): who reported
+// What a report knows is facts above its verbs: who reported
 // it and when, how it was closed and when, with the note; the verbs are an
 // action bar with the one that cannot be undone last. It was six buttons in
 // a plain div with Delete third, where the thumb goes.
@@ -143,7 +144,7 @@ await section("What a report knows is facts above its verbs", async () => {
     bar: el.querySelector('.macts')?.classList.contains('actbar'),
     facts: Object.fromEntries([...el.querySelectorAll('.facts .fact')].map(f => [f.querySelector('dt').textContent, f.querySelector('dd').textContent])),
     // Last on the bar, or last under its ⋯ where a fixed bug keeps it with
-    // the changelog's three (R255).
+    // the changelog's three.
     last: (() => {
       const l = [...el.querySelectorAll('.macts > button, .macts > .more')].at(-1);
       return (l?.matches('.more') ? l.querySelector('.actmenu > button:last-of-type') : l)?.className || '';
@@ -183,13 +184,13 @@ await section("but not closing a closed one", async () => {
 // ---- the version it was seen in, and closed in (roadmap #6) ---------------
 // A tree with no commits has nothing honest to say about its version, and
 // nothing is said: a blank, never a made-up number. Its own project rather
-// than alpha, which another file commits in (B144). A project with a commit
+// than alpha, which another file commits in. A project with a commit
 // gets the same identity `aerie version` prints, on filing and again on closing.
 await section("the version it was seen in, and closed in", async () => {
   const N = `${DIR}/ws/eta`;
   execFileSync('git', ['init', '-q', N]);
   execFileSync(BB, ['bug', 'add', 'filed before any commit', '--sev', 'low'],
-    { env: { ...process.env, BB_BUG_PROJECT: 'eta', DASHBOARD_STATE: `${DIR}/state`,
+    { env: { ...process.env, AERIE_BUG_PROJECT: 'eta', DASHBOARD_STATE: `${DIR}/state`,
              WORKSPACE: `${DIR}/ws` } });
   const e = (JSON.parse(readFileSync(FILE, 'utf8')).projects.eta || [])[0];
   ok(e && !('seen_in' in e),
@@ -203,7 +204,7 @@ await section("a report is stamped with the space", async () => {
   execFileSync('git', ['init', '-q', Z], { env: genv });
   execFileSync('git', ['-C', Z, 'commit', '-q', '--allow-empty', '-m', 'one'], { env: genv });
   const bbZ = (...a) => execFileSync(BB, ['bug', ...a],
-    { env: { ...process.env, BB_BUG_PROJECT: 'zeta', DASHBOARD_STATE: `${DIR}/state`,
+    { env: { ...process.env, AERIE_BUG_PROJECT: 'zeta', DASHBOARD_STATE: `${DIR}/state`,
              WORKSPACE: `${DIR}/ws` } }).toString();
   const zread = () => JSON.parse(readFileSync(FILE, 'utf8')).projects.zeta || [];
   bbZ('add', 'stamped on arrival', '--sev', 'low');
@@ -252,7 +253,7 @@ ok((await ids()).slice(0, 2).join() === '3,2',
    'title A–Z orders by the words, open ones still first');
 await page.selectOption('#bugSort', 'severity');
 
-// The band narrows the list (R254 step 1): Open and Closed chips, and a
+// The band narrows the list: Open and Closed chips, and a
 // search by words or number, reports left out wearing .off.
 const shownIds = () => page.$$eval('#bugList .bug:not(.off)', ds => ds.map(d => d.dataset.id).sort().join());
 await page.click('#bugChips [data-bgchip="closed"]');
@@ -260,7 +261,7 @@ await page.waitForFunction(() => document.querySelectorAll('#bugList .bug:not(.o
 ok(await shownIds() === '1', 'the Closed chip shows the closed report alone');
 await page.click('#bugChips [data-bgchip="open"]');
 ok(await shownIds() === '2,3', '...Open the outstanding ones');
-// ...and a chip per release a report was seen in (the operator, 21 Oct):
+// ...and a chip per release a report was seen in:
 // the build's X.Y.Z, oldest first, Unknown for a report with none.
 const rel = await page.evaluate(() => {
   const rows = [{seen_in: '0.5.4-dev.3481+018be7f'}, {seen_in: '0.5.10'}, {seen_in: 'v0.5.4'}, {}];
@@ -316,7 +317,7 @@ await page.evaluate(() => notebooks.get('alpha').reloadBugs());
 await page.waitForFunction(() => document.querySelectorAll('#bugList .bug').length === 3,
                            { timeout: 10000 });
 
-// An open report's bar on a phone (B43): four on it share the width, and
+// An open report's bar on a phone: four on it share the width, and
 // none is cut short ('Send to Clau' at 360 and 393).
 await section("An open report's bar on a phone", async () => {
   const was = page.viewportSize();
@@ -341,7 +342,7 @@ await section("An open report's bar on a phone", async () => {
 // closed bug stops the same report being chased twice. This is for the report
 // that should never have been filed, and it says so in the log.
 await openFold(page, '#bugList .bug[data-id="3"]');
-await page.click('#bugList .bug[data-id="3"] .macts .more > button');   // an open report's Remove is under More (R254 step 7)
+await page.click('#bugList .bug[data-id="3"] .macts .more > button');   // an open report's Remove is under More
 await page.click('#bugList .bug[data-id="3"] .bRm');
 await page.waitForSelector('.bug .dropbox textarea', { timeout: 10000 });
 ok(read().some(b => b.id === 3),
@@ -363,14 +364,15 @@ await page.click('.bug .dropbox .stop');
 await page.waitForFunction(() => !document.querySelector('.bug .dropbox'),
                            null, { timeout: 10000 });
 ok(read().some(b => b.id === 3), 'Cancel closes it and deletes nothing');
-await page.click('#bugList .bug[data-id="3"] .macts .more > button');   // an open report's Remove is under More (R254 step 7)
+await page.click('#bugList .bug[data-id="3"] .macts .more > button');   // an open report's Remove is under More
 await page.click('#bugList .bug[data-id="3"] .bRm');
 await page.waitForSelector('.bug .dropbox textarea', { timeout: 10000 });
 await page.fill('.bug .dropbox textarea', 'filed against the wrong space');
 await page.click('.bug .dropbox .danger');
 await page.waitForFunction(() => document.querySelectorAll('#bugList .bug').length === 2,
                            { timeout: 10000 });
-ok(!read().some(b => b.id === 3), 'Delete it takes the row for good');
+// The row goes on the press; the tracker follows.
+ok(await until(() => !read().some(b => b.id === 3), 10000), 'Delete it takes the row on the press, and for good');
 ok(/wrong space/.test(bbBug('history', '--find', 'wrong space')),
    '...leaving the reason in the log, which is all that is left of it');
 
@@ -379,7 +381,7 @@ bbBug('add', 'filed by a session in error');
 const oops = String(read().at(-1).id);
 bbBug('rm', oops, 'a mis-file: the session meant the other space');
 ok(!read().some(b => String(b.id) === oops),
-   'aerie bug rm deletes one, for the mis-file that closing would lie about');
+   'aerie bug remove deletes one, for the mis-file that closing would lie about');
 
 // ---- not applicable --------------------------------------------------------
 // The third way a bug leaves the open list: it was real, and it stopped
@@ -399,7 +401,8 @@ await page.click(`#bugList .bug[data-id="${naId}"] .dropbox .primary`);
 await page.waitForFunction(n => document.querySelector(
   `#bugList .bug[data-id="${n}"] .bstat`)?.textContent === 'n/a', naId,
   { timeout: 10000 });
-const naBug = read().find(b => String(b.id) === naId);
+const naBug = await until(() => { const b = read().find(x => String(x.id) === naId); return b?.status === 'na' && b; }, 10000)
+  || read().find(b => String(b.id) === naId);
 ok(naBug.status === 'na' && naBug.status_note === 'the picker was removed entirely',
    'Not applicable closes it with what stopped it applying');
 ok(!/picker drops focus/.test(bbBug('--prompt')) && /bug tracker with \d+ open/.test(bbBug('--prompt')),
@@ -409,7 +412,7 @@ bbBug('reopen', naId);
 const naSaid = bbBug('na', naId, 'removed again in the CLI').trim();
 ok(read().find(b => String(b.id) === naId).status === 'na',
    'aerie bug na does the same from a session');
-// B58: and says so in a sentence, not "B7 na".
+// And says so in a sentence, not "B7 na".
 ok(naSaid === `B${naId} closed as not applicable`, `...in words (${naSaid})`);
 
 // ---- a session writing while the tab is open ------------------------------
@@ -494,9 +497,9 @@ await page.waitForFunction(() => !document.getElementById('bugList').hidden);
 // One search across the whole notebook, for a session: roadmap, bugs and the
 // memory log merged by time, tagged by source.
 const merged = execFileSync(BB, ['history', '--find', 'compose files'],
-  { env: { ...process.env, BB_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
+  { env: { ...process.env, AERIE_ROADMAP_PROJECT: 'alpha', DASHBOARD_STATE: `${DIR}/state`,
            WORKSPACE: `${DIR}/ws` } }).toString();
-ok(/bugs\s+claude\s+filed/.test(merged),
+ok(/bugs\s+claude(?:\s+\S+)?\s+filed/.test(merged),
    'aerie history finds a bug by its words, tagged with which log it came from');
 
 const post = body => pageCall(page, '/api/bugs', body);
@@ -513,7 +516,7 @@ await section("opening one is a slide, not a snap", async () => {
   await nbGo(page, 'bugs');
   // Waited on the LOAD, not on a row appearing. The view is drawn before its
   // fetch lands, so a wait on `.bug` was a wait on a round trip it could not
-  // see, and about one run in three it lost (B99). reloadBugs returns the
+  // see, and about one run in three it lost. reloadBugs returns the
   // fetch, so awaiting it is awaiting the data the rows are made of.
   await page.evaluate(() => notebooks.get('alpha').reloadBugs());
   await page.waitForSelector('#bugList .bug', { timeout: 15000 });
@@ -524,8 +527,8 @@ await section("opening one is a slide, not a snap", async () => {
   // miss the tween the way asking "is it animating?" in a later round trip
   // can. The shut height is read here too: measured a round trip earlier it
   // was sometimes an OPEN row's, because a revision poll landing between the
-  // two calls redrew the list with the row a prior check had left open
-  // (B204), which read as the slide starting from the wrong height.
+  // two calls redrew the list with the row a prior check had left open,
+  // which read as the slide starting from the wrong height.
   const kf = await page.evaluate(s => {
     const el = document.querySelector(s);
     if (el.open) el.open = false;             // a shut row is what is measured
@@ -549,7 +552,7 @@ await section("opening one is a slide, not a snap", async () => {
   // repaint swaps the row for an equal one (closeFold copes), but a height
   // sampled on the old row and one on its replacement agree only while nothing
   // around it moved (the first-child border, the doc's scrollbar), which is not
-  // what this is about (B71). Shut means the box is its summary plus its own
+  // what this is about. Shut means the box is its summary plus its own
   // padding and border, with no inline height left by the tween.
   const back = await page.$eval(sel, d => {
     const cs = getComputedStyle(d), sum = d.querySelector("summary");
@@ -585,7 +588,7 @@ await section("a fold pressed while it still slides keeps that press", async () 
   ok(got.sliding && got.open, `a fold opened while its closing slide still runs stays open after that slide would have ended (${JSON.stringify(got)})`);
   // ...and a second press with nothing under it means the other way: held
   // open for its closing slide, the fold read as open and took the second
-  // press as shut too (B838).
+  // press as shut too.
   const twice = await page.evaluate(async s => {
     const el = document.querySelector(s);
     el.open = true;
@@ -731,8 +734,13 @@ const twoId = read().find(b => b.title === 'two people will edit this one').id;
 await page.evaluate(() => notebooks.get('alpha').reloadBugs());
 await page.waitForFunction(i => !!document.querySelector(`#bugList .bug[data-id="${i}"]`),
                            twoId, { timeout: 15000 });
-await page.click(`#bugList .bug[data-id="${twoId}"] summary`);
-await page.click(`#bugList .bug[data-id="${twoId}"] .bEdit`);
+// The row opened and Edit pressed in the turn that finds them: the report
+// just filed moved the tracker's revision, the poll's read of it draws the
+// list again whenever it lands, and a row drawn again between the pointer
+// going down on Edit and coming up was never pressed. Once the form is in
+// the row, a draw leaves the list alone.
+await page.evaluate(i => { const d = document.querySelector(`#bugList .bug[data-id="${i}"]`);
+  d.open = true; d.querySelector('.bEdit').click(); }, twoId);
 await page.waitForSelector('.bugform .bfTitle', { timeout: 10000 });
 await page.fill('.bugform .bfRepro', "the operator's repro, typed at length");
 // The other writer, after the form was opened and before it is saved.
@@ -761,7 +769,7 @@ ok(settledBug.repro === "the operator's repro, typed at length"
 
 ok(page.errors.length === 0, 'zero console errors');
 if (page.errors.length) console.log(page.errors);
-// A deleted report's number is not handed out again either (bug B72). Last,
+// A deleted report's number is not handed out again either. Last,
 // because its two log lines would push the oldest verb off the History
 // pane's first page for the check above.
 await section("A deleted report's number is not handed out again either", async () => {
@@ -771,7 +779,7 @@ await section("A deleted report's number is not handed out again either", async 
   bbBug('rm', String(n), 'numbering fixture');
 });
 
-// B197: the token an open Bugs tab watches was the history's LENGTH, and the
+// The token an open Bugs tab watches was the history's LENGTH, and the
 // history is capped, so past 300 events it sat at 300 for good and the tab
 // never re-read again. A tracker at the cap, one more write, and the token has
 // to have moved.

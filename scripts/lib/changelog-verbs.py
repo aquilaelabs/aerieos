@@ -3,11 +3,12 @@ as dashboard/changelog.py reads it, the same module the notebook's
 Changelog view and a version bump use.
 
 Arguments: version.py's path, the project, then the words (--for DIR and
-the verb). BB_WORKSPACE says where the projects are, DASHBOARD_STATE
-where the dashboard's files are, and BB_VERSION_TREE names a worktree
+the verb). AERIE_WORKSPACE says where the projects are, DASHBOARD_STATE
+where the dashboard's files are, and AERIE_VERSION_TREE names a worktree
 when the question is asked from one.
 """
 import os
+import re
 import sys
 
 import dash
@@ -17,13 +18,15 @@ version = dash.load("version", _here)
 statefile = dash.statefile(_here)
 changelog = dash.load("changelog", _here)
 _state = os.environ.get("DASHBOARD_STATE", "/config")
-# The tracker, for what a release owes the changelog (R217): which bugs fixed
+# The tracker, for what a release owes the changelog: which bugs fixed
 # since the last release it carried, and the answer a bug's notes keep.
 bugs = dash.load("bugs", _here)
+# What a record stores for a change a session made (agents.py SESSION_WORD).
+SESSION = bugs.agents.SESSION_WORD
 bugs.configure(write_json=statefile.write_json, state=_state)
-version.configure(workspace=os.environ.get("BB_WORKSPACE", "/workspace"),
+version.configure(workspace=os.environ.get("AERIE_WORKSPACE", "/workspace"),
                   state=_state, write_json=lambda *a: None, bugs_mod=bugs, changelog_mod=changelog)
-# The repository's Releases setting (R255): owed lines refuse or warn.
+# The repository's Releases setting: owed lines refuse or warn.
 try:
     _prefs = dash.load("prefs", _here)
     _prefs.configure(write_json=statefile.write_json, state=_state)
@@ -104,8 +107,8 @@ def _bug_of(word):
 
 def _tie(b, words, kind):  # noqa: ARG001  (kind: the line's category, said by the caller)
     """The bug tied to the changelog line `words` in the notebook: listed on
-    its row, and the release check's answer (R255) while the tie stands."""
-    r = bugs.link_changelog(proj, b["id"], words, by="claude")
+    its row, and the release check's answer while the tie stands."""
+    r = bugs.link_changelog(proj, b["id"], words, by=SESSION)
     if r.get("error"):
         print(r["error"], file=sys.stderr)
         raise SystemExit(1)
@@ -115,7 +118,7 @@ def _answer(b, words):
     """The bug's notes gain the changelog's answer, stamped as aerie bug note stamps."""
     import time
     body = (b.get("notes", "") + f"\n\n[{time.strftime('%d %b', time.localtime())}] Changelog: {words}").strip()
-    r = bugs.edit(proj, b["id"], by="claude", act="noted", notes=body)
+    r = bugs.edit(proj, b["id"], by=SESSION, act="noted", notes=body)
     if r.get("error"):
         print(r["error"], file=sys.stderr)
         raise SystemExit(1)
@@ -162,14 +165,14 @@ if argv and argv[0] == "add":
     # it describes, so it is written AFTER that commit and lands in the next
     # one: every entry but a session's last gets swept up by the commit that
     # follows it, and the last one sits in a dirty tree that Pull, Switch and
-    # Merge all refuse on (B162). Said rather than committed here, because the
+    # Merge all refuse on. Said rather than committed here, because the
     # wording belongs with whatever commit the author is making next.
     print(f"{changelog.FILE} is modified now: commit it with your next commit",
           file=sys.stderr)
     raise SystemExit(0)
 
 if argv and argv[0] == "missing":
-    # What the next release owes (R217): a bug fixed since the last release
+    # What the next release owes: a bug fixed since the last release
     # that it carried, or may have, with no Fixed line and no answer. A
     # release is refused while this lists anything.
     since = argv[1] if len(argv) > 1 else ""
@@ -177,7 +180,26 @@ if argv and argv[0] == "missing":
     if not g["since"]:
         print("no release here yet: nothing is owed")
         raise SystemExit(0)
+    # ...and, where the repository asks, every commit that changes what
+    # ships: a fix whose bug nobody closed is in no list of fixed bugs.
+    loose = [] if comp else releasegaps.unaccounted(proj, since=since)
+    if loose:
+        print(f"since {g['since']}, {len(loose)} commit(s) with no changelog line, no closed bug and no reason for neither:")
+        for h, subject in loose:
+            print(f"  {h}  {subject[:150]}")
+        print('each: aerie changelog add "..." --cat NAME (its commit named in the line), aerie bug fix N "..." --commit HASH '
+              'for the bug it fixed, or aerie changelog skip HASH [HASH...] "why it needs none"')
+    # Said and never refused: that release is out, and its own notes are where a line would go.
+    if gone := releasegaps.late(proj, comp, since=since):
+        print(f"{len(gone)} bug(s) closed since {g['since']} were fixed in it, with no line there: {g['since']}'s section and its "
+              "release page can still say what a person would notice (aerie version release --edit)")
+        for r in gone[:12]:
+            print(f"  {r['label']}  {r['title'][:130]}  ({', '.join(r['commits'])})")
+        if len(gone) > 12:
+            print(f"  and {len(gone) - 12} more")
     if not g["owed"]:
+        if loose:
+            raise SystemExit(1)
         print(f"nothing owed since {g['since']}: every bug fixed since it that it carried has a line or an answer")
         raise SystemExit(0)
     print(f"since {g['since']}, {len(g['owed'])} fixed bug(s) need a Fixed line or an answer:")
@@ -192,16 +214,28 @@ if argv and argv[0] == "missing":
 if argv and argv[0] == "skip":
     if len(argv) < 3 or not " ".join(argv[2:]).strip():
         print('aerie changelog skip N "why"   a fixed bug that needs no Fixed line, and why: the last\n'
-              "    release did not have it, or nobody using the product meets it", file=sys.stderr)
+              "    release did not have it, or nobody using the product meets it. Commits by their hashes\n"
+              "    where the repository has every commit accounted for before a release", file=sys.stderr)
         raise SystemExit(1)
+    # Commits, named by their hashes: their reason is the repository's own file's.
+    shas = []
+    while len(argv) > 2 + len(shas) and re.fullmatch(r"[0-9a-f]{7,40}", argv[1 + len(shas)]):
+        shas.append(argv[1 + len(shas)])
+    if shas:
+        r = releasegaps.keep_reason(proj, shas, " ".join(argv[1 + len(shas):]))
+        if r.get("error"):
+            print(r["error"], file=sys.stderr)
+            raise SystemExit(1)
+        print(f"noted: {', '.join(r['kept'])} need{'s' if len(shas) == 1 else ''} no line; commit {releasegaps.reasons_file(proj).name} with your next commit")
+        raise SystemExit(0)
     b = _bug_of(argv[1])
     _answer(b, "no line: " + " ".join(argv[2:]))
     print(f"noted: {b.get('title', '')[:80]} needs no Fixed line")
     raise SystemExit(0)
 
 if argv and argv[0] == "link":
-    # A line already written tied to the bugs it answers (the operator,
-    # 18 Nov): kept in the notebook, the public line left as it is.
+    # A line already written tied to the bugs it answers:
+    # kept in the notebook, the public line left as it is.
     if len(argv) < 3:
         print("aerie changelog link N BUG [BUG...]   the unreleased line N (aerie changelog unreleased) "
               "answers these bugs", file=sys.stderr)
@@ -228,7 +262,7 @@ if argv and argv[0] == "unlink":
         print(f"no unreleased line {argv[1]}: aerie changelog unreleased numbers them", file=sys.stderr)
         raise SystemExit(1)
     for b in [_bug_of(w) for a in argv[2:] for w in a.split(",") if w.strip()]:
-        r = bugs.unlink_changelog(proj, b["id"], row[1], by="claude")
+        r = bugs.unlink_changelog(proj, b["id"], row[1], by=SESSION)
         if r.get("error"):
             print(f"B{b['id']}: {r['error']}", file=sys.stderr)
             raise SystemExit(1)
@@ -291,7 +325,7 @@ if argv and argv[0] == "split":
 
 if argv and argv[0] == "rm":
     if len(argv) < 2:
-        print("aerie changelog rm N [--for DIR]", file=sys.stderr)
+        print("aerie changelog remove N [--for DIR]", file=sys.stderr)
         raise SystemExit(1)
     r = changelog.remove(d, argv[1])
     if r.get("error"):
@@ -309,7 +343,7 @@ if argv:
           "                                 (--no-stamp: a correction, not a change)\n"
           'aerie changelog merge N M "..."     one line for several, carrying their commits\n'
           "aerie changelog split N             back into one line per commit\n"
-          "aerie changelog rm N                drop one that stopped being true\n"
+          "aerie changelog remove N                drop one that stopped being true\n"
           "aerie changelog missing [TAG]       the fixed bugs the last release (or TAG) carried with\n"
           "                                 no Fixed line: a release is refused while there are any\n"
           'aerie changelog skip N "why"        a fixed bug that needs no line, and why\n'

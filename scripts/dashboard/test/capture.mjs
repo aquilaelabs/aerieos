@@ -1,4 +1,5 @@
-// aerie capture (R95). reel: the frames of a recording that changed, stamped and tiled,
+// engines: chromium: it opens no browser, so one run of it is every engine's
+// aerie capture. reel: the frames of a recording that changed, stamped and tiled,
 // with a JSON of when. Driven on a synthetic video ffmpeg draws with two
 // hard changes, so the answer is known: three frames, at 0, 2.0 and 3.5s.
 // ffmpeg is a toolchain recipe rather than a given, so a node without it
@@ -19,10 +20,10 @@ const freePort = () => new Promise(res => {
 
 const S = `${DIR}/reel`;
 mkdirSync(S, { recursive: true });
-// dist/ and the scratch apart (R96): the sheet and frames.json land under
+// dist/ and the scratch apart: the sheet and frames.json land under
 // dist/reel/NAME, the recording and the frames under the scratch, and the
 // record names who asked.
-const env = { ...process.env, BB_CAPTURE_OUT: `${S}/dist/reel`, BB_CAPTURE_SCRATCH: `${S}/scratch`, BB_ACCOUNT_NAME: 'tester' };
+const env = { ...process.env, AERIE_CAPTURE_OUT: `${S}/dist/reel`, AERIE_CAPTURE_SCRATCH: `${S}/scratch`, AERIE_ACCOUNT_NAME: 'tester' };
 const reel = (...a) => spawnSync('python3', [`${REPO}/scripts/lib/reel.py`, ...a], { encoding: 'utf8', env });
 const cap = (...a) => spawnSync('python3', [`${REPO}/scripts/lib/capture.py`, ...a], { encoding: 'utf8', env });
 
@@ -34,8 +35,7 @@ if (ff.status !== 0){
     '-i', 'color=c=navy:size=640x400:rate=10:duration=5',
     '-vf', "drawbox=x=100:y=100:w=300:h=150:color=orange:t=fill:enable='gte(t,2)',drawbox=x=420:y=40:w=150:h=300:color=white:t=fill:enable='gte(t,3.5)'",
     `${S}/cut.mp4`]);
-  // A change the size of a typed letter on a phone screen (Shebang-DevBoard,
-  // 30 Sep): a 20x40 block on 1080x2400 scores about 0.0003, dropped at a
+  // A change the size of a typed letter on a phone screen: a 20x40 block on 1080x2400 scores about 0.0003, dropped at a
   // page's threshold, which then says so and how to look closer; kept at
   // the emulator's.
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi',
@@ -45,8 +45,8 @@ if (ff.status !== 0){
   const coarse = reel('--video', `${S}/letters.mp4`, '--name', 'letters');
   const fine = reel('--video', `${S}/letters.mp4`, '--name', 'letters2', '--threshold', '0.0002');
   const kept = n => (JSON.parse(readFileSync(`${S}/dist/reel/${n}/frames.json`, 'utf8')).frames || []).map(f => f.t);
-  // A patch changed from the last frame kept is a change (R261, the operator,
-  // 17 Oct): a letter is a few patches, so the default sees each one, where a
+  // A patch changed from the last frame kept is a change:
+  // a letter is a few patches, so the default sees each one, where a
   // whole-frame score of 0.02 saw neither.
   ok(coarse.status === 0 && kept('letters').length === 3 && Math.abs(kept('letters')[1] - 1.5) < 0.2 && Math.abs(kept('letters')[2] - 2.5) < 0.2,
      `a letter-sized change is a frame at its time by default (${JSON.stringify(kept('letters'))})`);
@@ -57,8 +57,8 @@ if (ff.status !== 0){
   cap('prune', `${S}/dist`, 'letters', 'letters2');
   // Every frame the recording has, not ten a second of it: a 60fps capture
   // of a 50 ms flash reels the flash; read at --fps 10, as every reel used
-  // to be, it can fall between two looks (Shebang-DevBoard, 1 Oct: the
-  // keyboard's slide could not be seen).
+  // to be, it can fall between two looks (a keyboard's slide could not be
+  // seen).
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi',
     '-i', 'color=c=navy:size=320x240:rate=60:duration=2',
     '-vf', "drawbox=x=40:y=40:w=200:h=150:color=orange:t=fill:enable='between(t,1.02,1.07)'",
@@ -80,7 +80,7 @@ if (ff.status !== 0){
        (slow.stderr.match(/about [^;]*/) || ['nothing'])[0].slice(0, 90)})`);
   cap('prune', `${S}/dist`, 'flash', 'flash10', 'slow');
   // A slow scroll: a block moving two pixels a frame, which no frame scores
-  // against the one before but which adds up (the operator's phone, 17 Oct),
+  // against the one before but which adds up,
   // thinned to where it starts and settles and frames between; a long reel
   // pages twelve frames a sheet; --dry counts and draws nothing, listing
   // the run; --from and --to see one stretch at the recording's own times.
@@ -129,7 +129,7 @@ if (ff.status !== 0){
   mkdirSync(`${S}/dist/emu`, { recursive: true });
   writeFileSync(`${S}/dist/emu/shot-old.png`, Buffer.from([1, 2, 3]));
   writeFileSync(`${S}/dist/emu/.shot-old.png.json`, JSON.stringify({ by: 'claude', at: Math.floor(Date.now() / 1000) - 10 * 86400 }));
-  // A page's shot is a capture too (B6): aerie capture shot URL with no file
+  // A page's shot is a capture too: aerie capture shot URL with no file
   // writes it under dist/shot and marks it with the URL it was taken from.
   mkdirSync(`${S}/dist/shot`, { recursive: true });
   writeFileSync(`${S}/dist/shot/shot-page.png`, Buffer.from([1, 2, 3]));
@@ -149,15 +149,15 @@ if (ff.status !== 0){
   const none = cap('prune', `${S}/dist`);
   ok(none.status !== 0 && /prune NAME\.\.\. removes those; --days N/.test(none.stderr), 'prune with nothing to go by says what it takes');
   const missing = cap('prune', `${S}/dist`, 'nope');
-  ok(missing.status !== 0 && /no such capture: nope; aerie capture ls names them/.test(missing.stderr), 'a name that is not there is refused, naming ls');
+  ok(missing.status !== 0 && /no such capture: nope; aerie capture list names them/.test(missing.stderr), 'a name that is not there is refused, naming ls');
   const work = JSON.parse(readFileSync(`${S}/dist/reel/cut/frames.json`, 'utf8')).work;
   const byName = cap('prune', `${S}/dist`, 'cut');
   ok(work && !existsSync(work), `pruning a reel takes its working files on this machine with it (report 42: ${work})`);
   ok(byName.status === 0 && !existsSync(`${S}/dist/reel/cut`) && /no captures/.test(cap('ls', `${S}/dist`).stderr),
      'prune NAME lets a capture go now whatever its age');
 }
-// --emu PKG launches the package only when it is not already on the screen
-// (B387): a launch restarts its launcher activity, and the keyboard, dialog
+// --emu PKG launches the package only when it is not already on the screen:
+// a launch restarts its launcher activity, and the keyboard, dialog
 // or deep screen a session had just driven into place was gone from the
 // shot. adb is stood in for by a script that answers get-state, the window
 // dump from a file, and screencap with one fixed picture, and logs a launch.
@@ -178,7 +178,7 @@ exit 0
     writeFileSync(`${A}/windows.txt`, windows);
     writeFileSync(`${A}/log`, '');
     const r = spawnSync('python3', [`${REPO}/scripts/lib/capture.py`, 'shot', '--emu', 'dev.x', '--now', `${A}/${name}.png`],
-                        { encoding: 'utf8', env: { ...env, BB_CAPTURE_ADB: `${A}/adb` } });
+                        { encoding: 'utf8', env: { ...env, AERIE_CAPTURE_ADB: `${A}/adb` } });
     return { r, launched: readFileSync(`${A}/log`, 'utf8').trim() };
   };
   const front = shot('front', '  mCurrentFocus=Window{1a2b u0 dev.x/dev.x.Main}\n');
@@ -192,7 +192,7 @@ exit 0
      `...and one that is not on the screen is launched first (${away.launched})`);
 });
 
-// A timed touch (R101): touch.py finds the panel and the screen through adb
+// A timed touch: touch.py finds the panel and the screen through adb
 // and sends the whole gesture as one shell of sendevent lines with sleeps,
 // in the panel's own range, turned with the screen. The same stand-in adb,
 // answering getevent -p, wm size and dumpsys input from files, and logging
@@ -215,9 +215,9 @@ exit 0
   const touch = (...a) => {
     writeFileSync(`${A}/log`, '');
     const r = spawnSync('python3', [`${REPO}/scripts/lib/touch.py`, ...a],
-                        { encoding: 'utf8', env: { ...env, BB_CAPTURE_ADB: `${A}/adb` } });
+                        { encoding: 'utf8', env: { ...env, AERIE_CAPTURE_ADB: `${A}/adb` } });
     // The gesture is the last shell it is handed; a glide's first is the
-    // measure of what one move costs (B502), which this adb cannot time.
+    // measure of what one move costs, which this adb cannot time.
     return { r, sent: readFileSync(`${A}/log`, 'utf8').trim().split('\n').at(-1).split(';') };
   };
   writeFileSync(`${A}/rotation.txt`, '  SurfaceOrientation: 0\n');
@@ -230,7 +230,7 @@ exit 0
   const hold = touch('hold', '100', '100', '--ms', '700');
   ok(hold.r.status === 0 && hold.sent.includes('sleep 0.7') && hold.sent.indexOf('sleep 0.7') < hold.sent.indexOf('sendevent /dev/input/event2 3 57 -1'),
      'a hold keeps the finger down for its time before lifting');
-  // The path is a hand's (R127): a sample every 10 ms. A ruler hand is the
+  // The path is a hand's: a sample every 10 ms. A ruler hand is the
   // straight even stroke, 500 px at 2000 px/s, 25 samples.
   const glide = touch('glide', '100', '1000', '600', '1000', '--hand', 'ruler', '--pre', '150', '--hold', '300');
   const moves = glide.sent.filter(l => l === 'sleep 0.01').length;
@@ -272,12 +272,12 @@ exit 0
 // refuses to run twice.
 await section("The sources refuse in their own words when the node lacks what they need", async () => {
   const home = `${S}/avdhome`;
-  mkdirSync(`${home}/builderbot-36.avd`, { recursive: true });
+  mkdirSync(`${home}/aerieos-36.avd`, { recursive: true });
   mkdirSync(`${home}/running`, { recursive: true });
-  writeFileSync(`${home}/builderbot-36.ini`, `path=${home}/builderbot-36.avd\n`);
-  writeFileSync(`${home}/builderbot-36.avd/config.ini`, 'image.sysdir.1=x\n');
-  writeFileSync(`${home}/builderbot-36.avd/multiinstance.lock`, '');
-  writeFileSync(`${home}/running/pid_4242.ini`, 'avd.name=builderbot-36\nport.adb=5555\n');
+  writeFileSync(`${home}/aerieos-36.ini`, `path=${home}/aerieos-36.avd\n`);
+  writeFileSync(`${home}/aerieos-36.avd/config.ini`, 'image.sysdir.1=x\n');
+  writeFileSync(`${home}/aerieos-36.avd/multiinstance.lock`, '');
+  writeFileSync(`${home}/running/pid_4242.ini`, 'avd.name=aerieos-36\nport.adb=5555\n');
   const bin = `${S}/emubin`;
   mkdirSync(bin, { recursive: true });
   writeFileSync(`${bin}/adb`, '#!/bin/sh\n[ "$1" = devices ] && echo "List of devices attached"; exit 0\n', { mode: 0o755 });
@@ -286,18 +286,18 @@ await section("The sources refuse in their own words when the node lacks what th
   // (one gone stale under the session answered for it, and start said that).
   mkdirSync(`${S}/emusdk/system-images`, { recursive: true });
   const emu = (...a) => spawnSync('bash', [`${REPO}/scripts/aerie`, 'emu', ...a], { encoding: 'utf8',
-    env: { ...process.env, ANDROID_AVD_HOME: home, ANDROID_AVD_NAME: 'builderbot-36', PATH: `${bin}:${process.env.PATH}`,
-           ANDROID_HOME: `${S}/emusdk`, BUILDERBOT_ROLE: 'node', HOME: `${S}/emuhome` } });
-  const holder = spawn('flock', [`${home}/builderbot-36.avd/multiinstance.lock`, 'sleep', '600'], { detached: true, stdio: 'ignore' });
+    env: { ...process.env, ANDROID_AVD_HOME: home, ANDROID_AVD_NAME: 'aerieos-36', PATH: `${bin}:${process.env.PATH}`,
+           ANDROID_HOME: `${S}/emusdk`, AERIE_ROLE: 'node', HOME: `${S}/emuhome` } });
+  const holder = spawn('flock', [`${home}/aerieos-36.avd/multiinstance.lock`, 'sleep', '600'], { detached: true, stdio: 'ignore' });
   // The lock as aerie emu asks after it: taken when a try for it is refused.
-  const free = () => spawnSync('flock', ['-n', `${home}/builderbot-36.avd/multiinstance.lock`, 'true']).status === 0;
+  const free = () => spawnSync('flock', ['-n', `${home}/aerieos-36.avd/multiinstance.lock`, 'true']).status === 0;
   await until(() => !free(), 10000);
   const t0 = Date.now();
   const st = emu('status'), start = emu('start'), stop = emu('stop');
   // Its whole group: flock's sleep holds the lock too.
   try { process.kill(-holder.pid, 'SIGTERM'); } catch {}
   console.log(`[emu held] three calls took ${Date.now() - t0} ms`);
-  ok(/builderbot-36 is running in another of your sessions on this node/.test(st.stdout) && !/no emulator is running/.test(st.stdout),
+  ok(/aerieos-36 is running in another of your sessions on this node/.test(st.stdout) && !/no emulator is running/.test(st.stdout),
      `aerie emu status names an emulator another session holds (${st.stdout.trim().split('\n').pop().slice(0, 80)})`);
   ok(start.status !== 0 && /running in another of your sessions/.test(start.stderr) && !/emulator ran/.test(start.stderr),
      `...bb emu start refuses at once, starting nothing (${start.stderr.trim().split('\n').pop().slice(0, 80)})`);
@@ -324,7 +324,7 @@ ok(noVid.status !== 0 && /no such video/.test(noVid.stderr || ''), 'a video that
 await section("aerie capture shot at rest", async () => {
   const { spawn } = await import('node:child_process');
   const web = `${S}/web`; mkdirSync(web, { recursive: true });
-  // Two pages (B392). The settled shots take the one whose heading lands
+  // Two pages. The settled shots take the one whose heading lands
   // at 700 ms, inside the second a settle waits. The --now shot takes one
   // whose heading lands at 20 s: shooting the 700 ms page with --now had to
   // beat its timer, and a headless shot on a box at a load near ten did not.
@@ -348,14 +348,14 @@ await section("aerie capture shot at rest", async () => {
      && !bytes(`${S}/now.png`).equals(bytes(`${S}/one.png`)) && bytes(`${S}/one.png`).equals(bytes(`${S}/two.png`)),
      `aerie capture shot --settle pictures a page after its late element lands, and --now pictures it before (${
         [now, one, two].map(r => r.status).join('/')}; ${(one.stderr || '').trim().slice(0, 60)})`);
-  // B535: the server is gone now. A page that does not answer is no
+  // The server is gone now. A page that does not answer is no
   // picture and a failure, where it was Chromium's error page and exit 0.
   const gone = shot('', `${S}/gone.png`, '--now');
   ok(gone.status === 3 && !existsSync(`${S}/gone.png`) && /did not answer/.test(gone.stderr || ''),
      `...and a page that does not answer is no picture and exit 3, saying so (${gone.status}; ${(gone.stderr || '').trim().slice(0, 80)})`);
 });
-// A page in any browser installed here, as any device Playwright knows
-// (R263): neither is a list of aerie's own, so the checks ask what is there
+// A page in any browser installed here, as any device Playwright knows:
+// neither is a list of aerie's own, so the checks ask what is there
 // and hold the verbs to it. A machine with Chromium alone passes as one
 // with three does.
 await section("a page in every browser installed, as any device", async () => {
@@ -400,7 +400,7 @@ await section("a page in every browser installed, as any device", async () => {
   ok(!many || (many.status !== 0 && here.every(n => (many.stderr || '').includes(n))), `...one browser a recording, said with their names when all is asked (${many ? many.status : 'one browser here'})`);
   srv.kill();
 });
-// B143: this session's own token goes to the controller's origin alone. A
+// This session's own token goes to the controller's origin alone. A
 // page on another host (here the same loopback under another port, as a dev
 // instance on bb-sandbox:7680 was beside the controller's :7680) is shot
 // and recorded without it; the controller itself is shot with it.
@@ -425,7 +425,7 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
   }
   const heard = () => { const t = existsSync(log) ? readFileSync(log, 'utf8') : ''; writeFileSync(log, ''); return t; };
   heard();
-  const as = controller => ({ ...process.env, BB_TOKEN: 'bbs_dGVzdA', BB_CONTROLLER: controller, DASHBOARD_PORT: String(port) });
+  const as = controller => ({ ...process.env, AERIE_TOKEN: 'bbs_dGVzdA', AERIE_CONTROLLER: controller, DASHBOARD_PORT: String(port) });
   const url = `http://127.0.0.1:${port}/`;
   const away = spawnSync('bash', [`${REPO}/scripts/aerie`, 'capture', 'shot', url, `${S}/heard-away.png`, '--now'],
     { encoding: 'utf8', env: as('http://127.0.0.2:7680') });
@@ -439,7 +439,7 @@ http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
       { encoding: 'utf8', env: as('http://127.0.0.2:7680'), cwd: S });
     reelHeard = heard();
   }
-  // The controller's own dashboard is a person's page (R227 step 4): a
+  // The controller's own dashboard is a person's page: a
   // session's token is sent to no page, and a shot or a reel of the
   // controller's own address says so and asks nothing of it.
   let homeReel = { status: 2, stderr: 'skipped' }, homeReelHeard = '';

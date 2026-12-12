@@ -1,4 +1,4 @@
-"""The VM manager (R91): the OS asked for in words found in the catalog, a
+"""The VM manager: the OS asked for in words found in the catalog, a
 person's OS refused to a session, the project's limits and the node's room
 said in one sentence, a create recorded and queued as its node's vm job, the
 job's end landing on the record; and the agent building its commands from its
@@ -7,10 +7,12 @@ the shapes it takes."""
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -45,7 +47,7 @@ class Controller(unittest.TestCase):
         return vms.create("user:test", "web", {"name": "db", "os": "debian 13", "keys": [KEY], **kw}, ["n1"])
 
     def test_a_vm_may_belong_to_the_machine_rather_than_a_project(self):
-        # R165 step 3: keyed under the machine's own name, on any VM host a
+        # Keyed under the machine's own name, on any VM host a
         # person may use, listed by that name and by no project's.
         r = vms.create("user:test", vms.MACHINE, {"name": "ha", "os": "debian 13", "keys": [KEY]}, ["n1"])
         self.assertNotIn("error", r, r)
@@ -53,7 +55,7 @@ class Controller(unittest.TestCase):
         self.assertEqual(vms.view(["web"]), [])
 
     def test_a_vm_s_hardware_is_checked_before_its_node_sees_it(self):
-        # R100: a thread another VM is pinned to is refused unless shared, a
+        # A thread another VM is pinned to is refused unless shared, a
         # memory ceiling under its start is refused (none is its start), the
         # shared folder is the project's own, and a device is an
         # administrator's.
@@ -84,7 +86,7 @@ class Controller(unittest.TestCase):
         self.assertIn("a person's", vms.hardware({"hw": {"net": "lan"}}, "web", "n1", False, 2048, person=False)[1])
         self.assertEqual(vms.hardware({"hw": {"net": "project"}}, "web", "n1", False, 2048, person=False)[0], {"net": "project"})
         # A bridge or a libvirt network by name is a person's too, and the
-        # model and MAC are checked (R219 step 4).
+        # model and MAC are checked.
         self.assertIn("a person's", vms.hardware({"hw": {"net": "br:virbr0"}}, "web", "n1", False, 2048, person=False)[1])
         got = vms.hardware({"hw": {"net": "net:default", "model": "e1000", "mac": "52:54:00:AA:bb:cc"}}, "web", "n1", False, 2048)[0]
         self.assertEqual(got, {"net": "net:default", "model": "e1000", "mac": "52:54:00:aa:bb:cc"})
@@ -97,7 +99,7 @@ class Controller(unittest.TestCase):
         self.assertEqual((spec["hw"], spec["autostart"]), ({"cpuset": [0, 1], "net": "lan"}, True))
 
     def test_a_usb_device_is_given_to_a_vm_and_taken_back(self):
-        # R116: named as the node's census names it; an administrator's;
+        # Named as the node's census names it; an administrator's;
         # refused for one the host uses, one not here, and one another VM
         # here holds; a take names what the VM holds, plugged in or not.
         r = self.new()
@@ -133,7 +135,7 @@ class Controller(unittest.TestCase):
         self.assertEqual(row["usb"][0]["name"], "SanDisk Ultra Fit")
 
     def test_a_refused_job_leaves_the_agent_s_reason_on_the_row(self):
-        # B191: the agent's refusal from the job's log, not "exit 64".
+        # The agent's refusal from the job's log, not "exit 64".
         self.new()
         vms.vm_done({"id": "j1", "node": "n1", "spec": {"action": "create", "domain": "bbvm-web-db"}, "error": "exit 64"}, "failed")
         self.assertEqual(vms.view()[0]["error"], "exit 64", "with no log to read, the code is all there is")
@@ -148,7 +150,7 @@ class Controller(unittest.TestCase):
                            ("AlmaLinux 9", "almalinux-9"), ("centos stream", "centos-9"), ("arch", "arch-latest"),
                            ("leap 16", "opensuse-16.0"), ("tumbleweed", "opensuse-tumbleweed"), ("gentoo", "gentoo-latest")):
             self.assertEqual((vms.find_os(said)[0] or {}).get("id"), want, said)
-        # Images with no BIOS boot partition hang under SeaBIOS (B198).
+        # Images with no BIOS boot partition hang under SeaBIOS.
         for said in ("debian", "gentoo"):
             self.assertEqual(vms.find_os(said)[0].get("boot"), "uefi", said)
         img, why = vms.find_os("debain 13")
@@ -173,7 +175,7 @@ class Controller(unittest.TestCase):
         self.assertIn("already", self.new()["error"])
 
     def test_a_vm_aerieos_did_not_make_is_cloned_into_a_space(self):
-        # R163 step 12: an administrator's, from a shut-off VM the node lists
+        # An administrator's, from a shut-off VM the node lists
         # as not AerieOS's; recorded as making, as New VM's is.
         self.f.nodes["n1"]["reported"]["vms_other"] = [{"name": "Windows 11", "state": "stopped", "vcpus": 4, "mem_mb": 8192},
                                                        {"name": "Ubuntu", "state": "running", "vcpus": 2, "mem_mb": 2048}]
@@ -200,7 +202,7 @@ class Controller(unittest.TestCase):
         self.assertEqual(self.f.jobs[0][2]["project"], "web")
 
     def test_remove_waits_for_a_create_still_going(self):
-        # B553: Remove while the create still ran dropped the record and the
+        # Remove while the create still ran dropped the record and the
         # create then made a VM nobody had; a create that stalled may still
         # be cleared.
         self.assertTrue(self.new().get("ok"))
@@ -214,7 +216,7 @@ class Controller(unittest.TestCase):
 
     def test_a_report_from_before_a_vm_was_made_is_an_earlier_vms(self):
         # Made again under a name an earlier VM had: the node's report, taken
-        # before, describes that one (B319), and its address is nobody's now.
+        # before, describes that one, and its address is nobody's now.
         self.new()
         d = vms._load()
         rec = next(iter(d["vms"].values()))
@@ -263,7 +265,7 @@ class Controller(unittest.TestCase):
 
     def test_a_vm_refused_makes_no_node_row_to_stand_in_the_way(self):
         # A create past the cap minted the node's enroll row first, and the
-        # next try was refused by that row's name (R97's walk, 21 Oct).
+        # next try was refused by that row's name.
         made, dropped = [], []
         vms.enroll_script = lambda by, req: made.append(req) or {"id": "n_vm", "script": "#!/usr/bin/env bash\n# AerieOS: enroll x"}
         vms.node_discard = lambda by, nid: dropped.append(nid)
@@ -284,7 +286,7 @@ class Controller(unittest.TestCase):
             vms.enroll_script = vms.node_discard = None
 
     def test_from_an_installer(self):
-        # R99: a person's VM from an ISO on the node, with further disks, a
+        # A person's VM from an ISO on the node, with further disks, a
         # MAC and a screen password; never a session's, never a node.
         self.f.nodes["n1"]["reported"]["vm_isos"] = [{"name": "ubuntu-26.04-live-server-amd64.iso", "mb": 3100}]
         r = self.new(os="", iso="ubuntu-26.04-live-server-amd64.iso", keys=[], disks=[20], mac="52:54:00:aa:bb:cc",
@@ -379,7 +381,7 @@ class Controller(unittest.TestCase):
 class Shipped(unittest.TestCase):
     """Every file under config/ the dashboard's modules read beside
     themselves is copied into the image: the catalog read empty on the dev
-    instance because the Dockerfile left it out (B164)."""
+    instance because the Dockerfile left it out."""
     def test_every_config_file_read_is_in_the_image(self):
         import re as _re
         root = os.path.join(HERE, "..", "..", "..")
@@ -408,8 +410,8 @@ class Census(unittest.TestCase):
                                    "autostart": False, "hw": {"cpuset": [], "devices": [], "net": "project"}, "usb": []}])
         self.assertEqual(got["vm_pool"], {"free_mb": 39000, "total_mb": 60000})
 
-    def test_the_domains_builderbot_did_not_make_reach_the_record_by_name_state_and_size(self):
-        # R165 step 1: read-only on the VMs page, so only what names and
+    def test_the_domains_aerieos_did_not_make_reach_the_record_by_name_state_and_size(self):
+        # read-only on the VMs page, so only what names and
         # sizes one is kept, each to its shape.
         import nodes
         got = nodes._census({"vms_other": [{"name": "win11", "state": "running", "vcpus": 4, "mem_mb": 8192, "disk": "/x"},
@@ -420,7 +422,7 @@ class Census(unittest.TestCase):
         self.assertEqual(vms.others.__doc__ is not None, True)
 
     def test_a_usb_device_s_name_and_use_reach_the_record(self):
-        # R116: the fields that name a device again and say what the host
+        # The fields that name a device again and say what the host
         # does with it, each kept to its shape; a VM's devices as named; the
         # IOMMU feature's two facts.
         import nodes
@@ -446,10 +448,11 @@ class Agent(unittest.TestCase):
         self.agent = agentpkg.load("aerieos_agent_vms")
         self.av = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".vms"]
 
-    def test_a_vm_s_state_is_virsh_s_word_within_its_time_or_nothing(self):
-        # Nothing where virsh knows no such VM, and nothing where libvirt
+    def test_a_vm_s_state_is_virsh_s_word_within_its_time_or_no_answer(self):
+        # Nothing where virsh knows no such VM, and no answer where libvirt
         # holds the question past fifteen seconds: a check that the VM is
-        # off then reads it as not off, and a clone as no VM to copy.
+        # off then says libvirt did not answer, never to stop a VM that may
+        # be off, and a clone says the same, never that there is no such VM.
         from unittest import mock
         asked = []
 
@@ -470,14 +473,25 @@ class Agent(unittest.TestCase):
             state = self.av.VmsMixin._vm_state
             self.assertEqual(state("bbvm-web-db", {}), "shut off")
             self.assertIsNone(state("gone", {}))
-            self.assertIsNone(state("slow", {}))
+            self.assertEqual(state("slow", {}), self.av.NO_ANSWER)
             self.assertEqual(asked, [(["domstate", n], 15) for n in ("bbvm-web-db", "gone", "slow")])
             job = Job()
             got = self.av.VmsMixin._vm_disk_grow(self.av.VmsMixin(), job, {"disk": "vda", "gb": 20}, "slow", {})
+            self.assertEqual((got, job.t), (("failed", 75), ["refused: libvirt did not say what state slow is in; try again in a moment\n"]))
+            job = Job()
+            got = self.av.VmsMixin._vm_disk_grow(self.av.VmsMixin(), job, {"disk": "vda", "gb": 20}, "gone", {})
             self.assertEqual((got, job.t), (("failed", 75), ["refused: stop the VM first; a disk grows while it is off\n"]))
+            job = Job()
+            inner = self.av.VmsMixin()
+            inner._vm_exists = lambda name, who: False
+            got = inner._vm_clone(job, {"from": "slow", "project": "web"}, "bbvm-web-copy", {})
+            self.assertEqual((got, job.t), (("failed", 75), ["refused: libvirt did not say what state slow is in; try again in a moment\n"]))
+            job = Job()
+            got = inner._vm_clone(job, {"from": "gone", "project": "web"}, "bbvm-web-copy", {})
+            self.assertEqual((got, job.t), (("failed", 66), ["refused: gone is not a VM on this node\n"]))
 
     def test_a_clone_copies_each_disk_and_keeps_the_rest(self):
-        # R163 step 12: each file disk copied as qcow2 (the original
+        # Each file disk copied as qcow2 (the original
         # untouched), a cdrom left empty, a passed-through disk kept and
         # said, the variables copied, a new UUID and AerieOS's marker.
         from unittest import mock
@@ -531,8 +545,128 @@ class Agent(unittest.TestCase):
         self.assertIn("project='web'", out)
         self.assertIn("run one at a time", "".join(job.t))
 
+    def test_a_clone_s_uefi_variables_are_its_own_where_the_original_has_no_file(self):
+        # An original that never started has a path for its variables and
+        # no file there: the clone is given a path of its own, made from the
+        # firmware's template where that is here and left for libvirt to
+        # make where it is not, and never the original's.
+        from unittest import mock
+        code, tpl = self.av.OVMF_PAIRS[0]
+
+        def clone(nvram, have):
+            src = (f"<domain type='kvm'><name>win</name><os><loader readonly='yes' type='pflash'>{code}</loader>{nvram}</os>"
+                   "<devices/></domain>")
+            ran, defined = [], []
+            d = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, d, True)
+            os.makedirs(os.path.join(d, "disks"))
+
+            def sub(argv, **kw):
+                if "domstate" in argv:
+                    return mock.Mock(returncode=0, stdout="shut off\n")
+                return mock.Mock(returncode=0 if "dumpxml" in argv else 1, stdout=src if "dumpxml" in argv else "", stderr="")
+
+            def vm_run(inner, job, argv, who, timeout=300, say=True):
+                ran.append(argv)
+                if "define" in argv:
+                    defined.append(open(argv[-1]).read())
+                return 0
+            job = mock.Mock()
+            with mock.patch.object(self.av, "VM_DIR", d), mock.patch.object(self.av.subprocess, "run", side_effect=sub), \
+                 mock.patch.object(self.av.VmsMixin, "_vm_run", vm_run), mock.patch.object(self.av.VmsMixin, "own_dir", lambda *a: None, create=True), \
+                 mock.patch.object(self.av.os.path, "isfile", side_effect=lambda p: p in have):
+                st = self.av.VmsMixin._vm_clone(self.av.VmsMixin(), job, {"from": "win", "project": "web"}, "bbvm-web-win", {})
+            self.assertEqual(st, ("succeeded", 0))
+            return d, [a for a in ran if a[0] == "qemu-img"], defined[0].replace('"', "'")
+        old = "/var/lib/libvirt/qemu/nvram/win_VARS.fd"
+        d, made, out = clone(f"<nvram>{old}</nvram>", {tpl})
+        self.assertNotIn(old, out)
+        self.assertIn(f"<nvram format='qcow2'>{d}/disks/bbvm-web-win_VARS.qcow2</nvram>", out)
+        self.assertEqual(made, [["qemu-img", "convert", "-f", "raw", "-O", "qcow2", tpl, f"{d}/disks/bbvm-web-win_VARS.qcow2"]])
+        # The template the original's own definition names comes first.
+        d, made, out = clone(f"<nvram template='/fw/VARS.qcow2' templateFormat='qcow2' format='qcow2'>{old}</nvram>", {"/fw/VARS.qcow2", tpl})
+        self.assertEqual(made, [["qemu-img", "convert", "-f", "qcow2", "-O", "qcow2", "/fw/VARS.qcow2", f"{d}/disks/bbvm-web-win_VARS.qcow2"]])
+        # No template here: a path of its own for libvirt to fill.
+        d, made, out = clone(f"<nvram>{old}</nvram>", set())
+        self.assertEqual(made, [])
+        self.assertNotIn(old, out)
+        self.assertIn(f"<nvram>{d}/disks/bbvm-web-win_VARS.fd</nvram>", out)
+
+    def test_a_removed_vm_leaves_nothing_of_its_own_and_takes_nothing_of_another_s(self):
+        # Every disk its definition names goes, a clone's fifth among them,
+        # with the list of USB devices it was given and the hostdev last
+        # written for it; another VM's disk does not, whether the
+        # definition names it or its name reads as this VM's second disk.
+        from unittest import mock
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        dd = os.path.join(d, "disks")
+        os.makedirs(dd)
+        mine = ["bbvm-web-a.qcow2", "bbvm-web-a-d1.qcow2", "bbvm-web-a-d4.qcow2", "bbvm-web-a-d5.qcow2", "bbvm-web-a-seed.iso",
+                "bbvm-web-a_VARS.qcow2", "bbvm-web-a.xml", "bbvm-web-a.usb.json", "bbvm-web-a.hostdev.xml"]
+        theirs = ["bbvm-web-a-d2.qcow2", "bbvm-web-b.qcow2", "bbvm-web-ab.usb.json"]
+        for f in mine + theirs:
+            open(os.path.join(dd, f), "w").close()
+        xml = ("<domain><name>bbvm-web-a</name><os><nvram format='qcow2'>" + dd + "/bbvm-web-a_VARS.qcow2</nvram></os><devices>"
+               + "".join(f"<disk type='file' device='disk'><source file='{dd}/{f}'/></disk>"
+                         for f in ("bbvm-web-a.qcow2", "bbvm-web-a-d1.qcow2", "bbvm-web-a-d4.qcow2", "bbvm-web-a-d5.qcow2", "bbvm-web-b.qcow2"))
+               + f"<disk type='file' device='cdrom'><source file='{dd}/bbvm-web-a-seed.iso'/></disk>"
+               + "<disk type='file' device='cdrom'><source file='/etc/hostname'/></disk></devices></domain>")
+        here = {"bbvm-web-a", "bbvm-web-a-d2"}
+
+        def sub(argv, **kw):
+            if "dominfo" in argv:
+                return mock.Mock(returncode=0 if argv[-1] in here else 1, stdout="")
+            return mock.Mock(returncode=0, stdout=xml if "dumpxml" in argv else "", stderr="")
+
+        def vm_run(inner, job, argv, who, timeout=300, say=True):
+            if "undefine" in argv:
+                here.discard("bbvm-web-a")
+            return 0
+        job = mock.Mock()
+        with mock.patch.object(self.av, "VM_DIR", d), mock.patch.object(self.av.subprocess, "run", side_effect=sub), \
+             mock.patch.object(self.av.VmsMixin, "_vm_run", vm_run):
+            self.assertEqual(self.av.VmsMixin()._vm_remove(job, {}, "bbvm-web-a", {}), ("succeeded", 0))
+            self.assertEqual(sorted(os.listdir(dd)), sorted(theirs))
+            # One whose definition went before its files did: what carries
+            # its name goes, by name alone.
+            for f in ("bbvm-web-c.qcow2", "bbvm-web-c-d1.qcow2", "bbvm-web-c.usb.json"):
+                open(os.path.join(dd, f), "w").close()
+            self.assertEqual(self.av.VmsMixin()._vm_remove(job, {}, "bbvm-web-c", {}), ("succeeded", 0))
+            self.assertEqual(sorted(os.listdir(dd)), sorted(theirs))
+
+    def test_a_vm_whose_disk_file_is_anothers_is_not_made(self):
+        # A VM's further disks are NAME-d1 and so on, the file a VM of that
+        # very name keeps its first disk in.
+        from unittest import mock
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        dd = os.path.join(d, "disks")
+        os.makedirs(dd)
+        for f in ("bbvm-web-a.qcow2", "bbvm-web-a-d1.qcow2"):
+            open(os.path.join(dd, f), "w").close()
+        here, ran = {"bbvm-web-a", "bbvm-web-b-d2"}, []
+        me = self.av.VmsMixin()
+        spec = {"project": "web", "user": "ana", "keys": [], "vcpus": 1, "mem_mb": 512, "disk_gb": 8}
+        with mock.patch.object(self.av, "VM_DIR", d), mock.patch.object(me, "_vm_exists", lambda n, who: n in here), \
+                mock.patch.object(me, "_vm_run", lambda *a, **k: ran.append(a) or 1), mock.patch.object(me, "_vm_image", lambda *a: ""):
+            clash = lambda name, extra: me._vm_disks_clash(name, extra, {})   # noqa: E731
+            self.assertIn("disk 2", clash("bbvm-web-a-d1", 0))
+            self.assertIn("bbvm-web-b-d2", clash("bbvm-web-b", 2))
+            # Its name alone is no clash, nor a disk it does not have, nor a
+            # file left by a VM that is gone.
+            self.assertEqual((clash("bbvm-web-a-d2", 0), clash("bbvm-web-b", 1), clash("bbvm-web-c", 3)), ("", "", ""))
+            here.discard("bbvm-web-a")
+            self.assertEqual(clash("bbvm-web-a-d1", 0), "")
+            here.add("bbvm-web-a")
+            job = mock.Mock()
+            self.assertEqual(me._vm_create(job, spec, "bbvm-web-a-d1", {}), ("failed", 73))
+            self.assertIn("give it another name", job.say.call_args.args[0])
+            self.assertEqual(me._vm_create(mock.Mock(), {**spec, "disks": [4, 4]}, "bbvm-web-b", {}), ("failed", 73))
+            self.assertEqual(ran, [])
+
     def test_the_domains_it_did_not_make_are_listed_and_never_ours(self):
-        # R165 step 1: a name without the prefix, or with it and without the
+        # A name without the prefix, or with it and without the
         # agent's marker, is somebody else's; one with both is AerieOS's
         # and stays out of this list.
         from unittest import mock
@@ -573,7 +707,7 @@ class Agent(unittest.TestCase):
             self.assertEqual(a.vm(job, {"action": "remove", "domain": "bbvm-foo-bar-web"}), ("succeeded", 0))
 
     def test_the_agents_own_vm_folders_hold_no_link(self):
-        # B552: on the controller's own machine a link the jobs account left
+        # On the controller's own machine a link the jobs account left
         # where the root agent writes a disk named any file for root to write
         # over; the agent removes every link there before a VM job.
         from unittest import mock
@@ -591,8 +725,42 @@ class Agent(unittest.TestCase):
             self.assertFalse(os.path.lexists(os.path.join(d, "iso")))
             self.assertEqual(open(target).read(), "root:x:0:0\n", "the file it named untouched")
 
+    def test_what_the_jobs_account_owns_in_the_agents_vm_folders_is_made_roots(self):
+        # A machine provisioned before left the VMs' files the jobs
+        # account's: a definition or a disk it still owns is one it can
+        # write into after the folder is root's, so each is made root's,
+        # folder first; a file of another account (a running VM's disk,
+        # its emulator's for the time) is left alone.
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            dd = os.path.join(d, "disks")
+            os.makedirs(os.path.join(dd, "left-by-a-job"))
+            for f in ("bbvm-p-x.xml", "bbvm-p-x.qcow2"):
+                open(os.path.join(dd, f), "w").close()
+            os.chmod(os.path.join(dd, "bbvm-p-x.xml"), 0o666)
+            me = os.getuid()
+            if me == 0:
+                me = 4242
+                for f in ("bbvm-p-x.xml", "bbvm-p-x.qcow2", "left-by-a-job"):
+                    os.chown(os.path.join(dd, f), me, me)
+            a = self.agent.Agent.__new__(self.agent.Agent)
+            job, owned = mock.Mock(), []
+            with mock.patch.object(self.av, "VM_DIR", d), mock.patch.object(self.av.os, "lchown", lambda p, u, g: owned.append((p, u, g))):
+                a._vm_dirs_roots(job, {"user": me, "group": me})
+                got = [p for p, u, g in owned if (u, g) == (0, 0)]
+                for f in ("bbvm-p-x.xml", "bbvm-p-x.qcow2", "left-by-a-job"):
+                    self.assertIn(os.path.join(dd, f), got)
+                if os.getuid():
+                    self.assertLess(got.index(dd), got.index(os.path.join(dd, "bbvm-p-x.xml")), "the folder before what is in it")
+                self.assertEqual(os.stat(os.path.join(dd, "bbvm-p-x.xml")).st_mode & 0o777, 0o644, "and no longer anybody's to write")
+                del owned[:]
+                a._vm_dirs_roots(job, {"user": me + 1, "group": me + 1})
+                self.assertEqual([p for p, u, g in owned if os.path.dirname(p) == dd], [], "another account's file is left as it is")
+                a._vm_dirs_roots(job)
+                self.assertEqual([p for p, u, g in owned if os.path.dirname(p) == dd], [], "no account to take from: nothing is")
+
     def test_an_iso_already_here_is_taken_only_when_it_is_the_file_given(self):
-        # R247 step 5: ISOs are the node's, and the same name from another
+        # ISOs are the node's, and the same name from another
         # person's own address answered an ask for the official one.
         import hashlib
         from unittest import mock
@@ -613,13 +781,13 @@ class Agent(unittest.TestCase):
                 self.assertEqual(got, ("succeeded", 0))
 
     def test_on_the_controllers_own_machine_a_vm_job_runs_as_the_agent(self):
-        # R165 step 1: the wall's file says the machine is the controller's
+        # The wall's file says the machine is the controller's
         # own, and there the job keeps root rather than dropping to the jobs
         # account, which is out of libvirt's group on that machine.
         from unittest import mock
         with tempfile.TemporaryDirectory() as d:
             wall = os.path.join(d, "wall")
-            with mock.patch.dict(os.environ, {"BB_WALL_FILE": wall}):
+            with mock.patch.dict(os.environ, {"AERIE_WALL_FILE": wall}):
                 self.assertFalse(self.av.own_here())
                 open(wall, "w").close()
                 self.assertTrue(self.av.own_here())
@@ -640,10 +808,15 @@ class Agent(unittest.TestCase):
         said = ("fs.count             : 2\nfs.0.name            : vda15\nfs.0.mountpoint      : /boot/efi\n"
                 "fs.0.used-bytes      : 6\nfs.0.total-bytes     : 10\nfs.1.name            : vda1\n"
                 "fs.1.mountpoint      : /\nfs.1.used-bytes      : 3221225472\nfs.1.total-bytes     : 10737418240\n")
-        with mock.patch.object(self.av, "_run", return_value=said):
+        with mock.patch.object(self.av, "_answered", return_value=said):
             self.assertEqual(self.av.guest_facts("bbvm-web-db")["fs"], [["/boot/efi", 0, 0], ["/", 3072, 10240]])
-        with mock.patch.object(self.av, "_run", return_value="error: Guest agent is not responding"):
-            self.assertEqual(self.av.guest_facts("bbvm-web-db")["fs"], [])
+        # What virsh says of a guest agent that does not answer is on its
+        # error stream with a failed exit: no facts, never a fact named error.
+        silent = mock.Mock(returncode=1, stdout="", stderr="error: Guest agent is not responding: QEMU guest agent is not connected\n")
+        with mock.patch.object(self.av.subprocess, "run", return_value=silent):
+            self.assertEqual(self.av.guest_facts("bbvm-web-db"), {})
+        with mock.patch.object(self.av.subprocess, "run", side_effect=subprocess.TimeoutExpired(["virsh"], 10)):
+            self.assertEqual(self.av.guest_facts("bbvm-web-db"), {})
         self.assertFalse(hasattr(self.av, "guest_root"))
 
     def test_a_vm_s_guest_agent_facts_and_its_balloon_memory(self):
@@ -652,12 +825,17 @@ class Agent(unittest.TestCase):
                 "os.kernel-release    : 6.12.48-amd64\nuser.count           : 1\n"
                 "if.0.name            : lo\nif.0.addr.0.addr     : 127.0.0.1\n"
                 "if.1.name            : enp1s0\nif.1.addr.0.addr     : 10.232.0.12\nif.1.addr.1.addr     : fe80::1\n"
+                # What a guest may say in an address's place is kept only
+                # where it is an address, and none that is the guest's alone.
+                "if.1.addr.2.addr     : <img src=x>\nif.1.addr.3.addr     : 10.232.0.12; rm -rf /\n"
+                "if.1.addr.4.addr     : 2001:DB8::0012\nif.1.addr.5.addr     : 169.254.3.4\nif.1.addr.6.addr     : 0.0.0.0\n"
                 "fs.0.mountpoint      : /\nfs.0.used-bytes      : 3221225472\nfs.0.total-bytes     : 10737418240\n"
                 "fs.1.mountpoint      : /var/lib/data\nfs.1.used-bytes      : 1048576\nfs.1.total-bytes     : 2097152\n")
-        with mock.patch.object(self.av, "_run", return_value=said):
+        done = mock.Mock(returncode=0, stdout=said, stderr="warning: something libvirt said beside it : here\n")
+        with mock.patch.object(self.av.subprocess, "run", return_value=done):
             g = self.av.guest_facts("bbvm-web-db")
         self.assertEqual((g["hostname"], g["os"], g["kernel"], g["users"], g["ips"]),
-                         ("web-db", "Debian GNU/Linux 13 (trixie)", "6.12.48-amd64", 1, ["10.232.0.12"]))
+                         ("web-db", "Debian GNU/Linux 13 (trixie)", "6.12.48-amd64", 1, ["10.232.0.12", "2001:db8::12"]))
         self.assertEqual(g["fs"], [["/", 3072, 10240], ["/var/lib/data", 1, 2]])
         stats = ("Domain: 'bbvm-web-db'\n  balloon.current=2097152\n  balloon.usable=104857\n  balloon.available=2000000\n"
                  "Domain: 'bbvm-web-new'\n  balloon.current=1048576\n\nDomain: 'someone-else'\n  balloon.usable=1\n")
@@ -730,7 +908,10 @@ class Agent(unittest.TestCase):
         sc = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".screen"]
         key = sc.screen_key("bbn_secret")
         import hashlib
-        self.assertEqual(key, hashlib.sha256(b"secret").hexdigest(), "the controller's stored hash of the token")
+        import hmac
+        # Derived from the token, never the hash the controller's database keeps.
+        self.assertEqual(key, hmac.new(b"bbn_secret", b"aerieos node relay v1", hashlib.sha256).hexdigest())
+        self.assertNotEqual(key, hashlib.sha256(b"secret").hexdigest())
         t = 1_800_000_000
         sig = sc.sign(key, "bbvm-web-db", t)
         self.assertTrue(sc.signed(key, "bbvm-web-db", t, sig, now=t + 30))
@@ -745,7 +926,7 @@ class Agent(unittest.TestCase):
         self.assertEqual(fr.feed(frame[5:]), [(2, payload)])
 
     def test_a_shared_folder_is_where_it_really_is_and_the_projects_own(self):
-        # B541: virtiofsd serves a link's target as root, so a link to / in
+        # Virtiofsd serves a link's target as root, so a link to / in
         # the project's tree gave its VM the host; the agent resolves the
         # path, keeps it inside the project's folder, and writes the target.
         from unittest import mock
@@ -760,7 +941,7 @@ class Agent(unittest.TestCase):
             self.assertEqual((why, got["share"]["path"]), ("", "/workspace/web/store/data"))
 
     def test_a_tpm_where_the_host_has_swtpm_and_refused_by_name_where_not(self):
-        # R163 step 16: Windows 11 will not install without a TPM 2.0.
+        # Windows 11 will not install without a TPM 2.0.
         from unittest import mock
         hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
         x = self.av.domain_xml("bbvm-web-win", "web", 2, 4096, "/v/d.qcow2", "/v/s.iso", "bbvm-n00", boot="uefi")
@@ -775,7 +956,7 @@ class Agent(unittest.TestCase):
         self.assertFalse(hw.read(hw.apply(out, {"tpm": False}, 2, 4096))["tpm"])
 
     def test_a_vm_s_hardware_lands_in_its_domain_and_reads_back(self):
-        # R100: what clean() lets through, apply() writes, and read() finds
+        # What clean lets through, apply writes, and read finds
         # again, so the row says what the VM has.
         hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
         x = self.av.domain_xml("bbvm-web-db", "web", 2, 2048, "/v/d.qcow2", "/v/s.iso", "bbvm-n00", mac="52:54:00:12:34:56")
@@ -807,7 +988,7 @@ class Agent(unittest.TestCase):
         self.assertIsNone(hw.clean({"devices": [{"type": "pci", "addr": "1:2"}]}, 2, 2048)[0])
 
     def test_a_usb_device_is_read_off_sysfs_named_again_and_written_as_a_hostdev(self):
-        # R116 steps 1 and 3: the census from a sysfs laid out as the
+        # The census from a sysfs laid out as the
         # kernel's (a stick behind a controller, with a mounted partition;
         # a receiver; a hub left out), the device found again by serial or
         # port, the hostdev XML, and the numbers refreshed after a replug.
@@ -860,13 +1041,250 @@ class Agent(unittest.TestCase):
         self.assertIn("<address bus='1' device='7'/>", hw.usb_hostdev(st, by_address=True).replace('"', "'").replace(" />", "/>"))
         dom = f"<domain><devices>{hw.usb_hostdev(st, by_address=True)}</devices></domain>"
         kept = [{"vendor": "0x0781", "product": "0x5583", "serial": "4C53", "port": "1-3"}]
-        self.assertIsNone(hw.usb_refresh(dom, kept, [st]), "still where it was")
-        moved = hw.usb_refresh(dom, kept, [dict(st, dev=12)])
+        idle = dict(st, use=[])
+        self.assertIsNone(hw.usb_refresh(dom, kept, [idle]), "still where it was")
+        moved = hw.usb_refresh(dom, kept, [dict(idle, dev=12)])
         self.assertIn('device="12"', moved)
+        self.assertIn('bus="1" device="0"', hw.usb_refresh(dom, kept, [st]), "mounted on the host since: the VM starts without it")
         self.assertIsNone(hw.usb_refresh(dom, kept, []), "pulled out: its numbers stay, and the source is optional")
+        # Given with no serial, by its port, and pulled out; the stick the
+        # host boots from is the same model and has no serial either. The
+        # hostdev is never pointed at it, and where a boot handed it the
+        # numbers the given one had, the hostdev is pointed at no device.
+        bare = dict(st, serial="", use=[])
+        kept = [{"vendor": "0x0781", "product": "0x5583", "serial": "", "port": "1-3"}]
+        boot = dict(bare, port="1-9", dev=11, use=["the host boots from it (sdb1 is /)"])
+        self.assertIsNone(hw.usb_refresh(dom, kept, [boot]), "the host's own stick is nobody's to take")
+        parked = hw.usb_refresh(dom, kept, [dict(boot, dev=7)])
+        self.assertIn('bus="1" device="0"', parked)
+        self.assertIn('device="12"', hw.usb_refresh(dom, kept, [boot, dict(bare, dev=12)]), "back in its port beside the host's")
+        # Two alike given: each hostdev at its own device, the one that is
+        # right already left alone, never both at one.
+        two = f"<domain><devices>{hw.usb_hostdev(dict(bare, dev=7), by_address=True)}{hw.usb_hostdev(dict(bare, dev=8), by_address=True)}</devices></domain>"
+        kept2 = [dict(kept[0]), dict(kept[0], port="1-4")]
+        again = hw.usb_refresh(two, kept2, [dict(bare, port="1-3", dev=21), dict(bare, port="1-4", dev=8)])
+        self.assertEqual(sorted(a.get("device") for a in ET.fromstring(again).iter("address")), ["21", "8"])
+
+    def test_a_vm_is_refused_what_the_host_needs(self):
+        # Its LAN card, a disk controller with a disk mounted, a card
+        # in an IOMMU group with one of those, and a USB device it uses.
+        from unittest import mock
+        hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
+        a = object.__new__(self.agent.Agent)
+        said = []
+
+        class Job:
+            def say(self, x):
+                said.append(x)
+        pci = [{"addr": "0000:03:00.0", "group": "12", "driver": "igc", "host": "the host's LAN interface"},
+               {"addr": "0000:03:00.1", "group": "12", "driver": "", "host": ""},
+               {"addr": "0000:00:17.0", "group": "5", "driver": "ahci", "host": "the host boots from it (sda1 is /)"},
+               {"addr": "0000:01:00.0", "group": "1", "driver": "vfio-pci", "host": ""}]
+        stick = {"vendor": "0x0781", "product": "0x5583", "name": "SanDisk Ultra Fit", "use": []}
+        boot = {"vendor": "0x0951", "product": "0x1666", "name": "Kingston DataTraveler", "use": ["the host boots from it (sdb1 is /)"]}
+        with mock.patch.object(hw, "host_hw", return_value={"usb": [stick, boot], "pci": pci, "cpus": [], "iommu": True}):
+            ok = lambda *devs: a._vm_hw_ok(Job(), {"devices": list(devs)})  # noqa: E731
+            self.assertFalse(ok({"type": "pci", "addr": "0000:03:00.0"}))
+            self.assertIn("host's own: the host's LAN interface", said[-1])
+            self.assertFalse(ok({"type": "pci", "addr": "0000:00:17.0"}))
+            self.assertIn("boots from it", said[-1])
+            self.assertFalse(ok({"type": "pci", "addr": "0000:03:00.1"}))
+            self.assertIn("shares IOMMU group 12 with 0000:03:00.0", said[-1])
+            self.assertFalse(ok({"type": "usb", "vendor": "0x0951", "product": "0x1666"}))
+            self.assertIn("the host uses Kingston DataTraveler", said[-1])
+            self.assertTrue(ok({"type": "pci", "addr": "0000:01:00.0"}, {"type": "usb", "vendor": "0x0781", "product": "0x5583"}))
+
+    def test_what_the_agent_writes_in_the_vms_folder_is_written_as_its_account(self):
+        # On a node that is not the controller's own machine the VMs'
+        # folder is the jobs account's, and the agent is root: each file it
+        # writes there is made as that account (fs_holds) and as a new file,
+        # so a link the account left at the name is never written through.
+        import base64
+        import contextlib
+        from unittest import mock
+        hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
+        vmdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, vmdir, True)
+        dd = os.path.join(vmdir, "disks")
+        os.makedirs(dd)
+        who = {"user": 4242, "group": 4242}
+        acting, made = [], {}
+
+        @contextlib.contextmanager
+        def held(w):
+            acting.append(w)
+            try:
+                yield
+            finally:
+                acting.pop()
+        real = os.open
+
+        def spy(path, flags, mode=0o777, **kw):
+            if str(path).startswith(vmdir) and flags & (os.O_WRONLY | os.O_RDWR):
+                made[os.path.relpath(str(path), vmdir)] = (list(acting), bool(flags & os.O_EXCL))
+            return real(path, flags, mode, **kw)
+        a = object.__new__(self.agent.Agent)
+        a.state = {}
+        job = mock.Mock()
+        stick = {"vendor": "0x0781", "product": "0x5583", "name": "Stick", "serial": "4C53", "port": "1-3", "bus": 1, "dev": 7, "use": []}
+        dom = f"<domain><devices>{hw.usb_hostdev(stick, by_address=True)}</devices></domain>"
+        target = os.path.join(vmdir, "shadow")
+        with open(target, "w") as f:
+            f.write("root's\n")
+        os.symlink(target, os.path.join(dd, "bbvm-web-db.xml"))
+
+        def run(argv, **kw):
+            return subprocess.CompletedProcess(argv, 0, dom if "dumpxml" in argv else "shut off\n" if "domstate" in argv else "", "")
+
+        def tool(inner, j, argv, w, timeout=300, say=True):
+            with open(argv[argv.index("-output") + 1], "wb") as f:
+                f.write(b"cidata")
+            return 0
+        with mock.patch.object(self.av, "VM_DIR", vmdir), mock.patch.object(self.av, "fs_holds", held), \
+                mock.patch.object(self.av.os, "open", spy), mock.patch.object(self.av.subprocess, "run", side_effect=run), \
+                mock.patch.object(self.av, "_run", return_value=""), \
+                mock.patch.object(hw, "host_hw", return_value={"usb": [dict(stick, dev=9)], "pci": [], "cpus": [], "iommu": False}):
+            self.assertEqual(a._vm_usb(job, {"usb": stick}, "bbvm-web-db", who, give=True), ("succeeded", 0))
+            self.assertEqual(a._vm_start(job, {}, "bbvm-web-db", who), ("succeeded", 0))
+            with mock.patch.object(self.av.shutil, "which", side_effect=lambda t: "/usr/bin/genisoimage" if t == "genisoimage" else None), \
+                    mock.patch.object(self.av.VmsMixin, "_vm_run", tool):
+                self.assertTrue(a._vm_seed(job, os.path.join(dd, "bbvm-web-db-seed.iso"), "db", "builder", [], who))
+            rom = base64.b64encode(b"\x55\xaa" + b"\0" * 4000).decode()
+            self.assertEqual(a._vm_vbios(job, {"addr": "0000:01:00.0", "rom": rom}, "", who), ("succeeded", 0))
+        for name in ("disks/bbvm-web-db.hostdev.xml", "disks/bbvm-web-db.usb.json", "disks/bbvm-web-db.xml",
+                     "disks/bbvm-web-db-seed.iso.new", "vbios/0000-01-00.0.rom.new"):
+            self.assertEqual(made.get(name), ([who], True), name)
+        self.assertEqual(open(target).read(), "root's\n", "the file a link at a VM's XML named is as it was")
+        self.assertFalse(os.path.islink(os.path.join(dd, "bbvm-web-db.xml")))
+        self.assertEqual(open(os.path.join(dd, "bbvm-web-db-seed.iso"), "rb").read(), b"cidata")
+
+    def test_a_seed_with_the_enroll_script_is_its_owners_alone_and_goes_once_spent(self):
+        # The seed of a VM made a node carries the controller's enroll
+        # script and its token: no other account of the machine reads it,
+        # and it leaves the VM's drive and the disk at the next start, stop
+        # or restart; a seed with keys alone is as it was, and stays.
+        from unittest import mock
+        vmdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, vmdir, True)
+        dd = os.path.join(vmdir, "disks")
+        os.makedirs(dd)
+        a = object.__new__(self.agent.Agent)
+        a.state = {}
+        a.drop_privileges = lambda kw: {}
+        a.hello_again = lambda why: None
+        job = mock.Mock()
+        ran = []
+
+        def tool(inner, j, argv, w, timeout=300, say=True):
+            ran.append(argv)
+            if "-output" in argv:
+                with open(argv[argv.index("-output") + 1], "wb") as out, open(argv[-2], "rb") as ud:
+                    out.write(b"\0" * 4096 + ud.read())
+            return 0
+        state = {"now": "shut off"}
+
+        def sub(argv, **kw):
+            return subprocess.CompletedProcess(argv, 0, state["now"] + "\n" if "domstate" in argv else "", "")
+        node, plain = os.path.join(dd, "bbvm-web-node-seed.iso"), os.path.join(dd, "bbvm-web-db-seed.iso")
+        with mock.patch.object(self.av, "VM_DIR", vmdir), mock.patch.object(self.av.VmsMixin, "_vm_run", tool), \
+                mock.patch.object(self.av.subprocess, "run", side_effect=sub), mock.patch.object(self.av, "own_here", return_value=True), \
+                mock.patch.object(self.av.os.path, "isdir", return_value=True), \
+                mock.patch.object(self.av.shutil, "which", side_effect=lambda t: "/usr/bin/" + t if t in ("genisoimage", "virsh") else None):
+            self.assertTrue(a._vm_seed(job, node, "node", "builder", [], {}, self.av.ENROLL_HEAD + "x\ntoken=SECRET\n"))
+            self.assertTrue(a._vm_seed(job, plain, "db", "builder", [], {}))
+            self.assertEqual((os.stat(node).st_mode & 0o777, os.stat(plain).st_mode & 0o777), (0o600, 0o644))
+            del ran[:]
+            a.vm(job, {"action": "start", "domain": "bbvm-web-db"})
+            self.assertFalse(any("change-media" in x for x in ran))
+            self.assertTrue(os.path.exists(plain))
+            a.vm(job, {"action": "snapshot", "domain": "bbvm-web-node", "snapshot": "s1"})
+            self.assertTrue(os.path.exists(node), "only a start, a stop or a restart takes it")
+            state["now"] = "running"
+            a.vm(job, {"action": "restart", "domain": "bbvm-web-node"})
+            self.assertIn(self.av.VIRSH + ["change-media", "bbvm-web-node", "sda", "--eject", "--config", "--live"], ran)
+            self.assertFalse(os.path.exists(node))
+
+    def test_a_card_is_woken_for_its_vbios_only_when_nothing_else_has_it(self):
+        # The throwaway VM takes the card from whatever holds it: not
+        # started for a card this machine's own driver has, nor for one a
+        # running VM holds; where it is started, every step has a time
+        # limit, the domain is taken away again when a step hangs, and it
+        # is of this machine's own architecture.
+        from unittest import mock
+        hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, True)
+        addr = "0000:01:00.0"
+        dev = f"{root}/bus/pci/devices/{addr}"
+        os.makedirs(dev)
+        for k, v in (("class", "0x030000\n"), ("rom", "")):
+            with open(f"{dev}/{k}", "w") as f:
+                f.write(v)
+        out = os.path.join(root, "vbios")
+        held = ("<domain><devices><hostdev mode='subsystem' type='pci' managed='yes'><source>"
+                "<address domain='0x0000' bus='0x01' slot='0x00' function='0x0'/></source></hostdev></devices></domain>")
+        ran, said, running, defined = [], [], [], []
+
+        def sub(argv, **kw):
+            verb = argv[3]
+            ran.append((verb, kw.get("timeout")))
+            if verb == "define":
+                defined.append(open(argv[4]).read())
+            if verb == "start" and "hangs" in running:
+                raise subprocess.TimeoutExpired(argv, kw["timeout"])
+            text = "\n".join(n for n in running if n != "hangs") + "\n" if verb == "list" else held if verb == "dumpxml" else ""
+            return subprocess.CompletedProcess(argv, 0, text, "")
+
+        def dump():
+            del ran[:], said[:]
+            with mock.patch.object(hw.subprocess, "run", side_effect=sub), mock.patch.object(hw.time, "sleep", lambda s: None):
+                return hw.vbios_dump(addr, out, said.append, sys_root=root)
+        os.symlink("/nonexistent/drivers/nvidia", f"{dev}/driver")
+        self.assertEqual(dump(), "")
+        self.assertEqual(ran, [])
+        self.assertIn("this machine's own driver (nvidia) has the card", "".join(said))
+        os.unlink(f"{dev}/driver")
+        os.symlink("/nonexistent/drivers/vfio-pci", f"{dev}/driver")
+        running.append("bbvm-web-games")
+        self.assertEqual(dump(), "")
+        self.assertEqual([v for v, _ in ran], ["list", "dumpxml"])
+        self.assertIn("bbvm-web-games is running with the card", "".join(said))
+        del running[:]
+        self.assertEqual(dump(), "")
+        self.assertEqual([v for v, _ in ran], ["list", "define", "start", "destroy", "undefine"])
+        self.assertTrue(all(t for _, t in ran), ran)
+        self.assertIn(f"arch='{os.uname().machine}'", defined[-1])
+        running.append("hangs")
+        self.assertEqual(dump(), "")
+        self.assertEqual([v for v, _ in ran][-3:], ["start", "destroy", "undefine"])
+        self.assertEqual(os.listdir(out), [], "the throwaway VM's file does not stay")
+
+    def test_a_vm_goes_on_the_lan_only_by_an_interface_the_host_has(self):
+        # A host with no default route has no interface to name: the ask is
+        # refused in a sentence, and the XML is never written with an empty
+        # one, which libvirt would define and then fail to start.
+        from unittest import mock
+        hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
+        a = object.__new__(self.agent.Agent)
+        said = []
+
+        class Job:
+            def say(self, x):
+                said.append(x)
+        with mock.patch.object(hw, "host_hw", return_value={"usb": [], "pci": [], "cpus": [], "iommu": False}):
+            with mock.patch.object(self.av, "lan_iface", return_value=""):
+                self.assertFalse(a._vm_hw_ok(Job(), {"net": "lan"}))
+                self.assertEqual(said, ["refused: this machine has no default route to put a VM on the LAN by\n"])
+                self.assertTrue(a._vm_hw_ok(Job(), {"net": "project"}))
+            with mock.patch.object(self.av, "lan_iface", return_value="enp1s0"):
+                self.assertTrue(a._vm_hw_ok(Job(), {"net": "lan"}))
+        dom = self.av.domain_xml("bbvm-web-db", "web", 2, 2048, "/v/d.qcow2", "/v/s.iso", "bbvm-n00")
+        with self.assertRaises(ValueError):
+            hw.apply(dom, {"net": "lan"}, 2, 2048, lan="", network="bbvm-n00")
+        self.assertIn('dev="enp1s0"', hw.apply(dom, {"net": "lan"}, 2, 2048, lan="enp1s0", network="bbvm-n00"))
 
     def test_a_usb_give_attaches_live_and_keeps_the_device_by_name(self):
-        # R116 step 3: give runs virsh attach-device --persistent with the
+        # Give runs virsh attach-device --persistent with the
         # hostdev, keeps the device by name beside the disk, and says now or
         # at the next start; take detaches it; the refusals say why.
         from unittest import mock
@@ -932,9 +1350,9 @@ class Agent(unittest.TestCase):
             with open(os.path.join(vmdir, "disks", "bbvm-web-db.xml")) as f:
                 self.assertIn('device="12"', f.read())
 
-    def test_the_domain_carries_its_marker_and_a_screen_on_the_loopback(self):
+    def test_the_domain_carries_its_marker_and_a_screen_on_a_socket_of_its_own(self):
         x = self.av.domain_xml("bbvm-web-db", "web", 2, 2048, "/v/d.qcow2", "/v/s.iso", "bbvm-n00")
-        self.assertIn("<bb:vm xmlns:bb='https://builderbot.dev/vm/1' project='web'/>", x.replace('"', "'"))
+        self.assertIn(f"<bb:vm xmlns:bb='{self.av.META_NS}' project='web'/>", x.replace('"', "'"))
         self.assertIn("host-passthrough", x)
         u = self.av.domain_xml("bbvm-web-db", "web", 2, 2048, "/v/d.qcow2", "/v/s.iso", "bbvm-n00", boot="uefi",
                                fw=("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"), nvram="/v/d_VARS.fd")
@@ -942,9 +1360,11 @@ class Agent(unittest.TestCase):
         self.assertIn("<nvram format='qcow2'>/v/d_VARS.fd</nvram>", u, "qcow2, which a UEFI VM's snapshot needs")
         self.assertIn("machine='q35'", u)
         self.assertNotIn("<loader", x)
-        # A screen for the dock (R99), on the loopback alone: the agent's
-        # relay is the only way to it.
-        self.assertIn("<graphics type='vnc' listen='127.0.0.1' autoport='yes'/>", x)
+        # A screen for the dock, on a socket libvirt makes in the
+        # domain's own folder: the agent's relay is the only way to it,
+        # where a loopback port was any account's of the machine to dial.
+        self.assertIn("<graphics type='vnc'><listen type='socket'/></graphics>", x)
+        self.assertNotIn("127.0.0.1", x)
         self.assertIn("discard='unmap'", x)
         i = self.av.domain_xml("bbvm-web-win", "web", 2, 4096, "/v/w.qcow2", "/v/iso/ubuntu.iso", "bbvm-n00",
                                installer=True, extra=["/v/w-d1.qcow2"], mac="52:54:00:12:34:56", vnc_pw="s3cret")
@@ -952,9 +1372,9 @@ class Agent(unittest.TestCase):
         self.assertIn("<target dev='vdb' bus='virtio'/><serial>bb", i)
         self.assertIn("-vdb</serial>", i)
         self.assertIn("<mac address='52:54:00:12:34:56'/>", i.replace('"', "'"))
-        self.assertIn("passwd='s3cret'", i.replace('"', "'"))
+        self.assertIn("<graphics type='vnc' passwd='s3cret'><listen type='socket'/></graphics>", i.replace('"', "'"))
         # A VM made a node is on the LAN by the host's own interface, where
-        # the controller reaches it (R97's walk: behind the NAT it was not).
+        # the controller reaches it (behind the NAT it was not).
         self.assertIn("<source network='bbvm-n00'/>", x.replace('"', "'"))
         n = self.av.domain_xml("bbvm-web-db", "web", 2, 2048, "/v/d.qcow2", "/v/s.iso", "bbvm-n00", lan="enp1s0")
         self.assertIn("<interface type='direct'><source dev='enp1s0' mode='bridge'/>", n.replace('"', "'"))
@@ -978,13 +1398,102 @@ class Agent(unittest.TestCase):
         self.assertEqual(yaml.safe_load(en)["runcmd"][0][0], "sh")
         self.assertIn(json.dumps(KEY), ud)
 
+    def test_a_screen_on_the_loopback_moves_to_a_socket_at_the_next_start(self):
+        from unittest import mock
+        hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
+        old = ("<domain><name>bbvm-web-db</name><devices><graphics type='vnc' port='-1' autoport='yes' listen='127.0.0.1' passwd='s3cret' keymap='en-us'>"
+               "<listen type='address' address='127.0.0.1'/></graphics><video/></devices></domain>")
+        moved = hw.screen_private(old)
+        g = ET.fromstring(moved).find("devices/graphics")
+        self.assertEqual(dict(g.attrib), {"type": "vnc", "passwd": "s3cret", "keymap": "en-us"}, "the password and the rest are kept")
+        self.assertEqual([dict(x.attrib) for x in g.findall("listen")], [{"type": "socket"}])
+        self.assertIsNone(hw.screen_private(moved), "already there: nothing to define again")
+        # One somebody pointed at the LAN is theirs, and one with no screen has none to move.
+        lan = old.replace("127.0.0.1", "0.0.0.0")
+        self.assertIsNone(hw.screen_private(lan))
+        self.assertIsNone(hw.screen_private("<domain><devices><video/></devices></domain>"))
+        self.assertIsNone(hw.screen_private("not xml"))
+        # ...at the VM's next start, with no USB device kept for it.
+        with tempfile.TemporaryDirectory() as vmdir:
+            os.makedirs(os.path.join(vmdir, "disks"))
+            self.av.VM_DIR = vmdir
+            a = object.__new__(self.agent.Agent)
+            ran = []
+
+            class Job:
+                def say(self, t):
+                    pass
+
+            def run(argv, **kw):
+                ran.append(argv)
+                return subprocess.CompletedProcess(argv, 0, old if "dumpxml" in argv else "", "")
+            with mock.patch.object(self.av.subprocess, "run", side_effect=run):
+                self.assertEqual(a._vm_start(Job(), {}, "bbvm-web-db", {}), ("succeeded", 0))
+            self.assertIn("--security-info", next(x for x in ran if "dumpxml" in x), "read with its password, or the move would drop it")
+            self.assertTrue(any("define" in x for x in ran), ran)
+            with open(os.path.join(vmdir, "disks", "bbvm-web-db.xml")) as f:
+                kept = f.read()
+            self.assertIn('passwd="s3cret"', kept)
+            self.assertIn('<listen type="socket"', kept)
+            # Started again as it is now, nothing is defined a second time.
+            ran.clear()
+            with mock.patch.object(self.av.subprocess, "run", side_effect=lambda argv, **kw: ran.append(argv) or subprocess.CompletedProcess(argv, 0, kept if "dumpxml" in argv else "", "")):
+                self.assertEqual(a._vm_start(Job(), {}, "bbvm-web-db", {}), ("succeeded", 0))
+            self.assertFalse(any("define" in x for x in ran), ran)
+
+    def test_a_running_vm_s_screen_is_found_on_its_socket_or_its_old_port(self):
+        from unittest import mock
+        hw = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".vmhw"]
+        live = ("<domain><devices><graphics type='vnc' socket='/var/lib/libvirt/qemu/domain-3-bbvm-web-db/vnc.sock'>"
+                "<listen type='socket' socket='/var/lib/libvirt/qemu/domain-3-bbvm-web-db/vnc.sock'/></graphics></devices></domain>")
+        self.assertEqual(hw.screen_at(live), ("unix", "/var/lib/libvirt/qemu/domain-3-bbvm-web-db/vnc.sock"))
+        was = "<domain><devices><graphics type='vnc' port='5903' autoport='yes' listen='127.0.0.1'><listen type='address' address='127.0.0.1'/></graphics></devices></domain>"
+        self.assertEqual(hw.screen_at(was), ("tcp", 5903), "one started before the move is reached where it is until its next start")
+        for none in ("<domain><devices/></domain>", "", was.replace("127.0.0.1", "0.0.0.0"), was.replace("5903", "-1"),
+                     "<domain><devices><graphics type='spice' port='5900' listen='127.0.0.1'/></devices></domain>"):
+            self.assertIsNone(hw.screen_at(none), none)
+        # The relay dials what the live XML names: the socket itself.
+        scr = sys.modules[self.av.__name__.rsplit(".", 1)[0] + ".screen"]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "vnc.sock")
+            srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            srv.bind(path)
+            srv.listen(1)
+            self.addCleanup(srv.close)
+            with mock.patch.object(scr, "_run", return_value=live.replace("/var/lib/libvirt/qemu/domain-3-bbvm-web-db/vnc.sock", path)):
+                c = scr.vnc_dial("bbvm-web-db")
+            self.assertEqual(c.family, socket.AF_UNIX)
+            c.close()
+            with mock.patch.object(scr, "_run", return_value=""):
+                self.assertIsNone(scr.vnc_dial("bbvm-web-db"), "not running: no XML, no screen")
+            srv.close()
+            os.unlink(path)
+            with mock.patch.object(scr, "_run", return_value=live.replace("/var/lib/libvirt/qemu/domain-3-bbvm-web-db/vnc.sock", path)):
+                with self.assertRaises(OSError):
+                    scr.vnc_dial("bbvm-web-db")
+
+
+class Record(unittest.TestCase):
+    """A VMs' record that is JSON and not an object reads as empty, kept
+    aside, where it raised and took the VMs page with it."""
+
+    def test_a_record_that_is_not_an_object_reads_as_empty(self):
+        import contextlib
+        import io
+        d = tempfile.mkdtemp()
+        vms.configure(state=d, write_json=lambda p, x: p.write_text(json.dumps(x)), node=lambda nid: None,
+                      node_list=list, job_add=lambda *a, **k: {}, audit=lambda *a: None, prefs_get=lambda p: {})
+        for bad in ("[]", "null", '{"vms": [], "nets": 3}'):
+            vms._file().write_text(bad)
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(vms._load(), {"vms": {}, "nets": {}}, bad)
 
 if __name__ == "__main__":
     unittest.main()
 
 
 class Verbs(unittest.TestCase):
-    """aerie vm's hardware words (R100): what is named is sent, none takes it
+    """aerie vm's hardware words: what is named is sent, none takes it
     off, and what is not a hardware word is left for the verb."""
 
     def setUp(self):
@@ -1020,7 +1529,7 @@ class Ask(unittest.TestCase):
         self.assertEqual(seen["shown"][-7:], ["--pin", "2,3", "--mem-max", "none", "--share", "data", "--ro"])
         phone.ask_vm("bigger", "web", {"action": "disk-grow", "name": "db", "disk": "vdb", "gb": 60}, "s")
         self.assertEqual((seen["shown"][-2:], seen["extra"]["vm"]["gb"], seen["extra"]["vm"]["disk"]), (["vdb", "60G"], 60, "vdb"))
-        # A USB device to a VM (R116), as aerie vm usb names it.
+        # A USB device to a VM, as aerie vm usb names it.
         phone.ask_vm("the stick", "web", {"action": "usb-give", "name": "db", "usb": {"vendor": "0x0781", "product": "0x5583", "serial": "4C53"}}, "s")
         self.assertEqual(seen["shown"], ["vm", "usb", "db", "give", "0781:5583:4C53"])
         self.assertEqual(seen["extra"]["vm"]["usb"]["serial"], "4C53")

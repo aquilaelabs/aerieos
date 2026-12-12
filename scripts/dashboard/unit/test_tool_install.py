@@ -1,7 +1,7 @@
 """A session's `aerie tool install NAME` installs the tool on the node that
 session runs on (toolchains.session_install, session_do; phone's ask):
 Allow queues the install there as the person who allowed it, where it used
-to keep a pack and install it nowhere (B1040). A name AerieOS ships is the
+to keep a pack and install it nowhere. A name AerieOS ships is the
 toolchain and never a pack; one the node holds whole is said at once; a
 folder with no tool in it still asks; auto asks nobody; deny keeps its
 words; an agreement is accepted for nobody; a pack that needs root stays an
@@ -152,6 +152,21 @@ class Install(unittest.TestCase):
         self.assertEqual(self.allow(r["id"]).get("said"), "installing hexkit on sandbox")
         self.assertEqual((self.adds, len(self.jobs)), ([], 1))
 
+    def test_an_allow_keeps_only_the_pin_the_catalog_still_names(self):
+        gone = {"error": "the vetted catalog no longer names hexkit as it did when this was asked: ask for it again"}
+        # Moved to another commit while the ask waited: the commit asked for is not fetched.
+        r, _ = self.ask("hexkit")
+        self.entries["hexkit"] = dict(PIN, commit="c" * 40, sha256="d" * 64)
+        self.assertEqual(self.allow(r["id"]), gone)
+        # Asked again, the ask holds the pin the index names now.
+        r, _ = self.ask("hexkit")
+        self.assertEqual(phone._find(r["id"])["pack"]["commit"], "c" * 40)
+        # Withdrawn while it waited: nothing is kept.
+        del self.entries["hexkit"]
+        self.assertEqual(self.allow(r["id"]), gone)
+        self.assertEqual((self.adds, self.jobs, self.packs), ([], [], {}))
+        self.assertEqual(phone.outcome(r["id"], project="alpha")["code"], 1)
+
     def test_one_the_node_holds_is_said_at_once_and_nobody_is_asked(self):
         self.nodes_["n1"] = node("n1", "sandbox", top=["jdk", "hexkit"])
         for mode in ("ask", "auto", "deny"):
@@ -246,6 +261,13 @@ class Install(unittest.TestCase):
         self.jobs.clear()
         r, st = self.ask("hexkit", mode="auto")
         self.assertEqual((st, r), (400, {"error": "hexkit: it needs root on the node (its touches say so): "
+                                                 "an administrator installs it on sandbox from the Library"}))
+        self.assertEqual(self.jobs, [])
+        # One that names system packages is held the same way, whatever
+        # its manifest says of root: a node installs those as root.
+        self.packs["hexkit"] = {"name": "hexkit", "manifest": {"touches": {"root": False}, "system": {"apt": ["libusb-1.0-0"]}}}
+        r, st = self.ask("hexkit", mode="auto")
+        self.assertEqual((st, r), (400, {"error": "hexkit: it installs system packages on the node, which is root's work: "
                                                  "an administrator installs it on sandbox from the Library"}))
         self.assertEqual(self.jobs, [])
 

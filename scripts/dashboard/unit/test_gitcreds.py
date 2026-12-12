@@ -1,4 +1,4 @@
-"""A project's git token kept sealed under the install key (R135): written as
+"""A project's git token kept sealed under the install key: written as
 ciphertext where there is a key, open lines sealed at start, read plain by
 the dashboard, and handed to git by git-credential-bb only for the scheme
 and host it was written for; another key, or none, opens nothing."""
@@ -14,6 +14,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import gitcreds  # noqa: E402
 import signing  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
+OLD = product.EARLIER_SLUGS[0]  # the name a machine set up before has its files under
 
 
 class Sealed(unittest.TestCase):
@@ -30,7 +33,7 @@ class Sealed(unittest.TestCase):
         signing.load_master(str(self.key))
 
     def ask(self, host, protocol="https"):
-        env = {**os.environ, "BB_SIGNING_SECRET_FILE": str(self.key)}
+        env = {**os.environ, "AERIE_SIGNING_SECRET_FILE": str(self.key)}
         r = subprocess.run([gitcreds.HELPER, str(gitcreds.path("web")), "get"], input=f"protocol={protocol}\nhost={host}\n\n",
                            capture_output=True, text=True, env=env, timeout=30)
         return r.stdout
@@ -59,7 +62,7 @@ class Sealed(unittest.TestCase):
         self.assertEqual(gitcreds.seal_all(), 0)
 
     def test_a_reseal_keeps_the_people_who_gave_a_token(self):
-        # B543: a project's own line beside its givers' account: lines;
+        # A project's own line beside its givers' account: lines;
         # sealed again (at start, or after the install key changed) it kept
         # the one line and every giver was gone.
         signing.load_master(str(self.tmp / "none"))
@@ -71,7 +74,7 @@ class Sealed(unittest.TestCase):
         self.assertEqual(gitcreds.read_line("web"), "https://oauth2:tok@github.com")
 
     def test_people_giving_a_project_a_token_at_once_are_all_kept(self):
-        # B549: each read the givers and rewrote them, and one lost another.
+        # Each read the givers and rewrote them, and one lost another.
         import threading
         signing.load_master(str(self.tmp / "none"))
         gitcreds.keep_as_own("web", "https://oauth2:tok@github.com")
@@ -97,6 +100,16 @@ class Sealed(unittest.TestCase):
         self.assertTrue(gitcreds.names_helper(gitcreds.helper("web"), "web"))
         self.assertFalse(gitcreds.names_helper(gitcreds.helper("web"), "shop"))
         self.assertFalse(gitcreds.names_helper(f"store --file={gitcreds.path('web')}", "web"))
+        # ...known by its name, wherever it was written from: one linked
+        # before the install moved to /opt/aerieos names /opt/an earlier name,
+        # a link to the same file, and the old helper line beside
+        # another is found among them.
+        old = f"!/opt/{OLD}/scripts/dashboard/git-credential-bb {gitcreds.path('web')}"
+        self.assertTrue(gitcreds.names_helper(old, "web"))
+        self.assertTrue(gitcreds.names_helper("\n" + old + "\n", "web"))
+        self.assertFalse(gitcreds.names_helper(old, "shop"))
+        self.assertFalse(gitcreds.names_helper(f"!/opt/{OLD}/scripts/dashboard/other-helper {gitcreds.path('web')}", "web"))
+        self.assertFalse(gitcreds.names_helper("!'unbalanced", "web"))
 
 
 if __name__ == "__main__":

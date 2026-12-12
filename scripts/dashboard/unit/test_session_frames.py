@@ -55,6 +55,10 @@ class Frames(unittest.TestCase):
         self.assertNotEqual(self.rev(), at)
 
     def test_the_agent_sends_a_change_and_not_a_frame(self):
+        # The node reads each agent's waiting mark from the rows its bundle
+        # carries, which are the controller's.
+        from unittest import mock
+        self.enterContext(mock.patch.object(agent_sessions, "agent_rows", lambda bundle="": tuple(a.row for a in nodes.agents.rows())))
         sent = []
 
         class Ctl:

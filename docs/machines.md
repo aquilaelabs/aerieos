@@ -1,8 +1,10 @@
 # Machines: the controller, nodes and storage
 
 The Machines group on the rail: **Nodes**, every machine work runs on,
-**Storage**, what a node's disks hold, **Installed**, what the Library
-put on a node, and **Files**, what is on a node's disks. Beside it, the **Controller** group holds what the
+**Clusters**, the Kubernetes clusters spaces deploy to
+([kubernetes.md](kubernetes.md)), **Storage**, what a node's disks hold,
+**Installed**, what the Library put on a node, **CI runner**
+([building.md](building.md)), and **Files**, what is on a node's disks. Beside it, the **Controller** group holds what the
 controller owns: **This controller** on a bare-metal install, **Settings**
 (Controller settings), **Network**, **Keys** and **Audit**. **Jobs**, the
 queue of work placed on the nodes, and **Schedules** are a group of their
@@ -42,8 +44,14 @@ ships a newer one, busy until the node comes back on it), then
 the headings and opens one, the small jump chips over them: Health (the
 meters: cpu, memory, the card's load and its own memory where an NVIDIA
 driver answers, and each store's room; the toolchains its census found,
-which is what a space bound to it can build), Repositories (the
-spaces bound to it), Sessions (whether it runs them, which are open, and
+which is what a space bound to it can build; and, where its agent can count
+them, how many updates wait for its system's own packages, the security
+ones among them and a restart asked for, which its own administrator
+applies), Spaces (the spaces that work on it, each with its repositories'
+copies there and Settings opening the space's own settings at Nodes),
+Sessions (whether it runs them, which are open, its Room: the disk it keeps
+free, its memory warning and a container's default memory, blank for the
+install's, and
 one line saying which coding agents are installed there and which you are
 signed in to: the Library installs them and the **Installed** page signs
 in), GPU (where it has a card), USB (on a VM host: each USB device with
@@ -286,6 +294,46 @@ are AerieOS's own footprint: are unaffected. For a node whose fstab and
 address are managed by hand, or by something else. Nothing here is
 offered to a node that did not enroll as a sandbox.
 
+## Clusters
+
+The Kubernetes clusters a space may deploy to, beside the nodes under
+Machines: infrastructure the install keeps, read on Clusters Read and
+tested, renamed and forgotten on Clusters Write, each asked of the cluster
+itself where a role holds the area on some clusters alone (as Nodes is of
+each node); adding one is Clusters Write on every cluster. **Add cluster** takes
+a kubeconfig, pasted or read from its file, and keeps its current context:
+the API server, its certificate authority, and a token or a client
+certificate, sealed under the install key, never shown again and never
+handed to a session. One that signs in through a cloud CLI (an `exec`
+plugin or an `auth-provider`: EKS, GKE, AKS, kubelogin) is refused, saying
+how to make a token-based one; a path where data belongs is refused,
+`kubectl config view --raw --flatten --minify` writing the files in. A
+cluster is added only once its API answers. Each is a section that opens on
+its facts as its API last said (the version, nodes ready of all, the CPU
+and memory its nodes hold and, where it runs metrics-server as k3s does,
+how much of each is in use), its namespaces with the space that owns each,
+and Test, Rename and Forget; Forget changes nothing on the cluster. Each is
+a connection too, on Controller settings' Connected services. The Doctor
+asks each cluster again when it runs and warns of one that does not answer
+or whose client certificate ends within two weeks.
+
+**k3s on a node.** The Library's **k3s** card installs a one-node cluster on
+the node picked, as a System container (the rancher/k3s image its entry
+names by digest, privileged as k3s in a container is, its state in a volume
+Update keeps). Where the node runs AerieOS's nginx, k3s's own Traefik and
+load balancer are left off so nginx stays the front door on 80 and 443;
+elsewhere the cluster answers there itself. Once it is up, the Clusters
+page offers **Add k3s on NODE** (Clusters Write on every cluster, and
+Configure on that node): the controller's way in is a bootstrap token
+AerieOS made and wrote as a manifest k3s applies as it starts, kept sealed
+here, and the cluster's certificate authority is read from the container.
+Removing k3s takes the cluster and what was deployed to it, and forgets it
+on the Clusters page.
+
+**What a space does with one.** A space's environments on these clusters,
+what it deploys there and how, the notebook's Kubernetes view and `aerie
+k8s` are [kubernetes.md](kubernetes.md)'s.
+
 ## Storage
 
 **Storage**, under Machines, is what a node's disks hold, and whose. It shows
@@ -305,7 +353,7 @@ exactly its packages and removed with them, refused while a pool or a
 share still stands; on AerieOS the packages are the image's. The
 row says which of each one's tools answer.
 
-**Shares** (R162): the own machine's SMB and NFS shares as AerieOS's own
+**Shares**: the own machine's SMB and NFS shares as AerieOS's own
 two files say them (an include of `smb.conf`, and `exports.d`): each a
 folder on a pool, served over SMB to named users of the machine or to
 everybody as a guest, over NFS to named clients (an address, a network, a
@@ -313,7 +361,7 @@ name, `*`), read-only or not, with the address to map it by and Remove;
 and a form for a new one. Every press is a job the machine's root agent
 runs: it writes the two files whole, checks Samba accepts them, and tells
 Samba and NFS to read again. Who signs in with what is below.
-**Pools** (R162): under the disks, the own machine's ZFS pools as `zpool`
+**Pools**: under the disks, the own machine's ZFS pools as `zpool`
 says them (size and what is used, health, the members by layout, the last
 scrub, errors), each with Scrub, Export and Destroy (which takes the pool's
 name again); and a form for a new pool: a name, a layout (a mirror, raidz2,
@@ -332,7 +380,7 @@ the machine's root agent runs from its table (`zpool` on the disks'
 is never offered. Nothing here is on another node: pools are the controller's
 own machine's.
 
-**On the bell** (R164): a disk SMART calls failing, a disk at 55 °C or
+**On the bell**: a disk SMART calls failing, a disk at 55 °C or
 over, a pool not online and an array slot whose disk is gone are each a
 row on the bell (kind disk, which Where the bell reaches you can send by
 email or a push), read off the census on every poll so a row leaves the
@@ -340,7 +388,7 @@ moment it stops being true, and keyed on what is wrong so a dismissal
 holds until that changes. Each links to the Storage page, where Replace
 and the rest are.
 
-**Array** (R162): an array of mixed disks beside the pools, for disks of
+**Array**: an array of mixed disks beside the pools, for disks of
 mixed sizes: each data disk its own xfs or btrfs filesystem mounted at
 `/mnt/disks/dN`, pooled into one tree at `/mnt/array` by mergerfs (the
 policy picked says where a new file lands: the emptiest disk, the disk its
@@ -370,7 +418,7 @@ The record is AerieOS's own (`/etc/aerieos/array.json`), from which
 are written whole. Destroying the array unmounts it and forgets it: every
 data disk keeps its files, readable on any Linux. There is no cache tier and no mover (see Pools by purpose below), except on an array taken over from another system, which keeps its pools in front of its data disks and its mover ([image.md](image.md)).
 
-**Other disks and shares** (R162): under the shares, a disk plugged into
+**Other disks and shares**: under the shares, a disk plugged into
 the machine (USB, eSATA) or a remote SMB share or NFS export, mounted at
 `/mnt/other/NAME` by itself as a backup target or a source to copy in,
 never pooled and never written to by anything but what a person does with
@@ -382,7 +430,7 @@ it is not plugged in. Eject (Unmount, for a share) turns the row off: the
 agent unmounts it and the row says the disk is safe to pull; Remove
 forgets it, nothing on it touched.
 
-**Backups** (R162): under the other disks and shares, what the machine
+**Backups**: under the other disks and shares, what the machine
 copies where: a folder on it (a pool's mount, the array, a disk or share
 under `/mnt/other`, or the controller's state) to another of those, by
 rsync, each run its own dated folder under `DEST/NAME` hard-linked to the
@@ -395,11 +443,14 @@ comes with the census: the row says it, Home's backups tile says the last
 good run, and a run that failed or a scheduled backup with no good run in
 two days is a row on the bell (kind backup). A destination under `/mnt`
 that is not mounted is refused, so a copy never lands on the system disk.
+A backup of the controller's state is refused onto a destination that keeps
+no file modes (exFAT, FAT, a share that gives every file one mode), since
+what it holds is only safe with them; any other backup onto one says so.
 A cloud store (restic or rclone to S3 or B2) is not here yet: a share on
 another machine mounted under Other disks and shares is the way off the
 box today.
 
-**Pools by purpose** (R162): there is no cache tier and no mover. A
+**Pools by purpose**: there is no cache tier and no mover. A
 pool of solid-state disks holds the hot data and the array the shares,
 media and backups, and a share names the one place it lives on when it is
 made (the pool or the array, picked on the form, its folder under it),
@@ -410,7 +461,7 @@ that backs it up to the array nightly (seven runs kept), and a dead disk is
 restored from last night's run. A special vdev or a SLOG on a single disk
 is never offered: losing one loses the pool.
 
-**People on shares** (R164): an SMB share's users are AerieOS's own
+**People on shares**: an SMB share's users are AerieOS's own
 accounts, named on the share by account name (each becomes its own Unix
 user on the machine, `bbu-` and the account's id, made when first named)
 or by role (`role:NAME` on the API; the form offers each role, and it
@@ -435,7 +486,7 @@ and everyone named on it writes as one account, so they see each other's files. 
 share ticked as a Mac's Time Machine target is offered to the Finder as
 one (`fruit:time machine`), found by mDNS as Samba registers it.
 
-**Encryption** (R162): a new pool can be made with ZFS native encryption
+**Encryption**: a new pool can be made with ZFS native encryption
 (`aes-256-gcm`, a passphrase). Where its key lives is the person's choice,
 said on the form with what each protects against: kept on the machine,
 sealed under the install key as every secret is, so the pool unlocks at
@@ -452,7 +503,7 @@ on it says its pool is locked rather than vanishing, and Safe mode boots
 with every pool locked. Nothing recovers a pool without its passphrase.
 Each array disk under LUKS is not here yet.
 
-**Snapshots** (R162): under the pools, each pool's snapshots as `zfs`
+**Snapshots**: under the pools, each pool's snapshots as `zfs`
 lists them, counted by kind (hourly, daily, weekly, manual) with the
 newest ten named, and Snapshot now, which takes one of every dataset at
 once. Each named one has Roll back (the pool as it was then; the name is
@@ -466,7 +517,7 @@ oldest of its kind past what is kept goes. Snapshots are named
 `bb-KIND-DATE-TIME`; ones made by hand with other names are left alone and
 not counted.
 
-**Disks** (R162): on the controller's own machine the page opens with the
+**Disks**: on the controller's own machine the page opens with the
 machine's disks as its agent lists them (`lsblk`, and `smartctl` where it
 is installed): each by name, model, size, serial, spinning or solid state,
 what each partition holds (a filesystem and where it is mounted, a ZFS
@@ -477,7 +528,7 @@ each of which names the disks it takes again before anything is written.
 
 ## Installed
 
-**Installed**, under Machines beside Nodes and Storage (R172), is what the
+**Installed**, under Machines beside Nodes and Storage, is what the
 Library put on one node, picked in the Machines header, and how each is set there: a
 section per kind with anything on the node (coding agents, toolchains,
 tool packs, services), each a row with **Open** beside its name, and
@@ -565,9 +616,9 @@ as on any node. It runs containers too, through its root agent, since its
 job and session accounts stay out of the docker group: a person's press
 starts them and a session's build waits for a person (Auto is Ask there), and
 it draws no Shell in a container. The container edition has no machine of its own and does not draw
-the page (R90 step 8, R56 step 8).
+the page.
 
-**A held start** (R56 step 9). Not by default: after a shutdown that was
+**A held start**. Not by default: after a shutdown that was
 not clean (the service writes a marker on a clean stop and the next start
 misses it), when **hold the next start** was ticked before a restart (the
 checkbox in the machine's Reboot or shut down row on the Nodes page; that one boot), or on the first
@@ -578,14 +629,14 @@ shell still opens), and the pools, shares, apps, VMs and containers the
 installed OS adds are held by their own modules until **Start** is pressed
 here. A band on every page says it is held and why. Safe mode at the boot
 menu and a disk the array names gone missing are the installed OS's own
-reasons to hold (R161, R162).
+reasons to hold.
 
-Under Name and time, **Spin down disks** (R164) stops the spinning
+Under Name and time, **Spin down disks** stops the spinning
 disks but the system's after the idle time picked (`hdparm -S`, five
 minutes to two hours, or never); a solid-state disk is left alone, and the
 agent sets it again after every boot, since the timer is the drive's own.
 
-**Reporting** (R164): a Reporting section on the controller's own
+**Reporting**: a Reporting section on the controller's own
 machine's row keeps what every heartbeat samples (CPU, memory, the
 network's bytes in and out, the disks' bytes read and written, the CPU's
 temperature and the hottest disk's) for weeks at falling resolution:
@@ -596,7 +647,7 @@ rates come from the agent's cumulative counters, so an agent restart is one
 skipped point, never a spike. The hour's charts above it are the samples
 themselves and are unchanged.
 
-**Power** (R164): with the UPS feature installed (NUT, for a USB UPS;
+**Power**: with the UPS feature installed (NUT, for a USB UPS;
 the Features section installs it on the controller's own machine), a
 Power section shows the UPS as NUT reads it: on line or on battery, the
 charge as a meter, the minutes left and the load. The machine on its
@@ -606,7 +657,7 @@ machine down cleanly when the UPS says the battery is low, which is the
 feature's own configuration (`/etc/nut`, written once and left alone where
 a person changed it).
 
-**The system's own updates** (R164): on a bare-metal install that is not
+**The system's own updates**: on a bare-metal install that is not
 AerieOS, Updates under Controller settings also counts the system's
 own package updates (apt, once an hour as root), says how many are
 security ones and whether the last update asked for a restart, and Apply
@@ -619,7 +670,7 @@ AerieOS has none of this: its updates are whole images.
 ## Network
 
 **Network**, in the rail's Controller group (`#/controller/network`), is how
-this controller is reached, in every edition (R165 step 4): the address the
+this controller is reached, in every edition: the address the
 page is at and its port, what it is served over, and which nodes dial in,
 each with where it dials in from, when it was last seen and how it reaches
 the controller (this network, the public hostname, WireGuard). Under them,
@@ -641,7 +692,7 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
 - **AerieOS bug reports**: what sessions and people reported about
   AerieOS itself, each with its delete, **Download diagnostics** and
   **Clear reports**.
-- **Updates** (a controller installed bare metal, R90): the release this
+- **Updates** (a controller installed bare metal): the release this
   install runs and the newest published, checked on its cadence under
   Update checks (weekly unless set) and on **Check for updates**; **Update** runs the installer's update through this machine's
   own node, the bundle verified and the state copied aside, and the install
@@ -649,27 +700,35 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   the same press writes the release's image into the slot not in use and
   names it for the next boot, the restart yours ([image.md](image.md)), and
   **Update from the folder** takes the files from a folder on the machine.
+  A release this install holds no signer for is never offered: where the
+  newest is one, the newest it can check is offered as the one to take
+  first, since a later build is what brings the signer.
+  An update that did not come up is said: the bell and this section name
+  the release and the build the install is back on, that release is not
+  offered as news again, and the update window leaves it to your press.
   The container edition has no such section: its image is pulled by the
-  host. On a controller started for development with its dev switch on the section
-  carries a **Channel** pulldown, Releases or Dev builds
-  ([versions.md](versions.md#two-channels)); everywhere else the releases
-  are the only channel and no pulldown is drawn.
+  host. The section carries a **Channel** pulldown, Releases or Dev builds
+  ([versions.md](versions.md#two-channels)). Where the install has its own
+  machine as a node the section is on **This controller**, with the update
+  window and the older versions, and not here.
 - The container edition has no **Updates**: its image and its container
   are its Docker manager's. Restarting or shutting down a machine is its row
   on the Nodes page, under Advanced.
-- **Backup** and **Backup copies** (R161): the backup password, under which
+- **Backup** and **Backup copies**: the backup password, under which
   a sealed copy of the configuration is written after every change onto the
   machine's pools and under the state (the five newest kept), Back up now,
   the copies listed with Download for those under the state; a fresh
   install's first page restores one ([image.md](image.md)).
 - **Update window**: a newer release applied by itself at an hour, daily or
-  one weekday, the way Update does it; off by default.
-- **Update checks** (R176): how often AerieOS asks by itself for what is
+  one weekday, the way Update does it; off by default. On an install with a
+  machine of its own, it and Updates are on This controller instead, with
+  the older versions kept, drawn there alone.
+- **Update checks**: how often AerieOS asks by itself for what is
   newer, each check daily, weekly (the default), monthly or off, with when it
   last ran and **Check for updates** beside it: a newer AerieOS (a bare-metal
   install's), the container images and the Library (the
   toolchains' and coding agents' newest versions and the vetted catalog's
-  index). nginx, the model router and the scanners are not among them:
+  index). nginx, the model router, the scanners and k3s are not among them:
   each runs the images this AerieOS names by digest. Off leaves only Check for updates. A node's own check of what it holds is
   its **Version check** on its row's Advanced section, weekly unless set.
 - **Idle sessions**: the idle rule, which ends any agent's session after N minutes
@@ -684,7 +743,16 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
 - **Room on the nodes**: the disk a node keeps free (a build, a test or a
   container rebuild is refused under it, and the bell says so), the memory
   level past which the bell warns, and a memory limit for every container
-  whose compose file sets none ([nodes.md](nodes.md#room-a-node-keeps-for-itself)).
+  whose compose file sets none, every node's unless its own page sets its
+  own ([nodes.md](nodes.md#room-a-node-keeps-for-itself)).
+- **Connected services**: every credential the install holds for an outside
+  service (a space's own git token, a model router's provider keys, the
+  tunnel's and the mail server's), whose it is, who added it and when, when
+  it was last used and when it expires where its service says, each opening
+  where it is added and changed. *Forget*, an administrator's, takes one away
+  at once, for a leak or a person gone. A person's own connections (their
+  coding agents' sign-ins, their git tokens, the bell's destinations) are
+  theirs alone, on their Profile, and only counted here.
 - **Vetted catalog**: the address the Library reads the vetted catalog's
   signed index from, and the import of a mirror of it made by
   `tools/catalog-mirror.py` for a controller without the network
@@ -693,8 +761,8 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   Library cards ([reference.md](reference.md#the-apps-a-person-installs)).
 - **Mail**: the SMTP server AerieOS sends through (its port, security,
   sign-in and the From address, the password sealed under the install key),
-  for a person who asked on their Profile for the bell by email (R149,
-  `reach.py`); nothing is sent until a server is set.
+  for a person who asked on their Profile for the bell by email
+  (`reach.py`); nothing is sent until a server is set.
 - **Maintenance**: the owner's alone. While *Maintenance mode* is on, only
   the owner signs in and is answered, from the page, the phone app or a
   session of theirs. Everybody else is told AerieOS is down for
@@ -704,7 +772,7 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   each with whose it is, its space, whether it is working or waiting, and
   its node. Nodes are not accounts and keep running, and a band under the
   header reminds the owner it is on.
-- **Move this controller** (R90 step 12, R175): the move armed (the token
+- **Move this controller**: the move armed (the token
   shown once, every node told from its next hello, however long it takes),
   what the bundle carries ticked with each piece's size, Download the
   bundle packed fresh each press, Ask the new home, Forget it, Mark as
@@ -753,35 +821,63 @@ entrypoint and again in the dashboard:
   taken just before, every migration that had run with it; what the failed
   start left is moved to `/config/backups/rolled-back-TIME`, never deleted;
   and `/config/update-did-not-land.txt` says which build, which migration
-  and why. The container stops with that sentence, and the same build
-  started again stops again without trying. Start the release that
-  `/config` ran before, which finds it as it left it. To try this build
+  and why. The dashboard does not start: the container serves that
+  sentence on the dashboard's port in its place (a bare-metal install's
+  service ends with it), and the same build started again says it again
+  without trying. Start the release that
+  `/config` ran before, which the sentence names and which finds it as it
+  left it. To try this build
   again once the cause is mended (a full disk, a file it could not read),
   remove the note and start it. A later build is not held by the note, and
   one that migrates clean removes it.
 - **A state file that cannot be read**: every write of a state file is
   synced to the disk before its name points at it, so a power cut does not
   leave one cut short. One that is there and is not JSON all the same is
-  named in the log at start and a copy of it kept beside it
-  (`NAME.unreadable-TIME`), since its loader reads it as empty and the next
-  save would write that over it. The accounts file is held harder: while
-  `users.json` is there and cannot be read, nobody signs in, no first
-  account is offered, no move or saved configuration lands, and nothing is
-  written over it; mend it, or put back the copy under `/config/backups`,
-  and restart.
+  never written over: its loader reads it as empty, and a save of that
+  empty view would have replaced what could still be mended, so the save
+  is refused with the file's name, a copy of the file is kept beside it
+  (`NAME.unreadable-TIME`), the log names it at start and the Doctor says
+  which files until each is mended or put back from `/config/backups`.
+  What such a store holds stops changing meanwhile, and nothing is lost.
+  Only what is a kept answer (the catalog's index, a check's last result)
+  is replaced whatever it holds. Three stores are held harder, because
+  their empty view would do harm by itself. While `users.json` cannot be
+  read, nobody signs in, no first account is offered and no move or saved
+  configuration lands. While `two-factor.json` cannot be read, every
+  account is taken to have a second factor, so nobody signs in on a
+  password alone. While the record of other disks and shares cannot be
+  read, the machine keeps the mounts it has; and while the list of kept
+  builds cannot be read, no build is cleared from a space's `dist/`.
+- **A `/config` whose stamp is gone**: one that has been used and has lost
+  `state.json` is not told to start over. The refusal names the copy kept
+  before an update that this build reads (`/config/backups/before-VERSION`),
+  or your own backup, as what to put back.
 - **Two servers on one `/config`**: the server holds a lock on
   `/config/.server.lock` for its whole life, taken before the copy and the
   migrations. A second one started on the same folder waits half a minute
   for the first to go, then stops with the reason. It leaves its pid beside
   the lock (`/config/.server.pid`), which is how the supervisor knows the
   dashboard runs and which process to stop.
-- **An older state than this build migrates from**: the container stops,
-  saying to install fresh, with a new `/config`. Nothing updates from a
+- **An older state than this build migrates from**: the controller does
+  not start, saying to install fresh, with a new `/config`. Nothing updates from a
   release that old.
-- **A newer state** (a rollback past an upgrade): the container stops, saying
-  that downgrades are not supported. Start the newer build again, or stop
-  the container and put the copy back: the contents of
-  `/config/backups/before-VERSION` in place of the rest of `/config`.
+- **A newer state** (a rollback past an upgrade): the controller does not
+  start, saying that downgrades are not supported. Start the newer build again, or stop
+  the container and put the copy back with `stateversion.py back`
+  ([install.md](install.md#upgrading), Rolling back), which swaps in the
+  copy this build reads and leaves the install key, the logs and the rest a
+  copy does not hold where they are. The refusal names that copy: the one
+  holding a state this build reads, written by this build where there is
+  one, never merely the newest.
+
+- **A refused start in the container**: nothing has written to `/config`,
+  and the container stays up answering every request on the dashboard's
+  port with a plain page and 503: the refusal's sentence and the way back,
+  read again for each request. It has no script and fetches nothing. When
+  `/config` becomes one the build starts on, the page's process ends and
+  the container starts again where it has a restart policy. The health
+  check reads unhealthy throughout. A bare-metal install serves no such
+  page: its update goes back by itself when nothing answers on the port.
 
 A fresh `/config` is stamped with this build's state at the first start.
 Which upgrades are supported, and how to roll one back, is
@@ -795,7 +891,7 @@ boot, so a generation number means the same boot in every one of them, and
 
 | Log | Where |
 |---|---|
-| Startup, the runner supervisor, and every later warning | `config/logs/builderbot.log` |
+| Startup, the runner supervisor, and every later warning | `config/logs/aerieos.log` (an install made before keeps its earlier name) |
 | The dashboard server, in full | `config/logs/dashboard.log` |
 | Every compose call the Docker manager made | `config/logs/docker.log` |
 | Runner diagnostics | `_diag/` under the runner's directory on its node (`/var/lib/aerieos/runner/<slot>/_work/`) |

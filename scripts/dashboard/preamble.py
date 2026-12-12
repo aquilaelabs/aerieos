@@ -43,28 +43,28 @@ WORKSPACE = os.environ.get("WORKSPACE", "/workspace")
 # What the rules may take of a session's prompt, in bytes (share.py): over
 # it the named rules say less before one is left out. Sixteen kilobytes is
 # about four thousand tokens. The roadmap and the bugs had shares once and
-# are counts now (R202): a session read two hundred titles cut short on
+# are counts now: a session read two hundred titles cut short on
 # every conversation and used few, and the items a prompt names arrive on
 # that prompt instead (mentioned).
 SHARES = {"rules": 16 * 1024, "memory": 8 * 1024}
 
 # Where the briefing's core ends (config/templates/briefing.md): the lines
 # that hold every time come first, then the house rules, then the rest of
-# the briefing as reference (R200 step 5). What is read first and short is
+# the briefing as reference. What is read first and short is
 # what is followed; a rule after five thousand words of how-to was read at
 # the same weight as the how-to.
-_CORE_END = "<!-- BUILDERBOT:CORE-END -->"
-# The rest of the template is topics (R202): each `## Heading` after the
+_CORE_END = "<!-- BRIEFING:CORE-END -->"
+# The rest of the template is topics: each `## Heading` after the
 # core carries a TOPIC marker with its slug and a gist, the block carries
 # the index of them where the TOPICS marker stands, and `aerie help TOPIC`
 # prints one when the work reaches it. A session read the whole manual
 # on every conversation (38 KB of 62) and the rules at its volume.
-_TOPICS = "<!-- BUILDERBOT:TOPICS -->"
-_TOPIC = re.compile(r"^<!-- BUILDERBOT:TOPIC ([a-z][a-z0-9-]*): (.*?) -->$")
+_TOPICS = "<!-- BRIEFING:TOPICS -->"
+_TOPIC = re.compile(r"^<!-- BRIEFING:TOPIC ([a-z][a-z0-9-]*): (.*?) -->$")
 
 
 live_fn = None
-# A project of several repositories (R136), the server's: repository ->
+# A project of several repositories, the server's: repository ->
 # (the project's name, its id, [(repository, its shown name)]), or None.
 repos_fn = None
 
@@ -74,7 +74,7 @@ def configure(*, rules_mod, roadmap_mod, bugs_mod, live=None, prefs_mod=None):
 
     Same shape as every other module here: server.py owns configuring them,
     and `aerie` hands in the same three after configuring them itself. `live`
-    is the server's: what build is running, for the briefing (R75 step 5);
+    is the server's: what build is running, for the briefing;
     bb, which has no server, hands in nothing and the part is left out.
     """
     global live_fn
@@ -84,25 +84,25 @@ def configure(*, rules_mod, roadmap_mod, bugs_mod, live=None, prefs_mod=None):
 
 
 prefs_mod = None
-# Whether the project has no repository (R208), from the server
+# Whether the project has no repository, from the server
 # (repos.is_work): a session there works in the project's own folder, with
 # no git and no notebook, and builds containers and VMs.
 work_of = None
 
 
 def is_work(project):
-    """Whether `project` is one with no repository (R208)."""
+    """Whether `project` is one with no repository."""
     try:
         return bool(work_of and work_of(project))
     except Exception:                                            # noqa: BLE001
         return False
 
 
-# Whether a project's node reports an NVIDIA card, from the server (R102):
+# Whether a project's node reports an NVIDIA card, from the server:
 # a fact about the machine, not the tree, so the briefing's GPU section is
 # decided by it and costs a session on a node without one nothing.
 node_gpu = None
-# What the project's token may do on its git host (R188), from the server
+# What the project's token may do on its git host, from the server
 # (forgeaccess.briefing); bb, which has no server, hands in nothing.
 forge_line = None
 
@@ -115,7 +115,7 @@ def forge_said(project):
         return forge_line(project) or ""
     except Exception:                                    # noqa: BLE001 - a briefing never fails on it
         return ""
-_TESTCHANGE = "<!-- BUILDERBOT:TESTCHANGE -->"
+_TESTCHANGE = "<!-- BRIEFING:TESTCHANGE -->"
 # What a change asked for during a test run does, in the words a session
 # reads: the project's setting (prefs.TEST_CHANGE), one answer per project
 # where two house rules could say opposite things.
@@ -123,11 +123,12 @@ TEST_CHANGE_SAID = {
     "wait": ("a new ask never cuts in. Finish the ask in hand, run the tests, fix what "
              "failed and run them again until they pass, then take the next ask; say it "
              "is queued when it arrives."),
-    "restart": ("a new ask cuts into whatever test run is going, a suite run in the middle of "
-                "the work or the gate at its end: end that run by the pid you started it with "
-                "(kill its process group, never by name), take the new ask, and run again "
-                "afterwards. What the cut run had found is still yours to fix before the run "
-                "that lands; say what you cut and why."),
+    "restart": ("a change asked for, to the tree a run is testing, cuts into whatever test run is going, "
+                "a suite run in the middle of the work or the gate at its end: end that run by the pid "
+                "you started it with (kill its process group, never by name), take the new ask, and "
+                "run again afterwards. A question, research or something for the notebook changes "
+                "nothing a run tests, so the run finishes while you answer. What the cut run had found "
+                "is still yours to fix before the run that lands; say what you cut and why."),
 }
 
 
@@ -161,7 +162,7 @@ def person_part(reply, asks):
 # act on it: their trees are at /workspace/NAME read-only, and their
 # notebooks answer to bb from inside them. Nothing when there are none:
 # the shipped rule already says to stay in the project.
-_READS = "<!-- BUILDERBOT:READS -->"
+_READS = "<!-- BRIEFING:READS -->"
 
 
 def sees_line(project):
@@ -180,13 +181,13 @@ def sees_line(project):
             f"this node.")
 
 
-# registry.label, set by the server (R154): the name a project is shown
+# registry.label, set by the server: the name a project is shown
 # under, which is not its directory once a name has been used before.
 label_of = None
 # The project's id as it is written (registry.pid): P3.
 id_of = None
 # (repository) -> (the project's shown name, its id), or None for a
-# repository in no project (R138): the project a session is briefed as.
+# repository in no project: the project a session is briefed as.
 project_fn = None
 
 
@@ -201,7 +202,7 @@ def identity_line(project):
     """The project's id, and its shown name where that is not the directory:
     the person says the name, every path takes the directory, and the id
     names it for good, renamed or not. A repository in a project is briefed
-    as that project (R138), with every repository in it named as its own."""
+    as that project, with every repository in it named as its own."""
     got = project_fn(project) if project_fn else None
     several = repos_fn(project) if (got and repos_fn) else None
     if is_work(project):
@@ -217,7 +218,7 @@ def identity_line(project):
                 f"new`, a VM's requirements for `aerie vm`, notes on what you set up. The work here is "
                 f"containers and VMs on this space's node (`aerie help containers`, `aerie help asks`): "
                 f"a stack asked for (a media server, a backup target, a database) is made with `aerie "
-                f"container new` from a compose file you write in this folder, each service's data on the "
+                f"container add` from a compose file you write in this folder, each service's data on the "
                 f"node's own store, and a VM with `aerie vm`, under the space's Agents may dials; the "
                 f"Library's apps (`aerie tool search`) are compose files already vetted. A repository added "
                 f"to the space later makes it a coding space; until then nothing here is code.")
@@ -240,21 +241,10 @@ def identity_line(project):
             + (f" Its id is {pid}, which never changes." if pid else ""))
 
 
-# The project's Agents may dials as they stand (the operator, 27 Oct: a
+# The project's Agents may dials as they stand (a
 # session told only the defaults said a release would wait on the owner's
 # answer where the dial was auto), in the words aerie settings and the
-# Permissions view use; the same record and defaults as settings-verbs.py.
-DIALS = (("Add to roadmap", "gate.roadmap", "auto"), ("File bugs", "gate.bugs", "auto"),
-         ("Add rules", "gate.rules", "auto"), ("Fill in build and test", "gate.settings", "auto"),
-         ("Add to the design", "gate.design", "auto"), ("Write the wiki", "gate.wiki", "auto"),
-         ("Run its container", "devbuild", "deny"), ("Make VMs", "makevms", "deny"),
-         ("Install a tool pack", "installpacks", "ask"),
-         ("Report AerieOS bugs", "report", "auto"), ("Sign a build", "sign", "ask"),
-         ("Manage signing keys", "keys", "ask"), ("Tag and publish a release", "release", "ask"),
-         ("Use a lent PC", "pc", "deny"))
-# The dials a project with no repository keeps (R208): what a session may
-# run and ask for, none of what it would enter into a notebook or ship.
-WORK_DIALS = ("devbuild", "makevms", "installpacks", "report", "pc")
+# Permissions view use: the one table of them is prefs.DIALS.
 # (project) -> what a session may move the version by (version.policy), set
 # where the version module is at hand.
 version_policy = None
@@ -270,17 +260,14 @@ def dials_line(project):
         rec = prefs_mod.get(project) or {}
     except Exception:                                            # noqa: BLE001
         return ""
-    gate = rec.get("gate") if isinstance(rec.get("gate"), dict) else {}
-    said = []
-    # A project with no repository (R208) has only the dials that need no
+    # A project with no repository has only the dials that need no
     # code: the notebook's, the signing, release and version ones are
     # nothing's there.
     work = is_work(project)
-    for label, key, dflt in DIALS:
-        if work and key not in WORK_DIALS:
-            continue
-        v = gate.get(key[5:]) if key.startswith("gate.") else rec.get(key)
-        said.append(f"{label} {v or dflt}")
+    # The table is the settings module's own, read from it directly: what
+    # this is handed (prefs_mod) is whoever holds the records.
+    import prefs as dial_table                                   # noqa: PLC0415
+    said = [f"{label} {value}" for label, value, _key in dial_table.dials_of(rec, work)]
     if version_policy and not work:
         try:
             said.append(f"Move the version {version_policy(project)}")
@@ -300,7 +287,7 @@ def reads_line(project):
             reads = []
     # Its own project's other repositories are read as well (reads_trees),
     # and they are its own to change: the identity line names them, and
-    # here they would be called read-only (the operator, 27 Oct).
+    # here they would be called read-only.
     several = repos_fn(project) if repos_fn else None
     own = {d for d, _lab in (several[2] if several else [])}
     reads = [r for r in reads if r not in own]
@@ -321,9 +308,9 @@ def reads_line(project):
 
 # What the notebook's Design view holds, said in the briefing when there is
 # one, so a project designed before its first line of code is built to the
-# design from the start (the operator, 28 Sep): the themes, the pages by
+# design from the start: the themes, the pages by
 # name, the rules, and where aerie design show reads each.
-_DESIGN = "<!-- BUILDERBOT:DESIGN -->"
+_DESIGN = "<!-- BRIEFING:DESIGN -->"
 
 
 def design_line(project):
@@ -337,7 +324,7 @@ def design_line(project):
             "ask": "a save of yours waits for the operator's approval on the notebook",
             "deny": "the space refuses a session's save, so say in your reply what you would put there"}[dial]
     if not rec:
-        # Nothing designed beforehand (the operator, 29 Sep): build as you
+        # Nothing designed beforehand: build as you
         # would, then put what you arrived at into the notebook so the next
         # session finds it there.
         return ("The notebook's Design view is empty: no theme, no page, no design rule. Build as you "
@@ -372,7 +359,16 @@ def design_line(project):
               "(`aerie design file > docs/design-language.md`); the notebook never writes it into the tree by itself. What the "
               "design leaves open and you had to decide (a color it does not name, a page it does not have, "
               "a choice of its language nobody has made) "
-              f"goes back into it with `aerie design save` so it is complete; under the space's dial, {fill}.")
+              f"goes back into it with `aerie design save` so it is complete; under the space's dial, {fill}. "
+              # The design is what keeps a space's pages alike, so both kinds
+              # of ask about a look end in it: one that is out of step is put
+              # right by its rule, and one a person wants different is kept
+              # as that page's own, which no later pass then puts back in line.
+              "When the person points at something out of step with the rest of the space (a gap, an inset, "
+              "a control unlike its siblings: an inconsistency, not a choice of theirs), fix it everywhere it "
+              "stands and read the design for it: follow the rule it has, write the one it lacks, and say "
+              "which it was. When they ask for one page to differ on purpose, that is a rule of that page's "
+              "own: save it under the page in the design, so it is kept and never put back in line.")
 
 
 def _design_dial(project):
@@ -416,12 +412,12 @@ BRIEFING_PATHS = [Path(os.environ["BRIEFING_MD"])] if os.environ.get("BRIEFING_M
     Path("/opt/aerieos/templates/briefing.md"),
     Path(__file__).resolve().parents[2] / "config" / "templates" / "briefing.md",
 ]
-_IF = re.compile(r"<!-- BUILDERBOT:IF ([^>]*?) *-->")
-_END = "<!-- BUILDERBOT:END -->"
+_IF = re.compile(r"<!-- BRIEFING:IF ([^>]*?) *-->")
+_END = "<!-- BRIEFING:END -->"
 
 
 def briefing(project, gates=True):
-    """How this machine works, as every session on it is told (R63), whole:
+    """How this machine works, as every session on it is told, whole:
     the core, the project's own lines and every topic. `gates` off keeps
     the sections the tree would leave out, for `aerie help TOPIC` on a
     project that is not an Android one.
@@ -460,7 +456,7 @@ def briefing(project, gates=True):
         if m:
             bits = m.group(1).split()
             # `node:gpu` is evidence the node gives rather than the tree;
-            # `repo:any` is the project having a repository at all (R208).
+            # `repo:any` is the project having a repository at all.
             skip = gates and not any((bool(node_gpu and node_gpu(project)) if g == "node:gpu"
                                       else (not is_work(project)) if g == "repo:any"
                                       else _has(tree, g))
@@ -518,7 +514,7 @@ def topics(project):
     return [(slug, gist, len(body.encode("utf-8"))) for slug, _, gist, body in split(briefing(project))[1]]
 
 
-# The tool packs added here (R77), name to {label, guidance}: set by the
+# The tool packs added here, name to {label, guidance}: set by the
 # server (toolpacks.packs) and by aerie preamble, which reads the same file.
 packs_of = None
 
@@ -537,7 +533,7 @@ def _packs_on(project):
 
 def packs_line(project):
     """The tool packs a session here may use, said where it learns its
-    project, and the way to ask for a tool on its node (R169 step 5), a
+    project, and the way to ask for a tool on its node, a
     toolchain AerieOS ships or a pack of the vetted catalog, as the
     project's Install a tool pack dial says."""
     on = _packs_on(project)
@@ -563,7 +559,7 @@ def topic(project, slug):
     none by that name. Every topic answers, the tree's gates aside: a
     question about the emulator on a project with no Android is still a
     question. tool-NAME is a tool pack's own guidance, for a project that
-    uses the pack (R77)."""
+    uses the pack."""
     if slug.startswith("tool-"):
         rec = _packs_on(project).get(slug[5:])
         if rec is not None:
@@ -583,7 +579,7 @@ def _has(tree, pattern):
 
 
 def memory_part(project, uid="", agent=""):
-    """The account's memories on each repository of the project (R152): the
+    """The account's memories on each repository of the project: the
     index of each, as Claude Code loads its own at a session's start, so a
     session of any coding agent starts knowing them, and the way to save
     one on the repository it is about, which keeps it with that repository
@@ -596,7 +592,8 @@ def memory_part(project, uid="", agent=""):
     members = got[2] if got else [(project, (label_of(project) if label_of else "") or project)]
     ws = os.environ.get("WORKSPACE", "/workspace")
     share = SHARES["memory"] // max(1, len(members))
-    claude = agent in ("", "claude")
+    import agents
+    claude = agent in ("", agents.default().id)
     many = len(members) > 1
     out, left = [], []
     for d, label in members:
@@ -634,7 +631,7 @@ def parts(project, reply="", asks="", uid="", agent=""):
 
     The briefing's core first, then the house rules, then the person's own
     settings: what a session is held to, short, before anything it reads
-    for reference (R200). Then the rest of the briefing, what is running,
+    for reference. Then the rest of the briefing, what is running,
     and what there is to work on.
 
     Each store answers "" when it has nothing, and an empty piece contributes
@@ -643,7 +640,7 @@ def parts(project, reply="", asks="", uid="", agent=""):
     """
     out = []
     whole = {}
-    # A project with no repository (R208) has no notebook and no
+    # A project with no repository has no notebook and no
     # repositories to brief on: those parts are left out, not said empty.
     work = is_work(project)
 
@@ -659,8 +656,8 @@ def parts(project, reply="", asks="", uid="", agent=""):
                      ("rules", lambda: rules_mod.fitted(project, SHARES["rules"])),
                      ("replies", lambda: (person_part(reply, asks), "")),
                      ("briefing", lambda: brief("rest")),
-                     # What is running, as a fact rather than a guess (R75
-                     # step 5): a session argued from a build it assumed once.
+                     # What is running, as a fact rather than a guess:
+                     # a session argued from a build it assumed once.
                      ("live", lambda: (live_fn() if live_fn else "", "")),
                      ("roadmap", lambda: (roadmap_mod.brief(project), "")),
                      ("bugs", lambda: (bugs_mod.brief(project), "")),
@@ -684,7 +681,7 @@ def parts(project, reply="", asks="", uid="", agent=""):
 
 
 def repos_part(project):
-    """For a session on a project of several repositories (R136): what the
+    """For a session on a project of several repositories: what the
     project is, each repository's tree, and each other repository's rules,
     roadmap and bugs under its name, as this one's are above. Its rules
     share the rules' room between them."""
@@ -698,7 +695,10 @@ def repos_part(project):
              f"This session is {name} ({pid}), a space of {len(members)} repositories, and works in every one: "
              f"each is its own repository with its own notebook, git host, CI and releases. Each tree below is "
              f"yours to write (a worktree of it on this session's branch, where you have one); aerie answers for "
-             f"the repository whose tree you run it in, and `aerie -p NAME` for another.",
+             f"the repository whose tree you run it in, and `aerie -p NAME` for another. To act in another, "
+             f"change into its tree in a call of its own and run the verb bare: the coding agent's own check "
+             f"lets an aerie verb the space allows through only as a bare command, so one behind `cd ... &&` or "
+             f"`-p` is judged by it, and may be refused though the space allows it.",
              ""]
     for d, label in members:
         lines.append(f"- {label}: {ws}/{d}{' (this briefing is its own, above)' if d == project else ''}")
@@ -712,7 +712,7 @@ def repos_part(project):
     return "\n".join(lines)
 
 
-# ---- what a prompt names on the record (R202) ---------------------------------
+# ---- what a prompt names on the record ---------------------------------
 # The block carries counts; the items and bugs a prompt is about arrive on
 # that prompt, through the hook every prompt already runs, the way a named
 # rule does: the titles whose words the person typed, or whose number they
@@ -741,7 +741,7 @@ def _words(text):
 
 def mentioned(project, text, told=()):
     """(what to say, the names to remember) for the open roadmap items and
-    bugs that `text`, what a person typed, names: by number (R4, B7) or by
+    bugs that `text`, what a person typed, names: by number or by
     two or more words shared with the title. `told` is what this
     conversation was handed already, left out."""
     words = _words(text)
@@ -792,13 +792,13 @@ def mentioned(project, text, told=()):
 
 
 def for_agent(agent_id, text):
-    """The block as a session of this coding agent reads it (R95 step 5):
+    """The block as a session of this coding agent reads it:
     Claude's as it is; another agent's with one line ahead of it saying
     what it is, and that this briefing, the house rules and bb hold for it
     as for any agent's session here."""
     import agents
     a = agents.get(agent_id)
-    if not a or a.id == "claude" or not text:
+    if not a or a.id == agents.default().id or not text:
         return text
     return (f"This session runs {a.product}, AerieOS's {a.name} agent. Everything below holds for it "
             "as for a Claude session: where this briefing says Claude, read the session you are; "

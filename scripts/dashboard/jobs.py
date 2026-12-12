@@ -38,6 +38,11 @@ import threading
 import time
 import traceback
 
+# The library beside this folder, where the product's names are read (this
+# module is also loaded by its file alone).
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
+import product  # noqa: E402
+
 nodes = None
 RUNNERS = {}
 _runs = {}                       # job id -> Run, for the watcher and cancel
@@ -124,6 +129,7 @@ class Run:
         self.node = job["node"]
         self.canceled = False
         self.proc = None
+        self._ending = None          # the process a cancel is already ending
         self._buf = []
         self._seq = 0
         self._at = time.time()          # last flush
@@ -177,18 +183,29 @@ class Run:
         """Asked to stop: the process group, not the process. A compose CLI
         waiting on a pull leaves the download running if only the CLI is
         signalled. What is already built stays; an abort is for the rest of
-        the work, not for undoing what finished."""
+        the work, not for undoing what finished. Ended as a job out of
+        time is (end): TERM, then KILL for one that does not go, beside
+        the caller so nobody waits on it. Its pipes are left to the thread
+        reading them, which sees the end and reports it."""
         self.canceled = True
         p = self.proc
-        if p is not None:
-            kill_group(p)
+        if p is None or self._ending is p:
+            return
+        self._ending = p
+        threading.Thread(target=end, args=(p,), kwargs={"grouped": leads_group(p), "grace": CANCEL_GRACE_S, "close": False},
+                         daemon=True).start()
 
 
-def kill_group(p):
+CANCEL_GRACE_S = 10          # seconds a canceled job has to end by itself after TERM
+
+
+def leads_group(p):
+    """Whether the process leads a group of its own, which is what end's
+    signal to a group reaches: a job's command is started so."""
     try:
-        os.killpg(os.getpgid(p.pid), signal.SIGTERM)
+        return os.getpgid(p.pid) == p.pid
     except (OSError, ProcessLookupError):
-        pass
+        return False
 
 
 def end(p, grouped=True, grace=5, close=True):
@@ -300,8 +317,8 @@ def run_exec(job, run):
                     "error": f"not enrolled for {c}"}
     timeout = int(spec.get("timeout") or 600)
     env = dict(os.environ)
-    env["BUILDERBOT_NODE"] = job["node"]
-    env["BUILDERBOT_JOB"] = job["id"]
+    product.hand(env, "NODE_ID", job["node"])
+    product.hand(env, "JOB", job["id"])
     # Only local work reaches this runner. Everything on a node is the
     # agent's, compose included, and runner_of places it there, so a job
     # arriving here for another node is a placement fault, not something to
@@ -420,28 +437,36 @@ def healthz():
             "runner": _started[0]}, 200
 
 
+def _label(v):
+    """A label's value as the exposition format writes it: a backslash, a
+    quote and a line break escaped, so a name never ends its label or its
+    line."""
+    return str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", " ")
+
+
 def metrics_text():
     """Prometheus exposition, from the same counts. Authenticated: a queue
     depth is not a secret, but a node list is a map of the operator's
     machines and this carries one name per node."""
     c = nodes.job_counts()
-    out = ["# HELP builderbot_jobs Jobs by state.", "# TYPE builderbot_jobs gauge"]
+    M = product.COMMAND
+    out = [f"# HELP {M}_jobs Jobs by state.", f"# TYPE {M}_jobs gauge"]
     for k, v in sorted(c["jobs"].items()):
-        out.append(f'builderbot_jobs{{state="{k}"}} {v}')
-    out += ["# HELP builderbot_nodes Nodes by state.", "# TYPE builderbot_nodes gauge"]
+        out.append(f'{M}_jobs{{state="{k}"}} {v}')
+    out += [f"# HELP {M}_nodes Nodes by state.", f"# TYPE {M}_nodes gauge"]
     for k, v in sorted(c["nodes"].items()):
-        out.append(f'builderbot_nodes{{state="{k}"}} {v}')
-    out += ["# HELP builderbot_node_running Jobs running on a node.",
-            "# TYPE builderbot_node_running gauge"]
+        out.append(f'{M}_nodes{{state="{k}"}} {v}')
+    out += [f"# HELP {M}_node_running Jobs running on a node.",
+            f"# TYPE {M}_node_running gauge"]
     for n in nodes.node_list():
-        name = n["name"].replace('"', "'")
-        out.append(f'builderbot_node_running{{node="{name}",kind="{n["kind"]}"}} '
+        name = _label(n["name"])
+        out.append(f'{M}_node_running{{node="{name}",kind="{n["kind"]}"}} '
                    f'{nodes.job_running(n["id"])}')
         s = (n.get("reported") or {}).get("sample") or {}
         if "cpu_pct" in s:
-            out.append(f'builderbot_node_cpu_pct{{node="{name}"}} {s["cpu_pct"]}')
+            out.append(f'{M}_node_cpu_pct{{node="{name}"}} {s["cpu_pct"]}')
         if "mem_used_mb" in s:
-            out.append(f'builderbot_node_mem_used_mb{{node="{name}"}} {s["mem_used_mb"]}')
+            out.append(f'{M}_node_mem_used_mb{{node="{name}"}} {s["mem_used_mb"]}')
     return "\n".join(out) + "\n"
 
 

@@ -16,7 +16,7 @@
 # (nodes/install-controller.sh): every tree ships this file.
 #
 # Dev builds publish by themselves, so their signer is the key the release
-# build holds (its secret AERIEOS_RELEASE_KEY) and its spare:
+# build holds (its secret AERIE_RELEASE_KEY) and its spare:
 # config/aerieos-release.pub's keys as OpenSSH public keys, written here by
 # tools/release-signers.py --write and never typed (aerie lint holds them).
 aerieos-dev namespaces="aerieos-dev" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC65rdjAZZY0ad55f/HT6WeaGdkEyTlWSH9eJVDZgugY
@@ -27,4 +27,6 @@ aerieos-dev namespaces="aerieos-dev" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFmZ+JS
 # repository, CI or a controller. Its line goes under this comment, as
 # tools/release-sign.py key prints it, committed by hand. Until it is here
 # no stable release is taken, and an update to one says no stable signer is
-# named yet.
+# named yet. A second line is its spare, kept apart from the first: a key
+# that is lost or no longer trusted is taken away by a release the other
+# signed (config/release-revoked says how, and keeps the record).

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The Storage tab (R169): what every node's disks hold, by project. The
+// The Storage tab: what every node's disks hold, by project. The
 // harness's fixture node is enrolled by hand with a walk in its census; the
 // tab lists it with its filesystems as meters, its stores, and its projects
 // largest first; Measure now queues the agent's storage job.
@@ -18,14 +18,14 @@ const shipped = (await api('/api/v1/nodes')).agent || {};
 const WALK = { at: Math.floor(Date.now() / 1000) - 600, took_s: 4,
   filesystems: [{ path: '/', source: '/dev/vda2', type: 'ext4', ro: false, total_mb: 128000, used_mb: 96000, free_mb: 32000, also: [] },
                 { path: '/mnt/share', source: 'nas:/export', type: 'nfs', ro: false, total_mb: 50000000, used_mb: 38000000, free_mb: 12000000, also: [] }],
-  stores: { cache: { path: '/var/lib/builderbot/cache', fs: '/', used_mb: 4200 }, artifacts: { path: '/var/lib/builderbot/artifacts', fs: '/', used_mb: 900 } },
+  stores: { cache: { path: '/var/lib/aerieos/cache', fs: '/', used_mb: 4200 }, artifacts: { path: '/var/lib/aerieos/artifacts', fs: '/', used_mb: 900 } },
   projects: { alpha: { workspace: 300, cache: 4000, builds: 2100 }, beta: { cache: 200, artifacts: 900 } },
   workspace: { path: '/workspace', fs: '/' }, homes: { path: '/home/bb', mb: 2500, fs: '/' },
   docker: { kinds: [{ kind: 'Images', count: 3, mb: 1500, reclaimable_mb: 400 }, { kind: 'Build Cache', count: 9, mb: 700, reclaimable_mb: 650 }],
             root: '/var/lib/docker', fs: '/' }, slow: [],
-  // Each project's phones (R123): one idle, one running.
-  phones: [{ project: 'alpha', uid: '', name: 'builderbot-36', mb: 4096, running: false },
-           { project: 'alpha', uid: '', name: 'builderbot-35', mb: 2048, running: true }] };
+  // Each project's phones: one idle, one running.
+  phones: [{ project: 'alpha', uid: '', name: 'aerieos-36', mb: 4096, running: false },
+           { project: 'alpha', uid: '', name: 'aerieos-35', mb: 2048, running: true }] };
 const en = await (await fetch(base + '/api/v1/agent/enroll', { method: 'POST',
   headers: { Authorization: 'Bearer ' + minted.token, 'Content-Type': 'application/json' },
   body: JSON.stringify({ census: { cpu: 4, mem_mb: 8192, system: 'linux', arch: 'x86_64', storage: WALK },
@@ -38,31 +38,38 @@ await page.waitForSelector('.storagetab [data-stnode]', { timeout: 15000 });
 const row = await page.evaluate(() => (storageList || []).find(n => n.name === 'diskbox'));
 ok(row && row.measured && row.projects.map(p => p.name).join() === 'alpha,beta' && row.projects[0].total === 6400 && !row.other,
    `the tab lists the node with its spaces largest first, every one named for an administrator (${JSON.stringify(row?.projects)})`);
-// One node at a time, picked in the bar like Toolchains (the operator, 11 Oct).
-await page.waitForFunction(() => [...document.querySelectorAll('.pane .bar select#ndPick option')].some(o => o.textContent === 'diskbox'), null, { timeout: 15000 });
+// One node at a time, picked in the bar like Toolchains.
+await page.waitForFunction(() => [...document.querySelectorAll('.pane .bar select#ndPick option')].some(o => o.textContent === 'diskbox'), null, { timeout: 15000,
+  // What the header had instead, what each list held, and which reads were
+  // still out, when the picker never named the node.
+  tell: () => ({ bar: document.querySelector('.pane .bar')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 200),
+    picks: [...document.querySelectorAll('.pane .bar select#ndPick option')].map(o => o.textContent),
+    nodes: nodesList === null ? null : nodesList.map(n => `${n.name} ${n.state} ${n.live}`), said: nodesErr, stale: nodesStale,
+    storage: (storageList || []).map(n => `${n.name} ${n.live}`),
+    out: [...readings].filter(([, r]) => r.busy).map(([k, r]) => `${k} for ${Date.now() - r.at} ms`) }) });
 ok(await page.$eval('.pane .bar label.pick select#ndPick', s => [...s.options].some(o => o.textContent === 'diskbox')),
    'the bar picks the node, as Toolchains does');
 await page.selectOption('.pane .bar #ndPick', minted.id);
 const sect = `.storagetab [data-stnode="${minted.id}"]`;
 await page.waitForSelector(sect, { timeout: 10000 });
-const drawn = await page.$eval(sect, s => ({ status: 'measured ' + ([...s.querySelectorAll('.toolstate .fact')].find(f => f.querySelector('dt')?.textContent === 'Measured')?.querySelector('dd')?.textContent.trim() || ''),
-  // Each filesystem a card titled by its mount (R218 step 47), its meter "used".
+const drawn = await page.$eval(sect, s => ({ status: s.querySelector('.toolstate .pgline')?.textContent.trim() || '',
+  // Each filesystem a card titled by its mount, its meter "used".
   meters: [...s.querySelectorAll('details[data-sect^="storage:fs:"] > summary .t')].map(l => l.textContent),
   used: [...s.querySelectorAll('.ndmeter .lbl')].every(l => l.textContent === 'used'),
   vals: [...s.querySelectorAll('.ndmeter .val')].map(v => v.textContent),
   stores: /cache store/.test(s.textContent) && /Docker/.test(s.textContent) && /reclaimable/.test(s.textContent),
   proj: [...s.querySelectorAll('.stproj:not(.sthead) .name')].map(n => n.textContent.trim()),
   // Measure now on the head's action row under its facts, as a node's
-  // buttons are on the Nodes page (the operator, 29 Oct), and no Refresh
-  // (17 Oct): the walk lands with the census the page follows.
+  // buttons are on the Nodes page, and no Refresh:
+  // the walk lands with the census the page follows.
   measure: !!document.querySelector('.storagetab .pghead .actbar [data-stmeasure]') && !document.querySelector('.storagetab .docbarrow [data-stmeasure]') && !document.querySelector('#stReload'),
-  // Each meter's block: what AerieOS holds on that disk, largest first (R203).
+  // Each meter's block: what AerieOS holds on that disk, largest first.
   disks: [...s.querySelectorAll('.stdisk')].map(d => { const rows = []; let e = d.nextElementSibling;
     while (e && e.classList.contains('row')){ rows.push(e.querySelector('.name, .sub').textContent.trim().split(' ·')[0]); e = e.nextElementSibling; }
     return `${d.closest('details').querySelector('summary .t').textContent}: ${rows.join(', ')}`; }) }));
 ok(/measured 10 min ago/.test(drawn.status) && drawn.meters.join() === '/,/mnt/share' && drawn.used && /93\.8 GB \/ 125 GB/.test(drawn.vals[0])
    && drawn.stores && drawn.proj.join('|') === 'alpha|beta' && drawn.measure,
-   `...the node: each filesystem a meter, the stores and Docker's share, the spaces in rows, Measure now under the head's facts (${JSON.stringify(drawn)})`);
+   `...the node: each filesystem a meter, the stores and Docker's share, the spaces in rows, Measure now on the head's action row, when it was measured on its line (${JSON.stringify(drawn)})`);
 ok(drawn.disks.join(' | ') === '/: cache store, the accounts\' homes, Docker, artifacts store, synced copies | /mnt/share: ',
    `...and under each meter what AerieOS holds on that disk, largest first, the share with nothing on it bare (${JSON.stringify(drawn.disks)})`);
 // The meters are one stack: every track the same width, the values one column.
@@ -81,8 +88,8 @@ const back = await page.waitForFunction(id => {
 ok(back, 'Measure now reads Measure now again once its press is answered, not Asking');
 if (job) await api('/api/v1/jobs', { action: 'cancel', id: job.id });
 
-// The page measures, and each thing is freed on the page that manages it
-// (the operator, 23 Oct): its phones are listed here with a link to the
+// The page measures, and each thing is freed on the page that manages it:
+// its phones are listed here with a link to the
 // Emulator page, where each has its Remove, refused while one runs; no
 // prune and no clear is pressed here.
 await section("The page measures, and each thing is freed on the page that manages it", async () => {
@@ -92,7 +99,7 @@ await section("The page measures, and each thing is freed on the page that manag
              buttons: document.querySelectorAll('.storagetab [data-stavd], .storagetab [data-stclear], .storagetab [data-stdprune]').length,
              link: /Emulator page/.test(s?.textContent || '') };
   });
-  ok(seen.rows.length === 2 && /builderbot-36/.test(seen.rows[0]) && /running/.test(seen.rows[1]) && seen.buttons === 0 && seen.link,
+  ok(seen.rows.length === 2 && /aerieos-36/.test(seen.rows[0]) && /running/.test(seen.rows[1]) && seen.buttons === 0 && seen.link,
      `Storage lists each phone, largest first, with no button of its own and the way to the Emulator page (${JSON.stringify(seen)})`);
   await page.evaluate(id => { emuNode = id; openEmulator(); }, minted.id);
   await page.waitForSelector('.emutab details[data-sect="emulator:phones"] .emphone', { timeout: 15000 });
@@ -105,13 +112,114 @@ await section("The page measures, and each thing is freed on the page that manag
   await page.click('.emutab [data-emuphone="alpha"]');
   const avd = await until(async () => ((await api('/api/v1/jobs?active=1')).jobs || [])
     .find(x => x.type === 'avd-remove' && x.node === minted.id), 10000, 250);
-  ok(avd && avd.spec?.name === 'builderbot-36' && avd.spec?.project === 'alpha',
+  ok(avd && avd.spec?.name === 'aerieos-36' && avd.spec?.project === 'alpha',
      `Remove asks, then queues the phone's removal on that node (${JSON.stringify(avd?.spec || null)})`);
   if (avd) await api('/api/v1/jobs', { action: 'cancel', id: avd.id });
-  const refused = await api('/api/emulator', { action: 'phone-remove', node: minted.id, project: 'alpha', uid: '', name: 'builderbot-35' });
+  const refused = await api('/api/emulator', { action: 'phone-remove', node: minted.id, project: 'alpha', uid: '', name: 'aerieos-35' });
   ok(/running/.test(refused.error || ''), `a running phone is refused by the server too (${refused.error})`);
 });
-// The array's parity check (R163 step 15): offered where the machine's
+// The Machines header is drawn from the node list on every page of the
+// group. Storage reads a list of its own, so nothing on it asked for the
+// nodes again: a node that changed while it was on show kept its old pill
+// and its old line in the picker until the Nodes page was visited.
+await section("The group's header follows the nodes on a page that only wears it", async () => {
+  await page.evaluate(() => openStorageTab());
+  await page.waitForSelector('.pane .bar #ndPick', { timeout: 15000 });
+  await page.selectOption('.pane .bar #ndPick', minted.id);
+  await page.waitForSelector('.pane .bar .ndstate', { timeout: 15000 });
+  const pill = () => page.$eval('.pane .bar .ndstate', b => b.textContent.trim()).catch(() => 'no pill');
+  const says = (re, want) => page.waitForFunction(([src, w]) => new RegExp(src).test(document.querySelector('.pane .bar .ndstate')?.textContent.trim() || '') === w,
+    [re.source, want], { timeout: 15000 }).then(() => true, () => false);
+  await api('/api/v1/nodes', { action: 'drain', id: minted.id });
+  ok(await says(/^draining/, true), `a node drained while Storage is on show reads draining on the header's pill there (${await pill()})`);
+  // ...and one that changed while no page that draws the list was on show
+  // is read again by the header the next time one wears it.
+  await page.evaluate(() => openUsersTab());
+  await page.waitForFunction(() => tabOf(panes[0])?.kind === 'users', null, { timeout: 15000 });
+  await api('/api/v1/nodes', { action: 'online', id: minted.id });
+  const marked = await page.waitForFunction(() => nodesStale, null, { timeout: 15000 }).then(() => true, () => false);
+  await page.evaluate(() => openStorageTab());
+  ok(marked && await says(/^draining/, false), `...and one put back online behind another page reads so when Storage is opened again (${await pill()}, the list marked stale: ${marked})`);
+});
+// The Files page, a folder deleted under it: the listing's refusal came with
+// the node's places and the page dropped them, leaving one red line and no
+// way off it.
+await section("A folder gone under the Files page leaves its places and the way back", async () => {
+  const roots = [{ path: '/mnt/tank', label: 'tank', kind: 'pool' }];
+  const head = { node: minted.id, name: 'diskbox', roots, serves: true, live: true };
+  await page.route('**/api/node-files?*', r => {
+    const q = new globalThis.URL(r.request().url()).searchParams, path = q.get('path') || '';
+    const body = !q.get('root') ? head
+      : path === 'old' ? { ...head, error: 'no such folder', gone: true }
+      : path === 'shut' ? { ...head, error: 'diskbox did not answer' }
+      : path === '.aerieos-trash' ? { ...head, entries: [], truncated: false }
+      : { ...head, entries: [{ name: 'old', kind: 'dir', size: 0, mtime: 1700000000, mode: 'drwxr-xr-x', owner: 'root' }], truncated: false };
+    return r.fulfill({ json: body });
+  });
+  try {
+    await page.evaluate(() => openFilesTab());
+    await page.waitForSelector('.filestab [data-fxopen="old"]', { timeout: 15000, tell: 'the Files page lists the stubbed place, its one folder a row' });
+    const look = () => page.evaluate(() => ({
+      places: [...document.querySelectorAll('.filestab .fxplaces [data-fxroot]')].map(b => b.dataset.fxroot),
+      up: !!document.querySelector('.filestab .fxcrumbs [data-fxgo=""]'),
+      said: document.querySelector('.filestab .fxmain .fxempty, .filestab .fxmain .notice')?.textContent.trim() || '',
+      red: !!document.querySelector('.filestab .fxmain .notice.bad'),
+      acts: document.querySelectorAll('.filestab .flbarend button, .filestab .flbarend input').length,
+      lone: !!document.querySelector('.filestab .doclist > .field > .notice.bad'),
+    }));
+    await page.evaluate(() => flGo(flRoot, 'old'));
+    await page.waitForFunction(() => fl?.error && !readBusy('files'), null, { timeout: 15000 });
+    await page.waitForSelector('.filestab .fxmain .fxempty', { timeout: 15000 });
+    const gone = await look();
+    ok(gone.places.length === 1 && gone.up && /no longer there/.test(gone.said) && !gone.red && !gone.lone && gone.acts === 0,
+       `a folder that is gone is said in its place, the places and the way up still there and nothing offered to do in it (${JSON.stringify(gone)})`);
+    await page.click('.filestab .fxcrumbs [data-fxgo=""]');
+    const back = await page.waitForSelector('.filestab [data-fxopen="old"]', { timeout: 15000 }).then(() => true, () => false);
+    ok(back, '...and the crumb over it leads back to the place');
+    // Trash where nothing was deleted yet: the controller answers an empty
+    // one (fileexplorer.act), and the page says so.
+    await page.click('.filestab .fxplaces .fxtrash');
+    await page.waitForFunction(() => flInTrash() && !fl?.error && !readBusy('files'), null, { timeout: 15000 });
+    const bin = await look();
+    ok(/Nothing has been deleted from this place/.test(bin.said) && !bin.red && bin.places.length === 1,
+       `Trash in a place nothing was deleted from says so (${JSON.stringify(bin)})`);
+    await page.evaluate(() => flGo(flRoot, 'shut'));
+    await page.waitForSelector('.filestab .fxmain .notice.bad', { timeout: 15000 });
+    const shut = await look();
+    ok(shut.places.length === 1 && shut.up && /did not answer/.test(shut.said) && shut.red,
+       `a listing refused for another reason says it in red beside the same places (${JSON.stringify(shut)})`);
+  } finally {
+    await page.unroute('**/api/node-files?*');
+  }
+});
+// A Delete on the Files page goes to the place it was asked in: the page
+// may read again behind the question and stand at another place by the
+// time it is answered, and the names ticked were ticked where they were.
+await section("A Files delete goes to the place it was asked in", async () => {
+  // The answer is given after the page has moved behind the question.
+  page.answers.push(async () => { await page.evaluate(() => { flRoot = '/mnt/elsewhere'; flPath = ''; }); return 0; });
+  const got = await page.evaluate(async () => {
+    const keep = { post: postJSON, load: loadFiles, fl, node: flNode, root: flRoot, path: flPath, sel: [...flSel] };
+    const posted = [];
+    postJSON = async (url, body) => { if (url === '/api/node-files'){ posted.push(body); return { ok: true }; } return keep.post(url, body); };
+    loadFiles = () => Promise.resolve();
+    try{
+      fl = { roots: [{ path: '/mnt/asked', label: 'asked' }, { path: '/mnt/elsewhere', label: 'elsewhere' }], entries: [] };
+      flNode = 'n_asked'; flRoot = '/mnt/asked'; flPath = 'docs';
+      flSel.clear(); flSel.add('a.txt'); flSel.add('b.txt');
+      await flAct('delete', document.body);
+      return { posted, now: [flRoot, flPath] };
+    }finally{
+      postJSON = keep.post; loadFiles = keep.load; fl = keep.fl; flNode = keep.node; flRoot = keep.root; flPath = keep.path;
+      flSel.clear(); keep.sel.forEach(n => flSel.add(n));
+    }
+  });
+  ok(got.now[0] === '/mnt/elsewhere' && got.posted.length === 2
+     && got.posted.every(b => b.action === 'delete' && b.node === 'n_asked' && b.root === '/mnt/asked')
+     && JSON.stringify(got.posted.map(b => b.path)) === '["docs/a.txt","docs/b.txt"]',
+     `a Delete answered after the page moved to another place deletes what was ticked where it was ticked (${JSON.stringify(got)})`);
+});
+// The array's parity check: offered where the machine's
 // agent has it, its progress on the running pill, its result a fact.
 await section("The array's parity check", async () => {
   const got = await page.evaluate(async () => {
@@ -141,7 +249,7 @@ await section("The array's parity check", async () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     // The question put away, its leaving over.
     for (let i = 0; i < 100 && document.querySelector('.modal.askdlg:not([hidden])'); i++) await new Promise(r => setTimeout(r, 50));
-    // A pool another machine made, found on the disks (R163 step 1).
+    // A pool another machine made, found on the disks.
     // Laid over again until it draws: the page's poll reads the list again.
     for (let i = 0; i < 20 && !(out.found || []).length; i++){
       const m = (storageList || []).find(x => x.name === 'diskbox');
@@ -158,7 +266,43 @@ await section("The array's parity check", async () => {
   ok(got.asks.includes('Check') && got.asks.includes('Check and correct'), `Check parity asks: Check, or Check and correct (${JSON.stringify(got.asks)})`);
   ok(JSON.stringify(got.found) === '["tank:true"]', `a pool another machine made is listed with Import (${JSON.stringify(got.found)})`);
 });
-// Each share's places on an array taken over (R163): where its new files
+// Destroy on a pool's row asks for the pool's name typed, as a rollback
+// does: a yes with nothing typed destroys nothing, and the name typed sends
+// it with that name as the server's guard.
+await section("Destroy on a pool asks for its name typed", async () => {
+  const asked = page.dialogs.length;
+  page.answers.push(0, { index: 0, text: 'vault' });
+  const got = await page.evaluate(async () => {
+    const keepPost = postJSON, posted = [];
+    postJSON = async (url, body) => { if (body?.action === 'storage-pool'){ posted.push(body); return { ok: true }; } return keepPost(url, body); };
+    // Laid over the record each time, found each time: the page's poll reads
+    // the list again, and its rows are new ones.
+    const lay = () => { const n = (storageList || []).find(x => x.name === 'diskbox'); if (!n) return; Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
+      pools: [{ name: 'vault', health: 'online', size_mb: 100, alloc_mb: 10, free_mb: 90, vdevs: [] }] }); readMoved('storage'); drawPanes(); };
+    const press = async () => {
+      let b = null;
+      for (let i = 0; i < 30 && !b; i++){ lay(); await new Promise(r => setTimeout(r, 100)); b = document.querySelector('.storagetab .stpool[data-pool="vault"] [data-stpool="destroy"]'); }
+      if (!b) return false;
+      await b.onclick();
+      return true;
+    };
+    const out = {};
+    try{
+      openStorageTab();
+      out.found = await press();
+      out.untyped = posted.length;
+      await press();
+      out.typed = posted.map(b => `${b.pool} ${b.name} ${b.confirm}`);
+    }finally{ postJSON = keepPost; }
+    return out;
+  });
+  const said = page.dialogs.slice(asked).filter(d => /Type the pool's name to destroy it/.test(d));
+  ok(got.found && got.untyped === 0 && said.length === 2,
+     `Destroy on a pool asks for the pool's name typed, and a yes with nothing typed destroys nothing (${JSON.stringify(got)}; ${said.length} asked)`);
+  ok(JSON.stringify(got.typed) === '["destroy vault vault"]',
+     `...and its name typed sends the destroy with that name (${JSON.stringify(got.typed)})`);
+});
+// Each share's places on an array taken over: where its new files
 // land and the mover's from and to, said on its row, filled by its Edit,
 // and sent beside the share on Save.
 await section("Each share's places on an array taken over", async () => {
@@ -189,11 +333,11 @@ await section("Each share's places on an array taken over", async () => {
     } finally { ownMachine = keepOwn; postJSON = keepPost; }
     return out;
   });
-  ok(/New files land on cache; the mover takes them from cache to the array/.test(got.line) && /the mover takes 1 share's files from one place to another/.test(got.hint),
+  ok(/New files land on cache; the mover takes them from cache to the array/.test(got.line) && /the mover takes 1 share's files where each share's Edit says/.test(got.hint),
      `a share's row says where its new files land and what the mover does, and the array counts the shares it moves (${got.line.slice(0, 200)})`);
   ok(JSON.stringify(got.lands) === '["cache","fast","array"]' && got.movers.includes('') && got.movers.includes('cache>array') && got.movers.includes('array>fast') && !got.movers.includes('cache>cache'),
      `its Edit offers the pools in front of the disks and the array, and the mover from any of them to another (${JSON.stringify([got.lands, got.movers])})`);
-  if (process.env.BB_SHOTS){
+  if (process.env.AERIE_SHOTS){
     // The share's row and its Edit's places, at a desk and on a phone.
     const vp = page.viewportSize();
     for (const [w, name] of [[1440, 'desk'], [393, 'phone']]){
@@ -217,7 +361,7 @@ await section("Each share's places on an array taken over", async () => {
       await page.waitForFunction(() => { const d = document.querySelector('.storagetab details[data-sect="storage:shares"]');
         return d && d.open && d.getBoundingClientRect().height > 0 && !d.getAnimations({ subtree: true })
           .some(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)); }, null, { timeout: 10000 }).catch(() => {});
-      await page.locator('.storagetab details[data-sect="storage:shares"]').screenshot({ path: `${process.env.BB_SHOTS}/share-moves-${name}.png` });
+      await page.locator('.storagetab details[data-sect="storage:shares"]').screenshot({ path: `${process.env.AERIE_SHOTS}/share-moves-${name}.png` });
     }
     await page.evaluate(() => { ownMachine = window.__own; });
     await page.setViewportSize(vp);

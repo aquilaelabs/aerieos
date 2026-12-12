@@ -87,6 +87,15 @@ class OneReader(unittest.TestCase):
     def test_the_signer_signs_nothing_over_a_file_that_does_not_parse(self):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         sig = os.path.join(ROOT, "scripts", "agent", "agent.sig")
+        # The tree's own file, held as test_agent_release_sig holds it
+        # (alone_with, the same lock by name): put back here while that test
+        # stood between unlinking it and reading it, it found one.
+        import fcntl
+        import hashlib
+        lock = open(os.path.join(tempfile.gettempdir(), "aerieos-agent-sig-"
+                                 + hashlib.sha256(os.path.realpath(sig).encode()).hexdigest()[:16] + ".lock"), "w")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        self.addCleanup(lock.close)
         had = open(sig).read() if os.path.exists(sig) else None
         self.addCleanup(lambda: open(sig, "w").write(had) if had is not None else (os.path.exists(sig) and os.unlink(sig)))
         k = Ed25519PrivateKey.generate()
@@ -95,12 +104,12 @@ class OneReader(unittest.TestCase):
         # took the first two and signed.
         self.put(f"{NAME} {mine}\n{NAME} {B}\n{NAME} {C}\n")
         r = subprocess.run([sys.executable, SIGNER], capture_output=True, text=True, timeout=60, check=False,
-                           env=dict(os.environ, AERIEOS_RELEASE_PUB=self.pub, AERIEOS_RELEASE_KEY=k.private_bytes_raw().hex()))
+                           env=dict(os.environ, AERIE_RELEASE_PUB=self.pub, AERIE_RELEASE_KEY=k.private_bytes_raw().hex()))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("it names 3 keys", r.stderr)
         self.assertIn("nothing is signed", r.stderr)
         r = subprocess.run([sys.executable, SIGNER, "--check"], capture_output=True, text=True, timeout=60, check=False,
-                           env=dict(os.environ, AERIEOS_RELEASE_PUB=self.pub))
+                           env=dict(os.environ, AERIE_RELEASE_PUB=self.pub))
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
 
 
@@ -132,7 +141,7 @@ class HeldByLint(unittest.TestCase):
         self.assertEqual(len(releasepub.read(os.path.join(ROOT, "config", "aerieos-release.pub"))[0]), 2,
                          "the repository names the release key and its spare")
         aerie = open(os.path.join(ROOT, "scripts", "aerie"), encoding="utf-8").read()
-        self.assertIn('python3 "$BB_LIB/lint-checks.py" releasekey || rc=1', aerie)
+        self.assertIn('python3 "$AERIE_LIB/lint-checks.py" releasekey || rc=1', aerie)
 
 
 if __name__ == "__main__":

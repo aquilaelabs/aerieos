@@ -1,5 +1,5 @@
-"""bb waits out a restarting controller (R251): a refused connection is asked
-again with backoff for up to BB_CONTROLLER_WAIT seconds, since the request
+"""bb waits out a restarting controller: a refused connection is asked
+again with backoff for up to AERIE_CONTROLLER_WAIT seconds, since the request
 never reached a server; the session's gate is told at once; a hook, at 0,
 is answered at once; and a POST the server may have read is never sent
 twice, where a GET it hung up on is asked again."""
@@ -17,6 +17,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "lib"))
 import bbapi  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 
 def free_port():
@@ -44,10 +46,10 @@ class Wait(unittest.TestCase):
         self.port = free_port()
         self.home = tempfile.mkdtemp()
         self.env = dict(os.environ)
-        os.environ.update(BB_CONTROLLER=f"http://127.0.0.1:{self.port}", HOME=self.home,
-                          BB_PROJECT="alpha", BB_ACCOUNT_UID="u_1")
+        os.environ.update(AERIE_CONTROLLER=f"http://127.0.0.1:{self.port}", HOME=self.home,
+                          AERIE_PROJECT="alpha", AERIE_ACCOUNT_UID="u_1")
         os.environ.pop("XDG_CACHE_HOME", None)
-        os.environ.pop("BB_CONTROLLER_PIN", None)
+        os.environ.pop("AERIE_CONTROLLER_PIN", None)
         self.steps = bbapi.WAIT_STEPS
         bbapi.WAIT_STEPS = (0.3, 0.3, 0.3, 0.3, 0.3, 0.3)
         self.srv = None
@@ -61,11 +63,11 @@ class Wait(unittest.TestCase):
             self.srv.server_close()
 
     def gate(self):
-        with open(os.path.join(self.home, ".cache", "builderbot", "u", "u_1", "project", "alpha", "gate")) as f:
+        with open(os.path.join(self.home, ".cache", product.every("{slug}")[0], "u", "u_1", "project", "alpha", "gate")) as f:
             return json.load(f)
 
     def test_a_restart_is_waited_out(self):
-        os.environ["BB_CONTROLLER_WAIT"] = "5"
+        os.environ["AERIE_CONTROLLER_WAIT"] = "5"
 
         def up_later():
             time.sleep(0.8)
@@ -77,8 +79,8 @@ class Wait(unittest.TestCase):
         self.assertFalse(self.gate()["ok"], "the gate was told the moment nothing answered")
 
     def test_the_whole_budget_is_waited_not_only_the_steps(self):
-        # B772: the steps add up to 95s, and a longer budget was cut there.
-        os.environ["BB_CONTROLLER_WAIT"] = "2"
+        # The steps add up to 95s, and a longer budget was cut there.
+        os.environ["AERIE_CONTROLLER_WAIT"] = "2"
         bbapi.WAIT_STEPS = (0.2, 0.2)
 
         def up_later():
@@ -89,9 +91,9 @@ class Wait(unittest.TestCase):
         self.assertEqual(bbapi.request("/api/status"), (200, {"ok": True}))
 
     def test_no_route_to_the_host_is_waited_out_too(self):
-        # B771: the gap while builderbot-dev's container was replaced answered
+        # The gap while the dev instance's container was replaced answered
         # EHOSTUNREACH, and every call in it failed at once.
-        os.environ["BB_CONTROLLER_WAIT"] = "5"
+        os.environ["AERIE_CONTROLLER_WAIT"] = "5"
         self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), Ok)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         real, tries = bbapi._conn, []
@@ -107,7 +109,7 @@ class Wait(unittest.TestCase):
         self.assertEqual(len(tries), 3)
 
     def test_a_hook_is_answered_at_once(self):
-        os.environ["BB_CONTROLLER_WAIT"] = "0"
+        os.environ["AERIE_CONTROLLER_WAIT"] = "0"
         t = time.time()
         st, got = bbapi.request("/api/status")
         self.assertIsNone(st)
@@ -117,7 +119,7 @@ class Wait(unittest.TestCase):
         self.assertFalse(self.gate()["ok"])
 
     def test_a_post_the_server_hung_up_on_is_not_sent_twice(self):
-        os.environ["BB_CONTROLLER_WAIT"] = "5"
+        os.environ["AERIE_CONTROLLER_WAIT"] = "5"
         seen = []
         lst = socket.socket()
         lst.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -142,21 +144,21 @@ class Wait(unittest.TestCase):
         self.assertGreater(len(seen), 2, "a GET it hung up on is asked again")
         # shutdown wakes the accept the thread is blocked in, which close
         # alone does not: the listener lived on into the next module's tests
-        # and test_ciwatch's look then missed a finding (B287).
+        # and test_ciwatch's look then missed a finding.
         lst.shutdown(socket.SHUT_RDWR)
         lst.close()
 
 
 
 class AgentBehind(unittest.TestCase):
-    """R253: a job refused only because its node's agent is behind waits for
+    """A job refused only because its node's agent is behind waits for
     the agent's update, which the controller queues itself, and is sent again;
     nothing was done, so asking again does nothing twice."""
     def setUp(self):
         self.port = free_port()
         self.env = dict(os.environ)
-        os.environ.update(BB_CONTROLLER=f"http://127.0.0.1:{self.port}", BB_CONTROLLER_WAIT="90", BB_PROJECT="")
-        os.environ.pop("BB_CONTROLLER_PIN", None)
+        os.environ.update(AERIE_CONTROLLER=f"http://127.0.0.1:{self.port}", AERIE_CONTROLLER_WAIT="90", AERIE_PROJECT="")
+        os.environ.pop("AERIE_CONTROLLER_PIN", None)
         self.asked = []
         outer = self
 
@@ -192,7 +194,7 @@ class AgentBehind(unittest.TestCase):
         self.assertEqual(len(self.asked), 3)
 
     def test_a_hook_is_told_at_once(self):
-        os.environ["BB_CONTROLLER_WAIT"] = "0"
+        os.environ["AERIE_CONTROLLER_WAIT"] = "0"
         st, got = bbapi.request("/api/devapp", {"action": "rebuild"})
         self.assertEqual(st, 400)
         self.assertTrue(got.get("agent_behind"))

@@ -33,10 +33,10 @@ that header is exactly what made browsers pop their own dialog.
 
 The dashboard's own API runs commands from a fixed list; it takes a macro name,
 never a command string, and the list is `aerie`'s own commands rather than anything
-the page can compose. The one exception is a **custom command**: the operator's
-own lines, stored by one authenticated request and typed by another into a tty
-they are already sitting at with a full shell. Nothing runs in the dashboard's
-process either way, and anything else belongs in the terminal, which is one port
+the page can compose. The one exception is a **custom command**: a list of
+lines the controller holds in its state (`custom-commands.json`), typed by its
+id into a tty the person is already sitting at with a full shell. No request
+stores or changes one. Nothing runs in the dashboard's process either way, and anything else belongs in the terminal, which is one port
 away and honest about being a shell.
 
 ## The rail and the pages
@@ -44,11 +44,11 @@ away and honest about being a shell.
 **The page is a rail, a top bar, a page on show and the dock.** The rail
 down the left edge is eleven groups, each one press, in this order:
 **Home**; **Spaces** (Spaces, Analysis); **Build** (Library, Emulator,
-Phone, CI runner); **Containers** (Containers, VMs); **Controller** (This
-machine on a bare-metal install, Settings, Network, Keys, Audit);
-**Machines** (Nodes, Storage, Installed); **Sessions**; **Jobs** (Jobs,
-Schedules); **People** (Users, Roles); **Settings** (Profile); and
-**Help**. A group with several pages shows them as a sub-nav at the top of
+Phone); **Containers** (Containers, VMs); **Controller** (This
+controller on a bare-metal install, Settings, Network, Keys, Audit);
+**Machines** (Nodes, Clusters, Storage, Installed, CI runner, Files);
+**Sessions**; **Jobs** (Jobs, Schedules); **People** (Users, Roles);
+**You** (Profile); and **Help**. A group with several pages shows them as a sub-nav at the top of
 its page. A page an account's grants forbid is not drawn: People only for
 an account that may read accounts, the Controller group only for one that
 may read the controller. Every page has an address (`#/containers`,
@@ -74,11 +74,11 @@ lacks what it needs (no Docker, no Android tools, no CI runner yet).
 
 **Every page's top reads in one order**, each part there only when the page
 has it: a notice, the page's head (its name, its state as pills and its
-facts), its number tiles, then the control row with the search at the left
+facts), one status line of what it holds now, then the control row with the search at the left
 and the page's buttons at its right, the filter chips under the search
 (the big ones with counts, which narrow a list), and the small jump chips
 directly over the sections they scroll to. A notebook view reads the same,
-its tiles first. A single action sits in its head's top-right corner or
+its status line first. Home alone keeps number tiles. A single action sits in its head's top-right corner or
 beside the words it belongs with, never on a line of its own; on a phone
 the search keeps its buttons on its line while they fit.
 
@@ -147,20 +147,27 @@ control second: a red dot means something unread or something stopped, an
 **amber** one means a session is blocked on an answer. That second case is
 the reason it exists: a request to reach the phone, a container, a root
 command or a release shows up there with **Approve** and **Deny** on it,
-so answering does not depend on another page being open. Pinned in it, and
-not Clear's to dismiss, is what is waiting on you or stopping work: a
-notebook holding a session's changes, a node whose agent has an update, (in
-red) a node from another compatibility window, a red CI run. Those come from
-the state on every poll and leave the moment they stop being true.
+so answering does not depend on another page being open. The bell is two
+sections. **Active** is what waits on you, every ask pinned at its top in
+amber with invitations and a notebook holding a session's changes under them,
+then what stops work: a red CI run, a session an outage held, a disk failing,
+(in red) a node from another compatibility window. Nothing there can be
+dismissed: it comes from the state on every poll and leaves the moment it is
+answered or stops being true. **Earlier** is the rest: an ask answered or
+expired, no longer amber, saying how it went; what can be put away, such as a
+node whose agent has an update, each with Dismiss and no amber, since none of
+it waits on you; and the latest of what the page said, which Clear empties.
 
 **The Notifications page** (See all, at `#/notifications`) has the rest.
-Waiting on you comes first, when anything is waiting: every ask, invitation and held change as a row
-with its answer on the row, and the long part (a compose file, the lines a
-push flagged, a release's notes) whole in a box that scrolls inside itself.
+Active comes first, when anything is in it: every ask, invitation and held
+change as a row with its answer on the row, and the long part (a compose
+file, the lines a push flagged, a release's notes) whole in a box that
+scrolls inside itself, then what stops work, none of it with a ×.
 History follows: what the page has said to your account, each with its
 kind, when, its own × and, for a job, a button to its row on the Jobs page;
 chips narrow it to what was said, answers to asks, jobs or failures, and
-Clear empties it or the chip in force, asked first. An answer to an ask is
+Clear history empties it, or Clear with a chip on that chip's rows, asked
+first; nothing in Active is cleared. An answer to an ask is
 kept there as an answer, from the bell or from the page.
 
 **`aerie doctor`'s verdict** is the dot right after the bell, green, amber or
@@ -200,12 +207,10 @@ the previous one off that page in the same gesture, with nothing pruned.
 
 **Under the gear in the header, Dark, Light or System, and twelve color
 schemes**, with Profile below them; each scheme has a dark half and a light
-one. Nostromo is the ship in both: its dark half the metal hallways, cold
-blue-black steel, deck grating, silver pipe under amber lamps, a bulkhead's
-frame and square corners; its light half the white corridors, gray-white walls with large chamfered panels, an
-octagon relief at the page's foot, the ceiling's vents and light panels
-across the header and the hazard marking's red-orange, rounded like the
-rest. Dark is the page read in a dim room beside a
+one. Nostromo is the ship in both: its dark half the metal corridors, near-black
+steel in square plates lit along their top edge, under one amber lamp; its
+light half the brighter rooms, pale panels with wide round corners and the
+hazard marking's orange. Dark is the page read in a dim room beside a
 terminal; Light is the same scheme with the page near white, the ink dark
 and the accent pulled down to read on it; System follows the device as it
 changes. The switch is applied on the press like a scheme, kept in the
@@ -219,13 +224,14 @@ well as for the page, which means the preview *is* the palette rather than a
 second copy of it that can drift.
 
 **Nostromo** is the one that is more than a recolor: the ship's interiors,
-the metal hallways in its dark half and the white corridors in its light
-one, each with graphics of its own (the deck, the pipes and a bulkhead; the
-wall panels, the vents and an octagon relief) drawn as hand-written SVG in
-the tree under `static/nostromo`, served by the page's allow-list. No raster
-image: that would be a binary in the repository, re-shipped in a weekly
-rebuild, for something a few paths say.
-Nothing in it moves the layout, so switching schemes never nudges the page.
+the metal corridors in its dark half and the brighter rooms in its light
+one. Every raised surface is a plate with its own edges, a card's head
+carries a rivet at each corner in the dark half, labels are in capitals, and
+what is chosen (the group in the rail, a chosen pill, the primary button) is
+filled with the accent alone: the lamp's amber in the dark half, the hazard
+orange in the light one. It is drawn with the stylesheet's own tokens; no
+picture is loaded.
+Its capitals aside, nothing in it moves the layout.
 
 The scheme is kept the same way: in the browser (`localStorage`, `bb.theme`,
 with the account it was picked by) so the first paint is right, and on the

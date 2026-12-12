@@ -1,5 +1,5 @@
 """The root helper that starts sessions, and an account's terminal server,
-as root for real (R240 steps 3 and 4; the audit of 13 Nov).
+as root for real.
 
 bb-session keeps what the controller granted each account where only root
 writes, and holds an account's own user to it: an account that could write
@@ -102,6 +102,21 @@ class Worktree(unittest.TestCase):
                   f" && printf '#!/bin/sh\\ntouch {self.hooked}\\n' > .git/hooks/post-checkout && chmod +x .git/hooks/post-checkout")
         r = world.as_account(WHO, ["sh", "-c", script], cwd=self.src, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
+        # The agents a node's bundle lists, and the one whose tree goes by
+        # no agent's name: a bundle under a scratch folder is never root's
+        # alone, so bb-session would rightly read none from it.
+        with open(os.path.join(world.ROOT, "scripts", "dashboard", "agent-words.json"), encoding="utf-8") as f:
+            unnamed = json.load(f)["unnamed"]
+        for name, said in (("agent_ids", lambda c: (unnamed, "kite")), ("unnamed_agent", lambda c: unnamed)):
+            p = mock.patch.object(session, name, said)
+            p.start()
+            self.addCleanup(p.stop)
+        # The account was granted a terminal on the space: a worktree is
+        # made only for one it was.
+        p = mock.patch.object(session, "GRANTS", os.path.join(self.w.folder("run"), "grants"))
+        p.start()
+        self.addCleanup(p.stop)
+        session.grant_keep(ME, {"project": "alpha"})
 
     def test_root_makes_it_with_no_files_and_nothing_of_the_repositorys_runs(self):
         user = collections.namedtuple("P", "pw_name")(session.ACCOUNT_USER + ME[2:])
@@ -125,6 +140,49 @@ class Worktree(unittest.TestCase):
         self.assertTrue(os.path.exists(self.ran), "the filter is real: it runs for the session itself")
         self.assertFalse(session.worktree_unfilled(wt))
 
+    def test_a_git_file_naming_another_spaces_repository_makes_none(self):
+        # A session of the space writes its tree, and a .git there
+        # naming another space's repository had root make a worktree of it.
+        other = self.w.folder("workspace/beta", WHO)
+        r = world.as_account(WHO, ["git", "init", "-q", "-b", "main", "."], cwd=other,
+                             env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": other})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        shutil.rmtree(os.path.join(self.src, ".git"))
+        with open(os.path.join(self.src, ".git"), "w") as f:
+            f.write(f"gitdir: {other}/.git\n")
+        user = collections.namedtuple("P", "pw_name")(session.ACCOUNT_USER + ME[2:])
+        real = session.pwd.getpwuid
+        with mock.patch.dict(os.environ, {"SUDO_UID": "64001"}), \
+                mock.patch.object(session.pwd, "getpwuid", lambda uid: user if uid == 64001 else real(uid)), \
+                self.assertRaisesRegex(session.Refused, "alpha is not a repository here"):
+            session.worktree({"ACCOUNT_USERS": "on", "WORKSPACE": self.ws}, ["alpha", "claude", "1", "claude/x"])
+        self.assertFalse(os.path.exists(os.path.join(self.ws, ".worktrees", "alpha", ME)))
+
+
+class ViewFolders(unittest.TestCase):
+    """The folders a bind lands on, made by root in a home the account
+    writes: through a link root made, which is the machine's own
+    (/home onto /var/home), and never through one the account left."""
+
+    def setUp(self):
+        self.w = world.World(self)
+        self.real = self.w.folder("var/home")
+        self.home = self.w.folder("var/home/someone", WHO)
+        os.symlink(self.real, os.path.join(self.w.top, "home"))
+
+    def test_a_link_root_made_is_walked_and_the_folders_are_the_accounts(self):
+        session._mkdirs(os.path.join(self.w.top, "home", "someone", ".claude", "sessions"), UID, GID)
+        made = os.path.join(self.home, ".claude", "sessions")
+        self.assertTrue(os.path.isdir(made))
+        self.assertEqual((os.lstat(made).st_uid, os.lstat(os.path.dirname(made)).st_uid), (UID, UID))
+
+    def test_a_link_the_account_made_is_not(self):
+        os.symlink(self.w.vault, os.path.join(self.home, ".claude"))
+        os.lchown(os.path.join(self.home, ".claude"), UID, GID)
+        with self.assertRaisesRegex(OSError, "root did not make"):
+            session._mkdirs(os.path.join(self.home, ".claude", "sessions"), UID, GID)
+        self.assertFalse(os.path.exists(os.path.join(self.w.vault, "sessions")))
+
 
 class TerminalServer(unittest.TestCase):
     def setUp(self):
@@ -137,7 +195,7 @@ class TerminalServer(unittest.TestCase):
         os.chown(conf, UID, GID)
         with open(os.path.join(world.DASH, "bb-tty"), encoding="utf-8") as f:
             src = f.read()
-        start = src.index('if [ -n "${BB_TTY_GRANT:-}" ]; then\n    BB_TMUX_OWN=')
+        start = src.index('if [ -n "${AERIE_TTY_GRANT:-}" ]; then\n    AERIE_TMUX_OWN=')
         self.block = src[start:src.index("fi\n", start) + 3].replace("${0%/*}", world.DASH)
 
     def started(self, env):
@@ -160,7 +218,7 @@ class TerminalServer(unittest.TestCase):
     def test_a_line_left_in_the_accounts_tmux_conf_runs_nothing(self):
         self.assertIsNotNone(shutil.which("tmux"), "the root tier needs tmux, which the controller's image carries")
         self.assertTrue(self.started({}), "tmux by itself reads ~/.tmux.conf: the line is real")
-        self.assertFalse(self.started({"BB_TTY_GRANT": json.dumps({"uid": ME})}),
+        self.assertFalse(self.started({"AERIE_TTY_GRANT": json.dumps({"uid": ME})}),
                          "started for an account's own user, it read ~/.tmux.conf")
 
 

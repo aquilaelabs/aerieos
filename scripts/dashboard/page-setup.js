@@ -1,12 +1,12 @@
 "use strict";
-// ---- first run: the setup page (R199, R267) ---------------------------------
+// ---- first run: the setup page ---------------------------------
 //
 // After the owner is made, the page is this until Finish: the four things a
 // new owner has to do, each a card with its state and its own action, at the
-// page's reading width with nothing beside it (the operator, 18 Oct: the
+// page's reading width with nothing beside it (the
 // panel over half a Nodes page, six storage paths and an idle timeout ahead
 // of the one step that blocks, read as anything but a start). A node first,
-// which cannot wait: nothing runs without one (the operator, 12 Oct), and
+// which cannot wait: nothing runs without one, and
 // Finish is refused by the server too until one is enrolled and answering.
 // Then the owner's name and email, which every commit carries; Claude Code
 // on that node; and a first project. Those three can wait: Home keeps them
@@ -22,8 +22,8 @@ function setupNeeded(){
 
 // A node enrolled, answering and running sessions, from the Nodes tab's
 // list. Not a hosting-only one: it holds no code and runs no sessions, so a
-// project has nowhere to work or to build its container (the operator,
-// 12 Oct). That is also why the first node reaches the controller over the
+// project has nowhere to work or to build its container.
+// That is also why the first node reaches the controller over the
 // LAN or WireGuard, never only through a public hostname.
 function setupNode(){
   const own = setupOwn();
@@ -31,13 +31,21 @@ function setupNode(){
                                      && !n.config?.host_only && (!own || n === own)) || null;
 }
 
-// On a controller installed bare metal (R90), its own machine, which the
+// On a controller installed bare metal, its own machine, which the
 // installer enrolled: the first node is that one, and Finish waits for it
 // rather than for one the person enrolls. Told by the install's own marker
 // (the status read's bare_metal), never guessed; where the installer made
 // no node of it (--no-node), the step is the container's.
+// What a node's store holds of the coding agents, in a few words for a
+// step's line ("Claude Code 2.1.3"), or "" where it holds none.
+function setupAgentOn(node){
+  const held = node?.reported?.toolchain_versions || {};
+  const a = AGENTS.find(x => held[x.id]);
+  return a ? `${a.product} ${String(held[a.id]).match(/\d+(?:\.\d+)+/)?.[0] || ""}`.trim() : "";
+}
+
 function setupOwn(){
-  return state?.bare_metal ? (nodesList || []).find(n => n.config?.own && n.state !== "retired") || null : null;
+  return ownMachineHere();
 }
 
 // Where each of the four stands, read from what the page already holds: the
@@ -46,11 +54,13 @@ function setupOwn(){
 function setupSteps(){
   const node = setupNode(), own = setupOwn();
   const waiting = !node && (own || (nodesList || []).find(n => n.kind === "agent" && n.state !== "retired" && !n.config?.host_only));
-  const claude = node?.reported?.session?.claude || "";
+  // A coding agent on that node, said as its program and the version its
+  // store holds: the first of the ones there, in the agents' own order.
+  const agent = setupAgentOn(node);
   return {
     node, waiting, own,
     git: state?.git_ready !== false,
-    claude,
+    agent,
     project: (state?.projects || []).length > 0,
   };
 }
@@ -74,21 +84,22 @@ function drawSetup(){
     if (setupWalking()) setupLandLoad();
   }
   const s = setupSteps();
-  // On a machine that is its own controller, its disks are a step (R161
-  // step 3), read again every few seconds until they are made.
+  // On a machine that is its own controller, its disks are a step,
+  // read again every few seconds until they are made.
   if (s.own && !setupDisksDone(setupDisks.own) && Date.now() - setupDisks.at > 5000) setupDisksLoad();
   const dk = setupDisks.own;
   // Drawn again only when what it shows has moved: a poll landing mid-type
   // would otherwise take what was typed with it.
   setupPlaceAuto(s);
   const sig = JSON.stringify([setupWalkSig(s), setupPlaceSig(s), setupDisks.making || "", s.node?.name || "", s.waiting?.name || "", s.waiting?.state || "", s.waiting?.live,
-                              s.git, s.claude, s.project, s.own?.reported?.console || null, ((s.node || s.own)?.jobs || []).map(j => [j.apply || "", j.step || "", Math.floor((Date.now() / 1000 - (j.started || 0)) / 60)]), !!s.own && [setupDisksSig(dk), (dk?.pools || []).length, dk?.array?.mount || "", (dk?.shares || []).length]]);
+                              s.git, s.agent, s.project, s.own?.reported?.console || null, ((s.node || s.own)?.jobs || []).map(j => [j.apply || "", j.step || "", Math.floor((Date.now() / 1000 - (j.started || 0)) / 60)]), !!s.own && [setupDisksSig(dk), (dk?.pools || []).length, dk?.array?.mount || "", (dk?.shares || []).length]]);
   if (sig === setupSig) return;
   setupSig = sig;
-  // Patched into what is there (R244): what was typed, a file picked and
+  // Patched into what is there: what was typed, a file picked and
   // the field being typed in stay where they were through the redraw.
   if (setupWalking()){
     patch(el, setupWalkHtml(s));
+    setupFree(el);
     wireSetup(el, s);
     setupInOrder(el, s);
     return;
@@ -124,16 +135,16 @@ function drawSetup(){
     ${s.own && setupDisksDone(setupDisks.own) ? setupSharesCard(next++) : ""}
     ${card(next++, "Your name and email", s.git, false, s.git
       ? `<p>Your commits carry them. Your profile, in the gear, changes them.</p>`
-      : `<p>Every commit carries an author, and no Claude session starts without one.</p>
-         <div class="fgrid setfields"><div class="setrow col ctlrow">${lbl("setName", "Your name")}<input id="setName" type="text" autocomplete="name" placeholder="Ada Lovelace"></div>
-           <div class="setrow col ctlrow">${lbl("setEmail", "Your email")}<input id="setEmail" type="email" autocomplete="email" placeholder="ada@example.com"></div></div>`,
+      : `<p>Every commit carries an author, and no session starts without one.</p>
+         <div class="fgrid setfields">${formField("setName", "Your name", `<input id="setName" type="text" autocomplete="name" placeholder="Ada Lovelace">`)}${
+           formField("setEmail", "Your email", `<input id="setEmail" type="email" autocomplete="email" placeholder="ada@example.com">`)}</div>`,
       s.git ? "" : `<button type="button" class="primary" data-setgit disabled>Save</button>`)}
-    ${card(next++, "Claude Code on your node", !!s.claude, false, s.claude
-      ? `<p>${esc(s.claude)} on ${nodeName}. A space's Start agent signs you in there the first time.</p>`
+    ${card(next++, "A coding agent on your node", !!s.agent, false, s.agent
+      ? `<p>${esc(s.agent)} on ${nodeName}. A space's Start agent signs you in there the first time.</p>`
       : s.node
-      ? `<p>What a Claude session on ${nodeName} runs. It installs as a job on the node, a minute or two.</p>`
-      : `<p>What a Claude session runs, installed on the node.</p><div class="sub bad setwhy">Once your node answers.</div>`,
-      s.claude ? "" : `<button type="button" class="primary" data-setclaude${s.node ? "" : " disabled"}>Install</button>`)}
+      ? `<p>${esc(agentFirst()?.product || "A coding agent")}, what a session on ${nodeName} runs: the Library has the others. It installs as a job on the node, a minute or two.</p>`
+      : `<p>What a session runs, installed on the node.</p><div class="sub bad setwhy">Once your node answers.</div>`,
+      s.agent ? "" : `<button type="button" class="primary" data-setagent${s.node ? "" : " disabled"}>Install</button>`)}
     ${card(next++, "A first space", s.project, false, s.project
       ? `<p>The Spaces page holds it, and every one after it.</p>`
       : `<p>A repository to work on: a new one, or one cloned from GitHub or Gitea.</p>${placed ? "" : `<div class="sub bad setwhy">Once the spaces have a place, in step 3.</div>`}`,
@@ -141,10 +152,12 @@ function drawSetup(){
     <div class="setfinish">
       <p class="dim">${s.node ? `Steps 2 to ${next - 1} can wait: Home keeps them until they are done.` : "Finish opens once your node answers."}
         Storage and the idle timeout have working defaults, under Controller settings.</p>
+      ${state?.count?.on === false ? "" : `<p class="dim setcount">This install is counted: once a week it tells aerieos.org which release it runs, and nothing that names it or you, the first time a day from now. Controller settings, Update checks, turns that off.</p>`}
       <div class="actbar"><button type="button" class="primary" id="setupFinish"${s.node ? "" : " disabled"}>Finish</button></div>
       <div class="hint bad" id="setupWhy" hidden></div>
     </div>
   </div>`);
+  setupFree(el);
   wireSetup(el, s);
   setupInOrder(el, s);
 }
@@ -152,16 +165,19 @@ function drawSetup(){
 // What a disk's row shows, for the redraw test: a disk's temperature and the
 // like move on every read and are not the page's business.
 // The two presses at the top of the page on a machine that is its own
-// controller (the operator, 9 Nov): off, and a login for its screen. Neither
-// is a step, so neither waits for one; one job runs on a machine at a time,
-// and the page's band says which while they are dead for it.
+// controller: off, and a login for its screen. Neither
+// is a step, so neither waits for one. One job runs on a machine at a time,
+// and either pressed while one runs is queued behind it by the server, not
+// refused: so both stay live, a muted line under them saying so while one
+// runs, and the press says it is queued and behind what (setupAhead).
 function setupTopActs(s){
   if (!s.own) return "";
   const c = s.own.reported?.console;
-  const dead = !s.node || (s.own.jobs || []).some(j => j.apply) ? " disabled" : "";
+  const dead = !s.node ? " disabled" : "", job = (s.own.jobs || []).find(j => j.apply);
   return `<div class="actbar">${c?.os ? `<button type="button" data-setconsole${dead}>${c.set ? "New console login" : "Generate console login"}</button>${
       helpIcon(`For this machine's screen or a KVM: the name admin, sudo gives root. ${c.open ? "Until setup ends that screen takes admin with no password; generating one ends that, and keeps a way in afterwards." : "Not your dashboard password."}`)}` : ""}<button type="button" class="danger" data-setoff${dead}>Shut down</button></div>${
-      s.node ? "" : `<div class="sub dim setupwait">These wait for this machine's agent to answer.</div>`}`;
+      !s.node ? `<div class="sub dim setupwait">These wait for this machine's agent to answer.</div>`
+      : job ? `<div class="sub dim setupwait">Pressed now, either is queued: this machine is ${esc(SETUP_JOB_WORDS[job.apply] || String(job.apply).replace(/-/g, " "))} first.</div>` : ""}`;
 }
 // Sixteen characters a person can read off a page and type at a KVM: no
 // look-alikes, in fours.
@@ -172,14 +188,22 @@ function consoleLogin(){
   }
   return out.join("").replace(/(.{4})(?=.)/g, "$1-");
 }
+// What a press on the machine waits behind, said in one sentence, or "": the
+// system job it is running (the band's words), which the server finishes first.
+function setupAhead(n, what){
+  const job = (n?.jobs || []).find(j => j.apply);
+  return job ? `${what} is queued: ${n.name || "this machine"} is ${SETUP_JOB_WORDS[job.apply] || String(job.apply).replace(/-/g, " ")} first, and it follows once that has finished` : "";
+}
 async function setupGenerateConsole(b){
   const n = ownMachine();
   if (n?.reported?.console?.set && !await askYes("Make a new console login?\n\nThe password this machine has now stops working.", {title: "New console login?", verb: "Make a new one"})) return;
   const was = b.textContent;
   busy(b, "Generating");
   const password = consoleLogin();
+  const ahead = setupAhead(n, "The console login");
   const j = await postJSON("/api/v1/nodes", {action: "console", id: n?.id || "", password});
   if (j.error){ notify(j.error, true); unbusy(b, was); return; }
+  if (ahead) notify(ahead);
   await ask({title: "Console login", text: "At this machine's screen or a KVM, log in as admin with this password; sudo gives root. It takes a few seconds to reach the machine.\n\nIt is shown this once and never kept here, so note it now.",
              choices: [{label: "Done", value: true}], cancel: null, field: {value: password, label: "Password"}});
   await loadNodes();
@@ -188,9 +212,10 @@ async function setupShutDown(b){
   const n = ownMachine();
   if (!await askYes(`Shut ${n?.name || "this machine"} down?\n\nIt stays off until somebody switches it on. Setup picks up where it was when it starts again.`, {title: "Shut down?", verb: "Shut down"})) return;
   busy(b, "Shutting down");
+  const ahead = setupAhead(n, "Shutting down");
   const j = await postJSON("/api/v1/nodes", {action: "poweroff", id: n?.id || ""});
   if (j.error){ notify(j.error, true); unbusy(b, "Shut down"); return; }
-  notify("shutting down");
+  notify(j.waits || ahead || "shutting down");
   await loadNodes();
 }
 
@@ -219,12 +244,12 @@ function wireSetup(el, s){
     if (j.error){ unbusy(git, "Save"); return notify(j.error, true); }
     refresh();
   };
-  const cl = el.querySelector("[data-setclaude]");
+  const cl = el.querySelector("[data-setagent]");
   if (cl) cl.onclick = async () => {
     busy(cl, "Starting");
-    const j = await postJSON("/api/agents", {action: "install", agent: "claude", node: s.node.id});
+    const j = await postJSON("/api/agents", {action: "install", agent: agentFirst()?.id, node: s.node.id});
     if (j.error){ unbusy(cl, "Install"); return notify(j.error, true); }
-    notifyJob(j.job, `installing Claude Code on ${s.node.name}`);
+    notifyJob(j.job, `installing ${agentFirst()?.product || "the coding agent"} on ${s.node.name}`);
     // It turns to done when the node's census reports the version.
     busy(cl, "Installing");
   };
@@ -267,7 +292,7 @@ function setupCard(n, title, done, wait, body, acts = "", said = ""){
 // ---- where the projects and containers go ---------------------------------
 //
 // A stick keeps them off itself, so until a pool or a folder on the disks is
-// named Docker and the VMs wait and no project can be made (B666): a step of
+// named Docker and the VMs wait and no project can be made: a step of
 // the first run of any stick, on a new start and on a move. On a new start the
 // first pool made is named by itself, the fast one where there is one, since
 // there is nothing to decide; the step says so, and offers the rest.
@@ -328,17 +353,19 @@ async function setupInTurn(calls, btn, word){
     if (calls.length > 1) busy(btn, `${word} ${i + 1} of ${calls.length}`);
     const j = await postJSON("/api/v1/nodes", c);
     if (j.error) return j.error;
-    for (let tries = 0; j.job && tries < 900; tries++){
+    if (!j.job) continue;
+    // Followed on the jobs revision, which moves with each of its steps, for
+    // up to thirty minutes as before.
+    const d = await revUntil("jobs", async () => {
       const d = await getJSON(`/api/v1/jobs?id=${encodeURIComponent(j.job)}`);
-      if (d.state === "failed" || d.state === "canceled") return `${d.error || "that job failed"}: its log is on the Jobs page, after Finish`;
-      if (!d.state || d.state === "succeeded") break;
-      await new Promise(r => setTimeout(r, 2000));
-    }
+      return !d.state || ["succeeded", "failed", "canceled"].includes(d.state) ? d : null;
+    }, {max: 30 * 60 * 1000});
+    if (d && (d.state === "failed" || d.state === "canceled")) return `${d.error || "that job failed"}: its log is on the Jobs page, after Finish`;
   }
   return "";
 }
 
-// ---- moving here: the walk (R214, the operator, 4 Nov) -----------------------
+// ---- moving here: the walk -----------------------
 //
 // A person switching a machine over met a page that spoke only of a new start,
 // a door that named three pages it hid, and the order of things nowhere. So
@@ -368,8 +395,9 @@ function setupWalkPick(to){
 }
 function setupLandLoad(){
   return reading("setup.land", async () => {
-    try{ setupLand = (await getJSON("/api/move")).land || null; }
-    catch(e){ /* the step says it is waiting */ }
+    // A read that failed leaves what was read before: the step says it is waiting.
+    const j = await getJSON("/api/move");
+    if (!j.error) setupLand = j.land || null;
     drawSetup();
   });
 }
@@ -423,8 +451,8 @@ function setupWalkHtml(s){
     : !ld.owner ? `<div class="sub warn">A move here is the owner's to land.</div>`
     : `<p>The moved controller's accounts, nodes, spaces and settings take this one's place, and this setup account goes with what was here, set aside and not deleted. Add no people or nodes here first: a move lands only on a fresh controller.${placed ? "" : " It waits for the step before."}</p>${moveLandBox(ld, true, !placed, old)}`;
   cards.push(setupCard(++i, "Land the controller", false, !placed, landing));
-  // Said as sentences, a word in bold to find each by (the operator, 10 Nov:
-  // long values in a grid of two columns read as wonky).
+  // Said as sentences, a word in bold to find each by
+  // (long values in a grid of two columns read as wonky).
   cards.push(setupCard(++i, "After it lands", false, false,
     `<p><b>Sign in</b> with an account the old controller had.</p>
      <p><b>Your nodes</b> follow by themselves once they can reach this address. Any that does not is listed on the Nodes page, with the one line to run on it${old ? "; a node that was a VM on the old system is off until its VM runs here" : ""}.</p>
@@ -449,10 +477,10 @@ function setupWalkHtml(s){
   </div>`;
 }
 
-// ---- the disks step (R161 step 3) -------------------------------------------
+// ---- the disks step -------------------------------------------
 //
 // What the disks are for and how many may fail, never RAID levels up front
-// (the operator, 29 Oct: what is best across NAS software, not the
+// (what is best across NAS software, not the
 // traditional Linux way of partitioning by hand). The layout is picked from
 // the disks there and said with why; Advanced overrides it. Made with the
 // Storage page's own calls (storage-pool, storage-array, storage-share), so
@@ -460,13 +488,13 @@ function setupWalkHtml(s){
 
 // A disk this step may use: not the one the system runs from, not a stick.
 const setupDiskFree = d => !d.system && !d.removable;
-// The disks a stick's plan adopts (R163 step 9): the old system's array,
+// The disks a stick's plan adopts: the old system's array,
 // its parity and its pools, taken as they are on This machine under Disks
-// from the stick and never offered here to erase (B637: a person moving
+// from the stick and never offered here to erase (a person moving
 // off their NAS saw every disk of it listed under Make it). A plan's id is
 // the old system's name for the disk (MODEL_SERIAL), met by the serial or
 // the by-id name.
-// A pool is met by its disk where the plan names one (B945: pools carry no
+// A pool is met by its disk where the plan names one (pools carry no
 // id, and their disks were offered to erase), and a disk the plan sets
 // apart (encrypted, degraded) is the old system's all the same.
 function setupPlanned(){
@@ -490,12 +518,12 @@ function setupDiskSplit(n){
 const setupHolds = x => !!x && x !== "nothing";
 // ...and a disk with any partition at all counts, whatever the partition
 // holds: an old array's parity is a partition with no filesystem, and was
-// ticked to erase with no way to untick it (B945).
+// ticked to erase with no way to untick it.
 const setupDiskHeld = d => setupHolds(d.holds) || (d.parts || []).length > 0;
 
 // The plan for these disks: {main, fast, notes}. `main` is where the shares
 // live, {kind: "zfs"|"array", layout, disks, parity, usable_mb, may_fail,
-// grows}; `fast` the SSDs' pool by purpose (R162 step 6) beside hard disks,
+// grows}; `fast` the SSDs' pool by purpose beside hard disks,
 // or null. `lose` is how many disks may fail (0, 1 or 2); `layout` an
 // Advanced override ("", "mirror", "raidz1", "raidz2", "single", "array").
 function setupDiskPlan(disks, {lose = 1, layout = ""} = {}){
@@ -549,10 +577,11 @@ const setupDisks = {lose: 1, layout: "", use: new Set(), adv: false, own: null, 
 function setupDisksLoad(){
   return reading("setup.disks", async () => {
     setupDisks.at = Date.now();
-    try{
-      const j = await getJSON("/api/storage");
-      setupDisks.own = (j.nodes || []).find(n => n.own) || null;
-    }catch(e){ /* the card says it is waiting */ }
+    // A read that failed leaves the machine as it was last read, the card
+    // and what was picked on it with it; with none read yet the card says
+    // it is waiting.
+    const j = await getJSON("/api/storage");
+    if (!j.error) setupDisks.own = (j.nodes || []).find(n => n.own) || null;
     drawSetup();
   });
 }
@@ -600,15 +629,15 @@ function setupDisksCard(num){
     <p>Where your files and AerieOS's own data will live. Nothing is written until you press Make it, which names every disk it erases first.${
       theirs.length ? " The old system's disks are adopted in the walk, not made into anything here." : ""}</p>
     <div class="rows">${theirs.map(theirRow).join("")}${free.map(row).join("")}</div>
-    <div class="fgrid setfields"><div class="setrow col ctlrow">${lbl("setLose", "How safe")}<select id="setLose">${optionList(lose.map(([v, w]) => [String(v), w]), String(setupDisks.lose))}</select></div>
-      ${setupDisks.adv ? `<div class="setrow col ctlrow">${lbl("setLayout", "Layout")}<select id="setLayout">${optionList(lays, setupDisks.layout)}</select></div>` : ""}</div>
+    <div class="fgrid setfields">${formField("setLose", "How safe", `<select id="setLose">${optionList(lose.map(([v, w]) => [String(v), w]), String(setupDisks.lose))}</select>`)}${
+      setupDisks.adv ? formField("setLayout", "Layout", `<select id="setLayout">${optionList(lays, setupDisks.layout)}</select>`) : ""}</div>
     ${says(plan.main)}${plan.fast ? says(plan.fast).replace("<b>A ZFS mirror</b>", "<b>A fast ZFS mirror</b>").replace("<b>One pool</b>", "<b>A fast pool</b>") : ""}
     ${plan.notes.map(t => `<div class="sub warn">${esc(t)}</div>`).join("")}
     <p class="dim">Encryption, snapshots and moving writes between pools are on the Storage page, after Finish.</p></div>
     <div class="actbar">${setupDisks.adv ? "" : `<button type="button" data-setdiskadv>Advanced</button>`}<button type="button" class="primary" data-setdisksmake${plan.main ? "" : " disabled"}>Make it</button></div></section>`;
 }
 
-// Shares, as a NAS has them (the operator, 4 Nov): a folder on a pool, internal
+// Shares, as a NAS has them: a folder on a pool, internal
 // until it is exported, and an export lists people; it has no password of its
 // own. Each person signs in as they do here. All optional.
 function setupSharesCard(num){
@@ -681,15 +710,15 @@ function wireSetupDisks(el){
 }
 
 // ---- one step at a time ----------------------------------------------------
-// The steps a setup cannot go on without are taken in order (the operator,
-// 8 Nov: a later step pressed early failed, or queued behind the one before
+// The steps a setup cannot go on without are taken in order
+// (a later step pressed early failed, or queued behind the one before
 // and was refused): each waits, its controls dead, until every one before it
 // is done, and says which. The rest (shares, your name, Claude, a first space,
 // what to have with you) stay open in any order. And one system job runs on a
 // machine at a time, so while one runs every step that would start another
 // waits for it, the page saying what runs.
 const SETUP_NEEDED = new Set(["This machine", "Your first node", "The old system's disks", "Where the spaces and containers go", "Land the controller"]);
-const SETUP_FREE = "[data-setwalk], [data-setvm], [data-setenroll], [data-setgit], #setName, #setEmail, [data-setclaude], [data-setproject], [data-heldstart]";
+const SETUP_FREE = "[data-setwalk], [data-setvm], [data-setenroll], [data-setgit], #setName, #setEmail, [data-setagent], [data-setproject], [data-heldstart]";
 const SETUP_JOB_WORDS = {"storage-adopt": "adopting the old system's disks", "storage-pool": "making the pool", "storage-array": "setting up the array",
   "system-pool": "moving to the system pool", "projects-folder": "taking the spaces folder", "storage-share": "setting up the shares",
   "console": "setting the console password", "machine": "setting its name and clock"};
@@ -697,8 +726,10 @@ function setupHoldCard(card, why){
   card.classList.add("held");
   card.querySelectorAll("button, select, input, textarea, a.btn").forEach(x => {
     if (x.matches(SETUP_FREE)) return;
-    if (x.tagName === "A"){ x.setAttribute("aria-disabled", "true"); x.tabIndex = -1; x.classList.add("dead"); }
-    else x.disabled = true;
+    if (x.tagName !== "A") return takeAway(x);
+    // A link its markup draws dead is the markup's still when the hold lifts.
+    if (x.classList.contains("dead")) return;
+    x.setAttribute("data-taken", ""); x.setAttribute("aria-disabled", "true"); x.tabIndex = -1; x.classList.add("dead");
   });
   const body = card.querySelector(":scope > .setstepbody") || card;
   if (why && !body.querySelector(":scope > .setwhy.held")){
@@ -707,6 +738,18 @@ function setupHoldCard(card, why){
     d.textContent = why;
     body.append(d);
   }
+}
+// What the last draw's holds took, given back before this draw is wired and
+// holds again whatever still waits: a patch keeps a class and a mark the
+// page's code added, so a card whose step before it is done, or whose job
+// has ended, stayed dimmed with its links dead.
+function setupFree(el){
+  el.querySelectorAll("section.setstep.held").forEach(c => c.classList.remove("held"));
+  el.querySelectorAll(".setwhy.held").forEach(d => d.remove());
+  el.querySelectorAll("a.btn[data-taken]").forEach(a => {
+    a.removeAttribute("aria-disabled"); a.removeAttribute("tabindex"); a.classList.remove("dead");
+  });
+  giveBack(el);
 }
 function setupInOrder(el, s){
   const n = s.node || s.own;
@@ -729,7 +772,7 @@ function setupInOrder(el, s){
   const band = document.createElement("div");
   band.className = "field setjobband";
   // What it is on and how long it has run, so a long one reads as going
-  // rather than stuck (the operator, 8 Nov); no bar, since a job measures
+  // rather than stuck; no bar, since a job measures
   // nothing but its time (the progress rule).
   const since = job.started ? Math.max(0, Math.floor(Date.now() / 1000 - job.started)) : 0;
   const took = since >= 3600 ? `${Math.floor(since / 3600)} h ${Math.floor(since % 3600 / 60)} min` : since >= 60 ? `${Math.floor(since / 60)} min` : since ? `${since} s` : "";

@@ -1,4 +1,4 @@
-"""A store move holds the node's sessions while it runs (R120 step 7): the
+"""A store move holds the node's sessions while it runs: the
 agent writes the hold where every session's gate reads it before the move,
 says how far it has got as it goes, and takes it away however the move ends,
 from the place it wrote it even when the toolchain store itself moved."""
@@ -89,11 +89,11 @@ class StorageHold(unittest.TestCase):
 
 class StoreOnAMount(unittest.TestCase):
     """A store inside a configured mount goes there only when the mount is
-    there and is the share it names (the operator, 23 Oct)."""
+    there and is the share it names."""
 
     def run_apply(self, mount):
         a = object.__new__(agent.Agent)
-        a.state = {"name": "shed", "stores": {"artifacts": "/var/lib/builderbot/artifacts"}}
+        a.state = {"name": "shed", "stores": {"artifacts": "/var/lib/aerieos/artifacts"}}
         a.write_session_profile = lambda job: None
         saved = (agent.mounts_now, agent.save_state, os.path.ismount)
         self.addCleanup(lambda: (setattr(agent, "mounts_now", saved[0]), setattr(agent, "save_state", saved[1]),
@@ -110,14 +110,14 @@ class StoreOnAMount(unittest.TestCase):
                                          "mounted": True, "stale": True})
         self.assertEqual(bad, 1)
         self.assertIn("stale", said)
-        self.assertEqual(now, "/var/lib/builderbot/artifacts")
+        self.assertEqual(now, "/var/lib/aerieos/artifacts")
 
     def test_a_mount_from_another_export_is_refused(self):
         bad, said, now = self.run_apply({"path": "/srv/share", "source": "nas:/x", "real": "nas:/old",
                                          "mounted": True})
         self.assertEqual(bad, 1)
         self.assertIn("mounted from nas:/old rather than nas:/x", said)
-        self.assertEqual(now, "/var/lib/builderbot/artifacts")
+        self.assertEqual(now, "/var/lib/aerieos/artifacts")
 
 
 if __name__ == "__main__":

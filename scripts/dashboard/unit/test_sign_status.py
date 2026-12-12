@@ -1,4 +1,4 @@
-"""A session sees a release's signing and asks for it again (R134): aerie sign
+"""A session sees a release's signing and asks for it again: aerie sign
 status prints whether the release APK can be signed and how the newest went,
 in the Signing view's words; aerie sign release asks the project's owner, under
 Sign a build, and Allow starts the look the Signing view's press starts; aerie
@@ -63,13 +63,44 @@ class Clients(unittest.TestCase):
         self.addCleanup(self.srv.shutdown)
 
     def env(self):
-        return {**os.environ, "BB_CONTROLLER": f"http://127.0.0.1:{self.srv.server_address[1]}",
-                "BB_AUTH_HEADER": "Bearer t", "BB_PROJECT": "app",
+        return {**os.environ, "AERIE_CONTROLLER": f"http://127.0.0.1:{self.srv.server_address[1]}",
+                "AERIE_AUTH_HEADER": "Bearer t", "AERIE_PROJECT": "app",
                 "PYTHONPATH": LIB}
 
     def sign(self, *argv):
         return subprocess.run([sys.executable, os.path.join(LIB, "sign-verbs.py"), *argv],
                               capture_output=True, text=True, timeout=30, env=self.env())
+
+    def test_a_build_here_and_not_yet_on_the_controllers_copy_is_waited_for(self):
+        # Refused with "aerie build puts a build there" while the
+        # build sat in this tree's dist/, on its way to the controller.
+        import shutil
+        ws = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, ws, True)
+        os.makedirs(os.path.join(ws, "app", "dist"))
+        open(os.path.join(ws, "app", "dist", "app.apk"), "w").close()
+        calls = []
+
+        def sign():
+            calls.append(1)
+            return ((404, {"error": "no app.apk in app's dist/: aerie build puts a build there"}) if len(calls) < 3
+                    else (403, {"error": "app's Sign a build is deny"}))
+        ANSWER["sign"] = sign
+        r = subprocess.run([sys.executable, os.path.join(LIB, "sign-verbs.py"), "app.apk", "sideload", "why"],
+                           capture_output=True, text=True, timeout=30,
+                           env={**self.env(), "WORKSPACE": ws, "AERIE_SIGN_POLL_S": "0.1"}, cwd=ws)
+        self.assertEqual(len(calls), 3, r.stderr)
+        self.assertIn("not yet on the controller's copy: waiting for it to land", r.stderr)
+        self.assertIn("Sign a build is deny", r.stderr + r.stdout)
+        self.assertNotEqual(r.returncode, 0)
+        calls.clear()
+        os.remove(os.path.join(ws, "app", "dist", "app.apk"))
+        ANSWER["sign"] = (404, {"error": "no app.apk in app's dist/: aerie build puts a build there"})
+        r = subprocess.run([sys.executable, os.path.join(LIB, "sign-verbs.py"), "app.apk", "sideload", "why"],
+                           capture_output=True, text=True, timeout=30,
+                           env={**self.env(), "WORKSPACE": ws, "AERIE_SIGN_POLL_S": "0.1"}, cwd=ws)
+        self.assertIn("aerie build puts a build there", r.stderr + r.stdout, "a build that is not here either is refused at once")
+        self.assertNotIn("waiting for it to land", r.stderr)
 
     def test_status_says_the_key_the_node_and_each_result(self):
         ANSWER["release"] = (200, status())
@@ -98,7 +129,7 @@ class Clients(unittest.TestCase):
         self.assertIn("signs none of its releases", self.sign("--status", "", "").stdout)
 
     def test_release_on_auto_starts_the_look_and_says_what_it_found(self):
-        # R190 step 5: waited for, the look's end told by the controller's
+        # Waited for, the look's end told by the controller's
         # own clock (its last look's time moving on), then each run said.
         ANSWER["release-sign"] = (200, {"ok": True, "started": True, "said": "looking"})
         ANSWER["release"] = lambda: (200, {"release": {"looking": False, "expect": ["v1.0.0-dev.9"], "last": {
@@ -145,7 +176,7 @@ class Clients(unittest.TestCase):
         self.assertEqual(len(GOT), n)
 
     def test_release_refused_says_why(self):
-        ANSWER["release-sign"] = (403, {"error": "app's settings say Claude does not sign its builds"})
+        ANSWER["release-sign"] = (403, {"error": "app's settings say a coding agent does not sign its builds"})
         r = self.sign("--release", "", "again")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("does not sign its builds", r.stderr)
@@ -155,7 +186,7 @@ class Clients(unittest.TestCase):
             return subprocess.run([sys.executable, os.path.join(LIB, "version-verbs.py"),
                                    os.path.join(HERE, "..", "version.py"), "app", "release", *words],
                                   capture_output=True, text=True, timeout=30,
-                                  env=self.env() | {"DASHBOARD_STATE": state, "BB_WORKSPACE": state})
+                                  env=self.env() | {"DASHBOARD_STATE": state, "AERIE_WORKSPACE": state})
 
     def test_version_release_carries_without_apk(self):
         ANSWER["release"] = (409, {"error": "v0.7.1's Android APK could not be signed: no sideload key"})

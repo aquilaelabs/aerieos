@@ -1,7 +1,7 @@
 """A toolchain store and a catalog of made-up rows, for the unit tests of
 the installer: `aerie toolchains` itself (scripts/lib/sdk.sh under aerie's
 own set -e, with sdkmeta.py reading the rows), run against files on disk
-through BB_TOOLCHAINS_JSON, so a whole install is proved with no network
+through AERIE_TOOLCHAINS_JSON, so a whole install is proved with no network
 and nowhere near the real store; and the case the declared-download tests
 share, a script row whose installer needs a file it declares. Not a test:
 the tests import it."""
@@ -25,8 +25,8 @@ PLATFORM = sdkmeta.this_platform()
 OTHER = "darwin/arm64" if PLATFORM != "darwin/arm64" else "linux/amd64"
 
 PREAMBLE = """set -euo pipefail
-. "$BB_LIB/common.sh"
-. "$BB_LIB/sdk.sh"
+. "$AERIE_LIB/common.sh"
+. "$AERIE_LIB/sdk.sh"
 sdk_operator_only() { :; }
 """
 
@@ -99,12 +99,12 @@ class Store:
             return f.read()
 
     def env(self, **more):
-        keep = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "BB_AGENT", "ANDROID_HOME", "BB_NODE_TOOLCHAINS")}
-        return {**keep, "BB_TOOLCHAINS_JSON": self.catalog, "BB_SCRIPTS": os.path.join(REPO, "scripts"),
-                "BB_LIB": os.path.join(REPO, "scripts", "lib"), "SDK_ROOT": self.store, "BB_SDK_SCOPE": "here",
+        keep = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "AERIE_AGENT", "ANDROID_HOME", "AERIE_NODE_TOOLCHAINS")}
+        return {**keep, "AERIE_TOOLCHAINS_JSON": self.catalog, "AERIE_SCRIPTS": os.path.join(REPO, "scripts"),
+                "AERIE_LIB": os.path.join(REPO, "scripts", "lib"), "SDK_ROOT": self.store, "AERIE_SDK_SCOPE": "here",
                 "HOME": os.path.join(self.root, "home"), "BUILDER_HOME": os.path.join(self.root, "home"),
-                "TMPDIR": os.path.join(self.root, "tmp"), "BB_TOOLPACKS_FILE_URLS": "1",
-                "BUILDERBOT_NETCUT_BIN": os.path.join(self.root, "no-helper"), **more}
+                "TMPDIR": os.path.join(self.root, "tmp"), "AERIE_TOOLPACKS_FILE_URLS": "1",
+                "AERIE_NETCUT_BIN": os.path.join(self.root, "no-helper"), **more}
 
     def sh(self, script, **env):
         """Run `script` with sdk.sh sourced: (exit code, what it said)."""

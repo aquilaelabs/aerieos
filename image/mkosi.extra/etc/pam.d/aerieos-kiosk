@@ -1,0 +1,7 @@
+# The session AerieOS's page on the machine's own screen runs in
+# (aerieos-os-kiosk.service): nobody logs in to it, so nothing is asked, and
+# logind is told of it so the screen and the keyboard are its to use: as a
+# person's session is, which an account of the system's own is not by itself.
+account  required  pam_unix.so
+session  required  pam_unix.so
+session  required  pam_systemd.so class=user type=wayland

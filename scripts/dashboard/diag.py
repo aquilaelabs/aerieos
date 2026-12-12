@@ -28,6 +28,9 @@ import subprocess
 import time
 from pathlib import Path
 
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product
+
 # Injected by configure(); declared here so a reader and ruff can see them.
 image_stamp = None        # () -> {"rev", "built", "version"}
 uptime = None             # () -> "1-02:03:04"
@@ -41,10 +44,13 @@ reports = None            # reports.py: problems with AerieOS, from any project'
 users = None              # the account store, for names
 log_dir = None            # () -> Path of the controller's logs
 state_dir = None          # () -> Path of /config, for its state version
-IMAGE_LOG = Path(os.environ.get("BB_IMAGE_LOG") or f"{os.environ.get('DASHBOARD_STATE') or '/config'}/image-log.tsv")
+IMAGE_LOG = Path(os.environ.get("AERIE_IMAGE_LOG") or f"{os.environ.get('DASHBOARD_STATE') or '/config'}/image-log.tsv")
 
 SECTIONS = ("controller", "images", "settings", "tunnel", "doctor", "nodes", "plugins", "jobs", "errors",
             "audit", "reports")
+# Asked for by name and never part of the whole report, which every read
+# without sections is: the controller's own log is long.
+BY_NAME = ("log",)
 
 
 def configure(**deps):
@@ -57,8 +63,11 @@ def configure(**deps):
 # keeps X, which diag.mjs caught), then anything written as key=value or
 # key: value under a name that means secret. Deliberately broad: a false
 # positive costs a word.
+# A GitHub App's installation token is a JWT now (ghs_, about 520 characters
+# with two dots: GitHub, 2 Oct 2026), so a GitHub token's shape takes dots,
+# dashes and underscores, or all after its first dot stayed in the clear.
 _SECRETS = (
-    re.compile(r"bb[a-z]_[A-Za-z0-9_\-]{8,}|gh[pousr]_[A-Za-z0-9]{16,}"
+    re.compile(r"bb[a-z]_[A-Za-z0-9_\-]{8,}|gh[pousr]_[A-Za-z0-9._\-]{16,}"
                r"|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_\-]{16,}"),
     re.compile(r"(?i)\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=\-]{6,}"),
     re.compile(r"(?i)\b(?:token|password|passwd|secret|authorization|api[_-]?key)[\"']?\s*[:=]\s*[\"']?"
@@ -224,7 +233,7 @@ _FAULT = re.compile(r"Traceback|Error\b|ERROR|\[warn\]|\bWARN|exception|failed|r
 def errors(n=40, scan=4000):
     out = []
     d = log_dir()
-    for name in ("builderbot.log", "dashboard.log"):
+    for name in (_boot_log(), "dashboard.log"):
         try:
             with open(Path(d) / name, encoding="utf-8", errors="replace") as f:
                 tail = collections.deque(f, maxlen=scan)
@@ -232,6 +241,53 @@ def errors(n=40, scan=4000):
             continue
         out += [f"{name}: {redact(x.rstrip())[:300]}" for x in tail if _FAULT.search(x)]
     return out[-n:]
+
+
+# The controller's own log, read whole (a session
+# granted the diagnostics read every fault but not what the controller said
+# around it, so a sign-in a node reported gone could only be guessed at).
+# One stream of one start: the dashboard's own output in full, the boot log
+# with every warning after it, or the Docker manager's compose calls.
+LOG_STREAMS = ("dashboard", "boot", "docker")
+# ...and the word the boot log was asked for by before, the slug it is
+# written under: each still answers for it.
+LOG_BOOT_WORDS = ("boot", *(w.split(".")[0] for w in product.every("{slug}.log")))
+
+
+def _boot_log():
+    """The boot log's file name on this install: today's slug's where it is
+    there or where none is, an earlier one's where only that is."""
+    return product.found(Path(log_dir()), "{slug}.log").name
+LOG_MAX = 5000
+LOG_LINE_MAX = 2000
+
+
+def log(lines=300, grep="", stream="dashboard", boot=0):
+    """The last `lines` of one stream's log for the start `boot` back (0 this
+    one), or the last of its lines that hold `grep`, a phrase in any case,
+    never a pattern. Each line redacted as every section is."""
+    stream = str(stream or "dashboard")
+    if stream in LOG_BOOT_WORDS:
+        stream = "boot"
+    if stream not in LOG_STREAMS:
+        return {"error": f"no log called {stream[:40]}: the logs are {', '.join(LOG_STREAMS)}"}
+    try:
+        lines = max(1, min(LOG_MAX, int(lines)))
+        boot = max(0, min(999, int(boot)))
+    except (TypeError, ValueError):
+        return {"error": "lines and boot are numbers"}
+    want = " ".join(str(grep or "").split())[:200]
+    low = want.lower()
+    name = (_boot_log() if stream == "boot" else f"{stream}.log") + (f".{boot}" if boot else "")
+    try:
+        with open(Path(log_dir()) / name, encoding="utf-8", errors="replace") as f:
+            written = os.fstat(f.fileno()).st_mtime
+            tail = collections.deque((x for x in f if not low or low in x.lower()), maxlen=lines)
+    except FileNotFoundError:
+        return {"error": f"there is no {name}: " + ("this start has written none" if not boot
+                                                    else f"no log is kept from {boot} starts back")}
+    return {"file": name, "written": _ago(written), "grep": want,
+            "lines": [redact(x.rstrip("\n"))[:LOG_LINE_MAX] for x in tail]}
 
 
 def audit(n=30):
@@ -245,8 +301,8 @@ def reports_now(n=40):
     first, when each was made. Their
     words were redacted when they were stored. One that carries its
     reporter's conversation names the file it is in, which the downloaded
-    diagnostics carry beside this report rather than inside it (the
-    operator, 2 Oct: a conversation is often megabytes)."""
+    diagnostics carry beside this report rather than inside it
+    (a conversation is often megabytes)."""
     return [r | {"when": _ago(r.get("at"))}
             | ({"conversation": r["conversation"] | {"file": f"conversations/report-{r['id']}.txt"}}
                if r.get("conversation") else {})
@@ -255,20 +311,22 @@ def reports_now(n=40):
 
 _BUILD = {"controller": controller, "images": images, "settings": settings_now, "tunnel": tunnel_now,
           "doctor": doctor, "nodes": nodes_now, "plugins": plugins_now, "jobs": jobs, "errors": errors,
-          "audit": audit, "reports": reports_now}
+          "audit": audit, "reports": reports_now, "log": log}
 
 
-def report(sections=None):
+def report(sections=None, log_opts=None):
     """The whole report, or the sections asked for. A section that fails says
-    so in place rather than taking the rest down with it."""
+    so in place rather than taking the rest down with it. `log_opts` are
+    the log section's (lines, grep, stream, boot)."""
     unknown = [s for s in (sections or []) if s not in _BUILD]
     if unknown:
-        return {"error": f"no section {', '.join(unknown)}: the sections are {', '.join(SECTIONS)}"}
+        return {"error": f"no section {', '.join(unknown)}: the sections are {', '.join(SECTIONS + BY_NAME)}"}
     want = [s for s in (sections or SECTIONS) if s in _BUILD]
     out = {"at": int(time.time())}
     for s in want:
         try:
-            out[s] = _BUILD[s]()
+            out[s] = log(**{k: v for k, v in (log_opts or {}).items() if k in ("lines", "grep", "stream", "boot")}) \
+                if s == "log" else _BUILD[s]()
         except Exception as e:                                   # noqa: BLE001 (each section is another module's; one failing is reported in place)
             out[s] = {"error": redact(f"{type(e).__name__}: {e}")[:200]}
             print(f"dashboard: diag: section {s} failed: {out[s]['error']}",

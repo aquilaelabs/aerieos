@@ -6,10 +6,10 @@
 // as it starts, which is when it leaves the tree; Start without it puts it
 // away unsent. The notebook's Briefing view keeps it either way.
 //
-// Through startClaude, the entry the Claude button reaches once a node is
+// Through startAgent, the entry the Start agent button reaches once a node is
 // settled: a project made here has no node, and pressing Claude on one of
 // those says so before anything else, which is cards.mjs's to hold.
-import { launch, newPage, ok, done, ready, URL, DIR, refreshUntil, REPO, aerie } from './lib.mjs';
+import { launch, newPage, ok, done, ready, URL, DIR, refreshUntil, REPO, aerie, SLUG } from './lib.mjs';
 import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
@@ -33,7 +33,7 @@ await refreshUntil(page, () => state?.projects?.find(p => p.name === 'briefless'
 const tabsFor = name => page.evaluate(n => tabs.filter(t => t.kind === 'term' && t.arg.startsWith('claude:' + n)).length, name);
 
 // ---- the first press opens the brief, not a session --------------------------
-await page.evaluate(() => startClaude('briefly', null, ''));
+await page.evaluate(() => startAgent('', 'briefly', null, ''));
 await page.waitForSelector('#briefModal:not([hidden])', { timeout: 10000 });
 await page.waitForFunction(() => document.getElementById('briefText').value.length > 0, null, { timeout: 10000 });
 const shown = await page.evaluate(() => ({
@@ -51,7 +51,7 @@ ok(await tabsFor('briefly') === 0 && (await api('/api/brief?project=briefly')).p
    '...and Escape puts it away with nothing started and the brief still waiting');
 
 // ---- Build it -----------------------------------------------------------------
-await page.evaluate(() => startClaude('briefly', null, ''));
+await page.evaluate(() => startAgent('', 'briefly', null, ''));
 await page.waitForSelector('#briefModal:not([hidden])', { timeout: 10000 });
 await page.waitForFunction(() => !document.getElementById('briefGo').disabled, null, { timeout: 10000 });
 await page.fill('#briefText', '');
@@ -83,25 +83,25 @@ const refused = await asSession({ action: 'stage', project: 'briefly', text: 'a 
 ok(/dialog is a person's/.test(refused.error || ''), `a session cannot stage a brief itself (${refused.error})`);
 const took = await asSession({ action: 'take', project: 'briefly' });
 const after = await api('/api/brief?project=briefly');
-ok(took.text === EDITED.trim() && !existsSync(`${DIR}/ws/briefly/BUILDERBOT-BRIEF.md`)
+ok(took.text === EDITED.trim() && !existsSync(`${DIR}/ws/briefly/${SLUG.toUpperCase()}-BRIEF.md`)
    && !after.pending && after.kept?.sent === true && after.kept.text === EDITED.trim() && after.kept.by === 'test',
    `the session's take is the brief as edited, which leaves the tree then and is kept as sent (${JSON.stringify(after.kept).slice(0, 80)})`);
 ok((await asSession({ action: 'take', project: 'briefly' })).text === '',
    '...and only once: the next session takes nothing');
 // aerie brief, the verb a session reads it back with.
 const said = execFileSync('bash', [`${REPO}/scripts/aerie`, 'brief'], { encoding: 'utf8',
-  env: { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: base, BB_TOKEN: tok, BB_PROJECT: 'briefly',
+  env: { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: base, AERIE_TOKEN: tok, AERIE_PROJECT: 'briefly',
          XDG_CACHE_HOME: `${DIR}/cache-brief` } });
 ok(/was started from this brief, sent to the first session/.test(said) && said.includes('Added in the dialog.'),
    `aerie brief prints the brief the space was started from (${said.split('\n')[0].slice(0, 80)})`);
 await refreshUntil(page, () => state?.projects?.find(p => p.name === 'briefly')?.brief === false, { timeout: 20000 });
 await page.evaluate(() => { tabs.filter(t => t.arg?.startsWith('claude:briefly')).forEach(t => dropTab(t.id)); });
-await page.evaluate(() => startClaude('briefly', null, ''));
+await page.evaluate(() => startAgent('', 'briefly', null, ''));
 await page.waitForFunction(() => tabs.some(t => t.kind === 'term' && t.arg.startsWith('claude:briefly')), null, { timeout: 10000 });
 ok(await page.$eval('#briefModal', e => e.hidden), 'once the brief has left, Claude starts a session with no dialog');
 
 // ---- Start without it -------------------------------------------------------------
-await page.evaluate(() => startClaude('briefless', null, ''));
+await page.evaluate(() => startAgent('', 'briefless', null, ''));
 await page.waitForSelector('#briefModal:not([hidden])', { timeout: 10000 });
 await page.waitForFunction(() => !document.getElementById('briefSkip').disabled, null, { timeout: 10000 });
 await page.click('#briefSkip');
@@ -109,10 +109,10 @@ await page.waitForSelector('#briefModal', { state: 'hidden', timeout: 10000 });
 await page.waitForFunction(() => tabs.some(t => t.kind === 'term' && t.arg.startsWith('claude:briefless')), null, { timeout: 10000 });
 const aside = await api('/api/brief?project=briefless');
 ok(!aside.pending && aside.kept?.sent === false && aside.kept.text === 'set this aside'
-   && !existsSync(`${DIR}/ws/briefless/BUILDERBOT-BRIEF.md`),
+   && !existsSync(`${DIR}/ws/briefless/${SLUG.toUpperCase()}-BRIEF.md`),
    'Start without it opens a session and puts the brief away unsent, kept outside the tree');
 
-// ---- another agent's first session takes it the same way (R95) ------------------
+// ---- another agent's first session takes it the same way ------------------
 // A new Codex conversation on a project with a brief waiting opens the same
 // dialog, with Codex's own models, and Build it opens Codex's session.
 const made3 = await api('/api/create', { name: 'briefcodex', mode: 'init', about: 'Build a minesweeper.', version: '' });

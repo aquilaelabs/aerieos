@@ -36,16 +36,17 @@ lists every agent installed on its node.
 
 ## Starting a session
 
-**The model and effort are picked when a session starts** (the operator, 12
-Oct), not kept in the space's settings: pressing Start agent opens a menu
-(the node, Resume or New conversation), and that choice turns the menu to
-Model and Effort with Start, opening on the last ones picked here and naming
-on *Claude's default* the model the last session answered on. Start keeps
-the picks as yours for the space (`claude-prefs.json`, what the launcher
-reads) and opens the session on them. A new space's first session picks
-them beside its brief instead. While a session of yours is running, the menu
-offers a red **Restart** beside Open tab and End session, which ends it and
-turns to the same Model and Effort before resuming the conversation; and
+**The model and effort are picked where a session starts** (the operator, 12
+Oct and 26 Nov), not in the space's settings: pressing Start agent opens a
+menu (the node, Start and Resume), and under the agent picked to start are
+its Model and Effort, opening on the last ones picked here and naming on
+*Claude's default* the model the last session answered on. A pick is kept as
+yours for the space as you make it (`claude-prefs.json`, what the launcher
+reads), and **New** and **Resume** start at once on them. A new space's first
+session picks them beside its brief instead. While a session of yours is
+running, the menu offers **Restart** beside Open and End, which turns the menu
+to the same Model and Effort, with Restart as the answer, before it ends the
+session and resumes the conversation; and
 the space's card says, under that session in the warning color, what has
 changed since it started that it will not see until it is started again (a
 toolchain installed on its node that puts something on `PATH`, or
@@ -68,9 +69,9 @@ is used, so those save without a question.
 
 **A space's Start agent knows which node it is about.** Where this
 account's session is already running, the press opens the chooser rather
-than jumping to the tab: **Open tab**, a red **Restart** and **End session**
-for the node it runs on (Restart ends the session, asks the model and effort
-as Resume and New conversation do, and resumes the same conversation, so it
+than jumping to the tab: **Open**, **Restart** and **End**
+for the node it runs on (Restart shows the Model and Effort to confirm,
+ends the session and resumes the same conversation, so it
 starts fresh on whatever changed since), and the space's other nodes
 offered beside it, so a session on a
 second node can be started from the same place. Where this account is
@@ -242,7 +243,7 @@ Inside one space the members share a repository, so one member can still
 have git run something as another member inside that space. The boundary
 here is the view and the space, not the members of one space.
 
-**The hard boundary is the session's view (roadmap R35).** Every session on a
+**The hard boundary is the session's view.** Every session on a
 node runs as one account and the node holds every space bound to it, so file
 permissions cannot keep spaces apart. On a Linux node provisioned as a
 sandbox, a space's Claude session and its space shells start inside a
@@ -299,11 +300,11 @@ view is not a VM: the kernel is shared, and so is the network unless the
 node keeps each session to its own space's network (below).
 A workspace-root shell, which needs the `terminal` right, is not confined.
 
-**Each session on its own space's network (roadmap R79)** holds on every
+**Each session on its own space's network** holds on every
 node that runs sessions, with no switch to turn it off. A session gets a
 network namespace of its own from `bb-session`: a veth pair to the node, an
 address from `10.231.0.0/16`, and a resolver file naming the node's upstream
-DNS servers. The agent keeps an nftables table (`builderbot_sessnet`) that
+DNS servers. The agent keeps an nftables table (`aerieos_sessnet`) that
 judges everything leaving a session's link: the internet, the controller and
 the DNS servers pass, and so do the containers the session's space owns on
 that node (the space a container belongs to on the Containers page, the same
@@ -425,8 +426,8 @@ it is a thing to check rather than to read every time.
 
 Two settings shape that string without touching what you read in the
 notebook. Each person's **Replies** pick in a space's settings says how
-wordy Claude's replies to them are there, and their
-**Questions** pick how often Claude asks them, more, fewer or rarely; both
+wordy a coding agent's replies to them are there, and their
+**Questions** pick how often it asks them, more, fewer or rarely; both
 ride the block as its own part and
 govern the replies and the asks only, so the notebook, commits and files are
 written as ever.
@@ -498,8 +499,8 @@ space with no Android in it is not told how to drive an emulator.
 to generate. **A session is still held to the current environment**: a hook on
 every tool call (`bb-gate`) refuses to run anything while the controller is
 not answering, which is what a restart after an update looks like. That is
-waited out (R251): a `aerie` command that meets a refused connection asks again
-for up to ninety seconds (`BB_CONTROLLER_WAIT`; a hook asks once), saying it
+waited out: a `aerie` command that meets a refused connection asks again
+for up to ninety seconds (`AERIE_CONTROLLER_WAIT`; a hook asks once), saying it
 is waiting, since a refused connection never reached a server and asking
 again cannot do anything twice; the first refusal tells the gate at once, so
 the next tool call is held rather than let through by a check from twenty
@@ -516,7 +517,7 @@ the line echoed) that AerieOS is back and to pick up from its note.
 The compatibility window still holds a space whose *node* runs an agent
 from another window, and the Nodes page's Update is what clears it. Inside a
 window an agent behind the controller is updated by the controller itself
-once its node is idle (R253): until then it takes no job but its own update,
+once its node is idle: until then it takes no job but its own update,
 so a session's job refused for that alone has `aerie` wait for the update (up
 to two and a half minutes, saying so) and send it again, and the bell's
 agent row says the update is automatic, and why when its last try failed.
@@ -543,6 +544,17 @@ An expired token is never renewed, which is what keeps twelve hours meaning
 something for one that leaked. `aerie status` says which copy is in use and
 when it runs out (the environment's, or the kept one once that has been
 renewed past it), so renewal is something to see.
+
+**And it ends when its person says so.** A token is an account's on a
+space, and it carries when its session's first one was minted. A month from
+then it is renewed no more and the session is opened again; a change of the
+account's password, or the account's removal, ends every token it holds at
+once; and ending a session from the page (the Sessions page, a space's
+settings, a setting saved that restarts its agent) cuts the token that
+session held when it was the account's last on that space, here and on
+every node, so a copy of it is no token from that moment. Where another
+slot, a terminal, or a session on another repository of the space is still
+running under that account, they share the one token and it is left to them.
 
 ## Catching up after time away
 

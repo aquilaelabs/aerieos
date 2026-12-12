@@ -1,4 +1,4 @@
-"""A pack's coding agent signed in from the page (R233 step 6): the flow its
+"""A pack's coding agent signed in from the page: the flow its
 pack describes as data (toolpacks.py), the job the controller names for it
 (agents.py), how the flow reads in its job's log (signin.py), the driver
 that works the program's own screens on the node (login-flow.py), what the
@@ -26,6 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 import agentpkg  # noqa: E402
+import rowsfile  # noqa: E402
 import agents  # noqa: E402
 import packformat  # noqa: E402
 import signin  # noqa: E402
@@ -61,7 +62,7 @@ out = lambda s: (sys.stdout.write(s), sys.stdout.flush())
 home = os.environ["HOME"]
 open(os.path.join(home, "heron.pid"), "w").write(str(os.getpid()))
 open(os.path.join(home, "heron.cols"), "w").write(str(os.get_terminal_size().columns))
-open(os.path.join(home, "heron.token"), "w").write(os.environ.get("BB_TOKEN", ""))
+open(os.path.join(home, "heron.token"), "w").write(os.environ.get("AERIE_TOKEN", ""))
 tty.setraw(0)
 def key():
     return os.read(0, 1)
@@ -209,10 +210,11 @@ class TheControllersRow(unittest.TestCase):
     def offer(self, *manifests):
         agents.pack_source = lambda: tuple((m["name"], m["label"], cleaned(m)) for m in manifests)
 
-    def test_a_pack_agent_with_a_flow_is_signed_in_by_the_one_pair_of_jobs(self):
+    def test_an_agent_with_a_flow_is_signed_in_by_the_one_pair_of_jobs(self):
         self.offer(HERON)
         a = agents.get("heron")
-        self.assertEqual((a.login_job, a.logout_job), ("agent-login", "agent-logout"))
+        self.assertTrue(a.signs_in)
+        self.assertEqual((agents.LOGIN_JOB, agents.LOGOUT_JOB), ("agent-login", "agent-logout"))
         self.assertTrue(next(r for r in agents.page_rows() if r["id"] == "heron")["signin"])
 
     def test_one_that_describes_none_signs_in_in_its_terminal_as_before(self):
@@ -220,7 +222,7 @@ class TheControllersRow(unittest.TestCase):
         del m["agent"]["signin"]["flow"]
         self.offer(m)
         a = agents.get("heron")
-        self.assertEqual((a.login_job, a.logout_job), ("", ""))
+        self.assertFalse(a.signs_in)
         self.assertFalse(next(r for r in agents.page_rows() if r["id"] == "heron")["signin"])
         self.assertIsNone(signin.flow_of("heron"))
 
@@ -288,14 +290,13 @@ class OnTheNode(unittest.TestCase):
         with open(os.path.join(self.bin, "heron"), "w") as f:
             f.write(PROGRAM)
         os.chmod(os.path.join(self.bin, "heron"), 0o755)
-        self.packs = os.path.join(self.d, "toolpacks.json")
+        self.packs = os.path.join(self.d, "agents.json")
         self.write_packs(HERON)
-        self.env = {"HOME": self.home, "PATH": self.bin + ":" + os.environ["PATH"], "BB_TOOLPACKS_JSON": self.packs, "BB_NODE": "node one",
-                    "BB_FLOW_KEEP_S": "3", "LANG": "C.UTF-8"}
+        self.env = {"HOME": self.home, "PATH": self.bin + ":" + os.environ["PATH"], "AERIE_AGENTS_JSON": self.packs, "AERIE_NODE": "node one",
+                    "AERIE_FLOW_KEEP_S": "3", "LANG": "C.UTF-8"}
 
     def write_packs(self, m):
-        with open(self.packs, "w") as f:
-            json.dump({"toolchains": [{"name": m["name"], "agent": cleaned(m)}]}, f)
+        rowsfile.write_adapters(self.packs, {m["name"]: cleaned(m)})
 
     def flow(self, *answers, env=None, limit=40):
         """The driver run as the job runs it, under a terminal: each of
@@ -336,7 +337,7 @@ class OnTheNode(unittest.TestCase):
         return False
 
     def test_the_link_goes_up_whole_the_code_comes_down_and_the_program_is_ended_once_signed_in(self):
-        log, code = self.flow(("Paste code", "good-code"), env={"BB_TOKEN": "the-flows-own-token"})
+        log, code = self.flow(("Paste code", "good-code"), env={"AERIE_TOKEN": "the-flows-own-token"})
         self.assertNotRegex(log, r"g ?o ?o ?d ?- ?c ?o ?d ?e")
         self.assertEqual(code, 0, log)
         with open(os.path.join(self.home, "heron.token")) as f:
@@ -352,7 +353,7 @@ class OnTheNode(unittest.TestCase):
 
     def test_a_code_the_program_does_not_take_fails_in_its_own_words(self):
         t0 = time.time()
-        log, code = self.flow(("Paste code", "bad-code"), env={"BB_FLOW_KEEP_S": "60"})
+        log, code = self.flow(("Paste code", "bad-code"), env={"AERIE_FLOW_KEEP_S": "60"})
         self.assertEqual(code, 1, log)
         self.assertLess(time.time() - t0, 20, "ended when the program said so, not after the wait for a sign-in to be kept")
         last = [ln for ln in log.splitlines() if ln.strip()][-1]
@@ -443,8 +444,8 @@ class OnTheNode(unittest.TestCase):
         self.assertEqual(self.run_flow("out", "heron").returncode, 0, "signed out already is signed out")
 
     def listed(self):
-        p = subprocess.run([sys.executable, "-I", LIST], env={"BB_USERS_DIR": os.path.join(self.d, "users"), "PATH": os.environ["PATH"],
-                                                             "BB_TOOLPACKS_JSON": self.packs}, capture_output=True, text=True, check=True)
+        p = subprocess.run([sys.executable, "-I", LIST], env={"AERIE_USERS_DIR": os.path.join(self.d, "users"), "PATH": os.environ["PATH"],
+                                                             "AERIE_AGENTS_JSON": self.packs}, capture_output=True, text=True, check=True)
         return json.loads(p.stdout)[0]["agents"]
 
     def test_the_node_says_who_is_signed_in_from_the_kept_file(self):
@@ -465,31 +466,42 @@ class OnTheNode(unittest.TestCase):
 
 
 class SealedAndWatched(unittest.TestCase):
+    """The node agent reads every coding agent's sign-in from the rows its
+    bundle carries: the release's own agents and a pack's by one reading."""
+
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
-        os.makedirs(os.path.join(self.d, "current", "config"))
-        with open(os.path.join(self.d, "current", "config", "toolpacks.json"), "w") as f:
-            json.dump({"toolchains": [{"name": "heron", "agent": cleaned()}, {"name": "ftp"},
-                                      {"name": "codex", "agent": cleaned()},
-                                      {"name": "sly", "agent": dict(cleaned(), signin={"flow": {"kept": "../../etc/shadow", "url": "https://x.example/"}})}]}, f)
+        rowsfile.bundle_adapters(self.d, {"heron": cleaned()})
+        # ...and a row whose kept file is no plain path under the home.
+        rows = os.path.join(self.d, "current", "config", "agents.json")
+        with open(rows) as f:
+            doc = json.load(f)
+        doc["agents"].append({"id": "sly", "signin": {"flow": {"kept": "../../etc/shadow", "url": "https://x.example/"}}})
+        with open(rows, "w") as f:
+            json.dump(doc, f)
         self.node = agentpkg.load("packsignin")
         self.node.ROOT_BUNDLE_DIR = self.d
 
-    def test_the_agent_reads_each_pack_agents_kept_file_from_its_root_bundle(self):
-        self.assertEqual(self.node.pack_signins(), {"heron": {"kept": KEPT, "provider": "Heron Labs"}},
-                         "never a shipped agent's name, never a path out of the home")
+    def test_the_agent_reads_each_agent_s_kept_file_from_its_root_bundle(self):
+        got = self.node.agent_signins()
+        self.assertEqual(got["heron"], {"kept": KEPT, "provider": "Heron Labs"})
+        self.assertNotIn("sly", got, "never a path out of the home")
+        # The ones this release carries are rows of the same file.
+        self.assertEqual(sorted(set(got) - {"heron"}), sorted(a.id for a in agents.rows() if a.signs_in))
 
-    def test_its_file_is_sealed_beside_the_shipped_agents(self):
+    def test_its_file_is_sealed_as_every_agent_s_is(self):
         tokens = self.node.module("tokens")
         self.assertIn(("heron", KEPT), tokens.files())
-        self.assertEqual(tokens.files()[:len(tokens.FILES)], tokens.FILES)
+        self.assertEqual(sorted(a for a, _f in tokens.files()), sorted(self.node.agent_signins()))
         self.assertEqual(tokens.about("heron", b'{"access": "opaque"}', "/nowhere")["email"], "Heron Labs account")
 
     def test_its_folder_is_watched_for_readers(self):
         tw = self.node.module("tokenwatch")
         self.assertEqual(tw.watched()[".heron/cli"], "oauth-token")
-        self.assertEqual(tw.watched()[".claude"], ".credentials.json")
+        first = agents.default()
+        folder, name = os.path.split(first.signin["flow"]["kept"])
+        self.assertEqual(tw.watched()[folder], name)
 
     def test_a_sign_in_runs_from_the_controllers_bundle_fetched_then(self):
         # The pack gained its flow, or changed it, a moment ago: the
@@ -497,22 +509,23 @@ class SealedAndWatched(unittest.TestCase):
         import types
         old = os.path.join(self.d, "old")
         os.makedirs(os.path.join(old, "config"))
-        with open(os.path.join(old, "config", "toolpacks.json"), "w") as f:
-            json.dump({"toolchains": [{"name": "heron", "agent": dict(cleaned(), signin={"file": "", "env": ""})}]}, f)
+        with open(os.path.join(old, "config", "agents.json"), "w") as f:
+            json.dump({"agents": [{"id": "heron", "signin": {"login": ["heron", "login"]}}]}, f)
         said, fetched, answer = [], [], [os.path.join(self.d, "store")]
         job = types.SimpleNamespace(say=said.append, agent=types.SimpleNamespace(bundle=lambda j, who: fetched.append(1) or answer[0]))
         new = os.path.realpath(os.path.join(self.d, "current"))
-        self.assertEqual(self.node.Job.pack_bundle(job, "heron", old, {}, True), new, "root's copy, as the fetch left it")
+        self.assertEqual(self.node.Job.login_bundle(job, "heron", old, {}, True), new, "root's copy, as the fetch left it")
         self.assertEqual((fetched, said), ([1], []))
         answer[0] = ""
-        self.assertEqual(self.node.Job.pack_bundle(job, "heron", new, {}, True), new, "the copy here, when the controller's cannot be had")
-        self.assertEqual(self.node.Job.pack_bundle(job, "heron", old, {}, True), "")
-        self.assertIn("no tool pack on this node brings a coding agent called 'heron'", said[-1])
+        self.assertEqual(self.node.Job.login_bundle(job, "heron", new, {}, True), new, "the copy here, when the controller's cannot be had")
+        self.assertEqual(self.node.Job.login_bundle(job, "heron", old, {}, True), "")
+        self.assertIn("this node knows no coding agent called 'heron' with a sign-in of its own", said[-1])
 
-    def test_no_bundle_is_no_pack_agents(self):
+    def test_no_bundle_is_no_agents(self):
         self.node.ROOT_BUNDLE_DIR = os.path.join(self.d, "nowhere")
-        self.assertEqual(self.node.pack_signins(), {})
-        self.assertEqual(self.node.module("tokens").files(), self.node.module("tokens").FILES)
+        self.assertEqual(self.node.agent_signins(), {})
+        self.assertEqual(self.node.module("tokens").files(), ())
+        self.assertEqual(self.node.module("tokenwatch").watched(), {})
 
 
 if __name__ == "__main__":

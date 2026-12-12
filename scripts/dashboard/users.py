@@ -37,6 +37,7 @@ from pathlib import Path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fields import field  # noqa: E402
 import roles  # noqa: E402
+import refusals
 
 STATE = Path("/config")
 write_json = None
@@ -44,6 +45,7 @@ write_json = None
 # identity override below. Injected, so users.py stays the module the
 # login path imports on its own.
 project_prefs = None
+import sealtext  # noqa: E402
 import statefile  # noqa: E402
 # Against the other processes that write the accounts too (aerie users), not
 # this one's threads alone.
@@ -65,7 +67,7 @@ def configure(*, state, write_json, project_prefs=None, nodes_of=None):
 
 
 # nodes_of(u): the nodes of the projects an account is on, which is what a
-# node grant's scope "mine" means (R137 step 3). Set by the server from prefs.
+# node grant's scope "mine" means. Set by the server from prefs.
 nodes_of = None
 
 
@@ -115,8 +117,8 @@ def mint_uid():
 
 
 def load():
-    # Read once while the file is the same file (statefile.read_json, R228
-    # step 1): a status read asked for it seventy times. Its own copy each.
+    # Read once while the file is the same file (statefile.read_json):
+    # a status read asked for it seventy times. Its own copy each.
     d = statefile.read_json(_file())
     if not isinstance(d, dict) or not isinstance(d.get("users"), dict):
         return {"users": {}}
@@ -124,7 +126,7 @@ def load():
 
 
 def unreadable():
-    """Why the accounts file is there and cannot be read, or "" (B763).
+    """Why the accounts file is there and cannot be read, or "".
 
     `load` answers no accounts for a file that is missing, which is a fresh
     install, and for one that is cut short or not JSON, which is not: read
@@ -151,7 +153,7 @@ def fresh():
 
 
 def _save(d):
-    # Never over an accounts file that cannot be read (B763): what is in it
+    # Never over an accounts file that cannot be read: what is in it
     # is somebody's accounts, and this would be the empty view of them.
     why = unreadable()
     if why:
@@ -172,6 +174,18 @@ def _save(d):
         pass
 
 
+def grants_stamp():
+    """A short text that moves when what any account may see moves: each
+    account's role, its roles of your own and its spaces. Never with a
+    sign-in, which writes the same store (an account's `seen`): whatever
+    keeps an answer for an account while its rights stand asks this, not the
+    file's time."""
+    rows = sorted((str(u.get("uid", "")), str(u.get("role", "user")), sorted(map(str, u.get("roles") or [])),
+                   sorted(map(str, u.get("projects") or [])))
+                  for u in load()["users"].values() if isinstance(u, dict))
+    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()[:16]
+
+
 def all_users():
     """Every account, without the hashes. What a listing is allowed to see."""
     out = []
@@ -180,7 +194,7 @@ def all_users():
         out.append({"name": name, "uid": u.get("uid", ""),
                     "role": u.get("role", "user"),
                     "projects": list(u.get("projects") or []),
-                    # The roles it carries (R137): its role, and any of your own.
+                    # The roles it carries: its role, and any of your own.
                     "roles": roles.roles_of(u),
                     "created": u.get("created", 0), "seen": u.get("seen", 0),
                     # The Profile fields, for the Users tab's edit dialog:
@@ -199,11 +213,11 @@ def uid_of(u):
     (ALL), which are nobody: a background sweep has no tab strip, and every
     per-account store treats "" as "do not store".
 
-    A session answers "" too (R227 step 4): it is a caller of its own kind
+    A session answers "" too: it is a caller of its own kind
     and carries no account's id, so whatever keeps something by this id keeps
-    nothing for a session unless its handler asked whose() by name. It
+    nothing for a session unless its handler asked whose by name. It
     answered its person's id until then, and each handler that was a
-    person's alone had to remember to refuse a session as well (B764).
+    person's alone had to remember to refuse a session as well.
     """
     if (u or {}).get("session"):
         return ""
@@ -226,15 +240,6 @@ def whose(u):
     session's seat. For the routes a session's table names, where the work
     is the person's whoever's hands did it."""
     return uid_of(u) or seat_of(u)
-
-
-def starts_unpinned(u):
-    """Whether this account's Home starts with no project pinned until it
-    pins one (projects.load_project_pins). Every account made since 7 Oct
-    does (the operator: a new user starts with nothing pinned and adds what
-    they want); one made before keeps "all of them" until it pins, so an
-    update does not empty a Home somebody was using."""
-    return bool((u or {}).get("pins_empty"))
 
 
 def tmux_prefix(u):
@@ -411,7 +416,7 @@ def owner_name():
 
 # A hash nobody's password matches, checked for a name that has no account,
 # so a wrong name costs what a wrong password does and the time taken does
-# not say which names are accounts (B721).
+# not say which names are accounts.
 _NOBODY = "pbkdf2_sha256$600000$" + "00" * 16 + "$" + "00" * 32
 
 
@@ -432,7 +437,7 @@ def authenticate(name, password, where=""):
     return u
 
 
-# Wrong passwords counted (B721): sign-in page, Basic, an app's sign-in,
+# Wrong passwords counted: sign-in page, Basic, an app's sign-in,
 # a node's file door. An address is held, an account only slowed, so
 # nobody can lock its owner out by guessing at it.
 PW_WINDOW = 900
@@ -460,7 +465,7 @@ def counted_address(sock, forwarded="", trusted=()):
     that proxy says it passes on, the last one in X-Forwarded-For that is
     not itself a trusted proxy. Counted by the socket alone, everybody
     behind the tunnel or a reverse proxy was one address, and a hundred
-    wrong passwords from anyone there held every one of them (R243).
+    wrong passwords from anyone there held every one of them.
     `trusted` is addresses and networks as text; what does not read as one
     is ignored, and a header from anybody else is ignored whole."""
     import ipaddress
@@ -585,7 +590,7 @@ def stamp(u):
 # from "nobody is signed in" and must not be.
 ALL = {"role": "owner", "projects": ["*"], "name": "\u0000server",
        "uid": "\u0000server"}
-# repos.key_of, handed over by the server (R138): the project a name stands
+# repos.key_of, handed over by the server: the project a name stands
 # for, a repository's being its project's. An account's project list and its
 # project roles are kept by project, so every name is asked through it.
 # Unset, every name is its own.
@@ -602,8 +607,8 @@ def key_of(name):
 #
 # There is no "delete" here because there is no delete: a project is removed
 # by moving it to the trash and purging it, and both are `trash`.
-USER_DENIES = ("rename", "trash", "node", "create", "terminal", "git-auth", "runner",
-               "docker-write", "toolchains-write", "jobs", "lock", "command-pin", "version", "debug",
+USER_DENIES = ("rename", "trash", "node", "create", "terminal", "terminal-any", "git-auth", "runner",
+               "docker-write", "docker-any", "toolchains-write", "jobs", "lock", "command-pin", "version", "debug",
                "ftp")
 
 
@@ -648,10 +653,10 @@ def may_work(u, name):
     # there to be seen and never changed.
     if u.get("session"):
         return name == u["session"] or key_of(name) == key_of(u["session"])
-    # "*" lists every project (sees_all) and takes none on (R135): the
+    # "*" lists every project (sees_all) and takes none on: the
     # owner works on what they added to their own list, like everybody,
     # as a safeguard against working on the wrong one by accident.
-    # A repository is worked on by whoever is on its project (R138).
+    # A repository is worked on by whoever is on its project.
     return key_of(name) in _keys(u)
 
 
@@ -695,15 +700,21 @@ def is_admin(u):
 
 def may_node(u, action, node_id=""):
     """Whether this account may do `action` on the node `node_id`, for the
-    capabilities scoped over nodes (R137 step 3: toolchains-write, jobs,
-    node, terminal). "" when it may, else the reason, like may()."""
+    capabilities scoped over nodes (toolchains-write, jobs,
+    node, terminal). "" when it may, else the reason, like may."""
     if u is ALL:
         return ""
     if not u:
         return "not signed in"
+    # No node named, for a node's area, is every node (the controller's own
+    # where a verb takes none): a role held on named nodes alone is on none
+    # of them (it was answered as "anywhere", so a
+    # role on one node installed on the controller), as may_instance says.
+    if not node_id and roles.CAP_AREA.get(action, ("", ""))[0] in roles.NODE_AREAS:
+        return may_instance(u, action, "")
     if roles.granted(u, action, node=str(node_id or "") or None, nodes_of=nodes_of):
         return ""
-    # A node area's answer is the node's (R152): asking again with no node
+    # A node area's answer is the node's: asking again with no node
     # would answer "anywhere" for a role held on other nodes.
     area = roles.CAP_AREA.get(action, ("", ""))[0]
     if area in roles.NODE_AREAS and node_id:
@@ -713,7 +724,7 @@ def may_node(u, action, node_id=""):
 
 def may_instance(u, action, instance="", name=""):
     """Whether this account may do `action` on one instance of its area (a
-    node, a runner's NODE_ID/SLOT: roles.INSTANCE_AREAS, R260), "" when it
+    node, a runner's NODE_ID/SLOT: roles.INSTANCE_AREAS), "" when it
     may, else the reason. No `instance` is a new one, which a role holding
     the area on named instances alone does not reach: it is on none of them
     yet. `name` is how the refusal names the instance."""
@@ -725,7 +736,7 @@ def may_instance(u, action, instance="", name=""):
     if area not in roles.INSTANCE_AREAS or is_admin(u) or (u or {}).get("session"):
         return ""
     label = next((a[1] for a in roles.AREAS if a[0] == area), area)
-    lvl, what = ("Write" if need == "write" else "Read"), ("runner" if area == "runner" else "node")
+    lvl, what = ("Write" if need == "write" else "Read"), {"runner": "runner", "clusters": "cluster"}.get(area, "node")
     if not instance:
         if roles.nodes_for(u, area, need) is None:
             return ""
@@ -770,7 +781,7 @@ def may(u, action, project=None):
     # have not taken on is read-only whoever you are. The remedy differs and
     # the sentence says so.
     if project is not None and not may_see(u, project):
-        return "not a space"              # the same answer a typo gets
+        return refusals.NO_SPACE              # the same answer a typo gets
     # A session on a project that reads this one: every read goes through,
     # and every write is refused with the reason, which is the whole of
     # what "reads" means. `aerie` is the relay, whose own door keeps the
@@ -782,6 +793,11 @@ def may(u, action, project=None):
         return (f"{project} is read-only from a session on {u['session']}: it reads "
                 f"{project}'s code and notebook, and a session on {project} is what changes them")
     if project is not None and not may_work(u, project):
+        # Read-only, and so read: an administrator sees every space, and one
+        # not taken on still reads its notebook and code (the seatbelt
+        # stops changes, not reading).
+        if action in READ_ACTIONS and is_admin(u):
+            return ""
         return ("you hold no role on this space: give yourself one on it in your "
                 "settings on the Users page" if is_admin(u) else
                 "you were not given this space")
@@ -793,7 +809,7 @@ def may(u, action, project=None):
     if action == "rules" and (u or {}).get("session"):
         return ("a session cannot change the rules it is being held to: they "
                 "are the operator's, written on the space's Overview in the notebook")
-    # ...nor hand out the project's files to people outside AerieOS (R151).
+    # ...nor hand out the project's files to people outside AerieOS.
     if action == "ftp" and (u or {}).get("session"):
         return "who may reach a space's files over FTP is a person's to set, not a session's"
     # ...and may not approve what it has waiting (roadmap #27): a session
@@ -802,20 +818,20 @@ def may(u, action, project=None):
         return ("what a session has waiting is the operator's to approve or "
                 "deny, on the notebook; a session cannot answer for itself")
     # ...nor reach what was the administrator's before the areas said who
-    # may (R255 step 3): the controller, its settings and logs, the nodes,
+    # may: the controller, its settings and logs, the nodes,
     # every container, a project's settings, sessions and snapshots, and
     # its signing keys. A role reaches them for a person; a session's token
     # carries its account's uid, and is still a session.
     if action in PERSON_ONLY and (u or {}).get("session"):
         return f"{PERSON_ONLY[action]} is a person's, not a session's"
-    # The grants (R137): what the account's roles allow, on this project
+    # The grants: what the account's roles allow, on this project
     # where one is named. The built-in roles reproduce the answers from
     # before roles existed; a role of your own says exactly what it grants.
     if roles.granted(u, action, project, may_work):
         return ""
     if action in USER_DENIES:
-        # What the action is and why it is guarded, with what it needs named
-        # (R255 step 2): the area and level a role gives, not "an
+        # What the action is and why it is guarded, with what it needs named:
+        # the area and level a role gives, not "an
         # administrator's", since a role of anybody's may grant it.
         what, why = {
             "rename": ("renaming a space", ""),
@@ -828,7 +844,7 @@ def may(u, action, project=None):
                      "node's own account, so it reaches everything on that machine"),
             "node": ("choosing which node a space builds on",
                      "a node is shared, so changing it reaches every space on it"),
-            # The CI runner tab (R137 step 3, the operator's R136 line):
+            # The CI runner tab:
             # its status stays on the Tools card for everybody.
             "runner": ("the CI runner's settings", "its status is on the Tools card"),
             # A project this account made would not be in the list it was
@@ -843,9 +859,11 @@ def may(u, action, project=None):
             # that may not have one gets a Claude console instead of a
             # window it could point somewhere else (roadmap #27).
             "terminal": ("a shell", "your agent's session opens as a console instead"),
+            "terminal-any": ("a shell", "one on no space reaches every space's trees"),
             "git-auth": ("how a space authenticates to its remote", "the token is what pushes, and "
                          "changing the method or clearing it reaches everybody who works on it"),
             "docker-write": ("starting and stopping containers", "you can see what is running and open it"),
+            "docker-any": ("changing a container of no space", "it is nobody's to answer for but the whole controller's"),
             "toolchains-write": ("installing on a node", "these are gigabytes on shared disk"),
             "debug": ("the debug options", ""),
             "ftp": ("setting up file access over FTP", "it hands the space's files to a server on the network"),
@@ -854,13 +872,13 @@ def may(u, action, project=None):
     if action == "admin":
         return f"that {_needs(action, None)}"
     # Everything else, for a person, is what their roles give and nothing
-    # more (R152, the operator, 7 Oct: no role, no permission); it used to
+    # more (no role, no permission); it used to
     # be allowed to anybody on the project's list. A session keeps its own
     # project's work: its token carries no roles, and the project's Claude
     # may settings are what hold it.
     if not (u or {}).get("session"):
         return _roles_why(action, project)
-    # A session's own short list (R227 step 4): what one may ask for at all,
+    # A session's own short list: what one may ask for at all,
     # each then held to the account behind it. It used to be everything the
     # lines above did not name, so an action added tomorrow was a session's
     # until somebody remembered it was not.
@@ -870,12 +888,12 @@ def may(u, action, project=None):
 
 
 def _needs(action, project=None):
-    """What an action needs, as a refusal says it (R255 step 2): "needs
+    """What an action needs, as a refusal says it: "needs
     Projects Write on alpha, which your roles do not give: an administrator
     gives it on the Users page"."""
     area, need = roles.CAP_AREA.get(action, ("projects", "write"))
     label = next((a[1] for a in roles.AREAS if a[0] == area), area)
-    where = f" on {project}" if project else ""
+    where = f" on {project}" if project else " Everywhere" if action in roles.EVERYWHERE_ONLY else ""
     return (f"needs {label} {'Write' if need == 'write' else 'Read'}{where}, which your roles do not give: "
             "an administrator gives it on the Users page")
 
@@ -884,13 +902,13 @@ def _roles_why(action, project=None, whose="your"):
     """The refusal for an action no role gives, naming the area and level."""
     area, need = roles.CAP_AREA.get(action, ("projects", "write"))
     label = next((a[1] for a in roles.AREAS if a[0] == area), area)
-    where = f" on {project}" if project else ""
+    where = f" on {project}" if project else " Everywhere" if action in roles.EVERYWHERE_ONLY else ""
     return f"{whose} roles give no {label} {'Write' if need == 'write' else 'Read'}{where}: an administrator gives one on the Users page"
 
 
 def _session_account_why(u, action, project):
-    """A session does no more than the account behind it (R152, the
-    operator, 7 Oct): what its own rules allow, and what that account's roles
+    """A session does no more than the account behind it:
+    what its own rules allow, and what that account's roles
     give on the project, whichever is less. "" when the account may."""
     acct = account_of(u)
     if not acct or acct is u or not acct.get("name"):
@@ -912,6 +930,14 @@ def _session_account_why(u, action, project):
 # a table to keep: rotating the key invalidates every session token at once,
 # which is the granularity that matters here: they are minted fresh on every
 # connection, so there is nothing long-lived to revoke individually.
+# The prefix is the token's version. What follows it is base64 of fields
+# joined by `|`, the space first, and that much is read outside this file:
+# the command a session runs on a node takes the space from its token to
+# know where to keep a renewed one (lib/bbapi.py keep_token), and that
+# command is the bundle the node holds, which may be an older build's. So
+# under this prefix fields are only ever added after the ones there are,
+# before the signature, and a token laid out any other way takes a prefix
+# of its own, which every reader of this one refuses as no token of theirs.
 SESSION_PREFIX = "bbs_"
 SESSION_TTL = 12 * 3600
 
@@ -936,17 +962,131 @@ def revoke_sessions():
     return {"ok": True}
 
 
-def mint_session(project, ttl=SESSION_TTL, uid=""):
+# How long a session's token can be renewed from the moment its first one was
+# minted: past this the session is opened again, so a token that leaked while
+# in use does not live for as long as somebody keeps using it.
+SESSION_MAX_AGE = 30 * 24 * 3600
+
+
+def stamp_of(uid):
+    """The stamp of the account with this id (what its cookies and its
+    key-store window are bound to), or "" for none."""
+    u = next((rec for rec in load()["users"].values() if isinstance(rec, dict) and rec.get("uid") == uid), None) if uid else None
+    return stamp(u) if u else ""
+
+
+def _session_mark(uid):
+    """What a token minted for an account is bound to, besides its key: the
+    account's stamp, folded down. A password change moves it, so every token
+    that account's sessions hold stops verifying with the browsers' cookies;
+    "" for no account, and for one that is gone."""
+    if not uid:
+        return ""
+    u = next((rec for rec in load()["users"].values() if isinstance(rec, dict) and rec.get("uid") == uid), None)
+    return hashlib.sha256(("session|" + stamp(u)).encode()).hexdigest()[:8] if u else ""
+
+
+def cut_session_tokens(pairs):
+    """Every token minted so far for each (project, uid) of `pairs` stops
+    verifying: what ending an account's last session on a space does to the
+    token that session held, which a copy of it would otherwise outlive by
+    its remaining hours and renew for a month. A token minted after this
+    moment for the same pair is a new session's and holds. Old cuts are
+    dropped once no token from before them could still be renewed."""
+    now = int(time.time())
+    with _lock:
+        d = load()
+        cuts = d.get("session_cuts") if isinstance(d.get("session_cuts"), dict) else {}
+        cuts = {k: v for k, v in cuts.items() if isinstance(v, int) and now - v < SESSION_MAX_AGE + SESSION_TTL}
+        for project, uid in pairs:
+            if project and uid:
+                cuts[f"{uid}|{project}"] = now
+        d["session_cuts"] = cuts
+        _save(d)
+    return {"ok": True}
+
+
+def _session_cut(project, uid):
+    """When the pair's tokens were last cut, or 0."""
+    cuts = load().get("session_cuts")
+    at = cuts.get(f"{uid}|{project}") if isinstance(cuts, dict) and uid else 0
+    return at if isinstance(at, int) else 0
+
+
+def mint_session(project, ttl=SESSION_TTL, uid="", born=None):
     """A token for one project and, when it is for a terminal on a node,
     for one ACCOUNT: `uid` names whose session it is, which is what lets
-    the node fetch that account's Claude login and nobody else's (roadmap
-    #24). A token minted with no account can do what a session on the
-    project can do and nothing personal."""
-    exp = str(int(time.time()) + int(ttl))
-    body = f"{project}|{exp}|{uid}"
+    the node fetch that account's sign-in and nobody else's. A token
+    minted with no account can do what a session on the project can do and
+    nothing personal.
+
+    It carries when its session's first token was minted (`born`, kept
+    across renewals), how long it lasts, and the account's mark: the three
+    a renewal and a revocation are decided from.
+    """
+    now = int(time.time())
+    exp = str(now + int(ttl))
+    # A first token is born after any cut of its pair, the second a session
+    # ended and the next began included.
+    born = int(born) if born else max(now, _session_cut(project, uid) + 1)
+    more = f"{born:x}.{int(ttl):x}.{_session_mark(uid)}"
+    body = f"{project}|{exp}|{uid}|{more}"
     sig = hmac.new(_session_key(), body.encode(), hashlib.sha256).hexdigest()[:32]
     return SESSION_PREFIX + base64.urlsafe_b64encode(
         f"{body}|{sig}".encode()).decode().rstrip("=")
+
+
+def _session_read(tok):
+    """What a session token says, once it verifies: {project, exp, uid, born,
+    ttl}, or None for one that is not a token, has run out, was signed with
+    another key, or was minted for an account that is gone or has changed
+    its password since.
+
+    A token from before it carried its own lifetime has four parts: it is
+    read as one born when it ends less twelve hours, bound to no mark, and
+    its renewal is of today's shape.
+    """
+    tok = str(tok or "")
+    if not tok.startswith(SESSION_PREFIX):
+        return None
+    raw = tok[len(SESSION_PREFIX):]
+    try:
+        body = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode()
+        parts = body.split("|")
+        if len(parts) not in (4, 5):
+            return None
+        project, exp, uid = parts[:3]
+        more, sig = (parts[3], parts[4]) if len(parts) == 5 else (None, parts[3])
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not exp.isdigit() or int(exp) < time.time():
+        return None
+    signed = "|".join(parts[:-1])
+    want = hmac.new(_session_key(), signed.encode(), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(sig, want):
+        return None
+    born, ttl = int(exp) - SESSION_TTL, SESSION_TTL
+    if more is not None:
+        try:
+            born_x, ttl_x, mark = more.split(".")
+            born, ttl = int(born_x, 16), int(ttl_x, 16)
+        except ValueError:
+            return None
+        # The account's mark as it is now: another password, or no such
+        # account, and the token is no token.
+        if uid and not hmac.compare_digest(mark, _session_mark(uid) or "\0"):
+            return None
+    # Its session was ended (the account's last on the space): the token it
+    # held is no token, whoever holds a copy.
+    if uid and born <= _session_cut(project, uid):
+        return None
+    # A token minted for an account that is gone is no token (a removed
+    # account's session went on working, and renewing, held to nothing but
+    # its space's dials). One minted for nobody is the controller's own
+    # (aerie users token on it, the harness), and stays so.
+    if uid and not any(isinstance(rec, dict) and rec.get("uid") == uid for rec in load()["users"].values()):
+        return None
+    return {"project": project, "exp": int(exp), "uid": uid, "born": born, "ttl": max(1, ttl)}
 
 
 def renewal(tok):
@@ -955,29 +1095,30 @@ def renewal(tok):
 
     A token lasts twelve hours and a conversation does not: one that was
     minted when its tab was opened ran out overnight while the session was
-    still working, and every bb verb stopped with "expired" until the tab
+    still working, and every aerie verb stopped with "expired" until the tab
     was opened again. From the remote view there is no tab to open, so the
     operator ended the session. So every authenticated call from a session
     is an opportunity to renew: past the halfway mark the answer carries a
-    new token for the same project and account, and bb writes it where it
-    looks. A session in use never runs out; only one idle for twelve hours
-    does, and that one is told what to do.
+    new token for the same project and the same account, and aerie writes it
+    where it looks. A session in use does not run out; one idle for its
+    token's whole life does, and that one is told what to do.
+
+    The new token is the old one's in everything but its end: the same
+    account (it once came back minted for nobody, which no account's roles
+    held and no account's removal ended), and the same lifetime, so a
+    half-hour token renews for half an hour and never for twelve. A month
+    from the session's first token it is renewed no more (SESSION_MAX_AGE).
 
     Only a token that still VERIFIES is renewed. An expired one is not, which
-    is what makes twelve hours mean something for a token that leaked.
+    is what makes its lifetime mean something for a token that leaked.
     """
-    p = session_principal(tok)
+    p = _session_read(tok)
     if not p:
         return ""
-    raw = str(tok)[len(SESSION_PREFIX):]
-    try:
-        body = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode()
-        exp = int(body.split("|")[1])
-    except (ValueError, IndexError, UnicodeDecodeError):
+    now = time.time()
+    if p["exp"] - now > p["ttl"] / 2 or now - p["born"] > SESSION_MAX_AGE:
         return ""
-    if exp - time.time() > SESSION_TTL / 2:
-        return ""
-    return mint_session(p["session"], uid=p.get("uid", ""))
+    return mint_session(p["project"], ttl=p["ttl"], uid=p["uid"], born=p["born"])
 
 
 # What a session may do to a project it reads: look, and relay the reading
@@ -1001,27 +1142,13 @@ def session_principal(tok):
     Not a stored account: a synthetic principal with `user` rights over the
     one project it was minted for. `session` marks it as one, so an audit row
     can say a session did this rather than naming a person who did not, and
-    `uid` is the account it was minted for, when it was minted for one.
+    `seat` is the account it was minted for, when it was minted for one.
     """
-    tok = str(tok or "")
-    if not tok.startswith(SESSION_PREFIX):
+    p = _session_read(tok)
+    if not p:
         return None
-    raw = tok[len(SESSION_PREFIX):]
-    try:
-        body = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)).decode()
-        parts = body.split("|")
-        if len(parts) != 4:
-            return None
-        project, exp, uid, sig = parts
-    except (ValueError, UnicodeDecodeError):
-        return None
-    if not exp.isdigit() or int(exp) < time.time():
-        return None
-    signed = f"{project}|{exp}|{uid}"
-    want = hmac.new(_session_key(), signed.encode(), hashlib.sha256).hexdigest()[:32]
-    if not hmac.compare_digest(sig, want):
-        return None
-    # A caller of its own kind (R227 step 4): no role's rights and no
+    project, uid = p["project"], p["uid"]
+    # A caller of its own kind: no role's rights and no
     # account's id. `seat` names the person it works for, which the routes a
     # session's table names ask for by name (seat_of, whose).
     return {"name": f"session:{project}", "kind": "session", "role": "session",
@@ -1052,11 +1179,11 @@ def claim(name, password):
             return {"error": "this container already has an account"}
         d["users"][name] = {"uid": mint_uid(), "role": "owner",
                             # Sees every project by role; takes each on
-                            # like everybody (R135).
+                            # like everybody.
                             "projects": [],
                             "password": hash_password(password),
                             "created": int(time.time()), "seen": 0,
-                            "prefs": {}, "pins_empty": True}
+                            "prefs": {}}
         _smb_follow(d["users"][name], password)
         _save(d)
     return {"ok": True, "name": name}
@@ -1076,17 +1203,15 @@ def add(name, password, role="user", projects=None):
             return {"error": f"{name} already has an account"}
         d["users"][name] = {"uid": mint_uid(), "role": role,
                             # No role, so no permission, until one is given on
-                            # the Roles tab (R152; admin is its own).
+                            # the Roles tab (admin is its own).
                             "roles": [],
                             "projects": list(projects or []),
                             "password": hash_password(password),
                             "created": int(time.time()), "seen": 0,
-                            # Starts with nothing pinned, and pins what it
-                            # wants (the operator, 7 Oct): see starts_unpinned.
-                            "prefs": {}, "pins_empty": True}
+                            "prefs": {}}
         _smb_follow(d["users"][name], password)
         _save(d)
-    # Its own key made now, as every account's is at the start (R154).
+    # Its own key made now, as every account's is at the start.
     import accountkeys
     if accountkeys.STATE is not None:
         accountkeys.key_of((d["users"].get(name) or {}).get("uid") or "")
@@ -1094,7 +1219,7 @@ def add(name, password, role="user", projects=None):
 
 
 def adopt(owner, people):
-    """A prepared configuration's accounts (R161 step 8, firstboot.py), on a
+    """A prepared configuration's accounts (firstboot.py), on a
     store with nobody in it: the owner from a name and a password hash in
     this file's own scheme (a stick maker hashed what was typed), and each
     person by name and role with no password, which the owner sets on the
@@ -1113,7 +1238,7 @@ def adopt(owner, people):
             return {"error": "this controller already has an account"}
         now = int(time.time())
         d["users"][name] = {"uid": mint_uid(), "role": "owner", "projects": [], "password": pw,
-                            "created": now, "seen": 0, "prefs": {}, "pins_empty": True}
+                            "created": now, "seen": 0, "prefs": {}}
         made.append(name)
         _people_into(d, people, now, made, skipped)
         _save(d)
@@ -1123,7 +1248,7 @@ def adopt(owner, people):
 
 def adopt_people(people):
     """A prepared configuration's people made once the first-run page has
-    made the owner, where the stick came with no owner's password (B946):
+    made the owner, where the stick came with no owner's password:
     each by name and role with no password, and their SMB password's NT
     hash where one came with them. {ok, made, skipped} or {error}."""
     made, skipped = [], []
@@ -1150,9 +1275,9 @@ def _people_into(d, people, now, made, skipped):
         if role not in ("admin", "user"):
             role = "user"
         u = {"uid": mint_uid(), "role": role, "roles": [], "projects": [], "password": "",
-             "created": now, "seen": 0, "prefs": {}, "pins_empty": True}
+             "created": now, "seen": 0, "prefs": {}}
         if re.fullmatch(r"[0-9A-F]{32}", nt):
-            u["smb_nt"], u["smb_at"] = nt, now
+            u["smb_nt"], u["smb_at"] = _nt_kept(nt), now
         d["users"][pn] = u
         made.append(pn)
 
@@ -1168,20 +1293,20 @@ def accounts_in_use():
     """The accounts a person has made or used: any with a password or that
     has signed in. One a stick's first boot made from the old system's share
     users (adopt: no password, never seen) is not, so a controller carrying
-    only those is still a fresh one a move may land on (B715)."""
+    only those is still a fresh one a move may land on."""
     return sum(1 for u in load()["users"].values()
                if isinstance(u, dict) and (u.get("password") or int(u.get("seen") or 0) > 0))
 
 
-# ---- SMB passwords (R164 step 1) ----
+# ---- SMB passwords ----
 # A share on the controller's own machine is reached as the account's own
 # Unix user there (bbu- and the id's hex, accounts.py), by the account's name
-# and password: a share lists people, and has no password of its own (the
-# operator, 4 Nov). Samba wants the NT hash (MD4 of the password in
+# and password: a share lists people, and has no password of its own.
+# Samba wants the NT hash (MD4 of the password in
 # UTF-16LE), which is what is kept here and handed to the own machine's
 # agent in its hello; the password itself is never stored. The hash opens
 # the shares as the password does and is far weaker than the password's own
-# hash, so it is kept for as few accounts as need it (the operator, 13 Nov):
+# hash, so it is kept for as few accounts as need it:
 # on a machine that serves shares, for an account a share names, made from
 # the password as that account next signs in or changes it, and taken away
 # when no share names it any more; it was made for every account at every
@@ -1249,7 +1374,7 @@ def nt_hash(password):
 def _serves_shares():
     """Only a controller on its own machine serves shares, so only there is the
     NT hash, weaker than the password's own, kept at all."""
-    return os.environ.get("BB_INSTALL", "") == "bare-metal"
+    return os.environ.get("AERIE_INSTALL", "") == "bare-metal"
 
 
 def _smb_follow(u, password, named=False):
@@ -1267,9 +1392,9 @@ def _smb_follow(u, password, named=False):
     if named is None and not u.get("smb_nt"):
         return False
     nt = nt_hash(password)
-    if u.get("smb_nt") == nt and u.get("smb_follows"):
+    if smb_nt_of(u) == nt and u.get("smb_follows"):
         return False
-    u["smb_nt"], u["smb_at"], u["smb_follows"] = nt, int(time.time()), True
+    u["smb_nt"], u["smb_at"], u["smb_follows"] = _nt_kept(nt), int(time.time()), True
     return True
 
 
@@ -1294,6 +1419,65 @@ def smb_take_up(name, password):
         u = d["users"].get(str(name))
         if u and _smb_follow(u, password):
             _save(d)
+
+
+# An account's share password is kept as Samba keeps it, the NT hash, which
+# stands for the password on every share: whoever reads it signs in to them
+# without knowing the password. So it is sealed at rest under the install
+# key where there is one (seal, unseal and sealing are the server's to
+# hand over), and opened only to be compared and to be handed to the
+# machine that serves the shares. A process with no install key at hand
+# (the command's own) writes one open, and the next start seals it.
+seal = None
+unseal = None
+sealing = None
+
+
+def _nt_kept(nt):
+    """An NT hash as an account's record keeps it: sealed where there is an install key."""
+    if nt and seal and sealing and sealing():
+        return sealtext.wrap(seal(str(nt).encode()))
+    return str(nt)
+
+
+def smb_nt_of(u):
+    """The account's NT hash, opened, or "" where it has none or it is
+    sealed and does not open here."""
+    v = str((u or {}).get("smb_nt") or "")
+    if not sealtext.is_sealed(v):
+        return v
+    try:
+        return unseal(sealtext.unwrap(v)).decode() if unseal else ""
+    except Exception:                                       # noqa: BLE001 (Locked, or damaged: no hash)
+        return ""
+
+
+def smb_kept():
+    """Every account with a share password, for the Keys page: [{name, sealed}]."""
+    return [{"name": name, "sealed": sealtext.is_sealed(str(u.get("smb_nt")))}
+            for name, u in sorted(load()["users"].items()) if u.get("smb_nt")]
+
+
+def smb_seal_all(again=False):
+    """Seal every share password's hash kept open, at a start with an
+    install key, and `again` the ones sealed already (a key's change, or a
+    migration's ask). One that does not open is left as it is. How many."""
+    if not (seal and sealing and sealing()):
+        return 0
+    n = 0
+    with _lock:
+        d = load()
+        for u in d["users"].values():
+            v = str(u.get("smb_nt") or "")
+            if not v or (sealtext.is_sealed(v) and not again):
+                continue
+            nt = smb_nt_of(u)
+            if nt:
+                u["smb_nt"] = _nt_kept(nt)
+                n += 1
+        if n:
+            _save(d)
+    return n
 
 
 def smb_prune():
@@ -1330,7 +1514,7 @@ def set_smb_password(name, password):
             return {"error": f"no account called {name}"}
         u.pop("smb_follows", None)
         if password:
-            u["smb_nt"], u["smb_at"] = nt_hash(password), int(time.time())
+            u["smb_nt"], u["smb_at"] = _nt_kept(nt_hash(password)), int(time.time())
         else:
             u.pop("smb_nt", None); u.pop("smb_at", None)
         _save(d)
@@ -1347,8 +1531,10 @@ def smb_users():
     out = []
     for _name, u in sorted(load()["users"].items()):
         user = smb_user_of(u.get("uid") or "")
-        if user and u.get("smb_nt"):
-            out.append({"user": user, "nt": str(u["smb_nt"]), "name": str(_name)})
+        # Opened for the machine that serves the shares; one that does not
+        # open here is not handed on as its seal.
+        if user and (nt := smb_nt_of(u)):
+            out.append({"user": user, "nt": nt, "name": str(_name)})
     return out
 
 
@@ -1392,11 +1578,14 @@ def set_password(name, password):
         if name not in d["users"]:
             return {"error": f"no account called {name}"}
         d["users"][name]["password"] = hash_password(password)
+        # When, for what was signed in under the old one and holds no
+        # cookie to stop verifying: a phone's device token (devices.py).
+        d["users"][name]["password_at"] = int(time.time())
         _smb_follow(d["users"][name], password)
         uid = d["users"][name].get("uid") or ""
         _save(d)
     # Every browser's cookie stops verifying with the stamp; the sign-ins
-    # they named go too (R159), so the tokens they kept in use are not.
+    # they named go too, so the tokens they kept in use are not.
     _signed_out_everywhere(uid)
     return {"ok": True, "name": name}
 
@@ -1408,7 +1597,7 @@ def _signed_out_everywhere(uid):
             logins.drop_all(uid)
     except ImportError:
         pass
-    # ...and the key store shut with them (B545): a window picked for eight
+    # ...and the key store shut with them: a window picked for eight
     # hours went on handing out the person's tokens after a password change
     # meant to stop exactly that.
     try:
@@ -1441,8 +1630,8 @@ def set_role(name, role):
 
 
 def set_roles(name, want):
-    """The roles of your own an account carries, beside its built-in role
-    (R137): names the roles store knows; the built-in one stays what
+    """The roles of your own an account carries, beside its built-in role:
+    names the roles store knows; the built-in one stays what
     set_role made it, so is_admin keeps meaning what it meant."""
     known = roles.all_roles()
     want = [str(r) for r in (want if isinstance(want, list) else []) if str(r) in known and str(r) not in roles.BUILTIN]
@@ -1462,14 +1651,14 @@ def set_projects(name, projects):
         u = d["users"].get(name)
         if not u:
             return {"error": f"no account called {name}"}
-        # By project (R138): a repository named stands for its project.
+        # By project: a repository named stands for its project.
         u["projects"] = list(dict.fromkeys(p if p == "*" else key_of(str(p)[:120]) for p in (projects or [])))[:200]
         _save(d)
     return {"ok": True, "name": name, "projects": u["projects"]}
 
 
 def give_owner_role(project, new_uid, old_uid=""):
-    """PROJECT_owner moves with the project (R152): off the account that
+    """PROJECT_owner moves with the project: off the account that
     owned it, onto the one that does, on that project alone."""
     project = key_of(project)
     name = roles.ensure_owner_role(project)
@@ -1494,7 +1683,7 @@ def give_owner_role(project, new_uid, old_uid=""):
 
 def give_project_role(project, uid, role):
     """Add one role on one project to an account, which puts it on the
-    project (R155): an invitation accepted."""
+    project: an invitation accepted."""
     with _lock:
         d = load()
         for u in d["users"].values():
@@ -1513,8 +1702,8 @@ def give_project_role(project, uid, role):
 def take_on(name, project):
     """Put one project on this account's own list, the way the Users page
     does; nothing to do for an account that has it or has every project.
-    What the create paths call for whoever made the project (the operator,
-    24 Sep): an administrator's new project was otherwise one they had not
+    What the create paths call for whoever made the project:
+    an administrator's new project was otherwise one they had not
     taken on, read-only to them until they added it by hand."""
     with _lock:
         d = load()
@@ -1558,7 +1747,7 @@ def remove(name):
     # Its invitations go, and what it owned falls back to AerieOS's owner.
     import membership
     membership.forget_account(u.get("uid") or "")
-    # ...and its key store (R154): its own key, what it linked, and the
+    # ...and its key store: its own key, what it linked, and the
     # projects linked to it, each then saying so.
     import accountkeys
     import gitcreds
@@ -1586,11 +1775,11 @@ def own_prefs(name, want):
     theme = str(want.get("theme") or "")
     if re.fullmatch(r"[a-z]{2,12}", theme):
         keep["theme"] = theme
-    # Dark, light or the device's own (R216): the scheme's other half, kept
+    # Dark, light or the device's own: the scheme's other half, kept
     # beside it for the same reason.
     if want.get("mode") in ("dark", "light", "system"):
         keep["mode"] = want["mode"]
-    # Less motion, or what the device asks for (the operator, 19 Oct): a
+    # Less motion, or what the device asks for: a
     # person's own, kept beside the scheme for the same reason.
     if want.get("motion") in ("reduce", "system"):
         keep["motion"] = want["motion"]
@@ -1600,15 +1789,23 @@ def own_prefs(name, want):
         keep["welcome_seen"] = want["welcome_seen"]
     if isinstance(want.get("image_seen"), str) and re.fullmatch(r"[0-9a-f]{0,40}", want["image_seen"]):
         keep["image_seen"] = want["image_seen"]
-    # The tour (R94): which pages this account has toured, by their kind,
+    # The tour: which pages this account has toured, by their kind,
     # and whether it skips the tour on every page; both cleared by Show the
     # tours again.
     if isinstance(want.get("tour_seen"), list):
         keep["tour_seen"] = sorted({str(k) for k in want["tour_seen"][:64] if re.fullmatch(r"[a-z][a-z0-9-]{0,30}", str(k))})
     if isinstance(want.get("tour_off"), bool):
         keep["tour_off"] = want["tour_off"]
+    # A person's time zone: their quiet windows and their
+    # dates. "" is none, the controller's clock; anything else a zone this
+    # machine knows, said when it is not.
+    if "tz" in want:
+        tz = str(want.get("tz") or "")
+        if tz and not zone_ok(tz):
+            return {"error": f"not a time zone this machine knows: {tz[:64]}"}, 400
+        keep["tz"] = tz
     # A terminal's look, this person's in every tab of AerieOS's own
-    # terminal (R133 step 10): its text size, cursor and colors. Named and
+    # terminal: its text size, cursor and colors. Named and
     # bounded, as everything here is.
     if isinstance(want.get("term"), dict):
         import prefs as project_prefs
@@ -1621,8 +1818,8 @@ def own_prefs(name, want):
             look["blink"] = t["blink"]
         if t.get("scheme") in project_prefs.TERM_SCHEMES:
             look["scheme"] = t["scheme"]
-        # ...and each scheme's colors as this person changed them (the
-        # operator, 25 Oct): by scheme, each a terminal color's name and a
+        # ...and each scheme's colors as this person changed them:
+        # by scheme, each a terminal color's name and a
         # #rrggbb, so a project given that scheme wears them too, and Reset
         # is taking one scheme's away.
         if isinstance(t.get("colors"), dict):
@@ -1638,6 +1835,18 @@ def own_prefs(name, want):
     if not keep:
         return {"error": "nothing here is a setting"}, 400
     return prefs_set(name, keep), 200
+
+
+def zone_ok(tz):
+    """Whether `tz` names a time zone this machine knows, by its IANA name."""
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_+-]*(?:/[A-Za-z0-9_+-]+){0,2}", tz or "") or len(tz) > 64:
+        return False
+    try:
+        from zoneinfo import ZoneInfo
+        ZoneInfo(tz)
+        return True
+    except (KeyError, ValueError, OSError, ImportError):     # ZoneInfoNotFoundError is a KeyError
+        return False
 
 
 # The colors a terminal's scheme is made of, as xterm.js names them: its
@@ -1664,13 +1873,37 @@ def _members_refused(name, want, may_change):
     return ""
 
 
-def verb(act, req, seen, may_change=None):
+def _verb_refused(act, req, me):
+    """Why `me` may not do `act` to the account `req` names, or "": the
+    owner's account is the owner's alone, and an administrator's account
+    and the admin role an administrator's, held here as
+    assign holds them (Accounts Write alone set a
+    role to admin, its own among them, and an administrator reset the
+    owner's password)."""
+    if me is None or me is ALL:
+        return ""
+    target = get(field(req, "name")) or {}
+    if target.get("role") == "owner" and me.get("role") != "owner" and act in ("edit", "remove"):
+        return "the owner's account is the owner's alone to change"
+    raising = field(req, "role") in ("admin", "owner") or "admin" in [str(r) for r in (req.get("roles") or [])
+                                                                     if isinstance(req.get("roles"), list)]
+    if not is_admin(me) and (raising or (target.get("role") == "admin" and act in ("edit", "remove"))):
+        return "the admin role and an administrator's account are an administrator's to change"
+    if field(req, "role") == "owner":
+        return "there is one owner, made at the first run"
+    return ""
+
+
+def verb(act, req, seen, may_change=None, me=None):
     """One of the Users page's verbs on an account, an administrator's (the
     server holds that gate): add, the account dialog's one Save (edit), and
-    remove. The store's own functions above hold the owner's protections.
-    `seen()` is the projects this administrator sees. {ok} or {error}."""
+    remove. The store's own functions above hold the owner's protections,
+    and _verb_refused the ones that depend on who asks (`me`). `seen()` is
+    the projects this administrator sees. {ok} or {error}."""
     name = field(req, "name")
     pw = req.get("password") or ""
+    if (why := _verb_refused(act, req, me)):
+        return {"error": why}
     if act == "add":
         for p in req.get("projects") or []:
             why = may_change(p) if may_change else ""
@@ -1678,7 +1911,7 @@ def verb(act, req, seen, may_change=None):
                 return {"error": why}
         r = add(name, pw, role=field(req, "role") or "user",
                 projects=req.get("projects") or [])
-        # A name and an email with it (R134), the Profile's own two fields
+        # A name and an email with it, the Profile's own two fields
         # and nothing of the git identity, which is theirs to set.
         pr = req.get("profile") if isinstance(req.get("profile"), dict) else {}
         pr = {k: pr[k] for k in ("full_name", "email") if pr.get(k)}
@@ -1718,11 +1951,11 @@ def verb(act, req, seen, may_change=None):
 
 
 def what_may(name):
-    """What an account may do, said once (R255 step 5): its roles by the
+    """What an account may do, said once: its roles by the
     names a person reads (and where each holds), and the areas they add up
     to with the best level held anywhere, in the Roles page's order."""
     rec = get(name) or {}
-    # The projects that are projects now (B75): a grant on one in the bin or
+    # The projects that are projects now: a grant on one in the bin or
     # purged is kept, for a restore to bring back, and is not said, nor
     # counted toward what the account may do.
     import registry
@@ -1750,25 +1983,25 @@ def tab_view(me, projects, logins_of):
         r["what_may"] = what_may(r.get("name"))
     return {"users": rows, "owner": owner_name(),
             "me": (me or {}).get("name", ""), "roles": list(ROLES),
-            # The roles of your own, for the edit dialog's picker (R137).
+            # The roles of your own, for the edit dialog's picker.
             "role_names": [n for n in roles.all_roles() if n not in roles.BUILTIN],
-            # How each role is named to a person (R255 step 1).
+            # How each role is named to a person.
             "role_labels": {n: roles.label(n) for n in roles.all_roles()},
             "projects": projects}
 
 
-# ---- R152: an account's roles and projects, from the Roles tab -------------
+# ---- an account's roles and projects, from the Roles tab -------------------
 
 def assignable(me):
     """What `me` may change on the Roles page's top section: every project
     and Global roles for an administrator; for a project's owner who is
-    not one, the projects they own, with roles on the user's projects only
-    (R152 (c)). {"admin": bool, "projects": [names]}."""
+    not one, the projects they own, with roles on the user's projects only.
+    {"admin": bool, "projects": [names]}."""
     import membership
     if not me or me.get("session"):
         return {"admin": False, "projects": []}
     # Accounts and roles Write through a role of one's own is the
-    # administrator's top section too (B66); assign keeps the built-in admin
+    # administrator's top section too; assign keeps the built-in admin
     # itself an administrator's.
     if is_admin(me) or not may(me, "admin"):
         return {"admin": True, "projects": None}
@@ -1778,25 +2011,37 @@ def assignable(me):
     return {"admin": False, "projects": owned}
 
 
-def assign(me, name, global_roles=None, project_roles=None):
+def assign(me, name, global_roles=None, project_roles=None, may_join=None):
     """Set an account's Everywhere roles and the roles it holds on each
     project, as far as `me` may (assignable): what is outside that is kept
     as it was, never refused silently. The projects it is on follow the
-    roles (R155). (payload, status)."""
+    roles. `may_join(project)` says why the account may not join a
+    space it is not on yet (membership's invite-only rule), as the Users
+    page's edit asks it (a role given here put
+    an account on an invite-only space). (payload, status)."""
     can = assignable(me)
     if not can["admin"] and not can["projects"]:
         return {"error": "the Roles page's people are an administrator's, or a space owner's for "
                          "their own spaces"}, 403
+    # ...asked of the spaces this assignment changes alone: one outside what
+    # `me` may assign is kept as it was below, never refused for.
+    if may_join and isinstance(project_roles, dict):
+        had = (get(name) or {}).get("project_roles") or {}
+        for p, rs in project_roles.items():
+            if not can["admin"] and str(p) not in set(can["projects"]):
+                continue
+            if isinstance(rs, list) and rs and not had.get(str(p)) and (why := may_join(str(p))):
+                return {"error": why}, 403
     known = roles.all_roles()
     with _lock:
         d = load()
         u = d["users"].get(str(name or ""))
         if not u:
             return {"error": f"no account called {name}"}, 400
-        # The owner's account is nobody's but the owner's to change (R152 (a)).
+        # The owner's account is nobody's but the owner's to change.
         if u.get("role") == "owner" and (me or {}).get("role") != "owner":
             return {"error": "the owner's roles and spaces are the owner's alone"}, 403
-        # ...and the built-in admin an administrator's, given or taken (B66).
+        # ...and the built-in admin an administrator's, given or taken.
         if not is_admin(me) and (u.get("role") == "admin"
                                  or "admin" in [str(r) for r in global_roles or []]):
             return {"error": "the admin role and an administrator's account are an administrator's to change"}, 403
@@ -1804,7 +2049,15 @@ def assign(me, name, global_roles=None, project_roles=None):
             if not can["admin"]:
                 return {"error": "Everywhere roles are an administrator's to give"}, 403
             want = [str(r) for r in global_roles if str(r) in known and str(r) != "owner"]
-            # Everywhere roles only: a role on a project is given on it (R155).
+            # ...and nobody gives an Everywhere role that holds more than
+            # they do: one newly given here is held to the giver's own areas.
+            if not is_admin(me):
+                had = {str(x) for x in (u.get("roles") or [])}
+                for r in want:
+                    if r not in had and (past := roles.beyond(me, r)):
+                        return {"error": f"{r} holds {', '.join(past)}, which you do not hold at that level: "
+                                         "an administrator gives it"}, 403
+            # Everywhere roles only: a role on a project is given on it.
             onp = [r for r in want if r not in roles.BUILTIN and known[r].get("scope") != "global"]
             if onp:
                 return {"error": f"{', '.join(onp)} {'is a role' if len(onp) == 1 else 'are roles'} "
@@ -1827,7 +2080,7 @@ def assign(me, name, global_roles=None, project_roles=None):
                     if not role:
                         continue
                     # A role on a project is given on it; an Everywhere
-                    # one is the account's, above (R155).
+                    # one is the account's, above.
                     if role.get("scope") != "projects":
                         return {"error": f"{r} holds everywhere: give it under Everywhere roles"}, 400
                     got.append(str(r))
@@ -1836,7 +2089,7 @@ def assign(me, name, global_roles=None, project_roles=None):
                 else:
                     pr.pop(p, None)
             u["project_roles"] = pr
-            # On a project is holding a role there (R155): the list follows
+            # On a project is holding a role there: the list follows
             # the roles, kept as it was where the account has every project.
             if "*" not in (u.get("projects") or []):
                 u["projects"] = sorted(p for p, rs in pr.items() if rs)
@@ -1847,7 +2100,7 @@ def assign(me, name, global_roles=None, project_roles=None):
 
 def rekey(old, new):
     """Every account's list and roles that name `old` (a repository, before
-    it was put in a project) name its project `new` instead (R138): what
+    it was put in a project) name its project `new` instead: what
     migration 0010 does, for a repository placed since (repos.place)."""
     with _lock:
         d = load()
@@ -1869,7 +2122,7 @@ def rekey(old, new):
 
 def forget_project(project):
     """A project that is gone for good off every account: its list and the
-    roles held on it (membership.forget_project, B95)."""
+    roles held on it (membership.forget_project)."""
     project = str(project or "")
     with _lock:
         d = load()
@@ -1890,7 +2143,7 @@ def forget_project(project):
 
 def forget_role(name):
     """A removed role taken off every account that held it, everywhere and
-    on each project (B20): left on them, a role made later under the same
+    on each project: left on them, a role made later under the same
     name would hand them its access without anybody giving it. How many
     accounts held it."""
     n = 0

@@ -1,13 +1,13 @@
-// The Debug page (R147): beside Controller settings, and drawn only on a
+// The Debug page: beside Controller settings, and drawn only on a
 // controller started with DEBUG_MODE=1 for an account with the debug grant
-// (railAllows). Not an advertised feature (the operator, 26 Oct): no tour,
+// (railAllows). Not an advertised feature: no tour,
 // and nothing of it in the changelog. Its head says debug mode is on and
 // why; Dev features holds Offer dev features; What sessions may read holds
 // every project's grants, the controller's diagnostics and each node's
 // machine logs, which a project's settings held before (prefs diag and
 // log_from, the project's own).
 //
-// Chrome from docSurface(); drawn from the status read and the node list,
+// Chrome from docSurface; drawn from the status read and the node list,
 // so it follows the poll; what is ticked and not saved is held here.
 
 "use strict";
@@ -42,11 +42,11 @@ function renderDebugInto(i){
     const g = debugGrant(c);
     return `<div class="row stack2 dbgrow" data-dbgproj="${esc(c.key)}"><div class="grow">
         <div class="name">${esc(c.name)}</div>
-        <div class="lbox dbgbox">${lrow("@diag", "The controller's diagnostics", "aerie diag", g.diag)}${
+        <div class="lbox dbgbox">${lrow("@diag", "The controller's diagnostics", "aerie diag, its log too", g.diag)}${
           nodes.map(n => lrow(n.id, n.name, "machine logs", g.log_from.includes(n.id))).join("")}</div></div></div>`;
   };
   const html = pageHead({title: "Debug mode", pills: `<span class="pill stat ok">on</span>`,
-                         facts: [["Turned on by", "DEBUG_MODE=1 where this controller starts"]]})
+                         line: [{text: "turned on by DEBUG_MODE=1 where this controller starts"}]})
     + docSection("debug", "dev", "Dev features", dev ? "offered" : "off",
         `<div class="field"><label class="ndcap"><input type="checkbox" id="dbgDev"${dev ? " checked" : ""}> Offer dev features${
           helpIcon("Also offer what has not been tested end to end yet, tagged dev: git hosts, node systems, hypervisors, WireGuard and Tailscale when enrolling, an account per user on a node, the VS Code extension and the Windows companion.")}</label></div>

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Two hooks that hold a session to its house rules (R200), with the
+"""Two hooks that hold a session to its house rules, with the
 project and the account baked into the command line by bb-tty's
-claude_scope():
+settings_scope:
 
     bb-rule-hook guard PROJECT SESSION    # PreToolUse, on Bash
     bb-rule-hook recall PROJECT SESSION   # SessionStart, after a compaction
@@ -22,8 +22,8 @@ MAP, and GUARD on a call it lets through: a search for where a name is
 defined or called (grep for `def NAME`, `function NAME`, `NAME(`, or the
 Grep tool's pattern) is handed `aerie map find NAME`'s answer beside it, a
 few lines, so a session that reached for grep out of habit still gets the
-one-call answer and does not spend the reads it would have saved (the
-operator, 12 Oct). The search runs either way; a name the map does not
+one-call answer and does not spend the reads it would have saved.
+The search runs either way; a name the map does not
 know adds nothing.
 
 RECALL runs when Claude Code has summarized a long conversation. The
@@ -40,6 +40,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+import agentids  # noqa: E402
 import rulehook  # noqa: E402
 
 
@@ -64,8 +65,8 @@ def guards(project):
     return have
 
 
-# A recording, said at the moment it arrives or is reached for (the
-# operator, 17 Oct: the briefing named aerie capture reel, and a session sent a
+# A recording, said at the moment it arrives or is reached for
+# (the briefing named aerie capture reel, and a session sent a
 # phone's screen recording pulled frames with ffmpeg by hand). A note beside
 # the turn, as the code map's is beside a search: it moves what a session
 # does where a line in a briefing read hours earlier does not.
@@ -105,7 +106,7 @@ def map_first(req, patterns, also=""):
     import subprocess
     bb = os.path.join(HERE, "..", "aerie")
     said = []
-    # Every name in one ask (R228 step 16): each was a process of its own and
+    # Every name in one ask: each was a process of its own and
     # a load of the index, 0.8 s a name inside the tool call it rides on.
     try:
         r = subprocess.run(["bash", bb, "map", "find", *names], capture_output=True, text=True, timeout=15,
@@ -137,8 +138,26 @@ def guard(project, req):
     command = str((req.get("tool_input") or {}).get("command") or "")
     if not command.strip():
         return
-    background = bool((req.get("tool_input") or {}).get("run_in_background"))
-    hit = rulehook.refused(guards(project), command, background)
+    # Whether the call runs in the background, as the agent's row says how
+    # (hooks.background): read by bb-agent-hook for an agent whose hooks call
+    # it (detached), and here, the same way, for one whose own settings call
+    # this guard (shape settings). None where nothing says how that agent
+    # runs a command in the background, and then the line is let run with the
+    # rule said beside it: refused, it had no way to do what the refusal
+    # asked, and no test could be run at all.
+    if "detached" in req:
+        away, how = req["detached"], str(req.get("detached_how") or "")
+    else:
+        own = agentids.settings_row(os.environ.get("AERIE_AGENT", ""))
+        away, how = agentids.background(own.get("hooks") or {}, req.get("tool_input") or {})
+    unknown = away is None
+    held = guards(project)
+    hit = rulehook.refused(held, command, unknown or bool(away))
+    if not hit and unknown and (told := rulehook.refused([g for g in held if g.get("foreground")], command)):
+        json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext":
+                                          f"AerieOS's briefing [{told[0].get('name', '')}]: {told[0].get('text', '')} "
+                                          "This one runs as you sent it."}}, sys.stdout)
+        return
     if not hit:
         # ffmpeg or ffprobe on a recording: the reel is the way to look at one.
         also = video_hint(command) if re.search(r"\bff(?:mpeg|probe)\b", command) else ""
@@ -146,7 +165,9 @@ def guard(project, req):
         return
     json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                       "permissionDecision": "deny",
-                                      "permissionDecisionReason": rulehook.refusal(*hit)}}, sys.stdout)
+                                      "permissionDecisionReason": rulehook.refusal(hit[0], command)
+                                      + (f"\nYour tool runs one in the background with {how}."
+                                         if hit[0].get("foreground") and how else "")}}, sys.stdout)
 
 
 def recall(project, req):

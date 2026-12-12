@@ -1,4 +1,4 @@
-"""A project's daily snapshots (R165): what the sync carries, stored once by
+"""A project's daily snapshots: what the sync carries, stored once by
 content, a day reusing what did not change, pruned to the project's days
 with the objects nobody names removed, and restored whole or a file at a
 time after a snapshot of the tree as it is, so the restore can be undone."""
@@ -84,6 +84,40 @@ class Snap(unittest.TestCase):
         self.assertEqual((self.tree / "planted.sh").read_text(), "rm -rf /\n", "the restore can be undone")
         self.assertEqual(self.audited[-1][1], "snapshot-restore")
 
+    def test_a_take_waits_for_the_daily_pass_and_a_restore_takes_inside_it(self):
+        # Take now and the pass that removes objects no day names never run
+        # at once: an object just stored is named by no day until the take ends.
+        import threading
+        done = []
+        with snapshots._lock:
+            t = threading.Thread(target=lambda: done.append(snapshots.take("alpha")))
+            t.start()
+            t.join(0.3)
+            self.assertEqual(done, [], "held while the pass runs")
+        t.join(5)
+        self.assertTrue(done and done[0]["ok"])
+        self.assertTrue(snapshots.restore("alpha", done[0]["day"])["ok"], "a restore takes its own snapshot under the same lock")
+
+    def test_a_day_whose_contents_are_gone_is_not_restored_in_part(self):
+        day = snapshots.take("alpha")["day"]
+        (self.tree / "src" / "a.py").write_text("changed\n")
+        (self.tree / "README").write_text("changed too\n")
+        m = json.loads((paths.of("project-snapshots") / "days" / "alpha" / f"{day}.json").read_text())
+        gone = snapshots._obj(m["files"]["src/a.py"][0])
+        os.chmod(gone, 0o644)
+        gone.unlink()
+        r = snapshots.restore("alpha", day)
+        self.assertEqual(r.get("error"), "the store no longer holds 1 of that day's files, so nothing was restored", r)
+        self.assertEqual((self.tree / "README").read_text(), "changed too\n", "nothing was written")
+        self.assertEqual(len(snapshots.days("alpha")), 1, "nor a snapshot taken for an undo of nothing")
+        self.assertIn("error", snapshots.restore("alpha", day, "src/a.py"))
+        # The file whose contents are still kept is restored by itself.
+        self.assertTrue(snapshots.restore("alpha", day, "README").get("ok"))
+        self.assertEqual((self.tree / "README").read_text(), "readme\n")
+        # And one that is already as it was that day needs nothing from the store.
+        (self.tree / "src" / "a.py").write_text("one\n")
+        self.assertTrue(snapshots.restore("alpha", day).get("ok"))
+
     def test_refused(self):
         day = snapshots.take("alpha")["day"]
         self.assertIn("not a snapshot", snapshots.restore("alpha", "../../etc")["error"])
@@ -110,8 +144,8 @@ class Snap(unittest.TestCase):
         self.assertEqual(len(self.objects()), n - 1, "and the object only it named")
         self.keep["alpha"] = 0
         snapshots.daily()
-        # 0 days is no snapshot taken, and what a repository has stays (the
-        # operator, 13 Nov): it removed them all at the next daily look.
+        # 0 days is no snapshot taken, and what a repository has stays:
+        # it removed them all at the next daily look.
         had = snapshots.days("alpha")
         self.assertTrue(had)
         for f in (paths.of("project-snapshots") / "days" / "alpha").glob("*.json"):

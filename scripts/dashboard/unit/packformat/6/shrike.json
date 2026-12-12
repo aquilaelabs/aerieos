@@ -1,0 +1,168 @@
+{
+  "about": "Merlin Code, run by sessions as merlin",
+  "agent": {
+    "briefing": "instructions-file",
+    "command": "merlin",
+    "efforts": [
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+    ],
+    "guards": "hooks",
+    "hooks": {
+      "events": {
+        "asking": "PermissionRequest",
+        "pre": "PreToolUse",
+        "prompt": "UserPromptSubmit",
+        "recall": "PostCompact",
+        "stop": "Stop"
+      },
+      "file": "hooks.json",
+      "home": ".merlin",
+      "home_env": "MERLIN_HOME",
+      "keep": "others",
+      "log": {
+        "from": "payload"
+      },
+      "payload": "snake",
+      "shape": "grouped"
+    },
+    "install": {
+      "also": [
+        ".merlin/bin/merlin"
+      ],
+      "bin": ".local/bin/merlin",
+      "env": {
+        "MERLIN_INSTALL_DIR": "{home}/.local/bin"
+      },
+      "fetch": [
+        {
+          "found": {
+            "from": "github-asset"
+          },
+          "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+          "to": "dl/install.sh",
+          "track": {
+            "repo": "merlin-code/merlin",
+            "resolver": "github-release",
+            "trim_prefix": "v"
+          },
+          "url": "https://github.com/merlin-code/merlin/releases/download/v{version}/install.sh",
+          "version": "3.4.0"
+        }
+      ],
+      "fresh": "",
+      "online": "Its installer downloads the Merlin Code build for this machine from github.com/merlin-code/merlin's releases, and checks it against the sha256 that release states.",
+      "pin": [
+        "MERLIN_VERSION",
+        "{v}"
+      ],
+      "rev": 1,
+      "steps": [
+        [
+          "sh",
+          "{dir}/dl/install.sh",
+          "--no-modify-path"
+        ]
+      ]
+    },
+    "latest_url": "https://registry.npmjs.org/merlin-code/latest",
+    "launch": {
+      "base": [
+        "--no-alt-screen"
+      ],
+      "briefing": {
+        "args": [
+          "-c",
+          "developer_instructions={json}"
+        ],
+        "how": "arg-json"
+      },
+      "effort_args": [
+        "-c",
+        "model_reasoning_effort=\"{effort}\""
+      ],
+      "first_prompt": {
+        "how": "after-dashdash"
+      },
+      "model_args": [
+        "-m",
+        "{model}"
+      ],
+      "more_dirs": [
+        "--add-dir",
+        "{dir}"
+      ],
+      "own_server": "--no-daemon",
+      "respawn": [
+        "resume",
+        "--last"
+      ],
+      "resume": {
+        "args": [
+          "resume",
+          "{id}"
+        ],
+        "store": {
+          "find": "sessions",
+          "name": "rollout-*-{id}.jsonl",
+          "put": "sessions/{date}/rollout-{stamp}-{id}.jsonl"
+        }
+      },
+      "signed_in": {
+        "out_starts": "not logged in",
+        "status": [
+          "merlin",
+          "login",
+          "status"
+        ]
+      },
+      "trust": {
+        "file": "config.toml",
+        "how": "toml-table",
+        "line": "trust_level = \"trusted\"",
+        "table": "projects"
+      }
+    },
+    "log": "rollout",
+    "login_job": "",
+    "logout_job": "",
+    "mcp": {
+      "file": ".merlin/config.toml",
+      "table": "mcp_servers"
+    },
+    "models": [
+      "gpt-6.1-sol",
+      "gpt-6-sol",
+      "gpt-6-astra",
+      "gpt-6-luna",
+      "gpt-5.6-sol",
+      "gpt-5.6-terra",
+      "gpt-5.6-luna",
+      "gpt-5.5"
+    ],
+    "page": {
+      "guards": "the same guards through Shrike's own hooks (before a tool, a prompt, the stop, its permission prompt and after a summary), but for the code map's hint before a search, which it has no tool for"
+    },
+    "product": "Merlin Code",
+    "provider": "Merlin Labs",
+    "reported": "merlin",
+    "rev": 3,
+    "state": "hooks",
+    "tool": "merlin-code",
+    "transcripts": ".merlin/sessions",
+    "update_job": "merlin-update"
+  },
+  "format": 6,
+  "framework": "6.5",
+  "label": "Shrike",
+  "maker": "Merlin Labs",
+  "name": "shrike",
+  "platforms": [
+    "linux/*"
+  ],
+  "terms": [],
+  "tier": "official"
+}

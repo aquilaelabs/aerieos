@@ -29,13 +29,14 @@ space is built from that space's codebase, and rebuilding takes whatever
 that codebase says at the time. It opens on the space's own name while the
 space has no container and on `<project>-2`, `-3` after, so another one is
 the same press, and a session sends its space the same way with `aerie
-devapp new`, under the space's **Run its container** setting.
+devapp add`, under the space's **Run its container** setting.
 
-**The page at a glance.** Under the bar, a row of tiles says how many
+**The page at a glance.** Under the bar, one status line says how many
 containers run of how many are here, how many have an update due, how many
 spaces they belong to, and how many on the daemon nobody here started; a
 row of chips narrows the list to one space (All puts it back, and nothing
-is saved). A container's row is its name and a state pill with a dot of its
+is saved), and while any container has an update due an **Updates** chip,
+first after All, narrows it to those. A container's row is its name and a state pill with a dot of its
 color, a facts grid (image, ports, containers, what it was built from, its
 compose file), its notices, its settings with one Apply, then its action
 bar. A published port is a link to where it answers, and a port nginx
@@ -71,7 +72,7 @@ on its own filesystem. The Containers page names the node it is on and
 disagree about which daemon is live.
 
 **A daemon has to say it is the sandbox before anything is driven on it.**
-`nodes/provision-linux.sh` writes a `builderbot.sandbox` label into the VM's
+`nodes/provision-linux.sh` writes an `aerieos.sandbox` label into the VM's
 `/etc/docker/daemon.json`; the node's agent reports it in its census, and a
 daemon without it is refused exactly
 like an unreachable one: named as the reason, with the command to fix it. An
@@ -169,7 +170,7 @@ CLI waiting on a pull leaves the download running if only the CLI is asked to
 stop. The row then says how the job ended rather than silently reverting to
 whatever state it was in.
 
-**From the Library** (R164, R170): an app's New container on the Library
+**From the Library**: an app's New container on the Library
 opens this dialog on that app: one kept from the vetted catalog's apps
 (Jellyfin, Plex, Sonarr, Radarr, Prowlarr, qBittorrent, Immich, Nextcloud,
 Home Assistant and Syncthing are among them), or one an administrator
@@ -208,7 +209,7 @@ Assistant runs on the machine's own network and answers on its own port.
 The
 app answers on its port on the node; a hostname and a certificate for it
 are that node's nginx page. On the controller's own machine these run
-where the Containers page runs them, under R165's arrangement of the own
+where the Containers page runs them, under the arrangement of the own
 node as a docker host.
 
 **New container** on that page runs something with no space behind it, and
@@ -240,13 +241,16 @@ name and read its log.
 
 **Every row belongs to a space or to none**, and the page is grouped that way:
 each space's containers together under its name, the spaces in
-alphabetical order, and what belongs to none last. A container built from a
+alphabetical order, and what belongs to none last. A container is kept by
+the repository it came from or was given to, and a space of several
+repositories holds all of theirs in its one group, each row naming its
+repository beside the space. A container built from a
 space belongs to it until its row says otherwise, one written here belongs
 to the space picked when it was made, and one somebody else started belongs
 to none until an administrator picks a space on its row; that choice is kept
 by name on its node, so the same container recreated keeps it. The space it
-belongs to lists it in its notebook's Docker view, and that space's
-sessions are the only ones that can see it: `aerie devapp ls` lists them and `aerie
+belongs to lists it in each of its notebooks' Docker view, and that space's
+sessions are the only ones that can see it: `aerie devapp list` lists them and `aerie
 devapp log NAME` reads one, while rebuilding, changing the env, starting and
 stopping follow that space's *Agents may: Run its container*. An account
 that is not an administrator sees what belongs to its spaces.
@@ -321,17 +325,17 @@ the press: the row names the port and what already has it, read off the
 container list the page already has, and the answer is the per-instance env
 file, which is where a compose written with `${PORT}` takes its ports from. A
 compose that hard-codes them has no answer but a sentence. A compose that
-references `${BB_DEV_DATA}/...` gets its volumes on the cache drive by
+references `${AERIE_DEV_DATA}/...` gets its volumes on the cache drive by
 convention, in a per-instance directory the VM makes itself, so that share is
 mounted over there and needs no mount here at all. By the same convention a
-build sees `BB_BUILD_REV`, `BB_BUILD_AT` and `BB_BUILD_VERSION`: the commit
+build sees `AERIE_BUILD_REV`, `AERIE_BUILD_AT` and `AERIE_BUILD_VERSION`: the commit
 it is from, when, and the space's version, for a compose whose build args
 want a stamp (AerieOS's own passes them to its Dockerfile). An image tag
-takes `BB_BUILD_TAG`, the same version with no `+`, which a tag cannot carry.
-`BB_DOCKER_GID` is the docker group's id on the instance's node, for a
+takes `AERIE_BUILD_TAG`, the same version with no `+`, which a tag cannot carry.
+`AERIE_DOCKER_GID` is the docker group's id on the instance's node, for a
 service that reaches the daemon's socket as a member of that group.
 Every step of a rebuild (the pull, the stop, the start) reads the compose
-file with the same variables, so an image named by `${BB_BUILD_REV}` is the
+file with the same variables, so an image named by `${AERIE_BUILD_REV}` is the
 one pulled and started. AerieOS itself gets the
 row too, as a second container on another machine, never the one you are
 using; expect
@@ -347,7 +351,7 @@ directory and mounting that, so on a host whose root filesystem is RAM, the
 result is an app that starts with no data and loses it again at reboot. It
 reads as a bug in the app. The node's path mapping states it once: the
 same one you made when you mounted the volumes, and AerieOS both hands
-over host paths (that is what `BB_DEV_DATA` carries) and names any of a
+over host paths (that is what `AERIE_DEV_DATA` carries) and names any of a
 compose file's *own* paths the host will not find, on the row, before you
 press Up. Absolute host paths, which is what a working compose here already
 writes, are unaffected. Build contexts are unaffected too: the classic builder
@@ -395,7 +399,7 @@ sandbox is for. The alternative is to not map it here at all: what AerieOS
 cannot see, it does not check.
 
 **Container names and space names are separate groups.** A space existing
-reserves nothing: a container may be called `mediareducer-dev` while a space
+reserves nothing: a container may be called `meadowpress-dev` while a space
 is too, because they are not the same kind of thing. The one name that cannot
 be reused is another *container's*: two instances resolving to one compose
 space name would be one set of containers, one env file and one data
@@ -447,7 +451,7 @@ routed, and is deleted only when nothing routes it, the refusal saying
 where it is. A route's hostname is picked from that list, so several routes,
 nodes and spaces' containers use one name without typing it again.
 
-nginx runs the image AerieOS names for it, by its digest (R192, the
+nginx runs the image AerieOS names for it, by its digest (the
 operator, 11 Oct and 20 Nov). Nothing asks a registry what is newest: the
 image is part of nginx's entry, `nginx:TAG@sha256:...`, and a newer one
 arrives with an update of AerieOS. A node's nginx is pinned to that digest
@@ -461,7 +465,7 @@ image yet is pinned to the entry's the next time its file is written.
 
 ### Certificates from Let's Encrypt
 
-A pair can be asked for rather than pasted (R150): **Get one from Let's
+A pair can be asked for rather than pasted: **Get one from Let's
 Encrypt** on a node's Certificates section takes a public hostname, the
 challenge and an email, and asks in the background; the row says how it
 goes and the bell says when it came, or why it could not. **HTTP-01** has
@@ -483,7 +487,7 @@ from the scanners' row in the System section,
 deploys AerieOS's own static analysis
 scanners (Semgrep, Trivy, mobsfscan) to each node that holds spaces as
 one compose space of one-shot services, each the image AerieOS names by its
-digest, pinned at the deploy like nginx's (R145), and runs them there on one schedule over
+digest, pinned at the deploy like nginx's, and runs them there on one schedule over
 the spaces whose node it is; each node sends its SARIF up to the
 controller over the agent's own API, so nothing of the controller's is
 mounted on a node, and the Analysis page reads what came. The page says
@@ -493,13 +497,13 @@ nothing covers with why. The whole of it is [scanners.md](scanners.md).
 
 ## Each space's containers on their own network
 
-**Each space's containers on their own network (R178, the operator, 11
+**Each space's containers on their own network (the operator, 11
 Oct)** is the same idea for the containers themselves, for a node two
 web-facing spaces share. Docker already keeps compose networks apart,
 but a container reached another space's container by the node's address
 (its published port, after Docker's DNAT) and the node's own ports, measured
 on the dev pair. The agent's keeper runs a second table,
-`builderbot_ctrnet`: forward from a compose bridge passes to its own
+`aerieos_ctrnet`: forward from a compose bridge passes to its own
 bridge, the bridges of the spaces its owner reads, the controller, DNS
 and the internet, and is dropped to any other bridge and rejected to the
 private ranges; into the node it passes to the controller, DNS, 80 and 443
@@ -516,7 +520,7 @@ app to a device) is let through by an administrator: **Reaches the LAN** in
 its settings, kept in `docker-lan.json` by node and by the name the map
 gives it, puts its bridges in the table's `lanok` set, which passes the
 private ranges and nothing more of the node's. A container AerieOS
-deploys itself is **System**'s (R180, the operator, 11 Oct): the nginx
+deploys itself is **System**'s (the operator, 11 Oct): the nginx
 page's container today, set by that deployment and by no picker, a person's
 or a session's, and given every bridge and every published port on its node
 by the map (`all`), since a proxy or a monitor that is nobody's has to see
@@ -525,8 +529,8 @@ owner is for the day a deployment of AerieOS's sits on a bridge.
 
 ## Image updates
 
-Every other container's registry images keep up to date the same way (R195,
-the operator, 11 Oct). A service that runs an image by tag, with no `build:`
+Every other container's registry images keep up to date the same way (the
+operator, 11 Oct). A service that runs an image by tag, with no `build:`
 (mariadb, a linuxserver image, ghcr.io/aquilaelabs/aerieos:latest), is
 compared once a week, and on Check for updates on the Containers page: the digest
 its node pulled (`docker inspect`'s RepoDigests) against what the

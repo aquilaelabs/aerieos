@@ -11,12 +11,13 @@ import subprocess
 import time
 import urllib.request
 import zipfile
-from . import keyops, storage
-from .base import DRIVER, OWN_COMPOSE, SANDBOX_BIN, SIGN_WORK, TOOLKIT, fs_holds, root_docker_env
+from . import jobs, keyops, storage
+from .base import DRIVER, OWN_COMPOSE, SANDBOX_BIN, SIGN_WORK, TOOLKIT, NotHeld, fs_holds, root_docker_env
 from .stores import tc_root, tc_scope
 from .backends import pkg_backend
 from .toolchains import (held_recipes, pkg_name_ok, read_catalog, root_catalog, sdk_env, sysdeps_missing, sysdeps_refused, tc_dir,
-                         tc_users, tc_users_said, tc_verbs)
+                         tc_end_leftovers, tc_end_named, tc_place, tc_unfinished, tc_unplace, tc_users, tc_users_said, tc_verbs,
+                         tc_wants_own)
 from .gpu import DRIVER_PKG, _gpu_card
 
 
@@ -36,7 +37,7 @@ def cache_age_days(path):
     return 0.0
 
 def _sign_work(kind, jid):
-    """A signing job's folder under SIGN_WORK (B315): on this machine's own
+    """A signing job's folder under SIGN_WORK: on this machine's own
     memory, its parents root's and open to pass through alone."""
     root = os.path.join(SIGN_WORK, kind)
     os.makedirs(root, mode=0o711, exist_ok=True)
@@ -116,7 +117,7 @@ class WorkMixin:
                 # config directory of a container running as another user,
                 # or a tree an administrator just chowned on request, and
                 # handing it to the agent's account on every rebuild broke
-                # the containers that owned it (B315).
+                # the containers that owned it.
                 had = os.path.isdir(d)
                 os.makedirs(d, exist_ok=True)
                 if who and not had:
@@ -150,7 +151,7 @@ class WorkMixin:
                 job.say("stopped\n")
                 job.outputs.append({"kind": "compose", "steps_done": done})
                 return "canceled", 130
-            # An image shipped between two nodes (R166): the build node
+            # An image shipped between two nodes: the build node
             # uploads what it saved to the controller, and the node the
             # instance lives on fetches it, so the project's source never
             # reaches a node that does not hold the project. The file is the
@@ -158,7 +159,7 @@ class WorkMixin:
             # here once it has gone up.
             if stp.get("upload") or stp.get("fetch"):
                 job.step(str(stp.get("name") or "shipping"))
-                st_, code = self.ship_step(job, stp, cdir)
+                st_, code = self.ship_step(job, stp, cdir, None if by_root else who)
                 if st_ != "succeeded":
                     job.outputs.append({"kind": "compose", "steps_done": done,
                                         "failed_at": stp.get("name")})
@@ -200,37 +201,53 @@ class WorkMixin:
         job.outputs.append({"kind": "compose", "steps_done": done})
         return "succeeded", 0
 
-    def ship_step(self, job, stp, cdir):
-        """One half of shipping an image (R166): `upload` sends a file under
+    def ship_step(self, job, stp, cdir, who=None):
+        """One half of shipping an image: `upload` sends a file under
         this job's compose directory to the controller and removes it here;
         `fetch` brings one down into it. The path never leaves the compose
-        directory, and the controller's verb is the only one either names."""
+        directory, and the controller's verb is the only one either names.
+        `who` is the account the directory is (nobody where it is root's
+        own): the file is written as it."""
         path = str(stp.get("upload") or stp.get("dest") or "").replace("{cdir}", cdir)
         real = os.path.realpath(path)
         if not real.startswith(os.path.realpath(cdir) + "/"):
             job.say(f"refused: {path} is not in this job's directory\n")
             return "failed", 78
         verb = str(stp.get("to") or stp.get("fetch") or "")
-        # The image a shipped instance runs (R166), or the data a copied or
+        # The image a shipped instance runs, or the data a copied or
         # moved one carries (relocate.py on the controller).
         if not verb.startswith(("devimage", "devdata")):
             job.say(f"refused: not the controller's image or data verb: {verb[:40]}\n")
             return "failed", 78
         what = "the data" if verb.startswith("devdata") else "the image"
         if stp.get("upload"):
-            if not os.path.isfile(real):
+            # Opened as the account the folder is, and never through a link
+            # at its name: that account can put one there after any check,
+            # and root would send what it leads to. What is sent is the
+            # file that was opened, whatever the name holds afterwards.
+            try:
+                with fs_holds(who):
+                    fd = os.open(real, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            except NotHeld:
+                raise
+            except OSError:
                 job.say(f"nothing to send: {path} is not there\n")
                 return "failed", 66
-            size = os.path.getsize(real)
-            job.say(f"sending {what} to the controller ({size >> 20} MB)\n")
-            if self.state.get("reach") == "public" and verb.startswith("devdata"):
-                # A tunnel's edge may cap a request's body (Cloudflare: 100
-                # MB, R170): in pieces.
-                code, r = self.ctl.upload_pieces(verb, real, 64 << 20, timeout=int(stp.get("timeout") or 3600),
-                                                 say=lambda off: job.say(f"  {off >> 20} MB sent\n"))
-            else:
-                code, r = self.ctl.upload(verb, real, timeout=int(stp.get("timeout") or 3600))
-            with contextlib.suppress(OSError):
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                os.close(fd)
+                job.say(f"nothing to send: {path} is not a file\n")
+                return "failed", 66
+            with os.fdopen(fd, "rb") as f:
+                job.say(f"sending {what} to the controller ({st.st_size >> 20} MB)\n")
+                if self.state.get("reach") == "public" and verb.startswith("devdata"):
+                    # A tunnel's edge may cap a request's body (Cloudflare: 100
+                    # MB): in pieces.
+                    code, r = self.ctl.upload_pieces(verb, f, 64 << 20, timeout=int(stp.get("timeout") or 3600),
+                                                     say=lambda off: job.say(f"  {off >> 20} MB sent\n"))
+                else:
+                    code, r = self.ctl.upload(verb, f, timeout=int(stp.get("timeout") or 3600))
+            with contextlib.suppress(OSError), fs_holds(who):
                 os.remove(real)
             if code != 200:
                 job.say(f"the controller answered {code}: {(r or {}).get('error') or ''}\n")
@@ -238,7 +255,6 @@ class WorkMixin:
             job.say("sent, and removed here\n")
             return "succeeded", 0
         job.say(f"fetching {what} from the controller\n")
-        who = self.drop_privileges({})
         with fs_holds(who):
             code, _ = self.ctl.fetch(verb, real, timeout=int(stp.get("timeout") or 3600))
         if code != 200:
@@ -251,8 +267,8 @@ class WorkMixin:
         """Drop this node's build caches: one project's, or all of them.
         The one thing that goes wrong with caches is a full disk, and this
         is the button for it (docs/nodes.md §6). With older_days, only the
-        ones no job has used for that long (the controller's room keeper,
-        R110 step 7), read off the stamp a job leaves (.used), else the
+        ones no job has used for that long (the controller's room keeper),
+        read off the stamp a job leaves (.used), else the
         directory's own time."""
         root = (self.state.get("stores") or {}).get("cache") or ""
         if not root or not os.path.isdir(root):
@@ -270,22 +286,14 @@ class WorkMixin:
             days = float(spec.get("older_days") or 0)
         except (TypeError, ValueError):
             days = 0
-        # ...and with `builds`, that project's build caches in every
-        # account's home as well (R123 step 2: the Storage page's builds
-        # column, its Gradle home and out-of-tree build per account).
-        if project and spec.get("builds"):
-            home = storage.SESSION.get("home") or ""
-            if home:
-                targets += glob.glob(os.path.join(home, ".cache", "builderbot", "u", "*", "project", project)) + \
-                    glob.glob(os.path.join(home, "users", "*", ".cache", "builderbot", "u", "*", "project", project))
         n = 0
         real_root = os.path.realpath(root)
         for t in targets:
             if days > 0 and cache_age_days(t) < days:
                 continue
-            # Only a folder itself directly in the store (or a project's
-            # build cache under a home), never a link out of it.
-            if os.path.islink(t) or (t.startswith(root) and os.path.dirname(os.path.realpath(t)) != real_root):
+            # Only a folder itself directly in the store, never a link out
+            # of it.
+            if os.path.islink(t) or os.path.dirname(os.path.realpath(t)) != real_root:
                 job.say(f"skipped {t}: not a folder of the cache store's own\n")
                 continue
             if os.path.isdir(t):
@@ -293,14 +301,11 @@ class WorkMixin:
                 job.say(f"removed {t}\n")
                 n += 1
         job.say(f"cleared {n} director{'y' if n == 1 else 'ies'}\n")
-        if spec.get("measure"):
-            job.say("measuring the disks again for the Storage page\n")
-            storage.measure(self.state)
         self.hello()
         return "succeeded", 0
 
     def phones_idle(self, job, spec):
-        """The room keeper's (R129): every project's phones here that are not
+        """The room keeper's: every project's phones here that are not
         running and have not started for `older_days` give back their
         quick-boot snapshot. A phone and its data are never removed here;
         its next start boots cold. Then a walk, so the page shows it."""
@@ -311,7 +316,7 @@ class WorkMixin:
         now, freed, n = time.time(), 0, 0
         for _uid, d in storage.avd_homes(storage.SESSION.get("home") or ""):
             # As the home's owner: the folder is theirs, and a link they left
-            # at snapshots had root remove whatever it led to (R247 step 5).
+            # at snapshots had root remove whatever it led to.
             with fs_holds(storage.home_owner(os.path.dirname(os.path.dirname(d)))):
                 for proj in sorted(os.listdir(d))[:300]:
                     pd = os.path.join(d, proj)
@@ -340,7 +345,7 @@ class WorkMixin:
         return "succeeded", 0
 
     def avd_remove(self, job, spec):
-        """A project's phone off this node (R123): one account's AVD, its
+        """A project's phone off this node: one account's AVD, its
         .avd folder and its .ini, which aerie emu start makes again. Refused
         while the emulator holds it; every name checked against the shape
         aerie emu gives it, and the folder found only under the homes'
@@ -397,7 +402,7 @@ class WorkMixin:
         # Every name it was sent, or a refusal that says so: this kept the
         # first eight and dropped the rest without a word, so a batch of
         # nine reported success with the ninth never tried, and the move of
-        # twenty-eight installed eight (the operator, 12 Oct).
+        # twenty-eight installed eight.
         if len(names) > TC_NAMES_MAX:
             job.say(f"refused: {len(names)} toolchains in one job; at most {TC_NAMES_MAX}\n")
             return "failed", 64
@@ -417,10 +422,10 @@ class WorkMixin:
         if action == "sysdeps":
             return self.sysdeps(job, names, into)
         # What cuts the network for a declared pack's steps where the job
-        # account cannot (R234), from the bundle just fetched.
+        # account cannot, from the bundle just fetched.
         if action == "install":
             self.refresh_netcut_tool()
-        # The NVIDIA driver (R102), a member of the batch like any row, but
+        # The NVIDIA driver, a member of the batch like any row, but
         # the machine's and not the store's: installed or removed as root by
         # bb-sandbox, after the store's names, since it ends at a restart.
         drv = [n for n in names if n == DRIVER or n.startswith(DRIVER + ":")]
@@ -428,7 +433,7 @@ class WorkMixin:
         ctk = [n for n in names if n == TOOLKIT]
         names = [n for n in names if n not in drv and n not in ctk]
         if action == "clean":
-            # A retired node's directory on the store (R196). The controller
+            # A retired node's directory on the store. The controller
             # offered these names; each is checked again here: a node id at
             # the top of the store, never this node's own, and nothing
             # running from it.
@@ -456,29 +461,48 @@ class WorkMixin:
             self.hello()
             return ("failed", 1) if bad else ("succeeded", 0)
         if action == "check":
-            # apt's lists brought current first, as root, so the census after
-            # the check says what the driver would update to.
+            # apt's lists brought current, as root, so the census after the
+            # check says what the driver would update to: beside the rows'
+            # own asking, since neither waits on the other and the lists
+            # alone take half a minute.
+            lists = None
             if _gpu_card() and os.access(SANDBOX_BIN, os.X_OK):
                 self.refresh_sandbox_tool(job)
-                self._sh(job, [SANDBOX_BIN, "gpu-driver", "refresh"], timeout=300)
-                self.hello_again("the GPU driver check refreshed apt")
+                # A process of its own, its words kept for the log's end: the
+                # job holds one watched process at a time, the rows' check.
+                with contextlib.suppress(OSError):
+                    lists = subprocess.Popen([SANDBOX_BIN, "gpu-driver", "refresh"], stdin=subprocess.DEVNULL,
+                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                             errors="replace", start_new_session=True)
             # What is newer upstream, asked from HERE rather than from the
             # controller, because the answer is about this store: the version
             # a recipe would fetch is the same everywhere, but what is
             # installed to compare it against is the node's. One command for
             # every name, because `aerie toolchains check` with no argument
             # already means all of them, and the controller reads the TSV out
-            # of this job's log (R67).
+            # of this job's log.
             job.step("checking")
             job.say(f"== aerie toolchains check {' '.join(names)}\n")
-            return job.exec({"argv": ["bash", os.path.join(into, "scripts", "aerie"),
-                                       "toolchains", "check", *names],
-                              "cwd": store, "timeout": spec.get("timeout") or 900,
-                              "env": sdk_env(self.state)})
+            ended = job.exec({"argv": ["bash", os.path.join(into, "scripts", "aerie"),
+                                        "toolchains", "check", *names],
+                               "cwd": store, "timeout": spec.get("timeout") or 900,
+                               "env": sdk_env(self.state)})
+            if lists is not None:
+                said = ""
+                try:
+                    if getattr(job, "canceled", False):
+                        raise subprocess.TimeoutExpired(lists.args, 0)
+                    said = lists.communicate(timeout=300)[0] or ""
+                except subprocess.TimeoutExpired:
+                    jobs.Job._kill(lists)
+                    lists.wait()
+                job.say("$ " + " ".join(lists.args) + "\n" + said)
+                self.hello_again("the GPU driver check refreshed apt")
+            return ended
         bad = 0
         # The catalog the bundle carries, for where each toolchain lives:
         # what an update or a removal would pull out from under whatever is
-        # running it (the operator, 6 Oct).
+        # running it.
         try:
             cat = read_catalog(into)
             cat = cat.get("toolchains", cat) if isinstance(cat, dict) else cat
@@ -486,6 +510,8 @@ class WorkMixin:
                    if isinstance(e, dict)}
         except (AttributeError, TypeError):
             cat = {}
+        ending = [p for p in (spec.get("end") or []) if isinstance(p, int) and not isinstance(p, bool) and p > 1][:16] \
+            if action in ("install", "remove") and isinstance(spec.get("end"), list) else []
         for name in names:
             # Which one it is on, for the tab's "Installing …". Only compose
             # jobs set this before, so a toolchain job on a node drew the verb
@@ -495,17 +521,43 @@ class WorkMixin:
             # its emulator, a Gradle daemon. Named, so the operator knows whose.
             d = tc_dir(store, name, cat.get(name), action)
             users = tc_users(d) if d else []
+            # An install over one that did not finish: what still runs from
+            # that folder is the failed install's own (its first run, a
+            # version probe that never came back), ended here where the
+            # agent is root, since nobody else will.
+            unfinished = action == "install" and tc_unfinished(store, name, cat.get(name))
+            if users and unfinished:
+                users = tc_end_leftovers(d, users, job.say)
+            # ...and what a person read on the refusal before this one and
+            # chose to end (the page's End these and update): those pids,
+            # where they still use the folder.
+            if users and ending:
+                users = tc_end_named(d, users, ending, job.say)
             if users:
-                job.say(tc_users_said(name, users))
+                said = tc_users_said(name, users)
+                job.say(said)
+                # ...and the refusal's one sentence is why the job failed,
+                # where the Jobs page says it: it read "exit 1".
+                job.why = said.strip().splitlines()[-1].partition("refused: ")[2]
                 bad += 1
                 continue
             if action == "install" and not self._system_deps(job, name, into):
                 bad += 1
                 continue
             # One verb, or a remove and then the install for a recipe that
-            # cannot update in place (tc_verbs, R193): the remove that fails
+            # cannot update in place (tc_verbs): the remove that fails
             # ends this name there, with the old one still installed.
-            for verb in tc_verbs(store, name, cat.get(name), action):
+            # ...and it is an install, whatever the half-made folder would
+            # have had tc_verbs choose: the installer clears what was left.
+            verbs = ["install"] if unfinished else tc_verbs(store, name, cat.get(name), action)
+            # A toolchain that cannot run from a share (its entry's
+            # local_disk), where this store is one, is kept on the node's
+            # own disk and mounted at its place: made before a first
+            # install, after the verbs are chosen, since its empty folder
+            # is no install to update.
+            placed = (verbs == ["install"] and tc_wants_own(store, name, cat.get(name))
+                      and tc_place(store, name, cat.get(name), who, job.say))
+            for verb in verbs:
                 job.say(f"== aerie toolchains {verb} {name}\n")
                 st_, code = job.exec({"argv": ["bash", os.path.join(into, "scripts", "aerie"),
                                                 "toolchains", verb, name],
@@ -513,13 +565,20 @@ class WorkMixin:
                                        "env": sdk_env(self.state)})
                 if st_ != "succeeded":
                     bad += 1
+                    # ...and taken away again with an install that did not
+                    # land, which leaves it empty.
+                    if placed:
+                        tc_unplace(store, name, who, job.say)
                     if st_ == "canceled":
                         return st_, code
                     break
             else:
+                # A removal takes what was kept on the node's own disk too.
+                if action == "remove":
+                    tc_unplace(store, name, who, job.say)
                 # Landed: the terminal server is started again now, not when
                 # the whole batch ends, so a session opened meanwhile has it
-                # on its PATH (the operator, 12 Oct: one opened an hour into
+                # on its PATH (one opened an hour into
                 # a batch still had the old environment). Open sessions run on.
                 if action == "install":
                     self.session_renew()
@@ -553,8 +612,8 @@ class WorkMixin:
         return "succeeded", 0
 
     def sign(self, job, spec):
-        """Sign one build from the project's dist/ with one of its keys
-        (R106): the build fetched as a job input, the key fetched over this
+        """Sign one build from the project's dist/ with one of its keys:
+        the build fetched as a job input, the key fetched over this
         agent's channel for this job alone, both into a 0700 directory of the
         enrolled account that is removed whatever happens. zipalign then
         apksigner for an .apk, jarsigner for an .aab, verified, and the result
@@ -610,7 +669,7 @@ class WorkMixin:
                 os.chown(src, who["user"], who["group"])
                 os.chown(work, who["user"], who["group"])
             # Which app it is, so the controller can hand the key its package
-            # is mapped to (R106 step 6): aapt2 for an .apk; a bundle's
+            # is mapped to: aapt2 for an .apk; a bundle's
             # manifest is a protobuf no tool here reads, and the package name
             # is the one string in it shaped like one after "package".
             package = ""
@@ -636,16 +695,16 @@ class WorkMixin:
                 job.say(f"the controller did not hand over the key: {(k or {}).get('error') or st}\n")
                 return "failed", 69
             ks = keyops.private(work, "key", base64.b64decode(k["keystore"]), who)
-            env.update({"BB_KS_PASS": str(k.get("store_pass") or ""),
-                        "BB_KEY_PASS": str(k.get("key_pass") or k.get("store_pass") or "")})
-            # A rotated key (R106 step 7): the key it replaced signs first and
+            env.update({"AERIE_KS_PASS": str(k.get("store_pass") or ""),
+                        "AERIE_KEY_PASS": str(k.get("key_pass") or k.get("store_pass") or "")})
+            # A rotated key: the key it replaced signs first and
             # the proof says the new one takes over, from Android 9 on.
             prev = k.get("previous") if kind == ".apk" and k.get("lineage") else None
             if prev:
                 pks = keyops.private(work, "previous", base64.b64decode(prev.get("keystore") or ""), who)
                 lin = keyops.private(work, "lineage", base64.b64decode(k.get("lineage") or ""), who)
-                env.update({"BB_PREV_KS": str(prev.get("store_pass") or ""),
-                            "BB_PREV_KEY": str(prev.get("key_pass") or prev.get("store_pass") or "")})
+                env.update({"AERIE_PREV_KS": str(prev.get("store_pass") or ""),
+                            "AERIE_PREV_KEY": str(prev.get("key_pass") or prev.get("store_pass") or "")})
             elif k.get("previous"):
                 job.say("a bundle carries no proof of rotation: it is signed with the new key alone, "
                         "and Play upgrades its own key\n")
@@ -669,19 +728,19 @@ class WorkMixin:
                 if step([tools["zipalign"], "-p", "-f", "4", src, aligned], "zipalign") is None:
                     return "failed", 1
                 first = (["--ks", pks, "--ks-key-alias", str(prev.get("alias") or ""),
-                          "--ks-pass", "env:BB_PREV_KS", "--key-pass", "env:BB_PREV_KEY", "--next-signer"]
+                          "--ks-pass", "env:AERIE_PREV_KS", "--key-pass", "env:AERIE_PREV_KEY", "--next-signer"]
                          if prev else [])
                 tail = (["--lineage", lin, "--rotation-min-sdk-version", "28"] if prev else [])
                 if step([tools["apksigner"], "sign", *first, "--ks", ks, "--ks-key-alias", alias,
-                         "--ks-pass", "env:BB_KS_PASS", "--key-pass", "env:BB_KEY_PASS",
+                         "--ks-pass", "env:AERIE_KS_PASS", "--key-pass", "env:AERIE_KEY_PASS",
                          *tail, "--out", out, aligned], "apksigner sign") is None:
                     return "failed", 1
                 said = step([tools["apksigner"], "verify", "--verbose", "--print-certs", out], "apksigner verify")
             else:
                 if step(["cp", "--", src, out], "the copy to sign") is None:
                     return "failed", 1
-                if step([tools["jarsigner"], "-keystore", ks, "-storepass:env", "BB_KS_PASS",
-                         "-keypass:env", "BB_KEY_PASS", out, alias], "jarsigner") is None:
+                if step([tools["jarsigner"], "-keystore", ks, "-storepass:env", "AERIE_KS_PASS",
+                         "-keypass:env", "AERIE_KEY_PASS", out, alias], "jarsigner") is None:
                     return "failed", 1
                 said = step([tools["jarsigner"], "-verify", out], "jarsigner -verify")
             if said is None:
@@ -689,7 +748,7 @@ class WorkMixin:
             got = re.search(r"SHA-256 digest:\s*([0-9a-fA-F]{64})", said)
             cert = got.group(1).upper() if got else ""
             # Which signature schemes verified, as apksigner says it; a
-            # bundle is a jar signature (R106 step 4: the row says so).
+            # bundle is a jar signature (the row says so).
             schemes = ",".join(re.findall(r"Verified using (v\d(?:\.\d)?) scheme[^:]*:\s*true", said)) \
                 if kind == ".apk" else "jar"
             want = str(k.get("sha256") or "").replace(":", "").upper()
@@ -718,8 +777,8 @@ class WorkMixin:
             shutil.rmtree(work, ignore_errors=True)
 
     def sign_key(self, job, spec):
-        """The controller's signing key work, on this node (R106, the
-        operator 22 Oct: the controller runs nothing): a keystore checked, a
+        """The controller's signing key work, on this node
+        (the controller runs nothing): a keystore checked, a
         key made, a key wrapped under a backup's password, a rotation's
         proof, or a release's APK signed (keyops.py). What the job needs
         comes over this agent's channel for it alone (signing-key) and what
@@ -832,8 +891,8 @@ class WorkMixin:
         node's toolchain store, or off it. Not a toolchain (it exists at
         every API level at once), but it lives on the same store and goes
         through the same bundle, account and one-at-a-time rule, so this is
-        toolchain() for one id, or for several in turn: the Emulator page's
-        Install selected sends the ticked ones as `images` (R121), and the
+        toolchain for one id, or for several in turn: the Emulator page's
+        Install selected sends the ticked ones as `images`, and the
         first that fails ends the job, as a toolchain install does. Nothing
         on PATH moves, so no session renew."""
         store = tc_root(self.state)
@@ -906,13 +965,13 @@ class WorkMixin:
 
     def administers(self):
         """Whether this agent may install system packages here: root, on a
-        node provisioned as a sandbox (the stamp; roadmap R23 refines it to
-        a class). Anywhere else the machine is its owner's."""
+        node provisioned as a sandbox (the stamp). Anywhere else the machine is
+        its owner's."""
         return os.geteuid() == 0 and os.access(SANDBOX_BIN, os.X_OK)
 
     def sysdeps(self, job, names, into):
         """Install the system packages the recipes already on the store need
-        here, without touching the recipes (roadmap R51). The store is a
+        here, without touching the recipes. The store is a
         share, so a toolchain installed from one node is on every node that
         mounts it, while the libraries it needs are each machine's own: a
         node enrolled afterwards has dotnet and not libicu, and the only

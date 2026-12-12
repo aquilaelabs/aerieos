@@ -32,6 +32,8 @@ from fields import field  # noqa: E402
 from names import agent_sessions, tmux_name  # noqa: E402
 import agents  # noqa: E402
 import catalogrows  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
 import packformat  # noqa: E402
 import seams  # noqa: E402
 
@@ -44,7 +46,8 @@ run = None
 write_json = None
 STATE = None
 nodes = None          # the node store, once the server has opened it (phase 6)
-agentcode = None      # agentcode.py, set by the server: the coding agents' rows, Claude Code's first (R145, R95 step 2)
+packs_changed = None        # set by the server: what follows a pack added, updated or removed (prefs.retable)
+end_agent_sessions = None   # nodeagents.end_sessions, set by the server: an agent's sessions on a node ended before its pack moves
 
 
 def configure(*, run, write_json, state, project_nodes=None, workspace=None):
@@ -78,11 +81,45 @@ def configure(*, run, write_json, state, project_nodes=None, workspace=None):
 # the agent's own STORE_TOOLS and STORE_PATHS. They have drifted (roadmap
 # #18).
 TOOLCHAINS_FILE = HERE.parent.parent / "config" / "toolchains.json"
+# A shipped row's icon: its maker's own, where that maker's terms allow it
+# on a card (config/pack-icons/README.md says which and why), a file beside
+# the catalog that the row names. One file serves every row that names it.
+ICONS_DIR = TOOLCHAINS_FILE.parent / "pack-icons"
+ICON_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}\.(png|webp|svg)$")
+# A term's label as a row carries it: toolpacks.TERM_MAX, the cut a pack's is read with.
+TERM_MAX = 240
+
+
+def _icon_bytes(file):
+    """A shipped icon's bytes, held to what a pack's icon is held to
+    (toolpacks.icon_refused), or None."""
+    import toolpacks  # noqa: PLC0415 (it loads after this module's table is read)
+    if not (isinstance(file, str) and ICON_NAME.fullmatch(file)):
+        return None
+    try:
+        raw = (ICONS_DIR / file).read_bytes()
+    except OSError:
+        return None
+    return None if toolpacks.icon_refused(raw, file.rsplit(".", 1)[-1]) else raw
+
+
+def icon_of(name):
+    """(bytes, content type) of the icon a shipped toolchain's row names,
+    or None: what /api/pack-icon answers for a row that is no kept pack."""
+    import toolpacks  # noqa: PLC0415
+    row = next((p for p in TOOLCHAINS if p["name"] == name and not p.get("pack")), None)
+    file = (row or {}).get("icon", {}).get("file")
+    raw = _icon_bytes(file)
+    return (raw, toolpacks.ICON_TYPES[file.rsplit(".", 1)[-1]]) if raw else None
+
+
+# What a receipt is written under: a commit, or a download's sha256.
+RECEIPT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
 def load_toolchains(packs=()):
     """The toolchain catalog, or an empty one, with the tool packs a person
-    added (R77, toolpacks.recipes()) among the rows under names of their own.
+    added (toolpacks.recipes) among the rows under names of their own.
 
     Empty rather than an exception: this runs at import, and a missing or
     malformed file must leave a dashboard that says the tab is empty, not one
@@ -94,7 +131,7 @@ def load_toolchains(packs=()):
     except (OSError, ValueError, KeyError, TypeError):
         return []
     # A shipped row whose recipe the catalog holds newer is that one, in
-    # its place (R234 step 4), as the bundle the nodes install from has it.
+    # its place, as the bundle the nodes install from has it.
     rows = catalogrows.merged(rows)
     if isinstance(rows, list) and packs:
         names = {r.get("name") for r in rows if isinstance(r, dict)}
@@ -128,6 +165,17 @@ def load_toolchains(packs=()):
         src = r.get("source") if isinstance(r.get("source"), dict) else {}
         if src.get("fresh_only") or src.get("versioned"):
             row["source"] = {k: True for k in ("fresh_only", "versioned") if src.get(k)}
+        # What a receipt of it is written under where the copy on a node
+        # came from the row as it is now (sdk.sh's sdk_declared_done): the
+        # commit a pinned repository is fetched at, or the sha256 its own
+        # download is held to, one or one a platform. receipt_of compares
+        # a node's receipt with it; a row held another way names nothing.
+        ck = src.get("checksum") if isinstance(src.get("checksum"), dict) else {}
+        pin = src.get("commit") if src.get("kind") == "git" else ck.get("sha256") if ck.get("from") == "pin" else None
+        if isinstance(pin, dict):
+            pin = {k: v for k, v in pin.items() if isinstance(k, str) and isinstance(v, str) and RECEIPT_ID.fullmatch(v)}
+        if pin and (isinstance(pin, dict) or (isinstance(pin, str) and RECEIPT_ID.fullmatch(pin))):
+            row["pinned"] = pin
         reqs = [x for x in (r.get("requires") or []) if isinstance(x, str) and x]
         if reqs:
             row["requires"] = reqs[:4]
@@ -136,19 +184,29 @@ def load_toolchains(packs=()):
         tool = r.get("tool")
         if isinstance(tool, str) and tool and tool.replace("-", "").isalnum():
             row["tool"] = tool
-        # What installing it is under (the operator, 7 Oct): each license or
+        # What installing it is under: each license or
         # agreement with its link, drawn on the row, an agreement Install
         # accepts (Google's, NVIDIA's, Apple's) marked so the row says so.
-        terms = [{"label": str(t["label"])[:120], "url": str(t["url"]), "accept": bool(t.get("accept"))}
+        terms = [{"label": str(t["label"])[:TERM_MAX], "url": str(t["url"]), "accept": bool(t.get("accept"))}
                  for t in (r.get("terms") or []) if isinstance(t, dict)
                  and isinstance(t.get("label"), str) and str(t.get("url") or "").startswith("https://")]
         if terms:
             row["terms"] = terms[:8]
+        # Its icon, where a shipped row names a file that is here and is the
+        # image its name says: the file, and a stamp of its bytes for the
+        # address it is served at. A kept pack's icon is its record's.
+        if r.get("icon") and not r.get("pack") and (raw := _icon_bytes(r["icon"])):
+            row["icon"] = {"file": r["icon"], "v": hashlib.sha256(raw).hexdigest()[:12]}
         # Who it is by, and each tool's maker where it carries several.
         if packformat.maker_of(r):
             row["maker"] = packformat.maker_of(r)
         if packformat.credits_of(r):
             row["credits"] = packformat.credits_of(r)
+        # Where its maker says what a version changed: the link an update
+        # gives, and what the pin tool reads (packformat.notes_refused).
+        notes = packformat.notes_of(r)
+        if notes and not packformat.notes_refused(notes):
+            row["notes"] = {k: notes[k] for k in ("url", "from", "file") if isinstance(notes.get(k), str)}
         lay = r.get("layout")
         if isinstance(lay, dict):
             row["layout"] = {
@@ -167,20 +225,30 @@ def load_toolchains(packs=()):
         if isinstance(sysd, dict):
             row["system"] = {str(k)[:12]: [str(x)[:80] for x in (v or [])][:64]
                              for k, v in sysd.items() if isinstance(v, list)}
-        # Added by a person rather than shipped (R77): who added it, from
+        # Added by a person rather than shipped: who added it, from
         # where and at which commit, and the verbs aerie tool gives it, for the
         # row to say so and a project's Toolchains group to offer it.
         pk = r.get("pack")
         if isinstance(pk, dict):
             row["pack"] = {"url": str(pk.get("url") or ""), "commit": str(pk.get("commit") or "")[:40],
                            "by": str(pk.get("by") or ""), "at": int(pk.get("at") or 0), "here": bool(pk.get("here")),
+                           # One this release carries, kept at its start:
+                           # it has no address to show and is not a
+                           # person's to remove.
+                           "bundled": bool(pk.get("bundled")),
+                           # Why it is switched off for not fitting this
+                           # AerieOS, "" where it fits.
+                           "disabled": str(pk.get("disabled") or "")[:300],
                            # Its tier and the repository's folder it came
                            # from, for the Library's card and the catalog's
-                           # newer pin (B442).
+                           # newer pin.
                            "tier": str(pk.get("tier") or "url")[:12], "path": str(pk.get("path") or "")[:200],
-                           # Whether it brings a coding agent (R169 step 9).
-                           "agent": bool(pk.get("agent")),
-                           # ...and an icon of its own (R182).
+                           # What it is, and whether the coding agent it
+                           # brings is one this install lists.
+                           "kind": str(pk.get("kind") or "pack")[:12], "agent": bool(pk.get("agent")),
+                           # The version of its tool the pack as kept serves, "" where it names none.
+                           "version": str(pk.get("version") or "")[:64],
+                           # ...and an icon of its own.
                            "icon": bool(pk.get("icon")),
                            "verbs": sorted(str(v) for v in (r.get("verbs") or {}))[:40],
                            # What it runs now, for an update to be read as
@@ -241,6 +309,21 @@ def refresh_packs():
     so a remembered check of the old catalog is not taken for the new one."""
     TOOLCHAINS[:] = load_toolchains(packs_rows() if packs_rows else ())
     globals()["CATALOG_DIGEST"] = _digest()
+    # ...and whoever keeps something read off the packs (a coding agent's
+    # models, which its pack says) reads it again.
+    if packs_changed:
+        packs_changed()
+
+def reload_versions():
+    """The stored check read again, against the catalog as it stands whole.
+    At start it is first read while the table holds only what AerieOS
+    ships (configure), and its date is kept only where the catalog it
+    answered is the one loaded; with a pack kept here, or a row taken from
+    the vetted catalog, that was never so, and every restart forgot when
+    the versions were last checked. Read again once those rows are in
+    (the server, after its first refresh_packs)."""
+    globals().update(zip(("_tc_versions", "_tc_checked", "_tc_remembered", "_tc_local"), load_versions(), strict=True))
+
 
 # What the last check found, kept on the state volume. Held only in memory
 # until now, which meant a dashboard restart (or a container update) wiped
@@ -319,10 +402,23 @@ _sdk_root_cache = []
 # image, the checkout's copy under `aerie dashboard dev`. Same relative position
 # either way, and it keeps the pair in step: a page offering a subcommand
 # the bb beside it does not have would be a button that cannot work.
-# BB_BIN exists for the test harness, which points it at a stub in the
+# AERIE_BIN exists for the test harness, which points it at a stub in the
 # source tree alone (seams.py): the suite must be able to drive install and
 # remove without downloading gigabytes.
-BB = seams.get("BB_BIN") or str(HERE.parent / "aerie")
+BB = seams.get("AERIE_BIN") or str(HERE.parent / "aerie")
+
+
+def _summary_version(said):
+    """A version from the census's summary, where the node's own list has
+    none: the tool's first line as it printed it ("Swift version 6.4.2
+    (swift-6.4.2-RELEASE", "go version go1.27.4 linux/amd64"), cut to its
+    first dotted number, which is what a row has room for and what every
+    row from that list says; "present" and a bare word stay as they are."""
+    said = str(said or "")
+    if " " not in said.strip():
+        return said
+    m = re.search(r"\d+(?:\.\d+)+", said)
+    return m.group(0) if m else said
 
 
 def sdk_root_path():
@@ -493,7 +589,7 @@ def payload():
     # The job as it stood when the rows below are read, taken once: read again
     # after them, a job that ended while they were read said "done" over rows
     # read while it was still removing, and the page, seeing nothing running,
-    # stopped asking and kept a toolchain installed that was gone (B13).
+    # stopped asking and kept a toolchain installed that was gone.
     with _tc_lock:
         busy = _tc_job["running"]
         job = {k: (list(v) if isinstance(v, list) else v)
@@ -551,12 +647,14 @@ def payload():
             origin = ""
         items.append({**{k: p[k] for k in ("name", "label", "about")},
                       "terms": p.get("terms") or [],
+                      # A shipped row's own icon, as the stamp of its bytes.
+                      "icon": (p.get("icon") or {}).get("v", ""),
                       "maker": p.get("maker") or "", "credits": p.get("credits") or [],
                       # The tool this recipe adds under `aerie tool`, one name
                       # per recipe, so a row says what installing it adds to
                       # a session and the suite holds two from claiming one.
                       "tool": p.get("tool") or "",
-                      # A tool pack a person added (R77): who, from where, its verbs.
+                      # A tool pack a person added: who, from where, its verbs.
                       "pack": p.get("pack") or None,
                       # Whether a newer version can be fetched in place, or
                       # whether getting one means removing this first.
@@ -630,8 +728,8 @@ def _reason(said, last, cap=400):
     the verb and its exit. Too long, whole lines go from the front, and the
     one left that alone is too long keeps its start and loses its end at a
     word: a cut by characters from the end began mid-word, '3pack · *
-    branch' (B83)."""
-    lines = [re.sub(r"^\[builderbot\]\s*", "", s.strip()) for s in said]
+    branch'."""
+    lines = [product.unsaid(s.strip())[1] for s in said]
     # A refusal is its own one sentence, said after the lines that are its
     # detail (what holds a toolchain in use, and its pid): taken alone.
     refused = [s for s in lines if s.startswith("refused:")]
@@ -720,7 +818,7 @@ def _tc_worker():
             verb = ("update" if has and (name in UPDATE_VERBS or name.startswith("android:"))
                     else "install")
             # ...and one installed that cannot install over itself is
-            # removed first (R193), where install alone dies with "already
+            # removed first, where install alone dies with "already
             # installed": a remove that fails leaves the old one as it was.
             if verb == "install" and has and (src.get("fresh_only") or not row.get("updatable")):
                 r = run([BB, "toolchains", "remove", name], timeout=1800, register=_hold_child)
@@ -834,13 +932,47 @@ def abort_job():
 # has from what it was asked to install.
 
 # What a node's last check said, parsed out of that job's log and kept by the
-# job's id (R67). Not a file: a check is a question about this moment, the
+# job's id. Not a file: a check is a question about this moment, the
 # answer ages like a weather report, and a controller restart is a good reason
 # to ask again rather than to show yesterday's.
 _node_checks = {}
 
 
 _node_errors_seen = {}
+
+# A holder's line in a node job's log, as the agent writes it
+# (toolchains.tc_users_said): the program, its pid, and whose session.
+_HELD_LINE = re.compile(r"^\s*in use by (.{1,80}) \(pid (\d{1,9})(?:, (.{1,80})'s session)?\)\s*$")
+
+
+def _node_held(job_id, failed):
+    """{name: [{pid, what, project}]} for the toolchains a node job left as
+    they were because something was running from them: the holders the
+    agent named on the lines before each refusal. What the row offers to
+    end, and the only pids a later job may be told to."""
+    out, cur = {}, []
+    for line in (nodes.job_tail(job_id, 20000) or "").splitlines():
+        m = _HELD_LINE.match(line)
+        if m:
+            cur.append({"pid": int(m.group(2)), "what": m.group(1), "project": m.group(3) or ""})
+            continue
+        r = re.match(r"^\s*refused: (\S+) is in use\b", line)
+        if r and cur and r.group(1) in failed:
+            out[r.group(1)] = cur[:8]
+        cur = []
+    return out
+
+
+def held_pids(nid, names, asked):
+    """The pids among `asked` that the node's last finished toolchain job
+    named as holding one of `names`."""
+    want = {p for p in (asked if isinstance(asked, list) else []) if isinstance(p, int) and not isinstance(p, bool)}
+    for j in nodes.jobs_for(node_id=nid, type="toolchain", n=1) if nodes else []:
+        if j.get("state") != "failed":
+            break
+        held = _node_held(j["id"], [base_name(x) for x in ((j.get("spec") or {}).get("names") or [])])
+        return sorted({u["pid"] for n in names for u in held.get(n, []) if u["pid"] in want})[:16]
+    return []
 
 
 def _node_errors(job_id, failed, verb):
@@ -950,7 +1082,13 @@ def finished(act, names, here, rep, state):
         if state != "succeeded" and not failed:
             failed = names or ["system packages"]
         return [x for x in names if x not in failed], failed
-    done = [x for x in names if (x in here) == (act == "install")]
+    # A check changes nothing in the store, so the store says nothing of it:
+    # every name it was asked about read as failed, its card red with the
+    # check's own answer as the reason. Its job's end is its answer.
+    if act == "check":
+        return (list(names), []) if state == "succeeded" else ([], list(names))
+    # An update leaves the toolchain where an install does: in the store.
+    done = [x for x in names if (x in here) == (act in ("install", "update"))]
     return done, [x for x in names if x not in done]
 
 
@@ -989,7 +1127,7 @@ def store_known(n):
     since store_dirs, an empty listing included). Then a toolchain not in
     the listing is not installed whatever the last check said, and a store
     emptied by hand reads as nothing installed rather than nothing known
-    (B671, the operator, 12 Oct: the store wiped, every row still current)."""
+    (the store wiped, every row still current)."""
     rep = (n or {}).get("reported") or {}
     return bool(((rep.get("stores") or {}).get("toolchains") or {}).get("path")) \
         and isinstance(rep.get("store_dirs"), dict)
@@ -998,9 +1136,9 @@ def store_known(n):
 def last_check(nid):
     """What the last check on a node said, {name: {installed, latest,
     status}}, and when it ended (0 for never): the tab's state column and
-    the bell's update row read the same answer (the operator, 9 Oct). What
+    the bell's update row read the same answer. What
     the node's own listing no longer holds is absent, whatever the check
-    or an install since it said (B671): the listing comes with every
+    or an install since it said: the listing comes with every
     hello, so a directory deleted by hand is read within one."""
     recent = nodes.jobs_for(node_id=nid, type="toolchain", n=6) if nodes else []
     n = nodes.node(nid) if nodes else None
@@ -1013,7 +1151,7 @@ def last_check(nid):
         # What was installed since that check, by a job that succeeded: the
         # check's "update" or "absent" for it is the answer from before, and
         # the row kept offering an update it had just taken until somebody
-        # checked again (the operator, 6 Oct).
+        # checked again.
         since = {str(x) for k in recent
                  if (k.get("spec") or {}).get("action") == "install" and k.get("state") == "succeeded"
                  and int(k.get("ended") or 0) > int(j.get("ended") or 0)
@@ -1027,10 +1165,12 @@ def last_check(nid):
 
 def attention(project_nodes):
     """Bell rows, one per live agent node with a toolchain behind what is
-    out: every toolchain its last check found an update for, each as
-    {name, label, from, to} (the coding agents' are agent_attention's).
+    out: every toolchain and tool pack its last check found an update for,
+    each as {name, label, from, to} (the coding agents' are
+    agent_attention's, a pack's coding agent among them: what a thing is
+    decides its row, never how it came).
     One shape for all of them, with Open on the Library for that node,
-    which is where each is updated (the operator, 9 Oct). Computed on every
+    which is where each is updated. Computed on every
     poll, so a row leaves the moment its update lands. `project_nodes` is
     {project: node id}."""
     labels = {p["name"]: p["label"] for p in TOOLCHAINS}
@@ -1044,30 +1184,46 @@ def attention(project_nodes):
         rows, _ = last_check(n["id"])
         tools = [{"name": name, "label": labels[name], "from": r["installed"], "to": r["latest"]}
                  for name, r in sorted(rows.items(), key=lambda kv: labels.get(kv[0], kv[0]).lower())
-                 if r["status"] == "update" and name in labels and name not in running]
+                 if r["status"] == "update" and name in labels and name not in running and name not in pack_agents()]
         if tools:
-            live = claude_running(n["id"], project_nodes)
+            # (sessions and projects: Claude's there, as a reader from before reads them)
+            live = agent_running(n["id"], project_nodes, agents.default().id)
             out.append({"kind": "toolchain", "node": n["name"], "id": n["id"], "tools": tools,
                         "sessions": len(live), "projects": sorted(set(live))})
     return out
 
 
+def pack_agents():
+    """{name: label} of the kept packs that are coding agents
+    (packformat.kind_of, on the pack's own row)."""
+    return {p["name"]: p["label"] for p in TOOLCHAINS if (p.get("pack") or {}).get("kind") == "agent"}
+
+
 def agent_attention(project_nodes):
     """Bell rows, one per live agent node with a coding agent behind what is
-    out (R95, the operator 22 Oct: agents have rows of their own), kind
+    out (agents have rows of their own), kind
     agents, in the toolchain rows' shape so the bell keys and dismisses
-    them alike, with Open on the Library for that node."""
+    them alike, with Open on the Library for that node. Each tool says the
+    sessions its update ends there (`sessions`, with their `projects`):
+    that agent's own that run now (verb, below, ends them)."""
     out = []
+    packed = pack_agents()
     for n in nodes.node_list() if nodes else []:
         if n.get("kind") != "agent" or not n.get("live"):
             continue
         tools = []
-        for a in agentcode.tracked() if agentcode else ():
-            if agentcode.behind(n, a.id) and not agentcode.updating(n["id"], a.id):
-                tools.append({"name": a.tool, "label": a.product,
-                              "from": agentcode.installed(n, a.id), "to": agentcode.offered(a.id)})
+        if packed:
+            running = set()
+            for j in nodes.jobs_for(node_id=n["id"], type="toolchain", active=True, n=20):
+                running |= {str(x) for x in ((j.get("spec") or {}).get("names") or [])}
+            rows, _ = last_check(n["id"])
+            for name, r in sorted(rows.items(), key=lambda kv: packed.get(kv[0], kv[0]).lower()):
+                if r["status"] == "update" and name in packed and name not in running:
+                    ends = agent_running(n["id"], project_nodes, name)
+                    tools.append({"name": name, "label": packed[name], "from": r["installed"], "to": r["latest"],
+                                  "sessions": len(ends), "projects": sorted(set(ends))})
         if tools:
-            live = claude_running(n["id"], project_nodes)
+            live = agent_running(n["id"], project_nodes, agents.default().id)
             out.append({"kind": "agents", "node": n["name"], "id": n["id"], "tools": tools,
                         "sessions": len(live), "projects": sorted(set(live))})
     return out
@@ -1076,11 +1232,11 @@ def agent_attention(project_nodes):
 _OWNER = re.compile(r"^u_[0-9a-f]{8}~")
 
 
-def claude_running(node_id, project_nodes, agent="claude"):
-    """The project of each Claude session running on a node now, one entry
-    per session, from its last heartbeat. What an update of Claude Code
-    there ends (B57): the projects bound to the node said 5, 6 or 7 with
-    one session running, or none."""
+def agent_running(node_id, project_nodes, agent):
+    """The project of each of one coding agent's sessions running on a node
+    now, one entry per session, from its last heartbeat. What an update of
+    that agent there ends: the projects bound to the node said 5, 6 or 7
+    with one session running, or none."""
     rows = ((nodes.node_sessions() or {}).get(node_id) or ("", []))[1] if nodes else []
     by_tmux = {tmux_name(p): p for p in project_nodes}
     out = []
@@ -1092,11 +1248,11 @@ def claude_running(node_id, project_nodes, agent="claude"):
     return out
 
 
-# ---- the versions a node's projects pin (B712) -----------------------------
+# ---- the versions a node's projects pin -----------------------------
 # A store remade at the newest versions only strands a project that pins an
-# older one: Shebang-DevBoard pins NDK 29.0.14206865 and build-tools 36.0.0,
+# older one: one space pins NDK 29.0.14206865 and build-tools 36.0.0,
 # the store held NDK 30 and build-tools 37, and Gradle cannot fetch into a
-# store a session cannot write (13 Oct). The pins are read off the project's
+# store a session cannot write. The pins are read off the project's
 # Gradle files here, never by running Gradle, and each one is a row of its
 # own on the node's tab, named for the project, installed or not; the
 # versioned id (android:ndk;29.0.14206865) installs through the same path an
@@ -1112,7 +1268,7 @@ PIN_LABEL = {"ndk": "Android NDK", "build-tools": "Android SDK Build-Tools", "pl
 PIN_SKIP = {"build", ".gradle", ".git", "node_modules", ".idea"}
 
 # What the Android Gradle plugin needs without a line in the project saying
-# so (R215): each release defaults to one build-tools version, and a project
+# so: each release defaults to one build-tools version, and a project
 # with no buildToolsVersion builds with that one, which only the plugin's
 # release notes name. Newest first; the first entry the plugin's version
 # reaches is its default. Read off the notes on 13 Oct 2026: every 9.x is
@@ -1179,7 +1335,7 @@ def agp_build_tools(version):
 
 def gradle_needs(tree):
     """{sdkmanager id: [note, ...]}: what a project's build needs that no line
-    of it pins (R215): the build-tools its Android Gradle plugin defaults to,
+    of it pins: the build-tools its Android Gradle plugin defaults to,
     when no buildToolsVersion says otherwise. The note says which file
     implies it, the way gradle_pins names the file that pins."""
     out = {}
@@ -1196,11 +1352,11 @@ def gradle_needs(tree):
 def levels_needed(nid):
     """{API level: [(project, file), ...]} for the levels the projects on
     `nid` compile against (compileSdk), for the Emulator page to say which
-    level has no image here (R215). An image is the Emulator page's to pick,
+    level has no image here. An image is the Emulator page's to pick,
     not a row on Toolchains: it exists at every level in several flavors,
     under names only Google's index knows (API 37 is android-37.0), and a
     guessed id failed as a job on bb-sandbox beside the build-tools it had
-    been ticked with (B720)."""
+    been ticked with."""
     if project_nodes is None or WORKSPACE is None:
         return {}
     try:
@@ -1299,11 +1455,27 @@ def pin_rows(nid, rep):
     return rows
 
 
+def kept_id(p, plat=""):
+    """What a receipt of the row `p` names where the copy came from the
+    manifest kept now: a pack's commit, a shipped row's pinned commit, or
+    the sha256 its download is held to on a machine that is `plat`. "" for
+    a row that names none, or none for that machine, which is then never
+    said to be from an earlier one."""
+    src = p.get("source") if isinstance(p.get("source"), dict) else {}
+    if src.get("commit"):
+        return str(src["commit"])
+    pin = p.get("pinned")
+    if isinstance(pin, dict):
+        pin = pin.get(plat) if plat else None
+    return pin if isinstance(pin, str) else ""
+
+
 def receipt_of(nid, rep, name, p, plat=""):
-    """An installed pack's receipt as its row says it (R234): what the node
+    """An installed pack's receipt as its row says it: what the node
     reported (commit, tree, files, bytes, at, and what its steps ran with:
     net, and why where the entry kept the network), with `stale` naming the
-    commit kept now when the copy there came from an earlier manifest,
+    commit kept now (a shipped row's pinned commit or download, kept_id)
+    when the copy there came from an earlier manifest,
     `before` the tree the same manifest made there the last time where it
     was another, `differs` each other node whose copy of the same
     manifest is another set of files, and `downloads` each download its
@@ -1320,13 +1492,23 @@ def receipt_of(nid, rep, name, p, plat=""):
     # entry's own sentence as `why` ("" for the other two).
     out["net"] = rc.get("net") or ""
     out["why"] = str(rc.get("why") or "") if out["net"] == "online" else ""
+    # A pack's steps: in a view of their own ("walled"), or as the node's
+    # job account with its files in reach where the node walls none ("open").
+    out["wall"] = rc.get("wall") if rc.get("wall") in ("walled", "open") else ""
     # The downloads its entry declares that a machine of this platform
     # fetches, each with how it is held (its sha256, or its publisher's
     # signature and the keys' name) and the platform it names: from the
     # entry as kept now, which is the one installed unless `stale` says not.
     out["downloads"] = [d for d in p.get("downloads") or [] if packformat.fits_machine(d.get("platform"), plat)]
-    kept = str(((p.get("source") or {}).get("commit")) or "")
+    kept = kept_id(p, plat)
     out["stale"] = kept if kept and rc.get("commit") and kept != rc["commit"] else ""
+    # A pack kept here again with a change only the controller reads (its
+    # agent's hooks, its page words) is a new commit whose install lands
+    # the same files: the copy there is the one it would install.
+    if out["stale"] and isinstance(p.get("pack"), dict):
+        import toolpacks  # noqa: PLC0415
+        if toolpacks.same_install(name, rc["commit"], kept):
+            out["stale"] = ""
     out["before"] = rc.get("before") or ""
     out["differs"] = []
     for other in nodes.node_list() if nodes else []:
@@ -1360,7 +1542,7 @@ def payload_for_node(nid):
     top = set(((rep.get("store_dirs") or {}).get("top")) or [])
     andr = set(((rep.get("store_dirs") or {}).get("android")) or [])
     # An empty listing from an agent that sends one is an empty store, and
-    # every row is there to install again (B671); only a node that has not
+    # every row is there to install again; only a node that has not
     # listed its store at all is unknown.
     known = store_known(n) or bool(top or andr)
     for p in TOOLCHAINS:
@@ -1382,17 +1564,19 @@ def payload_for_node(nid):
         # inventory: it answers for six names, says "present" where it cannot
         # parse, and hands back an unstripped "go version go1.27.0
         # linux/amd64". That difference is what the operator was looking at.
-        have = pv.get(name) or tc.get(
-            {"jdk": "java", "android:emulator": "emulator"}.get(probe, probe))
+        have = pv.get(name) or _summary_version(tc.get(
+            {"jdk": "java", "android:emulator": "emulator"}.get(probe, probe)))
         kb = _tc_remembered.get(name)
         items.append({**{k: p[k] for k in ("name", "label", "about")},
                       "terms": p.get("terms") or [],
+                      # A shipped row's own icon, as the stamp of its bytes.
+                      "icon": (p.get("icon") or {}).get("v", ""),
                       "maker": p.get("maker") or "", "credits": p.get("credits") or [],
                       # The tool this recipe adds under `aerie tool`, one name
                       # per recipe, so a row says what installing it adds to
                       # a session and the suite holds two from claiming one.
                       "tool": p.get("tool") or "",
-                      # A tool pack a person added (R77): who, from where, its verbs.
+                      # A tool pack a person added: who, from where, its verbs.
                       "pack": p.get("pack") or None,
                       # Whether a newer version can be fetched in place, or
                       # whether getting one means removing this first.
@@ -1412,14 +1596,14 @@ def payload_for_node(nid):
                       "path": "", "version": (have if isinstance(have, str) else "") or "",
                       "size": human_kb(kb) if kb else "",
                       "size_from": "measured the last time it was installed here" if kb else "",
-                      # How its download was checked when it was installed
-                      # (R137): {algo, where}, algo "none" with why; absent
+                      # How its download was checked when it was installed:
+                      # {algo, where}, algo "none" with why; absent
                       # for one installed before that.
                       "verified": ver.get(name) if here else None,
-                      # What a pinned install left behind (R234): its receipt.
+                      # What a pinned install left behind: its receipt.
                       "receipt": receipt_of(nid, rep, name, p, plat) if here else None,
                       "latest": "", "state": ""})
-    # The versions this node's projects pin (B712), beside the catalog's rows.
+    # The versions this node's projects pin, beside the catalog's rows.
     items.extend(pin_rows(nid, rep))
     items.sort(key=lambda x: (not x["installed"], x["label"].lower()))
     # A toolchain that puts something on PATH (or sets a variable) reaches a
@@ -1436,7 +1620,7 @@ def payload_for_node(nid):
     unmet = (rep.get("sysdeps") or {}).get("unmet") or {}
     sysl = {p["name"]: (p.get("system") or {}).get(fam) or [] for p in TOOLCHAINS} if fam else {}
     # A pack that names system packages for other managers alone is not for
-    # this node (R171), said on its row as a platform miss is.
+    # this node, said on its row as a platform miss is.
     recipes = {p["name"]: p for p in TOOLCHAINS}
     for i in items:
         miss = "" if i.get("wrong_platform") else family_miss(recipes.get(i["name"]) or {}, fam)
@@ -1470,8 +1654,7 @@ def payload_for_node(nid):
             # How far through the batch it is, from the name the agent says
             # it is on (step): the ones before it are behind it, the ones
             # after it still to come. Every name sat in the queue for the
-            # whole job, and the tab read "1 of 10" from start to end (the
-            # operator, 12 Oct).
+            # whole job, and the tab read "1 of 10" from start to end.
             cur = j.get("step", "")
             at = names.index(cur) if cur in names else -1
             job = {"running": True, "action": (j.get("spec") or {}).get("action", ""),
@@ -1506,14 +1689,22 @@ def payload_for_node(nid):
                 here |= {r["name"] for r in (driver_row(n), container_row(n)) if r and r["here"]}
                 done, failed = finished(act, names, here, rep, j.get("state"))
                 # Stopped: a toolchain it never reached did not fail, it was
-                # not tried (the operator, 12 Oct: Abort on flutter called the
+                # not tried (Abort on flutter called the
                 # twelve behind it failed). Which were tried is in the log.
                 if j.get("state") == "canceled":
                     tried = _tried(j["id"])
                     failed = [x for x in failed if x in tried]
+                # Refused because something runs from it: an update of one
+                # that is in the store did not land, though the store still
+                # holds it (the old one), so the census alone called it done
+                # and the row said nothing.
+                held = _node_held(j["id"], names) if j.get("state") == "failed" else {}
+                failed += [x for x in names if x in held and x not in failed]
+                done = [x for x in done if x not in held]
                 job = {"running": False, "action": act, "queue": [], "current": "",
                        "done": done, "failed": failed,
                        "errors": _node_errors(j["id"], failed, act),
+                       "held": held,
                        "aborting": False, "node": nid, "id": j["id"]}
                 break
     # What the last check on this node said, if there has been one. Read from
@@ -1551,36 +1742,36 @@ def payload_for_node(nid):
         # The agent's hello at the end of a job lands a moment before the
         # job's result does, so a census from the job's last seconds counts.
         m["settling"] = bool(ended) and int(rep.get("at") or 0) < ended - 5 and time.time() - ended < 120
-    # The coding agents are not here (R95, the operator 22 Oct): they are
-    # installed and updated in the Library and removed on the Installed page
-    # (agentcode.rows).
     return {"node": nid, "name": n["name"], "live": bool(n.get("live")),
             # What is this machine's rather than the store's: the NVIDIA
-            # driver and the container toolkit, where the node has the card
-            # (R102).
+            # driver and the container toolkit, where the node has the card.
             "machine": machine,
             # Held recipes whose system packages this machine lacks, and
-            # whether the agent may install them there (roadmap R51).
+            # whether the agent may install them there.
             "sysdeps": rep.get("sysdeps") or {}, "sandbox": bool(rep.get("sandbox")),
             # Locked to its console: nothing on it is installed by itself.
             "locked": bool((n.get("config") or {}).get("lock")),
             # Whether the agent there installs system packages itself.
             "administers": bool(rep.get("administers")),
-            # The node's own scope under the store (roadmap R19), where its
+            # The node's own scope under the store, where its
             # toolchains actually are. The share itself where the node has not
             # reported one yet.
             "root": (store.get("path") or "") + ("/" + store["scope"] if store.get("scope") else ""),
             "free_mb": store.get("free_mb"),
             "shared": False, "checked": checked, "sizing": False,
-            # What on the store no node runs from any more (R196).
+            # What on the store no node runs from any more.
             "cleanable": cleanable(nid),
             "items": items, "job": job or {"running": False},
-            # The node's platform (R170 step 9): what the Library judges a card's platforms against.
+            # Where a pack's install steps run on this node (a view of
+            # their own or not, and whether the job account reaches Docker):
+            # None from an agent that does not say.
+            "steps": (rep.get("pack_steps") if isinstance(rep.get("pack_steps"), dict) else None), "node_name": n.get("name") or "",
+            # The node's platform: what the Library judges a card's platforms against.
             "platform": plat,
             # A job that ended and succeeded while the store still reads as
             # before it: the node's census lands a moment after the job's end,
             # and the tab read the store once and stopped, so the rows stayed
-            # unticked until the page was reloaded (the operator, 12 Oct). The
+            # unticked until the page was reloaded. The
             # tab asks again while this says so, two minutes at most.
             "store_settling": _store_settling(job, items)}
 
@@ -1610,7 +1801,7 @@ def _imaged(rep):
 
 
 def driver_row(n):
-    """The NVIDIA driver as a row of the Library and the Installed page (R102), or
+    """The NVIDIA driver as a row of the Library and the Installed page, or
     None where the node reports no NVIDIA card. A row like the store's, with
     a tick box, in the same batch and the same check, but the machine's own:
     built for its kernel, installed as root, taking the card at the next
@@ -1621,7 +1812,7 @@ def driver_row(n):
     card = rep.get("gpu_card")
     gd = rep.get("gpu_driver") if isinstance(rep.get("gpu_driver"), dict) else {}
     # A driver left for a card that has gone keeps its row, so it can be
-    # removed: hidden, its boot-time tries at the card had no way off (B168).
+    # removed: hidden, its boot-time tries at the card had no way off.
     # ...not one the image carries, which no press can take off the machine.
     gone = not card and gd.get("nocard") and gd.get("installed") and not _imaged(rep)
     if not card and not gone:
@@ -1733,7 +1924,7 @@ def _landed_at(nid):
         if sp.get("action") not in ("install", "update") or j.get("state") not in ("succeeded", "failed", "canceled"):
             continue
         # A job that stopped part way still landed what it installed before
-        # it stopped (the operator, 12 Oct: an aborted batch put node and
+        # it stopped (an aborted batch put node and
         # playwright on the store, and no session was told to restart).
         for name in sp.get("names") or []:
             if j.get("state") == "succeeded" or str(name) in here:
@@ -1742,11 +1933,13 @@ def _landed_at(nid):
 
 
 def cleanable(nid):
-    """[{dir, what}] at the top of this node's toolchain store that no node
-    runs from any more (R196): a directory named for a node that is retired
-    or unknown here (a node enrolled again starts afresh under its new id,
-    and leaves its old one behind). Never a live node's, and never anything
-    not named for a node: `shared`, and the controller's own <os>-<arch>."""
+    """[{dir, what, why}] at the top of this node's toolchain store that no
+    node runs from any more: a directory named for a node that is retired
+    (why "retired") or never enrolled here (why "unknown": another
+    controller sharing the store may still use it). A node enrolled again
+    starts afresh under its new id, and leaves its old one behind. Never a
+    live node's, and never anything not named for a node: `shared`, and the
+    controller's own <os>-<arch>."""
     if not nodes:
         return []
     n = nodes.node(nid)
@@ -1765,7 +1958,50 @@ def cleanable(nid):
             continue
         if d in retired or d not in names:
             out.append({"dir": d, "what": f"{names[d]}'s, a node since retired" if d in names
-                        else "a node's no longer enrolled here"})
+                        else "a node's no longer enrolled here",
+                        "why": "retired" if d in names else "unknown"})
+    return out
+
+
+# The retired nodes' directories already handed to a node to take off, by
+# (store, directory): each is queued once, so a clean that a running
+# program held is not asked again at every report.
+_retired_queued = set()
+
+
+def retired_clean_due():
+    """A retired node's directory goes off every toolchain store it used by
+    itself: for each live node whose store lists one, a clean job on that
+    node (the job the clean action queues), once per store and directory.
+    A store no live node reaches is cleaned when one that shares it next
+    reports, since this runs at a retirement, when a node is heard again and
+    on the versions loop's turn. Only what cleanable says is a retired
+    node's: never a live node's, never `shared`, never anything not named
+    n_<hex>, and never a node's that was never enrolled here, which
+    another controller may share the store with. [(node id, [dirs])]."""
+    if not nodes:
+        return []
+    every = nodes.node_list(all=True)
+    if not any(o.get("state") == "retired" for o in every):
+        return []
+    out = []
+    for n in every:
+        if n.get("kind") != "agent" or n.get("state") != "online" or n.get("live") is False:
+            continue
+        rep = n.get("reported") or {}
+        if rep.get("store_ro") is True or not (rep.get("store_dirs") or {}).get("roots"):
+            continue
+        share = _store_share(n) or ("own", n["id"])
+        want = [c["dir"] for c in cleanable(n["id"])
+                if c.get("why") == "retired" and (share, c["dir"]) not in _retired_queued]
+        if not want:
+            continue
+        r = nodes.job_add("system", {"node": n["id"]}, "toolchain",
+                          {"action": "clean", "names": want, "timeout": 3600})
+        if r.get("error"):
+            continue
+        _retired_queued.update((share, d) for d in want)
+        out.append((n["id"], want))
     return out
 
 
@@ -1791,7 +2027,7 @@ def _scope_of(n):
 
 def _dir_of(n):
     """The directory a node's toolchain jobs write under the store: its
-    node id (R196), and this controller's own <os>-<arch>."""
+    node id, and this controller's own <os>-<arch>."""
     if nodes and (n or {}).get("id") == nodes.LOCAL:
         return f"{platform.system().lower()}-{platform.machine() or 'unknown'}"
     return _scope_of(n) or str((n or {}).get("id") or "")
@@ -1879,7 +2115,7 @@ def node_whole(n):
 
 def installed_where(name):
     """The names of the nodes whose store holds `name`, by what each last
-    reported: what a tool pack's removal is refused over (B84), since a pack
+    reported: what a tool pack's removal is refused over, since a pack
     gone from the catalog leaves no row to uninstall its files from."""
     if not nodes:
         return []
@@ -1958,7 +2194,7 @@ def supports(tc, plat):
 
 
 def family_miss(tc, fam):
-    """Why a recipe is not for a node of package manager `fam` (R171): it
+    """Why a recipe is not for a node of package manager `fam`: it
     names system packages, but none for that manager. "" when it fits, or
     when the node has not said its family."""
     sysd = tc.get("system") or {}
@@ -2127,7 +2363,7 @@ TOOLKIT = "nvidia-container-toolkit"
 
 def container_row(n):
     """The NVIDIA container toolkit as a row of the Library and the Installed
-    page (R102), or None where the node reports no NVIDIA card or no Docker: what
+    page, or None where the node reports no NVIDIA card or no Docker: what
     lets a container there reserve the card. The machine's own like the
     driver it needs, and from NVIDIA's package source, which its install
     adds and its removal takes away; Docker reloads its configuration for
@@ -2135,7 +2371,7 @@ def container_row(n):
     rep = n.get("reported") or {}
     gc = rep.get("gpu_container") if isinstance(rep.get("gpu_container"), dict) else {}
     inst, cand = gc.get("installed") or "", gc.get("candidate") or ""
-    # Left for a card that has gone, it keeps its row to be removed (B168).
+    # Left for a card that has gone, it keeps its row to be removed.
     gone = not rep.get("gpu_card") and gc.get("nocard") and inst and not _imaged(rep)
     if not rep.get("docker") or not (rep.get("gpu_card") or gone):
         return None
@@ -2227,10 +2463,12 @@ def _driver_name(n, action, pkg):
 TC_STEP_S = 3600
 
 
-def node_job(principal, nid, action, names, driver=""):
+def node_job(principal, nid, action, names, driver="", end=None):
     """Queue the toolchain job. Refused, with numbers, when the store cannot
     hold what is asked, measured here the last time it was installed, so a
-    toolchain this controller never had is not gated, and the log says so."""
+    toolchain this controller never had is not gated, and the log says so.
+    `end`: the processes a person chose to end first, as the refusal of the
+    job before named them (held_pids)."""
     if not nodes:
         return {"error": "no node store"}
     n = nodes.node(nid)
@@ -2284,16 +2522,17 @@ def node_job(principal, nid, action, names, driver=""):
             return {"ok": True, "job": j["id"], "already": True}
     # Two architectures on one store used to be refused here, because a flat
     # store could not hold both. It is scoped by platform now: each machine
-    # installs under <store>/<os>-<arch> (roadmap R19), so a Mac and a Linux
+    # installs under <store>/<os>-<arch>, so a Mac and a Linux
     # box sharing a share is the design, not a mistake.
-    # Two limits (the operator, 12 Oct): each toolchain's step gets an hour,
+    # Two limits: each toolchain's step gets an hour,
     # which the agent enforces and then moves on; the job as a whole gets
     # an hour per toolchain, which is what the controller holds it to. One
     # hour for both marked a nineteen-toolchain batch lost at 65 minutes
     # while the node went on installing.
     r = nodes.job_add(principal, {"node": nid}, "toolchain",
                       {"action": action, "names": every, "step_timeout": TC_STEP_S,
-                       "timeout": TC_STEP_S * max(1, len(every)) + 600})
+                       "timeout": TC_STEP_S * max(1, len(every)) + 600,
+                       **({"end": end} if end else {})})
     if r.get("ok") and added:
         r["added"] = added
     return queued_behind(r, busy)
@@ -2341,6 +2580,43 @@ def auto_sysdeps(nid):
     # another toolchain job holds the store is tried again on a later hello.
     if r.get("ok"):
         _auto_sysdeps[nid] = sig
+    return r
+
+
+_auto_agents = {}
+
+
+def auto_agents(nid):
+    """Move a node's coding agents from the way an earlier release
+    installed them to their packs, by itself: the node says which it still
+    runs from an older copy (its census's agents_legacy), and each one's
+    pack is installed into its store by the job every pack is, after which
+    the node takes its older copy away. No session is ended for it: the
+    ones running go on with the program they started, and the next start
+    runs the store's.
+
+    Called on every hello; a no-op unless a node says it holds one. Not
+    while the node's system changes are locked to its console. The queued
+    job, or None."""
+    if not nodes:
+        return None
+    n = nodes.node(nid)
+    if not n or n["kind"] != "agent" or n.get("state") != "online" or nodes.node_locked(n):
+        return None
+    rep = n.get("reported") or {}
+    held = rep.get("toolchain_versions") if isinstance(rep.get("toolchain_versions"), dict) else {}
+    packed = pack_agents()
+    want = sorted(a for a in rep.get("agents_legacy") or [] if a in packed and not held.get(a))
+    if not want or not store_known(n):
+        return None
+    sig = json.dumps(want)
+    if _auto_agents.get(nid) == sig:
+        return None
+    r = node_job("system", nid, "install", want)
+    # Only a job actually queued counts as tried: one refused because
+    # another toolchain job holds the store is tried again on a later hello.
+    if r.get("ok"):
+        _auto_agents[nid] = sig
     return r
 
 
@@ -2487,25 +2763,28 @@ def versions_loop():
     import checks
     last = _tc_checked
     while True:
-        # The catalog's cadence (R176): this controller's store, the agents'
+        # The catalog's cadence: this controller's store, the agents'
         # newest versions and the vetted index, weekly unless set.
         if TOOLCHAINS and (not last or checks.due("catalog", last)) and checks.every("catalog") is not None and not _tc_job["running"]:
             if start_job("check", [p["name"] for p in TOOLCHAINS], auto=True):
                 last = time.time()
         with contextlib.suppress(Exception):
             node_checks_due()
+        # ...and a retired node's directory a store still holds.
+        with contextlib.suppress(Exception):
+            retired_clean_due()
         time.sleep(300)
 
 
 def node_check_every(n):
-    """A node's version check cadence (R176): its config's check_versions,
+    """A node's version check cadence: its config's check_versions,
     daily, weekly (the default), monthly or off; seconds, or None for off."""
     v = ((n or {}).get("config") or {}).get("check_versions") or "weekly"
     return {"daily": 86400, "weekly": 7 * 86400, "monthly": 30 * 86400, "off": None}.get(v, 7 * 86400)
 
 
 def node_checks_due(now=None):
-    """Each node's own weekly check (the operator, 6 Oct: a node's tab said
+    """Each node's own weekly check (a node's tab said
     its versions were checked twelve days ago). The loop above checked only
     this controller's store, and a node's answers are its last check job's,
     so they aged until somebody pressed Check. A live node with a toolchain
@@ -2528,7 +2807,7 @@ def node_checks_due(now=None):
                     if (j.get("spec") or {}).get("action") == "check"), default=0)
         # ...or sooner, for a node that has just started (nodes.checks_wanted).
         wanted = n["id"] in getattr(nodes, "checks_wanted", ())
-        # The node's own cadence (R176): its page's setting, weekly unless set.
+        # The node's own cadence: its page's setting, weekly unless set.
         every = node_check_every(n)
         if every is None and not wanted:
             continue
@@ -2538,15 +2817,6 @@ def node_checks_due(now=None):
         if r.get("ok") or r.get("job"):
             queued.append(n["id"])
             getattr(nodes, "checks_wanted", set()).discard(n["id"])
-    # The coding agents on the same clock, Claude Code first (R145, R95 step
-    # 2): each asked once for every node, since what is out is one answer,
-    # when any node was due or a week has passed.
-    import checks
-    agents_every = checks.every("catalog") or TC_CHECK_EVERY
-    for a in agentcode.tracked() if agentcode else ():
-        if queued or now - int(agentcode.latest(a.id).get("at") or 0) >= agents_every:
-            with contextlib.suppress(Exception):
-                agentcode.check(a.id)
     return queued
 
 
@@ -2584,44 +2854,58 @@ def verb(action, req, principal):
         if not node:
             return {"error": "no such node"}, 400
         known = {p["name"] for p in TOOLCHAINS}
-        # ...and the versions this node's projects pin (B712), rows the tab
+        # ...and the versions this node's projects pin, rows the tab
         # drew beside the catalog's: a versioned id installs through the
         # path an emulator image takes, and a name not on this node's tab is
         # still refused.
         known |= {r["name"] for r in pin_rows(nid, node.get("reported") or {})}
         # The NVIDIA driver is a name like the others on a node that has
-        # the card (R102); node_job decides whether it may be touched.
+        # the card; node_job decides whether it may be touched.
         if (node.get("reported") or {}).get("gpu_card"):
             known = known | {DRIVER, TOOLKIT}
-        # ...and to remove one left for a card that has gone (B168).
+        # ...and to remove one left for a card that has gone.
         known |= {r["name"] for r in (driver_row(node), container_row(node)) if r and r["state"] == "nocard"}
-        want = [str(x) for x in (req.get("names") or [])]
-        # A coding agent is its own verb's (R95, the operator 22 Oct):
-        # named here, it is refused with the way there.
-        if any(agents.by_tool(x) for x in want):
-            return {"error": "a coding agent is installed and updated in the Library and removed on the Installed page, "
-                             "not here: POST /api/agents"}, 400
         if action == "check":
             # Every row, or the ones named: the question a check answers
             # is "is any of this out of date", and an uninstalled row's
             # answer is what it would fetch, which is half the reason to
-            # press it (R67).
+            # press it.
             names = [n for n in (req.get("names") or []) if n in known]
         elif action == "sysdeps":
             # The system packages the held recipes need, installed
-            # without the recipes (roadmap R51): named ones, or every
+            # without the recipes: named ones, or every
             # held one when none are named.
             names = [n for n in (req.get("names") or []) if n in known]
         else:
-            # Every name asked for (B681): this kept the first eight and
+            # Every name asked for: this kept the first eight and
             # dropped the rest without a word, so Install selected with the
             # whole catalog ticked installed eight and their requirements,
-            # twice (the operator, 12 Oct), long after the agent stopped
-            # doing the same (B673).
+            # twice, long after the agent stopped
+            # doing the same.
             names = [n for n in (req.get("names") or []) if n in known]
             if not names:
                 return {"error": "nothing selected"}, 400
-        r = node_job(principal, nid, action, names, driver=field(req, "driver"))
+        # A coding agent's sessions on the node end before its program is
+        # replaced or taken away, and are said on the answer.
+        ended = []
+        if action in ("install", "remove") and end_agent_sessions:
+            for name in names:
+                a = agents.get(name) if name in pack_agents() else None
+                if a:
+                    ended += end_agent_sessions(nid, a)
+        # What a person chose to end so this can go on (the row's End
+        # these and update): only pids the node's last job named as holding
+        # one of these names, so nothing else can be ended through here.
+        end = []
+        if action in ("install", "remove") and req.get("end"):
+            end = held_pids(nid, names, req.get("end"))
+            if not end:
+                return {"error": "what held it is no longer what the last job there named: try the update again"}, 409
+        r = node_job(principal, nid, action, names, driver=field(req, "driver"), end=end)
+        if end and not r.get("error"):
+            r = {**r, "end": end}
+        if ended and not r.get("error"):
+            r = {**r, "ended": ended}
         return r, (400 if r.get("error") else 200)
     if action == "abort":
         return {"ok": abort_job()}, 200
@@ -2782,9 +3066,17 @@ def session_install(project, req, *, mine, uid="", mode="ask", asker="", shown="
     return r, (400 if r.get("error") else 200)
 
 
+def _pack_root(manifest):
+    """Why a kept pack is an administrator's to put on a node, or "": the
+    first half of the refusal toolpacks words for adding it."""
+    import toolpacks  # noqa: PLC0415
+    return toolpacks.root_refused(manifest).split(":")[0] if toolpacks.needs_root(manifest) else ""
+
+
 def session_do(held, by, pack_by="", may_root=False):
     """Install what a session asked for on the node it asked from: a pack
-    not yet kept here is added first, at the pin the ask held (as
+    not yet kept here is added first, at the pin the ask held where the
+    vetted catalog still names that pin (as
     `pack_by`, with `may_root` for an administrator's Allow), and then the
     install is queued there as `by`, the way the Library's Install queues
     it. Run at once for a dial at auto, and by a person's Allow on the bell.
@@ -2799,14 +3091,20 @@ def session_do(held, by, pack_by="", may_root=False):
     if not held.get("toolchain"):
         rec = (pack_have() if pack_have else {}).get(name)
         if rec is None:
+            # The pin the ask held is kept only while it is still the one
+            # the vetted catalog names: an ask may wait on a person, and a
+            # pack withdrawn or moved meanwhile is not the one to keep.
+            now = pack_entry(name) if pack_entry else None
+            if not now or any((now.get(k) or "") != (held.get(k) or "") for k in ("url", "commit", "sha256", "path")):
+                return {"error": f"the vetted catalog no longer names {name} as it did when this was asked: ask for it again"}
             r = pack_add(held, pack_by or by, may_root) if pack_add else {"error": "no tool pack path is wired up here"}
             if r.get("error"):
                 return r
             refresh_packs()
             added = True
-        elif ((rec.get("manifest") or {}).get("touches") or {}).get("root") and not may_root:
+        elif not may_root and _pack_root(rec.get("manifest")):
             # Added by an administrator, and still theirs to put on a node.
-            return {"error": f"{name}: it needs root on the node (its touches say so): "
+            return {"error": f"{name}: {_pack_root(rec.get('manifest'))}: "
                              f"an administrator installs it on {n['name']} from the Library"}
     kept = f"{name} is added to the catalog here, and " if added else ""
     if name in node_whole(n):

@@ -1,4 +1,4 @@
-"""A bad agent build cannot strand a node (R241; the audit of 13 Nov: a
+"""A bad agent build cannot strand a node (a
 self-update wrote the new file over the running one and kept nothing, under
 a unit that restarts for ever, so one build that failed to load left every
 node it reached needing a person at its console).
@@ -9,7 +9,7 @@ trial and puts the old file back when the package cannot be loaded or never
 reaches its controller; the agent ends the trial at its controller's first
 answer and gives way after ten minutes without one; and a node that went
 back says so, after which its controller no longer sends that build by
-itself (the operator, 13 Nov)."""
+itself."""
 import hashlib
 import importlib.util
 import io
@@ -32,7 +32,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 import nodes  # noqa: E402
 
 SRC = os.path.normpath(os.path.join(HERE, "..", "..", "agent"))
-ENTRY = os.path.join(SRC, "builderbot-agent.py")
+ENTRY = os.path.join(SRC, "main.py")
 
 
 def _bundle():
@@ -173,7 +173,7 @@ class Update(unittest.TestCase):
         nj = os.path.join(self.d, "node.json")
         with open(nj, "w") as f:
             json.dump({"node_id": "n_x", "controller": "http://127.0.0.1:1", "token": "t"}, f)
-        p = mock.patch.dict(os.environ, {"BUILDERBOT_NODE_JSON": nj})
+        p = mock.patch.dict(os.environ, {"AERIE_NODE_JSON": nj})
         p.start()
         self.addCleanup(p.stop)
         self.real = _bundle().build(SRC)
@@ -467,7 +467,7 @@ class Page(unittest.TestCase):
         with open(os.path.join(root, "nodes", "provision-linux.sh"), encoding="utf-8") as f:
             self.assertIn("AGENT_KILLMODE='KillMode=process'", f.read())
         with open(os.path.join(SRC, "aerieos_agent", "configplane.py"), encoding="utf-8") as f:
-            self.assertIn('want = "[Service]\\nKillMode=process\\n"', f.read())
+            self.assertIn('want = "[Service]\\nKillMode=process\\nOOMPolicy=continue\\n"', f.read())
         with open(os.path.join(HERE, "..", "tab-nodes.js"), encoding="utf-8") as f:
             page = f.read()
         start = page.index("const ND_ASK = {")

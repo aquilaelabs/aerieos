@@ -23,11 +23,16 @@ A bug is answered when a changelog line names one of its fix commits, or when
 its notes carry a line beginning `Changelog:` (written by `aerie changelog
 add --bug` and `aerie changelog skip`).
 
-Path-pure apart from git, which is asked through version._git.
+Two more are told from the same walk. A bug closed after the release its fix
+went out in, with no line there (late): nothing owed for it came up, since it
+was open when that release was cut. And, where the repository asks for it
+(the release rule `accounted`), a commit that changes what ships and that no
+line, no closed bug and no reason speaks for (unaccounted): a fix whose bug
+nobody closed is found by its commit alone.
+
+Path-pure apart from git, which is asked through version._git and version.yes.
 """
-import os
 import re
-import subprocess
 import threading
 
 version = None
@@ -58,11 +63,7 @@ def _yes(project, *args):
     """Whether a git question answers yes (exit 0). Asked directly: _git tries
     a failed read again after a pause, and a no here is an answer, not a
     failure."""
-    try:
-        return subprocess.run(["git", "-C", str(version.root(project)), *args], capture_output=True,
-                              timeout=30, check=False, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
+    return version.yes(project, *args)
 
 
 # What git said about history, kept for the length of one walk over the
@@ -183,12 +184,12 @@ def _at_or_before(project, sha, tag):
 def _ours(project, sha):
     """A stamp's commit that this branch's history holds: one a rewrite left
     on no branch still resolves, and is in no tag's history either, which read
-    as after every release (B700)."""
+    as after every release."""
     return bool(sha) and _at_or_before(project, sha, "HEAD")
 
 
 def _commits(project, bug):
-    """The commits the notebook says fixed `bug` (R255), the ones this branch
+    """The commits the notebook says fixed `bug`, the ones this branch
     holds."""
     return [c[:7] for c in bug.get("commits") or [] if isinstance(c, str) and _ours(project, c)]
 
@@ -311,7 +312,7 @@ _LINE_SHAS = re.compile(r"\s*\((?:[0-9a-f]{7,40}(?:,\s*)?)+\)\s*$")
 
 
 def _tied(where, bug):
-    """Whether a line the bug is tied to in the notebook (R255: aerie
+    """Whether a line the bug is tied to in the notebook (aerie
     changelog link, the row's Tie to a line) is in the changelog: a tie is an
     answer itself."""
     ties = {_words(t) for t in bug.get("changelog") or [] if isinstance(t, str)} - {""}
@@ -365,6 +366,118 @@ def _gaps(project, comp, since):
         rows.append({"id": b.get("id"), "label": _label(b), "title": b.get("title", ""),
                      "carried": how, "why": why, "commits": shas})
     return {"since": tag, "owed": rows}
+
+
+def late(project, comp="", since=""):
+    """[{id, label, title, commits}]: the bugs closed since the last release
+    whose fix that release had already, with no line for it there. Its notes
+    can still say so; the next release's are not the place."""
+    with _together():
+        tag = since or last_release(project, comp)
+        if not tag or bugs is None:
+            return []
+        out = _git(project, "tag", "--merged", f"{tag}^", "--list", f"{tag_prefix(comp)}*", "--sort=-creatordate") or ""
+        before = _nearest(project, [t for t in out.split() if is_release_tag(t, comp)])
+        made = int(_git(project, "for-each-ref", "--format=%(creatordate:unix)", f"refs/tags/{tag}") or 0)
+        where = version._sub(project, comp)
+        with bugs._lock:
+            listed = list((bugs.load()["projects"].get(project) or []))
+        rows = []
+        for b in listed:
+            if b.get("status") != "fixed" or int(b.get("closed_at") or 0) <= made or answer_of(b) or _tied(where, b):
+                continue
+            shas = _commits(project, b)
+            if not shas or not all(_at_or_before(project, c, tag) for c in shas) \
+                    or (before and all(_at_or_before(project, c, before) for c in shas)) \
+                    or (where is not None and _named(where, shas)) \
+                    or all(_DEV_ONLY.search(p) for p in _files(project, shas)):
+                continue
+            rows.append({"id": b.get("id"), "label": _label(b), "title": b.get("title", ""), "commits": shas})
+        return rows
+
+
+# What says a change rather than making one: prose, and the repository's own
+# notes to AerieOS (the file the reasons are kept in among them).
+_SAYS = re.compile(r"\.md$|(^|/)\.aerie/|(^|/)VERSION$")
+_REASON = re.compile(r"^([0-9a-f]{7,40})\s+(\S.*)$")
+
+
+def reasons_file(project):
+    """Where this repository keeps the reasons, or None where it does not ask
+    to have its commits accounted for."""
+    rel = version.release_rule(project, "accounted")
+    return version.root(project) / rel if rel else None
+
+
+def reasons(project):
+    """{commit: why} as the repository's file keeps them."""
+    f = reasons_file(project)
+    if f is None or not f.is_file():
+        return {}
+    return {m.group(1): m.group(2).strip() for ln in f.read_text(encoding="utf-8", errors="replace").splitlines()
+            if (m := _REASON.match(ln))}
+
+
+def unaccounted(project, since=""):
+    """[(commit, its first line)]: the commits since the last release that
+    change what ships and that nothing speaks for, oldest first. [] where
+    the repository does not ask for it or has no release."""
+    if reasons_file(project) is None:
+        return []
+    with _together():
+        tag = since or last_release(project)
+        if not tag:
+            return []
+        where = version._sub(project, "")
+        said = set(reasons(project))
+        if bugs is not None:
+            with bugs._lock:
+                listed = list((bugs.load()["projects"].get(project) or []))
+            said |= {c for b in listed if b.get("status") == "fixed" for c in b.get("commits") or [] if isinstance(c, str)}
+        out = _git(project, "log", "--no-merges", "--reverse", "--name-only", "--no-renames", "--format=%x01%h%x00%s", f"{tag}..HEAD") or ""
+        rows = []
+        for rec in out.split("\x01")[1:]:
+            head, *files = [ln for ln in rec.splitlines() if ln.strip()]
+            h, _, subject = head.partition("\x00")
+            if all(_DEV_ONLY.search(p) or _SAYS.search(p) for p in files):
+                continue
+            if any(h.startswith(c) or c.startswith(h) for c in said) or (where is not None and _named(where, [h])):
+                continue
+            rows.append((h, subject))
+        return rows
+
+
+def keep_reason(project, shas, why):
+    """The reason these commits need no line, kept in the repository's file:
+    {ok, kept} or {error}. Reasons for commits a release holds already are
+    let go as one is added, so the file is the next release's alone."""
+    f = reasons_file(project)
+    if f is None:
+        return {"error": "this repository does not ask for its commits to be accounted for: "
+                         "the rule accounted in .aerie/release.json names the file the reasons go in"}
+    why = " ".join(str(why or "").split())[:200]
+    if not why:
+        return {"error": "say why it needs no line"}
+    full = []
+    for s in shas:
+        h = _git(project, "rev-parse", "--short=7", "--verify", "--quiet", f"{s}^{{commit}}")
+        if not h or not _ours(project, h):
+            return {"error": f"{s} is no commit this branch holds"}
+        full.append(h)
+    tag = last_release(project)
+    kept = {c: w for c, w in reasons(project).items() if c not in full and not (tag and _at_or_before(project, c, tag))}
+    kept |= dict.fromkeys(full, why)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("# Commits that need no changelog line and why, until the next release (aerie changelog skip).\n"
+                 + "".join(f"{c} {w}\n" for c, w in kept.items()), encoding="utf-8")
+    return {"ok": True, "kept": full}
+
+
+def unaccounted_refusal(rows):
+    """The sentence a release is refused with while commits are unaccounted for, or ""."""
+    n = len(rows)
+    return "" if not n else (f"{n} commit{'s' if n != 1 else ''} since the last release {'have' if n != 1 else 'has'} no changelog line, "
+                             "no closed bug and no reason for neither: aerie changelog missing lists each")
 
 
 def refusal(g):

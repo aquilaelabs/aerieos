@@ -4,9 +4,12 @@ A space's virtual machines, made, started, stopped, snapshotted and removed
 on the nodes whose VM host feature is installed, by a person on the VMs page
 or by a space's session with `aerie vm`, under the space's own
 setting. The VMs page sits in the Containers group beside Containers, and
-is built from the Containers page's pieces.
+is built from the Containers page's pieces: a VM is kept by the repository
+it was made for and stands under that repository's space, a space of
+several repositories being one group and one chip, never one per
+repository.
 
-**The machine's own VMs** (R165): a VM may belong to the machine rather
+**The machine's own VMs**: a VM may belong to the machine rather
 than a space: Belongs to on New VM offers "This machine's own" to an
 administrator, and such a VM is keyed under `machine`, grouped and chipped
 as This machine's own on the VMs page, acted on by administrators alone
@@ -84,7 +87,7 @@ person, and AerieOS does not make them.
 
 Each space has a network of its own on each node, a /24 out of
 10.232.0.0/16 kept for it, NAT'd to the internet. A table of AerieOS's
-own (`builderbot_vmnet`) keeps a VM off other spaces' VMs, off the LAN
+own (`aerieos_vmnet`) keeps a VM off other spaces' VMs, off the LAN
 (unless the node's Features row lets its VMs onto it), and off the node
 itself but for the DHCP and DNS libvirt serves; the controller's address and
 port it reaches. Its space's sessions reach it, by ssh and anything else,
@@ -111,7 +114,7 @@ before a session changes a VM is the undo.
 
 ## Made a node
 
-New VM's **Make it a node** and `aerie vm new --node-agent` enroll the VM as a
+New VM's **Make it a node** and `aerie vm add --node-agent` enroll the VM as a
 node at its first boot: Enroll node's own script, for the OS's system, run by
 cloud-init and removed once it has run. It appears on the Nodes page marked
 as a VM on its host, and is retired with its credential revoked when the VM
@@ -149,8 +152,10 @@ server, for a person with a shell and VMs Write on its space. Ctrl+]
 leaves it.
 
 **Screen** opens the VM's display in the dock: keyboard, mouse and all,
-drawn by noVNC, which the image carries. Every VM has one, on its host's
-loopback alone; the node's agent relays it on port 7684, the port its
+drawn by noVNC, which the image carries. Every VM has one, on a socket in
+the VM's own folder on its host that only root and the emulator reach (no
+port, so no other account of the machine can dial it; a VM made before
+this moves there at its next start); the node's agent relays it on port 7684, the port its
 terminals come in on too, which it opens to the controller alone, and only for a request the
 controller signed for that VM within the last two minutes. It takes VMs
 Write on the VM's space, since seeing a screen is driving the machine.
@@ -265,7 +270,7 @@ one, VT-d or AMD-Vi is off in the firmware.
 ```
 aerie vm                       this project's VMs: state, OS, node, address, size, snapshots
 aerie vm os                    the operating systems there are
-aerie vm new db --os debian --mem 4G --disk 30 --why "a database to test the migration on"
+aerie vm add db --os debian --mem 4G --disk 30 --why "a database to test the migration on"
 aerie vm ssh db                in, as builder, with the session's own key (made when there is none)
 aerie vm snapshot db clean     before changing it
 aerie vm revert db clean       and back
@@ -275,7 +280,7 @@ aerie vm autostart db on       it starts when its node boots
 aerie vm devices               the USB devices on the project's VM hosts, each with what holds it
 aerie vm usb db give 0781:5583:4C53   a device to the VM, held for a person on the bell
 aerie vm usb db take 0781:5583:4C53   and back
-aerie vm rm db
+aerie vm remove db
 ```
 
 Each is under the same Make VMs setting as making one. A session's

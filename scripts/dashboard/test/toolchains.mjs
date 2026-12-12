@@ -48,8 +48,8 @@ const tcInstall = async (names, node) => {
 };
 
 const sb = (await api('/api/v1/nodes')).nodes.find(n => n.name === 'sandbox');
-// The Library on the sandbox node, narrowed to one kind's every card (R256:
-// it opens on shelves of eight), the toolchains unless a section says.
+// The Library on the sandbox node, narrowed to one kind's every card
+// (it opens on shelves of eight), the toolchains unless a section says.
 const toLibrary = async (kind = 'toolchain') => {
   await page.evaluate(id => openLibraryOn(id), sb.id);
   await page.waitForFunction(id => libNode === id && lib && Array.isArray(lib.rows)
@@ -64,7 +64,8 @@ await toLibrary();
 const catalog = JSON.parse(
   readFileSync(`${import.meta.dirname}/../../../config/toolchains.json`, 'utf8'));
 let tc = await local();
-ok(catalog.toolchains.length === (tc.items || []).length
+// (beside the packs this install keeps: the coding agents the release carries)
+ok(catalog.toolchains.length === (tc.items || []).filter(i => !i.pack).length
    && catalog.toolchains.every(c => item(tc, c.name)),
    `the store offers the catalog from config/toolchains.json (${catalog.toolchains.length} entries)`);
 ok(tc.items.every(i => !i.installed && !i.size && !i.version),
@@ -76,7 +77,7 @@ ok(String(tc.root || '').includes(`${DIR}/sdk`), `the store says which root thin
 const pw = catalog.toolchains.find(p => p.name === 'playwright');
 const lt = catalog.toolchains.find(p => p.name === 'lint-tools');
 ok(pw?.layout?.env?.NODE_PATH === 'node_modules' && /npm ci --offline/.test(pw?.source?.run?.join(' '))
-   // ...and its command on PATH (B534): which playwright found nothing, and
+   // ...and its command on PATH: which playwright found nothing, and
    // a session hard-coded the module's path into its own scripts.
    && pw?.layout?.bin?.includes('node_modules/.bin')
    && lt?.layout?.bin?.includes('bin')
@@ -115,11 +116,11 @@ await section("A recipe that gives a session commands says under which name", as
 // A card's Details says which tool installing it adds to a session, and
 // what installing it is under: an agreement Install accepts (Google's
 // Android SDK terms, linked: the acceptance is the operator's, not a
-// script's), else the licenses (the operator, 7 Oct).
+// script's), else the licenses.
 await section("the Library's toolchain cards, on the sandbox node", async () => {
   const said = await page.evaluate(() => {
     const keys = lib.rows.filter(r => r.kind === 'toolchain' && !r.machine && !r.wrong_platform).map(r => `toolchain:${r.name}`);
-    // What each entry's page says (R183), from the same libDetail.
+    // What each entry's page says, from the same libDetail.
     const out = keys.map(k => {
       const r = lib.rows.find(x => `toolchain:${x.name}` === k);
       const c = document.createElement('div');
@@ -162,9 +163,13 @@ await section("One word and an ellipsis for the whole of a job", async () => {
   // One word and an ellipsis for the whole of a job: no percentage read out
   // of the output (every recipe meters differently, several mislead), no bar,
   // and no verb on the card while it is being written.
-  let d = await card('flutter', { running: true, doing: 'install' });
+  let d = await card('flutter', { running: true, doing: 'install', installed: false });
   ok(d.state === 'installing' && d.dots && !d.bar && !d.acts.length,
      `a card being installed says installing with an ellipsis, no bar and no verb (${d.state}; ${d.acts.join(', ')})`);
+  // The same job on one the node already has is an update, as its row on
+  // the Installed page says.
+  d = await card('flutter', { running: true, doing: 'install', installed: true });
+  ok(d.state === 'updating' && d.dots, `...one already installed says updating, as its Installed row does (${d.state})`);
   d = await card('flutter', { running: true, doing: 'remove', installed: true });
   ok(d.state === 'removing' && d.dots && !d.bar, `...and one being removed says removing (${d.state})`);
   d = await card('flutter', { installed: true, unknown: false, version: '3.0', update: false, latest: '' });
@@ -176,7 +181,7 @@ await section("One word and an ellipsis for the whole of a job", async () => {
   d = await card('flutter', { installed: false, unknown: false, update: false, latest: '' });
   ok(d.state === '' && d.acts.includes('Install') && !d.pills.some(p => /warn/.test(p)),
      '...and one not installed offers Install and says nothing amber');
-  // B31: a tool the census calls "present" has no version to show.
+  // A tool the census calls "present" has no version to show.
   d = await card('flutter', { installed: true, unknown: false, version: 'present', update: false });
   ok(d.state === 'installed' && !d.pills.includes('present'),
      `a toolchain the census calls "present" reads installed, with no "present" pill (B31) (${d.pills.join(', ')})`);
@@ -212,6 +217,74 @@ await section("What a job said failed, under the card it failed on and no other"
   ok(/could not download file/.test(bad.text) && bad.n === 1,
      `a failure is said under the card that failed, and no other card wears it (${bad.text})`);
 });
+// A refusal because something runs from it names who, and offers to end
+// those and try again: asked once, then sent with the pids the job named.
+await section("An update refused as in use offers to end what holds it", async () => {
+  const draw = (install) => page.evaluate(install => {
+    const was = { job: lib.job, may: lib.may };
+    lib.may = { ...(lib.may || {}), install };
+    lib.job = { ...(was.job || {}), running: false, node: 'n_held', errors: { flutter: 'refused: flutter is in use, so it was left as it is: try again once that has finished · install failed on the node' },
+      held: { flutter: [{ pid: 4242, what: 'node (pyright-langserver)', project: 'alpha' }, { pid: 77, what: 'dart', project: '' }] } };
+    readMoved('library'); drawPanes();
+    const card = document.querySelector('.doc .librarytab .lcard[data-lrow="toolchain:flutter"]');
+    const out = { line: card?.querySelector('.tcheld')?.textContent.trim() || '', n: document.querySelectorAll('.doc .librarytab [data-tcend]').length,
+                  wide: document.documentElement.scrollWidth > innerWidth + 1 };
+    window.__tcWas = window.__tcWas || was;
+    return out;
+  }, install);
+  const no = await draw(false);
+  ok(no.n === 0 && no.line === '', `one who may not install there is offered nothing to end (${JSON.stringify(no)})`);
+  const got = await draw(true);
+  ok(got.n === 1 && /Held by node \(pyright-langserver\) in alpha's session, dart\. End these and update/.test(got.line) && !got.wide,
+     `the card says who holds it and offers End these and update, on that card alone (${JSON.stringify(got)})`);
+  let sent = null;
+  const route = async r => {
+    if (r.request().method() !== 'POST') return r.continue().catch(() => {});
+    const body = JSON.parse(r.request().postData() || '{}');
+    if (!body.end) return r.continue().catch(() => {});
+    sent = body;
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, job: '', end: [77, 4242] }) });
+  };
+  await page.route('**/api/toolchains*', route);
+  // The page's question, answered yes by the harness: what it asked, and
+  // whether anything had been sent by then.
+  let asked = null;
+  page.answers.push(async () => {
+    const said = await page.evaluate(() => document.querySelector('.modal.askdlg:not([hidden])')?.textContent.replace(/\s+/g, ' ') || '');
+    asked = { said, early: sent !== null };
+    return 0;
+  });
+  await page.click('.doc .librarytab [data-tcend="flutter"]');
+  await untilTrue(() => asked !== null);
+  ok(asked && /End what holds flutter and update it\?/.test(asked.said) && /node \(pyright-langserver\), in alpha's session/.test(asked.said) && !asked.early,
+     `the press asks first, naming what ends, and sends nothing until answered (${asked?.said.slice(0, 300)})`);
+  await untilTrue(() => sent !== null);
+  ok(sent && sent.action === 'install' && String(sent.names) === 'flutter' && String(sent.end) === '4242,77' && sent.node === 'n_held',
+     `answered, the install is sent again with those pids to end first (${JSON.stringify(sent)})`);
+  // A removal refused the same way offers to end those and remove, and
+  // sends a removal: the press does again what was refused, never an install.
+  // The first press reads the Library again when its answer is in, which
+  // takes the stand-in refusal away: wait for that before drawing the next.
+  await page.waitForFunction(() => !document.querySelector('.doc .librarytab [data-tcend]') && !document.querySelector('.doc .librarytab .working'), null, { timeout: 15000 });
+  sent = null; asked = null;
+  const gone = await page.evaluate(() => {
+    lib.may = { ...(lib.may || {}), install: true };
+    lib.job = { ...(lib.job || {}), running: false, action: 'remove', node: 'n_held', errors: { flutter: 'refused: flutter is in use, so it was left as it is: try again once that has finished' },
+      held: { flutter: [{ pid: 4242, what: 'node (pyright-langserver)', project: 'alpha' }, { pid: 77, what: 'dart', project: '' }] } };
+    readMoved('library'); drawPanes();
+    return document.querySelector('.doc .librarytab .lcard[data-lrow="toolchain:flutter"] .tcheld')?.textContent.trim() || '';
+  });
+  page.answers.push(async () => {
+    asked = { said: await page.evaluate(() => document.querySelector('.modal.askdlg:not([hidden])')?.textContent.replace(/\s+/g, ' ') || '') };
+    return 0;
+  });
+  await page.click('.doc .librarytab [data-tcend="flutter"]');
+  await untilTrue(() => sent !== null);
+  ok(/End these and remove$/.test(gone) && /End what holds flutter and remove it\?/.test(asked?.said || '') && sent.action === 'remove' && String(sent.end) === '4242,77',
+     `a refused removal offers End these and remove, asks in those words and sends a removal (${gone} / ${JSON.stringify(sent)})`);
+  await page.unroute('**/api/toolchains*', route);
+  await page.evaluate(() => { lib.job = window.__tcWas.job; lib.may = window.__tcWas.may; delete window.__tcWas; readMoved('library'); drawPanes(); });
+});
 // One operation at a time (the server answers a second with a 409), so the
 // verbs go dead while one runs rather than letting a press earn an error.
 // Abort is the one control that has to work while a job runs.
@@ -224,35 +297,64 @@ await section("One operation at a time", async () => {
     const installs = all('.doc .librarytab [data-libact="install"][data-libkind="toolchain"]');
     const out = {
       check: !document.querySelector('.doc .librarytab [data-libcheck]')?.disabled,
-      abort: all('.doc .librarytab [data-libabort]').length === 1 && !document.querySelector('.doc .librarytab [data-libabort]').disabled,
+      abort: all('.doc .librarytab [data-libabort]').length === 0,
       install: installs.length > 0 && installs.every(b => !b.disabled),
     };
     lib.job = was; readMoved('library'); drawPanes();
     return out;
   });
   ok(g.check && g.abort && g.install,
-     `while a job runs, Check for updates and every card's Install stay live, a press queueing behind it, and Abort is there (${
+     `while a job runs, Check for updates and every card's Install stay live, a press queueing behind it, and no Abort stands beside them (${
        Object.entries(g).filter(([, v]) => !v).map(([k]) => k).join(', ') || 'all'})`);
+  // A card queued behind it says behind what, and so
+  // does the press's toast, from the same words (tcBehind).
+  const q = await page.evaluate(() => {
+    const was = lib.job;
+    lib.job = { ...(was || {}), running: true, action: 'install', current: 'swift' };
+    const said = libState({ kind: 'toolchain', name: 'a-card', queued: true }).replace(/<[^>]*>/g, '').trim();
+    const behind = tcBehind(lib.job);
+    lib.job = { ...(was || {}), running: true, action: 'check' };
+    const check = tcBehind(lib.job);
+    lib.job = was;
+    return { said, behind, check, idle: tcBehind({ running: false }) };
+  });
+  ok(/^queued behind the install of \S/.test(q.said) && q.said.endsWith(q.behind) && q.check === 'the check for updates' && q.idle === '',
+     `...and a card queued behind it says behind what, as its toast does (${q.said}; ${q.check})`);
   // A check the operator did not start still has to reach the page, and the
-  // button says which job is in the way; the head keeps to the store (B31).
+  // button says which job is in the way; the head keeps to the store.
   const c = await page.evaluate(() => {
     const was = lib.job;
     lib.job = { ...(was || {}), running: true, action: 'check' };
     readMoved('library'); drawPanes();
     const b = document.querySelector('.doc .librarytab [data-libcheck]');
-    const out = { t: b?.textContent || '', dots: !!b?.querySelector('.dots'),
-                  head: document.querySelector('.doc .librarytab .pghead')?.textContent || '' };
+    const out = { t: b?.textContent || '', said: b?.getAttribute('aria-label') || '', ring: !!b?.dataset.running,
+                  dead: !!b?.disabled, w: b?.offsetWidth || 0, head: document.querySelector('.doc .librarytab .pghead')?.textContent || '' };
     lib.job = was; readMoved('library'); drawPanes();
     return out;
   });
-  ok(/^Checking for updates/.test(c.t) && c.dots && !/Checking/.test(c.head),
-     `...and Check for updates says it is checking, once: the head keeps to the store (B31) (${c.t.trim()})`);
+  ok(/^Check for updates/.test(c.t) && c.ring && c.dead && c.said === 'Checking for updates' && !/Checking/.test(c.head),
+     `...and Check for updates wears the ring in its word's place while it checks, its word kept so its size is, saying it is checking to a screen reader; the head keeps to the store (B31) (${JSON.stringify(c)})`);
   ok(await page.$eval('.doc .librarytab [data-libcheck]', b => !b.disabled),
      '...and the bar is live again when it finishes');
+  // ...and the press itself wears it at once, before the server has answered
+  // (Check on the band stayed dead with no ring for
+  // seconds, the filter band's buttons kept from wearing one).
+  {
+    let let_go; const held = new Promise(r => { let_go = r; });
+    await page.route('**/api/toolchains*', async r => { if (r.request().method() === 'POST') await held; r.continue().catch(() => {}); });
+    const before = await page.$eval('.doc .librarytab [data-libcheck]', b => b.offsetWidth);
+    await page.click('.doc .librarytab [data-libcheck]');
+    await sleep(100);
+    const at = await page.$eval('.doc .librarytab [data-libcheck]', b => ({ ring: b.classList.contains('working') || !!b.dataset.running, dead: b.disabled, w: b.offsetWidth }));
+    let_go();
+    await page.unroute('**/api/toolchains*');
+    ok(at.ring && at.dead && at.w === before, `...and pressing Check wears the ring at once, its size kept, before the server answers (${JSON.stringify(at)}, ${before}px before)`);
+    await page.waitForFunction(() => !document.querySelector('.doc .librarytab [data-libcheck]')?.disabled, null, { timeout: 120000 }).catch(() => {});
+  }
   // The answers are dated, because a number with no date on it goes stale.
   const when = await page.evaluate(() => {
     const was = lib.store;
-    const read = () => /Versions checked/.test(document.querySelector('.doc .librarytab .pghead')?.textContent || '');
+    const read = () => /versions checked/.test(document.querySelector('.doc .librarytab .pghead .pgline')?.textContent || '');
     lib.store = { ...(was || {}), checked: 0 }; readMoved('library'); drawPanes();
     const none = read();
     lib.store = { ...(was || {}), checked: Math.floor(Date.now() / 1000) - 3600 }; readMoved('library'); drawPanes();
@@ -262,18 +364,18 @@ await section("One operation at a time", async () => {
   });
   ok(!when.none && when.some, 'the head says when versions were last checked, and nothing while they never were');
 });
-// A retired node's directory on the store is offered with Remove (R196).
-await section("A retired node's directory on the store is offered with Remove", async () => {
-  const seen = await page.evaluate(() => {
+// No Remove for the store on the Library (B1488): a retired node's folder
+// goes with its retirement, and one never enrolled here is the Installed
+// page's (installed.mjs).
+await section("The Library offers nothing off the store", async () => {
+  const rm = await page.evaluate(() => {
     const was = lib.cleanable;
-    lib.cleanable = [{ dir: 'n_0ldd0ne1', what: "gone's, a node since retired" }]; readMoved('library'); drawPanes();
-    const out = { head: (document.querySelector('.doc .librarytab .pghead')?.textContent || '').replace(/\s+/g, ' '),
-                  rm: !!document.querySelector('.pane [data-libclean].danger') };
+    lib.cleanable = [{ dir: 'n_0ldd0ne1', what: "a node's no longer enrolled here", why: 'unknown' }]; readMoved('library'); drawPanes();
+    const out = !!document.querySelector('.pane [data-libclean], .doc .librarytab [data-instclean]');
     lib.cleanable = was; readMoved('library'); drawPanes();
     return out;
   });
-  ok(/Remove takes\W*n_0ldd0ne1 \(gone's, a node since retired\)/.test(seen.head) && seen.rm,
-     `a retired node's directory on the store is in the head's Remove takes, with Remove in the bar (R196) (${seen.head.slice(-70)})`);
+  ok(!rm, 'the Library carries no Remove for what is on the store');
 });
 
 // ---- install two on the controller's store, watch them land ----------------
@@ -345,6 +447,16 @@ spec = importlib.util.spec_from_file_location("pk", "${REPO}/scripts/dashboard/t
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 m.configure(run=lambda *a, **k: {"code": 1, "out": ""},
             write_json=lambda p, d: None, state="${DIR}/state")
+# As a start does: the rows this install took from the vetted catalog are
+# in the table before the stored check is held to it.
+m.catalogrows.configure(state="${DIR}/state", write_json=lambda p, d: None)
+# ...and so are the packs it keeps, the coding agents this release carries among them.
+sys.path.insert(0, "${REPO}/scripts/dashboard")
+import toolpacks
+toolpacks.configure(state="${DIR}/state", write_json=lambda p, d: None)
+m.packs_rows = toolpacks.recipes
+m.refresh_packs()
+m.reload_versions()
 ${extra}
 print(json.dumps({"at": m._tc_checked, "local": bool(m._tc_local.get("versions"))}))`],
     { encoding: 'utf8' });
@@ -451,8 +563,8 @@ await section("what needs what", async () => {
 
 // ---- Remove on the Installed page --------------------------------------------
 // The sandbox's store is what its census says it holds; a toolchain there is
-// an Installed row with Remove, which asks first by the name its row shows
-// (B65), runs the job on the node, and says under the row what the job said
+// an Installed row with Remove, which asks first by the name its row shows,
+// runs the job on the node, and says under the row what the job said
 // failed (the stub fails every toolchain job).
 await section("Remove on the Installed page", async () => {
   const { writeFileSync, rmSync } = await import('node:fs');
@@ -476,7 +588,7 @@ await section("Remove on the Installed page", async () => {
   rmSync(`${DIR}/sandboxdata/census-extra.json`, { force: true });
 });
 
-// ---- the two meanings of SDK_ROOT (B89) ----------------------------------
+// ---- the two meanings of SDK_ROOT ----------------------------------
 // On the controller SDK_ROOT is the STORE and bb appends this machine's
 // scope to it. On a node the agent exports it as the scope directory
 // already, because that is also what BUILDER_HOME and ANDROID_HOME are made
@@ -509,11 +621,10 @@ await section("the two meanings of SDK_ROOT", async () => {
   ok(sh(`${odd}/${scope}`) === `${odd}/${scope} ${odd}/${scope}/${scope}`,
      '...while a store whose own name is the scope keeps it, since it holds one');
 
-  // ---- what a build here can use (R100) ------------------------------------
+  // ---- what a build here can use ------------------------------------
   // The newest platform is the compileSdk ceiling and the Gradle cache is
   // what a build has without fetching: read from the directories, said in
-  // one block, so a session does not list platforms/ and ~/.gradle by hand
-  // (Shebang-DevBoard, 30 Sep).
+  // one block, so a session does not list platforms/ and ~/.gradle by hand.
   const sdk = `${store}/${scope}/android`, gh = mkdtempSync(`${tmpdir()}/bbgradle-`);
   for (const d of ['platforms/android-35', 'platforms/android-36', 'build-tools/36.0.0']) mkdirSync(`${sdk}/${d}`, { recursive: true });
   for (const d of ['wrapper/dists/gradle-9.7.1-bin', 'caches/modules-2/files-2.1/com.android.tools.build/gradle/9.4.1',
@@ -533,7 +644,7 @@ await section("the two meanings of SDK_ROOT", async () => {
   ok(/platforms\s+none: nothing compiles here until the operator adds one from the Library/.test(bare)
      && /modules\s+none cached yet: the first build fetches them/.test(bare),
      '...and an empty store and an empty cache are said as such rather than as a blank');
-  // The NVIDIA driver's line (R102), read from this machine's sysfs and
+  // The NVIDIA driver's line, read from this machine's sysfs and
   // modinfo: none without a card, and each of the states the row has.
   const sysr = mkdtempSync(`${tmpdir()}/bbsys-`), fbin = mkdtempSync(`${tmpdir()}/bbbin-`);
   const devd = `${sysr}/bus/pci/devices/0000:04:00.0`;
@@ -543,11 +654,11 @@ await section("the two meanings of SDK_ROOT", async () => {
   const nv = (bound, inst, loaded) => {
     rm(`${devd}/driver`, { force: true });
     if (bound){ mkdirSync(`${sysr}/bus/pci/drivers/${bound}`, { recursive: true }); ln(`${sysr}/bus/pci/drivers/${bound}`, `${devd}/driver`); }
-    rm(`${sysr}/module`, { recursive: true, force: true });
+    rm(`${sysr}/module`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     if (loaded){ mkdirSync(`${sysr}/module/nvidia`, { recursive: true }); wf(`${sysr}/module/nvidia/version`, loaded + '\n'); }
     wf(`${fbin}/modinfo`, inst ? `#!/bin/sh\necho ${inst}\n` : '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     return execFileSync('bash', ['-c', `. ${JSON.stringify(LIB)}; . ${JSON.stringify(SDK)}; sdk_nvidia_line`],
-      { encoding: 'utf8', env: { ...process.env, BB_SYS_ROOT: sysr, PATH: `${fbin}:${process.env.PATH}` } }).trim();
+      { encoding: 'utf8', env: { ...process.env, AERIE_SYS_ROOT: sysr, PATH: `${fbin}:${process.env.PATH}` } }).trim();
   };
   const lines = [nv('nouveau', '', ''), nv('nouveau', '580.95.05', ''), nv('nvidia', '580.95.05', '580.95.05'),
                  nv('nvidia', '580.95.05', '575.64'), nv('nvidia', '', '580.95.05')];
@@ -563,7 +674,7 @@ await section("the two meanings of SDK_ROOT", async () => {
     ln(execFileSync('bash', ['-c', `command -v ${t}`], { encoding: 'utf8' }).trim(), `${kbin}/${t}`);
   const bash = execFileSync('bash', ['-c', 'command -v bash'], { encoding: 'utf8' }).trim();
   const kit = () => execFileSync(bash, ['-c', `. ${JSON.stringify(SDK)}; sdk_nvidia_container_line`],
-    { encoding: 'utf8', env: { ...process.env, BB_SYS_ROOT: sysr, PATH: kbin } }).trim();
+    { encoding: 'utf8', env: { ...process.env, AERIE_SYS_ROOT: sysr, PATH: kbin } }).trim();
   const nokit = kit();
   wf(`${kbin}/nvidia-ctk`, '#!/bin/sh\necho "NVIDIA Container Toolkit CLI version 1.17.8"\necho "commit: abc"\n', { mode: 0o755 });
   const haskit = kit();
@@ -574,7 +685,7 @@ await section("the two meanings of SDK_ROOT", async () => {
   ok(nv('', '', '') === '' && kit() === '', '...and nothing at all on a machine with no NVIDIA card');
 });
 
-// ---- the versions a project pins are cards on its node's Library (B712) ------
+// ---- the versions a project pins are cards on its node's Library ------
 // A store remade at the newest versions only stranded a project pinning
 // NDK 29 and build-tools 36: nothing to install. The pins are read off the
 // project's Gradle files, each a row named for the project, the store's own
@@ -621,16 +732,16 @@ await section("the versions a project pins are cards on its node's Library", asy
   const stray = await api('/api/toolchains', { action: 'install', names: ['android:ndk;1.2.3'], node: sb.id, accept: ["Google's Android SDK terms"] });
   ok(/nothing selected/.test(stray.error || ''), `...and a version nobody pins is still refused (${stray.error})`);
   await api('/api/toolchains', { action: 'abort', node: sb.id });
-  rmSync(`${DIR}/ws/alpha/app`, { recursive: true, force: true });
+  rmSync(`${DIR}/ws/alpha/app`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(`${DIR}/sandboxdata/census-extra.json`, { force: true });
   await api('/api/prefs', { project: 'alpha', node: '' });
 });
 
-// ---- tool packs (R77) ------------------------------------------------------
+// ---- tool packs ------------------------------------------------------
 // An administrator looks at a pack by its repository, reads what it would
 // download and run, adds it at that commit, finds it among the Library's
 // cards as sideloaded, and removes it. The repository is on disk, which the
-// harness lets the server fetch (BB_TOOLPACKS_FILE_URLS). The dialog opens
+// harness lets the server fetch (AERIE_TOOLPACKS_FILE_URLS). The dialog opens
 // from the Library's Add your own and from a pack card's Edit.
 await section("tool packs (R77)", async () => {
   const { execFileSync } = await import('node:child_process');
@@ -682,10 +793,10 @@ await section("tool packs (R77)", async () => {
   });
   ok(hcard.pills.includes('sideloaded') && /From .*packrepo at [0-9a-f]{12}, added by .*A session has aerie tool hexkit/.test(hcard.detail),
      `its card wears sideloaded with Edit, its Details saying where it came from and what a session gets (${hcard.detail.slice(0, 120)})`);
-  // A project's Toolchains group (R77 step 5): the pack is offered switched
+  // A project's Toolchains group: the pack is offered switched
   // off, since adding a pack hands it to no project, and switched on and
   // saved it is among the packs the project's sessions use.
-  // The space's toolchains are set on its own dialog (R223).
+  // The space's toolchains are set on its own dialog.
   await page.evaluate(() => renameProject('alpha', 'project'));
   await page.waitForSelector('#rnTools input[data-pack][value="hexkit"]', { timeout: 20000 });
   ok(!await page.$eval('#rnTools input[data-pack][value="hexkit"]', i => i.checked),
@@ -696,7 +807,7 @@ await section("tool packs (R77)", async () => {
   ok(!saveErr && packsOn.join() === 'hexkit', `...and switched on and saved, the space's sessions may use it (${saveErr || packsOn.join() || 'none kept'})`);
   await page.evaluate(() => closeRename());
   await api('/api/prefs', { project: 'alpha', packs_on: '' });
-  // An update (R77 step 6): the repository moves on, and Edit looks for a
+  // An update: the repository moves on, and Edit looks for a
   // newer commit as it opens and shows what it changes, verb by verb,
   // before Update keeps it.
   writeFileSync(`${repo}/bbtool.json`, JSON.stringify({ name: 'hexkit', label: 'Hex kit', about: 'Looks inside binaries.',
@@ -715,11 +826,14 @@ await section("tool packs (R77)", async () => {
   await page.click('#tpmodal [data-tpadd]');
   await page.waitForFunction(c => (toolchains?.items || []).find(i => i.name === 'hexkit')?.pack?.commit === c, newer, { timeout: 20000 });
   ok(true, '...and Update keeps the pack at the newer commit');
-  // From the vetted catalog (R169 step 4): a pack kept at the index's pin
-  // wears vetted, a sha256 the index does not pin is refused (B440), and
-  // when the index pins a newer commit the card offers Manifest update, in the look of any update: the
-  // dialog on that pin with what it changes marked, Update keeping it there
-  // with its tier (B442). The catalog's address is a dead one here, so each
+  // From the vetted catalog: a pack kept at the index's pin
+  // wears vetted, a sha256 the index does not pin is refused, and
+  // when the index pins a newer commit of a pack kept here and not on this
+  // node, its card installs from that pin and is no update to count; its
+  // Details page says the newer pin, and its source line opens the pack's
+  // dialog on it with what it changes marked, Manifest update keeping it
+  // with its tier. (One installed on the node is a Software update like any
+  // other, through the one dialog: update.mjs.) The catalog's address is a dead one here, so each
   // read falls back to the index kept in the state.
   {
     const { createHash } = await import('node:crypto');
@@ -740,40 +854,41 @@ await section("tool packs (R77)", async () => {
     g('commit', '-qam', 'vetted again');
     const next = g('rev-parse', 'HEAD');
     pin(next);
-    const REPIN = `.doc.on .librarytab .lcard[data-lrow="pack:hexkit"] [data-libact="repin"]`;
+    const HEXC = `.doc.on .librarytab .lcard[data-lrow="pack:hexkit"]`;
     // As a person meets it: the Library read, and the Toolchains page's own
     // rows never, which the Library stands in for with the job alone. Taken
     // for the rows, the dialog sent no address and its Add was refused.
     await page.evaluate(() => { toolchains = null; loadLibrary(); });
-    await page.waitForSelector(REPIN, { timeout: 20000 });
+    await page.waitForFunction(() => !!(lib?.rows || []).find(r => r.name === 'hexkit')?.repin, null, { timeout: 20000 });
+    await page.waitForSelector(HEXC, { timeout: 20000 });
     const vcard = await page.evaluate(() => [...document.querySelectorAll('.doc .librarytab .lcard[data-lrow="pack:hexkit"] .lcmeta .pill')].map(p => p.textContent.trim()));
     ok(vcard.includes('vetted'), `the kept pack's card wears vetted (${vcard.join(', ')})`);
-    // A newer pin is an update, drawn as every other and named apart from a
-    // program's (the operator, 13 Nov): Manifest update in the accent, the
-    // card's one verb, its state in the warning voice saying which update
-    // it is, and counted under Updates.
-    const offer = await page.evaluate(sel => { const b = document.querySelector(sel), c = b.closest('.lcard');
-      return { word: b.textContent.trim(), accent: b.classList.contains('primary'), verbs: [...c.querySelectorAll('[data-libact]')].map(x => x.dataset.libact).join(),
-               state: c.querySelector('.state')?.textContent.trim() || '', warn: /warn/.test(c.querySelector('.state')?.className || ''),
-               counted: (lib.rows || []).filter(LIB_STANDS.update).some(r => r.name === 'hexkit') }; }, REPIN);
-    ok(offer.word === 'Manifest update' && offer.accent && offer.verbs === 'repin' && offer.state === 'manifest update available' && offer.warn && offer.counted,
-       `the catalog's newer pin is offered as Manifest update, in the accent, the card saying a manifest update is available (${JSON.stringify(offer)})`);
-    await page.click(REPIN);
+    const offer = await page.evaluate(sel => { const c = document.querySelector(sel);
+      return { verbs: [...c.querySelectorAll('[data-libact]')].map(x => `${x.dataset.libact}:${x.textContent.trim()}`).join(),
+               state: c.querySelector('.state')?.textContent.trim() || '',
+               counted: (lib.rows || []).filter(LIB_STANDS.update).some(r => r.name === 'hexkit') }; }, HEXC);
+    ok(offer.verbs === 'install:Install' && !offer.counted && !/update available/.test(offer.state),
+       `kept here and not on this node, its card installs and is no update to count, whatever the catalog pins (${JSON.stringify(offer)})`);
+    await page.click(`${HEXC} [data-libmore]`);
+    const SRC = '.pane .doc.on [data-libact="edit"][data-libname="hexkit"]';
+    await page.waitForSelector(SRC, { timeout: 20000 });
+    const told = await page.$eval('.pane .doc.on', e => e.textContent.replace(/\s+/g, ' '));
+    ok(new RegExp(`pins a newer commit, ${next.slice(0, 12)}: Install takes it`).test(told),
+       `its Details page says the catalog's newer pin and that Install takes it (${(told.match(/The vetted catalog pins[^.]*\./) || [''])[0]})`);
+    await page.click(SRC);
     await page.waitForSelector('#tpmodal:not([hidden]) .tpseen', { timeout: 20000 });
     const upd = await page.$eval('#tpmodal', e => e.textContent.replace(/\s+/g, ' '));
     ok(/strings -a \{args\} changed was \{dir\}\/bin\/hexkit strings \{args\}/.test(upd) && /the vetted catalog's newer pin/.test(upd)
        && upd.includes(next.slice(0, 12)),
-       `Manifest update opens the dialog on the index's newer pin, what it changes marked (${upd.slice(0, 240)})`);
+       `its source line opens the pack's dialog on the index's newer pin, what it changes marked (${upd.slice(0, 240)})`);
     await page.click('#tpmodal [data-tpadd]');
     await page.waitForFunction(c => (toolchains?.items || []).find(i => i.name === 'hexkit')?.pack?.commit === c, next, { timeout: 20000 });
     const after = await page.evaluate(() => (toolchains.items || []).find(i => i.name === 'hexkit').pack.tier);
-    ok(after === 'vetted', `...and Update keeps it at that pin, still vetted (${after})`);
-    // ...and the Updates chip counts one fewer, as the card leaves it.
-    await page.waitForFunction(() => !(lib?.rows || []).find(r => r.name === 'hexkit')?.repin, null, { timeout: 20000 }).catch(() => {});
-    const left = await page.evaluate(() => ({ counted: (lib?.rows || []).filter(LIB_STANDS.update).some(r => r.name === 'hexkit'),
-      state: document.querySelector('.doc.on .librarytab .lcard[data-lrow="pack:hexkit"] .state')?.textContent.trim() || '' }));
-    ok(!left.counted && !/manifest update available/.test(left.state),
-       `...and it is no longer counted under Updates (${JSON.stringify(left)})`);
+    ok(after === 'vetted', `...and Manifest update keeps it at that pin, still vetted (${after})`);
+    await toLibrary('pack');
+    await page.waitForFunction(() => { const r = (lib?.rows || []).find(x => x.name === 'hexkit'); return r && !r.repin; }, null, { timeout: 20000 }).catch(() => {});
+    const left = await page.evaluate(() => !!(lib?.rows || []).find(r => r.name === 'hexkit')?.repin);
+    ok(!left, '...and the card no longer names a newer pin');
     // Kept from the catalog, its card has no Edit, which is for what a
     // person added themselves: the source line of its Details page opens
     // the same dialog, with its Remove.
@@ -795,7 +910,7 @@ await section("tool packs (R77)", async () => {
       await page.click('#tpmodal [data-tpcancel]');
       await toLibrary('pack');
     }
-    // Its own icon (R182): named in its manifest, read at the commit it is
+    // Its own icon: named in its manifest, read at the commit it is
     // kept at, drawn on its card as an image, and served as one alone: an SVG
     // that carries a script is still a picture, its address sandboxed.
     writeFileSync(`${repo}/icon.svg`, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><script>parent.iconRan = 1</script><rect width="16" height="16" fill="#2a7"/></svg>');
@@ -818,8 +933,21 @@ await section("tool packs (R77)", async () => {
     ok(served.src.includes(iconAt.slice(0, 12)) && served.w > 0 && served.type === 'image/svg+xml' && /sandbox/.test(served.csp)
        && /default-src 'none'/.test(served.csp) && served.sniff === 'nosniff' && !served.ran,
        `its card draws the icon from the pack's own address at its pin, served as an image with no script run (${JSON.stringify(served)})`);
-    // An entry this AerieOS does not take is not shown at all (the operator,
-    // 12 Nov): one written in a pack format this build has not met (R234),
+    // A pack's own icon stands level with a kind's glyph: the same tile, and
+    // a picture no larger than the glyph, on the card and on its own page.
+    const sizes = await page.evaluate(() => {
+      const of = i => { const m = i.matches('.own') ? i.querySelector('img') : i.querySelector('svg'), t = getComputedStyle(i);
+        return { w: i.offsetWidth, h: i.offsetHeight, bg: t.backgroundColor, mw: m.getBoundingClientRect().width, mh: m.getBoundingClientRect().height }; };
+      const own = document.querySelector('.doc.on .librarytab .lcard[data-lrow="pack:hexkit"] .lcicon.own:not(.broken)');
+      // The same kind's glyph beside it, as a card with no icon of its own draws it.
+      own.insertAdjacentHTML('afterend', libIcon({ kind: 'pack' }));
+      const stock = own.nextElementSibling, got = { own: [of(own)], stock: [of(stock)] };
+      stock.remove();
+      return got; });
+    ok(sizes.own.length && sizes.stock.length && sizes.own.every(o => sizes.stock.every(s => o.w === s.w && o.h === s.h && o.bg === s.bg && o.mw <= s.mw && o.mh <= s.mh)),
+       `a pack's own icon sits in the glyph's tile and is no larger than it (${JSON.stringify(sizes.own[0])} by ${JSON.stringify(sizes.stock[0])})`);
+    // An entry this AerieOS does not take is not shown at all:
+    // one written in a pack format this build has not met,
     // and one whose manifest names other release lines than this one. The
     // page's head counts them, and Add refuses the first without fetching it.
     writeFileSync(`${DIR}/state/catalog-index.json`, JSON.stringify({ fetched_at: 0, formats: { 99: '9.9.0' }, packs: [
@@ -836,23 +964,23 @@ await section("tool packs (R77)", async () => {
       rows: null,
       head: [...document.querySelectorAll('.doc.on .librarytab .pghead dt, .doc.on .librarytab .facts dt')].map(d => `${d.textContent.trim()}=${d.nextElementSibling?.textContent.trim()}`)
         .find(x => /^Not for this AerieOS/.test(x)) || '' }));
-    // An entry this build does not take never reaches a look at the Library
-    // (R256): the whole list says which.
+    // An entry this build does not take never reaches a look at the Library:
+    // the whole list says which.
     later.rows = (await page.evaluate(async () => (await getJSON('/api/library?node=' + encodeURIComponent(libNode))).rows || []))
       .filter(r => r.too_new).map(r => r.name).sort().join();
     // (A build with no version, as the suite's is, judges no entry by its release lines: only the format counts here.)
     const want = later.rows === 'later,otherline' ? [false, false, true] : [false, true, true];
-    ok(JSON.stringify(later.cards) === JSON.stringify(want) && /^Not for this AerieOS=\d+ in the catalog$/.test(later.head),
-       `an entry this AerieOS does not take is not drawn, and the head counts what is left out (${JSON.stringify(later)})`);
+    ok(JSON.stringify(later.cards) === JSON.stringify(want) && !later.head,
+       `an entry this AerieOS does not take is not drawn, and the head says nothing of it (R274) (${JSON.stringify(later)})`);
     const past = await api('/api/toolpacks', { action: 'add', url: `file://${repo}`, commit: iconAt, sha256: sha(iconAt) });
     ok(/later needs AerieOS 9\.9\.0 or newer \(it is written in pack format 99, and this AerieOS reads up to \d+\)/.test(past.error || ''),
        `...and adding it is refused in the same words, nothing fetched (${past.error || 'it was added'})`);
-    await api('/api/settings', { set: { catalog_url: 'https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog/main/' } });
+    await api('/api/settings', { set: { catalog_url: 'https://aerieos.org/cgi-bin/at/catalog/' } });
     rmSync(`${DIR}/state/catalog-index.json`, { force: true });
   }
   const bad = await api('/api/toolpacks', { action: 'preview', url: `file://${DIR}/nowhere` });
   ok(/could not fetch/.test(bad.error || ''), `a repository that is not there is said so (${bad.error})`);
-  // B84: installed on a node, Remove is refused on the form, saying where,
+  // Installed on a node, Remove is refused on the form, saying where,
   // before anything is asked: its files would stay in that store with no
   // row left to uninstall them from, and the pack added back would read
   // installed.
@@ -876,16 +1004,29 @@ await section("tool packs (R77)", async () => {
      `Remove is refused while a node holds the pack, saying where, with nothing asked, and the route refuses it too (${refused})`);
   const { rmSync } = await import('node:fs');
   rmSync(`${DIR}/sandboxdata/census-extra.json`, { force: true });
-  ok(await heldBy(false), '...and once that store no longer holds it...');
+  // Until the route Remove itself asks says no node holds it: the node's
+  // row reading not installed is true of an answer with no such row too,
+  // and a press made before the registry let go is refused in the words
+  // already on the form, which nothing below would tell from no press.
+  const free = () => untilTrue(async () => { const w = await api('/api/toolpacks', { action: 'where', name: 'hexkit' });
+    return !w.error && Array.isArray(w.installed) && !w.installed.length; }, 30000, 500);
+  ok(await heldBy(false) && await free(), '...and once that store no longer holds it...');
+  const before = page.dialogs.length;
   await page.click('#tpmodal [data-tprm="hexkit"]');
-  await page.waitForFunction(() => !(toolchains?.items || []).some(i => i.name === 'hexkit'), null, { timeout: 20000 });
+  // Where the wait runs out, what the page says of the press: the form
+  // still up and its words, a question still open, and what was asked.
+  await page.waitForFunction(() => !(toolchains?.items || []).some(i => i.name === 'hexkit'), null, { timeout: 20000 })
+    .catch(async e => { throw new Error(`${String(e.message).split('\n')[0]}; the page then: ${JSON.stringify(await page.evaluate(() => ({
+      form: !document.getElementById('tpmodal')?.hidden, said: document.querySelector('#tpmodal .hint.bad')?.textContent || '',
+      asking: !!document.querySelector('.modal.askdlg:not([hidden])'), reading: !!readingOf('toolchains').busy,
+      rows: (toolchains?.items || []).length })).catch(() => null))}; asked: ${JSON.stringify(page.dialogs.slice(before))}`); });
   await page.evaluate(() => loadLibrary());
   await page.waitForFunction(() => lib && !lib.rows.some(r => r.kind === 'pack' && r.name === 'hexkit'), null, { timeout: 20000 });
   ok(!await page.$('.doc .librarytab .lcard[data-lrow="pack:hexkit"]'), '...Remove takes it out of the catalog, and its card goes');
-  // B85: a project that had switched it on opens its Toolchains group
+  // A project that had switched it on opens its Toolchains group
   // unchanged: the saved list still names the pack, which the form cannot
   // draw.
-  // The space's toolchains are set on its own dialog (R223).
+  // The space's toolchains are set on its own dialog.
   await page.evaluate(() => renameProject('alpha', 'project'));
   await page.waitForFunction(() => rnToolsList !== null, null, { timeout: 20000 });
   const group = await page.evaluate(() => ({ dirty: !document.querySelector('.rnbar[data-rnbar="tools"] [data-rnsave]')?.disabled,
@@ -908,6 +1049,17 @@ await section("tool packs (R77)", async () => {
   await page.waitForFunction(() => { const m = document.getElementById('tpmodal'), b = m?.querySelector('.box');
     return !!b && b.getBoundingClientRect().height > 0 && !m.getAnimations({ subtree: true }).some(a => a.playState === 'running'
       && Number.isFinite(a.effect?.getComputedTiming().endTime)); }, null, { timeout: 10000 }).catch(() => {});
+  // Its three sources are read whole in the room a phone's dialog gives
+  // them: held to that width, none is cut to an ellipsis.
+  {
+    const cut = await page.$eval('#tpmodal .pseg.tpfrom', seg => {
+      seg.style.width = '300px';
+      const out = [...seg.querySelectorAll('button')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent.trim());
+      seg.style.width = '';
+      return out;
+    });
+    ok(cut.length === 0, `Add your own's three sources are read whole at a phone's width, none cut short (${cut.join(', ') || 'none cut'})`);
+  }
   const repoH = await tpH();
   await page.click('#tpmodal [data-tpfrom="paste"]');
   ok(Math.abs(await tpH() - repoH) <= 1, `the tool pack dialog keeps its size from A repository to Paste (${repoH} then ${await tpH()})`);
@@ -971,6 +1123,40 @@ await section("tool packs (R77)", async () => {
     await page.waitForFunction(x => !(toolchains?.items || []).some(i => i.name === x), n, { timeout: 20000 });
   }
   ok(true, 'a pack made here is removed from its card\'s Edit like any other');
+});
+
+await section("Where a pack's install steps run on a node is the node's word, said in Look before it is added", async () => {
+  const { writeFileSync, rmSync } = await import('node:fs');
+  const extra = `${DIR}/sandboxdata/census-extra.json`;
+  const says = want => untilTrue(async () => JSON.stringify((await api(`/api/toolchains?node=${sb.id}`)).steps ?? null) === JSON.stringify(want), 30000, 500);
+  // The line Look draws for a pack, with the page on that node's toolchains as the node answers them now.
+  const line = manifest => page.evaluate(async ([id, m]) => {
+    const was = toolchains;
+    toolchains = await getJSON(`/api/toolchains?node=${id}`);
+    try {
+      const d = document.createElement('div');
+      d.innerHTML = tpSeen({ manifest: m, here: true, nfiles: 1, commit: '' });
+      const e = d.querySelector('[data-tpwhere]');
+      return e ? `${e.dataset.tpwhere}: ${e.textContent}` : '';
+    } finally { toolchains = was; }
+  }, [sb.id, manifest]);
+  const runs = { name: 'kestrel', label: 'Kestrel', steps: [['sh', '{dir}/install.sh']], platforms: ['linux/amd64'], verbs: {} };
+  const copies = { name: 'kestrel', label: 'Kestrel', platforms: ['linux/amd64'], verbs: {} };
+  try {
+    writeFileSync(extra, JSON.stringify({ pack_steps: { wall: false, docker: true, more: 'not kept' } }));
+    ok(await says({ wall: false, docker: true }), 'a node that says it gives a pack\'s steps no view of their own is kept as the two answers it gave');
+    const open = await line(runs);
+    ok(/^open: sandbox gives a pack's steps no view of their own: they run as the node's job account, with that account's files and its Docker access in reach\.$/.test(open),
+       `Look says so of that node, with the Docker access the account has (${open})`);
+    ok(await line(copies) === '', 'a pack that runs nothing at install says nothing of it');
+    writeFileSync(extra, JSON.stringify({ pack_steps: { wall: true, docker: true } }));
+    ok(await says({ wall: true, docker: true }), 'a node that walls them says that');
+    const walled = await line(runs);
+    ok(/^walled: On sandbox its install steps run in a view of their own: only its own folder is theirs to write/.test(walled), `...and Look says where its steps run (${walled})`);
+    writeFileSync(extra, JSON.stringify({ pack_steps: { wall: 'yes' } }));
+    ok(await says(null), 'a word that is not an answer is not kept, and Look says nothing');
+    ok(await line(runs) === '', '...so an agent that does not say draws no line');
+  } finally { rmSync(extra, { force: true }); }
 });
 
 // 400s and 409s are asked for on purpose above; the browser logs a failed

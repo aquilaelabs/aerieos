@@ -1,5 +1,5 @@
-"""The companion app's window (R270 step 4): sign this machine in, see every
-project its account is on (R104), pick a folder for the ones to keep, and
+"""The companion app's window: sign this machine in, see every
+project its account is on, pick a folder for the ones to keep, and
 watch them: in step,
 copying, waiting to send, or what went wrong; what Windows could not hold;
 the conflict copies. Plain tkinter, so the app needs nothing but Python.
@@ -28,7 +28,7 @@ class App(tk.Tk):
         # The projects the account is on, as the controller last said: read
         # on a thread of its own so the window never waits on the network.
         self.mine, self.mine_said = {}, ""
-        # A lent verb asked under Ask (R270 step 6): the worker waits while
+        # A lent verb asked under Ask: the worker waits while
         # the window, on its own thread, puts the question to its person.
         self.asks = queue.Queue()
         self.show()
@@ -78,6 +78,7 @@ class App(tk.Tk):
             creds.save({"url": url, "token": r["token"], "device": r["device"]["id"], "account": r["account"]})
             s2 = settings.load()
             s2["url"] = url
+            s2["pin"] = r.get("pin", "")
             settings.save(s2)
             self.main()
         ttk.Button(f, text="Sign in", command=go).pack(anchor="e", **PAD)
@@ -110,11 +111,11 @@ class App(tk.Tk):
     def read_mine(self):
         """Every half minute, the projects this account is on and what it
         may do in each, for the list; a project added to it shows up on its
-        own (R104)."""
+        own."""
         while creds.load().get("token"):
             c = creds.load()
             try:
-                st, r = core.DeviceDoor(c["url"], c["token"]).ctl.call("projects", {})
+                st, r = core.door_of(c, settings.load()).ctl.call("projects", {})
             except Exception as e:  # noqa: BLE001 - said under the list
                 st, r = 0, {"error": f"{type(e).__name__}: {e}"}
             if st == 200:
@@ -129,9 +130,7 @@ class App(tk.Tk):
         if self.comp:
             self.comp.stop()
         c = creds.load()
-        self.comp = core.Companion(c["url"], c["token"], s["picked"], settings.data_dir(), pin=s.get("pin", ""),
-                                   lend=s.get("lend"), asker=self.ask) \
-            if s["picked"] else None
+        self.comp = core.companion_of(c, s, settings.data_dir(), asker=self.ask) if s["picked"] else None
         if self.comp:
             self.comp.start()
 
@@ -147,7 +146,7 @@ class App(tk.Tk):
         self.tree.delete(*self.tree.get_children())
         left = 0
         keep = self.selected()
-        # An archived project is out of sight on the dashboard (R119): one
+        # An archived project is out of sight on the dashboard: one
         # not synced here goes to the foot of the list, and says so.
         def row(n):
             return self.mine.get(n) or {}
@@ -167,7 +166,7 @@ class App(tk.Tk):
                 word, access = "not synced", (self.mine.get(name) or {}).get("access")
             if access == "r":
                 word += ", read-only"
-            # Its lock (R119): one that holds this account out keeps the
+            # Its lock: one that holds this account out keeps the
             # copy read-only, and the note under the list says whose it is.
             word += core.lock_word(row(name))
             if row(name).get("archived"):

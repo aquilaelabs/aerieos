@@ -2,7 +2,7 @@
 through dashboard/testreg.py, the module the notebook's Tests tab uses.
 
 Arguments: testreg.py's path, the project, then the words of the verb
-(list, show, ingest, describe, flagged, accept, ...). BB_TESTS_FILE is the
+(list, show, ingest, describe, flagged, accept, ...). AERIE_TESTS_FILE is the
 run log an ingest reads, as a path; DASHBOARD_STATE says where the
 notebook's files are.
 """
@@ -10,9 +10,11 @@ import os
 import sys
 
 import dash
-from say import need
+from say import SAY, need
 
 reg = dash.load("testreg", dash.beside(sys.argv[1]))
+# What a record stores for a change a session made (agents.py SESSION_WORD).
+SESSION = reg.agents.SESSION_WORD
 statefile = dash.statefile(dash.beside(sys.argv[1]))
 reg.configure(write_json=statefile.write_json,
               state=os.environ.get("DASHBOARD_STATE", "/config"))
@@ -93,7 +95,7 @@ elif op == "show":
     p = reg.payload(proj)
     t = next((x for x in p["tests"] if x["key"] == rest[0]), None)
     if t is None:
-        print(f"[builderbot] ERROR: no test called {rest[0]} here", file=sys.stderr)
+        print(f"{SAY} ERROR: no test called {rest[0]} here", file=sys.stderr)
         sys.exit(1)
     print(f"  {t['key']}  {secs(t['ms'])}  [{t['status'] or '?'}]")
     print(f"  {t['name']}")
@@ -114,7 +116,7 @@ elif op == "describe" and rest[:1] == ["--from"]:
     # thousand tests in it, where the per-test verb would have been two
     # thousand rewrites of the store.
     import json as _json
-    with open(os.environ.get("BB_TESTS_FILE", ""), encoding="utf-8") as fh:
+    with open(os.environ.get("AERIE_TESTS_FILE", ""), encoding="utf-8") as fh:
         rows = _json.load(fh)
     r = reg.describe_many(proj, rows)
     need(r)
@@ -141,9 +143,9 @@ elif op in ("note", "describe"):
     need(r)
     print(f"described {rest[0]}")
 elif op == "ingest":
-    src = os.environ.get("BB_TESTS_FILE", "")
+    src = os.environ.get("AERIE_TESTS_FILE", "")
     with open(src, encoding="utf-8", errors="replace") as fh:
-        r = reg.ingest(proj, fh.read(), by="claude")
+        r = reg.ingest(proj, fh.read(), by=SESSION)
     need(r)
     print(f"ingested {r['n']} results from {len(r['suites'])} suite"
           f"{'' if len(r['suites']) == 1 else 's'}")
@@ -205,5 +207,5 @@ elif op == "accept":
     print(f"{rest[0]}: " + ("no longer accepted; flagged again if it sits on a round number"
                             if rest[1] == "--no" else "accepted; it will not be flagged"))
 else:
-    print(f"[builderbot] ERROR: unknown: aerie tests {op}", file=sys.stderr)
+    print(f"{SAY} ERROR: unknown: aerie tests {op}", file=sys.stderr)
     sys.exit(1)

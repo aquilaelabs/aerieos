@@ -3,8 +3,8 @@ catalog. With nothing named, check asks every table this tree ships that
 carries a pin, so a release's pass is one command. With --catalog DIR every
 folder under the catalog's packs/ is a row, read from the file that holds
 its pins and written back to it: a pack's declared downloads and what it
-asks a package manager for, a shipped toolchain's recipe, a coding agent's
-install recipe, the images a service runs, and the images a Docker app's
+asks a package manager for (a coding agent's pack among them), a shipped
+toolchain's recipe, the images a service runs, and the images a Docker app's
 compose names. Against a scratch catalog made here, with the network
 stood in for."""
 import hashlib
@@ -111,7 +111,8 @@ class Case(unittest.TestCase):
 
 
 class Shipped(Case):
-    """Three made-up tables in the places of the ones this tree ships."""
+    """Three made-up tables and a coding agent's pack in the places of the
+    ones this tree ships."""
 
     def setUp(self):
         super().setUp()
@@ -121,9 +122,6 @@ class Shipped(Case):
             "toolchains": {"toolchains": [{"name": "kit", "label": "Kit", "probe": "kit", "about": "A kit.", "platforms": ["linux/amd64"],
                                            "layout": {"bin": ["bin"], "env": {}},
                                            "source": {"kind": "tarball", "url": KIT, "version": TRACK, "checksum": pin}}]},
-            "agents": {"recipes": {"lark": {"rev": 1, "fetch": [{"url": LOGO, "sha256": sha("a logo"), "to": "dl/install.sh"}],
-                                            "online": "Its installer downloads the rest from get.example.org.", "steps": [["bash", "{dir}/dl/install.sh"]],
-                                            "pin": None, "env": {}, "bin": ".local/bin/lark", "also": [], "fresh": ""}}},
             "runners": {"runners": [{"name": "forge", "source": {"kind": "tarball", "url": "https://dl.example.org/runner.tgz",
                                                               "checksum": {"from": "pin", "sha256": sha("a runner")}}}]},
             "services": {"services": [{"name": "site", "rev": 3, "platforms": list(BOTH), "images": {"web": f"reg.example/app/web:1.2@{WEB_D}"}}]},
@@ -131,7 +129,14 @@ class Shipped(Case):
         for name, doc in self.paths.items():
             pins.save(os.path.join(self.d, name + ".json"), doc)
         at = lambda name: os.path.join(self.d, name + ".json")  # noqa: E731
-        for p in (mock.patch.object(pins, "SHIPPED", ((at("toolchains"), at("agents")), (at("runners"), ""), (at("services"), ""))),
+        # One of the agents this tree carries, under another name and with another install.
+        lark = json.loads(Path(REPO, "packs/agents", sorted(os.listdir(os.path.join(REPO, "packs/agents")))[0], "bbtool.json").read_text())
+        lark |= {"name": "lark", "install": {"fetch": [{"url": LOGO, "sha256": sha("a logo"), "to": "dl/install.sh"}],
+                                             "online": "Its installer downloads the rest from get.example.org.", "steps": [["bash", "{dir}/dl/install.sh"]]}}
+        os.makedirs(os.path.join(self.d, "agents", "lark"))
+        Path(self.d, "agents", "lark", "bbtool.json").write_text(text(lark))
+        for p in (mock.patch.object(pins, "SHIPPED", (at("toolchains"), at("runners"), at("services"))),
+                  mock.patch.object(pins, "AGENTS", os.path.join(self.d, "agents")),
                   mock.patch.object(pins, "SHIPPED_WHERE_IT_LIES", ())):
             p.start()
             self.addCleanup(p.stop)
@@ -141,9 +146,9 @@ class Shipped(Case):
         self.assertEqual(rc, 0, out)
         self.assertEqual(out.splitlines(), [
             "kit: its download is at 1.4.0 (its resolver finds the version it is pinned to)",
-            "lark: dl/install.sh is at " + sha("a logo")[:12] + " (downloaded and hashed here (6 bytes): its publisher states no digest for it)",
             "forge: its download is at the pinned bytes (its address still answers the pinned bytes)",
             f"site: its image web is at 1.2 {WEB_D[7:19]} (its registry serves the digest it is pinned to)",
+            "lark: dl/install.sh is at " + sha("a logo")[:12] + " (downloaded and hashed here (6 bytes): its publisher states no digest for it)",
             "nothing would move"])
 
     def test_one_table_that_would_move_is_the_whole_run_s_answer(self):
@@ -166,12 +171,14 @@ class Shipped(Case):
     def test_the_tables_this_tree_ships_are_the_ones_read(self):
         real = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(real)
-        self.assertEqual([(os.path.relpath(t, REPO), os.path.relpath(a, REPO) if a else "") for t, a in real.SHIPPED],
-                         [("config/toolchains.json", "scripts/dashboard/agent-recipes.json"), ("scripts/dashboard/runner-pins.json", ""),
-                          ("scripts/dashboard/service-images.json", ""), ("config/image-tools.json", "")])
-        for table, recipes in real.SHIPPED:
-            doc = real.table_doc(table, recipes)
+        self.assertEqual([os.path.relpath(t, REPO) for t in real.SHIPPED],
+                         ["config/toolchains.json", "scripts/dashboard/runner-pins.json", "scripts/dashboard/service-images.json", "config/image-tools.json"])
+        for table in real.SHIPPED:
+            doc = real.table_doc(table)
             self.assertTrue(real.table(doc), table)
+        # ...and the coding agents' packs, a folder each.
+        self.assertEqual(os.path.relpath(real.AGENTS, REPO), "packs/agents")
+        self.assertEqual([d["_pack"]["name"] for d in real.agent_docs(real.AGENTS)[0]], sorted(os.listdir(real.AGENTS)))
         # ...and what is pinned where it lies: what the image takes from npm, and the image it is built FROM.
         self.assertEqual([os.path.relpath(p, REPO) for p in real.SHIPPED_WHERE_IT_LIES], ["config/image-npm", "Dockerfile"])
         self.assertEqual([[r["name"] for r in real.table(real.path_doc(p))] for p in real.SHIPPED_WHERE_IT_LIES],
@@ -200,7 +207,14 @@ class Catalog(Case):
         for rel in ("official/go", "agents/claude", "services/nginx"):
             self.put(f"packs/{rel}/bbtool.json", Path(REPO, "packs", rel, "bbtool.json").read_text())
         self.go = json.loads(Path(REPO, "packs/official/go/bbtool.json").read_text())
+        # The agent's pack as this tree holds it, with a download of the
+        # kind a vendor moves under its address: one file, no version, no
+        # digest stated anywhere, so its pin is the bytes hashed here.
         self.claude = json.loads(Path(REPO, "packs/agents/claude/bbtool.json").read_text())
+        self.claude["install"] |= {"fetch": [{"url": "https://get.example.org/agent/install.sh", "sha256": sha("the installer, before"),
+                                              "to": "dl/install.sh"}],
+                                   "online": "Its installer downloads the rest from get.example.org.", "steps": [["sh", "{dir}/dl/install.sh"]]}
+        self.put("packs/agents/claude/bbtool.json", text(self.claude))
         self.nginx = json.loads(Path(REPO, "packs/services/nginx/bbtool.json").read_text())
         self.put("packs/apps/web/bbapp.json", json.dumps({"name": "web", "label": "Web", "about": "An app.", "port": 8080, "platforms": list(BOTH), "format": 5}))
         self.put("packs/apps/web/compose.yml", COMPOSE)
@@ -208,9 +222,9 @@ class Catalog(Case):
         # Its vendors as they stand: every pinned file answers its pin.
         row = catalogrows.row_of(self.go)
         self.pages[row["source"]["version"]["url"]] = row["source"]["checksum"]["version"] + "\n"
-        # A coding agent's row goes by the name its row in the Library has.
-        self.agent = pins.agent_rows({"claude": self.claude["agent"]["install"]})[0]["name"]
-        self.script = self.claude["agent"]["install"]["fetch"][0]
+        # A coding agent's row goes by its pack's name, as any pack's does.
+        self.agent = self.claude["name"]
+        self.script = self.claude["install"]["fetch"][0]
         self.files[self.script["url"]] = "the installer, as pinned"
         self.script_was = self.script["sha256"]
         ref = packformat.image_parts(self.nginx["images"]["nginx"])
@@ -237,7 +251,7 @@ class Catalog(Case):
         docs, bad = pins.catalog_docs(self.cat)
         self.assertEqual(bad, [])
         self.assertEqual([(pins.names_of(d), (d.get("_pack") or {}).get("kind", "compose")) for d in docs],
-                         [(["kit"], "pack"), ([self.agent], "agent"), (["web"], "compose"), (["go"], "shipped"), (["nginx"], "service")])
+                         [(["kit"], "pack"), ([self.agent], "pack"), (["web"], "compose"), (["go"], "shipped"), (["nginx"], "service")])
         app = next(d for d in docs if d.get("_compose"))
         self.assertEqual(pins.table(app)[0]["platforms"], list(BOTH), "an app's images are held for the platforms its manifest names")
         # A shipped toolchain's pack is its row, whole: written back, it is the manifest it was.
@@ -274,27 +288,73 @@ class Catalog(Case):
         rc, out = self.catalog("move")
         self.assertEqual(rc, 0, out)
         after = self.snapshot()
-        self.assertEqual(sorted(k for k in after if after[k] != before[k]),
+        self.assertEqual(sorted(k for k in after if after[k] != before.get(k) and not k.endswith(packformat.HISTORY)),
                          ["packs/aerie/kit/bbtool.json", "packs/agents/claude/bbtool.json", "packs/apps/web/compose.yml", "packs/services/nginx/bbtool.json"])
-        self.assertEqual(set(after), set(before))
+        # ...and what moved is an entry of each one's history, beside it.
+        self.assertEqual(sorted(set(after) - set(before)), [f"{folder}/{packformat.HISTORY}" for folder in ("packs/aerie/kit", "packs/agents/claude", "packs/apps/web", "packs/services/nginx")])
         # A pack: the version and the digest of the download that moved, and no other line.
         self.assertEqual(after["packs/aerie/kit/bbtool.json"],
                          before["packs/aerie/kit/bbtool.json"].replace('"version": "1.4.0"', '"version": "1.5.0"').replace(sha("kit 1.4.0"), sha("kit 1.5.0")))
         self.assertIn("kit: dl/kit.tgz 1.4.0 " + sha("kit 1.4.0")[:12] + " to 1.5.0 " + sha("kit 1.5.0")[:12], out)
         self.assertNotIn("kit: rev", out, "a pack is pinned by the commit it is at: it has no rev to raise")
-        # A coding agent's recipe: its download's digest, and its rev.
-        rev = self.claude["agent"]["install"]["rev"]
+        # A coding agent's pack is a pack: its download's digest, and no other line.
         self.assertEqual(after["packs/agents/claude/bbtool.json"],
-                         before["packs/agents/claude/bbtool.json"].replace(self.script_was, sha("the installer, as pinned")).replace(f'"rev": {rev},', f'"rev": {rev + 1},'))
-        self.assertIn(f"{self.agent}: rev {rev} to {rev + 1}", out)
+                         before["packs/agents/claude/bbtool.json"].replace(self.script_was, sha("the installer, as pinned")))
+        self.assertNotIn(f"{self.agent}: rev", out)
         # A service's images and an app's compose: the digest alone.
         self.assertEqual(after["packs/services/nginx/bbtool.json"], before["packs/services/nginx/bbtool.json"].replace(self.nginx["images"]["nginx"], self.nginx_now))
         self.assertEqual(after["packs/apps/web/compose.yml"], COMPOSE.replace(WEB_D, NEWER_D))
         self.assertIn("go: nothing to move", out)
         # Each is still a manifest an install takes, and then nothing would move.
-        for rel, official in (("aerie/kit", False), ("agents/claude", True), ("services/nginx", True)):
-            self.assertEqual(toolpacks.validate(json.loads(after[f"packs/{rel}/bbtool.json"]), (), official=official)[1], [], rel)
+        for folder, official in (("packs/aerie/kit", False), ("packs/agents/claude", True), ("packs/services/nginx", True)):
+            self.assertEqual(toolpacks.validate(json.loads(after[f"{folder}/bbtool.json"]), (), official=official)[1], [], folder)
         self.assertEqual(self.catalog("check")[0], 0)
+
+    def test_a_move_adds_an_entry_to_the_folder_s_history_with_the_maker_s_notes_for_that_version(self):
+        notes = {"url": "https://github.com/kitworks/kit/releases/tag/v{version}", "from": "github-release"}
+        self.put("packs/aerie/kit/bbtool.json", text({**self.pack, "framework": "5.5", "notes": notes}))
+        self.put("index.json", json.dumps({"version": 1, "packs": [{"name": "kit", "path": "packs/aerie/kit", "commit": "a" * 40}]}))
+        api = "https://api.github.com/repos/kitworks/kit/releases/tags/"
+        self.pages[api + "v1.5.0"] = json.dumps({"body": "## What changed\r\n<!-- a note to self -->\r\n- Faster <b>kits</b>\r\n\r\n\r\n\r\n- Fewer bugs  "})
+        self.pages[TRACK["url"]] = "1.5.0\n"
+        self.files[KIT.format(version="1.5.0")] = "kit 1.5.0"
+        rc, out = self.catalog("move", "kit", "--says", "Moved by   hand, to try it.")
+        self.assertEqual(rc, 0, out)
+        doc = json.loads(self.read(f"packs/aerie/kit/{packformat.HISTORY}"))
+        rows, errors = packformat.history_checked(doc)
+        self.assertEqual(errors, [])
+        self.assertEqual(rows, doc["history"], "written as an install reads it")
+        self.assertEqual(len(rows), 1)
+        e = dict(rows[0])
+        self.assertRegex(e.pop("on"), r"^20\d\d-\d\d-\d\d$")
+        self.assertEqual(e, {"version": "1.5.0", "was": "1.4.0",
+                             "moved": [{"what": "dl/kit.tgz", "from": "1.4.0 " + sha("kit 1.4.0")[:12], "to": "1.5.0 " + sha("kit 1.5.0")[:12]}],
+                             "says": "Moved by hand, to try it.",
+                             "notes": "## What changed\n\n- Faster kits\n\n- Fewer bugs",
+                             "url": "https://github.com/kitworks/kit/releases/tag/v1.5.0", "after": "a" * 40})
+        # The next move goes on top, and what was written stays as it was.
+        self.pages[TRACK["url"]] = "1.6.0\n"
+        self.files[KIT.format(version="1.6.0")] = "kit 1.6.0"
+        rc, out = self.catalog("move", "kit")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("its maker's notes for 1.6.0 could not be read", out, "a maker with no notes for it leaves the link, and the move stands")
+        later, errors = packformat.history_checked(json.loads(self.read(f"packs/aerie/kit/{packformat.HISTORY}")))
+        self.assertEqual((errors, [x.get("version") for x in later], "notes" in later[0], later[0]["url"]),
+                         ([], ["1.6.0", "1.5.0"], False, "https://github.com/kitworks/kit/releases/tag/v1.6.0"))
+        self.assertEqual(packformat.history_grows(rows, later), "")
+        self.assertEqual([x["version"] for x in packformat.history_between(later, "1.6.0", "1.4.0")], ["1.6.0", "1.5.0"])
+        self.assertEqual([x["version"] for x in packformat.history_between(later, "1.5.0", "1.4.0")], ["1.5.0"], "never one newer than what is served")
+
+    def test_a_changelog_s_section_for_the_version_is_its_notes(self):
+        log = "# Changelog\n\n## 2.1.326\n\n- Fixed a thing\n\n### Also\n\n- Another\n\n## 2.1.32\n\n- Older\n"
+        self.assertEqual(pins.section_of(log, "2.1.326"), "- Fixed a thing\n\n### Also\n\n- Another")
+        self.assertEqual(pins.section_of(log, "2.1.32"), "- Older")
+        self.assertEqual(pins.section_of(log, "2.1.3"), "")
+        self.assertEqual(pins.section_of("## [v1.2.0] - 2026-11-01\nA\n## [v1.1.0]\nB\n", "v1.2.0"), "A")
+        self.pages["https://raw.example.org/CHANGELOG.md"] = log
+        notes = {"url": "https://example.org/changes", "from": "section", "file": "https://raw.example.org/CHANGELOG.md"}
+        self.assertEqual((packformat.notes_refused(notes), pins.notes_text(notes, "2.1.326")), ("", "- Fixed a thing\n\n### Also\n\n- Another"))
+        self.assertEqual(pins.notes_text({"url": "https://example.org/changes"}, "1.0"), "", "the link alone")
 
     def test_a_shipped_toolchain_s_pack_moves_as_its_row_does(self):
         row = catalogrows.row_of(self.go)

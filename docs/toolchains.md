@@ -22,13 +22,28 @@ installed on the controller from the dashboard. A node enrolled with the same
 share is recognized as sharing it, and each keeps its own directory there.
 
 **One store, a directory per node.** A node's toolchains live under
-`<store>/<node id>` (R196), so one share can serve every node and no node's
+`<store>/<node id>`, so one share can serve every node and no node's
 binaries land on another's, whatever distro each runs; this container keeps
 its own under `<store>/<os>-<arch>` (`linux-x86_64`). The Android
 system images, the same bytes on every host and tens of gigabytes, live once
 under `<store>/shared/android/system-images` with each platform's
 `android/system-images` a link to them, and `aerie toolchains root` names the scoped
 directory.
+
+**A tool that cannot run from a share is kept on the node's own disk.** An
+entry says so in one sentence (`local_disk`: a shipped row's
+`source.local_disk`, a pack's `install.local_disk`), and only Flutter's
+does today: its tools take an exclusive lock on a file they only read,
+which an NFS share refuses, so its first run there would wait for good.
+Where a node's store is a share (by what it is mounted as: NFS, SMB and
+their kin) and the node's agent runs as root, such a toolchain's folder is
+made on the node's own disk (`/var/lib/aerieos/toolchains-own/NAME`) and
+mounted at its place in the store, so the install, a job and a session find
+it where the others are; the agent puts the mount back after a restart, and
+Remove takes the folder with it. It uses the node's own room and not the
+share's (Flutter is about 1.3GB), which is why an entry that does not say it
+stays in the store. Where the agent is not root, the install is refused at
+once with the entry's sentence.
 
 ```bash
 aerie toolchains                     # what is installed, where, and how much room is left
@@ -203,7 +218,7 @@ vendor's own installer reads: `sdkmanager`'s package index, `rustup`'s
 channel manifest, Zig's release index, Go's version file, and the two GitHub
 lookups deliberately use the `releases/latest` redirect rather than the API,
 which is what rate-limits anonymous callers by IP. Requests carry a
-`builderbot-sdk` User-Agent, there are no retries and no parallel fetching,
+`aerieos-sdk` User-Agent, there are no retries and no parallel fetching,
 and a check runs at most a few times a day. What it costs is about 1.8MB,
 cached for fifteen minutes in `/tmp` so that the thirteen separate processes
 of one check share the four hundred kilobytes of package index that three of
@@ -218,7 +233,7 @@ toolchain has been installed here once.
 
 **Nothing installs, updates or removes itself, and no session can do it for
 you.** `aerie toolchains install|update|remove` refuses to run when `CLAUDECODE` or
-`BB_AGENT` is in the environment; one of them is in everything a session runs,
+`AERIE_AGENT` is in the environment; one of them is in everything a session runs,
 whichever agent it is, and
 the dashboard drops it at startup precisely so that this page is never
 mistaken for one, and tells the session to ask instead. It is a guardrail
@@ -243,11 +258,13 @@ Uninstalling is a **bin icon on the row itself**, with a confirmation,
 because it is about one toolchain and a bulk Remove button beside a bulk
 Install was one mis-click from being expensive.
 
-**A job can be stopped.** **Abort** empties the queue and interrupts the
-toolchain being worked on: the whole process group, so the download it is
-waiting on goes too, and `aerie` removes the half-installed directory on its way
-out, the same cleanup a failed install gets. Everything already installed
-stays; the abort is for the rest of the queue, not for undoing what worked.
+**A job can be stopped**, from its row on the Jobs page: **Cancel**
+interrupts the toolchain being worked on, the whole process group, so the
+download it is waiting on goes too, and `aerie` removes the half-installed
+directory on its way out, the same cleanup a failed install gets. Everything
+already installed stays; stopping is for the rest of the job, not for undoing
+what worked. The Library carries no Abort of its own: a check is short, and
+a press made while a job runs queues behind it, saying so.
 
 **Two different questions, two different costs.** What version is installed
 is local knowledge (a directory name, or `flutter --version`), but asking
@@ -309,8 +326,9 @@ anywhere else.
 | Toolchain | Size | What it gets you |
 |---|---|---|
 | `go` | ~250MB | Windows, macOS, Linux and ARM binaries from here: `GOOS=windows go build`, no target to install |
-| `rust` | ~700MB | rustup, cargo and the stable toolchain in one directory |
+| `rust` | ~700MB | rustup, cargo and one pinned stable toolchain in one directory: rustup is told the version the row pins, never a channel, and a newer Rust arrives as a move of the row |
 | `zig` | ~300MB | A C/C++ cross-compiler: `zig cc -target x86_64-windows-gnu` makes this box a Windows toolchain |
+| `kubernetes` | ~110MB | kubectl and Helm, to reach a Kubernetes cluster and install a chart on it, and kind, a throwaway cluster in Docker where the node's Docker is yours (a session has none of its own) |
 | Android packages | 800MB emulator, 3GB NDK | Platforms, build-tools, emulator, NDK, CMake |
 | Android system images | 1–2GB each | One per API level per flavor; see [below](#the-toolchain-store-lives-outside-the-image) |
 | `playwright` | ~1.3GB | Chromium, Firefox and WebKit: fetched on a fresh share, since `aerie capture shot` and the dashboard's tests need them; removing it stays removed |
@@ -368,7 +386,7 @@ and which flavor, never whether. The four flavors, and why you would pick one:
 
 | Flavor | What it is |
 |---|---|
-| **Google APIs** | Play *services* (Maps, sign-in, push), but no Play Store app. Rootable: `adb root` works. The default, and what `aerie emu create` fetches |
+| **Google APIs** | Play *services* (Maps, sign-in, push), but no Play Store app. Rootable: `adb root` works. The default, and what `aerie emu add` fetches |
 | **Google APIs + Play Store** | The same plus the Play Store app itself, for anything that signs in to Play, checks a license or takes an in-app payment. A Play-certified build, so **not** rootable |
 | **Android TV** | Leanback layout, remote-control navigation |
 | **Wear OS** | What modern Galaxy and Pixel watches run |
@@ -422,16 +440,29 @@ version the same way, once every platform's file at the new one answers
 with its signature beside it or is named in its publisher's signed list;
 the signature stays the check an install makes.
 
-The five coding agents' install recipes are rows of the tool too, each
-under the name its row in the Library has (`tools/pins.py check codex-cli`).
-A recipe's downloads are declared in the same shape a row's are, in the one
-file that holds the recipes (`scripts/dashboard/agent-recipes.json`), and a
-move writes the new version and digest there, raises the recipe's `rev` and
-rewrites `packs/agents`. An installer with a version in its address moves
-with its track; a vendor's one moving installer has nothing to track, so
-`check` asks its address for the bytes it answers today and says when they
-are no longer the pinned ones, which is the day an install of it starts to
-be refused ([agents.md](agents.md#where-an-agent-s-install-recipe-comes-from)).
+In the catalog, a pin of what Aerie packages does not wait for a person.
+Its moved pins job runs this tool every day and signs what moved by
+itself, so a coding agent's newer version reaches the Library in about a
+day and a toolchain's, a service's or a Docker app's in a few. A pin moves
+that way only when the change is a moved pin and nothing else (no step,
+no new host, no other tag), it has waited (a day for a coding agent, three
+for the rest, counted from the day the job first saw it, since a release
+its maker pulls is usually pulled within days), an image's new digest
+scans no worse than the one pinned, and, where its maker attests to its
+builds, carries that attestation. Whatever fails one comes to a
+maintainer as a pull request, as every pin did before. All of this runs
+in the catalog's own workflows: an install checks the catalog's signature
+and each pin's digest, as it always did, and runs none of it. The rows a
+release ships still move with a release, and an install takes a coding
+agent's later pack from the catalog by Software update, as it takes any
+pack's.
+
+The five coding agents AerieOS carries are packs the tool reads too, each
+under its pack's name (`tools/pins.py check codex`): their downloads are
+declared in each manifest as any pack's are
+(`packs/agents/NAME/bbtool.json`), and a move writes the new version and
+digest there
+([agents.md](agents.md#how-an-agent-is-installed)).
 
 ```bash
 tools/pins.py check              # what each pinned row is pinned to, and what its resolver finds now
@@ -561,8 +592,8 @@ reads another table than the shipped one.
 
 **Build** opens on the **Library**: everything an AerieOS installs or
 runs as one list for one node, picked in the Build group's header over
-the page (the pick holds across the Library, the Emulator, the Phone and
-the CI runner, and a sub-tab says *not here* when the node lacks what it
+the page (the pick holds across the Library, the Emulator and the Phone,
+and a sub-tab says *not here* when the node lacks what it
 needs). It browses as a store. With nothing typed it is shelves: **On
 this node** first (what is installed, anything with an update out ahead of
 the rest), then a shelf per kind with up to eight cards and **All N** for
@@ -606,8 +637,9 @@ own kind's section), **Updates**, each kind and each tier; nothing there
 is saved.
 
 Nothing installs a second way from here. A toolchain's Install is the
-toolchain job described below, with its agreements asked the same way; an
-agent's is the agents' own verb; a pack's Install opens the Add tool pack dialog
+toolchain job described below, with its agreements asked the same way; a
+coding agent's is the same job, its sessions on the node ended first; a
+pack's Install opens the Add tool pack dialog
 on the catalog's commit, with Look first; an app's Install opens New
 container on the app's panel, and Create makes it a container on the
 Containers page. **Check for updates** asks
@@ -640,9 +672,10 @@ commands says under which name: they live under `aerie tool NAME` (`aerie tool
 graphics`, `aerie tool diagrams`), one name per recipe, so the card says what
 installing it adds, two toolchains may both have a `render`, and none can
 shadow a verb of aerie's own; the suite holds the catalog to the script. A
-coding agent (Claude Code, Codex CLI, Copilot CLI, Grok Build) is a kind of
-its own on both pages, installed, updated and removed through its own verb
-(`POST /api/agents`), never as a toolchain. Each toolchain's row also
+coding agent is a kind of its own on both pages and is always called a
+coding agent there. It is installed, updated and removed by the same job
+into the same store ([agents.md](agents.md#how-an-agent-is-installed));
+`POST /api/agents` queues that job for the phone app. Each toolchain's row also
 names the system packages its tool puts
 on the picked machine, in that machine's package manager's names, and for
 one already installed which of them are missing there. They install with
@@ -661,7 +694,16 @@ install that failed) the Installed page says which over its rows and
 **Install system packages** puts them on that node without reinstalling
 the toolchain, and the row that lacks them carries **Install them now**,
 which does it for that row alone; the node's page says the same, before a
-build fails on it. A toolchain another one needs (the JDK that PlantUML
+build fails on it. An update or a removal is refused while something on the node still
+runs from the tool's folder, since replacing it would break what is
+running. The row then says what holds it (a program by name, an
+interpreter with the program it runs, and whose session it belongs to)
+and offers **End these and update** (**End these and remove** for a
+removal): after one question that names them, the node ends those
+processes and does again what was refused. A language server a
+coding agent keeps open starts again by itself; a build or a test run
+ended this way is lost, which the question says. The press ends only
+what the refused job named, and the audit log keeps who pressed it. A toolchain another one needs (the JDK that PlantUML
 runs on, the Node that Playwright's module needs) is installed with it,
 and a row whose needed toolchain is not on the picked node says which and
 offers that toolchain's own install. A toolchain that puts something on
@@ -670,8 +712,8 @@ sessions open on that node started before it was installed, and to reopen
 them. Beside the Library under Build, **Emulator** (a node's Android
 system images: which it has, which AVDs are built on each, and ticking the
 ones to add; a node without the command-line tools and the emulator says
-so in amber, with a link to install them from the Library), **Phone** and
-**CI runner**, each a page of its own.
+so in amber, with a link to install them from the Library) and **Phone**,
+each a page of its own. **CI runner** is a page of the Machines group.
 
 **A toolchain that needs another says so, and the missing one is installed
 first.** `android-tools` drives `sdkmanager`, which is a Java program, so it
@@ -699,7 +741,7 @@ and neither mount string can be derived from the other. Nothing
 machine-specific is written into a shared store: the generated
 `sdk-env.sh`, whose every line is an absolute path, lives on the home volume
 for that reason. Any number of machines may share one: each node installs
-under its own directory in the store, named by its node id (R196), so no
+under its own directory in the store, named by its node id, so no
 machine runs a binary another put there.
 
 ### Licenses and agreements
@@ -722,8 +764,8 @@ accepted Google's terms for, is refused and sent to the Library.
 Nothing Android is in the image: the SDK, the emulator and the system images
 are a node's, in its toolchain store. An API level exists where that store
 holds a system image for it: add one on the Emulator page with the node picked,
-or let `aerie emu create <api>` fetch it on demand. Each is given an AVD named
-`builderbot-<api>`:
+or let `aerie emu add <api>` fetch it on demand. Each is given an AVD named
+`aerieos-<api>` (on a machine whose phones were made under an earlier name, that one):
 
 ```bash
 aerie emu list          # levels with an image here, and which AVDs exist
@@ -778,7 +820,7 @@ section of the node's page under Nodes, is that: `bb-sandbox gpu` starts a
 headless Xorg on the card as a unit of the machine's own, on the driver the
 Library's card installed (it installs none itself, and the section's
 line opens the Library until the driver is there), which writes
-what it found to `/run/builderbot-gpu-display` and restarts a dead server
+what it found to the display marker in `/run` and restarts a dead server
 three times before saying so. The driver takes the card only after a reboot,
 which the section says and Reboot under Advanced does; bb-session binds the
 server's socket into each session's own `/tmp`, so `aerie emu start` inside a
@@ -796,10 +838,7 @@ turns, `aerie emu start` decides whether the node has room for another: not
 while the node is saturated, and only with the phone's memory, the
 emulator's own and 2 GB for builds free, waiting up to five minutes for
 room and then refusing with the numbers; a card short of a few hundred MB
-free renders that phone in software. Phones made before AVDs were kept per
-space are one space's to keep (`aerie emu adopt`, or automatically for the space named
-in the old folder's `.heir`), and a `bb-scrub.txt` beside an adopted phone
-names packages another space left there, removed on its first boot.
+free renders that phone in software.
 
 ## Playwright, Android, plugins, publishing
 

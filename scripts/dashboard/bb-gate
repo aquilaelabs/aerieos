@@ -22,7 +22,7 @@ one rule:
 
 There used to be two more, about an environment block from another
 compatibility window and one merely behind inside it. Both went with the
-block (R63 step 3): what a session is told is assembled per session now, from
+block: what a session is told is assembled per session now, from
 the controller, so there is no copy of it anywhere to be stale or from another
 window.
 
@@ -49,6 +49,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
+import product  # noqa: E402, F401  (first: it takes over a variable set under an earlier prefix)
 _bbapi = False
 
 
@@ -61,9 +62,9 @@ def api():
     if _bbapi is False:
         try:
             # A hook runs under a timeout of its own: a call here never waits
-            # out a restarting controller (bbapi.request, R251), it says so
+            # out a restarting controller (bbapi.request), it says so
             # at once.
-            os.environ["BB_CONTROLLER_WAIT"] = "0"
+            os.environ["AERIE_CONTROLLER_WAIT"] = "0"
             import bbapi as found                                   # noqa: PLC0415
             _bbapi = found
         except ImportError:
@@ -84,7 +85,7 @@ def scope_dir(project, *parts):
 
 
 def token(project):
-    t = os.environ.get("BB_TOKEN", "")
+    t = os.environ.get("AERIE_TOKEN", "")
     try:
         with open(scope_dir(project, "token")) as f:
             t = f.read().strip() or t
@@ -108,7 +109,7 @@ def controller_answers(project):
 
     And a slow answer counts too: the connection is made first, on its own,
     and a request that then runs out of time is a controller that is busy,
-    not one that is restarting (B719: four calls in a row refused while it
+    not one that is restarting (four calls in a row refused while it
     was up the whole time, the operator watching). Only a connection nobody
     accepts is down."""
     if api() is None:
@@ -145,8 +146,8 @@ ASK_EVERY = 4
 def turn(project, wait, conv=""):
     """0 when this session's prompt may start, 2 with the sentence on stderr
     when it waited `wait` seconds and still may not. `conv` is the
-    conversation the prompt is in, which the controller keeps per session
-    (R143)."""
+    conversation the prompt is in, which the controller keeps per session.
+    """
     if api() is None:
         return 0
     deadline = time.time() + max(0, wait)
@@ -163,7 +164,7 @@ def turn(project, wait, conv=""):
         time.sleep(ASK_EVERY)
     api().request("/api/v1/hook", {"kind": "turn-done", "agent": AGENT, "slot": SLOT}, auth=auth, timeout=10)
     if last.get("why"):
-        # Something on the node holds every turn (a store moving, R120):
+        # Something on the node holds every turn (a store moving):
         # said in its own words rather than as a limit.
         sys.stderr.write(f"{last['why']} It waited {int(wait)} seconds; send it again in a while.\n")
         return 2
@@ -177,11 +178,12 @@ def turn(project, wait, conv=""):
     return 2
 
 
-# Which coding agent's session this hook is for (R95 step 7): the launcher's
-# BB_AGENT, Claude's when there is none, as a session from before it had.
-AGENT = os.environ.get("BB_AGENT") or "claude"
-# ...and which of its slots on the project (R143), the first when unset.
-SLOT = os.environ.get("BB_SLOT") or "1"
+# Which coding agent's session this hook is for: the launcher's
+# AERIE_AGENT, and none named when there is none (a session from before it had
+# one), which the controller reads as its table's first.
+AGENT = os.environ.get("AERIE_AGENT") or ""
+# ...and which of its slots on the project, the first when unset.
+SLOT = os.environ.get("AERIE_SLOT") or "1"
 
 
 def main():
@@ -208,7 +210,7 @@ def main():
                           auth="Bearer " + token(args[1]), timeout=10)
         return 0
     if args[:1] == ["--asking"]:
-        # Claude Code is waiting on its own permission prompt (B52): said to
+        # Claude Code is waiting on its own permission prompt: said to
         # the controller, so the dock and the bell show the session needs
         # somebody, which its pane title cannot. Claude Code's own words ride
         # along, read from the hook's JSON on stdin.
@@ -222,7 +224,7 @@ def main():
         return 0
     if args[:1] == ["--prompt"]:
         # Nothing to say on a prompt any more: the block that could be behind
-        # went with R63 step 3, and what a session is told is assembled per
+        # went, and what a session is told is assembled per
         # session. Kept as a no-op verb because the hook that calls it is
         # written into settings files that outlive this change.
         return 0
@@ -231,7 +233,7 @@ def main():
         return 0
     sf = stamp_file(project)
     now = time.time()
-    # Held by the node itself before anything else (R120 step 7): a store
+    # Held by the node itself before anything else: a store
     # moving there, said in the file its agent keeps beside this bundle.
     # Read every call, no network: it holds at once and lifts at once.
     hold = node_hold(now)
@@ -258,11 +260,12 @@ def main():
     why = ""
     if not controller_answers(project):
         why = ("AerieOS is not answering: it is restarting after an update, or down. "
-               "Nothing that needs it runs until it is back: wait a minute, then try again. "
+               "No call runs until it is back, a local read included, but writing your memory or "
+               "notes: wait a minute, then try again. "
                "If it stays down, write where you are and what is next to your memory or "
                "your notes (that is allowed), then end the turn: the operator checks the "
                "container, and you pick up from your note.")
-    # ...and, once a minute, said as this session's (B1009): the question
+    # ...and, once a minute, said as this session's: the question
     # above names nobody, and the controller knows a session whose hooks
     # have stopped running by hearing nothing from it while it works.
     alive = float(last.get("alive") or 0)
@@ -288,7 +291,7 @@ def main():
     return 0
 
 
-# Where this node's agent says it holds the node (R120 step 7): beside the
+# Where this node's agent says it holds the node: beside the
 # bundle this gate runs from, <store>/.bb/hold.json, which every session on
 # the node reads. A gate run from anywhere else finds none.
 HOLD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "hold.json")
@@ -310,33 +313,68 @@ def node_hold(now):
     return h
 
 
+def held_file(sf, agent=None, slot=None):
+    """The held mark's file for one agent's session in one slot, beside the
+    stamp: `held`, with the agent's id and a slot past the first after it
+    (held-codex, held-codex-2), so two sessions of one account on one space
+    each have their own. An agent's id has no dash, so no two run together."""
+    agent = AGENT if agent is None else agent
+    slot = str(SLOT if slot is None else slot)
+    return os.path.join(os.path.dirname(sf), "held" + (f"-{agent}" if agent else "") + (f"-{slot}" if slot != "1" else ""))
+
+
 def held_mark(sf, session, held, now):
-    """Beside the stamp, the mark that this session was held by an outage
-    (R251): its node's agent reports it, so once the controller answers again
-    the bell lists the sessions an update stopped, with a Resume each. Kept
-    from the first refusal; gone with the first call let through after."""
-    hf = os.path.join(os.path.dirname(sf), "held")
+    """Beside the stamp, the mark that this session was held by an outage:
+    its node's agent reports it, so once the controller answers again
+    the bell lists the sessions an update stopped, each with a Resume typed
+    into that agent's session in that slot. Kept from the first refusal;
+    gone with the first call let through after. One mark per agent and
+    slot, each saying which (held_file)."""
+    hf = held_file(sf)
     try:
         if held:
             if not os.path.exists(hf) and session:
                 with open(hf, "w") as f:
-                    json.dump({"session": session, "since": int(now)}, f)
+                    json.dump({"session": session, "since": int(now), "agent": AGENT, "slot": int(SLOT) if SLOT.isdigit() else 1}, f)
         elif os.path.exists(hf):
             os.remove(hf)
     except OSError:
         pass
 
 
-# What a held session may still do (R251): keep its own notes. Its memory and
+# What a held session may still do: keep its own notes. Its memory and
 # its scratchpad are files on the machine it runs on, nothing the controller
 # serves, and refusing them left a session told to wait with nowhere to say
-# where it was.
+# where it was. An edit from any agent reaches here as Edit, through
+# bb-agent-hook, or as its own settings name it.
 NOTE_TOOLS = {"Write", "Edit", "MultiEdit", "Read", "NotebookEdit"}
-# ...each agent's own list of what it is doing (Claude's TodoWrite, Codex's
-# update_plan), and each agent's own folder in the home (R95 step 18): an
-# edit from Codex, Copilot or Grok reaches here as Edit, through bb-agent-hook.
-PLAN_TOOLS = {"TodoWrite", "update_plan"}
-NOTE_DIRS = (".claude", ".codex", ".copilot", ".grok")
+
+
+def note_places():
+    """(the tools, the folders) a held session's notes are, as every
+    agent's row says them (lib/agentids.py): its own tools that keep its
+    list of what it is doing (hooks.plan), and its own folders, which are
+    its home (hooks.home, or the folder its variable names), else the top
+    folder its conversations are kept under, the folder they are kept in
+    itself (transcripts.dir) and the folder of its own under /tmp a view
+    keeps for it (launch.view.tmp). No agent is named here, so one added
+    by a pack keeps its notes as any other does."""
+    import agentids                                                 # noqa: PLC0415
+    tools, homes, places = set(), set(), set()
+    for r in agentids.rows():
+        h = r.get("hooks") if isinstance(r.get("hooks"), dict) else {}
+        tools |= {t for t in h.get("plan") or [] if isinstance(t, str)}
+        tdir = str((r.get("transcripts") or {}).get("dir") or "") if isinstance(r.get("transcripts"), dict) else ""
+        own = str(h.get("home") or "") or tdir.split("/")[0]
+        homes |= {d for d in (own, tdir) if d and not d.startswith("/") and ".." not in d.split("/")}
+        if h.get("home_env") and os.environ.get(str(h["home_env"]), "").startswith("/"):
+            places.add(os.path.normpath(os.environ[str(h["home_env"])]))
+        tmp = (((r.get("launch") or {}).get("view") or {}).get("tmp") or "") if isinstance(r.get("launch"), dict) else ""
+        if tmp and "/" not in tmp:
+            places.add(os.path.join("/tmp", str(tmp).replace("{uid}", str(os.getuid()))))
+    home = os.environ.get("HOME", "/nonexistent")
+    places |= {os.path.join(at, d) for at in (home, os.path.realpath(home)) for d in homes}
+    return tools, places
 
 
 def own_notes():
@@ -345,7 +383,11 @@ def own_notes():
     except (ValueError, OSError):
         return False
     tool = str(call.get("tool_name") or "")
-    if tool in PLAN_TOOLS:
+    try:
+        plan, roots = note_places()
+    except Exception:                                               # noqa: BLE001 (no rows: no notes, and the hold says why)
+        plan, roots = set(), set()
+    if tool in plan:
         return True
     if tool not in NOTE_TOOLS:
         return False
@@ -355,15 +397,12 @@ def own_notes():
         return False
     # The path as written with its `..` taken out, and the path its links
     # lead to: a session's own folder holds links of AerieOS's making
-    # (~/.claude/projects leads to the store's copy of every account's
-    # projects), so a memory there resolves outside the home, and either
-    # one inside a folder of notes is a note.
+    # (an agent's conversations folder leads to the store's copy of every
+    # account's projects), so a memory there resolves outside the home, and
+    # either one inside a folder of notes is a note.
     said = os.path.normpath(os.path.join(os.getcwd(), given))
     real = os.path.realpath(given)
-    home = os.environ.get("HOME", "/nonexistent")
-    roots = {os.path.join(h, d) for h in (home, os.path.realpath(home)) for d in NOTE_DIRS}
-    return any(p.startswith(r + os.sep) for p in (said, real) for r in roots) \
-        or any(p.startswith("/tmp/claude-") for p in (said, real))
+    return any(p == r or p.startswith(r + os.sep) for p in (said, real) for r in roots)
 
 
 if __name__ == "__main__":

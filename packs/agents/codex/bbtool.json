@@ -1,56 +1,125 @@
 {
- "about": "Codex CLI, run by sessions as codex",
+ "about": "OpenAI's coding agent, Codex CLI, as a session's agent: handed the briefing and held by AerieOS's guards through its own hooks. It signs in with a ChatGPT account, from its page or in its own terminal, or runs on an OpenAI API key.",
  "agent": {
   "allow": {
    "file": ".codex/rules/aerieos.rules",
    "how": "rules-file",
    "rule": "prefix_rule(pattern={argv}, decision=\"allow\")"
   },
-  "briefing": "instructions-file",
   "command": "codex",
-  "guards": "hooks",
-  "install": {
-   "also": [],
-   "bin": ".local/bin/codex",
-   "env": {
-    "CODEX_INSTALL_DIR": "{home}/.local/bin"
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "hooks": {
+   "events": {
+    "asking": "PermissionRequest",
+    "pre": "PreToolUse",
+    "prompt": "UserPromptSubmit",
+    "recall": "PostCompact",
+    "stop": "Stop"
    },
-   "fetch": [
-    {
-     "found": {
-      "from": "github-asset"
-     },
-     "sha256": "b698d8eb50c0fbe0214ea57b5bf2af439054108404c6d2b872989db02f4bd574",
-     "to": "dl/install.sh",
-     "track": {
-      "repo": "openai/codex",
-      "resolver": "github-release",
-      "trim_prefix": "rust-v"
-     },
-     "url": "https://github.com/openai/codex/releases/download/rust-v{version}/install.sh",
-     "version": "0.171.0"
-    }
+   "file": "hooks.json",
+   "home": ".codex",
+   "home_env": "CODEX_HOME",
+   "keep": "others",
+   "log": {
+    "from": "payload"
+   },
+   "payload": "snake",
+   "plan": [
+    "update_plan"
    ],
-   "fresh": "",
-   "online": "Its installer downloads the Codex CLI package for this machine from releases.openai.com or github.com/openai/codex's releases, and checks it against the sha256 GitHub states for that release.",
-   "pin": [
-    "CODEX_RELEASE",
-    "{v}"
-   ],
-   "rev": 2,
-   "steps": [
-    [
-     "sh",
-     "{dir}/dl/install.sh"
-    ]
-   ]
+   "shape": "grouped"
   },
-  "latest_url": "https://registry.npmjs.org/@openai/codex/latest",
-  "login_job": "codex-login",
-  "logout_job": "codex-logout",
+  "launch": {
+   "base": [
+    "--no-alt-screen"
+   ],
+   "briefing": {
+    "args": [
+     "-c",
+     "developer_instructions={json}"
+    ],
+    "how": "arg-json"
+   },
+   "effort_args": [
+    "-c",
+    "model_reasoning_effort=\"{effort}\""
+   ],
+   "first_prompt": {
+    "how": "after-dashdash"
+   },
+   "hook_trust": {
+    "arg": "-c",
+    "bypass": "--dangerously-bypass-hook-trust",
+    "home": ".codex",
+    "home_env": "CODEX_HOME",
+    "script": "bb-codex-trust"
+   },
+   "model_args": [
+    "-m",
+    "{model}"
+   ],
+   "more_dirs": [
+    "--add-dir",
+    "{dir}"
+   ],
+   "own_server": "--no-daemon",
+   "respawn": [
+    "resume",
+    "--last"
+   ],
+   "resume": {
+    "args": [
+     "resume",
+     "{id}"
+    ],
+    "store": {
+     "find": "sessions",
+     "name": "rollout-*-{id}.jsonl",
+     "put": "sessions/{date}/rollout-{stamp}-{id}.jsonl"
+    }
+   },
+   "signed_in": {
+    "out_starts": "not logged in",
+    "status": [
+     "codex",
+     "login",
+     "status"
+    ]
+   },
+   "trust": {
+    "file": "config.toml",
+    "how": "toml-table",
+    "line": "trust_level = \"trusted\"",
+    "table": "projects"
+   }
+  },
+  "log": "rollout",
+  "mcp": {
+   "file": ".codex/config.toml",
+   "table": "mcp_servers"
+  },
+  "models": [
+   "gpt-6.1-sol",
+   "gpt-6-sol",
+   "gpt-6-astra",
+   "gpt-6-luna",
+   "gpt-5.6-sol",
+   "gpt-5.6-terra",
+   "gpt-5.6-luna",
+   "gpt-5.5"
+  ],
+  "name": "ChatGPT",
+  "page": {
+   "guards": "the same guards through Codex's own hooks (before a tool, a prompt, the stop, its permission prompt and after a summary), but for the code map's hint before a search, which it has no tool for"
+  },
   "product": "Codex CLI",
   "provider": "OpenAI",
-  "reported": "codex",
   "signin": {
    "flow": {
     "code_after": "Enter this one-time code",
@@ -85,19 +154,91 @@
     "--device-auth"
    ]
   },
-  "state": "hooks",
-  "tool": "codex-cli",
-  "transcripts": ".codex/sessions",
-  "update_job": "codex-update"
+  "transcripts": {
+   "dir": ".codex/sessions"
+  }
  },
- "format": 5,
- "framework": "5.2",
+ "format": 7,
+ "framework": "7.6",
+ "install": {
+  "fetch": [
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux/amd64",
+    "sha256": "c354d08714521549f1b7f68de00c1eceab1672ef621f421e803ba056a7a51013",
+    "to": "dl/codex.tar.gz",
+    "track": {
+     "repo": "openai/codex",
+     "resolver": "github-release",
+     "trim_prefix": "rust-v"
+    },
+    "url": "https://github.com/openai/codex/releases/download/rust-v{version}/codex-package-x86_64-unknown-linux-musl.tar.gz",
+    "version": "0.174.0"
+   },
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux/arm64",
+    "sha256": "9f1bb312a958178ac3e08a1cadb39a9f1a7eaa8db49de69108e53c4500a5e90a",
+    "to": "dl/codex.tar.gz",
+    "track": {
+     "repo": "openai/codex",
+     "resolver": "github-release",
+     "trim_prefix": "rust-v"
+    },
+    "url": "https://github.com/openai/codex/releases/download/rust-v{version}/codex-package-aarch64-unknown-linux-musl.tar.gz",
+    "version": "0.174.0"
+   }
+  ],
+  "steps": [
+   [
+    "sh",
+    "{dir}/install.sh"
+   ]
+  ],
+  "verify": [
+   "sh",
+   "{dir}/verify.sh"
+  ]
+ },
+ "kind": "agent",
  "label": "ChatGPT",
+ "layout": {
+  "bin": [
+   "bin"
+  ],
+  "tool": "bin/codex"
+ },
  "maker": "OpenAI",
  "name": "codex",
+ "notes": {
+  "from": "github-release",
+  "url": "https://github.com/openai/codex/releases/tag/rust-v{version}"
+ },
  "platforms": [
-  "linux/*"
+  "linux/amd64",
+  "linux/arm64"
  ],
- "terms": [],
+ "terms": [
+  {
+   "label": "OpenAI's Terms of Use (a ChatGPT account)",
+   "url": "https://openai.com/policies/terms-of-use/"
+  },
+  {
+   "label": "OpenAI's Services Agreement (an API key, business plans)",
+   "url": "https://openai.com/policies/services-agreement/"
+  },
+  {
+   "label": "OpenAI's Usage Policies",
+   "url": "https://openai.com/policies/usage-policies/"
+  },
+  {
+   "label": "Codex CLI (Apache 2.0)",
+   "url": "https://github.com/openai/codex/blob/main/LICENSE"
+  }
+ ],
  "tier": "official"
 }

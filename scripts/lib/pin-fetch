@@ -50,7 +50,22 @@ print(version, digest, url)
 PY
 read -r version want url < "$tmp/pin"
 
-curl -fsSL --retry 3 -o "$tmp/file" "$url" || { echo "pin-fetch: could not download ${url}" >&2; exit 1; }
+# Tried five times, a growing wait between, whatever the failure was: a name
+# that did not resolve, a connection refused or reset, a timeout, a 5xx.
+# curl's own --retry leaves the first two alone, and the option that takes
+# them is newer than the curl of the oldest system this runs on.
+# PIN_FETCH_WAIT is the first wait's seconds (the tests' 0).
+fetched=""
+for try in 1 2 3 4 5; do
+    if curl -fsSL --connect-timeout 30 -o "$tmp/file" "$url"; then
+        fetched=1
+        break
+    fi
+    [ "$try" -lt 5 ] || break
+    echo "pin-fetch: ${url} did not come (try ${try} of 5): trying again" >&2
+    sleep $(( try * ${PIN_FETCH_WAIT:-5} ))
+done
+[ -n "$fetched" ] || { echo "pin-fetch: could not download ${url}" >&2; exit 1; }
 got="$(sha256sum "$tmp/file")"
 got="${got%% *}"
 if [ "$got" != "$want" ]; then

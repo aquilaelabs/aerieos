@@ -23,7 +23,7 @@ that actually says so is the shebang on its first line. So a file whose
 extension this module does not know is opened and its first two bytes read.
 Nothing is executed from here, ever: the tab downloads and it reads.
 
-What a session looks with is in dist/ too (R96): a reel's sheet under
+What a session looks with is in dist/ too: a reel's sheet under
 dist/reel/NAME, a page's shot under dist/shot and an emulator's under
 dist/emu, each with a record of who asked and when. Those are not what the
 project ships, so the listing
@@ -39,10 +39,19 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 import zipfile
 from pathlib import Path
+import refusals
+import statefile
+
+# The names an agent's id is taken back out of (scripts/lib/agentids.py).
+_lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
+if _lib not in sys.path:
+    sys.path.append(_lib)
+import agentids  # noqa: E402
 
 WORKSPACE = None
 WORKTREES = None          # <workspace>/.worktrees: each account's tree, by uid
@@ -58,12 +67,11 @@ instance_states = None
 phone_summary = None
 
 DIST = "dist"
-UID_RE = re.compile(r"^u_[0-9a-f]{8}$")
 # The project's "captures kept" days, set by server.py from prefs.
 capture_days = None
-# ...and how many dev builds of each kind it keeps (R105), from prefs too.
+# ...and how many dev builds of each kind it keeps, from prefs too.
 dev_keep = None
-# The routes this project has a signing key for (signing.py, R106), set by
+# The routes this project has a signing key for (signing.py), set by
 # the server: what Sign on an .apk or .aab row may offer.
 sign_routes = None
 # scripts/lib/capture.py, loaded by path: captures(dist) and prune(dist, days, names).
@@ -77,6 +85,10 @@ KINDS = {
     ".ipa": "ipa", ".deb": "deb", ".rpm": "rpm",
     ".exe": "exe", ".msi": "msi", ".dmg": "dmg", ".appimage": "appimage",
     ".sh": "script", ".bash": "script", ".zsh": "script", ".ps1": "script",
+    # What somebody looked with, kept in dist/ under a folder of their own
+    # naming: listed, and never taken for the build last shipped.
+    ".png": "picture", ".jpg": "picture", ".jpeg": "picture", ".webp": "picture", ".gif": "picture",
+    ".mp4": "picture", ".webm": "picture",
 }
 
 # How much of a script the View control will show. A shipped installer is a
@@ -103,11 +115,12 @@ def configure(*, workspace, worktrees=None, capture=None, state=None, write_json
 
 def _tree(project, tree=""):
     """The tree whose dist/ is meant: the project directory, or an account's
-    worktree of it by uid, None for a uid that is not one (B237). A second
+    worktree of it by its folder (the uid, with the agent and the slot it is
+    for), None for a name that is no session's. A second
     account's session builds in its worktree, and its build lands there."""
     if not tree:
         return WORKSPACE / project
-    if not UID_RE.match(str(tree)) or WORKTREES is None:
+    if not agentids.tree_of(tree) or WORKTREES is None:
         return None
     return WORKTREES / project / str(tree)
 
@@ -177,7 +190,7 @@ def listing(project, tree=""):
 
 def branches(project):
     """[{uid, branch, artifacts}] for each account's worktree of this project
-    with something in its dist/ (B237). A second account's build lands in its
+    with something in its dist/. A second account's build lands in its
     worktree, where the tab used to never look, so its first build showed
     nothing. Listed apart from the project's own dist/, which is what ships:
     a branch's build is that branch's until it is merged."""
@@ -186,11 +199,11 @@ def branches(project):
     if base is None or not base.is_dir():
         return out
     for d in sorted(base.iterdir()):
-        if not UID_RE.match(d.name) or not d.is_dir():
+        if not (who := agentids.tree_of(d.name)) or not d.is_dir():
             continue
         rows = listing(project, d.name)
         if rows:
-            out.append({"uid": d.name, "branch": _branch_of(d), "artifacts": rows})
+            out.append({"uid": who[0], "tree": d.name, "agent": who[1], "slot": who[2], "branch": _branch_of(d), "artifacts": rows})
     return out
 
 
@@ -264,13 +277,11 @@ def source_zip(project):
         return None
     files, sha = [], ""
     if (root / ".git").exists():
-        p = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "-co", "--exclude-standard"],
-                           capture_output=True, timeout=60, check=False)
-        if p.returncode == 0:
+        import git as gitview                               # noqa: PLC0415
+        p = gitview.read_run(root, "ls-files", "-z", "-co", "--exclude-standard", timeout=60, text=False)
+        if p is not None and p.returncode == 0:
             files = [f for f in p.stdout.decode("utf-8", "replace").split("\0") if f]
-        q = subprocess.run(["git", "-C", str(root), "rev-parse", "--short", "HEAD"],
-                           capture_output=True, text=True, timeout=10, check=False)
-        sha = q.stdout.strip() if q.returncode == 0 else ""
+        sha = (gitview.read(root, "rev-parse", "--short", "HEAD", timeout=10) or "").strip()
     if not files:
         skip = {".git", DIST, "node_modules", "build", ".gradle", "__pycache__", ".venv", "target", ".dart_tool"}
         for dp, dns, fns in os.walk(root):
@@ -390,21 +401,21 @@ def pin(project, rel, on, by=""):
     return {"ok": True, "path": rel, "pinned": bool(on)}, 200
 
 
-# ---- dev builds: the newest few builds of each product (R105) ---------------------
+# ---- dev builds: the newest few builds of each product ---------------------
 # A dev build carries its version in its name the way aerie version --file
 # spells it (0.1.0-dev.17-9e09ad3, -dirty when the tree was), and a session
 # building all day leaves one file per build: seven debug APKs, 133 MB, in
-# one day on Shebang-DevBoard (30 Sep). Of each product (the name before its
-# version: Shebang-DevBoard-, Shebang-Voice-) the files of its newest few
+# one day of one Android space. Of each product (the name before its
+# version: Sample-TaskBoard-, Sample-Voice-) the files of its newest few
 # builds stay, whatever follows the version (the project's "dev builds
 # kept", DEV_KEEP unless it says; 0 keeps them all), and the rest go.
 #
 # It counted by the whole name with the version taken out once, which made
-# a renamed build a new kind: Shebang's first builds were -debug.apk and its
+# a renamed build a new kind: one space's first builds were -debug.apk and its
 # later -release.apk, so the three oldest debug builds were "the newest of
-# their kind" for good (85 MB, the operator, 6 Oct). A build that has been
+# their kind" for good (85 MB). A build that has been
 # signed keeps its signed copy only: the unsigned file was the signing's
-# input, and a signed one signs again (350 MB of Shebang's 811). A release
+# input, and a signed one signs again (350 MB of that space's 811). A release
 # (no -dev.N) is never swept, nor a file whose name carries no version:
 # nothing here can tell those are superseded, so the tab says so instead.
 DEV_KEEP = 3
@@ -427,6 +438,10 @@ def sweep_dev_builds(project, keep=DEV_KEEP):
     copy alone. Returns the names removed; `keep` 0 removes nothing."""
     root = dist_dir(WORKSPACE / project) if WORKSPACE else None
     if not keep or root is None or not root.is_dir():
+        return []
+    # The pins cannot be read: which builds a person kept is not known, so
+    # none is removed until the file is mended.
+    if PINS and statefile.bad(PINS):
         return []
     # A pinned one is kept, and is not one of the `keep` beside it.
     held = {Path(r).name for r in pins(project) if r.count("/") == 1}
@@ -512,7 +527,7 @@ def start():
 def tab_view(name, uid):
     """The Artifacts view's whole read for one project, as account `uid`
     sees it: what it built, each account's own builds from its worktree
-    (B237) apart from dist/, which is what ships, what the project can and
+    apart from dist/, which is what ships, what the project can and
     cannot do off this box, its dev instances, and the phone."""
     keep = dev_keep(name) if dev_keep else DEV_KEEP
     sweep_dev_builds(name, keep)
@@ -529,9 +544,9 @@ def tab_view(name, uid):
 
 def download(name, rel, tree=""):
     """One file for the download: ((filename, bytes), 200), or an error and
-    its status. Resolved and prefix-checked in resolve(): a symlink inside
+    its status. Resolved and prefix-checked in resolve: a symlink inside
     dist/ must not turn this into a file server for the whole box. `tree`
-    is an account's worktree by uid, for a build made there (B237)."""
+    is an account's worktree by uid, for a build made there."""
     f = resolve(name, rel, tree)
     if f is None:
         return {"error": "no such artifact"}, 404
@@ -552,7 +567,7 @@ def source_download(name):
     except (OSError, subprocess.SubprocessError) as e:
         return {"error": str(e)}, 500
     if got is None:
-        return {"error": "no such space"}, 404
+        return {"error": refusals.NO_SPACE}, 404
     if isinstance(got, dict):
         return got, 413
     return got, 200

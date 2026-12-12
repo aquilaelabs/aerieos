@@ -25,13 +25,17 @@ Extensions view, open the **…** menu and choose **Install from VSIX…**.
 ## Use
 
 - **AerieOS: Sign In**: enter the controller's address (as you open the
-  dashboard), your AerieOS name and your password. The password is not
-  kept. The extension keeps the same signed cookie a browser gets, in VS
-  Code's secret storage. Changing your password signs it out.
+  dashboard), your AerieOS name and your password, and the code your
+  authenticator app shows if your account has two-factor sign-in. The
+  password is not kept: it is traded once for a token of this editor's
+  own, kept in VS Code's secret storage. The editor is listed under your
+  devices on your Profile, where Sign out ends it, and changing your
+  password signs it out. Its token opens the files of the spaces you may
+  open and your agents' sessions there, and nothing else of the dashboard.
 - **AerieOS: Open Project**: pick a project. It opens as a folder named
   `aerieos:/PROJECT`. A read-only project opens read-only.
-- **AerieOS: Open Agent Session**: pick a project, then Claude, ChatGPT
-  or Copilot: your session of that agent on the project, in a terminal
+- **AerieOS: Open Agent Session**: pick a project, then one of the coding
+  agents the controller has: your session of that agent on the project, in a terminal
   panel, started if it is not running. This is the same terminal the
   dashboard opens, and the same rules decide whether you may type into it;
   an agent not installed or not signed in on the project's node says so
@@ -39,7 +43,8 @@ Extensions view, open the **…** menu and choose **Install from VSIX…**.
   panel leaves the session running; End on the dashboard stops it.
 - **AerieOS: Search Project Files**: search the project's files on the
   controller, then open a match.
-- **AerieOS: Sign Out**.
+- **AerieOS: Sign Out**: ends this editor's sign-in, here and on the
+  controller.
 
 When the session saves a file you have open, the editor reloads it. If you
 save over a file that changed after you opened it, the save is refused, and

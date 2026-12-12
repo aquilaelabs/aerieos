@@ -5,8 +5,8 @@
 // the lines a toolchain's row says (its terms, system packages, what it
 // needs, how its download was checked), where a row stands and the presses
 // the two pages share, the machine's own rows (the NVIDIA
-// driver and the container toolkit) and the tool pack dialog (R77). Not a
-// page: the Toolchains page it was went with R170, the Library in its place.
+// driver and the container toolkit) and the tool pack dialog. Not a
+// page: the Toolchains page it was went, the Library in its place.
 //
 // Loaded BEFORE the page's own script, so everything here is a declaration
 // and nothing runs at load.
@@ -34,21 +34,20 @@ function loadToolchains(){
       clearTimeout(tcSizeTimer); tcSizeTimer = null;
       return;
     }
-    // A reply is kept while it is still about the node on show; reading()
+    // A reply is kept while it is still about the node on show; reading
     // lands every other one in the order asked, since dropping each reply
     // a later ask had overtaken was a livelock on a loaded box: the revision
     // watch, the sizing timer and the settling poll each ask again, and when
     // they asked faster than one read came back, the page sat on its
-    // template, and Forward to a node never said what it held (B154).
+    // template, and Forward to a node never said what it held.
     const node = tcNode;
     const got = await getJSON("/api/toolchains" + (node !== "local" ? `?node=${encodeURIComponent(node)}` : ""));
     if (tcNode !== node) return;
     toolchains = got;
     clearTimeout(tcSizeTimer); tcSizeTimer = null;
-    // ...and while Claude Code's own job runs (R145), which is not a toolchain
-    // job and so moves nothing the tab waits on otherwise.
+    // The sizes a worker measures land without a job: one follow-up while
+    // they do. A row's own install is a job, read on the jobs revision.
     if (toolchains && toolchains.sizing) tcSizeTimer = setTimeout(loadToolchains, 1500);
-    else if ((toolchains?.machine || []).some(m => m.running)) tcSizeTimer = setTimeout(loadToolchains, 3000);
   });
 }
 
@@ -76,9 +75,6 @@ function tcPick(){
   const live = liveAgents();
   if (tcNode === "local") return tcNode;
   let want = tcNode;
-  if (!live.some(n => n.id === want)){
-    try{ want = localStorage.getItem("bb.tcnode") || ""; }catch(e){ want = ""; }
-  }
   if (!live.some(n => n.id === want)) want = live[0]?.id || "";
   tcNode = want;
   return tcNode;
@@ -88,7 +84,7 @@ function tcTickDots(){
   const spans = document.querySelectorAll(".dots");
   if (!spans.length){ clearInterval(tcDotsTimer); tcDotsTimer = null; return; }
   tcDots = (tcDots + 1) % 4;
-  // Only the ones on show are written (R228 step 10): a page left behind
+  // Only the ones on show are written: a page left behind
   // with a job still running there was written to every 400 ms. Kept going
   // while any is on the page, so that page's dots move again when it is.
   const dots = ".".repeat(tcDots);
@@ -139,14 +135,19 @@ function tcNeedsLine(p){
 // Oct): an agreement Install accepts said as one, then the licenses.
 function tcTermsLine(p){
   const link = t => `<a href="${esc(t.url)}" target="_blank" rel="noreferrer">${esc(t.label)}</a>`;
-  const acc = (p.terms || []).filter(t => t.accept), lic = (p.terms || []).filter(t => !t.accept);
-  if (!acc.length && !lic.length) return "";
-  return `<span class="sub tcterms">${acc.length ? `Installing it asks you to accept ${acc.map(link).join(" and ")}.` : ""}${
-    acc.length && lic.length ? " " : ""}${lic.length ? `Licensed: ${lic.map(link).join(", ")}.` : ""}</span>`;
+  const acc = (p.terms || []).filter(t => t.accept), rest = (p.terms || []).filter(t => !t.accept);
+  const lic = rest.filter(t => !tcTermSaid(t)), said = rest.filter(tcTermSaid);
+  if (!acc.length && !rest.length) return "";
+  return `<span class="sub tcterms">${[acc.length ? `Installing it asks you to accept ${acc.map(link).join(" and ")}.` : "",
+    lic.length ? `Licensed: ${lic.map(link).join(", ")}.` : "", ...said.map(link)].filter(Boolean).join(" ")}</span>`;
 }
+// A term that is a sentence of its own, ending in its period: what a maker
+// asks to be shown as written (the attribution its logo is used under),
+// said whole after the licenses and never as one of their list.
+function tcTermSaid(t){ return /\.$/.test(t.label || ""); }
 
-// How an installed toolchain's download was checked when it was installed
-// (R137): against what its publisher states, or not, and why not. Nothing
+// How an installed toolchain's download was checked when it was installed:
+// against what its publisher states, or not, and why not. Nothing
 // for one installed before AerieOS checked.
 function tcVerifiedLine(p){
   const v = p.installed ? p.verified : null;
@@ -156,7 +157,7 @@ function tcVerifiedLine(p){
     : v.algo === "gpg" ? `<span class="sub tcverified">Checked when it was installed: ${esc(v.where)}</span>`
     : `<span class="sub tcverified">Checked when it was installed: its ${esc(v.algo)} matched ${esc(v.where)}</span>`;
 }
-// An installed pack's receipt (R234; the operator, 13 Nov: what a pack's
+// An installed pack's receipt (what a pack's
 // install downloads from somewhere else had no paper trail): the manifest
 // commit the copy here came from, when, how many files landed and how big,
 // and one hash over them all. Under it, each thing the receipt shows that a
@@ -166,7 +167,7 @@ function tcVerifiedLine(p){
 // which is what an install that fetches "the latest" looks like. Nothing for
 // one installed before receipts were kept.
 // What an entry's downloads are held to, as its Details says it in one
-// line (R267; the operator, 20 Nov: one mechanism for every entry, and no
+// line (one mechanism for every entry, and no
 // paragraph where a phrase does): every download pinned, its installer
 // pinned with what it fetches by itself in the entry's own sentence, or not
 // pinned. Which part of an entry is not held is its author's to read (Look
@@ -204,6 +205,9 @@ function tcReceiptLines(p){
     : "Its download was checked, but this node cannot cut the network for a step, so what it ran after that ran with it."}</span>`);
   if (r.net === "online") lines.push(`<span class="sub tcreceipt">${said ? `${said} and each matched ${how}` : "Its download was checked"}; its installer kept the network${
     r.why ? `: ${esc(String(r.why).replace(/\.+$/, ""))}` : ""}.</span>`);
+  // A pack's steps had a view of their own, or this node makes none.
+  if (r.wall === "walled") lines.push(`<span class="sub tcreceipt">Its install steps ran in a view of their own: only its own folder was theirs to write, and this node's other tools and files were out of their reach.</span>`);
+  if (r.wall === "open") lines.push(`<span class="sub tcreceipt">This node gives a pack's steps no view of their own, so its install steps ran as the node's job account does, with that account's files in reach.</span>`);
   if (r.stale) lines.push(`<span class="sub warn tcreceipt">This copy is from an earlier manifest: the one kept now is <code>${short(r.stale)}</code>. Install again takes what that one installs.</span>`);
   if (r.before) lines.push(`<span class="sub warn tcreceipt">The same manifest left other files here the time before (receipt <code>${short(r.before)}</code>): something its install fetches has changed.</span>`);
   if (r.differs?.length) lines.push(`<span class="sub warn tcreceipt">The same manifest left other files on ${esc(r.differs.map(d => d.node).join(", "))} (receipt ${
@@ -233,12 +237,12 @@ function packMachineState(r, absent = ""){
     : packState(st === "nocard" ? "installed, no card now" : "installed, Docker not configured", "warn");
 }
 // A toolchain, a pack or an agent with nothing else to say of it: installed,
-// behind what is out, a copy an earlier manifest made, or installed in a
-// version nobody could read.
+// behind what is out, a copy an earlier manifest made, or on a node that
+// has not listed its store yet, where nobody knows whether it is there.
 function packHeldState(r){
   if (r.installed && !r.update && r.receipt?.stale) return packState("installed from an earlier manifest", "warn");
   if (r.installed) return packState(r.update ? "software update available" : "installed", r.update ? "warn" : "ok");
-  if (r.unknown) return packState("installed, version unknown");
+  if (r.unknown) return packState("not reported by the node yet");
   return packState("");
 }
 // The version installed, as a pill, or "" where there is none to name: a
@@ -246,10 +250,55 @@ function packHeldState(r){
 function packVersionPill(r){
   return r.version && r.version !== "-" && r.version !== "present" ? `<span class="pill" title="installed">${esc(r.version)}</span>` : "";
 }
+// The pill that says a newer version is out, or "" where none is: the one a
+// Library card, an Installed row and a thing's own page wear.
+function packOutPill(r){
+  return r.update && r.latest ? ` <span class="pill warn" title="update available">${esc(r.latest)} is out</span>` : "";
+}
+// What a row's running job is doing, in one word, the same on every page
+// that draws the row: one already on the node is being updated, whichever
+// page pressed it.
+function packDoing(r){
+  return r.doing === "remove" ? "removing" : r.doing === "check" ? "checking" : r.doing === "deploy" ? "deploying"
+    : r.installed ? "updating" : "installing";
+}
 // What the node's last job said went wrong with a toolchain or a pack, as
 // the line under its name, or "": nothing while its own job runs.
-function packJobErr(r, job){
-  return !r.running && (r.kind === "toolchain" || r.kind === "pack") && job?.errors?.[r.name] ? `<div class="sub bad">${esc(job.errors[r.name])}</div>` : "";
+// Where that was a refusal because something runs from it, and this person
+// may install there: who holds it, and the press that ends those and tries
+// again (tcEndHeld).
+function packJobErr(r, job, may){
+  if (r.running || r.queued || !(r.kind === "toolchain" || r.kind === "pack") || !job?.errors?.[r.name]) return "";
+  const held = may?.install && job.node && job.node !== "local" ? job.held?.[r.name] || [] : [];
+  return `<div class="sub bad">${esc(job.errors[r.name])}</div>` + (held.length
+    ? `<div class="sub tcheld">Held by ${esc(tcHeldSaid(held))}. <button type="button" data-tcend="${esc(r.name)}" data-tcnode="${esc(job.node)}">End ${held.length === 1 ? "it" : "these"} and ${job.action === "remove" ? "remove" : "update"}</button></div>` : "");
+}
+// What holds a toolchain, in words: each program, and whose session it is.
+function tcHeldSaid(held){
+  return held.map(u => u.project ? `${u.what} in ${u.project}'s session` : u.what).join(", ");
+}
+// The press on a refused row's End these and update: asked once, naming
+// what ends, then the refused job (an install or a removal) sent again
+// with those to end first. The holders are the ones the page's read of
+// that node's last job named.
+async function tcEndHeld(b){
+  const name = b.dataset.tcend, node = b.dataset.tcnode;
+  const job = [lib?.job, inst?.job, entryLib?.job, toolchains?.job]
+    .find(j => j && j.node === node && j.held?.[name]);
+  const held = job?.held?.[name] || [];
+  if (!held.length) return;
+  const gone = job.action === "remove", word = gone ? "remove" : "update";
+  if (!await askYes("A language server starts again by itself; a build or a test run ended here is lost.",
+      {title: `End what holds ${name} and ${word} it?`, verb: `End and ${word}`, danger: true, parts: [
+        {head: "Ended on the node", lines: held.map(u => u.project ? `${u.what}, in ${u.project}'s session` : u.what)}]})) return;
+  await pressing(b, async () => {
+    busy(b, "Ending");
+    const j = await postJSON("/api/toolchains", {action: gone ? "remove" : "install", names: [name], node, end: held.map(u => u.pid)});
+    if (j.error) notify(j.error, true);
+    else notifyJob(j.job, `${gone ? "removing" : "updating"} ${name}`);
+    await Promise.all([shown("library") || shown("entry") ? loadLibrary() : null, shown("entry") ? loadEntry() : null,
+      shown("installed") || shown("thing") ? loadInstalled() : null]);
+  });
 }
 
 // What a page's read of a node tells the store's own state. The lines a
@@ -273,6 +322,17 @@ async function toolchainsFor(node){
   if (!toolchains || toolchains.stub || toolchains.nonode || toolchains.error || tcNode !== node) await loadToolchains();
   return toolchains;
 }
+// A press on a page acts on that page's own node. The store's verbs act on
+// tcNode, which each of the Library and Installed sets when it reads; side
+// by side on two nodes, a press on one went to whichever had read last. A
+// press says its page's node first: where that is another node than the
+// store is on, the store moves to it and its rows are read before anything
+// is asked or sent.
+async function tcOn(node){
+  if (!node || node === tcNode) return;
+  tcNode = node; toolchains = null; tcDriverPick = "";
+  await loadToolchains();
+}
 
 // Deploy a service on a node as a written container, or take it off: the
 // build is a job whose row the Containers page has, said when one starts.
@@ -281,13 +341,7 @@ function packDeploy(b, node, r, act, after){
   return sayPost(b, off ? "Removing" : "Deploying", "/api/library", {action: act, node, pack: r.name},
     j => j.job ? `${off ? "removing" : "deploying"} ${r.label}: its row on the Containers page has the build` : "", after);
 }
-// Install a coding agent on a node, or update the one there. An update ends
-// the agent's sessions on the node first, so it is asked.
-async function agentUpdate(b, node, r, after){
-  if (r.installed && !await askYes(`Update ${r.label} on ${nodeNameOf(node)}? Its sessions there end first; they start again from the space rows.`)) return;
-  await sayPost(b, "Asking", "/api/agents", {action: "install", node, agent: r.agent || ""}, "", after);
-}
-// ---- tool packs (R77) -------------------------------------------------------
+// ---- tool packs -------------------------------------------------------
 // The one dialog the Library's Add tool pack and a pack's Edit open (tpDraw).
 // A pack is looked at before it is added: the dialog fetches its manifest at a
 // commit and shows what it would download and run, and Add keeps exactly that
@@ -297,9 +351,9 @@ let tpEdit = null;             // the dialog's pack: "" for Add tool pack, else 
 // an uploaded archive of its files); a pack made here edits by the last two.
 let tpForm = {url: "", seen: null, error: "", busy: "", from: "repo", text: "", file: null, catalog: null, what: "pack", app: null};
 const TP_BLANK = () => ({url: "", seen: null, error: "", busy: "", from: "repo", text: "", file: null, catalog: null,
-                         // What is being added (R170 step 3): a tool pack, or an app of the person's own (its compose file).
+                         // What is being added: a tool pack, or an app of the person's own (its compose file).
                          what: "pack", app: {id: "", name: "", what: "", port: "", compose: "", editing: ""}});
-// The vetted catalog (R169 step 4): its index as /api/catalog answers it,
+// The vetted catalog: its index as /api/catalog answers it,
 // read when the page opens and on Refresh, never polled.
 let tpCatalog = null;
 function loadCatalog(fresh){
@@ -335,13 +389,22 @@ function tpSeen(seen, was, offer = true){
   // from the manifest's own list.
   const dls = seen.downloads || (m.fetch || []).map(f => ({...f, held: f.sha256 ? "sha256" : "signed", keys: f.signed?.keys || "", platform: f.platform || ""}));
   const keeps = seen.held?.word === "installer" ? String(seen.held.why || "").replace(/\.+$/, "") : "";
+  // Where its steps would run on the node the page is on, as the node says
+  // before anything is installed: said for a pack that runs any.
+  const ps = toolchains?.steps, on = esc(toolchains?.node_name || "this node");
+  const where = !ps || !((m.steps || []).length || m.verify) ? ""
+    : ps.wall ? `<div class="sub" data-tpwhere="walled">On ${on} its install steps run in a view of their own: only its own folder is theirs to write, and the node's other tools and files are out of their reach.</div>`
+    : `<div class="sub" data-tpwhere="open">${on} gives a pack's steps no view of their own: they run as the node's job account, with that account's files${ps.docker ? " and its Docker access" : ""} in reach.</div>`;
   return `<div class="tpseen">
     <div class="name">${esc(m.label)} <span class="pill">${esc(m.name)}</span> <span class="sub">${seen.here
       ? `as given here, ${seen.nfiles} file${seen.nfiles === 1 ? "" : "s"}` : `at ${esc(seen.commit.slice(0, 12))}`}</span></div>
     ${m.about ? `<div class="sub">${esc(m.about)}</div>` : ""}
+    ${(m.unread || []).map(k => `<div class="sub warn" data-tpunread>Not read by this AerieOS: <code>${esc(k)}</code>. A key written for a later version is passed over, and so is a misspelled one.</div>`).join("")}
+    ${(m.going || []).map(g => `<div class="sub warn" data-tpgoing>Marked as going: <code>${esc(g.key)}</code>. ${esc(g.instead)}. This AerieOS still reads it.</div>`).join("")}
     <div class="sub">Installs ${seen.here ? "by copying these files to the node" : "by fetching the repository at that commit"}${steps ? `, then running ${steps}` : ""}${
       m.verify ? `, and checks it with ${w(m.verify)}` : ""}; on ${esc((m.platforms || []).join(", "))}.</div>
     ${verbs}
+    ${where}
     ${Object.keys(m.system || {}).length ? `<div class="sub">System packages it installs first: ${Object.entries(m.system).map(([k, v]) => `${esc(k)} <code>${esc(v.join(" "))}</code>`).join("; ")}; a node of another package manager is not offered it.</div>` : ""}
     ${(m.fetch || []).length ? `<div class="sub">It declares what it downloads, each held to ${dls.some(f => f.held === "signed") ? "its sha256 or its publisher's signature" : "its sha256"} before its ${
       keeps ? `installer runs, which keeps the network (${esc(keeps)})` : "steps run with no network"}: ${
@@ -356,30 +419,30 @@ function tpSeen(seen, was, offer = true){
     ${m.pack_agent ? `<div class="sub">It brings a coding agent, ${esc(m.pack_agent.name || m.name)} (<code>${esc(m.pack_agent.command || "")}</code>), handed the briefing and held by AerieOS's guards through its own hooks.${
       tpForm?.catalog ? "" : " A pack added here offers its agent only where Controller settings, under Vetted catalog, says to offer coding agents from packs added here: nobody vetted this one."}</div>` : ""}
     ${m.touches?.root ? `<div class="hint warn">It needs root on the node to install: only an administrator adds it.</div>` : ""}
-    ${(m.terms || []).length ? `<div class="sub">Under ${m.terms.map(t => t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.label)}</a>` : esc(t.label)).join(", ")}.</div>` : ""}
+    ${(m.terms || []).length ? `<div class="sub">${(link => [m.terms.some(t => !tcTermSaid(t)) ? `Under ${m.terms.filter(t => !tcTermSaid(t)).map(link).join(", ")}.` : "",
+      ...m.terms.filter(tcTermSaid).map(link)].filter(Boolean).join(" "))(t => t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.label)}</a>` : esc(t.label))}</div>` : ""}
     ${seen.guidance ? `<div class="sub">Comes with guidance a session reads as <code>aerie help tool-${esc(m.name)}</code>.</div>` : ""}
     ${seen.plain && offer ? `<div class="hint warn">Fetched over plain http: what Add keeps is this commit, checked by its hash, but read what it runs here before you add it.</div>` : ""}
   </div>`;
 }
 
-// An app of the person's own (R170 step 3, the Library's Add your own): a
+// An app of the person's own (the Library's Add your own): a
 // compose file with the blanks New container fills, its id, name, what it
 // is and its port; Look checks it the way the catalog's apps are held (every
 // image pinned, no blank but the known ones) and says what it would run;
 // Add keeps it at tier sideloaded, and it is offered as any app is.
-function tpAppHtml(f){
+function tpAppCells(f){
   const a = f.app, ed = !!a.editing;
-  return `<div class="field setrow col ctlrow">${lbl("tpAppName", "Name", "what the card says")}
-      <input id="tpAppName" value="${esc(a.name)}" maxlength="60" autocomplete="off" placeholder="Notes"></div>
-    <div class="field setrow col ctlrow">${lbl("tpAppId", "Id", "its name as a container and in the address: lower-case letters, digits and dashes")}
-      <input id="tpAppId" value="${esc(a.id)}" maxlength="32" autocomplete="off" spellcheck="false" placeholder="notes"${ed ? " disabled" : ""}></div>
-    <div class="field setrow col ctlrow">${lbl("tpAppWhat", "What it is", "one line, as the card says it")}
-      <input id="tpAppWhat" value="${esc(a.what)}" maxlength="200" autocomplete="off" placeholder="a notebook with a web page"></div>
-    <div class="field setrow col ctlrow">${lbl("tpAppPort", "Port", "the port it answers on; New container offers it, and a person can pick another")}
-      <input id="tpAppPort" type="number" min="1" max="65535" value="${esc(String(a.port || ""))}" placeholder="8080"></div>
-    <div class="field">${lbl("tpAppCompose", "Its compose file", "images pinned to a tag, never latest; ${PORT}, ${DATA}, ${MEDIA}, ${PUID}, ${PGID} and ${TZ} are the blanks New container fills")}
-      <textarea id="tpAppCompose" class="mono" rows="12" spellcheck="false" autocomplete="off"
-        placeholder='services:\n  notes:\n    image: ghcr.io/owner/notes:1.2.3\n    ports:\n      - "\${PORT}:8080"\n    volumes:\n      - \${DATA}/notes:/data'>${esc(a.compose)}</textarea></div>`;
+  return [
+    formField("tpAppName", "Name", `<input id="tpAppName" value="${esc(a.name)}" maxlength="60" autocomplete="off" placeholder="Notes">`, {help: "what the card says"}),
+    formField("tpAppId", "Id", `<input id="tpAppId" value="${esc(a.id)}" maxlength="32" autocomplete="off" spellcheck="false" placeholder="notes"${ed ? " disabled" : ""}>`,
+      {help: "its name as a container and in the address: lower-case letters, digits and dashes"}),
+    formField("tpAppWhat", "What it is", `<input id="tpAppWhat" value="${esc(a.what)}" maxlength="200" autocomplete="off" placeholder="a notebook with a web page" data-ph-short="one line">`,
+      {help: "one line, as the card says it"}),
+    formField("tpAppPort", "Port", `<input id="tpAppPort" type="number" min="1" max="65535" value="${esc(String(a.port || ""))}" placeholder="8080">`,
+      {help: "the port it answers on; New container offers it, and a person can pick another", short: true}),
+    formField("tpAppCompose", "Its compose file", `<textarea id="tpAppCompose" class="mono" rows="12" spellcheck="false" autocomplete="off" placeholder='services:\n  notes:\n    image: ghcr.io/owner/notes:1.2.3\n    ports:\n      - "\${PORT}:8080"\n    volumes:\n      - \${DATA}/notes:/data'>${esc(a.compose)}</textarea>`,
+      {help: "images pinned to a tag, never latest; ${PORT}, ${DATA}, ${MEDIA}, ${PUID}, ${PGID} and ${TZ} are the blanks New container fills", wide: true})];
 }
 function tpAppSeen(seen){
   return `<div class="tpseen">
@@ -407,7 +470,7 @@ async function tpOpenApp(id){
   tpDraw();
 }
 
-// The dialog Add tool pack and a row's Edit open (the operator, 19 Oct): the
+// The dialog Add tool pack and a row's Edit open: the
 // repository, Look, what it would install and run, then Add. A pack already
 // here is looked at again as Edit opens, so its foot is Remove, Close and,
 // when the repository has moved on, Update: three short words that sit on
@@ -417,45 +480,46 @@ async function tpOpenApp(id){
 // What is being added: a tool pack (a toolchain of the person's choosing,
 // giving sessions aerie tool verbs) or an app (a container the Containers page
 // runs). An agent pack is a tool pack with an agent block, so it is the first.
-function tpWhatHtml(f){
-  return `<div class="field"><label id="tpWhatLabel">What</label>
+function tpWhatCell(f){
+  return `<div class="fcell fwide"><span class="lbl" id="tpWhatLabel">What</span>
     <div class="pseg" role="group" aria-labelledby="tpWhatLabel">${[["pack", "A tool pack"], ["app", "An app"]]
       .map(([k, t]) => `<button type="button" data-tpwhat="${k}" class="${f.what === k ? "on" : ""}" aria-pressed="${f.what === k}">${t}</button>`).join("")}</div>
     <div class="hint">${f.what === "app" ? "A compose file of your own, offered in New container and on the Library's Apps cards like the catalog's, kept as sideloaded."
       : `A tool pack installs on a node like any toolchain and gives a session aerie tool verbs; a pack with an agent block is a coding agent. Help's <a href="#/help/tool-packs">Tool packs</a> says how to write one.`}
       One meant for everybody goes to the vetted catalog: <a href="#/help/submitting">Submitting to the catalog</a> says how.</div></div>`;
 }
-function tpFromHtml(f, here){
-  const seg = here ? "" : `<div class="field"><label id="tpFromLabel">From</label>
-    <div class="pseg" role="group" aria-labelledby="tpFromLabel">${[["repo", "A repository"], ["paste", "Paste bbtool.json"], ["upload", "Upload files"]]
+// Where it comes from: a vetted catalog's entry says so in a line; any other
+// is cells of the form, the choice of where and then the repository, the
+// text or the files.
+function tpCatalogLine(f){
+  return `<div class="field"><div class="sub">From the vetted catalog: <b>${esc(f.catalog.name)}</b> at <code>${esc(f.catalog.url)}</code>, commit ${esc(f.catalog.commit.slice(0, 12))}, its archive checked against the catalog's sha256 on the way in.</div></div>`;
+}
+function tpFromCells(f, here){
+  const seg = here ? "" : `<div class="fcell fwide"><span class="lbl" id="tpFromLabel">From</span>
+    <div class="pseg tpfrom" role="group" aria-labelledby="tpFromLabel">${[["repo", "A repository"], ["paste", "Paste bbtool.json"], ["upload", "Upload files"]]
       .map(([k, t]) => `<button type="button" data-tpfrom="${k}" class="${f.from === k ? "on" : ""}" aria-pressed="${f.from === k}">${t}</button>`).join("")}</div></div>`;
-  if (f.catalog) return `<div class="field"><div class="sub">From the vetted catalog: <b>${esc(f.catalog.name)}</b> at <code>${esc(f.catalog.url)}</code>, commit ${esc(f.catalog.commit.slice(0, 12))}, its archive checked against the catalog's sha256 on the way in.</div></div>`;
-  if (f.from === "repo") return seg + `<div class="field">${lbl("tpUrl", "Repository", "a git repository with a bbtool.json at its root: https, ssh, or http for a git host on your network")}
-      <input id="tpUrl" value="${esc(f.url)}" placeholder="https://github.com/owner/repo" autocomplete="off" spellcheck="false"></div>`;
-  const text = `<div class="field">${lbl("tpText", here ? "Its bbtool.json" : "bbtool.json",
-      "the whole pack when its install steps fetch the tool itself; Help's Tool packs says what each field is")}
-      <textarea id="tpText" class="mono" rows="12" spellcheck="false" autocomplete="off"
-        placeholder='{"name": "mytool", "platforms": ["linux/amd64"], "install": {...}, "verbs": {...}}'>${esc(f.text)}</textarea></div>`;
-  const file = `<div class="field">${lbl("tpFile", here ? "Or upload a new version" : "The pack's files",
-      "a zip or tar with bbtool.json at its top and the scripts it runs; a single top-level folder is dropped; up to 8 MB")}
-      <input id="tpFile" type="file" hidden accept=".zip,.tar,.tgz,.tar.gz,.tbz2,.tar.bz2,.txz,.tar.xz,application/zip,application/gzip,application/x-tar">
+  if (f.from === "repo") return [seg, formField("tpUrl", "Repository", `<input id="tpUrl" value="${esc(f.url)}" placeholder="https://github.com/owner/repo" data-ph-short="repository URL" autocomplete="off" spellcheck="false">`,
+      {help: "a git repository with a bbtool.json at its root: https, ssh, or http for a git host on your network", wide: true})];
+  const text = formField("tpText", here ? "Its bbtool.json" : "bbtool.json", `<textarea id="tpText" class="mono" rows="12" spellcheck="false" autocomplete="off" placeholder='{"name": "mytool", "platforms": ["linux/amd64"], "install": {...}, "verbs": {...}}'>${esc(f.text)}</textarea>`,
+      {help: "the whole pack when its install steps fetch the tool itself; Help's Tool packs says what each field is", wide: true});
+  const file = formField("tpFile", here ? "Or upload a new version" : "The pack's files", `<input id="tpFile" type="file" hidden accept=".zip,.tar,.tgz,.tar.gz,.tbz2,.tar.bz2,.txz,.tar.xz,application/zip,application/gzip,application/x-tar">
       <div class="filepick ctlline"><button type="button" data-tpfile>Choose an archive</button>
-        <span class="dim">${f.file ? esc(f.file.name) : "none picked"}</span></div></div>`;
-  return seg + (here ? text + file : f.from === "paste" ? text : file);
+        <span class="dim">${f.file ? esc(f.file.name) : "none picked"}</span></div>`,
+      {help: "a zip or tar with bbtool.json at its top and the scripts it runs; a single top-level folder is dropped; up to 8 MB", wide: true});
+  return [seg, ...(here ? [text, file] : f.from === "paste" ? [text] : [file])];
 }
 
 function tpModalHtml(){
   const p = tpEdit ? (toolchains?.items || []).find(i => i.name === tpEdit && i.pack) : null;
   const f = tpForm, fresh = !p, seen = f.seen, here = !!p?.pack?.here && !f.catalog;
-  // An app of the person's own: its own form, look and foot (R170 step 3).
+  // An app of the person's own: its own form, look and foot.
   if (fresh && f.what === "app"){
     const ed = !!f.app.editing;
-    const look = `<button type="button" data-tplook${f.busy ? " disabled" : ""}${seen ? "" : ` class="primary"`}>${f.busy === "look" ? "Looking…" : seen ? "Look again" : "Look"}</button>`;
-    const add = seen ? `<button type="button" class="primary" data-tpadd${f.busy ? " disabled" : ""}>${f.busy === "add" ? (ed ? "Saving…" : "Adding…") : ed ? "Save" : "Add"}</button>` : "";
+    const look = `<button type="button" data-tplook${f.busy && f.busy !== "look" ? " disabled" : ""}${runAttr(f.busy === "look", "Looking")}${seen ? "" : ` class="primary"`}>${seen ? "Look again" : "Look"}</button>`;
+    const add = seen ? `<button type="button" class="primary" data-tpadd${f.busy && f.busy !== "add" ? " disabled" : ""}${runAttr(f.busy === "add", ed ? "Saving" : "Adding")}>${ed ? "Save" : "Add"}</button>` : "";
     const rm = ed ? `<button type="button" class="danger" data-tprmapp="${esc(f.app.editing)}">Remove</button>` : "";
     return `<div class="box wide"><h3>${ed ? `${esc(f.app.name || f.app.editing)}, an app you added` : "Add your own"}</h3>
-      ${ed ? "" : tpWhatHtml(f)}
-      ${tpAppHtml(f)}
+      <div class="field">${formBox({fields: [ed ? "" : tpWhatCell(f), ...tpAppCells(f)]})}</div>
       ${seen ? `<div class="field">${tpAppSeen(seen)}</div>` : ""}
       ${f.error ? `<div class="field"><div class="hint bad">${esc(f.error)}</div></div>` : ""}
       ${dlgFoot(`<button type="button" data-tpcancel>Cancel</button>`, `${look}${add}`, rm)}</div>`;
@@ -464,18 +528,21 @@ function tpModalHtml(){
   const offer = !!(seen && (fresh || newer || here));
   // Look is Add's first step, Edit's only after a look that failed, and a
   // pack made here's whenever its text or files are given again.
-  const look = fresh || f.error || here ? `<button type="button" data-tplook${f.busy ? " disabled" : ""}${offer ? "" : ` class="primary"`}>${
-    f.busy === "look" ? "Looking…" : fresh || here ? "Look" : "Look again"}</button>` : "";
-  const add = offer ? `<button type="button" class="primary" data-tpadd${f.busy ? " disabled" : ""}>${
+  const look = fresh || f.error || here ? `<button type="button" data-tplook${f.busy && f.busy !== "look" ? " disabled" : ""}${runAttr(f.busy === "look", "Looking")}${offer ? "" : ` class="primary"`}>${
+    fresh || here ? "Look" : "Look again"}</button>` : "";
+  const add = offer ? `<button type="button" class="primary" data-tpadd${f.busy && f.busy !== "add" ? " disabled" : ""}${runAttr(f.busy === "add", fresh ? "Adding" : "Updating")}>${
     // A pack already kept takes a newer manifest here, never a program on
-    // a node: the press says so, as the card's does (the operator, 13 Nov).
-    f.busy === "add" ? (fresh ? "Adding…" : "Updating…") : fresh ? "Add" : "Manifest update"}</button>` : "";
-  const rm = p ? `<button type="button" class="danger" data-tprm="${esc(p.name)}">Remove</button>` : "";
-  return `<div class="box wide"><h3>${fresh ? (f.catalog ? `Install ${esc(f.catalog.name)} from the catalog` : "Add your own") : `${esc(p.label)}, a tool pack`}</h3>
-    ${p ? `<div class="field"><div class="sub">${here ? "Made here" : `From <code>${esc(p.pack.url)}</code>`} at ${esc(p.pack.commit.slice(0, 12))}, added by ${
-          esc(p.pack.by || "an administrator")}${p.pack.at ? ` ${ago(p.pack.at)}` : ""}.${(p.pack.verbs || []).length ? ` Verbs: ${esc(p.pack.verbs.join(", "))}.` : ""}</div></div>` : ""}
-    ${fresh && !f.catalog ? tpWhatHtml(f) : ""}
-    ${fresh || here ? tpFromHtml(f, here) : ""}
+    // a node: the press says so, as the card's does.
+    fresh ? "Add" : "Manifest update"}</button>` : "";
+  // One this release carries is kept again at every start: not a person's to remove.
+  const rm = p && !p.pack.bundled ? `<button type="button" class="danger" data-tprm="${esc(p.name)}">Remove</button>` : "";
+  // What it is, in its own word: a coding agent is never called a pack.
+  const what = p?.pack.kind === "agent" ? "a coding agent" : p?.pack.kind === "toolchain" ? "a toolchain" : "a tool pack";
+  return `<div class="box wide"><h3>${fresh ? (f.catalog ? `Install ${esc(f.catalog.name)} from the catalog` : "Add your own") : `${esc(p.label)}, ${what}`}</h3>
+    ${p ? `<div class="field"><div class="sub">${p.pack.bundled ? "Comes with this AerieOS" : `${here ? "Made here" : `From <code>${esc(p.pack.url)}</code>`} at ${esc(p.pack.commit.slice(0, 12))}, added by ${
+          esc(p.pack.by || "an administrator")}${p.pack.at ? ` ${ago(p.pack.at)}` : ""}`}.${(p.pack.verbs || []).length ? ` Verbs: ${esc(p.pack.verbs.join(", "))}.` : ""}</div></div>` : ""}
+    ${f.catalog && (fresh || here) ? tpCatalogLine(f) : ""}
+    ${(fresh || here) && !f.catalog ? `<div class="field">${formBox({fields: [fresh ? tpWhatCell(f) : "", ...tpFromCells(f, here)]})}</div>` : ""}
     ${seen ? `<div class="field">${tpSeen(seen, p ? p.pack : null, offer)}</div>` : ""}
     ${f.error ? `<div class="field"><div class="hint bad">${esc(f.error)}</div></div>` : ""}
     ${p && !here && f.busy === "look" ? `<div class="field"><div class="hint">Looking for a newer commit…</div></div>` : ""}
@@ -491,7 +558,7 @@ function tpOpenCatalog(entry){
   tpLook();
 }
 
-// A pack kept from the vetted catalog (R169 step 4) looks at the index's
+// A pack kept from the vetted catalog looks at the index's
 // pin, never at its repository's head: the newer pin `pin` when the Library
 // offers one, else the index's own pin for it, read first if not yet read.
 // Update then keeps it at that pin with the index's sha256, its tier kept.
@@ -558,7 +625,7 @@ function tpClose(){
 
 // Drawn again on each step (looking, what came back, adding), the URL as
 // typed kept in tpForm across the redraws. The height its From panes share,
-// measured as it opens (holdPanes' way, the operator, 26 Oct), held on every
+// measured as it opens (holdPanes' way), held on every
 // redraw since each draws the box anew.
 let tpHeld = 0;
 function tpDraw(first){
@@ -590,7 +657,12 @@ function tpDraw(first){
     }
   }
   // Held while From is chosen; what a look brings back is a step of its own.
-  if (tpHeld && !tpForm.seen) Object.assign(m.querySelector(".box").style, {boxSizing: "border-box", height: tpHeld + "px"});
+  // ...its buttons at the held box's foot, as holdPanes puts them.
+  if (tpHeld && !tpForm.seen){
+    const box = m.querySelector(".box");
+    Object.assign(box.style, {boxSizing: "border-box", height: tpHeld + "px"});
+    box.classList.add("held");
+  }
   m.onclick = e => { if (e.target === m) tpClose(); };
   const url = m.querySelector("#tpUrl");
   if (url){
@@ -663,7 +735,7 @@ function tpDraw(first){
   const rm = m.querySelector("[data-tprm]");
   if (rm) rm.onclick = async () => {
     const n = rm.dataset.tprm;
-    // Refused while a node's store holds it (B84), said on the form with
+    // Refused while a node's store holds it, said on the form with
     // where, before anything is asked: its files would stay there with no
     // row left to uninstall them from.
     const at = await post({action: "where", name: n});
@@ -675,14 +747,14 @@ function tpDraw(first){
   };
 }
 
-// The NVIDIA driver (R102): installed by the same job as the store's
+// The NVIDIA driver: installed by the same job as the store's
 // toolchains and asked by the same Check for updates, but this machine's own: its kernel module is built for this machine's kernel and
 // its libraries must match that module, so it is installed here as root and
 // takes the card only when the machine restarts, since nouveau holds it
 // until then. Its pulldown (on the Library's card) is the branches apt
 // offers there, live only while no driver is installed: one branch at a
-// time, so another version means removing this one first (the operator, 30
-// Sep), the rule a recipe that cannot update in place already keeps.
+// time, so another version means removing this one first,
+// the rule a recipe that cannot update in place already keeps.
 const TC_DRIVER = "nvidia-driver";
 let tcDriverPick = "";       // the package picked on the row; "" is the recommended one
 function tcDriverLine(m){
@@ -706,7 +778,7 @@ function tcDriverOption(o, m){
     rec && branch && +branch > +rec ? "newer than recommended" : ""].filter(Boolean);
   return `${o.version}${tags.length ? " · " + tags.join(", ") : ""}`;
 }
-// The NVIDIA container toolkit (R102): the second of the machine's own
+// The NVIDIA container toolkit: the second of the machine's own
 // rows, after the driver it needs. It is what lets a container on this
 // machine reserve the card, and comes from NVIDIA's package source rather
 // than the distribution's, which is said before it is added. Docker
@@ -723,7 +795,26 @@ function tcToolkitLine(m){
       : `<span class="sub warn">installed; a container sees the card once the driver above is running it</span>`;
   }
 }
-async function tcAct(action, only){
+// What a press now waits behind on this node, in words ("the install of
+// Flutter"), or "" while no job runs there: one toolchain job at a time on a
+// node, and a press while one runs is queued behind it, never refused
+// (toolchains.start_job, store_gate). `job` is the read's record of it.
+function tcBehind(job = toolchains?.job){
+  if (!job?.running) return "";
+  if (job.action === "check") return "the check for updates";
+  if (job.action === "sysdeps") return "the install of the system packages";
+  const on = job.current || (job.queue || [])[0] || "";
+  const what = {install: "install", update: "update", remove: "removal", clean: "clean-up"}[job.action];
+  if (!on || !what) return "the job running now";
+  const row = (toolchains?.items || []).find(i => i.name === on) || (typeof libFind === "function" ? libFind(x => x.name === on) : null);
+  return `the ${what} of ${row?.label || on}`;
+}
+// A press on the store's job: asked what it must ask first, then sent.
+// `now`, where the page draws the press's own result (a card queued behind
+// the job running), is drawn once the questions are answered and just
+// before it is sent, and taken back by what it returns when nothing was
+// queued. The answer comes back, or null when there was none to give.
+async function tcAct(action, only, {now, accept = [], asked = false} = {}){
   // A press while a job runs is queued behind it, here and on a node alike.
   if (action === "abort"){
     // On a node the install is a job, and stopping it is the queue's Cancel.
@@ -739,27 +830,41 @@ async function tcAct(action, only){
   // one row is. Sending a selection made it answer for that one toolchain
   // and leave the others showing yesterday's answer.
   const names = only || [];
-  if (!names.length && action !== "check" && action !== "sysdeps")
-    return notify("nothing selected", true);
+  if (!names.length && action !== "check" && action !== "sysdeps"){
+    notify("nothing selected", true);
+    return null;
+  }
   // The driver is the one row whose install ends at a restart: said once,
   // before anything is queued.
   const drv = names.includes(TC_DRIVER) && action === "install";
   // ...and the toolkit is the one that adds a package source of somebody
-  // else's to the machine. Both in one press are one question (R265).
+  // else's to the machine. Both in one press are one question.
   const kit = names.includes(TC_TOOLKIT) && action === "install";
-  if ((drv || kit) && !await askYes("", {title: `Install on ${toolchains?.name || "this node"}?`, verb: "Install", parts: [
+  // (`asked`: the press came through a dialog that said it, the Update dialog's)
+  if ((drv || kit) && !asked && !await askYes("", {title: `Install on ${toolchains?.name || "this node"}?`, verb: "Install", parts: [
     {head: "NVIDIA's driver", lines: drv ? ["It takes the card only when the machine restarts, which ends every session on it."] : []},
     {head: "The NVIDIA container toolkit", lines: kit ? ["It adds NVIDIA's own package source to the machine. Running containers keep running."] : []}]}))
-    return;
+    return null;
+  // What it will wait behind, read before it is sent: the answer from this
+  // container's own store says nothing of it.
+  const ahead = tcBehind();
+  let undo = null;
+  const draw = () => { try{ undo = now?.() || null; }catch(e){ console.error(e); } };
+  const back = () => { try{ undo?.(); }catch(e){ console.error(e); } undo = null; };
   try{
-    const body = {action, names, node: tcNode, ...(drv && tcDriverPick ? {driver: tcDriverPick} : {})};
+    // (the agreements a person already accepted where the press was asked, the Update dialog's)
+    const body = {action, names, node: tcNode, ...(drv && tcDriverPick ? {driver: tcDriverPick} : {}), ...(accept.length ? {accept} : {})};
+    draw();
     let j = await postJSON("/api/toolchains", body);
     // An agreement a toolchain installs under (Google's Android SDK terms,
     // NVIDIA's CUDA license) is the person's to accept, named, before
     // anything is fetched: the server says which, and keeps who accepted.
+    // Nothing was queued meanwhile, so what was drawn goes while it asks.
     if (Array.isArray(j.accept) && j.accept.length){
+      back();
       if (!await askYes(`Installing ${names.join(", ")} accepts ${j.accept.map(t => t.label).join(" and ")}.\n\n${
-            j.accept.map(t => `${t.label}: ${t.url}`).join("\n")}\n\nAccept and install?`)) return;
+            j.accept.map(t => `${t.label}: ${t.url}`).join("\n")}\n\nAccept and install?`)) return null;
+      draw();
       j = await postJSON("/api/toolchains", {...body, accept: j.accept.map(t => t.label)});
     }
     // A toolchain that needs another used to be installed without it and fail
@@ -768,13 +873,19 @@ async function tcAct(action, only){
     // extra name appearing in the queue unexplained.
     if (j?.added?.length)
       notify(`also installing ${j.added.join(", ")}: needed by what you picked`);
-    if (j.error) return notify(j.error, true);
-    // The job's own toast where there is one (R218 step 6): it follows the
-    // job to its end, which is kept on the record.
+    if (j.error){ back(); notify(j.error, true); return j; }
+    // The job's own toast where there is one: it follows the
+    // job to its end, which is kept on the record. One queued behind the
+    // job running says so, and behind what: the
+    // job's toast reads "queued" beside it, one with no job of its own
+    // says the word itself.
     const on = tcNode !== "local" ? " on " + ((nodesList || []).find(n => n.id === tcNode)?.name || "the node") : "";
-    notifyJob(j.job, (action === "check" ? "checking for updates" + on
+    const said = action === "check" ? "checking for updates" + on
       : action === "sysdeps" ? "installing the system packages" + on
-      : `${action === "remove" ? "removing" : "installing"} ${names.join(", ")}${on}`) + (j.waits ? ", once the job running there ends" : ""));
+      : `${action === "remove" ? "removing" : "installing"} ${names.join(", ")}${on}`;
+    const behind = ahead || (j.waits ? "the job running there" : "");
+    notifyJob(j.job, behind ? queuedSaid(said, behind) : said);
     loadToolchains();
-  }catch(e){ notify("could not start: " + failWords(e), true); }
+    return j;
+  }catch(e){ back(); notify("could not start: " + failWords(e), true); return null; }
 }

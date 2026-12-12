@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The AerieOS USB stick maker (R161 step 5): one tool for Windows, a Mac
+"""The AerieOS USB stick maker: one tool for Windows, a Mac
 and Linux, Python's own library and the system's ssh-keygen, that writes a
 release's stick image onto a USB stick and checks it.
 
@@ -15,11 +15,11 @@ attestation where gh is on the machine), the newest one when nothing else
 is named, or a file you have (checked the same way, with its .sha256 where
 it sits beside it). --set KEY=VALUE, as often as
 needed, writes a line into the stick's aerieos.env, which each boot reads:
-TZ (the machine's time zone, Europe/Berlin), BB_RELEASE_LINE (the release
-line updates follow, 0.9), BB_HOSTNAME, and a static address for the wired
-network: BB_NET_ADDRESS, BB_NET_MASK (24 or 255.255.255.0), BB_NET_GATEWAY
-and BB_NET_DNS (1.1.1.1,9.9.9.9); without BB_NET_ADDRESS it takes DHCP.
-BB_DATA_MAX (64G) caps the data partition, which grows to the stick's size. --mirror FILE puts a
+TZ (the machine's time zone, Europe/Berlin), AERIE_RELEASE_LINE (the release
+line updates follow, 0.9), AERIE_HOSTNAME, and a static address for the wired
+network: AERIE_NET_ADDRESS, AERIE_NET_MASK (24 or 255.255.255.0), AERIE_NET_GATEWAY
+and AERIE_NET_DNS (1.1.1.1,9.9.9.9); without AERIE_NET_ADDRESS it takes DHCP.
+AERIE_DATA_MAX (64G) caps the data partition, which grows to the stick's size. --mirror FILE puts a
 mirror of the vetted catalog (tools/catalog-mirror.py's archive, up to
 64 MiB) on the stick, which the controller imports as it starts, so a
 machine with no network installs tool packs from it.
@@ -47,6 +47,14 @@ import urllib.request
 
 RELEASES = "https://github.com/aquilaelabs/aerieos/releases"
 API = "https://api.github.com/repos/aquilaelabs/aerieos/releases"
+# The project's own site, asked first for each of these and sending the ask
+# on to where the thing is kept; the addresses above are asked by their own
+# names when it does not answer. A copy of this tool saved years ago still
+# finds the releases wherever they have moved to, as long as the site says
+# where. scripts/lib/addresses.py is the one list of these addresses, and
+# scripts/dashboard/unit/test_addresses.py holds these words to it.
+SITE = "https://aerieos.org/cgi-bin/at"
+ATTESTATIONS = "https://api.github.com/repos/aquilaelabs/aerieos/attestations"
 CHUNK = 4 << 20
 GB = 1e9
 # The stick's aerieos.env (image/lay-disk): 4 KiB behind this line.
@@ -55,8 +63,8 @@ ENV_SIZE = 4096
 # ...and its aerieos/firstboot.json, a prepared configuration: 64 KiB.
 BOOT_MARK = b"AERIE-FIRSTBOOT-1\n"
 BOOT_SIZE = 65536
-# ...and its aerieos/catalog-mirror.bin, a mirror of the vetted catalog
-# (R169 step 6): 64 MiB, the archive's length on the line after the marker.
+# ...and its aerieos/catalog-mirror.bin, a mirror of the vetted catalog:
+# 64 MiB, the archive's length on the line after the marker.
 MIRROR_MARK = b"BB-MIRROR-1\n"
 MIRROR_SIZE = 64 << 20
 
@@ -77,7 +85,7 @@ def disks():
     if sysname == "Linux":
         # The whole tree, not -d: a disk's own mount points are empty when
         # / is on one of its partitions, and the system disk read as any
-        # other (B474).
+        # other.
         out = subprocess.run(["lsblk", "-J", "-b", "-o", "NAME,SIZE,MODEL,RM,TRAN,TYPE,MOUNTPOINTS"], capture_output=True, text=True, check=False).stdout
 
         def mounts(d):
@@ -88,7 +96,7 @@ def disks():
                 continue
             mnts = mounts(d)
             # Its mount points ride with it: the confirmation names them, so
-            # a backup disk of the stick's make and size is told apart (B614).
+            # a backup disk of the stick's make and size is told apart.
             rows.append({"id": "/dev/" + d["name"], "size": int(d.get("size") or 0), "model": (d.get("model") or "").strip(),
                          "removable": bool(d.get("rm")) or d.get("tran") == "usb",
                          "system": any(m in ("/", "/boot", "/boot/efi", "/usr", "/var", "/home", "[SWAP]") for m in mnts),
@@ -104,7 +112,7 @@ def disks():
             except (ValueError, plistlib.InvalidFileException):
                 return {}
         whole = lambda dev: re.sub(r"s\d+$", "", str(dev or ""))    # noqa: E731 (disk2s1 -> disk2)
-        # Where each external disk's volumes are mounted (B614): a FAT or
+        # Where each external disk's volumes are mounted: a FAT or
         # exFAT volume on the disk itself, an APFS volume on the synthesized
         # disk its physical store points back from.
         mounted = {}
@@ -113,8 +121,8 @@ def disks():
             vols = [*(d.get("Partitions") or []), *(d.get("APFSVolumes") or [])]
             for s in stores:
                 mounted.setdefault(s, set()).update(str(v.get("MountPoint")) for v in vols if isinstance(v, dict) and v.get("MountPoint"))
-        # The disk this Mac runs from, by its root volume's physical stores
-        # (B617): a Mac booted from an external disk lists it as external.
+        # The disk this Mac runs from, by its root volume's physical stores:
+        # a Mac booted from an external disk lists it as external.
         root = plist("info", "/")
         system = {whole(s.get("DeviceIdentifier")) for s in root.get("APFSPhysicalStores") or [] if isinstance(s, dict)}
         system.add(whole(root.get("ParentWholeDisk")))
@@ -150,7 +158,7 @@ def disks():
 
 def named(d):
     """A disk as its person knows it: its model, its size and, on Windows,
-    its drive letters, elsewhere where its volumes are mounted (B614)."""
+    its drive letters, elsewhere where its volumes are mounted."""
     lt = " ".join(d.get("letters") or [])
     at = " ".join(d.get("mounts") or [])
     return f"{d.get('model') or 'unnamed'}, {d.get('size', 0) / GB:.1f} GB" + (f", {lt}" if lt else "") + (f", mounted at {at}" if at else "")
@@ -166,7 +174,53 @@ def cmd_list(_):
 
 
 # ---- the image ----------------------------------------------------------------
+def near(url):
+    """The same thing asked of the project's own site, or "" for an address
+    the site does not answer for."""
+    if url.partition("?")[0] == API:
+        return f"{SITE}/releases"
+    if url == API + "/latest":
+        return f"{SITE}/releases/latest"
+    for far, at in ((RELEASES + "/download/", "release"), (ATTESTATIONS + "/", "attestation")):
+        if url.startswith(far):
+            return f"{SITE}/{at}/{url[len(far):]}"
+    return ""
+
+
+def asked(url):
+    """The addresses to ask for `url`, in turn: the site's, then its own."""
+    return [u for u in (near(url), url) if u]
+
+
+def read_json(url, accept, timeout=60, most=8 << 20):
+    """The JSON at the first of `url`'s addresses that answers; the last
+    one's error where none does."""
+    urls = asked(url)
+    for n, u in enumerate(urls):
+        try:
+            req = urllib.request.Request(u, headers={"Accept": accept, "User-Agent": "aerieos-stick"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (the project's site, or the release's own address)
+                return json.loads(r.read(most) or b"null")
+        except (OSError, ValueError):
+            if n == len(urls) - 1:
+                raise
+    return None
+
+
 def fetch(url, dest, say_progress=True):
+    """One file into `dest`, from the first of its addresses that gives it
+    whole; the last one's error where none does."""
+    urls = asked(url)
+    for n, u in enumerate(urls):
+        try:
+            return fetch_from(u, dest, say_progress)
+        except (OSError, ValueError):
+            if n == len(urls) - 1:
+                raise
+    return None
+
+
+def fetch_from(url, dest, say_progress=True):
     req = urllib.request.Request(url, headers={"User-Agent": "aerieos-stick"})
     with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:  # noqa: S310 (the release's address)
         total = int(r.headers.get("Content-Length") or 0)
@@ -188,19 +242,27 @@ TAG = r"v\d+\.\d+\.\d+(?:-[a-z][a-z0-9]*\.\d+)?"
 def release_image(tag, channel="normal"):
     """The stick image of a release, fetched beside the tool with its sha256
     checked; the newest release when tag is 'latest', or on the dev channel
-    the newest pre-release a dev build's tag made (R179)."""
+    the newest pre-release a dev build's tag made."""
     if tag == "latest":
-        req = urllib.request.Request(API, headers={"Accept": "application/json", "User-Agent": "aerieos-stick"})
-        with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310
-            rows = json.loads(r.read())
+        # A page of a hundred: dev builds never push the newest release off it.
+        rows = read_json(API + "?per_page=100", "application/json", timeout=30) or []
         dev = channel == "dev"
+        # A full page with no stable release in it: more than a page of dev
+        # builds came after the newest one, which is asked for by itself.
+        if not dev and len(rows) >= 100 and not any(re.fullmatch(r"v\d+\.\d+\.\d+", str(x.get("tag_name") or "")) for x in rows):
+            try:
+                one = read_json(API + "/latest", "application/json", timeout=30)
+            except (OSError, ValueError):
+                one = None
+            if isinstance(one, dict):
+                rows.append(one)
         live = [x for x in rows if not x.get("draft") and bool(x.get("prerelease")) == dev
                 and re.fullmatch(TAG if dev else r"v\d+\.\d+\.\d+", str(x.get("tag_name") or ""))]
         # The newest that carries this tool's stick image, by its exact name:
         # a build from before the name, whose image is named for the old
         # product and laid out for the old tool, or one whose image build
         # failed, has none (2 Nov: the maker took v0.9.0-dev.4750 for its
-        # builderbot-os image and then asked for a file that was not there).
+        # image under its earlier name and then asked for a file that was not there).
         def has_image(x):
             want = f"aerieos-os-{str(x.get('tag_name') or '')[1:]}.stick.raw.xz"
             return any(str(a.get("name", "")) == want for a in x.get("assets") or [])
@@ -234,7 +296,7 @@ def release_image(tag, channel="normal"):
     return name
 
 
-ATTEST = "https://api.github.com/repos/aquilaelabs/aerieos/attestations/sha256:{digest}"
+ATTEST = ATTESTATIONS + "/sha256:{digest}"
 # Who may have built an image this tool writes: the release workflow,
 # build-image.yml, run on a version's tag, as the OS updater pins it
 # (osimage.signer_identity; test_release_signing.py holds the two and the
@@ -245,7 +307,7 @@ SIGNER_IDENTITY = r"^https://github\.com/aquilaelabs/aerieos/\.github/workflows/
 
 def attested(path):
     """The image checked against its build attestation where gh is on this
-    machine (R191 step 2): the bundle from GitHub's public API, verified by
+    machine: the bundle from GitHub's public API, verified by
     gh with --bundle, which asks for no sign-in. Without gh it is said, and
     the sha256 is what held; one that does not verify is not written."""
     import shutil
@@ -258,11 +320,8 @@ def attested(path):
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(CHUNK), b""):
             h.update(chunk)
-    req = urllib.request.Request(ATTEST.format(digest=h.hexdigest()), headers={"Accept": "application/vnd.github+json",
-                                                                              "User-Agent": "aerieos-stick"})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 (GitHub's API)
-            got = json.loads(r.read(4 << 20) or b"{}")
+        got = read_json(ATTEST.format(digest=h.hexdigest()), "application/vnd.github+json", most=4 << 20) or {}
     except (OSError, ValueError) as e:
         die(f"the image's build attestation could not be read from GitHub ({e}): not written")
     lines = [json.dumps(a["bundle"]) for a in got.get("attestations") or [] if isinstance(a, dict) and isinstance(a.get("bundle"), dict)]
@@ -291,7 +350,7 @@ def check_sha(path, sha_file):
     say(f"{os.path.basename(path)}: sha256 matches")
 
 
-# ---- the release's signature (R199) ------------------------------------------------
+# ---- the release's signature ------------------------------------------------
 # Who may sign a release, as config/release-signers holds them: written here
 # by tools/release-signers.py --write, never typed, and aerie lint keeps the
 # two the same. A release's SHA256SUMS signed by one of them is what says
@@ -339,16 +398,9 @@ def signed_list(tag, name):
     somebody the tag may not have, or does not name the file, and when this
     tool names no signer at all: every release's copy of it carries them."""
     keys = signers()
-    if not keys:
-        die("this tool names no release signer, so the release's signature cannot be checked: not written")
-    if not tag:
-        die(f"{name} does not name its release, so its signature cannot be checked: use the release's own file name")
-    may = tag_namespaces(tag)
-    if not may:
-        die(f"{tag} is not a release's tag (vX.Y.Z, or vX.Y.Z-dev.N for a pre-release), so who may sign it cannot be told: not written")
-    if SIG_DEV not in may and not any(k.split(None, 1)[0] == SIG_RELEASE for k in keys):
-        die(f"{tag} is a stable release and no stable signer is named yet: this tool names only the key dev builds are "
-            "signed with, and a stable release is signed by its own key's holder; not written")
+    may_why = may_be_signed(tag, name, keys)
+    if may_why:
+        die(may_why)
     tool = shutil.which("ssh-keygen")
     if not tool:
         die("ssh-keygen is not here to check the release's signature: install OpenSSH (on Windows: Settings, Optional features, OpenSSH Client)")
@@ -362,31 +414,64 @@ def signed_list(tag, name):
         except OSError as e:
             die(f"the {tag} release carries no signed list of its files (SHA256SUMS and SHA256SUMS.sig: {e}): it was made "
                 "before releases were signed, or its key's holder has not signed it yet; not written")
-        with open(os.path.join(d, "signers"), "w", encoding="utf-8") as f:
+        listed, who, why = judged(tag, name, keys, sums, sig, tool)
+    if why:
+        die(why)
+    return listed, who
+
+
+def may_be_signed(tag, name, keys):
+    """Why release `tag`'s list cannot be checked here before anything is
+    fetched (no signer named, no tag, a tag of no release's shape, a stable
+    tag with no stable signer), or "". One of the cases both makers pass
+    (tools/stick-cases.json)."""
+    if not keys:
+        return "this tool names no release signer, so the release's signature cannot be checked: not written"
+    if not tag:
+        return f"{name} does not name its release, so its signature cannot be checked: use the release's own file name"
+    may = tag_namespaces(tag)
+    if not may:
+        return f"{tag} is not a release's tag (vX.Y.Z, or vX.Y.Z-dev.N for a pre-release), so who may sign it cannot be told: not written"
+    if SIG_DEV not in may and not any(k.split(None, 1)[0] == SIG_RELEASE for k in keys):
+        return (f"{tag} is a stable release and no stable signer is named yet: this tool names only the key dev builds are "
+                "signed with, and a stable release is signed by its own key's holder; not written")
+    return ""
+
+
+def judged(tag, name, keys, sums, sig, tool="ssh-keygen"):
+    """({file: sha256}, who signed it, why not or "") for a list at `sums`
+    and its signature at `sig`: signed by one of `keys` in a namespace the
+    tag may have, and naming `name`. The rule both makers follow, held by
+    the cases they share (tools/stick-cases.json)."""
+    import tempfile
+    may = tag_namespaces(tag)
+    with tempfile.TemporaryDirectory() as d:
+        allowed = os.path.join(d, "signers")
+        with open(allowed, "w", encoding="utf-8") as f:
             f.write("\n".join(keys) + "\n")
         # Each signer is asked for in the one namespace it is named for.
         ns = ""
         for want in (SIG_RELEASE, SIG_DEV):
             with open(sums, "rb") as fh:
-                r = subprocess.run([tool, "-Y", "verify", "-f", os.path.join(d, "signers"), "-I", want, "-n", want, "-s", sig],
+                r = subprocess.run([tool, "-Y", "verify", "-f", allowed, "-I", want, "-n", want, "-s", sig],
                                    stdin=fh, capture_output=True, text=True, check=False)
             if r.returncode == 0:
                 ns = want
                 break
-        if not ns:
-            die(f"{tag}'s list of files is signed by no key this tool names: not written")
-        if ns not in may:
-            die(f"{tag} is a stable release and its list is signed by the key dev builds are signed with: "
-                "a stable release takes its own key's signature alone; not written")
-        listed = {}
-        with open(sums, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                parts = line.split()
-                if len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0].lower()):
-                    listed[parts[1].lstrip("*")] = parts[0].lower()
+    if not ns:
+        return {}, "", f"{tag}'s list of files is signed by no key this tool names: not written"
+    if ns not in may:
+        return {}, "", (f"{tag} is a stable release and its list is signed by the key dev builds are signed with: "
+                        "a stable release takes its own key's signature alone; not written")
+    listed = {}
+    with open(sums, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0].lower()):
+                listed[parts[1].lstrip("*")] = parts[0].lower()
     if name not in listed:
-        die(f"{name} is not in the list of files {tag} signed: not written")
-    return listed, SIGNED_BY[ns]
+        return {}, "", f"{name} is not in the list of files {tag} signed: not written"
+    return listed, SIGNED_BY[ns], ""
 
 
 def signed(tag, path, got=None):
@@ -420,7 +505,7 @@ def env_block(sets):
         if not sep or not KEY.fullmatch(k) or not VALUE.fullmatch(v):
             die(f"--set {s}: a KEY=VALUE, the key in capitals, the value letters, digits and _ . / : + , -")
         lines.append(f"{k}={v}")
-    body = ENV_MARK + b": KEY=VALUE lines the boot reads (TZ, BB_RELEASE_LINE, BB_HOSTNAME, BB_NET_*)\n" + "".join(x + "\n" for x in lines).encode()
+    body = ENV_MARK + b": KEY=VALUE lines the boot reads (TZ, AERIE_RELEASE_LINE, AERIE_HOSTNAME, AERIE_NET_*)\n" + "".join(x + "\n" for x in lines).encode()
     if len(body) > ENV_SIZE - 1:
         die(f"--set: {len(body)} bytes of lines, and aerieos.env holds {ENV_SIZE}")
     return body + b" " * (ENV_SIZE - 1 - len(body)) + b"\n"
@@ -718,7 +803,7 @@ def open_disk(dev):
         # After diskpart's clean Windows looks the stick over again for a
         # moment, and a handle from before that is not one to trust: the
         # first write met 'not ready' and the same handle then 'access
-        # denied' (2 Nov, B630). So the disk is opened once it reads, and
+        # denied'. So the disk is opened once it reads, and
         # the writer opens it again this way when a write meets either.
         k32.ReadFile.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
         k32.SetFilePointerEx.argtypes = [wintypes.HANDLE, ctypes.c_longlong, ctypes.c_void_p, wintypes.DWORD]
@@ -754,7 +839,7 @@ def open_disk(dev):
         return open(rdev, "r+b", buffering=0)
     # Every file system on it taken off first, and the write refused if one
     # will not go; then opened exclusively, which the kernel refuses while
-    # anything still holds the disk (B474).
+    # anything still holds the disk.
     out = subprocess.run(["lsblk", "-nro", "MOUNTPOINTS", dev], capture_output=True, text=True, check=False).stdout.split()
     for m in out:
         r = subprocess.run(["umount", m], capture_output=True, text=True, check=False)
@@ -783,10 +868,15 @@ def image_needs(image):
 
 
 def fits_why(image, size):
-    """Why a stick of `size` bytes cannot take `image`, or "" (B958): said
+    """Why a stick of `size` bytes cannot take `image`, or "": said
     before anything is erased, where a write onto a stick too small failed
     part way and read as a failing stick."""
-    need = image_needs(image)
+    return need_why(image_needs(image), size)
+
+
+def need_why(need, size):
+    """Why a stick of `size` bytes cannot take an image that needs `need`, or
+    "". One of the cases both makers pass (tools/stick-cases.json)."""
     if need and size and size < need:
         return (f"this stick holds {size / GB:.1f} GB and the image needs {need / GB:.1f} GB: "
                 f"use a stick of {-(-need // (1 << 30)) + 1} GB or more (16 GB is the usual size)")
@@ -812,7 +902,7 @@ def write_image(image, dev, verify_after=True, sets=(), config=None, mirror=None
                 say(f"  {written / GB:.1f} GB written")
         dst.flush()
         # A stick that cannot flush did not take the image: said, never
-        # passed over (B474).
+        # passed over.
         if hasattr(dst, "sync"):
             dst.sync()
         else:
@@ -895,11 +985,21 @@ def pick(dev):
     d = next((r for r in rows if r["id"].lower() == norm.lower()), None)
     if not d:
         die(f"{dev} is not a disk here (list says which are)")
-    if d["system"]:
-        die(f"{d['id']} is the system disk: never")
-    if not d["removable"]:
-        die(f"{d['id']} is not a removable disk (a stick, a card): the tool writes only those")
+    why = disk_why(d)
+    if why:
+        die(why)
     return d
+
+
+def disk_why(d):
+    """Why the disk `d` (a row of disks()) is not one this tool writes, or "":
+    never the system disk, and only a removable one. One of the cases both
+    makers pass (tools/stick-cases.json)."""
+    if d["system"]:
+        return f"{d['id']} is the system disk: never"
+    if not d["removable"]:
+        return f"{d['id']} is not a removable disk (a stick, a card): the tool writes only those"
+    return ""
 
 
 def cmd_write(a):
@@ -913,7 +1013,7 @@ def cmd_write(a):
         die(f"no such image: {image}")
     else:
         # A file you have is checked as a fetched one is: its sha256 where it
-        # sits beside it, and its build attestation (R191 step 2).
+        # sits beside it, and its build attestation.
         if os.path.isfile(image + ".sha256"):
             check_sha(image, image + ".sha256")
         else:
@@ -923,7 +1023,7 @@ def cmd_write(a):
     if not image.endswith(".xz"):
         die("the image is the release's aerieos-os-VERSION.stick.raw.xz (or .raw.xz)")
     # The disk asked about again after the download: one replugged meanwhile
-    # may be another disk under the same name (B474).
+    # may be another disk under the same name.
     again = pick(a.disk)
     if (again["size"], again["model"]) != (d["size"], d["model"]):
         die(f"{a.disk} is not the disk it was before the download ({again['model'] or 'unnamed'}, {again['size'] / GB:.1f} GB now): nothing written")
@@ -937,7 +1037,7 @@ def cmd_write(a):
     try:
         write_image(image, d["id"], verify_after=not a.no_verify, sets=a.set or (), config=a.config, mirror=a.mirror)
     except OSError as e:
-        # The stick pulled or failing part way (B615): said with what to do.
+        # The stick pulled or failing part way: said with what to do.
         die(f"the write stopped ({e.strerror or e}): the stick was unplugged or is failing, or the image could not be read; "
             "plug it in and write it again from the start, since nothing on it is usable until then")
     say("Done. Boot the machine from the stick: it comes up as its own controller, and the dashboard's first page, at http://ITS-ADDRESS:7680 on the LAN, makes the owner or restores a saved configuration.")
@@ -964,7 +1064,7 @@ def main(argv=None):
     w.add_argument("--image", help="aerieos-os-VERSION.stick.raw.xz, a file you have")
     w.add_argument("--release", help="the release's tag to fetch the image from (vX.Y.Z)")
     w.add_argument("--latest", action="store_true", help="fetch the newest release's image (what it does when nothing else is named)")
-    w.add_argument("--set", action="append", metavar="KEY=VALUE", help="a line for the stick's aerieos.env: TZ=Region/City, BB_RELEASE_LINE=X.Y, BB_HOSTNAME=NAME, BB_NET_ADDRESS=A.B.C.D, BB_NET_MASK=24, BB_NET_GATEWAY=A.B.C.D, BB_NET_DNS=A.B.C.D,E.F.G.H, BB_DATA_MAX=64G")
+    w.add_argument("--set", action="append", metavar="KEY=VALUE", help="a line for the stick's aerieos.env: TZ=Region/City, AERIE_RELEASE_LINE=X.Y, AERIE_HOSTNAME=NAME, AERIE_NET_ADDRESS=A.B.C.D, AERIE_NET_MASK=24, AERIE_NET_GATEWAY=A.B.C.D, AERIE_NET_DNS=A.B.C.D,E.F.G.H, AERIE_DATA_MAX=64G")
     w.add_argument("--config", metavar="FILE", help="a prepared configuration (JSON, docs/image.md) the stick's first boot applies, skipping the first-run page where it says so")
     w.add_argument("--mirror", metavar="FILE", help="a mirror of the vetted catalog (tools/catalog-mirror.py) for a machine with no network, imported as the controller starts")
     w.add_argument("--channel", choices=["normal", "dev"], default="normal",

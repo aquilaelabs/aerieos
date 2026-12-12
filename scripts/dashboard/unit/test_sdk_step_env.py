@@ -6,7 +6,7 @@ some of them at its start: rustup a download server, Playwright a download
 host, npm a registry, git and node whether a certificate is checked. So a
 row's installer, its steps, its warm-up and its verify start with none of
 the caller's environment but what a check keeps (the home, the temporary
-folder, the language, the proxy), the PATH they are handed and BB_LIB,
+folder, the language, the proxy), the PATH they are handed and AERIE_LIB,
 and then that row's own variables: its layout's and its own env, which win
 where both name one. A layout's `=VALUE` reaches a job, and a shell, only
 where its row is installed. Git, the whole of a pinned commit's check,
@@ -48,11 +48,13 @@ class Case(unittest.TestCase):
             ]}, f)
 
     def sh(self, script, extra=None):
-        env = {"PATH": "/usr/bin:/bin", "HOME": self.d, "TMPDIR": self.d, "LANG": "C.UTF-8", "BB_LIB": LIB,
-               "BB_SCRIPTS": os.path.join(REPO, "scripts"),
+        env = {"PATH": "/usr/bin:/bin", "HOME": self.d, "TMPDIR": self.d, "LANG": "C.UTF-8", "AERIE_LIB": LIB,
+               "AERIE_SCRIPTS": os.path.join(REPO, "scripts"),
+               # The source tree's copy reads the catalog a test names.
+               "AERIE_TOOLCHAINS_JSON": self.catalog,
                "https_proxy": "http://proxy.lan:3128", **STEERS, **(extra or {})}
         p = subprocess.run(["bash", "-c", f'set -euo pipefail\n. "{LIB}/common.sh"\n. "{LIB}/sdk.sh"\n'
-                            f'SDK_CATALOG="{self.catalog}"\nsdk_root() {{ printf %s "{self.store}"; }}\n' + script],
+                            f'sdk_root() {{ printf %s "{self.store}"; }}\n' + script],
                            capture_output=True, text=True, check=False, timeout=60, env=env)
         return p.returncode, p.stdout, p.stderr
 
@@ -64,7 +66,7 @@ class AStep(Case):
         got = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
         for k in STEERS:
             self.assertNotIn(k, got)
-        self.assertEqual((got["OWN"], got["HOME"], got["TMPDIR"], got["LANG"], got["BB_LIB"], got["https_proxy"]),
+        self.assertEqual((got["OWN"], got["HOME"], got["TMPDIR"], got["LANG"], got["AERIE_LIB"], got["https_proxy"]),
                          ("mine", self.d, self.d, "C.UTF-8", LIB, "http://proxy.lan:3128"))
         self.assertEqual(got["PATH"], "/usr/bin:/bin", "the PATH it is handed, the store's toolchains on it")
         # ...and a warm-up, started under a clock of its own, the same.

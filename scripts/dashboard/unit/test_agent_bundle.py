@@ -1,4 +1,4 @@
-"""The agent's zip runs as a program (the operator, 11 Oct): the provisioner
+"""The agent's zip runs as a program: the provisioner
 runs it as "$AGENT enroll" and the unit as "$AGENT run", and a zip with no
 first line was "Exec format error" for both, so a new node could not
 enroll. The shebang goes before the zip; Python still finds the zip by its
@@ -24,7 +24,7 @@ class Bundle(unittest.TestCase):
         self.assertTrue(body.startswith(b"#!/usr/bin/env python3\n"))
         self.assertEqual(body, bundle.build(AGENT))
         with tempfile.TemporaryDirectory() as d:
-            f = os.path.join(d, "builderbot-agent")
+            f = os.path.join(d, "aerieos-agent")
             with open(f, "wb") as h:
                 h.write(body)
             os.chmod(f, os.stat(f).st_mode | stat.S_IEXEC)

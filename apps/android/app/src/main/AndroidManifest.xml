@@ -60,6 +60,10 @@
         <receiver
             android:name=".DecideReceiver"
             android:exported="false" />
+        <!-- ...and a space's held changes approved or denied from its note. -->
+        <receiver
+            android:name=".PendingReceiver"
+            android:exported="false" />
         <service
             android:name=".LiveService"
             android:exported="false"

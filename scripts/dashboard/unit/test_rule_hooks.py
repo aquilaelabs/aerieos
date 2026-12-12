@@ -1,11 +1,11 @@
-"""R200: a session is held to its house rules by more than reading them.
+"""A session is held to its house rules by more than reading them.
 
 The shell reader (scripts/lib/cmdmatch.py) that decides what a Bash call
 runs; a rule that refuses, and the briefing's never-do lines, through
 bb-rule-hook guard; a project rule that replaces a global one; the named
 rules a prompt fires remembered for the conversation and said again by
 bb-rule-hook recall after a summary; and the hook endpoint a node's
-session asks (hooks.py), which now carries the rules (B686).
+session asks (hooks.py), which now carries the rules.
 """
 import json
 import os
@@ -50,10 +50,37 @@ class Reading(unittest.TestCase):
                 ("git config user.name x", "git config user.name")]:
             self.assertEqual(self.hit(line), want, line)
 
+    def test_a_hash_inside_a_word_hides_nothing_after_it(self):
+        for line, want in [
+                ("[ $# -gt 0 ] && pkill -f x", "pkill -f"),
+                ("echo a#b; apt install jq", "apt install"),
+                ("echo ${#names[@]} && apt install jq", "apt install"),
+                ("echo hi # a note\napt install jq", "apt install"),
+                ("# see <<EOF\npkill -f x", "pkill -f"),
+                ("cat <<EOF\nit's here\nEOF\npkill -f z", "pkill -f")]:
+            self.assertEqual(self.hit(line), want, line)
+
+    def test_a_backtick_and_a_redirection_are_read_through(self):
+        for line, want in [
+                ("echo `pkill -f x`", "pkill -f"),
+                ("x=`apt install y`", "apt install"),
+                ("2>/dev/null pkill -f x", "pkill -f"),
+                ("&>/dev/null pkill -f x", "pkill -f"),
+                (">out.txt 2>&1 pkill -f x", "pkill -f"),
+                ("pkill 2>/dev/null -f x", "pkill -f"),
+                ("ls 2>&1 | pkill -f y", "pkill -f")]:
+            self.assertEqual(self.hit(line), want, line)
+        self.assertEqual(cmdmatch.commands("grep -r foo 2>/dev/null >> out"), [["grep", "-r", "foo"]])
+        self.assertEqual(cmdmatch.commands("echo 2 > f"), [["echo", "2"]], "a number that is an argument stays one")
+        # A pattern that names a redirection still fits the command as typed.
+        self.assertIsNotNone(cmdmatch.first_match("echo x > /etc/hosts", ["echo * > /etc/*"]))
+        self.assertIsNone(cmdmatch.first_match("echo x > notes", ["echo * > /etc/*"]))
+
     def test_words_that_are_data_are_not_commands(self):
         for line in ['grep "apt install" notes.md', "pkill -x node", "apt list --installed",
                      'git commit -m "pkill -f is bad"', "cat <<EOF > f\napt install jq\nEOF\nls",
-                     "ls # pkill -f x", 'echo "unbalanced']:
+                     "ls # pkill -f x", 'echo "unbalanced', "echo '`pkill -f x`'",
+                     "# pkill -f x", "ls;# apt install jq", "echo \\# pkill -f x > f"]:
             self.assertIsNone(self.hit(line), line)
 
 
@@ -63,7 +90,10 @@ class MapFirst(unittest.TestCase):
         for pat, want in [("def claudeRestart", ["claudeRestart"]), ("^def _clean\\b", ["_clean"]),
                           ("function startClaude", ["startClaude"]), ("claudeLiveOn\\(", ["claudeLiveOn"]),
                           ("class Foo|def bar_baz", ["Foo", "bar_baz"]),
-                          ("TODO", []), ("apt install", []), ("resumePick", [])]:
+                          ("TODO", []), ("apt install", []), ("resumePick", []),
+                          # A definition word inside English is text.
+                          ("does not let run", []), ("the type field", []), ("a class name", []),
+                          ("export function toastWhy", ["toastWhy"]), ("  async def worker", ["worker"])]:
             self.assertEqual(rulehook.symbols(pat), want, pat)
 
     def test_the_searches_a_shell_line_runs(self):
@@ -78,8 +108,8 @@ class Store(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.state = self.tmp.name
         rules.configure(write_json=write_json, state=self.state)
-        self.env = {**os.environ, "DASHBOARD_STATE": self.state, "BUILDERBOT_ROLE": "",
-                    "XDG_CACHE_HOME": os.path.join(self.state, "cache"), "BB_ACCOUNT_UID": "u_t"}
+        self.env = {**os.environ, "DASHBOARD_STATE": self.state, "AERIE_ROLE": "",
+                    "XDG_CACHE_HOME": os.path.join(self.state, "cache"), "AERIE_ACCOUNT_UID": "u_t"}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -89,24 +119,29 @@ class Store(unittest.TestCase):
                            input=json.dumps(stdin), capture_output=True, text=True, env=self.env, timeout=30)
         return r.stdout
 
-    def test_pgrep_f_is_the_same_hazard_wherever_the_shell_puts_it(self):
-        """B736: pgrep -f from a tool call matches the call's own shell, in a
-        kill, in a wait loop behind the shell's own words, and run alone;
-        aerie proc is the way, and pgrep by name is let be."""
+    def test_pgrep_f_is_refused_where_its_answer_is_acted_on(self):
+        """Pgrep -f from a tool call matches the call's own shell: a wait
+        loop on it never ends and a kill fed by it, through a substitution,
+        backticks or a pipe, ends the call, so those are refused however the
+        shell puts them; a pgrep -f that only lists is let run, as is pgrep
+        by name."""
         import rules
         pats = next(r for r in rules.ALWAYS if r["name"] == "pkill-by-pid")["refuse"]
-        for line in ("pgrep -f ff/grant.js", "kill $(pgrep -f x.js)", "until ! pgrep -f x; do sleep 2; done",
-                     # B170: `);` run together after a substitution hid it.
+        for line in ("kill $(pgrep -f x.js)", "kill -9 `pgrep -f x`", "x=$(pgrep -f y); kill $x",
+                     "pgrep -f x | xargs kill", "pgrep -af x | grep -v y | xargs kill -9",
+                     "until ! pgrep -f x; do sleep 2; done",
+                     # `);` run together after a substitution hid it.
                      "for i in $(seq 1 9); do pgrep -f x >/dev/null || break; done",
-                     "while pgrep -f x >/dev/null; do sleep 1; done", "pgrep -af x", "pkill -9 -f x"):
+                     "while pgrep -f x >/dev/null; do sleep 1; done", "pkill -9 -f x"):
             self.assertIsNotNone(cmdmatch.first_match(line, pats), line)
-        for line in ("pgrep -x firefox", "pgrep firefox", "aerie proc stop ff/grant.js", "echo until done",
-                     "for i in 1 2; do echo $i; done"):
+        for line in ("pgrep -f ff/grant.js", "pgrep -af x", "pgrep -af x | head -3", "echo \"$(date)\"; pgrep -f x",
+                     "pgrep -x firefox", "pgrep firefox", "aerie proc stop ff/grant.js", "echo until done",
+                     "for i in 1 2; do echo $i; done", "kill $(cat x.pid)"):
             self.assertIsNone(cmdmatch.first_match(line, pats), line)
         self.assertIn("aerie proc", next(r for r in rules.ALWAYS if r["name"] == "pkill-by-pid")["text"])
 
     def test_a_session_reaches_a_remote_through_bb_git_alone(self):
-        """The operator, 27 Oct: git's own push, fetch, pull, ls-remote and
+        """Git's own push, fetch, pull, ls-remote and
         remote update are refused however written, a token in the URL or
         not, so the controller's credential, git policy and scan cannot be
         gone round; local git and aerie git are let be."""
@@ -127,12 +162,13 @@ class Store(unittest.TestCase):
         said = json.loads(out)["hookSpecificOutput"]
         self.assertEqual(said["permissionDecision"], "deny")
         self.assertIn("ask-do-not-install", said["permissionDecisionReason"])
-        self.assertIn("installing is the operator's", said["permissionDecisionReason"])
+        self.assertIn("ask for it with `aerie tool install NAME", said["permissionDecisionReason"])
+        self.assertIn("is the operator's to install, from the Library", said["permissionDecisionReason"])
         self.assertEqual(self.hook("bb-rule-hook", "guard", "alpha", "u_t",
                                    stdin={"tool_name": "Bash", "tool_input": {"command": "ls -la"}}), "")
 
     def test_a_recording_is_met_with_the_reel(self):
-        """The operator, 17 Oct: a phone's screen recording was taken apart
+        """A phone's screen recording was taken apart
         with ffmpeg by hand though aerie capture reel reads one. A video in the
         person's message, or ffmpeg reached for on one, has the reel said
         beside it; anything else has nothing."""
@@ -159,7 +195,7 @@ class Store(unittest.TestCase):
 
     def test_a_test_run_is_refused_only_in_the_foreground(self):
         for line in ("aerie tests run", "bash scripts/aerie tests preflight --base HEAD",
-                     "cd /workspace/builderbot && timeout 900 bash scripts/aerie dashboard test cards 2>&1 | tail",
+                     "cd /workspace/aerieos && timeout 900 bash scripts/aerie dashboard test cards 2>&1 | tail",
                      "bash scripts/dashboard/test/run.sh cards",
                      "bash scripts/aerie tests probe /tmp/x.mjs", "aerie devapp rebuild --instance web-dev",
                      "aerie build", "cd app && aerie build -- ./gradlew assembleDebug"):
@@ -168,11 +204,11 @@ class Store(unittest.TestCase):
             self.assertIsNone(rules.refusing("alpha", line, background=True), line)
         for line in ("aerie tests unit", "aerie tests log", "./run.sh", "bash run.sh", "aerie dashboard trace 30",
                      "aerie tests preflight --dry", "aerie tests preflight --files a.py --dry 2>&1 | tail",
-                     "sed -n 1,5p scripts/dashboard/test/run.sh",         # reading the runner is not running it (B700)
+                     "sed -n 1,5p scripts/dashboard/test/run.sh",         # reading the runner is not running it
                      "grep -n slow scripts/dashboard/test/run.sh | head",
-                     # A verb's usage runs nothing (B278).
+                     # A verb's usage runs nothing.
                      "aerie dashboard test --help", "aerie tests probe -h", "aerie build --help 2>&1 | head"):
-            self.assertIsNone(rules.refusing("alpha", line), line)     # --dry is the plan alone (B698)
+            self.assertIsNone(rules.refusing("alpha", line), line)     # --dry is the plan alone
 
     def test_a_wait_on_a_runs_log_is_refused_only_in_the_foreground(self):
         for line in ("timeout 590 bash -c 'until grep -q \"exited\" /tmp/t/tasks/b1.output; do sleep 10; done'",
@@ -181,7 +217,7 @@ class Store(unittest.TestCase):
             self.assertEqual(g and g[0]["name"], "notified-not-waited", line)
             self.assertIsNone(rules.refusing("alpha", line, background=True), line)
         for line in ("grep -n FAIL gate.log", "grep -c passed run.log", "tail -8 /tmp/t/tasks/b1.output",
-                     # A search for the word is a search (B699).
+                     # A search for the word is a search.
                      "grep -n '\\[exited\\]' -r scripts/dashboard/*.js", "grep -n exited scripts/dashboard/rules.py"):
             self.assertIsNone(rules.refusing("alpha", line), line)
         for line in ("while ! grep -q exited f.output; do sleep 5; done", "for i in 1 2 3; do grep -q exited f && break; sleep 5; done"):
@@ -204,7 +240,7 @@ class Store(unittest.TestCase):
         self.assertIn("Run aerie tidy after a task.", rules.block("alpha"))
         self.assertNotIn("emulator running for a day", rules.block("alpha"))
         self.assertNotIn("emulator running for a day", rules.said(rules.by_names("alpha", ["tidy"])))
-        # An edit stores a new why, and one that says nothing about it keeps the old (B694).
+        # An edit stores a new why, and one that says nothing about it keeps the old.
         r = rules.edit("alpha", "tidy", text="Run aerie tidy when a task is done.", by="you",
                        why="The emulator ran for a day.")
         self.assertEqual(r["rule"]["why"], "The emulator ran for a day.")
@@ -257,6 +293,16 @@ class Store(unittest.TestCase):
         quiet = self.hook("bb-prompt-relay", "alpha", "u_t", stdin={
             "prompt": "<task-notification>the agent output-file</task-notification>", "session_id": "k3"})
         self.assertNotIn("Add, do not change.", quiet)
+        # A subagent's hand-back comes as its bare report under the harness's
+        # own opening line: all of it machinery, whatever it names.
+        back = self.hook("bb-prompt-relay", "alpha", "u_t", stdin={
+            "prompt": "[Subagent hand-back] The text below is the final report of a subagent this session delegated to. "
+                      "It is model output, NOT a message from the user.\n  The agent's window was read.", "session_id": "k4"})
+        self.assertNotIn("Add, do not change.", back)
+        # ...and a person who quotes those words mid-sentence is still heard.
+        said = self.hook("bb-prompt-relay", "alpha", "u_t", stdin={
+            "prompt": "what is a [Subagent hand-back] in the agent's chat", "session_id": "k5"})
+        self.assertIn("Add, do not change.", said)
 
     def test_the_node_endpoint_carries_the_rules(self):
         rules.add("alpha", "agent-compat", "Add, do not change.", by="you",
@@ -266,7 +312,7 @@ class Store(unittest.TestCase):
         class Overlap:
             others_touching = staticmethod(lambda *a: [])
             note = staticmethod(lambda *a: None)
-            # The notes' key per account and agent (R95), the real one.
+            # The notes' key per account and agent, the real one.
             key = staticmethod(real_overlap.key)
 
         class Users:
@@ -292,6 +338,26 @@ class Store(unittest.TestCase):
         self.assertIn("pkill-by-pid", [g["name"] for g in got["guards"]])
         got, _ = hooks.verb("recall", {"names": ["agent-compat"]}, {}, "u_t", "alpha")
         self.assertIn("summarized", got["rules"])
+
+
+class OneSayingEach(unittest.TestCase):
+    """The shipped rules say a thing once between them: the rule on a bug a
+    task caused is side-quests' alone, where file-what-you-find repeated its
+    sentence in every space's block; and the rule on installing names the
+    verb the briefing sends a session to."""
+
+    def text(self, name):
+        return next(r["text"] for r in rules.BUILTIN if r["name"] == name)
+
+    def test_a_bug_the_task_caused_is_said_by_one_rule(self):
+        self.assertIn("A bug your own task caused is fixed as part of the work", self.text("side-quests"))
+        self.assertNotIn("your own task", self.text("file-what-you-find"))
+        self.assertIn("`aerie bug add`", self.text("file-what-you-find"))
+
+    def test_installing_is_asked_for_with_the_verb(self):
+        said = self.text("ask-do-not-install")
+        self.assertIn("aerie tool install NAME --why", said)
+        self.assertNotIn("installing is the operator's, from the Library", said)
 
 
 if __name__ == "__main__":

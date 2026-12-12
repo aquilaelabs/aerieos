@@ -1,12 +1,13 @@
-"""This PC lent to a project (R270 steps 6 and 7): the verbs its person set
+"""This PC lent to a project: the verbs its person set
 up here, run when a session on the project asks with `aerie pc VERB`, under the
 project's Claude may: Use a lent PC.
 
 What each verb runs is this machine's own, set by its person (settings.py
 "lend", `python -m bbcompanion lend`): an editor's or a game's command line,
-a build's, the editor's log file, the port of the editor's local interface.
-A session names a verb from the table and nothing else; {folder} in a
-command line is the project's folder here.
+a build's, the editor's log file, the port of the editor's local interface,
+and whether a picture of the screen may be taken. A session names a verb
+from the table and nothing else; {folder} in a command line is the
+project's folder here.
 
 What comes back speaks the project's paths, not this PC's: the folder is
 written /workspace/PROJECT in a log or a build's output (step 7), so a
@@ -22,19 +23,21 @@ import time
 import urllib.error
 import urllib.request
 
-# verb -> what its setting is: a command line, a file, a port, or nothing.
+# verb -> what its setting is: a command line, a file, a port, a plain yes,
+# or nothing (a stop, which comes with its start).
 VERBS = {"editor-start": "argv", "editor-stop": "", "game-start": "argv", "game-stop": "",
-         "build": "argv", "shot": "", "log": "file", "editor-call": "port"}
+         "build": "argv", "shot": "yes", "log": "file", "editor-call": "port"}
 TEXT_MAX = 256 << 10
 BUILD_TIMEOUT = 1800
 
 
 def lent_verbs(conf):
     """The verbs a project's settings here lend: the ones set up, and the
-    stops beside the starts, and a picture always once anything is."""
+    stops beside the starts. A picture is of the whole screen, whatever is
+    on it, so it is lent by name like the rest and comes with none of them."""
     out = [v for v, kind in VERBS.items() if kind and conf.get(v)]
     out += [v.replace("-start", "-stop") for v in out if v.endswith("-start")]
-    return sorted(set(out + (["shot"] if out else [])))
+    return sorted(set(out))
 
 
 def to_project(text, folder, project):

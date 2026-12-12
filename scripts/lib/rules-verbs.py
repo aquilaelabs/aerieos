@@ -6,7 +6,7 @@ log.
 Arguments: rules.py's path, the project, then the words of the verb
 (list, --prompt, --json, add, edit, rm, history, ...); --global anywhere
 asks about the rules that apply to every project. DASHBOARD_STATE says
-where the notebook's files are and BB_ACCOUNT_UID which seat this
+where the notebook's files are and AERIE_ACCOUNT_UID which seat this
 session sits in.
 """
 import json
@@ -15,9 +15,11 @@ import sys
 import time
 
 import dash
-from say import need
+from say import SAY, held as end_held, need
 
 reg = dash.load("rules", dash.beside(sys.argv[1]))
+# What a record stores for a change a session made (agents.py SESSION_WORD).
+SESSION = reg.agents.SESSION_WORD
 statefile = dash.statefile(dash.beside(sys.argv[1]))
 
 _rules_state = os.environ.get("DASHBOARD_STATE", "/config")
@@ -25,16 +27,20 @@ reg.configure(write_json=statefile.write_json, state=_rules_state,
               actor=lambda: dash.account_name(_rules_state))
 
 proj, argv = sys.argv[2], sys.argv[3:]
-# `--global` is the rules that apply to EVERY project (R63). Reading one is
+# `--global` is the rules that apply to EVERY project. Reading one is
 # anybody's; writing one is refused by rules.py itself, because the key is the
 # global one and everything bb writes is a session's.
 if "--global" in argv:
     argv = [a for a in argv if a != "--global"]
     proj = reg.GLOBAL
-# `--format json|yaml|markdown` on a list or a show (R167); `--json` stays
-# the plain list the page, the briefing and aerie rules check read.
-if "--json" in argv:
-    fmt, argv = "text", ["--json"] + [a for a in argv if a != "--json"]
+# `--format json|yaml|markdown` on a list or a show, and `--json` for the
+# first, as on every verb. `--effective` is the plain list aerie rules check
+# reads on a node. A command from before that asked for the list with
+# --json: relayed from one (a session API under 2, which the relay hands on
+# in AERIE_CLI_API), --json is still that list.
+_old_reader = os.environ.get("AERIE_RELAYED") == "1" and (os.environ.get("AERIE_CLI_API") or "1").strip() in ("", "0", "1")
+if "--effective" in argv or ("--json" in argv and _old_reader):
+    fmt, argv = "text", ["--effective"] + [a for a in argv if a not in ("--json", "--effective")]
 else:
     fmt, argv = dash.format_flag(argv)
 op = argv[0] if argv else "list"
@@ -52,7 +58,7 @@ if op == "--prompt":
     b = reg.block(proj)
     if b:
         print(b)
-elif op == "--json":
+elif op == "--effective":
     print(json.dumps(reg.effective(proj)))
 elif op == "show":
     if not rest:
@@ -106,15 +112,14 @@ elif op == "add":
             why_ = rest[i + 1]; i += 2
         else:
             said.append(rest[i]); i += 1
-    r = reg.add(proj, name, " ".join(said), paths=paths_, words=wds_, by="claude",
+    r = reg.add(proj, name, " ".join(said), paths=paths_, words=wds_, by=SESSION,
                 doc=doc_, check=chk_, refuse=ref_, replaces=repl_, why=why_)
     need(r)
     if r.get("held"):
-        print(f"held for approval as the rule {r['held']['number']}: it takes "
-              "effect when the operator approves it on the notebook. `aerie rules "
-              "pending` lists what is waiting; you are told on a later turn what "
-              "they decided")
-        sys.exit(0)
+        end_held(f"held for approval as the rule {r['held']['number']}: it takes "
+                 "effect when the operator approves it on the notebook. `aerie rules "
+                 "pending` lists what is waiting; you are told on a later turn what "
+                 "they decided")
     print(f"added {r['rule']['name']}: yours, marked as a session's on the "
           "Briefing tab, and in front of every session started here")
 elif op == "edit":
@@ -129,9 +134,8 @@ elif op == "edit":
                          f"reword {held['number']}: {' '.join(rest[1:])}",
                          number=held["number"], after=held["id"])
         need(r)
-        print(f"held behind the rule {held['number']}: it lands with it when the "
-              "operator approves it, and goes if they deny it")
-        sys.exit(0)
+        end_held(f"held behind the rule {held['number']}: it lands with it when the "
+                 "operator approves it, and goes if they deny it")
     # `edit NAME "text"`, or `edit NAME --doc PATH --check CMD --files ... --words ...`
     # leaving the words alone; "" clears a flag.
     said, flags, i = [], {}, 1
@@ -144,16 +148,16 @@ elif op == "edit":
     if not said and not flags:
         sys.exit('usage: aerie rules edit <name> "what it should say now" [--doc PATH] [--check CMD] '
                  '[--refuse "CMD, CMD"] [--replaces GLOBAL-RULE] [--why "..."]')
-    r = reg.edit(proj, rest[0], text=" ".join(said) if said else None, by="claude", **flags)
+    r = reg.edit(proj, rest[0], text=" ".join(said) if said else None, by=SESSION, **flags)
     need(r)
     print(f"reworded {rest[0]}" if said else f"updated {rest[0]}: {', '.join(flags)}")
 elif op == "rm":
     if not rest:
-        sys.exit('usage: aerie rules rm <name> ["why it went"]')
+        sys.exit('usage: aerie rules remove <name> ["why it went"]')
     if pending.held(proj, "rules", rest[0].strip().lower()) is not None:
-        sys.exit(f"[builderbot] ERROR: the rule {rest[0]} is still waiting for the "
+        sys.exit(f"{SAY} ERROR: the rule {rest[0]} is still waiting for the "
                  "operator's approval; there is nothing to drop yet. `aerie rules pending`")
-    r = reg.remove(proj, rest[0], why=" ".join(rest[1:]), by="claude")
+    r = reg.remove(proj, rest[0], why=" ".join(rest[1:]), by=SESSION)
     need(r)
     print(f"dropped {r['removed']}")
 elif op == "pending":
@@ -192,7 +196,7 @@ elif op == "list":
     p = reg.payload(proj)
     print(f"{p['standing']} standing, {p['conditional']} conditional; "
           f"{p['chars']} characters in front of every session here")
-    # The name column is as wide as the longest name (B233): a fixed 22 ran
+    # The name column is as wide as the longest name: a fixed 22 ran
     # no-credentials-in-the-repo straight into its text.
     w = max([22] + [len(r['name']) + 1 for r in rs])
     for r in rs:
@@ -201,7 +205,7 @@ elif op == "list":
             bits = list(r.get("paths") or []) + list(r.get("words") or [])
             when = "  [" + ", ".join(bits[:4]) + ("…" if len(bits) > 4 else "") + "]"
         first = (r["text"].strip().splitlines() or [""])[0]
-        mine = "*" if r.get("by") == "claude" else " "
+        mine = "*" if r.get("by") == SESSION else " "
         frame = ((" [global]" if r.get("scope") == "global" else "")
                  + (" [doc]" if r.get("doc") else "") + (" [check]" if r.get("check") else "")
                  + (" [refuses]" if r.get("refuse") else "")
@@ -211,5 +215,5 @@ elif op == "list":
           "wrote: yours to `edit` or `rm`. The rest are the operator's: read "
           "them, and say in your reply if one looks wrong.")
 else:
-    print(f"[builderbot] ERROR: unknown: aerie rules {op}", file=sys.stderr)
+    print(f"{SAY} ERROR: unknown: aerie rules {op}", file=sys.stderr)
     sys.exit(1)

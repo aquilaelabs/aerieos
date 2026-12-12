@@ -191,5 +191,70 @@ class Kept(unittest.TestCase):
         self.assertEqual(len(self.asked), asked)
 
 
+
+class KeptAnswer(unittest.TestCase):
+    """The bell's answer is kept while every file it was read from is as
+    it was: a status read looks at each and parses none."""
+
+    def setUp(self):
+        import shutil
+        import statefile
+        self.d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.loads = 0
+        real = devapp._load
+
+        def counted():
+            self.loads += 1
+            return real()
+        for target, name, value in ((devapp, "FILE", self.d / "devapps.json"), (devapp, "STATE", self.d), (devapp, "project_node", None),
+                                    (devapp, "_load", counted), (nasapps, "FILE", self.d / "sideapps.json"),
+                                    (statefile, "RACY_NS", 0), (containers, "_behind", {"key": None, "names": (), "nids": (), "rows": []}),
+                                    (services, "container_names", lambda nid: {f"router-{nid}": "router"})):
+            p = mock.patch.object(target, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        self.store({"site-1": {devapp.MAIN: {"source": "file", "node": "n1"}}, "a-space": {devapp.MAIN: {"node": "n1"}}})
+        (self.d / "sideapps.json").write_text(json.dumps({"apps": {"site": {"compose": ENTRY}}}))
+        self.made("site-1", MADE)
+
+    def store(self, d):
+        (self.d / "devapps.json").write_text(json.dumps(d))
+
+    def made(self, name, compose):
+        (self.d / "containers" / name).mkdir(parents=True, exist_ok=True)
+        (self.d / "containers" / name / "docker-compose.yml").write_text(compose)
+        (self.d / "containers" / name / "app.json").write_text(json.dumps(SNAP))
+
+    def test_a_second_read_parses_nothing_and_a_changed_file_is_read_again(self):
+        want = [("site-1", "n1", "site-1", ["ex/web:2"])]
+        self.assertEqual(containers.entries_behind(), want)
+        self.assertGreater(self.loads, 0)
+        self.loads = 0
+        with mock.patch.object(containers, "_compose_of", side_effect=AssertionError("read again")), \
+                mock.patch.object(nasapps, "_all", side_effect=AssertionError("read again")):
+            for _ in range(3):
+                self.assertEqual(containers.entries_behind(), want)
+        self.assertEqual(self.loads, 0, "the containers' store is not parsed for an answer that is kept")
+        # Its compose file moved to the entry's image: nothing is behind.
+        self.made("site-1", ENTRY)
+        self.assertEqual(containers.entries_behind(), [])
+        # The Library took a newer definition of the app.
+        (self.d / "sideapps.json").write_text(json.dumps({"apps": {"site": {"compose": ENTRY.replace(B, C)}}}))
+        self.assertEqual(containers.entries_behind(), want)
+        # Another container written from it.
+        self.store({"site-1": {devapp.MAIN: {"source": "file", "node": "n1"}}, "site-2": {devapp.MAIN: {"source": "file", "node": "n2"}}})
+        self.made("site-2", MADE)
+        self.assertEqual(containers.entries_behind(), want + [("site-2", "n2", "site-2", ["ex/web:2"])])
+        # ...and removed, its record first.
+        self.store({"site-2": {devapp.MAIN: {"source": "file", "node": "n2"}}})
+        self.assertEqual(containers.entries_behind(), [("site-2", "n2", "site-2", ["ex/web:2"])])
+
+    def test_an_answer_handed_out_is_the_caller_s_to_change(self):
+        got = containers.entries_behind()
+        got.clear()
+        self.assertEqual(len(containers.entries_behind()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

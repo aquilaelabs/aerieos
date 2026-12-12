@@ -1,4 +1,4 @@
-"""The node's half of a held push (scripts/lib/relay.py, R219): a relayed
+"""The node's half of a held push (scripts/lib/relay.py): a relayed
 `aerie git push` the controller holds waits on the ask the way aerie root run
 does, and when the person approves, what the controller's push answered is
 printed here and its apply (an upstream set by -u) lands in this tree, as
@@ -13,6 +13,8 @@ import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the names table's reader, in the library)
 
 LIB = os.path.join(os.path.dirname(__file__), "..", "..", "lib")
 
@@ -29,7 +31,7 @@ class Controller(BaseHTTPRequestHandler):
         Controller.seen.append((self.path, body))
         if self.path == "/api/v1/bb":
             ask = 6 if "deny-me" in body.get("argv", []) else 5
-            out = {"held": ask, "code": 1, "out": "", "err": "[builderbot] held: 1 line looks sensitive\n"}
+            out = {"held": ask, "code": 1, "out": "", "err": f"{product.said} held: 1 line looks sensitive\n"}
         elif self.path == "/api/phone" and body.get("action") == "outcome":
             if body.get("id") == 6:
                 out = {"ok": True, "state": "denied", "out": "", "code": None, "why": "x"}
@@ -63,9 +65,9 @@ class RelayHeld(unittest.TestCase):
         self.addCleanup(self.srv.server_close)
         self.addCleanup(self.srv.shutdown)
         Controller.polls, Controller.seen = 0, []
-        self.env = {**os.environ, "BB_CONTROLLER": f"http://127.0.0.1:{self.srv.server_port}",
-                    "BB_AUTH_HEADER": "Bearer x", "BB_RELAY_PROJECT": "alpha", "HOME": self.tmp}
-        self.env.pop("BB_CONTROLLER_PIN", None)
+        self.env = {**os.environ, "AERIE_CONTROLLER": f"http://127.0.0.1:{self.srv.server_port}",
+                    "AERIE_AUTH_HEADER": "Bearer x", "AERIE_RELAY_PROJECT": "alpha", "HOME": self.tmp}
+        self.env.pop("AERIE_CONTROLLER_PIN", None)
 
     def relay(self, *words):
         return subprocess.run([sys.executable, os.path.join(LIB, "relay.py"), "", *words], cwd=self.repo,

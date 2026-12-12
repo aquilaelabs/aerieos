@@ -1,4 +1,4 @@
-"""A model router on a node (R144 step 1, router.py): the keys kept sealed,
+"""A model router on a node (router.py): the keys kept sealed,
 the compose file with LiteLLM, its database and Ollama, a route per
 provider with a key, Deploy and Remove as a written container, a project
 allowed with a key of its own made at the router and handed to its
@@ -17,6 +17,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import router     # noqa: E402
 import signing    # noqa: E402
 import statefile  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 KEY = b"m" * 32
 
@@ -137,7 +139,7 @@ class Router(unittest.TestCase):
         raw = open(os.path.join(self.tmp, "router.json")).read()
         self.assertNotIn("sk-ant-secret", raw)
         self.assertNotIn("lab-secret", raw)
-        self.assertIn("bbseal:", raw)
+        self.assertIn("sealed:1:", raw)
         st = router.status("n1")
         self.assertEqual((st["providers"]["anthropic"], st["providers"]["openai"], st["custom"][0]["name"], st["ollama"]["on"]), (True, False, "lab", True))
         rec = router.record("n1")
@@ -166,7 +168,7 @@ class Router(unittest.TestCase):
         self.assertEqual(router.seal_all(again=True) >= 3, True)
 
     def test_a_key_or_an_address_stays_inside_its_value(self):
-        # B536: written between bare quotes, a quote ended the value and a
+        # Written between bare quotes, a quote ended the value and a
         # newline in an address ended the inline config, adding compose keys.
         self.assertIn("one line", router.set_keys("n1", {"custom": [{"name": "lab", "base": "http://x\n  evil:\n    image: x"}]})["error"])
         self.assertIn("one line", router.set_keys("n1", {"providers": {"anthropic": "sk\nevil: 1"}})["error"])
@@ -206,7 +208,7 @@ class Router(unittest.TestCase):
         self.assertIn("ANTHROPIC_API_KEY: \"sk-ant-old\"", router.compose_text("n1", router.record("n1")), "opened by the previous key, sealed again under today's")
 
     def test_a_container_s_own_key_is_made_kept_read_back_and_dropped(self):
-        """R238 step 7: an app's router field takes a key of the container's
+        """An app's router field takes a key of the container's
         own, made once at the router, found again by its address, deleted
         with the container, and counted in the router's spend."""
         self.assertIn("not deployed", router.container_key("n1", "paperclip")["error"])
@@ -218,8 +220,8 @@ class Router(unittest.TestCase):
             router._save(d)
         self.assertEqual(router.routers(), [{"node": "n1", "name": "GPU Box"}])
         got = router.container_key("n1", "paperclip", "ann")
-        self.assertEqual(got, {"url": f"http://127.0.0.1:{self.port}", "key": "sk-proj-builderbot-container-paperclip"})
-        self.assertNotIn("sk-proj-builderbot-container-paperclip", open(os.path.join(self.tmp, "router.json")).read(), "kept sealed")
+        self.assertEqual(got, {"url": f"http://127.0.0.1:{self.port}", "key": f"sk-proj-{product.SLUG}-container-paperclip"})
+        self.assertNotIn(f"sk-proj-{product.SLUG}-container-paperclip", open(os.path.join(self.tmp, "router.json")).read(), "kept sealed")
         made = len([x for x in FakeLiteLLM.seen if x[0] == "/key/generate"])
         self.assertEqual(router.container_key("n1", "paperclip")["key"], got["key"])
         self.assertEqual(len([x for x in FakeLiteLLM.seen if x[0] == "/key/generate"]), made, "asked again, the key it has: none made")
@@ -229,7 +231,7 @@ class Router(unittest.TestCase):
         router.drop_container("paperclip", keep=("n1",))
         self.assertIn("paperclip", router.record("n1").get("containers") or {}, "kept where it is still used")
         router.drop_container("paperclip")
-        self.assertEqual(next(x for x in FakeLiteLLM.seen if x[0] == "/key/delete")[2], {"keys": ["sk-proj-builderbot-container-paperclip"]})
+        self.assertEqual(next(x for x in FakeLiteLLM.seen if x[0] == "/key/delete")[2], {"keys": [f"sk-proj-{product.SLUG}-container-paperclip"]})
         self.assertNotIn("paperclip", router.record("n1").get("containers") or {})
         # One whose container went while the router was away goes at the next spend read.
         router.container_key("n1", "gone")
@@ -251,14 +253,14 @@ class Router(unittest.TestCase):
         self.assertTrue(router.record("n1")["deployed"])
         self.assertIn("router-gpu-box", self.containers.written)
         # A project allowed: a key of its own from the router, sealed here.
-        self.assertIn("no such space", router.allow("n1", "nope")["error"])
+        self.assertIn("not a space", router.allow("n1", "nope")["error"])
         self.assertTrue(router.allow("n1", "web", "ann")["ok"])
         path, auth, body = next(x for x in FakeLiteLLM.seen if x[0] == "/key/generate")
         self.assertTrue(auth.startswith("Bearer sk-"))
-        self.assertEqual(body["key_alias"], "builderbot-web")
-        self.assertNotIn("sk-proj-builderbot-web", open(os.path.join(self.tmp, "router.json")).read())
+        self.assertEqual(body["key_alias"], f"{product.SLUG}-web")
+        self.assertNotIn(f"sk-proj-{product.SLUG}-web", open(os.path.join(self.tmp, "router.json")).read())
         got = router.for_project("web")
-        self.assertEqual((got["url"], got["key"], got["node"]), (f"http://127.0.0.1:{self.port}/v1", "sk-proj-builderbot-web", "n1"))
+        self.assertEqual((got["url"], got["key"], got["node"]), (f"http://127.0.0.1:{self.port}/v1", f"sk-proj-{product.SLUG}-web", "n1"))
         self.assertEqual(router.for_project("app"), {})
         self.assertEqual(router.peers_for("web"), [("127.0.0.1", self.port)])
         own = router.with_peers({"web": {"compose": set(), "names": set(), "peers": set(), "hosts": set()}})
@@ -275,7 +277,7 @@ class Router(unittest.TestCase):
         self.assertEqual(router.refresh_spend("n1"), {"web": 1.25})
         self.assertEqual(router.spend_for("web"), 1.25)
         self.assertIsNone(router.spend_for("app"))
-        # A local model's tokens per second off the key's log (R144 step 3):
+        # A local model's tokens per second off the key's log:
         # the two ollama calls averaged (24 and 30), the hosted one left
         # out, a call with no tokens left out; and the walked mark.
         self.assertEqual(router.rate_for("web"), {"ollama/qwen2.5-coder:7b": 27.0})

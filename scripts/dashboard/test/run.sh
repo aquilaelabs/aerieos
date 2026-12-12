@@ -13,9 +13,9 @@
 #
 #   aerie dashboard test            # every *.mjs in this directory
 #   aerie dashboard test cards      # just cards.mjs
-#   BB_TEST_TIMING=1 ...         # seconds between results, to find the slow part
-#   BB_TEST_WORKERS=3 ...        # three suites at once, each in a world of its own
-#                                # (at most half the machine's cores; BB_TEST_SUITES_AT_ONCE=N for another number)
+#   AERIE_TEST_TIMING=1 ...         # seconds between results, to find the slow part
+#   AERIE_TEST_WORKERS=3 ...        # three suites at once, each in a world of its own
+#                                # (at most half the machine's cores; AERIE_TEST_SUITES_AT_ONCE=N for another number)
 #
 # One run at a time: a second one is refused while the first is alive. The
 # workers of one run are that run: they share its lock and none of anything
@@ -28,25 +28,53 @@ set -euo pipefail
 # A Claude session's own git identity and credential helper ride in
 # GIT_CONFIG_n, which every git the fixture runs would read as its config,
 # and bb-tty leaves alone as somebody else's: not the fixture's to inherit
-# (B151; settings.mjs met it as B146).
+# (settings.mjs met it too).
 while IFS= read -r v; do unset "$v"; done < <(compgen -e | grep -E '^GIT_CONFIG_(COUNT|KEY_[0-9]+|VALUE_[0-9]+)$' || true)
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# Which engines (every suite in all
+# three): --engine NAME, again for more, or AERIE_TEST_ENGINES; else every
+# engine the store carries (test_engines below). Taken off the arguments
+# here, so the rest sees suite names alone.
+_args=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --engine)   AERIE_TEST_ENGINES="${AERIE_TEST_ENGINES:+$AERIE_TEST_ENGINES }${2:-}"; shift 2 ;;
+        --engine=*) AERIE_TEST_ENGINES="${AERIE_TEST_ENGINES:+$AERIE_TEST_ENGINES }${1#--engine=}"; shift ;;
+        *)          _args+=("$1"); shift ;;
+    esac
+done
+set -- ${_args[@]+"${_args[@]}"}
+export AERIE_TEST_ENGINES
 # Its own: the harness sources nothing of bb's, and the sentence a failed copy
-# meant to say ended as "die: command not found" (B231).
+# meant to say ended as "die: command not found".
 die() { printf '[dashboard-test] ERROR: %s\n' "$*" >&2; exit 1; }
 # What a run takes out of the environment it starts in, for a fresh world's
 # own shell and for a suite attached to a kept one. Run from a session ON A
-# NODE, this script inherits BUILDERBOT_ROLE=node, the real controller's
+# NODE, this script inherits AERIE_ROLE=node, the real controller's
 # address and pin, and the account the session runs as, and every `bash
 # scripts/aerie` a test makes then relays to the real controller with no
 # token, or reads a node's home. The suite drives the checkout's aerie as the
 # CONTROLLER's, against its own server; the tests that mean a node say so in
-# their own env. BB_EMU_LOCAL says "already on the node's store": aerie emu
+# their own env. AERIE_EMU_LOCAL says "already on the node's store": aerie emu
 # would run here.
-SCRUB=(BUILDERBOT_ROLE BB_CONTROLLER BB_CONTROLLER_PIN BB_NODE BUILDERBOT_NODE
-       BB_ACCOUNT_NAME BB_ACCOUNT_UID BB_PROJECT BB_TREE BB_TREE_OWNER BB_CI_LOG_DIR
-       BB_NODE_TOOLCHAINS BB_EMU_LOCAL)
-# The root tier is the one thing here that is root's to run (R240 step 5):
+SCRUB=(AERIE_ROLE AERIE_CONTROLLER AERIE_CONTROLLER_PIN AERIE_NODE AERIE_NODE_ID
+       AERIE_ACCOUNT_NAME AERIE_ACCOUNT_UID AERIE_PROJECT AERIE_TREE AERIE_TREE_OWNER AERIE_CI_LOG_DIR
+       AERIE_NODE_TOOLCHAINS AERIE_EMU_LOCAL)
+# ...and each of them under every name it had before (the table's): a session
+# an agent from before started sets those, and the checkout's aerie would
+# take them over under today's.
+# shellcheck source=../../lib/names
+. "$HERE/../../lib/names" 2>/dev/null || true
+_more=()
+for _v in "${SCRUB[@]}"; do
+    _n="${_v#"${PRODUCT_PREFIX:-AERIE}"_}"
+    [ "$_n" != "$_v" ] || continue
+    for _p in ${PRODUCT_EARLIER_PREFIXES:-}; do _more+=("${_p}_$_n"); done
+    for _pair in ${PRODUCT_RENAMED_VARIABLES:-}; do [ "${_pair#*=}" != "$_n" ] || _more+=("${_pair%%=*}"); done
+done
+SCRUB+=(${_more[@]+"${_more[@]}"})
+unset _more _v _n _p _pair
+# The root tier is the one thing here that is root's to run:
 # what the root agent does in a folder an account controls. `aerie devapp test
 # root-tier` reaches it through the space's test command inside its dev
 # instance, where the exec is root, in a container.
@@ -66,8 +94,34 @@ if [ "$(id -u)" = 0 ] && id builder >/dev/null 2>&1 && command -v runuser >/dev/
         USER=builder bash "$0" "$@"
 fi
 
-# ---- a kept fixture (roadmap R75 step 2) ------------------------------------
-# `aerie tests keep` runs this script with BB_TEST_HOLD=1: the whole set-up, then
+# The engines a run uses: those asked for, each of which the store must
+# carry, else every one it carries, found as aerie capture finds them and
+# never listed here. Chromium first, the engine every suite was written in.
+test_engines() {
+    local have want e
+    have="$(bash "$HERE/../../aerie" capture browsers 2>/dev/null | tr '\n' ' ')"
+    [ -n "$have" ] || have="chromium"
+    want="${AERIE_TEST_ENGINES:-$have}"
+    for e in $want; do
+        case " $have " in *" $e "*) ;; *) die "no $e in the Playwright store here: the engines are $have" ;; esac
+    done
+    for e in chromium $want; do printf '%s\n' "$e"; done | awk -v w=" $want " 'index(w, " " $0 " ") && !seen[$0]++'
+}
+# What a suite takes: a line at its head, `// engines: chromium` and why,
+# where its checks need one engine's own protocol (finger's real touch, a
+# virtual security key). Every engine otherwise.
+suite_takes() {
+    local only
+    only="$(head -40 "$1" | sed -n 's|^// engines: *\([a-z ]*\).*|\1|p' | head -1)"
+    [ -z "$only" ] && return 0
+    case " $only " in *" $2 "*) return 0 ;; esac
+    return 1
+}
+suite_why() { head -40 "$1" | sed -n 's|^// engines: *[a-z ]*[:,(-]* *||p' | head -1; }
+PW_BROWSERS="$(bash "$HERE/../../aerie" capture shot --print-browsers-path 2>/dev/null || true)"
+
+# ---- a kept fixture ------------------------------------
+# `aerie tests keep` runs this script with AERIE_TEST_HOLD=1: the whole set-up, then
 # instead of suites it writes its address to $KEEPF and waits to be stopped.
 # Any run after that ATTACHES: no copy, no fixtures, no server, just the
 # named suite or probe against the fixture that is up: half the time of a
@@ -79,45 +133,72 @@ fi
 # .html are copied over before every attached run, since the server reads
 # those per request. The whole suite is refused here: it wants a clean
 # world per file, which is what the ordinary run gives it.
-KEEPF="${TMPDIR:-/tmp}/bb-suite.keep"
+# The file is sourced, so it is kept in a folder only this user writes
+# (bb_keep_file in common.sh says the same path): made 0700, and a run is
+# refused where that name is a link, a file, or another user's folder.
+KEEPD="${TMPDIR:-/tmp}/bb-suite-${UID:-$(id -u)}"
+[ -L "$KEEPD" ] || [ -d "$KEEPD" ] || mkdir -m 700 "$KEEPD" 2>/dev/null || true
+if [ -L "$KEEPD" ] || [ ! -d "$KEEPD" ] || [ ! -O "$KEEPD" ]; then
+    echo "[dashboard-test] $KEEPD is not this user's own folder (a link, a file, or another user's): remove it and run again" >&2
+    exit 1
+fi
+chmod 700 "$KEEPD"
+KEEPF="$KEEPD/keep"
 # A worker never attaches: its parent decided that a fresh world per file is
 # what this run gets, and one kept world cannot be three workers' worlds. Nor
-# does a house rule's check or the pre-push gate (BB_TEST_FRESH, B785, B240): a
+# does a house rule's check or the pre-push gate (AERIE_TEST_FRESH): a
 # verdict is on the change, not on whatever a probe left in the kept world.
-if [ -z "${BB_TEST_HOLD:-}" ] && [ -z "${BB_TEST_WORKER:-}" ] && [ -z "${BB_TEST_FRESH:-}" ] && [ -f "$KEEPF" ]; then
+if [ -z "${AERIE_TEST_HOLD:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ] && [ -z "${AERIE_TEST_FRESH:-}" ] && [ -f "$KEEPF" ]; then
     # shellcheck source=/dev/null
     . "$KEEPF"
     # A fixture kept from another tree (a worktree, another session's
     # checkout) is not this run's: its server is that tree's python, and
-    # copying this tree's page into it would disturb its keeper (B60). Such
+    # copying this tree's page into it would disturb its keeper. Such
     # a run is an ordinary one, so the keeper's lock holds it like any other.
     _here_root="$(cd "$HERE/../../.." && pwd)"
     if kill -0 "${KEEP_PID:-0}" 2>/dev/null && [ -n "${KEEP_ORIGIN:-}" ] && [ "$KEEP_ORIGIN" != "$_here_root" ]; then
         printf '[dashboard-test] a fixture is kept from %s, not this tree (%s): not attaching to it\n' "$KEEP_ORIGIN" "$_here_root" >&2
     elif kill -0 "${KEEP_PID:-0}" 2>/dev/null; then
         [ $# -gt 0 ] || { printf '[dashboard-test] ERROR: a fixture is kept (%s): name a suite or a probe to run against it, or aerie tests keep stop\n' "$KEEP_URL" >&2; exit 1; }
-        # One attached run at a time, as a fresh run is (B240). The keeper
+        # What is asked is read before anything runs: an option that needs
+        # worlds of its own is refused here, never taken for a suite's name
+        # after the suites before it have run, and so is a name that is no
+        # suite.
+        for t in "$@"; do
+            case "$t" in
+                --loaded)
+                    printf '[dashboard-test] ERROR: --loaded runs a suite beside a whole run'"'"'s load, each in a world of its own, and a fixture is kept (%s): aerie tests keep stop, then run it again. Nothing ran\n' "$KEEP_URL" >&2; exit 2 ;;
+                --at|--at=*)
+                    printf '[dashboard-test] ERROR: --at runs a commit from a copy of its own, and a fixture is kept (%s) from this tree: aerie tests keep stop, then run it again. Nothing ran\n' "$KEEP_URL" >&2; exit 2 ;;
+                -*)
+                    printf '[dashboard-test] ERROR: %s is not an option of a run attached to the kept fixture (--engine NAME is). Nothing ran\n' "$t" >&2; exit 2 ;;
+                /*) [ -f "$t" ] || { printf '[dashboard-test] ERROR: no such probe: %s. Nothing ran\n' "$t" >&2; exit 2; } ;;
+                *)  [ -f "$HERE/${t%.mjs}.mjs" ] || { printf '[dashboard-test] ERROR: no suite named %s in %s. Nothing ran\n' "${t%.mjs}" "$HERE" >&2; exit 2; } ;;
+            esac
+        done
+        # One attached run at a time, as a fresh run is. The keeper
         # holds the harness's lock, so an attached run keeps its own beside
         # it: two pages on the test account in one kept world fight over its
         # tabs, and the hand-back hook's design check, attaching in the
         # middle of a session's own suites, failed both on waits that had
         # nothing to do with the change. The sentence is the fresh run's, so
-        # the hook passes it through as a check that could not run (B232).
+        # the hook passes it through as a check that could not run.
         ALOCK="${TMPDIR:-/tmp}/dashboard-test.d/attached"
         # Not our own pid: on an NFS tree this script takes the lock, then
         # execs its copy under the same pid, which read the lock back as a
-        # competitor that had started 00:00 ago and refused itself (B263).
-        if [ -z "${BB_TEST_CONCURRENT:-}" ] && [ -f "$ALOCK" ]; then
+        # competitor that had started 00:00 ago and refused itself.
+        if [ -z "${AERIE_TEST_CONCURRENT:-}" ] && [ -f "$ALOCK" ]; then
             other="$(cat "$ALOCK" 2>/dev/null || true)"
             if [ -n "$other" ] && [ "$other" != "$$" ] && [ -d "/proc/$other" ]; then
-                die "another dashboard test run is going (pid $other, attached to the kept fixture, started $(ps -o etime= -p "$other" 2>/dev/null | tr -d ' ') ago). One at a time on this box; wait for it, or set BB_TEST_CONCURRENT=1"
+                die "another dashboard test run is going (pid $other, attached to the kept fixture, started $(ps -o etime= -p "$other" 2>/dev/null | tr -d ' ') ago). One at a time on this box; wait for it, or set AERIE_TEST_CONCURRENT=1"
             fi
         fi
         ( umask 000; mkdir -p "${ALOCK%/*}"; rm -f "$ALOCK"; printf '%s' "$$" > "$ALOCK" ) 2>/dev/null \
             || die "cannot take $ALOCK: $(stat -c %U "$ALOCK" 2>/dev/null || echo somebody)'s, and ${ALOCK%/*} is not world-writable; fix the directory's mode (chmod 0777) and re-run"
         trap '[ "$(cat "$ALOCK" 2>/dev/null)" = "$$" ] && rm -f "$ALOCK"' EXIT
-        # the dashboard's page and scripts, as they are now
-        cp "$HERE"/../*.js "$HERE"/../*.html "$KEEP_HERE/../" 2>/dev/null || true
+        # the dashboard's page, its scripts and its stylesheets, as they are
+        # now: the page-*.css layers too, or a probe saw the keep's old ones
+        cp "$HERE"/../*.js "$HERE"/../*.html "$HERE"/../*.css "$KEEP_HERE/../" 2>/dev/null || true
         cp "$HERE/lib.mjs" "$KEEP_HERE/lib.mjs"
         rc=0
         scrub=(); for v in "${SCRUB[@]}"; do scrub+=(-u "$v"); done
@@ -126,16 +207,35 @@ if [ -z "${BB_TEST_HOLD:-}" ] && [ -z "${BB_TEST_WORKER:-}" ] && [ -z "${BB_TEST
                 /*) f="$KEEP_HERE/_probe-$(basename "${t%.mjs}").mjs"; cp "$t" "$f" ;;
                 *)  f="$KEEP_HERE/${t%.mjs}.mjs"; cp "$HERE/${t%.mjs}.mjs" "$f" ;;
             esac
-            printf '[dashboard-test] == %s == (attached to the kept fixture at %s)\n' "$(basename "$f")" "$KEEP_URL"
-            # The kept world's own environment, the same as a fresh run sets
-            # below: its private tmux server, its git config, and none of the
-            # node's or the session's own variables (SCRUB). Without it a suite
-            # that ends or makes a tmux session refused to run attached (B230).
-            env -u TMUX "${scrub[@]}" \
-                TMUX_TMPDIR="$KEEP_S/tmux" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$KEEP_S/gitconfig" \
-                DASHBOARD_TEST_URL="$KEEP_URL" DASHBOARD_TEST_CHROME="$KEEP_CHROME" \
-                BB_TEST_ORIGIN="${KEEP_ORIGIN:-$_here_root}" \
-                DASHBOARD_TEST_DIR="$KEEP_S" timeout --kill-after=10 "${SUITE_TIMEOUT:-1500}" node "$f" || rc=1
+            # One kept world, and every engine runs in it in turn: the
+            # first finds it as the keep left it, and each after it finds
+            # what the engines before made and used up, where a whole run
+            # gives each a fresh one. So a later engine's failure here is
+            # said for what it is, with the run that is its own verdict.
+            before=() later=()
+            for e in $(test_engines); do
+                if ! suite_takes "$f" "$e"; then
+                    printf '[dashboard-test] [%s] skip %s: %s\n' "$e" "$(basename "$f")" "$(suite_why "$f")"; continue
+                fi
+                printf '[dashboard-test] == %s [%s] == (attached to the kept fixture at %s)\n' "$(basename "$f")" "$e" "$KEEP_URL"
+                [ "${#before[@]}" -eq 0 ] \
+                    || printf '[dashboard-test] [%s] runs in the world %s left, not a fresh one\n' "$e" "${before[*]}"
+                # The kept world's own environment, the same as a fresh run sets
+                # below: its private tmux server, its git config, and none of the
+                # node's or the session's own variables (SCRUB). Without it a suite
+                # that ends or makes a tmux session refused to run attached.
+                env -u TMUX "${scrub[@]}" \
+                    TMUX_TMPDIR="$KEEP_S/tmux" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$KEEP_S/gitconfig" \
+                    DASHBOARD_TEST_URL="$KEEP_URL" DASHBOARD_TEST_CHROME="$KEEP_CHROME" \
+                    DASHBOARD_TEST_ENGINE="$e" PLAYWRIGHT_BROWSERS_PATH="$PW_BROWSERS" \
+                    AERIE_TEST_ORIGIN="${KEEP_ORIGIN:-$_here_root}" \
+                    DASHBOARD_TEST_DIR="$KEEP_S" timeout --kill-after=10 "${SUITE_TIMEOUT:-1500}" node "$f" \
+                    || { rc=1; [ "${#before[@]}" -eq 0 ] || later+=("$e"); }
+                before+=("$e")
+            done
+            [ "${#later[@]}" -eq 0 ] \
+                || printf '[dashboard-test] WARN: %s failed in %s on a kept world the engines before had used, which is no verdict on %s: aerie tests keep for a fresh world, then aerie dashboard test %s --engine NAME, one engine a keep\n' \
+                    "$(basename "$f")" "${later[*]}" "${later[*]}" "$(basename "${f%.mjs}")" >&2
             case "$f" in */_probe-*) rm -f "$f" ;; esac
         done
         exit "$rc"
@@ -149,7 +249,7 @@ fi
 # box (load 0.06), same commit, same file: testreg.mjs takes 22.7s from the
 # share and fails its ten-second waits, and 8.9s from local disk and passes.
 # Two and a half times, which is the difference between a budget that holds
-# and one that does not, and it is why a run here could not be trusted (B124).
+# and one that does not, and it is why a run here could not be trusted.
 #
 # So the run happens from a copy on local disk: the same bytes, uncommitted
 # work included, with the network out of the way. Left behind: the android
@@ -157,7 +257,7 @@ fi
 # read apps/android/api-surface.json and app/build.gradle.kts, so the app itself
 # comes along); dist/, for the same reason; and .git, because nothing here runs
 # git against this repository, only against the fixtures it makes.
-# What a run ended by its process group left behind (B347): its copy of
+# What a run ended by its process group left behind: its copy of
 # the tree, its state dir and its private tmux server. The cleanup below
 # runs on a normal exit only, so each is stamped with the pid that made it
 # and the next start removes the ones whose maker is gone. A kept fixture's
@@ -170,49 +270,68 @@ sweep_leftovers() {
         if [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null; then
             # ...and the tmux server that ran inside it, by its socket, which
             # tmux keeps a level down (tmux/tmux-UID/default): the glob one
-            # level up matched a directory and left every server running (B608).
+            # level up matched a directory and left every server running.
             [ -d "$d/tmux" ] && for sock in "$d"/tmux/*/*; do
                 [ -S "$sock" ] && tmux -S "$sock" kill-server 2>/dev/null || true
             done
             # ...and its ssh-agent, by the pid it wrote, once that pid is
-            # still an ssh-agent on this run's socket (B608).
+            # still an ssh-agent on this run's socket.
             p="$(sed -n 's/^SSH_AGENT_PID=\([0-9]*\);.*/\1/p' "$d/agent.env" 2>/dev/null || true)"
             if [ -n "$p" ] && tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qF "ssh-agent -a $d/"; then
                 kill "$p" 2>/dev/null || true
             fi
+            # ...and every process still running from the copy: its servers
+            # outlive a run that was cut, and on a CI runner whose unit keeps
+            # what its jobs leave (KillMode=process) each cut run's three
+            # held their memory inside the runner's share until the next
+            # runs had room for two suites at a time.
+            for p in /proc/[0-9]*; do
+                tr '\0' ' ' < "$p/cmdline" 2>/dev/null | grep -qF " $d/" && kill "${p#/proc/}" 2>/dev/null || true
+            done
             rm -rf "$d"
         fi
     done
+    # ...and a process still running from a copy an earlier sweep already
+    # removed, which no loop over the copies can find.
+    local word words copy="^(${TMPDIR:-/tmp}/(bb-suite|dashboard-test)\.[A-Za-z0-9]{6})(/|$)"
+    for p in /proc/[0-9]*; do
+        read -r -a words < <(tr '\0' ' ' < "$p/cmdline" 2>/dev/null) || true
+        for word in "${words[@]}"; do
+            [[ $word =~ $copy ]] || continue
+            [ -d "${BASH_REMATCH[1]}" ] || kill "${p#/proc/}" 2>/dev/null || true
+            break
+        done
+    done
 }
-[ -n "${BB_TEST_WORKER:-}" ] || sweep_leftovers
+[ -n "${AERIE_TEST_WORKER:-}" ] || sweep_leftovers
 # Every run is from a copy of the tree, wherever the tree is. A run in place
 # serves the page's scripts from disk on every load while its server keeps
 # the python it started with, so an edit made during the run (a session
 # carrying on while the suite runs) gave a run of neither version, and a
-# verdict about nothing. On NFS the copy also spares the suite's own waits
-# (B124), and a covered run rewrites the files it runs (B616). Since every
-# node holds its projects on its own disk (R163) nothing else made a copy.
-# BB_TEST_INPLACE=1 runs from the checkout for anyone debugging this, and
+# verdict about nothing. On NFS the copy also spares the suite's own waits,
+# and a covered run rewrites the files it runs. Since every
+# node holds its projects on its own disk nothing else made a copy.
+# AERIE_TEST_INPLACE=1 runs from the checkout for anyone debugging this, and
 # then nothing under the dashboard is edited until it ends.
-# A run on a commit (R55): --at REF, or BB_TEST_AT=REF, copies the tree as
+# A run on a commit: --at REF, or AERIE_TEST_AT=REF, copies the tree as
 # that commit has it (git archive) rather than the working tree, so a
 # before-and-after needs no stash; the map the plan reads comes along as
 # ever. A copy without the repository (a test node's snapshot) cannot.
-_at="${BB_TEST_AT:-}"
+_at="${AERIE_TEST_AT:-}"
 _args=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --at) [ $# -ge 2 ] || { printf '[dashboard-test] ERROR: --at needs a commit\n' >&2; exit 2; }; _at="$2"; shift 2 ;;
         --at=*) _at="${1#--at=}"; shift ;;
-        --loaded) export BB_TEST_LOADED=1; shift ;;
+        --loaded) export AERIE_TEST_LOADED=1; shift ;;
         *) _args+=("$1"); shift ;;
     esac
 done
 set -- "${_args[@]}"
-if [ -n "$_at" ] && { [ -n "${BB_TEST_COPY:-}" ] || [ -n "${BB_TEST_INPLACE:-}" ]; }; then
+if [ -n "$_at" ] && { [ -n "${AERIE_TEST_COPY:-}" ] || [ -n "${AERIE_TEST_INPLACE:-}" ]; }; then
     printf '[dashboard-test] ERROR: --at makes its own copy, and this run is already one (or runs in place)\n' >&2; exit 2
 fi
-if [ -z "${BB_TEST_COPY:-}" ] && [ -z "${BB_TEST_INPLACE:-}" ]; then
+if [ -z "${AERIE_TEST_COPY:-}" ] && [ -z "${AERIE_TEST_INPLACE:-}" ]; then
     _src="$(cd "$HERE/../../.." && pwd)"
     _sha=""
     if [ -n "$_at" ]; then
@@ -226,7 +345,7 @@ if [ -z "${BB_TEST_COPY:-}" ] && [ -z "${BB_TEST_INPLACE:-}" ]; then
     # What git ignores stays behind too, but for the map the plan reads
     # (.bb-map): an ignored folder is a build's output or somebody's scratch,
     # and /tmp is memory on a node. An 11 GB trial install ignored at the
-    # root was being copied into it when the run was cut (B433).
+    # root was being copied into it when the run was cut.
     if [ -n "$_sha" ]; then
         git -C "$_src" -c safe.directory="$_src" archive "$_sha" | tar -C "$_dst" -xf - \
             || { rm -rf "$_dst"; die "could not copy commit $_sha to $_dst"; }
@@ -243,23 +362,69 @@ if [ -z "${BB_TEST_COPY:-}" ] && [ -z "${BB_TEST_INPLACE:-}" ]; then
     rm -f "$_skip"
     printf '[dashboard-test] running from %s, a copy, so an edit to the tree meanwhile does not reach this run\n' "$_dst" >&2
     fi
-    BB_TEST_COPY="$_dst" BB_TEST_ORIGIN="$_src" exec bash "$_dst/scripts/dashboard/test/run.sh" "$@"
+    AERIE_TEST_COPY="$_dst" AERIE_TEST_ORIGIN="$_src" exec bash "$_dst/scripts/dashboard/test/run.sh" "$@"
 fi
 DASH="$(dirname "$HERE")"
-# Function coverage (roadmap R76), under `aerie tests coverage`: the page files
+# One coding agent the release carries, stood in for: its pack as the tree
+# has it but for the download of this machine's program, which no suite
+# fetches. In the run's copy alone its manifest declares the program for the
+# other platform only, so nothing is fetched here, and its install step
+# writes a program of the suite's own that answers what the real one is
+# asked (its version, a sign-in that prints an address and a code). Its
+# identity, hooks, sign-in and layout stay the release's, so a suite
+# installs, updates and removes a carried agent by the job every pack is.
+if [ -n "${AERIE_TEST_COPY:-}" ] && [ -f "$DASH/../../packs/agents/grok/bbtool.json" ]; then
+    python3 - "$DASH/../../packs/agents/grok" <<'PY'
+import json, os, platform, sys
+d = sys.argv[1]
+f = os.path.join(d, "bbtool.json")
+m = json.load(open(f, encoding="utf-8"))
+here = "linux/arm64" if platform.machine() in ("aarch64", "arm64") else "linux/amd64"
+fetch = [x for x in m["install"].get("fetch") or [] if x.get("platform") != here]
+if fetch != m["install"].get("fetch"):
+    m["install"]["fetch"] = fetch
+    with open(f, "w", encoding="utf-8") as out:
+        json.dump(m, out, indent=1)
+        out.write("\n")
+version = next((x["version"] for x in fetch if x.get("version")), "0.0.0")
+with open(os.path.join(d, "install.sh"), "w", encoding="utf-8") as out:
+    out.write(f"""#!/bin/sh
+# The suite's stand-in for the program this pack declares: nothing is fetched.
+set -eu
+dir="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$dir/bin"
+cat > "$dir/bin/grok" <<'EOF'
+#!/bin/sh
+case "${{1:-}}" in
+    --version) echo "grok {version}" ;;
+    login) echo "Open https://accounts.x.ai/device?stand-in=1"
+           echo "Confirm this code in your browser: STND-0001"
+           sleep "${{GROK_STANDIN_WAIT:-600}}" ;;
+    logout) rm -f "$HOME/.grok/auth.json" ;;
+    *) echo "grok (the suite's stand-in) $*"; sleep 600 ;;
+esac
+EOF
+chmod 0755 "$dir/bin/grok"
+echo "Grok Build (the suite's stand-in) is at $dir/bin/grok"
+""")
+PY
+fi
+# Function coverage, under `aerie tests coverage`: the page files
 # of THIS copy are rewritten to count every function body they enter (never
-# the tree: with no copy, BB_TEST_INPLACE, it is refused), the server
+# the tree: with no copy, AERIE_TEST_INPLACE, it is refused), the server
 # records the functions it enters, and the counts are merged into the
 # tree's .bb-map/coverage.json when the run ends.
 #
 # Once: a worker runs from the copy its parent already instrumented, and a
 # counter counted twice is a function that ran twice.
-if [ -n "${BB_COVERAGE:-}" ] && [ -z "${BB_TEST_WORKER:-}" ]; then
-    [ -n "${BB_TEST_COPY:-}" ] || { printf '[dashboard-test] ERROR: coverage instruments the run copy, and BB_TEST_INPLACE runs without one\n' >&2; exit 1; }
+if [ -n "${AERIE_COVERAGE:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ]; then
+    [ -n "${AERIE_TEST_COPY:-}" ] || { printf '[dashboard-test] ERROR: coverage instruments the run copy, and AERIE_TEST_INPLACE runs without one\n' >&2; exit 1; }
     python3 "$DASH/../lib/codemap.py" instrument "$DASH" >&2 || exit 1
 fi
 # shellcheck source=/dev/null
-. /opt/aerieos/scripts/lib/common.sh 2>/dev/null || {
+# The checkout's own, as the rest of this run is, and the installed one
+# where a copy carries none.
+. "$DASH/../lib/common.sh" 2>/dev/null || . /opt/aerieos/scripts/lib/common.sh 2>/dev/null || {
     log()  { printf '[dashboard-test] %s\n' "$*"; }
     warn() { printf '[dashboard-test] WARN: %s\n' "$*" >&2; }
     die()  { printf '[dashboard-test] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -267,7 +432,7 @@ fi
 
 # Missing pieces FAIL, by name. They used to print [skip] and exit 0, and
 # on a node, where the runner's jobs had no node or Playwright on PATH,
-# every CI run of this suite was green without running a test (bug B74).
+# every CI run of this suite was green without running a test.
 # A run that could not start is not a pass.
 #
 # The same search aerie uses, for both: the module and the browsers live on the
@@ -281,6 +446,8 @@ node -e "require.resolve('playwright')" 2>/dev/null \
     || die "node and playwright are not on PATH here (NODE_PATH=$NODE_PATH); on a node they are the playwright recipe in the toolchain store, installed from the Library"
 CHROME="$(bash "$DASH/../aerie" capture shot --print-chromium 2>/dev/null || true)"
 [ -x "${CHROME:-}" ] || die "no Playwright chromium: install it with: aerie toolchains install playwright"
+ENGINES="$(test_engines | tr '\n' ' ')"
+export ENGINES
 command -v tmux >/dev/null || die "tmux is not installed"
 
 # The port is picked, not fixed. It was 8093 for everybody, which meant a run
@@ -311,6 +478,10 @@ PY
 }
 free_port() { free_ports 1; }
 PORT="${DASHBOARD_TEST_PORT:-$(free_port)}"
+# A port a person pinned is theirs; one the run picked for a worker, or here,
+# may be picked again if it is taken before the server binds it.
+PORT_PINNED=""
+[ -n "${DASHBOARD_TEST_PORT:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ] && PORT_PINNED=1
 [ -n "$PORT" ] || die "could not find a free port for the test server"
 # Refuse a port we do not own, before doing anything else. An interrupted run
 # (SIGKILL, or the session that launched it dying) leaves a server holding this
@@ -334,7 +505,7 @@ fi
 # second run by accident; picking a free one removed that stop, and three
 # suites then ran side by side on a box that also serves the live dashboard
 # the contention bug #13 describes, made to order. A pid lock says so
-# instead, with how long the other has been going. BB_TEST_CONCURRENT=1
+# instead, with how long the other has been going. AERIE_TEST_CONCURRENT=1
 # overrides it for whoever knows what they are doing.
 #
 # The other run may be ANOTHER ACCOUNT'S: on a node the CI runner shares the
@@ -358,23 +529,23 @@ LOCK="$LOCKDIR/lock"
 # take it FROM the parent: the pid in the file is what the next run reads,
 # and a worker's is gone before the parent is. It keeps the path for its
 # cleanup, which only ever removes a lock that carries its own pid.
-if [ -z "${BB_TEST_WORKER:-}" ]; then
+if [ -z "${AERIE_TEST_WORKER:-}" ]; then
 # A run still on the previous layout holds the old path; for one release
 # both are read for a LIVE pid, and only the new one is written.
-# BB_TEST_WAIT_LOCK=SECONDS waits that long for a run that holds it to end
+# AERIE_TEST_WAIT_LOCK=SECONDS waits that long for a run that holds it to end
 # rather than refusing at once: a preflight started in the background met
 # the hand-back hook's own check run, which ends in minutes, and stopped
-# having run nothing (B572). Fifteen minutes by default for every run, not
+# having run nothing. Fifteen minutes by default for every run, not
 # only preflight's: a session's own suite started as a turn ended met the
-# hook's check the same way and was refused (B759); 0 refuses at once.
+# hook's check the same way and was refused; 0 refuses at once.
 waited=0
 for l in "$LOCK" "${TMPDIR:-/tmp}/dashboard-test.lock"; do
-    [ -z "${BB_TEST_CONCURRENT:-}" ] && [ -f "$l" ] || continue
+    [ -z "${AERIE_TEST_CONCURRENT:-}" ] && [ -f "$l" ] || continue
     other="$(cat "$l" 2>/dev/null || true)"
-    while [ -n "$other" ] && [ -d "/proc/$other" ] && [ "$waited" -lt "${BB_TEST_WAIT_LOCK:-900}" ]; do
+    while [ -n "$other" ] && [ -d "/proc/$other" ] && [ "$waited" -lt "${AERIE_TEST_WAIT_LOCK:-900}" ]; do
         if [ "$waited" -eq 0 ]; then
-            # A kept fixture holds it until it is stopped, which no wait ends
-            # (B343): said, with how.
+            # A kept fixture holds it until it is stopped, which no wait ends:
+            # said, with how.
             if [ -f "$KEEPF" ] && [ "$(sed -n 's/^KEEP_PID=//p' "$KEEPF" 2>/dev/null)" = "$other" ]; then
                 echo "[dashboard-test] waiting for the lock, which the fixture aerie tests keep holds (pid $other): aerie tests keep stop releases it" >&2
             else
@@ -386,7 +557,7 @@ for l in "$LOCK" "${TMPDIR:-/tmp}/dashboard-test.lock"; do
     done
     if [ -n "$other" ] && [ -d "/proc/$other" ]; then
         owner="$(stat -c %U "$l" 2>/dev/null || echo somebody)"
-        die "another dashboard test run is going (pid $other, ${owner}'s, started $(ps -o etime= -p "$other" 2>/dev/null | tr -d ' ') ago). One at a time on this box, and the CI runner counts; wait for it, or set BB_TEST_CONCURRENT=1"
+        die "another dashboard test run is going (pid $other, ${owner}'s, started $(ps -o etime= -p "$other" 2>/dev/null | tr -d ' ') ago). One at a time on this box, and the CI runner counts; wait for it, or set AERIE_TEST_CONCURRENT=1"
     fi
 done
 # Taken over by unlinking first: a stale lock another account wrote is
@@ -394,7 +565,7 @@ done
 rm -f "$LOCK" 2>/dev/null || true
 ( umask 000; printf '%s' "$$" > "$LOCK" ) 2>/dev/null \
     || die "cannot take $LOCK: $(stat -c %U "$LOCK" 2>/dev/null || echo somebody)'s, and $LOCKDIR is not world-writable; fix the directory's mode (chmod 0777) and re-run"
-# ...and one run on the machine, whoever starts it (B986). A session's /tmp
+# ...and one run on the machine, whoever starts it. A session's /tmp
 # and its pids are its own, so the lock above kept two runs of one session
 # apart and nothing else: two sessions' gates, or a session's and the CI
 # runner's, ran at once with all their workers each. The node's agent makes
@@ -402,8 +573,9 @@ rm -f "$LOCK" 2>/dev/null || true
 # a lock on it is the kernel's, so it goes with its holder however that
 # ends. It is held by a process of its own beside this one, so the suites'
 # servers do not inherit it: one left behind would hold it for good.
-NODE_LOCK="${BB_TEST_NODE_LOCK:-/run/builderbot-test.lock}"
-if [ -z "${BB_TEST_CONCURRENT:-}" ] && [ -w "$NODE_LOCK" ] && command -v flock >/dev/null 2>&1; then
+product_found /run '{slug}-test.lock'
+NODE_LOCK="${AERIE_TEST_NODE_LOCK:-$REPLY}"
+if [ -z "${AERIE_TEST_CONCURRENT:-}" ] && [ -w "$NODE_LOCK" ] && command -v flock >/dev/null 2>&1; then
     node_held="$(mktemp "${TMPDIR:-/tmp}/dashboard-test-node.XXXXXX")"
     node_who="$(id -un)"; [ -z "${GITHUB_ACTIONS:-}" ] || node_who="the CI runner ($node_who)"
     _run_pid=$$
@@ -411,7 +583,7 @@ if [ -z "${BB_TEST_CONCURRENT:-}" ] && [ -w "$NODE_LOCK" ] && command -v flock >
         exec 9<>"$NODE_LOCK"
         if ! flock -n 9; then
             echo "[dashboard-test] waiting for the run already going on this machine: $(tr -cd '[:print:]' < "$NODE_LOCK" | head -c 160)" >&2
-            flock -w "${BB_TEST_WAIT_LOCK:-900}" 9 || { echo busy > "$node_held"; exit 1; }
+            flock -w "${AERIE_TEST_WAIT_LOCK:-900}" 9 || { echo busy > "$node_held"; exit 1; }
         fi
         printf '%s, since %s' "$node_who" "$(date '+%H:%M')" > "$NODE_LOCK" 2>/dev/null || true
         echo held > "$node_held"
@@ -420,48 +592,48 @@ if [ -z "${BB_TEST_CONCURRENT:-}" ] && [ -w "$NODE_LOCK" ] && command -v flock >
     while [ ! -s "$node_held" ] && kill -0 $! 2>/dev/null; do sleep 0.2; done
     if [ "$(cat "$node_held" 2>/dev/null)" != held ]; then
         rm -f "$node_held"
-        die "another dashboard test run is going on this machine ($(tr -cd '[:print:]' < "$NODE_LOCK" | head -c 160)). One at a time on a machine, other sessions' and the CI runner's included; wait for it, or set BB_TEST_CONCURRENT=1"
+        die "another dashboard test run is going on this machine ($(tr -cd '[:print:]' < "$NODE_LOCK" | head -c 160)). One at a time on a machine, other sessions' and the CI runner's included; wait for it, or set AERIE_TEST_CONCURRENT=1"
     fi
     rm -f "$node_held"
 fi
 fi
 S="$(mktemp -d "${TMPDIR:-/tmp}/dashboard-test.XXXXXX")"
 # The images AerieOS's own services run, as the tree names them, in a file
-# of the world's own (BB_SERVICE_IMAGES_FILE): a suite moves an entry by
+# of the world's own (AERIE_SERVICE_IMAGES_FILE): a suite moves an entry by
 # writing it, which is all an update of AerieOS does to one.
 cp "$DASH/service-images.json" "$S/service-images.json"
 # Where each suite's seconds are kept for the run's queue (run_file, the
-# queue's order, R130): beside the code map in the tree the run was made from, which
+# queue's order): beside the code map in the tree the run was made from, which
 # is this node's own and gitignored; workers inherit the path.
 if [ -z "${SUITE_TIMES:-}" ]; then
-    _o="${BB_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}"
+    _o="${AERIE_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}"
     mkdir -p "$_o/.bb-map" 2>/dev/null && export SUITE_TIMES="$_o/.bb-map/suite-times.tsv"
 fi
 echo $$ > "$S/.bb-run-pid"
-if [ -n "${BB_COVERAGE:-}" ]; then
+if [ -n "${AERIE_COVERAGE:-}" ]; then
     # A worker counts into its parent's directory, which is where the one
     # merge at the end of the run reads; a directory per worker would be a
     # merge per worker, and one merge into the tree at a time is the rule.
-    if [ -z "${BB_TEST_WORKER:-}" ] || [ -z "${BB_COVERAGE_DIR:-}" ]; then
-        export BB_COVERAGE_DIR="$S/coverage"
+    if [ -z "${AERIE_TEST_WORKER:-}" ] || [ -z "${AERIE_COVERAGE_DIR:-}" ]; then
+        export AERIE_COVERAGE_DIR="$S/coverage"
     fi
-    mkdir -p "$BB_COVERAGE_DIR"
+    mkdir -p "$AERIE_COVERAGE_DIR"
     # A counted page is a slower page, and the suites' waits are budgets
-    # for the real one (B219): every patience() gets twice the time here.
-    export BB_TEST_SLOW="${BB_TEST_SLOW:-2}"
+    # for the real one: every patience gets twice the time here.
+    export AERIE_TEST_SLOW="${AERIE_TEST_SLOW:-2}"
 fi
 coverage_merge() {
     # Into the tree the copy was made from: the counts name the copy's
     # paths, which the merge strips.
-    local origin="${BB_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}" n
-    n="$(ls "$BB_COVERAGE_DIR"/*.json 2>/dev/null | wc -l)"
+    local origin="${AERIE_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}" n
+    n="$(ls "$AERIE_COVERAGE_DIR"/*.json 2>/dev/null | wc -l)"
     [ "$n" -gt 0 ] || { warn "coverage: no counts were written"; return; }
     python3 "$DASH/../lib/codemap.py" --root "$origin" coverage-ingest \
-        --strip "${BB_TEST_COPY:-$origin}/" "$BB_COVERAGE_DIR"/*.json >&2 || warn "coverage: the merge failed"
+        --strip "${AERIE_TEST_COPY:-$origin}/" "$AERIE_COVERAGE_DIR"/*.json >&2 || warn "coverage: the merge failed"
     log "coverage from $n file(s) merged into $origin/.bb-map/coverage.json; aerie map coverage reads it"
 }
 # Every suite but the library and the lab's: a lab-*.mjs runs against a
-# real service (roadmap R54) and is asked for by name, `aerie tests lab`.
+# real service and is asked for by name, `aerie tests lab`.
 default_suites() {
     local t
     for t in "$HERE"/*.mjs; do
@@ -469,9 +641,9 @@ default_suites() {
     done
 }
 
-# ---- N workers at once (roadmap R81) ----------------------------------------
-# BB_TEST_WORKERS=N, N above one, runs the suites across N children of this
-# process at once. A worker is this same script with BB_TEST_WORKER set: it
+# ---- N workers at once ----------------------------------------
+# AERIE_TEST_WORKERS=N, N above one, runs the suites across N children of this
+# process at once. A worker is this same script with AERIE_TEST_WORKER set: it
 # skips what the parent did once (the copy to local disk, the coverage
 # instrumentation, the lock, the policy check) and builds everything else
 # for itself, because everything else is what suites collide on: the
@@ -501,16 +673,16 @@ stream_log() {
         cat "$f"
     fi
 }
-# A run whose launcher is gone ends (B926): a gate ended by its own pid
+# A run whose launcher is gone ends: a gate ended by its own pid
 # left this script under nobody, its workers going on through the queue,
 # servers and all, and tidy spared them for the lock it held. Every three
 # seconds it asks whose child it is now; another than the one it started
 # under is its launcher gone, and it ends as a TERM ends it, its cleanup
 # with it. A worker's launcher is the run, so a run ended any way ends its
 # workers too. A kept fixture outlives its launcher on purpose, and
-# BB_TEST_DETACHED=1 says a run means to.
+# AERIE_TEST_DETACHED=1 says a run means to.
 launcher_watch() {
-    [ -z "${BB_TEST_HOLD:-}" ] && [ -z "${BB_TEST_DETACHED:-}" ] || return 0
+    [ -z "${AERIE_TEST_HOLD:-}" ] && [ -z "${AERIE_TEST_DETACHED:-}" ] || return 0
     # Its launcher as bash read it at the start, so one gone before this
     # line runs is gone too, not taken for the launcher.
     local me=$$ was="$PPID"
@@ -525,16 +697,16 @@ workers_cleanup() {
     # The workers' counts were all written by the time each one exited (its
     # server is stopped and polled dead before it does), so the merge is
     # one, here, into the tree.
-    if [ -n "${BB_COVERAGE_DIR:-}" ]; then coverage_merge; fi
-    [ -n "${BB_TEST_KEEP:-}" ] && log "workers' logs kept at $S" || rm -rf "$S"
+    if [ -n "${AERIE_COVERAGE_DIR:-}" ]; then coverage_merge; fi
+    [ -n "${AERIE_TEST_KEEP:-}" ] && log "workers' logs kept at $S" || rm -rf "$S"
     [ "$(cat "$LOCK" 2>/dev/null)" = "$$" ] && rm -f "$LOCK"
-    if [ -n "${BB_TEST_COPY:-}" ] && [ -z "${BB_TEST_KEEP:-}" ]; then
-        cd / && rm -rf "$BB_TEST_COPY"
-    elif [ -n "${BB_TEST_COPY:-}" ]; then
-        log "the tree it ran from is kept at $BB_TEST_COPY"
+    if [ -n "${AERIE_TEST_COPY:-}" ] && [ -z "${AERIE_TEST_KEEP:-}" ]; then
+        cd / && rm -rf "$AERIE_TEST_COPY"
+    elif [ -n "${AERIE_TEST_COPY:-}" ]; then
+        log "the tree it ran from is kept at $AERIE_TEST_COPY"
     fi
 }
-# The machine's load as a run ends (R108), the one-minute and five-minute
+# The machine's load as a run ends, the one-minute and five-minute
 # averages and its cores: what a timing in this log was taken under, which
 # aerie tests ingest keeps with the run so the Tests tab can tell a quiet run's
 # seconds from a busy one's.
@@ -542,21 +714,37 @@ load_line() {
     printf '[dashboard-test] load: %s on %s cores\n' "$(cut -d' ' -f1,2 /proc/loadavg 2>/dev/null)" \
         "$(nproc 2>/dev/null || echo 1)"
 }
+# suite_group_end PGID: end what is left of a suite's process group, by a
+# TERM and, for what is still there two seconds on, a KILL. Nothing where
+# the group is empty already, which it is when a suite cleaned up after
+# itself.
+suite_group_end() {
+    local g="$1" i
+    case "$g" in ''|*[!0-9]*|0|1) return 0 ;; esac
+    kill -TERM -- -"$g" 2>/dev/null || return 0
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        kill -0 -- -"$g" 2>/dev/null || return 0
+        sleep 0.2
+    done
+    kill -KILL -- -"$g" 2>/dev/null || true
+}
 # A run's flaky suites kept on record (lib/flakes.py): WORKERS, the logs
-# their first failures are read from (may be none), then the suites.
+# their first failures are read from (may be none), then the suites. The
+# load on record is the one the suites failed under, FLAKE_LOAD where the
+# caller measured it, and the machine's as this is called where it did not.
 flakes_record() {
     local n="$1" logs="$2"; shift 2
     [ -n "${SUITE_TIMES:-}" ] || return 0
     # shellcheck disable=SC2086  # the logs are a list of paths with no spaces of their own
     python3 "$DASH/../lib/flakes.py" record --file "$(dirname "$SUITE_TIMES")/flakes.tsv" --workers "$n" \
-        --load "$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo '?')" ${logs:+--logs $logs} --suites "$@" 2>/dev/null || true
+        --load "${FLAKE_LOAD:-$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo '?')}" ${logs:+--logs $logs} --suites "$@" 2>/dev/null || true
 }
 run_workers() {
     local n="$1"; shift
     local names=("$@") t f i rc=0 wrc tp tf
     local ports=() pids=() logs=() bucket=() failed=() flaky=()
     [ -z "${DASHBOARD_TEST_PORT:-}" ] \
-        || die "DASHBOARD_TEST_PORT pins one port and BB_TEST_WORKERS=$n asks for $n servers; unset one of them"
+        || die "DASHBOARD_TEST_PORT pins one port and AERIE_TEST_WORKERS=$n asks for $n servers; unset one of them"
     trap 'workers_cleanup' EXIT
     trap 'exit 130' TERM INT HUP
     launcher_watch
@@ -564,7 +752,7 @@ run_workers() {
         case "$t" in /*) f="$t" ;; *) f="$HERE/${t%.mjs}.mjs" ;; esac
         printf '%s\t%s\n' "$t" "$(wc -l < "$f" 2>/dev/null || echo 0)"
     done > "$S/sizes"
-    # The queue (R130): every suite, longest first by its last measured
+    # The queue: every suite, longest first by its last measured
     # seconds (its line count where it has none), taken by whichever worker
     # is free.
     SIZES="$S/sizes" TIMES="${SUITE_TIMES:-}" python3 - > "$S/queue" <<'QUEUE'
@@ -591,7 +779,7 @@ QUEUE
     else
     log "workers: $n taking from a queue of ${#names[@]} suites, longest first, each the next while the machine has room"
     fi
-    # What bounds this run (R130): when it started, the suites' timings
+    # What bounds this run: when it started, the suites' timings
     # appended from here, and the machine's load every ten seconds.
     local t_start t_phase times_from=0 sampler=""
     t_start="$(date +%s)"
@@ -607,15 +795,15 @@ QUEUE
         # Its own port, its own account of what failed, and the rest of the
         # environment as this process has it: the copy, the timing flag,
         # the coverage directory, all inherited; its suites from the queue.
-        BB_TEST_WORKER="$((i + 1))" DASHBOARD_TEST_PORT="${ports[i]}" \
-        BB_TEST_WORKER_OUT="$S/failed-$((i + 1))" BB_TEST_QUEUE="$S/queue" \
+        AERIE_TEST_WORKER="$((i + 1))" DASHBOARD_TEST_PORT="${ports[i]}" \
+        AERIE_TEST_WORKER_OUT="$S/failed-$((i + 1))" AERIE_TEST_QUEUE="$S/queue" \
             bash "$0" > "${logs[i]}" 2>&1 &
         pids[i]=$!
         WORKER_PIDS+=("$!")
         log "worker $((i + 1)) of $n (port ${ports[i]}, pid $!)"
     done
     if [ -n "${LOADED_SUITE:-}" ]; then
-        # One suite beside the rest (R250 step 1): its verdict is the run's,
+        # One suite beside the rest: its verdict is the run's,
         # and once it has one the others are stopped where they are.
         local lrc="" w="" alive p
         while :; do
@@ -632,7 +820,7 @@ QUEUE
         WORKER_PIDS=()
         [ -n "$sampler" ] && kill "$sampler" 2>/dev/null
         [ -z "$w" ] || awk -v b="== $(basename "${LOADED_SUITE%.mjs}").mjs" \
-            'index($0, b) { on = 1; print; next } on && /^\[dashboard-test\] == / { exit } on' "${logs[w]}"
+            'index($0, b) { on = 1; print; next } on && /^\[dashboard-test\] == / && !index($0, b) { exit } on' "${logs[w]}"
         log "loaded: beside it ran $(cut -f1 "$S/queue.ran" | grep -vxF -- "$LOADED_SUITE" | paste -sd' ' -)"
         load_line
         if [ -z "$lrc" ]; then
@@ -657,7 +845,7 @@ QUEUE
         fi
     done
     WORKER_PIDS=()
-    # Every suite queued is accounted for (B919): one no worker finished,
+    # Every suite queued is accounted for: one no worker finished,
     # never taken or taken by a worker that ended under it, is named and run
     # once more alone, as a failed one is. A run that failed with every
     # suite passed and none named was such a suite, and said nothing.
@@ -670,19 +858,24 @@ QUEUE
         failed+=("${never[@]}")
     fi
     t_phase="$(date +%s)"
+    # The load the workers ran under, the mean of its samples, taken as they
+    # end: the reruns that follow run on a machine the run has left, and
+    # the load read after them is not the one a suite failed under.
+    local run_load
+    run_load="$(awk '{ s += $1; n++ } END { if (n) printf "%.2f", s / n }' "$S/load.samples" 2>/dev/null || true)"
     read -r tp tf < <(cat "${logs[@]}" \
         | awk '/^[0-9]+ passed, [0-9]+ failed/ { p += $1; f += $3 } END { print p + 0, f + 0 }')
     log "workers: $tp passed, $tf failed across $n workers, ${#names[@]} suites${failed[*]:+; failed in the run: ${failed[*]}}"
     # Once more for each suite that failed, in a world of its own, three at
-    # a time (R228 step 19; BB_TEST_RERUNS_AT_ONCE says otherwise). One at a
+    # a time (AERIE_TEST_RERUNS_AT_ONCE says otherwise). One at a
     # time, each built its world while the rest of the box sat idle: 23 of a
-    # run's 40 minutes at its worst (14 Nov). Three worlds on a machine that
+    # run's 40 minutes at its worst. Three worlds on a machine that
     # ran eight beside each other with nothing failed are alone as far as a
     # suite can tell, so "flaky" still means failed under the whole run's
     # load and passed without it. Each on a port picked for it here, since
     # three choosing their own at one moment could choose the same; their
     # output in the order they were asked for.
-    local again_failed=() at_once="${BB_TEST_RERUNS_AT_ONCE:-3}" j k
+    local again_failed=() at_once="${AERIE_TEST_RERUNS_AT_ONCE:-3}" j k
     local rports=() rlogs=() rpids=() beside=()
     case "$at_once" in ''|*[!0-9]*|0) at_once=3 ;; esac
     if [ "${#failed[@]}" -gt 0 ]; then
@@ -693,7 +886,7 @@ QUEUE
     for ((j = 0; j < ${#failed[@]}; j += at_once)); do
         for ((k = j; k < j + at_once && k < ${#failed[@]}; k++)); do
             rlogs[k]="$S/again-$((k + 1)).log"
-            BB_TEST_WORKER=again BB_TEST_AGAIN=1 DASHBOARD_TEST_PORT="${rports[k]}" \
+            AERIE_TEST_WORKER=again AERIE_TEST_AGAIN=1 DASHBOARD_TEST_PORT="${rports[k]}" \
                 bash "$0" "${failed[k]}" > "${rlogs[k]}" 2>&1 &
             rpids[k]=$!
             WORKER_PIDS+=("$!")
@@ -716,7 +909,7 @@ QUEUE
     # that fails then is a failure.
     for t in "${beside[@]}"; do
         log "$(basename "${t%.mjs}").mjs failed again beside the other reruns: once more, by itself"
-        if BB_TEST_WORKER=again BB_TEST_AGAIN=1 bash "$0" "$t"; then
+        if AERIE_TEST_WORKER=again AERIE_TEST_AGAIN=1 bash "$0" "$t"; then
             flaky+=("$(basename "${t%.mjs}").mjs")
         else
             again_failed+=("$(basename "${t%.mjs}").mjs")
@@ -725,32 +918,32 @@ QUEUE
     done
     if [ "${#flaky[@]}" -gt 0 ]; then
         warn "flaky: ${flaky[*]} failed in the whole run and passed again alone"
-        # ...and remembered (R7 step 3): a line each beside the suites'
+        # ...and remembered: a line each beside the suites'
         # timings, with the first check that failed in the run, which
         # aerie tests flakes counts.
-        flakes_record "$n" "${logs[*]}" "${flaky[@]}"
+        FLAKE_LOAD="$run_load" flakes_record "$n" "${logs[*]}" "${flaky[@]}"
     fi
     # ...and named, the ones that failed again: a suite that ends before its
     # first check (an uncaught timeout in its set-up) prints no FAIL line and
     # adds nothing to the count, so "0 failed" sat above two suites that had
-    # run nothing, and they read as flakes (B464).
+    # run nothing, and they read as flakes.
     if [ "${#again_failed[@]}" -gt 0 ]; then
         warn "failed again alone: ${again_failed[*]} (a suite that ends before its checks finish counts no FAIL: read its output above)"
     fi
     [ -n "$sampler" ] && kill "$sampler" 2>/dev/null
     # ...and said: the run's wall, how busy the workers were, the worker and
     # the suite that set the floor, the reruns' share and the load, then the
-    # one thing that would make it faster (R130).
-    BB_PLAN="$(cat "$S/queue.ran" 2>/dev/null)" BB_HELD="$(cat "$S/queue.held" 2>/dev/null | paste -sd+ | bc 2>/dev/null || echo 0)" BB_T0="$t_start" BB_T1="$t_phase" BB_TIMES="${SUITE_TIMES:-}" BB_FROM="$times_from" \
-    BB_N="$n" BB_LOGS="${logs[*]}" BB_RERUNS="${failed[*]}" BB_AGAIN="${again_failed[*]}" BB_LOAD="$S/load.samples" \
-    BB_OUT="$(dirname "${SUITE_TIMES:-$S/x}")/last-run-bound.json" python3 - "$S/bound.json" <<'BOUND' && python3 "$DASH/../lib/bottleneck.py" "$S/bound.json" || true
+    # one thing that would make it faster.
+    AERIE_PLAN="$(cat "$S/queue.ran" 2>/dev/null)" AERIE_HELD="$(cat "$S/queue.held" 2>/dev/null | paste -sd+ | bc 2>/dev/null || echo 0)" AERIE_T0="$t_start" AERIE_T1="$t_phase" AERIE_TIMES="${SUITE_TIMES:-}" AERIE_FROM="$times_from" \
+    AERIE_N="$n" AERIE_LOGS="${logs[*]}" AERIE_RERUNS="${failed[*]}" AERIE_AGAIN="${again_failed[*]}" AERIE_LOAD="$S/load.samples" \
+    AERIE_OUT="$(dirname "${SUITE_TIMES:-$S/x}")/last-run-bound.json" python3 - "$S/bound.json" <<'BOUND' && python3 "$DASH/../lib/bottleneck.py" "$S/bound.json" || true
 import json, os, sys, time
 e = os.environ
 suites = {}
 try:
-    with open(e["BB_TIMES"]) as f:
+    with open(e["AERIE_TIMES"]) as f:
         for i, line in enumerate(f):
-            if i < int(e["BB_FROM"] or 0):
+            if i < int(e["AERIE_FROM"] or 0):
                 continue
             name, _, secs = line.rstrip("\n").partition("\t")
             try:
@@ -760,73 +953,89 @@ try:
 except (OSError, KeyError):
     pass
 plan = {}
-for line in (e.get("BB_PLAN") or "").splitlines():
+for line in (e.get("AERIE_PLAN") or "").splitlines():
     name, _, b = line.partition("\t")
     if b:
         plan[os.path.basename(name).removesuffix(".mjs")] = b
 ends = {}
-for i, log in enumerate((e.get("BB_LOGS") or "").split()):
+for i, log in enumerate((e.get("AERIE_LOGS") or "").split()):
     try:
         ends[str(i)] = os.path.getmtime(log)
     except OSError:
         pass
 try:
-    load = [float(x) for x in open(e["BB_LOAD"]).read().split()]
+    load = [float(x) for x in open(e["AERIE_LOAD"]).read().split()]
 except (OSError, ValueError, KeyError):
     load = []
-json.dump({"workers": int(e["BB_N"]), "cores": os.cpu_count(), "start": float(e["BB_T0"]),
-           "phase_end": float(e["BB_T1"]), "end": time.time(), "suites": suites, "plan": plan,
-           "worker_end": ends, "load": load, "held_s": float(e.get("BB_HELD") or 0),
-           "reruns": [os.path.basename(x).removesuffix(".mjs") for x in (e.get("BB_RERUNS") or "").split()],
-           "again": [os.path.basename(x).removesuffix(".mjs") for x in (e.get("BB_AGAIN") or "").split()],
-           "out": e.get("BB_OUT") if e.get("BB_TIMES") else ""}, open(sys.argv[1], "w"))
+json.dump({"workers": int(e["AERIE_N"]), "cores": os.cpu_count(), "start": float(e["AERIE_T0"]),
+           "phase_end": float(e["AERIE_T1"]), "end": time.time(), "suites": suites, "plan": plan,
+           "worker_end": ends, "load": load, "held_s": float(e.get("AERIE_HELD") or 0),
+           "reruns": [os.path.basename(x).removesuffix(".mjs") for x in (e.get("AERIE_RERUNS") or "").split()],
+           "again": [os.path.basename(x).removesuffix(".mjs") for x in (e.get("AERIE_AGAIN") or "").split()],
+           "out": e.get("AERIE_OUT") if e.get("AERIE_TIMES") else ""}, open(sys.argv[1], "w"))
 BOUND
     load_line
     [ "$rc" = 0 ] && log "dashboard tests: all passed" || warn "dashboard tests: FAILURES above"
     exit "$rc"
 }
-# One suite beside a whole run's load (R250 step 1, --loaded): the workers a
+# One suite beside a whole run's load (--loaded): the workers a
 # gate has here, the suite first and the longest of the rest beside it,
 # stopped once it has a verdict, so a suite that fails only in a gate fails
 # on demand.
-if [ -n "${BB_TEST_LOADED:-}" ] && [ -z "${BB_TEST_WORKER:-}" ] && [ -z "${BB_TEST_HOLD:-}" ]; then
+if [ -n "${AERIE_TEST_LOADED:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ] && [ -z "${AERIE_TEST_HOLD:-}" ]; then
     [ $# -eq 1 ] || die "--loaded runs one suite beside a whole run's load: name one suite"
     [ -z "${DASHBOARD_TEST_PORT:-}" ] || die "--loaded starts a server a worker, and DASHBOARD_TEST_PORT pins one port"
-    _n="${BB_TEST_SUITES_AT_ONCE:-$(( ($(nproc 2>/dev/null || echo 2) + 1) / 2 ))}"
+    _n="${AERIE_TEST_SUITES_AT_ONCE:-$(( ($(nproc 2>/dev/null || echo 2) + 1) / 2 ))}"
     case "$_n" in ''|*[!0-9]*|0|1) _n=2 ;; esac
     LOADED_SUITE="$(basename "${1%.mjs}")"
     mapfile -t _names < <(default_suites | grep -vxF -- "$LOADED_SUITE")
     run_workers "$_n" "$LOADED_SUITE" "${_names[@]}"
 fi
-if [ "${BB_TEST_WORKERS:-1}" -gt 1 ] 2>/dev/null && [ -z "${BB_TEST_WORKER:-}" ] && [ -z "${BB_TEST_HOLD:-}" ]; then
+# A suite at its height is a server, its doctor, a browser and its node,
+# about 1.5 GB together, and a run takes no more of them than the room it
+# has holds (mem_room_mb, common.sh: the machine's, or its share of it).
+SUITE_MB=1536
+if [ "${AERIE_TEST_WORKERS:-1}" -gt 1 ] 2>/dev/null && [ -z "${AERIE_TEST_WORKER:-}" ] && [ -z "${AERIE_TEST_HOLD:-}" ]; then
     if [ $# -gt 0 ]; then _names=("$@"); else mapfile -t _names < <(default_suites); fi
     # No more workers than suites, and one suite is the single path below.
-    _n="$BB_TEST_WORKERS"
-    # ...and no more than half the machine's cores (R228 step 19). A suite
+    _n="$AERIE_TEST_WORKERS"
+    # ...and no more than half the machine's cores. A suite
     # is a server, a browser and its node beside each other, so a worker a
     # core runs the box at twice its cores and the suites time each other
-    # out. Measured on sixteen cores, a quiet machine, the whole run (14
-    # Nov): eight workers 9m16s with nothing failed; ten 14m21s, three
+    # out. Measured on sixteen cores, a quiet machine, the whole run:
+    # eight workers 9m16s with nothing failed; ten 14m21s, three
     # suites failed under load and run again; sixteen 39m54s, ten of them.
-    # BB_TEST_WORKERS is what a test run here may use at most (the node's
-    # setting, every core unless it says); BB_TEST_SUITES_AT_ONCE is this
+    # AERIE_TEST_WORKERS is what a test run here may use at most (the node's
+    # setting, every core unless it says); AERIE_TEST_SUITES_AT_ONCE is this
     # harness's own number for one who knows better.
     _half=$(( ($(nproc 2>/dev/null || echo 2) + 1) / 2 ))
-    case "${BB_TEST_SUITES_AT_ONCE:-}" in
+    case "${AERIE_TEST_SUITES_AT_ONCE:-}" in
         ''|*[!0-9]*|0)
             if [ "$_n" -gt "$_half" ]; then
-                log "workers: $_half, half this machine's cores, of the $_n a test run here may use: a suite is a server, a browser and its node (BB_TEST_SUITES_AT_ONCE=N for another number)"
+                log "workers: $_half, half this machine's cores, of the $_n a test run here may use: a suite is a server, a browser and its node (AERIE_TEST_SUITES_AT_ONCE=N for another number)"
                 _n="$_half"
             fi ;;
-        *) _n="$BB_TEST_SUITES_AT_ONCE" ;;
+        *) _n="$AERIE_TEST_SUITES_AT_ONCE" ;;
     esac
+    # ...and no more than the room here holds, a suite's 1.5 GB each, at
+    # least one: the run's own servers, browsers and doctors are what
+    # filled a node beside a session's build. Each next suite waits for its
+    # room as well (room_wait), so a build that starts meanwhile is given it.
+    if [ -z "${AERIE_TEST_SUITES_AT_ONCE:-}" ]; then
+        _room="$(mem_room_mb)"; _fit=$(( _room / SUITE_MB ))
+        [ "$_fit" -ge 1 ] || _fit=1
+        if [ "$_n" -gt "$_fit" ]; then
+            log "workers: $_fit, as many as the ${_room} MB of memory this run has room for hold at about ${SUITE_MB} MB a suite, of the $_n it would run"
+            _n="$_fit"
+        fi
+    fi
     [ "$_n" -le "${#_names[@]}" ] || _n="${#_names[@]}"
-    # Beside each other the suites wait as they do alone (R7 step 7): every
-    # wait was doubled here (BB_TEST_SLOW=2), from when four on four cores
-    # timed out a dozen checks a day that passed alone (26 and 27 Sep). At
+    # Beside each other the suites wait as they do alone: every
+    # wait was doubled here (AERIE_TEST_SLOW=2), from when four on four cores
+    # timed out a dozen checks a day that passed alone. At
     # half the cores, with the suites waiting on what they check, a whole
-    # run with nothing doubled flaked no more than one with (15 Nov).
-    # BB_TEST_SLOW is still read, for a machine that wants every wait longer.
+    # run with nothing doubled flaked no more than one with.
+    # AERIE_TEST_SLOW is still read, for a machine that wants every wait longer.
     [ "$_n" -le 1 ] || run_workers "$_n" "${_names[@]}"
 fi
 # Every tmux call from here on (ours and the server's) talks to a private
@@ -842,15 +1051,17 @@ unset TMUX
 # Below everything else on the box: the servers, the browsers and node this
 # run starts all inherit it, so the emulator, a docker build and a session's
 # own work keep the CPU when they want it, and on a quiet box nothing is
-# slower (the operator, 27 Sep). Best effort: a shell that may not lower
+# slower. Best effort: a shell that may not lower
 # its own priority runs as it is.
-# The lowest CPU priority there is (the operator, 23 Oct: the emulator and a
+# The lowest CPU priority there is (the emulator and a
 # docker build first), and the queue's room_wait holds a run back further
 # while they are working the machine.
 renice -n 19 -p $$ >/dev/null 2>&1 || true
+# ...and the kernel's to take before the session that ran it.
+command -v heavy_first >/dev/null 2>&1 && heavy_first
 command -v ionice >/dev/null 2>&1 && ionice -c 2 -n 7 -p $$ >/dev/null 2>&1 || true
 # Same reasoning, for the credential. This script is usually run FROM a Claude
-# session, which is given BB_TOKEN, a token scoped to ONE project with `user`
+# session, which is given AERIE_TOKEN, a token scoped to ONE project with `user`
 # rights and a twelve-hour life. `aerie` prefers it over DASHBOARD_AUTH, so every
 # test that shells out to `aerie` was quietly using the outer session's
 # credential instead of the harness's: it worked while that token was fresh
@@ -858,7 +1069,7 @@ command -v ionice >/dev/null 2>&1 && ionice -c 2 -n 7 -p $$ >/dev/null 2>&1 || t
 # that looked like was agent.mjs dying on "no node called agentbox" (a 401
 # the caller reads as an empty node list) hours into a session, with nothing
 # in the diff to explain it.
-# ---- the container is the boundary, where the project says so (R65) --------
+# ---- the container is the boundary, where the project says so --------
 #
 # `aerie test` routes a project's tests into its dev instance and refuses when the
 # instance is down and the Docker row says the container is the only place they
@@ -876,9 +1087,9 @@ command -v ionice >/dev/null 2>&1 && ionice -c 2 -n 7 -p $$ >/dev/null 2>&1 || t
 #
 # And once: a worker's parent asked, and a worker that asked again would be
 # one relay per worker for an answer that cannot have changed.
-if [ -z "${BB_IN_INSTANCE:-}" ] && [ -z "${CI:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "${BB_TEST_WORKER:-}" ]; then
-    _proj="${BB_PROJECT:-$(basename "$(cd "$HERE/../../.." && pwd)")}"
-    _only="$(BB_PROJECT="$_proj" BB_SETTINGS_JSON=1 aerie settings --json 2>/dev/null         | python3 -c 'import json,sys
+if [ -z "${AERIE_IN_INSTANCE:-}" ] && [ -z "${CI:-}" ] && [ -z "${GITHUB_ACTIONS:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ]; then
+    _proj="${AERIE_PROJECT:-$(basename "$(cd "$HERE/../../.." && pwd)")}"
+    _only="$(AERIE_PROJECT="$_proj" AERIE_SETTINGS_JSON=1 aerie settings --json 2>/dev/null         | python3 -c 'import json,sys
 try: print("only" if json.load(sys.stdin).get("devtest") else "")
 except Exception: print("")' 2>/dev/null || true)"
     if [ "$_only" = only ]; then
@@ -888,9 +1099,12 @@ except Exception: print("")' 2>/dev/null || true)"
     fi
 fi
 
-unset BB_TOKEN
+unset AERIE_TOKEN
 # And the role, with the rest of what a node's session carries (SCRUB).
 unset "${SCRUB[@]}"
+# ...and every variable under a prefix from before: taken over already where
+# this run reads one, and a world of today's names alone otherwise.
+! declare -F product_forget >/dev/null || product_forget
 export TMUX_TMPDIR="$S/tmux"
 mkdir -p "$TMUX_TMPDIR"
 # git's global and system config are the suite's own, not the machine's. The
@@ -898,7 +1112,7 @@ mkdir -p "$TMUX_TMPDIR"
 # is whatever init.defaultBranch says: nothing on a node, so master; `main`
 # in AerieOS's own image, whose ~/.gitconfig sets it. The relayed-push
 # refusals in agent.mjs read the policy on that branch, and went green on the
-# node and red inside builderbot-dev with nothing in the diff to explain it
+# node and red inside a dev instance with nothing in the diff to explain it
 # (15 Sep). Pinned here, so a run says the same thing on every machine.
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$S/gitconfig"
 printf '[init]\n\tdefaultBranch = master\n' > "$GIT_CONFIG_GLOBAL"
@@ -917,14 +1131,16 @@ pid=""
 suite_pid=""
 agent_pid=""
 stub_pid=""
+discord_pid=""
 cleanup() {
     [ -n "${suite_pid:-}" ] && kill -TERM -- -"$suite_pid" 2>/dev/null || true
+    [ -n "$discord_pid" ] && kill "$discord_pid" 2>/dev/null || true
     [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
     [ -n "$stub_pid" ] && kill "$stub_pid" 2>/dev/null || true
     # The server's counts are written on its way out, so the merge waits for
     # it before reading the directory. A worker's parent merges for all of
     # them, once, when the last of them is done.
-    if [ -n "${BB_COVERAGE_DIR:-}" ] && [ -z "${BB_TEST_WORKER:-}" ]; then sleep 1; coverage_merge; fi
+    if [ -n "${AERIE_COVERAGE_DIR:-}" ] && [ -z "${AERIE_TEST_WORKER:-}" ]; then sleep 1; coverage_merge; fi
     [ -n "$agent_pid" ] && kill "$agent_pid" 2>/dev/null || true
     [ -n "$stub_pid" ] && kill "$stub_pid" 2>/dev/null || true
     [ -n "${PIDF:-}" ] && rm -f "$PIDF"
@@ -934,27 +1150,27 @@ cleanup() {
         "$S"/*) tmux kill-server 2>/dev/null || true ;;
     esac
     # ...and by its socket under this run's own directory, which needs no
-    # client to answer display-message first (B608).
+    # client to answer display-message first.
     for sock in "$S"/tmux/*/*; do
         [ -S "$sock" ] && tmux -S "$sock" kill-server 2>/dev/null || true
     done
-    # BB_TEST_KEEP=1 leaves the scratch dir behind: the server log, the stub
+    # AERIE_TEST_KEEP=1 leaves the scratch dir behind: the server log, the stub
     # agent's log and the state dir are the only account of what a failure
     # inside them looked like, and they used to go with the run that made it.
-    [ -n "${BB_TEST_KEEP:-}" ] && log "scratch kept at $S" || rm -rf "$S"
+    [ -n "${AERIE_TEST_KEEP:-}" ] && log "scratch kept at $S" || rm -rf "$S"
     [ "$(cat "$LOCK" 2>/dev/null)" = "$$" ] && rm -f "$LOCK"
     for f in "${probes[@]}"; do rm -f "$f"; done
     [ "${KEEP_MINE:-}" = 1 ] && rm -f "$KEEPF"
     # ...and the local copy this run was made from, if it was made from one.
     # cd out of it first: this script is inside what it is removing. Kept with
-    # the scratch dir under BB_TEST_KEEP, since a failure in the copy is read
+    # the scratch dir under AERIE_TEST_KEEP, since a failure in the copy is read
     # in the copy. A worker leaves it: the others are still running from it,
     # and it is the parent's to remove.
-    [ -z "${BB_TEST_WORKER:-}" ] || return 0
-    if [ -n "${BB_TEST_COPY:-}" ] && [ -z "${BB_TEST_KEEP:-}" ]; then
-        cd / && rm -rf "$BB_TEST_COPY"
-    elif [ -n "${BB_TEST_COPY:-}" ]; then
-        log "the tree it ran from is kept at $BB_TEST_COPY"
+    [ -z "${AERIE_TEST_WORKER:-}" ] || return 0
+    if [ -n "${AERIE_TEST_COPY:-}" ] && [ -z "${AERIE_TEST_KEEP:-}" ]; then
+        cd / && rm -rf "$AERIE_TEST_COPY"
+    elif [ -n "${AERIE_TEST_COPY:-}" ]; then
+        log "the tree it ran from is kept at $AERIE_TEST_COPY"
     fi
 }
 
@@ -988,15 +1204,23 @@ mkdir -p "$S/ws/toolstore" && : > "$S/ws/toolstore/.bbignore"
 # container about it. It is not a project because the Projects card did not
 # accept it, which is the only test that matters now.
 mkdir -p "$S/ws/vendored-junk/deep" && echo x > "$S/ws/vendored-junk/deep/thing.py"
-# delta is locked by an administrator (R119): held against everybody, its
+# delta is locked by an administrator: held against everybody, its
 # owner included. It is archived for the test owner too, once that account
 # is made below: an archive is each person's own.
 echo '{"delta": {"by": "u_0000aaaa", "admin": true}}' > "$S/state/locked-projects.json"
-# The world's Docker apps (R238): none is shipped, so the two this world
+# The world's Docker apps: none is shipped, so the two this world
 # offers are kept here as the Library keeps one from the catalog, each from
 # a pin in a catalog that is made up (catalog-apps.json), every image by
 # its digest. A suite that wants another writes it beside them.
 cp "$HERE/catalog-apps.json" "$S/state/sideapps.json"
+# The world's vetted catalog: an index kept in its state, read a moment
+# ago and holding nothing, and no catalog asked over the network (the seam
+# AERIE_CATALOG_OFFLINE below). A run's result then never moves with what the
+# real catalog holds that day; a suite that wants an entry writes this file
+# with it, as the Library keeps what it last read. It says the address it
+# is the default's, as a kept index does, so a suite that names another
+# catalog reads that one's and never this.
+printf '{"url": "https://aerieos.org/cgi-bin/at/catalog/", "fetched_at": %s, "generated": "%s", "packs": []}\n' "$(date +%s)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$S/state/catalog-index.json"
 # alpha may push, on the deploy key its remote uses. Stated here rather than
 # left to a migration: the one-off that used to grant this on first boot went
 # at 0.5.0, and a fixture that leans on a migration is a fixture that breaks
@@ -1032,16 +1256,18 @@ case "$kind" in
     store)  cat > "$f"; echo stored; exit 0 ;;
     forget) rm -f "$f"; echo forgotten; exit 0 ;;
 esac
-[ -f "$f" ] || { echo "[builderbot] ERROR: no runner token stored for this runner on $node: add it in the runner section of the node's row on the Nodes page" >&2; exit 1; }
+[ -f "$f" ] || { echo "[@SAY@] ERROR: no runner token stored for this runner on $node: add it in the runner section of the node's row on the Nodes page" >&2; exit 1; }
 case "$kind" in
     --check)      grep -E '^RUNNER_(URL|FORGE)=' "$f"; exit 0 ;;
     --validate)   echo "token accepted"; exit 0 ;;
-    registration) [ -f "$store/mint-fail" ] && { echo "[builderbot] ERROR: GitHub denied the request (403) on /orgs/example-org/actions/runners/registration-token. This is an ORG-level call: the token needs Organization permissions -> 'Self-hosted runners': Read and write" >&2; exit 1; }
+    registration) [ -f "$store/mint-fail" ] && { echo "[@SAY@] ERROR: GitHub denied the request (403) on /orgs/example-org/actions/runners/registration-token. This is an ORG-level call: the token needs Organization permissions -> 'Self-hosted runners': Read and write" >&2; exit 1; }
                   echo AAAREGTOKEN; exit 0 ;;
     remove)       if grep -q '^RUNNER_FORGE=gitea' "$f"; then echo "remove $node $slot $4" >> "$store/calls.log"; echo removed; else echo AAAREMOVETOKEN; fi; exit 0 ;;
 esac
 echo "sudo: refused" >&2; exit 1
 EOF
+# The stand-in says its refusals as the real helper does, under the table's word.
+sed -i "s/@SAY@/${PRODUCT_SAY:-dashboard-test}/" "$S/bin/sudo"
 chmod +x "$S/bin/sudo"
 # alpha has a previous Claude conversation, so its Claude button offers the
 # Resume / New chooser rather than starting straight away.
@@ -1052,7 +1278,7 @@ echo '{}' > "$S/home/.claude/projects/$(echo "$S/ws/alpha" | tr / -)/abc123.json
 # one file that is there is not in the index. Re-seeded before every test file
 # because memory.mjs edits and deletes these for real.
 # Named as Claude Code names a tree's folder: every character that is not a
-# letter or a digit a dash (B349).
+# letter or a digit a dash.
 M="$S/home/.claude/projects/$(echo "$S/ws/alpha" | sed 's/[^A-Za-z0-9]/-/g')/memory"
 seed_memories() {
 rm -rf "$M"; mkdir -p "$M"
@@ -1090,8 +1316,8 @@ ssh-keygen -q -t ed25519 -N '' -C github_testkey -f "$S/testkey"
 ssh-agent -a "$S/ssh-agent.sock" > "$S/agent.env"
 agent_pid="$(sed -n 's/^SSH_AGENT_PID=\([0-9]*\);.*/\1/p' "$S/agent.env")"
 SSH_AUTH_SOCK="$S/ssh-agent.sock" ssh-add -q "$S/testkey" 2>/dev/null
-# The file each toolchain's layout runs, which is what says it is installed
-# (B255): the stub's install lays it down beside its marker.
+# The file each toolchain's layout runs, which is what says it is installed:
+# the stub's install lays it down beside its marker.
 python3 - "$HERE/../../../config/toolchains.json" > "$S/tc-needs.tsv" <<'PY'
 import json, sys
 c = json.load(open(sys.argv[1]))
@@ -1107,7 +1333,7 @@ cat > "$S/bin/aerie" <<'EOF'
 # `aerie toolchains` that makes and removes directories instead of downloading
 # gigabytes, which is enough for the Library to watch a toolchain
 # appear and disappear.
-if [ "${1:-}" = doctor ]; then cat "${BB_DOCTOR_FIXTURE:?}"; fi
+if [ "${1:-}" = doctor ]; then cat "${AERIE_DOCTOR_FIXTURE:?}"; fi
 # The emulator's system images: the index of what could be added (with
 # --available) and what is on disk, one of each plus one that is both, so the
 # picker has something to leave out.
@@ -1136,6 +1362,25 @@ if [ "${1:-}" = toolchains ]; then
         if [ "$n" != "$1" ]; then printf '%s/%s' "${ANDROID_HOME:?}" "$n"
         else printf '%s/%s' "${SDK_TEST_ROOT:?}" "$n"; fi
     }
+    # A pack kept here (a person's own, or one of the catalog's): the commit
+    # it is kept at and the file its layout runs, tab-separated, and nothing
+    # for any other name. With no name, the names of every pack kept. So a
+    # pack installs, says what it was installed from and falls behind a
+    # newer version of its manifest, as a real store's copy does.
+    _pack() {
+        python3 - "$(dirname "$0")/../state/toolpacks.json" "${1:-}" <<'PY' 2>/dev/null
+import json, sys
+try:
+    packs = json.load(open(sys.argv[1]))["packs"]
+except Exception:
+    sys.exit(0)
+if not sys.argv[2]:
+    print(" ".join(sorted(packs)))
+elif sys.argv[2] in packs:
+    p = packs[sys.argv[2]]
+    print(str(p.get("commit") or "")[:8] + "\t" + str(((p.get("manifest") or {}).get("layout") or {}).get("tool") or ""))
+PY
+    }
     case "${2:-}" in
         root)    printf '%s\n' "${SDK_TEST_ROOT:?}" ;;
         versions) # local only: installed version, no upstream asked. Called
@@ -1143,14 +1388,27 @@ if [ "${1:-}" = toolchains ]; then
                  for n in ${3:-playwright flutter dotnet swift go rust zig android:emulator}; do
                      if [ -d "$(_d "$n")" ]; then printf '%s\t1.0\t-\tlocal\n' "$n"
                      else printf '%s\t-\t-\tabsent\n' "$n"; fi
-                 done ;;
+                 done
+                 # ...and each pack kept here that the store holds, by the
+                 # commit its copy was made from.
+                 if [ -z "${3:-}" ]; then
+                     for n in $(_pack); do
+                         if [ -d "$(_d "$n")" ]; then printf '%s\t%s\t-\tlocal\n' "$n" "$(cat "$(_d "$n")/marker" 2>/dev/null)"; fi
+                     done
+                 fi ;;
         check)   # one line per name: installed, latest, status. Absent rows
                  # answer too: what they would install is the other half of
                  # what the button is for.
                  # A fifth column on the absent rows: what an install would
                  # download, which is the only size a toolchain this box has
                  # never had can honestly show.
-                 if [ ! -d "$(_d "$3")" ];  then printf '%s\t-\t9.9\tabsent\t123456789\n' "$3"
+                 pk="$(_pack "$3")"
+                 if [ -n "$pk" ] && [ -d "$(_d "$3")" ]; then
+                     # A pack: current while its copy is of the commit kept now.
+                     have="$(cat "$(_d "$3")/marker" 2>/dev/null)"; now="${pk%%$'\t'*}"
+                     if [ "$have" = "$now" ]; then printf '%s\t%s\t%s\tcurrent\n' "$3" "$have" "$now"
+                     else printf '%s\t%s\t%s\tupdate\n' "$3" "$have" "$now"; fi
+                 elif [ ! -d "$(_d "$3")" ];  then printf '%s\t-\t9.9\tabsent\t123456789\n' "$3"
                  elif [ "$3" = flutter ];   then printf '%s\t1.0\t2.0\tupdate\n' "$3"
                  else                            printf '%s\t1.0\t1.0\tcurrent\n' "$3"; fi ;;
         update)  printf 'updated %s\n' "$3" ;;
@@ -1195,6 +1453,14 @@ if [ "${1:-}" = toolchains ]; then
                      mkdir -p "$d" && : > "$d/marker"
                      need="$(awk -F'\t' -v n="$3" '$1 == n {print $2}' "$(dirname "$0")/../tc-needs.tsv" 2>/dev/null)"
                      if [ -n "$need" ]; then mkdir -p "$(dirname "$d/$need")" && : > "$d/$need"; fi
+                     # A pack: its marker says the commit it was made from,
+                     # and the file its layout runs is laid down.
+                     pk="$(_pack "$3")"
+                     if [ -n "$pk" ]; then
+                         printf '%s' "${pk%%$'\t'*}" > "$d/marker"
+                         t="${pk#*$'\t'}"
+                         if [ -n "$t" ]; then mkdir -p "$(dirname "$d/$t")" && : > "$d/$t"; fi
+                     fi
                  else rm -rf "$d"; fi
                  printf '%sed %s\n' "${2%e}" "$3" ;;
     esac
@@ -1279,7 +1545,7 @@ if [ "$3" = install ]; then
         *) printf 'Performing Streamed Install\nSuccess\n'; exit 0 ;;
     esac
 fi
-# adb -s SERIAL shell "a line": a lent phone's (R113). A screenshot is a
+# adb -s SERIAL shell "a line": a lent phone's. A screenshot is a
 # one-pixel PNG in base64, and a guarded touch or a start answers quietly.
 if [ "$3" = shell ]; then
     case "$4" in
@@ -1327,7 +1593,7 @@ if [ -n "${DOCKER_HOST:-}" ] && [ -f "$ST/deadhosts" ] \
    && grep -qF "$DOCKER_HOST" "$ST/deadhosts"; then
   echo "cannot connect to the daemon at $DOCKER_HOST"; exit 1
 fi
-# What a node pulled of an image (imagecheck.py, R195): its RepoDigests from
+# What a node pulled of an image (imagecheck.py): its RepoDigests from
 # a file the suite leaves, named for the image; none is an image never pulled.
 if [ "$1" = inspect ] && [ "$2" = --type ] && [ "$3" = image ]; then
   f="$ST/repodigests/$(printf %s "${*: -1}" | tr '/:' '__')"
@@ -1340,7 +1606,7 @@ case "$1" in
   # control on, so the suite has to be able to take it away.
   # Shaped like docker's real connect error, which leads with the command it
   # ran and hides the reason at the end after `stderr=`, the shape the row
-  # used to cut the reason off (B106).
+  # used to cut the reason off.
   version) [ -f "$ST/version.fail" ] && {
       echo 'error during connect: Get "http://docker.example.com/v1.56/version": command [ssh -l bb -o ConnectTimeout=30 -T -- 10.0.0.9 docker system dial-stdio] has exited with exit status 255, make sure the URL is valid, and Docker 18.09 or later is installed on the remote host: stderr=ssh: connect to host 10.0.0.9 port 22: No route to host'
       exit 1; }
@@ -1352,12 +1618,12 @@ case "$1" in
   # whether records from the last one are cleared when a new one is plugged in.
   info)
     [ -f "$ST/info.fail" ] && { echo "cannot connect to the daemon"; exit 1; }
-    lbl='["builderbot.sandbox=1"]'
+    lbl='["aerieos.sandbox=1"]'
     [ -f "$ST/unlabeled" ] && lbl='["com.example.other=1"]'
     uid="STUBDAEMON1"
     [ -f "$ST/uid" ] && uid="$(cat "$ST/uid")"
     # The runtimes the daemon lists: nvidia's once the container toolkit's
-    # stand-in has "configured" it (R102).
+    # stand-in has "configured" it.
     rt='{"runc":{}}'
     [ -f "$ST/nvidia-runtime" ] && rt='{"nvidia":{"path":"nvidia-container-runtime"},"runc":{}}'
     printf '{"ID":"%s","Labels":%s,"ServerVersion":"99.stub","Runtimes":%s}\n' "$uid" "$lbl" "$rt"
@@ -1370,8 +1636,8 @@ case "$1" in
     # about what was running, which is a test lying in the shape of a bug.
     # Shaped like docker's real connect error, the same as `version` above:
     # the reason is at the END after `stderr=`, and the manager now shows a
-    # failed LISTING on the row (B111 split the listing from availability), so
-    # this side has to be cut from the tail too or it says nothing (B106).
+    # failed LISTING on the row (the listing is apart from availability), so
+    # this side has to be cut from the tail too or it says nothing.
     [ -f "$ST/ps.fail" ] && {
       echo 'error during connect: Get "http://docker.example.com/v1.56/containers/json": command [ssh -l bb -o ConnectTimeout=30 -T -- 10.0.0.9 docker system dial-stdio] has exited with exit status 255, make sure the URL is valid, and Docker 18.09 or later is installed on the remote host: stderr=ssh: connect to host 10.0.0.9 port 22: No route to host'
       exit 1; }
@@ -1380,7 +1646,7 @@ case "$1" in
       pn="$(basename "$f" .up)"
       # A stack of more than one container, where a test lays one out in
       # $pn.svcs: a line per published port, "SERVICE HOSTPORT TARGET",
-      # and one container per service carrying all of its lines (B252).
+      # and one container per service carrying all of its lines.
       if [ -f "$ST/$pn.svcs" ]; then
         for sv in $(awk '{print $1}' "$ST/$pn.svcs" | sort -u); do
           pp="$(awk -v s="$sv" '$1 == s {printf "%s0.0.0.0:%s->%s/tcp", (n++ ? ", " : ""), $2, $3}' "$ST/$pn.svcs")"
@@ -1390,7 +1656,7 @@ case "$1" in
         continue
       fi
       # ...wearing the health its marker says ($pn.health: healthy, unhealthy
-      # or starting), the way docker's own Status column does (R216).
+      # or starting), the way docker's own Status column does.
       hs=""; [ -f "$ST/$pn.health" ] && hs=" ($(cat "$ST/$pn.health"))"
       printf '{"ID":"aaaa%s","Names":"%s-app-1","Image":"%s-img","State":"running","Status":"Up 3 minutes'"$hs"'","Ports":"0.0.0.0:7475->7474/tcp, [::]:7475->7474/tcp","Labels":"com.docker.compose.project=%s,com.docker.compose.service=app"}\n' \
         "$pn" "$pn" "$pn" "$pn"
@@ -1405,11 +1671,12 @@ case "$1" in
         "$pn" "$pn" "$pn" "$pn"
     done
     # And one this dashboard did not start, which is the distinction the
-    # listing exists to draw.
-    printf '%s\n' '{"ID":"ccccccccccccdddd","Names":"someone-elses","Image":"redis:7","State":"exited","Status":"Exited (0) 2 hours ago","Ports":"","Labels":"com.docker.compose.project=other"}'
+    # listing exists to draw, made from an untagged build: docker names its
+    # image by the id alone, 71 characters with no place to break.
+    printf '%s\n' '{"ID":"ccccccccccccdddd","Names":"someone-elses","Image":"sha256:a0fbc67216996c701389f3e3662951bb24cebfc1510cce1a0b0b55802d2d0c11","State":"exited","Status":"Exited (0) 2 hours ago","Ports":"","Labels":"com.docker.compose.project=other"}'
     exit 0 ;;
   images)
-    # The daemon's images (R216): one in use by the fixture's container and
+    # The daemon's images: one in use by the fixture's container and
     # one dangling, in docker's own json shape.
     printf '%s\n' '{"Repository":"ep-silon-img","Tag":"latest","ID":"sha256:1111aaaa2222","Size":"123MB","CreatedSince":"2 days ago"}'
     printf '%s\n' '{"Repository":"<none>","Tag":"<none>","ID":"sha256:3333bbbb4444","Size":"45.6MB","CreatedSince":"3 weeks ago"}'
@@ -1432,7 +1699,7 @@ case "$1" in
     printf '%s\n' '{"Type":"Local Volumes","TotalCount":"2","Active":"1","Size":"8.4MB","Reclaimable":"2.1MB (25%)"}'
     exit 0 ;;
   stats)
-    # What each running container uses now (R216): one line per `up`
+    # What each running container uses now: one line per `up`
     # marker, in docker's own json shape and units, with the service
     # names the ps above gives. Fixed figures: a test reads the row's
     # strip, not the daemon's arithmetic.
@@ -1449,7 +1716,7 @@ case "$1" in
     done
     exit 0 ;;
   start|stop|restart)
-    # One container by name, which is all the guard lets through (R68). The
+    # One container by name, which is all the guard lets through. The
     # stub records what it was asked so a test can see the verb reached the
     # daemon, and answers the way docker does: the name back.
     printf '%s\n' "$2" >> "$ST/ctl.log"
@@ -1475,7 +1742,7 @@ case "$1" in
       exec)
         # `compose exec [-T] [-e K=V]... SERVICE CMD...`: the command runs
         # right here, which is what proves the wiring of a test inside a
-        # dev instance (roadmap R48) without a container.
+        # dev instance without a container.
         [ -f "$ST/$proj.up" ] || { echo "service \"app\" is not running"; exit 1; }
         echo "exec $*" >> "$ST/docker.log"
         while [ $# -gt 0 ] && [ "$1" != exec ]; do shift; done; shift
@@ -1509,7 +1776,7 @@ case "$1" in
         exit 0 ;;
       build)
         echo "BUILDKIT=${DOCKER_BUILDKIT:-unset}" >> "$ST/docker.log"
-        echo "BB_BUILD_REV=${BB_BUILD_REV:-unset} BB_BUILD_AT=${BB_BUILD_AT:-unset}" >> "$ST/docker.log"
+        echo "AERIE_BUILD_REV=${AERIE_BUILD_REV:-unset} AERIE_BUILD_AT=${AERIE_BUILD_AT:-unset}" >> "$ST/docker.log"
         [ -f "$ST/build.fail" ] && { echo "stub build exploded"; exit 1; }
         # A build that takes its time and says so, for the two properties a
         # fast one cannot show: that its output arrives WHILE it runs, and
@@ -1610,11 +1877,15 @@ fresh() {
     echo '{"delta": {"by": "u_0000aaaa", "admin": true}}' > "$S/state/locked-projects.json"  # a test that locks must not hand that on
     # ...nor one that archives: delta archived for the test owner once that
     # account is made (an archive is each person's own), nothing before.
+    # ...nor one that unpins: the test owner has every fixture space pinned,
+    # as an account made before 7 Oct had them (migration 0040), since the
+    # suites were written against a Home showing them all.
     python3 -c 'import json, os, sys
 f = sys.argv[1]
 u = (json.load(open(f)).get("users") or {}).get("test", {}).get("uid", "") if os.path.exists(f) else ""
-open(sys.argv[2], "w").write(json.dumps({u: ["delta"]} if u else {}))' "$S/state/users.json" "$S/state/archived-projects.json"
-    rm -f "$S/state/pinned-projects.json"                  # ...nor one that unpins
+open(sys.argv[2], "w").write(json.dumps({u: ["delta"]} if u else {}))
+ws = sorted(n for n in os.listdir(sys.argv[4]) if os.path.isdir(os.path.join(sys.argv[4], n)) and not n.startswith("."))
+open(sys.argv[3], "w").write(json.dumps({u: ws} if u else {}))' "$S/state/users.json" "$S/state/archived-projects.json" "$S/state/pinned-projects.json" "$S/ws"
     # ...nor one that binds a project to a node. nodes.mjs saves alpha's node
     # from the settings dialog; agent.mjs then asserts that a project with no
     # node is refused, and inherited the binding, a deterministic failure of
@@ -1622,7 +1893,7 @@ open(sys.argv[2], "w").write(json.dumps({u: ["delta"]} if u else {}))' "$S/state
     rm -f "$S/state/claude-prefs.json"
     # ...and then the one binding every file starts from: the compose
     # fixture project works on the sandbox node, the way an operator binds
-    # one, since a project with none has no Docker row at all (R82).
+    # one, since a project with none has no Docker row at all.
     bind_fixture_node
     # ...nor one that built a dev instance. agent.mjs runs a compose action
     # on its node now, which records what was built and on which daemon;
@@ -1680,7 +1951,7 @@ open(sys.argv[2], "w").write(json.dumps({u: ["delta"]} if u else {}))' "$S/state
 fresh
 
 # ---- server ----------------------------------------------------------------
-# BB_DEV_DATA_DIR belongs in here with the rest: devapp.py defaults the
+# AERIE_DEV_DATA_DIR belongs in here with the rest: devapp.py defaults the
 # dev-data root to /devdata, and everything else was redirected while that
 # was not, so the ep.silon fixture's instance did an mkdir in the operator's
 # REAL /devdata, which this suite's whole story is that it cannot do. It is
@@ -1716,48 +1987,70 @@ start_server() {
 # The agent this world's controller ships, a copy of its own made fresh for
 # each suite: agent.mjs appends to it to make its controller ship a newer
 # agent, which in the run's shared copy held every other worker's nodes as
-# running an agent "newer than its number" (B718, B751, B510).
+# running an agent "newer than its number".
 rm -rf "$S/agentsrc"; cp -r "$DASH/../agent" "$S/agentsrc"
 ( env WORKSPACE="$S/ws" DASHBOARD_PORT="$PORT" BUILDER_HOME="$S/home" \
-    BB_AGENT_DIR="$S/agentsrc" \
-    BB_BIN="$S/bin/aerie" SDK_TEST_ROOT="$S/sdk" ANDROID_HOME="$S/androidsdk" \
-    TC_AUTOCHECK=0 BB_NODE_POLL=3 \
+    AERIE_AGENT_DIR="$S/agentsrc" \
+    AERIE_BIN="$S/bin/aerie" SDK_TEST_ROOT="$S/sdk" ANDROID_HOME="$S/androidsdk" \
+    TC_AUTOCHECK=0 AERIE_NODE_POLL=3 \
     SSH_AUTH_SOCK="$S/ssh-agent.sock" \
     FINDINGS_DIR="$S/reports" DASHBOARD_STATE="$S/state" \
-    BB_DOCTOR_FIXTURE="$S/doctor.txt" CLAUDE_AUTH_FIXTURE="$S/auth.json" \
-    BB_IMAGE_REV=abc1234def5678901234567890abcdef12345678 \
-    BB_IMAGE_BUILT=2026-08-21T19:30Z \
-    BB_VERSION=0.4.0-dev.390+abc1234 \
+    AERIE_DOCTOR_FIXTURE="$S/doctor.txt" CLAUDE_AUTH_FIXTURE="$S/auth.json" \
+    AERIE_IMAGE_REV=abc1234def5678901234567890abcdef12345678 \
+    AERIE_IMAGE_BUILT=2026-08-21T19:30Z \
+    AERIE_VERSION=0.4.0-dev.390+abc1234 \
     CLAUDE_AUTH_IN="$S/auth-in.json" \
-    BB_LOGIN_DONE="$S/login-finished" \
-    PATH="$S/bin:$PATH" BB_WEBEXT_BIN="$S/bin/web-ext" BB_ADB_BIN="$S/bin/adb" \
-    BB_DOCKER_BIN="$S/bin/docker" DOCKER_STUB_STATE="$S/dockerstate" \
-    BB_DEV_DATA_DIR="$S/devdata" \
-    BB_COVERAGE_OUT="${BB_COVERAGE_DIR:+$BB_COVERAGE_DIR/server-$RANDOM.json}" \
-    BB_COVERAGE_SUITE="${BB_COVERAGE_SUITE:-server}" \
-    BB_ARCHIVE_SPOOL="$S/spool" \
-    BB_CLAUDE_LATEST_URL="file://$S/claude-latest" BB_CLAUDE_CHECK_DELAY=3600 \
-    BB_CODEX_LATEST_URL="file://$S/codex-latest.json" BB_COPILOT_LATEST_URL="file://$S/copilot-latest.json" \
-    BB_SERVICE_IMAGES_FILE="$S/service-images.json" BB_NGINX_CHECK_DELAY=3600 \
-    BB_APPS_RELEASES_URL="file://$S/releases.json" BB_APPS_BOOT_DELAY=3600 \
-    BB_RELEASE_SIGNERS="$S/release-signers" \
-    BB_TOOLPACKS_FILE_URLS=1 \
-    BB_IMAGE_DIGESTS_FILE="$S/image-digests.json" BB_IMAGE_CHECK_DELAY=3600 \
-    BUILDERBOT_IDLE_UNIT=1 \
-    BB_COMPAT_SWEEP=1 \
-    BB_CLOUDFLARED="$DASH/test/cloudflared-stub.sh" \
-    BB_TUNNEL_ROUTE_BASE="http://127.0.0.1:$PORT" \
-    BUILDERBOT_ROLE=controller BB_TOKEN= \
+    AERIE_LOGIN_DONE="$S/login-finished" \
+    PATH="$S/bin:$PATH" AERIE_WEBEXT_BIN="$S/bin/web-ext" AERIE_ADB_BIN="$S/bin/adb" \
+    AERIE_DOCKER_BIN="$S/bin/docker" DOCKER_STUB_STATE="$S/dockerstate" \
+    AERIE_DEV_DATA_DIR="$S/devdata" \
+    AERIE_COVERAGE_OUT="${AERIE_COVERAGE_DIR:+$AERIE_COVERAGE_DIR/server-$RANDOM.json}" \
+    AERIE_COVERAGE_SUITE="${AERIE_COVERAGE_SUITE:-server}" \
+    AERIE_ARCHIVE_SPOOL="$S/spool" \
+    AERIE_SERVICE_IMAGES_FILE="$S/service-images.json" AERIE_NGINX_CHECK_DELAY=3600 \
+    AERIE_APPS_RELEASES_URL="file://$S/releases.json" AERIE_APPS_BOOT_DELAY=3600 \
+    AERIE_RELEASE_SIGNERS="$S/release-signers" \
+    AERIE_TOOLPACKS_FILE_URLS=1 AERIE_CATALOG_OFFLINE=1 \
+    AERIE_IMAGE_DIGESTS_FILE="$S/image-digests.json" AERIE_IMAGE_CHECK_DELAY=3600 \
+    AERIE_IDLE_UNIT=1 \
+    AERIE_COMPAT_SWEEP=1 \
+    AERIE_CLOUDFLARED="$DASH/test/cloudflared-stub.sh" \
+    AERIE_TUNNEL_ROUTE_BASE="http://127.0.0.1:$PORT" \
+    AERIE_DISCORD_API="http://127.0.0.1:${DISCORD_PORT:-9}" \
+    AERIE_ROLE=controller AERIE_TOKEN= \
     DEBUG_MODE=1 \
     python3 "$DASH/server.py" >> "$S/server.log" 2>&1 &
   echo $! > "$PIDF" )
 pid="$(cat "$PIDF")"
 for _ in $(seq 40); do
     curl -fs -u test:test -o /dev/null "http://127.0.0.1:$PORT/api/status" && break
-    kill -0 "$pid" 2>/dev/null || { cat "$S/server.log"; die "server exited"; }
+    if ! kill -0 "$pid" 2>/dev/null; then
+        # A port the run picked is bound and let go (free_ports), and the
+        # worker's set-up then takes seconds, in which anything binding port 0
+        # can be handed the same number: the server dies on EADDRINUSE and the
+        # worker ended with its suites unrun, the whole run red. Such a
+        # port is picked again, twice at most; a pinned one is not.
+        if [ -z "$PORT_PINNED" ] && [ "${PORT_TRIES:-0}" -lt 2 ] && grep -q "Address already in use" "$S/server.log"; then
+            PORT_TRIES=$(( ${PORT_TRIES:-0} + 1 ))
+            mv "$S/server.log" "$S/server-port-$PORT.log"
+            PORT="$(free_port)"
+            log "the server's port was taken before it bound it: on $PORT instead"
+            start_server
+            return
+        fi
+        cat "$S/server.log"; die "server exited"
+    fi
     sleep 0.25
 done
 }
+# Discord's API, stood in for: the controller's AERIE_DISCORD_API. Its
+# server is a file under the world, put back with the rest before each
+# suite, and read on every call, so the stand-in runs once for the run.
+DISCORD_PORT="$(free_port)"
+( DISCORD_STUB_PORT="$DISCORD_PORT" DISCORD_STUB_STATE="$S/discord-world.json" \
+    python3 "$HERE/discord-stub.py" >> "$S/discord-stub.log" 2>&1 &
+  echo $! > "$S/discord-stub.pid" )
+discord_pid="$(cat "$S/discord-stub.pid")"
 start_server
 
 # ---- the owner ---------------------------------------------------------------
@@ -1774,7 +2067,7 @@ spec = importlib.util.spec_from_file_location("users", sys.argv[1])
 u = importlib.util.module_from_spec(spec); spec.loader.exec_module(u)
 u.configure(state=sys.argv[2], write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
 d = u.load()
-# The fixture projects by name (R135): "*" lists every project and takes
+# The fixture projects by name: "*" lists every project and takes
 # none on, and this seed lands after the server started, past the start-time
 # migration that turns an existing owner's "*" into names.
 fixtures = sorted(n for n in os.listdir(sys.argv[3])
@@ -1791,6 +2084,8 @@ d["users"]["test"] = {"uid": u.mint_uid(), "role": "owner", "projects": fixtures
 u._save(d)
 # delta archived for this account (an archive is each person's own).
 open(os.path.join(sys.argv[2], "archived-projects.json"), "w").write(json.dumps({d["users"]["test"]["uid"]: ["delta"]}))
+# ...and every fixture space pinned, as the reset between suites keeps them.
+open(os.path.join(sys.argv[2], "pinned-projects.json"), "w").write(json.dumps({d["users"]["test"]["uid"]: fixtures}))
 PY
 
 # ---- the docker-host node --------------------------------------------------
@@ -1827,13 +2122,13 @@ sandbox_node=$(curl -fs -H "Authorization: Bearer $sandbox_tok" \
 # and not the shipped agent.
 stub_token="$(printf '%s' "$sandbox_node" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
 # The compose fixture project works on the sandbox node, the way an operator
-# binds one: there is no default node for a project's containers to fall to
-# (R82, 25 Sep), so a project with none has no Docker row at all. Bound
-# again by fresh() before every file, which wipes the settings first.
+# binds one: there is no default node for a project's containers to fall to,
+# so a project with none has no Docker row at all. Bound
+# again by fresh before every file, which wipes the settings first.
 sandbox_id="$(printf '%s' "$sandbox_node" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("node_id") or d.get("id") or "")')"
 bind_fixture_node
 # ...and the tester's Claude sign-in on that node. The controller holds no
-# credential (R47): a login is one account's on one node, and what is kept
+# credential: a login is one account's on one node, and what is kept
 # here is the RECORD of what each node reported. Without one the fixture
 # node reads as not signed in, and every Claude press in the suite would go
 # to its sign-in instead of to a session.
@@ -1852,12 +2147,12 @@ start_stub() {
 }
 start_stub
 
-# ---- one world per file (B124) ---------------------------------------------
+# ---- one world per file ---------------------------------------------
 # Every file starts from the same world, whatever the one before it did. The
 # fixture above is built once and kept whole (everything under $S but the
 # private tmux server, the ssh-agent's socket, the logs and the copy itself);
 # before each file the server and the stub agent stop, the copy is put back
-# and both start again. Before this, fresh() below kept a hand-written list
+# and both start again. Before this, fresh below kept a hand-written list
 # of files to reset, and every leak it missed was a failure that showed only
 # in a whole run: a node, an account or a setting one file made, in the
 # database, in memory, read by the next. A list cannot keep up with that; a
@@ -1876,8 +2171,8 @@ stop_world() {
     pid=""; stub_pid=""
 }
 # ...and the coverage counts, which every suite adds to and a restore must not
-# take back to the empty directory the snapshot holds (R76).
-WORLD_OUT=(tmux ssh-agent.sock server.log agent-stub.log .world.tar coverage)
+# take back to the empty directory the snapshot holds.
+WORLD_OUT=(tmux ssh-agent.sock server.log agent-stub.log discord-stub.log discord-stub.pid .world.tar coverage)
 snapshot_world() {
     local ex=() n
     for n in "${WORLD_OUT[@]}"; do ex+=("--exclude=./$n"); done
@@ -1892,11 +2187,11 @@ restore_world() {
 # Up and dialed in: the stub says hello the moment it starts, and a file that
 # opens on the node's row must not meet it still marked as not answering.
 wait_stub() {
-    # Ten seconds, stretched as the suites' waits are (BB_TEST_SLOW): one
+    # Ten seconds, stretched as the suites' waits are (AERIE_TEST_SLOW): one
     # worker's server among eight on a loaded box answered after it, and the
-    # worker ended without running its suites (B756).
+    # worker ended without running its suites.
     local since="$1" _ tries
-    tries="$(awk -v s="${BB_TEST_SLOW:-1}" 'BEGIN { printf "%d", 40 * (s > 1 ? s : 1) }')"
+    tries="$(awk -v s="${AERIE_TEST_SLOW:-1}" 'BEGIN { printf "%d", 40 * (s > 1 ? s : 1) }')"
     for _ in $(seq "$tries"); do
         curl -fs -u test:test "http://127.0.0.1:$PORT/api/v1/nodes" 2>/dev/null \
             | python3 -c 'import json,sys; since=float(sys.argv[1]); d=json.load(sys.stdin)
@@ -1907,20 +2202,35 @@ sys.exit(0 if n and float((n[0].get("agent") or {}).get("last_seen") or 0) >= si
     done
     warn "the stub agent did not dial in again within $(( tries / 4 )) seconds"
 }
-# BB_TEST_PHASES=1 says what each part of a suite's set-up cost, which is
+# AERIE_TEST_PHASES=1 says what each part of a suite's set-up cost, which is
 # the time no check measures: a suite's own seconds are its checks', and
 # roles and bugs measured 91 s of checks in 182 s of run (30 Sep).
 phase() {
-    [ -n "${BB_TEST_PHASES:-}" ] || { "$@"; return; }
+    [ -n "${AERIE_TEST_PHASES:-}" ] || { "$@"; return; }
     local t0 rc=0; t0="$(date +%s%N)"
     "$@" || rc=$?
     log "phase $1: $(( ($(date +%s%N) - t0) / 1000000 )) ms"
     return "$rc"
 }
+# The private tmux server outlives a world (WORLD_OUT): a session a file made
+# there ends with its world, and the standing ones (fresh) are made again
+# where a file ended them. The same file runs again in each engine, and the
+# shell it left was its next run's "duplicate session" (24 Nov).
+end_sessions() {
+    local s
+    tmux list-sessions -F '#{session_name}' 2>/dev/null | while IFS= read -r s; do
+        case "$s" in shell-9|claude-alpha) ;; *) tmux kill-session -t "=$s" 2>/dev/null || true ;; esac
+    done
+    for s in shell-9 claude-alpha; do
+        tmux has-session -t "$s" 2>/dev/null || tmux new-session -d -s "$s" -c /tmp
+        tmux send-keys -t "$s" C-u 2>/dev/null || true
+    done
+}
 fresh_world() {
     local since
     phase stop_world
     phase restore_world
+    phase end_sessions
     since="$(date +%s)"
     phase start_server
     phase start_stub
@@ -1930,12 +2240,12 @@ stop_world
 snapshot_world
 
 # ---- kept: the world is up; wait for aerie tests keep stop --------------------
-if [ -n "${BB_TEST_HOLD:-}" ]; then
+if [ -n "${AERIE_TEST_HOLD:-}" ]; then
     fresh_world
     fresh
     KEEP_MINE=1
     printf 'KEEP_PID=%s\nKEEP_URL=%s\nKEEP_S=%s\nKEEP_HERE=%s\nKEEP_CHROME=%s\nKEEP_SINCE=%s\nKEEP_ORIGIN=%s\n' \
-        "$$" "http://127.0.0.1:$PORT/" "$S" "$HERE" "$CHROME" "$(date +%s)" "${BB_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}" > "$KEEPF"
+        "$$" "http://127.0.0.1:$PORT/" "$S" "$HERE" "$CHROME" "$(date +%s)" "${AERIE_TEST_ORIGIN:-$(cd "$HERE/../../.." && pwd)}" > "$KEEPF"
     log "fixture kept at http://127.0.0.1:$PORT/ (test:test); aerie dashboard test SUITE and aerie tests probe FILE attach to it; aerie tests keep stop ends it"
     while :; do sleep 3600 & wait $! || true; done
 fi
@@ -1965,118 +2275,147 @@ else
     mapfile -t names < <(default_suites)
     for t in "${names[@]}"; do tests+=("$HERE/$t.mjs"); done
 fi
+# A suite in every engine the run uses, each in a world of its own;
+# one that takes Chromium alone is said skipped in the others,
+# never passed. Its cost, all engines together, for the next run's plan.
 run_file() {
-    # The suite's name, for the server's coverage counts to carry (R76):
+    local e rc=0 t0
+    t0="$(date +%s)"
+    for e in $ENGINES; do
+        if ! suite_takes "$1" "$e"; then
+            log "[$e] skip $(basename "$1"): $(suite_why "$1")"; continue
+        fi
+        run_engine "$1" "$e" "${2:-}" || rc=$?
+    done
+    [ "$rc" = 0 ] && [ -z "${2:-}" ] && [ -n "${SUITE_TIMES:-}" ] \
+        && printf '%s\t%s\n' "$(basename "${1%.mjs}")" "$(( $(date +%s) - t0 ))" >> "$SUITE_TIMES" 2>/dev/null
+    return "$rc"
+}
+run_engine() {
+    local engine="$2"
+    set -- "$1" "${3:-}"
+    # The suite's name, for the server's coverage counts to carry:
     # the server is started fresh for every file, so its counts are that
     # file's and the map can say which suite reached a handler.
-    BB_COVERAGE_SUITE="$(basename "${1%.mjs}")"
-    export BB_COVERAGE_SUITE
+    AERIE_COVERAGE_SUITE="$(basename "${1%.mjs}")"
+    export AERIE_COVERAGE_SUITE
     local t0 rc=0
     t0="$(date +%s)"
     fresh_world
     phase fresh
-    log "== $(basename "$1")${2:+ $2} =="
-    # A time limit per file (B514): a check that awaited a request it held
+    log "== $(basename "$1") [$engine]${2:+ $2} =="
+    # A time limit per file: a check that awaited a request it held
     # open itself hung cards.mjs for four hours, holding the run's lock, with
     # nothing saying so. SUITE_TIMEOUT seconds (1500: the longest file takes
     # about 230 on this node, doubled waits included many times over).
-    # Waited on rather than run in the foreground (B780): timeout puts the
+    # Waited on rather than run in the foreground: timeout puts the
     # suite in a process group of its own, and bash holds a TERM trap until a
     # foreground child ends, so a run cut by its group kept its suite going
     # and itself waiting on it. A wait is interrupted by the trap, and the
     # cleanup ends the suite's group.
     DASHBOARD_TEST_URL="http://127.0.0.1:$PORT/" DASHBOARD_TEST_CHROME="$CHROME" \
+    DASHBOARD_TEST_ENGINE="$engine" PLAYWRIGHT_BROWSERS_PATH="$PW_BROWSERS" \
     DASHBOARD_TEST_DIR="$S" timeout --kill-after=10 "${SUITE_TIMEOUT:-1500}" node "$1" &
     suite_pid=$!
     wait "$suite_pid" || rc=$?
+    # What the suite started and left goes with it: a suite that runs a
+    # server of its own and stops before ending it left that server up
+    # long after the run, one an engine, loading the machine under the next
+    # run. timeout made the suite a process group, and the group is ended.
+    suite_group_end "$suite_pid"
     suite_pid=""
     [ "$rc" != 124 ] && [ "$rc" != 137 ] \
         || log "FAIL  $(basename "$1") ran out of its ${SUITE_TIMEOUT:-1500} s: something in it waited on nothing"
     # What the server said about the agent's sources moving under it, into
-    # the run's own log where a failure is read (B718, B751): a node then held
+    # the run's own log where a failure is read: a node then held
     # for an agent "newer than its number" names the file that moved, which
     # only the server's log carried, and that went with the world.
     [ "$rc" = 0 ] || grep -h "the agent's sources changed on disk" "$S/server.log" 2>/dev/null \
         | tail -3 | while IFS= read -r l; do log "server: $l"; done
     # ...and the last traceback the server wrote, whole: a status read that
-    # answered 500 under the harness lost its cause with the world (B591),
+    # answered 500 under the harness lost its cause with the world,
     # so the run's own log carries it where the failure is read.
     if [ "$rc" != 0 ] && grep -q "^Traceback (most recent call last)" "$S/server.log" 2>/dev/null; then
         awk '/^Traceback \(most recent call last\)/{buf=""; on=1} on{buf=buf $0 "\n"} on && /^[A-Za-z_.]*(Error|Exception)[:]?/ && !/^  /{last=buf; on=0} END{printf "%s", last}' "$S/server.log" \
             | tail -40 | while IFS= read -r l; do log "server: $l"; done
     fi
-    # What the suite cost, world and all, for the next run's worker plan
-    # (the queue's order): a pass in a whole run only, since a failure can stop
-    # early or wait out a timeout, and a rerun runs on an idle box. One
-    # short line appended, so four workers at once do not tear it.
-    [ "$rc" = 0 ] && [ -z "${2:-}" ] && [ -n "${SUITE_TIMES:-}" ] \
-        && printf '%s\t%s\n' "$BB_COVERAGE_SUITE" "$(( $(date +%s) - t0 ))" >> "$SUITE_TIMES" 2>/dev/null
+    # What the suite cost is run_file's, all its engines together, for the
+    # next run's worker plan (the queue's order).
     return "$rc"
 }
 rc=0
 failed=()
 failed_names=()
-# A worker on the run's queue (R130) takes the next suite as it is free, the
+# A worker on the run's queue takes the next suite as it is free, the
 # longest first, instead of a share fixed before the run: none sits idle
 # while another has three left. And it takes the next one only while the
 # machine has room (room_wait), so a busy node holds the run back rather
 # than every worker crowding it.
 queue_take() {
     local got
-    exec 9>>"$BB_TEST_QUEUE.lock"
+    exec 9>>"$AERIE_TEST_QUEUE.lock"
     flock 9
-    got="$(head -n 1 "$BB_TEST_QUEUE" 2>/dev/null)"
-    [ -n "$got" ] && sed -i 1d "$BB_TEST_QUEUE"
+    got="$(head -n 1 "$AERIE_TEST_QUEUE" 2>/dev/null)"
+    [ -n "$got" ] && sed -i 1d "$AERIE_TEST_QUEUE"
     flock -u 9
     exec 9>&-
     [ -n "$got" ] && printf '%s' "$got"
 }
 room_wait() {
-    # Memory first, 1.5 GB free, and the machine not run past half again
-    # its cores: the suites run at the lowest priority, so their own load
-    # does not hold the next one back (a first cut at 85% of the cores made
-    # eight workers wait 21 minutes on each other, 23 Oct), while the
-    # emulator, a docker build or a session crowding the machine does. At
-    # most five minutes, so a run is held back and never stopped; what was
-    # waited is kept for the run's report.
-    local cores load mem waited=0
+    # Memory first, a suite's room (mem_room_mb: the machine's, or this
+    # run's share of it), and the machine not run past half again its
+    # cores: the suites run at the lowest priority, so their own load does
+    # not hold the next one back (a first cut at 85% of the cores made eight
+    # workers wait 21 minutes on each other, 23 Oct), while the emulator, a
+    # docker build or a session crowding the machine does. At most five
+    # minutes; what was waited is kept for the run's report. Fails where
+    # there was still no room at the end, for the worker to stand down.
+    local cores load mem waited=0 room=1
     cores="$(nproc 2>/dev/null || echo 1)"
-    while [ "$waited" -lt 300 ]; do
+    while :; do
         load="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo 0)"
-        mem="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null || echo 99999)"
-        awk -v l="$load" -v c="$cores" -v m="$mem" 'BEGIN { exit !(l < 1.5 * c && m > 1536) }' && break
+        mem="$(mem_room_mb)"
+        awk -v l="$load" -v c="$cores" -v m="$mem" -v s="$SUITE_MB" 'BEGIN { exit !(l < 1.5 * c && m > s) }' && break
+        [ "$waited" -lt 300 ] || { room=0; break; }
         sleep 5; waited=$((waited + 5))
     done
-    [ "$waited" -gt 0 ] && printf '%s\n' "$waited" >> "$BB_TEST_QUEUE.held"
-    return 0
+    [ "$waited" -gt 0 ] && printf '%s\n' "$waited" >> "$AERIE_TEST_QUEUE.held"
+    [ "$room" = 1 ] || [ "${mem:-0}" -gt "$SUITE_MB" ]
 }
-if [ -n "${BB_TEST_QUEUE:-}" ]; then
+if [ -n "${AERIE_TEST_QUEUE:-}" ]; then
     took=0
-    while t="$(queue_take)"; do
+    while :; do
         # The first suite goes at once: the load a run's own start raises is
         # a minute behind, and every worker waiting on it would be no run.
-        [ "$took" = 0 ] || room_wait
+        # A worker that waited and still has no memory to start one stands
+        # down, its suites left to the others; the first never does, so the
+        # run ends whatever the machine is doing.
+        if [ "$took" != 0 ] && ! room_wait && [ "${AERIE_TEST_WORKER:-1}" != 1 ]; then
+            log "worker $AERIE_TEST_WORKER: stands down, no memory to start another suite after five minutes; the others take the rest"
+            break
+        fi
+        t="$(queue_take)" || break
         took=1
-        printf '%s\t%s\n' "$t" "$((BB_TEST_WORKER - 1))" >> "$BB_TEST_QUEUE.ran"
+        printf '%s\t%s\n' "$t" "$((AERIE_TEST_WORKER - 1))" >> "$AERIE_TEST_QUEUE.ran"
         r=0
         run_file "$HERE/${t%.mjs}.mjs" || { r=$?; failed+=("$HERE/${t%.mjs}.mjs"); failed_names+=("$t"); }
-        printf '%s\t%s\n' "$t" "$r" >> "$BB_TEST_QUEUE.done"
+        printf '%s\t%s\n' "$t" "$r" >> "$AERIE_TEST_QUEUE.done"
     done
 else
 for i in "${!tests[@]}"; do
-    # A worker sent to run one suite again (BB_TEST_AGAIN) banners it as a
+    # A worker sent to run one suite again (AERIE_TEST_AGAIN) banners it as a
     # single run's rerun does, so the readers of the log know it for one.
-    run_file "${tests[i]}" ${BB_TEST_AGAIN:+again} \
+    run_file "${tests[i]}" ${AERIE_TEST_AGAIN:+again} \
         || { failed+=("${tests[i]}"); failed_names+=("${names[i]}"); }
 done
 fi
 # A worker stops here: what failed goes to its parent by name, and the
 # parent reruns those alone once every worker is done, so the reruns are
 # one at a time on an otherwise idle box, as a single run's are.
-if [ -n "${BB_TEST_WORKER:-}" ]; then
+if [ -n "${AERIE_TEST_WORKER:-}" ]; then
     stop_world
-    [ -z "${BB_TEST_WORKER_OUT:-}" ] \
-        || printf '%s\n' "${failed_names[@]}" | sed '/^$/d' > "$BB_TEST_WORKER_OUT"
+    [ -z "${AERIE_TEST_WORKER_OUT:-}" ] \
+        || printf '%s\n' "${failed_names[@]}" | sed '/^$/d' > "$AERIE_TEST_WORKER_OUT"
     [ "${#failed[@]}" = 0 ] && exit 0 || exit 1
 fi
 # Once more, alone, for each file that failed, in a world of its own like

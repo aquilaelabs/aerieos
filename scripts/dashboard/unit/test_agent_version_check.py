@@ -1,5 +1,5 @@
-"""The agent's version moves with every change to the agent (R241; the audit
-of 13 Nov): tools/agent-version.sh measured from the branch's merge point
+"""The agent's version moves with every change to the agent:
+tools/agent-version.sh measured from the branch's merge point
 with main, so one bump early on a long branch passed every change after it,
 and one commit changed the agent with no bump. It measures from the commit
 that last moved the number now."""
@@ -21,7 +21,7 @@ class Check(unittest.TestCase):
         os.makedirs(os.path.join(self.d, "scripts/agent/aerieos_agent"))
         self.git("init", "-q", "-b", "main")
         self.put(INIT, 'AGENT_VERSION = "0.9.1"\n')
-        self.put("scripts/agent/builderbot-agent.py", "# the entry\n")
+        self.put("scripts/agent/main.py", "# the entry\n")
         self.put("scripts/agent/aerieos_agent/work.py", "x = 1\n")
         self.commit("the agent")
         self.git("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -58,7 +58,7 @@ class Check(unittest.TestCase):
         self.assertIn("AGENT_VERSION", said)
         # ...in the working tree as well, before it is committed.
         self.git("reset", "-q", "--hard", "HEAD~1")
-        self.put("scripts/agent/builderbot-agent.py", "# the entry, changed\n")
+        self.put("scripts/agent/main.py", "# the entry, changed\n")
         self.assertEqual(self.check()[0], 1)
         # The bump beside it, committed or not, is what it asks for.
         self.put(INIT, 'AGENT_VERSION = "0.9.3"\n')

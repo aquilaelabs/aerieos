@@ -10,7 +10,7 @@
 #      stays alive so you can `docker exec` in and run Claude Code)
 #
 # The steps themselves are lib/boot.sh's, which a controller installed bare
-# metal runs too (host-boot.sh, R90 step 3); remapping `builder`, the
+# metal runs too (host-boot.sh); remapping `builder`, the
 # timezone and gosu are the container's, and stay here.
 #
 set -euo pipefail
@@ -22,8 +22,11 @@ PUID="${PUID:-99}"
 PGID="${PGID:-100}"
 
 # The container's account is the image's `builder`, reached through gosu.
-export BB_ACCOUNT=builder
-export BB_DROP=gosu
+export AERIE_ACCOUNT=builder
+export AERIE_DROP=gosu
+# A start the state gate refuses is held on the dashboard's port with the
+# page that says why (hold_refused), here and in the supervisor.
+export AERIE_HOLD_REFUSED=1
 # shellcheck source=lib/boot.sh
 . /opt/aerieos/scripts/lib/boot.sh
 
@@ -81,14 +84,18 @@ main() {
     # hint file" into "the container does not start". What reads the marker
     # falls back to the container's age when it is missing.
     rm -f "$BOOT_READY_FILE" 2>/dev/null || true
-    # /config's state version, before anything writes to it (R79).
+    # /config's state version, before anything writes to it.
     state_gate
+    # The account at its own ids before the log is opened: the log is
+    # written as the account (setup_logging), into a folder that is its own.
+    if [ "$privileged" -eq 1 ]; then
+        remap_user
+    fi
     setup_logging
     banner
 
     if [ "$privileged" -eq 1 ]; then
         setup_timezone
-        remap_user
         seed_home
         persist_android_downloads
         setup_ssh_agent
@@ -103,7 +110,7 @@ main() {
 
     # The one secret the dashboard itself needs, as a file only it reads
     # (lib/boot.sh), before the hooks: hook 15 starts the dashboard, which
-    # reads the key as it starts (B388).
+    # reads the key as it starts.
     install_key_file
     load_deploy_keys
     run_hooks

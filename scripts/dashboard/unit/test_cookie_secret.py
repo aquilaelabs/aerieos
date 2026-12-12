@@ -1,4 +1,4 @@
-"""The key sign-in cookies are signed with (R135): with an install key it is
+"""The key sign-in cookies are signed with: with an install key it is
 made from the key and kept nowhere, so a copy of /config forges no sign-in,
 and the file an install kept before is removed; without one it is a random
 secret kept in /config as before, the same across restarts."""
@@ -7,8 +7,11 @@ import hashlib
 import hmac
 import os
 import shutil
+import sys
 import tempfile
 import unittest
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 from pathlib import Path
 
 SRC = os.path.join(os.path.dirname(__file__), "..", "server.py")
@@ -18,17 +21,17 @@ def lift(state, keyfile):
     with open(SRC) as f:
         tree = ast.parse(f.read())
     fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_session_secret")
-    ns = {"STATE": Path(state), "Path": Path, "os": os, "hmac": hmac, "hashlib": hashlib}
+    ns = {"STATE": Path(state), "Path": Path, "os": os, "hmac": hmac, "hashlib": hashlib, "product": product}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), SRC, "exec"), ns)  # noqa: S102 (our own source)  # nosemgrep: python.lang.security.audit.exec-detected.exec-detected
-    old = os.environ.get("BB_SIGNING_SECRET_FILE")
-    os.environ["BB_SIGNING_SECRET_FILE"] = keyfile
+    old = os.environ.get("AERIE_SIGNING_SECRET_FILE")
+    os.environ["AERIE_SIGNING_SECRET_FILE"] = keyfile
     try:
         return ns["_session_secret"]()
     finally:
         if old is None:
-            os.environ.pop("BB_SIGNING_SECRET_FILE", None)
+            os.environ.pop("AERIE_SIGNING_SECRET_FILE", None)
         else:
-            os.environ["BB_SIGNING_SECRET_FILE"] = old
+            os.environ["AERIE_SIGNING_SECRET_FILE"] = old
 
 
 class CookieSecret(unittest.TestCase):

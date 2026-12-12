@@ -14,6 +14,7 @@ import importlib.util
 import json
 import os
 import sys
+from say import SAY
 
 
 def beside(path):
@@ -33,6 +34,12 @@ def load_path(name, path):
     """The module in the file PATH, registered nowhere and executed fresh,
     under NAME: for a file a plain import cannot name (login-list.py) and
     for a dashboard module a caller was handed by its whole path."""
+    # Its own folder on the path first, so what it imports beside itself is
+    # found, at load and later: a module that reaches for a sibling inside a
+    # function (overlap's guarded git) found none from a verb's process.
+    here = os.path.dirname(os.path.abspath(path))
+    if here not in sys.path:
+        sys.path.insert(0, here)
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -49,12 +56,34 @@ def statefile(here):
     return sf
 
 
-# Which account this session belongs to, for the notebook's logs: "claude"
+def fresh_store(here, state):
+    """Whether STATE is a folder no controller has started on and nothing
+    has written a record into: no stamp and none of the records a used one
+    holds (stateversion, from the dashboard directory HERE)."""
+    sv = load("stateversion", here)
+    return sv.read(state)[0] is None and not sv.used(state)
+
+
+def stamp_if_fresh(here, state, fresh):
+    """A record made from a shell on a new install, before its first start:
+    the folder is stamped with this build's state, as a first start stamps a
+    fresh one, or that start reads a record with no stamp beside it as a
+    /config from before the stamp and refuses it. FRESH is fresh_store's
+    answer from before the verb wrote anything; every verb that can make the
+    first record of a folder asks it and calls this."""
+    if not fresh:
+        return
+    sv = load("stateversion", here)
+    if sv.read(state)[0] is None:
+        sv.stamp(state, sv.current())
+
+
+# Which account this session belongs to, for the notebook's logs: the session's word
 # says a session wrote it, and with two people each running one that does not
 # say whose. Read from the users file the way `aerie settings` reads the commit
 # identity: no configure, two fields.
 def account_name(state_dir):
-    uid = os.environ.get("BB_ACCOUNT_UID", "")
+    uid = os.environ.get("AERIE_ACCOUNT_UID", "")
     try:
         with open(os.path.join(state_dir, "users.json")) as f:
             store = json.load(f).get("users") or {}
@@ -69,7 +98,7 @@ def account_name(state_dir):
 
 def wrote(e):
     """Who made a change, for a log line: the mark, and the person behind it
-    where the entry carries one. "you" and "claude" say a person or a
+    where the entry carries one. "you" and the session's word say a person or a
     session; with two people on a project the name is the half that answers
     which. Entries written before this carry no name and read as they did."""
     by = str(e.get("by", "") or "")
@@ -79,7 +108,7 @@ def wrote(e):
 
 def format_flag(words):
     """`--format json|yaml|markdown|text` or `--json` taken out of a verb's
-    words (R167): (format, the words left). Text is what the verb prints
+    words: (format, the words left). Text is what the verb prints
     today; the rest are records.py's documents."""
     fmt, out, i = "text", [], 0
     while i < len(words):
@@ -92,5 +121,5 @@ def format_flag(words):
         else:
             out.append(words[i]); i += 1
     if fmt not in ("text", "json", "yaml", "markdown"):
-        raise SystemExit(f"[builderbot] ERROR: --format takes json, yaml, markdown or text, not {fmt}")
+        raise SystemExit(f"{SAY} ERROR: --format takes json, yaml, markdown or text, not {fmt}")
     return fmt, out

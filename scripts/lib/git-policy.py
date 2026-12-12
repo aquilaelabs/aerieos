@@ -8,14 +8,14 @@ import sys
 
 rec = json.load(sys.stdin)
 p = rec.get("gitpol") or {}
-# Whether a push can happen at all, first (B734): a project with no rights,
+# Whether a push can happen at all, first: a project with no rights,
 # or an https remote with no credential on the controller, has aerie git push
 # refused, and that is the thing to know before the policy under it.
 pu = rec.get("push") or {}
 if "rights" in pu:
     print("push at all:    ", "no: this space was given no push rights; the operator grants them with Link to a git host on its Spaces page"
           if not pu["rights"]
-          else "no: its remote is https and the controller holds no credential for it; the operator links one on its Spaces page"
+          else "no: its Authentication is Off (an https remote with no credential); its owner picks Each person's token under Repository in its notebook's Settings, and nothing needs linking again"
           if pu.get("auth") == "none"
           else "no: it has no origin remote" if not pu.get("auth")
           else f"yes ({'the key its ssh address carries' if pu['auth'] == 'ssh' else 'the token the controller holds'})")

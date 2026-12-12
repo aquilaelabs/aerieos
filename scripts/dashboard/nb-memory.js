@@ -1,7 +1,7 @@
 // The notebook's memories, the second half of the Briefing view: read,
 // edited, written by hand and forgotten, and the refusal when a memory moved
 // on disk. One classic script beside index.html (docs/nodes.md §13): one file
-// per notebook view (R60). A factory makeNotebook calls per notebook.
+// per notebook view. A factory makeNotebook calls per notebook.
 
 "use strict";
 
@@ -21,7 +21,7 @@ function nbMemoryView({$, nb}){
   // #26's three exposures, and the quietest.
   nb.memIndexRev = "";
 
-  // The briefing's glance (R109): both halves of the tab counted as tiles,
+  // The briefing's glance: both halves of the tab counted as tiles,
   // in the order they sit: the rules, then what Claude remembers. Drawn by
   // whichever half arrives, so it is right after the first and complete
   // after the second; a half with none is said on the status line instead.
@@ -54,7 +54,7 @@ function nbMemoryView({$, nb}){
     // color, so a shut one still says something is wrong.
     // Lines for memories that are gone are taken out by rewriting the index
     // with nothing changed (save_index drops them and keeps every other line
-    // where it was), offered as its own press (B455).
+    // where it was), offered as its own press.
     const dangling = j.issues.filter(i => i.fix === "tidy").length;
     patch($("memDrift"), j.issues.length
       ? docSection("memory", "drift", "Index",
@@ -78,15 +78,18 @@ function nbMemoryView({$, nb}){
     // what it will do: the text is typed, not sent. See memory.py's notify().
     $("memCount").textContent = n ? "Memories: newest first" : "Memories";
     $("memN").textContent = n ? String(n) : "none";
-    // Open unless this page shut it, like every section (the operator, 8 Oct;
-    // it was folded unless opened, from 29 Sep, which every redraw put back:
-    // pressing Edit on a memory folded the whole section around the field,
-    // B594). The fold's state is the page's one toggle listener's, keyed like
+    // Open unless this page shut it, like every section
+    // (it was folded unless opened, from 29 Sep, which every redraw put back:
+    // pressing Edit on a memory folded the whole section around the field).
+    // The fold's state is the page's one toggle listener's, keyed like
     // every section.
     $("memSect").open = "briefing:memories" in sectOpen ? sectOpen["briefing:memories"] : true;
-    // ...one section open at a time in a notebook (page-docs.js): open here
-    // only because the person opened it, so it is the one that stays.
-    if ($("memSect").open) keepOpen($("memSect"));
+    // ...one section open at a time in a notebook (page-docs.js): the one
+    // that stays where the person opened it. Open by the default alone it is
+    // one of the view's sections like the rest, and a phone opens the view
+    // on its first, Code base (it opened on Memories,
+    // which no press had asked for, under a placeholder that had the top).
+    if ($("memSect").open && sectOpen["briefing:memories"] === true) keepOpen($("memSect"));
     // Which were open before this redraw. Saving reloads the book, and folding
     // away the memory that was just edited is the wrong answer to "did that
     // work?": the whole point is to look at it again.
@@ -101,13 +104,13 @@ function nbMemoryView({$, nb}){
       const t = d.querySelector(".ixt"), h = d.querySelector(".ixh");
       if (ta || t) typed.set(d.dataset.file, {text: ta?.value, title: t?.value, hook: h?.value});
     });
-    // A role that reads the project and does not write it (B86): no Edit
+    // A role that reads the project and does not write it: no Edit
     // or Remove on a memory, and Write a memory dead with the reason.
     const ro = projWriteWhy(nb.memProj);
-    // Patched (R244), each memory by its file: one being edited keeps its
+    // Patched, each memory by its file: one being edited keeps its
     // fields, caret and fold when another memory or the index moves.
-    // Only the rows on show are built, a page at a time (pageLimit, R228
-    // step 13); one being edited is always among them, kept in the first
+    // Only the rows on show are built, a page at a time (pageLimit);
+    // one being edited is always among them, kept in the first
     // pages it was opened from.
     const lim = pageLimit($("memList"), "memList", j.memories.length);
     patch($("memList"), j.memories.slice(0, lim).map(m => `
@@ -132,14 +135,10 @@ function nbMemoryView({$, nb}){
             title="delete this memory and take its line out of the index"
             >Remove</button>
         </div>`}` : `
-        <div class="ix" data-file="${esc(m.file)}">
-          ${lbl("", "Title")}
-          <input class="ixt" maxlength="80" autocomplete="off" spellcheck="false"
-            value="${esc(m.title)}">
-          ${lbl("", "Hook", "one line, what it says. Recall matches on it")}
-          <textarea class="ixh proseline" rows="1" maxlength="240"
-            >${esc(m.hook)}</textarea>
-        </div>
+        <div class="ix" data-file="${esc(m.file)}">${formBox({fields: [
+          formField("", "Title", `<input class="ixt" maxlength="80" autocomplete="off" spellcheck="false" aria-label="title" value="${esc(m.title)}">`),
+          formField("", "Hook", `<textarea class="ixh proseline" rows="1" maxlength="240" aria-label="hook">${esc(m.hook)}</textarea>`,
+            {help: "one line, what it says. Recall matches on it"})]})}</div>
         <div class="ixnote${m.listed ? "" : " bad"}">${m.listed
             ? "Its line in the index: the one part loaded into every session started here."
             : "Not in the index: a session reads it only when it searches memories. Save adds the line."}</div>
@@ -315,7 +314,7 @@ function nbMemoryView({$, nb}){
     }
     nb.memEditing = kept;
     if (done && !quiet)
-      notify(`saved ${done} of ${want}: Claude reads these when a session starts`);
+      notify(`saved ${done} of ${want}: an agent reads these when a session starts`);
     if (!quiet){ await loadMemory(nb.memGen); refresh(); }
   }
 
@@ -354,27 +353,18 @@ function nbMemoryView({$, nb}){
   }
 
   function paintMemAdd(box){
-    drawHTML(box, `<div class="memadd ctlrow">
-    <label for="naTitle">Title<span class="help" data-help="how it reads in the index" tabindex="0">?</span></label>
-    <input id="naTitle" maxlength="80" autocomplete="off" placeholder="No parsed progress">
-    <div class="two">
-      <div><label for="naName">File</label>
-        <input id="naName" maxlength="60" autocomplete="off" spellcheck="false"
-          placeholder="no-parsed-progress"></div>
-      <div><label for="naType">Kind</label>
-        <select id="naType">${optionList(nb.memTypes)}</select></div>
-    </div>
-    <div class="hint" id="naWhat"></div>
-    <label for="naHook">Hook (required)<span class="help" data-help="one line saying what this memory is about; the index lists it, and a memory needs one" tabindex="0">?</span></label>
-    <textarea id="naHook" class="proseline" rows="1" maxlength="240"
-      placeholder="a word and an animated ellipsis, never a bar or a percentage"></textarea>
-    <label for="naBody">The memory itself</label>
-    <textarea id="naBody" spellcheck="false"
-      placeholder="The fact, in a line or two. For a kind that is guidance, follow it with why it is the rule and how to apply it."></textarea>
-    <div class="actbar">
-      <button type="button" class="stop" id="naCancel">Cancel</button>
-      <button type="button" class="primary" id="naGo">Write it</button></div>
-  </div>`);
+    // One form, as a bug's report is: its title, the file and kind it
+    // is written as, its hook and the memory itself, Cancel and Write it at
+    // the foot.
+    drawHTML(box, `<div class="memadd">${formBox({fields: [
+      formField("naTitle", "Title", `<input id="naTitle" maxlength="80" autocomplete="off" placeholder="No parsed progress">`, {help: "how it reads in the index", wide: true}),
+      formField("naName", "File", `<input id="naName" maxlength="60" autocomplete="off" spellcheck="false" placeholder="no-parsed-progress">`),
+      formField("naType", "Kind", `<select id="naType">${optionList(nb.memTypes)}</select>`),
+      `<div class="fcell fwide"><div class="hint" id="naWhat"></div></div>`,
+      formField("naHook", "Hook (required)", `<textarea id="naHook" class="proseline" rows="1" maxlength="240" placeholder="a word and an animated ellipsis, never a bar or a percentage"></textarea>`,
+        {help: "one line saying what this memory is about; the index lists it, and a memory needs one", wide: true}),
+      formField("naBody", "The memory itself", `<textarea id="naBody" spellcheck="false" placeholder="The fact, in a line or two. For a kind that is guidance, follow it with why it is the rule and how to apply it."></textarea>`, {wide: true})],
+      foot: [`<button type="button" class="stop" id="naCancel">Cancel</button>`, `<button type="button" class="primary" id="naGo">Write it</button>`]})}</div>`);
     // The file name follows the title until it is typed in, and then stops:
     // renaming a memory is a thing people do deliberately, once.
     const t = $("naTitle"), n = $("naName");
@@ -417,7 +407,19 @@ function nbMemoryView({$, nb}){
 
 The file goes, and its line comes out of the`
       + ` index. A running session keeps what it already read.`)) return;
-    if (await postMemory({action:"delete", file})){
+    // Off the list once it is asked, from the page's
+    // own copy of the book, and back saying why if the server refuses.
+    const now = () => {
+      const j = nb.memLast, list = j?.memories || [], i = list.findIndex(m => m.file === file);
+      if (i < 0) return null;
+      const [m] = list.splice(i, 1);
+      drawMemory(j);
+      return () => {
+        if (nb.memLast === j && !list.includes(m)) list.splice(Math.min(i, list.length), 0, m);
+        drawMemory(nb.memLast);
+      };
+    };
+    if (await postMemory({action:"delete", file}, {now})){
       nb.memEditing.delete(file);
       notify(`${file} forgotten`);
       await loadMemory(nb.memGen);

@@ -1,4 +1,4 @@
-"""A held start (R56 step 9, held.py): held after an unclean shutdown or
+"""A held start (held.py): held after an unclean shutdown or
 when the next start was armed, not on a first boot or after a clean stop,
 lifted by Start, and nothing of it on a container install."""
 import json
@@ -58,7 +58,7 @@ class Held(unittest.TestCase):
         self.assertEqual(held.arm_next(False)["armed"], False)
 
     def test_a_prepared_configurations_first_start_holds_once(self):
-        # R161 step 11: armed before boot() reads the markers, this boot alone.
+        # Armed before boot reads the markers, this boot alone.
         held.arm_first()
         got = held.boot()
         self.assertTrue(got["held"])
@@ -68,14 +68,14 @@ class Held(unittest.TestCase):
         self.assertFalse(held.boot()["held"], "a later boot holds only for its own reasons")
 
     def test_safe_mode_at_the_boot_menu_holds_the_start(self):
-        # R161 step 2: GRUB's Safe mode entry puts aeriesafe=1 on the command
+        # GRUB's Safe mode entry puts aeriesafe=1 on the command
         # line, and the start is held with that said.
         from unittest import mock
         with tempfile.TemporaryDirectory() as d:
             c = os.path.join(d, "cmdline")
             with open(c, "w") as f:
                 f.write("root=/dev/loop0 aerieslot=a aeriesafe=1 quiet\n")
-            with mock.patch.dict(os.environ, {"BB_CMDLINE": c}):
+            with mock.patch.dict(os.environ, {"AERIE_CMDLINE": c}):
                 got = held.boot()
             self.assertTrue(got["held"])
             self.assertIn("Safe mode was chosen at the boot menu", got["why"])
@@ -83,7 +83,7 @@ class Held(unittest.TestCase):
                 f.write("root=/dev/loop0 aerieslot=a quiet\n")
             held.start()
             held.shutdown_clean()
-            with mock.patch.dict(os.environ, {"BB_CMDLINE": c}):
+            with mock.patch.dict(os.environ, {"AERIE_CMDLINE": c}):
                 self.assertFalse(held.boot()["held"], "a boot without Safe mode, after a clean stop, is not held")
 
     def test_a_container_install_holds_nothing(self):

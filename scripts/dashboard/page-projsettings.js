@@ -12,7 +12,7 @@
 // ---- a project's settings: model, effort, color and the dials ----------
 
 // The Claude card: the standing model/effort every send applies. Options are
-// the same tables the send box used to carry; "Claude's default" is the empty
+// the same tables the send box used to carry; "the agent's default" is the empty
 // value, which sends no switch at all.
 // What each policy MEANS, since the stored word is a permission level and
 // the question the operator is answering is "how much of this may Claude
@@ -27,17 +27,21 @@ const POLICY_LABEL = {
   minor: "patch and minor",
   open: "anything, including major",
 };
-const MODELS = [["", "Claude's default"], ["opus", "Opus"], ["sonnet", "Sonnet"],
-                ["haiku", "Haiku"], ["fable", "Fable"]];
-const EFFORTS = [["", "Claude's default"], ["low", "low"], ["medium", "medium"],
-                 ["high", "high"], ["xhigh", "xhigh"], ["max", "max"]];
+// The models and efforts the space's own dialog offers: the lists of the
+// agent whose pick is the space's own (its row's model_from space), a model
+// said with a capital. Read from the agents' rows, so a row that gains a
+// model offers it here with no line of this page's.
+function spaceOffers(){
+  const a = AGENTS.find(x => x.model_from === "space"), m = (a && AGENT_MODELS[a.id]) || {models: [], efforts: []};
+  return {models: m.models.map(x => [x, x.charAt(0).toUpperCase() + x.slice(1)]), efforts: m.efforts.map(x => [x, x])};
+}
 // What the dialog was opened showing, so Save can tell a real change from a
 // dialog that was merely looked at: the difference decides whether a running
 // session is restarted, which is not something to do because somebody opened
 // a menu.
 let rnPrefWas = {git_name: "", git_email: "",
                  node: "", nodes: "", hosts: "", hosts_off: "", reads: "", tc_off: "", packs_on: "", sees: "", reaches: "", build: "", test: "", outputs: "",
-                 capture_days: "7", snapshot_days: "14", dev_keep: "3", gate: "", release_gate: "refuse", files_table: "on"};
+                 capture_days: "7", snapshot_days: "14", dev_keep: "3", gate: "", release_gate: "refuse", files_table: "on", build_local: "on"};
 // The colors a project can be, by the names prefs.py stores (COLORS there)
 // and the tone each is drawn in. Named at the store and mapped here so the
 // tone can be retuned for a scheme without touching what anybody saved.
@@ -51,14 +55,14 @@ const colorAttrs = name => {
   const tone = colorTone(name);
   return tone ? {cls: " pc", style: ` data-style="--pc:${tone}"`} : {cls: "", style: ""};
 };
-// This account's color for a project (the operator, 18 Oct: a person's own,
+// This account's color for a project (a person's own,
 // set from its card), or "", by its project's key or any of its repositories.
 const projectColor = name => state?.repos?.[name]?.color
   ?? (state?.projects || []).find(x => x.name === name)?.color ?? "";
-// The name a project is shown under (R154): its directory is `name` and the
+// The name a project is shown under: its directory is `name` and the
 // key everywhere, and what a person reads is the registry's `label`. A name
 // not in the poll (a project since deleted) is shown as it is. A project's
-// own key (R138) reads as the project's name.
+// own key reads as the project's name.
 const projLabel = name =>
   (state?.projects || []).find(x => x.name === name)?.label || state?.repos?.[name]?.name || String(name ?? "");
 // The project a tab is about, for its color: a notebook's, the project whose
@@ -81,7 +85,7 @@ const tabProject = t => {
 const GATE_MODES = [["auto", "auto"], ["ask", "ask me"], ["deny", "deny"]];
 // A dial's choices beyond those three, by the kind it gates: the wiki may
 // also be hidden, kept from a session altogether, reading included
-// (prefs.GATE_EXTRA; the operator, 2 Oct).
+// (prefs.GATE_EXTRA).
 const GATE_EXTRA = {wiki: [["hidden", "hidden"]]};
 const gateChoices = k => [...GATE_MODES, ...(GATE_EXTRA[k] || [])];
 const GATE_IDS = {roadmap: "rnGateRoadmap", bugs: "rnGateBugs", rules: "rnGateRules", settings: "rnGateSettings",
@@ -90,21 +94,29 @@ const rnGateNow = () => Object.fromEntries(
   Object.entries(GATE_IDS).map(([k, id]) => [k, $(id).value || "auto"]));
 const gateKey = g => Object.keys(GATE_IDS).map(k => g?.[k] || "auto").join(",");
 
-// How the form holds a dial (R208 step 6): on the project's own door its
+// How the form holds a dial: on the project's own door its
 // defaults; in a repository's notebook that repository's override, or "as
 // the project" where it sets none, which is what a new repository starts
 // on; on a repository in no project, and on a project with no repository,
 // plainly the value.
 const rnDialMode = p => rnMode === "project" ? "project"
   : p?.project && p.project !== p.name && p?.prefs?.project_dials ? "inherit" : "plain";
-// A dial's value as the form holds it: a gate is "gate.KIND".
+// A dial made of parts is named DIAL.PART: a gate ("gate.roadmap"), how a
+// repository pushes ("gitpol.main"), an ability on the git host
+// ("forgepol.workflows"), each part a repository may set apart.
+const RN_DICT_DIALS = ["gate", "gitpol", "forgepol"];
+function rnDialPart(f){
+  const [d, part] = f.split(".");
+  return part && RN_DICT_DIALS.includes(d) ? [d, part] : ["", ""];
+}
+// A dial's value as the form holds it.
 function rnDialVal(p, f, dflt){
-  const gate = f.startsWith("gate.") ? f.slice(5) : "";
-  const own = gate ? p?.prefs?.gate?.[gate] : p?.prefs?.[f];
+  const [d, part] = rnDialPart(f);
+  const own = d ? p?.prefs?.[d]?.[part] : p?.prefs?.[f];
   const mode = rnDialMode(p);
   if (mode === "project"){
     const pd = p?.prefs?.project_dials;
-    return (gate ? pd?.gate?.[gate] : pd?.[f]) || own || dflt;
+    return (d ? pd?.[d]?.[part] : pd?.[f]) || own || dflt;
   }
   if (mode === "inherit") return (p?.prefs?.overrides || []).includes(f) ? own || dflt : "inherit";
   return own || dflt;
@@ -113,8 +125,8 @@ function rnDialVal(p, f, dflt){
 // the dial can be inherited.
 function rnDialChoices(p, f, modes, dflt){
   if (rnDialMode(p) !== "inherit") return modes;
-  const gate = f.startsWith("gate.") ? f.slice(5) : "";
-  const pd = p?.prefs?.project_dials, v = (gate ? pd?.gate?.[gate] : pd?.[f]) || dflt;
+  const [d, part] = rnDialPart(f);
+  const pd = p?.prefs?.project_dials, v = (d ? pd?.[d]?.[part] : pd?.[f]) || dflt;
   const word = (modes.find(([m]) => m === v) || [v, v])[1];
   return [["inherit", `as the space (${word})`], ...modes];
 }
@@ -129,7 +141,7 @@ function rnPrefsOf(p){
                reads: (p?.prefs?.reads || []).join(","),
                tc_off: (p?.prefs?.tc_off || []).join(","), packs_on: (p?.prefs?.packs_on || []).join(","),
                agents_off: (p?.prefs?.agents_off || []).join(","),
-               agent_default: p?.prefs?.agent_default || "claude",
+               agent_default: p?.prefs?.agent_default || agentFirst()?.id || "",
                sees: (p?.prefs?.sees || []).join(", "),
                reaches: JSON.stringify(p?.prefs?.reaches || []),
                gate: Object.keys(GATE_IDS).map(k => rnDialVal(p, "gate." + k, "auto")).join(","),
@@ -142,6 +154,8 @@ function rnPrefsOf(p){
 }
 
 function rnFillPrefs(p){
+  // Saved belongs to the save just made, not to a fresh open.
+  document.querySelectorAll(".rnbar").forEach(b => { delete b.dataset.saved; });
   // A fresh open draws the node list from what is saved, not from the ticks
   // the last project's dialog left in it (the merged list, 13 Oct).
   const nm = $("rnNodesMore");
@@ -152,7 +166,7 @@ function rnFillPrefs(p){
   // drawn with its choices in rnFillPrefsRest. A select with no value of
   // its own reads as its first option, and the form collects every field
   // whichever section is saved: set on every open, so saving another
-  // section never takes the sessions cap down to 1 (R143).
+  // section never takes the sessions cap down to 1.
   for (const f of RN_SIMPLE) if (!f.dial) $(f.id).value = rnPrefWas[f.k];
   // Said where it is typed: the Profile is the default, this is the exception,
   // and a commit needs both halves from somewhere.
@@ -174,7 +188,7 @@ function rnFillPrefs(p){
 }
 
 // The project's own sections, read only for an account whose roles do not
-// hold Project settings (B19): every control in them dead, and why said on
+// hold Project settings: every control in them dead, and why said on
 // each in red, not in a tooltip. Just for you stays live, being the
 // account's own; Snapshots and Running sessions say their own reasons.
 const RN_LOCKED_SAID = "Read only for you: changing these needs a role that holds Space settings on this space.";
@@ -182,7 +196,9 @@ function rnLockSettings(p){
   const locked = p?.may_settings === false;
   document.querySelectorAll("details.rngroup").forEach(d => {
     const k = (d.dataset.sect || "").replace(/^rn:/, "");
-    if (["yours", "snapshots", "sessions"].includes(k)) return;
+    // Repository is each person's own token and its owner's link, each
+    // gated where it is drawn, not Space settings'.
+    if (["yours", "snapshots", "sessions", "repo"].includes(k)) return;
     const body = d.querySelector(":scope > .body");
     if (!body) return;
     body.querySelector(":scope > .rnlocked")?.remove();
@@ -190,7 +206,10 @@ function rnLockSettings(p){
       if (locked && !c.disabled){ c.disabled = true; c.dataset.rnlock = "1"; }
       else if (!locked && c.dataset.rnlock){ c.disabled = false; delete c.dataset.rnlock; }
     });
-    if (locked) body.insertAdjacentHTML("afterbegin", `<div class="field rnlocked"><div class="hint">${esc(RN_LOCKED_SAID)}</div></div>`);
+    // Only over something to read: in a section with no field on show (a
+    // space's door has no General) the note alone would bring it back.
+    if (locked && d.querySelector(RN_SHOWN))
+      body.insertAdjacentHTML("afterbegin", `<div class="field rnlocked"><div class="hint">${esc(RN_LOCKED_SAID)}</div></div>`);
   });
 }
 
@@ -206,25 +225,16 @@ function rnLockSettings(p){
 // container restart, then the first press of Settings.
 function rnFillNode(){
     const sel = $("rnNode"), wrap = $("rnNodeField");
-    // A node un-enrolled is out of every picker, by the node list's word or,
-    // where that list is from before the removal, by the project rows' (the
-    // server marks a row whose node was removed).
-    const removed = new Set((state?.projects || []).filter(p => p.node_removed).map(p => p.prefs?.node).filter(Boolean));
-    // A disabled node is kept but not offered (the operator, 11 Oct), unless
-    // it is this project's already, which the row then says.
-    // ...and a hosting-only node is not offered as the primary (the operator,
-    // 14 Oct): it holds no code and runs no session, so it is a row under
-    // Also works on, marked Hosting only, and nothing else.
-    const pick = (nodesList || []).filter(n => n.kind !== "local" && n.state !== "retired"
-      && (n.state !== "disabled" || n.id === rnPrefWas.node) && !removed.has(n.id) && !n.config?.host_only);
+    // A hosting-only node is a row under Also works on, marked Hosting
+    // only, and never the primary (primaryNodes).
+    const pick = primaryNodes(rnPrefWas.node);
     if (nodesList === null){
       const opened = rnFor;
       loadNodes().then(() => { if (opened !== null && rnFor === opened){ rnFillNode(); rnBars(); } });
     }
     // Hidden with the rest of the project's own settings when this dialog was
-    // opened by the chain, which asks about the remote and nothing else.
-    wrap.hidden = rnMode === "git" || !pick.length;
-    // Shown to everybody on the project and changed by grant (R137 step 4):
+    wrap.hidden = !pick.length;
+    // Shown to everybody on the project and changed by grant:
     // a node is shared, so the picker is read-only without `node`.
     sel.disabled = state?.can?.node === false;
     // The places a session is shown are places on a node, so the field is
@@ -235,7 +245,7 @@ function rnFillNode(){
     const tools = n => Object.keys(n.reported?.toolchains || {});
     // The node this project was on, when it has since been un-enrolled: kept,
     // selected and marked "(removed)" in italics, so the person sees where it
-    // used to run (the operator, 5 Oct). Offered on this project's picker
+    // used to run. Offered on this project's picker
     // only, never on another's.
     const row = (state?.projects || []).find(p => p.name === rnFor);
     const gone = row?.node_removed && rnPrefWas.node && !pick.some(n => n.id === rnPrefWas.node)
@@ -249,7 +259,7 @@ function rnFillNode(){
     // The closed picker is italic while the removed node is the one shown.
     sel.classList.toggle("removed", !!gone && sel.value === rnPrefWas.node);
     // ...and the field shows for it even when no other node is enrolled.
-    if (gone) wrap.hidden = $("rnSeesField").hidden = $("rnReachField").hidden = rnMode === "git";
+    if (gone) wrap.hidden = $("rnSeesField").hidden = $("rnReachField").hidden = false;
     rnFillNodesMore();
 }
 
@@ -263,7 +273,7 @@ function rnHostIds(){
   return new Set([...marked, ...was.filter(id => !(nodesList || []).some(n => n.id === id && !n.config?.host_only))]);
 }
 
-// Also reaches (the operator, 7 Oct): addresses a session here may still
+// Also reaches: addresses a session here may still
 // reach where its node filters, each on the project's nodes ticked in its
 // form, every one when the project is on one node. All ticked is stored as
 // none named, which also covers a node added later.
@@ -278,7 +288,7 @@ function rnReachNodes(){
   return ids.map(id => (nodesList || []).find(n => n.id === id) || {id, name: id});
 }
 
-// Also reaches as records (the record-lists rule; the operator, 17 Nov: a
+// Also reaches as records (the record-lists rule: a
 // record's Save writes it at once): an address a row with the nodes it is
 // on, read-only with Edit at its right, Edit opening it in place (its
 // address, its nodes where the space works on several, Delete, Cancel and
@@ -287,23 +297,20 @@ function rnReachNodes(){
 const REACH_COLS = [{label: "Address"}, {label: "On", w: "minmax(0,1fr)"}, {act: true, w: "5rem"}];
 let rnReachEdit = null;           // {i, form: {addr, nodes}}: the row open, i -1 for a new one
 function rnDrawReach(focus){
-  if (rnMode === "git") return;
   const box = $("rnReachRows");
-  // Nodes Write, as the server asks (R255 step 3), not the administrator
+  // Nodes Write, as the server asks, not the administrator
   // role: a role of anybody's may give it. A repository's view draws the
   // space's dead (rnSpaceRelock, after each draw).
   const ns = rnReachNodes(), ro = state?.areas ? state.areas.nodes !== "write" : !state?.admin;
   const named = id => ns.find(n => n.id === id)?.name || (nodesList || []).find(n => n.id === id)?.name || id;
   const ed = rnReachEdit;
-  const form = (f, i) => `<div class="ngform rnreachform" data-i="${i}">
-      <label class="setrow col ctlrow"><span class="lbl">Address</span><input data-reachf="addr" value="${esc(f.addr || "")}" autocomplete="off" spellcheck="false"
-        placeholder="192.168.1.20 or 192.168.1.20:8080" aria-label="an address a session here may reach"></label>
-      ${ns.length > 1 ? `<div class="rnreachnodes">${ns.map(n => `<label class="ndcap"><input type="checkbox" data-reachfnode value="${esc(n.id)}"${
-        !f.nodes.length || f.nodes.includes(n.id) ? " checked" : ""}> ${esc(n.name)}</label>`).join("")}</div>` : ""}
-      <div class="actbar ngformbar">${i >= 0 ? `<button type="button" class="danger lead" data-reachdel>Delete</button>` : ""}
-        <button type="button" data-reachcancel>Cancel</button>
-        <button type="button" class="primary" data-reachsave>Save</button></div>
-    </div>`;
+  const form = (f, i) => formBox({cls: "recform", attrs: `data-i="${i}"`, fields: [
+      formField("rnReachAddr", "Address", `<input id="rnReachAddr" data-reachf="addr" value="${esc(f.addr || "")}" autocomplete="off" spellcheck="false"
+        placeholder="192.168.1.20 or 192.168.1.20:8080" data-ph-short="address" aria-label="an address a session here may reach">`, {wide: true}),
+      ns.length > 1 ? `<div class="fcell fwide rnreachnodes">${ns.map(n => `<label class="ndcap"><input type="checkbox" data-reachfnode value="${esc(n.id)}"${
+        !f.nodes.length || f.nodes.includes(n.id) ? " checked" : ""}> ${esc(n.name)}</label>`).join("")}</div>` : ""],
+    foot: [i >= 0 ? `<button type="button" class="danger lead" data-reachdel>Delete</button>` : "",
+      `<button type="button" data-reachcancel>Cancel</button>`, `<button type="button" class="primary" data-reachsave>Save</button>`]});
   const rows = rnReachDraft.map((e, i) => `<div class="row rnreach${ed?.i === i ? " open" : ""}" data-i="${i}">${tblLine(REACH_COLS, [
       `<code>${esc(e.addr)}</code>`, esc(e.nodes.length ? e.nodes.map(named).join(", ") : "every node it works on"),
       ed?.i === i || ro ? "" : `<button type="button" data-reachedit="${i}">Edit</button>`])}${ed?.i === i ? form(ed.form, i) : ""}</div>`).join("");
@@ -336,27 +343,29 @@ function rnDrawReach(focus){
     const list = rnReachDraft.map(e => ({addr: e.addr, nodes: [...e.nodes]}));
     const e = {addr: form.addr, nodes: [...form.nodes].sort()};
     if (i < 0) list.push(e); else list[i] = e;
-    rnReachSave(list.filter(x => x.addr), b);
+    return rnReachSave(list.filter(x => x.addr));
   });
   box.querySelectorAll("[data-reachdel]").forEach(b => b.onclick = () =>
-    rnReachSave(rnReachDraft.filter((_, j) => j !== rnReachEdit.i).map(e => ({addr: e.addr, nodes: [...e.nodes]})), b));
+    rnReachSave(rnReachDraft.filter((_, j) => j !== rnReachEdit.i).map(e => ({addr: e.addr, nodes: [...e.nodes]}))));
   if (focus) box.querySelector(".rnreach.open [data-reachf]")?.focus();
   rnSpaceRelock();
-  // Every node keeps each session to its own project's network (R146).
+  // Every node keeps each session to its own project's network.
   $("rnReachHint").textContent = !ns.length ? "" : "An address for the whole machine, or address:port for one service.";
 }
 // A record's Save: the space's list with that one changed, written now;
-// running sessions take it at once.
-async function rnReachSave(list, btn){
-  const word = btn.textContent;
-  busy(btn, "Saving");
-  const j = await postJSON("/api/prefs", {project: rnFor, scope: rnMode === "project" ? "project" : "repository", reaches: list});
-  if (j.error){ unbusy(btn, word); notify(j.error, true); return; }
-  rnReachDraft = list;
-  rnPrefWas.reaches = JSON.stringify(rnReachNow());
-  rnReachEdit = null;
-  rnDrawReach();
-  rnBars();
+// running sessions take it at once. The list is drawn as saved on the press,
+// and a refusal opens the record again as it was
+// typed, saying why.
+function rnReachSave(list){
+  const was = {draft: rnReachDraft, edit: rnReachEdit, saved: rnPrefWas.reaches};
+  return drawNow(() => {
+    rnReachDraft = list;
+    rnPrefWas.reaches = JSON.stringify(rnReachNow());
+    rnReachEdit = null;
+    rnDrawReach();
+    rnBars();
+    return () => { rnReachDraft = was.draft; rnReachEdit = was.edit; rnPrefWas.reaches = was.saved; rnDrawReach(); rnBars(); };
+  }, () => postJSON("/api/prefs", {project: rnFor, scope: rnMode === "project" ? "project" : "repository", reaches: list}));
 }
 
 // What the section's Save sends: the saved rows, in the stored shape.
@@ -368,9 +377,9 @@ function rnReachNow(){
 const lrow = (value, name, sub, on) => `<label class="lrow"><input type="checkbox" value="${esc(value)}"${
     on ? " checked" : ""}><span>${esc(name)}</span>${sub ? `<span class="lsub">${esc(sub)}</span>` : ""}</label>`;
 
-// The rest of the set (R82) and the hosting-only nodes (prefs.hosts) in one
-// list (the operator, 13 Oct), as records (the record-lists rule; the
-// operator, 17 Nov: a record's Save writes it at once): a node a row with
+// The rest of the set and the hosting-only nodes (prefs.hosts) in one
+// list, as records (the record-lists rule: a
+// record's Save writes it at once): a node a row with
 // what it takes (sessions and containers, or containers alone for one marked
 // Hosting only) and its bin, nothing on it to edit, as Hostnames' rows; Add
 // a node over the table, a pick of the ones not on it. Each written at once,
@@ -386,7 +395,7 @@ function rnFillNodesMore(){
   if (!box) return;
   const primary = $("rnNode").value;
   // Read from what is saved on a fresh open, whether or not the node list
-  // has arrived (B796: a draw before it marked a saved second node gone).
+  // has arrived (a draw before it marked a saved second node gone).
   if (!box.dataset.drawn || rnMore === null)
     rnMore = new Set([...rnPrefWas.nodes.split(","), ...rnPrefWas.hosts.split(",")].filter(Boolean).filter(id => id !== rnPrefWas.node));
   // Without a primary there is nothing for a session to also work on, but
@@ -394,8 +403,8 @@ function rnFillNodesMore(){
   const others = (nodesList || []).filter(n => n.kind !== "local" && n.state !== "retired" && n.state !== "disabled" && n.id !== primary
                                             && (primary || n.config?.host_only));
   const ids = rnMoreIds();
-  box.hidden = hint.hidden = label.hidden = rnMode === "git" || !(others.length || ids.length);
-  // Without the `node` grant the list is read alone (R137 step 4); a
+  box.parentElement.hidden = box.hidden = hint.hidden = label.hidden = !(others.length || ids.length);
+  // Without the `node` grant the list is read alone; a
   // repository's view draws it dead (rnSpaceRelock, at the end).
   const ro = state?.can?.node === false;
   const node = id => (nodesList || []).find(n => n.id === id);
@@ -411,41 +420,43 @@ function rnFillNodesMore(){
       <select data-moreadd aria-label="a node to add">${optionList(offer.map(n => [n.id, n.config?.host_only ? `${n.name} (Hosting only)` : n.name]), "")}</select>
       <button type="button" data-moreaddgo>Add a node</button></div>`}
     ${rows ? tblWrap(MORE_COLS, rows, "rnmores") : `<div class="hint">none: its sessions and containers are on its node alone</div>`}`);
-  box.querySelector("[data-moreaddgo]")?.addEventListener("click", e => {
+  box.querySelector("[data-moreaddgo]")?.addEventListener("click", () => {
     const id = box.querySelector("[data-moreadd]")?.value;
-    if (id) rnMoreSave(new Set([...(rnMore || []), id]), e.currentTarget);
+    if (id) rnMoreSave(new Set([...(rnMore || []), id]));
   });
   box.querySelectorAll("[data-morerm]").forEach(b => b.onclick = () => {
     const keep = new Set(rnMore || []); keep.delete(b.dataset.morerm);
-    rnMoreSave(keep, b);
+    return rnMoreSave(keep);
   });
-  // Drawn from what is saved until a draw has had nodes to draw (B796).
+  // Drawn from what is saved until a draw has had nodes to draw.
   if (nodesList !== null) box.dataset.drawn = "1";
   rnSpaceRelock();
   // Also reaches ticks among these, so it is drawn after them.
   rnDrawReach();
 }
 // A record's Save: the set written now, with the primary as it is saved; a
-// session running keeps what it started with until it starts again.
-async function rnMoreSave(set, btn){
-  const word = btn.textContent;
-  busy(btn, "Saving");
+// session running keeps what it started with until it starts again. The row
+// is added or taken off on the press, and put back
+// saying why on a refusal.
+async function rnMoreSave(set){
   const primary = rnPrefWas.node;
   const hosting = id => !!(nodesList || []).find(n => n.id === id)?.config?.host_only
     || (!(nodesList || []).some(n => n.id === id) && rnPrefWas.hosts.split(",").includes(id));
   const more = [...set].filter(id => id && id !== primary);
   const nodes = primary ? [primary, ...more.filter(id => !hosting(id))] : [];
   const hosts = more.filter(hosting);
-  const j = await postJSON("/api/prefs", {project: rnFor, scope: rnMode === "project" ? "project" : "repository", nodes, hosts});
-  if (j.error){ unbusy(btn, word); notify(j.error, true); return; }
-  rnMore = new Set(more);
-  rnPrefWas.nodes = nodes.join(","); rnPrefWas.hosts = hosts.join(",");
-  if (myLiveSession(rnFor)) notify(`${projLabel(rnFor)}: saved. Its running session keeps the nodes it started with until it starts again.`);
-  rnFillNodesMore();
-  rnBars();
+  const was = {more: rnMore, nodes: rnPrefWas.nodes, hosts: rnPrefWas.hosts}, name = rnFor;
+  const j = await drawNow(() => {
+    rnMore = new Set(more);
+    rnPrefWas.nodes = nodes.join(","); rnPrefWas.hosts = hosts.join(",");
+    rnFillNodesMore();
+    rnBars();
+    return () => { rnMore = was.more; rnPrefWas.nodes = was.nodes; rnPrefWas.hosts = was.hosts; rnFillNodesMore(); rnBars(); };
+  }, () => postJSON("/api/prefs", {project: name, scope: rnMode === "project" ? "project" : "repository", nodes, hosts}));
+  if (!j.error && myLiveSession(name)) notify(`${projLabel(name)} saved; its running session keeps the nodes it started with until it starts again`);
 }
 
-// ---- Releases: what each of a release's files is for (R255) ---------------
+// ---- Releases: what each of a release's files is for ---------------
 // A list of records (the record-lists rule): a file's name and what it is
 // for, each row's Edit opening it in place and its Save writing the whole
 // list at once; Add a file over the table.
@@ -455,14 +466,12 @@ function rnDrawRelFiles(){
   const box = $("rnRelFiles");
   if (!box) return;
   const ro = rnFor && (state?.projects || []).find(x => x.name === rnFor)?.may_settings === false;
-  const edit = (r, i) => `<div class="row rnrelf editing" data-relf="${i}">
-      <div class="two"><div><label>File</label><input data-relname maxlength="160" spellcheck="false" autocomplete="off"
-        value="${esc(r.name)}" placeholder="myapp-@VER@.apk"></div>
-      <div><label>What it is for</label><input data-relwhat maxlength="400" autocomplete="off"
-        value="${esc(r.what)}" placeholder="The Android app"></div></div>
-      <div class="actbar">${i >= 0 ? `<button type="button" class="danger" data-relrm="${i}">Delete</button>` : ""}<span class="sp"></span>
-        <button type="button" class="stop" data-relstop>Cancel</button>
-        <button type="button" class="primary" data-relsave>Save</button></div></div>`;
+  // A row's Edit opens its form in place, as every record's does.
+  const edit = (r, i) => `<div class="row rnrelf open" data-relf="${i}">${formBox({cls: "recform", fields: [
+      formField(`rnRelName${i}`, "File", `<input id="rnRelName${i}" data-relname maxlength="160" spellcheck="false" autocomplete="off" value="${esc(r.name)}" placeholder="myapp-@VER@.apk">`),
+      formField(`rnRelWhat${i}`, "What it is for", `<input id="rnRelWhat${i}" data-relwhat maxlength="400" autocomplete="off" value="${esc(r.what)}" placeholder="The Android app">`)],
+    foot: [i >= 0 ? `<button type="button" class="danger lead" data-relrm="${i}">Delete</button>` : "",
+      `<button type="button" class="stop" data-relstop>Cancel</button>`, `<button type="button" class="primary" data-relsave>Save</button>`]})}</div>`;
   const rows = (rnRelEdit === -1 ? edit({name: "", what: ""}, -1) : "")
     + rnRelFiles.map((r, i) => rnRelEdit === i ? edit(r, i)
     : `<div class="row rnrelf" data-relf="${i}">${tblLine(REL_COLS, [
@@ -473,7 +482,7 @@ function rnDrawRelFiles(){
   box.querySelector("[data-reladd]")?.addEventListener("click", () => { rnRelEdit = -1; rnDrawRelFiles(); box.querySelector("[data-relname]")?.focus(); });
   box.querySelectorAll("[data-reledit]").forEach(b => b.onclick = () => { rnRelEdit = Number(b.closest("[data-relf]").dataset.relf); rnDrawRelFiles(); });
   box.querySelectorAll("[data-relstop]").forEach(b => b.onclick = () => { rnRelEdit = null; rnDrawRelFiles(); });
-  box.querySelectorAll("[data-relrm]").forEach(b => b.onclick = () => rnSaveRelFiles(rnRelFiles.filter((_, i) => i !== Number(b.dataset.relrm)), b));
+  box.querySelectorAll("[data-relrm]").forEach(b => b.onclick = () => rnSaveRelFiles(rnRelFiles.filter((_, i) => i !== Number(b.dataset.relrm))));
   box.querySelectorAll("[data-relsave]").forEach(b => b.onclick = () => {
     const row = b.closest("[data-relf]"), i = Number(row.dataset.relf);
     const name = row.querySelector("[data-relname]").value.trim(), what = row.querySelector("[data-relwhat]").value.trim();
@@ -481,23 +490,30 @@ function rnDrawRelFiles(){
     if (rnRelFiles.some((r, k) => k !== i && r.name === name)) return notify(`${name} is described already`, true);
     const next = rnRelFiles.slice();
     if (i < 0) next.push({name, what}); else next[i] = {name, what};
-    rnSaveRelFiles(next, b);
+    return rnSaveRelFiles(next, {name, what});
   });
 }
-async function rnSaveRelFiles(files, btn){
-  const word = btn.textContent;
-  busy(btn, "Saving");
-  const j = await postJSON("/api/prefs", {project: rnFor, scope: "repository", files});
-  if (j.error){ unbusy(btn, word); notify(j.error, true); return; }
-  rnRelFiles = files;
-  rnRelEdit = null;
-  rnDrawRelFiles();
+// The list drawn as saved on the press; a refusal
+// opens the row again with what was `typed` in it, saying why.
+function rnSaveRelFiles(files, typed = null){
+  const was = {files: rnRelFiles, edit: rnRelEdit};
+  return drawNow(() => {
+    rnRelFiles = files;
+    rnRelEdit = null;
+    rnDrawRelFiles();
+    return () => {
+      rnRelFiles = was.files; rnRelEdit = was.edit;
+      rnDrawRelFiles();
+      const row = typed && $("rnRelFiles")?.querySelector(`[data-relf="${was.edit}"]`);
+      if (row){ row.querySelector("[data-relname]").value = typed.name; row.querySelector("[data-relwhat]").value = typed.what; }
+    };
+  }, () => postJSON("/api/prefs", {project: rnFor, scope: "repository", files}));
 }
 
 // The projects a session here may read: every other project this account
 // sees, a listbox row each, ticked from the settings. Read-only there by
 // construction (users.with_reads), so the hint under it can say so plainly.
-// ---- the Toolchains group (R77) -------------------------------------------
+// ---- the Toolchains group -------------------------------------------
 // The toolchains installed on the project's node, as the Installed page
 // lists them, and every tool pack: a row each, ticked when its sessions may
 // use it. Fetched when the settings open; null until it has arrived.
@@ -505,14 +521,14 @@ let rnToolsList = null;
 function rnLoadTools(p){
   return reading("rn.tools", async () => {
     rnToolsList = null;
-    // Not on the repository's own door (rnMode "git"), like Reads beside it.
-    $("rnToolsField").hidden = rnMode === "git";
-    if (rnMode === "git") return;
+    $("rnToolsField").hidden = false;
     drawHTML($("rnTools"), `<div class="hint">reading the toolchains on its node…</div>`);
     const node = p?.prefs?.node || "";
     const j = await getJSON("/api/toolchains" + (node ? `?node=${encodeURIComponent(node)}` : ""));
     if (p?.name && p.name !== rnFor) return;          // another project's settings opened meanwhile
-    rnToolsList = (j.items || []).filter(i => i.installed || i.pack);
+    // A coding agent's pack is no toolchain to switch here: it follows the
+    // space's Coding agents, under it.
+    rnToolsList = (j.items || []).filter(i => (i.installed || i.pack) && i.pack?.kind !== "agent");
     rnFillTools();
   });
 }
@@ -534,7 +550,7 @@ function rnFillTools(){
 // A list setting read off the Toolchains rows, in its saved order. A saved
 // name with no row (a pack since removed, a toolchain gone from the node)
 // stays as saved: the form cannot draw it, and not drawing it is no change
-// (B85: the group opened marked unsaved). A drawn one stays while its row
+// (the group opened marked unsaved). A drawn one stays while its row
 // still says so, and one newly said goes on the end.
 function rnRowsList(saved, inputs, says){
   const rows = [...inputs], drawn = new Set(rows.map(i => i.value)), now = rows.filter(says).map(i => i.value);
@@ -542,25 +558,34 @@ function rnRowsList(saved, inputs, says){
   return [...was.filter(n => !drawn.has(n) || now.includes(n)), ...now.filter(n => !was.includes(n))].join(",");
 }
 
-// The coding agents beside Claude a session here may run (R95), each a
-// row to tick, from the agent table; ticked is allowed.
+// The coding agents a session here may run beside the table's first, which
+// every space has: each a row to tick, from the agent table; ticked is allowed.
 function rnFillAgents(off = rnPrefWas.agents_off, dflt = rnPrefWas.agent_default){
   const box = $("rnAgents");
   if (!box) return;
   const was = new Set(String(off || "").split(",").filter(Boolean));
-  drawHTML(box, agentsLive().filter(a => a.id !== "claude")
-    .map(a => lrow(a.id, a.name, a.product, !was.has(a.id))).join(""));
-  // Which guards hold for which agent (R95 step 6), said rather than implied.
+  drawHTML(box, agentsLive().map(a => lrow(a.id, a.name, a.product, !was.has(a.id))).join(""));
+  // Which guards hold for which agent, said rather than implied.
   const g = $("rnAgentGuards");
   if (g) drawHTML(g, agentsLive().map(a => `<div><b>${esc(a.name)}</b>: ${esc(AGENT_GUARDS[a.id] || "")}</div>`).join(""));
-  // The one Start opens (R95 step 4): an agent left ticked, Claude first.
+  // The one Start opens: an agent left ticked, the table's first first.
   const sel = $("rnAgentDefault");
   const offer = () => {
     const off2 = new Set([...box.querySelectorAll("input:not(:checked)")].map(i => i.value));
-    const cur = sel.value || dflt || "claude";
-    drawHTML(sel, agentsLive().filter(a => !off2.has(a.id))
-      .map(a => `<option value="${esc(a.id)}"${a.id === cur ? " selected" : ""}>${esc(a.name)}</option>`).join(""));
-    if (!sel.value) sel.value = "claude";
+    const cur = sel.value || dflt || agentFirst()?.id;
+    const on = agentsLive().filter(a => !off2.has(a.id));
+    drawHTML(sel, on.map(a => `<option value="${esc(a.id)}"${a.id === cur ? " selected" : ""}>${esc(a.name)}</option>`).join(""));
+    if (!sel.value) sel.value = on[0]?.id || "";
+    // One agent stays on: the last one ticked is held, and its row says so.
+    const ticked = [...box.querySelectorAll("input:checked")];
+    box.querySelectorAll("input").forEach(i => {
+      const held = ticked.length === 1 && i === ticked[0];
+      if (!i.dataset.rnlock) i.disabled = held;
+      const sub = i.closest(".lrow").querySelector(".lsub");
+      if (!sub) return;
+      sub.dataset.was ??= sub.textContent;
+      sub.textContent = held ? `${sub.dataset.was} · one agent stays on` : sub.dataset.was;
+    });
   };
   if (sel){ sel.value = ""; offer(); box.querySelectorAll("input").forEach(i => i.addEventListener("change", offer)); }
   // Drawn again on a revert, after rnLockSettings ran: held the same way.
@@ -571,17 +596,17 @@ function rnFillAgents(off = rnPrefWas.agents_off, dflt = rnPrefWas.agent_default
 function rnFillReads(){
   const box = $("rnReads"), wrap = $("rnReadsField");
   if (!box) return;
-  // What it reads is projects (R138): every other one, by its name, the
+  // What it reads is projects: every other one, by its name, the
   // value its key, which is what a read names; a read written as one of its
   // repositories ticks it too.
   const was = new Set(rnPrefWas.reads.split(",").filter(Boolean).map(r => reposOf(r) || r));
   const own = reposOf(rnFor);
   const others = projectList().filter(c => c.key !== own).sort((a, b) => a.name.localeCompare(b.name));
-  wrap.hidden = rnMode === "git" || !others.length;
+  wrap.hidden = !others.length;
   drawHTML(box, others.map(c => lrow(c.key, c.name,
     c.rows.length === 1 ? (c.rows[0].git ? `git: ${c.rows[0].git}` : "no git") : c.rows.length ? `${c.rows.length} repositories` : "no repository yet",
     was.has(c.key))).join(""));
-  // AerieOS's owner's alone (the operator, 6 Oct): shown to everybody,
+  // AerieOS's owner's alone: shown to everybody,
   // changed by the owner, and why not said on the row (not a tooltip).
   const mine = state?.can?.reads !== false;
   box.querySelectorAll("input").forEach(i => { i.disabled = !mine; });
@@ -589,10 +614,11 @@ function rnFillReads(){
 }
 
 // On the space's own door, under a dial, each repository that sets it apart
-// and what it holds (R223, the operator, 7 Nov: the space's settings are the
+// and what it holds (the space's settings are the
 // whole picture); nothing elsewhere.
 function rnDialApart(el, p, f, modes){
-  const at = el?.closest("label") || el;
+  // Under the dial, in its cell.
+  const at = el;
   if (!at) return;
   let line = at.nextElementSibling?.classList.contains("rnapart") ? at.nextElementSibling : null;
   const gate = f.startsWith("gate.") ? f.slice(5) : "";
@@ -606,7 +632,7 @@ function rnDialApart(el, p, f, modes){
   line.textContent = `Set apart: ${apart.join("; ")}`;
 }
 
-// The test node picker (R151): the session's own node, then each of the
+// The test node picker: the session's own node, then each of the
 // project's nodes by name as the Node picker names them; the field is
 // drawn only when the project has a node to pick.
 function rnFillTestNode(p){
@@ -619,9 +645,9 @@ function rnFillTestNode(p){
   // the saved value otherwise.
   const picked = sel.dataset.proj === `${rnMode}:${p?.name || ""}` && sel.options.length ? sel.value : null;
   // Named off the Node picker's options, else off the nodes list, else by
-  // id (B418: a dialog opened before the picker was drawn listed ids).
+  // id (a dialog opened before the picker was drawn listed ids).
   const named = id => names.get(id) || (nodesList || []).find(n => n.id === id)?.name || id;
-  // A repository may set its own apart from its space's, as a dial (R223).
+  // A repository may set its own apart from its space's, as a dial.
   const inh = rnDialMode(p) === "inherit", sv = p?.prefs?.project_dials?.test_node || "";
   drawHTML(sel, (inh ? `<option value="inherit">as the space (${esc(sv ? named(sv) : "the session's own node")})</option>` : "")
     + `<option value="">the session's own node</option>` + ids.map(id => `<option value="${esc(id)}">${esc(named(id))}</option>`).join(""));
@@ -631,7 +657,7 @@ function rnFillTestNode(p){
     : saved === "inherit" || ids.includes(saved) ? saved : "";
   f.hidden = true;
 }
-// Tests run, one choice (R223): the test node (the space's, as the space,
+// Tests run, one choice: the test node (the space's, as the space,
 // or the session's own) and, where the repository has a dev instance whose
 // image may carry the tests, whether they run in it first or only there.
 // The two pickers it sets stay the values' holders.
@@ -652,7 +678,21 @@ function rnFillTests(canDev){
     dev.dispatchEvent(new Event("change", {bubbles: true}));
   };
 }
+// The model routers that allow this space, read-only: each
+// a link to the router's page on its node, where it is granted.
+function rnFillRouter(p){
+  const el = $("rnRouterSaid");
+  if (!el) return;
+  const on = p?.router_on || [];
+  drawHTML(el, on.length
+    ? `may use the router on ${on.map(r => `<button type="button" class="namelink" data-rnrouter="${esc(r.node)}">${esc(r.name)}</button>${r.deployed ? "" : " (not deployed)"}`).join(", ")}${
+        p?.router?.models?.length ? `, ${p.router.models.length} model${p.router.models.length === 1 ? "" : "s"}` : ""}: granted on its page`
+    : "no model router allows this space: one is granted on the router's page, on its node");
+  el.querySelectorAll("[data-rnrouter]").forEach(b => b.onclick = () => { if (!$("rnmodal").hidden) closeRename(); openThing(b.dataset.rnrouter, "service:model-router"); });
+}
+
 function rnFillPrefsRest(p){
+  rnFillRouter(p);
   // Offered only where there is a container to run in: the Docker tab knows
   // which projects have one, and `has_compose` on the project row is the
   // same answer without asking it.
@@ -661,7 +701,7 @@ function rnFillPrefsRest(p){
   $("rnDevTest").value = p?.prefs?.tests_in || "node";
   rnFillTestNode(p);
   rnFillTests(canDevTest);
-  // The test-run pick inherits too (R208 step 6): its "as the project"
+  // The test-run pick inherits too: its "as the project"
   // option is drawn here, the two words being the markup's own.
   {
     const el = $("rnTestChange"), inh = rnDialMode(p) === "inherit", opt = el.querySelector('option[value="inherit"]');
@@ -691,7 +731,7 @@ function rnFillPrefsRest(p){
     el.dataset.inherit = choices[0]?.[0] === "inherit" ? (choices[0][1].match(/\(([^)]*)\)/) || [])[1] || "" : "";
     return el;
   };
-  // Each dial (R208 step 6): the project's default on its own door, this
+  // Each dial: the project's default on its own door, this
   // repository's override or "as the project" in its notebook.
   const dial = (id, f, modes, dflt) => {
     const el = pick(id, rnDialChoices(p, f, modes, dflt), rnDialVal(p, f, dflt));
@@ -710,27 +750,34 @@ function rnFillPrefsRest(p){
   fieldDial("sign", GATE_MODES);
   fieldDial("release", GATE_MODES);
   fieldDial("keys", GATE_MODES);
-  // A lent PC (R270 step 6): deny by default, it is somebody's own machine.
+  // A lent PC: deny by default, it is somebody's own machine.
   fieldDial("pc", GATE_MODES);
   pick("rnGateVersion", Object.entries(POLICY_LABEL), p?.version_policy || "locked");
-  // docker-write's to change (the grant, R137 step 4), so not offered otherwise.
-  fieldDial("devbuild", GATE_MODES).closest("label").hidden = state?.can?.["docker-write"] === false;
-  // ...and its VMs' (R91), the VMs area's to change, deny unless set.
-  fieldDial("makevms", GATE_MODES).closest("label").hidden = state?.can?.["vms-write"] === false;
-  fieldDial("installpacks", GATE_MODES).closest("label").hidden = state?.can?.curate === false;
+  // docker-write's to change (the grant), so not offered otherwise.
+  fieldDial("devbuild", GATE_MODES).closest(".fcell").hidden = state?.can?.["docker-write"] === false;
+  // ...and its VMs', the VMs area's to change, deny unless set.
+  fieldDial("makevms", GATE_MODES).closest(".fcell").hidden = state?.can?.["vms-write"] === false;
+  // ...and its deploys, Deploy Write's to hand a session.
+  fieldDial("kube", GATE_MODES).closest(".fcell").hidden = state?.can?.deploy === false;
+  fieldDial("discord", GATE_MODES);
+  // A schedule of what a session may already do by hand: ask unless set.
+  fieldDial("schedules", GATE_MODES);
+  fieldDial("installpacks", GATE_MODES).closest(".fcell").hidden = state?.can?.curate === false;
   rnVmCapsSet(rnVmCapsOf(p));
-  // What its VMs may hold, only where it may make VMs at all (R223).
-  const vmsCaps = () => {
+  // What its VMs may hold, only where it may make VMs at all.
+  // ...sliding in and out as the dial moves, and put where it belongs as
+  // the settings are drawn.
+  const vmsCaps = (slide = true) => {
     const g = $("rnGateVms"), v = g.value === "inherit" ? g.dataset.inherit : g.value;
-    $("rnVmCapsRow").hidden = state?.can?.["vms-write"] === false || v === "deny";
+    showBlock($("rnVmCapsRow"), !(state?.can?.["vms-write"] === false || v === "deny"), slide);
   };
   if (!$("rnGateVms").dataset.capsWired){ $("rnGateVms").dataset.capsWired = "1"; $("rnGateVms").addEventListener("change", () => rnVmCapsShown()); }
   rnVmCapsShown = vmsCaps;
-  vmsCaps();
+  vmsCaps(false);
   rnDrawPrefs();
 }
 
-// The project's VM limits (R91 step 7), as one string so the dirty check
+// The project's VM limits, as one string so the dirty check
 // compares it as it does every other field; memory shown in GB.
 function rnVmCapsOf(p){
   const c = p?.prefs?.vm_caps || {count: 4, vcpus: 8, mem_mb: 16384, disk_gb: 200};
@@ -749,14 +796,315 @@ function rnVmCapsSet(s){
 function rnDrawPrefs(){
   const p = (state?.projects || []).find(x => x.name === rnFor);
   // Ghosted where no session can start: a project locked against this
-  // account (R119). The model and effort are not here any more: a session
-  // starts on the ones picked in the agent's menu each time (the operator,
-  // 12 Oct).
+  // account. The model and effort are not here any more: a session
+  // starts on the ones picked in the agent's menu each time.
   const shut = !!p?.locked_me;
   $("rnReply").disabled = $("rnAsks").disabled = shut;
   $("rnPrefHint").textContent = shut
     ? lockedWhy(p) + "."
-    : "Applied the next time Claude starts here. The model and effort are picked each time a session starts, in the Claude button's menu.";
+    : "Applied the next time a session starts here. The model and effort are picked each time a session starts, in Start agent's menu.";
+}
+
+// ---- the dialog's forms, drawn at load ----------------------------------
+
+// Seven sections of the dialog are forms, written here rather than in
+// index.html so each is formBox: its Save bar is the form's foot (rnBars puts
+// its verbs there) and ends where its fields end, as a row of a field's own
+// buttons does (no .ctlrow cap in a form). Drawn once by bootMarkup, before
+// boot wires the dialog, with every id the dialog fills and reads.
+const RN_STATE = `<span class="state"></span>`;
+// What a section has on show, from its <details>: a field, or a form's field;
+// its own Save bar does not count. The stylesheet's .rngroup rule is the same.
+const RN_SHOWN = ":scope > .body > .field:not([hidden]):not(.rnbarf), :scope > .body > .fbox:not([hidden]) > .fgrid > :not([hidden]), "
+  + ":scope > .body > .fbox:not([hidden]) > .fgroup:not([hidden]) > .fgrid > :not([hidden])";
+function rnDrawForms(){
+  // One of Agents may's dials: its words filled in when the space is read.
+  const rnGate = (id, label, help, attrs = "") => formField(id, label, `<select id="${id}"></select>`, {help, attrs});
+  const forms = {
+    // A repository's name; a space's door has no General, its name being the
+    // card's back's (.rngroup's own rule draws a group with nothing shown as
+    // nothing).
+    project: formBox({state: RN_STATE, fields: [
+      formField("rnName", "Name", `<input id="rnName" maxlength="100" autocomplete="off" spellcheck="false"><div class="hint" id="rnHint"></div><div class="hint" id="rnPreview" hidden></div>`,
+        {attrs: `id="rnNameField"`})]}),
+    // Agents may: everything a session may or may not do on this space, in one
+    // place, each dial on its own, asking first, or not
+    // at all, in the groups a person looks for it under
+    // (one grid of fifteen read as a heap). What a session ENTERS into the
+    // notebook is creation only: what is already on a list a session may still
+    // tick, note and reword (roadmap #27). A code-less door has no notebook,
+    // no shipping and no test runs (data-rncode). Lent to the Permissions view
+    // (nb-permissions.js lendDials).
+    agents: `<div class="field"><div class="hint" id="rnGateMayLabel">Auto lands it, Ask holds it for your approval, Deny refuses it.</div></div>${
+      formBox({state: RN_STATE, attrs: `id="rnGateField"`, groups: [
+      {head: "The notebook", attrs: "data-rncode", fields: [
+        rnGate("rnGateRoadmap", "Add to roadmap", "new roadmap items from a session"),
+        rnGate("rnGateBugs", "File bugs", "new bug reports from a session"),
+        rnGate("rnGateRules", "Add rules", "new house rules from a session"),
+        rnGate("rnGateDesign", "Add to the design", "the design language and pages saved from a session"),
+        rnGate("rnGateWiki", "Write the wiki", "wiki pages written or removed by a session")]},
+      // The space's container (devbuild: rebuild it, change its env, create it
+      // where there is none, remove it), its VMs, its Kubernetes
+      // environments (one marked production asks a person
+      // whatever this says), its Discord server (a removal, a permission
+      // changed or members reached asks a person whatever this says): deny by
+      // default. A tool on a session's node asks by default: a
+      // toolchain goes into a node's store and a pack joins every node's
+      // catalog, so a person who may curate it answers. A person's lent
+      // Windows PC is somebody's own machine: deny by default,
+      // and Ask puts each use in front of the person at it.
+      {head: "Building and running", fields: [
+        rnGate("rnGateSettings", "Fill in build and test", "the build, test and outputs fields from a session", "data-rncode"),
+        rnGate("rnGateDocker", "Run its container", "rebuilding, changing the env of, creating or removing this space's container, from a session"),
+        rnGate("rnGateVms", "Make VMs", "making, starting, stopping, snapshotting and removing this space's VMs, from a session"),
+        rnGate("rnGateKube", "Deploy to Kubernetes", "deploying to and rolling back this space's Kubernetes environments, from a session"),
+        rnGate("rnGateDiscord", "Manage Discord", "applying this space's Discord layout to its server, from a session"),
+        rnGate("rnGateSched", "Set schedules", "putting a rebuild of its container or a deploy on a timetable, from a session, each run held to that action's own setting"),
+        rnGate("rnGatePacks", "Install a tool pack", "installing a toolchain, or a tool pack from the vetted catalog, on a session's node, from a session"),
+        rnGate("rnGatePc", "Use a lent PC", "asking a person's Windows PC to run its lent verbs, from a session")]},
+      // What its VMs may hold in all, whoever makes them, shown
+      // where it may make VMs at all (rnVmCapsShown).
+      {head: "Its VMs may hold", says: "In all, whoever makes them: a VM that would pass one is refused with the limit named. Each node also keeps 2 GB of memory and 10 GB of disk for itself.",
+       attrs: `id="rnVmCapsRow" data-own-show`, fields: [
+        formField("rnVmCount", "VMs", `<input id="rnVmCount" type="number" min="0" max="64" step="1" inputmode="numeric">`, {short: true}),
+        formField("rnVmCpus", "vCPUs", `<input id="rnVmCpus" type="number" min="0" max="256" step="1" inputmode="numeric">`, {short: true}),
+        formField("rnVmMem", "Memory, GB", `<input id="rnVmMem" type="number" min="0" max="1024" step="1" inputmode="numeric">`, {short: true}),
+        formField("rnVmDisk", "Disk, GB", `<input id="rnVmDisk" type="number" min="0" max="16384" step="1" inputmode="numeric">`, {short: true})]},
+      // Signing with the space's keys, which the session never receives
+      // (aerie sign), a new key or an app mapped to one (a
+      // new sideload key is an app's identity for good), the tag and the
+      // forge's release (aerie version release), each asking by default
+      // and waiting for the space's owner; and who may move the version,
+      // version.py's policy, the same setting the Artifacts tab's version row
+      // writes (an owner who set every dial here to auto still found the
+      // version locked, report #48), in its own words, since a policy
+      // says how far, not whether to ask.
+      {head: "Shipping", attrs: "data-rncode", fields: [
+        rnGate("rnGateSign", "Sign a build", "signing an APK or bundle with this space's keys, from a session"),
+        rnGate("rnGateKeys", "Manage signing keys", "making a signing key or mapping an app to one, from a session"),
+        rnGate("rnGateRelease", "Tag and publish a release", "tagging this commit and publishing the release, from a session"),
+        rnGate("rnGateVersion", "Move the version", "moving the space's version, from a session")]},
+      // aerie report sends AerieOS's own problems to its maintainers rather
+      // than this space's tracker: off for the space that is AerieOS.
+      {head: "AerieOS itself", fields: [
+        rnGate("rnGateReport", "Report AerieOS bugs", "reporting problems with AerieOS itself, from a session")]},
+      {head: "While a test runs", attrs: "data-rncode", fields: [
+        formField("rnTestChange", "A change asked for", `<select id="rnTestChange">
+          <option value="wait">waits: the ask in hand is finished and tested first</option>
+          <option value="restart">interrupts any test run for the new ask</option></select>`, {wide: true})]},
+      // The coding agents beside Claude its sessions may run, each
+      // installed and signed in on a node, ticked here to be offered; what
+      // each part is for said where it is ("confused
+      // what any of this is for"); how many sessions of one agent each person
+      // may run here at once, each its own tree and branch; and how
+      // each is guarded, reference rather than a setting, folded. The space's
+      // own, lent dead to a repository's view (RN_SPACE_PARTS).
+      {head: "Coding agents", says: "One left unticked does not start here. One always stays on.", attrs: `id="rnAgentsField"`, fields: [
+        `<div class="fcell fwide"><div class="lbox" id="rnAgents" role="group" aria-label="the coding agents that may start here"></div></div>`,
+        formField("rnAgentDefault", "Start opens", `<select id="rnAgentDefault"></select>`, {hint: "the agent the space's Start agent button opens"}),
+        formField("rnAgentSlots", "Sessions of one agent, each person", `<select id="rnAgentSlots">${optionList([1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [String(n), String(n)]), "3")}</select>`,
+          {hint: "how many a person may run here at once, each in a worktree of its own"}),
+        `<div class="fcell fwide"><details class="guards chev" data-sect="rn:guards"><summary>How each agent is guarded</summary><div class="hint" id="rnAgentGuards"></div></details></div>`]}]})}`,
+    // Yours, not the space's, and last so that is legible from the shape of
+    // the dialog: nothing here reaches anybody else's sessions or commits.
+    // Kept per uid in claude-prefs.json, applied as launch flags by bb-tty
+    // and as git's environment for the author. A code-less door has no
+    // commit identity (data-rncode).
+    yours: formBox({state: RN_STATE, fields: [
+      `<div class="fcell fwide"><div class="hint">Yours alone; the other sections are the space's, for everybody on it.</div></div>`,
+      formField("rnReply", "Replies", `<select id="rnReply" aria-label="how wordy an agent's replies to you are here">
+        <option value="">the agent's default</option><option value="minimal">minimal: the answer and what is left</option></select>`),
+      formField("rnAsks", "Questions", `<select id="rnAsks" aria-label="how often a coding agent asks you questions here">
+        <option value="more">more: checked with you before a judgment call</option><option value="">the agent's default</option>
+        <option value="fewer">fewer: routine calls made, not asked</option><option value="rarely">rarely: only when going on would be unsafe or useless</option></select>`),
+      `<div class="fcell fwide"><div class="hint" id="rnPrefHint"></div></div>`,
+      formField("rnGitName", "Commit name", `<input id="rnGitName" type="text" autocomplete="off" spellcheck="false" maxlength="120" aria-label="name your commits here carry">`, {attrs: "data-rncode"}),
+      formField("rnGitEmail", "Commit email", `<input id="rnGitEmail" type="text" autocomplete="off" spellcheck="false" maxlength="120" aria-label="email your commits here carry">`, {attrs: "data-rncode"}),
+      `<div class="fcell fwide" data-rncode><div class="hint" id="rnGitHint"></div></div>`]}),
+    // What this repository pushes with and where its remote is; the chain on
+    // its card opens this section. Unlink is at the foot's left, apart from
+    // Save: the remote and its stored token go, the commits stay.
+    repo: formBox({state: RN_STATE, foot: [`<button type="button" id="rnUnlink" class="danger lead" hidden>Unlink</button>`], fields: [
+      // What its remote is, and Link to a git host where it has none.
+      `<div class="fcell fwide" id="rnRepoSum" hidden><div class="setrow ctlrow"><span class="hint grow" id="rnRepoSay"></span>
+        <button type="button" id="rnRepoGo"></button></div></div>`,
+      // A remote it can only read, and the way out of that: Allow pushes,
+      // with a token the person keeps, one typed, or a deploy key, each tried
+      // against the repository before anything is recorded.
+      `<div class="fcell fwide" id="rnGitNone" hidden><div class="hint"></div>
+        <div id="rnAllowPicks" class="keptrows" role="radiogroup" aria-label="what it pushes with" hidden></div></div>`,
+      formField("rnAllowToken", "Access token", `<input id="rnAllowToken" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_… or github_pat_…">
+        <a class="link whichperms" href="/#/help/git-hosts" target="_blank" rel="noopener">Which permissions?</a>`,
+        {help: "one that can push to this repository; kept in your own key store, as a token given at a clone is", wide: true, hidden: true, attrs: `id="rnAllowTokenField"`}),
+      formField("rnAllowKey", "Deploy key", `<select id="rnAllowKey"></select>`,
+        {help: "one of the agent's keys; its public half has to be among the repository's deploy keys, with write access", wide: true, hidden: true, attrs: `id="rnAllowKeyField"`}),
+      `<div class="fcell fwide" id="rnAllow" hidden><div class="logdays setrow ctlrow"><span class="hint grow" id="rnAllowSay"></span>
+        <button type="button" id="rnAllowGo">Allow pushes</button></div></div>`,
+      // A stored token is not shown and not typed over: Clear is the way in,
+      // staged like the rest. What to give it for is the git hosts page, in a
+      // tab of its own; the person's own key store's entries for this
+      // host are under it.
+      formField("rnToken", "Your access token", `<input id="rnToken" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_… or github_pat_…">
+        <a class="link whichperms" href="/#/help/git-hosts" target="_blank" rel="noopener">Which permissions?</a>
+        <button type="button" id="rnTokenClear" class="link" hidden></button>
+        <div class="hint" id="rnTokenHint"></div><div id="rnStore" hidden></div>`,
+        {help: "yours alone: your pushes and pulls here use it; leave it empty to keep the one you gave", wide: true, hidden: true, attrs: `id="rnTokenField"`}),
+      // Its own deploy key, made or pasted here: acts
+      // at the press, the private half to the root-only helper and never shown
+      // again, the public half shown to add on the host.
+      formField("rnKeyPaste", "Deploy key", `<div id="rnKeyPub" tabindex="0" aria-label="the deploy key's public half" hidden></div><textarea id="rnKeyPaste" rows="4" autocomplete="off" spellcheck="false" data-bwignore hidden placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+        <div class="logdays setrow ctlrow"><span class="hint grow" id="rnKeyHint"></span>
+          <button type="button" id="rnKeyMake">Make a key</button>
+          <button type="button" id="rnKeyPasteBtn">Paste a key</button>
+          <button type="button" id="rnKeyCopy" hidden>Copy public key</button>
+          <button type="button" id="rnKeyForget" class="danger" hidden>Forget</button></div>
+        <div class="hint" id="rnKeyOut" hidden></div>`,
+        {help: "made or pasted here, kept where sessions can push with it and never read it", wide: true, hidden: true, attrs: `id="rnKeyField"`}),
+      // Which of the two credentials git reaches for, where it holds both:
+      // switching removes neither, so it is a switch and not a migration.
+      `<div class="fcell fwide" id="rnAuthField" hidden><label class="lbl" id="rnAuthLabel">Authentication</label>
+        <div class="pseg" role="group" aria-labelledby="rnAuthLabel">
+          <button id="rnAuthNone" type="button">Off</button>
+          <button id="rnAuthKey" type="button">Deploy key</button>
+          <button id="rnAuthToken" type="button">Each person's token</button></div>
+        <div class="hint" id="rnAuthHint"></div></div>`,
+      // Test: whether it can read and push, what it is
+      // missing said under the button; a token typed and not saved is tested.
+      `<div class="fcell fwide" id="rnTestField" hidden><div class="logdays setrow ctlrow"><span class="hint grow" id="rnTestHint">Test tries a read and a dry-run push with this, which sends nothing.</span>
+        <button type="button" id="rnTest">Test</button></div><div class="hint" id="rnTestOut" hidden></div></div>`,
+      // The same repository at a new address, an owner renamed on the host
+      // (projects.set_address).
+      formField("rnAddr", "Repository address", `<input id="rnAddr" type="text" autocomplete="off" spellcheck="false" inputmode="url">
+        <div class="hint" id="rnAddrHint">Change it after renaming your account or organization on the host. Saving checks it is this repository: another one is refused.</div>`,
+        {help: "the same repository's new address after its owner was renamed on the host; its token, key and push rights move with it", wide: true, hidden: true, attrs: `id="rnAddrField"`})]}),
+    // Where everything the space does on a node goes: one node by decision
+    // (docs/nodes.md §13), the rest of the set and the hosting-only nodes in
+    // one list (rnFillNodesMore), and the card. Its first group is the space's
+    // own, lent dead to a repository's view (RN_SPACE_PARTS); the second is
+    // the repository's: its hosting nodes narrowed, where its tests
+    // run in its dev instance and its test node.
+    runs: formBox({state: RN_STATE, attrs: `id="rnNodeField" hidden`, groups: [
+      {attrs: `id="rnNodeSpace"`, fields: [
+        formField("rnNode", "Node", `<select id="rnNode"></select><div class="hint" id="rnNodeHint">Builds, tests, CI, containers and the emulator run here.</div>`,
+          {help: "where this space's work runs: builds, tests, CI, the emulator"}),
+        `<div class="fcell fwide" hidden><label class="lbl" id="rnNodesLabel" hidden>Also works on</label>
+          <div class="rnmorebox" id="rnNodesMore" role="group" aria-labelledby="rnNodesLabel" hidden></div>
+          <div class="hint" id="rnNodesMoreHint" hidden>A session can start on any of these and its containers live on any of them; one marked Hosting only takes containers alone, built on the space's node and sent there.</div></div>`,
+        formField("rnGpu", "The node's GPU", `<select id="rnGpu" aria-label="whether this space's sessions, builds and tests may compute on its node's NVIDIA card">
+          <option value="on">may be computed on, where the node has one and allows it</option>
+          <option value="off">is not for this space: it runs as if the machine had none</option></select>`, {wide: true})]},
+      {fields: [
+        `<div class="fcell fwide" id="rnHostsOwn" hidden><label class="lbl" id="rnHostsOwnLabel">Its containers may go to</label>
+          <div class="lbox" id="rnHostsOwnBox" role="group" aria-labelledby="rnHostsOwnLabel"></div>
+          <div class="hint">The space's hosting nodes: untick one to keep this repository's containers off it.</div></div>`,
+        formField("rnDevTest", "Tests run", `<select id="rnDevTest">
+          <option value="node">on the node, never in its dev instance</option>
+          <option value="up">in its dev instance when it is up, else on the node</option>
+          <option value="only">only in its dev instance, never on the node</option></select>`,
+          {help: "inside the dev instance only when its image carries the tests", hidden: true, attrs: `id="rnTestWhere"`}),
+        formField("rnTestNode", "Test node", `<select id="rnTestNode"><option value="">the session's own node</option></select>`,
+          {help: "where aerie tests run, aerie dashboard test and the gate run the suites: this session's own node unless one of the space's is picked here; the tree goes there as a job's snapshot and the lines stream back; it needs the playwright toolchain",
+           attrs: `id="rnTestNodeF"`})]}]}),
+    // What aerie build and aerie test run and what a build leaves, each with
+    // its own label; where its tests run (one choice) and where a
+    // Gradle build writes; and how long what a session leaves is kept,
+    // three counts across (captures, snapshots, dev builds).
+    build: formBox({state: RN_STATE, groups: [
+      {fields: [
+        formField("rnBuildCmd", "Build command", `<input id="rnBuildCmd" autocomplete="off" spellcheck="false" placeholder="e.g. ./gradlew assembleDebug">`,
+          {help: "what aerie build runs, from the tree's root on the node", wide: true}),
+        formField("rnTestCmd", "Test command", `<input id="rnTestCmd" autocomplete="off" spellcheck="false" placeholder="e.g. ./gradlew test">`,
+          {help: "what aerie test runs, from the tree's root on the node; a test run finds AERIE_TEST_WORKERS in its environment: how many workers this node lets it use", wide: true}),
+        formField("rnOutputs", "Outputs", `<input id="rnOutputs" autocomplete="off" spellcheck="false" placeholder="app/build/outputs/apk/**/*.apk">`,
+          {help: "globs from the tree's root: the files a build leaves that match them land in dist/", wide: true}),
+        formField("rnTests", "Tests run", `<select id="rnTests"></select>`,
+          {help: "where aerie tests run, aerie dashboard test and the gate run its suites: a node of the space's, or its dev instance where its image carries the tests", attrs: `id="rnTestsF"`}),
+        formField("rnBuildLocal", "Gradle builds into", `<select id="rnBuildLocal"><option value="on">The node's own disk</option><option value="off">The repository's tree</option></select>`,
+          {help: "a Gradle build in a session puts each module's build folder on the node's own disk, linked from its usual place, so build output is not carried in the synced copy or the snapshots; The repository's tree leaves it where Gradle puts it, beside the code"})]},
+      {grid: "three", fields: [
+        formField("rnCaptureDays", "Days a capture is kept", `<input id="rnCaptureDays" type="number" min="0" max="365" step="1" inputmode="numeric">`,
+          {help: "a session's reels and emulator shots are removed from dist/ this many days after they were taken; 0 keeps them until somebody removes them"}),
+        formField("rnSnapDays", "Days a snapshot is kept", `<input id="rnSnapDays" type="number" min="0" max="3650" step="1" inputmode="numeric">`,
+          {help: "the space's tree is snapshotted once a day on the controller, where no node reaches, and each day is kept this long; 0 takes none, and the ones already kept stay. Restored from Snapshots below"}),
+        formField("rnDevKeep", "Dev builds kept", `<input id="rnDevKeep" type="number" min="0" max="99" step="1" inputmode="numeric">`,
+          {help: "of each product in dist/, every file of its newest this many builds stays and older builds are removed, a signed build keeping its signed copy alone; a release and anything pinned always stay; 0 keeps everything"})]}]}),
+    // How a release is checked and what its notes open with; the files'
+    // descriptions are records under the form, each saved on its own press.
+    releases: formBox({state: RN_STATE, fields: [
+      formField("rnRelGate", "A fixed bug with no changelog line", `<select id="rnRelGate"><option value="refuse">Holds the release</option><option value="warn">Is said; the release goes ahead</option></select>`,
+        {help: "a bug fixed since the last release that it had, with no line tied to it and no reason it needs none: the release check lists them on the changelog editor and on each bug's row, and the release waits until each has a line or a reason, or goes ahead saying which it lacked",
+         attrs: `id="rnRelGateF"`}),
+      formField("rnRelTable", "The notes start with what each file is for", `<select id="rnRelTable"><option value="on">Yes</option><option value="off">No</option></select>`,
+        {help: "a table over a release's notes: each file the release holds, with what it is for from the list below; checksums and attestations fold into one row, and a file nobody described is listed by its name",
+         attrs: `id="rnRelTableF"`})]})
+      + `<div class="field" id="rnRelFilesF"><label>What each file is for</label><div id="rnRelFiles"></div>
+        <div class="hint">A name may hold @VER@ for the version and * for anything. A repository holding docs/release-notes/downloads.md uses that file in place of this list.</div></div>`,
+    // Who the space belongs to and who joins it (membership.py): its owner
+    // and Invite only are the form, staged until Save; who is on it, the
+    // invitations and Invite act on the press, so they sit under its foot.
+    // Filled by rnDrawPeople.
+    people: formBox({state: RN_STATE, attrs: `id="rnPeopleField" hidden`, fields: [
+      formField("rnOwner", "Space owner", `<select id="rnOwner"></select><div class="hint" id="rnOwnerSays" hidden></div>
+        <label class="ndcap"><input type="checkbox" id="rnInviteOnly"> Invite only</label>`,
+        {help: "who the space belongs to; offering it to somebody else makes them its owner once they accept from their bell. Invite only means people join by accepting an invitation, and its owner decides that"})]})
+      + `<div class="field" id="rnPeopleWho" hidden>
+        <label id="rnPeopleLabel">People<span class="help" data-help="who is on it and who is invited. Any administrator can add people, themselves included; a role on this space puts somebody on it, and the Roles page sets who holds which" tabindex="0">?</span></label>
+        <div id="rnPeople" role="group" aria-labelledby="rnPeopleLabel"></div></div>`,
+    // What sessions reach: the spaces a session here may read (prefs.reads:
+    // their trees bound read-only into its view on a node, their notebooks
+    // answering aerie from inside them, every write refused; the operator's
+    // to name, never a session's) and the places on its node it is shown
+    // (prefs.sees: a share mounted on the node is out of a session's view
+    // unless it is named here) are the form. Under its foot, the addresses
+    // a session may still reach outside its space's network (prefs.reaches,
+    // as records, each saved on its own press, applied
+    // without a restart), and the model router it may use
+    // (granted where the router lives, said here).
+    sees: formBox({state: RN_STATE, fields: [
+      `<div class="fcell fwide" id="rnReadsField" hidden>
+        <label id="rnReadsLabel">Reads<span class="help" data-help="other spaces a session here may read, code and notebook alike, and never change" tabindex="0">?</span></label>
+        <div class="lbox" id="rnReads" role="group" aria-labelledby="rnReadsLabel"></div>
+        <div class="hint">A session here reads these spaces, code and notebook, read-only; only a session on that space changes them.</div>
+        <div class="hint" id="rnReadsWhy" hidden>Only AerieOS's owner chooses which other spaces a space's sessions may read.</div></div>`,
+      formField("rnSees", "Also sees", `<input id="rnSees" autocomplete="off" spellcheck="false" placeholder="/mnt/media, /mnt/samples" data-ph-short="folders">`,
+        {help: "a share or a disk mounted on the node that a session here works with, by its path there. A session sees no other; one started after the save sees these",
+         wide: true, hidden: true, attrs: `id="rnSeesField"`})]})
+      + `<div class="field" id="rnReachField" hidden>
+        <label id="rnReachLabel">Also reaches<span class="help" data-help="other machines a session here may still reach outside its space's network: an address for the whole machine, or address:port for one service, on the nodes you tick. Running sessions get it at once" tabindex="0">?</span></label>
+        <div id="rnReachRows" role="group" aria-labelledby="rnReachLabel"></div>
+        <div class="addbar ctlrow rnreachadd"><button type="button" id="rnReachAdd">Add an address</button></div>
+        <div class="hint" id="rnReachHint"></div></div>
+      <div class="field" id="rnRouterField">
+        <label id="rnRouterLabel">Model router<span class="help" data-help="the router its Any model sessions call providers through, and the models it offers them; granted where the router lives, on its node's page, never here" tabindex="0">?</span></label>
+        <div id="rnRouterSaid" class="sub"></div></div>`,
+    // Which toolchains a session here may use: every one installed on
+    // the space's node, shipped ones on and tool packs off until ticked. One
+    // left off is not on a session's PATH or in its view of the store, and
+    // aerie refuses it by this setting's name. Filled by rnFillTools.
+    tools: formBox({state: RN_STATE, fields: [
+      `<div class="fcell fwide" id="rnToolsField">
+        <label id="rnToolsLabel">Its sessions use<span class="help" data-help="what a session here has on its PATH and in its view of the toolchain store; one left off is not there for it, and aerie says this setting is why. A session started after the save takes it" tabindex="0">?</span></label>
+        <div class="lbox" id="rnTools" role="group" aria-labelledby="rnToolsLabel"></div>
+        <div class="hint" id="rnToolsHint">Shipped toolchains start on and tool packs off: a pack an administrator adds reaches no space until it is ticked here. A coding agent is switched under Coding agents.</div></div>`]}),
+    // The space's tree over FTPS from outside AerieOS (ftp.py), and
+    // in an editor through this controller: on, how long, the port,
+    // and each account's access, staged until Save. Set by an account with
+    // the ftp grant (the owner, until a role names it); anybody else sees
+    // whether it is on and where. Filled by rnDrawFtp.
+    files: formBox({state: RN_STATE, attrs: `id="rnFtpField" hidden`, fields: [
+      `<div class="fcell fwide" id="rnFtpTop">
+        <label id="rnFtpLabel">Over FTP<span class="help" data-help="its tree over FTPS from the space's node, and in VS Code or the Windows companion through this controller; each account signs in with its own AerieOS name and password and gets the access picked below" tabindex="0">?</span></label>
+        <div id="rnFtp" role="group" aria-labelledby="rnFtpLabel"></div></div>`,
+      formField("rnFtpFor", "Keep it on", `<select id="rnFtpFor"></select>`, {hidden: true, attrs: `id="rnFtpForF"`}),
+      formField("rnFtpPort", "Port", `<input id="rnFtpPort" type="number" min="1024" max="65526" step="1" inputmode="numeric">`,
+        {help: "the port and the ports after it, which carry the data", hint: `<span id="rnFtpSpan"></span>`, short: true, hidden: true, attrs: `id="rnFtpPortF"`}),
+      `<div class="fcell fwide" id="rnFtpSaid" hidden></div>`,
+      `<div class="fcell fwide rnftppeople" id="rnFtpPeople" role="group" aria-label="each account's file access" hidden></div>`]}),
+  };
+  for (const [k, html] of Object.entries(forms)){
+    const body = document.querySelector(`details[data-sect="rn:${k}"] > .body[data-rnform]`);
+    if (body) body.innerHTML = html;
+  }
 }
 
 // ---- a project's settings dialog, wired ---------------------------------
@@ -792,11 +1140,11 @@ async function unlinkProject(name){
 // rather than hides: the alternative is a project whose roadmap silently
 // stayed behind under a name nothing points at any more.
 let rnFor = null;                        // the project the dialog is open on
-let rnMode = "all";                      // "all" from the gear, "git" from the chain, "project" from a card (R208)
+let rnMode = "all";                      // "all" in a notebook's Settings view, "project" from a card
 let rnOpens = 0;                         // which opening of the dialog this is
 
-// The form shown in a notebook's Settings view instead of the dialog (R119
-// step 3): one form, moved to where it is wanted. `rnHost` is the view's
+// The form shown in a notebook's Settings view instead of the dialog:
+// one form, moved to where it is wanted. `rnHost` is the view's
 // .modal.inline while the form is there, else null and the form is the
 // dialog's.
 let rnHost = null;
@@ -811,14 +1159,18 @@ function settingsOut(){
 function settingsInto(name, host){
   if (!host) return;
   // Already here for this project: nothing to move, and redoing it would
-  // put every field back and hide People until its read lands again (the
-  // operator, 16 Oct: People there one time and not the next).
+  // put every field back and hide People until its read lands again
+  // (People there one time and not the next).
   if (rnHost === host && rnFor === name && host.querySelector(":scope > .box")){
     // ...but what others may have changed is read again, in place: the
     // days kept, who is on it, the sessions running.
     rnLoadSnapshots(name, true);
     rnLoadPeople(name, true);
     rnSessionsLoad(name);
+    // ...and a section asked for (the chain, on this view already) shown.
+    const here = host.querySelector(":scope > .box");
+    if (rnOpenAsked === name && here) rnSplit(here, name);
+    rnOpenAsked = "";
     return;
   }
   // Lent to another view still: taken back first, so the form is the
@@ -829,7 +1181,7 @@ function settingsInto(name, host){
   const box = $("rnmodal").querySelector(":scope > .box");
   // The scroll hints mark a dialog's box that can scroll, and the class
   // came along with the box into the view, where nothing scrolls and the
-  // hint's rule re-drew the dialog's drop shadow around the form (B702).
+  // hint's rule re-drew the dialog's drop shadow around the form.
   if (box) box.classList.remove("scrollup", "scrolldown");
   if (box) host.appendChild(box);
   // A view, never a dialog to shut: whatever hid it is undone here.
@@ -838,22 +1190,28 @@ function settingsInto(name, host){
   // In place there is nothing to close: each section's Revert puts its
   // fields back.
   $("rnCancel").hidden = true;
-  // On a phone it opens on the list.
-  if (box){ (SPLIT["rn:" + name] || (SPLIT["rn:" + name] = {pick: "", open: false})).open = false; rnSplit(box, name); }
+  // On a phone it opens on the list, or on the section asked for.
+  if (box){
+    const s = SPLIT["rn:" + name] || (SPLIT["rn:" + name] = {pick: "", open: false});
+    if (rnOpenAsked !== name) s.open = false;
+    rnSplit(box, name);
+  }
+  rnOpenAsked = "";
 }
 
 // ---- the Settings view: the sections as a list beside the one picked ----
-// The operator, 16 Oct: twelve sections open one under another were hard to
+// Twelve sections open one under another were hard to
 // find a setting in. In the notebook they are a page of settings
 // (page-docs.js splitSects): a list of them, each with what is in it,
 // beside the one picked; on a phone the list, then the section with Back.
 // The dialog (the Git view's remote door) keeps them open under a jump bar.
 const RN_LIST = {
   project: "the name it is shown under", people: "owner, who is on it, invitations",
-  claude: "what its sessions do on their own, ask about, or may not",
+  agents: "what its sessions do on their own, ask about, or may not",
   yours: "your replies, questions and commit name here",
   repo: "how it pushes and pulls", runs: "the space's nodes, and where its containers go",
   build: "commands, outputs, and what is kept", releases: "what a release waits for, and its files described",
+  discord: "the server it builds out, and its bot",
   sees: "other spaces, shares, addresses",
   tools: "the toolchains and tool packs its sessions use",
   files: "its files over FTP and in an editor", snapshots: "the days kept, and putting one back",
@@ -861,27 +1219,40 @@ const RN_LIST = {
 };
 
 function rnSplit(box, name){
-  // Agents may is the Permissions view's (the operator, 22 Oct), and not
+  // Agents may is the Permissions view's, and not
   // listed here; the dialog still carries it under its jump bar.
-  splitSects(box, "rn:" + name, {says: RN_LIST, sel: ':scope > details.rngroup:not([data-sect="rn:claude"])', back: "Settings",
+  splitSects(box, "rn:" + name, {says: RN_LIST, sel: ':scope > details.rngroup:not([data-sect="rn:agents"])', back: "Settings",
     marks: k => RN_SECTS.includes(k) && rnSectChanges(k).said.length > 0});
 }
 // A project's settings: its notebook's Settings view, at one of its sections
 // when `sect` names it (a node's Projects section opens Where it runs).
+// On a phone too: the view opens on the list unless a section was asked for.
+let rnOpenAsked = "";
 function openProjectSettings(name, sect = ""){
-  if (sect) SPLIT["rn:" + name] = {pick: sect, open: true};
+  if (sect){ SPLIT["rn:" + name] = {pick: sect, open: true}; rnOpenAsked = name; }
   openNotebook(name, "settings");
+}
+// ...and the space's own settings, the dialog its card's Settings opens, at
+// one of its sections (a node's Spaces opens Nodes), which
+// the dialog shows open under its jump bar as a jump does. `name` is any
+// repository of the space, or the space's own key.
+function openSpaceSettings(name, sect = ""){
+  renameProject(name, "project");
+  if (!sect) return;
+  requestAnimationFrame(() => {
+    sectGoTo(document.querySelector(`#rnmodal:not([hidden]) details[data-sect="rn:${CSS.escape(sect)}"]`), {smooth: false});
+  });
 }
 
 // The Agents may section, lent to a notebook's Permissions view
 // (nb-permissions.js), goes back to its place in the form, marked by this
 // comment, before the form is used anywhere else.
-const RN_DIALS_MARK = "rn:claude lent to Permissions";
+const RN_DIALS_MARK = "rn:agents lent to Permissions";
 function rnDialsHome(){
   const box = $("rnmodal").querySelector(":scope > .box") || rnHost?.querySelector(":scope > .box");
   const at = box && [...box.childNodes].find(n => n.nodeType === Node.COMMENT_NODE && n.data === RN_DIALS_MARK);
   if (!at) return;
-  const sect = [...document.querySelectorAll('details[data-sect="rn:claude"]')].find(d => !d.closest(".fghost"));
+  const sect = [...document.querySelectorAll('details[data-sect="rn:agents"]')].find(d => !d.closest(".fghost"));
   if (sect) at.parentNode.insertBefore(sect, at);
   at.remove();
 }
@@ -893,11 +1264,7 @@ function renameProject(name, mode = "all"){
   rnMode = mode;
   rnOpens++;
   const p = (state?.projects || []).find(x => x.name === name);
-  // One dialog, two doors. The gear is the project's own settings; the chain
-  // is the remote's half of them, and opening it there hides everything that
-  // is not about the remote rather than scrolling past it.
-  const git = mode === "git";
-  // A card's door (R208): what is the project's as a whole, in a dialog.
+  // A card's door: what is the project's as a whole, in a dialog.
   // The repository's own sections (Repository, Build and test, File access,
   // Snapshots) are each notebook's Settings view's and are not drawn; on a
   // project with no repository the dials that need code are not either.
@@ -905,36 +1272,29 @@ function renameProject(name, mode = "all"){
   const box = $("rnmodal").querySelector(":scope > .box");
   box.classList.toggle("rnproject", proj);
   box.classList.toggle("rnwork", proj && !!p?.work);
-  // Named rather than assumed: a project on somebody's own Gitea should not
-  // read "GitHub settings", and the host is the one fact this door is about.
-  const where = p?.forge_name || "its remote";
-  $("rnTitle").textContent = git ? `${where} settings for ${projLabel(name)}`
-    : proj ? `${projectName(name)} settings` : projLabel(name);
-  for (const id of ["rnNameField", "rnMineField",
-                    "rnGateField", "rnBuildField", "rnReadsField", "rnAgentsField",
-                    "rnRelGateF", "rnRelTableF", "rnRelFilesF"])
-    $(id).hidden = git;
+  $("rnTitle").textContent = proj ? `${projectName(name)} settings` : projLabel(name);
   // The project's name is renamed on its card's back; the field here
   // renames a repository, which the project's door is not about.
-  $("rnNameField").hidden = git || proj;
-  const ph = $("rnProjectHead");
-  ph.hidden = !proj;
-  ph.firstElementChild.textContent = `${projectName(name)}${p?.pid ? ` is space P${p.pid}` : ""}${
-    p?.work ? `; its folder is /workspace/${name}` : ""}. Its name is changed on its card's back.`;
+  $("rnNameField").hidden = proj;
+  // The space's own id: one of several repositories has an id of its own as
+  // a folder, and that was said as the space's (aerieos read P18, its first
+  // repository's, for P39).
+  // A space's id comes as "P8", a folder's as 8.
+  const ph = $("rnProjectHead"), spid = String(state?.repos?.[reposOf(name)]?.pid || p?.pid || "").replace(/^P?/, "");
+  ph.hidden = !proj || !spid;
+  ph.firstElementChild.textContent = `Space P${spid}${p?.work ? `; its folder is /workspace/${name}` : ""}.`;
   const pn = $("rnProjectNote");
   pn.hidden = !proj;
   pn.firstElementChild.textContent = p?.work
     ? "A space with no repository: its sessions build containers and VMs in its own folder, and have no git and no notebook. Add repository on its card makes it a coding space."
     : `Git, build and test, file access and snapshots are each repository's: open its notebook's Settings. ${
         (state?.repos?.[reposOf(name)]?.members || []).length > 1 ? "These settings are the space's as a whole." : ""}`.trim();
-  // The node picker and the two credential blocks have hidden rules of their
-  // own further down, and each of those consults the mode too.
   $("rnName").value = projLabel(name);
   $("rnToken").value = "";
   $("rnErrWrap").hidden = true;
   $("rnPreview").hidden = true;
   $("rnName").classList.remove("bad");
-  // Where the project is on disk and its id (R154), said from the start.
+  // Where the project is on disk and its id, said from the start.
   $("rnHint").textContent = rnFolderLine(name);
   // Offered where a token would mean something: a project that already has
   // one, and a project that may push but pushes with a deploy key; that
@@ -943,68 +1303,71 @@ function renameProject(name, mode = "all"){
   //
   // Still hidden for a read-only clone and for a local repo: a credential
   // there has nothing to authenticate against, and offering one would imply
-  // it grants something. Push rights are granted once, at clone.
+  // it grants something. Push rights are granted once, at clone. Drawn in
+  // the Repository section itself (it was one line and
+  // a button to a dialog, over an empty page).
   const how = p?.push_how || "";
-  $("rnTokenField").hidden = git ? !(p?.has_token || p?.push) : true;
+  const linked = !proj && !!p?.linked;
+  // Whether this space's git host access is this account's at all, by its
+  // grants on this space; where not, none of it is drawn (a reader).
+  const gitMay = (p?.may_gitauth ?? state?.can?.["git-auth"]) !== false;
+  $("rnTokenField").hidden = !linked || !(p?.has_token || p?.push) || !gitMay;
   // The deploy-key case is tested FIRST and stays true after a token is set:
   // storing one does not change what git uses (git never asks a credential
   // helper about an ssh remote), and a hint that stopped saying so the moment
   // a token existed would be wrong exactly when it mattered. One line each,
   // per the site-text rule: the reasoning lives here and in the README.
+  // The field is the asker's own.
   $("rnTokenHint").textContent = how === "key"
-    ? p?.has_token
-      ? "This space pushes with a deploy key and already has a token stored; "
-        + "the switch below decides which git uses."
-      : "This space pushes with a deploy key, so a token here does nothing "
-        + "until the switch below says to use it."
-    : p?.has_token
-      ? "Replaces this space's token. Kept for it alone; a shell here can read it."
-      : "Kept for this repository alone; a shell here can read it.";
+    ? "This space pushes with a deploy key, so a token here does nothing "
+      + "until the switch below says to use each person's."
+    : "Kept in your own key store and used for your own pushes and pulls here, "
+      + "while you are signed in; nobody else's work uses it. A shell here can read it.";
   // Nothing to set is an answer, not an empty box: a linked project with no
   // token and no push rights has a remote it can only read.
-  $("rnGitNone").hidden = !(git && $("rnTokenField").hidden);
+  $("rnGitNone").hidden = !(linked && gitMay && $("rnTokenField").hidden);
   if (!$("rnGitNone").hidden)
     $("rnGitNone").firstElementChild.textContent =
-      `${projLabel(name)} has a remote it can only read, so there is no credential to set here.`;
-  // The Settings view keeps the credential fields behind the remote's door,
-  // which left its Repository section listed and empty (B813): it says what
-  // the remote is and how it pushes here, and opens the door.
+      `${projLabel(name)} was set up without push rights: it reads its remote and cannot push to it.`;
+  rnAllowShow(false);
+  // What the remote is heads the section, and one not linked yet has Link
+  // to a git host there, the section's one thing to do.
   const sum = $("rnRepoSum");
-  sum.hidden = git || !p?.git_ok;
+  sum.hidden = proj || !p?.git_ok;
   if (!sum.hidden){
-    const host = p.linked ? `${p.forge_name || "its host"}${p.forge_host ? ` (${p.forge_host})` : ""}` : "";
-    const with_ = how === "key" ? "a deploy key" : p.has_token ? "a token" : "its stored credential";
     $("rnRepoSay").textContent = !p.linked ? `${projLabel(name)} is linked to no git host yet.`
-      : `Linked to ${host}; it ${p.push ? `pushes with ${with_}` : "can only read the remote"}.`;
+      : `Linked to ${p.forge_name || "its host"}${p.forge_host ? ` (${p.forge_host})` : ""}.`;
     const go = $("rnRepoGo");
-    go.textContent = p.linked ? `${p.forge_name || "Remote"} settings` : "Link to a git host";
-    go.disabled = state?.can?.["git-auth"] === false;
-    go.onclick = () => { if (p.linked) renameProject(name, "git"); else openLinkProject(name); };
+    go.hidden = !!p.linked;
+    go.textContent = "Link to a git host";
+    go.disabled = !gitMay;
+    go.onclick = () => openLinkProject(name);
   }
-  // Unlink is the chain's, never the gear's: it is about the remote, and it
-  // is the way a project moves from one host to another, since linking
-  // refuses a repo that already has one.
-  $("rnUnlink").hidden = !(git && p?.linked);
-  rnGitDoor = !!git;
+  // Unlink is at the Repository section's foot, apart from its Save: it is
+  // about the remote, and it is the way a project moves from one host to
+  // another, since linking refuses a repo that already has one.
+  $("rnUnlink").hidden = !linked || !gitMay;
   unbusy($("rnUnlink"), `Unlink from ${p?.forge_name || "its remote"}`);
-  // The bin, on the gear's door only: the chain's is about the remote.
-  // Not drawn for a role that does not give it (the operator, 21 Oct).
-  $("rnDelete").hidden = git || proj || !p || !!p?.trash_why;
+  // The bin, on the repository's settings and not the space's door.
+  // Not drawn for a role that does not give it.
+  $("rnDelete").hidden = proj || !p || !!p?.trash_why;
   $("rnKeyOut").hidden = true; $("rnKeyPaste").hidden = true; $("rnKeyPaste").value = "";
   rnLoadAuth(name);
-  // A project with no repository (R208) has no snapshots and no files over
+  // A project with no repository has no snapshots and no files over
   // FTP: the server refuses both, so neither is asked for.
   if (!p?.work) rnLoadSnapshots(name);
   rnLoadPeople(name);
   if (!p?.work) rnLoadFtp(name);
+  if (!p?.work) rnLoadDeploy(name);
+  if (!p?.work) rnLoadDiscord(name);
   rnFillPrefs(p);
-  rnSpaceMarks(name, proj || git);
+  rnSpaceMarks(name, proj);
   rnFillHostsOwn(p);
-  // The sessions at the foot: the gear's door, and an administrator's.
+  // The sessions at the foot, an administrator's.
   $("rnSessField").hidden = true;
   // Asked of the server, which answers by the account's areas on this
-  // project (R255 steps 3 and 4), and its refusal said under the section.
-  if (!git) rnSessionsLoad(name);
+  // project, and its refusal said under the section.
+  rnSessionsLoad(name);
   $("rnmodal").hidden = false;
   rnFolds();
   // Each section's Save and Revert, drawn dead until something changes.
@@ -1012,22 +1375,22 @@ function renameProject(name, mode = "all"){
   rnBars();
 }
 
-// What every repository of a space shares, on one repository's view (R223,
-// the operator, 7 Nov): one value, the space's (prefs.GROUP_FIELDS), which
+// What every repository of a space shares, on one repository's view:
+// one value, the space's (prefs.GROUP_FIELDS), which
 // the repository's view used to edit as its own. Drawn as the space's, its
 // controls dead, with one press to the space's own dialog; the repository's
 // own settings beside them stay live. A section wholly the space's, and the
 // parts of a section that are.
-const RN_SPACE_SECTS = ["rn:people", "rn:sees", "rn:tools"];
+const RN_SPACE_SECTS = ["rn:people", "rn:deploy", "rn:discord", "rn:sees", "rn:tools"];
 const RN_SPACE_PARTS = ["rnNodeSpace", "rnAgentsField"];
 let rnSpaceOn = false;
 let rnVmCapsShown = () => {};
 // The space's fields (prefs.GROUP_FIELDS less the overridable dials), which a
 // repository's view never sends.
 const RN_GROUP = new Set(["node", "nodes", "hosts", "reads", "sees", "reaches", "tc_off", "packs_on", "agents_off", "agent_default",
-                          "agent_slots", "gpu", "vm_caps", "color"]);
+                          "agent_slots", "gpu", "vm_caps"]);
 // The space's hosting nodes, each a tick: unticked keeps this repository's
-// containers off it (R223). Drawn on a repository's view alone.
+// containers off it. Drawn on a repository's view alone.
 function rnFillHostsOwn(p){
   const f = $("rnHostsOwn"), box = $("rnHostsOwnBox");
   if (!f || !box) return;
@@ -1068,12 +1431,16 @@ function rnSpaceMarks(name, door){
     const body = document.querySelector(`details[data-sect="${sect}"] > .body`);
     if (body) body.prepend(band());
   }
-  for (const id of RN_SPACE_PARTS) $(id)?.prepend(band());
+  // ...under a group's own head where it has one.
+  for (const id of RN_SPACE_PARTS){
+    const part = $(id), head = part?.querySelector(":scope > .fgrouphead");
+    if (head) head.after(band()); else part?.prepend(band());
+  }
   rnSpaceRelock();
 }
 
-// Sections, every one open unless this person shut it here (the operator,
-// 8 Oct: too much was hidden in folds), with the jump bar over them.
+// Sections, every one open unless this person shut it here
+// (too much was hidden in folds), with the jump bar over them.
 function rnFolds(){
   const all = [...document.querySelectorAll("details.rngroup")];
   // Moved by a door, not by a hand: the press mark comes off first, so the
@@ -1103,10 +1470,9 @@ let rnPeople = null, rnPeopleDraft = {};
 function rnLoadPeople(name, keep = false){
   if (!keep){
     rnPeople = null; rnPeopleDraft = {};
-    $("rnPeopleField").hidden = true;
+    $("rnPeopleField").hidden = $("rnPeopleWho").hidden = true;
     setHidden($("rnPeopleField").closest("details"), true);
   }
-  if (rnMode === "git") return;
   postJSON("/api/members", {action: "view", project: name})
     .then(j => { if (rnFor !== name || j.error) return;
                  if (keep && Object.keys(rnPeopleDraft).length) return;
@@ -1116,55 +1482,66 @@ function rnLoadPeople(name, keep = false){
 
 function rnDrawPeople(){
   // The chain's door is the remote's alone, and a load the gear's door
-  // started can land after it opens (B539).
-  if (!rnPeople || rnMode === "git") return;
+  // started can land after it opens.
+  if (!rnPeople) return;
   const v = rnPeople, d = rnPeopleDraft;
   const owner = d.owner ?? v.owner, only = d.invite_only ?? v.invite_only;
   const invitable = v.accounts.filter(n => !v.members.includes(n) && !v.invites.some(i => i.name === n));
-  $("rnPeopleField").hidden = false;
+  $("rnPeopleField").hidden = $("rnPeopleWho").hidden = false;
   setHidden($("rnPeopleField").closest("details"), false);
+  // The form (rnDrawForms): its owner, offered to another on Save, and
+  // Invite only; read-only to somebody who may not manage it.
+  const o = $("rnOwner"), io = $("rnInviteOnly"), says = $("rnOwnerSays");
+  drawHTML(o, v.may_manage ? optionList(v.accounts, owner) : optionList([[v.owner || "", v.owner || "AerieOS's owner"]], v.owner || ""));
+  // A lock (rnLockSettings) holds them however the account stands.
+  o.disabled = !v.may_manage || !!o.dataset.rnlock;
+  io.disabled = !v.may_manage || !!io.dataset.rnlock;
+  io.checked = !!only;
+  const offering = v.may_manage && !v.bb_owner && d.owner && d.owner !== v.owner;
+  says.hidden = !offering;
+  says.textContent = offering ? `Saving offers it to ${d.owner}, who becomes its owner on accepting from their bell.` : "";
   drawHTML($("rnPeople"), `
-    <div class="setrow ctlrow">${v.may_manage
-      ? `<label class="ndcap" for="rnOwner">Space owner</label>
-         <select id="rnOwner">${optionList(v.accounts, owner)}</select>`
-      : `<span>Space owner: ${esc(v.owner || "AerieOS's owner")}</span>`}</div>
-    ${v.may_manage && !v.bb_owner && d.owner && d.owner !== v.owner
-      ? `<div class="sub">Saving offers it to ${esc(d.owner)}, who becomes its owner on accepting from their bell.</div>` : ""}
     ${v.offer ? `<div class="rninvite">Ownership offered to ${esc(v.offer.name)} <span class="dim">${esc(ago(v.offer.at))}, waiting for them to accept</span>
       ${v.may_manage ? `<button type="button" class="link" data-withdraw="${v.offer.id}">Withdraw</button>` : ""}</div>` : ""}
-    <label class="ndcap"><input type="checkbox" id="rnInviteOnly"${only ? " checked" : ""}${v.may_manage ? "" : " disabled"}>
-      Invite only</label>
     <div class="sub whoson">On it: ${v.members.length ? v.members.map(n => v.may_manage
       ? `<button type="button" class="namelink" data-rnaccess="${esc(n)}" title="what ${esc(n)} holds here and everywhere">${esc(n)}</button>`
       : esc(n)).join(", ") : "nobody yet"}</div>
     ${v.invites.map(i => `<div class="rninvite">${esc(i.name)} <span class="dim">invited${i.role ? ` as ${esc(i.role)}` : ""} by ${esc(i.by || "somebody")} ${esc(ago(i.at))}</span>
       <button type="button" class="link" data-withdraw="${i.id}">Withdraw</button></div>`).join("")}
-    ${v.may_invite && invitable.length ? (v.roles || []).length ? `<div class="rninvitebar">
-      <select id="rnInviteWho" aria-label="account to invite">${invitable.map(n => `<option>${esc(n)}</option>`).join("")}</select>
-      <select id="rnInviteRole" aria-label="the role they are invited as">${v.roles.map(n => `<option>${esc(n)}</option>`).join("")}</select>
-      <button type="button" id="rnInviteGo">Invite</button></div>`
+    ${v.may_invite && invitable.length ? (v.roles || []).length ? formBox({cls: "rninvitebar", fields: [
+      formField("rnInviteWho", "Invite", `<select id="rnInviteWho">${invitable.map(n => `<option>${esc(n)}</option>`).join("")}</select>`),
+      formField("rnInviteRole", "As", `<select id="rnInviteRole">${v.roles.map(n => `<option>${esc(n)}</option>`).join("")}</select>`)],
+      foot: [`<button type="button" id="rnInviteGo">Invite</button>`]})
       : `<div class="sub warn">no role on this space to invite anybody with: add one on the ${pageLink("roles", "Roles page")}</div>` : ""}`);
-  const o = $("rnOwner");
-  if (o) o.onchange = () => { d.owner = o.value; rnDrawPeople(); };
-  // What each person holds (R152): a name opens their roles, which a
-  // project's owner gives on the projects they own (the operator, 17 Oct:
-  // the Roles page lists roles alone).
+  if (v.may_manage) o.onchange = () => { d.owner = o.value; rnDrawPeople(); };
+  // What each person holds: a name opens their roles, which a
+  // project's owner gives on the projects they own
+  // (the Roles page lists roles alone).
   const pn = rnFor;
   $("rnPeople").querySelectorAll("[data-rnaccess]").forEach(x => x.onclick = () =>
     rolesAccessOpen(x.dataset.rnaccess, () => rnLoadPeople(pn, true)));
-  const io = $("rnInviteOnly");
-  if (io && v.may_manage) io.onchange = () => { d.invite_only = io.checked; rnDrawPeople(); };
-  const act = async body => {
-    const j = await postJSON("/api/members", body);
-    if (j.error) return notify(j.error, true);
-    rnPeople = j; rnDrawPeople();
+  if (v.may_manage) io.onchange = () => { d.invite_only = io.checked; rnDrawPeople(); };
+  // An invitation is listed, and a withdrawn one gone, on the press:
+  // `to` is the list as it will be. A refusal puts it back
+  // and says why; the answer is the list as the server has it.
+  const act = (body, to) => {
+    const was = rnPeople;
+    return drawNow(() => { rnPeople = to(was); rnDrawPeople(); return () => { rnPeople = was; rnDrawPeople(); }; },
+                   () => postJSON("/api/members", body))
+      .then(j => { if (!j.error){ rnPeople = j; rnDrawPeople(); } return j; });
   };
   const go = $("rnInviteGo");
-  if (go) go.onclick = () => act({action: "invite", project: rnFor, name: $("rnInviteWho").value,
-                                   role: $("rnInviteRole").value})
-    .then(() => notify(`invited to ${projLabel(rnFor)}: they say yes or no from their bell`));
-  $("rnPeople").querySelectorAll("[data-withdraw]").forEach(b =>
-    b.onclick = () => act({action: "withdraw", id: Number(b.dataset.withdraw)}));
+  if (go) go.onclick = () => {
+    const name = $("rnInviteWho").value, role = $("rnInviteRole").value, proj = rnFor;
+    return act({action: "invite", project: proj, name, role},
+               v => ({...v, invites: [...v.invites, {name, role, by: state?.me || "", at: Date.now() / 1000}]}))
+      .then(j => { if (!j.error) notify(`invited to ${projLabel(proj)}: they say yes or no from their bell`); });
+  };
+  $("rnPeople").querySelectorAll("[data-withdraw]").forEach(b => b.onclick = () => {
+    const id = Number(b.dataset.withdraw);
+    return act({action: "withdraw", id},
+               v => ({...v, invites: v.invites.filter(i => i.id !== id), offer: v.offer?.id === id ? null : v.offer}));
+  });
   rnSpaceRelock();
 }
 
@@ -1181,7 +1558,7 @@ async function rnSavePeople(name){
   return j.error || "";
 }
 
-// ---- file access over FTP (R151) and in an editor (R159) ----
+// ---- file access over FTP and in an editor ----
 // The project's tree over FTPS on its node, and in a person's editor through
 // the controller (AerieOS for VS Code), each its own switch, for the
 // accounts given read or read and write (ftp.py). Who may set it is the ftp
@@ -1193,7 +1570,6 @@ let rnFtp = null, rnFtpDraft = {};
 function rnLoadFtp(name){
   rnFtp = null; rnFtpDraft = {};
   $("rnFtpField").hidden = true;
-  if (rnMode === "git") return;
   postJSON("/api/project-ftp", {project: name})
     .then(j => { if (rnFor !== name || j.error) return; rnFtp = j; rnDrawFtp(); })
     .catch(() => {});
@@ -1204,61 +1580,91 @@ function rnFtpWhere(v){
   return st.addr && st.port ? `${st.addr}:${st.port}` : "";
 }
 
+// How an account signs in over FTPS: its AerieOS name and password, and for
+// one with two-factor sign-in the authenticator's six digits typed right
+// after the password, which an FTP client has no second field for.
+function rnFtpSignIn(v){
+  return `your AerieOS name and password${v.two_factor ? ", with your authenticator's six digits typed right after the password" : ""}`;
+}
+// Where FTPS answers, as a value to copy, under its own tick: the space's
+// node, which is not the address in the browser's bar when the node is
+// another machine.
+function rnFtpAt(where){
+  return where ? `<div class="hint" data-ftpat>At <code>${esc(where)}</code>, the space's node and not this controller's address. <button type="button" class="link" data-ftpcopy>Copy</button></div>` : "";
+}
+
 function rnDrawFtp(){
-  if (!rnFtp || rnMode === "git") return;
+  if (!rnFtp) return;
   const v = rnFtp, d = rnFtpDraft;
   const on = d.on ?? v.on, editor = d.editor ?? v.editor, st = v.status || {}, where = rnFtpWhere(v);
-  const box = $("rnFtp");
-  // Switched off on this install (R81): the sentence, and nothing to set.
+  // The form (rnDrawForms): its top cell says or switches, and the rest
+  // shows for what is switched on.
+  const box = $("rnFtp"), cells = ["rnFtpForF", "rnFtpPortF", "rnFtpSaid", "rnFtpPeople"].map(id => $(id));
+  const show = (forOn, peopleOn) => {
+    cells[0].hidden = cells[1].hidden = !forOn;
+    cells[3].hidden = !peopleOn;
+  };
+  cells[2].hidden = true;
+  // Switched off on this install: the sentence, and nothing to set.
   if (featureOff("ftp")){
     $("rnFtpField").hidden = false;
     drawHTML(box, deadWhy(featureOff("ftp")));
-    return;
+    return show(false, false);
   }
   if (!v.may_set){
     $("rnFtpField").hidden = !v.on && !v.editor;
-    drawHTML(box, `${v.on ? `<div>Served over FTPS${where ? `, at ${esc(where)}` : ""}.</div>` : ""}
+    drawHTML(box, `${v.on ? `<div>Served over FTPS.</div>${rnFtpAt(where)}` : ""}
       ${v.editor ? `<div>Open from your own machine: AerieOS for VS Code and the Windows companion.</div>` : ""}
-      <div class="hint">Sign in with your AerieOS name and password, if you were given access.
+      <div class="hint">Sign in with ${rnFtpSignIn(v)}, if you were given access.
         Who may is set by AerieOS's owner, or a role that grants ftp.</div>`);
-    return;
+    rnFtpWireCopy(box);
+    return show(false, false);
   }
   $("rnFtpField").hidden = false;
   const port = d.port ?? v.port;
-  // Said as soon as it is ticked, before anything is tried (the operator, 7 Oct).
-  const status = on && !v.on && v.missing ? `<div class="hint bad">${esc(v.missing)}</div>`
-    : !v.on ? ""
-    : st.up ? `<div class="hint">Running at ${esc(where)}. Use FTPS (FTP over explicit TLS, not SFTP) and
-        your AerieOS name and password. The certificate is the node's own, so the client asks to trust it once.</div>`
-    : st.why ? `<div class="hint bad">Not running: ${esc(st.why)}</div>`
-    : `<div class="hint">Starting on its node.</div>`;
   drawHTML(box, `
     <label class="ndcap"><input type="checkbox" id="rnFtpOn"${on ? " checked" : ""}> Serve this space's files over FTPS</label>
+    ${on && v.on ? rnFtpAt(where) : ""}
     <label class="ndcap"><input type="checkbox" id="rnFtpEditor"${editor ? " checked" : ""}> Open them from people's own machines: AerieOS for VS Code and the Windows companion</label>
     ${editor ? `<div class="hint">Through this controller, as each person's own account: everyone on the space gets what their roles' File access gives, and a choice on the list below narrows it.</div>` : ""}
-    ${v.node || !on ? "" : `<div class="hint bad">It has no node to run on: pick one under Nodes.</div>`}
-    <div class="logdays setrow ctlrow"${on ? "" : " hidden"}><label class="ndcap" for="rnFtpFor">Keep it on</label>
-      <select id="rnFtpFor" aria-label="how long FTP stays on">${optionList([
-        ...(v.on && v.until ? [["", `until ${new Date(v.until * 1000).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"})}, then off`]] : []),
-        ["0", "until turned off"], ["3600", "for an hour"], ["86400", "for a day"], ["604800", "for a week"]], String(d.for ?? (v.on && v.until ? "" : "0")))}</select></div>
-    <div class="logdays setrow ctlrow"${on ? "" : " hidden"}><label class="ndcap" for="rnFtpPort">Port<span class="help" data-help="the port and the ${v.span - 1} after it, which carry the data; spaces on one node are kept ${v.span} ports apart" tabindex="0">?</span></label>
-      <input id="rnFtpPort" type="number" min="1024" max="65526" step="1" inputmode="numeric" value="${esc(String(port))}" aria-label="the port its FTP server listens on">
-      <span class="dim">and the ${v.span - 1} after it</span></div>
-    ${status}
-    <div class="rnftppeople"${on || editor ? "" : " hidden"}>${v.people.map(p => {
-      const a = d.access?.[p.uid] ?? p.access;
-      return `<div class="rnftprow"><span class="grow">${esc(p.name)}</span>
-        <select data-ftpuid="${esc(p.uid)}" aria-label="${esc(p.name)}'s file access">${optionList(RN_FTP_ACCESS, a)}</select></div>`;
-    }).join("")}</div>`);
+    ${v.node || !on ? "" : `<div class="hint bad">It has no node to run on: pick one under Nodes.</div>`}`);
+  show(on, on || editor);
+  const fo = $("rnFtpFor");
+  drawHTML(fo, optionList([
+    ...(v.on && v.until ? [["", `until ${fmtTime(v.until * 1000, {weekday: "short", hour: "2-digit", minute: "2-digit"})}, then off`]] : []),
+    ["0", "until turned off"], ["3600", "for an hour"], ["86400", "for a day"], ["604800", "for a week"]], String(d.for ?? (v.on && v.until ? "" : "0"))));
+  const pi = $("rnFtpPort");
+  if (pi.value !== String(port)) pi.value = String(port);
+  $("rnFtpSpan").textContent = `and the ${v.span - 1} after it`;
+  const help = $("rnFtpPortF").querySelector(".help");
+  if (help) help.dataset.help = `the port and the ${v.span - 1} after it, which carry the data; spaces on one node are kept ${v.span} ports apart`;
+  // Said as soon as it is ticked, before anything is tried.
+  const status = on && !v.on && v.missing ? `<div class="hint bad">${esc(v.missing)}</div>`
+    : !v.on ? ""
+    : st.up ? `<div class="hint">Running. Use FTPS (FTP over explicit TLS, not SFTP) and
+        ${rnFtpSignIn(v)}. The certificate is the node's own, so the client asks to trust it once.</div>`
+    : st.why ? `<div class="hint bad">Not running: ${esc(st.why)}</div>`
+    : `<div class="hint">Starting on its node.</div>`;
+  cells[2].hidden = !status;
+  drawHTML(cells[2], status);
+  drawHTML(cells[3], v.people.map(p => {
+    const a = d.access?.[p.uid] ?? p.access;
+    return `<div class="rnftprow"><span class="grow">${esc(p.name)}</span>
+      <select data-ftpuid="${esc(p.uid)}" aria-label="${esc(p.name)}'s file access">${optionList(RN_FTP_ACCESS, a)}</select></div>`;
+  }).join(""));
+  rnFtpWireCopy(box);
   $("rnFtpOn").onchange = e => { d.on = e.target.checked; rnDrawFtp(); };
   $("rnFtpEditor").onchange = e => { d.editor = e.target.checked; rnDrawFtp(); };
-  const fo = $("rnFtpFor");
-  if (fo) fo.onchange = () => { d.for = fo.value; rnDrawFtp(); };
-  const pi = $("rnFtpPort");
-  if (pi) pi.oninput = () => { d.port = pi.value.trim(); };
-  box.querySelectorAll("[data-ftpuid]").forEach(sel => sel.onchange = () => {
+  fo.onchange = () => { d.for = fo.value; rnDrawFtp(); };
+  pi.oninput = () => { d.port = pi.value.trim(); };
+  cells[3].querySelectorAll("[data-ftpuid]").forEach(sel => sel.onchange = () => {
     d.access = {...(d.access || {}), [sel.dataset.ftpuid]: sel.value};
   });
+}
+
+function rnFtpWireCopy(box){
+  box.querySelectorAll("[data-ftpcopy]").forEach(b => b.onclick = () =>
+    copyText(b.parentElement.querySelector("code").textContent, "the FTPS address is on the clipboard"));
 }
 
 // What the draft changes, or null when nothing.
@@ -1268,7 +1674,7 @@ function rnFtpChange(){
   if (d.on !== undefined && d.on !== v.on) out.on = d.on;
   if (d.editor !== undefined && d.editor !== v.editor) out.editor = d.editor;
   if (d.port !== undefined && String(d.port) !== String(v.port)) out.port = d.port;
-  // How long it stays on (R196): sent when picked, counted from the Save.
+  // How long it stays on: sent when picked, counted from the Save.
   if (d.for !== undefined && d.for !== "" && (out.on ?? v.on)) out.for = Number(d.for);
   // A port shown for a project turned on now is its offer, and is sent.
   if (out.on && out.port === undefined) out.port = v.port;
@@ -1285,17 +1691,19 @@ async function rnSaveFtp(name, change){
 
 // ---- what this account may not do here ----
 // Why this account may not read or change the project's settings, sessions
-// and snapshots, from its row, or "" (B89).
+// and snapshots, from its row, or "".
 const rnSettingsWhy = name => (state?.projects || []).find(p => p.name === name)?.settings_why || "";
-// A section this account may not use, shown with why under it in red, the
-// server's own words naming the area and level that would open it (R255
-// step 4), not hidden as if there were nothing there.
+// A section this account may not use, shown with why under it, the
+// server's own words naming the area and level that would open it,
+// not hidden as if there were nothing there. Muted, as everything
+// a role does not give is said: a refusal is no failure, and red is
+// for what went wrong.
 function rnWhyOff(field, body, why){
-  drawHTML(body, `<div class="sub bad">${esc(why)}</div>`);
+  drawHTML(body, `<div class="sub dim">${esc(why)}</div>`);
   field.hidden = false;
 }
 
-// The project's daily snapshots (R165): each day kept, with Restore for the
+// The project's daily snapshots: each day kept, with Restore for the
 // whole tree and a box to restore one file. An administrator's, and acted on
 // at the press after a confirmation, not staged with Save: a restore is the
 // thing done when something went wrong, and it first snapshots the tree as
@@ -1305,9 +1713,8 @@ let rnSnap = null;
 // `keep`: read again in place, the section left as it is until the answer.
 function rnLoadSnapshots(name, keep = false){
   if (!keep){ rnSnap = null; $("rnSnapField").hidden = true; }
-  if (rnMode === "git") return;
-  // Not asked for where the row already says it would be refused (B89), and
-  // not drawn: what a role does not give is not shown (the operator, 21 Oct).
+  // Not asked for where the row already says it would be refused, and
+  // not drawn: what a role does not give is not shown.
   if (rnSettingsWhy(name)) return;
   return reading("rn.snapshots", async () => {
     const j = await getJSON("/api/snapshots?project=" + encodeURIComponent(name));
@@ -1331,17 +1738,16 @@ function rnDrawSnapshots(){
   $("rnSnapField").hidden = false;
   const days = rnSnap.days || [];
   if (!days.some(d => d.day === rnSnapOpen)) rnSnapOpen = "";
-  const when = d => d.at ? new Date(d.at * 1000).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}) : d.day;
-  const form = d => `<div class="snapform">
-      <label class="setrow col ctlrow snapfile"><span class="lbl">A file, from the tree's top</span>
-        <input type="text" data-snapfile placeholder="src/app.js" spellcheck="false" autocomplete="off"></label>
-      <div class="actbar"><button type="button" class="lead" data-snappin="${d.pinned ? "unpin" : "pin"}" title="${d.pinned
-        ? "let it go with the rest when it is older than the days kept" : "keep this day whatever the days kept say"}">${d.pinned ? "Unpin" : "Pin"}</button>
-        <span class="sp"></span>
-        <button type="button" data-snapcancel>Cancel</button>
-        <button type="button" data-snapone disabled>Restore file</button>
-        <button type="button" data-snapall>Restore all</button></div>
-    </div>`;
+  const when = d => d.at ? fmtTime(d.at * 1000, {dateStyle: "medium", timeStyle: "short"}) : d.day;
+  // A day opened under its line (the day stays said): one file to restore,
+  // or all of it, and its pin at the foot's left.
+  const form = d => formBox({cls: "snapform", fields: [formField(`rnSnapFile-${esc(d.day)}`, "A file, from the tree's top",
+      `<input type="text" id="rnSnapFile-${esc(d.day)}" data-snapfile placeholder="src/app.js" spellcheck="false" autocomplete="off">`, {wide: true})],
+    foot: [`<button type="button" class="lead" data-snappin="${d.pinned ? "unpin" : "pin"}" title="${d.pinned
+        ? "let it go with the rest when it is older than the days kept" : "keep this day whatever the days kept say"}">${d.pinned ? "Unpin" : "Pin"}</button>`,
+      `<button type="button" data-snapcancel>Cancel</button>`,
+      `<button type="button" data-snapone disabled>Restore file</button>`,
+      `<button type="button" data-snapall>Restore all</button>`]});
   const row = d => `<div class="row snaprec${rnSnapOpen === d.day ? " open" : ""}" data-day="${esc(d.day)}">${tblLine(SNAP_COLS, [
       `${esc(when(d))}${d.why ? ` <span class="dim">(${esc(d.why.replace(/-/g, " "))})</span>` : ""}`,
       esc(String(d.files)), esc(humanBytes(d.bytes)),
@@ -1356,16 +1762,30 @@ function rnDrawSnapshots(){
     : days.length ? "Snapshots kept is 0, so none are taken; the ones here stay until some days are kept again and they pass them."
     : "Snapshots kept is 0, so none are taken.")
     + (pinned ? ` ${pinned} pinned, kept until unpinned.` : "");
+  // A take or a restore holds its button until it is done; the list is read
+  // again in place after it.
   const act = async (b, body, ask) => {
     if (ask && !await askYes(ask)) return;
     await pressing(b, async () => {
       const j = await postJSON("/api/snapshots", {project: name, ...body});
       if (j.error) return notify(j.error, true);
       notify(body.action === "take" ? `snapshot taken: ${j.files} files`
-        : body.action === "pin" ? `${j.day} pinned: kept until unpinned`
-        : body.action === "unpin" ? `${j.day} unpinned: it goes with the rest when it is old enough`
         : `restored: ${j.wrote} written, ${j.removed} removed; undo from ${j.undo}`);
-      rnLoadSnapshots(name);
+      rnLoadSnapshots(name, true);
+    });
+  };
+  // A pin, or its letting go, is drawn on the press,
+  // and put back saying why on a refusal.
+  const pinNow = (day, action) => {
+    const was = rnSnap;
+    return drawNow(() => {
+      rnSnap = {...was, days: (was.days || []).map(d => d.day === day ? {...d, pinned: action === "pin"} : d)};
+      rnDrawSnapshots();
+      return () => { rnSnap = was; rnDrawSnapshots(); };
+    }, () => postJSON("/api/snapshots", {project: name, action, day})).then(j => {
+      if (j.error) return;
+      notify(action === "pin" ? `${j.day} pinned: kept until unpinned` : `${j.day} unpinned: it goes with the rest when it is old enough`);
+      rnLoadSnapshots(name, true);
     });
   };
   $("rnSnapRows").querySelectorAll(".snaprec").forEach(row => {
@@ -1377,8 +1797,8 @@ function rnDrawSnapshots(){
     row.querySelector("[data-snapall]").onclick = e => act(e.target, {action: "restore", day},
       `Put all of ${name} back as it was on ${day}?\n\nFiles changed since are written back and files added since are removed, on the controller and then every node. The tree as it is now is snapshotted first.`);
     const pin = row.querySelector("[data-snappin]");
-    pin.onclick = e => act(e.target, {action: pin.dataset.snappin, day}, "");
-    // Restore file wakes once a file is typed (the operator, 18 Oct).
+    pin.onclick = () => pinNow(day, pin.dataset.snappin);
+    // Restore file wakes once a file is typed.
     const one = row.querySelector("[data-snapone]"), file = row.querySelector("[data-snapfile]");
     file.oninput = () => { one.disabled = !file.value.trim(); };
     one.onclick = e => {
@@ -1411,7 +1831,8 @@ function rnLoadAuth(name){
   $("rnAddr").value = "";
   $("rnTestField").hidden = true;
   $("rnTestOut").hidden = true;
-  if (rnMode !== "git") return;
+  const p = (state?.projects || []).find(x => x.name === name);
+  if (rnMode === "project" || !p?.linked || p.may_gitauth === false) return;
   postJSON("/api/project-auth", {name})
     .then(j => {
       if (rnFor !== name || j.error) return;   // closed, or reopened elsewhere
@@ -1422,18 +1843,30 @@ function rnLoadAuth(name){
       $("rnAddr").value = j.url || "";
       $("rnAddrField").hidden = !j.url;
       $("rnTestField").hidden = !j.url;
+      // The link is its owner's: anybody else reads where it points and
+      // gives their own token, under one line saying whose it is.
+      const mine = rnLinkMine();
+      $("rnAddr").disabled = !mine;
+      $("rnAddrHint").textContent = mine
+        ? "Change it after renaming your account or organization on the host. Saving checks it is this repository: another one is refused."
+        : "Where it points, set by its owner.";
+      $("rnUnlink").hidden = !mine || $("rnUnlink").hidden;
+      const say = $("rnRepoSay");
+      say.textContent = say.textContent.replace(/ Where it links.*$/, "")
+        + (mine ? "" : ` Where it links and how it pushes are ${rnLinkOwner()}'s, its owner, to change; your own token is yours.`);
       rnDrawAuth();
       rnDrawKey();
       rnDrawStore(name);
+      rnLoadAllow(name, j.url || "");
       rnBars();
     })
     .catch(() => {});                          // the rename itself still works
 }
 
-// The project's own deploy key (the operator, 12 Oct): made or pasted here,
+// The project's own deploy key: made or pasted here,
 // shown by its public half with where the host takes it, forgotten here.
 // Shown wherever the token is: a project that may push.
-// The person's own key store, for this remote's host (R154): a token they
+// The person's own key store, for this remote's host: a token they
 // gave another repository can be this one's too, and the project says whose
 // store its token is in. Acts at the press.
 function rnDrawStore(name){
@@ -1443,20 +1876,34 @@ function rnDrawStore(name){
   let host = "";
   try{ host = new URL(String(o.url || "").replace(/^git@([^:]+):/, "https://$1/")).host.toLowerCase(); }catch(e){ host = ""; }
   const mine = (o.store || []).filter(f => f.host === host);
-  // Who has given the project a token (R159): each a person, their token
+  // Who has given the project a token: each a person, their token
   // used for their own work while they are signed in; yours removable.
   const givers = o.givers || [], me = givers.find(g => g.mine);
-  const who = givers.map(g => `<div class="setrow ctlrow"><span class="grow">${g.mine ? "Your" : esc(g.name) + "'s"} ${
-    esc(g.host || host)} token${g.login ? `, as ${esc(g.login)}` : ""}${g.live ? "" : `<span class="dim"> (signed out: not in use)</span>`}</span>${
+  // Each person's own row: their pushes and pulls run with it, everyone's
+  // at the same time (one row reading as the
+  // space's one token said only one could push).
+  const who = givers.map(g => `<div class="logdays setrow ctlrow"><span class="grow">${g.mine ? "Your" : esc(g.name) + "'s"} ${
+    esc(g.host || host)} token${g.login ? `, as ${esc(g.login)}` : ""}: ${g.mine ? "your" : "their"} pushes and pulls here use it${g.live ? "" : `<span class="dim"> (signed out: not in use)</span>`}</span>${
     g.mine ? `<button type="button" data-rnunlink="1">Take it back</button>` : ""}</div>`).join("");
+  // Pushes are off while Authentication is Off, whatever is given: said
+  // first, where a token and a passing Test read as all well
+  // (a space set to Disabled could not push, and nothing near the
+  // token said why).
+  const off = rnAuthNow === "none" && (givers.length || rnAuthOpts?.token)
+    ? `<div class="notice warn rnauthoff">${rnLinkMine()
+        ? "Pushes are off: Authentication below is Off, so nobody's token is used. Pick Each person's token there and Save."
+        : `Pushes are off: ${esc(rnLinkOwner())}, its owner, has Authentication set to Off, so nobody's token is used.`}</div>` : "";
   const said = givers.length
-    ? `<div class="hint">${givers.length === 1 ? "One person has" : givers.length + " people have"} given this space a token; each is used for their own pushes and pulls while they are signed in${
-        me ? "" : ", and yours is not among them"}.</div>`
-    : `<div class="hint">Nobody has given this space a token: pushes and pulls wait until somebody does.</div>`;
-  const rows = mine.filter(f => !(me && me.id === f.id)).map(f => `<div class="setrow ctlrow"><span class="grow">Your ${
-    esc(f.host)} token${f.login ? `, as ${esc(f.login)}` : ""}</span>
+    ? `<div class="hint">${givers.length === 1 ? "One person has" : givers.length + " people have"} given this space a token. Each person's pushes and pulls use their own, at the same time, while they are signed in${
+        me ? "" : "; yours wait until you give one"}.</div>`
+    : `<div class="hint">Nobody has given this space a token: each person's pushes and pulls wait until they give their own.</div>`;
+  // Your other tokens for this host, each told apart by when it was saved;
+  // never the one this space already uses (it was offered again, the two
+  // rows reading the same).
+  const rows = mine.filter(f => !(me && me.id === f.id)).map(f => `<div class="logdays setrow ctlrow"><span class="grow">Your ${me ? "other " : ""}${
+    esc(f.host)} token${f.login ? `, as ${esc(f.login)}` : ""}${f.at ? `, saved ${esc(fmtTime(f.at * 1000, {day: "numeric", month: "short"}))}` : ""}</span>
     <button type="button" data-rnstore="${esc(f.id)}">${me ? "Use this one instead" : "Give it to this space"}</button></div>`).join("");
-  drawHTML(box, said + who + rows);
+  drawHTML(box, off + said + who + rows);
   box.hidden = !(said || who || rows);
   box.querySelectorAll("[data-rnstore]").forEach(b => b.onclick = async () => {
     busy(b, "Linking");
@@ -1478,18 +1925,111 @@ function rnDrawStore(name){
   });
 }
 
+// ---- allow pushes: a space cloned without push rights -------------------
+
+// What Allow pushes offers, per open: the asker's kept tokens for the
+// remote's host with what the host says of each for this repository, the
+// agent's deploy keys, and the pick (a kept entry's id, "typed" or "key").
+let rnAllow = {name: "", host: "", rows: [], keys: [], pick: "typed", seq: 0};
+
+// Asked once the section knows the remote: only where the space reads its
+// remote and cannot push, and only of its owner, whose link it is.
+function rnLoadAllow(name, url){
+  const seq = ++rnAllow.seq;
+  rnAllow = {name, host: "", rows: [], keys: [], pick: "typed", seq};
+  const on = !$("rnGitNone").hidden && !!url && rnLinkMine();
+  rnAllowShow(on);
+  if (!on) return;
+  $("rnAllowToken").value = "";
+  rnDrawAllow();
+  Promise.all([postJSON("/api/link", {action: "kept", url}).catch(() => ({})), getJSON("/api/pubkeys").catch(() => ({}))]).then(([k, a]) => {
+    if (seq !== rnAllow.seq || rnFor !== name) return;
+    const rows = k.tokens || [], first = rows.find(r => r.reaches === true);
+    rnAllow = {...rnAllow, host: k.host || "", rows, keys: a.keys || [], pick: first ? first.id : "typed"};
+    rnDrawAllow();
+  });
+}
+
+// Allow pushes' cells, shown or put away together; which of the two fields
+// shows is the pick's (rnDrawAllow).
+function rnAllowShow(on){
+  $("rnAllow").hidden = !on;
+  if (!on) for (const id of ["rnAllowPicks", "rnAllowTokenField", "rnAllowKeyField"]) $(id).hidden = true;
+}
+
+function rnDrawAllow(){
+  const a = rnAllow, dead = r => r.reaches === false || r.locked;
+  const row = (v, text, off = false) =>
+    `<label class="ndcap"><input type="radio" name="rnAllowPick" value="${esc(v)}"${a.pick === v ? " checked" : ""}${off ? " disabled" : ""}> <span>${text}</span></label>`;
+  const rows = a.rows.map(r => row(r.id, `Your ${esc(a.host)} token${r.login ? `, as ${esc(r.login)}` : ""}: <span class="dim">${esc(r.said)}</span>`, dead(r)));
+  // One way to give it needs no question: the field alone.
+  const picks = rows.length || a.keys.length
+    ? rows.join("") + row("typed", rows.length ? "Use another token" : "An access token") + (a.keys.length ? row("key", "A deploy key") : "") : "";
+  drawHTML($("rnAllowPicks"), picks);
+  $("rnAllowPicks").hidden = !picks;
+  $("rnAllowTokenField").hidden = a.pick !== "typed";
+  const sel = $("rnAllowKey");
+  $("rnAllowKeyField").hidden = a.pick !== "key";
+  if (sel.dataset.built !== a.keys.map(k => k.name).join(" "))
+    { drawHTML(sel, a.keys.map(k => `<option value="${esc(k.name)}">${esc(k.name)}</option>`).join("")); sel.dataset.built = a.keys.map(k => k.name).join(" "); }
+  if (!$("rnAllowSay").classList.contains("bad"))
+    $("rnAllowSay").textContent = a.pick === "key"
+      ? "The key's public half has to be among the repository's deploy keys, with write access. It is tried first, with a push that sends nothing."
+      : "Tried first, with a push that sends nothing; then this space may push, and one space pushes to a repository.";
+  $("rnAllowPicks").onchange = e => { if (e.target.name === "rnAllowPick"){ rnAllow.pick = e.target.value; $("rnAllowSay").classList.remove("bad"); rnDrawAllow(); } };
+  $("rnAllowGo").onclick = rnAllowGo;
+}
+
+// The press: the credential tried for write on the server, and only then
+// the push rights recorded and the refusing hook taken off.
+async function rnAllowGo(){
+  const name = rnFor, a = rnAllow, say = $("rnAllowSay"), b = $("rnAllowGo");
+  const body = {name, action: "allow"};
+  if (a.pick === "typed"){
+    body.token = $("rnAllowToken").value.trim();
+    if (!body.token){ say.classList.add("bad"); say.textContent = "Type an access token that can push to this repository."; return; }
+  } else if (a.pick === "key") body.key = $("rnAllowKey").value;
+  else body.account = a.pick;
+  say.classList.remove("bad");
+  busy(b, "Trying a push");
+  let j;
+  try{ j = await postJSON("/api/link", body); }catch{ j = {error: "no answer from the dashboard"}; }
+  unbusy(b, "Allow pushes");
+  if (rnFor !== name) return j.error ? notify(`${projLabel(name)}: ${j.error}`, true) : notify(j.said);
+  if (j.error){ say.classList.add("bad"); say.textContent = j.error; return; }
+  notify(j.said);
+  $("rnAllowToken").value = "";
+  await refresh();
+  // The section as a space that may push has it: its token, its key and
+  // how it authenticates. Redrawn whole unless another section holds an
+  // unsaved change, which a redraw would drop.
+  if (rnFor !== name) return;
+  if (!rnDirty().length) renameProject(name, rnMode);
+  else { rnAllowShow(false); $("rnGitNone").firstElementChild.textContent = `${j.said}. Its token and key are here once what is unsaved is saved or reverted.`; }
+}
+
+// Where a repository links, how it pushes and its deploy key are its
+// owner's; anybody else reads them here and gives
+// or takes back their own token.
+const rnLinkMine = () => rnAuthOpts?.owner?.me !== false;
+const rnLinkOwner = () => rnAuthOpts?.owner?.name || "its owner";
+
 function rnDrawKey(){
   const f = $("rnKeyField");
   if (!rnAuthOpts || $("rnTokenField").hidden){ f.hidden = true; return; }
-  f.hidden = false;
-  const k = rnAuthOpts.deploy, pasting = !$("rnKeyPaste").hidden;
+  const k = rnAuthOpts.deploy, pasting = !$("rnKeyPaste").hidden, mine = rnLinkMine();
+  // Nothing to read and nothing to do: not drawn for somebody else.
+  f.hidden = !k && !mine;
   $("rnKeyPub").hidden = !k;
   $("rnKeyPub").textContent = k ? k.pub : "";
-  $("rnKeyMake").hidden = !!k || pasting;
-  $("rnKeyPasteBtn").hidden = !!k;
+  $("rnKeyMake").hidden = !!k || pasting || !mine;
+  $("rnKeyPasteBtn").hidden = !!k || !mine;
   $("rnKeyPasteBtn").textContent = pasting ? "Keep it" : "Paste a key";
-  $("rnKeyCopy").hidden = $("rnKeyForget").hidden = !k;
-  drawHTML($("rnKeyHint"), k
+  $("rnKeyCopy").hidden = !k;
+  $("rnKeyForget").hidden = !k || !mine;
+  drawHTML($("rnKeyHint"), !mine
+    ? `Its deploy key, made by ${esc(rnLinkOwner())}.`
+    : k
     ? `Add this on the host as a deploy key with write access${k.page ? `: <a href="${esc(k.page)}" target="_blank" rel="noopener">its deploy keys page</a>` : ""}, then pick Deploy key below and Save.`
     : pasting ? "Paste the whole private key, without a passphrase. It is kept where sessions can push with it and never read it."
     : "None made here. Make one, or paste one you have.");
@@ -1503,8 +2043,7 @@ async function rnKeyAct(action){
     j = await postJSON("/api/project-auth", {name, action,
       key: action === "key-store" ? $("rnKeyPaste").value : ""});
   }catch{ j = {error: "no answer from the dashboard"}; }
-  $(btn).disabled = false;
-  $(btn).removeAttribute("aria-busy");
+  unbusy($(btn));
   if (rnFor !== name) return;
   const out = $("rnKeyOut");
   out.classList.toggle("bad", !!j.error);
@@ -1536,22 +2075,26 @@ function rnDrawAuth(){
   const canToken = stored || typed;
   const canKey = rnAuthOpts.ssh;
 
-  const closed = stored && !rnClearToken;
-  $("rnToken").disabled = closed;
-  $("rnToken").placeholder = closed ? "stored: cleared below to replace it"
-                                    : "ghp_… or github_pat_…";
-  $("rnTokenClear").hidden = !(rnAuthOpts.token && !typed);
+  // The field is the asker's own token: typed, it
+  // replaces theirs; their row below takes it back. A token kept as the
+  // space's own, from before each person gave their own, is its owner's to
+  // clear.
+  const mineGiven = (rnAuthOpts.givers || []).some(g => g.mine);
+  $("rnToken").disabled = false;
+  $("rnToken").placeholder = mineGiven ? "type a new one to replace yours" : "ghp_… or github_pat_…";
+  $("rnTokenClear").hidden = !(rnAuthOpts.own && rnLinkMine() && !typed);
   $("rnTokenClear").textContent = rnClearToken
-    ? "Keep the stored token after all"
-    : "Clear the stored token, and type another";
+    ? "Keep the space's own token after all"
+    : "Clear the token kept as the space's own";
 
   $("rnAuthField").hidden = false;
   // Disabled is always takeable: it is the absence of a credential rather than
   // the presence of one, and it is the honest answer for a project you want
   // pushing nowhere for now.
-  $("rnAuthNone").disabled = false;
-  $("rnAuthKey").disabled = !canKey;
-  $("rnAuthToken").disabled = !canToken;
+  const mine = rnLinkMine();
+  $("rnAuthNone").disabled = !mine;
+  $("rnAuthKey").disabled = !canKey || !mine;
+  $("rnAuthToken").disabled = !canToken || !mine;
   segPick(["rnAuthNone", "rnAuthKey", "rnAuthToken"], {none: "rnAuthNone", ssh: "rnAuthKey", https: "rnAuthToken"}[rnAuthPick]);
   // The pick is NOT moved out from under the operator when clearing a token
   // takes its ground away. It stays where they put it and Save refuses, which
@@ -1561,31 +2104,33 @@ function rnDrawAuth(){
   const changed = rnAuthPick !== rnAuthNow;
   $("rnAuthHint").classList.toggle("bad", invalid);
   $("rnAuthHint").textContent = invalid
-    ? "Access token is picked but none will be stored: type one above, keep the "
-      + "stored one, or pick Deploy key or Disabled."
+    ? "Each person's token is picked but nobody's will be given: give yours above, "
+      + "or pick Deploy key or Off."
     : (rnAuthNow === "ssh"
         ? "Pushes use the deploy key. "
       : rnAuthNow === "https"
-        ? "Pushes use this space's access token. "
-        : "Nothing is set, so a push is refused. ")
-      + (changed
+        ? "Each person's pushes and pulls use their own token, at the same time. "
+        : "Pushes are off: no credential is used. ")
+      + (!mine
+          ? `${rnLinkOwner()}, its owner, sets this.`
+        : changed
           ? (rnAuthPick === "https"
-              ? "Saving switches pushes to the token; the key stays."
+              ? "Saving switches everyone's pushes to their own tokens; the key stays."
             : rnAuthPick === "ssh"
-              ? "Saving switches pushes back to the deploy key; the token "
-                + (rnClearToken ? "is cleared." : "stays stored.")
-              : "Saving removes the credential; pushing is refused until you pick one.")
+              ? "Saving switches pushes back to the deploy key; "
+                + (rnClearToken ? "the space's own token is cleared." : "every token stays given.")
+              : "Saving turns pushes off for everyone until you pick one; the tokens and the key stay.")
         : !canToken && !canKey
-          ? "Nothing is stored to switch to: set a token above, or clone it "
+          ? "Nothing is given to switch to: give your token above, or clone it "
             + "again with a deploy key."
         : !canToken
-          ? "No token is stored for it: set one above and this becomes a choice."
+          ? "Nobody has given it a token yet: give yours above and this becomes a choice."
         : !canKey
           ? "It has no deploy-key remote to go back to: it has only ever used https."
         : "Switching keeps every credential it has; nothing is removed either way.");
 }
 
-// Test (the operator, 7 Oct): a read and a dry-run push with what the
+// Test: a read and a dry-run push with what the
 // project authenticates with, or with the token typed above and not saved
 // yet, and what it is missing in red under the button (projects.auth_test).
 async function rnTestAuth(){
@@ -1598,9 +2143,7 @@ async function rnTestAuth(){
     j = await postJSON("/api/project-auth", {name, action: "test",
       token: $("rnToken").disabled ? "" : $("rnToken").value.trim()});
   }catch{ j = {error: "no answer from the dashboard"}; }
-  btn.disabled = false;
-  btn.removeAttribute("aria-busy");
-  btn.textContent = "Test";
+  unbusy(btn);
   if (rnFor !== name) return;                   // closed, or reopened elsewhere
   const missing = j.missing || [];
   const good = !j.error && !missing.length;
@@ -1617,19 +2160,19 @@ async function rnTestAuth(){
 
 const rnAuthSet = m => { if (rnAuthPick === m) return; rnAuthPick = m; rnDrawAuth(); };
 
-// A rename is the name shown and nothing else (R154): the directory, the
+// A rename is the name shown and nothing else: the directory, the
 // notebook, the sessions and the containers stay where they are, so nothing
 // has to be closed first.
-// Where the project is on disk, and its id, under the name (the operator,
-// 8 Oct): the name shown is a label, the folder is the project's for good.
+// Where the project is on disk, and its id, under the name:
+// the name shown is a label, the folder is the project's for good.
 function rnFolderLine(name){
   const pid = (state?.projects || []).find(p => p.name === name)?.pid;
   return `Folder: /workspace/${name}${pid ? ` · space #${pid}` : ""}. Renaming changes the name shown, never the folder.`;
 }
 
 // A shown name by GitHub's rules for a repository's, as the server keeps it
-// (registry.clean_name): letters, digits, - _ and . only, each run of
-// anything else one -, at most 100 (the operator, 9 Oct).
+// (registry.clean_name): letters, digits, - _ and. only, each run of
+// anything else one -, at most 100.
 function ghName(raw){
   const s = String(raw || "").trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "")
     .slice(0, 100).replace(/-+$/, "");
@@ -1667,16 +2210,16 @@ function closeRename(){
   $("rnmodal").hidden = true; rnFor = null;
 }
 
-// ---- each section's own Save and Revert (the operator, 10 Oct) ---------------
+// ---- each section's own Save and Revert ---------------
 // Every section that holds a setting carries its own Save and Revert at its
 // foot, as the notebook's other views do (nb-core.js sectBar), and they write
 // or put back that section's fields and nothing else. One Save at the foot of
 // eleven sections was a long way from the field it saved, and its first press
 // with a session running only asked a question: a person who pressed it once
-// and moved on had saved nothing (Reads on AerieOS, 10 Oct). Where the
+// and moved on had saved nothing (Reads on AerieOS). Where the
 // section holds something a running session takes only when it starts, its
 // bar offers both answers at once: Save, keep it running and Save and end it.
-const RN_SECTS = ["project", "people", "repo", "runs", "files", "sees", "tools", "build", "releases", "claude", "yours"];
+const RN_SECTS = ["project", "people", "repo", "runs", "files", "sees", "tools", "build", "releases", "agents", "yours"];
 // The settings' fields, a row each: `k` its name in rnPrefWas and in what
 // /api/prefs takes, `sect` the section whose Save writes it, `label` what a
 // change to it is called, `atStart` on one a running session takes only when
@@ -1695,6 +2238,12 @@ const RN_SECTS = ["project", "people", "repo", "runs", "files", "sees", "tools",
 // A row with no `id` is a field with code of its own in each of those
 // places (rnPrefsOf, the fills, rnEnc, rnRevertSect, rnDec, rnSubmit): a
 // list, a set of ticks, several dials in one string.
+// A row's `norm` is the one reading of its value both sides of a comparison
+// go through, the saved one and the one on the form: a line typed with
+// outer spaces, or a list typed without a space after its commas, is the
+// value it is saved as and never a change of its own.
+const rnTrimmed = v => String(v ?? "").trim();
+const rnListed = v => String(v ?? "").split(",").map(x => x.trim()).filter(Boolean).join(", ");
 const RN_FIELDS = [
   {k: "node", sect: "runs", label: "Node", atStart: true},
   {k: "nodes", sect: "runs", label: "Node", atStart: true},
@@ -1710,53 +2259,60 @@ const RN_FIELDS = [
   {k: "tc_off", sect: "tools", label: "Toolchains", atStart: true},
   {k: "packs_on", sect: "tools", label: "Tool packs", atStart: true},
   {k: "build", id: "rnBuildCmd", sect: "build", label: "Build",
-   of: p => p?.prefs?.build || "", read: el => el.value.trim()},
+   of: p => p?.prefs?.build || "", read: el => el.value, norm: rnTrimmed},
   {k: "test", id: "rnTestCmd", sect: "build", label: "Test",
-   of: p => p?.prefs?.test || "", read: el => el.value.trim()},
+   of: p => p?.prefs?.test || "", read: el => el.value, norm: rnTrimmed},
+  // Stored as a yes or no, picked as where the build folders go.
+  {k: "build_local", id: "rnBuildLocal", sect: "build", label: "Gradle builds into",
+   of: p => p?.prefs?.build_local === false ? "off" : "on", read: el => el.value || "on", out: v => v !== "off"},
   // Typed as one line, stored as a list.
   {k: "outputs", id: "rnOutputs", sect: "build", label: "Outputs",
-   of: p => (p?.prefs?.outputs || []).join(", "), read: el => el.value.trim(),
+   of: p => (p?.prefs?.outputs || []).join(","), read: el => el.value, norm: rnListed,
    out: v => v.split(",").map(x => x.trim()).filter(Boolean)},
   // A count left blank is not sent, and the server keeps the one it has.
   {k: "capture_days", id: "rnCaptureDays", sect: "build", label: "Captures kept", atStart: true,
-   of: p => String(p?.prefs?.capture_days ?? 7), read: el => el.value.trim(), out: v => v !== "" ? +v : undefined},
+   of: p => String(p?.prefs?.capture_days ?? 7), read: el => el.value, norm: rnTrimmed, out: v => v !== "" ? +v : undefined},
   {k: "snapshot_days", id: "rnSnapDays", sect: "build", label: "Snapshots kept", atStart: true,
-   of: p => String(p?.prefs?.snapshot_days ?? 14), read: el => el.value.trim(), out: v => v !== "" ? +v : undefined},
+   of: p => String(p?.prefs?.snapshot_days ?? 14), read: el => el.value, norm: rnTrimmed, out: v => v !== "" ? +v : undefined},
   {k: "dev_keep", id: "rnDevKeep", sect: "build", label: "Dev builds kept", atStart: true,
-   of: p => String(p?.prefs?.dev_keep ?? 3), read: el => el.value.trim(), out: v => v !== "" ? +v : undefined},
+   of: p => String(p?.prefs?.dev_keep ?? 3), read: el => el.value, norm: rnTrimmed, out: v => v !== "" ? +v : undefined},
   {k: "release_gate", id: "rnRelGate", sect: "releases", label: "A fixed bug with no changelog line",
    of: p => p?.prefs?.release_gate === "warn" ? "warn" : "refuse", read: el => el.value || "refuse"},
   // Stored as a yes or no, picked as "on" or "off".
   {k: "files_table", id: "rnRelTable", sect: "releases", label: "What each file is for",
    of: p => p?.prefs?.files_table === false ? "off" : "on", read: el => el.value || "on", out: v => v !== "off"},
-  {k: "gate", sect: "claude", label: "Agents may"},
-  {k: "test_change", sect: "claude", label: "During a test run, a change asked for", atStart: true},
-  {k: "agents_off", sect: "claude", label: "Coding agents"},
-  {k: "agent_default", sect: "claude", label: "Start opens"},
-  {k: "agent_slots", id: "rnAgentSlots", sect: "claude", label: "Sessions of one agent",
+  {k: "gate", sect: "agents", label: "Agents may"},
+  {k: "test_change", sect: "agents", label: "During a test run, a change asked for", atStart: true},
+  {k: "agents_off", sect: "agents", label: "Coding agents"},
+  {k: "agent_default", sect: "agents", label: "Start opens"},
+  {k: "agent_slots", id: "rnAgentSlots", sect: "agents", label: "Sessions of one agent",
    of: p => String(p?.prefs?.agent_slots ?? 3), read: el => el?.value || "3"},
-  {k: "devbuild", id: "rnGateDocker", sect: "claude", label: "Agents may", dial: "deny"},
-  {k: "makevms", id: "rnGateVms", sect: "claude", label: "Agents may", dial: "deny"},
-  {k: "vm_caps", sect: "claude", label: "Its VMs may hold"},
-  {k: "installpacks", id: "rnGatePacks", sect: "claude", label: "Agents may", dial: "ask"},
-  {k: "report", id: "rnGateReport", sect: "claude", label: "Agents may", dial: "auto"},
-  {k: "sign", id: "rnGateSign", sect: "claude", label: "Agents may", dial: "ask"},
-  {k: "keys", id: "rnGateKeys", sect: "claude", label: "Agents may", dial: "ask"},
-  {k: "release", id: "rnGateRelease", sect: "claude", label: "Agents may", dial: "ask"},
-  {k: "pc", id: "rnGatePc", sect: "claude", label: "Agents may", dial: "deny"},
-  {k: "version", sect: "claude", label: "Move the version"},
+  {k: "devbuild", id: "rnGateDocker", sect: "agents", label: "Agents may", dial: "deny"},
+  {k: "makevms", id: "rnGateVms", sect: "agents", label: "Agents may", dial: "deny"},
+  {k: "kube", id: "rnGateKube", sect: "agents", label: "Agents may", dial: "deny"},
+  {k: "discord", id: "rnGateDiscord", sect: "agents", label: "Agents may", dial: "deny"},
+  {k: "schedules", id: "rnGateSched", sect: "agents", label: "Agents may", dial: "ask"},
+  {k: "vm_caps", sect: "agents", label: "Its VMs may hold"},
+  {k: "installpacks", id: "rnGatePacks", sect: "agents", label: "Agents may", dial: "ask"},
+  {k: "report", id: "rnGateReport", sect: "agents", label: "Agents may", dial: "auto"},
+  {k: "sign", id: "rnGateSign", sect: "agents", label: "Agents may", dial: "ask"},
+  {k: "keys", id: "rnGateKeys", sect: "agents", label: "Agents may", dial: "ask"},
+  {k: "release", id: "rnGateRelease", sect: "agents", label: "Agents may", dial: "ask"},
+  {k: "pc", id: "rnGatePc", sect: "agents", label: "Agents may", dial: "deny"},
+  {k: "version", sect: "agents", label: "Move the version"},
   {k: "reply", id: "rnReply", sect: "yours", label: "Replies", atStart: true, of: p => p?.yours?.reply || ""},
   {k: "asks", id: "rnAsks", sect: "yours", label: "Questions", atStart: true, of: p => p?.yours?.asks || ""},
   {k: "git_name", id: "rnGitName", sect: "yours", label: "Commit name and email", atStart: true,
-   of: p => p?.yours?.git_name || "", read: el => el.value.trim()},
+   of: p => p?.yours?.git_name || "", read: el => el.value, norm: rnTrimmed},
   {k: "git_email", id: "rnGitEmail", sect: "yours", label: "Commit name and email", atStart: true,
-   of: p => p?.yours?.git_email || "", read: el => el.value.trim()},
+   of: p => p?.yours?.git_email || "", read: el => el.value, norm: rnTrimmed},
 ];
 const RN_SIMPLE = RN_FIELDS.filter(f => f.id);
 // A simple field's value from a project's row; its value on the form now;
 // and every simple field as /api/prefs takes it, from what rnDec answers.
-const rnFieldOf = (f, p) => f.dial ? rnDialVal(p, f.k, f.dial) : f.of(p);
-const rnFieldNow = f => f.read ? f.read($(f.id)) : $(f.id).value || f.dial || "";
+const rnFieldSame = (f, v) => f.norm ? f.norm(v) : v;
+const rnFieldOf = (f, p) => f.dial ? rnDialVal(p, f.k, f.dial) : rnFieldSame(f, f.of(p));
+const rnFieldNow = f => rnFieldSame(f, f.read ? f.read($(f.id)) : $(f.id).value || f.dial || "");
 const rnFieldsOut = v => Object.fromEntries(
   RN_SIMPLE.map(f => [f.k, f.out ? f.out(v[f.k]) : v[f.k]]).filter(([, x]) => x !== undefined));
 // Which section each of rnPrefWas's fields is in, and what it is called.
@@ -1779,7 +2335,7 @@ function rnEnc(){
           // prefs.nodes: one list on screen, two settings underneath.
           hosts: !drawn ? rnPrefWas.hosts : rnMoreIds().filter(id => rnHostIds().has(id)).join(","),
           // The space's hosting nodes this repository keeps its containers
-          // off (R223): the rows unticked.
+          // off: the rows unticked.
           hosts_off: $("rnHostsOwn")?.hidden !== false ? rnPrefWas.hosts_off
             : [...$("rnHostsOwnBox").querySelectorAll("input:not(:checked)")].map(i => i.value).join(","),
           reads: [...$("rnReads").querySelectorAll("input:checked")].map(i => i.value).join(","),
@@ -1790,7 +2346,7 @@ function rnEnc(){
           packs_on: rnToolsList === null ? rnPrefWas.packs_on
             : rnRowsList(rnPrefWas.packs_on, $("rnTools").querySelectorAll("input[data-pack]"), i => i.checked),
           agents_off: [...$("rnAgents").querySelectorAll("input:not(:checked)")].map(i => i.value).join(","),
-          agent_default: $("rnAgentDefault")?.value || "claude",
+          agent_default: $("rnAgentDefault")?.value || agentFirst()?.id || "",
           sees: $("rnSees").value.split(",").map(x => x.trim()).filter(Boolean).join(", "),
           reaches: JSON.stringify(rnReachNow()),
           gate: gateKey(rnGateNow()),
@@ -1831,47 +2387,60 @@ const rnDirty = () => RN_SECTS.filter(s => rnSectChanges(s).said.length);
 // The bars, put in once and then kept in step with what is typed: dead
 // rather than gone while there is nothing to save, so nothing moves under a
 // thumb (sectBar's rule).
-// Opened from the git host's door (the chain) the dialog is the Repository
-// section alone, and its Save and Revert sit in the foot beside Unlink (the
-// operator, 30 Oct), not on a line of their own above it.
-let rnGitDoor = false;
+// A section bar's own verbs: a form's foot holds others beside them (Unlink).
+const RN_VERBS = "[data-rnsave],[data-rnkeep],[data-rnrevert],[data-rnend]";
 function rnBars(){
   if (rnFor === null) return;
   const enc = rnEnc(), running = !!myLiveSession(rnFor);
   for (const sect of RN_SECTS){
     const body = document.querySelector(`details.rngroup[data-sect="rn:${sect}"] > .body`);
     if (!body) continue;
-    // By its name, wherever it sits: the foot holds the repository's on
-    // the git door; and the box moves out of the dialog into the Settings
-    // view, so it is looked for in the page, not the dialog.
+    // By its name, wherever it sits: the box moves out of the dialog into
+    // the Settings view, so it is looked for in the page, not the dialog.
     let bar = document.querySelector(`.rnbar[data-rnbar="${sect}"]`);
     if (!bar){
-      body.insertAdjacentHTML("beforeend", `<div class="field rnbarf"><div class="actbar sectbar rnbar" data-rnbar="${sect}">
-        <span class="state"></span><span class="sp"></span>
-        <button type="button" data-rnsave="${sect}">Save</button>
+      const verbs = `<button type="button" data-rnsave="${sect}">Save</button>
         <button type="button" data-rnkeep="${sect}" hidden>Save, keep it running</button>
         <button type="button" class="caution" data-rnrevert="${sect}">Revert</button>
-        <button type="button" class="danger" data-rnend="${sect}" hidden>Save and end it</button></div></div>`);
-      bar = body.querySelector(":scope > .rnbarf > .rnbar");
+        <button type="button" class="danger" data-rnend="${sect}" hidden>Save and end it</button>`;
+      // A section that is a form (rnDrawForms) has its bar as the form's foot,
+      // ending where its fields end; the rest keep one under their fields.
+      const foot = body.querySelector(":scope > .fbox > .ffoot");
+      if (foot){
+        foot.classList.add("sectbar", "rnbar");
+        foot.dataset.rnbar = sect;
+        foot.insertAdjacentHTML("beforeend", verbs);
+        bar = foot;
+      } else {
+        body.insertAdjacentHTML("beforeend", `<div class="field rnbarf"><div class="actbar sectbar rnbar" data-rnbar="${sect}">
+          <span class="state"></span><span class="sp"></span>${verbs}</div></div>`);
+        bar = body.querySelector(":scope > .rnbarf > .rnbar");
+      }
     }
     // A remote it can only read has nothing here to save (rnGitNone), nor
-    // has the Settings view, which says what the remote is and opens its
-    // door (rnRepoSum, B813).
-    bar.parentElement.hidden = sect === "repo" && (!$("rnGitNone").hidden || !$("rnRepoSum").hidden);
-    const foot = $("rnUnlink")?.parentElement, wrap = bar.parentElement;
-    if (sect === "repo" && rnGitDoor && foot && wrap.parentElement !== foot) foot.insertBefore(wrap, $("rnDelete"));
-    else if (!(sect === "repo" && rnGitDoor) && wrap.parentElement !== body) body.appendChild(wrap);
+    // has one not linked yet, whose one press is Link (rnRepoSum).
+    const wrap = bar.classList.contains("ffoot") ? bar : bar.parentElement;
+    wrap.hidden = sect === "repo" && (!$("rnGitNone").hidden
+      || ["rnTokenField", "rnAuthField", "rnAddrField"].every(id => $(id).hidden));
+    if (wrap !== bar && wrap.parentElement !== body) body.appendChild(wrap);
+    // A form's group with nothing on show is not drawn: a repository's own
+    // Nodes group, on a space with no node, was a hairline over nothing.
+    // A group none of whose cells shows is not drawn; one its own code shows
+    // and hides (Its VMs may hold, by the Make VMs dial) is left to it.
+    for (const g of body.querySelectorAll(":scope > .fbox > .fgroup:not([data-own-show])")) g.hidden = !g.querySelector(":scope > .fgrid > :not([hidden])");
     if (bar.dataset.busy) continue;
     const {said, start} = rnSectChanges(sect, enc);
     const ask = running && start.length > 0;
     const st = bar.querySelector(".state");
+    // A save says so on its bar until the next change in the section.
+    if (said.length) delete bar.dataset.saved;
     if (!st.classList.contains("bad"))
-      st.textContent = !said.length ? ""
+      st.textContent = !said.length ? (bar.dataset.saved ? "Saved" : "")
         : ask ? `${said.join(", ")} changed; its running session takes ${start.join(", ")} only when it starts`
         : `${said.join(", ")} changed`;
     bar.querySelector("[data-rnsave]").hidden = ask;
     bar.querySelector("[data-rnkeep]").hidden = bar.querySelector("[data-rnend]").hidden = !ask;
-    for (const b of bar.querySelectorAll("button")) b.disabled = !said.length;
+    for (const b of bar.querySelectorAll(RN_VERBS)) b.disabled = !said.length;
   }
 }
 
@@ -1909,7 +2478,7 @@ function rnRevertSect(sect){
     rnReachDraft = JSON.parse(w.reaches || "[]");
     rnReachEdit = null;
     rnDrawReach();
-  } else if (sect === "claude"){
+  } else if (sect === "agents"){
     const g = String(w.gate).split(",");
     Object.values(GATE_IDS).forEach((id, i) => { $(id).value = g[i] || "auto"; });
     $("rnTestChange").value = w.test_change; rnVmCapsSet(w.vm_caps);
@@ -1947,18 +2516,41 @@ function rnDec(w){
 // were saved, so nothing typed elsewhere goes with it. `end` is the answer
 // to a running session, from the bar's two buttons.
 async function rnSubmit(sect, end = false){
-  const name = rnFor;
+  const name = rnFor, opens = rnOpens;
   const bar = document.querySelector(`.rnbar[data-rnbar="${sect}"]`);
-  const fail = m => { rnBarSay(sect, m); return false; };
+  // The press answers at once: the button it was says Saving and the bar's
+  // verbs go dead before the read of the space below, which on a busy
+  // controller is seconds in which the bar said nothing and Save stayed lit.
+  const pressed = bar.querySelector(end ? "[data-rnend]" : "[data-rnkeep]:not([hidden])") || bar.querySelector("[data-rnsave]");
+  const word = pressed.textContent;
+  bar.dataset.busy = "1";
+  delete bar.dataset.saved;
+  bar.querySelectorAll(RN_VERBS).forEach(b => { b.disabled = true; });
+  busy(pressed, "Saving");
+  const fail = m => { delete bar.dataset.busy; unbusy(pressed, word); rnBars(); rnBarSay(sect, m); return false; };
   rnBarSay(sect, "");
   const enc = rnEnc();
   const mine = Object.keys(RN_WAS).filter(k => RN_WAS[k][0] === sect);
   // What this section holds that somebody else saved since these settings
   // were opened (another person, another window): refused once, naming it,
-  // so their change is not written over unseen (the operator, 17 Oct); a
+  // so their change is not written over unseen; a
   // second press writes this one's over it. Read against the project as it
-  // is now, the poll asked first.
+  // is now, the poll asked first. The one form is every space's in turn, so
+  // what this save sends is read from it before that wait, and a save whose
+  // settings were closed or opened on another space meanwhile sends nothing.
+  // The name and the remote are their own sections' alone.
+  const to = sect === "project" ? $("rnName").value : projLabel(name);
+  const token = sect === "repo" ? $("rnToken").value.trim() : "";
+  const auth = sect === "repo" && rnAuthPick && rnAuthPick !== rnAuthNow ? rnAuthPick : "";
+  const clear_token = sect === "repo" && rnClearToken && !token;
+  const addrNow = $("rnAddr").value.trim();
+  const address = sect === "repo" && !$("rnAddrField").hidden && rnAuthOpts?.url && addrNow && addrNow !== rnAuthOpts.url
+    ? addrNow : "";
+  const tokenKept = !!(rnAuthOpts?.token && !rnClearToken) || !!token;
+  const httpsPicked = sect === "repo" && rnAuthPick === "https";
+  const ftpChange = sect === "files" ? rnFtpChange() : null;
   await refresh().catch(() => {});
+  if (rnFor !== name || rnOpens !== opens) return fail("");
   const now = rnPrefsOf((state?.projects || []).find(x => x.name === name));
   const theirs = mine.filter(k => k !== "version" && String(now[k] ?? "") !== String(rnPrefWas[k] ?? "")
                                && String(now[k] ?? "") !== String(enc[k] ?? ""));
@@ -1974,14 +2566,6 @@ async function rnSubmit(sect, end = false){
   const {start} = rnSectChanges(sect, enc);
   const prefsChanged = mine.some(k => k !== "version" && String(enc[k] ?? "") !== String(rnPrefWas[k] ?? ""));
   const running = !!myLiveSession(name);
-  // The name and the remote are their own sections' alone.
-  const to = sect === "project" ? $("rnName").value : projLabel(name);
-  const token = sect === "repo" ? $("rnToken").value.trim() : "";
-  const auth = sect === "repo" && rnAuthPick && rnAuthPick !== rnAuthNow ? rnAuthPick : "";
-  const clear_token = sect === "repo" && rnClearToken && !token;
-  const addrNow = $("rnAddr").value.trim();
-  const address = sect === "repo" && !$("rnAddrField").hidden && rnAuthOpts?.url && addrNow && addrNow !== rnAuthOpts.url
-    ? addrNow : "";
   if (!to.trim()) return fail("a new name is needed");
   if (merged.capture_days !== "" && !/^\d{1,3}$/.test(merged.capture_days))
     return fail("captures kept is a number of days, 0 to 365");
@@ -1991,29 +2575,24 @@ async function rnSubmit(sect, end = false){
     return fail("dev builds kept is a number of builds, 0 to 99");
   // The one combination this will not write: authenticating with a token it
   // is being told to throw away.
-  if (sect === "repo" && rnAuthPick === "https" && !((rnAuthOpts?.token && !rnClearToken) || token))
+  if (httpsPicked && !tokenKept)
     return fail("pick a credential that will exist: there will be no access token after this save");
   const renaming = to.trim().replace(/\s+/g, " ") !== projLabel(name);
   const needRename = renaming || !!token || !!auth || clear_token || !!address;
   const restartNow = !!end && running && start.length > 0;
-  bar.dataset.busy = "1";
-  const pressed = bar.querySelector(end ? "[data-rnend]" : running && start.length ? "[data-rnkeep]" : "[data-rnsave]");
-  const word = pressed.textContent;
-  bar.querySelectorAll("button").forEach(b => { b.disabled = true; });
-  busy(pressed, "Saving");
-  const stop = m => { delete bar.dataset.busy; unbusy(pressed, word); rnBars(); return fail(m); };
+  const stop = fail;
   try{
     if (prefsChanged){
-      // This section's own fields alone (the operator, 17 Oct): every field
+      // This section's own fields alone: every field
       // went with every save, the others as this window last read them, so a
       // save here put back what somebody had changed in another section.
       // ...and from a repository's view never the space's: they are drawn
       // there dead, and the repository's narrowed hosting list sent as the
-      // space's would have cut the space's own (R223).
+      // space's would have cut the space's own.
       const only = new Set(mine.filter(k => !(rnSpaceOn && RN_GROUP.has(k))));
       const pick = o => Object.fromEntries(Object.entries(o).filter(([k]) => only.has(k)));
       const j = await postJSON("/api/prefs", {project: name, restart: restartNow,
-                              // The project's own door writes the project's defaults (R208 step 6);
+                              // The project's own door writes the project's defaults;
                               // a notebook writes this repository's overrides.
                               scope: rnMode === "project" ? "project" : "repository",
                               ...pick({node: v.node, nodes: v.nodes, hosts: v.hosts, hosts_off: v.hosts_off, reads: v.reads, sees: v.sees, reaches: v.reaches,
@@ -2040,11 +2619,10 @@ async function rnSubmit(sect, end = false){
     }
     // Move the version is version.py's policy: written where the Artifacts
     // tab writes it, so the two never disagree.
-    if (sect === "claude" && enc.version !== rnPrefWas.version){
+    if (sect === "agents" && enc.version !== rnPrefWas.version){
       const j = await postJSON("/api/version", {project: name, action: "policy", policy: enc.version});
       if (j.error) return stop(j.error);
     }
-    const ftpChange = sect === "files" ? rnFtpChange() : null;
     if (ftpChange){
       const why = await rnSaveFtp(name, ftpChange);
       if (why) return stop(why);
@@ -2066,6 +2644,7 @@ async function rnSubmit(sect, end = false){
   // what is typed in them.
   rnPrefWas = merged;
   delete bar.dataset.busy;
+  bar.dataset.saved = "1";
   unbusy(pressed, word);
   rnBarSay(sect, "");
   rnBars();
@@ -2082,8 +2661,8 @@ async function rnSubmit(sect, end = false){
 // touched at all. Putting one back is a mv. Friction proportionate to a
 // reversible act, and the dialog names the path so the reversal is obvious.
 async function deleteProject(name){
-  // What keeps running with no project while it is in the trash (the
-  // operator, 26 Oct), said before it is asked.
+  // What keeps running with no project while it is in the trash,
+  // said before it is asked.
   const own = await postJSON("/api/repos", {action: "owned", name});
   const left = [own.containers?.length ? `Its container${own.containers.length === 1 ? "" : "s"} ${own.containers.join(", ")} keep${own.containers.length === 1 ? "s" : ""} running, given to no space until it is put back.` : "",
                 own.vms?.length ? `Its VM${own.vms.length === 1 ? "" : "s"} ${own.vms.join(", ")} keep${own.vms.length === 1 ? "s" : ""} running under No space, an administrator's to act on.` : ""].filter(Boolean).join(" ");
@@ -2092,13 +2671,12 @@ async function deleteProject(name){
       + `roadmap, bugs, versions and memories stay where they are, `
       + `and Put back in the trash returns all of it.${left ? "\n\n" + left : ""}\n\n`
       + `Close its terminals first.`)) return;
-  try{
-    const j = await postJSON("/api/trash", {name});
-    if (j.error){ notify(j.error, true); return; }
-    // The path is named back because it may not be the one the dialog said:
-    // a second delete of the same name is numbered rather than overwriting the
-    // first, and the first is exactly the copy somebody would want back.
-    notify(`${projLabel(name)} moved to ${j.to}`);
-  }catch(e){ notify("delete failed: " + failWords(e), true); }
-  refresh();
+  // Its row leaves its card on the press (goNow), and comes back saying why
+  // on a refusal.
+  const label = projLabel(name);
+  // The path is named back because it may not be the one the dialog said:
+  // a second delete of the same name is numbered rather than overwriting the
+  // first, and the first is exactly the copy somebody would want back.
+  await goNow("repo:" + name, {redraw: pjRedraw, send: () => postJSON("/api/trash", {name}),
+    after: async j => { notify(`${label} moved to ${j.to}`); await refresh(); }});
 }

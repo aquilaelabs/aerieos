@@ -1,9 +1,9 @@
 // The notebook's Permissions view: everything a session may do on this
-// project, in one place (the operator, 22 Oct: the dials were split between
+// project, in one place (the dials were split between
 // the Settings view's Agents may and the Git view's push policy). Beside
 // Overview and Settings in the Overview group.
 // One classic script beside index.html, the shape tab-*.js has (docs/nodes.md
-// §13): same page, same global scope, one file per notebook view (R60).
+// §13): same page, same global scope, one file per notebook view.
 //
 // A factory rather than a script that runs: makeNotebook calls it per
 // notebook with the notebook's element lookup, its state object and its
@@ -13,14 +13,14 @@
 
 function nbPermsView({$, nb, project, root}){
   const view = () => root.querySelector('.nbview[data-view="permissions"]');
-  // The project settings' own section (rn:claude), lent to this view while it
+  // The project settings' own section (rn:agents), lent to this view while it
   // is on screen and handed back to its place in the form on the way out
   // (rnDialsHome), so there is one set of fields, one set of handlers and its
   // own Save and Revert, as the Settings view lends the whole form.
   function lendDials(){
     const host = view()?.querySelector(".permdials > .box");
     // Not a fading view's still copy of it (ghostOf), which holds one too.
-    const sect = [...document.querySelectorAll('details[data-sect="rn:claude"]')].find(d => !d.closest(".fghost"));
+    const sect = [...document.querySelectorAll('details[data-sect="rn:agents"]')].find(d => !d.closest(".fghost"));
     if (!host || !sect) return;
     if (sect.parentElement === host && rnFor === project) return;
     rnDialsHome();
@@ -36,37 +36,47 @@ function nbPermsView({$, nb, project, root}){
     rnBars();
   }
 
-  // What a session may do with the remote (roadmap R36), moved here from
+  // What a session may do with the remote, moved here from
   // the Git view: staged until Apply, enforced on the relay; a local commit
   // or merge cannot be forbidden, and the bar says so. The third is whether
   // a push with lines that look sensitive waits on the bell for a person
-  // (R219) or goes without the hold.
+  // or goes without the hold.
   let draft = {};
+  // A pick not applied yet is unsaved work, as the git host's picks under it
+  // are: leaving the view or closing the notebook asks first, and answering
+  // drops it.
+  nb.stage("permissions:push", {
+    count: () => Object.keys(draft).length,
+    revert: () => { if (!Object.keys(draft).length) return; draft = {}; drawPush(); }});
   const GITPOL_DEFAULT = {push: "allow", main: "deny", scan: "hold"};   // prefs.GITPOL_DEFAULT
   function drawPush(){
     const host = view()?.querySelector(".permgit");
     if (!host) return;
     const p = (state?.projects || []).find(x => x.name === project);
     const locked = !!p?.locked_me || !!projWriteWhy(project);
-    const saved = p?.prefs?.gitpol || {}, pol = {...saved, ...draft};
+    // Each part the space's default until this repository sets it apart:
+    // "as the space (word)" first, as every dial here is.
+    const saved = {}, pol = {...(p?.prefs?.gitpol || {})};
+    for (const k of Object.keys(GITPOL_DEFAULT)) saved[k] = rnDialVal(p, `gitpol.${k}`, GITPOL_DEFAULT[k]);
+    const pick = k => k in draft ? draft[k] : saved[k];
+    const opts = (k, modes) => optionList(rnDialChoices(p, `gitpol.${k}`, modes.map(m => [m, m]), GITPOL_DEFAULT[k]), pick(k));
     const dirty = Object.keys(draft).length > 0;
-    const body = `<div class="row stack2 gpolicy"><div class="grow">
-        <div class="prefrow ctlrow">
-          <label class="pick">Push its branches <select data-gitpol="push"${locked ? " disabled" : ""}>${optionList(["allow", "deny"], pol.push || "allow")}</select></label>
-          <label class="pick">Push to its main branch <select data-gitpol="main"${locked ? " disabled" : ""}>${optionList(["allow", "deny"], pol.main || "deny")}</select></label>
-          <label class="pick">Hold a push that looks sensitive<span class="help" data-help="a push whose added lines look like a token, key, password, email or IP address waits until a person reads it and approves it" tabindex="0">?</span> <select data-gitpol="scan"${locked ? " disabled" : ""}>${optionList(["hold", "off"], pol.scan || "hold")}</select></label>
-        </div>
-        <div class="actbar">
-          <span class="state">${locked ? "this space is locked: its owner changes these" : `its own branches, one at a time ${helpIcon("Applies to pushes only. Tags, deletions and remote-only branches stay yours; commits and merges here are always allowed.")}`}</span>
-          <button type="button" class="permGitApply"${dirty && !locked ? "" : " disabled"}>Apply</button>
-        </div></div></div>`;
+    // One form, as Agents may beside it is: its three dials, Apply at
+    // the foot.
+    const body = `<div class="row stack2 gpolicy"><div class="grow">${formBox({fields: [
+        formField("permPush", "Push its branches", `<select id="permPush" data-gitpol="push"${locked ? " disabled" : ""}>${opts("push", ["allow", "deny"])}</select>`),
+        formField("permMain", "Push to its main branch", `<select id="permMain" data-gitpol="main"${locked ? " disabled" : ""}>${opts("main", ["allow", "deny"])}</select>`),
+        formField("permScan", "Hold a push that looks sensitive", `<select id="permScan" data-gitpol="scan"${locked ? " disabled" : ""}>${opts("scan", ["hold", "off"])}</select>`,
+          {help: "a push whose added lines look like a token, key, password, email or IP address waits until a person reads it and approves it"})],
+        state: `<span class="state">${locked ? "this space is locked: its owner changes these" : `its own branches, one at a time ${helpIcon("Applies to pushes only. Tags, deletions and remote-only branches stay yours; commits and merges here are always allowed.")}`}</span>`,
+        foot: [`<button type="button" class="permGitApply"${dirty && !locked ? "" : " disabled"}>Apply</button>`]})}</div></div>`;
     const html = docSection("permissions", "push", "Pushing", `${pol.push || "allow"} · ${pol.main || "deny"}${pol.scan === "off" ? " · unheld" : ""}`, body);
-    // Patched (R244): a pick not yet applied stays, and a read that brings
+    // Patched: a pick not yet applied stays, and a read that brings
     // nothing new writes nothing.
     if (!patch(host, html)) return;
     wireSections(host);
     host.querySelectorAll("[data-gitpol]").forEach(sel => sel.onchange = () => {
-      if (sel.value === (saved[sel.dataset.gitpol] || GITPOL_DEFAULT[sel.dataset.gitpol])) delete draft[sel.dataset.gitpol];
+      if (sel.value === saved[sel.dataset.gitpol]) delete draft[sel.dataset.gitpol];
       else draft[sel.dataset.gitpol] = sel.value;
       const b = host.querySelector(".permGitApply"); if (b) b.disabled = !Object.keys(draft).length;
     });
@@ -74,7 +84,9 @@ function nbPermsView({$, nb, project, root}){
     if (pa) pa.onclick = async () => {
       busy(pa, "Applying");
       try{
-        const j = await postJSON("/api/prefs", {project, gitpol: {...pol, ...draft}});
+        // Only what changed: each part sent is this repository's own, and
+        // "inherit" gives one back to the space (prefs.set_prefs).
+        const j = await postJSON("/api/prefs", {project, gitpol: {...draft}});
         if (j.error) return notify(j.error, true);
         draft = {};
         notify("saved");
@@ -84,7 +96,7 @@ function nbPermsView({$, nb, project, root}){
     };
   }
 
-  // On the git host (R188): each ability with what the project's token
+  // On the git host: each ability with what the project's token
   // says (its kept measure) and the project's own Allow or Deny over it,
   // staged until Apply as Pushing is. The token sets what is possible; a
   // Deny here takes an ability away whatever the token allows.
@@ -122,15 +134,16 @@ function nbPermsView({$, nb, project, root}){
           : `<div class="sub">${m?.error ? esc(m.error) : "not measured yet: Measure asks the host what this space's token may do, changing nothing"}</div>`}</div>
           <div class="actbar"><button type="button" class="permHostMeasure"${locked ? " disabled" : ""}>Measure</button></div></div>`;
     const list = rows.map(r => {
-      const set = hostDraft[r.id] || r.set;
+      const own = rnDialVal(p, `forgepol.${r.id}`, r.set);
+      const set = hostDraft[r.id] || own;
       const tok = r.token === true ? `<span class="ok">the token may</span>` : r.token === false
         ? `the token may not: it needs ${esc(r.needs)}` : "not measured";
       const how = r.verbs.length ? `aerie forge ${r.verbs.join(", ")}` : r.how;
       // One another setting governs has no switch here, only where it is
-      // set (B559): its deny was told to sessions and enforced nowhere.
+      // set: its deny was told to sessions and enforced nowhere.
       return `<div class="row"><div class="grow"><div>${esc(r.label)}</div><div class="sub">${tok}${how && !r.fixed ? ` · ${esc(how)}` : ""}</div></div>
         ${r.fixed ? `<span class="state">${esc(r.fixed)}</span>`
-          : `<label class="pick"><select aria-label="${esc(r.label)}" data-forgepol="${esc(r.id)}"${locked ? " disabled" : ""}>${optionList(["allow", "deny"], set)}</select></label>`}</div>`;
+          : `<label class="pick"><select aria-label="${esc(r.label)}" data-forgepol="${esc(r.id)}" data-own="${esc(own)}"${locked ? " disabled" : ""}>${optionList(rnDialChoices(p, `forgepol.${r.id}`, [["allow", "allow"], ["deny", "deny"]], r.set), set)}</select></label>`}</div>`;
     }).join("");
     const foot = rows.length ? `<div class="row"><div class="grow"><span class="state">${locked ? "this space is locked: its owner changes these"
       : "a Deny here takes an ability away whatever the token allows; the token decides what is possible"}</span></div>
@@ -141,8 +154,7 @@ function nbPermsView({$, nb, project, root}){
     if (!patch(el, html)) return;
     wireSections(el);
     el.querySelectorAll("[data-forgepol]").forEach(sel => sel.onchange = () => {
-      const r = rows.find(x => x.id === sel.dataset.forgepol);
-      if (r && sel.value === r.set) delete hostDraft[r.id]; else hostDraft[sel.dataset.forgepol] = sel.value;
+      if (sel.value === sel.dataset.own) delete hostDraft[sel.dataset.forgepol]; else hostDraft[sel.dataset.forgepol] = sel.value;
       const b = el.querySelector(".permHostApply"); if (b) b.disabled = !Object.keys(hostDraft).length;
     });
     const mb = el.querySelector(".permHostMeasure");
@@ -161,15 +173,15 @@ function nbPermsView({$, nb, project, root}){
     };
   }
 
-  // The glance (R109): how many of the dials a session meets on its own,
+  // The glance: how many of the dials a session meets on its own,
   // asked first, or not at all, read off the section's own pickers, and the
   // push policy as its line.
   function drawGlance(){
     const v = view(), hint = v?.querySelector(".nbglance");
     if (!hint) return;
     const n = {auto: 0, ask: 0, deny: 0};
-    // A dial on "as the project" counts as what it inherits (R208 step 6).
-    v.querySelectorAll('details[data-sect="rn:claude"] select').forEach(s => {
+    // A dial on "as the project" counts as what it inherits.
+    v.querySelectorAll('details[data-sect="rn:agents"] select').forEach(s => {
       const w = s.value === "inherit" ? (s.dataset.inherit || "").replace(/ me$/, "") : s.value;
       if (w in n) n[w]++;
     });

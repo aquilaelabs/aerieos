@@ -16,7 +16,7 @@ pointed elsewhere by a working directory. A person's credential (an
 operator at a node's console) is held to the same rule the page holds them
 to: a project on their list.
 
-WHAT IT RUNS. Only the verbs bb itself relays (BB_RELAY_VERBS in
+WHAT IT RUNS. Only the verbs bb itself relays (AERIE_RELAY_VERBS in
 scripts/aerie, read from the same file as VERBS below): the notebook, the
 settings, the registry, the version and changelog, the findings. Not `sdk`,
 `emu`, `run`, `build`: those answer for the machine the session is on, and
@@ -30,6 +30,7 @@ account's `aerie` right on the project between admit() and run(). Which words
 travel, whose project a token names and what a session may push are this
 module's; both answer (payload, status).
 """
+import sys
 import os
 import subprocess
 import threading
@@ -37,7 +38,10 @@ from pathlib import Path
 
 import agents
 import gitcreds
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product
 from fields import field
+import refusals
 
 HERE = Path(__file__).resolve().parent
 
@@ -49,14 +53,16 @@ HERE = Path(__file__).resolve().parent
 VERBS = frozenset((HERE.parent / "lib" / "relay-verbs").read_text().split())
 
 # The variables a verb's own override of its project rides in, beside
-# BB_PROJECT: the relayed aerie is handed the project in every one. The
-# list is BB_PROJECT_VARS in scripts/aerie, which `aerie -p` sets and
+# AERIE_PROJECT: the relayed aerie is handed the project in every one. The
+# list is AERIE_PROJECT_VARS in scripts/aerie, which `aerie -p` sets and
 # bb_relay reads on the node's side: a name added there is added here.
-PROJECT_VARS = ("BB_ROADMAP_PROJECT", "BB_BUG_PROJECT", "BB_VERSION_PROJECT",
-                "BB_TESTS_PROJECT", "BB_CILOG_PROJECT", "BB_FINDINGS_PROJECT")
+PROJECT_VARS = ("AERIE_ROADMAP_PROJECT", "AERIE_BUG_PROJECT", "AERIE_VERSION_PROJECT",
+                "AERIE_TESTS_PROJECT", "AERIE_CILOG_PROJECT", "AERIE_FINDINGS_PROJECT")
 
 # How many relayed bb verbs run at once, across every session.
 _SLOTS = threading.BoundedSemaphore(8)
+# How long a verb waits here for a slot before it is turned away.
+SLOT_WAIT_S = 120
 
 # The server's, handed over by configure(): the account store, the
 # projects' push rights and settings, git's network half, and where the
@@ -65,11 +71,11 @@ users = None
 projects = None
 prefs = None
 gitrelay = None
-# registry.py (R154): a shown name to the directory it is.
+# registry.py: a shown name to the directory it is.
 registry = None
-phone = None          # the asks (R219): a held push waits on the bell there
+phone = None          # the asks: a held push waits on the bell there
 pushscan = None
-forgeaccess = None    # the project's On the git host settings (B559)
+forgeaccess = None    # the project's On the git host settings
 WORKSPACE = None
 STATE = None
 
@@ -79,7 +85,7 @@ def configure(**deps):
 
 
 # The most words one relayed command carries. Beyond it the command is
-# refused whole (B3): cut short, a verb ran as a different command, a
+# refused whole: cut short, a verb ran as a different command, a
 # roadmap add losing its last steps or keeping a --step with nothing after it.
 MAX_WORDS = 1024
 
@@ -135,12 +141,12 @@ def admit(me, req):
         return None, ({"error": f"aerie {argv[0] if argv else ''} is not relayed: "
                        "it answers for the machine the session is on"}, 400)
     # A rule's check is a command, and a session may write its own rule's
-    # check, so it runs on the machine the session is on and never here
-    # (B152). A node's bb keeps it local; this refuses one sent anyway.
+    # check, so it runs on the machine the session is on and never here.
+    # A node's bb keeps it local; this refuses one sent anyway.
     if argv[:2] == ["rules", "check"]:
         return None, ({"error": "aerie rules check runs on the machine the session is on, "
                                 "not on the controller: run it there"}, 400)
-    # A new install's setup from a shell (R84): an administrator's, at the
+    # A new install's setup from a shell: an administrator's, at the
     # controller. Each verb refuses a session itself; this refuses it here as
     # well, whatever the verb does, so nothing a session sends sets a
     # project's node or mints a node's token.
@@ -160,7 +166,7 @@ def admit(me, req):
         return None, ({"error": "aerie findings --all reads every space in the report, "
                                 "and a session reads its own: run it without --all"}, 403)
     project = field(req, "project") or me.get("session") or ""
-    # A shown name (R154) is taken for its directory (B1): the person names
+    # A shown name is taken for its directory: the person names
     # projects as the dashboard shows them, and a session repeats that name.
     if project and not (WORKSPACE / project).is_dir() and registry:
         project = registry.resolve(project) or project
@@ -169,7 +175,7 @@ def admit(me, req):
         # words go through and every other refuses by name, here rather
         # than in each verb, because the relayed bb runs on the controller
         # with a token for the project it is asked about.
-        # Each by the name the dashboard shows, not its directory (B58).
+        # Each by the name the dashboard shows, not its directory.
         shown = lambda d: (registry.label(d) if registry else "") or d  # noqa: E731
         if project in (me.get("reads") or []):
             why = _not_a_read(argv)
@@ -177,7 +183,7 @@ def admit(me, req):
                 return None, ({"error": f"{shown(project)} is read-only from a session on "
                                         f"{shown(me['session'])}: {why}"}, 403)
         else:
-            # Said by name (MediaReducer, 7 Oct): "this session's token is
+            # Said by name: "this session's token is
             # for another project" sent a session guessing at spellings, and
             # read the same for a project that does not exist.
             if not project or not (WORKSPACE / project).is_dir():
@@ -188,7 +194,7 @@ def admit(me, req):
     # git's network half runs under the account's author like everything
     # else it does with a repository: none set, none run. Push, fetch and
     # pull write with git, and git wants an author; a policy read and an
-    # ls-remote do not (B128). Asked WITH the project, so an author set for
+    # ls-remote do not. Asked WITH the project, so an author set for
     # one repository alone is enough even when the Profile has none, and
     # asked BEFORE the project is checked for being one, so a request that
     # names no project still hears the useful half rather than "not a
@@ -200,8 +206,32 @@ def admit(me, req):
                                 "this space alone on its notebook's Settings"}, 403)
     if not project or (WORKSPACE / project).name != project \
             or not (WORKSPACE / project).is_dir():
-        return None, ({"error": "not a space"}, 400)
+        return None, ({"error": refusals.NO_SPACE}, 400)
     return project, None
+
+
+def tree_of(project, want):
+    """The tree a relayed verb runs in, and whether it is the one asked for:
+    the project directory, or one of its worktrees on the share. Anything
+    else (a path outside the share, a sibling project, a node's own /tmp)
+    runs in the project directory instead of being trusted, and says so."""
+    home = WORKSPACE / project
+    if not want.startswith("/"):
+        return home, True
+    real = Path(want).resolve()
+    mine = home.resolve()
+    trees = (WORKSPACE / ".worktrees" / project).resolve()
+    if real.is_dir() and (real == mine or mine in real.parents or trees in real.parents):
+        return real, True
+    # The space's own folder under a node's root (its synced copy, which the
+    # controller's copy stands for and which syncs back down) is the tree
+    # asked for; a worktree, or anywhere else, is not.
+    parts = Path(want).parts
+    if project in parts:
+        i = len(parts) - 1 - parts[::-1].index(project)
+        if i == 0 or parts[i - 1] != ".worktrees":
+            return home, True
+    return home, False
 
 
 def run(me, req, project):
@@ -213,26 +243,29 @@ def run(me, req, project):
     # Push rights first, for everybody: a project cloned without them
     # does not push, whatever its tree says. The refusing pre-push hook
     # in a read-only clone is a file a session can change, so this is
-    # the check that holds (B149), the same one the Git view makes.
+    # the check that holds, the same one the Git view makes.
     if argv[:1] == ["git"] and argv[1:2] and argv[1] in gitrelay.VERBS and gitrelay.bad_args(argv[2:]):
         return {"error": gitrelay.bad_args(argv[2:])}, 400
     if argv[:2] == ["git", "push"] and not projects.may_push(project):
         return {"error": "this space has no push rights: the operator grants them "
                          "in the clone dialog or with Link to a git host on its Spaces page; "
                          "aerie git policy says so first"}, 403
-    # The tree the session is in: the project directory, or one of its
-    # worktrees. Anything else (a path outside the share, a sibling
-    # project) runs in the project directory instead of being trusted.
-    cwd = WORKSPACE / project
-    want = str(req.get("cwd") or "")
-    if want.startswith("/"):
-        real = Path(want).resolve()
-        mine = (WORKSPACE / project).resolve()
-        trees = (WORKSPACE / ".worktrees" / project).resolve()
-        if real.is_dir() and (real == mine or mine in real.parents
-                              or trees in real.parents):
-            cwd = real
-    # ...and under the project's git policy (the Git view, roadmap R36):
+    # ...and one whose Authentication is Off (an https remote with no
+    # credential) pushes nowhere, said at once: such a push ran on into the
+    # host and said nothing for minutes (report #131).
+    if argv[:2] == ["git", "push"] and projects.remote_auth(WORKSPACE / project, project) == "none":
+        return {"error": "this space's Authentication is Off, so it pushes nowhere: its owner picks Each person's token "
+                         "(or Deploy key) under Repository in its notebook's Settings and saves; nothing needs linking again"}, 403
+    cwd, kept = tree_of(project, str(req.get("cwd") or ""))
+    # A verb that writes the tree it is asked from is never answered in
+    # another: asked from a worktree the controller cannot see (one in a
+    # node's /tmp), aerie changelog add wrote its line into the project
+    # directory and said it had logged it.
+    if not kept and argv[:2] == ["changelog", "add"]:
+        return {"error": f"{req.get('cwd')} is not on the share the controller reads, so its CHANGELOG.md is not "
+                         f"written from here: run it in /workspace/{project} or a worktree under "
+                         f"/workspace/.worktrees/{project}"}, 400
+    # ...and under the project's git policy (the Git view):
     # a session may push its own branch unless told not to, and may not
     # push to main unless told it may. Judged here because here is
     # where the push runs; a local commit or merge is not this door's.
@@ -241,7 +274,7 @@ def run(me, req, project):
         if pol.get("push") == "deny":
             return {"error": "this space's git policy does not let a session "
                              "push; the operator pushes from the Git view"}, 403
-        # Read out of the tree's files, never by running git in it (B148),
+        # Read out of the tree's files, never by running git in it,
         # and out of the tree the push would RUN in, which is a worktree
         # as readily as the project directory.
         try:
@@ -249,8 +282,8 @@ def run(me, req, project):
         except gitrelay.Refused as e:
             return {"error": str(e)}, 400
         # Judged against what the push would WRITE, rather than against
-        # whether the word `main` appears somewhere in the arguments
-        # (B191). Under the old reading everything that was not spelled
+        # whether the word `main` appears somewhere in the arguments.
+        # Under the old reading everything that was not spelled
         # `main` went through, so "its own branch" also bought a session
         # every other branch on that remote and the right to delete them.
         #
@@ -274,11 +307,15 @@ def run(me, req, project):
                     else "sends tags, and a tag is a release's name here")
             return {"error": f"{flag} {what}; a session pushes the branches it has, "
                              f"one at a time. Name {head} instead"}, 403
+        held = gitrelay.protected(project, cwd)
         for dest in plan["dests"]:
-            if dest == main:
+            if gitrelay.odd_dest(dest):
+                return {"error": f"{dest} names a ref by its path, which a session's push does not: "
+                                 f"name the branch plainly. Push {head} and say what you want done with it"}, 403
+            if dest == main or dest in held:
                 if pol.get("main") != "allow":
                     return {"error": f"this space's git policy does not let a session "
-                                     f"push to {main}; push your branch and say so, "
+                                     f"push to {dest}; push your branch and say so, "
                                      "and the operator merges from the Git view"}, 403
             elif dest not in local and (dest.startswith("refs/tags/")
                                         or dest in gitrelay.tree_tags(project, cwd)):
@@ -293,74 +330,91 @@ def run(me, req, project):
                                  "you want done with it"}, 403
     env = {k: v for k, v in os.environ.items() if k != "DASHBOARD_AUTH"}
     env.update(dict.fromkeys(PROJECT_VARS, project))
-    env.update({"BB_PROJECT": project,
+    env.update({"AERIE_PROJECT": project,
                 "DASHBOARD_STATE": str(STATE), "WORKSPACE": str(WORKSPACE),
-                "BB_TOKEN": users.mint_session(project), "BB_RELAYED": "1",
-                "BUILDERBOT_ROLE": "controller"})
+                # ...for the account the session works for: minted with
+                # none, every gate that asks whose a call is (the
+                # diagnostics' debug grant, a person's own token) found
+                # nobody behind it and refused, or took nobody's.
+                "AERIE_TOKEN": users.mint_session(project, uid=users.whose(me)), "AERIE_RELAYED": "1",
+                # The session API the asking command speaks (none said is
+                # 1): a verb whose answer changed with a number answers an
+                # older command as it did.
+                "AERIE_CLI_API": str(req.get("api") if isinstance(req.get("api"), int) and not isinstance(req.get("api"), bool) and 0 < req.get("api") < 1000 else 1),
+                f"{product.PREFIX}_ROLE": "controller"})
     # Which seat the caller sits in, so a node's session is the same one
     # here: it is what says whether the roadmap has moved since that
     # session last read it, and whether a change was its own (#26, #27).
     # Only for a session token: a person at a node's console writes as a
     # person, and a person's writes are news to every session.
     if users.seat_of(me):
-        env["BB_ACCOUNT_UID"] = users.seat_of(me)
+        env["AERIE_ACCOUNT_UID"] = users.seat_of(me)
     else:
-        env.pop("BB_ACCOUNT_UID", None)
+        product.unset(env, "ACCOUNT_UID")
     if field(req, "from") == "session":
         env["CLAUDECODE"] = "1"
-        # Which agent's session asked (R95), for what its record names:
+        # Which agent's session asked, for what its record names:
         # one of the agent table's, or none.
         ag = agents.get(field(req, "agent"))
         if ag:
-            env["BB_AGENT"] = ag.id
+            env["AERIE_AGENT"] = ag.id
         else:
-            env.pop("BB_AGENT", None)
+            product.unset(env, "AGENT")
     else:
         env.pop("CLAUDECODE", None)
-        env.pop("BB_AGENT", None)
-    # git's network half never runs in the tree a session can write
-    # (B148): the controller does it in a repository of its own and
+        product.unset(env, "AGENT")
+    # git's network half never runs in the tree a session can write:
+    # the controller does it in a repository of its own and
     # hands the tree's half back to the node's bb as `apply`.
     if argv[0] == "git" and argv[1:2] and argv[1] in gitrelay.VERBS:
         # A session's git is its person's, with their own token, while they
-        # are signed in (R159): signed out everywhere, aerie git waits for them,
+        # are signed in: signed out everywhere, aerie git waits for them,
         # and a project nobody signed in gave a token says so.
         u = gitcreds.usable(project, users.whose(me))
         # The project's git policy may turn the hold off (the Git view's
         # "Hold a push that looks sensitive"): the push then goes unread.
         hold = prefs.get(project)["gitpol"].get("scan") != "off"
-        # A session's push is held to the project's Change CI workflow files
-        # (B559): a workflow it wrote runs with the repository's secrets.
+        # A session's push is held to the project's Change CI workflow files:
+        # a workflow it wrote runs with the repository's secrets.
         wf = not me.get("session") or not forgeaccess or forgeaccess.override(project).get("workflows") != "deny"
         r = gitrelay.run(project, str(cwd), argv[1], argv[2:], scan=hold, uid=users.whose(me),
                          token_why=u.get("why", ""), workflows=wf)
         if "error" in r:
             return r, 400
         if r.get("held"):
-            # Lines that look like a secret or something private (R219):
+            # Lines that look like a secret or something private:
             # the push waits on a person, who reads them on the bell. The
             # node's bb waits on the ask the way aerie root run does, and the
             # push runs here when they approve, its apply handed back then.
             a = phone.ask_push(project, str(cwd), argv[2:], r["held"],
-                               asker_uid=users.whose(me), asker_name=me.get("name") or "",
+                               # The person, by their account's name: a session's own
+                               # reads session:SPACE, which told the session nothing.
+                               asker_uid=users.whose(me), asker_name=(users.account_of(me) or {}).get("name") or me.get("name") or "",
                                asker_admin=users.is_admin(me))
             if a.get("error"):
                 return {"error": a["error"]}, 400
+            # Where each is, never what it says, so the session can tell the
+            # person which lines and not push again meanwhile (a
+            # session pushed three more times over a wait it was not told of).
+            at = sorted({f"{f['path']}:{f['line']}" for f in r["held"] if f.get("path")})
             return {"held": a["id"], "code": 1, "out": "",
-                    "err": f"[builderbot] held: {pushscan.summary(r['held'])}. The flagged lines wait on the bell "
-                           f"for {a.get('to') or 'a person'} to approve or deny; waiting up to 15 minutes\n"}, 200
+                    "err": f"{product.said} held: {pushscan.summary(r['held'])}"
+                           + (f" ({', '.join(at[:8])}{', ...' if len(at) > 8 else ''})" if at else "")
+                           + f". They wait on the bell for {a.get('to') or 'a person'} to approve "
+                             "or deny; waiting up to 15 minutes. Tell the person in your reply which lines, and do "
+                             "not push again meanwhile: the held push is the one that goes\n"}, 200
         return {"code": r["code"], **_cut(r["out"], r["err"]),
                 **({"apply": r["apply"]} if r.get("apply") else {})}, 200
     # A few at a time: every relayed verb is a process of its own here, and
     # six sessions and two people writing at once was 129 of them started
     # together, each slowing the rest (68s for what took 8). The rest wait
     # their turn in this thread; a wait that long says the box is busy.
-    if not _SLOTS.acquire(timeout=120):
+    if not _SLOTS.acquire(timeout=SLOT_WAIT_S):
         return {"error": "the controller is busy with other sessions' aerie; try again",
                 "code": 75, "out": "", "err": ""}, 503
     limit = relay_limit(argv)
     try:
-        # A records file the session's side read and sent (B962), for the
+        # A records file the session's side read and sent, for the
         # verb's --from -; nothing for any other.
         stdin = req.get("stdin") if isinstance(req.get("stdin"), str) and "-" in argv else None
         if stdin is not None and len(stdin) > 1_000_000:
@@ -382,7 +436,7 @@ def run(me, req, project):
 # How long a relayed verb may run here. Three minutes for any verb; a
 # release or a rehearsal asks the controller to tag, push and publish, which
 # alone may take its four (version-verbs.py waits 240 s), and ending it at
-# three printed nothing and left the release half made (B717).
+# three printed nothing and left the release half made.
 RELAY_S = 180
 RELAY_LONG_S = 900
 
@@ -404,6 +458,6 @@ ERR_MAX = 20000
 def _cut(out, err):
     out, err = out or "", err or ""
     if len(out) > OUT_MAX:
-        err = (f"[builderbot] the output was {len(out)} characters: only the last {OUT_MAX} are here\n" + err)
+        err = (f"{product.said} the output was {len(out)} characters: only the last {OUT_MAX} are here\n" + err)
         out = out[-OUT_MAX:]
     return {"out": out, "err": err[-ERR_MAX:]}

@@ -1,4 +1,4 @@
-"""bb-agent-hook (R95 steps 6, 21): Codex's, Copilot's and Grok's hooks hold Claude's
+"""bb-agent-hook: Codex's, Copilot's and Grok's hooks hold Claude's
 guards. Their payloads said again in Claude Code's shape, the same hooks run
 in the same order, and a refusal answered in each agent's own way; against
 stand-in hooks, never the real controller."""
@@ -60,6 +60,53 @@ class Shape(unittest.TestCase):
                           ["UserPromptSubmit", "prompt", 900], ["Stop", "stop", 3600]])
 
 
+class Plugin(unittest.TestCase):
+    """The plugin an agent whose guards are one is written: its program's
+    plugin shape (a default export with an id and a setup), and every word
+    of the agent's its row's."""
+
+    def setUp(self):
+        self.h = load()
+
+    def test_it_is_written_from_the_row_and_none_for_an_agent_with_a_hooks_file(self):
+        text = self.h.plugin_text("open", "/opt/x/bb-agent-hook")
+        self.assertIsNone(self.h.plugin_text("codex", "/opt/x/bb-agent-hook"))
+        self.assertIn("export default {", text)
+        self.assertRegex(text, r"\n  id: \"[a-z]+\.guards\",\n  setup: async \(api\) =>")
+        self.assertNotIn("export const", text, "the 1.x form, which OpenCode 2 refuses to load")
+        self.assertIn('const HOOK = "/opt/x/bb-agent-hook";', text)
+        self.assertIn('const AGENT = "open";', text)
+        events = json.loads(re.search(r"^const EVENTS = (.*);$", text, re.M).group(1))
+        self.assertEqual(events, self.h.adapter("open")["hooks"]["events"])
+        self.assertEqual(json.loads(re.search(r"^const EXPORT = (.*);$", text, re.M).group(1)),
+                         self.h.adapter("open")["launch"]["resume"]["store"]["has"])
+        limits = json.loads(re.search(r"^const LIMITS = (.*);$", text, re.M).group(1))
+        self.assertEqual(limits, {ev: self.h.TIMEOUTS[ev] for ev in events})
+        self.assertNotRegex(text, r"@[A-Z_]+@", "every word filled")
+        # A refusal before a tool and of a prompt is thrown; a stop sent back
+        # starts the next turn with its reason; what a hook says goes on.
+        self.assertIn("if (no) throw new Error(no);", text)
+        self.assertIn("api.session.synthetic(", text)
+
+    def test_the_plugin_reads_as_a_module(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("no node here to read the module with")
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        path = os.path.join(d, "guards.mjs")
+        with open(path, "w") as f:
+            f.write(self.h.plugin_text("open", "/opt/x/bb-agent-hook"))
+        p = subprocess.run([node, "--check", path], capture_output=True, text=True, check=False)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_a_conversation_id_of_any_agent_is_one_word_and_never_a_path(self):
+        for good in ("0199aaaa-bbbb-7ccc-8ddd-eeeeffff0001", "ses_d98f3c628ffenuY9lStCUmoC5c", "a"):
+            self.assertTrue(self.h.SID.fullmatch(good), good)
+        for bad in ("", "-rf", "_x", "a/b", "../x", "a b", "a.b", "x" * 101, "ses_x;id"):
+            self.assertFalse(self.h.SID.fullmatch(bad), bad)
+
+
 class Runs(unittest.TestCase):
     def setUp(self):
         self.h = load()
@@ -101,7 +148,7 @@ class Runs(unittest.TestCase):
 
     def call(self, agent, event, payload, env=None):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.dict(os.environ, env or {"BB_PROJECT": "alpha", "BB_AGENT_WHO": "u_0123abcd"}), \
+        with mock.patch.dict(os.environ, env or {"AERIE_PROJECT": "alpha", "AERIE_AGENT_WHO": "u_0123abcd"}), \
                 mock.patch("sys.stdin", io.StringIO(json.dumps(payload))), \
                 mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
             code = self.h.main([agent, event])
@@ -122,7 +169,7 @@ class Runs(unittest.TestCase):
         self.assertEqual(self.ran(), [["alpha", "u_0123abcd"]], "the guards after it are not asked")
 
     def test_before_a_tool_the_guards_run_in_this_process(self):
-        # R228 step 17: each guard was a python of its own before every tool
+        # Each guard was a python of its own before every tool
         # call. A refusal is passed on as before, and nothing was started.
         real = self.h.subprocess.run
         started = []
@@ -139,7 +186,9 @@ class Runs(unittest.TestCase):
     def test_a_stop_a_check_sends_back_is_refused_once_a_turn_whether_the_agent_says_so_or_not(self):
         open(os.path.join(self.d, "failing"), "w").close()
         sid = "0199aaaa-bbbb-7ccc-8ddd-eeeeffff0001"
-        for agent, stop in (("codex", {"session_id": sid}), ("grok", {"sessionId": sid}), ("open", {"session_id": sid})):
+        # OpenCode 2 names a conversation ses_ and letters: its mark is kept
+        # by that id as a UUID's is.
+        for agent, stop in (("codex", {"session_id": sid}), ("grok", {"sessionId": sid}), ("open", {"session_id": "ses_d98f3c628ffenuY9lStCUmoC5c"})):
             code, _, err = self.call(agent, "stop", stop)
             self.assertEqual((code, err.strip()), (2, "the tests fail: fix them"), agent)
             self.assertEqual(self.call(agent, "stop", stop)[0], 0, f"{agent}: sent back once, then let go")
@@ -165,14 +214,14 @@ class Runs(unittest.TestCase):
         self.assertEqual(len(self.ran()), 2)
 
     def test_an_edit_outside_the_sessions_tree_or_to_version_is_walled_as_claudes_are(self):
-        env = {"BB_PROJECT": "alpha", "BB_AGENT_WHO": "u_0123abcd", "WORKSPACE": "/workspace",
-               "BB_TREE": "/workspace/.worktrees/alpha/codex-u_0123abcd", "BB_CLAUDE_SHARE": "/workspace/.claude"}
+        env = {"AERIE_PROJECT": "alpha", "AERIE_AGENT_WHO": "u_0123abcd", "WORKSPACE": "/workspace",
+               "AERIE_TREE": "/workspace/.worktrees/alpha/codex-u_0123abcd", "AERIE_CLAUDE_SHARE": "/workspace/.claude"}
         code, _, err = self.call("codex", "pre", {"tool_name": "apply_patch",
                                                   "tool_input": "*** Update File: /workspace/alpha/main.py\n"}, env)
         self.assertEqual(code, 2)
         self.assertIn("outside this session's tree", err)
         code, out, _ = self.call("copilot", "pre", {"toolName": "edit", "toolArgs": {"path": "VERSION"},
-                                                    "cwd": env["BB_TREE"]}, env)
+                                                    "cwd": env["AERIE_TREE"]}, env)
         self.assertEqual(json.loads(out)["permissionDecision"], "deny")
         self.assertEqual(self.call("codex", "pre", {"tool_name": "apply_patch",
                                                     "tool_input": "*** Update File: src/a.py\n"}, env)[0], 0)
@@ -180,11 +229,11 @@ class Runs(unittest.TestCase):
                                                     "tool_input": "*** Add File: /tmp/scratch.txt\n"}, env)[0], 0)
 
     def test_a_projects_other_repositories_are_its_trees_too(self):
-        # R136: a session of a project of several repositories writes in
+        # A session of a project of several repositories writes in
         # each, as Claude's walls let it, each one's VERSION held.
-        env = {"BB_PROJECT": "alpha", "BB_AGENT_WHO": "u_0123abcd", "WORKSPACE": "/workspace",
-               "BB_TREE": "/workspace/.worktrees/alpha/codex-u_0123abcd", "BB_CLAUDE_SHARE": "/workspace/.claude",
-               "BB_WORKS": "beta", "BB_WORK_DIRS": "/workspace/.worktrees/beta/codex-u_0123abcd "}
+        env = {"AERIE_PROJECT": "alpha", "AERIE_AGENT_WHO": "u_0123abcd", "WORKSPACE": "/workspace",
+               "AERIE_TREE": "/workspace/.worktrees/alpha/codex-u_0123abcd", "AERIE_CLAUDE_SHARE": "/workspace/.claude",
+               "AERIE_WORKS": "beta", "AERIE_WORK_DIRS": "/workspace/.worktrees/beta/codex-u_0123abcd "}
         def edit(path):
             return self.call("codex", "pre", {"tool_name": "apply_patch", "tool_input": f"*** Update File: {path}\n"}, env)[0]
         self.assertEqual(edit("/workspace/.worktrees/beta/codex-u_0123abcd/main.py"), 0)
@@ -202,8 +251,8 @@ class Runs(unittest.TestCase):
         self.assertEqual([r[0] for r in self.ran()], ["alpha", "prompt", "--turn"])
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["additionalContext"], "RULE TEXT")
 
-    def test_outside_a_builderbot_session_nothing_runs(self):
-        self.assertEqual(self.call("codex", "pre", {"tool_name": "shell", "tool_input": {"command": "rm -rf /"}}, env={"BB_PROJECT": ""})[0], 0)
+    def test_outside_a_aerieos_session_nothing_runs(self):
+        self.assertEqual(self.call("codex", "pre", {"tool_name": "shell", "tool_input": {"command": "rm -rf /"}}, env={"AERIE_PROJECT": ""})[0], 0)
         self.assertFalse(os.path.exists(self.log))
 
 
@@ -219,7 +268,8 @@ class OneList(unittest.TestCase):
     def claude_runs(self, event, tool=None):
         """The commands Claude Code runs for an event and a tool, by its
         settings' own matchers (a regex on the tool name, or the event's)."""
-        name, matcher = self.h.HOOKS[event]["claude"]
+        hooks = self.h.adapter("claude")["hooks"]
+        name, matcher = hooks["events"][event], hooks.get("matchers", {}).get(event)
         out = []
         for group in self.settings.get(name, []):
             m = group.get("matcher")
@@ -268,11 +318,18 @@ class OneList(unittest.TestCase):
                 self.assertIn(shlex.join(argv), said, event)
 
     def test_each_agent_hooks_file_calls_every_event_it_has(self):
-        for agent in ("codex", "copilot"):
-            evs = {ev for _n, ev, _t in self.h.agent_events(agent)}
-            want = {ev for ev, spec in self.h.HOOKS.items() if agent in spec}
-            self.assertEqual(evs, want, agent)
+        # Each agent's events are its row's to name (agent-table.json), and
+        # its hooks file calls this script for every one it names.
+        for agent in ("codex", "copilot", "grok", "open"):
+            named = self.h.adapter(agent)["hooks"]["events"]
+            got = self.h.agent_events(agent)
+            self.assertEqual({ev for _n, ev, _t in got}, set(named) & set(self.h.HOOKS), agent)
+            self.assertEqual({n for n, _ev, _t in got}, set(named.values()), agent)
+            self.assertTrue(all(t == self.h.TIMEOUTS[ev] for _n, ev, t in got), agent)
         self.assertEqual({ev for _n, ev, _t in self.h.agent_events("codex")}, set(self.h.HOOKS))
+        # Copilot has no hook after a summary, Grok none for its permission prompt alone.
+        self.assertNotIn("recall", {ev for _n, ev, _t in self.h.agent_events("copilot")})
+        self.assertNotIn("asking", {ev for _n, ev, _t in self.h.agent_events("grok")})
 
 if __name__ == "__main__":
     unittest.main()

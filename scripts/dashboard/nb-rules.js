@@ -1,7 +1,7 @@
 // The notebook's house rules (roadmap #7): the operator's and a session's,
 // read, edited, staged and saved with the rest of the notebook. One classic
-// script beside index.html (docs/nodes.md §13): one file per notebook view
-// (R60). A factory makeNotebook calls per notebook.
+// script beside index.html (docs/nodes.md §13): one file per notebook view.
+// A factory makeNotebook calls per notebook.
 
 "use strict";
 
@@ -17,14 +17,14 @@ function ruleWhen(r){
 // The Overview's sections in the box drawRules fills, in their order, by
 // the titles they are drawn under, and whether each opens: read by their
 // builders here and in nb-analysis.js and by the view's placeholder
-// (page-docs.js SKTPLS.briefing), so neither falls behind (R218, the
-// operator 18 Oct). The Brief is only a project started from one's.
+// (page-docs.js SKTPLS.briefing), so neither falls behind.
+// The Brief is only a project started from one's.
 const BRIEF_SECTS = [["codebase", "Code base", true], ["brief", "Brief", false], ["rules", "Your rules", false],
                      ["preamble", "What a session is sent", true]];
 const briefTitle = k => (BRIEF_SECTS.find(s => s[0] === k) || [k, k])[1];
 
 function nbRulesView({$, nb, project}){
-  // One answer for the several askers of a first show (B218): the view
+  // One answer for the several askers of a first show: the view
   // switch, the view shown again before the first answer landed, and the
   // poll's watch all asked while nothing was loaded yet, and a notebook's
   // first open fetched the rules and the code base three times over.
@@ -44,7 +44,7 @@ function nbRulesView({$, nb, project}){
       // A reload that lands on staged work keeps the work: the poll never
       // asks while the panel is dirty (HALVES), but a load already on its
       // way when Add or Edit was pressed used to land afterwards and drop the
-      // row under the finger that made it (B255). What is on disk is read
+      // row under the finger that made it. What is on disk is read
       // fresh either way; Save's own conflict check is what judges the base.
       draw: () => { if (!ruleDirty()) nb.ruleClash = null; drawRules(); },
       // No second read while somebody is typing, which is the case the
@@ -55,7 +55,7 @@ function nbRulesView({$, nb, project}){
 
   // The global rules, under the project's own: every project's sessions
   // are handed them, and each can be switched off for THIS project by
-  // anybody who works on it (the operator, 2 Oct), staged with the rest of
+  // anybody who works on it, staged with the rest of
   // the Briefing behind the notebook's Save. An administrator also changes
   // the rules themselves here, for every project at once, written as each
   // row's own Save; there is no dialog for them anywhere else. A class of
@@ -65,7 +65,7 @@ function nbRulesView({$, nb, project}){
   function globalRules(gs){
     const may = !!nb.ruleData?.may_global;
     if (!gs.length && !may) return "";
-    // Switching one off here is a change to the project (B86): dead, with
+    // Switching one off here is a change to the project: dead, with
     // the reason said once under Add a rule above.
     const ro = projWriteWhy(project);
     const off = offHere();
@@ -80,18 +80,13 @@ function nbRulesView({$, nb, project}){
             <span class="rlkind ${cond(g) ? "cond" : ""}">${cond(g) ? "on its triggers" : "every session"}</span>
             <span class="pill">global</span>${
             g.disabled ? `<span class="pill warn">off everywhere</span>` : !here ? `<span class="pill warn">off here</span>` : ""}</summary>
-          <div class="body">${editing ? `
-            ${lbl("", "Name", "a short name the rule is known by")}
-            <input class="grName" maxlength="40" autocomplete="off" spellcheck="false" value="${esc(ed.r.name || "")}" aria-label="global rule name">
-            ${lbl("", "The rule")}
-            <textarea class="grText" spellcheck="false" maxlength="8000">${esc(ed.r.text || "")}</textarea>
-            <div class="two">
-              <div>${lbl("", "Files it covers")}<input class="grPaths" autocomplete="off" spellcheck="false" value="${esc((ed.r.paths || []).join(", "))}" aria-label="paths"></div>
-              <div>${lbl("", "Words that raise it")}<input class="grWords" autocomplete="off" spellcheck="false" value="${esc((ed.r.words || []).join(", "))}" aria-label="words"></div>
-            </div>
-            <div class="actbar macts"><span class="state">Save writes it for every space</span>
-              <button type="button" class="stop grCancel">Cancel</button>
-              <button type="button" class="primary grSave">Save</button></div>` : `
+          <div class="body">${editing ? formBox({fields: [
+            formField("", "Name", `<input class="grName" maxlength="40" autocomplete="off" spellcheck="false" value="${esc(ed.r.name || "")}" aria-label="global rule name">`, {help: "a short name the rule is known by"}),
+            formField("", "The rule", `<textarea class="grText" spellcheck="false" maxlength="8000" aria-label="the rule">${esc(ed.r.text || "")}</textarea>`, {wide: true}),
+            formField("", "Files it covers", `<input class="grPaths" autocomplete="off" spellcheck="false" value="${esc((ed.r.paths || []).join(", "))}" aria-label="paths">`),
+            formField("", "Words that raise it", `<input class="grWords" autocomplete="off" spellcheck="false" value="${esc((ed.r.words || []).join(", "))}" aria-label="words">`)],
+            state: `<span class="state">Save writes it for every space</span>`,
+            foot: [`<button type="button" class="stop grCancel">Cancel</button>`, `<button type="button" class="primary grSave">Save</button>`]}) : `
             <div class="bfield"><label>rule</label><div class="bval">${esc(g.text || "")}</div></div>${
             (g.paths || []).length ? `<div class="bfield rltrig"><label>files</label><div class="bval">${esc(g.paths.join(", "))}</div></div>` : ""}${
             (g.words || []).length ? `<div class="bfield rltrig"><label>words</label><div class="bval">${esc(g.words.join(", "))}</div></div>` : ""}
@@ -113,17 +108,28 @@ function nbRulesView({$, nb, project}){
 
   // An administrator's change to the global rules, written at once for
   // every project: the operator's own list whole, and which shipped ones
-  // are off everywhere, as /api/global-rules takes them.
-  async function saveGlobal(mutate){
+  // are off everywhere, as /api/global-rules takes them. `drawn`, where the
+  // page knows the result (a rule switched off everywhere, one removed),
+  // answers the rows as they will be, drawn on the press and put back if
+  // the server refuses (drawNow); a write of this panel's own, so no poll
+  // reads the rules back over it before the answer (nb.writing).
+  async function saveGlobal(mutate, drawn){
     const gs = (nb.ruleData?.global || []).map(g => ({...g}));
     const own = gs.filter(g => !g.builtin);
     const shippedOff = new Set(gs.filter(g => g.builtin && g.disabled).map(g => g.name));
     mutate(own, shippedOff);
-    const j = await postJSON("/api/global-rules", {action: "save",
+    const now = () => {
+      const d = nb.ruleData, was = d?.global;
+      if (!drawn || !was) return null;
+      d.global = drawn(was.map(g => ({...g})));
+      drawRules();
+      return () => { if (nb.ruleData === d){ d.global = was; drawRules(); } };
+    };
+    const j = await nb.writing(() => drawNow(now, () => postJSON("/api/global-rules", {action: "save",
       rules: own.map(g => ({name: g.name, text: g.text, paths: g.paths || [], words: g.words || [],
                             doc: g.doc || "", check: g.check || "", refuse: g.refuse || [], why: g.why || ""})),
-      disabled: [...shippedOff]});
-    if (j.error){ notify(j.error, true); return false; }
+      disabled: [...shippedOff]})));
+    if (j.error) return false;
     nb.globalEditing = null;
     await loadRules(true);
     return true;
@@ -162,7 +168,7 @@ function nbRulesView({$, nb, project}){
     // anybody can answer without knowing what it is charged for, and the
     // charge is on every session started in this project, forever.
     const chars = ruleDirty() ? null : d.chars;
-    // A role that reads the project and does not write it (B86): no Add a
+    // A role that reads the project and does not write it: no Add a
     // rule, and no Edit or Remove on a row.
     const ro = projWriteWhy(project);
     const body = `
@@ -175,53 +181,28 @@ function nbRulesView({$, nb, project}){
             <span class="btitle rlNameRO">${esc(r.name || "(unnamed)")}</span>
             <span class="rlkind ${cond(r) ? "cond" : ""}">${
               cond(r) ? "on its triggers" : "every session"}</span>${
-              r.by === "claude" ? `<span class="pill">a session's</span>` : ""}${
+              r.by === AGENT_SESSION_WORD ? `<span class="pill">a session's</span>` : ""}${
               (r.overlaps || []).length ? `<span class="pill warn">shares ground with a global rule</span>` : ""}
           </summary>
-          <div class="body">${nb.ruleEditing.has(i) ? `
-            ${lbl("", "Name", "a short name the rule is known by")}
-            <input class="rlName" maxlength="40" autocomplete="off" spellcheck="false"
-              placeholder="tests" value="${esc(r.name || "")}"
-              aria-label="rule name">
-            ${lbl("", "The rule")}
-            <textarea class="rlText" spellcheck="false" maxlength="8000">${esc(r.text || "")}</textarea>
-            ${lbl("", "Why", "the reason behind it, kept here and in aerie rules show; a session is sent the rule alone")}
-            <textarea class="rlWhy" spellcheck="false" maxlength="8000" rows="2">${esc(r.why || "")}</textarea>
-            <div class="two">
-              <div>${lbl("", "Files it covers", "paths or globs, comma-separated; the rule arrives when a session edits one")}
-              <input class="rlPaths" autocomplete="off" spellcheck="false"
-                placeholder="scripts/agent, *.kt"
-                value="${esc((r.paths || []).join(", "))}" aria-label="paths"></div>
-              <div>${lbl("", "Words that raise it", "comma-separated. The rule arrives when a session is asked about one")}
-              <input class="rlWords" autocomplete="off" spellcheck="false"
-                placeholder="agent, protocol"
-                value="${esc((r.words || []).join(", "))}" aria-label="words"></div>
-            </div>
-            <div class="two">
-              <div>${lbl("", "Document", "the file in the repo that defines it in full")}
-              <input class="rlDoc" autocomplete="off" spellcheck="false"
-                placeholder="docs/design-language.md"
-                value="${esc(r.doc || "")}" aria-label="document"></div>
-              <div>${lbl("", "Check", "the command that verifies it; aerie rules check runs it")}
-              <input class="rlCheck" autocomplete="off" spellcheck="false"
-                placeholder="bash scripts/test.sh"
-                value="${esc(r.check || "")}" aria-label="check"></div>
-            </div>
-            <div class="two">
-              <div>${lbl("", "Commands it refuses", "comma-separated, each the start of a command as typed; a session's Bash call that runs one is refused with this rule as the reason")}
-              <input class="rlRefuse" autocomplete="off" spellcheck="false"
-                placeholder="./gradlew assemble, npm publish"
-                value="${esc((r.refuse || []).join(", "))}" aria-label="commands it refuses"></div>
-              <div>${lbl("", "In place of", "a global rule this one replaces here; a session in this space reads only this one")}
-              <select class="rlRepl" aria-label="the global rule it replaces">
-                ${optionList([["", "no global rule"], ...(d.global || []).map(g => g.name)], r.replaces || "")}
-              </select></div>
-            </div>
-            <div class="actbar macts">
-              <span class="state">${ruleWhen(r)} · the section's Save writes it</span>
-              <button type="button" class="stop rlCancel" title="discard what was typed">Cancel</button>
-              <button type="button" class="danger rlRm">Remove</button>
-            </div>` : `
+          <div class="body">${nb.ruleEditing.has(i) ? formBox({fields: [
+            formField("", "Name", `<input class="rlName" maxlength="40" autocomplete="off" spellcheck="false" placeholder="tests" value="${esc(r.name || "")}" aria-label="rule name">`, {help: "a short name the rule is known by"}),
+            formField("", "The rule", `<textarea class="rlText" spellcheck="false" maxlength="8000" aria-label="the rule">${esc(r.text || "")}</textarea>`, {wide: true}),
+            formField("", "Why", `<textarea class="rlWhy" spellcheck="false" maxlength="8000" rows="2" aria-label="why">${esc(r.why || "")}</textarea>`,
+              {help: "the reason behind it, kept here and in aerie rules show; a session is sent the rule alone", wide: true}),
+            formField("", "Files it covers", `<input class="rlPaths" autocomplete="off" spellcheck="false" placeholder="scripts/agent, *.kt" value="${esc((r.paths || []).join(", "))}" aria-label="paths">`,
+              {help: "paths or globs, comma-separated; the rule arrives when a session edits one"}),
+            formField("", "Words that raise it", `<input class="rlWords" autocomplete="off" spellcheck="false" placeholder="agent, protocol" value="${esc((r.words || []).join(", "))}" aria-label="words">`,
+              {help: "comma-separated. The rule arrives when a session is asked about one"}),
+            formField("", "Document", `<input class="rlDoc" autocomplete="off" spellcheck="false" placeholder="docs/design-language.md" data-ph-short="path" value="${esc(r.doc || "")}" aria-label="document">`,
+              {help: "the file in the repository that defines it in full"}),
+            formField("", "Check", `<input class="rlCheck" autocomplete="off" spellcheck="false" placeholder="bash scripts/test.sh" value="${esc(r.check || "")}" aria-label="check">`,
+              {help: "the command that verifies it; aerie rules check runs it"}),
+            formField("", "Commands it refuses", `<input class="rlRefuse" autocomplete="off" spellcheck="false" placeholder="./gradlew assemble, npm publish" data-ph-short="commands" value="${esc((r.refuse || []).join(", "))}" aria-label="commands it refuses">`,
+              {help: "comma-separated, each the start of a command as typed; a session's Bash call that runs one is refused with this rule as the reason"}),
+            formField("", "In place of", `<select class="rlRepl" aria-label="the global rule it replaces">${optionList([["", "no global rule"], ...(d.global || []).map(g => g.name)], r.replaces || "")}</select>`,
+              {help: "a global rule this one replaces here; a session in this space reads only this one"})],
+            state: `<span class="state">${ruleWhen(r)} · the section's Save writes it</span>`,
+            foot: [`<button type="button" class="stop rlCancel" title="discard what was typed">Cancel</button>`, `<button type="button" class="danger rlRm">Remove</button>`]}) : `
             <div class="bfield"><label>rule</label><div class="bval rlBody">${esc(r.text || "")}</div></div>
             ${r.why ? `<div class="bfield"><label>why</label><div class="bval">${esc(r.why)}</div></div>` : ""}
             ${(r.paths || []).length ? `<div class="bfield rltrig"><label>files</label><div class="bval">${esc((r.paths || []).join(", "))}</div></div>` : ""}
@@ -256,8 +237,8 @@ function nbRulesView({$, nb, project}){
         <div class="actbar"><span class="state">nothing has been written</span>
           <button type="button" id="rlKeepTheirs">Keep theirs</button>
           <button type="button" class="primary" id="rlUseMine">Use mine</button></div></div>`;
-    // The rules' own Save and Revert, at the section's foot (the operator,
-    // 5 Oct): registered before the bar is drawn, which asks it.
+    // The rules' own Save and Revert, at the section's foot:
+    // registered before the bar is drawn, which asks it.
     nb.stage("briefing:rules", {
       count: () => (ruleDirty() ? 1 : 0),
       what: () => "the edited rules",
@@ -279,6 +260,10 @@ function nbRulesView({$, nb, project}){
     const keep = box.querySelector("#rlKeepTheirs"), mine = box.querySelector("#rlUseMine");
     if (keep) keep.onclick = () => loadRules();          // their list, my edits dropped
     if (mine) mine.onclick = () => saveRules(true);
+    // What a session is sent, taken whole: the string as it is sent, not
+    // the reading view's joined lines.
+    const copy = box.querySelector("#preCopy");
+    if (copy) copy.onclick = () => copyText(nb.preData?.text || "", "copied what a session is sent");
     wireSections(box);
     // A page of rules at a time, the one being edited always among them.
     const rl = box.querySelector("#rlList");
@@ -365,16 +350,17 @@ function nbRulesView({$, nb, project}){
         nb.globalOffPending = same ? null : off;
         drawRules(); nb.syncSave();
       };
-      on(".grEvery", async ev => {
-        busy(ev.target, "Saving");
-        await saveGlobal((own, shippedOff) => { if (g.disabled) shippedOff.delete(g.name); else shippedOff.add(g.name); });
-      });
+      // Off or on everywhere, and Remove, show on the press: the row flips
+      // or goes, and comes back saying why if the server refuses.
+      on(".grEvery", () =>
+        saveGlobal((own, shippedOff) => { if (g.disabled) shippedOff.delete(g.name); else shippedOff.add(g.name); },
+                   rows => rows.map(x => x.builtin && x.name === g.name ? {...x, disabled: !g.disabled} : x)));
       on(".grEdit", () => { nb.globalEditing = {i, r: {...g, paths: [...(g.paths || [])], words: [...(g.words || [])]}}; drawRules(); });
       on(".grCancel", () => { nb.globalEditing = null; drawRules(); });
-      on(".grRm", async ev => {
+      on(".grRm", async () => {
         if (!await askYes(`Remove the global rule ${g.name}? Every space's sessions stop being handed it.`)) return;
-        busy(ev.target, "Removing");
-        await saveGlobal(own => { const k = own.findIndex(x => x.name === g.name); if (k >= 0) own.splice(k, 1); });
+        return saveGlobal(own => { const k = own.findIndex(x => x.name === g.name); if (k >= 0) own.splice(k, 1); },
+                          rows => rows.filter(x => x.builtin || x.name !== g.name));
       });
       const put = (cls, key, list) => {
         const f = el.querySelector(cls);
@@ -385,10 +371,14 @@ function nbRulesView({$, nb, project}){
         const r = nb.globalEditing.r;
         if (!(r.text || "").trim()){ notify("a rule needs its words", true); return; }
         busy(ev.target, "Saving");
-        await saveGlobal(own => {
-          if (i === -1) own.push(r);
-          else { const k = own.findIndex(x => x.name === g.name); if (k >= 0) own[k] = r; }
-        });
+        // A save the server refuses draws nothing, so the press is given
+        // back here; one written has redrawn the list without this button.
+        try{
+          await saveGlobal(own => {
+            if (i === -1) own.push(r);
+            else { const k = own.findIndex(x => x.name === g.name); if (k >= 0) own[k] = r; }
+          });
+        }finally{ if (ev.target.isConnected) unbusy(ev.target); }
       });
     });
     const addG = $("grAddHere");
@@ -427,7 +417,7 @@ function nbRulesView({$, nb, project}){
       const j = await postJSON("/api/rules", {project, action: "save", rules: body,
                                               ...(nb.globalOffPending ? {globals_off: [...nb.globalOffPending]} : {}),
                                               rev: nb.ruleData?.rev, ...(force === true ? {force: true} : {})});
-      // Somebody else wrote these rules while they were open here (B195).
+      // Somebody else wrote these rules while they were open here.
       // Nothing is written and nothing typed is dropped: the staged copy
       // stays, and the band puts the choice where the rules are.
       if (j.conflict){ nb.ruleClash = j.current; drawRules(); return; }

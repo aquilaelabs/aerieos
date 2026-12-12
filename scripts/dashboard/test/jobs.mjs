@@ -6,7 +6,7 @@
 // operator's window on all of it. Every assertion here goes through the queue
 // end to end (a job queued, placed, run, logged, ended), because the queue is
 // what this phase exists to prove.
-import { URL, launch, newPage, ok, done, ready, sleep, DIR, quiet, OWNER, api, section, REPO, jobEnd } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, sleep, DIR, quiet, OWNER, api, section, REPO, jobEnd, COMMAND } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 
 const auth = OWNER;
@@ -27,7 +27,7 @@ const settled = id => jobEnd(id, { ms: 20000, step: 200 });
 // ---- a job on the local node, run by the controller itself ----------------
 await section("a job on the local node, run by the controller itself", async () => {
   const q = await exec({ id: 'local',
-    argv: ['sh', '-c', 'echo hi from $BUILDERBOT_NODE; echo err >&2; exit 0'] });
+    argv: ['sh', '-c', 'echo hi from $AERIE_NODE_ID; echo err >&2; exit 0'] });
   ok(q.ok && /^j_/.test(q.job), `exec on local queues a job (${q.job})`);
   const j = await settled(q.job);
   ok(j && j.state === 'succeeded' && j.exit_code === 0 && j.node === 'local',
@@ -61,7 +61,7 @@ await section("placement by selector", async () => {
   // watcher looks. That is placement working: a selector job is frozen to
   // whichever node takes it. `labels.arch` is on the controller's own seeded
   // row and on nothing else. No capability: local declares none since 10c.
-  const q2 = await exec({ argv: ['sh', '-c', 'echo placed on $BUILDERBOT_NODE'],
+  const q2 = await exec({ argv: ['sh', '-c', 'echo placed on $AERIE_NODE_ID'],
     select: { arch, labels: { arch } } });
   ok(q2.ok, `a selector only local fits (arch=${arch}, label arch) is taken`);
   const j = await settled(q2.job);
@@ -108,9 +108,9 @@ await section("/metrics: authenticated, prometheus text", async () => {
   const r = await fetch(base + '/metrics', { headers: auth });
   const text = await r.text();
   ok(r.status === 200 && /^text\/plain/.test(r.headers.get('content-type'))
-     && /builderbot_jobs\{state="succeeded"\} [1-9]/.test(text)
-     && /builderbot_jobs\{state="canceled"\} [1-9]/.test(text)
-     && /builderbot_nodes\{state="online"\}/.test(text),
+     && new RegExp(`^${COMMAND}_jobs\\{state="succeeded"\\} [1-9]`, 'm').test(text)
+     && new RegExp(`^${COMMAND}_jobs\\{state="canceled"\\} [1-9]`, 'm').test(text)
+     && new RegExp(`^${COMMAND}_nodes\\{state="online"\\}`, 'm').test(text),
      'it counts jobs by state and nodes by state, in the exposition format');
 });
 
@@ -134,12 +134,21 @@ await section("The tab at a glance", async () => {
     if (c?.classList.contains('closed')) c.querySelector('h2').click(); });
   await page.evaluate(() => openJobsTab());
   await page.waitForSelector('.jobstab .jbrow', { timeout: 15000 });
-  // The tab at a glance (R216): tiles of what runs, waits, failed and
-  // finished of the jobs listed.
-  const jtiles = await page.$$eval('.jobstab .tiles .tile .tl', ls => ls.map(l => l.textContent.trim()));
-  ok(jtiles.includes('running') && jtiles.includes('succeeded'),
-     `the Jobs page opens on tiles of what runs and what finished (${jtiles.join(', ')})`);
-  // By names an account without its prefix, and a job AerieOS asked for in words (B31).
+  // The tab at a glance: its status line in its head says what
+  // its chips do not, how many run and wait and the failures of today, each
+  // only where there are any, and only the failures in a tone.
+  const glance = await page.evaluate(() => {
+    const ls = [...document.querySelectorAll('.jobstab .pgline .pgl')];
+    const want = { running: jobsList.filter(j => j.state === 'running').length,
+                   waiting: jobsList.filter(j => ['queued', 'assigned'].includes(j.state)).length,
+                   'failed today': jobsList.filter(JOB_TODAY.is).length };
+    return { said: ls.map(l => l.textContent.trim()), inHead: ls.every(l => !!l.closest('.pghead')),
+             toned: ls.filter(l => /\b(warn|bad|ok)\b/.test(l.className)).map(l => l.textContent.trim()), want };
+  });
+  const expect = Object.entries(glance.want).filter(([, n]) => n).map(([w, n]) => `${n} ${w}`);
+  ok(glance.said.join('|') === expect.join('|') && glance.inHead && glance.toned.every(x => /failed today/.test(x)),
+     `the Jobs page's head says what runs, waits and failed today, never a chip's count again (${JSON.stringify(glance)})`);
+  // By names an account without its prefix, and a job AerieOS asked for in words.
   const by = await page.evaluate(() => [jobBy({ requested_by: 'user:alice' }),
     jobBy({ requested_by: 'system:auto-update' })]);
   ok(by[0] === 'alice' && by[1] === 'automatic',
@@ -157,7 +166,7 @@ await section("The tab at a glance", async () => {
   // unfold a log: ONE THIS FILE QUEUED, by id, not the newest succeeded row.
   // `mine` is the set of job ids these tests submitted; the box runs other
   // jobs, and the newest succeeded row was once an `adb devices` probe whose
-  // log says "List of devices attached" (B86). The probe is a forgotten job
+  // log says "List of devices attached". The probe is a forgotten job
   // now and lists nowhere, but a phone push or a build still can be newest.
   const ids = [...mine];
   let logRow = null;
@@ -170,7 +179,7 @@ await section("The tab at a glance", async () => {
   await page.waitForSelector(`.jobstab .jbrow[data-job="${logRow.id}"] .jblog`, { timeout: 10000 });
   const log = await page.$eval(`.jobstab .jbrow[data-job="${logRow.id}"] .jblog`, e => e.textContent);
   ok(/placed on local|hi from local/.test(log), `a press on the row unfolds what the job wrote (${log.trim().slice(0, 40)})`);
-  // The row is what opens (rows-you-open, R218 step 25): no Log button, the
+  // The row is what opens (rows-you-open): no Log button, the
   // line says it is open, and Enter on it folds the log away again.
   const opened = await page.$eval(`.jobstab .jbrow[data-job="${logRow.id}"]`, r => ({
     btn: !!r.querySelector('[data-jb="log"]'), exp: r.querySelector('.jbopen').getAttribute('aria-expanded') }));
@@ -183,7 +192,7 @@ await section("The tab at a glance", async () => {
      `...the row itself opens it, with no Log button, says it is open, and Enter folds it away (${JSON.stringify({ ...opened, shut })})`);
   // ...and on a FAILED row too: the job's own error sentence was read as a
   // failed request and its log kept out, so every failed job read "(this
-  // job wrote nothing)" (B658, the operator, 11 Oct).
+  // job wrote nothing)".
   let failRow = null;
   for (const id of ids){
     const b = await page.$(`.jobstab .jbrow[data-job="${id}"][data-state="failed"] > .jbopen > .td:nth-child(3)`);
@@ -205,16 +214,16 @@ await section("The tab at a glance", async () => {
                              { timeout: 15000 });
   // Counted by the tiles (the page heads: no words on the bar), running
   // and waiting each their own.
-  await page.waitForFunction(() => [...document.querySelectorAll('.jobstab .tile')].some(t => /running/.test(t.textContent) && /[1-9]/.test(t.textContent)),
+  await page.waitForFunction(() => [...document.querySelectorAll('.jobstab .pgl')].some(t => /running/.test(t.textContent) && /[1-9]/.test(t.textContent)),
                              null, { timeout: 10000 }).catch(() => {});
-  const bar = await page.$eval('.jobstab', e => [...e.querySelectorAll('.tile')].map(t => t.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
-  ok(/\b[1-9]\d* running/.test(bar), `the tiles count what is not over (${bar})`);
+  const bar = await page.$eval('.jobstab', e => [...e.querySelectorAll('.pgl')].map(t => t.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
+  ok(/\b[1-9]\d* running/.test(bar), `the status line counts what is not over (${bar})`);
   await page.click(`.jobstab .jbrow[data-job="${q.job}"] [data-jb="cancel"]`);
   await page.waitForSelector(`.jobstab .jbrow[data-job="${q.job}"][data-state="canceled"]`,
                              { timeout: 15000 });
   ok(true, 'Cancel on the row stops it, and the row follows the revision to canceled');
 
-  // The chips (B74): one per way a job stands, Failed among them, each
+  // The chips: one per way a job stands, Failed among them, each
   // narrowing the list to its own; the address says which.
   await page.waitForSelector('.jobstab [data-jbshow="failed"]', { timeout: 10000 });
   await page.click('.jobstab [data-jbshow="failed"]');
@@ -231,13 +240,13 @@ await section("The tab at a glance", async () => {
   await page.evaluate(() => { location.hash = '#/jobs/failed'; });
   await page.waitForFunction(() => document.querySelector('.jobstab [data-jbshow="failed"].on'), null, { timeout: 10000 });
   ok(true, '#/jobs/failed opens the page narrowed to the failed jobs');
-  // B113: Home's "N failed today" opens on what it counted, not on every
+  // Home's "N failed today" opens on what it counted, not on every
   // failure: a failure from yesterday is under Failed and not here.
   await page.evaluate(() => { location.hash = '#/jobs/failed-today'; });
   await page.waitForFunction(() => document.querySelector('.jobstab [data-jbshow="failed-today"].on'), null, { timeout: 10000 });
   // Put in once a read of the list already out has landed, then drawn and
   // read in the same task: a read landing after it took it out again, and
-  // Failed counted one fewer (B739).
+  // Failed counted one fewer.
   const today = await page.evaluate(async () => {
     await readingOf('jobs').busy;
     const y = { id: 'j_yesterday', type: 'exec', state: 'failed', queued: jobsToday() - 7200, ended: jobsToday() - 3600, spec: {} };
@@ -255,18 +264,19 @@ await section("The tab at a glance", async () => {
   await page.evaluate(() => { jobsList = jobsList.filter(j => j.id !== 'j_yesterday'); readMoved('jobs'); jobsShowSet(''); drawPanes(); shellSync(); });
 
   // A kind with no command of its own says what it did, where a storage
-  // walk read as a bare "exec" (B70).
-  const titles = await page.evaluate(() => ['storage', 'claude-update', 'claude-login']
-    .map(type => jobTitle({ type, spec: { timeout: 900 } })));
+  // walk read as a bare "exec".
+  const titles = await page.evaluate(() => ['storage', 'agent-login', 'agent-logout']
+    .map(type => jobTitle({ type, spec: { timeout: 900, agent: 'claude' } })));
   ok(titles.every(t => !/exec/.test(t)) && titles[0] === 'measure the disks',
      `a storage job's row is titled what it did, not "exec" (${titles.join(' | ')})`);
-  // ...and every agent's sign-in, sign-out and install in that agent's name
-  // (B291: ChatGPT's and Copilot's read as a bare "exec").
-  const agj = await page.evaluate(() => [['codex-login', {}], ['copilot-logout', {}], ['codex-update', {}],
-    ['copilot-update', { action: 'remove' }], ['claude-login', {}]].map(([type, spec]) => jobTitle({ type, spec })));
-  ok(agj.join(' | ') === 'sign ChatGPT in | sign Copilot out | update Codex CLI | remove Copilot CLI | sign Claude in',
-     `each agent's jobs are named for it (${agj.join(' | ')})`);
-  // B112: a tell names the session by its project, not by its tmux name.
+  // ...and every agent's sign-in and sign-out in that agent's name: one
+  // pair of jobs for all of them, the spec naming which. A job kept from
+  // before the pair, named for one agent, reads by the same words.
+  const agj = await page.evaluate(() => [['agent-login', { agent: 'codex' }], ['agent-logout', { agent: 'copilot' }], ['agent-login', { agent: 'claude' }],
+    ['codex-login', {}], ['copilot-update', { action: 'remove' }], ['claude-update', {}]].map(([type, spec]) => jobTitle({ type, spec })));
+  ok(agj.join(' | ') === 'sign ChatGPT in | sign Copilot out | sign Claude in | sign ChatGPT in | remove Copilot CLI | update Claude Code',
+     `each agent's jobs are named for it, a kept one from before included (${agj.join(' | ')})`);
+  // A tell names the session by its project, not by its tmux name.
   const tell = await page.evaluate(() => [
     jobTitle({ type: 'tell', spec: { session: 'u_525cbd90~claude-hello', text: 'Polish the header' } }),
     jobTitle({ type: 'tell', spec: { session: 'claude-hello', text: 'go' } })]);
@@ -299,14 +309,45 @@ await section("The tab at a glance", async () => {
      `a running or waiting job says the time it began, an ended one how long ago (${when.join(' | ')})`);
 });
 
+// An opened job that has left the list (it holds the newest hundred) is
+// let go: it was read again by its id on every read of the list, for the
+// page's life.
+await section("An opened job that has left the list is asked for no more", async () => {
+  const got = await page.evaluate(async () => {
+    const id = 'j_left_the_list', fresh = 'j_never_listed', real = window.fetch;
+    const asked = { [id]: 0, [fresh]: 0 };
+    // A read of either by its id is counted and answered here as the server
+    // answers a job it does not hold, in words.
+    window.fetch = function(u, ...a){
+      const k = [id, fresh].find(x => String(u).includes('id=' + x));
+      if (!k) return real.call(this, u, ...a);
+      asked[k]++;
+      return Promise.resolve(new Response(JSON.stringify({ error: 'no such job of yours' }), { headers: { 'Content-Type': 'application/json' } }));
+    };
+    // One whose log was read while it was listed, and one opened by its id
+    // that no list has held.
+    jobsOpen.add(id); jobsLogs[id] = 'its last words'; jobsLogsEnded.add(id);
+    jobsOpen.add(fresh);
+    try{ await loadJobs(); await loadJobs(); await loadJobs(); }
+    finally{ window.fetch = real; }
+    const kept = { open: jobsOpen.has(id), log: id in jobsLogs, ended: jobsLogsEnded.has(id), fresh: jobsOpen.has(fresh), missed: jobsMissed.has(fresh) };
+    for (const k of [id, fresh]){ jobsOpen.delete(k); delete jobsLogs[k]; jobsLogsEnded.delete(k); jobsMissed.delete(k); }
+    return { asked: [asked[id], asked[fresh]], kept, listed: (jobsList || []).length };
+  });
+  ok(got.asked[0] === 0 && !got.kept.open && !got.kept.log && !got.kept.ended && got.listed > 0,
+     `a job opened and since gone from the list is not read again, and nothing is kept of it (${JSON.stringify(got)})`);
+  ok(got.asked[1] === 1 && !got.kept.fresh && !got.kept.missed,
+     `...and one opened by its id that the list never held is asked for once, then let go (${JSON.stringify(got)})`);
+});
+
 // aerie jobs reads the same listing the tab does, through the API as the
 // caller: an administrator sees every job, and a session its own project's
-// and no other, by name or by id (B317: it read the store directly, which
+// and no other, by name or by id (it read the store directly, which
 // on the machine holding the controller's state showed a session every
 // project's jobs).
 await section("aerie jobs reads the same listing the tab does, through the API as the", async () => {
-  const admin = { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_AUTH: 'test:test',
-                  BB_CONTROLLER: base, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` };
+  const admin = { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_AUTH: 'test:test',
+                  AERIE_CONTROLLER: base, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` };
   const bbj = (...a) => execFileSync('bash', ['scripts/aerie', 'jobs', ...a], { encoding: 'utf8', cwd: REPO, env: admin });
   const out = bbj();
   ok(/canceled/.test(out) && /exit 7/.test(out) && /controller/.test(out) && /exec sh -c/.test(out),
@@ -334,7 +375,7 @@ await section("aerie jobs reads the same listing the tab does, through the API a
   const theirs = all.filter(j => j.project && j.project !== 'alpha').map(j => j.id);
   const tok = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', 'alpha', 'test'],
     { encoding: 'utf8', env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).trim();
-  const sess = { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: base, BB_TOKEN: tok, BB_PROJECT: 'alpha',
+  const sess = { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: base, AERIE_TOKEN: tok, AERIE_PROJECT: 'alpha',
                  XDG_CACHE_HOME: `${DIR}/cache-jobs` };
   const bbs = (...a) => { try { return execFileSync('bash', [`${REPO}/scripts/aerie`, 'jobs', ...a],
     { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: sess, stdio: ['ignore', 'pipe', 'pipe'] }); }
@@ -343,8 +384,8 @@ await section("aerie jobs reads the same listing the tab does, through the API a
   ok(!theirs.some(id => mineOut.includes(id)) && (theirs.length ? /no such job/.test(bbs(theirs[0])) : true),
      `a session's aerie jobs lists its own space's jobs and answers "no such job" for another space's (${
         theirs.length} of others' kept out; ${mineOut.trim().split('\n')[0].slice(0, 70)})`);
-  // A container written for alpha (aerie container new --for alpha) carries
-  // its own name as its jobs' project, and those are alpha's to see (B321):
+  // A container written for alpha (aerie container add --for alpha) carries
+  // its own name as its jobs' project, and those are alpha's to see:
   // its record says whose it is. And -n counts what the session sees, not
   // the node's last n before the filter: three of beta's queued after
   // alpha's used to leave aerie jobs -n 2 with nothing of alpha's.
@@ -369,7 +410,7 @@ await section("aerie jobs reads the same listing the tab does, through the API a
 await section("An address set by hand while a draw runs before its hashchange", async () => {
   // An address set by hand while a draw runs before its hashchange (a poll
   // landing between them) still opens its page, not the one being left
-  // (B303: #/jobs opened Build > Phone on the dev pair).
+  // (#/jobs opened Build > Phone on the dev pair).
   for (const to of ['#/home', '#/jobs']) {
     await page.evaluate(t => { location.hash = t; render(); }, to);
     await page.waitForFunction(t => routeOf(tabOf(panes[0])) === t, to, { timeout: 10000 }).catch(() => {});

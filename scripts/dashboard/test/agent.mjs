@@ -7,13 +7,13 @@
 // exists to prove.
 import { URL, launch, newPage, ok, done, ready, sleep, refreshUntil, DIR,
          tmuxNew, tmuxKill, tmuxFmt, tmuxCapture, openSection, quiet as quietFor,
-         api, OWNER, asSession, mint, section, REPO, jobEnd } from './lib.mjs';
+         api, OWNER, asSession, section, REPO, jobEnd, libraryShow, usersPy, SAY, SLUG, earlierToo, found, EARLIER_SLUGS } from './lib.mjs';
 import { spawn, execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync, existsSync, statSync, lstatSync, readlinkSync, writeFileSync, mkdirSync, readdirSync, openSync, rmSync, appendFileSync, realpathSync, copyFileSync, cpSync, chmodSync, symlinkSync } from 'node:fs';
 
-const AGENT = `${REPO}/scripts/agent/builderbot-agent.py`;
-// The agent this world's controller ships (run.sh's BB_AGENT_DIR, a copy of
+const AGENT = `${REPO}/scripts/agent/main.py`;
+// The agent this world's controller ships (run.sh's AERIE_AGENT_DIR, a copy of
 // its own): the zip a node starts on is built from it, and the newer agent
 // the self-update check needs is made there, never in the run's shared tree.
 const SHIPPED = `${DIR}/agentsrc`;
@@ -23,16 +23,16 @@ const LOAD_AGENT = `import sys; sys.path.insert(0, ${JSON.stringify(`${REPO}/scr
 // What a node runs: the zip the controller ships (aerieos_agent/bundle.py).
 const agentZip = () => execFileSync('python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); '
   + 'from aerieos_agent import bundle; sys.stdout.buffer.write(bundle.build(sys.argv[1]))', SHIPPED], { maxBuffer: 64 << 20 });
-// Under aerie tests coverage (R76) every python this file starts, the agent it
+// Under aerie tests coverage every python this file starts, the agent it
 // runs and the module it drives in-process alike, counts the agent's
 // functions into its own file: PID is each process's own, so a self-update's
 // successor and every snippet get a file apiece. Set once, inherited by all.
-if (process.env.BB_COVERAGE_DIR){
-  process.env.BB_COVERAGE_OUT = `${process.env.BB_COVERAGE_DIR}/agent-PID.json`;
-  process.env.BB_COVERAGE_SUITE = 'agent';
-  process.env.BB_COVERAGE_AS = 'scripts/agent/aerieos_agent';   // the copy's modules count as the tree's
+if (process.env.AERIE_COVERAGE_DIR){
+  process.env.AERIE_COVERAGE_OUT = `${process.env.AERIE_COVERAGE_DIR}/agent-PID.json`;
+  process.env.AERIE_COVERAGE_SUITE = 'agent';
+  process.env.AERIE_COVERAGE_AS = 'scripts/agent/aerieos_agent';   // the copy's modules count as the tree's
 }
-// A node's toolchains live under <store>/<node id> (R196), so every fixture
+// A node's toolchains live under <store>/<node id>, so every fixture
 // written INTO a store goes there, while the store's own path (the setting)
 // stays the share. Set once the node's id is minted, below.
 let SCOPE = '';
@@ -45,6 +45,24 @@ const until = async (fn, ms = 15000, step = 200) => {
   while (Date.now() < end){ const v = await fn(); if (v) return v; await sleep(step); }   // the loop's own period
   return null;
 };
+
+// The node's shells are tmux sessions on this account's own server, as a
+// real node's are on its account's, so they outlive the suite; and every
+// world restores the same test account, so a shell an earlier world left
+// answered in this one's place (the third engine's run, 24 Nov). This
+// account's are ended before the suite starts and when it is done.
+const TEST_UID = (() => { try { return JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid; } catch { return ''; } })();
+const endShells = () => {
+  if (!/^u_[0-9a-f]+$/.test(TEST_UID)) return;
+  const env = { ...process.env };
+  delete env.TMUX; delete env.TMUX_TMPDIR;
+  let names = '';
+  try { names = execFileSync('tmux', ['ls', '-F', '#{session_name}'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); }
+  catch { return; }
+  for (const n of names.split('\n')) if (n.startsWith(TEST_UID + '~'))
+    try { execFileSync('tmux', ['kill-session', '-t', '=' + n], { env, stdio: 'ignore' }); } catch { /* gone */ }
+};
+endShells();
 
 const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
@@ -85,7 +103,7 @@ await section("and the download the provisioner does, with the enroll token", as
 // a JSON list the same verbs edit, and netplan as a log of what was applied.
 // Neither needs root; what the agent does with them is what is under test.
 const SANDBOX_STATE = `${DIR}/sandbox-mounts.json`;
-// A card of its own for the agent to find (R102): a sysfs tree with an
+// A card of its own for the agent to find: a sysfs tree with an
 // NVIDIA display device bound to nouveau, and a modinfo that finds a
 // module only once the stand-in bb-sandbox has "installed" one, so the
 // census reads the same on any box the suite runs on.
@@ -104,7 +122,7 @@ case "$1 $3" in
   "search ^nvidia-driver"*) printf 'nvidia-driver-590 - NVIDIA driver metapackage (transitional package)\\nnvidia-driver-595 - NVIDIA driver metapackage\\nnvidia-driver-610 - NVIDIA driver metapackage\\n'; exit 0 ;;
 esac
 case "$1 $2" in
-  "policy nvidia-container-toolkit") f="\${BB_CTK_STATE:-/nonexistent}"
+  "policy nvidia-container-toolkit") f="\${AERIE_CTK_STATE:-/nonexistent}"
     if [ -s "$f" ]; then printf 'nvidia-container-toolkit:\\n  Installed: %s\\n  Candidate: %s\\n' "$(cat "$f")" "$(cat "$f")"
     else printf 'nvidia-container-toolkit:\\n  Installed: (none)\\n  Candidate: (none)\\n'; fi; exit 0 ;;
   "policy nvidia-driver"*) printf 'nvidia-driver-595:\\n  Installed: (none)\\n  Candidate: 595.91.07-0ubuntu1\\nnvidia-driver-610:\\n  Installed: (none)\\n  Candidate: 610.57.04-0ubuntu1\\n'; exit 0 ;;
@@ -113,11 +131,11 @@ ${real('apt-cache')}
 `, { mode: 0o755 });
   writeFileSync(`${DIR}/bin/dpkg-query`, `#!/bin/sh
 for a in "$@"; do case "$a" in "nvidia-driver*")
-  f="\${BB_NV_STATE:-/nonexistent}"
+  f="\${AERIE_NV_STATE:-/nonexistent}"
   [ -s "$f" ] && printf '%s %s-0ubuntu1 ii \\n' "$(sed -n 2p "$f")" "$(sed -n 1p "$f")"
   exit 0 ;;
   nvidia-container-toolkit)
-  f="\${BB_CTK_STATE:-/nonexistent}"
+  f="\${AERIE_CTK_STATE:-/nonexistent}"
   [ -s "$f" ] && printf '%s ii \\n' "$(cat "$f")"
   exit 0 ;; esac; done
 ${real('dpkg-query')}
@@ -126,7 +144,7 @@ ${real('dpkg-query')}
   // since 30 Sep) would otherwise answer for: installed once the stand-in
   // bb-sandbox has "installed" the toolkit, and not there before.
   writeFileSync(`${DIR}/bin/nvidia-ctk`, `#!/bin/sh
-f="\${BB_CTK_STATE:-/nonexistent}"
+f="\${AERIE_CTK_STATE:-/nonexistent}"
 [ -s "$f" ] || exit 127
 echo "NVIDIA Container Toolkit CLI version $(cat "$f")"
 `, { mode: 0o755 });
@@ -134,14 +152,14 @@ echo "NVIDIA Container Toolkit CLI version $(cat "$f")"
 printf 'vendor   : NVIDIA Corporation\\ndriver   : nvidia-driver-595 - distro non-free recommended\\ndriver   : nvidia-driver-610 - distro non-free\\n'
 `, { mode: 0o755 });
   writeFileSync(`${DIR}/bin/modinfo`, `#!/bin/sh
-f="\${BB_NV_STATE:-/nonexistent}"
+f="\${AERIE_NV_STATE:-/nonexistent}"
 if [ -s "$f" ]; then sed -n 1p "$f"; exit 0; fi
 echo "modinfo: ERROR: Module nvidia not found." >&2; exit 1
 `, { mode: 0o755 });
 });
 writeFileSync(`${DIR}/bin/bb-sandbox`, `#!/usr/bin/env python3
 import json, os, sys
-f = os.environ["BB_SANDBOX_STATE"]
+f = os.environ["AERIE_SANDBOX_STATE"]
 try: ms = json.load(open(f))
 except Exception: ms = []
 a = sys.argv[1:]
@@ -153,13 +171,13 @@ if a[0] == "gpu-driver":
     if a[1] == "refresh": print("reading the package lists again"); sys.exit(0)
     if a[1] == "install":
         pkg = a[2] if len(a) > 2 else "nvidia-driver-595"
-        open(os.environ["BB_NV_STATE"], "w").write({"nvidia-driver-610": "610.57.04"}.get(pkg, "595.91.07") + "\\n" + pkg + "\\n")
-    elif os.path.exists(os.environ["BB_NV_STATE"]): os.remove(os.environ["BB_NV_STATE"])
+        open(os.environ["AERIE_NV_STATE"], "w").write({"nvidia-driver-610": "610.57.04"}.get(pkg, "595.91.07") + "\\n" + pkg + "\\n")
+    elif os.path.exists(os.environ["AERIE_NV_STATE"]): os.remove(os.environ["AERIE_NV_STATE"])
     print(f"gpu-driver {' '.join(a[1:])}: done; it takes effect at the next boot"); sys.exit(0)
 if a[0] == "gpu-container":
     # The container toolkit's verb (R102): "installed" is what the stand-in
     # dpkg-query answers with, and the docker stub lists the runtime.
-    kit, rt = os.environ["BB_CTK_STATE"], os.path.join(os.environ["DOCKER_STUB_STATE"], "nvidia-runtime")
+    kit, rt = os.environ["AERIE_CTK_STATE"], os.path.join(os.environ["DOCKER_STUB_STATE"], "nvidia-runtime")
     if a[1] == "install":
         open(kit, "w").write("1.17.8-1"); open(rt, "w").write("1")
     else:
@@ -167,10 +185,10 @@ if a[0] == "gpu-container":
             if os.path.exists(x): os.remove(x)
     print(f"gpu-container {a[1]}: done"); sys.exit(0)
 if a[0] == "gpu-off":
-    open(os.environ["BB_GPU_STATE"], "w").write("off: switched off on the Nodes page; an emulator here renders in software\\n")
+    open(os.environ["AERIE_GPU_STATE"], "w").write("off: switched off on the Nodes page; an emulator here renders in software\\n")
     print("the GPU display is off"); sys.exit(0)
 if a[0] == "gpu":
-    open(os.environ["BB_GPU_STATE"], "w").write("reboot: the NVIDIA driver is installed and takes the card at the next boot\\n")
+    open(os.environ["AERIE_GPU_STATE"], "w").write("reboot: the NVIDIA driver is installed and takes the card at the next boot\\n")
     print("card: NVIDIA Test Card [10de:0000]"); print("the driver is installed and takes the card at the next boot: Reboot on this node's row"); sys.exit(0)
 if a[0] in ("add-nfs", "add-share"):
     spec = a[1]; ro = spec.endswith(":ro"); spec = spec[:-3] if ro else spec
@@ -224,7 +242,8 @@ exit 1
 // token minter with a fake token, since the real one needs the root-only stash.
 mkdirSync(`${DIR}/runner-src/bin`, { recursive: true });
 writeFileSync(`${DIR}/runner-src/config.sh`, `#!/bin/sh
-echo "config $*" >> "$(dirname "$0")/calls.log"
+# ...and the token it reads from its environment, never its arguments (B849).
+echo "config $* token=\${ACTIONS_RUNNER_INPUT_TOKEN:-}" >> "$(dirname "$0")/calls.log"
 if [ "$1" = remove ]; then rm -f "$(dirname "$0")/.runner"; exit 0; fi
 # What the real one says on a RHEL node with no libicu, and then exits: the
 # reason first and GitHub's advice under it.
@@ -265,7 +284,7 @@ execFileSync('tar', ['-czf', `${DIR}/runner.tar.gz`, '-C', `${DIR}/runner-src`, 
 // (name, address, labels, id) and records its arguments; daemon stays up as
 // a child so the census's pgrep sees `<dir>/act_runner daemon`.
 writeFileSync(`${DIR}/bin/act_runner`, `#!/bin/sh
-echo "act $*" >> "$(pwd)/act-calls.log"
+echo "act $* token=\${GITEA_RUNNER_REGISTRATION_TOKEN:-}" >> "$(pwd)/act-calls.log"
 case "$1" in
   register) name=; inst=; labels=
     while [ $# -gt 0 ]; do case "$1" in --name) name="$2"; shift;; --instance) inst="$2"; shift;; --labels) labels="$2"; shift;; esac; shift; done
@@ -278,7 +297,7 @@ esac
 // that was asked for.
 writeFileSync(`${DIR}/bin/tailscale`, `#!/usr/bin/env python3
 import json, os, sys
-st = os.environ.get("BB_TS_STATE", "") or "${DIR}/ts.json"
+st = os.environ.get("AERIE_TS_STATE", "") or "${DIR}/ts.json"
 try: d = json.load(open(st))
 except Exception: d = {"funnel": {}}
 a = sys.argv[1:]
@@ -294,10 +313,10 @@ if a[0] == "funnel":
     json.dump(d, open(st, "w")); sys.exit(0)
 sys.exit(2)
 `, { mode: 0o755 });
-// The node's screen relay (R133): its terminals' one port, a free one of
+// The node's screen relay: its terminals' one port, a free one of
 // its own here, since a real node's 7684 may be this machine's.
 const SCREEN_PORT = 17684 + Math.floor(Math.random() * 1000);
-// A terminal through the controller, as the page opens one (R133): its
+// A terminal through the controller, as the page opens one: its
 // screen, what is typed into it, and the reason it closes with.
 const { connect: wsConnect } = createRequire(import.meta.url)(`${REPO}/apps/vscode/lib/ws.js`);
 const termRun = async (arg, type, hdr, answer) => {
@@ -322,62 +341,59 @@ const termRun = async (arg, type, hdr, answer) => {
 // The stub docker's own state, so the agent's compose reaches the same fake
 // daemon the controller's runner does; a real node needs nothing here.
 // The fixture node's /workspace: a directory of its own, where its agent
-// makes the synced copy of each project bound to it (R163), from this
+// makes the synced copy of each project bound to it, from this
 // harness's controller, as a real node does.
 const SHARE = `${DIR}/agentworkspace`;
 mkdirSync(SHARE, { recursive: true });
-// A home of its own (B248): a non-root agent installs a coding agent into
-// its account's home, and with the runner's own the stub installers below
-// wrote ~/.local/bin/codex and claude into a real person's home.
+// A home of its own: a non-root agent installs a coding agent into
+// its account's home, and with the runner's own a stand-in program
+// would be written into a real person's home.
 mkdirSync(`${DIR}/agenthome`, { recursive: true });
-const agentEnv = { ...process.env, HOME: `${DIR}/agenthome`, BUILDERBOT_NODE_JSON: NODE_JSON,
-  BUILDERBOT_SHARE: SHARE,
-  BUILDERBOT_SCREEN_PORT: String(SCREEN_PORT),
-  BUILDERBOT_SESSION_BIND: '127.0.0.1',
+const agentEnv = { ...process.env, HOME: `${DIR}/agenthome`, AERIE_NODE_JSON: NODE_JSON,
+  AERIE_SHARE: SHARE,
+  AERIE_SCREEN_PORT: String(SCREEN_PORT),
+  AERIE_SESSION_BIND: '127.0.0.1',
   // A PATH of the harness's own. The agent reports what it finds on PATH as
   // the fixture node's toolchains, and run from a session on a node this
   // process inherits that node's PATH: the real store, flutter included,
   // which made the fixture node "have" everything this machine has.
   DOCKER_STUB_STATE: `${DIR}/dockerstate`,
   PATH: `${DIR}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
-  BUILDERBOT_DPKG_BIN: `${DIR}/bin/dpkg`, BUILDERBOT_APT_BIN: `${DIR}/bin/apt-get-never`,
-  BUILDERBOT_IDLE_UNIT: '1',
-  // The Claude Code installer, stood in for: the real one fetches a binary.
-  BUILDERBOT_CLAUDE_INSTALLER: `${DIR}/bin/claude-installer`,
-  // ...and Codex CLI's (R95 step 2), which leaves a stub codex in the
-  // account's ~/.local/bin that prints its version.
-  BUILDERBOT_CODEX_INSTALLER: `${DIR}/bin/codex-installer`,
-  BUILDERBOT_AGENTS_DIR: `${DIR}/agents-pinned`,
-  BUILDERBOT_SESSION_RETRY_S: '2',   // the restart cooldown, which a test waits out
-  BUILDERBOT_SYSTEMD: '1',      // this agent takes the service path whichever box runs the suite
-  BUILDERBOT_TAILSCALE_BIN: `${DIR}/bin/tailscale`,
-  BUILDERBOT_RUNNER_DIR: `${DIR}/runner`, BUILDERBOT_RUNNER_TARBALL: `${DIR}/runner.tar.gz`,
+  AERIE_DPKG_BIN: `${DIR}/bin/dpkg`, AERIE_APT_BIN: `${DIR}/bin/apt-get-never`,
+  AERIE_IDLE_UNIT: '1',
+  // What an earlier release's installs left on the machine the suite runs
+  // on is not the fixture node's: a folder of its own, holding none.
+  AERIE_LEGACY_AGENTS_ROOT: `${DIR}/no-legacy-agents`,
+  AERIE_SESSION_RETRY_S: '2',   // the restart cooldown, which a test waits out
+  AERIE_SYSTEMD: '1',      // this agent takes the service path whichever box runs the suite
+  AERIE_TAILSCALE_BIN: `${DIR}/bin/tailscale`,
+  AERIE_RUNNER_DIR: `${DIR}/runner`, AERIE_RUNNER_TARBALL: `${DIR}/runner.tar.gz`,
   // The runner's unit is written by the agent and driven with systemctl,
-  // both stood in for here (R247 step 5: never the runner's own svc.sh).
-  BUILDERBOT_UNIT_DIR: `${DIR}/units`, BUILDERBOT_SYSTEMCTL_BIN: `${DIR}/bin/runner-systemctl`,
-  BUILDERBOT_ACT_RUNNER_BIN: `${DIR}/bin/act_runner`,
-  BUILDERBOT_SANDBOX_BIN: `${DIR}/bin/bb-sandbox`, BB_SANDBOX_STATE: SANDBOX_STATE,
-  BB_GPU_STATE: `${DIR}/gpu-state`, BUILDERBOT_GPU_DISPLAY_STATE: `${DIR}/gpu-state`,
-  BUILDERBOT_SYS_ROOT: `${DIR}/sys`, BB_NV_STATE: `${DIR}/nv-installed`, BB_CTK_STATE: `${DIR}/ctk-installed`,
-  BUILDERBOT_NETPLAN_BIN: `${DIR}/bin/netplan`, BUILDERBOT_NETPLAN_DIR: `${DIR}/netplan` };
-await section("builderbot-agent enroll writes node.json, mode 0600", async () => {
+  // both stood in for here (never the runner's own svc.sh).
+  AERIE_UNIT_DIR: `${DIR}/units`, AERIE_SYSTEMCTL_BIN: `${DIR}/bin/runner-systemctl`,
+  AERIE_ACT_RUNNER_BIN: `${DIR}/bin/act_runner`,
+  AERIE_SANDBOX_BIN: `${DIR}/bin/bb-sandbox`, AERIE_SANDBOX_STATE: SANDBOX_STATE,
+  AERIE_GPU_STATE: `${DIR}/gpu-state`, AERIE_GPU_DISPLAY_STATE: `${DIR}/gpu-state`,
+  AERIE_SYS_ROOT: `${DIR}/sys`, AERIE_NV_STATE: `${DIR}/nv-installed`, AERIE_CTK_STATE: `${DIR}/ctk-installed`,
+  AERIE_NETPLAN_BIN: `${DIR}/bin/netplan`, AERIE_NETPLAN_DIR: `${DIR}/netplan` };
+await section("the agent's enroll writes node.json, mode 0600", async () => {
   let out = '';
   try {
-    // A toolchain store of its own: the default is /var/lib/builderbot, which
+    // A toolchain store of its own: the default is /var/lib/aerieos, which
     // this container cannot write, and the session half unpacks bb there.
     out = execFileSync('python3', [AGENT, 'enroll', '--controller', URL,
       '--token', minted.token, '--user', process.env.USER || 'builder',
       '--store', `data=${DIR}/agentdata`, '--store', `toolchains=${DIR}/agenttoolchains`,
-      // Where a dev instance's data goes on this node (R17 step 2). The same
+      // Where a dev instance's data goes on this node. The same
       // directory the suite blocks a bind in below, because it is now the
       // NODE that says where that is rather than the controller's
-      // BB_DEV_DATA_DIR.
+      // AERIE_DEV_DATA_DIR.
       '--store', `appdata=${DIR}/devdata`],
       { env: agentEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) { out = String(e.stdout) + String(e.stderr); }
   ok(/enrolled as node n_/.test(out) && existsSync(NODE_JSON)
      && (statSync(NODE_JSON).mode & 0o777) === 0o600,
-     `builderbot-agent enroll writes node.json, mode 0600 (${out.split('\n')[0]})`);
+     `the agent's enroll writes node.json, mode 0600 (${out.split('\n')[0]})`);
   const st = JSON.parse(readFileSync(NODE_JSON, 'utf8'));
   ok(st.node_id === minted.id && /^bbn_/.test(st.token)
      && st.capabilities.includes('package-build') && st.capabilities.includes('docker-host')
@@ -392,7 +408,7 @@ await section("builderbot-agent enroll writes node.json, mode 0600", async () =>
   ok(n.state === 'online' && n.reported.cpu > 0 && n.reported.hostname
      && n.agent.version === ships.version && n.agent.digest === ships.digest,
      `the row is online with the census, and runs the agent this controller ships (${n.agent.version})`);
-  // Whether a session there sees only its own project (R35), in the
+  // Whether a session there sees only its own project, in the
   // helper's own answer: an agent that is not root cannot build a view.
   ok(n.reported.isolation && n.reported.isolation.sessions === false && /root/.test(n.reported.isolation.why || ''),
      `...and says whether its sessions are kept to their own space, and why not (${JSON.stringify(n.reported.isolation)})`);
@@ -400,7 +416,7 @@ await section("builderbot-agent enroll writes node.json, mode 0600", async () =>
   let again = '';
   try {
     execFileSync('python3', [AGENT, 'enroll', '--controller', URL,
-      '--token', minted.token], { env: { ...agentEnv, BUILDERBOT_NODE_JSON: NODE_JSON + '.2' },
+      '--token', minted.token], { env: { ...agentEnv, AERIE_NODE_JSON: NODE_JSON + '.2' },
       encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) { again = String(e.stderr); }
   ok(/refused/.test(again) && !existsSync(NODE_JSON + '.2'),
@@ -432,10 +448,10 @@ const agentOut = openSync(AGENT_LOG_FILE, 'a');
 // below moves the shipped file and has to find the running one behind it,
 // which is what every node sees on a controller update.
 // The zip, as a node keeps it: one file, run with python3 like the script it was.
-const AGENT_RUN = `${DIR}/agent-run/builderbot-agent`;
+const AGENT_RUN = `${DIR}/agent-run/aerieos-agent`;
 mkdirSync(`${DIR}/agent-run`, { recursive: true });
 writeFileSync(AGENT_RUN, agentZip());
-// let: a build that dies as it starts is started again below, as the service would (R241).
+// let: a build that dies as it starts is started again below, as the service would.
 let agent = spawn('python3', [AGENT_RUN, 'run'], { env: agentEnv, stdio: ['ignore', agentOut, agentOut] });
 const agentLog = () => { try { return readFileSync(AGENT_LOG_FILE, 'utf8'); } catch { return ''; } };
 try {
@@ -448,13 +464,13 @@ try {
   ok(typeof s.cpu_pct === 'number' && s.mem_mb > 0 && s.mem_used_mb > 0
      && s.stores && 'data' in s.stores && s.running === 0,
      `...with cpu, memory and per-store headroom riding the heartbeat (cpu ${s.cpu_pct}%, ${
-       s.mem_used_mb}/${s.mem_mb}MB, data free ${s.stores?.data}MB)`);
+       s.mem_used_mb}/${s.mem_mb}MB, data free ${s.stores?.data}MB, running ${s.running})`);
   ok(live?.agent?.addr === '127.0.0.1',
      'the address the node dialed in from is on the row');
 
   // ---- the session half (roadmap #24) ----------------------------------------
   // On its first hello the agent fetches the bb bundle the controller ships,
-  // unpacks it into the toolchain store, and sets up its terminals (R133):
+  // unpacks it into the toolchain store, and sets up its terminals:
   // bb-tty from that bundle, opened by the screen relay on its one port
   // for each terminal the controller sends. The census then says so, which
   // is what the controller opens a session there on the strength of.
@@ -464,10 +480,10 @@ try {
       return n?.reported?.session?.up ? n.reported.session : null;
     });
     ok(sess !== null, 'the census reports the session half: its terminals are up');
-    ok(sess?.term === true && sess?.screen === SCREEN_PORT && sess?.ctr === true
+    ok(sess?.screen === SCREEN_PORT && sess?.ctr === true
        && sess?.user === execFileSync('id', ['-un'], { encoding: 'utf8' }).trim(),
        `...on the relay's port, the container terminal beside them, as the account sessions run as (${
-         JSON.stringify({ term: sess?.term, screen: sess?.screen, ctr: sess?.ctr, user: sess?.user })})`);
+         JSON.stringify({ screen: sess?.screen, ctr: sess?.ctr, user: sess?.user })})`);
     ok(typeof sess?.workspace === 'boolean' && /^sha256:/.test(sess?.bundle || ''),
        '...saying whether /workspace is there and which bb bundle bb-tty runs from');
     // The relay answers on its port, and only what the controller signed.
@@ -475,7 +491,7 @@ try {
       fetch(`http://127.0.0.1:${SCREEN_PORT}/term?a=x&t=0&s=x`).then(r => r.status).catch(() => null), 15000, 300);
     ok(unsigned >= 400 && unsigned < 500, `...and the relay answers on that port, refusing a terminal nobody signed (${unsigned})`);
     const st = JSON.parse(readFileSync(NODE_JSON, 'utf8'));
-    const store = `${st.stores.toolchains}/${SCOPE}`;   // the node's scope in it (roadmap R19)
+    const store = `${st.stores.toolchains}/${SCOPE}`;   // the node's scope in it
     ok(existsSync(`${store}/.bb/current/scripts/aerie`)
        && lstatSync(`${store}/.bb/current`).isSymbolicLink(),
        'the toolchain store carries a .bb/current link at the newest bundle, for a shell at the console');
@@ -498,7 +514,7 @@ print(len(t)); print(t.splitlines()[0]); print('uninstall)' in t)
       ok(Number(tool[0]) > 5000 && /^#!/.test(tool[1]) && tool[2] === 'True',
          `the agent lifts bb-sandbox out of the provisioner's heredoc whole, uninstall verb included (${tool.join(' | ').slice(0, 80)})`);
     }
-    // B377: the helper a new bundle carries goes in with the bundle. The
+    // The helper a new bundle carries goes in with the bundle. The
     // loop refreshes it before its hello and the bundle arrives after, so
     // it waited ten minutes for the next hello, and a session restarted in
     // between lost what the new helper keeps. Driven in process: a hello
@@ -523,7 +539,7 @@ def case(have, shipped):
     a.ctl = Ctl()
     a.running_ids = lambda: []
     a.keep_session_tokens = lambda rows: None
-    a.runner_env_sync = lambda: did.append('runners')
+    a.runner_sync = lambda: did.append('runners')
     a.refresh_session_tool = lambda: did.append('helper')
     def take(digest):
         did.append('bundle ' + digest)
@@ -538,7 +554,7 @@ print(json.dumps({'moved': case('sha256:old', 'sha256:new'), 'same': case('sha25
          `a bundle that moved has its helper installed in the same hello, straight after it is taken (${r.moved.join(', ')})`);
       ok(!r.same.includes('helper'), `...and one that did not move installs nothing (${r.same.join(', ')})`);
     }
-    // The loop's hello takes its census beside the loop (B380): the
+    // The loop's hello takes its census beside the loop: the
     // census asks the slow questions right after a full-length work poll,
     // and the loop stood still for it, so a node whose census took longer
     // than fifty seconds read as not answering on every project row for
@@ -604,7 +620,7 @@ print(json.dumps({'first': first, 'second': second, 'said': said, 'now': now, 'f
          && r.first_of_process && r.said[3] === null && r.dropped,
          `the loop's hello waits for a census taken beside it and says hello with it; one asked for again lets a pending census go and takes its own beside the loop; the process's first is said at once (${said})`);
     }
-    // B167: the distribution's own root ttyd is switched off by the agent on
+    // The distribution's own root ttyd is switched off by the agent on
     // a managed node, not only by a provisioner run that may never come
     // again; left alone when it is already off, and never on a guest.
     {
@@ -635,7 +651,7 @@ os.unlink(stamp)
       ok(r.off[0] === false && r.off[1].length === 0 && r.guest[0] === false && r.guest[1].length === 0,
          '...and leaves it alone when it is already off, and on a guest, whose services are its owner\'s');
     }
-    // B538: a unit installed before B107 kept systemd's default KillMode, and
+    // A unit installed by an older agent kept systemd's default KillMode, and
     // needrestart's restart of it after an upgrade ended every session. The
     // agent writes the drop-in and needrestart's exception itself, once.
     {
@@ -648,33 +664,35 @@ m.os.geteuid = lambda: 0
 m.shutil.which = lambda n: '/usr/bin/' + n
 root = tempfile.mkdtemp()
 stamp = os.path.join(root, 'bb-sandbox'); open(stamp, 'w').close()
-m.UNIT_DROPIN = os.path.join(root, 'unit.d', 'builderbot.conf')
+m.UNIT_DROPIN = os.path.join(root, 'unit.d', 'aerieos.conf')
 m.NEEDRESTART_DIR = os.path.join(root, 'needrestart'); os.makedirs(m.NEEDRESTART_DIR)
 def case(mode, sandbox=True):
     seen = []
     def run(argv, timeout=5):
         seen.append(argv[1])
-        return mode if argv[1] == 'show' else ''
+        if argv[1] != 'show':
+            return ''
+        return mode if argv[3] == 'KillMode' else ('continue' if mode == 'process' else 'stop')
     m.SANDBOX_BIN = stamp if sandbox else '/nonexistent/bb-sandbox'
     return [m.Agent.keep_sessions_through_restart(object.__new__(m.Agent), run), seen]
 first = case('control-group')
 dropin = open(m.UNIT_DROPIN).read()
-conf = open(os.path.join(m.NEEDRESTART_DIR, 'conf.d', 'builderbot.conf')).read()
+conf = open(os.path.join(m.NEEDRESTART_DIR, 'conf.d', os.listdir(os.path.join(m.NEEDRESTART_DIR, 'conf.d'))[0])).read()
 print(json.dumps({'first': first, 'again': case('process'), 'guest': case('control-group', False),
                   'dropin': dropin, 'conf': conf}))
 `], { encoding: 'utf8' }).trim();
       const r = JSON.parse(said);
-      ok(JSON.stringify(r.first) === JSON.stringify([['unit', 'needrestart'], ['show', 'daemon-reload']])
-         && r.dropin === '[Service]\nKillMode=process\n'
-         && r.conf.includes('$nrconf{override_rc}{qr(^(aerieos|builderbot)-agent\\.service$)} = 0;'),
-         `a unit that would take the sessions on a stop gets KillMode=process in a drop-in, and needrestart is told to leave it alone (${said.slice(0, 120)})`);
-      ok(r.again[0].length === 0 && JSON.stringify(r.again[1]) === '["show"]' && r.guest[0].length === 0,
+      ok(JSON.stringify(r.first) === JSON.stringify([['unit', 'needrestart'], ['show', 'show', 'daemon-reload']])
+         && r.dropin === '[Service]\nKillMode=process\nOOMPolicy=continue\n'
+         && r.conf.includes(`$nrconf{override_rc}{qr(^(${[SLUG, ...EARLIER_SLUGS].join('|')})-agent\\.service$)} = 0;`),
+         `a unit that would take the sessions on a stop, or stop when the kernel kills a build in it, gets KillMode=process and OOMPolicy=continue in a drop-in, and needrestart is told to leave it alone (${said.slice(0, 120)})`);
+      ok(r.again[0].length === 0 && JSON.stringify(r.again[1]) === '["show","show"]' && r.guest[0].length === 0,
          '...once: a unit that already stops only itself and a needrestart already told are left as they are, and a guest is never touched');
     }
-    // R27's refresh, run against the bundle's real layout: bb is at
+    // The refresh, run against the bundle's real layout: bb is at
     // <store>/.bb/current/scripts/aerie. The agent looked for .bb/current/bb,
     // which no bundle has, and returned in silence, so no idle session's
-    // token was ever refreshed (B335). A stand-in bb records what it was
+    // token was ever refreshed. A stand-in bb records what it was
     // handed, for each live session the controller named.
     {
       const said = execFileSync('python3', ['-c', `
@@ -687,7 +705,7 @@ os.makedirs(os.path.join(store, '.bb', 'current', 'scripts'))
 seen = os.path.join(store, 'seen')
 bb = os.path.join(store, '.bb', 'current', 'scripts', 'aerie')
 with open(bb, 'w') as f:
-    f.write('#!/bin/sh\\nprintf "%s %s %s %s\\\\n" "$1 $2" "$BB_PROJECT" "$BB_ACCOUNT_UID" "$BB_TOKEN" >> ' + seen + '\\n')
+    f.write('#!/bin/sh\\nprintf "%s %s %s %s\\\\n" "$1 $2" "$AERIE_PROJECT" "$AERIE_ACCOUNT_UID" "$AERIE_TOKEN" >> ' + seen + '\\n')
 os.chmod(bb, 0o755)
 m.tc_root = lambda st: store
 a = object.__new__(m.Agent)
@@ -702,8 +720,7 @@ print(json.dumps(open(seen).read().splitlines() if os.path.exists(seen) else [])
          `the agent hands each live session's fresh token to the bundle's own bb, found where the bundle keeps it (${said})`);
     }
     // ...and a keep that fails is said in the agent's log, once an hour per
-    // session: it was silent, so a token ran out with nothing saying why
-    // (B419).
+    // session: it was silent, so a token ran out with nothing saying why.
     {
       const said = execFileSync('python3', ['-c', `
 import importlib.util, json, os, tempfile
@@ -715,7 +732,7 @@ store = tempfile.mkdtemp()
 os.makedirs(os.path.join(store, '.bb', 'current', 'scripts'))
 bb = os.path.join(store, '.bb', 'current', 'scripts', 'aerie')
 with open(bb, 'w') as f:
-    f.write('#!/bin/sh\\necho "[builderbot] ERROR: the session token was not kept under /nowhere: PermissionError" >&2\\nexit 1\\n')
+    f.write('#!/bin/sh\\necho "${SAY} ERROR: the session token was not kept under /nowhere: PermissionError" >&2\\nexit 1\\n')
 os.chmod(bb, 0o755)
 m.tc_root = lambda st: store
 a = object.__new__(m.Agent)
@@ -733,7 +750,7 @@ print(json.dumps({"logged": logged, "report": a.keep_report()}))
          && report.ok === 0,
          `...and kept for the hello, which carries it to the controller: the journal was the only place it went (B419) (${JSON.stringify(report).slice(0, 160)})`);
     }
-    // The session's view (R35): the helper travels in the bundle, and what
+    // The session's view: the helper travels in the bundle, and what
     // the agent writes for it is one rule for one command, the layout, and a
     // respawn that runs again only a launcher it recognizes.
     {
@@ -745,8 +762,12 @@ m = agentpkg.load()
 # An enrolled node's directory in the store, its node id (R196): with none
 # there is no toolchain directory at all.
 m.use_scope('/p', 'n_0000abcd')
-home = '/home/builder/users/u_0000abcd/.cache/builderbot/u/u_0000abcd/project'
-ok = lambda c: re.fullmatch(m.RESPAWNABLE, c) is not None
+home = '/home/builder/users/u_0000abcd/.cache/aerieos/u/u_0000abcd/project'
+# Which ids are agents is the bundle's to say: this release's rows, in a
+# bundle of the snippet's own.
+import rowsfile, tempfile
+m.ROOT_BUNDLE_DIR = rowsfile.bundle(tempfile.mkdtemp())
+ok = lambda c: m.respawnable(c)
 # A launcher line with the projects the session reads, one --reads each
 # (prefs.reads), is still a line a respawn may run again.
 assert ok('sudo -n /opt/fake/bb-session enter --project alpha --account u_0000abcd --home /home/x --cwd /w/alpha --reads beta --reads gamma --env /e -- ' + home + '/alpha/claude-run.sh'), 'reads'
@@ -762,13 +783,13 @@ print(json.dumps({
   'sudoers': m.session_sudoers('builder'),
   'conf': m.session_conf({'stores': {'data': '/d', 'artifacts': '/a', 'toolchains': '/p'}}, 'builder'),
   'tcroot': m.tc_root({'stores': {'toolchains': '/p'}}),
-  'good': [ok(f'sudo -n ${bin} enter --project alpha --account u_0000abcd --home /home/builder/users/u_0000abcd --cwd /workspace/alpha --env {home}/alpha/session.env -- {home}/alpha/claude-run.sh'),
+  'good': [ok(f'sudo -n ${bin} enter --project alpha --account u_0000abcd --home /home/builder/users/u_0000abcd --cwd /workspace/alpha --env {home}/alpha/claude-session.env -- {home}/alpha/claude-run.sh'),
            ok(f'{home}/alpha/claude-run.sh')],
-  'bad': [ok('/home/builder/.cache/builderbot/claude-run-alpha.sh'), ok(f'{home}/alpha/claude-run.sh; id'), ok(f'sudo -n /tmp/other enter -- {home}/alpha/claude-run.sh'),
-          ok(f'sudo -n ${bin} enter --project a;id -- {home}/alpha/claude-run.sh'), ok("bash -c 'id' /x/builderbot/project/a/claude-run.sh")],
+  'bad': [ok('/home/builder/.cache/aerieos/claude-run-alpha.sh'), ok(f'{home}/alpha/claude-run.sh; id'), ok(f'sudo -n /tmp/other enter -- {home}/alpha/claude-run.sh'),
+          ok(f'sudo -n ${bin} enter --project a;id -- {home}/alpha/claude-run.sh'), ok("bash -c 'id' /x/aerieos/project/a/claude-run.sh")],
   'iso': m.isolation_now(),
   'respawn': respawn(f'sudo -n ${bin} enter --project alpha --account u_0000abcd --cwd /workspace/alpha -- {home}/alpha/claude-run.sh')}))
-`], { encoding: 'utf8', env: { ...process.env, BUILDERBOT_SESSION_BIN: bin } }).trim());
+`], { encoding: 'utf8', env: { ...process.env, AERIE_SESSION_BIN: bin } }).trim());
       ok(existsSync(`${store}/.bb/current/nodes/bb-session`)
          && out.sudoers.includes(`Defaults!${bin} !use_pty, !lecture`)
          && out.sudoers.includes(`builder ALL=(root) NOPASSWD: ${bin}`)
@@ -780,12 +801,12 @@ print(json.dumps({
          `a respawn runs again a launcher inside the view or a plain one, and nothing else, a flat one from an older window included (${JSON.stringify(out.good)} ${JSON.stringify(out.bad)})`);
       ok(JSON.stringify(out.respawn) === JSON.stringify(['respawn-pane', '-k', '-t', 'u_0000abcd~claude-alpha', 'sudo', '-n', bin, 'enter',
            '--project', 'alpha', '--account', 'u_0000abcd', '--cwd', '/workspace/alpha', '--',
-           '/home/builder/users/u_0000abcd/.cache/builderbot/u/u_0000abcd/project/alpha/claude-run.sh', '--respawn']),
+           '/home/builder/users/u_0000abcd/.cache/aerieos/u/u_0000abcd/project/alpha/claude-run.sh', '--respawn']),
          `a respawn hands tmux the view's launcher line word by word, since one string with spaces is a program nobody has (${out.respawn.slice(4, 6).join(' ')})`);
       ok(out.iso.sessions === false && /root/.test(out.iso.why),
          `an agent that is not root says its sessions are not kept to their space, and why (${out.iso.why})`);
     }
-    // Each session kept to its own project's network (R79). The halves that
+    // Each session kept to its own project's network. The halves that
     // need no root, driven directly: the resolvers a session's namespace can
     // reach, the layout file, the addresses each session may reach from what
     // the controller says its project owns, the sets as one transaction, the
@@ -893,7 +914,7 @@ print(json.dumps({
          && JSON.stringify(sn.ctr[1]) === JSON.stringify([['br-aaaaaaaaaaaa', 'br-aaaaaaaaaaaa'], ['br-aaaaaaaaaaaa', 'br-bbbbbbbbbbbb'], ['br-bbbbbbbbbbbb', 'br-bbbbbbbbbbbb'], ['br-cccccccccccc', 'br-cccccccccccc']])
          && JSON.stringify(sn.ctr[2]) === JSON.stringify([['br-aaaaaaaaaaaa', 5432], ['br-aaaaaaaaaaaa', 8080], ['br-bbbbbbbbbbbb', 5432], ['br-cccccccccccc', 9000]]),
          `a space's containers reach their own bridge and ports and those of the spaces it reads, a stranger its own alone (R178) (${JSON.stringify(sn.ctr)})`);
-      ok(/add element inet builderbot_ctrnet pairs \{ "br-aaaaaaaaaaaa" \. "br-aaaaaaaaaaaa" \}/.test(sn.ctrfill) && /ownports \{ "br-aaaaaaaaaaaa" \. 8080 \}/.test(sn.ctrfill)
+      ok(sn.ctrfill.includes(`add element inet ${SLUG}_ctrnet pairs { "br-aaaaaaaaaaaa" . "br-aaaaaaaaaaaa" }`) && /ownports \{ "br-aaaaaaaaaaaa" \. 8080 \}/.test(sn.ctrfill)
          && /typeof iifname \. oifname/.test(sn.ctrtable) && /tcp dport \{ 80, 443 \} accept/.test(sn.ctrtable) && /oifname @bridges drop/.test(sn.ctrtable),
          '...the sets are written as nft reads them, and the table drops a bridge to another bridge and lets the node\'s 80 and 443 through');
       ok(JSON.stringify(sn.ctrlan[3]) === JSON.stringify(['br-aaaaaaaaaaaa']) && /lanok \{ "br-aaaaaaaaaaaa" \}/.test(sn.ctrfill)
@@ -901,15 +922,15 @@ print(json.dumps({
          `a container let onto the LAN passes the private ranges' reject on its own bridge alone, and gains nothing into the node (${JSON.stringify(sn.ctrlan[3])})`);
       ok(JSON.stringify(sn.pairs) === JSON.stringify([['10.231.0.2', '172.18.0.2'], ['10.231.0.2', '172.19.0.5'], ['10.231.0.6', '172.20.0.3']]),
          `each session may reach its own space's containers, by compose space and by the name the operator gave, and no other (${JSON.stringify(sn.pairs)})`);
-      ok(/^flush set inet builderbot_sessnet ctl\nflush set inet builderbot_sessnet dns\nflush set inet builderbot_sessnet own\n/.test(sn.fill)
-         && sn.fill.includes('add element inet builderbot_sessnet own { 10.231.0.2 . 172.18.0.2, 10.231.0.2 . 172.19.0.5, 10.231.0.6 . 172.20.0.3 }')
+      ok(sn.fill.startsWith(`flush set inet ${SLUG}_sessnet ctl\nflush set inet ${SLUG}_sessnet dns\nflush set inet ${SLUG}_sessnet own\n`)
+         && sn.fill.includes(`add element inet ${SLUG}_sessnet own { 10.231.0.2 . 172.18.0.2, 10.231.0.2 . 172.19.0.5, 10.231.0.6 . 172.20.0.3 }`)
          && sn.fill.includes('ctl { 192.168.1.15 . 7680 }'),
          '...written as one transaction that replaces the sets whole, the controller and the resolvers with them');
       ok(JSON.stringify(sn.peers) === JSON.stringify([['10.231.0.2', '192.168.1.17', 8088], ['10.231.0.2', '192.168.1.17', 32400]])
          && JSON.stringify(sn.hosts) === JSON.stringify([['10.231.0.2', '192.168.1.40']]),
          `a session reaches its space's published ports on the space's other nodes, and a Mac there whole; a bad address or port is dropped (${JSON.stringify(sn.peers)})`);
-      ok(sn.fill.includes('add element inet builderbot_sessnet peers { 10.231.0.2 . 192.168.1.17 . 8088, 10.231.0.2 . 192.168.1.17 . 32400 }')
-         && sn.fill.includes('add element inet builderbot_sessnet hosts { 10.231.0.2 . 192.168.1.40 }')
+      ok(sn.fill.includes(`add element inet ${SLUG}_sessnet peers { 10.231.0.2 . 192.168.1.17 . 8088, 10.231.0.2 . 192.168.1.17 . 32400 }`)
+         && sn.fill.includes(`add element inet ${SLUG}_sessnet hosts { 10.231.0.2 . 192.168.1.40 }`)
          && /@peers goto pass/.test(sn.table) && /ip saddr \. ip daddr @hosts goto pass/.test(sn.table)
          && sn.table.indexOf('@hosts goto pass') < sn.table.indexOf('@local reject'),
          '...in two more sets of the same transaction, passed before the private ranges are refused');
@@ -1063,7 +1084,10 @@ print(json.dumps(sorted(os.listdir(d))))
     // bb prefers whichever of its two expires later.
     {
       const expOf = t => Number(Buffer.from(t.slice(4), 'base64url').toString().split('|')[1]);
-      const short = mint('alpha', '', 3600);
+      // A token eleven hours into its twelve: minted with the clock set
+      // back, since a renewal is for a token past half of its OWN life, and
+      // a token made short is a short token, renewed for as short.
+      const short = usersPy('[setattr(u.time, "time", (lambda t=u.time.time(): t - 11 * 3600)), u.mint_session("alpha")][1]');
       const raw = await fetch(URL.replace(/\/$/, '') + '/api/v1/bb', { method: 'POST',
         headers: asSession(short),
         body: JSON.stringify({ argv: ['roadmap'] }) });
@@ -1079,15 +1103,15 @@ print(json.dumps(sorted(os.listdir(d))))
       // bb itself, on a node, with the short token in its environment: the
       // renewed one lands in the cache file, and the next call sends THAT.
       const cache = `${DIR}/cache-renew`;
-      const env = { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
-                    BB_TOKEN: short, BB_PROJECT: 'alpha', XDG_CACHE_HOME: cache,
-                    BB_ACCOUNT_UID: 'u_0000abcd' };
+      const env = { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''),
+                    AERIE_TOKEN: short, AERIE_PROJECT: 'alpha', XDG_CACHE_HOME: cache,
+                    AERIE_ACCOUNT_UID: 'u_0000abcd' };
       execFileSync('bash', [`${REPO}/scripts/aerie`, 'roadmap'], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] });
-      // Under the account's id (B159): the cache folder is shared between
+      // Under the account's id: the cache folder is shared between
       // accounts on a node, so the uid is what keeps one account's token out
       // of another's session.
-      const kept = existsSync(`${cache}/builderbot/u/u_0000abcd/project/alpha/token`)
-        ? readFileSync(`${cache}/builderbot/u/u_0000abcd/project/alpha/token`, 'utf8').trim() : '';
+      const kept = existsSync(`${found(cache, '{slug}/u')}/u_0000abcd/project/alpha/token`)
+        ? readFileSync(`${found(cache, '{slug}/u')}/u_0000abcd/project/alpha/token`, 'utf8').trim() : '';
       ok(/^bbs_/.test(kept) && expOf(kept) > expOf(short),
          'bb keeps the renewed token in the account\'s cache, where it reads when the environment\'s has expired');
       const again = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', '--now'],
@@ -1110,10 +1134,10 @@ print(json.dumps(sorted(os.listdir(d))))
     ok(nobody.status === 401, 'a token that does not verify gets nothing');
 
     // ---- a Claude login belongs to one account on one MACHINE ---------------
-  // The grant never travels (R47). Every failure this had came from one
+  // The grant never travels. Every failure this had came from one
   // OAuth pair living on several machines: a refresh rotates the refresh
   // token, so two copies sign each other out (bug #64), and a machine that
-  // was away holds one the server has retired (B100). Each machine is signed
+  // was away holds one the server has retired. Each machine is signed
   // in for itself, from its own row, and keeps the grant it alone refreshes.
   //
   // So what crosses the wire is one sentence and no secret: "this account is
@@ -1153,7 +1177,7 @@ print(json.dumps(sorted(os.listdir(d))))
     await api({ email: 'tester@example.com', plan: 'max', signed_in: true });
 
     // The other coding agents say theirs the same way, from the same check,
-    // into their own record (R95 step 3): never Claude's.
+    // into their own record: never Claude's.
     const agentsAt = async () => (await (await fetch(URL.replace(/\/$/, '') + '/api/status', { headers: auth })).json()).agent_auth || {};
     const cx = await api({ agent: 'codex', email: 'tester@example.com', plan: 'plus', signed_in: true });
     ok(cx.ok && (await agentsAt()).codex?.nodes?.[minted.id]?.email === 'tester@example.com'
@@ -1173,6 +1197,8 @@ print(json.dumps(sorted(os.listdir(d))))
     {
       const base = `${DIR}/flow-home`;
       mkdirSync(`${base}/.local/bin`, { recursive: true });
+      // The program is found on the PATH the flow is run with, as a job's
+      // carries the store's folders: a folder of this part's own stands in.
       // What it was run with goes into its home: its screen is the driver's
       // to read (scripts/lib/login-flow.py), never the log.
       writeFileSync(`${base}/.local/bin/claude`, '#!/bin/sh\necho "fake claude $*" > "$HOME/ran"\necho "its own screen"\n');
@@ -1180,9 +1206,8 @@ print(json.dumps(sorted(os.listdir(d))))
       const run = (uid) => { try {
         return { code: 0, out: execFileSync('bash', [`${REPO}/scripts/aerie`, 'login', '--flow'],
           { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-            env: { ...process.env, BUILDERBOT_ROLE: 'node', BUILDER_HOME: base, HOME: base,
-                   BB_ACCOUNT_UID: uid, BB_TOKEN: '', PATH: '/usr/bin:/bin',
-                   BB_CLAUDE_PINNED: `${base}/no-pin` } }) };
+            env: { ...process.env, AERIE_ROLE: 'node', BUILDER_HOME: base, HOME: base,
+                   AERIE_ACCOUNT_UID: uid, AERIE_TOKEN: '', PATH: `${base}/.local/bin:/usr/bin:/bin` } }) };
       } catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; } };
       const second = run('u_0badf00d');
       const ran = existsSync(`${base}/users/u_0badf00d/ran`) ? readFileSync(`${base}/users/u_0badf00d/ran`, 'utf8') : '';
@@ -1198,9 +1223,8 @@ print(json.dumps(sorted(os.listdir(d))))
       const out = (uid) => { try {
         return { code: 0, out: execFileSync('bash', [`${REPO}/scripts/aerie`, 'login', '--out'],
           { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-            env: { ...process.env, BUILDERBOT_ROLE: 'node', BUILDER_HOME: base, HOME: base,
-                   BB_ACCOUNT_UID: uid, BB_TOKEN: '', PATH: '/usr/bin:/bin',
-                   BB_CLAUDE_PINNED: `${base}/no-pin` } }) };
+            env: { ...process.env, AERIE_ROLE: 'node', BUILDER_HOME: base, HOME: base,
+                   AERIE_ACCOUNT_UID: uid, AERIE_TOKEN: '', PATH: `${base}/.local/bin:/usr/bin:/bin` } }) };
       } catch (e) { return { code: e.status, out: String(e.stdout) + String(e.stderr) }; } };
       writeFileSync(`${base}/.local/bin/claude`, '#!/bin/sh\necho "fake claude $* in $HOME"\n');
       chmodSync(`${base}/.local/bin/claude`, 0o755);
@@ -1224,7 +1248,7 @@ print(json.dumps(sorted(os.listdir(d))))
     ok(anon.status === 403, 'a token for the space alone cannot speak for an account');
 
     // ...and the AGENT can say it too, on its heartbeat, without a session
-    // having to run (B104): a node signed in with nothing running reads as
+    // having to run: a node signed in with nothing running reads as
     // signed in on its row, and a sign-out made there shows without one.
     const owner = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
     const nodeTok = JSON.parse(readFileSync(NODE_JSON, 'utf8')).token;
@@ -1240,7 +1264,7 @@ print(json.dumps(sorted(os.listdir(d))))
     ok(!(minted.id in await where()),
        '...and a heartbeat saying that home holds no credential takes it off again');
     // The node's sessions, sent the moment one changes rather than on the
-    // heartbeat's turn (the operator, 25 Sep): who has a session where and
+    // heartbeat's turn: who has a session where and
     // whether it is working, read back cheaply from /api/live, with the
     // revs token `live` moving so the page knows to ask.
     {
@@ -1253,7 +1277,7 @@ print(json.dumps(sorted(os.listdir(d))))
       const tok = async () => (await get('/api/revs?p=')).live;
       // The suite's own agent is running and heartbeats its own report of
       // this node's sessions, which can land between a tell and the reads
-      // after it (B427): idle, read, busy, read, and once more when a
+      // after it: idle, read, busy, read, and once more when a
       // heartbeat came between, which leaves the token as the agent had it.
       let busy = {}, moved = false;
       for (let tries = 0; tries < 3 && !moved; tries++){
@@ -1291,8 +1315,8 @@ print(json.dumps(sorted(os.listdir(d))))
     {
       const forMe = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', 'alpha', 'test'],
         { encoding: 'utf8', env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).trim();
-      const nodeEnv = { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
-                        BB_TOKEN: forMe, BB_NODE: 'agentbox', BB_TREE: '/workspace/alpha' };
+      const nodeEnv = { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''),
+                        AERIE_TOKEN: forMe, AERIE_NODE: 'agentbox', AERIE_TREE: '/workspace/alpha' };
       const hook = (name, args, input) => execFileSync('python3', [`${REPO}/scripts/dashboard/${name}`, ...args],
         { input, encoding: 'utf8', env: nodeEnv, stdio: ['pipe', 'pipe', 'pipe'] });
       // ---- bb-gate: nothing runs while AerieOS is away --------------
@@ -1300,23 +1324,23 @@ print(json.dumps(sorted(os.listdir(d))))
       // the controller does not answer, and lets the first call after it
       // comes back through without a wait. It used to weigh a second thing,
       // the project's CLAUDE.md block being from another window; that went
-      // with the block (R63 step 3), so this is the whole of the rule now.
+      // with the block, so this is the whole of the rule now.
       {
         const gt = `${DIR}/gatetree`; mkdirSync(gt, { recursive: true });
         const cache = `${DIR}/gatecache`; mkdirSync(cache, { recursive: true });
-        const genv = extra => ({ ...nodeEnv, BB_TREE: gt, XDG_CACHE_HOME: cache,
-                                 BUILDERBOT_ROLE: 'controller', ...extra });
+        const genv = extra => ({ ...nodeEnv, AERIE_TREE: gt, XDG_CACHE_HOME: cache,
+                                 AERIE_ROLE: 'controller', ...extra });
         const gate = extra => { try {
           execFileSync('python3', [`${REPO}/scripts/dashboard/bb-gate`, 'alpha', 'x'],
             { input: '{"tool_name":"Bash"}', encoding: 'utf8', env: genv(extra), stdio: ['pipe', 'pipe', 'pipe'] });
           return { code: 0, err: '' };
         } catch (e) { return { code: e.status, err: String(e.stderr) }; } };
-        // u/_none: this env names no account, and the gate is per account (B159).
-        const fresh = () => rmSync(`${cache}/builderbot/u/_none/project/alpha/gate`, { force: true });
+        // u/_none: this env names no account, and the gate is per account.
+        const fresh = () => rmSync(`${found(cache, '{slug}/u')}/_none/project/alpha/gate`, { force: true });
         let r = gate({});
         ok(r.code === 0, `with the controller up, a tool call goes through (${r.code} ${r.err.slice(0, 60)})`);
         fresh();
-        r = gate({ BB_CONTROLLER: 'http://127.0.0.1:1' });
+        r = gate({ AERIE_CONTROLLER: 'http://127.0.0.1:1' });
         ok(r.code === 2 && /not answering/.test(r.err) && /restarting after an update/.test(r.err),
            `a controller that does not answer refuses every call until it is back (${r.code})`);
         r = gate({});
@@ -1326,17 +1350,17 @@ print(json.dumps(sorted(os.listdir(d))))
         // used to read any error without "HTTP" in it as no connection at all,
         // so it told that session AerieOS was restarting after an update.
         fresh();
-        rmSync(`${cache}/builderbot/u/_none/project/alpha/token`, { force: true });
-        r = gate({ BB_TOKEN: 'bbs_bm90LWEtcmVhbC10b2tlbg' });
+        rmSync(`${found(cache, '{slug}/u')}/_none/project/alpha/token`, { force: true });
+        r = gate({ AERIE_TOKEN: 'bbs_bm90LWEtcmVhbC10b2tlbg' });
         ok(r.code === 0 && !/not answering/.test(r.err),
            `a token the controller refuses is not a controller that is down (${r.code}: ${r.err.slice(0, 50)})`);
         // A controller address typed by hand without its scheme parses with
-        // no host at all, and every bb verb died on a TypeError traceback
-        // (B179). It is an answer now, naming the setting.
+        // no host at all, and every bb verb died on a TypeError traceback.
+        // It is an answer now, naming the setting.
         {
           const said = execFileSync('python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import bbapi, json; print(json.dumps(bbapi.call("/api/status")))',
-            `${REPO}/scripts/lib`], { encoding: 'utf8', env: { ...process.env, BB_CONTROLLER: 'controller.lan:7680' } });
-          ok(/BB_CONTROLLER 'controller.lan:7680' is not an address/.test(said),
+            `${REPO}/scripts/lib`], { encoding: 'utf8', env: { ...process.env, AERIE_CONTROLLER: 'controller.lan:7680' } });
+          ok(/AERIE_CONTROLLER 'controller.lan:7680' is not an address/.test(said),
              `a controller address with no scheme is an error naming the setting, not a traceback (${said.trim().slice(0, 70)})`);
         }
         // --prompt is kept as a no-op: the hook line naming it is written
@@ -1353,8 +1377,8 @@ print(json.dumps(sorted(os.listdir(d))))
       // the tracker and then died with "bugs.py is missing from this image".
       const bbOnNode = args => { try {
         return execFileSync('bash', [`${REPO}/scripts/aerie`, ...args],
-          { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...nodeEnv, BB_PROJECT: 'alpha' },
-            stdio: ['ignore', 'pipe', 'pipe'] });   // BB_PROJECT: what bb-tty exports into a session
+          { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...nodeEnv, AERIE_PROJECT: 'alpha' },
+            stdio: ['ignore', 'pipe', 'pipe'] });   // AERIE_PROJECT: what bb-tty exports into a session
       } catch (e) { return `FAILED ${e.status}: ${e.stderr}`; } };
       const once = bbOnNode(['roadmap', 'add', 'once, from a node']);
       const listing = bbOnNode(['roadmap']);
@@ -1366,7 +1390,7 @@ print(json.dumps(sorted(os.listdir(d))))
       // The dispatch reads `exit $rc` rather than `exit 0`: it was the second
       // for a long time and still propagated, because bb runs under set -e
       // and the failing relay aborted before reaching it. Pinned here because
-      // that is an accident to rely on, and B154 is the report that it might
+      // that is an accident to rely on, and it might
       // not hold.
       const refused = bbOnNode(['roadmap', 'done', '99999']);
       ok(/^FAILED 1:/.test(refused) && /no item R99999 on this list/.test(refused),
@@ -1376,7 +1400,7 @@ print(json.dumps(sorted(os.listdir(d))))
       bbOnNode(['roadmap', 'rm', String(num), 'test']);
       // aerie git: git's network half from a node runs on the controller, with
       // the keys that live only there (docs/nodes.md §20, rule 2), in a
-      // repository of the controller's own (B148). The fixture's origin is
+      // repository of the controller's own. The fixture's origin is
       // an ssh address nobody holds a key for, so git itself answers, which
       // is the proof that git ran there and not on the "node".
       const ls = bbOnNode(['git', 'ls-remote', 'origin']);
@@ -1389,9 +1413,9 @@ print(json.dumps(sorted(os.listdir(d))))
          `...and an option that would run a program on the controller, or a verb that is not the network half, is refused before git sees it (${
            [exec, conf, other].map(x => x.replace(/\s+/g, ' ').slice(0, 60)).join(' | ')})`);
       // A rule's check is a command a session may write, so it runs on the
-      // machine the session is on and never on the controller (B152). The
-      // controller's relayed run carries BB_RELAYED; a local one does not.
-      bbOnNode(['rules', 'add', 'relayprobe', 'where a check runs', '--check', 'echo relayed=${BB_RELAYED:-no}']);
+      // machine the session is on and never on the controller. The
+      // controller's relayed run carries AERIE_RELAYED; a local one does not.
+      bbOnNode(['rules', 'add', 'relayprobe', 'where a check runs', '--check', 'echo relayed=${AERIE_RELAYED:-no}']);
       // Run from a BUNDLE-SHAPED copy, not from the checkout: bb beside its
       // library and NO dashboard modules, which is what a node actually has
       // (workspace.BUNDLE_PARTS ships bb, lib and the hooks, and deliberately
@@ -1401,7 +1425,7 @@ print(json.dumps(sorted(os.listdir(d))))
       // top for verbs that need it and `check` does not: it takes the rules
       // through `aerie rules --json`, which a node relays.
       const nb = `${DIR}/nodebundle`;
-      rmSync(nb, { recursive: true, force: true });
+      rmSync(nb, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       mkdirSync(`${nb}/scripts/dashboard`, { recursive: true });
       copyFileSync(`${REPO}/scripts/aerie`, `${nb}/scripts/aerie`);
       cpSync(`${REPO}/scripts/lib`, `${nb}/scripts/lib`, { recursive: true });
@@ -1411,7 +1435,7 @@ print(json.dumps(sorted(os.listdir(d))))
       let checked;
       try {
         checked = execFileSync('bash', [`${nb}/scripts/aerie`, 'rules', 'check', 'relayprobe'],
-          { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...nodeEnv, BB_PROJECT: 'alpha', WORKSPACE: `${DIR}/ws` },
+          { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...nodeEnv, AERIE_PROJECT: 'alpha', WORKSPACE: `${DIR}/ws` },
             stdio: ['ignore', 'pipe', 'pipe'] });
       } catch (e) { checked = `FAILED ${e.status}: ${e.stdout}${e.stderr}`; }
       bbOnNode(['rules', 'rm', 'relayprobe', 'test']);
@@ -1454,18 +1478,18 @@ print(json.dumps(sorted(os.listdir(d))))
       const noteOut = hook('bb-work-note', ['alpha', 'ignored'],
         JSON.stringify({ tool_input: { file_path: '/workspace/alpha/src/picker.py', old_string: 'def pick():\n  pass' } }));
       const work = execFileSync('bash', [`${REPO}/scripts/aerie`, 'work'], { encoding: 'utf8', cwd: `${DIR}/ws/alpha`,
-        env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha' } });
+        env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: 'alpha' } });
       ok(/test \(Claude Code\)\s+src\/picker\.py\s+\[pick\]/.test(work) && noteOut === '',
          `an edit's note from the node is what aerie work reads here, symbol guessed and file relative to the tree, the agent named (${
            (work.split('\n').find(l => /picker/.test(l)) || '').trim()})`);
-      // The notes are per account and agent (R95): the same person's Codex
+      // The notes are per account and agent: the same person's Codex
       // session about to edit that file is told their Claude session has it.
       const codexNote = execFileSync('python3', [`${REPO}/scripts/dashboard/bb-work-note`, 'alpha', 'ignored'],
         { input: JSON.stringify({ tool_input: { file_path: '/workspace/alpha/src/picker.py', old_string: 'x' } }),
-          encoding: 'utf8', env: { ...nodeEnv, BB_AGENT: 'codex' }, stdio: ['pipe', 'pipe', 'pipe'] });
+          encoding: 'utf8', env: { ...nodeEnv, AERIE_AGENT: 'codex' }, stdio: ['pipe', 'pipe', 'pipe'] });
       ok(/has src\/picker\.py open: test \(Claude Code\)/.test(codexNote),
          `...and one person's Codex session is told their own Claude session has the file, by agent (${codexNote.slice(0, 120)})`);
-      // ---- the house rules reach a session on a node (B686, R200) -------
+      // ---- the house rules reach a session on a node -------
       // The note's answer and the prompt's seen carry the named rules the
       // controller's store fires, the hooks remember what this conversation
       // was told so a summary can say it again, and the Bash guard refuses
@@ -1566,8 +1590,8 @@ print(json.dumps(sorted(os.listdir(d))))
       // session not being listed at all.
       const uid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
       const real = `${uid}~claude-beta`;
-      const launcher = `${DIR}/home/.cache/builderbot/project/beta/claude-run.sh`;
-      mkdirSync(`${DIR}/home/.cache/builderbot/project/beta`, { recursive: true });
+      const launcher = `${DIR}/home/.cache/aerieos/project/beta/claude-run.sh`;
+      mkdirSync(`${DIR}/home/.cache/aerieos/project/beta`, { recursive: true });
       writeFileSync(launcher, `#!/usr/bin/env bash\nexec sleep 600\n`, { mode: 0o755 });
       tmuxKill(real); tmuxKill('claude-beta');
       tmuxNew(real, `${DIR}/ws/beta`, [launcher]);
@@ -1576,7 +1600,7 @@ print(json.dumps(sorted(os.listdir(d))))
           s => s.node === 'agentbox' && s.name === 'claude-beta'), 45000, 500);
       ok(!!back, 'a session started on its launcher is listed on the node');
       // Saving a setting with the box ticked ENDS the session rather than
-      // respawning the pane under it (the operator's call, 12 Sep): the
+      // respawning the pane under it: the
       // change lands when the Claude button starts one, which resumes the
       // conversation, instead of arriving in a tab nobody is looking at.
       const r = await api('/api/prefs', { project: 'beta', restart: true });
@@ -1594,7 +1618,7 @@ print(json.dumps(sorted(os.listdir(d))))
     // the LAUNCHER into a pane running something else, so it checked first;
     // ending a session named for the project needs no such guard, and the
     // path it takes is the Sessions card's kill, which never had one. And
-    // whichever agent it is (R95 step 16): a ChatGPT session here, which
+    // whichever agent it is: a ChatGPT session here, which
     // kept what it started with while only Claude's was ended.
     {
       const uid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
@@ -1628,7 +1652,7 @@ print(json.dumps(sorted(os.listdir(d))))
 
   // an exec job, end to end
   const j = await api('/api/v1/nodes', { action: 'exec', id: minted.id,
-    argv: ['sh', '-c', 'echo hello from $BUILDERBOT_NODE; echo two >&2; exit 3'] });
+    argv: ['sh', '-c', 'echo hello from $AERIE_NODE_ID; echo two >&2; exit 3'] });
   ok(j.ok && /^j_/.test(j.job), `exec queues a job (${j.job})`);
   const fin = await jobEnd(j.job, { ms: 15000, step: 200 });
   ok(fin && fin.state === 'failed' && fin.exit_code === 3,
@@ -1745,7 +1769,7 @@ print(json.dumps(sorted(os.listdir(d))))
       ok(fin?.state === 'failed' && /refused: a reboot is root's/.test(fin.log || '') && /sudo reboot/.test(fin.log || ''),
          `...which an agent that is not root refuses, naming the command (${fin?.state}: ${(fin?.log || '').trim().slice(0, 80)})`);
     }
-    // The NVIDIA driver row (R102), end to end with the real agent: the
+    // The NVIDIA driver row, end to end with the real agent: the
     // census reads the card, where its driver stands and what apt offers;
     // a branch picked on the row is a name of the toolchain job, which the
     // agent runs as bb-sandbox gpu-driver install PACKAGE; the hello after
@@ -1776,7 +1800,7 @@ print(json.dumps(sorted(os.listdir(d))))
       ok(/nvidia-driver-610 is installed.*remove it first/.test(other.error || ''), `another branch waits for this one to be removed (${other.error})`);
       // The display, now that the driver is on the machine (it was refused
       // before, above): set up below as its own system job.
-      // The GPU display (R20): a system job the agent answers with bb-sandbox
+      // The GPU display: a system job the agent answers with bb-sandbox
       // gpu, whose words are the job's, and whose state line the next hello
       // carries into the census, so the row says what the machine found.
       {
@@ -1827,8 +1851,8 @@ print(json.dumps(sorted(os.listdir(d))))
       // census is still being taken says its own hello with the driver gone,
       // and the older census was then said on top of it with the driver still
       // there, the next hello ten minutes off, so the row read "waiting" to
-      // the end of the wait below (B483; the agent lets that census go since,
-      // B851). The hello the check asked for is still waited for first: the
+      // the end of the wait below (the agent lets that census go since).
+      // The hello the check asked for is still waited for first: the
       // agent logs each one it says.
       await until(() => {
         const l = agentLog(), at = l.lastIndexOf('hello again: the GPU driver check refreshed apt');
@@ -1934,17 +1958,16 @@ print(json.dumps(sorted(os.listdir(d))))
       // it is moving off. The move above copied the previous store's contents
       // in, so on a machine where that store had any (which is every node,
       // and not the controller) `art` was not empty and the agent said so,
-      // correctly. The test asserted the cleanup without arranging for it
-      // (B84).
-      rmSync(`${DIR}/pre/a1/a2/art`, { recursive: true, force: true });
+      // correctly. The test asserted the cleanup without arranging for it.
+      rmSync(`${DIR}/pre/a1/a2/art`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       mkdirSync(`${DIR}/pre/a1/a2/art`, { recursive: true });
-      // ...and the store it goes back to, for the same reason the other way
-      // (B754): the first move off the node's default store copied what that
+      // ...and the store it goes back to, for the same reason the other way:
+      // the first move off the node's default store copied what that
       // held into agentartifacts, and the move above left it there (nothing
       // is ever deleted from a store moved off), so on a node whose default
       // store had files (the CI runner's) the move back was refused as a
       // copy into a folder of files, and every apply after it with it.
-      rmSync(`${DIR}/agentartifacts`, { recursive: true, force: true });
+      rmSync(`${DIR}/agentartifacts`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       mkdirSync(`${DIR}/agentartifacts`, { recursive: true });
       await api('/api/v1/nodes', { action: 'config', id: minted.id,
         config: { mounts: [], stores: { artifacts: `${DIR}/agentartifacts` }, network: { mode: 'dhcp' } } });
@@ -1959,7 +1982,7 @@ print(json.dumps(sorted(os.listdir(d))))
 
       // Put it back, so what follows runs against the stores it expects,
       // proving the three rules on the way. A folder of files that are not
-      // the store's own (the operator's `pre`) is never copied into (R120):
+      // the store's own (the operator's `pre`) is never copied into:
       // the agent refuses and the store stays where it was.
       const backCfg = { mounts: [{ type: 'nfs', source: 'nas:/mnt/user/appdata', path: '/mnt/appdata' },
                                  { type: 'virtiofs', source: 'projects', path: '/srv/projects', ro: true }],
@@ -1980,7 +2003,7 @@ print(json.dumps(sorted(os.listdir(d))))
       ok(br?.state === 'succeeded' && /using what is already there as asked/.test(br.log || ''),
          `...while a move asked to keep its data where it is repoints without a copy (${br?.state})`);
       // And a target that already is this node's store is used as it is
-      // with no keep saved (B661): the copy made agenttoolchains2 a toolchain
+      // with no keep saved: the copy made agenttoolchains2 a toolchain
       // store holding this node's own folder, so the agent says so itself
       // at apply time instead of refusing the files the store put there.
       await api('/api/v1/nodes', { action: 'config', id: minted.id,
@@ -1999,7 +2022,7 @@ print(json.dumps(sorted(os.listdir(d))))
     // network: written, applied, dialed back, with the stub controller still here
     const np = await api('/api/v1/nodes', { action: 'apply', id: minted.id, what: 'network' });
     const nfin = await jobEnd(np.job, { ms: 30000, step: 200 });
-    const yaml = readFileSync(`${DIR}/netplan/90-builderbot.yaml`, 'utf8');
+    const yaml = readFileSync(found(`${DIR}/netplan`, '90-{slug}.yaml'), 'utf8');
     ok(nfin && nfin.state === 'succeeded' && /dialed back in/.test(nfin.log)
        && /addresses: \[10\.9\.9\.9\/24\]/.test(yaml) && /via: 10\.9\.9\.1/.test(yaml)
        && /^apply$/m.test(readFileSync(`${DIR}/netplan.log`, 'utf8')),
@@ -2034,8 +2057,8 @@ print(json.dumps(sorted(os.listdir(d))))
 
     // ---- the terminal goes to the node (roadmap #24, phase 10b) --------------
     // alpha is bound to agentbox now, whose census says its session half is
-    // up, and whose agent makes alpha's synced copy in its own /workspace
-    // (R163): once it says the copy is ready, a terminal on alpha opens on
+    // up, and whose agent makes alpha's synced copy in its own /workspace:
+    // once it says the copy is ready, a terminal on alpha opens on
     // agentbox, carried signed to its screen relay, with the account, its
     // name and a session token among bb-tty's words.
     {
@@ -2084,24 +2107,41 @@ print(json.dumps(sorted(os.listdir(d))))
       const argHere = await page.evaluate(() => termArg('claude:beta'));
       ok(argHere.endsWith(`claude:beta:b:${(await api('/api/status')).boot}`),
          '...and this container\'s into everybody else\'s');
-      const c = await term('claude:alpha');
-      ok(c.status === 400 && OPENS.test(c.body),
-         `a Claude session on alpha opens there (${c.status}: ${c.body.slice(0, 200)})`);
+      // A session is of a coding agent the node's store holds: the one this
+      // release carries that the harness stands in for is installed for
+      // this check by the job every pack is, and taken away after it.
+      const none = await term('claude:alpha');
+      ok(none.status === 409 && /is not installed on agentbox: the Library installs it/.test(none.body),
+         `a session of an agent the node does not hold is refused, saying where it is installed (${none.status}: ${none.body.slice(0, 120)})`);
+      const put = await api('/api/agents', { action: 'install', node: minted.id, agent: 'grok' });
+      const putEnd = put.job ? await jobEnd(put.job, { ms: 180000, step: 300 }) : null;
+      await until(async () => (await nodeById(minted.id))?.reported?.toolchain_versions?.grok || null, 60000, 500);
+      const c = await term('grok:alpha');
+      ok(putEnd?.state === 'succeeded' && c.status === 400 && OPENS.test(c.body),
+         `a session of an agent its store holds opens there (install ${putEnd?.state || put.error}; ${c.status}: ${c.body.slice(0, 200)})`);
+      const took = await api('/api/agents', { action: 'remove', node: minted.id, agent: 'grok' });
+      if (took.job) await jobEnd(took.job, { ms: 120000, step: 300 });
+      await until(async () => !(await nodeById(minted.id))?.reported?.toolchain_versions?.grok, 60000, 500);
       // A project shell, opened on agentbox and typed into: bb-tty there has
       // the account, its name, that it is the owner and a session token, so
       // bb in that shell reaches the notebook with it, and the node's role
       // and bb through .bb/current, so a shell open since before an update
       // still runs the bundle delivered last (bug #66).
       const sh = await termRun('shell:alpha',
-        'echo "W:$BB_ACCOUNT_UID:$BB_ACCOUNT_NAME:$BB_TREE_OWNER:${BB_TOKEN%%_*}:$BUILDERBOT_ROLE:$(command -v aerie | sed s,.*/.bb/,,)"\r', auth, /W:u_[0-9a-f]+:[^\s]*\s/);
+        'echo "W:$AERIE_ACCOUNT_UID:$AERIE_ACCOUNT_NAME:$AERIE_TREE_OWNER:${AERIE_TOKEN%%_*}:$AERIE_ROLE:$(command -v aerie | sed s,.*/.bb/,,)"\r', auth, /W:u_[0-9a-f]+:[^\s]*\s/);
       const said = (sh.out.match(/W:u_[0-9a-f]+:[^\s]*/g) || []).pop() || '';
       ok(said === `W:${uid}:test:1:bbs:node:current/scripts/aerie`,
          `a space shell on alpha opens on agentbox as the account, with its name, the owner mark, a session token, the node's role and its bb through .bb/current (${
            said || sh.why || sh.out.slice(-160)})`);
+      // ...and the pair it was given is kept against the node,
+      // so its heartbeat may be handed a fresh token for it and for no other.
+      const asked = existsSync(`${DIR}/state/sessions-asked.json`) ? JSON.parse(readFileSync(`${DIR}/state/sessions-asked.json`, 'utf8')) : {};
+      ok(Object.values(asked).some(m => (m || {})[`${uid}/alpha`] > 0),
+         `the terminal's account and space are kept against the node it opened on (${JSON.stringify(asked).slice(0, 160)})`);
       const root = await term('shell');
       ok(root.status === 400 && OPENS.test(root.body),
          'the workspace shell stays on this container');
-      // A Claude session runs on a node and nowhere else (R47): this
+      // A Claude session runs on a node and nowhere else: this
       // container carries no Claude Code, so a project with no node is
       // refused, with the sentence saying what to do rather than opening a
       // conversation that could not build anything.
@@ -2111,7 +2151,7 @@ print(json.dumps(sorted(os.listdir(d))))
          `a space with no node is refused a session, and told why (${
            (nonode.body || '').slice(0, 60)})`);
       // Bound to a node that cannot take one yet: the sandbox's session
-      // half is up but it reports no synced copy of the project (R163), so
+      // half is up but it reports no synced copy of the project, so
       // the button waits with the reason and the proxy says the same rather
       // than starting a session on a tree that is not there.
       const sandbox = (await api('/api/v1/nodes')).nodes.find(n => n.name === 'sandbox');
@@ -2132,7 +2172,7 @@ print(json.dumps(sorted(os.listdir(d))))
          '...and asking for it on this container anyway changes nothing');
       // A shell follows the node for the same reason a session does (the
       // tree is that machine's copy), so a node that cannot take one takes
-      // neither. That is unchanged; what R47 changed is the NO-node case.
+      // neither. What differs is the NO-node case.
       const shellRefused = await term('shell:beta');
       ok(shellRefused.status === 503 && /being copied to sandbox/.test(shellRefused.body),
          '...and a shell on that space follows the node, so it is refused too');
@@ -2143,7 +2183,7 @@ print(json.dumps(sorted(os.listdir(d))))
       await api('/api/prefs', { project: 'beta', node: '' });
     }
     const run = await api('/api/v1/jobs', { action: 'run', project: 'alpha',
-      argv: ['sh', '-c', 'cat hello.txt; ls dist 2>/dev/null | wc -l; mkdir -p out; echo built > out/app-1.0.apk; echo notes > out/notes.txt; echo cached > "$BUILDERBOT_CACHE/x"'],
+      argv: ['sh', '-c', 'cat hello.txt; ls dist 2>/dev/null | wc -l; mkdir -p out; echo built > out/app-1.0.apk; echo notes > out/notes.txt; echo cached > "$AERIE_CACHE/x"'],
       outputs: ['out/*.apk'] });
     ok(run.ok && /^sha256:[0-9a-f]{64}$/.test(run.snapshot) && run.files > 0 && run.node === minted.id,
        `a run snapshots the tree and queues on the build node (${run.files} files, ${run.snapshot?.slice(0, 19)})`);
@@ -2151,7 +2191,7 @@ print(json.dumps(sorted(os.listdir(d))))
     ok(fin && fin.state === 'succeeded' && /hi from the tree/.test(fin.log) && /workspace .*jobs\/j_/.test(fin.log),
        `the agent materializes the snapshot and runs there (${fin?.state}${fin?.state === 'succeeded' ? '' : ': ' + (fin?.error || '') + ' | ' + (fin?.log || '').slice(-400).replace(/\n/g, ' / ')})`);
     ok(fin && /\n0\n/.test(fin.log), '...dist/ stays behind: the snapshot carries the tree, not the shelf');
-    // B200: a one-second read does not queue behind a long job. This node runs
+    // A one-second read does not queue behind a long job. This node runs
     // one job at a time, and Test (uname, through the agent) used to wait for
     // that one slot like a build would, time out, and be reported as an agent
     // that "did not report back" on a machine that was healthy and busy.
@@ -2177,7 +2217,7 @@ print(json.dumps(sorted(os.listdir(d))))
     // on the node, and the light lane takes it beside a build, so a look
     // during a job is asked of the node and comes back fresh: it used to be
     // the kept listing, marked stale, which on a shared node was most of the
-    // time and through every change made from the tab (B664, 11 Oct).
+    // time and through every change made from the tab.
     {
       await api('/api/prefs', { project: 'ep.silon', node: minted.id });
       const first = await api(`/api/docker?node=${minted.id}`);
@@ -2215,7 +2255,7 @@ print(json.dumps(sorted(os.listdir(d))))
         'abi.type=x86_64\nimage.sysdir.1 = system-images/android-34/google_apis/x86_64/\n');
       const envrun = await api('/api/v1/jobs', { action: 'run', project: 'alpha',
         argv: ['sh', '-c', 'echo "root=$SDK_ROOT"; echo "java=$JAVA_HOME"; '
-                         + 'echo "android=$ANDROID_HOME"; echo "path=$PATH"; echo "cilog=$BB_CI_LOG_DIR"'] });
+                         + 'echo "android=$ANDROID_HOME"; echo "path=$PATH"; echo "cilog=$AERIE_CI_LOG_DIR"'] });
       const ef = await jobEnd(envrun.job, { ms: 30000, step: 200 });
       const log = ef?.log || '';
       ok(/root=.*agenttoolchains/.test(log) && /java=.*agenttoolchains\/n_[0-9a-f]+\/jdk/.test(log)
@@ -2282,8 +2322,8 @@ print(json.dumps(sorted(os.listdir(d))))
              .test(agentLog()),
            `...and the log names the binary, how it died and ALL of what it said: the reason is on its second line (${
               (agentLog().split('\n').find(l => /died on signal/.test(l)) || 'nothing said').slice(-90)})`);
-        rmSync(`${PK}/swift`, { recursive: true, force: true });
-        rmSync(`${PK}/rust`, { recursive: true, force: true });
+        rmSync(`${PK}/swift`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+        rmSync(`${PK}/rust`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       }
       // ...and a job refused on that answer says how old the answer is, and
       // asks the node for a fresh one. The census rides hello every ten
@@ -2354,7 +2394,7 @@ print(json.dumps(sorted(os.listdir(d))))
     const bfin = await jobEnd(bad.job, { ms: 30000, step: 200 });
     const kept = bfin?.outputs?.find(o => o.kind === 'workspace');
     ok(bfin && bfin.state === 'failed' && kept && existsSync(kept.path) && /kept at/.test(bfin.log),
-       `a failed build keeps its workspace on the node and says where (${kept?.path})`);
+       `a failed build keeps its workspace on the node and says where (${kept?.path || (bfin ? `${bfin.state}, outputs ${JSON.stringify(bfin.outputs)}` : 'the job had not ended')})`);
     // cache-clear is a job too
     const cc = await api('/api/v1/nodes', { action: 'cache-clear', id: minted.id });
     const cfin = await jobEnd(cc.job, { ms: 30000, step: 200 });
@@ -2387,10 +2427,10 @@ print(json.dumps(sorted(os.listdir(d))))
 
     // aerie run and aerie build, from a session's shell
     const port = new globalThis.URL(URL).port;
-    // The harness may itself run inside a session, whose BB_TOKEN bb would
-    // take over the test account's password (B412).
-    const env = { ...process.env, DASHBOARD_AUTH: 'test:test', DASHBOARD_PORT: port, BB_TOKEN: '',
-                  DASHBOARD_STATE: `${DIR}/state`, BB_PROJECT: 'alpha', CLAUDECODE: '1' };
+    // The harness may itself run inside a session, whose AERIE_TOKEN bb would
+    // take over the test account's password.
+    const env = { ...process.env, DASHBOARD_AUTH: 'test:test', DASHBOARD_PORT: port, AERIE_TOKEN: '',
+                  DASHBOARD_STATE: `${DIR}/state`, AERIE_PROJECT: 'alpha', CLAUDECODE: '1' };
     const out = execFileSync('bash', [`${REPO}/scripts/aerie`, 'run', '--node', 'agentbox', '--', 'sh', '-c', 'echo hi from aerie run'],
       { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env }).toString();
     ok(/queued on agentbox/.test(out) && /hi from aerie run/.test(out) && /succeeded/.test(out),
@@ -2399,7 +2439,7 @@ print(json.dumps(sorted(os.listdir(d))))
     // naming ANOTHER node used to be dropped without a word and run here
     // too, printing this machine's answer to a question about that one.
     {
-      const onNode = { ...env, BUILDERBOT_ROLE: 'node', BB_NODE: 'agentbox', BB_CONTROLLER: URL.replace(/\/$/, '') };
+      const onNode = { ...env, AERIE_ROLE: 'node', AERIE_NODE: 'agentbox', AERIE_CONTROLLER: URL.replace(/\/$/, '') };
       const here = execFileSync('bash', [`${REPO}/scripts/aerie`, 'run', '--', 'sh', '-c', 'echo ran on this node'],
         { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: onNode, stdio: 'pipe' });
       let other = '';
@@ -2410,7 +2450,7 @@ print(json.dumps(sorted(os.listdir(d))))
          `on a node, aerie run runs here, and --node naming another machine goes to the controller instead of running here (${other.trim().split('\n').pop().slice(0, 90)})`);
       // ...and aerie build there puts what the outputs name into dist/ under
       // the project and its version, the name the briefing asks shipped
-      // output to carry, so a session need not copy it by hand (R104).
+      // output to carry, so a session need not copy it by hand.
       // A version needs a repository with a commit, which this fixture's
       // alpha is not: made one for the check and put back after it. Without
       // one the file keeps its own name, which the check below it holds.
@@ -2428,7 +2468,7 @@ print(json.dumps(sorted(os.listdir(d))))
       if (!hadHead){ git('add', 'VERSION'); git('commit', '-qm', 'v', '--', 'VERSION'); }
       const b = execFileSync('bash', [`${REPO}/scripts/aerie`, 'build'],
         { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: onNode, stdio: 'pipe' });
-      if (!hadGit) rmSync(`${DIR}/ws/alpha/.git`, { recursive: true, force: true });
+      if (!hadGit) rmSync(`${DIR}/ws/alpha/.git`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
       else if (!hadHead){ git('update-ref', '-d', 'HEAD'); git('rm', '-q', '--cached', 'VERSION'); }
       if (!hadVersion) rmSync(`${DIR}/ws/alpha/VERSION`, { force: true });
       rmSync(`${DIR}/ws/alpha/dist/app-1.0.apk`, { force: true });
@@ -2493,7 +2533,7 @@ print(json.dumps(sorted(os.listdir(d))))
     }, 30000, 500);
     ok(renewed !== null, `...and the terminals' environment is made again from the changed store (${madeBefore} -> ${renewed})`);
     // An install that fails on the node says why on its row, as one on the
-    // controller does (B211). The reason was only in the job's log before:
+    // controller does. The reason was only in the job's log before:
     // the row went back to unticked and said nothing, and the graphics
     // recipe's 404 was found with aerie jobs rather than on the tab. The
     // fixture node installs everything it is asked for, so the words are
@@ -2513,14 +2553,14 @@ print(json.dumps(sorted(os.listdir(d))))
          `a node's finished toolchain job carries an errors field for the rows (${JSON.stringify(tcv?.job?.errors)})`);
       const log = [
         'toolchain', '== system packages for graphics: fonts-dejavu-core',
-        '== aerie toolchains install diagrams', '[builderbot] installing diagrams into /mnt/SDK/n_9381e721/diagrams',
+        '== aerie toolchains install diagrams', `${SAY} installing diagrams into /mnt/SDK/n_9381e721/diagrams`,
         '######################################################################## 100.0%',
-        '[builderbot] diagrams ready: new shells pick it up',
-        '== aerie toolchains install graphics', '[builderbot] installing graphics into /mnt/SDK/n_9381e721/graphics',
+        `${SAY} diagrams ready: new shells pick it up`,
+        '== aerie toolchains install graphics', `${SAY} installing graphics into /mnt/SDK/n_9381e721/graphics`,
         '#=#=#', '##O#-#',
         '##O=#  #                                                   curl: (22) The requested URL returned error: 404',
-        '[builderbot] ERROR: could not download https://example.invalid/ImageMagick-gcc-x86_64.AppImage',
-        '[builderbot] WARN: install failed (exit 1); removing the partial /mnt/SDK/n_9381e721/graphics',
+        `${SAY} ERROR: could not download https://example.invalid/ImageMagick-gcc-x86_64.AppImage`,
+        `${SAY} WARN: install failed (exit 1); removing the partial /mnt/SDK/n_9381e721/graphics`,
         '1 of 2 did not install', ''].join('\n');
       const parsed = JSON.parse(execFileSync('python3', ['-c', `
 import json, sys, types
@@ -2538,7 +2578,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     // The store's own directories decide what is installed there, not the
     // census's placement summary, which named six toolchains and called four
     // installed toolchains missing on the operator's shared toolchain store.
-    // With something in each: an empty directory is no toolchain (B674).
+    // With something in each: an empty directory is no toolchain.
     mkdirSync(`${PK}/zig`, { recursive: true });
     writeFileSync(`${PK}/zig/zig`, '');
     mkdirSync(`${PK}/android/ndk/30.0`, { recursive: true });
@@ -2571,7 +2611,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     ok(view && view.items.find(i => i.name === 'playwright')?.installed === false,
        '...and a playwright directory without its module reads as not installed, so Install is offered (the row said installed and offered nothing)');
     // Check for updates, which is a job on the node rather than a question
-    // the controller answers about its own store (R67). Proven end to end
+    // the controller answers about its own store. Proven end to end
     // because the controller reads the answer out of the job's LOG, which is
     // the one part no unit test can stand in for: the agent runs
     // `aerie toolchains check`, bb prints a TSV line per recipe, and the rows
@@ -2618,7 +2658,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
          && /sdkmanager .*--uninstall system-images;android-34;google_apis;x86_64/.test(rf.log),
          `...which runs aerie emu image there, and sdkmanager uninstalls it (${rf?.state}: ${
            (rf?.log || '').slice(-400).replace(/\n/g, ' / ')})`);
-      rmSync(`${PK}/android/cmdline-tools`, { recursive: true, force: true });
+      rmSync(`${PK}/android/cmdline-tools`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
     // A recipe's system packages (the catalog's `system.apt`). This agent is
     // not root and has no sandbox stamp, so it is not the one to install
@@ -2632,7 +2672,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
        `a recipe's system packages are named for the owner on a node the agent does not administer (${
          (sfin?.log || '').match(/needs system packages[^\n]*/)?.[0]?.slice(0, 90)})`);
     // ...and the same libraries reported by the census as unmet for the
-    // recipe the store holds (roadmap R51), without a build having to fail
+    // recipe the store holds, without a build having to fail
     // on them, and installable on their own by a sysdeps job. This agent
     // does not administer the machine, so the job refuses and names them.
     const unmet = await until(async () => {
@@ -2671,23 +2711,24 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
        `...and refused on the node with the names, without reinstalling the recipe (${dfin?.state} ${dfin?.exit_code}: ${(dfin?.log || '').slice(-160).replace(/\n/g, ' / ')})`);
     ok(sfin && sfin.state === 'failed' && /npm: stub/.test(sfin.log)
        && !existsSync(`${PK}/playwright/node_modules`),
-       '...and the recipe then ran as the job account, where the stub npm stopped it before a download');
+       `...and the recipe then ran as the job account, where the stub npm stopped it before a download (${sfin?.state}: ${
+         (sfin?.log || '').slice(-300).replace(/\n/g, ' / ')})`);
   }
 
-  // ---- test workers: the node's setting, in every job's environment (R81) --
+  // ---- test workers: the node's setting, in every job's environment --
   // Set on the row, it reaches node.json by the next hello and every job
-  // there carries it as BB_TEST_WORKERS; unset, the node's own cores do.
+  // there carries it as AERIE_TEST_WORKERS; unset, the node's own cores do.
   {
     const cores = (await import('node:os')).cpus().length;
     const runEcho = async () => {
-      const j = await api('/api/v1/nodes', { action: 'exec', id: minted.id, argv: ['sh', '-c', 'echo W=$BB_TEST_WORKERS'] });
+      const j = await api('/api/v1/nodes', { action: 'exec', id: minted.id, argv: ['sh', '-c', 'echo W=$AERIE_TEST_WORKERS'] });
       const fin = await jobEnd(j.job, { ms: 30000, step: 200 });
       return (fin?.log || '').match(/W=(\d+)/)?.[1];
     };
     const set = await api('/api/v1/nodes', { action: 'test-workers', id: minted.id, workers: 3 });
     const kept = await until(() => JSON.parse(readFileSync(NODE_JSON, 'utf8')).test_workers === 3 ? true : null, 30000, 500);
     ok(set.ok && set.workers === 3 && kept && await runEcho() === '3',
-       'test workers set on the node reach node.json and every job there as BB_TEST_WORKERS');
+       'test workers set on the node reach node.json and every job there as AERIE_TEST_WORKERS');
     await api('/api/v1/nodes', { action: 'test-workers', id: minted.id, workers: 0 });
     await until(() => JSON.parse(readFileSync(NODE_JSON, 'utf8')).test_workers === 0 ? true : null, 30000, 500);
     ok(await runEcho() === String(cores), `...and 0 means the machine's own cores (${cores})`);
@@ -2712,7 +2753,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     ok(off.ok && cleared, '...and 0 reaches it the same way');
   }
 
-  // ---- the CI runners on the node, one per git host (phase 7, R53) ----------
+  // ---- the CI runners on the node, one per git host (phase 7) ----------
   {
     const GH = 'github.com-example-org', GT = 'git.example.test-3000-example-org';
     const runnerOf = (n, slot) => (n.reported.services?.runners || []).find(r => r.slot === slot);
@@ -2761,11 +2802,11 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     const calls = existsSync(`${DIR}/runner/${GH}/calls.log`) ? readFileSync(`${DIR}/runner/${GH}/calls.log`, 'utf8') : '';
     ok(ifin && ifin.state === 'succeeded' && /registering agentbox with https:\/\/github.com\/example-org/.test(ifin.log),
        `the agent unpacks the runner into the runner's own directory and registers it (${ifin?.state}: ${(ifin?.log || '').slice(-200).replace(/\n/g, ' / ')})`);
-    ok(/config --unattended --replace --url https:\/\/github.com\/example-org --token AAAREGTOKEN --name agentbox --labels builderbot,self-hosted,linux,x64,agentbox,gpu,badlabel --work _work/.test(calls)
-       && !/svc /.test(calls),
-       'config.sh gets the minted token, the node\'s name, the default labels plus its own name, and the runner\'s own svc.sh is never run');
+    ok(new RegExp(`config --unattended --replace --url https://github\\.com/example-org --name agentbox --labels ${SLUG},self-hosted,linux,x64,agentbox,gpu,badlabel --work _work token=AAAREGTOKEN`).test(calls)
+       && !/--token/.test(calls) && !/svc /.test(calls),
+       'config.sh gets the minted token in its environment and never on its command line, the node\'s name, the default labels plus its own name, and the runner\'s own svc.sh is never run');
     // The unit is the agent's, from GitHub's template: the runner's folder is
-    // the jobs account's, and root ran svc.sh from it (R247 step 5).
+    // the jobs account's, and root ran svc.sh from it.
     const unitName = existsSync(`${DIR}/runner/${GH}/.service`) ? readFileSync(`${DIR}/runner/${GH}/.service`, 'utf8').trim() : '';
     const unitText = unitName && existsSync(`${DIR}/units/${unitName}`) ? readFileSync(`${DIR}/units/${unitName}`, 'utf8') : '';
     const sysctl = existsSync(`${DIR}/runner-systemctl.log`) ? readFileSync(`${DIR}/runner-systemctl.log`, 'utf8') : '';
@@ -2776,14 +2817,14 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
        `...and the agent writes the runner's unit itself and starts it with systemctl (${unitName}; ${sysctl.trim().split('\n').slice(-3).join(' | ')})`);
     ok(!/AAAREGTOKEN/.test(ifin?.log || ''), '...and the token never reaches the job log');
     const renv = existsSync(`${DIR}/runner/${GH}/.env`) ? readFileSync(`${DIR}/runner/${GH}/.env`, 'utf8') : '';
-    ok(/^BB_CI_LOG_DIR=.*agentdata\/ci-logs$/m.test(renv) && existsSync(`${DIR}/agentdata/ci-logs`),
+    ok(/^AERIE_CI_LOG_DIR=.*agentdata\/ci-logs$/m.test(renv) && existsSync(`${DIR}/agentdata/ci-logs`),
        'the runner\'s .env points its workflows\' archive step at the data store, and the directory is there');
     // The rest of that file is the node's job environment: without it a CI
     // job's PATH was the bare system's, and the browser suite skipped with
-    // exit 0 on every run (bug B74).
+    // exit 0 on every run.
     ok(/^SDK_ROOT=.*(agenttoolchains|fakeshare\/toolchains)\/n_[0-9a-f]+$/m.test(renv)
        && /^PATH=.*(agenttoolchains|fakeshare\/toolchains)/m.test(renv)
-       && /^ANDROID_HOME=.*\/android$/m.test(renv) && /^BB_CI_LOG_DIR=/m.test(renv),
+       && /^ANDROID_HOME=.*\/android$/m.test(renv) && /^AERIE_CI_LOG_DIR=/m.test(renv),
        '...and carries the same toolchain environment every bb job on the node gets, so CI sees the store');
     const rn = await until(async () => { const n = await nodeById(minted.id);
       return runnerOf(n, GH)?.installed ? n : null; });
@@ -2808,9 +2849,9 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     rmSync(`${DIR}/runner-store/mint-fail`, { force: true });
     const labels = execFileSync('bash', [`${REPO}/scripts/aerie`, 'ci-labels'],
       { encoding: 'utf8', cwd: REPO, env: { ...process.env, DASHBOARD_STATE: `${DIR}/state` } });
-    ok(/^agentbox$/m.test(labels) && /^gpu$/m.test(labels) && /^builderbot$/m.test(labels),
+    ok(/^agentbox$/m.test(labels) && /^gpu$/m.test(labels) && new RegExp(`^${SLUG}$`, 'm').test(labels),
        'aerie ci-labels lists the node runner\'s labels beside this box\'s own');
-    // A second runner on the same node, for a Gitea (R53): the same fold, a
+    // A second runner on the same node, for a Gitea: the same fold, a
     // different host. The picker says which when the address is a private
     // host the catalog has never seen; act_runner registers with a token the
     // controller fetches from that host, every label takes :host so a job
@@ -2826,7 +2867,8 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     const gfin = await ended(gi.job);
     const acts = existsSync(`${DIR}/runner/${GT}/act-calls.log`) ? readFileSync(`${DIR}/runner/${GT}/act-calls.log`, 'utf8') : '';
     ok(gfin?.state === 'succeeded' && /registering agentbox with https:\/\/git\.example\.test:3000\/example-org/.test(gfin.log)
-       && /act register --no-interactive --instance https:\/\/git\.example\.test:3000 --token AAAREGTOKEN --name agentbox --labels builderbot:host,self-hosted:host,linux:host,x64:host,agentbox:host,gpu:host/.test(acts)
+       && new RegExp(`act register --no-interactive --instance https://git\\.example\\.test:3000 --name agentbox --labels ${SLUG}:host,self-hosted:host,linux:host,x64:host,agentbox:host,gpu:host token=AAAREGTOKEN`).test(acts)
+       && !/--token/.test(acts)
        && /act daemon/.test(acts) && !/AAAREGTOKEN/.test(gfin.log),
        `act_runner registers with the host from its own directory, every label as :host, and runs as a daemon under the agent (${gfin?.state}: ${(gfin?.log || '').slice(-160).replace(/\n/g, ' / ')})`);
     const gn = await until(async () => { const n = await nodeById(minted.id);
@@ -2884,9 +2926,9 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     ok(i2 && /already on this node \(6 bytes\)/.test(i2.log),
        '...and the next run of the same build fetches nothing: the node uses its copy');
     const cli = execFileSync('bash', [`${REPO}/scripts/aerie`, 'emu', 'list'],
-      // ...with no token of the harness's own session leaking in (B412).
-      { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...process.env, DASHBOARD_AUTH: 'test:test', BB_TOKEN: '',
-        DASHBOARD_PORT: new globalThis.URL(URL).port, DASHBOARD_STATE: `${DIR}/state`, BB_PROJECT: 'alpha' } });
+      // ...with no token of the harness's own session leaking in.
+      { encoding: 'utf8', cwd: `${DIR}/ws/alpha`, env: { ...process.env, DASHBOARD_AUTH: 'test:test', AERIE_TOKEN: '',
+        DASHBOARD_PORT: new globalThis.URL(URL).port, DASHBOARD_STATE: `${DIR}/state`, AERIE_PROJECT: 'alpha' } });
     ok(/aerie emu list on agentbox/.test(cli) && /API levels with a system image here/.test(cli) && /succeeded/.test(cli),
        `aerie emu from a shell goes to the space's node and streams the answer back (${cli.replace(/\s+/g, ' ').slice(0, 120)})`);
   }
@@ -2928,18 +2970,18 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     const SB = `${SBDIR}/provision-linux.sh-BBSANDBOX`;
     const NJ = `${DIR}/contract-node.json`;
     writeFileSync(NJ, JSON.stringify({ stores: {
-      data: '/var/lib/builderbot/data', toolchains: '/mnt/tank/builderbot/toolchains',
+      data: '/var/lib/aerieos/data', toolchains: '/mnt/tank/aerieos/toolchains',
       cache: '/mnt/tank/cache', artifacts: '/mnt/other/art' } }));
     // Both sides, on the same cases. A store is "in" a mount when the mount
     // is its own path or a parent of it, and NOT when the mount's path is
     // merely a string prefix (/mnt/tank2 is not inside /mnt/tank).
-    // '/mnt/tan' and '/var/lib/builderbot/dat' are the ones that matter: a
+    // '/mnt/tan' and '/var/lib/aerieos/dat' are the ones that matter: a
     // naive startswith says they hold the stores under /mnt/tank and
     // .../data, and a path parent is not a string prefix. Both sides have
     // to get those wrong the same way to pass, which is the drift this is
     // for. '/mnt/tank2' is the other direction.
-    const CASES = ['/mnt/tank', '/mnt/tank/builderbot', '/mnt/tan', '/mnt/tank2', '/mnt',
-                   '/mnt/other', '/var/lib/builderbot/data', '/var/lib/builderbot/dat',
+    const CASES = ['/mnt/tank', '/mnt/tank/aerieos', '/mnt/tan', '/mnt/tank2', '/mnt',
+                   '/mnt/other', '/var/lib/aerieos/data', '/var/lib/aerieos/dat',
                    '/var/lib', '/nowhere'];
     const stores = JSON.parse(readFileSync(NJ, 'utf8')).stores;
     const sandbox = CASES.map(mp => {
@@ -2954,7 +2996,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
       `${LOAD_AGENT}\nm = agentpkg.load()\n` +
       `st = json.loads(sys.argv[3])\n` +
       `print(','.join(sorted(r for r, p in st.items() if m.mount_covering(p, [{'path': sys.argv[2]}]))))`,
-      `${REPO}/scripts/agent/builderbot-agent.py`, mp, JSON.stringify(stores)],
+      AGENT, mp, JSON.stringify(stores)],
       { encoding: 'utf8' }).trim());
     const disagree = CASES.filter((_, i) => sandbox[i] !== agent[i]);
     ok(disagree.length === 0,
@@ -2963,7 +3005,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
            disagree.map(c => `${c} sandbox[${sandbox[CASES.indexOf(c)]}] agent[${agent[CASES.indexOf(c)]}]`).join('; ')}` : ''}`);
     ok(sandbox[CASES.indexOf('/mnt/tank')] === 'cache,toolchains'
        && sandbox[CASES.indexOf('/mnt/tan')] === '' && sandbox[CASES.indexOf('/mnt/tank2')] === ''
-       && sandbox[CASES.indexOf('/var/lib/builderbot/dat')] === ''
+       && sandbox[CASES.indexOf('/var/lib/aerieos/dat')] === ''
        && sandbox[CASES.indexOf('/nowhere')] === '',
        `...and the answers are the right ones, not merely the same (/mnt/tank holds ${
          sandbox[CASES.indexOf('/mnt/tank')] || 'nothing'})`);
@@ -2994,7 +3036,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     // the agent downloads the file, checks its digest, writes it over its
     // own, re-executes in place and dials in on the new digest. Then it
     // still takes work, which is the point of it staying the same process.
-    appendFileSync(`${SHIPPED}/builderbot-agent.py`, '\n# the suite: from here on the controller ships a newer agent\n');
+    appendFileSync(`${SHIPPED}/main.py`, '\n# the suite: from here on the controller ships a newer agent\n');
     const shipped = await until(async () => {
       const r = await api('/api/v1/nodes');
       return r.agent?.digest && r.agent.digest !== all.agent.digest ? r.agent : null;
@@ -3024,9 +3066,9 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
        `...and the new agent takes a job (${efin?.state}${efin?.state === 'succeeded' ? '' : ': ' + (efin?.error || '') + ' / agent log: ' + agentLog().trim().split('\n').slice(-12).join(' | ')})`);
     // The status command, the one the docs tell a person to run on a node.
     const st = execFileSync('python3', [AGENT_RUN, 'status'], { env: agentEnv, encoding: 'utf8' });
-    ok(st.length > 0 && new RegExp(minted.id).test(st), `\`builderbot-agent status\` names the node (${st.trim().split('\n')[0].slice(0, 80)})`);
+    ok(st.length > 0 && new RegExp(minted.id).test(st), `the agent's \`status\` names the node (${st.trim().split('\n')[0].slice(0, 80)})`);
 
-    // ---- a bad build cannot strand the node (R241) ---------------------------
+    // ---- a bad build cannot strand the node ---------------------------
     // The update above left the file it replaced beside the new one, and the
     // new one was on trial until its controller answered it.
     ok(existsSync(`${AGENT_RUN}.prev`) && !existsSync(`${AGENT_RUN}.trial`)
@@ -3050,10 +3092,10 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
        `a build that cannot be loaded is refused by the node before it is installed (${bfin?.state}: ${(bfin?.error || '').slice(0, 90)})`);
     // Live is the agent's held poll being open, which it is again a moment
     // after the job's result is posted: read at once under a whole run's
-    // load, the node was between the two (seen 15 Nov, twice).
+    // load, the node was between the two (twice).
     // ...and the trial's files gone, which the agent clears as it goes on:
     // the third sighting read the node live and failed on what the line did
-    // not say (B824), so each is waited for and said.
+    // not say, so each is waited for and said.
     const left = () => [`${AGENT_RUN}.new`, `${AGENT_RUN}.trial`].filter(f => existsSync(f)).map(f => f.split('.').pop());
     const still = await until(async () => { const n = await nodeById(minted.id); return n.live && !left().length ? n : null; }, 20000)
       || await nodeById(minted.id);
@@ -3138,62 +3180,193 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
     ok(sysjob && sysjob.state === 'succeeded', `...as a system job on this node, finished (${sysjob?.state || 'no system job found'})`);
   }
 
-  // ---- Claude Code updated by the real agent (claudecode.py) ---------------
-  // The job runs the installer as the session account (the stub here writes
-  // nothing real), reads the version back and, not being root in this
-  // fixture, keeps the account's own copy; the log says each step.
+  // ---- a coding agent, whoever packed it, goes one way ----------------------
+  // Two agents through the same steps, by the same checks: one a developer
+  // packed (its files uploaded: an install step that copies a small script
+  // into {dir}/bin, a hooks block, a sign-in flow) and one this release
+  // carries (run.sh's stand-in for its download: nothing is fetched). Each
+  // is a card among the Library's coding agents; Install is the store's
+  // toolchain job, run by the real agent into its store; the node then says
+  // it holds it and a space there is offered it; its page on Installed has
+  // the sections every agent's has; a sign-in from that page is an
+  // agent-login job; Software update and Remove are the store's job again,
+  // and Remove ends that agent's sessions there and no other's.
   {
-    writeFileSync(`${DIR}/bin/claude-installer`, `#!/bin/sh
-echo "Installing Claude Code (stub) for $USER into $HOME"
-echo "stub-installed" >> "${DIR}/claude-installer.log"
+    const nid = minted.id;
+    const uid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
+    // The developer's own: a folder of files, as somebody would upload it.
+    const HERON = { name: 'heron', label: 'Heron', about: 'A coding agent somebody packed.', format: 5, framework: '5.5',
+      platforms: ['linux/amd64', 'linux/arm64'], terms: [],
+      install: { fetch: [], steps: [['sh', '{dir}/install.sh']] }, layout: { bin: ['bin'], tool: 'bin/heron' },
+      agent: { name: 'Heron', product: 'Heron CLI', provider: 'Heron Labs', command: 'heron',
+        briefing: { how: 'flag-text', flag: '--rules' },
+        hooks: { file: '.heron/hooks.json', shape: 'grouped', payload: 'camel',
+                 events: { pre: 'PreToolUse', prompt: 'UserPromptSubmit', stop: 'Stop' } },
+        signin: { login: ['heron', 'login'], flow: { url: 'https://accounts.heron.example/', prompt: 'Paste code', kept: '.heron/auth.json' } } } };
+    const src = `${DIR}/heronpack/heron`;
+    mkdirSync(src, { recursive: true });
+    writeFileSync(`${src}/bbtool.json`, JSON.stringify(HERON, null, 1));
+    writeFileSync(`${src}/heron.sh`, `#!/bin/sh
+case "\${1:-}" in
+    --version) echo "heron 3.2.1" ;;
+    login) echo "Open https://accounts.heron.example/device?stand-in=1"; echo "Paste code"; sleep 600 ;;
+    *) echo "heron $*"; sleep 600 ;;
+esac
 `, { mode: 0o755 });
-    // The record says the session half is up before Install is pressed: the
-    // store change above asked for a hello, whose census is taken beside the
-    // loop now rather than before the next job is taken (B644), so for a few
-    // seconds the row is behind the machine.
-    await until(async () => (await nodeById(minted.id))?.reported?.session?.up ? true : null, 30000);
-    // From the Library, where Claude Code is a card (R145, R95, R170).
-    const cu = await api('/api/agents', { action: 'install', node: minted.id, agent: 'claude' });
-    ok(cu.ok && /^j_/.test(cu.job), `Install on Claude Code's card in the Library queues the claude-update job on this node (${cu.job || cu.error})`);
-    const cfin = await jobEnd(cu.job, { ms: 60000, step: 200 });
-    ok(/Installing Claude Code \(stub\)/.test(cfin?.log || '') && existsSync(`${DIR}/claude-installer.log`),
-       `the agent runs the installer as the session account and streams its words (${cfin?.state})`);
-    ok(cfin?.state === 'failed' ? /does not run|no claude in|no claude to run/.test(cfin.log || '') : /is what a session here runs now/.test(cfin?.log || ''),
-       `...and says what runs afterwards, or why nothing does (${(cfin?.log || '').trim().split('\n').slice(-1)[0]?.slice(0, 90)})`);
-  }
+    writeFileSync(`${src}/install.sh`, `#!/bin/sh
+set -eu
+dir="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "$dir/bin"
+cp "$dir/heron.sh" "$dir/bin/heron"
+chmod 0755 "$dir/bin/heron"
+echo "Heron CLI is at $dir/bin/heron"
+`, { mode: 0o755 });
+    execFileSync('tar', ['-czf', `${DIR}/heronpack.tgz`, '-C', `${DIR}/heronpack`, 'heron']);
+    const sent = await (await fetch(URL.replace(/\/$/, '') + '/api/upload-archive?name=heronpack.tgz', { method: 'POST',
+      headers: { ...OWNER, 'Content-Type': 'application/octet-stream' }, body: readFileSync(`${DIR}/heronpack.tgz`) })).json();
+    const seen = sent.id ? await api('/api/toolpacks', { action: 'preview', archive: sent.id }) : sent;
+    const kept = seen.staged ? await api('/api/toolpacks', { action: 'add', staged: seen.staged }) : seen;
+    ok(!kept.error && seen.manifest?.kind === 'agent',
+       `a developer's own pack with an agent block, uploaded with its files, is kept as a coding agent (${kept.error || seen.manifest?.kind})`);
+    // A pack added here is offered to sessions once the install says so.
+    await api('/api/settings', { set: { sideload_agents: true } });
+    await api('/api/prefs', { project: 'beta', node: nid });
+    const table = async () => (await api('/api/status')).agents_table?.agents || [];
+    await until(async () => (await table()).some(x => x.id === 'heron'), 20000, 500);
 
-  // ---- Codex CLI installed by the real agent (agentcode.py, R95 step 2) ----
-  // The same row and the same shape of job as Claude Code's: the vendor's
-  // installer stood in for, the version asked for handed to it, and the
-  // binary it leaves read back, which the census then reports.
-  {
-    writeFileSync(`${DIR}/bin/codex-installer`, `#!/bin/sh
-echo "Installing Codex CLI (stub) $CODEX_RELEASE into $CODEX_INSTALL_DIR"
-mkdir -p "$CODEX_INSTALL_DIR"
-printf '#!/bin/sh\necho codex-cli 0.163.0\n' > "$CODEX_INSTALL_DIR/codex"
-chmod +x "$CODEX_INSTALL_DIR/codex"
-`, { mode: 0o755 });
-    const ag = await api(`/api/agents?node=${encodeURIComponent(minted.id)}`);
-    const row = (ag.rows || []).find(m => m.name === 'codex-cli');
-    ok(row && row.label === 'Codex CLI' && row.for === 'ChatGPT' && (ag.rows || [])[0]?.agent === 'claude',
-       `the node's coding agents have a Codex CLI row after Claude Code's (${row ? row.state : (ag.rows || []).map(m => m.name).join(', ')})`);
-    const tc = await api(`/api/toolchains?node=${encodeURIComponent(minted.id)}`);
-    ok(!(tc.machine || []).some(m => ['claude-code', 'codex-cli', 'copilot-cli'].includes(m.name)),
-       `...and its toolchain read carries no coding agent among the machine's rows (${(tc.machine || []).map(m => m.name).join(', ')})`);
-    const refused = await api('/api/toolchains', { action: 'install', node: minted.id, names: ['codex-cli'] });
-    ok(/in the Library/.test(refused.error || ''), `...nor installs one, naming the way there (${refused.error || 'queued'})`);
-    const cx = await api('/api/agents', { action: 'install', node: minted.id, agent: 'codex' });
-    ok(cx.ok && /^j_/.test(cx.job), `Install queues the codex-update job on this node (${cx.job || cx.error})`);
-    const xfin = await jobEnd(cx.job, { ms: 60000, step: 200 });
-    ok(xfin?.state === 'succeeded' && /Installing Codex CLI \(stub\)/.test(xfin.log || '')
-       && /Codex CLI 0\.163\.0 is what a session here runs now/.test(xfin.log || ''),
-       `the agent runs the installer as the session account and reads the version back (${xfin?.state}: ${(xfin?.log || '').trim().split('\n').slice(-1)[0]?.slice(0, 90)})`);
-    const after = await until(async () => {
-      const t = await api(`/api/agents?node=${encodeURIComponent(minted.id)}`);
-      const m = (t.rows || []).find(x => x.name === 'codex-cli');
-      return m?.installed === '0.163.0' ? m : null;
-    }, 30000);
-    ok(after, `...and the row says what is installed the moment the job ends (${after?.installed || 'not yet'})`);
+    const libRow = async id => ((await api(`/api/library?node=${encodeURIComponent(nid)}`)).rows || []).find(r => r.kind === 'agent' && r.name === id);
+    const agRow = async id => ((await api(`/api/agents?node=${encodeURIComponent(nid)}`)).rows || []).find(r => r.name === id);
+    const jobOf = async id => api(`/api/v1/jobs?id=${id}`);
+    // The newest toolchain job on the node naming this agent, after a press on the page.
+    const pressed = async (id, action, since) => until(async () => {
+      const js = (await api(`/api/v1/jobs?n=10&type=toolchain`)).jobs || [];
+      return js.find(j => j.node === nid && (j.queued || 0) > since && j.spec?.action === action && (j.spec?.names || []).join() === id) || null;
+    }, 30000, 300);
+    const LCARD = id => `.doc.on .librarytab [data-libnode="${nid}"] .lcard[data-lrow="agent:${id}"]`;
+    const IROW = id => `.doc.on .installedtab [data-instnode="${nid}"] .irow[data-irow="agent:${id}"]`;
+    const THING = id => `.thingtab [data-instnode="${nid}"][data-thing="agent:${id}"]`;
+
+    // One agent through every step. `carried` is the one thing the two
+    // differ in to a reader (which tier the card wears), and nothing below
+    // branches on it but that word.
+    const walk = async (id, { carried, version }) => {
+      const a = (await table()).find(x => x.id === id);
+      const said = `${a?.product || id}: `;
+      ok(!!a && !!a.product && !!a.command, `${said}it is one of the agents a session may start (${JSON.stringify(a && { id: a.id, command: a.command })})`);
+      // The Library: a card among the coding agents, offering Install.
+      let r = await libRow(id);
+      ok(!!r && !r.installed && !!r.pack && !!r.pack.bundled === carried
+         && r.tier === (carried ? 'official' : 'sideloaded'),
+         `${said}the Library lists it for the node as a coding agent, a pack, not installed (${JSON.stringify(r && { tier: r.tier, installed: r.installed, bundled: !!r.pack?.bundled })})`);
+      await page.evaluate(n => openLibraryOn(n), nid);
+      await page.waitForFunction(n => libNode === n && lib && Array.isArray(lib.rows), nid, { timeout: 20000 });
+      await libraryShow(page, { kind: 'agent' });
+      await page.waitForSelector(`${LCARD(id)} [data-libact="install"]`, { timeout: 20000 });
+      const card = await page.$eval(LCARD(id), c => ({ text: c.textContent.replace(/\s+/g, ' '),
+        acts: [...c.querySelectorAll('[data-libact]')].map(b => `${b.dataset.libact}:${b.textContent.trim()}`) }));
+      ok(card.acts.includes('install:Install') && !/toolchain/i.test(card.text),
+         `${said}its card is among the Coding agents with Install, and never calls it a toolchain (${card.acts.join(', ')})`);
+      // Install: the press queues the store's job, and the real agent runs it.
+      let t0 = Date.now() / 1000 - 1;
+      await page.click(`${LCARD(id)} [data-libact="install"]`);
+      const ij = await pressed(id, 'install', t0);
+      ok(!!ij && ij.type === 'toolchain', `${said}Install on its card queues a toolchain job on the node naming it (${ij?.id || 'none'})`);
+      const ifin = ij ? await jobEnd(ij.id, { ms: 180000, step: 300 }) : null;
+      ok(ifin?.state === 'succeeded' && existsSync(`${PK}/${id}/bin/${a.command}`),
+         `${said}the agent runs the install into its store, where its program then is (${ifin?.state}: ${(ifin?.log || '').trim().split('\n').slice(-2).join(' / ').slice(0, 200)})`);
+      // The node says so, and a space there is offered it.
+      const held = await until(async () => (await nodeById(nid))?.reported?.toolchain_versions?.[id] || null, 60000, 500);
+      const row = await until(async () => { const x = await agRow(id); return x?.here && !x.running ? x : null; }, 60000, 500);
+      ok(!!held && !!row && (!version || row.installed === version) && row.label === a.product && row.for === a.name && /\d/.test(row.installed || ''),
+         `${said}the node reports it among what its store holds, and its row says it is there (${held}; ${JSON.stringify(row && { installed: row.installed, state: row.state })})`);
+      const offered = await until(async () => {
+        const p = (await api('/api/status')).projects.find(x => x.name === 'beta');
+        return ((p?.session_nodes || []).find(n => n.id === nid)?.agents || []).includes(id) ? p : null; }, 30000, 500);
+      ok(!!offered && !/is not installed|No coding agent/.test(offered.held || ''),
+         `${said}a space on that node is offered it to start (${JSON.stringify((offered?.session_nodes || []).find(n => n.id === nid)?.agents || null)})`);
+      // Its page on Installed: the sections every agent's has.
+      await page.evaluate(([n, k]) => { nodesStale = true; openInstalledOn(n, '', k); }, [nid, `agent:${id}`]);
+      await page.waitForSelector(`${THING(id)} details.sect`, { timeout: 30000 });
+      // (the page's rows of the node are read again as its jobs end: the
+      // sections are an installed agent's once that read lands)
+      await page.waitForSelector(`${THING(id)} details.sect[data-sect="thing:signin"]`, { timeout: 30000 }).catch(() => {});
+      const sects = await page.$$eval(`${THING(id)} details.sect`, ds => ds.map(d => d.dataset.sect.replace(/^thing:/, '')));
+      const wanted = await page.evaluate(() => THING_SECTS.agent.map(x => x[0]));
+      const shown = wanted.filter(k => sects.includes(k));
+      ok(shown.includes('about') && shown.includes('signin') && sects.every(k => wanted.includes(k)),
+         `${said}its page has an agent's own sections and no others: What it is, Your sign-in, Configure where it has any (${sects.join(', ')})`);
+      // A sign-in from that page is an agent-login job for it.
+      const SI = `${THING(id)} [data-signin="${nid}"][data-siagent="${id}"]`;
+      await page.waitForSelector(`${SI} [data-si="in"]`, { timeout: 20000 });
+      await page.click(`${SI} [data-si="in"]`);
+      const lj = await until(async () => {
+        const js = (await api('/api/v1/jobs?n=10&type=agent-login')).jobs || [];
+        return js.find(j => j.node === nid && j.spec?.agent === id) || null; }, 30000, 300);
+      ok(!!lj && lj.type === 'agent-login' && lj.spec.uid === uid,
+         `${said}Sign in on its page queues an agent-login job on the node for it and this account (${lj?.id || 'none'})`);
+      const flow = await until(async () => { const st = (await api('/api/status')).signin || {}; return st.url ? st : null; }, 45000, 500);
+      ok(!!flow && /stand-in=1/.test(flow.url || ''),
+         `${said}the agent runs its own sign-in there and the page is handed the address it printed (${flow?.url || 'no address'})`);
+      await api('/api/signin', { action: 'cancel' });
+      if (lj) await jobEnd(lj.id, { ms: 30000, step: 300 });
+      // Software update: the one dialog every update is said in, then the store's job.
+      const plan = (await api(`/api/library?node=${encodeURIComponent(nid)}&key=${encodeURIComponent('agent:' + id)}&update=1`)).update || {};
+      ok(plan.kind === 'agent' && new RegExp(`${a.name} session`).test(plan.interrupts?.says || ''),
+         `${said}its update is said as a coding agent's: what happens to its sessions (${plan.interrupts?.says || JSON.stringify(plan).slice(0, 120)})`);
+      const up = await api('/api/agents', { action: 'update', node: nid, agent: id });
+      const uj = up.job ? await jobOf(up.job) : null;
+      ok(up.ok && uj?.type === 'toolchain' && uj.spec?.action === 'install' && (uj.spec?.names || []).join() === id,
+         `${said}Software update is the same toolchain job, naming it (${up.job || up.error})`);
+      const ufin = up.job ? await jobEnd(up.job, { ms: 180000, step: 300 }) : null;
+      ok(ufin?.state === 'succeeded' && existsSync(`${PK}/${id}/bin/${a.command}`),
+         `${said}...which the agent runs to its end, its program still there (${ufin?.state})`);
+      // Remove, from its row on Installed: its sessions there end, another agent's stay.
+      const mine = `${uid}~${id}-beta`, other = `${uid}~codex-beta`;
+      tmuxKill(mine); tmuxKill(other);
+      tmuxNew(mine, `${DIR}/ws/beta`, ['bash', '--norc', '--noprofile']);
+      tmuxNew(other, `${DIR}/ws/beta`, ['bash', '--norc', '--noprofile']);
+      const both = await until(async () => {
+        const ss = ((await api('/api/status')).sessions || []).filter(x => x.node === 'agentbox').map(x => x.name);
+        return ss.includes(`${id}-beta`) && ss.includes('codex-beta') ? ss : null; }, 60000, 500);
+      ok(!!both, `${said}a session of it and one of another agent are running on the node (${(both || []).join(', ')})`);
+      await page.evaluate(n => openInstalledOn(n), nid);
+      await page.waitForFunction(n => instNode === n && inst && Array.isArray(inst.rows), nid, { timeout: 20000 });
+      await page.evaluate(() => loadInstalled());
+      await page.waitForSelector(`${IROW(id)} [data-instact="remove"]`, { timeout: 30000 });
+      const acts = await page.$$eval(`${IROW(id)} [data-instact]`, bs => bs.map(b => b.dataset.instact));
+      page.dialogs.length = 0;
+      t0 = Date.now() / 1000 - 1;
+      await page.click(`${IROW(id)} [data-instact="remove"]`);
+      const rj = await pressed(id, 'remove', t0);
+      ok(!!rj && rj.type === 'toolchain' && new RegExp(`Remove ${r.label} from agentbox\\? Its sessions there end`).test(page.dialogs.join(' ')),
+         `${said}Remove on its row asks in an agent's words and queues the toolchain job that removes it (${rj?.id || 'none'}; row offers ${acts.join(', ')}; asked: ${(page.dialogs.at(-1) || '').slice(0, 90)})`);
+      const rfin = rj ? await jobEnd(rj.id, { ms: 120000, step: 300 }) : null;
+      const left = await until(async () => {
+        const ss = ((await api('/api/status')).sessions || []).filter(x => x.node === 'agentbox').map(x => x.name);
+        return !ss.includes(`${id}-beta`) ? ss : null; }, 30000, 500);
+      ok(rfin?.state === 'succeeded' && !existsSync(`${PK}/${id}/bin/${a.command}`) && !!left && left.includes('codex-beta'),
+         `${said}the agent takes it out of its store; its own session there is ended and the other agent's still runs (${rfin?.state}; left: ${(left || []).join(', ')})`);
+      tmuxKill(mine); tmuxKill(other);
+      r = await until(async () => { const x = await libRow(id); return x && !x.installed && !x.running ? x : null; }, 60000, 500);
+      const gone = await until(async () => !(await nodeById(nid))?.reported?.toolchain_versions?.[id], 60000, 500);
+      ok(!!r && !!gone, `${said}removed, the node no longer says it holds it and the Library offers Install again (${JSON.stringify(r && { installed: r.installed })})`);
+      return { sects: shown.join(), acts: acts.join() };
+    };
+    const carriedVersion = JSON.parse(readFileSync(`${REPO}/packs/agents/grok/bbtool.json`, 'utf8')).install.fetch.find(f => f.version)?.version || '';
+    // (a pack that declares no download names no version: its copy is said by the commit it was made from)
+    const own = await walk('heron', { carried: false, version: '' });
+    const rel = await walk('grok', { carried: true, version: carriedVersion });
+    ok(own.sects === rel.sects && own.acts.split(',').filter(x => x !== 'edit').join() === rel.acts,
+       `a developer's agent and one the release carries have the same sections and the same presses, but for Edit on the one made here (${own.sects} | ${rel.sects} | ${own.acts} | ${rel.acts})`);
+    // Nothing a pack does reaches the store's rows as a toolchain of the machine's.
+    const tc = await api(`/api/toolchains?node=${encodeURIComponent(nid)}`);
+    ok(!(tc.machine || []).some(m => ['heron', 'grok', 'claude', 'codex'].includes(m.name)),
+       `the node's toolchain read carries no coding agent among the machine's rows (${(tc.machine || []).map(m => m.name).join(', ')})`);
+    await api('/api/prefs', { project: 'beta', node: '' });
+    const off = await api('/api/toolpacks', { action: 'remove', name: 'heron' });
+    await api('/api/settings', { set: { sideload_agents: false } });
+    ok(!off.error && !(await table()).some(x => x.id === 'heron'),
+       `the developer's pack taken away, it is no agent a session may start (${off.error || 'removed'})`);
   }
 
   // ---- Send to Claude reaches a session on a node -------------------------
@@ -3310,7 +3483,7 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
     // A bind directory that is there already is somebody's (a container's
     // config directory, a tree an administrator chowned on request) and is
     // left as it is: handing every mount source to the agent's account on
-    // each rebuild broke the containers that owned them (B315). Only one
+    // each rebuild broke the containers that owned them. Only one
     // this step makes is given to the session account.
     {
       const made = await api('/api/devapp', { project: 'ep.silon', action: 'new', instance: 'kept', node: minted.id });
@@ -3336,8 +3509,8 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
     // project's own .env, which AerieOS never writes. The instance's env
     // went to compose as --env-file only, which fills ${VAR} and nothing
     // else, so what was typed into Send to Docker never reached the
-    // container, and Up failed on the missing file (Is-someone-Listening,
-    // 24 Sep). The copy the node runs names the instance's env instead.
+    // container, and Up failed on the missing file. The copy the node runs
+    // names the instance's env instead.
     {
       writeFileSync(`${DIR}/ws/ep.silon/docker-compose.yml`,
                     'services:\n  app:\n    image: alpine\n    env_file: .env\n');
@@ -3354,9 +3527,9 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
         return (full.spec?.files || {})['instance.env'] ? full : null;
       }, 60000);
       const shipped = je?.spec?.files?.['docker-compose.yml'] || '';
-      ok(je && /env_file: \$\{BB_INSTANCE_ENV\}/.test(shipped) && !/env_file: \.env/.test(shipped)
+      ok(je && /env_file: \$\{AERIE_INSTANCE_ENV\}/.test(shipped) && !/env_file: \.env/.test(shipped)
          && je.spec.files['instance.env'] === 'GREETING=hello\n'
-         && je.spec.plan.every(st => st.env?.BB_INSTANCE_ENV === '{cdir}/instance.env')
+         && je.spec.plan.every(st => st.env?.AERIE_INSTANCE_ENV === '{cdir}/instance.env')
          && je.state === 'succeeded',
          `the node gets a compose copy whose env_file names the instance's env, and every step the path (${je?.state}: ${
            JSON.stringify(shipped.split('\n').filter(l => /env_file/.test(l)))})`);
@@ -3404,10 +3577,10 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
     await page.waitForSelector('#pane0 .bar .mchead .ndstate.ok', { timeout: 15000 });
     const row = await page.$eval(`.nodestab .ndrow[data-node="${minted.id}"]`,
                                  e => e.textContent.replace(/\s+/g, ' '));
-    // Its facts a grid (R218 step 26): the account jobs run as is one.
+    // Its facts a grid: the account jobs run as is one.
     const runsAs = await page.$$eval(`.nodestab .ndrow[data-node="${minted.id}"] .ndfacts .fact`,
       fs => fs.find(f => f.querySelector('dt').textContent === 'Jobs run as')?.querySelector('dd').textContent || '');
-    // The node's name is the Machines header's, in its picker (R177), not
+    // The node's name is the Machines header's, in its picker, not
     // the row's.
     const picked = await page.$eval('.pane .bar #ndPick', s => s.selectedOptions[0]?.textContent || '');
     // Its state is one pill beside the header's picker (the operator, 17
@@ -3432,15 +3605,15 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
     const went = await page.evaluate(() => ({ kind: tabOf(panes[0])?.kind, node: document.querySelector('#pane0 .bar #ndPick')?.value, hash: location.hash }));
     ok(went.kind === 'nodes' && went.node === minted.id && went.hash.startsWith('#/machines/nodes'),
        `the header's state pill opens the node's own page from another group's page (${JSON.stringify(went)})`);
-    // Each session kept to its own project's network (R79): a switch in the
+    // Each session kept to its own project's network: a switch in the
     // row's Sessions section, a draft until the section's Save (the rule
-    // apply-not-onchange: it wrote itself on the click at first, the
-    // operator, 24 Sep). The node hears it on its next poll and keeps it in
+    // apply-not-onchange: it wrote itself on the click at first).
+    // The node hears it on its next poll and keeps it in
     // node.json with what each project owns there, and says whether it can,
     // which this agent, not root, cannot: said under the switch in red.
     {
       // Every session is kept to its own project's network on every node,
-      // with no switch since R146 (the operator, 26 Oct): the row's
+      // with no switch: the row's
       // Sessions section carries no session-network checkbox, and the
       // node's census says whether it can keep them, and why not here.
       const sw = `.nodestab .ndrow[data-node="${minted.id}"] [data-k="sessnet"]`;
@@ -3511,7 +3684,7 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
   // retires the row when the job succeeds. Runner deregistration was
   // exercised above; none is left here to deregister.
   {
-    // Refused while a session runs there (the operator, 11 Oct): the shell
+    // Refused while a session runs there: the shell
     // the block above killed in tmux is on the record until the agent's
     // next heartbeat says it is gone, so that is waited for first.
     const left = ((await api('/api/status')).sessions || []).filter(s => s.node === 'agentbox');
@@ -3536,7 +3709,7 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
     ok((await api('/api/v1/nodes')).nodes.some(n => n.id === minted.id), '...and Undrain brings a retired row back, for what follows');
   }
 
-  // ---- released agents against this controller (R241) ---------------------
+  // ---- released agents against this controller ---------------------
   // The window's promise, run and not only declared: the agent of the oldest
   // release an install still upgrades from, and of the newest one, each as
   // its release built it, enrolls here, dials in, is seen as behind, takes
@@ -3544,22 +3717,36 @@ chmod +x "$CODEX_INSTALL_DIR/codex"
   // start check), and then takes work. From the repository's tags, which
   // the harness's copy does not carry: without them it is said, not passed.
   {
-    const ORIGIN = process.env.BB_TEST_ORIGIN || '';
+    const ORIGIN = process.env.AERIE_TEST_ORIGIN || '';
     const git = (...a) => execFileSync('git', ['-C', ORIGIN, '-c', `safe.directory=${ORIGIN}`, ...a],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 << 20 });
     const has = t => { try { git('rev-parse', '-q', '--verify', `${t}^{commit}`); return true; } catch { return false; } };
     let newest = '';
     try { newest = ORIGIN ? git('for-each-ref', '--sort=-creatordate', '--count=1', '--format=%(refname:short)', 'refs/tags/v*').trim() : ''; } catch { newest = ''; }
-    // The oldest release an install upgrades from (every older one was withdrawn on 10 Nov).
-    const FLOOR = 'v0.9.0-dev.5173';
+    // The oldest release an install upgrades from, as the tree says it
+    // (stateversion.SUPPORTED_RELEASE): the floor moves there, never here.
+    const FLOOR = 'v' + (readFileSync(`${REPO}/scripts/dashboard/stateversion.py`, 'utf8').match(/^SUPPORTED_RELEASE = "([^"]+)"/m) || ['', ''])[1];
+    ok(/^v\d+\.\d+\.\d+/.test(FLOOR), `the oldest release an install updates from is the tree's own word (${FLOOR})`);
     const tags = [...new Set([FLOOR, newest].filter(t => t && ORIGIN && has(t)))];
+    // ...and the same floor agent once more as one from the window before
+    // this controller's: what is promised across a window is that such an
+    // agent still enrolls, says hello, is held, and takes its own update.
+    const runs = [...tags.map(tag => ({ tag, across: false })), ...(tags.includes(FLOOR) ? [{ tag: FLOOR, across: true }] : [])];
     if (!tags.length) console.log('NOTE  released agents against this controller: not run, this copy of the tree reaches no release tag'
-      + (ORIGIN ? ` in ${ORIGIN}` : ' (no BB_TEST_ORIGIN)'));
+      + (ORIGIN ? ` in ${ORIGIN}` : ' (no AERIE_TEST_ORIGIN)'));
     const ships = (await api('/api/v1/nodes')).agent;
-    for (const [i, tag] of tags.entries()){
-      const R = `${DIR}/released/${tag}`;
+    for (const [i, { tag, across }] of runs.entries()){
+      const R = `${DIR}/released/${tag}${across ? '-across' : ''}`;
       mkdirSync(R, { recursive: true });
       execFileSync('sh', ['-c', 'git -C "$1" -c safe.directory="$1" archive "$2" scripts/agent | tar -x -C "$3"', 'sh', ORIGIN, tag, R]);
+      if (across){
+        // The release's own agent, saying it is from the window before: its
+        // version's window one minor back, everything else as it was built.
+        const init = `${R}/scripts/agent/aerieos_agent/__init__.py`;
+        const text = readFileSync(init, 'utf8');
+        const m = text.match(/^AGENT_VERSION = "(\d+)\.(\d+)\.(\d+)"/m);
+        writeFileSync(init, text.replace(m[0], `AGENT_VERSION = "${m[1]}.${Number(m[2]) - 1}.${m[3]}"`));
+      }
       const OLD = `${R}/aerieos-agent`;
       execFileSync('python3', ['-c', `
 import importlib.util, sys
@@ -3568,24 +3755,37 @@ b = importlib.util.module_from_spec(spec); spec.loader.exec_module(b)
 open(sys.argv[2], "wb").write(b.build(sys.argv[1]))`, `${R}/scripts/agent`, OLD]);
       chmodSync(OLD, 0o755);
       const was = execFileSync('python3', ['-c', 'import zipfile,sys,re; print(re.search(r\'AGENT_VERSION = "([^"]+)"\', zipfile.ZipFile(sys.argv[1]).read("aerieos_agent/__init__.py").decode()).group(1))', OLD], { encoding: 'utf8' }).trim();
+      const what = across ? `${tag}, as an agent of the window before` : tag;
       const m = await api('/api/v1/nodes', { action: 'enroll', name: `released${i}`, user: 'nobody' });
-      const env = { ...agentEnv, HOME: `${R}/home`, BUILDERBOT_NODE_JSON: `${R}/node.json`, BUILDERBOT_SHARE: `${R}/workspace`,
-                    BUILDERBOT_SCREEN_PORT: String(SCREEN_PORT + 1 + i) };
+      // An agent of a release before reads its variables under the names they had.
+      const env = earlierToo({ ...agentEnv, HOME: `${R}/home`, AERIE_NODE_JSON: `${R}/node.json`, AERIE_SHARE: `${R}/workspace`,
+                               AERIE_SCREEN_PORT: String(SCREEN_PORT + 1 + i) });
       for (const d of ['home', 'workspace', 'data', 'toolchains']) mkdirSync(`${R}/${d}`, { recursive: true });
       let said = '';
       try {
         said = execFileSync('python3', [OLD, 'enroll', '--controller', URL, '--token', m.token, '--user', process.env.USER || 'builder',
           '--store', `data=${R}/data`, '--store', `toolchains=${R}/toolchains`], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
       } catch (e) { said = String(e.stdout) + String(e.stderr); }
-      ok(/enrolled as node n_/.test(said), `the agent of ${tag} (${was}) enrolls on this controller (${said.split('\n')[0].slice(0, 80)})`);
+      ok(/enrolled as node n_/.test(said), `the agent of ${what} (${was}) enrolls on this controller (${said.split('\n')[0].slice(0, 80)})`);
       const out = openSync(`${R}/agent.log`, 'a');
       const proc = spawn('python3', [OLD, 'run'], { env, stdio: ['ignore', out, out] });
       try {
         const live = await until(async () => { const n = await nodeById(m.id); return n && n.live ? n : null; }, 60000);
         ok(live !== null && live.agent.version === was && live.agent.digest !== ships.digest,
            `...dials in, live, and is seen as behind (runs ${live?.agent?.version}, this controller ships ${ships.version})`);
+        if (across){
+          // Across a window nothing is sent by itself and no work is given:
+          // the node is said to be from another window, a job for it is
+          // refused in a sentence, and the update waits for a person's press.
+          const row = (await api('/api/v1/nodes')).nodes.find(n => n.id === m.id);
+          const held = await api('/api/v1/nodes', { action: 'exec', id: m.id, argv: ['true'] });
+          ok(!held.job && /agent/.test(held.error || ''), `...is given no work while it is from another window (${(held.error || 'a job was queued').slice(0, 110)})`);
+          ok(row?.agent?.version === was && row.agent.version.split('.').slice(0, 2).join('.') !== ships.version.split('.').slice(0, 2).join('.'),
+             `...and its row says the window it is from (${row?.agent?.version} against ${ships.version})`);
+        }
         // The controller sends the update by itself to an idle node inside the
-        // window; the press asks for the same one where it has not yet.
+        // window; the press asks for the same one where it has not yet, and
+        // is the only way across one.
         await api('/api/v1/nodes', { action: 'update-agent', id: m.id });
         const cur = await until(async () => { const n = await nodeById(m.id); return n && n.live && n.agent.digest === ships.digest ? n : null; }, 90000);
         ok(cur !== null && cur.agent.version === ships.version,
@@ -3610,7 +3810,7 @@ await section("aerie nodes shows liveness", async () => {
     { encoding: 'utf8', cwd: REPO, env: { ...process.env, DASHBOARD_STATE: `${DIR}/state` } });
   ok(/agentbox/.test(out) && /agent/.test(out),
      'aerie nodes lists the agent node');
-  // ...with the agent it runs on the row, and one node in full (B9).
+  // ...with the agent it runs on the row, and one node in full.
   const row = out.split('\n').find(l => /agentbox/.test(l)) || '';
   ok(/ · agent \d+\.\d+\.\d+/.test(row), `...naming the agent it runs (${row.trim()})`);
   const one = execFileSync('bash', ['scripts/aerie', 'nodes', 'show', 'agentbox'],
@@ -3646,15 +3846,15 @@ ok(page.errors.length === 0,
 await section("the network revert, without a network to cut", async () => {
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, sys, tempfile, time
-os.environ['BUILDERBOT_NETPLAN_DIR'] = d = tempfile.mkdtemp()
-os.environ['BUILDERBOT_NETPLAN_BIN'] = ${JSON.stringify(`${DIR}/bin/netplan`)}
-os.environ['BUILDERBOT_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
+os.environ['AERIE_NETPLAN_DIR'] = d = tempfile.mkdtemp()
+os.environ['AERIE_NETPLAN_BIN'] = ${JSON.stringify(`${DIR}/bin/netplan`)}
+os.environ['AERIE_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
 log = ${JSON.stringify(`${DIR}/netplan.log`)}
 applied_before = open(log).read().count('apply')
 ${LOAD_AGENT}
 m = agentpkg.load()
 m.DIAL_BACK_S = 1
-open(d + '/90-builderbot.yaml', 'w').write('network:\\n  version: 2\\n  ethernets:\\n    eth0:\\n      dhcp4: true\\n')
+open(d + '/90-aerieos.yaml', 'w').write('network:\\n  version: 2\\n  ethernets:\\n    eth0:\\n      dhcp4: true\\n')
 a = m.Agent.__new__(m.Agent)
 a.state = {'stores': {}}
 a.hello = lambda: (503, {'error': 'unreachable'})
@@ -3665,7 +3865,7 @@ class J:
 j = J()
 st, code = a._apply_network(j, {'network': {'mode': 'static', 'address': '10.1.1.5/24', 'gateway': '10.1.1.1', 'interface': 'eth0'}})
 print(json.dumps({'state': st, 'code': code, 'log': ''.join(j.lines),
-                  'file': open(d + '/90-builderbot.yaml').read(),
+                  'file': open(d + '/90-aerieos.yaml').read(),
                   'applies': open(log).read().count('apply') - applied_before}))
 `], { encoding: 'utf8' });
   const R = JSON.parse(out.trim().split('\n').pop());
@@ -3684,9 +3884,9 @@ print(json.dumps({'state': st, 'code': code, 'log': ''.join(j.lines),
 await section("the same network spec through NetworkManager", async () => {
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, sys, tempfile
-os.environ['BUILDERBOT_NETPLAN_BIN'] = '/nonexistent/netplan'
-os.environ['BUILDERBOT_NMCLI_BIN'] = ${JSON.stringify(`${DIR}/bin/nmcli`)}
-os.environ['BUILDERBOT_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
+os.environ['AERIE_NETPLAN_BIN'] = '/nonexistent/netplan'
+os.environ['AERIE_NMCLI_BIN'] = ${JSON.stringify(`${DIR}/bin/nmcli`)}
+os.environ['AERIE_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
 ${LOAD_AGENT}
 m = agentpkg.load()
 m.DIAL_BACK_S = 1
@@ -3765,17 +3965,17 @@ case "$*" in "is-active systemd-networkd") echo active ;; *) echo inactive ;; es
   mkdirSync(`${DIR}/osrel`, { recursive: true });
   for (const [k, v] of Object.entries(SAMPLES)) writeFileSync(`${DIR}/osrel/${k}`, v);
   const NONE = ['NETPLAN', 'NMCLI', 'DPKG', 'RPM', 'PACMAN', 'APK', 'XBPS_QUERY', 'EMERGE', 'WICKED']
-    .map(k => `os.environ['BUILDERBOT_${k}_BIN'] = '/nonexistent/${k.toLowerCase()}'`).join('\n');
+    .map(k => `os.environ['AERIE_${k}_BIN'] = '/nonexistent/${k.toLowerCase()}'`).join('\n');
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, tempfile
 ${NONE}
 os.environ['PATH'] = ${JSON.stringify(NB)} + ':' + os.environ.get('PATH', '')
-os.environ['BUILDERBOT_NETWORKCTL_BIN'] = ${JSON.stringify(`${NB}/networkctl`)}
-os.environ['BUILDERBOT_NETWORKD_DIR'] = nd = tempfile.mkdtemp()
-os.environ['BUILDERBOT_INTERFACES_FILE'] = ifs = os.path.join(tempfile.mkdtemp(), 'interfaces')
-os.environ['BUILDERBOT_IFUP_BIN'] = ${JSON.stringify(`${NB}/ifup`)}
-os.environ['BUILDERBOT_IFDOWN_BIN'] = ${JSON.stringify(`${NB}/ifdown`)}
-os.environ['BUILDERBOT_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
+os.environ['AERIE_NETWORKCTL_BIN'] = ${JSON.stringify(`${NB}/networkctl`)}
+os.environ['AERIE_NETWORKD_DIR'] = nd = tempfile.mkdtemp()
+os.environ['AERIE_INTERFACES_FILE'] = ifs = os.path.join(tempfile.mkdtemp(), 'interfaces')
+os.environ['AERIE_IFUP_BIN'] = ${JSON.stringify(`${NB}/ifup`)}
+os.environ['AERIE_IFDOWN_BIN'] = ${JSON.stringify(`${NB}/ifdown`)}
+os.environ['AERIE_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
 ${LOAD_AGENT}
 m = agentpkg.load()
 m.DIAL_BACK_S = 1
@@ -3793,7 +3993,7 @@ want = {'network': {'mode': 'static', 'address': '10.2.2.5/24', 'gateway': '10.2
 nd_backend = m.net_backend().name
 a.hello = lambda: (200, {})
 j1 = J(); r1 = a._apply_network(j1, want)
-nd_file = os.path.join(nd, '00-builderbot-eth0.network')
+nd_file = next(os.path.join(nd, f) for f in os.listdir(nd) if f.endswith('-eth0.network'))
 nd_text = open(nd_file).read()
 a.hello = lambda: (503, {})
 j2 = J(); r2 = a._apply_network(j2, {'network': {'mode': 'dhcp', 'interface': 'eth0'}})
@@ -3847,15 +4047,15 @@ case "$*" in "is-active wicked") echo active ;; *) echo inactive ;; esac
     writeFileSync(`${NB}/${b}`, `#!/bin/sh\necho "${b} $*" >> "${DIR}/net2.log"\n`, { mode: 0o755 });
   writeFileSync(`${NB}/pgrep`, `#!/bin/sh\necho 4242\n`, { mode: 0o755 });
   const NONE = ['NETPLAN', 'NMCLI', 'NETWORKCTL', 'IFUP']
-    .map(k => `os.environ['BUILDERBOT_${k}_BIN'] = '/nonexistent/${k.toLowerCase()}'`).join('\n');
+    .map(k => `os.environ['AERIE_${k}_BIN'] = '/nonexistent/${k.toLowerCase()}'`).join('\n');
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, tempfile
 ${NONE}
 os.environ['PATH'] = ${JSON.stringify(NB)} + ':' + os.environ.get('PATH', '')
-os.environ['BUILDERBOT_WICKED_BIN'] = ${JSON.stringify(`${NB}/wicked`)}
-os.environ['BUILDERBOT_SYSCONFIG_NET_DIR'] = sc = tempfile.mkdtemp()
-os.environ['BUILDERBOT_DHCPCD_CONF'] = dc = os.path.join(tempfile.mkdtemp(), 'dhcpcd.conf')
-os.environ['BUILDERBOT_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
+os.environ['AERIE_WICKED_BIN'] = ${JSON.stringify(`${NB}/wicked`)}
+os.environ['AERIE_SYSCONFIG_NET_DIR'] = sc = tempfile.mkdtemp()
+os.environ['AERIE_DHCPCD_CONF'] = dc = os.path.join(tempfile.mkdtemp(), 'dhcpcd.conf')
+os.environ['AERIE_SANDBOX_BIN'] = ${JSON.stringify(`${DIR}/bin/bb-sandbox`)}
 ${LOAD_AGENT}
 m = agentpkg.load()
 m.DIAL_BACK_S = 1
@@ -3914,7 +4114,7 @@ print(json.dumps({'w_backend': w_backend, 'r1': r1, 'w_files': w_files, 'r2': r2
 await section("the toolchain store, scoped by platform", async () => {
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, tempfile
-os.environ['BUILDERBOT_BREW_BIN'] = '/nonexistent/brew'
+os.environ['AERIE_BREW_BIN'] = '/nonexistent/brew'
 ${LOAD_AGENT}
 m = agentpkg.load()
 store = tempfile.mkdtemp()
@@ -3960,10 +4160,10 @@ await section("addresses that move", async () => {
 import importlib.util, json, os, tempfile
 d = tempfile.mkdtemp()
 nftf = os.path.join(d, 'session-ports.nft')
-open(nftf, 'w').write('table inet builderbot_session {\\n    chain input {\\n        tcp dport { 7681, 7682 } iifname "lo" accept\\n        tcp dport { 7681, 7682 } ip saddr 10.0.0.9 accept\\n        tcp dport { 7681, 7682 } drop\\n    }\\n}\\n')
-os.environ['BUILDERBOT_SESSION_NFT'] = nftf
-os.environ['BUILDERBOT_NFT_BIN'] = ${JSON.stringify(`${NB}/nft`)}
-os.environ['BUILDERBOT_SESSION_BIND'] = ''
+open(nftf, 'w').write('table inet ${EARLIER_SLUGS[0]}_session {\\n    chain input {\\n        tcp dport { 7681, 7682 } iifname "lo" accept\\n        tcp dport { 7681, 7682 } ip saddr 10.0.0.9 accept\\n        tcp dport { 7681, 7682 } drop\\n    }\\n}\\n')
+os.environ['AERIE_SESSION_NFT'] = nftf
+os.environ['AERIE_NFT_BIN'] = ${JSON.stringify(`${NB}/nft`)}
+os.environ['AERIE_SESSION_BIND'] = ''
 ${LOAD_AGENT}
 m = agentpkg.load()
 m.os.geteuid = lambda: 0
@@ -4012,7 +4212,7 @@ await section("the agent's version is WINDOW.BUILD", async () => {
   const win = /^(\d+\.\d+)\./.exec(av)?.[1] || '';
   const proj = readFileSync(`${REPO}/VERSION`, 'utf8').trim();
   const minor = proj.split('.').slice(0, 2).join('.');
-  // ...or the minor a branch builds towards (R112: VERSION stays at the
+  // ...or the minor a branch builds towards (VERSION stays at the
   // last release until the bump, and a version line one minor up is what a
   // dev build reads), never further.
   const ahead = `${minor.split('.')[0]}.${+minor.split('.')[1] + 1}`;
@@ -4022,12 +4222,12 @@ await section("the agent's version is WINDOW.BUILD", async () => {
      `...and its window is the space's minor: bump one and you bump both (${
        win} against ${minor} from VERSION ${proj})`);
   // The agent's is the only other copy of the window there is. There used
-  // to be a second, the CLAUDE.md template's BUILDERBOT:ENV:WINDOW line, and
-  // it went with the block itself (R63 step 3): a session's briefing is
+  // to be a second, a line of the block once copied into CLAUDE.md, and
+  // it went with the block itself: a session's briefing is
   // assembled per session now, so nothing is copied anywhere to fall out of
   // window. tools/version-stamp moves what is left.
 
-  // ---- the sessions are not the agent's unit to kill (B107) --------------
+  // ---- the sessions are not the agent's unit to kill --------------
   // systemd's default KillMode takes every process in the unit's cgroup on a
   // stop, and the agent's cgroup holds the terminals, the tmux servers
   // under them and the Claude sessions inside those, so Update agent ended every
@@ -4067,8 +4267,8 @@ ${LOAD_AGENT}
 m = agentpkg.load()
 cat = {"toolchains": [{"name": "r", "system": {"apt": ["libnew|libold", "libplain"]}}]}
 print(json.dumps(m.sysdeps_missing(cat, "r", "apt", [m.DPKG_BIN, "-s"])[0]))`],
-      { encoding: 'utf8', env: { ...process.env, BUILDERBOT_DPKG_BIN: `${alt}/dpkg`,
-                                 BUILDERBOT_APT_CACHE_BIN: `${alt}/apt-cache` } }).trim().split('\n').pop());
+      { encoding: 'utf8', env: { ...process.env, AERIE_DPKG_BIN: `${alt}/dpkg`,
+                                 AERIE_APT_CACHE_BIN: `${alt}/apt-cache` } }).trim().split('\n').pop());
   };
   const a = run('libold libplain', 'libold libplain');
   const b = run('', 'libold libplain');
@@ -4080,4 +4280,5 @@ print(json.dumps(m.sysdeps_missing(cat, "r", "apt", [m.DPKG_BIN, "-s"])[0]))`],
      `...the first of them when it carries both (${JSON.stringify(c)})`);
 });
 
+endShells();
 await done(browser);

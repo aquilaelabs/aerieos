@@ -89,8 +89,8 @@ class CheckUpdate(unittest.TestCase):
             self.assertEqual(code, 77, args)
             self.assertTrue(said.startswith("refused: "), said)
             self.assertIn(f"only updates signed by the release key it pinned ({self.pub[:16]}…)", said)
-            self.assertRegex(said, r"sudo (aerieos|builderbot)-agent release-key add HEX")
-            self.assertRegex(said, r"sudo (aerieos|builderbot)-agent unsigned on")
+            self.assertRegex(said, r"sudo [a-z]+-agent release-key add HEX")
+            self.assertRegex(said, r"sudo [a-z]+-agent unsigned on")
         # The file is what is checked: another file under the same signature is refused.
         with open(self.new, "ab") as f:
             f.write(b"# and one more line\n")
@@ -165,7 +165,7 @@ class CheckUpdate(unittest.TestCase):
         with open(agent, "wb") as f:
             f.write(bundle.build(SRC))
         self.write(dict(RECORD, release_key=self.pub))
-        env = dict(os.environ, BUILDERBOT_NODE_JSON=self.nj)
+        env = dict(os.environ, AERIE_NODE_JSON=self.nj)
 
         def run(*args):
             r = subprocess.run([sys.executable, agent, "check-update", *args], env=env, capture_output=True, text=True,

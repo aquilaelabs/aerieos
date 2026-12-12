@@ -1,4 +1,4 @@
-"""AerieOS's own scanners on each node (R145, scanners.py): the record
+"""AerieOS's own scanners on each node (scanners.py): the record
 and the compose file with each scanner the image its entry names by
 digest, Deploy and Update as compose jobs, a run as a scan job over the
 projects whose node it is, the schedule firing from the timer, a report
@@ -167,7 +167,23 @@ class Scanners(unittest.TestCase):
         self.assertEqual([(f["project"], f["path"]) for f in got["reports"][0]["findings"]], [("web", "a.py")])
         self.assertGreater(findings.reports_mtime(), 0)
         self.assertEqual(findings.reports_ages()[0]["name"], "n1/semgrep.sarif")
-        # A node retired takes its record and its reports with it (B433):
+        # An old report of the same name left in the host folder (a host
+        # scanner from before the nodes had their own) is left out as stale,
+        # and the node's is still read: by the file's name alone the two
+        # were one report, and both went.
+        host = self.tmp / "host-reports"
+        host.mkdir()
+        old = host / "semgrep.sarif"
+        old.write_text(json.dumps(doc))
+        long_ago = time.time() - 30 * 86400
+        os.utime(old, (long_ago, long_ago))
+        findings.REPORTS = host
+        self.assertEqual(findings.stale_reports(), {"semgrep.sarif"})
+        got = findings.payload([{"name": "web", "issues": []}, {"name": "app", "issues": []}])
+        self.assertEqual([len(r["findings"]) for r in got["reports"]], [1], "the node's report alone, read")
+        self.assertEqual([findings.report_name(f) for f in findings.report_files()], ["n1/semgrep.sarif", "semgrep.sarif"])
+        findings.REPORTS = self.tmp / "no-such-host-folder"
+        # A node retired takes its record and its reports with it:
         # the findings no longer read a node nobody has.
         scanners.forget_node("n1")
         self.assertEqual(scanners.record("n1"), {})

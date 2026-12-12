@@ -1,12 +1,12 @@
-// An unlock that gives up less (R158 step 5) and a key of the person's own
-// (R157), on the page: Profile's Your key store shows who holds the key and
+// An unlock that gives up less and a key of the person's own,
+// on the page: Profile's Your key store shows who holds the key and
 // the window, a token given to a project is opened per use and listed under
 // Uses of your tokens, Hold the key yourself with a key the person keeps
 // locks the store until that key unlocks it (the Git view says so while it
 // is locked), a passkey that answers PRF holds it too where this Chrome's
 // virtual authenticator does PRF, and Give the key back moves it under the
 // install key again.
-import { URL as BASE, launch, newPage, done, ok, settled, patience } from './lib.mjs';
+import { URL as BASE, launch, newPage, done, ok, settled, patience, ENGINE, skip } from './lib.mjs';
 
 const browser = await launch();
 const page = await newPage(browser);
@@ -64,11 +64,13 @@ ok(uses.some(u => u.why === 'unlocked') && uses.some(u => u.why === 'locked'), `
 const back = await keys({ action: 'own-back' });
 ok(back.ok === true && (await keys({ action: 'mine' })).own === false, 'Give the key back moves it under the install key again');
 
-// A passkey that answers PRF, where this Chrome's virtual authenticator does.
-const cdp = await page.context().newCDPSession(page);
-await cdp.send('WebAuthn.enable');
+// A passkey that answers PRF, where this Chrome's virtual authenticator does:
+// Chromium's own protocol, so said skipped in the other engines.
 let prfOk = false;
-try {
+if (ENGINE !== 'chromium') skip('a passkey that answers PRF holds the key', "a virtual authenticator is Chromium's protocol");
+else try {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
   await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
     protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
     isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } });

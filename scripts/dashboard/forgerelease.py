@@ -1,4 +1,4 @@
-"""The forge's release beside the tag (R123, the operator 4 Oct): when Release
+"""The forge's release beside the tag: when Release
 has pushed a version's tag and the project is on GitHub, Gitea or GitLab
 with a token that can write there, the forge's release for that tag, titled
 with the version, its notes the changelog's section for it, its builds
@@ -7,7 +7,7 @@ attached.
 On GitHub it is read and written with the project's own token, else the
 shared PAT (the same one cilogs.py reads runs with), and only
 api.github.com and uploads.github.com are asked. On Gitea (Forgejo and
-Codeberg answer the same API) and on GitLab (R124) it is the project's own
+Codeberg answer the same API) and on GitLab it is the project's own
 token alone, the one its link stored, asked of the API root forges.py
 derives from the remote's host and scheme and nothing else: a Gitea on a
 LAN is plain http on a port, and that is the address its token was stored
@@ -15,12 +15,12 @@ for. GitLab keeps no files on a release, so a build goes into the
 project's generic package registry under the version and the release
 links to it there.
 
-A release that exists already is changed only by edit() (R139, the
-operator 5 Oct): its notes replaced, files attached to it (one of the same
+A release that exists already is changed only by edit:
+its notes replaced, files attached to it (one of the same
 name replaced), never the release deleted or its tag moved, and only with
-files from the project's dist/ or its committed tree, which edit_plan()
+files from the project's dist/ or its committed tree, which edit_plan
 checks before anybody is asked. A file comes off a release only by
-remove(), its own ask and never part of an edit (the operator, 5 Oct).
+remove, its own ask and never part of an edit.
 
 A release that exists already for the tag is left as it is and pointed at:
 a second press makes nothing twice. What was made, or why nothing was, is
@@ -32,7 +32,7 @@ carries that commit's short id (every build is named so) and is not a
 dirty one, or carries the id of another commit with the same tree. Work
 lands through a pull request, so the tag goes on the merge commit while
 the builds were made, and signed, from the branch tip it merged: the same
-files under another id (Shebang-DevBoard's v0.5.4, 5 Oct, released with
+files under another id (one space's v0.5.4 was released with
 nothing attached). Signed ones are what a release carries when there are any; an
 unsigned or debug build only where nothing signed was built.
 """
@@ -41,7 +41,6 @@ import json
 import mimetypes
 import os
 import re
-import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -49,6 +48,18 @@ import urllib.request
 from pathlib import Path
 
 import changelog
+
+
+def release_files_at(root):
+    """Where the list of files a release must carry is in the repository at
+    `root`, from its top (.aerie/release-files, or .release-files where it
+    was before: lib/repofiles.py), or "" where it carries none."""
+    import sys
+    lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
+    if lib not in sys.path:
+        sys.path.append(lib)        # after this folder's own modules, never before
+    import repofiles
+    return repofiles.rel(root, "release-files") if repofiles.find(root, "release-files") else ""
 import cilogs
 import forges
 import statefile
@@ -106,7 +117,7 @@ def notes(where, version, tag="", repo=""):
     Markdown, or "" when the file has none: its categories as headings and
     its entries as a list. A version cut without a bump has its changes
     still under Unreleased, and those are what it releases (v0.5.0 went out
-    with no notes, B116)."""
+    with no notes)."""
     own = Path(where) / "docs" / "release-notes" / f"{version}.md"
     try:
         return (own.read_text().replace("@TAG@", tag or f"v{version}")
@@ -124,7 +135,7 @@ def notes(where, version, tag="", repo=""):
     return _listed(pending) if pending else ""
 
 
-# ---- what each of a release's files is for (R255) -----------------------------
+# ---- what each of a release's files is for -----------------------------
 # Over the notes of every release AerieOS makes or publishes, unless the
 # repository's Releases settings switch it off: a row for each file the
 # release holds with what it is for, from the repository's list, the
@@ -218,20 +229,25 @@ def _listed(sec):
 
 
 def _shown(project):
-    """The name the project is shown under, not its folder (B116: a release
-    read "builderbot-2 0.5.0")."""
+    """The name the project is shown under, not its folder (a release
+    read "myapp 0.5.0")."""
     import roles
     return roles.shown(project)
 
 
-def assets(project, sha):
+def assets(project, sha, version=""):
     """The builds of commit `sha` in the project's dist/, signed ones when
-    there are any: [Path], newest first."""
+    there are any: [Path], newest first. A signed build whose name carries
+    no commit id (one signed from a build named by its version alone, as
+    aerie sign names what it makes after what it was given) is the
+    release's when its name carries `version` and it was made after the
+    commit was: report #133, where the debug build of the pull request's
+    head went out alone beside two such signed copies passed over."""
     d = WORKSPACE / project / "dist"
     if not sha or not d.is_dir():
         return []
     # An unsigned APK installs nowhere and is the controller's to sign
-    # (releasesign.py, R106): never one of a release's files.
+    # (releasesign.py): never one of a release's files.
     ships = [f for f in d.iterdir() if f.is_file() and "-dirty" not in f.name and "-unsigned" not in f.name
              and SHIPS.search(f.name)]
     files = [f for f in ships if sha in f.name]
@@ -239,6 +255,11 @@ def assets(project, sha):
         same = _same_tree(project, sha, {m.group(1) for f in ships for m in [BUILD_SHA.search(f.name)] if m})
         files = [f for f in ships if (m := BUILD_SHA.search(f.name)) and m.group(1) in same]
     signed = [f for f in files if "-signed" in f.name]
+    if version and (when := _commit_time(project, sha)):
+        # The version itself, not a pre-release of it (0.6.8 is not 0.6.8-dev.3).
+        named = re.compile(rf"(?<![0-9A-Za-z.]){re.escape(version)}(?![0-9A-Za-z]|[-.+](?:dev|rc|alpha|beta|pre)\b)")
+        signed += [f for f in ships if "-signed" in f.name and f not in signed and not BUILD_SHA.search(f.name)
+                   and named.search(f.name) and f.stat().st_mtime >= when]
     if signed:
         files = signed
     else:
@@ -250,16 +271,21 @@ def assets(project, sha):
 BUILD_SHA = re.compile(r"-([0-9a-f]{7,12})(?=[-.])")
 
 
+def _commit_time(project, sha):
+    """When commit `sha` was made (its committer's time), 0 when unknown."""
+    try:
+        import git as gitview                               # noqa: PLC0415
+        return int((gitview.read(WORKSPACE / project, "show", "-s", "--format=%ct", sha, timeout=10) or "").strip() or 0)
+    except ValueError:
+        return 0
+
+
 def _same_tree(project, sha, others):
     """Those of `others` (short commit ids from build names) whose commit
     holds the same tree as `sha`: the same files, built before a merge."""
     def tree(c):
-        try:
-            r = subprocess.run(["git", "-C", str(WORKSPACE / project), "rev-parse", "--verify", "--quiet",
-                                f"{c}^{{tree}}"], capture_output=True, text=True, timeout=10)
-        except (OSError, subprocess.SubprocessError):
-            return ""
-        return r.stdout.strip() if r.returncode == 0 else ""
+        import git as gitview                               # noqa: PLC0415
+        return (gitview.read(WORKSPACE / project, "rev-parse", "--verify", "--quiet", f"{c}^{{tree}}", timeout=10) or "").strip()
     want = tree(sha)
     return {c for c in others if want and tree(c) == want} if want else set()
 
@@ -272,7 +298,7 @@ _BY_TAG = re.compile(re.escape(API) + r"/repos/([^/?#]+/[^/?#]+)/releases/tags/(
 def _draft_by_tag(repo, tag, token, pages=3):
     """The release (a draft among them) whose tag is `tag`, from the listed
     releases, newest first, or None. A draft GitHub moved to a name of its
-    own (untagged-ID: a PATCH that left out tag_name, B696) is found by its
+    own (untagged-ID: a PATCH that left out tag_name) is found by its
     title, the tag, and every PATCH here sends the tag back with it."""
     for page in range(1, pages + 1):
         rows = _req("GET", f"{API}/repos/{repo}/releases?per_page=50&page={page}", token) or []
@@ -305,7 +331,7 @@ def _send(opener, req, name, kind, upload, reasons, gone=None):
     its own reason, the first of the `reasons` keys its answer carries."""
     try:
         # Ten minutes for an upload, thirty seconds for anything else: a
-        # host that stopped answering held a page's lookup that long (B566).
+        # host that stopped answering held a page's lookup that long.
         with opener(req, timeout=600 if upload else 30) as r:
             raw = r.read(2_000_000)
             return json.loads(raw) if raw.strip() else {}
@@ -325,18 +351,66 @@ def _send(opener, req, name, kind, upload, reasons, gone=None):
         raise Refused(f"could not reach {name}: {e}") from e
 
 
+# The container packages of a repository's owner, an organization's or the
+# signed-in account's: what a withdrawn release's build pushed.
+_PACKAGES = re.compile(re.escape(API) + r"/(?:(?:orgs|users)/[A-Za-z0-9-]+|user)/packages(?:[/?].*)?")
+# Tags an image keeps beside its release's version and is still that
+# release's alone: the commit's, as docker/metadata-action writes it.
+_OWN_IMAGE_TAG = re.compile(r"sha-[0-9a-f]{7,40}")
+
+
+def _gh_images_drop(repo, token, tag):
+    """The container images the build of `tag` pushed, deleted with its
+    release: the version of each container package GitHub links to
+    `repo` whose tags are the release's version (the tag, or the tag without
+    its v) and nothing but commit tags beside it. One that also carries a
+    tag people follow (dev, latest, main) is left, said. {images: [the
+    image:version deleted], images_left: why} with only what applies."""
+    owner = repo.split("/", 1)[0]
+    version = tag[1:] if tag[:1] == "v" and tag[1:2].isdigit() else tag
+    out, left = [], []
+    try:
+        base = f"{API}/orgs/{owner}"
+        pkgs = _req("GET", f"{base}/packages?package_type=container&per_page=100", token)
+        if pkgs is None:
+            base = f"{API}/users/{owner}"
+            pkgs = _req("GET", f"{base}/packages?package_type=container&per_page=100", token)
+        for pkg in pkgs if isinstance(pkgs, list) else []:
+            if str((pkg.get("repository") or {}).get("full_name") or "").lower() != repo.lower():
+                continue
+            name = str(pkg.get("name") or "")
+            at = f"{base}/packages/container/{urllib.parse.quote(name, safe='')}"
+            vers = _req("GET", f"{at}/versions?per_page=100", token)
+            for v in vers if isinstance(vers, list) else []:
+                tags = list(((v.get("metadata") or {}).get("container") or {}).get("tags") or [])
+                if version not in tags and tag not in tags:
+                    continue
+                more = [t for t in tags if t not in (version, tag) and not _OWN_IMAGE_TAG.fullmatch(t)]
+                if more:
+                    left.append(f"{name} is also tagged {', '.join(more)}")
+                    continue
+                # An owner that is a person deletes through its own path.
+                gone = at if base.startswith(f"{API}/orgs/") else \
+                    f"{API}/user/packages/container/{urllib.parse.quote(name, safe='')}"
+                _req("DELETE", f"{gone}/versions/{int(v['id'])}", token)
+                out.append(f"ghcr.io/{owner.lower()}/{name}:{version}")
+    except Refused:
+        left.append("the token may not delete packages")
+    return {**({"images": out} if out else {}), **({"images_left": "; ".join(left)} if left else {})}
+
+
 def _req(method, url, token, body=None, data=None, ctype="application/json"):
     """One call to GitHub, at its API or its upload host and nowhere else.
     The token goes in a header a redirect does not carry on, since an
     asset's download is answered with one to another host."""
-    if not (url.startswith(API + "/repos/") or url.startswith(UPLOADS + "/repos/")):
+    if not (url.startswith(API + "/repos/") or url.startswith(UPLOADS + "/repos/") or _PACKAGES.fullmatch(url)):
         raise Refused("not an address this asks GitHub at")
     req = _request(method, url, "application/vnd.github+json", {}, body, data, ctype)
     req.add_unredirected_header("Authorization", f"Bearer {token}")
 
     def gone():
         # A draft release is never found by its tag (GitHub's rule), and
-        # every release starts a draft (the operator, 1 Nov): looked for
+        # every release starts a draft: looked for
         # among the listed ones, which a token that may see drafts lists.
         m = _BY_TAG.fullmatch(url)
         return _draft_by_tag(m.group(1), urllib.parse.unquote(m.group(2)), token) if m else None
@@ -349,9 +423,9 @@ def publish(project, tag, version, sha, comp="", pre=False):
     {url, made, assets, skipped, forge} or {error, forge}. A project whose CI
     makes its releases says so with .release-files: its release is CI's draft,
     which a person publishes, so nothing is published here ahead of it.
-    `pre` marks it a pre-release (R218), never the latest: its notes are its
-    own changelog section, which notes() finds by its version."""
-    if not comp and (WORKSPACE / project / ".release-files").is_file():
+    `pre` marks it a pre-release, never the latest: its notes are its
+    own changelog section, which notes finds by its version."""
+    if not comp and release_files_at(WORKSPACE / project):
         return {"url": "", "made": False, "assets": [], "skipped": [], "forge": "CI",
                 "note": "CI makes this release as a draft: read it and publish it from the Artifacts view's Drafts"}
     try:
@@ -389,12 +463,12 @@ def _github(repo, token, project, tag, version, sha, where, title, pre=False):
     if have:
         return {"url": have.get("html_url") or "", "made": False, "assets": [], "skipped": []}
     body = _body(project, where, version, tag, repo,
-                 [f.name for f in assets(project, sha) if f.stat().st_size <= ASSET_MAX])
+                 [f.name for f in assets(project, sha, version) if f.stat().st_size <= ASSET_MAX])
     rel = _req("POST", base, token, {"tag_name": tag, "name": title,
                                      "body": body, "draft": False, "prerelease": bool(pre),
                                      **({"make_latest": "false"} if pre else {})})
     up, skipped = [], []
-    for f in assets(project, sha):
+    for f in assets(project, sha, version):
         size = f.stat().st_size
         if size > ASSET_MAX:
             skipped.append(f"{f.name} is {size // 1_000_000} MB, over GitHub's limit")
@@ -408,7 +482,7 @@ def _github(repo, token, project, tag, version, sha, where, title, pre=False):
     return {"url": rel.get("html_url") or "", "made": True, "assets": up, "skipped": skipped}
 
 
-# ---- Gitea and GitLab (R124) ---------------------------------------------------
+# ---- Gitea and GitLab ---------------------------------------------------
 
 def _remote(project):
     """{scheme, host, path} of the project's forge: the push record its link
@@ -525,6 +599,11 @@ class _GitHub(_Driver):
         files_on() said of it."""
         _req("DELETE", f"{API}/repos/{self.repo}/releases/assets/{got[0]}", self.token)
 
+    def swept(self, project, tag):
+        # The image the tag's build pushed, which deleting the release left
+        # pullable by its version.
+        return _gh_images_drop(self.repo, self.token, tag)
+
     def paths(self, tag):
         """The addresses call() takes for `tag`: {rel: the release by tag,
         ref: the tag read, unref: the tag deleted, by_id: a release by its
@@ -551,7 +630,7 @@ class _Gitea(_Driver):
         return self.f.ask(method, path)
 
     def publish(self, project, tag, version, sha, where, title, pre):
-        body = _body(project, where, version, tag, self.at["path"], [f.name for f in assets(project, sha)])
+        body = _body(project, where, version, tag, self.at["path"], [f.name for f in assets(project, sha, version)])
         return _gitea(self.f, self.at, project, tag, version, sha, title, body, pre)
 
     def raw(self, sha, rel):
@@ -591,7 +670,7 @@ class _GitLab(_Driver):
         return self.f.ask(method, path)
 
     def publish(self, project, tag, version, sha, where, title, pre):
-        body = _body(project, where, version, tag, self.at["path"], [f.name for f in assets(project, sha)])
+        body = _body(project, where, version, tag, self.at["path"], [f.name for f in assets(project, sha, version)])
         return _gitlab(self.f, self.at, project, tag, version, sha, title, body)
 
     def raw(self, sha, rel):
@@ -609,7 +688,7 @@ class _GitLab(_Driver):
 
     def delete_asset(self, project, tag, name, got):
         self.f.ask("DELETE", f"/projects/{self.pid}/releases/{urllib.parse.quote(tag, safe='')}/assets/links/{got[0]}")
-        # ...and the file the link served (B561): the link gone, the
+        # ...and the file the link served: the link gone, the
         # package registry still handed the build out.
         _gl_pkg_drop(self.f, self.pid, project, tag, name)
 
@@ -623,7 +702,7 @@ class _GitLab(_Driver):
 
     def swept(self, project, tag):
         # GitLab keeps a release's builds in its package registry, which
-        # deleting the release leaves serving them (B561).
+        # deleting the release leaves serving them.
         return {"packages": _gl_pkg_drop(self.f, self.pid, project, tag)}
 
 
@@ -698,7 +777,7 @@ def _gitea(f, at, project, tag, version, sha, title, body, pre=False):
                 raise
             time.sleep(wait)
     up, skipped = [], []
-    for p in assets(project, sha):
+    for p in assets(project, sha, version):
         size = p.stat().st_size
         if size > ASSET_MAX:
             skipped.append(f"{p.name} is {size // 1_000_000} MB, too big to attach")
@@ -727,7 +806,7 @@ def _gitlab(f, at, project, tag, version, sha, title, body):
     pkg = re.sub(r"[^A-Za-z0-9._-]", "-", project) or "builds"
     ver = re.sub(r"[^A-Za-z0-9._+-]", "-", version) or "0"
     up, skipped = [], []
-    for p in assets(project, sha):
+    for p in assets(project, sha, version):
         size = p.stat().st_size
         if size > ASSET_MAX:
             skipped.append(f"{p.name} is {size // 1_000_000} MB, too big to attach")
@@ -752,7 +831,7 @@ def _multipart(field, name, data):
     return head + data + f"\r\n--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
 
 
-# ---- editing a published release (R139) ----------------------------------------
+# ---- editing a published release ----------------------------------------
 
 NOTES_MAX = 100_000
 ATTACH_MAX = 20
@@ -765,11 +844,8 @@ SHOWABLE = re.compile(r"\.(png|jpe?g|gif|webp|svg)$", re.I)
 
 
 def _tree_git(project, *args):
-    try:
-        return subprocess.run(["git", "-C", str(WORKSPACE / project), *args], capture_output=True,
-                               text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return None
+    import git as gitview                                   # noqa: PLC0415
+    return gitview.read_run(WORKSPACE / project, *args, timeout=10)
 
 
 def edit_plan(project, tag, notes=None, attach=()):
@@ -832,7 +908,7 @@ def edit_plan(project, tag, notes=None, attach=()):
                 return {"error": f"{rel} is not committed: a release carries a build in dist/ or a file "
                                  "the space's history has, so what it shows can be found again"}
             # ...as the history has it: a tracked file changed since was
-            # attached as it is now, which no commit holds (B564).
+            # attached as it is now, which no commit holds.
             same = _tree_git(project, "diff", "--quiet", "HEAD", "--", rel)
             if same is None or same.returncode:
                 return {"error": f"{rel} has changes not committed: commit them first, so what the release "
@@ -908,7 +984,7 @@ def _github_edit(project, repo, token, tag, notes, files):
         p = WORKSPACE / project / x["path"]
         try:
             # The new file first, under a name of its own, and only then the
-            # old one gone and the new one named for it (B560): deleted
+            # old one gone and the new one named for it: deleted
             # first, a failed upload left the release without the file.
             old = have.get(x["name"])
             got = _req("POST", f"{UPLOADS}/repos/{repo}/releases/{int(rel['id'])}/assets"
@@ -923,7 +999,7 @@ def _github_edit(project, repo, token, tag, notes, files):
         except (Refused, OSError, KeyError, TypeError, ValueError) as e:
             skipped.append(f"{x['name']}: {e}")
     if notes is not None:
-        # Its draft said back with the notes, or a draft is published (B590).
+        # Its draft said back with the notes, or a draft is published.
         _req("PATCH", f"{base}/{int(rel['id'])}", token, {"body": _with_assets(notes, urls), "draft": rel.get("draft") is True,
                                                           "tag_name": tag})
     return _said(rel.get("html_url") or "", notes, urls, attached, replaced, skipped)
@@ -940,7 +1016,7 @@ def _gitea_edit(f, at, project, tag, notes, files):
     attached, replaced, skipped = [], [], []
     for x in files:
         try:
-            # As on GitHub (B560): the new file in, then the old one out.
+            # As on GitHub: the new file in, then the old one out.
             old = have.get(x["name"])
             up = _TMP + x["name"] if old else x["name"]
             data, ctype = _multipart("attachment", up, (WORKSPACE / project / x["path"]).read_bytes())
@@ -972,7 +1048,7 @@ def _gitlab_edit(f, at, project, tag, notes, files):
     for x in files:
         path = f"/projects/{pid}/packages/generic/{pkg}/{ver}/{urllib.parse.quote(x['name'])}"
         try:
-            # The package first (B560): a failed upload leaves the link and
+            # The package first: a failed upload leaves the link and
             # what it serves as they were. A link already at this address
             # serves the new file now and stays.
             f.ask("PUT", path, data=(WORKSPACE / project / x["path"]).read_bytes(), ctype="application/octet-stream")
@@ -1009,8 +1085,8 @@ def edit_said(r):
 
 # ---- taking a file off a published release ---------------------------------------
 # Its own ask, never part of an edit: a removal is the one change here that
-# takes something away from the people downloading, so it is asked as itself
-# (the operator, 5 Oct). The release is read first, so the ask names files
+# takes something away from the people downloading, so it is asked as itself.
+# The release is read first, so the ask names files
 # that are really there, with their sizes.
 
 def _files_on(kind, name, ctx, tag):
@@ -1102,14 +1178,14 @@ def _gl_pkg_drop(f, pid, project, tag, name=None):
 
 
 # ---- withdrawing a release, its tag with it --------------------------------
-# A release taken back takes its tag too (R190 step 3): the forge keeps a
+# A release taken back takes its tag too: the forge keeps a
 # tag while its release exists, a session may not push a deletion, and the
 # 0.9.0 dev release left three to be deleted by hand, one of them a tag with
-# no release (the operator, 30 Oct). Always a person's answer, whatever the
+# no release. Always a person's answer, whatever the
 # dial: it is the one change here nothing undoes.
 
 
-# ---- drafts (the operator, 1 Nov) --------------------------------------------
+# ---- drafts --------------------------------------------
 # Every release CI makes starts a draft, seen by the repository's own people
 # alone, so its notes are read before anybody else sees it. GitHub's alone:
 # Gitea and GitLab releases made here are published as they are made.
@@ -1133,7 +1209,7 @@ def drafts(project):
         if not (isinstance(r, dict) and r.get("draft")):
             continue
         # One GitHub moved to a name of its own (untagged-ID: its tag field
-        # lost on the git host's form, B636) is listed under the tag it is
+        # lost on the git host's form) is listed under the tag it is
         # titled for, which is the one it is published under from here.
         tag = str(r.get("tag_name") or "")
         if tag.startswith("untagged-") and TAG.fullmatch(str(r.get("name") or "")):
@@ -1168,13 +1244,13 @@ def is_pre(tag):
 
 def holds(repo, token, tag, notes):
     """What keeps a draft from being published, each a sentence saying what
-    puts it right (R206 step 3); [] when nothing does. The files it must
+    puts it right; [] when nothing does. The files it must
     carry are the caller's to check (releasefiles), which reads the list.
 
     The tag: a release published while its tag is not on the git host is
     given one by GitHub, on the newest commit of the default branch, which
-    is no commit the release was built from (B636 was the form's own tag
-    field, emptied). The notes: CI's placeholder says nothing."""
+    is no commit the release was built from (as when the form's own tag
+    field is emptied). The notes: CI's placeholder says nothing."""
     out = []
     try:
         ref = _req("GET", f"{API}/repos/{repo}/git/ref/tags/{urllib.parse.quote(tag, safe='')}", token)
@@ -1290,9 +1366,12 @@ def withdraw(project, tag):
 
 
 def withdraw_said(r):
-    went = [w for w, on in (("its release", r.get("release")), ("its tag", r.get("tagged"))) if on]
+    imgs = r.get("images") or []
+    went = [w for w, on in (("its release", r.get("release")), ("its tag", r.get("tagged")),
+                            ("its image" if len(imgs) == 1 else f"its {len(imgs)} images", imgs)) if on]
     if r.get("error"):
         return (f"{r.get('tag') or 'the release'} not withdrawn" + (" (" + " and ".join(went) + " already deleted)" if went else "")
                 + f": {r['error']}")
-    return (f"{r.get('tag')} withdrawn from {r.get('forge')}: " + " and ".join(went) + " deleted") if went \
-        else f"{r.get('tag')} had nothing left on {r.get('forge')} to withdraw"
+    kept = f", its image kept since {r['images_left']}" if r.get("images_left") else ""
+    return ((f"{r.get('tag')} withdrawn from {r.get('forge')}: " + ", ".join(went[:-1]) + (" and " if went[1:] else "")
+             + went[-1] + " deleted") if went else f"{r.get('tag')} had nothing left on {r.get('forge')} to withdraw") + kept

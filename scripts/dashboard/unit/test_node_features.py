@@ -1,4 +1,4 @@
-"""A node's features (R91): bb-sandbox's feature command checks its verb and
+"""A node's features: bb-sandbox's feature command checks its verb and
 id before it touches the machine, the controller queues the install as a
 system job and refuses what could only fail with the reason the Features
 section shows, and the agent hands bb-sandbox nothing outside its table."""
@@ -15,6 +15,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import nodes  # noqa: E402
+sys.path.append(os.path.join(HERE, "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 PROVISIONER = os.path.join(HERE, "..", "..", "..", "nodes", "provision-linux.sh")
 CENSUS = {"cpu": 2, "mem_mb": 4096, "arch": "x86_64", "system": "linux", "administers": True, "sandbox": True,
@@ -91,14 +93,14 @@ class Controller(unittest.TestCase):
     def test_the_firewall_is_a_hosting_only_node_s(self):
         self.assertIn("hosting-only", nodes.node_feature("user:test", self.nid, "firewall", "install").get("error", ""))
         # ...whose machine runs no sessions: the switch alone left them, and
-        # the job failed on the machine (R97's walk).
+        # the job failed on the machine.
         nodes.node_update("user:test", self.nid, {"host_only": True})
         rep = dict(nodes.node(self.nid).get("reported") or {}, session={"up": True})
         nodes._exec("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps(rep), self.nid))
         self.assertIn("still runs sessions", nodes.node_feature("user:test", self.nid, "firewall", "install").get("error", ""))
 
     def test_the_card_to_a_vm_wants_a_card(self):
-        # R207 step 3: refused without a card in the census; a job with one.
+        # Refused without a card in the census; a job with one.
         self.assertIn("no NVIDIA card", nodes.node_feature("user:test", self.nid, "gpuvm", "install").get("error", ""))
         rep = dict(nodes.node(self.nid).get("reported") or {}, gpu_card="NVIDIA GeForce RTX 3070 Ti [10de:2482]")
         nodes._exec("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps(rep), self.nid))
@@ -110,13 +112,13 @@ class Controller(unittest.TestCase):
         self.assertIn("no such feature", nodes.node_feature("user:test", self.nid, "warpdrive", "install").get("error", ""))
 
     def test_a_controller_update_is_the_own_node_s_job_on_a_bare_metal_install(self):
-        # R90 step 5: refused on a container install and on any node but
+        # Refused on a container install and on any node but
         # the controller's own machine; there, a system job with the release
         # named only by its tag.
         from unittest import mock
-        with mock.patch.dict(os.environ, {"BB_INSTALL": ""}):
+        with mock.patch.dict(os.environ, {"AERIE_INSTALL": ""}):
             self.assertIn("installed bare metal", nodes.node_controller_update("user:test", self.nid).get("error", ""))
-        with mock.patch.dict(os.environ, {"BB_INSTALL": "bare-metal"}):
+        with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}):
             self.assertIn("own machine", nodes.node_controller_update("user:test", self.nid).get("error", ""))
             cfg = dict((nodes.node(self.nid) or {}).get("config") or {}, own=True)
             nodes._exec("UPDATE nodes SET config = ? WHERE id = ?", (json.dumps(cfg), self.nid))
@@ -127,6 +129,22 @@ class Controller(unittest.TestCase):
             self.assertEqual((got["spec"]["apply"], got["spec"]["config"]), ("controller-update", {"release": "v0.9.0"}))
             self.assertTrue(nodes.node_controller_update("user:test", self.nid).get("job"), "a second press is queued")
             self.assertIsNone(nodes.job_next(self.nid, 0), "...and waits behind the first")
+
+    def test_a_controller_update_is_refused_on_a_machine_that_runs_the_image(self):
+        # The image's root is the slot's: the installer's release laid out
+        # there would be gone at the next restart, so the image update is
+        # named in one sentence and nothing is queued.
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}):
+            cfg = dict((nodes.node(self.nid) or {}).get("config") or {}, own=True)
+            nodes._exec("UPDATE nodes SET config = ? WHERE id = ?", (json.dumps(cfg), self.nid))
+            rep = dict(nodes.node(self.nid).get("reported") or {}, os_image={"version": "0.9.0", "slot": "a", "next": "a"})
+            nodes._exec("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps(rep), self.nid))
+            r = nodes.node_controller_update("user:test", self.nid, "v0.9.1")
+            self.assertIn("runs the AerieOS image", r.get("error", ""))
+            self.assertIn("This controller's Updates", r["error"])
+            self.assertNotIn(". ", r["error"], "one sentence")
+            self.assertIsNone(nodes.job_next(self.nid, 0), "nothing is queued")
 
 
 class Agent(unittest.TestCase):
@@ -146,7 +164,7 @@ class Agent(unittest.TestCase):
         self.assertEqual(a._apply_feature(Job(), {"id": "vmhost", "op": "purge"}), ("failed", 64))
         self.assertEqual(a._apply_feature(Job(), {"id": "vmhost", "op": "remove"}), ("succeeded", 0))
         self.assertEqual(ran, [["feature", "remove", "vmhost"]])
-        # The controller's own update (R90 step 5): only where the installer's
+        # The controller's own update: only where the installer's
         # own-node marker and the installer are, and a release by its tag.
         from unittest import mock
         self.assertEqual(a._apply_controller_update(Job(), {}), ("failed", 77))
@@ -158,7 +176,7 @@ class Agent(unittest.TestCase):
 
 
 class HelperFresh(unittest.TestCase):
-    """B163: a system job fetches the bundle before it compares bb-sandbox
+    """A system job fetches the bundle before it compares bb-sandbox
     with the bundle's copy, so a job pressed right after a controller update
     does not run the helper from before it."""
     def test_the_bundle_is_fetched_first(self):
@@ -180,7 +198,7 @@ class HelperFresh(unittest.TestCase):
 
 
 class IommuOnAerieOS(unittest.TestCase):
-    """B703: the IOMMU feature on an AerieOS machine writes its arguments
+    """The IOMMU feature on an AerieOS machine writes its arguments
     with the slot tool (GRUB's aerie_args), where it found no bootloader it
     knew and died."""
     def test_on_and_off_through_the_slot_tool(self):
@@ -188,7 +206,7 @@ class IommuOnAerieOS(unittest.TestCase):
             vendor = "intel" if "GenuineIntel" in f.read() else "amd"
         with open(PROVISIONER, encoding="utf-8") as f:
             src = f.read()
-        fn = re.search(r"^AERIEOS_SLOT=.*?^}\n", src, re.S | re.M).group(0)
+        fn = re.search(r"^AERIE_OS_SLOT=.*?^feature_iommu\(\) \{.*?^}\n", src, re.S | re.M).group(0)
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         slot = os.path.join(d, "slot")
@@ -196,8 +214,9 @@ class IommuOnAerieOS(unittest.TestCase):
             f.write(f'#!/bin/bash\n[ "$1" = current ] && {{ echo a; exit 0; }}\necho "$@" >> {d}/said\n')
         os.chmod(slot, 0o755)
         script = ("say(){ echo \"$*\"; }; warn(){ echo \"$*\" >&2; }; die(){ echo \"$*\" >&2; exit 1; }; have(){ command -v \"$1\" >/dev/null; }\n"
+                  f"PRODUCT_SLUG={product.SLUG}; PRODUCT_EARLIER_SLUGS=\"{' '.join(product.EARLIER_SLUGS)}\"\n"
                   f"FEATURES_DIR={d}/features\n{fn}\nfeature_iommu \"$1\"\n")
-        env = os.environ | {"BB_AERIEOS_SLOT": slot}
+        env = os.environ | {"AERIE_OS_SLOT_TOOL": slot}
         r = subprocess.run(["bash", "-c", script, "x", "install"], capture_output=True, text=True, env=env, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("by aerieos", r.stdout)
@@ -208,12 +227,78 @@ class IommuOnAerieOS(unittest.TestCase):
         self.assertEqual(said, [f"args {vendor}_iommu=on iommu=pt", f"args-off {vendor}_iommu iommu"])
 
 
+class GpuToAVm(unittest.TestCase):
+    """The NVIDIA card held for a VM from boot: the initramfs is built again
+    with the file that holds it and again without it, since the drivers a
+    system loads from there read the copy inside; and a machine whose only
+    display card it is is told its own screen goes with it."""
+    def setUp(self):
+        with open(PROVISIONER, encoding="utf-8") as f:
+            src = f.read()
+        fn = re.search(r"^feature_gpuvm\(\) \{.*?^}\n", src, re.S | re.M).group(0)
+        regen = re.search(r"^initramfs_regen\(\) \{.*?^}\n", src, re.S | re.M).group(0)
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.script = ("say(){ echo \"$*\"; }; warn(){ echo \"$*\" >&2; }; die(){ echo \"$*\" >&2; exit 1; }; have(){ command -v \"$1\" >/dev/null; }\n"
+                       f"FEATURES_DIR={self.d}/features\n{fn}\n{regen}\nfeature_gpuvm \"$1\"\n")
+        os.makedirs(f"{self.d}/bin")
+        self.tool(0)
+        self.card("0000:01:00.0", "0x10de", "0x2204", "0x030000")
+        self.card("0000:01:00.1", "0x10de", "0x1aef", "0x040300")
+
+    def tool(self, code):
+        path = f"{self.d}/bin/update-initramfs"
+        with open(path, "w") as f:
+            f.write(f'#!/bin/bash\necho "$@" >> {self.d}/built\nexit {code}\n')
+        os.chmod(path, 0o755)
+
+    def card(self, addr, vendor, device, cls):
+        os.makedirs(f"{self.d}/pci/{addr}")
+        for k, v in (("vendor", vendor), ("device", device), ("class", cls)):
+            with open(f"{self.d}/pci/{addr}/{k}", "w") as f:
+                f.write(v + "\n")
+
+    def run_it(self, op):
+        env = os.environ | {"AERIE_PCI_DEVICES": f"{self.d}/pci", "AERIE_MODPROBE_DIR": f"{self.d}/modprobe.d",
+                            "PATH": f"{self.d}/bin:" + os.environ["PATH"]}
+        return subprocess.run(["bash", "-c", self.script, "x", op], capture_output=True, text=True, env=env, timeout=30)
+
+    def built(self):
+        try:
+            with open(f"{self.d}/built") as f:
+                return f.read().splitlines()
+        except OSError:
+            return []
+
+    def test_the_initramfs_is_built_again_with_the_file_and_without_it(self):
+        r = self.run_it("install")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(f"{self.d}/modprobe.d/aerieos-gpu-vm.conf") as f:
+            self.assertIn("options vfio-pci ids=10de:2204,10de:1aef\n", f.read())
+        self.assertEqual(self.built(), ["-u"])
+        self.assertIn("only display card", r.stdout)
+        r = self.run_it("remove")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(os.path.exists(f"{self.d}/modprobe.d/aerieos-gpu-vm.conf"))
+        self.assertEqual(self.built(), ["-u", "-u"])
+
+    def test_another_display_card_keeps_the_machines_screen_and_a_failed_build_is_said(self):
+        self.card("0000:00:02.0", "0x8086", "0x3e92", "0x030000")
+        self.tool(1)
+        r = self.run_it("install")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("only display card", r.stdout)
+        self.assertIn("10de:2204,10de:1aef", r.stdout)
+        self.assertNotIn("8086", r.stdout)
+        self.assertIn("the boot image did not build again", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
 
 
 class PowerEndsSessions(unittest.TestCase):
-    """B372: a reboot or a power-off ends every session on the machine first
+    """A reboot or a power-off ends every session on the machine first
     and says so to the controller before the machine goes, so none is left
     open on the record."""
     def test_sessions_end_before_the_machine_goes(self):
@@ -234,7 +319,7 @@ class PowerEndsSessions(unittest.TestCase):
         was = (cp.os.geteuid, cp.subprocess.Popen)
         cp.os.geteuid = lambda: 0
         # subprocess is the process's own module: another thread's Popen in
-        # the same moment is that thread's, not the power-off (B403).
+        # the same moment is that thread's, not the power-off.
         me, real = threading.get_ident(), was[1]
         cp.subprocess.Popen = lambda argv, **kw: (order.append(("power", argv[-2:])) if threading.get_ident() == me
                                                   else real(argv, **kw))

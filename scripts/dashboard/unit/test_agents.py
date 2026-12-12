@@ -1,11 +1,14 @@
-"""agents.py: the table of coding agents (R95 step 1). Claude's adapter is
-the one live row, and every name and argument reads as it did before the
-table; the page's copy (page-agents.js) and the node agent's prefixes are
-held to the table here."""
+"""agents.py: the coding agents as rows, each made from its pack's manifest
+(packs/agents). Every name and argument reads as it did when the rows were
+a table; the page is sent the rows and keeps none, and the node agent's
+prefixes are held to them here."""
+import glob
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 import unittest.mock
 
@@ -15,43 +18,42 @@ import agents  # noqa: E402
 import idle  # noqa: E402
 import names  # noqa: E402
 import projsessions  # noqa: E402
+import toolpacks  # noqa: E402
 sys.path.insert(0, HERE)
 import agentpkg  # noqa: E402
+import rowsfile  # noqa: E402
 
 node = agentpkg.load("aerieos_agent")
 
 
 class Table(unittest.TestCase):
     def test_five_agents_with_claude_first_and_every_one_live(self):
-        self.assertEqual([a.id for a in agents.TABLE], ["claude", "codex", "copilot", "grok", "open"])
+        self.assertEqual([a.id for a in agents.rows()], ["claude", "codex", "copilot", "grok", "open"])
         self.assertEqual([a.id for a in agents.live()], ["claude", "codex", "copilot", "grok", "open"])
-        self.assertEqual((agents.get("open").provider, agents.get("open").guards, agents.get("open").state), ("", "plugin", "plugin"))
+        self.assertEqual((agents.get("open").provider, agents.get("open").hooks["shape"]), ("", "plugin"))
         self.assertIs(agents.default(), agents.get("claude"))
 
     def test_every_row_is_well_formed(self):
         ids = set()
-        for a in agents.TABLE:
+        for a in agents.rows():
             self.assertRegex(a.id, r"^[a-z]+$")
             self.assertNotIn(a.id, ids)
             ids.add(a.id)
-            self.assertIn(a.briefing, agents.BRIEFING)
-            self.assertIn(a.guards, agents.GUARDS)
-            self.assertIn(a.state, agents.STATES)
-            self.assertTrue(a.name and a.product and a.command and a.update_job)
+            self.assertEqual(a.row["id"], a.id)
+            self.assertTrue(a.hooks.get("events") and a.launch, a.id)
+            self.assertTrue(a.name and a.product and a.command)
             # No session prefix is another's prefix, so no name reads as two.
-            for b in agents.TABLE:
+            for b in agents.rows():
                 if b is not a:
                     self.assertFalse(b.session.startswith(a.session))
-            # A sign-in is both halves or neither.
-            self.assertEqual(bool(a.login_job), bool(a.logout_job))
-            self.assertEqual(bool(a.login_job), bool(a.provider))
+            # One that says how its sign-in goes names whose account it is.
+            self.assertEqual(a.signs_in, bool(a.provider))
 
     def test_claude_is_named_as_it_always_was(self):
         c = agents.get("claude")
-        self.assertEqual((c.arg, c.session, c.command, c.reported),
-                         ("claude:", "claude-", "claude", "claude"))
-        self.assertEqual((c.update_job, c.login_job, c.logout_job),
-                         ("claude-update", "claude-login", "claude-logout"))
+        self.assertEqual((c.arg, c.session, c.command), ("claude:", "claude-", "claude"))
+        # Every agent signs in and out by the one pair of jobs.
+        self.assertEqual((agents.LOGIN_JOB, agents.LOGOUT_JOB), ("agent-login", "agent-logout"))
         self.assertEqual(c.transcripts, ".claude/projects")
 
 
@@ -64,7 +66,7 @@ class Names(unittest.TestCase):
         self.assertEqual(agents.of_session(""), (None, ""))
 
     def test_the_open_agent_s_names_are_read_as_its(self):
-        # Any model (R144 step 2): its sessions and its arguments are its.
+        # Any model: its sessions and its arguments are its.
         self.assertEqual(agents.of_session("open-alpha"), (agents.get("open"), "alpha"))
         self.assertEqual(agents.of_arg("open:alpha"), (agents.get("open"), "alpha"))
         self.assertTrue(idle.is_claude("open-alpha"))
@@ -115,17 +117,17 @@ class Names(unittest.TestCase):
 
 class Asker(unittest.TestCase):
     """The dials hold for every agent's session alike; which agent asked is
-    named on the record beside `by`, for display (the operator, 22 Oct)."""
+    named on the record beside `by`, for display."""
 
     def test_a_session_s_record_names_its_agent(self):
-        with unittest.mock.patch.dict(os.environ, {"BB_AGENT": "codex"}):
+        with unittest.mock.patch.dict(os.environ, {"AERIE_AGENT": "codex"}):
             self.assertEqual(agents.asker("claude"), {"agent": "codex"})
             self.assertEqual(agents.asker("you"), {})
 
     def test_no_agent_or_an_unknown_one_adds_nothing(self):
-        with unittest.mock.patch.dict(os.environ, {"BB_AGENT": "nonsense"}):
+        with unittest.mock.patch.dict(os.environ, {"AERIE_AGENT": "nonsense"}):
             self.assertEqual(agents.asker("claude"), {})
-        env = {k: v for k, v in os.environ.items() if k != "BB_AGENT"}
+        env = {k: v for k, v in os.environ.items() if k != "AERIE_AGENT"}
         with unittest.mock.patch.dict(os.environ, env, clear=True):
             self.assertEqual(agents.asker("claude"), {})
 
@@ -136,14 +138,14 @@ class Asker(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.addCleanup(__import__("shutil").rmtree, d, True)
         pending.configure(write_json=statefile.write_json, state=d)
-        with unittest.mock.patch.dict(os.environ, {"BB_AGENT": "copilot"}):
+        with unittest.mock.patch.dict(os.environ, {"AERIE_AGENT": "copilot"}):
             r = pending.hold("alpha", "roadmap", "add", {}, "an item", number=3)
         self.assertEqual((r["held"]["by"], r["held"]["agent"]), ("claude", "copilot"))
         self.assertIn("Agents may: Add to roadmap", pending.refusal("roadmap"))
 
 
 class Transcripts(unittest.TestCase):
-    """aerie transcripts (the operator, 22 Oct): the asking account's own
+    """aerie transcripts: the asking account's own
     conversations on the project, each marked with its agent, and never
     another account's."""
 
@@ -166,7 +168,7 @@ class Transcripts(unittest.TestCase):
 
 
 class Briefing(unittest.TestCase):
-    """R95 step 5: one briefing for every agent, named where it matters."""
+    """One briefing for every agent, named where it matters."""
 
     def test_another_agent_is_told_what_it_is_ahead_of_the_block(self):
         import preamble
@@ -179,7 +181,7 @@ class Briefing(unittest.TestCase):
 
 
 class State(unittest.TestCase):
-    """R95 step 7: another agent's session says working, waiting and asking
+    """Another agent's session says working, waiting and asking
     through its hooks, and its turn is its own beside a Claude one's."""
 
     def test_a_turn_marks_it_working_and_its_end_waiting_under_its_own_name(self):
@@ -195,7 +197,7 @@ class State(unittest.TestCase):
         hooks.verb("turn-done", {"agent": "codex"}, {}, "u_0123abcd", "alpha")
         hooks.verb("asking", {"agent": "copilot", "text": "may I?"}, {}, "u_0123abcd", "alpha")
         hooks.verb("turn", {}, {}, "u_0123abcd", "alpha")
-        # A second slot says which it is (R143); a slot out of range is the first.
+        # A second slot says which it is; a slot out of range is the first.
         hooks.verb("turn", {"agent": "codex", "slot": "2"}, {}, "u_0123abcd", "alpha")
         hooks.verb("turn", {"agent": "codex", "slot": "12"}, {}, "u_0123abcd", "alpha")
         self.assertEqual(said, [("alpha", "u_0123abcd", "codex", "working", 1), ("alpha", "u_0123abcd", "codex", "waiting", 1),
@@ -219,7 +221,7 @@ class ByPath(unittest.TestCase):
 
 
 class OtherTranscripts(unittest.TestCase):
-    """R95 step 8: Codex's and Copilot's logs, kept by their Stop hook in
+    """Codex's and Copilot's logs, kept by their Stop hook in
     an <agent>/ folder of the tree's transcripts folder, listed, read and
     shown as Claude's are, each marked with its agent."""
 
@@ -327,7 +329,7 @@ class OtherTranscripts(unittest.TestCase):
         os.makedirs(self.home, exist_ok=True)
         os.symlink(self.home, os.path.join(home, ".claude", "projects"))
         tree = f"{self.ws}/.worktrees/alpha/u_0000aaaa-grok"
-        with unittest.mock.patch.dict(os.environ, {"BB_TREE": tree, "HOME": home}):
+        with unittest.mock.patch.dict(os.environ, {"AERIE_TREE": tree, "HOME": home}):
             h.keep("grok", {"sessionId": "0199bbbb-0000-7000-8000-000000000001"})
         rows = [(r["id"], r["agent"]) for r in self.t.mine("u_0000aaaa", ["alpha"])]
         self.assertEqual(rows, [("0199bbbb-0000-7000-8000-000000000001", "grok")])
@@ -347,73 +349,152 @@ class OtherTranscripts(unittest.TestCase):
         os.makedirs(self.home, exist_ok=True)
         os.symlink(self.home, os.path.join(home, ".claude", "projects"))
         tree = f"{self.ws}/.worktrees/alpha/u_0000aaaa-codex"
-        with unittest.mock.patch.dict(os.environ, {"BB_TREE": tree, "HOME": home}):
+        with unittest.mock.patch.dict(os.environ, {"AERIE_TREE": tree, "HOME": home}):
             h.keep("codex", {"transcript_path": src})
         rows = [(r["id"], r["agent"]) for r in self.t.mine("u_0000aaaa", ["alpha"])]
         self.assertEqual(rows, [("0199aaaa-bbbb-cccc-dddd-eeeeffff0001", "codex")])
 
 
 class Copies(unittest.TestCase):
-    def test_the_page_s_table_is_this_one(self):
+    def test_the_page_keeps_no_table_of_its_own(self):
+        # The page is sent the table, in the page itself and with each
+        # status read: its script holds no row, no model and no guard's words.
         with open(os.path.join(HERE, "..", "page-agents.js")) as f:
             src = f.read()
-        body = src[src.index("const AGENTS = ["):src.index("];", src.index("const AGENTS = ["))]
-        rows = re.findall(r"\{id: \"(\w+)\", name: \"([^\"]+)\", product: \"([^\"]+)\", command: \"(\w+)\", "
-                          r"provider: \"([^\"]*)\", live: (true|false)\}", body)
-        self.assertEqual(rows, [(a.id, a.name, a.product, a.command, a.provider, "true" if a.live else "false")
-                                for a in agents.TABLE])
+        self.assertIn("const AGENTS = [], AGENT_MODELS = {}, AGENT_GUARDS = {};", src)
+        for a in agents.rows():
+            self.assertNotIn(f'"{a.id}"', src, a.id)
+            self.assertNotIn(f'"{a.name}"', src, a.name)
+            self.assertNotIn(a.product, src, a.product)
+        for xs in agents.MODELS.values():
+            for m in xs:
+                self.assertNotIn(f'"{m}"', src, m)
 
-    def test_each_agent_s_models_are_the_same_in_all_three_places(self):
-        with open(os.path.join(HERE, "..", "page-agents.js")) as f:
-            js = f.read()
+    def test_the_page_is_sent_every_live_row_in_the_table_s_order(self):
+        table = agents.page_table()
+        self.assertEqual(table["session_word"], agents.SESSION_WORD)
+        rows = table["agents"]
+        self.assertEqual([(r["id"], r["name"], r["product"], r["command"], r["provider"], r["live"]) for r in rows],
+                         [(a.id, a.name, a.product, a.command, a.provider, True) for a in agents.rows()])
+        # A row says nothing of how its agent was delivered: every one is a pack's.
+        self.assertFalse(any(k in r for r in rows for k in ("pack", "reported", "adapter", "rev")))
+        by = {r["id"]: r for r in rows}
+        for ag, xs in agents.MODELS.items():
+            self.assertEqual(tuple(by[ag]["models"]), xs, ag)
+            self.assertEqual(tuple(by[ag]["efforts"]), agents.EFFORTS[ag], ag)
+        # Each says which guards hold for it and through what, and whether
+        # the page signs it in: by a job of its own, where it has one.
+        for a in agents.rows():
+            self.assertTrue(by[a.id]["guards"], a.id)
+            self.assertEqual(by[a.id]["signin"], a.signs_in, a.id)
+
+    def test_the_rows_are_data_and_the_module_names_no_agent(self):
+        with open(os.path.join(HERE, "..", "agents.py")) as f:
+            src = f.read()
+        for a in agents.rows():
+            self.assertNotIn(f'"{a.id}"', src, a.id)
+        # Each is a folder of packs/agents, its manifest read by the one
+        # reading of a pack's: none is left out for not checking.
+        self.assertEqual(sorted(agents.bundled_ids()), sorted(agents.IDS))
+        for i in agents.bundled_ids():
+            clean, errors = toolpacks.validate(agents.bundled_manifest(i), official=True)
+            self.assertEqual(errors, [], i)
+            self.assertEqual(agents.get(i).row, agents.row_of(i, clean["pack_agent"]), i)
+        with open(os.path.join(HERE, "..", "agent-words.json")) as f:
+            doc = json.load(f)
+        self.assertEqual((doc["session_word"], doc["unnamed"]), (agents.SESSION_WORD, agents.default().id))
+
+    def test_bb_tty_is_handed_each_agent_s_models_from_its_row(self):
+        # The launcher keeps no list: bb-agent-hook --agent-facts says an
+        # agent's models and efforts from the table's file, as its shell reads them.
+        import importlib.machinery
+        import importlib.util
+        import shlex
+        path = os.path.join(HERE, "..", "bb-agent-hook")
+        spec = importlib.util.spec_from_loader("bb_agent_hook_facts", importlib.machinery.SourceFileLoader("bb_agent_hook_facts", path))
+        hook = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(hook)
+        for a in agents.rows():
+            got = dict(line.split("=", 1) for line in hook.agent_facts(a.id).splitlines())
+            said = {k: shlex.split(v)[0] if shlex.split(v) else "" for k, v in got.items()}
+            self.assertEqual((said["AGENT_ID"], said["AGENT_NAME"], said["AGENT_PRODUCT"]), (a.id, a.name, a.product))
+            self.assertEqual(said["AGENT_CMD"], a.command, a.id)
+            self.assertEqual(tuple(said["AGENT_MODELS"].split()), a.models, a.id)
+            self.assertEqual(tuple(said["AGENT_EFFORTS"].split()), a.efforts, a.id)
+        self.assertEqual(hook.agent_facts("nosuch"), "")
         with open(os.path.join(HERE, "..", "bb-tty")) as f:
             tty = f.read()
-        for kind, key in (("MODELS", "models"), ("EFFORTS", "efforts")):
-            for ag, xs in getattr(agents, kind).items():
-                m = re.search(ag + r": \{models: \[(.*?)\],\s*efforts: \[(.*?)\]\}", js, re.S)
-                got = re.findall(r'"([^"]+)"', m.group(1 if key == "models" else 2))
-                self.assertEqual(tuple(got), xs, (ag, kind))
-                fn = "agent_" + key
-                body = tty[tty.index(fn + "() {"):tty.index("}", tty.index(fn + "() {"))]
-                m = re.search(ag + r'\) printf %s "([^"]*)"', body)
-                self.assertEqual(tuple(m.group(1).split()), xs, (ag, kind))
+        for xs in agents.MODELS.values():
+            for m in xs:
+                if len(m) > 6:
+                    self.assertNotIn(m, tty)
 
-    def test_the_android_app_s_copy_is_the_live_rows(self):
-        # The companion app finds and starts any live agent's session (R128):
-        # its table (apps/android/.../Agents.kt) is the live rows, Claude first,
-        # with each other agent's own models.
-        path = os.path.join(HERE, "..", "..", "..", "apps", "android", "app", "src", "main", "java",
-                            "org", "aerieos", "app", "Agents.kt")
-        with open(path) as f:
-            kt = f.read()
-        body = kt[kt.index("val LIVE = listOf("):kt.index("\n    )\n", kt.index("val LIVE = listOf("))]
-        # An agent with no list of its own (Grok's, for now) is emptyList() twice.
-        rows = re.findall(r'Agent\("(\w+)", "([^"]+)", "([^"]+)",\s*(?:listOf\((.*?)\)|emptyList\(\)),\s*(?:EFFORTS|emptyList\(\))\)',
-                          body, re.S)
-        self.assertEqual([r[:3] for r in rows], [(a.id, a.name, a.product) for a in agents.live()])
-        for aid, _, _, models in rows:
-            if aid in agents.MODELS:
-                self.assertEqual(tuple(re.findall(r'"([^"]+)"', models)), agents.MODELS[aid], aid)
-        efforts = re.search(r"EFFORTS = listOf\((.*?)\)", kt).group(1)
-        for aid, xs in agents.EFFORTS.items():
-            self.assertEqual(tuple(re.findall(r'"([^"]+)"', efforts)), xs, aid)
+    def test_the_android_app_keeps_no_copy_and_reads_what_a_row_carries(self):
+        # The companion app finds and starts any agent's session from the
+        # rows the status sends (agents_table): it names no agent of its
+        # own, and every field it reads of a row is one a row carries, as
+        # the type the app's pinned surface says.
+        app = os.path.join(HERE, "..", "..", "..", "apps", "android")
+        # The app's id is its store's, kept through a rename: found, not spelled.
+        main = os.path.dirname(next(iter(glob.glob(os.path.join(app, "app", "src", "main", "java", "*", "*", "app", "MainActivity.kt")))))
+        src = {}
+        for d, _dirs, files in os.walk(main):
+            for f in files:
+                if f.endswith(".kt"):
+                    with open(os.path.join(d, f)) as fh:
+                        src[f] = fh.read()
+        self.assertNotIn("listOf(", src["Agents.kt"][src["Agents.kt"].index("var LIVE"):src["Agents.kt"].index("fun adopt")])
+        for a in agents.live():
+            for f, text in src.items():
+                self.assertNotIn(f'Agent("{a.id}"', text, f)
+        reader = src["Api.kt"][src["Api.kt"].index("fun agentRows("):src["Api.kt"].index("// JSON helpers")]
+        read = set(re.findall(r'\.(?:str|strs|bool)\("(\w+)"', reader))
+        self.assertEqual(read, {"id", "name", "product", "models", "efforts", "kept", "model_from", "signin"})
+        with open(os.path.join(app, "api-surface.json")) as fh:
+            types = json.load(fh)["types"]["/api/status"]
+        kinds = {str: "string", bool: "boolean", list: "array"}
+        for row in agents.page_rows():
+            self.assertLessEqual(read, set(row), row["id"])
+            for k in read:
+                self.assertEqual(types[f"agents_table.agents[].{k}"], kinds[type(row[k])], (row["id"], k))
 
     def test_the_vscode_extension_s_copy_is_the_live_rows(self):
-        # Its session terminal opens any live agent's session (R128).
+        # Its session terminal opens any live agent's session.
         with open(os.path.join(HERE, "..", "..", "..", "apps", "vscode", "extension.js")) as f:
             js = f.read()
         body = js[js.index("const AGENTS = ["):js.index("];", js.index("const AGENTS = ["))]
         rows = re.findall(r"\{ id: '(\w+)', name: '([^']+)', product: '([^']+)' \}", body)
         self.assertEqual(rows, [(a.id, a.name, a.product) for a in agents.live()])
 
-    def test_the_node_agent_s_prefixes_are_the_live_rows(self):
-        self.assertEqual(tuple(node.AGENT_PREFIXES), agents.prefixes())
+    def a_node(self):
+        """A node handed this controller's rows in its bundle."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        was = node.ROOT_BUNDLE_DIR
+        self.addCleanup(lambda: setattr(node, "ROOT_BUNDLE_DIR", was))
+        node.ROOT_BUNDLE_DIR = rowsfile.bundle(d)
 
-    def test_each_live_agent_s_launcher_may_be_respawned(self):
-        for a in agents.live():
-            line = f"/home/x/.cache/builderbot/u/u_0000abcd/project/p/{a.id}-run.sh"
-            self.assertIsNotNone(re.fullmatch(node.RESPAWNABLE, line), a.id)
-        self.assertIsNone(re.fullmatch(node.RESPAWNABLE, "/home/x/.cache/builderbot/project/p/sh-run.sh"))
+    def test_the_node_agent_s_prefixes_are_the_rows_it_was_handed(self):
+        # An empty folder for the bundle, not the one of the machine this
+        # runs on, which is a node with rows of its own.
+        none = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, none, True)
+        was = node.ROOT_BUNDLE_DIR
+        self.addCleanup(lambda: setattr(node, "ROOT_BUNDLE_DIR", was))
+        node.ROOT_BUNDLE_DIR = none
+        self.assertEqual(node.agent_prefixes(), (), "no bundle kept: it knows none")
+        self.a_node()
+        self.assertEqual(node.agent_prefixes(), agents.prefixes())
+        self.assertEqual(node.agent_ids(), tuple(a.id for a in agents.rows()))
+        self.assertEqual(node.unnamed_agent(), agents.default().id)
+        self.assertEqual(node.agent_commands(), {a.id: a.command for a in agents.rows()})
+
+    def test_each_agent_s_launcher_may_be_respawned(self):
+        self.a_node()
+        for a in agents.rows():
+            self.assertTrue(node.respawnable(f"/home/x/.cache/aerieos/u/u_0000abcd/project/p/{a.id}-run.sh"), a.id)
+            self.assertTrue(node.respawnable(f"/home/x/.cache/aerieos/u/u_0000abcd/project/p/{a.id}-2-run.sh"), a.id)
+        self.assertFalse(node.respawnable("/home/x/.cache/aerieos/project/p/sh-run.sh"))
 
     def test_an_agent_s_own_worktree_syncs_as_its_account_s(self):
         import wssync
@@ -447,7 +528,7 @@ class Sessions(unittest.TestCase):
     def test_the_list_is_read_fresh_and_the_poll_s_token_may_be_kept(self):
         # A list read on demand (a space's settings, an administrator's End)
         # names a session started a moment ago; the revisions poll's token may
-        # use a listing a few seconds old (R228 step 2).
+        # use a listing a few seconds old.
         kept = [{"name": "claude-alpha", "claude": {"state": "working"}}]
         projsessions.configure(
             sessions=lambda: self.rows, live_sessions=lambda: kept,

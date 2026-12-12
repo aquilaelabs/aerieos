@@ -1,5 +1,5 @@
 """An install cut short never reads as installed, and an aborted batch fails
-only what it began (the operator, 12 Oct: Abort on flutter left half of it
+only what it began (Abort on flutter left half of it
 reading installed, and the twelve behind it reading failed)."""
 import os
 import shutil
@@ -12,6 +12,8 @@ import agentpkg  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import toolchains  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
 
 REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 agent = agentpkg.load("aerieos_agent_interrupted")
@@ -49,7 +51,7 @@ class Marker(unittest.TestCase):
 
 class Tried(unittest.TestCase):
     def test_only_what_the_log_began(self):
-        log = "toolchain\n== aerie toolchains install node\nok\n== aerie toolchains install flutter\n[builderbot] WARN: aborted\n"
+        log = f"toolchain\n== aerie toolchains install node\nok\n== aerie toolchains install flutter\n{product.said} WARN: aborted\n"
 
         class Nodes:
             @staticmethod

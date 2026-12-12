@@ -20,7 +20,7 @@
 // (lib.mjs's quiet, a pause that is a check of absence, is quietFor here:
 // the idle block has a page of its own named quiet.)
 import { URL, DIR, launch, newPage, ok, done, ready, sleep, settled, animatedDuring, faded,
-         quiet as quietFor, section } from './lib.mjs';
+         quiet as quietFor, section, holdPoll, freePoll, ENGINE } from './lib.mjs';
 
 const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
@@ -29,12 +29,12 @@ await ready(page);
 
 // How each document kind is opened, and what says its content has arrived.
 // A new TABKINDS entry must add a line here or the discovery check fails.
-// One of three parts (R130): run as one file, uniform held a run's floor at
+// One of three parts: run as one file, uniform held a run's floor at
 // six and a half minutes; uniform-b and uniform-c are this file with the
 // part set, and each runs the setup above every section and its own
 // sections, so the three go side by side on the queue. Run alone with
-// BB_UNIFORM_PART unset, this is part a; BB_UNIFORM_PART=all runs them all.
-const PART = process.env.BB_UNIFORM_PART || 'a';
+// AERIE_UNIFORM_PART unset, this is part a; AERIE_UNIFORM_PART=all runs them all.
+const PART = process.env.AERIE_UNIFORM_PART || 'a';
 const runs = p => PART === 'all' || PART === p;
 
 const DRIVERS = {
@@ -50,40 +50,40 @@ const DRIVERS = {
     open: () => page.evaluate(() => openDocker()),
     readyWhen: '.dmtab .dmpick',
   },
-  // The Library (R170): a section per kind, or the empty band on a box
+  // The Library: a section per kind, or the empty band on a box
   // with no agent node.
   library: {
     open: () => page.evaluate(() => openLibrary()),
     readyWhen: '.librarytab .libgroup[data-libgroup="toolchain"], .librarytab .empty',
   },
-  // What is installed on a node (R172): a section per kind with anything there.
+  // What is installed on a node: a section per kind with anything there.
   installed: {
     open: () => page.evaluate(() => openInstalledTab()),
     readyWhen: '.installedtab details.sect, .installedtab .empty',
   },
-  // A machine's files (R224): its roots and the first one's top folder, or
+  // A machine's files: its roots and the first one's top folder, or
   // the band saying it has none.
   files: {
     open: () => page.evaluate(() => openFilesTab()),
     readyWhen: '.filestab .fxpage, .filestab .empty, .filestab .notice',
   },
-  // A Library entry's own page (R183): the first toolchain's on the node.
+  // A Library entry's own page: the first toolchain's on the node.
   entry: {
     open: () => page.evaluate(async () => {
-      // One the Library already holds (its shelves, R256), read for nothing
+      // One the Library already holds (its shelves), read for nothing
       // more: the entry's page asks /api/library for its own row, and the
       // opening's count holds the page to one ask of it.
       const r = libKnown().find(x => x.kind === 'toolchain' && !x.wrong_platform);
-      openEntry(libNode, r ? `toolchain:${r.name}` : 'agent:claude-code');
+      openEntry(libNode, r ? `toolchain:${r.name}` : 'agent:claude');
     }),
     readyWhen: '.entrytab details.sect, .entrytab .notice',
   },
-  // An installed thing's own page (R181 step 2): Claude Code's on the node.
+  // An installed thing's own page: Claude Code's on the node.
   thing: {
     open: () => page.evaluate(async () => {
       if (!inst || !inst.rows) await loadInstalled();
       const r = (inst?.rows || []).find(x => x.kind === 'agent');
-      openThing(instNode, r ? `agent:${r.name}` : 'agent:claude-code');
+      openThing(instNode, r ? `agent:${r.name}` : 'agent:claude');
     }),
     readyWhen: '.thingtab details.sect, .thingtab .notice',
   },
@@ -112,12 +112,17 @@ const DRIVERS = {
     open: () => page.evaluate(() => openSettingsTab()),
     readyWhen: '.settingstab .snav .rrow',
   },
-  // The Network page (R165 step 4): Connection and Reach from outside, under its own list.
+  // The Clusters page: Add cluster while none is kept.
+  clusters: {
+    open: () => page.evaluate(() => openClustersTab()),
+    readyWhen: '.clusterstab details.sect',
+  },
+  // The Network page: Connection and Reach from outside, under its own list.
   network: {
     open: () => page.evaluate(() => openNetworkTab()),
     readyWhen: '.networktab .snav .rrow',
   },
-  // The Phone and the CI runner, tools of their own again (R121).
+  // The Phone and the CI runner, tools of their own again.
   phone: {
     open: () => page.evaluate(() => openPhoneTab()),
     readyWhen: '.phonetab .row, .doc.on .hint',
@@ -138,13 +143,13 @@ const DRIVERS = {
     open: () => page.evaluate(() => railGo('help')),
     readyWhen: '.helptab .wkarticle .wkpage',
   },
-  // The chat, the dock's Chat tab (R250 step 2): the list, then the page's
+  // The chat, the dock's Chat tab: the list, then the page's
   // rules where they apply to a body in the dock.
   chat: {
     open: () => page.evaluate(() => openChatTab()),
     readyWhen: '.chattab .chatlist .chatrow, .chattab .chatlist .hint',
   },
-  // Sessions, a page of its own (R250 step 1): the table, or the hint on a
+  // Sessions, a page of its own: the table, or the hint on a
   // box with none running.
   sessions: {
     open: () => page.evaluate(() => railGo('sessions')),
@@ -156,7 +161,7 @@ const DRIVERS = {
     open: () => page.evaluate(() => openJobsTab()),
     readyWhen: '.jobstab .jbrow, .jobstab .empty',
   },
-  // The Debug page (R147), the harness starting the controller with
+  // The Debug page, the harness starting the controller with
   // DEBUG_MODE=1: ready once its grants section says how many are granted,
   // which it says once the node list its rows offer has landed (its heading
   // shows on a phone, where every fold starts shut).
@@ -164,20 +169,20 @@ const DRIVERS = {
     open: () => page.evaluate(() => openDebugTab()),
     readyWhen: '.debugtab details[data-sect="debug:grants"] > summary .sst',
   },
-  // The Schedules page (R117): the built-in scan's row is always there.
+  // The Schedules page: the built-in scan's row is always there.
   schedules: {
     open: () => page.evaluate(() => openSchedulesTab()),
     readyWhen: '.schedulestab .schedrow, .schedulestab .empty',
   },
-  // The Keys page (R154): the install key's section and what is kept under
+  // The Keys page: the install key's section and what is kept under
   // it, drawn whether the box has a key or none.
   keys: {
     open: () => page.evaluate(() => openKeysTab()),
     readyWhen: '.keystab details[data-sect="keys:kept"]',
   },
-  // The Audit page (R158 step 8): the trail's section, with rows or the
+  // The Audit page: the trail's section, with rows or the
   // empty band, drawn for an account that reads the controller's area.
-  // This machine (R90 step 8): on the harness's container controller it
+  // This machine: on the harness's container controller it
   // says it has none, which is the page's own empty.
   machine: {
     open: () => page.evaluate(() => openMachineTab()),
@@ -188,23 +193,23 @@ const DRIVERS = {
     readyWhen: '.audittab .auditrow, .audittab .empty',
   },
   storage: {
-    // A section per node, or the empty band on a box with none (R169).
+    // A section per node, or the empty band on a box with none.
     open: () => page.evaluate(() => openStorageTab()),
     readyWhen: '.storagetab [data-stnode], .storagetab .empty',
   },
   nginx: {
-    // A section per node, or the empty band on a box with none (R171).
+    // A section per node, or the empty band on a box with none.
     open: () => page.evaluate(() => openNginxTab()),
     readyWhen: '.nginxtab [data-ngnode], .nginxtab .empty',
   },
-  // The Scanners page (R145): the schedule's section is always there.
+  // The Scanners page: the schedule's section is always there.
   scanners: {
     open: () => page.evaluate(() => openScannersTab()),
     readyWhen: '.scannerstab details[data-sect="scanners:schedule"] > summary .sst',
   },
   vms: {
     // A card per project with VMs, or the empty band where there is none
-    // or no node has VM host (R91).
+    // or no node has VM host.
     open: () => page.evaluate(() => openVmsTab()),
     readyWhen: '.vmtab [data-vm-key], .vmtab .empty',
   },
@@ -233,11 +238,11 @@ const tabKinds = await page.evaluate(() =>
 const undriven = tabKinds.filter(k => !DRIVERS[k]);
 // The notebook is one tab kind and EIGHT surfaces, and every loop below
 // measured whichever one it happened to be on, which was the Roadmap: the
-// driver opens there and bring() focuses a tab it already has. So nine of
+// driver opens there and bring focuses a tab it already has. So nine of
 // the notebook's views had never been measured for the action-bar language,
 // the loose-button rule, destructive-last or the control widths, and six
 // words for "delete this row" and 42-word paragraphs grew under a check that
-// looked like it covered them (roadmap R70). Each view is a kind of its own
+// looked like it covered them. Each view is a kind of its own
 // here, read off the strip the page draws rather than kept as a list, for
 // the same reason the tab kinds are.
 const NB_VIEWS = await page.evaluate(() =>
@@ -275,7 +280,7 @@ async function measure(kind){
       .filter(e => !INDENTED.some(c => e.classList.contains(c)))
       // Nested band-in-band measures the outer one; the inner is content.
       .filter(e => !e.parentElement.closest(BANDS));
-    // At a desk content floats as cards (R262): a band in a card (or one
+    // At a desk content floats as cards: a band in a card (or one
     // that is the card) is where its card stands, the card's edge in line
     // with the page's own content; inside, the card's inset is the card's.
     // A card here is a box edged on both sides; a phone draws none.
@@ -294,12 +299,12 @@ async function measure(kind){
     // A list beside its detail (a project's Settings view, the Roles page's
     // shape) is two columns: the detail's bands start at one x of their own,
     // beside the list, and are measured apart from the page's.
-    // At a desk a settings page's head spans the list and the column both
-    // (the operator, 26 Oct), so it stands at the page's x, not the column's.
+    // At a desk a settings page's head spans the list and the column both,
+    // so it stands at the page's x, not the column's.
     const inCol = e => !!e.closest('.ssplit') && !e.closest('.snav') && !(innerWidth > 900 && e.closest('.ssplit > .pghead'));
     const colLefts = [...new Set(bands.filter(inCol).map(leftOf))];
-    // A view's lone button beside its tiles shares the glance's line (the
-    // operator, 29 Oct): not a band of its own.
+    // A view's lone button beside its tiles shares the glance's line:
+    // not a band of its own.
     const besideGlance = e => e.matches('.nbhead') && [...e.parentElement.children].some(o => o.matches('.nbglance')
       && o.getBoundingClientRect().top < e.getBoundingClientRect().bottom - 2 && o.getBoundingClientRect().bottom > e.getBoundingClientRect().top + 2);
     const lefts = [...new Set(bands.filter(e => !inCol(e) && !besideGlance(e)).map(leftOf))];
@@ -333,13 +338,13 @@ async function measure(kind){
       stacks.get(key).push(Math.round(t.getBoundingClientRect().width));
     }
     const ragged = [...stacks.values()].filter(ws => ws.length > 1 && new Set(ws).size > 1);
-    // The jump bar's chips sit in a row (the operator, 11 Oct): the notebook's
+    // The jump bar's chips sit in a row: the notebook's
     // Settings view stacked them one per line, since the dialog's field rule
     // outranked the bar's own.
     const bar = box.querySelector('.sectjump');
     const tops = bar ? [...bar.querySelectorAll('a')].slice(0, 2).map(e => Math.round(e.getBoundingClientRect().top)) : [];
     const jump = bar && bar.offsetHeight ? { dir: getComputedStyle(bar).flexDirection, stacked: tops.length === 2 && tops[0] !== tops[1] } : null;
-    // Floating cards at a desk (R262, the operator, 17 Oct): no line runs to
+    // Floating cards at a desk: no line runs to
     // the page's edge. A visible top or bottom border spanning the document
     // box from side to side is named; the page's bar band and a notebook's
     // header and view strips are the frame, not content, and keep theirs.
@@ -355,15 +360,40 @@ async function measure(kind){
           edges.push(`${e.tagName.toLowerCase()}.${[...e.classList].join('.')}${e.id ? '#' + e.id : ''}`);
       }
     }
+    // Words in a section's body stand in from its edge (the space rule: a
+    // band is a .field, and what is not one takes the body's inset). The
+    // bands' own check above measures .fields alone, so a status line
+    // stripped of its band sat against the section's left edge unmeasured
+    // (Containers, Images and volumes). A fold inside a row keeps its
+    // card's x, which is its own rule and not this one's.
+    const flush = [];
+    for (const body of box.querySelectorAll('details.sect[open] > .body')){
+      if (!body.offsetHeight || body.closest('.row, .modal')) continue;
+      const bx = body.getBoundingClientRect().left;
+      for (const e of body.querySelectorAll('*')){
+        if (!e.offsetHeight || e.closest('.xterm, pre, .row > details.sect')) continue;
+        if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue;
+        const x = e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft);
+        if (x < bx + 4) flush.push(`${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${e.textContent.trim().slice(0, 24)}" in ${body.parentElement.dataset.sect || 'a section'}`);
+      }
+    }
+    // A table's cell never wears the notice's class (the tables rule): a
+    // state in a column is a pill, and the sentence is under the line. As a
+    // notice, a mount's state stood behind a red bar jammed against its
+    // column's name on a phone.
+    const cellnotes = [...box.querySelectorAll('.td :is(.sub.warn, .sub.bad, .sub.note, .notice), .td:is(.sub.warn, .sub.bad, .sub.note)')]
+      .filter(e => e.offsetHeight).map(e => `${[...e.classList].join('.')} "${e.textContent.trim().slice(0, 24)}"`);
     return {
+      cellnotes: [...new Set(cellnotes)].slice(0, 6),
+      flush: [...new Set(flush)].slice(0, 6),
       edges: [...new Set(edges)].slice(0, 6),
       jump,
       ragged, stacks: [...stacks.values()].filter(ws => ws.length > 1).length,
       // flush and nbhost are the same treatment in the sheet, and the notebook
       // wears the second for its own reasons; both mean "fills the pane".
       flush: host.classList.contains('flush') || host.classList.contains('nbhost'),
-      // A notebook runs the pane's width for its view strip (the operator,
-      // 17 Oct): the reading width is its view's, the band under the strip.
+      // A notebook runs the pane's width for its view strip:
+      // the reading width is its view's, the band under the strip.
       maxw: box.matches('.nb') ? getComputedStyle(box.querySelector('.nbview:not([hidden])') || box).maxWidth : cs.maxWidth,
       bands: bands.length, lefts, colLefts, who,
       controls: controls.length, offskin,
@@ -401,7 +431,7 @@ async function bring(kind){
   // its text once the view's data has landed, a beat after the band shows.
   // Waited for (lib.mjs settled: the requests landed and a quiet beat),
   // not slept: a fixed half second here was paid on every kind in every
-  // section of this file (R211).
+  // section of this file.
   await DRIVERS[kind].open();
   await page.waitForSelector(DRIVERS[kind].readyWhen, { timeout: 20000 });
   await settled(page, { quiet: 250 });
@@ -454,20 +484,20 @@ async function atWidth(p, w){
 // no text, which is what makes a roadmap row's five pictograms legal and a
 // row of Up / Down / Remove not.
 // `pagemore` joins them: it is the framework's own footer for a long list
-// (a count and up to two buttons, drawn by paginate() and nothing else), so
+// (a count and up to two buttons, drawn by paginate and nothing else), so
 // it is already one bar with one shape everywhere, which is what the rule
 // below is for. It reached this check for the first time when the Jobs tab
 // was paged, because every other paginated list is in a notebook whose
 // fixture is too short to draw one.
 // ...and a segmented switch (.pseg: Deploy key / Access token, Dark / Light,
-// Cards / List) is one choice, not a set of verbs (R216).
-// ...nor a list of rows you open (the Roles tab's accounts and roles, R255
-// step 9: the rows-you-open rule), whose rows are rows that happen to be
+// Cards / List) is one choice, not a set of verbs.
+// ...nor a list of rows you open (the Roles tab's accounts and roles:
+// the rows-you-open rule), whose rows are rows that happen to be
 // pressed, not verbs.
-// ...and a row of chips (the chips rule, R216): a view's groups, one in
+// ...and a row of chips (the chips rule): a view's groups, one in
 // force, never a set of verbs. No fixture drew two groups before the
-// Library's kinds (R170), which is when the row first met this check.
-// ...nor the Files page's places (the operator, 12 Nov: a file explorer's
+// Library's kinds, which is when the row first met this check.
+// ...nor the Files page's places (a file explorer's
 // column of the node's roots): rows you open, as a list of rows is.
 const NOT_A_BAR = ['nbtabs', 'nbgroups', 'nbsub', 'foot', 'pagemore', 'pseg', 'rlist', 'chips', 'fxplaces'];
 
@@ -510,12 +540,12 @@ async function language(){
       return { status: s.querySelector('.sst')?.textContent?.trim() || '',
                // The cursor says whether it folds: a pointer where a press
                // folds it, the plain arrow on a page's section at a desk,
-               // which stands open (sectFixed, the operator, 18 Oct).
+               // which stands open (sectFixed).
                skin: [c.minHeight, c.fontWeight, c.cursor === (sectFixed(s.parentElement) ? 'default' : 'pointer') ? 'cursor ok' : `cursor ${c.cursor}`].join('|') };
     });
-    // The voices (R210): a button speaks in the page's sans (the key caps
+    // The voices: a button speaks in the page's sans (the key caps
     // on the terminal tab are mono on purpose), never the browser's own
-    // default, which a dropped shorthand left every button in (B711); and a
+    // default, which a dropped shorthand left every button in; and a
     // notice under a row (.sub.warn, .sub.bad, .notice) is sans behind a
     // bar of its color, so it is told from the mono facts above it.
     // The first family named is what is compared: the page's stacks spell
@@ -531,8 +561,8 @@ async function language(){
       const c = getComputedStyle(n);
       return vis(n) && (/mono/i.test(c.fontFamily) || parseFloat(c.borderLeftWidth) < 2);
     }).map(n => `${named(n)} "${n.textContent.trim().slice(0, 20)}"`);
-    // Room between words and the buttons under them (R218 step 55, the
-    // operator, 18 Oct: text all but touching its buttons): a line of prose,
+    // Room between words and the buttons under them
+    // (text all but touching its buttons): a line of prose,
     // a hint or a facts list followed by an action bar keeps 8px or more.
     const tight = [...box.querySelectorAll('.sub, .hint, .note, p, dl.facts, .notice')].filter(t => {
       const n = t.nextElementSibling;
@@ -565,17 +595,35 @@ async function spanning(){
     // The rule's own number as well as the surface: a 700px field on a
     // 1080px tab is inside 90% and outside --ctl-w.
     const cap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-w')) * 16 || 480;
-    const LIM = Math.min(W * 0.9, cap + 2);
+    // On a phone a holder fills its surface to the gutter,
+    // the edge a section's presses end on: judged there
+    // against the two gutters, so one running past them still fails.
+    const phone = W <= 600;
+    const gut = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--row-x')) || 16;
+    const LIM = phone ? W - 2 * gut + 2 : Math.min(W * 0.9, cap + 2);
     const CTL = 'input:not([type=checkbox]):not([type=radio]), select, textarea, button';
-    const ROWS = '.actbar, .ctlrow, .setcell .ctl, .setfoot, .tcnode, .chips';
+    const ROWS = '.actbar, .ctlrow, .fcell > .ctl, .tcnode, .chips';
     // A tab strip is navigation, and the phone rule for one is the opposite
     // of a control's: its tabs share the row while they fit, and past that
-    // it scrolls under a finger with its edges faded as the dock's line does
-    // (the operator, 29 Oct).
+    // it scrolls under a finger with its edges faded as the dock's line does.
     const NAV = '.nbtabs, .switch, .subnav, .rlist';
     const vis = e => e.offsetHeight > 0 && e.getBoundingClientRect().width > 0;
     const out = [];
     const seen = new Set();
+    // A form's box (formBox) is capped as a whole, two columns of
+    // controls at most, and its fields fill it so its foot ends where they
+    // do: judged as one, never field by field.
+    const FORM = phone ? LIM : Math.min(W * 0.95, cap * 2 + 22);
+    for (const f of box.querySelectorAll('.fbox')){
+      const kids = [...f.querySelectorAll(CTL)].filter(vis);
+      kids.forEach(k => seen.add(k));
+      // Inside its padding: a form that carries the band's inset (a node's
+      // settings, a snapshot's restore) spans the band and its fields keep
+      // the gutters.
+      const fs = getComputedStyle(f);
+      const w = f.getBoundingClientRect().width - parseFloat(fs.paddingLeft) - parseFloat(fs.paddingRight);
+      if (kids.length && w > FORM) out.push(`fbox ${Math.round(w)}/${Math.round(W)}`);
+    }
     for (const row of box.querySelectorAll(ROWS)){
       // The document bar is a band, not a control row (filters at the left,
       // the action at the tab's right edge), so its union spans by design.
@@ -598,6 +646,10 @@ async function spanning(){
       const r = Math.max(...kids.map(k => k.getBoundingClientRect().right));
       if (r - l > LIM) out.push(`${row.className.split(' ')[0]} ${Math.round(r - l)}/${Math.round(W)}`);
     }
+    // What is left is a control in no holder. Nothing caps one alone
+    // (a form's box, a row of controls or a menu is capped, and its
+    // controls fill it), so one wider than the cap here is a control that
+    // fills its surface and wants a holder: a formBox or a .ctlrow.
     for (const e of box.querySelectorAll(CTL)){
       // `.slot` is a terminal pane, not `.term`: that is the terminal
       // COLUMN, which every document tab is inside, so the exclusion took
@@ -676,7 +728,7 @@ async function lineup(){
         // Where each one is, so a line that should not be one says why it is.
         off.push(`${line.map(c => `${name(c.e)}@${Math.round(c.r.bottom)}${
           c.e.closest('[data-sect]') ? `[${c.e.closest('[data-sect]').dataset.sect}]` : ''}`).join(' ')}`);
-      // ...and one height (the operator, 29 Sep: a field, a pulldown and a
+      // ...and one height (a field, a pulldown and a
       // button on one row were three sizes). A prose box that has wrapped
       // to a second line is taller by design and left out; a swatch is a
       // circle of its own.
@@ -723,31 +775,54 @@ async function unwrapped(){
     return { tall };
   });
 }
-// ---- tiles and facts (R216) --------------------------------------------------
+// ---- tiles and facts --------------------------------------------------
 // A row of tiles is one height with its numbers in the stat voice, and a
 // facts grid is labels in the note voice over values in mono: the two
 // shapes every tab draws the same way or not at all.
-// A section's first thing keeps room under its head, at every width (the
-// operator, 19 Oct: on a phone the first field met the head on every page,
+// A section's first thing keeps room under its head, at every width
+// (on a phone the first field met the head on every page,
 // the room having been the desk card's alone). Measured from the head's
 // foot to the first box drawn in the body, a page's own section at a page's
 // level, not one inside a row or a dialog.
 // Every row of controls wears the one class the cap and the line-up rules
-// read (R218 step 64): a row kind that forgot it would be capped by nothing,
+// read: a row kind that forgot it would be capped by nothing,
 // or each of its controls capped a second time, which is how three lists of
 // row kinds in the stylesheet drifted apart. Field rows, add rows, filter
 // rows and picker rows are the kinds the page draws.
 function rowsWearTheClass(){
-  return page.evaluate(() => [...document.querySelectorAll('.doc.on :is(.setrow, .addbar, .prefrow, .histbar, .logdays, .imgadd, .memadd, .uadd, .ndpaths, .ndname)')]
+  return page.evaluate(() => [...document.querySelectorAll('.doc.on :is(.setrow, .addbar, .prefrow, .histbar, .logdays, .imgadd, .uadd, .ndpaths)')]
     .filter(e => !e.classList.contains('ctlrow')).map(e => e.className.split(' ').slice(0, 3).join('.')));
 }
+// An add band whose button stands alone sits at the right of what it is in,
+// where a row's Edit and a section's actions are, and one with a field keeps
+// its button on the field's line (Add route stood alone at the left
+// over a table whose Edit was at the right; a hostname's Add fell under its
+// field). Each one on show, measured: the button's right edge against its
+// container's, and a field's button against the field's top.
+function addBarsPlaced(){
+  return page.evaluate(() => [...document.querySelectorAll('.doc.on .addbar')].filter(a => a.checkVisibility()).flatMap(a => {
+    const btns = [...a.querySelectorAll(':scope > button, :scope > a.btn')].filter(b => b.checkVisibility());
+    if (!btns.length) return [];
+    const field = a.querySelector(':scope > input:not([type=checkbox]):not([type=radio]), :scope > select, :scope > textarea');
+    const name = btns[btns.length - 1].textContent.trim().slice(0, 24);
+    if (field){
+      const f = field.getBoundingClientRect(), b = btns[0].getBoundingClientRect();
+      return Math.abs(b.top - f.top) > 6 && f.width > 120 && a.getBoundingClientRect().width > 360 ? [`${name}: under its field`] : [];
+    }
+    const box = (a.closest('.addline') || a.parentElement).getBoundingClientRect(), b = btns[btns.length - 1].getBoundingClientRect();
+    return box.right - b.right > 8 ? [`${name}: ${Math.round(box.right - b.right)}px short of the right`] : [];
+  }));
+}
 // A pulldown in a bar or a row is as wide as its longest answer and no wider
-// (the operator, 18 Nov: Sort and the wiki's page stretched across a phone):
+// (Sort and the wiki's page stretched across a phone):
 // each one on show measured against itself with its longest answer chosen
 // and nothing sizing it, which is how wide its longest answer makes it. Wider
 // is stretched; narrower is allowed only where its row has no room left,
 // which clips it. The pulldowns are the page's own PICKERS (page-docs.js),
-// so the check and what sizes them cannot drift apart.
+// so the check and what sizes them cannot drift apart. The one exception is
+// a phone's line of pulldowns beside a row's compact buttons (.pickshare):
+// there each fills its share flush to the buttons,
+// held instead to filling it exactly.
 function pickersFit(){
   return page.evaluate(() => {
     const ink = document.createElement('canvas').getContext('2d');
@@ -763,6 +838,13 @@ function pickersFit(){
       const own = s.getBoundingClientRect().width;
       s.selectedIndex = at;
       if (style === null) s.removeAttribute('style'); else s.setAttribute('style', style);
+      if (s.closest('.pickshare') && innerWidth <= 600){
+        // In its label, which takes the share: a bare pulldown there has
+        // no rule to fill one, and is said.
+        const share = s.parentElement.matches('label.pick') ? s.parentElement : null;
+        if (!share) return `${name} sits bare in a .pickshare line: a pulldown there is in its label.pick`;
+        return Math.abs(share.getBoundingClientRect().width - w) > 1 ? `${name} is ${Math.round(w)}px in a share of ${Math.round(share.getBoundingClientRect().width)}px it should fill` : '';
+      }
       if (w > own + 3) return `${name} is ${Math.round(w)}px for ${Math.round(own)}px of its longest answer`;
       if (w >= own - 3) return '';
       // Short of it: only where the row it sits in had no more to give.
@@ -774,16 +856,18 @@ function pickersFit(){
     }).filter(Boolean);
   });
 }
-// The forms rule (the operator, 4 Nov: fields crammed together, each page its
+// The forms rule (fields crammed together, each page its
 // own way): a label over its field, never beside it, and fields that do not
 // touch. A picker in a band or an action bar sits beside what it filters and
 // is not a form's field.
-function formsHold(){
-  return page.evaluate(() => {
+// ...on a page, or in the dialog on show (a dialog's form is on the
+// same grid).
+function formsHold(root = '.doc.on'){
+  return page.evaluate(root => {
     const out = new Set();
     const say = (e, why) => out.add(`${e.id || e.dataset?.k || e.name || e.getAttribute('aria-label') || e.tagName.toLowerCase()}: ${why}`);
-    const bar = '.actbar,.docbarrow,.histbar,.phead,.pghead,.sectjump,.tbl,table,.ndmline,.bar,.fnote,.wkpick,.dsrow,.addbar,.modal[hidden],[hidden],.skel,.term,.xterm';
-    const fields = [...document.querySelectorAll('.doc.on :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),select,textarea)')]
+    const bar = '.actbar,.docbarrow,.histbar,.phead,.pghead,.sectjump,.tbl,table,.ndmline,.bar,.fnote,.wkpick,.addbar,.modal[hidden],[hidden],.skel,.term,.xterm';
+    const fields = [...document.querySelectorAll(`${root} :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),select,textarea)`)]
       .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && !e.closest(bar); });
     for (const e of fields){
       const box = e.getBoundingClientRect();
@@ -805,7 +889,7 @@ function formsHold(){
       }
     }
     return [...out];
-  });
+  }, root);
 }
 function headRoom(){
   return page.evaluate(() => {
@@ -823,7 +907,7 @@ function headRoom(){
     return out;
   });
 }
-// Nothing in a section sits on its side wall (B864: the Nodes page's
+// Nothing in a section sits on its side wall (the Nodes page's
 // Network lines and Home's placeholder bars ran to the edge, each kept
 // there by a rule of its own page): every line of text and every control
 // in an open section's body starts at least 6px in from the section's box,
@@ -889,8 +973,8 @@ async function glance(){
       if (!dt || !dd) continue;
       if (!/monospace|Mono|Menlo|Consolas/i.test(getComputedStyle(dd).fontFamily)) bad.push('a fact value not in mono');
       if (px(getComputedStyle(dt).fontSize) > px(getComputedStyle(dd).fontSize)) bad.push('a fact label larger than its value');
-      // A column's values start at one line, whatever their labels' length
-      // (B76): one x per column of the grid, counted from the facts' own boxes.
+      // A column's values start at one line, whatever their labels' length:
+      // one x per column of the grid, counted from the facts' own boxes.
       if (CSS.supports('grid-template-columns', 'subgrid')){
         const cols = new Map();
         for (const f of dl.querySelectorAll(':scope > .fact')){
@@ -902,7 +986,7 @@ async function glance(){
         for (const xs of cols.values()) if (xs.size > 1) bad.push(`a facts grid whose values start at ${[...xs].join('/')}`);
       }
     }
-    // A table (R218 step 8): each row's cells start where the header's do,
+    // A table: each row's cells start where the header's do,
     // and the header is in the note voice under the cells' size.
     const tbad = [];
     for (const t of box.querySelectorAll('.tbl')){
@@ -926,7 +1010,7 @@ if (runs('a')) {
 // The four readings that change nothing on the page (the box and its bands,
 // the button language, what spans, what lines up) are taken on ONE visit to
 // each kind. They were four walks over 26 kinds, each paying the bring and
-// the settle again (R211: 0.5 to 0.8 s a visit, four times over).
+// the settle again (0.5 to 0.8 s a visit, four times over).
 // The row a page's tabs sit in, by page: one height on every page, under a
 // group's header or standing alone, with an action in it or not.
 // A page a press opens wears its Back header there instead of tabs, and is
@@ -958,6 +1042,10 @@ for (const kind of kinds){
   ok(m.bands > 0 && (m.lefts.length === 1 || !m.lefts.length && m.colLefts.length === 1),
      `[${kind}] every band starts at one x (${m.bands} bands at ${
        JSON.stringify(m.lefts)}${m.lefts.length > 1 ? ': ' + m.lefts.map(x => `${x} is ${m.who[x]}`).join('; ') : ''})`);
+  ok(!m.cellnotes.length,
+     `[${kind}] no table cell wears the notice's voice: a state there is a pill${m.cellnotes.length ? `; found: ${m.cellnotes.join('; ')}` : ''}`);
+  ok(!m.flush.length,
+     `[${kind}] words in a section stand in from its edge${m.flush.length ? `; against it: ${m.flush.join('; ')}` : ''}`);
   if (m.edges) ok(m.edges.length === 0,
      `[${kind}] no line at a desk runs to the page's edge: its content floats as cards${m.edges.length ? `; reaching it: ${m.edges.join(', ')}` : ''}`);
   if (m.colLefts.length) ok(m.colLefts.length === 1,
@@ -970,6 +1058,19 @@ for (const kind of kinds){
     .filter(x => x.checkVisibility() && getComputedStyle(x).display === 'list-item')
     .map(x => x.parentElement.className || x.textContent.trim().slice(0, 30)));
   ok(!marks.length, `[${kind}] every fold opens by the page's chevron, never the browser's marker${marks.length ? `; not: ${marks.join(', ')}` : ''}`);
+  // The running ring (runAttr's data-running) is on a button only while its
+  // work runs: the button dead, the attribute its running word. An attribute
+  // of another meaning by that name drew a live button as a ring with no word.
+  const rings = await page.evaluate(() => [...document.querySelectorAll('#pane0 .doc.on [data-running]')]
+    .filter(b => !b.disabled || !/[a-z]{3}/i.test(b.dataset.running || ''))
+    .map(b => `${(b.textContent.trim() || b.tagName).slice(0, 24)} (data-running="${b.dataset.running}")`));
+  ok(!rings.length, `[${kind}] a button wears the running ring only while it is dead and says what runs${rings.length ? `; not: ${[...new Set(rings)].join(', ')}` : ''}`);
+  // A pill in a form cell rides its label's line. A cell is a column, so a
+  // pill dropped into it as a child of its own was stretched across the
+  // cell on a line by itself (every switch's default pill, on a phone).
+  const widePills = await page.evaluate(() => [...document.querySelectorAll('#pane0 .doc.on .fcell > .pill')]
+    .map(p => `${p.textContent.trim()} after ${(p.previousElementSibling?.textContent || '').trim().slice(0, 30)}`));
+  ok(!widePills.length, `[${kind}] no pill is a form cell's own child, stretched across it${widePills.length ? `; found: ${[...new Set(widePills)].slice(0, 4).join('; ')}` : ''}`);
   // A search box in a page's bar keeps a search's room at a desk: the
   // pickers beside it take their own width, never the whole bar.
   const narrow = await page.evaluate(() => [...document.querySelectorAll('#pane0 input[type=search]')]
@@ -982,7 +1083,7 @@ for (const kind of kinds){
        m.controls} checked)`);
   }
   // Nothing between a page's sections, and its pills (its chips and its
-  // jump bar) before the first of them (the operator, 25 Oct: a line between
+  // jump bar) before the first of them (a line between
   // Toolchains and Tool packs, and Storage's jump bar mid-page).
   const shape = await page.evaluate(() => {
     const host = document.querySelector('.doc.on');
@@ -1005,7 +1106,7 @@ for (const kind of kinds){
         late.push(named(b));
     });
     // Above the first section, only what a page's top is made of: its
-    // tiles, its chips and jump bar, and its head (the operator, 25 Oct: no
+    // tiles, its chips and jump bar, and its head (no
     // loose words at a page's top; a page says what it knows the way a
     // node's head does, its name, its state and its facts).
     // Words at its top: a hint or a status line before its first section,
@@ -1027,8 +1128,8 @@ for (const kind of kinds){
   ok(shape.loose.length === 0, `[${kind}] its top says what it knows in a head, not in loose words${shape.loose.length ? `; loose: ${shape.loose.join(' | ')}` : ''}`);
   ok(shape.between.length === 0, `[${kind}] nothing stands between its sections${shape.between.length ? `; between: ${shape.between.join(', ')}` : ''}`);
   ok(shape.late.length === 0, `[${kind}] its pills are at its top, before its first section${shape.late.length ? `; after it: ${shape.late.join(', ')}` : ''}`);
-  // No button on a line of its own at a page's top (the operator, 29 Oct:
-  // "a line in one, weird text above the button on the other"): a bar, a
+  // No button on a line of its own at a page's top
+  // ("a line in one, weird text above the button on the other"): a bar, a
   // control row or a band over the list holding nothing but buttons, or a
   // head's one action left under its facts rather than in its corner.
   const lone = await page.evaluate(() => {
@@ -1099,6 +1200,8 @@ for (const kind of kinds){
   ok(side.length === 0, `[${kind}] nothing in a section or a placeholder sits on its side wall${side.length ? `; on it: ${side.slice(0, 8).join(', ')}` : ''}`);
   const bare = await rowsWearTheClass();
   ok(bare.length === 0, `[${kind}] every row of controls wears .ctlrow${bare.length ? `; not: ${[...new Set(bare)].join(', ')}` : ''}`);
+  const adds = await addBarsPlaced();
+  ok(adds.length === 0, `[${kind}] an add band's lone button stands at the right, and a field's beside it${adds.length ? `; not: ${[...new Set(adds)].join('; ')}` : ''}`);
   const forms = await formsHold();
   ok(forms.length === 0, `[${kind}] its forms hold the rule: a label over its field, fields not touching${forms.length ? `; not: ${forms.slice(0, 10).join('; ')}` : ''}`);
   const wide = await pickersFit();
@@ -1135,7 +1238,7 @@ await section("a page's tab row on a phone", async () => {
 });
 // A group's head (Machines, Build, Containers) is one row a little taller
 // than its tab row, at a desk and on a phone: the node's picker and its
-// state pill, no facts line under them (the operator, 17 Nov).
+// state pill, no facts line under them.
 await section("a group's head is one row", async () => {
   const got = {};
   for (const w of [1280, 393]){
@@ -1165,7 +1268,7 @@ if (runs('a')) {
 // docs/design-language.md, Document tabs: `.loading` while it waits and
 // `.empty` when there is nothing, inside the list. Read off the SOURCE, since
 // an empty state is only on screen when the data happens to be empty, and the
-// fixtures are not. Five classes were doing these two jobs (R70 step 3).
+// fixtures are not. Five classes were doing these two jobs.
 await section("one loading line and one empty state", async () => {
   const { readdirSync, readFileSync } = await import('node:fs');
   // Not `new URL`: URL in this file is the dashboard's address, from lib.mjs.
@@ -1194,7 +1297,7 @@ if (runs('a')) {
 await section("colors and corners are tokens", async () => {
   const { readFileSync } = await import('node:fs');
   const path = await import('node:path');
-  // The stylesheet's files, a cascade layer each (R9 step 4), rule by rule:
+  // The stylesheet's files, a cascade layer each, rule by rule:
   // a scheme's own rules (its tokens, and a hull of its own like Nostromo's,
   // scoped by data-theme or data-mode) define hex; nothing else does.
   const dir = path.resolve(import.meta.dirname, '..');
@@ -1243,15 +1346,15 @@ for (const kind of kinds){
   ok(!F.err && F.bare.length === 0,
      `[${kind}] every fold is remembered across a redraw${
        F.err ? ` (${F.err})` : F.bare.length ? `: ${[...new Set(F.bare)].join('; ')}` : ''}`);
-  // A poll that brings nothing new writes nothing (R218 step 10): the page,
+  // A poll that brings nothing new writes nothing: the page,
   // its bar, the rail and the dock stay the very nodes they were, so a
   // pointer resting on one keeps its hover and nothing fades in again. Read
   // over a third status read, the first two letting the page's own fetches
   // land; the header's uptime and the doctor's "ran 2 min ago" are the
-  // things that move with time (B814: it aged across a minute in the window).
+  // things that move with time (it aged across a minute in the window).
   // The first two reads and what they set off landed before the third is
   // watched: two fixed pauses of 600 ms were not that under a whole run's
-  // load, and the Settings page's own read landed in the window (17 Nov).
+  // load, and the Settings page's own read landed in the window.
   await page.evaluate(async () => { await refresh(); await refresh(); });
   await settled(page, { quiet: 600, cap: 20000 });
   const quietRead = await page.evaluate(async () => {
@@ -1269,7 +1372,7 @@ for (const kind of kinds){
     }));
     // ...unless it did bring something: a token the page follows that moved
     // in the window (a node's heartbeat on the Nodes page) is news the page
-    // is right to draw (B789), counted as page-poll.js counts it.
+    // is right to draw, counted as page-poll.js counts it.
     const r0 = { ...revs };
     mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
     await refresh(); await new Promise(r => setTimeout(r, 600));
@@ -1280,7 +1383,7 @@ for (const kind of kinds){
   ok(quietRead.seen.length === 0 || quietRead.moved.length > 0,
      `[${kind}] a status read that brings nothing new writes nothing${quietRead.seen.length ? ': ' + quietRead.seen.slice(0, 6).join('; ') : ''}${
        quietRead.moved.length ? '; moved: ' + quietRead.moved.join(', ') : ''}`);
-  // A draw adds no listener to what the last draw kept (R244 step 3): a
+  // A draw adds no listener to what the last draw kept: a
   // patch keeps the page's elements, so a handler wired with
   // addEventListener at every draw is wired once more each time and a press
   // runs it twice. Set as a property (onclick =) it is the same handler
@@ -1319,10 +1422,10 @@ for (const kind of kinds){
     return [...new Set(window.__lsn.got.filter(x => before.has(x.el)).map(x => `${name(x.el)} ${x.type}`))];
   }, kind.startsWith('notebook:') ? kind.slice('notebook:'.length) : '');
   ok(wired.length === 0, `[${kind}] a draw adds no listener to what the last draw kept${wired.length ? ': ' + wired.slice(0, 6).join('; ') : ''}`);
-  // What a draw brings is the draw's own (R9 step 6, drawn): on the page as
+  // What a draw brings is the draw's own (drawn): on the page as
   // drawn, every proseline is wired, no title is left to show as a
   // tooltip, and every data-style is applied. A draw that writes markup
-  // some way that does not call drawn() leaves one of these behind.
+  // some way that does not call drawn leaves one of these behind.
   const brought = await page.evaluate(() => {
     const on = e => !e.closest('template') && !(e instanceof SVGElement);
     const prose = [...document.querySelectorAll('textarea.proseline:not([data-prose])')].filter(on);
@@ -1384,7 +1487,7 @@ for (const kind of kinds){
 if (runs('a')) {
 // ---- adding goes at the top ------------------------------------------------
 // The control that adds to a notebook view is the last button on its control
-// row, the primary (R109), its form unrolling under that row; one that adds
+// row, the primary, its form unrolling under that row; one that adds
 // to a section is the first band inside it, above the list. Never at the
 // foot, where a phone scrolled past every row to find it. Measured on each
 // view that has one, against its head row and the first row of its list.
@@ -1468,13 +1571,13 @@ await section("the notebook's head row", async () => {
   // Read the ruler when it has STOPPED MOVING, rather than after a fixed
   // pause. 150ms was enough on an idle box and not on a loaded one, so the
   // Bugs view came back two pixels lower than every other about one run in
-  // three and this check went red for the suite rather than for the page
-  // (B116). Two agreeing reads is the condition; the pause was never the
+  // three and this check went red for the suite rather than for the page.
+  // Two agreeing reads is the condition; the pause was never the
   // thing being tested.
   const still = async (w) => {
     // The view's own reads landed first: a placeholder holds still for two
     // reads 50 ms apart under a whole run's load, and Analysis was measured
-    // so, two pixels low (B927).
+    // so, two pixels low.
     await settled(page, { quiet: 300, cap: 15000 });
     let last = null;
     for (let i = 0; i < 80; i++){
@@ -1510,11 +1613,11 @@ await section("the notebook's head row", async () => {
                drawn: !!head && head.offsetHeight > 0,
                top: head ? Math.round(head.getBoundingClientRect().top) : null,
                // The view's first band, wherever the CSS orders it: since the
-               // glance comes before the control row (d5dff08, the operator
-               // 29 Oct), the row's own top moves with the tiles over it.
+               // glance comes before the control row (d5dff08),
+               // the row's own top moves with the tiles over it.
                firstTop: Math.round(Math.min(...shown.map(e => e.getBoundingClientRect().top))),
                height: head ? Math.round(head.getBoundingClientRect().height) : null,
-               // The control row (R109): its search and its toggles at the
+               // The control row: its search and its toggles at the
                // left, its actions in an action bar after its spacer, the
                // primary, where there is one, last.
                right: !head || (() => {
@@ -1531,15 +1634,17 @@ await section("the notebook's head row", async () => {
                    && !n.matches('button, input, select, .actbar, .sp, .gbpicker, #dkSeg, .nbsaidslot'))).map(n => n.textContent.trim()).join(' ').slice(0, 60),
                glance: (() => {
                  const bad = [];
-                 // Tiles only in the glance's .tiles, the Containers page's shape.
+                 // The glance is a status line: phrases in its .pgline,
+                 // no tiles left.
                  const g = view.querySelector(':scope > .nbglance');
                  if (w !== 'settings' && !g) bad.push('no glance');
-                 if (g) for (const t of g.querySelectorAll('.tile')) if (!t.closest('.tiles') || !t.querySelector('.tv') || !t.querySelector('.tl')) bad.push('a tile out of shape');
-                 // Count-first: the row's first tile is how many of what
+                 if (g?.querySelector('.tile')) bad.push('a tile in the glance');
+                 if (g) for (const t of g.querySelectorAll('.pgl')) if (!t.closest('.pgline')) bad.push('a phrase out of its line');
+                 // Count-first: the line's first phrase is how many of what
                  // the view lists, a figure, before anything it says of them
-                 // (a tile still waiting on its read has no figure yet).
-                 const lead = g?.querySelector('.tiles .tile .tv')?.textContent.trim();
-                 if (lead && !/^\d/.test(lead)) bad.push(`its first tile reads ${lead.slice(0, 20)}, not a count`);
+                 // (one still waiting on its read has no figure yet).
+                 const lead = g?.querySelector('.pgline .pgl b')?.textContent.trim();
+                 if (lead && !/^\d/.test(lead)) bad.push(`its first phrase reads ${lead.slice(0, 20)}, not a count`);
                  // Every group of chips the view narrows by in one band.
                  const bands = [...view.querySelectorAll(':scope > .lfilter')].filter(b => b.checkVisibility());
                  if (bands.length > 1) bad.push(`${bands.length} chip bands`);
@@ -1556,7 +1661,7 @@ await section("the notebook's head row", async () => {
   ok(notFirst.length === 0,
      `every notebook view opens with its head row${notFirst.length ? `; not: ${notFirst.join(', ')}` : ''}`);
   // Within a pixel: a top on a half pixel rounds either way, 212 on one view
-  // and 213 on the next with nothing drawn differently (B504, B116).
+  // and 213 on the next with nothing drawn differently.
   const drawnHeads = Object.values(heads).filter(h => h.drawn);
   const topsAt = Object.values(heads).map(h => h.firstTop);
   ok(Math.max(...topsAt) - Math.min(...topsAt) <= 1,
@@ -1610,7 +1715,7 @@ await section("the notebook's lists keep one rhythm", async () => {
 ok(seenSects.size <= 1,
    `a section heading wears one skin everywhere (${JSON.stringify([...seenSects])})`);
 await section("B495: a password manager offers itself only where a password or an", async () => {
-  // B495: a password manager offers itself only where a password or an
+  // A password manager offers itself only where a password or an
   // account is asked for; every other field on the page says so, drawn
   // late or not.
   const loud = await page.$$eval('input, textarea', es => es.filter(e => {
@@ -1620,7 +1725,7 @@ await section("B495: a password manager offers itself only where a password or a
     return e.dataset.bwignore === undefined;
   }).map(e => e.id || e.name || e.className).slice(0, 8));
   ok(loud.length === 0, `every field that is not a password or an account tells password managers to stay away (${JSON.stringify(loud)})`);
-  // B533: Bitwarden honors data-bwignore only when its user opts in, and
+  // Bitwarden honors data-bwignore only when its user opts in, and
   // reads one textarea that names a public key as an add-an-SSH-key form,
   // then offers itself on every field labeled name, title or description.
   // So no textarea on the page may read as one, by Bitwarden's own words.
@@ -1638,7 +1743,7 @@ await section("B495: a password manager offers itself only where a password or a
   ok(sshy.length === 0, `...and no text box reads to Bitwarden as an SSH public key (${JSON.stringify(sshy)})`);
 });
 await section("The header's buttons are one box", async () => {
-  // The header's buttons are one box (the operator, 5 Oct): the bell stood
+  // The header's buttons are one box: the bell stood
   // taller and wider than the bug, gear and sign-out beside it on a desk.
   const hb = await page.$$eval('header > button', bs => bs.filter(b => b.offsetParent).map(b => {
     const r = b.getBoundingClientRect();
@@ -1664,8 +1769,8 @@ await section("The header's buttons are one box", async () => {
   ok(!desk.length && !phone.length, `...and each icon sits in the middle of its button, at a desk and on a phone (${JSON.stringify({ desk, phone })})`);
 });
 await section("The frame's lines of controls are one height each, as a page's are", async () => {
-  // The frame's lines of controls are one height each, as a page's are
-  // (B142): the header's search stood 32px beside 38px buttons, and the
+  // The frame's lines of controls are one height each, as a page's are:
+  // the header's search stood 32px beside 38px buttons, and the
   // dock's + and its pull 30px beside 34px tabs, at every width.
   const frameLines = () => page.$$eval('header, .pane .bar.dockbar', fs => fs.flatMap(f => {
     const cs = [...f.querySelectorAll('button, input, .dtab')].filter(e => e.offsetParent)
@@ -1685,6 +1790,41 @@ await section("The frame's lines of controls are one height each, as a page's ar
   ok(!desk.length && !phone.length,
      `the header's and the dock's controls are one height each, at a desk and on a phone (${JSON.stringify({ desk, phone })})`);
 });
+await section("A sub-nav's line follows its tab when the window is narrowed", async () => {
+  // The line under the tab on show is one element moved by a transform: left
+  // where a wider layout had the tab, it stood past the strip's end, the
+  // strip counted as running off its edge, and a scroll arrow sat over its
+  // last tab. With a group's last sub-tab in front, narrowed with no reload.
+  const last = await page.evaluate(() => {
+    const g = railGroups().find(g => g.key === 'containers');
+    const ks = (g?.tools || []).map(([k]) => k).filter(k => railAllows(k));
+    if (ks.length < 2) return '';
+    railGo('containers', ks[ks.length - 1]);
+    return ks[ks.length - 1];
+  });
+  if (!last){ ok(true, 'the Containers group has one page here: nothing to narrow'); return; }
+  await page.waitForSelector(`.pane .bar .subnav button.on[data-subnav="${last}"]`, { timeout: 10000 });
+  await arrived();
+  const read = () => page.evaluate(async () => {
+    const sub = document.querySelector('.pane .bar .subnav'), on = sub?.querySelector('button.on'), m = sub?.querySelector(':scope > .slmark');
+    if (!sub || !on || !m) return { err: 'no sub-nav, tab or line' };
+    await Promise.all(m.getAnimations().map(a => a.finished.catch(() => {})));
+    const tabs = [...sub.querySelectorAll('button')];
+    const end = Math.max(...tabs.map(b => b.offsetLeft + b.offsetWidth));
+    return { tab: [on.offsetLeft, on.offsetWidth], line: [new DOMMatrix(getComputedStyle(m).transform).m41, m.offsetWidth],
+             fits: end <= sub.clientWidth + 1, arrow: sub.classList.contains('chl') || sub.classList.contains('chr') };
+  });
+  const desk = await read();
+  await page.setViewportSize({ width: 393, height: 851 });
+  await atWidth(page, 393);
+  await frames();
+  const phone = await read();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await atWidth(page, 1280);
+  const same = r => !r.err && Math.abs(r.line[0] - r.tab[0]) <= 1 && Math.abs(r.line[1] - r.tab[1]) <= 1;
+  ok(same(desk) && same(phone) && (!phone.fits || !phone.arrow),
+     `the line stands under its tab at a desk and after the window is narrowed to a phone's width, and tabs that fit grow no scroll arrow (${JSON.stringify({ desk, phone })})`);
+});
 ok(seenReds.size <= 1,
    `a verb that cannot be undone is the same color everywhere (${JSON.stringify([...seenReds])})`);
 
@@ -1693,7 +1833,7 @@ ok(seenReds.size <= 1,
 // took drawPanes down, and with it the poll, the strip and every terminal.
 await section("The fence inside the one page", async () => {
   // Opened here, not only found: part b runs without part a's walk, which
-  // is what opened it in the whole file (R130).
+  // is what opened it in the whole file.
   await bring('findings');
   await page.evaluate(() => { const t = tabs.find(x => x.kind === 'findings');
                               if (t) focusTab(t.id); });
@@ -1800,20 +1940,20 @@ await section("what reads on a filled accent surface, on every scheme", async ()
                    'ember', 'abyss', 'plum', 'rust', 'ice', 'sepia'];
   const AA = 4.5;
   const bad = [];
-  // The pick measured is the page's sub-nav (R218 step 4: the strip and its
+  // The pick measured is the page's sub-nav (the strip and its
   // active tab are gone): Machines, whose Nodes is on. Its ground is the
   // bar's, showing through a tab with no fill of its own since 17 Oct.
   await page.evaluate(() => railGo('machines', 'nodes'));
   await page.waitForSelector('.pane .bar .subnav button.on', { timeout: 10000 });
   await arrived();
-  // ...in both halves of each (R216): the light half writes white on the
+  // ...in both halves of each: the light half writes white on the
   // same darkened accent, and its icons the same.
   for (const [t, mode] of SCHEMES.flatMap(t => [[t, ''], [t, 'light']])) {
     await page.evaluate(([th, m]) => { document.documentElement.dataset.theme = th;
       if (m) document.documentElement.dataset.mode = m; else delete document.documentElement.dataset.mode; }, [t, mode]);
     // Past the tab's own 150ms background transition: a dark half measured
     // 120ms after a light one read a blend of the two, and a fixed wait
-    // read one under load too (B811), so its transitions are waited out:
+    // read one under load too, so its transitions are waited out:
     // begun, by the frame drawn in the new scheme, and then ended, below.
     await frames();
     const r = await page.evaluate(async () => {
@@ -1878,7 +2018,7 @@ await section("good, warning and error are one trio on every scheme, and a warni
       const lum = a => 0.2126 * lin(a[0]) + 0.7152 * lin(a[1]) + 0.0722 * lin(a[2]);
       const R = (a, b) => { const x = lum(px(a)), y = lum(px(b)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
       // The wash as the page resolves it: a mix over --ground since the
-      // operator's see-through band (17 Nov), which a canvas cannot read
+      // operator's see-through band, which a canvas cannot read
       // from the token's text.
       const probe = document.createElement('div');
       probe.style.background = 'var(--warn-wash)';
@@ -1899,10 +2039,26 @@ await section("good, warning and error are one trio on every scheme, and a warni
   await page.evaluate(() => { delete document.documentElement.dataset.theme; delete document.documentElement.dataset.mode; });
   if (seen.dark.size !== 1) bad.push(`the dark half's trio differs by scheme: ${[...seen.dark].join(' | ')}`);
   if (seen.light.size !== 1) bad.push(`the light half's trio differs by scheme: ${[...seen.light].join(' | ')}`);
+  // ...and the design language names that warning and error for every
+  // theme, never a pair the page does not draw (each theme in the
+  // record carried its own).
+  {
+    const { readFileSync } = await import('node:fs');
+    const { dirname, join } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const doc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'docs', 'design-language.md'), 'utf8');
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',');
+    // Each half's pair: a theme's light half is listed under it with its own.
+    const [, warnD, errD] = ([...seen.dark][0] || '').split(' '), [, warnL, errL] = ([...seen.light][0] || '').split(' ');
+    const said = [...doc.matchAll(/\| `--(warn|bad)` \| `(#[0-9a-fA-F]{6})` \|/g)].map(m => [m[1], m[2], rgb(m[2])]);
+    const off = said.filter(([k, , v]) => !(k === 'warn' ? [warnD, warnL] : [errD, errL]).includes(v));
+    if (!said.length) bad.push('the design language names no --warn or --bad');
+    if (off.length) bad.push(`the design language names a ${[...new Set(off.map(([k, h]) => `${k} ${h}`))].join(', ')} the page does not draw`);
+  }
   ok(bad.length === 0, `one trio on all ${SCHEMES.length} schemes in each half, and a warning's band its own wash with its words at AA${bad.length ? `: ${bad.join('; ')}` : ''}`);
 });
 
-// What floats over the page stands off it (the operator, 18 Nov: a tour's
+// What floats over the page stands off it (a tour's
 // card read as part of the page): the tour, the header's pop-outs, a row's
 // menu, a help pop, the More sheet and a toast wear --float, a step brighter
 // than the panel in the dark half and white in the light, on every scheme,
@@ -1953,11 +2109,11 @@ if (runs('b')) {
 // on the document box, which painted its own ground: the ground faded in
 // with the content, over the pane's black, so every switch to a notebook
 // opened on a black pane for its first frames, and nostromo's on the bare
-// hull (the operator, 27 Sep). The ground is the stack's now. Measured on
+// hull. The ground is the stack's now. Measured on
 // the first frame itself: whatever the switch starts is held at its start,
 // the pane is photographed and its pixels read through a canvas, and that
 // frame has to be the ground the settled tab stands on (its commonest
-// color) with no black in it. Every kind in one scheme, the notebook in
+// color once what stands on it is set aside) with no black in it. Every kind in one scheme, the notebook in
 // every scheme, the schemes read off the page's own list.
 await section("a document arrives on its own ground, on every scheme", async () => {
   const frame = async () => {
@@ -2028,13 +2184,13 @@ await section("a document arrives on its own ground, on every scheme", async () 
     if (!id) return { ok: false, said: `no ${kind} tab to switch to` };
     const held = await switchHeld(id);
     // The page going out is still drawn in this frame, fading over it (a
-    // crossfade, the operator, 16 Oct): set aside for the reading, so the
+    // crossfade): set aside for the reading, so the
     // frame read is the ground the arriving page stands on. Put back by the
     // elements set aside, never by .leaving again: on a loaded box the
     // screenshot outlasts the page's 150ms timer, .leaving was off by then,
     // and the page set aside kept its hidden for good, so the crossfade
     // check read it hidden and the projects page later came to the front
-    // with none of its cards visible (B219).
+    // with none of its cards visible.
     await page.evaluate(() => { window.__aside = [...document.querySelectorAll('.pane .stack > .doc.leaving')];
       window.__aside.forEach(e => { e.style.visibility = 'hidden'; }); });
     const first = await frame().finally(() => page.evaluate(() => {
@@ -2046,7 +2202,13 @@ await section("a document arrives on its own ground, on every scheme", async () 
     await page.waitForFunction(() => !document.querySelector('.pane .stack > .doc.leaving'),
                                null, { timeout: 10000 }).catch(() => {});
     await motionOver();
-    const settled = await frame();
+    // The ground the settled page stands on, read with what stands on it
+    // set aside: cards are in front of the page, so on a page that is
+    // mostly cards the commonest color of the frame is a card's.
+    await page.evaluate(() => { window.__aside = [...document.querySelectorAll('.pane .doc.on > *')];
+      window.__aside.forEach(e => { e.style.visibility = 'hidden'; }); });
+    const settled = await frame().finally(() => page.evaluate(() => {
+      (window.__aside || []).forEach(e => { e.style.visibility = ''; }); window.__aside = []; }));
     const off = first.ground.some((v, i) => Math.abs(v - settled.ground[i]) > 2);
     return { ok: first.black < 0.005 && !off && held.includes('docIn'),
              said: `first frame ${first.black * 100}% black on rgb(${first.ground}), settled on rgb(${settled.ground}); ${
@@ -2054,7 +2216,7 @@ await section("a document arrives on its own ground, on every scheme", async () 
   };
   for (const kind of tabKinds){
     if (!DRIVERS[kind]) continue;
-    // A dock tab (the chat, R250 step 2) is not a page brought to the front
+    // A dock tab (the chat) is not a page brought to the front
     // over another in the same pane: it is the dock's body, which slides up
     // with the dock, and pressing it while it is in front puts the dock down.
     if (await page.evaluate(k => slotFor({kind: k}) === 1, kind)) continue;
@@ -2062,7 +2224,7 @@ await section("a document arrives on its own ground, on every scheme", async () 
     ok(r.ok, `[${kind}] brought to the front, its first frame is its own ground and only its content fades in (${r.said})`);
   }
   // ...and the page it replaces fades out over the same frames: a crossfade,
-  // not a blank between the two (the operator, 16 Oct).
+  // not a blank between the two.
   {
     await onlyDocs(['projects', 'notebook']);
     await bring('notebook:roadmap');
@@ -2070,7 +2232,7 @@ await section("a document arrives on its own ground, on every scheme", async () 
     await atRest();
     // The page going out read in the same task as the switch and the hold:
     // read after it, the page's own 150ms timer had taken .leaving off on a
-    // loaded box and the copy read hidden (B795).
+    // loaded box and the copy read hidden.
     const { held, out } = await page.evaluate(id => {
       focusTab(id);
       window.__held = document.getAnimations().filter(a => a.playState === 'running' || a.pending);
@@ -2088,7 +2250,7 @@ await section("a document arrives on its own ground, on every scheme", async () 
        `a switch between two pages is a crossfade, the one going out fading as the one coming in does (${held.join(', ') || 'nothing'}; out ${out})`);
   }
   // The line under a strip slides on transform alone, so the compositor runs
-  // it while the press draws the view (the operator, 18 Oct: it stuttered).
+  // it while the press draws the view (it stuttered).
   {
     await onlyDocs(['notebook']);
     await bring('notebook:roadmap');
@@ -2104,8 +2266,8 @@ await section("a document arrives on its own ground, on every scheme", async () 
     });
     ok(props && props.join() === 'transform', `a strip's line slides on transform alone (${props ? props.join(', ') : 'no slide'})`);
   }
-  // ...and what a press redraws inside a page fades through the same way
-  // (the operator, 18 Oct): a settings section, a role and a notebook view,
+  // ...and what a press redraws inside a page fades through the same way:
+  // a settings section, a role and a notebook view,
   // each leaving a still copy fading out on docOut's time while the new part
   // fades in on docIn's, and the copy gone soon after.
   for (const [label, kind, ready, press, ghost, fresh] of [
@@ -2153,7 +2315,7 @@ await section("a document arrives on its own ground, on every scheme", async () 
 });
 
 // Every page's bar is one control high, whatever it holds, and a picker's
-// word sits on its line, to its left (the operator, 19 Oct: a picker's word
+// word sits on its line, to its left (a picker's word
 // above it, a count alone and a count beside a button each made a bar of
 // its own height, and the content under each started somewhere else).
 await section("Every page's bar is one control high, whatever it holds, and a picker's", async () => {
@@ -2195,7 +2357,7 @@ await section("The same page, held to the same rules at phone width", async () =
      `a modal leaves with a tween rather than vanishing (${left.join(', ') || 'nothing animated'})`);
 });
 await page.setViewportSize({ width: 393, height: 851 });
-// A card turns over to its controls on a tween (R138): Edit, and the back
+// A card turns over to its controls on a tween: Edit, and the back
 // is on the screen whole, at a phone's width as at a desk's.
 await section("A card turns over to its controls on a tween", async () => {
   // The page on show's: the first card anywhere could be a page out of
@@ -2220,8 +2382,8 @@ await section("A card turns over to its controls on a tween", async () => {
 // The card is on its front again, its turn back over.
 await page.waitForFunction(() => !document.querySelector('.doc.on .pgrid .pcard.flipped'), null, { timeout: 10000 }).catch(() => {});
 await motionOver();
-// The same width rule at phone width, on every tab: the cap is min(--ctl-w,
-// 88%), and 88% is what bites here.
+// The same width rule at phone width, on every tab: a holder fills its
+// surface to the gutter there, and nothing runs past it.
 //
 // A phone starts every fold shut, and a control inside a shut fold has no
 // line to be measured on. Opened the way a person's press leaves them, which
@@ -2239,7 +2401,7 @@ for (const kind of kinds){
   await unfold();
   const S = await spanning();
   ok(!S.err && S.wide.length === 0,
-     `[${kind}] no control or row of controls spans the tab at phone width${
+     `[${kind}] no control or row of controls runs past the gutters at phone width${
        S.err ? ` (${S.err})` : S.wide.length ? `: ${S.wide.join(', ')}` : ''}`);
   await arrived();
   const L = await lineup();
@@ -2249,8 +2411,24 @@ for (const kind of kinds){
   ok(!L.err && L.sizes.length === 0,
      `[${kind}] every control on a line is one height at phone width${
        L.err ? ` (${L.err})` : L.sizes.length ? `: ${L.sizes.join('; ')}` : ''}`);
+  // A field too narrow for its placeholder's words shows short ones that
+  // fit (a field's text has a shorter version where
+  // the field is not long enough for it), never the first words of a long
+  // one cut off mid-word.
+  const phCut = await page.evaluate(() => {
+    const c = document.createElement('canvas').getContext('2d'), out = [];
+    for (const el of document.querySelectorAll('.doc.on input[placeholder], header input[placeholder]')){
+      if (!el.checkVisibility() || el.value || !el.placeholder) continue;
+      const cs = getComputedStyle(el); c.font = cs.font;
+      const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (c.measureText(el.placeholder).width > room + 1) out.push(`${el.id || el.getAttribute('aria-label') || el.className} "${el.placeholder}"`);
+    }
+    return out;
+  });
+  ok(phCut.length === 0,
+     `[${kind}] no field's placeholder is cut off at phone width${phCut.length ? `: ${phCut.join(', ')}` : ''}`);
   // An action bar on a phone shows at most five text buttons; what a row
-  // can do beyond its primary verbs is behind More (R210: seven wrapped to
+  // can do beyond its primary verbs is behind More (seven wrapped to
   // two lines, Remove alone on the second).
   const crowded = await page.$$eval('.doc.on .actbar', bars => bars.map(b => {
     const vis = e => e.offsetHeight > 0 && e.textContent.trim();
@@ -2260,11 +2438,29 @@ for (const kind of kinds){
   }).filter(Boolean));
   ok(crowded.length === 0,
      `[${kind}] an action bar shows at most five buttons at phone width${crowded.length ? `: ${crowded.join(', ')}` : ''}`);
-  // A tile's number is read whole at phone width (B150): three to a row,
+  // A tile's number is read whole at phone width: three to a row,
   // "11.1 TB" was cut to "11.1…" in a third of the screen.
   const cut = await page.$$eval('.doc.on .tile .tv', vs => vs.filter(v => v.offsetParent && v.scrollWidth > v.clientWidth + 1)
     .map(v => v.textContent.trim()));
   ok(cut.length === 0, `[${kind}] every tile's number is whole at phone width${cut.length ? `; cut: ${cut.join(', ')}` : ''}`);
+  // No tiles but Home's, and no facts grid open in a page's head unasked:
+  // what a page is about now is its status line.
+  const busy = await page.$$eval('.doc.on', ds => ds.flatMap(d => [
+    ...[...d.querySelectorAll('.tiles:not(.hometiles)')].filter(e => e.checkVisibility()).map(() => 'tiles'),
+    ...[...d.querySelectorAll('.pghead:not(.about) > dl.facts, .pghead:not(.about) > .pghfacts, .pgdet')].filter(e => e.checkVisibility()).map(() => 'a facts grid or a Details fold in the head')]));
+  ok(busy.length === 0, `[${kind}] a page's top is its status line, its other facts beside what they describe${busy.length ? `: ${busy.join(', ')}` : ''}`);
+  // ...and that line is in the page's head, a card at a desk, on every page
+  // alike (a bare line on some pages, a card on
+  // others, was all over the place): pageHead's, or a node's head card,
+  // which the page head was drawn after. A notebook view keeps its glance
+  // on its own row (a-notebook/views), and a section's own summary line is
+  // the section's.
+  if (!kind.startsWith('notebook:')){
+    const bare = await page.$$eval('.doc.on .pgline', ls => ls.filter(l => l.checkVisibility()
+      && !l.closest('.pghead, .ndrow > .grow, details.sect > :not(summary), .nbview'))
+      .map(l => l.textContent.replace(/\s+/g, ' ').trim().slice(0, 50)));
+    ok(bare.length === 0, `[${kind}] a page's status line is in its head, never a band of its own${bare.length ? `: ${bare.join(' | ')}` : ''}`);
+  }
   const room = await headRoom();
   ok(room.length === 0,
      `[${kind}] every section's first line keeps room under its head at phone width${room.length ? `; touching: ${room.join(', ')}` : ''}`);
@@ -2354,8 +2550,8 @@ await section("The Tests view needs rows to be measured on, and one of them a co
     + 'PASS  [+0.1s] ...and a continuation of it, whose follows line is drawn under the name\n'
     + '2 passed, 0 failed in 0.2s\n');
   execFileSync(join(HERE, '..', '..', 'aerie'), ['tests', 'ingest', '.bb-test-run.log'],
-    { cwd: `${DIR}/ws/alpha`, env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '',
-      DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha' } });
+    { cwd: `${DIR}/ws/alpha`, env: { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '',
+      DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: 'alpha' } });
 });
 // Measured on the document AND on the document box, because the box scrolls
 // on its own: the page reported no overflow while the Tests tab scrolled
@@ -2364,7 +2560,7 @@ await section("The Tests view needs rows to be measured on, and one of them a co
 // the one thing allowed past the edge: it scrolls by design.
 const sideways = () => page.evaluate(() => {
   // Every section open for the measurement: on a phone one stands open at a
-  // time (R184), and what is folded away is not measured, so the folds are
+  // time, and what is folded away is not measured, so the folds are
   // opened here and the one-at-a-time rule is held by its own check below.
   document.querySelectorAll('details.sect').forEach(d => { d.open = true; });
   const host = document.querySelector('.doc.on');
@@ -2377,8 +2573,8 @@ const sideways = () => page.evaluate(() => {
   // Inside a box that scrolls sideways by design (a diff's pre), what is
   // wide is that box's to scroll, never the page's: all sections stand open
   // on a phone since 8 Oct, so a diff is measured there now. A box that
-  // clips with an ellipsis (a closed toolchain row's one line, R218 step
-  // 22) hides what is past its edge, and nothing scrolls to it either.
+  // clips with an ellipsis (a closed toolchain row's one line)
+  // hides what is past its edge, and nothing scrolls to it either.
   const scrolls = e => {
     for (let a = e.parentElement; a && a !== box; a = a.parentElement)
       if ((/(auto|scroll)/.test(getComputedStyle(a).overflowX)
@@ -2414,7 +2610,7 @@ const sideways = () => page.evaluate(() => {
     widest,
     // Every control on a phone is the field size (--f-field, 11px mono): a 16px mono
     // field beside an 11px label is the loudest thing on the tab, and the
-    // operator asked for smaller text in every box (25 Sep). The 16px that
+    // operator asked for smaller text in every box. The 16px that
     // stops iOS Safari zooming the page into a typed field is iOS's alone,
     // under @supports (-webkit-touch-callout: none), a property only it
     // has, so this browser never sees it and this measures the rule for
@@ -2424,7 +2620,7 @@ const sideways = () => page.evaluate(() => {
   };
 });
 // A page of sections on a phone opens one at a time, its head the way back
-// (the operator, 19 Oct: a Back button of its own was a row spent, and sat
+// (a Back button of its own was a row spent, and sat
 // on the head): the head wears the chevron, and a press on it shows the
 // list again.
 for (const [kind, root, pick, head, open] of [
@@ -2475,7 +2671,7 @@ for (const kind of kinds){
       m.overflow}px over${m.widest ? `; ${m.widest.what} reaches ${m.widest.right}px` : ''})`);
     ok(m.loud.length === 0, `[${tag}] no control on a phone is inflated past the field size${
       m.loud.length ? `; inflated: ${m.loud.join(', ')}` : ''}`);
-    // One section open at a time on a phone (R184, the operator, 11 Oct):
+    // One section open at a time on a phone:
     // after a draw one stands open, and opening another shuts it. Measured
     // on a surface with two or more sections in one group; the measurement
     // above opened them all, so the draw's state is put back first.
@@ -2493,7 +2689,7 @@ for (const kind of kinds){
     // Every section on show is wired (wireSections), with data or without:
     // one that is not snaps open beside the rest on a phone, and the check
     // below needs two sections, which a page with nothing to show does not
-    // draw (B171: Storage and nginx, both never wired).
+    // draw (Storage and nginx, both never wired).
     const loose = await page.evaluate(() => [...(document.querySelector('.doc.on')?.querySelectorAll('details.sect > summary') || [])]
       .filter(s => s.checkVisibility() && !s.onclick).map(s => s.parentElement.dataset.sect || '(no key)'));
     ok(loose.length === 0, `[${tag}] every section is wired to fold as the rest do${loose.length ? `; not: ${loose.join(', ')}` : ''}`);
@@ -2540,11 +2736,11 @@ await section("the document and the framework are one thing", async () => {
   const { fileURLToPath } = await import('node:url');
   const { dirname, join } = await import('node:path');
   const doc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'docs', 'design-language.md'), 'utf8');
-  const helpers = ['docSurface', 'docSection', 'renderGuarded', 'busy'];
+  const helpers = ['docSurface', 'docSection', 'renderGuarded', 'busy', 'formBox', 'formField'];
   const missing = helpers.filter(h => !doc.includes(h));
   ok(missing.length === 0,
      `the design language names every helper the framework exposes${missing.length ? `; not: ${missing.join(', ')}` : ''}`);
-  const named = [...doc.matchAll(/`(docSurface|docSection|renderGuarded|busy|wireSections)\b/g)].map(m => m[1]);
+  const named = [...doc.matchAll(/`(docSurface|docSection|renderGuarded|busy|wireSections|formBox|formField)\b/g)].map(m => m[1]);
   const unreal = await page.evaluate(ns => ns.filter(n => typeof window[n] !== 'function'), [...new Set(named)]);
   ok(unreal.length === 0,
      `...and every helper the document names is a real function on the page${unreal.length ? `; not: ${unreal.join(', ')}` : ''}`);
@@ -2558,7 +2754,7 @@ await section("the document and the framework are one thing", async () => {
 }
 
 if (runs('c')) {
-// ---- a quiet page is quiet, and a tab opens once (R75 step 4) -------------
+// ---- a quiet page is quiet, and a tab opens once -------------
 // What the page asks the server for is measured, not assumed: the phone's
 // device probe filled the Jobs tab for weeks, and the Docker tab asked for
 // its listing three times per press, and nothing counted either. With
@@ -2566,6 +2762,38 @@ if (runs('c')) {
 // opening a tab asks each endpoint at most once, whichever kind it is. The
 // polls, the layout save an open makes, and the node list a picker fills
 // are the allowed noise.
+// ---- a page left open does not grow -------------------------
+// A tab left open for hours meets thousands of polls and redraws: each pass
+// here is one (a status read, a page drawn, another opened), and what the
+// page hangs on the window and the document, and the document itself, are
+// the same after a hundred of them as after the first ten.
+await section("a page left open does not grow", async () => {
+  await page.evaluate(() => {
+    const live = window.__ls = new Map();
+    for (const t of [window, document]){
+      const add = t.addEventListener, rm = t.removeEventListener;
+      t.__lsWas = [add, rm];
+      t.addEventListener = function(type, fn, o){ const k = (t === window ? 'w:' : 'd:') + type;
+        if (!live.has(k)) live.set(k, new Set()); live.get(k).add(fn); return add.call(this, type, fn, o); };
+      t.removeEventListener = function(type, fn, o){ live.get((t === window ? 'w:' : 'd:') + type)?.delete(fn); return rm.call(this, type, fn, o); };
+    }
+  });
+  const pass = () => page.evaluate(async () => {
+    for (const open of [openHome, openNodesTab, openSettingsTab, openProfileTab, openProjectsTab]){
+      open(); await refresh(); drawPanes();
+    }
+  });
+  const measure = () => page.evaluate(() => ({ listeners: [...window.__ls.values()].reduce((n, s) => n + s.size, 0),
+                                              nodes: document.getElementsByTagName('*').length }));
+  for (let i = 0; i < 4; i++) await pass();
+  const early = await measure();
+  for (let i = 0; i < 20; i++) await pass();
+  const late = await measure();
+  await page.evaluate(() => { for (const t of [window, document]){ [t.addEventListener, t.removeEventListener] = t.__lsWas; } });
+  ok(late.listeners - early.listeners <= 2 && late.nodes - early.nodes <= early.nodes * 0.05,
+     `a hundred page opens later the page holds as many listeners on the window and the document, and as much of a document, as after twenty (${JSON.stringify({ early, late })})`);
+});
+
 await section("a quiet page is quiet, and a tab opens once", async () => {
   const POLLS = new Set(['/api/status', '/api/revs', '/api/presence', '/api/layout', '/api/v1/nodes', '/api/live']);
   await page.evaluate(() => { for (const t of [...tabs]) if (t.kind !== 'term') dropTab(t.id); });
@@ -2574,7 +2802,7 @@ await section("a quiet page is quiet, and a tab opens once", async () => {
   await page.waitForFunction(() => tabOf(panes[0])?.kind !== 'home' || (homeData !== null && !readBusy('home')), null, { timeout: 20000 });
   // Which revisions moved over a window, read off the page's own tokens: a
   // re-read a moved token asked for is the page doing its job, not noise
-  // (B757: an earlier kind's job finishing inside the window re-read Home,
+  // (an earlier kind's job finishing inside the window re-read Home,
   // the Emulator page and the Docker page, and failed a run in three).
   // Counted as the page counts them: a token only one page draws (a node's
   // heartbeat, every poll) only while that page is on show.
@@ -2586,20 +2814,39 @@ await section("a quiet page is quiet, and a tab opens once", async () => {
     && (!REVS_PAGE_ONLY[k] || REVS_PAGE_ONLY[k]())));
   const MARK = () => page.evaluate(() => { window.__r0 = { ...revs }; });
   // Home's light read is a request of its own: opening Home asks the light
-  // one, to draw at once, and the whole one behind it (R218 step 5), and
+  // one, to draw at once, and the whole one behind it, and
   // counted as one endpoint the pair read as Home asking twice whenever its
-  // data had been let go before the open (B788).
+  // data had been let go before the open.
   await page.evaluate(() => { window.__f = {}; const f = window.fetch;
     window.fetch = (...a) => { const s = String(a[0]), u = /^\/api\/home\?light=1/.test(s) ? '/api/home?light' : s.split('?')[0];
       window.__f[u] = (window.__f[u] || 0) + 1; return f(...a); }; });
+  // ...and its timers: every timer made while it sits idle,
+  // kept while it waits, so an idle page holds as many as its polls do and
+  // makes no interval of its own.
+  await page.evaluate(() => {
+    const live = window.__tm = new Set(), st = window.setTimeout, ct = window.clearTimeout, si = window.setInterval, ci = window.clearInterval;
+    window.__tmWas = { st, ct, si, ci };
+    window.__iv = 0;
+    window.setTimeout = function(fn, ms, ...a){ const id = st.call(window, function(){ live.delete(id); return typeof fn === 'function' ? fn.apply(this, a) : undefined; }, ms); live.add(id); return id; };
+    window.clearTimeout = id => { live.delete(id); ct.call(window, id); };
+    window.setInterval = (...a) => { window.__iv++; return si.apply(window, a); };
+    window.clearInterval = id => ci.call(window, id);
+  });
   await MARK();
   await quietFor(8000);
   const idle = await page.evaluate(() => window.__f);
+  const timers = await page.evaluate(() => {
+    const got = { waiting: window.__tm.size, intervals: window.__iv };
+    Object.assign(window, { setTimeout: window.__tmWas.st, clearTimeout: window.__tmWas.ct, setInterval: window.__tmWas.si, clearInterval: window.__tmWas.ci });
+    return got;
+  });
+  ok(timers.intervals === 0 && timers.waiting <= 12,
+     `an idle page makes no interval and keeps only its polls' timers waiting (${JSON.stringify(timers)})`);
   const idleMoved = await MOVED();
   // Home re-reads on the jobs token and on nothing else.
   const noise = Object.keys(idle).filter(u => !POLLS.has(u) && !(/^\/api\/home/.test(u) && idleMoved.includes('jobs')));
   ok(noise.length === 0, `an idle page asks only its polls (${noise.length ? 'also ' + noise.join(', ') : Object.keys(idle).join(', ')}${idleMoved.length ? '; moved: ' + idleMoved.join(', ') : ''})`);
-  // ...and only so often (R218 step 10, against step 1's baseline of the
+  // ...and only so often (against step 1's baseline of the
   // revisions poll x20, the status poll x5 and the node list x4 in thirty
   // seconds on every page): a node's heartbeat moves only its numbers' own
   // token, which only the Nodes page reads, so Home reads neither the node
@@ -2614,13 +2861,18 @@ await section("a quiet page is quiet, and a tab opens once", async () => {
   await quietFor(5000);
   await quiet.waitForFunction(() => tabOf(panes[0])?.kind !== 'home' || (homeData !== null && !readBusy('home')),
                               null, { timeout: 20000 }).catch(() => {});
-  await quiet.evaluate(() => { window.__f = {}; const f = window.fetch;
+  await quiet.evaluate(() => { window.__f = {}; window.__r0 = { ...revs }; const f = window.fetch;
     window.fetch = (...a) => { const u = String(a[0]).split('?')[0]; window.__f[u] = (window.__f[u] || 0) + 1; return f(...a); }; });
   await quietFor(8000);
   const calm = await quiet.evaluate(() => window.__f);
+  // The registry's own token moving in the window is news, not a heartbeat:
+  // a job the walk above started ends late under a gate's load, and
+  // Home is right to read the nodes and the status once for it. Held to the
+  // count only while that token stood still, which is what the rule is about.
+  const news = await quiet.evaluate(() => window.__r0.nodes !== revs.nodes);
   await quiet.close();
-  ok(!calm['/api/v1/nodes'] && !calm['/api/presence'] && (calm['/api/status'] || 0) <= 1 && (calm['/api/revs'] || 0) <= 6,
-     `...and only so often: no node list or presence off their pages, the status poll at most once and the revisions poll at most six times in eight seconds (${JSON.stringify(calm)})`);
+  ok((!calm['/api/v1/nodes'] || (news && calm['/api/v1/nodes'] <= 1)) && !calm['/api/presence'] && (calm['/api/status'] || 0) <= (news ? 2 : 1) && (calm['/api/revs'] || 0) <= 6,
+     `...and only so often: no node list or presence off their pages, the status poll at most once and the revisions poll at most six times in eight seconds (${JSON.stringify(calm)}${news ? '; the nodes token moved' : ''})`);
   for (const kind of Object.keys(DRIVERS)){
     if (kind.startsWith('notebook:')) continue;
     // The last kind's close lands the page on Home, which is an open of its
@@ -2660,19 +2912,21 @@ await section("a quiet page is quiet, and a tab opens once", async () => {
 if (runs('c')) {
 // ---- a fold lasts for the page, and a reload starts it from the default ---
 // Open state is kept while the page lives and never stored (the design
-// language, Sections): closed by hand on a desktop, where the default is
-// open, it stays closed through the repaints and is open again after a
-// reload. Measured on the Nodes tab's Health section: a fixed section
-// rather than the first one found, because a tab that is still filling in
-// (the Docker manager redraws as its rows land) replaces the element
-// between the find and the close, and a close on a detached fold records
-// nothing, which read as the rule failing when only the sample had moved.
+// language, Sections). At a desk a page's own sections stand open and do not
+// fold at all, so a press on one's head changes
+// nothing, then or at the next repaint; measured on the Nodes tab's Health,
+// a fixed section rather than the first one found, since a tab still
+// filling in replaces the element between the find and the press. What does
+// fold at a desk is a dialog's section: one of the space's settings shut by
+// hand is shut when the dialog opens again, and open after a reload. (This
+// waited for the press to be recorded on Health, which a heartbeat's redraw
+// unrecorded again before the wait first looked: a flake of the gate's.)
 await section("a fold lasts for the page, and a reload starts it from the default", async () => {
   const kind = 'nodes', key = 'nodes:health';
   const sel = `.doc.on details.sect[data-sect="${key}"]`;
   // Opened if it is not there: the request-count block above closes every
   // tab, and whether one came back before this ran depended on the layout
-  // poll, which is the whole of B219.
+  // poll.
   const focus = async () => {
     const had = await page.evaluate(k => { const t = tabs.find(x => x.kind === k);
                                            if (t) focusTab(t.id); return !!t; }, kind);
@@ -2686,15 +2940,36 @@ await section("a fold lasts for the page, and a reload starts it from the defaul
   await atWidth(page, 1280);
   await focus();
   ok(await page.$eval(sel, d => d.open), `[${kind}] a section opens by default on a desktop (${key})`);
-  // A press on the summary, not `open = false`: only a fold somebody pressed
-  // is recorded, so that markup arriving open is never mistaken for a choice.
   await page.click(sel + ' > summary');
-  await page.waitForFunction(k => sectOpen[k] === false, key, { timeout: 5000 });
-  ok(true, `[${kind}] a fold closed by hand stays closed for the page (${key})`);
+  // Through a repaint: the list read again and drawn, as a heartbeat does.
+  await page.evaluate(async () => { await loadNodes(); drawPanes(); });
+  await settled(page, { quiet: 300, cap: 5000 });
+  const stood = await page.evaluate(([s, k]) => ({ open: document.querySelector(s)?.open, kept: sectOpen[k] }), [sel, key]);
+  ok(stood.open === true && stood.kept === undefined,
+     `[${kind}] a page's own section does not fold on a desktop, and a press on its head is not kept as a choice (${JSON.stringify(stood)})`);
+  // Read with $eval, which the harness's own fold-opening leaves be.
+  const rn = 'details.rngroup[data-sect="rn:agents"]';
+  const gear = async () => {
+    await page.evaluate(() => renameProject('alpha'));
+    await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+    await page.waitForFunction(s => !!document.querySelector(s)?.offsetHeight, rn, { timeout: 10000 });
+  };
+  const shutGear = async () => {
+    await page.evaluate(() => closeRename());
+    await page.waitForFunction(() => document.getElementById('rnmodal').hidden, null, { timeout: 5000 });
+  };
+  await gear();
+  ok(await page.$eval(rn, d => d.open), "[projsettings] a dialog's section opens by default (rn:agents)");
+  await page.$eval(rn + ' > summary', s => s.click());
+  await page.waitForFunction(s => !document.querySelector(s).open, rn, { timeout: 5000 }).catch(() => {});
+  await shutGear();
+  await gear();
+  ok(!await page.$eval(rn, d => d.open), '[projsettings] a fold closed by hand stays closed for the page (rn:agents)');
+  await shutGear();
   await page.reload(); await ready(page);
-  await focus();
-  ok(await page.$eval(sel, d => d.open),
-     `[${kind}] ...and a reload starts it from its default, open on a desktop`);
+  await gear();
+  ok(await page.$eval(rn, d => d.open), '[projsettings] ...and a reload starts it from its default, open');
+  await shutGear();
 });
 }
 
@@ -2728,11 +3003,20 @@ const DIALOGS = {
   firstsession: () => openBrief('alpha', ''),
   senddocker: () => openSendToDocker('ep.silon'), devenv: () => openDevEnv('ep.silon', 'main'),
   relocate: () => openRelocate('ep.silon', 'main'),
-  projsettings: () => renameProject('alpha'),
-  // Reset AerieOS (the operator, 12 Oct): the nodes to un-enroll first,
+  // ...with its Deploy section drawn as a space with a cluster kept has it
+  // (page-deploy.js), a record and Add environment's form open, so the
+  // records and their form are measured like the rest.
+  projsettings: async () => { renameProject('alpha');
+    for (let i = 0; i < 40 && rnDeploy === null; i++) await new Promise(r => setTimeout(r, 250));
+    rnDeploy = { envs: [{ name: 'staging', cluster: 'k_1', cluster_name: 'lab', namespace: 'alpha-staging', registry: '', when: 'push',
+                          branch: 'main', production: true }], clusters: [{ id: 'k_1', name: 'lab' }], kept: 1, may: true, why: '' };
+    rnEnvEdit = { i: -1, nsTyped: false, form: { name: 'prod', cluster: 'k_1', namespace: 'alpha-prod', registry: '', when: 'push',
+                                                 branch: 'main', production: false } };
+    rnDrawDeploy(); },
+  // Reset AerieOS: the nodes to un-enroll first,
   // what un-enrolling does, and the word. Opened, measured, never pressed.
   reset: () => askReset(),
-  // A conversation read from a notebook's Sessions view (R83): the
+  // A conversation read from a notebook's Sessions view: the
   // account's newest on alpha if it has one, else the same box with nothing
   // said in it, never a 404 the console would count.
   conversation: async () => {
@@ -2786,8 +3070,9 @@ async function dialogShape(pg = page){
       // A section's heading is a heading, as the h3 is: a long dialog's
       // groups are sections (the project settings, 7 Oct).
       // ...and so is a fold's that shows more (.chev), which carries its own
-      // inset as a section's does.
-      if (e.offsetHeight === 0 || e.closest('h3, .field, .foot, details.sect > summary, details.chev > summary')) return false;
+      // inset as a section's does. A form (formBox) is a band of its own:
+      // its fields in cells, its verbs in its foot.
+      if (e.offsetHeight === 0 || e.closest('h3, .field, .fbox, .foot, details.sect > summary, details.chev > summary')) return false;
       return [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
     }).map(e => `${e.tagName.toLowerCase()} "${e.textContent.trim().slice(0, 24)}"`);
     // One scroller, not two: a box that scrolls around a part that scrolls
@@ -2804,11 +3089,11 @@ async function dialogShape(pg = page){
     // A dialog of prose (About) may have headings; one of fields may not.
     // The verbs at the foot's right, after its .sp (the dialog's layout
     // rule): six dialogs had none and drew them at the left, under the
-    // toast stack's corner (B749).
+    // toast stack's corner.
     const fb = box.querySelector('.foot');
     const btns = fb ? [...fb.querySelectorAll('button')].filter(b => b.offsetWidth) : [];
     const gap = btns.length ? Math.round(fb.getBoundingClientRect().right - Math.max(...btns.map(b => b.getBoundingClientRect().right))) : 0;
-    // The census of the one shape (R50 step 81): its title the box's first
+    // The census of the one shape: its title the box's first
     // line, its foot the box's own, centered over the page, its width, and
     // the order of its foot (a state, the spacer, the verbs).
     const r = box.getBoundingClientRect();
@@ -2819,6 +3104,13 @@ async function dialogShape(pg = page){
       // Its title the first line, and one that shows: a notebook's rule hid
       // the sheet's while the element stood first (the dialog walk, 17 Nov).
       title: box.firstElementChild?.tagName === 'H3' && box.firstElementChild.offsetHeight > 0, ownFoot: !!box.querySelector(':scope > .foot, :scope > .dlgbody > .foot'),
+      // ...and in Perch's voice: the section voice,
+      // sentence case, a band a pop-out's height, never small capitals.
+      // ...and its foot at the box's foot, a held box's too (a box held
+      // at its tallest pane's height showed a shorter pane with its buttons
+      // under it and the rest of the height empty below them).
+      low: fb ? Math.round(r.bottom - fb.getBoundingClientRect().bottom) : null,
+      voice: (h => h ? `${getComputedStyle(h).textTransform} ${parseFloat(getComputedStyle(h).fontSize)} ${getComputedStyle(h).fontWeight} ${Math.round(h.getBoundingClientRect().height)}` : '')(box.querySelector(':scope > h3')),
       mid: r.height < innerHeight - 40 ? Math.round(r.top + r.height / 2 - innerHeight / 2) : 'tall', order };
     return { nested, loose: loose.slice(0, 3), h4: box.classList.contains('prose') ? 0 : box.querySelectorAll('h4').length,
              foot: !!fb && fb.offsetHeight > 0, gap, census };
@@ -2852,7 +3144,7 @@ for (const [name, open] of Object.entries(DIALOGS)) {
   const d = seen ? await dialogShape() : { err: 'nothing opened' };
   const id = await page.evaluate(() => [...document.querySelectorAll('.modal:not(.inline)')].find(m => !m.hidden)?.id || '');
   if (id) opened.add(id);
-  // One shape for every dialog (R50 step 81): its title the box's first
+  // One shape for every dialog: its title the box's first
   // line, its foot the box's own, centered over the page, its foot in the
   // rule's order (only a state before the spacer; the primary first among
   // the verbs; anything destructive last), and Escape puts it away.
@@ -2860,14 +3152,21 @@ for (const [name, open] of Object.entries(DIALOGS)) {
   const toks = String(c.order || '').split(' ').filter(Boolean), sp = toks.indexOf('sp'), verbs = toks.slice(sp + 1);
   const ordered = sp >= 0 && toks.slice(0, sp).every(t => t === 'state')
     && (!verbs.includes('P') || verbs[0] === 'P') && verbs.every((t, i) => t !== 'D' || verbs.slice(i).every(x => x === 'D'));
-  ok(!d.err && c.title && c.ownFoot && (c.mid === 'tall' || Math.abs(c.mid) <= 2) && ordered,
-     `[dialog ${name}] titled first, its foot its box's own in the rule's order, centered (${JSON.stringify(c)})`);
+  ok(!d.err && c.title && c.ownFoot && (c.mid === 'tall' || Math.abs(c.mid) <= 2) && ordered && (c.low === null || c.low <= 2),
+     `[dialog ${name}] titled first, its foot its box's own in the rule's order and at the box's foot, centered (${JSON.stringify(c)})`);
+  const [tt, tsize, tweight, th] = String(c.voice || '').split(' ');
+  ok(!d.err && tt === 'none' && +tsize >= 14 && +tweight >= 600 && +th >= 40,
+     `[dialog ${name}] its title in the section voice, sentence case, a band as tall as a pop-out's (${c.voice})`);
   ok(!d.err && d.loose.length === 0 && d.h4 === 0 && d.foot,
      `[dialog ${name}] its lines in .field bands, no h4, buttons in a .foot${
        d.err ? ` (${d.err})` : d.loose.length ? `: loose ${d.loose.join(', ')}` : d.h4 ? `: ${d.h4} h4` : !d.foot ? ': no foot' : ''}`);
   ok(!d.nested, `[dialog ${name}] scrolls in one place${d.nested ? `: ${d.nested}` : ''}`);
+  if (!d.err){
+    const fh = await formsHold('.modal:not([hidden]):not(.inline) > .box');
+    ok(fh.length === 0, `[dialog ${name}] a label over each field, and no field touching the one above it${fh.length ? `: ${fh.join('; ')}` : ''}`);
+  }
   ok(!d.err && d.gap <= 32, `[dialog ${name}] its verbs sit at the foot's right (${d.gap}px from its edge)`);
-  // The jump bar's chips sit in a row (the operator, 11 Oct): the dialog's
+  // The jump bar's chips sit in a row: the dialog's
   // field rule stacks a band's children, and the bar is a band.
   const jump = await page.evaluate(() => {
     const bar = [...document.querySelectorAll('.modal:not(.inline)')].find(x => !x.hidden)?.querySelector('.sectjump');
@@ -2921,7 +3220,7 @@ for (const [name, open] of Object.entries(DIALOGS)) {
   ok(!rhythm.err && rhythm.odd.length === 0,
      `[dialog ${name}] one rhythm down the band (${rhythm.want}px, ${rhythm.tight}px under a label)${
        rhythm.err ? ` (${rhythm.err})` : rhythm.odd.length ? `: ${rhythm.odd.join('; ')}` : ''}`);
-  // ...a press on the dimmed page around it puts it away (R50 step 81),
+  // ...a press on the dimmed page around it puts it away,
   // and so does Escape, each as a person shuts it: opened again for the
   // second. A dialog holding something said once keeps a stray press.
   const shut = () => page.waitForFunction(() => ![...document.querySelectorAll('.modal:not(.inline)')].some(m => !m.hidden),
@@ -2942,15 +3241,15 @@ for (const [name, open] of Object.entries(DIALOGS)) {
     null, { timeout: 3000 }).then(() => true).catch(() => false);
   ok(escaped, `[dialog ${name}] Escape puts it away`);
   // ...and the focus goes back to what opened it, so a keyboard carries on
-  // from where the person was (R50 step 81).
+  // from where the person was.
   const back = await page.evaluate(() => {
     const o = window.__dlgOpener, a = document.activeElement;
     const say = e => !e ? 'nothing' : e === document.body ? 'body' : e.id || e.dataset?.c || String(e.className || e.tagName.toLowerCase()).slice(0, 30);
     return { opener: say(o), now: say(a), same: !!o && a === o };
   });
   ok(escaped && back.same, `[dialog ${name}] the focus goes back to what opened it (${back.opener}; now on ${back.now})`);
-  // ...and Back puts it away with the page under it staying where it was
-  // (the operator, 17 Nov). Put away by Escape it gave its entry in the
+  // ...and Back puts it away with the page under it staying where it was.
+  // Put away by Escape it gave its entry in the
   // history back, so Back is the dialog's alone; one that keeps a stray
   // press holds none, and Back passes it by.
   if (!KEEPS_A_STRAY_PRESS[name]){
@@ -3008,7 +3307,7 @@ await section("and again on a small phone, where the room runs out first", async
       if (!box) return 'no dialog';
       const r = box.getBoundingClientRect(), f = box.querySelector(':scope > .foot, :scope > .dlgbody > .foot')?.getBoundingClientRect();
       const off = [r.left, r.top, innerWidth - r.right, innerHeight - r.bottom].map(Math.round);
-      // But for a question (R265): a sheet at the foot, edge to edge, as tall
+      // But for a question: a sheet at the foot, edge to edge, as tall
       // as its words and no taller, the page showing above it.
       if (modal.classList.contains('askdlg') && !modal.classList.contains('typed'))
         return off[0] || off[2] || off[3] ? `a question's sheet ${off.join(',')} in from the edges`
@@ -3061,13 +3360,266 @@ await section("a finger, not a pointer", async () => {
     .filter(b => b.offsetHeight > 0 && b.getBoundingClientRect().right > innerWidth + 1).map(b => b.textContent.trim()));
   ok(cut.length === 0, `...and the bar fits a fold's 344px cover${cut.length ? `: cut off ${cut.join(', ')}` : ''}`);
   // ...and the top bar's search keeps its 80px there, nothing in the header
-  // pushed past the edge to make room (B744, B290).
+  // pushed past the edge to make room.
   const top = await phone.evaluate(() => ({ jump: Math.round(document.getElementById('jump').getBoundingClientRect().width),
     over: [...document.querySelectorAll('header > *')].filter(e => e.offsetWidth > 0 && e.getBoundingClientRect().right > innerWidth + 0.5).map(e => e.id || e.className) }));
   ok(top.jump >= 80 && top.over.length === 0, `...and the top bar's search is at least 80px wide at 344, the header inside the screen (${JSON.stringify(top)})`);
   await phone.context().close();
 });
 }
+
+// What is drawn over a tint reads 4.5:1 or more: a pill, a
+// chip, the quiet voice, a placeholder and a note, each against the first
+// painted ground under it, in a theme of each family and both of its halves,
+// on two pages that hold every kind. Measured settled: the crossfade between
+// themes is off, or a color read mid-fade.
+if (runs('c')) await section("what is drawn over a tint reads 4.5:1 or more in every half of the themes", async () => {
+  const look = await newPage(browser, { viewport: { width: 1440, height: 1000 } });
+  await look.emulateMedia({ reducedMotion: 'reduce' });
+  await look.goto(URL); await ready(look);
+  const KINDS = { pill: '.pill', chip: '.chip, .chips button', quiet: '.hint, .dim, .sub, .bsum', placeholder: 'input[placeholder], textarea[placeholder]', note: '.notice, .warn, .bad' };
+  const low = [];
+  for (const hash of ['#/build/library', '#/spaces/alpha/roadmap']){
+    await look.evaluate(x => { location.hash = x; }, hash); await sleep(1500);
+    for (const t of ['default', 'nostromo', 'ember', 'moss', 'ice', 'plum']) for (const mode of ['dark', 'light']){
+      await look.evaluate(([t, mode]) => { applyTheme(t); applyMode(mode, { save: false }); }, [t, mode]);
+      await sleep(250);
+      const got = await look.evaluate(KINDS => {
+        const rgb = s => { s = s || '';
+          const c = /color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+%?))?\)/.exec(s);
+          if (c) return [c[1] * 255, c[2] * 255, c[3] * 255, c[4] === undefined ? 1 : c[4].endsWith('%') ? parseFloat(c[4]) / 100 : +c[4]];
+          const m = /rgba?\(([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:[ ,/]+([\d.]+%?))?/.exec(s); if (!m) return null;
+          return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : +m[4]]; };
+        const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+        const ground = e => { const layers = []; for (let x = e; x; x = x.parentElement){ const c = rgb(getComputedStyle(x).backgroundColor); if (c && c[3] > 0){ layers.push(c); if (c[3] >= 1) break; } }
+          let base = rgb(getComputedStyle(document.body).backgroundColor) || [0, 0, 0, 1];
+          for (const l of layers.reverse()) base = base.map((v, i) => i < 3 ? l[i] * l[3] + v * (1 - l[3]) : 1); return base; };
+        const out = [];
+        for (const [k, sel] of Object.entries(KINDS)){
+          for (const e of [...document.querySelectorAll(sel)].filter(x => x.checkVisibility() && x.getBoundingClientRect().width > 0
+                 && !x.closest('button:disabled, [aria-disabled="true"]') && (k === 'placeholder' ? !x.value : (x.textContent || '').trim())).slice(0, 40)){
+            const cs = getComputedStyle(e), ph = k === 'placeholder' ? getComputedStyle(e, '::placeholder') : null;
+            let fg = rgb(ph ? ph.color : cs.color); if (!fg) continue;
+            const a = fg[3] * (ph ? parseFloat(ph.opacity || '1') : 1) * parseFloat(cs.opacity || '1'), bg = ground(e);
+            fg = fg.slice(0, 3).map((v, i) => v * a + bg[i] * (1 - a));
+            const r = (Math.max(lum(fg), lum(bg)) + 0.05) / (Math.min(lum(fg), lum(bg)) + 0.05);
+            if (r < 4.5) out.push(`${k} ${String(e.className || e.tagName).split(' ')[0]} "${((ph ? e.placeholder : e.textContent) || '').trim().slice(0, 20)}" ${r.toFixed(2)}`);
+          }
+        }
+        return out;
+      }, KINDS);
+      low.push(...got.map(g => `${hash} ${t}/${mode}: ${g}`));
+    }
+  }
+  await look.evaluate(() => { applyTheme('default'); applyMode('dark', { save: false }); });
+  ok(low.length === 0, `pills, chips, the quiet voice, placeholders and notes read 4.5:1 or more in six themes' both halves${low.length ? `: ${[...new Set(low)].slice(0, 6).join('; ')}` : ''}`);
+  await look.close();
+});
+
+// A finger's target: at a phone's width every press is at least
+// the 24px WCAG asks, or nothing else to press lies within 12px of its center,
+// or it carries a press area of its own around its words (an absolutely
+// placed ::after); a link in a sentence is the sentence's.
+if (runs('c')) await section("every press at a phone's width is a finger's target", async () => {
+  const thumb = await newPage(browser, { viewport: { width: 393, height: 852 }, isMobile: ENGINE === 'chromium', hasTouch: ENGINE === 'chromium' });
+  await thumb.goto(URL); await ready(thumb);
+  const small = [];
+  for (const hash of ['#/spaces', '#/spaces/alpha/roadmap', '#/build/library', '#/machines/nodes', '#/jobs', '#/settings']){
+    await thumb.evaluate(x => { location.hash = x; }, hash); await sleep(1500);
+    small.push(...(await thumb.evaluate(() => {
+      const els = [...document.querySelectorAll('button, a[href], [role="button"], select, input[type="checkbox"], input[type="radio"], summary')]
+        .filter(e => e.checkVisibility() && !e.disabled);
+      const out = [];
+      for (const e of els){
+        const r = e.getBoundingClientRect();
+        if (!r.width || !r.height || (r.width >= 24 && r.height >= 24)) continue;
+        const after = getComputedStyle(e, '::after');
+        if (after.content !== 'none' && after.position === 'absolute') continue;
+        if (e.tagName === 'A' && /\S/.test((e.parentElement?.textContent || '').replace(e.textContent, ''))) continue;
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        if (!els.some(o => o !== e && !o.contains(e) && !e.contains(o) && (() => { const q = o.getBoundingClientRect();
+          return q.width && Math.hypot(Math.max(q.left - cx, 0, cx - q.right), Math.max(q.top - cy, 0, cy - q.bottom)) < 12; })())) continue;
+        out.push(`${e.tagName.toLowerCase()}.${String(e.className || '').split(' ')[0]} "${(e.textContent || e.getAttribute('aria-label') || '').trim().slice(0, 16)}" ${Math.round(r.width)}x${Math.round(r.height)}`);
+      }
+      return out;
+    })).map(x => `${hash} ${x}`));
+  }
+  ok(small.length === 0, `every press at 393 is 24px or has room or a press area of its own${small.length ? `: ${[...new Set(small)].slice(0, 6).join('; ')}` : ''}`);
+  await thumb.close();
+});
+
+// Every kind that opens, shuts or arrives moves: a section's fold, a
+// roadmap row's details, a bug's row, and the bell, the Doctor and a row's
+// More menu. Sampled each frame, one box at a time: a probe that read many
+// boxes a frame slowed the frames it measured and read its own stalls as
+// jumps. A box whose height changes between two frames while nothing of its
+// own animates has snapped (two frames far apart are not judged: a stall of
+// the machine's is not the page's); a pop-out first seen whole and at rest
+// arrived with a cut.
+if (runs('c')) await section("what opens, shuts or arrives moves, and never snaps", async () => {
+  const bad = [];
+  for (const [w, h, tag] of [[1440, 1000, 'desk'], [393, 852, 'phone']]){
+    const p = await newPage(browser, { viewport: { width: w, height: h } });
+    await p.goto(URL); await ready(p);
+    if (tag === 'desk') await p.evaluate(async () => {
+      await postJSON('/api/roadmap', { project: 'alpha', action: 'add', text: 'an item to open' });
+      await postJSON('/api/bugs', { project: 'alpha', action: 'add', title: 'a bug to open', repro: 'press it' });
+    });
+    const go = async hash => { await p.evaluate(x => { location.hash = x; }, hash); await sleep(1500); };
+    const fold = async (name, hash, press, box) => {
+      await go(hash);
+      // The page the address names, arrived and at rest, before anything on
+      // it is pressed: under a gate's load its sections were not drawn a
+      // second and a half in, and the press went to what stood there before
+      // it ("did not open or shut").
+      await p.waitForFunction(([x, s]) => location.hash.startsWith(x) && [...document.querySelectorAll('.doc.on ' + s)].some(e => e.checkVisibility()),
+                              [hash, press], { timeout: 20000 }).catch(() => {});
+      await settled(p, { quiet: 300, cap: 8000 });
+      await holdPoll(p);
+      for (const turn of [1, 2]){
+        const fr = await p.evaluate(([press, box]) => new Promise(done => {
+          // Its own tweens alone: a glow that never ends elsewhere would hide a snap.
+          const mine = el => el.getAnimations({ subtree: true })
+            .filter(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length;
+          const b = [...document.querySelectorAll(press)].find(e => e.checkVisibility());
+          if (!b) return done(null);
+          const el = b.closest(box) || b, out = [], t0 = performance.now();
+          // Watched for 670ms from the press itself, not from when it was
+          // asked for: a timer a loaded machine ran late left the fold no
+          // time inside a window counted from the start.
+          let pressed = 0;
+          const tick = () => {
+            out.push([performance.now() - t0, el.getBoundingClientRect().height, mine(el)]);
+            if (!pressed || performance.now() - pressed < 670) requestAnimationFrame(tick); else done(out);
+          };
+          requestAnimationFrame(tick);
+          setTimeout(() => { b.click(); pressed = performance.now(); }, 30);
+        }), [press, box]);
+        if (!fr){ bad.push(`${tag} ${name}: no ${press} on ${hash}`); break; }
+        if (Math.abs(fr[0][1] - fr[fr.length - 1][1]) < 3){ bad.push(`${tag} ${name} press ${turn}: did not open or shut`); continue; }
+        for (let i = 1; i < fr.length; i++){
+          const [t, hh, a] = fr[i], [pt, ph, pa] = fr[i - 1];
+          if (Math.abs(hh - ph) > 2 && !a && !pa && t - pt < 120){
+            bad.push(`${tag} ${name} press ${turn}: snapped ${Math.round(ph)}>${Math.round(hh)} at ${Math.round(t)}ms`); break;
+          }
+        }
+        await sleep(400);
+      }
+      await freePoll(p);
+    };
+    const arrive = async (name, hash, press, panel) => {
+      if (hash) await go(hash);
+      const first = await p.evaluate(([press, panel]) => new Promise(done => {
+        const mine = el => el.getAnimations({ subtree: true })
+          .filter(a => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).length;
+        const b = [...document.querySelectorAll(press)].find(e => e.checkVisibility());
+        if (!b) return done(`no ${press}`);
+        const t0 = performance.now();
+        const tick = () => {
+          const el = panel === '+' ? b.nextElementSibling : document.querySelector(panel);
+          if (el?.checkVisibility()) return done({ op: +getComputedStyle(el).opacity, moving: mine(el) });
+          if (performance.now() - t0 < 1500) requestAnimationFrame(tick); else done('never shown');
+        };
+        b.click(); requestAnimationFrame(tick);
+      }), [press, panel]);
+      if (typeof first === 'string') bad.push(`${tag} ${name}: ${first}`);
+      else if (first.op >= 0.99 && !first.moving) bad.push(`${tag} ${name}: shown whole at once, with no arrival`);
+      await p.keyboard.press('Escape'); await sleep(500);
+    };
+    if (tag === 'phone') await fold('a section', '#/machines/nodes', 'details.sect > summary', 'details');
+    else await fold('a section', '#/spaces/alpha/settings', 'details.sect > summary', 'details');
+    await fold('a roadmap row', '#/spaces/alpha/roadmap', '.roadmap .dtog', '.roadmap');
+    await fold('a bug row', '#/spaces/alpha/bugs', 'details.bug > summary', 'details.bug');
+    await arrive('the bell', '#/home', '#bBell', '#bellPanel');
+    await arrive('the Doctor', null, '#bDocDot', '#docPanel');
+    await arrive('a More menu', '#/containers', '.more > .moreb', '+');
+    await p.close();
+  }
+  ok(bad.length === 0, `a section, a roadmap row and a bug's row slide each way, and the bell, the Doctor and a More menu arrive, at a desk and on a phone${bad.length ? `: ${bad.slice(0, 6).join('; ')}` : ''}`);
+});
+
+// A form's foot: measured by where things are, not by their classes,
+// so a form however it was written is held. On every page at a desk and on a
+// phone: a bar's buttons stand 12px or more under the field above them and
+// end where the fields they serve end, and every form (a section or a dialog
+// holding two fields or more) is on the form grid. The forms not yet moved
+// onto formBox are named here, and the list only shrinks: a new form written
+// the old way fails at once, and one moved is taken off.
+const FORMS_TO_MOVE = new Set([]);
+if (runs('c')) await section("a form's buttons stand clear of its fields and end where they end", async () => {
+  const bad = [], moved = new Set();
+  for (const [w, h, tag] of [[393, 852, 'phone'], [1440, 1000, 'desk']]){
+    const p = await newPage(browser, { viewport: { width: w, height: h } });
+    await p.goto(URL); await ready(p);
+    // Every page of a split one and every section opened: Controller
+    // settings' one-field forms sat on its later pages, folded, and their
+    // Apply hung half a box past the field unmeasured.
+    // Profile is #/settings, the You group's page; Controller settings #/controller.
+    for (const hash of ['#/machines/clusters', '#/machines/nodes', '#/spaces/alpha/settings', '#/settings', '#/controller', '#/machines/storage', '#/people/users']){
+      await p.evaluate(x => { location.hash = x; }, hash); await sleep(1600);
+      const picks = await p.evaluate(() => [...document.querySelectorAll('.doc.on .ssplit > .snav [data-spick]')].map(e => e.dataset.spick));
+      for (const pick of picks.length ? picks : [null]){
+      if (pick){ await p.evaluate(s => document.querySelector(`.doc.on .ssplit > .snav [data-spick="${s}"]`)?.click(), pick); await sleep(900); }
+      await p.evaluate(() => document.querySelectorAll('.doc.on details.sect:not([open])').forEach(d => { d.open = true; }));
+      await sleep(900);
+      const got = await p.evaluate(() => {
+        const out = [];
+        const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility(); };
+        const root = document.querySelector('.doc.on') || document.body;
+        const fields = [...root.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]), select, textarea')]
+          .filter(e => vis(e) && !e.closest('.actbar, .docbarrow, .histbar, .phead, .pghead, .tbl, table, .chips, .slot, .xterm, .dmlog'));
+        // Where a form is known by: its section's key, else its field's id.
+        const whose = e => e.closest('details.sect')?.dataset.sect || e.id || e.name || e.tagName.toLowerCase();
+        for (const bar of [...root.querySelectorAll('.actbar, .foot')].filter(vis)){
+          const btns = [...bar.querySelectorAll(':scope > button, :scope > .more > button')].filter(vis);
+          if (!btns.length) continue;
+          const B = { top: Math.min(...btns.map(x => x.getBoundingClientRect().top)), left: Math.min(...btns.map(x => x.getBoundingClientRect().left)),
+                      right: Math.max(...btns.map(x => x.getBoundingClientRect().right)) };
+          const home = bar.closest('details.sect > .body, .modal .box, .fbox, .row, .doctab') || root;
+          const above = fields.filter(f => home.contains(f) && f.getBoundingClientRect().bottom <= B.top + 1);
+          if (!above.length) continue;
+          const last = above.reduce((a, f) => f.getBoundingClientRect().bottom > a.getBoundingClientRect().bottom ? f : a), L = last.getBoundingClientRect();
+          const gap = B.top - L.bottom;
+          if (gap < 12 && B.left < L.right && B.right > L.left) out.push([whose(last), `buttons ${Math.round(gap)}px under ${last.id || last.tagName.toLowerCase()}`]);
+          // A bar ends where the fields of its own section end: a dialog's
+          // foot under one of its sections (Delete space under File access,
+          // on a phone where the section's form stops short of the box)
+          // ends at the box, and that section's fields end at its own foot.
+          const served = above.filter(f => f.closest('details.sect') === bar.closest('details.sect'));
+          if (!served.length) continue;
+          const own = served.reduce((a, f) => f.getBoundingClientRect().bottom > a.getBoundingClientRect().bottom ? f : a);
+          const fr = Math.max(...served.map(f => f.getBoundingClientRect().right));
+          if (B.right - fr > 8 && B.top - own.getBoundingClientRect().bottom < 80) out.push([whose(own), `buttons end at ${Math.round(B.right)}, past the fields' ${Math.round(fr)}`]);
+        }
+        for (const home of [...root.querySelectorAll('details.sect > .body, .modal:not([hidden]) .box')].filter(vis)){
+          // A dialog of sections is judged section by section, so the dialog
+          // counts only what sits outside them.
+          const fs = fields.filter(f => home.contains(f) && !f.closest('details.sect details.sect')
+            && (home.matches('details.sect > .body') || !f.closest('details.sect')));
+          if (fs.length >= 2 && !fs.some(f => f.closest('.fgrid'))) out.push([home.closest('details.sect')?.dataset.sect || 'dialog', `${fs.length} fields off the form grid`]);
+        }
+        // A switch's pill keeps its word whole: beside a label that wraps on
+        // a phone it was squeezed until "default" broke across two lines.
+        for (const pill of [...root.querySelectorAll('.fcell .ndcap > .pill')].filter(vis)){
+          // Its words as the lines they are laid on: more than one is a break.
+          const words = document.createRange(); words.selectNodeContents(pill);
+          const lines = new Set([...words.getClientRects()].map(r => Math.round(r.top)));
+          if (lines.size > 1) out.push([whose(pill), `a switch's pill breaks its word across lines (${pill.textContent.trim()})`]);
+        }
+        return out;
+      });
+      for (const [k, why] of got){
+        if (FORMS_TO_MOVE.has(k)) moved.add(k);
+        else bad.push(`${tag} ${hash}${pick ? ` ${pick}` : ''} ${k}: ${why}`);
+      }
+      }
+    }
+    await p.close();
+  }
+  ok(bad.length === 0, `every form's buttons stand 12px clear of its fields and end where they end, on the form grid, at a desk and on a phone${bad.length ? `: ${[...new Set(bad)].slice(0, 6).join('; ')}` : ''}`);
+  const gone = [...FORMS_TO_MOVE].filter(k => !moved.has(k));
+  ok(gone.length === 0, `...and every form still named as not yet moved is still met, so the list only shrinks${gone.length ? ` (take off: ${gone.join(', ')})` : ''}`);
+});
 
 ok(page.errors.length === 0,
    `zero console errors${page.errors.length ? ': ' + page.errors[0] : ''}`);

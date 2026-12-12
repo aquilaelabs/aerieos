@@ -1,83 +1,132 @@
 {
- "about": "Copilot CLI, run by sessions as copilot",
+ "about": "GitHub's coding agent, Copilot CLI, as a session's agent: handed the briefing and held by AerieOS's guards through its own hooks. It signs in with a GitHub account, from its page or in its own terminal.",
  "agent": {
   "allow": {
-   "flag": "--allow-tool",
-   "how": "flag",
-   "rule": "shell({cmd}:*)"
+   "how": "none",
+   "says": "Copilot asks before each aerie command: its own rules can allow aerie only as a whole, which would let aerie run through unasked, so AerieOS hands it none. Its prompt offers Yes, and don't ask again for aerie in this repo, which is yours to choose for a space."
   },
-  "briefing": "instructions-file",
   "command": "copilot",
-  "guards": "hooks",
-  "install": {
-   "also": [],
-   "bin": ".local/bin/copilot",
-   "env": {},
-   "fetch": [
-    {
-     "found": {
-      "from": "github-asset"
-     },
-     "platform": "linux/amd64",
-     "sha256": "b91a96f2257297cfb67ed6784a2a658609a6b8c2ee2ded18af9c9abe8cc790ae",
-     "to": "dl/copilot.tar.gz",
-     "track": {
-      "repo": "github/copilot-cli",
-      "resolver": "github-release",
-      "trim_prefix": "v"
-     },
-     "url": "https://github.com/github/copilot-cli/releases/download/v{version}/copilot-linux-x64.tar.gz",
-     "version": "1.0.114"
-    },
-    {
-     "found": {
-      "from": "github-asset"
-     },
-     "platform": "linux/arm64",
-     "sha256": "a204154d4522a7c3aa73a65ba598e432f6aafe37d5fa31cf853163a27d98018e",
-     "to": "dl/copilot.tar.gz",
-     "track": {
-      "repo": "github/copilot-cli",
-      "resolver": "github-release",
-      "trim_prefix": "v"
-     },
-     "url": "https://github.com/github/copilot-cli/releases/download/v{version}/copilot-linux-arm64.tar.gz",
-     "version": "1.0.114"
-    }
-   ],
-   "fresh": "",
-   "pin": null,
-   "rev": 2,
-   "steps": [
-    [
-     "mkdir",
-     "-p",
-     "{home}/.local/bin"
-    ],
-    [
-     "tar",
-     "-xzf",
-     "{dir}/dl/copilot.tar.gz",
-     "-C",
-     "{home}/.local/bin"
-    ],
-    [
-     "chmod",
-     "755",
-     "{home}/.local/bin/copilot"
-    ]
-   ]
+  "efforts": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "hooks": {
+   "events": {
+    "asking": "permissionRequest",
+    "pre": "preToolUse",
+    "prompt": "userPromptSubmitted",
+    "stop": "agentStop"
+   },
+   "file": "hooks/{slug}.json",
+   "home": ".copilot",
+   "home_env": "COPILOT_HOME",
+   "log": {
+    "else": "session-state/{session}/events.jsonl",
+    "from": "payload"
+   },
+   "payload": {
+    "cwd": "cwd",
+    "input": "toolArgs",
+    "prompt": "prompt",
+    "session": "sessionId",
+    "stop_active": "stopHookActive",
+    "tool": "toolName",
+    "transcript": "transcriptPath"
+   },
+   "shape": "flat"
   },
-  "latest_url": "https://registry.npmjs.org/@github/copilot/latest",
-  "login_job": "copilot-login",
-  "logout_job": "copilot-logout",
-  "product": "Copilot CLI",
-  "provider": "GitHub",
-  "reported": "copilot",
-  "signin": {
+  "launch": {
+   "base": [
+    "--no-auto-update"
+   ],
+   "briefing": {
+    "env": "COPILOT_CUSTOM_INSTRUCTIONS_DIRS",
+    "file": "AGENTS.md",
+    "how": "dir-env"
+   },
+   "effort_args": [
+    "--reasoning-effort",
+    "{effort}"
+   ],
    "env": {
     "COPILOT_AUTO_UPDATE": "false"
    },
+   "first_prompt": {
+    "flag": "-i",
+    "how": "flag"
+   },
+   "model_args": [
+    "--model",
+    "{model}"
+   ],
+   "more_dirs": [
+    "--add-dir",
+    "{dir}"
+   ],
+   "respawn": {
+    "else": [
+     "--continue"
+    ],
+    "flag": "--resume",
+    "newest": "copilot"
+   },
+   "resume": {
+    "args": [
+     "--resume",
+     "{id}"
+    ],
+    "store": {
+     "at": "session-state/{id}/events.jsonl"
+    }
+   },
+   "signed_in": {
+    "comments": true,
+    "env": [
+     "COPILOT_GITHUB_TOKEN",
+     "GH_TOKEN",
+     "GITHUB_TOKEN"
+    ],
+    "field": [
+     "lastLoggedInUser",
+     "login"
+    ],
+    "file": "config.json"
+   },
+   "trust": {
+    "comments": true,
+    "file": "config.json",
+    "how": "json-list",
+    "key": "trustedFolders"
+   }
+  },
+  "log": "events",
+  "mcp": {
+   "file": ".copilot/mcp-config.json",
+   "key": "mcpServers"
+  },
+  "models": [
+   "auto",
+   "claude-sonnet-5.5",
+   "claude-opus-5.5",
+   "claude-haiku-5.5",
+   "gpt-6.1-sol",
+   "gpt-6-sol",
+   "gpt-5.6-sol",
+   "gpt-5-mini",
+   "gemini-4-argon",
+   "gemini-3.8-flash",
+   "grok-4.7"
+  ],
+  "name": "Copilot",
+  "page": {
+   "guards": "the same guards through Copilot's own hooks (before a tool, a prompt, the stop and its permission prompt), but for the house rules' recall after a summary, which it has no hook for, and the code map's hint"
+  },
+  "product": "Copilot CLI",
+  "provider": "GitHub",
+  "signin": {
    "flow": {
     "answers": [
      {
@@ -109,19 +158,87 @@
     "--device-code"
    ]
   },
-  "state": "hooks",
-  "tool": "copilot-cli",
-  "transcripts": ".copilot/session-state",
-  "update_job": "copilot-update"
+  "transcripts": {
+   "dir": ".copilot/session-state"
+  }
  },
- "format": 5,
- "framework": "5.2",
+ "format": 7,
+ "framework": "7.5",
+ "install": {
+  "fetch": [
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux/amd64",
+    "sha256": "c9ec5266742fda0c9f0bcdf7c68bb5a8cb85780ebbcbf58108f2070fd1f47de6",
+    "to": "dl/copilot.tar.gz",
+    "track": {
+     "repo": "github/copilot-cli",
+     "resolver": "github-release",
+     "trim_prefix": "v"
+    },
+    "url": "https://github.com/github/copilot-cli/releases/download/v{version}/copilot-linux-x64.tar.gz",
+    "version": "1.0.122"
+   },
+   {
+    "found": {
+     "from": "github-asset"
+    },
+    "platform": "linux/arm64",
+    "sha256": "64cd036c115c1accb2a4bf5225e2c1656b4afe46554d69004d12ab46b7c45db8",
+    "to": "dl/copilot.tar.gz",
+    "track": {
+     "repo": "github/copilot-cli",
+     "resolver": "github-release",
+     "trim_prefix": "v"
+    },
+    "url": "https://github.com/github/copilot-cli/releases/download/v{version}/copilot-linux-arm64.tar.gz",
+    "version": "1.0.122"
+   }
+  ],
+  "steps": [
+   [
+    "sh",
+    "{dir}/install.sh"
+   ]
+  ],
+  "verify": [
+   "sh",
+   "{dir}/verify.sh"
+  ]
+ },
+ "kind": "agent",
  "label": "Copilot",
+ "layout": {
+  "bin": [
+   "bin"
+  ],
+  "tool": "bin/copilot"
+ },
  "maker": "GitHub",
  "name": "copilot",
+ "notes": {
+  "from": "github-release",
+  "url": "https://github.com/github/copilot-cli/releases/tag/v{version}"
+ },
  "platforms": [
-  "linux/*"
+  "linux/amd64",
+  "linux/arm64"
  ],
- "terms": [],
+ "terms": [
+  {
+   "label": "GitHub Copilot CLI License",
+   "url": "https://github.com/github/copilot-cli/blob/main/LICENSE.md"
+  },
+  {
+   "label": "GitHub Terms of Service",
+   "url": "https://docs.github.com/en/site-policy/github-terms/github-terms-of-service"
+  },
+  {
+   "label": "GitHub's terms for GitHub Copilot",
+   "url": "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features#github-copilot"
+  }
+ ],
  "tier": "official"
 }

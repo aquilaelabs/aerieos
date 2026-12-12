@@ -1,6 +1,6 @@
-"""R77: a tool pack installs on a node the way a shipped toolchain does. A
+"""A tool pack installs on a node the way a shipped toolchain does. A
 copy laid out as the bundle a node unpacks (scripts/aerie, scripts/lib and the
-catalog, with the packs' toolpacks.json beside it, as workspace.bundle()
+catalog, with the packs' toolpacks.json beside it, as workspace.bundle
 writes it) installs a pack repository at its pinned commit into a scratch
 store, runs its install steps and its verify, and puts its bin on PATH."""
 import json
@@ -14,6 +14,9 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import statefile  # noqa: E402
 import toolpacks  # noqa: E402
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
@@ -51,7 +54,7 @@ class Install(unittest.TestCase):
         with open(os.path.join(pack, "bin", "hexkit"), "w") as f:
             f.write("#!/bin/sh\necho unapproved\n")
         git("commit", "-qam", "later", cwd=pack)
-        for seam in ("BB_TOOLPACKS_FILE_URLS",):
+        for seam in ("AERIE_TOOLPACKS_FILE_URLS",):
             os.environ[seam] = "1"
             self.addCleanup(os.environ.pop, seam, None)
         toolpacks.configure(state=t, write_json=statefile.write_json)
@@ -68,7 +71,7 @@ class Install(unittest.TestCase):
         self.store = os.path.join(t, "store")
         os.makedirs(self.store)
         # As a job runs it on a node: no session around it.
-        self.env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "BB_AGENT")}
+        self.env = product.unset({k: v for k, v in os.environ.items() if k != "CLAUDECODE"}, "AGENT")
         self.env["SDK_ROOT"] = self.store
 
     def bb(self, *a):
@@ -101,7 +104,7 @@ class Install(unittest.TestCase):
         self.assertIn("no tool called nosuch", r.stderr)
         # Switched off for the project (its settings' Toolchains group): bb
         # refuses its verbs by that name and leaves it off PATH.
-        self.env["BB_TOOLCHAINS_OFF"] = "hexkit"
+        self.env["AERIE_TOOLCHAINS_OFF"] = "hexkit"
         r = self.bb("tool", "hexkit", "dump", "x")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("hexkit is switched off for this space", r.stderr)
@@ -110,7 +113,7 @@ class Install(unittest.TestCase):
 
 
 class NotExecutable(Install):
-    """B83: the tool committed without its executable bit, as a file added
+    """The tool committed without its executable bit, as a file added
     through Gitea's or GitHub's web editor is. Every install failed
     'Permission denied'; the install marks what the pack runs executable,
     so the whole of the test above passes on it too."""
@@ -162,7 +165,7 @@ class MadeHere(unittest.TestCase):
             shutil.copy(src, os.path.join(b, arc))
         store = os.path.join(t, "store")
         os.makedirs(store)
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "BB_AGENT")}
+        env = product.unset({k: v for k, v in os.environ.items() if k != "CLAUDECODE"}, "AGENT")
         env["SDK_ROOT"] = store
 
         def bb(*a):

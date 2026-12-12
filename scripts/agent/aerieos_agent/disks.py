@@ -1,4 +1,4 @@
-"""The machine's disks (R162 step 1): each whole disk by name, model, serial,
+"""The machine's disks: each whole disk by name, model, serial,
 size, kind (rotational or solid state) and transport, what each of its
 partitions holds (a mounted filesystem, a ZFS pool's member, swap, nothing),
 and its SMART health, temperature and hours where smartctl is here. Read
@@ -13,6 +13,10 @@ import shutil
 import subprocess
 
 NAME_RE = re.compile(r"[A-Za-z0-9_.:-]{1,32}")
+# Where the system itself is mounted from: a disk with any of these on it
+# is the system's. An image that runs from memory has only its data
+# partition, at /var, or the medium it started from, on its disk.
+SYSTEM_AT = ("/", "/boot", "/boot/efi", "[SWAP]", "/var", "/usr", "/etc", "/run/live/medium")
 
 
 def _json(argv, timeout=20):
@@ -46,15 +50,30 @@ def _holds(part):
     return "nothing"
 
 
-def _smart(name):
+# What each disk last said of itself, by its name: {name: (serial, facts)}.
+_SMART_LAST = {}
+
+
+def _smart(name, serial=""):
     """{health, temp_c, hours} from smartctl -j, or {} without it or where
-    the disk does not answer (a virtual one)."""
+    the disk does not answer (a virtual one). A disk that has spun down is
+    not woken for it (-n standby): it says nothing then, and what it said
+    last, while it was up, is what is given."""
     tool = shutil.which("smartctl")
     if not tool:
         return {}
-    d = _json([tool, "-j", "-H", "-A", "-l", "devstat", f"/dev/{name}"], timeout=30)
+    d = _json([tool, "-j", "-n", "standby", "-H", "-A", "-l", "devstat", f"/dev/{name}"], timeout=30)
     if not d:
         return {}
+    out = _smart_facts(d)
+    if out:
+        _SMART_LAST[name] = (serial, out)
+        return out
+    last = _SMART_LAST.get(name)
+    return dict(last[1]) if last and last[0] == serial else {}
+
+
+def _smart_facts(d):
     out = {}
     st = d.get("smart_status") or {}
     if "passed" in st:
@@ -71,7 +90,7 @@ def _smart(name):
 def by_id_link(name):
     """The /dev/disk/by-id link's name for a disk (the model-and-serial one
     before the wwn one), "" where the machine has none (a VM's virtio disk);
-    what the Storage page names a disk by when it mounts it (R162 step 4)."""
+    what the Storage page names a disk by when it mounts it."""
     root = "/dev/disk/by-id"
     best = ""
     try:
@@ -101,7 +120,7 @@ def _mounts(dev):
 def moved(name, now, ids):
     """Why the disk under `name` is not the one the person picked, or "":
     the job carries each disk's by-id link and serial as the census showed
-    them (B527), and a kernel name that moved to another disk since (a stick
+    them, and a kernel name that moved to another disk since (a stick
     plugged in, a reboot) is refused rather than written."""
     want = (ids or {}).get(name) if isinstance(ids, dict) else None
     if not isinstance(want, dict):
@@ -136,10 +155,10 @@ def disks_now(smart=True):
                "holds": _holds(dev)[:80] if not parts else "", "parts": parts[:16],
                # The whole tree under the disk, not its first level: / on
                # LUKS, LVM or md is a grandchild, and read as no system disk.
-               "system": any(m in ("/", "/boot", "/boot/efi", "[SWAP]") for m in _mounts(dev)),
+               "system": any(m in SYSTEM_AT for m in _mounts(dev)),
                "mounted": bool(_mounts(dev))}
         if smart:
-            row["smart"] = _smart(name)
+            row["smart"] = _smart(name, row["serial"])
         out.append(row)
         if len(out) >= 32:
             break

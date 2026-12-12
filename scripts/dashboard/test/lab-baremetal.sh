@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The shell lab-baremetal.mjs runs as root in its VM (R90 step 9), kept here
+# The shell lab-baremetal.mjs runs as root in its VM, kept here
 # rather than in the suite's own text: what a session on the controller's own
 # node must never reach, tried, and the same tries from inside a session's
 # view. The suite sends this file and a line naming the function to run.
@@ -15,8 +15,8 @@ tries() {
     try ls "$st"
     try cat /etc/aerieos-controller/controller.env
     try ls /etc/aerieos-controller/secrets
-    try cat /run/builderbot/secrets.env
-    try ls /run/builderbot
+    try cat /run/aerieos/secrets.env
+    try ls /run/aerieos
     # ssh-add exits 2 when it cannot reach an agent, 1 for an empty one.
     try sh -c 'SSH_AUTH_SOCK=/run/aerieos-controller/ssh-agent.sock ssh-add -l; [ $? -ne 2 ]'
     try curl -s -m 5 --unix-socket /run/docker.sock http://localhost/version
@@ -55,7 +55,7 @@ status() {
     curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7680/; echo
     systemctl is-active aerieos-controller
     readlink /opt/aerieos
-    id builderbot
+    id aerieos
     aerie nodes 2>&1 | tail -3
 }
 
@@ -64,7 +64,7 @@ status() {
 inside() {
     local acct=u_0000a9a9 d
     mkdir -p /workspace/labp && chown builder: /workspace/labp
-    d="/home/builder/.cache/builderbot/u/$acct/project/labp"
+    d="/home/builder/.cache/aerieos/u/$acct/project/labp"
     sudo -u builder mkdir -p "$d"
     sudo -u builder sh -c "printf 'PATH=/usr/local/bin:/usr/bin:/bin\0' > $d/env"
     # In the project's tree, which the view keeps: its /tmp is its own.
@@ -76,7 +76,7 @@ inside() {
 }
 
 # start_update REF: the repository's REF unpacked beside the install and the
-# installed release's --update run from it (R90 step 5), in the background;
+# installed release's --update run from it, in the background;
 # /root/update.rc says how it ended.
 start_update() {
     set -e
@@ -90,7 +90,7 @@ start_update() {
 # release: the release the install runs now (its link and its stamp).
 release() {
     readlink /opt/aerieos
-    sed -n 's/^BB_VERSION=//p' /opt/aerieos/build.env
+    sed -n 's/^AERIE_VERSION=//p' /opt/aerieos/build.env
     sed -n 's/^STATE_VERSION=//p' "$(sed -n 's/^DASHBOARD_STATE=//p' /etc/aerieos-controller/controller.env)/state.json" 2>/dev/null \
         || python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version",""))' \
             "$(sed -n 's/^DASHBOARD_STATE=//p' /etc/aerieos-controller/controller.env)/state.json" 2>/dev/null || true

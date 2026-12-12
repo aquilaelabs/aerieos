@@ -1,5 +1,6 @@
 """The connection to the controller."""
 import base64
+import contextlib
 import hashlib
 import http.client
 import json
@@ -8,13 +9,14 @@ import re
 import shutil
 import ssl
 import urllib.request
+from . import names
 from . import AGENT_VERSION
 
 
 # ---------------------------------------------------------------------------
 # the connection
 
-# One TLS context of each kind a process (R228 step 18): one made for every
+# One TLS context of each kind a process: one made for every
 # request read the system's CA store each time, 4 to 7 ms a call. `verify`
 # is the CA-checked kind (a public hostname); the other checks nothing
 # itself, its caller comparing the certificate with the pin.
@@ -142,7 +144,7 @@ class Controller:
     """
 
     # The pin that means "no pin: the hostname's public certificate, by the
-    # system's CAs" (R170): a controller behind Cloudflare presents the
+    # system's CAs": a controller behind Cloudflare presents the
     # edge's certificate, which changes under it and is not the controller's.
     CA = CA_PIN
 
@@ -155,10 +157,10 @@ class Controller:
         self.port = u.port or (443 if u.scheme == "https" else 80)
         self.base = u.path.rstrip("/")
         # Which door it speaks to: the agent's, or a person's device's
-        # (/api/v1/device/, R270), whose app reuses this connection whole.
+        # (/api/v1/device/), whose app reuses this connection whole.
         self.door = door
         # Sent with every request beside the token: the companion's
-        # X-BB-Door, the door's compatibility window (R270 step 9).
+        # X-BB-Door, the door's compatibility window.
         self.headers = {}
 
     def _conn(self, timeout):
@@ -166,7 +168,7 @@ class Controller:
             return http.client.HTTPConnection(self.host, self.port, timeout=timeout)
         ctx = _context(self.pin == self.CA)
         if self.pin == self.CA:
-            # A public hostname (R170): the system's CAs and the name, as a
+            # A public hostname: the system's CAs and the name, as a
             # browser would; nothing is pinned, since the certificate the
             # node sees is Cloudflare's edge's and not the controller's.
             c = http.client.HTTPSConnection(self.host, self.port, timeout=timeout, context=ctx)  # nosemgrep: python.lang.security.audit.httpsconnection-detected.httpsconnection-detected (its own CA, verified: ctx)
@@ -209,7 +211,7 @@ class Controller:
         try:
             c = self._conn(timeout)
             hdrs = {"Authorization": "Bearer " + self.token,
-                    "User-Agent": f"builderbot-agent/{AGENT_VERSION}", **self.headers}
+                    "User-Agent": f"{names.SLUG}-agent/{AGENT_VERSION}", **self.headers}
             data = None
             if body is not None:
                 data = json.dumps(body).encode()
@@ -229,36 +231,65 @@ class Controller:
         except ValueError:
             return r.status, {"error": payload[:200].decode("utf-8", "replace")}
 
-    def fetch(self, path, dest, timeout=600):
-        """GET a large body straight to a file. (status, digest-header).
+    def fetch_into(self, path, f, timeout=600):
+        """GET a large body straight into `f`: an open file, or a callable
+        that opens one, asked only once the controller has answered 200.
+        (status, digest-header), or (0, why) when the controller could not
+        be asked, the file could not be written or the body stopped short.
         The snapshot and the bundle both arrive this way, and neither
         belongs in memory twice."""
         try:
             c = self._conn(timeout)
             c.request("GET", f"{self.base}/api/v1/{self.door}/{path}", None,
                       {"Authorization": "Bearer " + self.token,
-                       "User-Agent": f"builderbot-agent/{AGENT_VERSION}", **self.headers})
+                       "User-Agent": f"{names.SLUG}-agent/{AGENT_VERSION}", **self.headers})
             r = c.getresponse()
             if r.status != 200:
                 r.read()
                 c.close()
                 return r.status, ""
-            tmp = dest + ".part"
-            with open(tmp, "wb") as f:
-                shutil.copyfileobj(r, f)
+            out = f() if callable(f) else f
+            try:
+                shutil.copyfileobj(r, out)
+            finally:
+                if out is not f:
+                    out.close()
             c.close()
-            os.replace(tmp, dest)
             return 200, (r.getheader("X-Snapshot-Digest") or r.getheader("X-Bundle-Digest") or "")
         except (OSError, http.client.HTTPException) as e:
-            return 0, str(e)
+            return 0, str(e) or type(e).__name__
+
+    def fetch(self, path, dest, timeout=600):
+        """fetch_into() for the file at `dest`: written beside itself and
+        renamed over it once it is whole. What stopped short (a full disk, a
+        connection dropped) leaves nothing behind."""
+        tmp, made = dest + ".part", []
+
+        def part():
+            f = open(tmp, "wb")
+            made.append(tmp)
+            return f
+        st, got = self.fetch_into(path, part, timeout)
+        if st == 200:
+            try:
+                os.replace(tmp, dest)
+                return 200, got
+            except OSError as e:
+                st, got = 0, str(e)
+        # Only the file this fetch made: what it could not open (a link the
+        # folder's account left at the name) is not its to take away.
+        if made:
+            with contextlib.suppress(OSError):
+                os.remove(tmp)
+        return st, got
 
     def upload_pieces(self, path, src, piece, timeout=600, say=None):
-        """upload() in pieces of `piece` bytes, each its own request with
+        """upload in pieces of `piece` bytes, each its own request with
         offset and total in the query (relocate.data_put takes them): what
-        a body limit on the way (Cloudflare's 100 MB, R170) asks for. The
+        a body limit on the way (Cloudflare's 100 MB) asks for. The
         last piece's answer is the whole upload's; a piece the controller
         says it has already is not sent again."""
-        size = os.path.getsize(src)
+        size = os.fstat(src.fileno()).st_size if hasattr(src, "read") else os.path.getsize(src)
         sep = "&" if "?" in path else "?"
         off = 0
         while True:
@@ -276,27 +307,34 @@ class Controller:
     def upload(self, path, src, timeout=600, offset=0, length=None):
         """POST a file as the raw body, or `length` bytes of it from
         `offset` (a transcript's new tail: the file may grow while it is
-        sent, and only what was asked for goes). (status, decoded answer)."""
+        sent, and only what was asked for goes). `src` is its path, or the
+        file itself opened for reading in binary by a caller that chose how
+        it is opened, which is left open. (status, decoded answer)."""
+        mine = not hasattr(src, "read")
         try:
-            size = os.path.getsize(src) - offset if length is None else length
-            c = self._conn(timeout)
-            c.putrequest("POST", f"{self.base}/api/v1/{self.door}/{path}")
-            c.putheader("Authorization", "Bearer " + self.token)
-            c.putheader("User-Agent", f"builderbot-agent/{AGENT_VERSION}")
-            for k, v in self.headers.items():
-                c.putheader(k, v)
-            c.putheader("Content-Type", "application/octet-stream")
-            c.putheader("Content-Length", str(size))
-            c.endheaders()
-            with open(src, "rb") as f:
+            f = open(src, "rb") if mine else src  # noqa: SIM115 (closed below when it is this call's own)
+            try:
+                size = os.fstat(f.fileno()).st_size - offset if length is None else length
+                c = self._conn(timeout)
+                c.putrequest("POST", f"{self.base}/api/v1/{self.door}/{path}")
+                c.putheader("Authorization", "Bearer " + self.token)
+                c.putheader("User-Agent", f"{names.SLUG}-agent/{AGENT_VERSION}")
+                for k, v in self.headers.items():
+                    c.putheader(k, v)
+                c.putheader("Content-Type", "application/octet-stream")
+                c.putheader("Content-Length", str(size))
+                c.endheaders()
                 f.seek(offset)
                 left = size
                 while left > 0:
                     chunk = f.read(min(1 << 20, left))
                     if not chunk:
-                        raise OSError(f"{src} is shorter than when it was measured")
+                        raise OSError("the file is shorter than when it was measured")
                     c.send(chunk)
                     left -= len(chunk)
+            finally:
+                if mine:
+                    f.close()
             r = c.getresponse()
             payload = r.read()
             c.close()

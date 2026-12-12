@@ -1,4 +1,4 @@
-"""What a pack is configured with on each node (R172): the answers to the
+"""What a pack is configured with on each node: the answers to the
 fields its manifest's config block asks for, kept here per node and pack,
 a secret sealed under the install key and never read back by the page
 (only replaced), the rest plain. A node is handed its own in the hello
@@ -8,7 +8,7 @@ that pack's verbs. The model router is not kept here: its service keeps
 its own record (router.py), and the Library sends its Configure there.
   STATE/packconfig.json   {nid: {pack: {field: value | "sealed:..." | [rows] | bool | [projects]}}}
   STATE/packconfig-people.json  {nid: {pack: {uid: {field: ...}}}}: the
-                          fields a manifest scopes to a person (R172 step 5),
+                          fields a manifest scopes to a person,
                           each account's own on that node, a secret sealed
                           under the account's own key (accountkeys), so it
                           opens only as that account's sign-ins do. The hello
@@ -16,10 +16,10 @@ its own record (router.py), and the Library sends its Configure there.
                           into that account's home, read by its sessions'
                           verbs over the node's.
 """
-import base64
 import json
 import threading
 from pathlib import Path
+import sealtext
 
 STATE = None
 write_json = None
@@ -29,7 +29,6 @@ sealing = None
 store_root = None          # nid -> the node's toolchain store root, for the hello
 account_key = None         # uid -> its own key (32 bytes), or None while it is locked
 open_with = None           # signing.open_with(key, blob): a seal under an account's own key opened
-SEALED = "sealed:"
 _lock = threading.RLock()
 
 
@@ -57,15 +56,15 @@ def _save(d):
 
 def _keep(v):
     if seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(str(v).encode())).decode()
+        return sealtext.wrap(seal(str(v).encode()))
     return str(v)
 
 
 def _open(v):
     v = str(v or "")
-    if v.startswith(SEALED):
+    if sealtext.is_sealed(v):
         try:
-            return unseal(base64.b64decode(v[len(SEALED):])).decode() if unseal else ""
+            return unseal(sealtext.unwrap(v)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or damaged: no value)
             return ""
     return v
@@ -95,25 +94,25 @@ def _seal_for(uid, s):
     k = account_key(uid) if account_key else None
     if not k or not seal:
         return None
-    return SEALED + base64.b64encode(seal(s.encode(), key=k)).decode()
+    return sealtext.wrap(seal(s.encode(), key=k), key="")       # an account's own key: the install key's name would be wrong
 
 
 def _open_for(uid, v):
     v = str(v or "")
-    if not v.startswith(SEALED):
+    if not sealtext.is_sealed(v):
         return v
     k = account_key(uid) if account_key else None
     if not k or not open_with:
         return None
     try:
-        return open_with(k, base64.b64decode(v[len(SEALED):])).decode()
+        return open_with(k, sealtext.unwrap(v)).decode()
     except Exception:                                   # noqa: BLE001 (damaged, or another key: no value)
         return ""
 
 
 def set_mine(nid, pack, fields, values, uid):
     """Keep a person's own answers to a pack's person-scoped fields on a
-    node (R172 step 5): {ok, values} or {error}. A secret is sealed under
+    node: {ok, values} or {error}. A secret is sealed under
     the account's own key, refused while that key is locked."""
     fields = person_fields(fields)
     if not fields:
@@ -330,7 +329,7 @@ def seal_all(again=False):
     def reseal(m):
         nonlocal n
         for k, v in list(m.items()):
-            if isinstance(v, str) and v.startswith(SEALED):
+            if isinstance(v, str) and sealtext.is_sealed(v):
                 # One that does not open stays sealed as it was, for the key
                 # it is under, never sealed again as nothing.
                 opened = _open(v)

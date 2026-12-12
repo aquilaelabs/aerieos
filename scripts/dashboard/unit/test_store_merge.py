@@ -1,4 +1,4 @@
-"""The heartbeat's store readings land on the census rows (B434)."""
+"""The heartbeat's store readings land on the census rows."""
 import os
 import sys
 import unittest
@@ -9,9 +9,9 @@ import nodes  # noqa: E402
 
 class StoreMerge(unittest.TestCase):
     def test_a_grown_disk_takes_its_new_size_with_its_free_space(self):
-        census = {"data": {"path": "/var/lib/builderbot/data", "free_mb": 2900, "total_mb": 63000}}
+        census = {"data": {"path": "/var/lib/aerieos/data", "free_mb": 2900, "total_mb": 63000}}
         nodes.store_merge(census, {"data": 64500}, {"data": 128000})
-        self.assertEqual(census["data"], {"path": "/var/lib/builderbot/data",
+        self.assertEqual(census["data"], {"path": "/var/lib/aerieos/data",
                                           "free_mb": 64500, "total_mb": 128000})
 
     def test_an_older_agent_without_a_size_keeps_the_census_size(self):

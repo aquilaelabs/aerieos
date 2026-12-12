@@ -45,9 +45,9 @@ const look = await page.$eval('#rnReads', e => ({ overflow: getComputedStyle(e).
 ok(look.overflow === 'auto' && look.border === '1px' && look.tap > 0 && look.row >= look.tap && look.display === 'flex',
    `a listbox is a bordered box that scrolls, its rows a thumb high (${JSON.stringify(look)})`);
 // ...and no Debug grants beside them: every project's are the Debug page's
-// (R147, the operator, 26 Oct; settings.mjs). diag.mjs holds the refusals.
+// (settings.mjs). diag.mjs holds the refusals.
 ok(!(await page.$('#rnDebugField')), 'the space\'s settings carry no Debug grants: they are the Debug page\'s');
-// A read is a project's (R138): beta's project, ticked by its key.
+// A read is a project's: beta's project, ticked by its key.
 const betaKey = await page.evaluate(() => reposOf('beta'));
 await page.check(`#rnReads input[value="${betaKey}"]`);
 await saveDialog(page);
@@ -66,7 +66,7 @@ ok(self.status === 200 && (await api('/api/status')).projects.find(p => p.name =
 
 // ---- the session: reads go through, writes are refused by name -----------------------
 const tok = token('alpha');
-// Asked of the routes a session's token reaches (R227 step 4): its brief
+// Asked of the routes a session's token reaches: its brief
 // for a read, its wiki for a write. The page's status read and the
 // notebook's own routes are a person's; aerie roadmap goes by the relay,
 // which the next part holds.
@@ -91,13 +91,13 @@ const relay = (argv, project) => api('/api/v1/bb', { argv, project, cwd: `${DIR}
 const list = await relay(['roadmap'], 'beta');
 ok(list.status === 200 && !list.error, `aerie roadmap relayed for beta from alpha's session answers (${list.status} ${(list.error || '').slice(0, 60)})`);
 // A new install's setup from a shell is an administrator's: the relay
-// refuses it to a session on its own project, whatever the verb does (R84).
+// refuses it to a session on its own project, whatever the verb does.
 for (const argv of [['nodes', 'enroll-token', 'sneaky'], ['settings', 'node', 'shed']]){
   const r = await relay(argv, 'alpha');
   ok(r.status === 403 && /an administrator's, from a shell on the controller, never a session's/.test(r.error || ''),
      `bb ${argv.slice(0, 2).join(' ')} from a session is refused at the relay (${r.status} ${(r.error || '').slice(0, 60)})`);
 }
-// list is the bare verb's own form, and reads (diag report #115, B119).
+// list is the bare verb's own form, and reads (diag report #115).
 for (const argv of [['roadmap', 'list'], ['bug', 'list']]){
   const r = await relay(argv, 'beta');
   ok(r.status === 200 && !r.error, `bb ${argv.join(' ')} relayed for beta from alpha's session answers (${r.status} ${(r.error || '').slice(0, 60)})`);
@@ -109,15 +109,15 @@ const gitp = await relay(['git', 'push'], 'beta');
 ok(gitp.status === 403 && /acts on the space's own machines/.test(gitp.error || ''),
    `...as is a verb that acts on beta's machines (${gitp.error})`);
 // A project it does not read is named, with where the reads are set, and a
-// name that is no project says that (MediaReducer, 7 Oct: "this session's
-// token is for another project" read the same for both).
+// name that is no project says that ("this session's token is for another
+// project" read the same for both).
 const unreadR = await relay(['roadmap'], 'gamma');
 ok(unreadR.status === 403 && /alpha does not read gamma: its owner adds it under Reads/.test(unreadR.error || ''),
    `a space the session does not read is refused by name, saying where reads are set (${unreadR.error})`);
 const noneR = await relay(['roadmap'], 'nosuch');
 ok(noneR.status === 400 && /there is no space called nosuch/.test(noneR.error || ''),
    `...and a name that is no space says so (${noneR.error})`);
-// A long command arrives whole (B3): 40 steps are 81 words, which a cap of
+// A long command arrives whole: 40 steps are 81 words, which a cap of
 // 64 cut to a --step with nothing after it; past the cap it is refused by
 // name rather than run as a shorter command.
 await section("A long command arrives whole", async () => {
@@ -132,7 +132,7 @@ await section("A long command arrives whole", async () => {
   ok(huge.status === 400 && /sent 1102 words, and a relayed command carries 1024 at most/.test(huge.error || ''),
      `...and one past the cap is refused, naming it (${huge.error})`);
 });
-// The name the dashboard shows answers for its directory (B1): the person
+// The name the dashboard shows answers for its directory: the person
 // says it, and the session repeats it.
 await section("The name the dashboard shows answers for its directory", async () => {
   const rn = await api('/api/rename', { name: 'beta', to: 'beta-shown' });
@@ -141,7 +141,7 @@ await section("The name the dashboard shows answers for its directory", async ()
   await api('/api/rename', { name: 'beta', to: 'beta' });
   ok(rn.status === 200 && byLabel.status === 200 && !byLabel.error,
      `bb -p with the name beta is shown under answers for beta (${rn.status} ${byLabel.status} ${(byLabel.error || '').slice(0, 60)})`);
-  // ...and said by the name it is shown under, not its directory (B58).
+  // ...and said by the name it is shown under, not its directory.
   ok(addL.status === 403 && /^beta-shown is read-only from a session on alpha/.test(addL.error || ''),
      `...and is held to beta's reads like its directory is, by its shown name (${addL.error})`);
 });
@@ -151,7 +151,7 @@ const grant = await api('/api/v1/tty-grant', { arg: 'claude:alpha' }, asSession(
 ok(Array.isArray(grant.reads) && grant.reads.join() === 'beta',
    `the terminal's grant names the spaces the session reads, for bb-session and Claude's walls (${JSON.stringify(grant).slice(0, 160)})`);
 
-// ---- the places on its node a project is shown (prefs.sees, B378) ------------------------
+// ---- the places on its node a project is shown (prefs.sees) ------------------------
 // A session's view is built from what it is given, so a share mounted on
 // the node is out of it unless the project's settings name it.
 await section("the places on its node a project is shown", async () => {
@@ -160,7 +160,7 @@ await section("the places on its node a project is shown", async () => {
   ok(set.status === 200 && kept.join() === '/mnt/media,/srv/samples',
      `a space's settings keep the places on its node it is shown, each once (${set.status} ${JSON.stringify(kept)})`);
   const bad = [['/etc', /the machine's own or AerieOS's/], ['/workspace/beta', /the machine's own or AerieOS's/],
-               ['/home/builder/.ssh', /the machine's own or AerieOS's/], ['/var/lib/builderbot/appdata', /the machine's own/],
+               ['/home/builder/.ssh', /the machine's own or AerieOS's/], ['/var/lib/aerieos/appdata', /the machine's own/],
                ['/mnt/../etc', /not a place on a node/], ['mnt/media', /not a place on a node/], ['/mnt/my media', /not a place on a node/]];
   const got = [];
   for (const [p, re] of bad){
@@ -177,7 +177,7 @@ await section("the places on its node a project is shown", async () => {
   const g = await api('/api/v1/tty-grant', { arg: 'claude:alpha' }, asSession(tok));
   ok(Array.isArray(g.sees) && g.sees.join() === '/mnt/media,/srv/samples',
      `the terminal's grant names them, for bb-session (${JSON.stringify(g.sees)})`);
-  // Whether the session may compute on its node's NVIDIA card (R102) rides
+  // Whether the session may compute on its node's NVIDIA card rides
   // the same grant: on unless the project's setting, or the node's switch,
   // says otherwise, and the grant says which.
   ok(g.gpu === 'on', `the grant says the card is the session's to compute on by default (${g.gpu})`);
@@ -195,8 +195,8 @@ await section("the places on its node a project is shown", async () => {
      && /a share or disk mounted on the\s+node, another space's build cache or container data, and the home of the\s+account sessions run as are not in its view/.test(where),
      'the block says which shares this space is shown, and the where topic that the rest of the node is not in its view');
   const shown = execFileSync('bash', [`${REPO}/scripts/aerie`, 'settings'],
-    { encoding: 'utf8', env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
-      WORKSPACE: `${DIR}/ws`, BB_PROJECT: 'alpha' } });
+    { encoding: 'utf8', env: { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`,
+      WORKSPACE: `${DIR}/ws`, AERIE_PROJECT: 'alpha' } });
   ok(/^\s+sees\s+\/mnt\/media, \/srv\/samples$/m.test(shown), `aerie settings lists them (${(shown.match(/^.*sees.*$/m) || ['nothing'])[0].trim()})`);
   // The dialog: a field beside the node's, there when there is a node to
   // be on, filled with what is stored and read when Save is pressed.
@@ -214,7 +214,7 @@ await section("the places on its node a project is shown", async () => {
   // ...and the GPU setting with the other Claude settings, a pulldown read
   // at Save like the rest.
   ok(await page.$eval('#rnGpu', e => e.value === 'on' && [...e.options].map(o => o.value).join() === 'on,off'
-                        && /The node's GPU/.test(e.closest('label').textContent)),
+                        && /The node's GPU/.test(document.querySelector('label[for=rnGpu]').textContent)),
      "the dialog carries The node's GPU, on by default");
   ok(await page.$eval('#rnGpu', e => e.closest('.rngroup')?.querySelector('summary .t')?.textContent) === 'Nodes',
      "...under Nodes, with the node it is about");
@@ -268,12 +268,12 @@ await section("what its sessions may still reach where the node filters", async 
   ok(mine.status === 403, `a session cannot open its own network (${mine.status} ${mine.error})`);
   // In the dialog: a row per address under Also sees, and Add an address.
   await refreshUntil(page, () => (state?.projects || []).find(p => p.name === 'alpha')?.prefs?.reaches?.length === 2, { timeout: 20000 });
-  // What sessions reach is the space's (R223): its own dialog, the card's door.
+  // What sessions reach is the space's: its own dialog, the card's door.
   await page.evaluate(() => renameProject('alpha', 'project'));
   await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
   // As records (the record-lists rule): an address a read-only row with
   // Edit, Add an address over them, and a record's Save or Delete written at
-  // once (the operator, 17 Nov).
+  // once.
   const rows = await page.$$eval('#rnReachRows .rnreach .tline .td.lead', es => es.map(e => e.textContent.trim()));
   ok(rows.join() === '192.168.1.50,192.168.1.60:8123' && !(await page.$('#rnReachRows input')),
      `the dialog draws a read-only row per address (${rows.join(', ')})`);
@@ -294,7 +294,7 @@ await section("what its sessions may still reach where the node filters", async 
   await api('/api/prefs', { project: 'alpha', reaches: [] });
 });
 
-// ---- a read project's containers are read from here (B551, B552) ----------------------
+// ---- a read project's containers are read from here ----------------------
 // bb -p beta devapp from a session on alpha, which reads beta: its listing
 // and its dev instance's state answer for beta, and changing anything of
 // beta's is still refused. Reads are set again here, since a check above
@@ -314,6 +314,39 @@ await section("a read project's containers are read from here", async () => {
   ok(unread.status >= 400, `...and a space it does not read answers as before (${unread.status})`);
 });
 
+// ---- a session's command says which API it speaks ----------------------------------------
+// The aerie a session runs is the copy its node holds, which may be an older
+// build's than the controller: it says its number with every request, and
+// one too old is told so in a sentence, with nothing done.
+await section("a session's command says which API it speaks", async () => {
+  const t = token('alpha');
+  const as = n => ({ ...asSession(t), ...(n === null ? {} : { 'X-Session-Api': String(n) }) });
+  const now = await api('/api/docker?project=alpha', undefined, as(2));
+  const before = await api('/api/docker?project=alpha', undefined, as(1));
+  const none = await api('/api/docker?project=alpha', undefined, as(null));
+  ok(now.status === 200 && before.status === 200 && none.status === 200,
+     `a command that says today's number is answered, and so are one a number behind and one from before it said any (${now.status}, ${before.status}, ${none.status})`);
+  // What changed with a number is answered each command as it reads it:
+  // aerie rules --json is the rules' document from 2, and was the plain list.
+  const rules = api_ => api('/api/v1/bb', { argv: ['rules', '--json'], project: 'alpha', cwd: `${DIR}/ws/alpha`, ...(api_ ? { api: api_ } : {}) }, as(api_ || null));
+  const parsed = async api_ => { const r = await rules(api_); try { return JSON.parse(r.out); } catch { return r; } };
+  const [doc, list, bare, plain] = [await parsed(2), await parsed(1), await parsed(0), await api('/api/v1/bb', { argv: ['rules', '--effective'], project: 'alpha', cwd: `${DIR}/ws/alpha`, api: 2 }, as(2))];
+  ok(doc.format === 1 && doc.kind === 'rules' && Array.isArray(doc.records) && Array.isArray(list) && Array.isArray(bare) && list.length === doc.records.length,
+     `the rules asked for with --json are their document to a command that says 2, and the plain list to one that says 1 or nothing (${doc.kind} of ${doc.records?.length}; ${Array.isArray(list) ? 'a list of ' + list.length : JSON.stringify(list).slice(0, 80)})`);
+  ok(Array.isArray(JSON.parse(plain.out || 'null')), '...and the plain list has a flag of its own, which the rules\' check asks with');
+  const old = await api('/api/docker?project=alpha', undefined, as(0));
+  ok(old.status === 426 && /^this aerie command speaks the session API 0 and the controller needs 1 or newer: it is the copy this node holds/.test(old.error || '') && old.session_api === 1,
+     `one older than the controller takes is refused in a sentence that says what brings it up to date (${old.status}: ${(old.error || '').slice(0, 110)})`);
+  const write = await api('/api/devapp', { project: 'alpha', action: 'state' }, as(0));
+  ok(write.status === 426, `...a write as much as a read (${write.status})`);
+  const garbled = await api('/api/docker?project=alpha', undefined, as('new'));
+  ok(garbled.status === 426, `...and a number that is none (${garbled.status})`);
+  const person = await api('/api/docker?project=alpha', undefined, { ...H, 'X-Session-Api': '0' });
+  ok(person.status === 200, `a person's own request is asked no such number (${person.status})`);
+  const refused = await api('/api/users', undefined, as(0));
+  ok(refused.status === 403, `...and a route no session reaches says that first, whatever the number (${refused.status})`);
+});
+
 // ---- the briefing names them ------------------------------------------------------------
 const pre = await api('/api/preamble?project=alpha');
 const whereTopic = (await api('/api/preamble?project=alpha&topic=where')).text || '';
@@ -324,7 +357,7 @@ await api('/api/prefs', { project: 'alpha', reads: [] });
 ok(!/This space reads/.test((await api('/api/preamble?project=alpha')).text),
    '...and says nothing about reads when there are none');
 
-// What every repository of a space shares is the space's (R223): on a
+// What every repository of a space shares is the space's: on a
 // repository's settings it is drawn as the space's, its controls dead, with
 // a press to the space's own dialog; there it is live.
 await section("What every repository of a space shares is the space's", async () => {
@@ -354,7 +387,7 @@ await section("What every repository of a space shares is the space's", async ()
      `...and the press opens the space's own dialog, where they are live (${JSON.stringify(got.space)})`);
 });
 // ...and the space's dialog says under a dial which repository sets it
-// apart (R223), and nothing where none does.
+// apart, and nothing where none does.
 await section("and the space's dialog says under a dial which repository sets it", async () => {
   await page.evaluate(async () => {
     const H = { 'Content-Type': 'application/json' };
@@ -366,8 +399,9 @@ await section("and the space's dialog says under a dial which repository sets it
   await settled(page);
   const apart = await page.evaluate(async () => {
     const H = { 'Content-Type': 'application/json' };
-    const said = $('rnGateReport').closest('label')?.nextElementSibling?.classList.contains('rnapart')
-      ? $('rnGateReport').closest('label').nextElementSibling.textContent : '';
+    // Under the dial, in its cell (formField).
+    const line = $('rnGateReport').nextElementSibling;
+    const said = line?.classList.contains('rnapart') ? line.textContent : '';
     const others = document.querySelectorAll('#rnmodal .rnapart').length;
     await fetch('/api/prefs', { method: 'POST', headers: H, body: JSON.stringify({ project: 'alpha', scope: 'repository', report: 'inherit' }) });
     $('rnmodal').hidden = true;

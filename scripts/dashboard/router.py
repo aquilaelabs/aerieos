@@ -1,4 +1,4 @@
-"""A model router as a node feature (R144 step 1, the operator, 26 Oct).
+"""A model router as a node feature.
 
 LiteLLM runs as a container on a node the operator picks, with the
 provider keys (Anthropic, OpenAI, Google, OpenRouter, xAI, and any
@@ -20,11 +20,12 @@ master key the controller made) so its spend is its own (/key/info).
                        [...]}, "projects": {project: {"key": sealed,
                        "made": t}}, "models": [...], "models_at": t}}
 
-The compose file (compose_text) is nginx's shape (R171): written through
+The compose file (compose_text) is nginx's shape: written through
 containers.create_container as a System container, built by a compose job
 on the node, so the Containers page lists it with Up, Down and its log.
 """
-import base64
+import os
+import sys
 import contextlib
 import json
 import re
@@ -37,8 +38,12 @@ import urllib.request
 from pathlib import Path
 
 import services
+import sealtext
 import statefile
 import syscontainer
+import refusals
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
 
 STATE = None
 write_json = None
@@ -52,9 +57,8 @@ project_names = None        # () -> every project's name
 job_add = None
 job_get = None              # jid -> the job row with its log
 node_gpu = None             # nid -> whether the node reports a graphics card, which Ollama is then given
-container_gone = None       # name -> True once no written container has that name (R238)
+container_gone = None       # name -> True once no written container has that name
 _lock = threading.Lock()
-SEALED = "bbseal:"
 PORT = 4000
 # The pack this service is, and so the row of services.py's images that is
 # its own: LiteLLM, its database and Ollama, each by its digest.
@@ -73,7 +77,7 @@ NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,23}$")
 
 
 def pack():
-    """The router as an official pack (R172): a service a node deploys from
+    """The router as an official pack: a service a node deploys from
     its Library card, its configuration the fields the Node settings
     section asked before, written to packs/services/model-router by
     tools/packs-export.py and held to this by aerie lint."""
@@ -109,7 +113,7 @@ def _file():
     return STATE / "router.json"
 
 
-# Read once while the same file (R228 step 1); 0600, since the providers'
+# Read once while the same file; 0600, since the providers'
 # keys are in it.
 _store = statefile.Store(_file, write=lambda: write_json, mode=0o600, cached=True)
 
@@ -128,15 +132,15 @@ def rev():
 
 def _keep(v):
     if seal and sealing and sealing():
-        return SEALED + base64.b64encode(seal(str(v).encode())).decode()
+        return sealtext.wrap(seal(str(v).encode()))
     return str(v)
 
 
 def _open(v):
     v = str(v or "")
-    if v.startswith(SEALED):
+    if sealtext.is_sealed(v):
         try:
-            return unseal(base64.b64decode(v[len(SEALED):])).decode() if unseal else ""
+            return unseal(sealtext.unwrap(v)).decode() if unseal else ""
         except Exception:                                   # noqa: BLE001 (Locked, or damaged: no value)
             return ""
     return v
@@ -165,7 +169,7 @@ def _url(nid, rec=None):
 def _q(v):
     """A string as YAML reads it back whole: a JSON string is a YAML
     double-quoted scalar, so a quote, a backslash or a newline in a key or
-    an address is escaped rather than ending the value (B536)."""
+    an address is escaped rather than ending the value."""
     return json.dumps(str(v))
 
 
@@ -472,14 +476,14 @@ def allow(nid, project, by=""):
     the next hello."""
     project = str(project or "")
     if project_names and project not in set(project_names()):
-        return {"error": "no such space"}
+        return {"error": refusals.NO_SPACE}
     rec = record(nid)
     if not rec.get("deployed"):
         return {"error": "the router is not deployed on this node yet"}
     if project in (rec.get("projects") or {}):
         return {"ok": True, "same": True}
     try:
-        got = _api(nid, "/key/generate", {"key_alias": f"builderbot-{project}", "metadata": {"project": project, "by": by}})
+        got = _api(nid, "/key/generate", {"key_alias": f"{product.SLUG}-{project}", "metadata": {"project": project, "by": by}})
     except Exception as e:                                  # noqa: BLE001 (said to the person)
         return {"error": f"no key for {project}: {_why(e)}"}
     key = str(got.get("key") or "")
@@ -513,10 +517,10 @@ def disallow(nid, project):
     return {"ok": True}
 
 
-# ---- a container's own key (R238 step 7) -------------------------------------
+# ---- a container's own key -------------------------------------
 # An app that talks to a model (Paperclip) runs on the router with a key of
 # its own, made at the router when New container makes it and given by
-# whoever may set the router up (the operator, 18 Nov): the router's own
+# whoever may set the router up: the router's own
 # gate, docker-write, which is also New container's. Kept sealed under the
 # container's name, its spend read with the spaces', and deleted at the
 # router when the container goes.
@@ -541,7 +545,7 @@ def container_key(nid, name, by=""):
     if have:
         return {"url": url, "key": _open(have.get("key"))}
     try:
-        got = _api(nid, "/key/generate", {"key_alias": f"builderbot-container-{name}", "metadata": {"container": name, "by": by}})
+        got = _api(nid, "/key/generate", {"key_alias": f"{product.SLUG}-container-{name}", "metadata": {"container": name, "by": by}})
     except Exception as e:                                  # noqa: BLE001 (said to the person)
         return {"error": f"no key for {name}: {_why(e)}"}
     key = str(got.get("key") or "")
@@ -666,8 +670,8 @@ def refresh_models(nid):
     return {"ok": True, "models": models}
 
 
-# The models walked with the open agent and AerieOS's tools (R144 step
-# 3): a session on one ran the briefing, bb, the hooks and a transcript
+# The models walked with the open agent and AerieOS's tools:
+# a session on one ran the briefing, bb, the hooks and a transcript
 # end to end. One goes here when that walk is done; the picker marks the
 # rest untested rather than hiding them, since the router routes to any.
 WALKED_MODELS = ()
@@ -799,11 +803,11 @@ def at_rest():
     for nid, rec in _load().items():
         for pid in (rec.get("providers") or {}):
             out.append({"node": nid, "name": f"{PROVIDERS[pid]['label']} key" if pid in PROVIDERS else pid,
-                        "sealed": str(rec["providers"][pid]).startswith(SEALED)})
+                        "sealed": sealtext.is_sealed(str(rec["providers"][pid]))})
         for c in rec.get("custom") or []:
             if c.get("key"):
-                out.append({"node": nid, "name": f"{c['name']}'s key", "sealed": str(c["key"]).startswith(SEALED)})
+                out.append({"node": nid, "name": f"{c['name']}'s key", "sealed": sealtext.is_sealed(str(c["key"]))})
         if rec.get("master"):
-            out.append({"node": nid, "name": "the router's master key", "sealed": str(rec["master"]).startswith(SEALED)})
+            out.append({"node": nid, "name": "the router's master key", "sealed": sealtext.is_sealed(str(rec["master"]))})
     return out
 

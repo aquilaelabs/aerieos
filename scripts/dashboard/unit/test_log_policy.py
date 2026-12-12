@@ -1,5 +1,5 @@
-"""One log policy, applied on a clock and bounded everywhere (the operator,
-12 Oct): a running job's log is capped with its start and its end kept, the
+"""One log policy, applied on a clock and bounded everywhere:
+a running job's log is capped with its start and its end kept, the
 job logs follow the Logs section's days, Clear reaches the job logs and the
 CI runs, old job rows and audit rows go, and a live file past its ceiling
 is copied to its next generation and emptied in place."""
@@ -33,8 +33,8 @@ class JobLogs(unittest.TestCase):
                      None if state == "running" else int(time.time()) - ago))
 
     def test_a_probe_ending_sweeps_nothing(self):
-        """A quiet probe's end leaves the sweep alone (the operator, 17 Oct:
-        each Docker read's result swept every project's history); a job
+        """A quiet probe's end leaves the sweep alone
+        (each Docker read's result swept every project's history); a job
         somebody queued still sweeps its project's."""
         swept = []
         real = nodes.prune_job_logs
@@ -94,10 +94,10 @@ class Files(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         (self.tmp / "logs").mkdir()
         (self.tmp / "ci" / "repo").mkdir(parents=True)
-        os.environ["BB_LOG_DIR"] = str(self.tmp / "logs")
-        os.environ["BB_CI_LOG_DIR"] = str(self.tmp / "ci")
-        self.addCleanup(os.environ.pop, "BB_LOG_DIR", None)
-        self.addCleanup(os.environ.pop, "BB_CI_LOG_DIR", None)
+        os.environ["AERIE_LOG_DIR"] = str(self.tmp / "logs")
+        os.environ["AERIE_CI_LOG_DIR"] = str(self.tmp / "ci")
+        self.addCleanup(os.environ.pop, "AERIE_LOG_DIR", None)
+        self.addCleanup(os.environ.pop, "AERIE_CI_LOG_DIR", None)
         saved = (logs.LIVE_MAX_BYTES, logs.clear_job_logs)
         self.addCleanup(lambda: setattr(logs, "LIVE_MAX_BYTES", saved[0]) or setattr(logs, "clear_job_logs", saved[1]))
 
@@ -115,12 +115,12 @@ class Files(unittest.TestCase):
 
     def test_clear_takes_the_ci_runs_and_the_job_logs(self):
         (self.tmp / "ci" / "repo" / "1-1.log").write_text("run")
-        (self.tmp / "logs" / "builderbot.log").write_text("live")
-        (self.tmp / "logs" / "builderbot.log.1").write_text("older")
+        (self.tmp / "logs" / "aerieos.log").write_text("live")
+        (self.tmp / "logs" / "aerieos.log.1").write_text("older")
         logs.clear_job_logs = lambda: 4
         r = logs.clear()
         self.assertEqual((r["removed"], r["job_logs"]), (2, 4))
-        self.assertTrue((self.tmp / "logs" / "builderbot.log").exists(), "the live one stays")
+        self.assertTrue((self.tmp / "logs" / "aerieos.log").exists(), "the live one stays")
 
 
 if __name__ == "__main__":

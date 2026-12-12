@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# The stick's network settings (R161 step 12): BB_HOSTNAME and the static
+# The stick's network settings: AERIE_HOSTNAME and the static
 # address keys in the stick's aerieos.env (the stick maker's --set, or the
 # file edited by hand on the ESP), as the env step read them into
-# /run/aerieos-os/net. With BB_NET_ADDRESS the wired interfaces take that
+# /run/aerieos-os/net. With AERIE_NET_ADDRESS the wired interfaces take that
 # address, its mask, gateway and DNS for this boot, from a runtime file that
 # goes before the image's own DHCP file; without it, DHCP stands. Nothing is
 # kept: the stick's file is read again at every boot.
 #
-#   BB_HOSTNAME=tower
-#   BB_NET_ADDRESS=192.0.2.20  BB_NET_MASK=24 or 255.255.255.0
-#   BB_NET_GATEWAY=192.0.2.1    BB_NET_DNS=1.1.1.1,9.9.9.9
+#   AERIE_HOSTNAME=tower
+#   AERIE_NET_ADDRESS=192.0.2.20  AERIE_NET_MASK=24 or 255.255.255.0
+#   AERIE_NET_GATEWAY=192.0.2.1    AERIE_NET_DNS=1.1.1.1,9.9.9.9
 set -euo pipefail
-NETF="${BB_OS_RUN:-/run/aerieos-os}/net"
-NETDIR="${BB_NETWORK_DIR:-/run/systemd/network}"
+NETF="${AERIE_OS_RUN:-/run/aerieos-os}/net"
+NETDIR="${AERIE_NETWORK_DIR:-/run/systemd/network}"
 FILE="$NETDIR/10-aerieos-stick.network"
 
 get() { [ -r "$NETF" ] && sed -n "s/^$1=//p" "$NETF" | tail -n 1; }
@@ -35,30 +35,30 @@ prefix() {
 }
 dhcp() { echo "stick-net: $1: DHCP stands" >&2; rm -f "$FILE"; exit 0; }
 
-host="$(get BB_HOSTNAME || true)"
+host="$(get AERIE_HOSTNAME || true)"
 if [ -n "$host" ]; then
     if [[ "$host" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
-        if [ -z "${BB_NET_NO_APPLY:-}" ] && [ "$(cat /proc/sys/kernel/hostname)" != "$host" ]; then
+        if [ -z "${AERIE_NET_NO_APPLY:-}" ] && [ "$(cat /proc/sys/kernel/hostname)" != "$host" ]; then
             timeout 20 hostnamectl set-hostname "$host" 2>/dev/null || echo "$host" > /proc/sys/kernel/hostname || true
         fi
         echo "stick-net: the hostname is $host"
     else
-        echo "stick-net: BB_HOSTNAME=$host is not a hostname: left as it is" >&2
+        echo "stick-net: AERIE_HOSTNAME=$host is not a hostname: left as it is" >&2
     fi
 fi
 
-addr="$(get BB_NET_ADDRESS || true)"
+addr="$(get AERIE_NET_ADDRESS || true)"
 if [ -z "$addr" ]; then
     rm -f "$FILE"
     exit 0
 fi
-mask="$(get BB_NET_MASK || true)"; gw="$(get BB_NET_GATEWAY || true)"; dns="$(get BB_NET_DNS || true)"
-ipv4 "$addr" || dhcp "BB_NET_ADDRESS=$addr is not an IPv4 address"
-p="$(prefix "${mask:-24}")" || dhcp "BB_NET_MASK=$mask is not a mask"
-[ -z "$gw" ] || ipv4 "$gw" || dhcp "BB_NET_GATEWAY=$gw is not an IPv4 address"
+mask="$(get AERIE_NET_MASK || true)"; gw="$(get AERIE_NET_GATEWAY || true)"; dns="$(get AERIE_NET_DNS || true)"
+ipv4 "$addr" || dhcp "AERIE_NET_ADDRESS=$addr is not an IPv4 address"
+p="$(prefix "${mask:-24}")" || dhcp "AERIE_NET_MASK=$mask is not a mask"
+[ -z "$gw" ] || ipv4 "$gw" || dhcp "AERIE_NET_GATEWAY=$gw is not an IPv4 address"
 servers=()
 for d in ${dns//,/ }; do
-    if ipv4 "$d"; then servers+=("$d"); else echo "stick-net: $d in BB_NET_DNS is not an IPv4 address: left out" >&2; fi
+    if ipv4 "$d"; then servers+=("$d"); else echo "stick-net: $d in AERIE_NET_DNS is not an IPv4 address: left out" >&2; fi
 done
 mkdir -p "$NETDIR"
 {
@@ -67,5 +67,5 @@ mkdir -p "$NETDIR"
     for d in "${servers[@]}"; do printf 'DNS=%s\n' "$d"; done
 } > "$FILE.new"
 mv -f "$FILE.new" "$FILE"
-[ -n "${BB_NET_NO_APPLY:-}" ] || networkctl reload >/dev/null 2>&1 || true
+[ -n "${AERIE_NET_NO_APPLY:-}" ] || networkctl reload >/dev/null 2>&1 || true
 echo "stick-net: the wired interfaces take $addr/$p${gw:+ through $gw}${servers:+, DNS ${servers[*]}}"

@@ -1,4 +1,4 @@
-"""The list of the files a release ships in the bundle (R267 step 6), and
+"""The list of the files a release ships in the bundle, and
 the bundle the controller packs around it.
 
 scripts/lib/bundleparts.py says which files those are and lists them one
@@ -142,6 +142,38 @@ class TheControllersBundle(unittest.TestCase):
         self.assertEqual(after["files"], before["files"], "and the list a release signs does not")
         self.assertNotIn(workspace.CATALOG_ROWS, self.members(before["body"]))
 
+    def test_every_coding_agent_s_row_rides_in_a_member_of_its_own(self):
+        """The agents' rows as the controller made them from their packs,
+        by the writer the server hands the bundle (agents.rows_json): what
+        the launcher, the hook and the sign-in's readers on a node read."""
+        import agents                                           # noqa: PLC0415 (wired here as the server wires it)
+        before = self.bundle()
+        self.assertNotIn(workspace.AGENT_ROWS, self.members(before["body"]), "not wired: no member for it")
+        said = {"text": agents.rows_json()}
+        p = mock.patch.object(workspace, "agents_json", lambda: said["text"])
+        p.start()
+        self.addCleanup(p.stop)
+        after = self.bundle()
+        doc = json.loads(self.members(after["body"])[workspace.AGENT_ROWS])
+        self.assertEqual([r["id"] for r in doc["agents"]], [a.id for a in agents.computed()])
+        self.assertTrue(all(r.get("launch") is not None and r.get("hooks") for r in doc["agents"]))
+        self.assertNotEqual(after["digest"], before["digest"], "so every node fetches the bundle with them")
+        self.assertEqual(after["files"], before["files"], "and the list a release signs does not move")
+        # A node that pinned a release key takes it: every member the
+        # controller adds beside the release's files is one its agent lets
+        # ride, the newer catalog rows and a person's packs with it.
+        import agentpkg                                         # noqa: PLC0415
+        release = agentpkg.load()
+        self.newer = '{"toolchains": [{"name": "zig", "rev": 2}]}\n'
+        full = self.members(self.bundle()["body"])
+        self.assertIn(workspace.CATALOG_ROWS, full)
+        self.assertEqual(release.bundle_wrong(full[workspace.BUNDLE_LIST].decode(),
+                                              {n: hashlib.sha256(d).hexdigest() for n, d in full.items()}), "")
+        self.newer = ""
+        # A pack added or moved is a new row, and the bundle moves with it.
+        said["text"] = said["text"].replace('"agents": [', '"agents": [{"id": "kite"}, ', 1)
+        self.assertNotEqual(self.bundle()["digest"], after["digest"])
+
     def test_the_signature_rides_only_with_a_signed_build_and_is_passed_on_as_it_is(self):
         listed = self.bundle()["files"]
         self.sign(listed)
@@ -151,7 +183,7 @@ class TheControllersBundle(unittest.TestCase):
         self.assertIs(b["files_signed"], True)
         self.assertEqual(b["files"], listed)
         self.assertNotIn("not the ones this build signed", self.said.getvalue())
-        self.assertNotIn(workspace.TOOLS_SIG, got, "the tools' part is another")
+        self.assertNotIn("nodes/root-tools.sig", got, "no second signature over root's tools alone")
         # A part that is not a signature rides nowhere.
         with open(os.path.join(self.root, "scripts", "agent", "agent.sig"), "w") as f:
             json.dump({"bundle": {"digest": listed, "sig": "not one"}}, f)

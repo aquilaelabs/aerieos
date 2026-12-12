@@ -1,4 +1,4 @@
-"""bb-sandbox uninstall's flags and its summary (the operator, 11 Oct): the
+"""bb-sandbox uninstall's flags and its summary: the
 three rings (--stores, --configured, --doors) parse, the summary says which
 are going and which stay, an unknown flag is refused by name, and nothing
 is touched until "uninstall" is typed. Run as the bash it is, extracted
@@ -24,7 +24,7 @@ class Uninstall(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.bin = os.path.join(self.dir, "bin")
         os.mkdir(self.bin)
-        with open(os.environ.get("BB_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
+        with open(os.environ.get("AERIE_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
             text = f.read()
         m = re.search(r"^cat > \"\$BBSANDBOX_TMP\" <<'BBSANDBOX'\n(.*?)^BBSANDBOX$", text, re.S | re.M)
         self.helper = os.path.join(self.dir, "bb-sandbox")
@@ -71,9 +71,9 @@ class Uninstall(unittest.TestCase):
 class Heredocs(unittest.TestCase):
     """A backtick in an unquoted heredoc is a command, not markup: the
     provisioner's closing words held `sudo bb-sandbox`, and every run ended
-    by opening the menu on whatever terminal it had (B636, 11 Oct)."""
+    by opening the menu on whatever terminal it had."""
     def test_no_backtick_runs_from_text(self):
-        with open(os.environ.get("BB_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
+        with open(os.environ.get("AERIE_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
             lines = f.read().split("\n")
         inside, found = None, []
         for i, line in enumerate(lines, 1):

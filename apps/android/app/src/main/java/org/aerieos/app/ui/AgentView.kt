@@ -1,4 +1,4 @@
-// A project's coding agents, from the phone (R128): the dashboard's Manage
+// A project's coding agents, from the phone: the dashboard's Manage
 // agent chooser in the shape a phone takes. For the node the project runs
 // on (a picker where it runs on several), one row per agent installed there:
 // Claude, ChatGPT (Codex CLI) and Copilot. A running session of yours says
@@ -83,9 +83,11 @@ fun sessionWord(row: JSONObject) = if (row.obj("claude").str("state") == "workin
  *  no node (id "") has no sign-in of a node's to ask about. */
 fun signedAs(status: JSONObject?, agent: String, node: String): JSONObject? {
     if (node.isBlank()) return JSONObject()
-    val rec = if (agent == "claude") status?.obj("claude_auth")?.obj("nodes")
-              else status?.obj("agent_auth")?.obj(agent)?.obj("nodes")
-    return rec?.optJSONObject(node)
+    // One the dashboard keeps no sign-in for (it signs in in its own
+    // terminal, or to nobody) is never the one that is not signed in.
+    if (Agents.byId(agent)?.signsIn == false) return JSONObject()
+    // Every agent's is under agent_auth, by its id.
+    return status?.obj("agent_auth")?.optJSONObject(agent)?.obj("nodes")?.optJSONObject(node)
 }
 
 /** The sign-in in words: who, and on what plan where the provider says. */
@@ -122,7 +124,9 @@ private fun deadWhy(p: JSONObject, running: Boolean): String = when {
     else -> ""
 }
 
-private fun ago(at: Long): String {
+// How long ago a moment in seconds was, said as a person says it (the Spaces
+// row's last test run reads it too).
+internal fun ago(at: Long): String {
     val d = maxOf(0L, System.currentTimeMillis() / 1000 - at)
     return when {
         d < 90 -> "just now"
@@ -202,14 +206,15 @@ fun AgentView(api: Api, project: String, status: JSONObject?, reloadStatus: () -
                     else {
                         if (dead.isNotBlank()) Text(dead, color = Warn, modifier = Modifier.padding(vertical = 4.dp))
                         val offered = Agents.offered(n.strs("agents"), p.obj("prefs").strs("agents_off"),
-                                                     p.obj("prefs").str("agent_default").ifBlank { "claude" })
+                                                     p.obj("prefs").str("agent_default").ifBlank { Agents.FIRST?.id ?: "" })
                         val at = if (several) n.str("id") else ""
                         // The boot of the machine it starts on, as the page's bootFor reads it:
                         // bb-tty starts a session only for the boot it is running now.
                         val boot = (if (several) n.str("boot") else "").ifBlank { p.str("session_boot") }.ifBlank { status?.str("boot") ?: "" }
+                        if (offered.isEmpty()) Dim("no coding agent this space uses is installed on ${n.str("name").ifBlank { "its node" }}: the dashboard's Library installs one")
                         for (a in offered) {
                             val run = mine.firstOrNull { (x, s) -> x.id == a.id && (n.str("id").isBlank() || s.str("node_id") == n.str("id")) }?.second
-                            val last = if (a.id == "claude") p.optJSONObject("last_claude") else p.obj("last_agents").optJSONObject(a.id)
+                            val last = p.obj("last_agents").optJSONObject(a.id)
                             AgentRow(a, run, signed = signedAs(status, a.id, n.str("id")), nodeName = n.str("name"),
                                      last = last, dead = dead.isNotBlank(),
                                      onOpen = { openTerm(Agents.termArg(a.id, project, node = at, boot = boot), "${a.name}: $label") },
@@ -250,7 +255,7 @@ private fun AgentRow(a: Agent, run: JSONObject?, signed: JSONObject?, nodeName: 
                  }, color = if (run != null) (if (sessionWord(run) == "working") Warn else Ok) else if (signed == null) Warn else Dim,
                  style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        // Each agent's sign-in, as the Agents page says it (R95 step 3).
+        // Each agent's sign-in, as the Agents page says it.
         if (signed != null && signed.length() > 0) Text(signedWords(signed), color = Dim, style = MaterialTheme.typography.bodySmall,
                                                          maxLines = 1, overflow = TextOverflow.Ellipsis)
         val task = run?.obj("claude")?.str("task") ?: ""
@@ -260,9 +265,10 @@ private fun AgentRow(a: Agent, run: JSONObject?, signed: JSONObject?, nodeName: 
             when {
                 run != null -> {
                     Button(onClick = onOpen) { Text("Open") }
-                    // Restart is Claude's, as on the page: it resumes the same
-                    // conversation, which is how a session sees what changed.
-                    if (a.id == "claude") OutlinedButton(onClick = onRestart) { Text("Restart") }
+                    // Restart resumes the same conversation, which is how a
+                    // session sees what changed: offered where the agent has
+                    // one to go on with.
+                    if (last != null && last.str("id").isNotBlank()) OutlinedButton(onClick = onRestart) { Text("Restart") }
                     OutlinedButton(onClick = onEnd) { Text("End", color = Bad) }
                 }
                 signed == null -> Dim("its sign-in is made on its page under Installed in the dashboard, for that node")
@@ -399,9 +405,11 @@ fun TerminalPane(api: Api, arg: String, label: String, onClose: () -> Unit) {
     androidx.activity.compose.BackHandler { onClose() }
     var url by remember(arg) { mutableStateOf<String?>(null) }
     var said by remember(arg) { mutableStateOf("") }
+    val ctxNow = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(arg) {
         try {
-            val cookie = api.webCookie()
+            // Made for the WebView's own User-Agent, the browser that carries it.
+            val cookie = api.webCookie(android.webkit.WebSettings.getDefaultUserAgent(ctxNow))
             val cm = android.webkit.CookieManager.getInstance()
             cm.setAcceptCookie(true)
             cm.setCookie(api.base.trimEnd('/'), "bb_session=$cookie; Path=/")
@@ -433,7 +441,18 @@ fun TerminalPane(api: Api, arg: String, label: String, onClose: () -> Unit) {
                     // The terminal is the dashboard's own page, and xterm is script.
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    webViewClient = android.webkit.WebViewClient()
+                    // A dashboard's own certificate: taken where its key
+                    // is the one the phone kept at sign-in (Pins), which the
+                    // platform lets a page read from Android 10 on; any other
+                    // is refused, as the default client refuses every one.
+                    webViewClient = object : android.webkit.WebViewClient() {
+                        override fun onReceivedSslError(view: android.webkit.WebView, handler: android.webkit.SslErrorHandler,
+                                                        error: android.net.http.SslError) {
+                            val cert = if (android.os.Build.VERSION.SDK_INT >= 29) error.certificate.x509Certificate else null
+                            if (cert != null && api.pin.startsWith("sha256//") && org.aerieos.app.Pins.of(cert) == api.pin) handler.proceed()
+                            else handler.cancel()
+                        }
+                    }
                     loadUrl(u)
                 }
             },

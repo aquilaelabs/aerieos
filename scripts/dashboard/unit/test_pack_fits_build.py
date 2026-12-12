@@ -1,5 +1,5 @@
 """What is not for this AerieOS is not offered, and what was kept and no
-longer fits is switched off (the operator, 12 Nov): a catalog entry written
+longer fits is switched off: a catalog entry written
 in a format past this build's, or for other release lines than this one, is
 left out of the Library's cards and counted; a pack an install holds whose
 manifest stops naming the running line after an upgrade stays where it is
@@ -54,7 +54,7 @@ class TheLibrary(On):
          "pack": {"url": "https://example.com/kept", "commit": "b" * 40, "tier": "vetted", "disabled": "switched off: it works with AerieOS 0.8, and this is 0.9"}}]}
 
     def rows(self, *entries, formats=None):
-        return {r["name"]: r for r in library.rows(self.TC, [], [], {"packs": list(entries), "formats": formats or {}}, None)}
+        return {r["name"]: r for r in library.rows(self.TC, [], {"packs": list(entries), "formats": formats or {}}, None)}
 
     def test_an_entry_for_this_line_or_for_any_is_offered(self):
         by = self.rows(entry("here", works_with=["0.9"]), entry("any"))
@@ -154,7 +154,7 @@ class ASpacesSessions(unittest.TestCase):
                                  "new": {"manifest": {"name": "new", "works_with": ["0.9"]}},
                                  "any": {"manifest": {"name": "any"}}, "unticked": {"manifest": {"name": "unticked"}}}}, f)
         p = subprocess.run([sys.executable, VERBS, "show", os.path.join(os.path.dirname(VERBS), "..", "dashboard"), "alpha"],
-                           env={**os.environ, "DASHBOARD_STATE": d, "BB_VERSION": version, "WORKSPACE": d, "BB_SETTINGS_JSON": "1"},
+                           env={**os.environ, "DASHBOARD_STATE": d, "AERIE_VERSION": version, "WORKSPACE": d, "AERIE_SETTINGS_JSON": "1"},
                            capture_output=True, text=True)
         return p
 

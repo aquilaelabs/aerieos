@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Web dashboard: the page, its API and the browser terminals, all on
-# DASHBOARD_PORT. The terminals are AerieOS's own (R133), websockets on
+# DASHBOARD_PORT. The terminals are AerieOS's own, websockets on
 # that port, so there is one port and one sign-in.
 #
 # Numbered 15 so it starts BEFORE the slow hooks rather than after them. It
@@ -59,26 +59,29 @@ command -v tmux >/dev/null 2>&1 \
 # merely sources it, and is created only if absent. The home directory is a
 # persistent volume, so writing ~/.tmux.conf directly meant reverting the
 # user's own tmux config on every container start.
-cp -f /opt/aerieos/scripts/lib/tmux.conf "$HOME/.tmux.builderbot.conf"
+# Under the name this home has it by (today's slug on a new one).
+product_found "$HOME" '.tmux.{slug}.conf'
+tmux_ours="${REPLY##*/}"
+cp -f /opt/aerieos/scripts/lib/tmux.conf "$HOME/$tmux_ours"
 
 if [ ! -e "$HOME/.tmux.conf" ]; then
-    printf 'source-file ~/.tmux.builderbot.conf\n' > "$HOME/.tmux.conf"
-elif ! grep -qF 'tmux.builderbot.conf' "$HOME/.tmux.conf"; then
+    printf 'source-file ~/%s\n' "$tmux_ours" > "$HOME/.tmux.conf"
+elif ! grep -qF "$tmux_ours" "$HOME/.tmux.conf"; then
     # The operator's own file is left alone.
-    log "dashboard: keeping your ~/.tmux.conf: add 'source-file ~/.tmux.builderbot.conf' to it for the defaults"
+    log "dashboard: keeping your ~/.tmux.conf: add 'source-file ~/$tmux_ours' to it for the defaults"
 fi
 
 # One port to publish: the terminals are websockets on it (/termws).
 log "dashboard: http://<host>:${PORT}"
 
 # Started only where nothing listens yet: the supervisor runs this hook again
-# when the dashboard has died (B282).
+# when the dashboard has died.
 listening() { ss -ltn 2>/dev/null | awk '{print $4}' | grep -q ":$1\$"; }
 
 # Without the shielded secrets: the hooks run with them, and the dashboard
-# and every controller terminal it opens would carry them (B389).
+# and every controller terminal it opens would carry them.
 unset_args=()
-for v in ${BB_SHIELDED:-}; do unset_args+=(-u "$v"); done
+for v in ${AERIE_SHIELDED:-}; do unset_args+=(-u "$v"); done
 
 # Through log-split rather than straight into the file: the full stream stays
 # where it was, and the warnings are copied to this hook's own stdout, which is

@@ -1,6 +1,6 @@
 """The node's one port for the controller's sockets: AerieOS's own
-terminals (R133, term.py) at /term, the file explorer's requests (R224,
-files.py) at /files, and a VM's screen for the dock (R99),
+terminals (term.py) at /term, the file explorer's requests
+(files.py) at /files, and a VM's screen for the dock,
 relaying one connection to one of this machine's VMs' VNC, which libvirt
 listens for on the loopback alone.
 
@@ -11,19 +11,20 @@ this node's own token, which both ends hold and nothing else does. The
 browser's noVNC speaks RFB over it; nothing here reads what passes.
 """
 import base64
+import contextlib
 import hashlib
 import hmac
 import os
-import re
 import select
 import socket
+import stat
 import struct
 import threading
 import time
 import urllib.parse
 
-from . import files, relaytls, term
-from .base import RELAY, SCREEN_PORT, _run, log, log_once
+from . import files, relaytls, term, vmhw
+from .base import RELAY, RELAY_KEYS, SCREEN_PORT, _run, log, log_once, open_dir, rm_at
 from .names import VAR
 from .vms import DOMAIN_RE, VIRSH
 
@@ -34,10 +35,12 @@ WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
 def screen_key(token):
-    """The signing key: the controller's stored hash of this node's token."""
-    secret = str(token or "")
-    secret = secret[4:] if secret.startswith("bbn_") else secret
-    return hashlib.sha256(secret.encode()).hexdigest()
+    """The signing key: an HMAC of this node's token, which the
+    controller works out from the token as the node presents it and keeps in
+    memory alone. The token's sha256, which the controller's database holds,
+    signed it before, so a copy of that file could open this node's
+    terminals; that is not taken here."""
+    return hmac.new(str(token or "").encode(), b"aerieos node relay v1", hashlib.sha256).hexdigest() if token else ""
 
 
 def sign(key, domain, when):
@@ -56,10 +59,24 @@ def signed(key, domain, when, sig, now=None):
     return abs(now - when) <= SKEW_S and any(hmac.compare_digest(sign(k, domain, when), str(sig or "")) for k in keys)
 
 
-def vnc_port(domain):
-    """The loopback port libvirt gave the VM's VNC, or 0."""
-    m = re.match(r"vnc://127\.0\.0\.1:(\d+)", _run(VIRSH + ["domdisplay", domain], timeout=10).strip())
-    return 5900 + int(m.group(1)) if m else 0
+def vnc_dial(domain):
+    """A connection to the running VM's VNC: its unix socket, which libvirt
+    made in the domain's own folder, or the loopback port of a VM started
+    before its screen was moved there. None for a VM that is not running or
+    has no screen; an OSError where it has one that does not answer."""
+    at = vmhw.screen_at(_run(VIRSH + ["dumpxml", domain], timeout=10))
+    if not at:
+        return None
+    if at[0] == "unix":
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(5)
+        try:
+            s.connect(at[1])
+        except OSError:
+            s.close()
+            raise
+        return s
+    return socket.create_connection(("127.0.0.1", at[1]), timeout=5)
 
 
 def _frame(payload, opcode=2):
@@ -126,12 +143,17 @@ def _accept(conn, hdr):
 
 
 def serve_term(conn, key, hdr, q, kinds):
-    """A terminal (R133): checked as the controller signed it, then its
+    """A terminal: checked as the controller signed it, then its
     kind's program in a pty, joined to the socket (term.relay)."""
     blob, nonce, sig = (q.get("a") or [""])[0], (q.get("n") or [""])[0], (q.get("s") or [""])[0]
     if not term.signed(key, relaytls.subject(blob, nonce), (q.get("t") or [""])[0], sig):
         return _refuse(conn, 403, "not signed by this node's controller")
-    if nonce and not relaytls.once(sig):
+    # A value of the controller's own on every request: without one a
+    # signed request could be sent again for its two minutes, and every
+    # controller this agent takes work from sends one.
+    if not nonce:
+        return _refuse(conn, 403, "this request carries no value of its own, so it could be a replay")
+    if not relaytls.once(sig):
         return _refuse(conn, 403, "this request was used already")
     spec = term.unpack(blob)
     if spec is None:
@@ -141,7 +163,7 @@ def serve_term(conn, key, hdr, q, kinds):
     if not how:
         return _refuse(conn, 409, "this node's terminals are not up")
     # The account's sealed sign-ins, opened for its session before the
-    # program starts (R126). One that cannot be opened leaves the terminal
+    # program starts. One that cannot be opened leaves the terminal
     # to start as it is: its agent then says it is not signed in here.
     if spec.get("tk") and spec["kind"] in ("rw", "ro") and callable(ks.get("_open")):
         try:
@@ -167,7 +189,7 @@ def serve_one(conn, key, kinds=None):
     hdr = {k.strip().lower(): v.strip() for k, _, v in (ln.partition(":") for ln in lines[1:])}
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
     if files.route(path):
-        # The file explorer's one request (R224), the body's start with it.
+        # The file explorer's one request, the body's start with it.
         return files.serve(conn, key, hdr, q, head.split(b"\r\n\r\n", 1)[1])
     if urllib.parse.urlsplit(path).path == "/term":
         return serve_term(conn, key, hdr, q, kinds or (lambda: {}))
@@ -177,12 +199,19 @@ def serve_one(conn, key, kinds=None):
     nonce, sig = (q.get("n") or [""])[0], (q.get("s") or [""])[0]
     if not signed(key, relaytls.subject(domain, nonce), (q.get("t") or [""])[0], sig):
         return _refuse(conn, 403, "not signed by this node's controller")
-    if nonce and not relaytls.once(sig):
+    # A value of the controller's own on every request: without one a
+    # signed request could be sent again for its two minutes, and every
+    # controller this agent takes work from sends one.
+    if not nonce:
+        return _refuse(conn, 403, "this request carries no value of its own, so it could be a replay")
+    if not relaytls.once(sig):
         return _refuse(conn, 403, "this request was used already")
-    port = vnc_port(domain)
-    if not port:
+    try:
+        vnc = vnc_dial(domain)
+    except OSError:
+        return _refuse(conn, 409, "the VM's screen did not answer")
+    if vnc is None:
         return _refuse(conn, 409, "the VM is not running, or has no screen")
-    vnc = socket.create_connection(("127.0.0.1", port), timeout=5)
     vnc.settimeout(None)
     _accept(conn, hdr)
     frames = _Frames()
@@ -211,7 +240,7 @@ def serve_one(conn, key, kinds=None):
 
 class ScreenRelay:
     """The listener, on the session address; a connection each in its own
-    thread: a terminal (R133), or a VM's screen. Up whether or not the agent
+    thread: a terminal, or a VM's screen. Up whether or not the agent
     is root: a terminal as the agent's own account needs nothing more."""
     def __init__(self, agent):
         self.agent = agent
@@ -220,8 +249,8 @@ class ScreenRelay:
         self.securing = threading.Lock()
 
     def secure(self):
-        """The relay's own certificate, made once beside the agent's data
-        (R243), and its sha256 said in the hello so the controller pins it.
+        """The relay's own certificate, made once beside the agent's data,
+        and its sha256 said in the hello so the controller pins it.
         A node with neither the cryptography library nor openssl has none:
         the controller opens nothing on its relay, and the node's page says
         why. Asked again at each hello until there is one, so a library put
@@ -229,8 +258,12 @@ class ScreenRelay:
         with self.securing:
             if self.tls is not None:
                 return
-            data = ((self.agent.state.get("stores") or {}).get("data")) or VAR + "/data"
-            crt, key, fp = relaytls.cert(os.path.join(data, "relay"))
+            try:
+                crt, key, fp = relaytls.cert(self.keys_folder())
+            except OSError as e:
+                RELAY["tls"] = ""
+                log_once("relay-tls", f"screen: the folder the relay's key is kept in could not be used ({e}), so the controller opens nothing here")
+                return
             if not fp:
                 RELAY["tls"] = ""
                 log_once("relay-tls", "screen: no certificate could be made (neither python's cryptography library nor "
@@ -243,6 +276,32 @@ class ScreenRelay:
                 log_once("relay-tls", f"screen: the relay's certificate could not be loaded ({e}), so the controller opens nothing here")
                 return
             RELAY["tls"] = fp
+
+    def keys_folder(self):
+        """Where the relay's certificate and key are kept: a folder of
+        root's own under the agent's, closed to everybody else, where the
+        agent is root. The data store is the job account's, and on a share
+        that maps every account to one the session account's too, so a pair
+        kept there was theirs to read or replace: one found there is removed,
+        never carried over, and the controller takes the new certificate's
+        fingerprint from the next hello. An agent that is not root keeps the
+        pair in its own data store, which is its account's as it is."""
+        data = ((self.agent.state.get("stores") or {}).get("data")) or VAR + "/data"
+        if not hasattr(os, "geteuid") or os.geteuid() != 0:
+            return os.path.join(data, "relay")
+        mine = RELAY_KEYS
+        os.makedirs(mine, mode=0o700, exist_ok=True)
+        st = os.lstat(mine)
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0:
+            raise OSError(f"{mine} is not a folder of root's own")
+        os.chmod(mine, 0o700)
+        with contextlib.suppress(OSError):
+            store = open_dir(data)
+            try:
+                rm_at(store, "relay")
+            finally:
+                os.close(store)
+        return mine
 
     def again(self):
         """The certificate asked for again where the listener is up with none."""
@@ -291,7 +350,7 @@ class ScreenRelay:
 
     def _keys(self):
         """The keys a request may be signed with: this node's token's, and
-        for a few minutes after a rotation the one before's (R135 step 4),
+        for a few minutes after a rotation the one before's,
         which the controller signs with until it has seen the new one used."""
         keys = [screen_key(self.agent.state.get("token"))]
         prev, at = getattr(self.agent, "prev_token", None) or ("", 0)
@@ -301,7 +360,7 @@ class ScreenRelay:
 
     def _kinds(self):
         """The terminals' programs as the session half last recorded them,
-        and what opens an account's sealed sign-ins for one (R126)."""
+        and what opens an account's sealed sign-ins for one."""
         ks = dict(getattr(self.agent, "term_kinds", None) or {})
         if callable(getattr(self.agent, "token_open", None)):
             ks["_open"] = self.agent.token_open

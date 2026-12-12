@@ -1,0 +1,62 @@
+"""The sync's own file in a worktree, whichever coding agent's it is: in the
+folder git keeps for that worktree, never beside the files, where git status
+read it as untracked."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agentpkg  # noqa: E402
+
+wssync = agentpkg.load("wssync_worktree").module("wssync")
+
+
+def git(d, *a):
+    return subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", *a], capture_output=True, text=True, check=True).stdout
+
+
+class Worktree(unittest.TestCase):
+    def setUp(self):
+        self.d = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.repo, self.tree = os.path.join(self.d, "repo"), os.path.join(self.d, "tree")
+        os.makedirs(self.repo)
+        git(self.repo, "init", "-q")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "one")
+        git(self.repo, "worktree", "add", "-q", self.tree)
+
+    def say(self, top):
+        p = types.SimpleNamespace(rev=3, moving=[], ready=True, error="")
+        wssync.WorkspaceSync.say(types.SimpleNamespace(), p, top, 5.0)
+
+    def test_it_is_in_gits_own_folder_and_status_is_clean(self):
+        open(os.path.join(self.tree, ".bbsync-state"), "w").close()      # left by an agent from before
+        self.say(self.tree)
+        self.assertEqual(git(self.tree, "status", "--porcelain"), "")
+        with open(os.path.join(self.repo, ".git", "worktrees", "tree", ".bbsync-state"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["rev"], 3)
+        self.say(self.repo)
+        self.assertEqual(git(self.repo, "status", "--porcelain"), "")
+
+    def test_a_git_file_that_names_anywhere_else_is_not_followed(self):
+        away = os.path.join(self.d, "away")
+        shaped = os.path.join(self.d, "x", ".git", "worktrees", "link")
+        os.makedirs(away)
+        os.makedirs(os.path.dirname(shaped))
+        os.symlink(away, shaped)
+        f = os.path.join(self.tree, ".git")
+        for said in (f"gitdir: {away}\\n", f"gitdir: {shaped}\\n", "gitdir: ../repo/.git/worktrees/tree\\n", "gitdir: /nowhere/.git/worktrees/a\\n", "", "x" * 9000):
+            with open(f, "w", encoding="utf-8") as out:
+                out.write(said.replace("\\n", "\n"))
+            self.assertEqual(wssync.worktree_git(f), "", said[:60])
+            self.say(self.tree)
+            self.assertEqual(os.listdir(away), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

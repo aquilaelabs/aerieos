@@ -1,4 +1,4 @@
-"""The catalog's format number (R234).
+"""The catalog's format number.
 
 Everything a catalog entry can be (a tool pack's bbtool.json, a Docker
 app's bbapp.json, a coding agent's adapter) is written in one format, and
@@ -21,7 +21,7 @@ the format has a number. The promise the number keeps:
     primitive, written down in docs/tool-packs.md. A new primitive is a new
     number, never a change to an old one.
 
-The framework's version is two numbers (the operator, 12 Nov: a version of
+The framework's version is two numbers (a version of
 the catalog's own, moved whenever the framework changes), written X.Y:
 
   - X is the format above: it moves when an install that does not read it
@@ -53,13 +53,14 @@ release shipped unchanged, as it holds a shipped migration.
 No imports from the rest of the dashboard: the catalog's own check loads
 this beside toolpacks.py from a checkout of any release.
 """
+import os
 import re
 
 # The number this build reads, and every one before it.
-FORMAT = 5
+FORMAT = 7
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 2
+MINOR = 6
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -68,6 +69,19 @@ ADDED = {
     (2, 2): "a sign-in whose program ends by itself once signed in (signin.flow.ends exit), whose link may start in "
             "more than one way (signin.flow.url as a list), that says where who is signed in is read (signin.flow.who), "
             "and whose sign-out takes keys out of a settings file (signin.flow.forget)",
+    (5, 3): "a tool that cannot run from a network share saying so in a sentence (install.local_disk, a shipped row's "
+            "source.local_disk), which a node whose toolchain store is a share keeps on its own disk",
+    (5, 4): "a coding agent that cannot be told which aerie verbs need no asking saying why in a sentence "
+            "(agent.allow.says beside how none), which its page on Installed shows",
+    (5, 5): "what an entry is said in one word (kind: agent, toolchain, pack, service or app), which every surface reads "
+            "in place of working it out from how the entry was delivered; and what each version it has served changed, "
+            "kept beside its manifest (history.json) and shown when a person updates, with where its maker's notes for a "
+            "version are (notes)",
+    (7, 6): "a coding agent that says how its shell tool runs a command in the background (agent.hooks.background), so the "
+            "rule that keeps a long run out of the foreground is held for it, where an agent that does not say is only told; "
+            "and its own tools that keep its list of what it is doing (agent.hooks.plan), which a session held while AerieOS "
+            "is away may still use; and what its pane's title and its input box show (agent.title: the marks of working and "
+            "waiting and the words of a title with no task; agent.pasted: the placeholder for a long line typed in)",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -93,11 +107,106 @@ FORMATS = {
        "steps in the place of script): its downloads declared, and its steps run from them, never a line a shell reads; "
        "and a container image held the same way: every image a Docker app's compose names carrying the digest of what is "
        "pulled (name:tag@sha256:...), and the images one of AerieOS's own services runs named so in its entry (images)",
+    6: "a coding agent that says how it is launched in the words AerieOS's own agents are said in (agent.launch: the words after "
+       "its program, how a model and an effort are picked, what its environment carries, how it takes the briefing, how a "
+       "conversation goes on or is resumed by its id, how it is known an account is signed in, how its trust-this-folder "
+       "question is answered), with what stands beside that (efforts, model_from, state_from, log, page, mcp, plugins) and "
+       "where its hooks file lives (hooks.home_env, home, keep, log), its name carrying the product's word as {slug}; and a toolchain somebody packs (kind toolchain) that "
+       "names no verb, its programs on a session's PATH being all it adds",
+    7: "one of AerieOS's own coding agents written as anybody's is: a whole pack, installed by its own declared downloads and "
+       "steps into a node's toolchain store (install and layout at its top, where an earlier one carried a recipe of its own "
+       "under agent.install and named the jobs that installed and signed it in), its agent said in the words every pack's is, "
+       "with the folder its conversations are kept in (transcripts.dir) standing alone where its log is found another way; and, "
+       "for any coding agent, what a session's view keeps for it (agent.launch.view: a folder of its own under /tmp that a session "
+       "started again finds where it was, and a folder under its own that each view has for itself)",
 }
 
 
+# The keys a manifest carries that this build reads are KEYS (below), at
+# every level. A key at the top or in an object that takes keys freely that
+# is not one of them is passed over, never refused: that is how the
+# framework's second number adds one that an earlier AerieOS leaves out.
+# So that a misspelled key is not passed over in silence, a manifest's check
+# names each one it did not read by its dotted path (unread); and so that a
+# maker can keep notes of their own in a manifest for good, a key that
+# starts with `x-` is theirs, at any level: never read, never named, and
+# never a key a later format takes.
+OWN_PREFIX = "x-"
+
+
+def unread(doc):
+    """The keys of a manifest this build does not read, at every level, in
+    the order they are written, each by its dotted path (agent.hooks.
+    prompt_fires; a list's item by its place from 1, install.fetch[2].url):
+    a key of a later version of the framework, or a slip of the hand. A key
+    at the top is its bare name, as a build that read the top alone said
+    it. Not a maker's own (x-...), which are nobody's to read, and nothing
+    inside an object the tool itself writes (a template, a variable's
+    name), which KEYS marks as the manifest's own."""
+    out: list = []
+    if isinstance(doc, dict):
+        _unread_in(doc, KEYS, "", out)
+    return out
+
+
+def _unread_in(v, part, path, out):
+    """unread's walk: `v` held to `part` of KEYS, at `path`."""
+    if isinstance(v, list) and isinstance(part, list):
+        for i, item in enumerate(v):
+            _unread_in(item, part[0], f"{path}[{i + 1}]", out)
+    elif isinstance(v, dict) and isinstance(part, dict):
+        for k, x in v.items():
+            if not isinstance(k, str) or k.startswith(OWN_PREFIX):
+                continue
+            at = f"{path}.{k}" if path else k
+            if ANY in part:
+                _unread_in(x, part[ANY], at, out)
+            elif k in part:
+                _unread_in(x, part[k], at, out)
+            else:
+                out.append(at)
+
+
+def keys_of(path):
+    """The keys KEYS knows of the object at a dotted path (agent.launch),
+    in the order they are written there: what a validator holds that object
+    to. () for a path KEYS does not lay out as an object."""
+    part = KEYS
+    for step in path.split(".") if path else []:
+        part = part[0] if isinstance(part, list) and part else part
+        part = part.get(step) if isinstance(part, dict) else None
+    part = part[0] if isinstance(part, list) and part else part
+    return tuple(part) if isinstance(part, dict) and ANY not in part else ()
+
+
+# The keys that are going: {key: what to write in its place, a sentence
+# with no full stop}, a key at the top of a manifest or one inside it as a
+# dotted path (agent.model_flag).
+# One is marked here, in docs/tool-packs.md (Retiring a key) and so by the
+# catalog's check, for at least one minor release before the major release
+# that stops reading it, and a manifest that says one is taken whole
+# meanwhile. None is going today.
+DEPRECATED: dict = {}
+
+
+def deprecated(doc):
+    """[(key, what to write in its place)] for each key a manifest says
+    that is marked as going (DEPRECATED), in the order they are marked."""
+    out = []
+    for key, instead in DEPRECATED.items():
+        at, there = doc, True
+        for part in key.split("."):
+            there = isinstance(at, dict) and part in at
+            if not there:
+                break
+            at = at[part]
+        if there:
+            out.append((key, instead))
+    return out
+
+
 # Who stands behind a catalog entry, as the signed index says it (`tier`)
-# and as a person reads it (the operator, 12 Nov: Packaged by Aerie,
+# and as a person reads it (Packaged by Aerie,
 # Verified and Vetted, in place of official and vetted, which did not say
 # who made what; Packaged, not Built, since the tool itself is somebody
 # else's and the card names them: maker_of below):
@@ -117,7 +226,83 @@ def tier_of(word):
     return word if word in TIERS else "vetted"
 
 
-# Who a tool is by (the operator, 12 Nov): the organization or the person
+# What an entry is, said once and read by every surface (the Library's
+# shelf and card, the Update press, the bell's updates, Installed, the
+# briefing): one of five words, and never worked out from how the entry was
+# delivered, so a coding agent that comes as a pack is a coding agent
+# everywhere a shipped one is.
+#   agent      a coding agent a session runs
+#   toolchain  a compiler, an SDK or a runtime that sessions build with
+#   pack       a tool pack: tools and verbs for sessions
+#   service    something AerieOS runs for the spaces
+#   app        a Docker app
+# A manifest says it in `kind` (an extra, framework 5.5). What it carries
+# decides three of them, and a word that disagrees is refused: an agent
+# block is an agent, a service block a service, a bbapp.json an app. Between
+# toolchain and pack the author chooses. A manifest that says none reads as
+# it did: a shipped row's pack is a toolchain, any other a tool pack. The
+# index entry repeats the word in its own `kind`, where a build from before
+# reads any word but app and service as a pack.
+KINDS = ("agent", "toolchain", "pack", "service", "app")
+KIND_WORDS = {"agent": "coding agent", "toolchain": "toolchain", "pack": "tool pack", "service": "service", "app": "Docker app"}
+# The kinds that come as a pack's manifest an install keeps and installs on
+# a node: how one is fetched, kept and updated, which is not what it is.
+PACKED = ("agent", "toolchain", "pack")
+
+
+def kind_carried(doc, app=False):
+    """The kind a manifest's own blocks make it, or "": `app` is the
+    caller's word that the document is a Docker app's bbapp.json. A manifest
+    as toolpacks.validate keeps it carries a pack's agent as pack_agent."""
+    if app:
+        return "app"
+    if not isinstance(doc, dict):
+        return ""
+    if isinstance(doc.get("service"), dict):
+        return "service"
+    if isinstance(doc.get("agent"), dict) or doc.get("pack_agent"):
+        return "agent"
+    return ""
+
+
+def kind_of(doc, app=False):
+    """What an entry is, one of KINDS: read from a manifest (as written or
+    as kept), or from an index entry, which says the word itself (`agent`
+    true and an agent's install_rev being how an entry from before 5.5 says
+    a coding agent)."""
+    carried = kind_carried(doc, app)
+    if carried or not isinstance(doc, dict):
+        return carried or "pack"
+    if doc.get("kind") in KINDS:
+        return doc["kind"]
+    if doc.get("agent") is True or doc.get("install_rev"):
+        return "agent"
+    return "toolchain" if isinstance(doc.get("shipped"), dict) or doc.get("shipped_rev") else "pack"
+
+
+def packed(doc):
+    """Whether an entry comes as a pack's manifest (PACKED)."""
+    return kind_of(doc) in PACKED
+
+
+def kind_refused(doc, app=False):
+    """Why a manifest's `kind` is not one it can say, or "": a word outside
+    the five, or one that is not what the manifest carries."""
+    said = doc.get("kind") if isinstance(doc, dict) else None
+    if said is None:
+        return ""
+    if said not in KINDS:
+        return f"kind is one of {', '.join(KINDS)}"
+    carried = kind_carried(doc, app)
+    if carried and said != carried:
+        return f"kind {said} on a manifest that carries a {KIND_WORDS[carried]}: it says kind {carried}, or leaves kind out"
+    if not carried and said in ("agent", "service", "app"):
+        return (f"kind {said} is said by what a manifest carries (an agent block, a service block, a Docker app's bbapp.json), "
+                "and this one carries none: it says toolchain or pack, or leaves kind out")
+    return ""
+
+
+# Who a tool is by: the organization or the person
 # that makes it, as its manifest, its index entry or its shipped row says in
 # `maker`, a short line of plain words drawn on its card beside the tier. A
 # pack of several makers' tools is by AerieOS and names each under
@@ -150,8 +335,8 @@ def credits_of(doc):
     return out[:CREDITS_MAX]
 
 
-# What a catalog entry is about, beyond its kind (R256, the operator, 18 Nov:
-# a fixed list the catalog keeps, not tags anybody writes): each index entry
+# What a catalog entry is about, beyond its kind
+# (a fixed list the catalog keeps, not tags anybody writes): each index entry
 # names one to three of these keys in `topics`, the catalog's check refuses
 # any other word, and the Library's Topic pulldown offers them in this order.
 # A key is never renamed or taken back, only added to: an install reads the
@@ -286,7 +471,7 @@ HELD_FORMAT = 5
 FETCH_MAX = 256
 HTTPS = re.compile(r"^https://[A-Za-z0-9.-]{1,253}(:\d{1,5})?/[\x21-\x7e]{0,1900}$")
 REL = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[A-Za-z0-9._/-]{1,200}$")
-FETCH_KEYS = frozenset(("url", "sha256", "to", "platform", "signed", "version", "track", "found"))
+# The keys a declared download carries are KEYS' (FETCH_KEYS, below).
 # A publisher's keys an entry carries: a few, each an armored public key
 # under a plain file name, which a signature's `keys` names.
 KEY_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -446,6 +631,20 @@ def online_checked(raw, what="install.online"):
     return text, []
 
 
+def local_disk_checked(raw, what="install.local_disk"):
+    """The sentence of a tool that cannot run from a network share, held to
+    its shape: (sentence, errors). One line of plain words, why: a lock a
+    share refuses, a database it keeps in its own folder. Where a node's
+    toolchain store is a share, the node keeps a tool that says this on its
+    own disk, mounted at its place in the store (the agent's
+    toolchains.tc_place); one that does not say it stays in the store. An
+    install from before it leaves the sentence out."""
+    text = " ".join(raw.split()) if isinstance(raw, str) else ""
+    if not (8 <= len(text) <= ONLINE_MAX and text.isprintable() and not any(c in text for c in "<>{}\\")):
+        return "", [f"{what} is one sentence of up to {ONLINE_MAX} plain characters: why the tool cannot run from a network share"]
+    return text, []
+
+
 # ---- an image a container runs ------------------------------------------------
 # A container image is held as a download is, by the digest of what is
 # pulled: `name[:tag][@sha256:<64 hex>]`. With a digest, that manifest is
@@ -577,7 +776,7 @@ def service_reach(name, sv):
         said("userns_mode", "shares the host's user namespace")
     # The other namespaces a service can ask for the host's own, and
     # another container's, which is that container's reach under this
-    # one's name (R227: the gate read pid, network and userns alone).
+    # one's name (the gate read pid, network and userns alone).
     for key, what in (("ipc", "inter-process memory"), ("uts", "hostname"), ("cgroup", "control groups")):
         if str(sv.get(key) or "") == "host":
             said(key, f"shares the host's {what} namespace")
@@ -690,6 +889,120 @@ def lock_of(locks, to):
     return None
 
 
+# ---- the keys the format knows ----------------------------------------------
+# Every key a pack's manifest can carry, at every level, said once. Each
+# validator holds an object to the keys its part of this tree names
+# (keys_of: toolpacks.py, agentwords.py and the checks above), and unread
+# names whatever a manifest carries outside it, so nothing a person writes
+# is passed over in silence and no second list is kept by hand. A part is
+#   None         a value read as it stands: a word, a list of words, or
+#                something that is not walked (a shipped row's recipe,
+#                toolchains.py's and AerieOS's own; how a newer pin is
+#                found, `track` and `found`, whose words are each
+#                resolver's and read by the tool that proposes a pin, never
+#                by an install; a hook's answer or file, which is the
+#                agent's own JSON);
+#   {key: part}  an object with these keys, in this order;
+#   [part]       a list, each of its items that part;
+#   {ANY: part}  an object whose keys are the manifest's own (a verb's
+#                name, a variable, a package manager, an image's name),
+#                each value that part.
+# What a key means, and what it may hold, is its validator's; this is only
+# which keys there are. A key is added here in the change that teaches a
+# validator to read it, and never taken out while a listed release's
+# manifests carry it.
+ANY = "*"
+OWN = {ANY: None}
+# AerieOS's events an agent's own are named for: the guards, and `start`
+# (a conversation's start) for one handed the briefing by its hooks.
+AGENT_EVENTS = ("pre", "prompt", "stop", "recall", "asking", "start")
+# What a hook's answer to one of them is written for.
+AGENT_ANSWERS = ("refuse", "pass", "say", "approve")
+_CONFIG_FIELD: dict = {"name": None, "label": None, "kind": None, "help": None, "required": None, "scope": None, "env": None,
+                       "choices": [{"value": None, "label": None}]}
+_CONFIG_FIELD["fields"] = [_CONFIG_FIELD]
+KEYS = {
+    "name": None, "label": None, "about": None, "format": None, "framework": None, "tier": None, "kind": None,
+    "platforms": None, "terms": [{"label": None, "url": None, "accept": None}], "maker": None,
+    "credits": [{"name": None, "maker": None}], "touches": {"hosts": None, "root": None}, "works_with": None,
+    "install": {
+        "steps": None, "verify": None,
+        "fetch": [{"url": None, "sha256": None, "to": None, "platform": None, "signed": {"sig": None, "keys": None},
+                   "version": None, "track": None, "found": None}],
+        "keyring": OWN, "online": None,
+        # A lock's keys by its kind are LOCK_KEYS', which lock_checked holds it to.
+        "lock": [{k: (OWN if k == "for" else None) for k in ("kind", "to", "requirements", *sorted(set().union(*LOCK_KEYS.values()) - {"kind", "to", "requirements"}))}],
+        "local_disk": None,
+    },
+    "layout": {"bin": None, "env": OWN, "tool": None},
+    "system": OWN,
+    "verbs": {ANY: {"about": None, "usage": None, "run": None}},
+    "guidance": None, "icon": None,
+    "config": [_CONFIG_FIELD],
+    "notes": {"url": None, "from": None, "file": None},
+    "agent": {
+        "name": None, "product": None, "provider": None, "command": None,
+        # How it is launched (pack format 6, agentwords.launch_checked)...
+        "launch": {
+            "base": None, "model_args": None, "model_env": OWN, "effort_args": None, "env": OWN, "env_from": OWN,
+            "own_server": None, "hook_trust": {"script": None, "home_env": None, "home": None, "arg": None, "bypass": None},
+            "briefing": {"how": None, "flag": None, "args": None, "env": None, "file": None},
+            "respawn": {"newest": None, "flag": None, "else": None},
+            "first_prompt": {"how": None, "flag": None},
+            "signed_in": {"status": None, "out_squeezed": None, "out_starts": None, "here": None, "plan": None, "env": None,
+                          "file": None, "field": None, "comments": None},
+            "resume": {"args": None, "store": {"own": None, "at": None, "find": None, "name": None, "path": None, "put": None,
+                                               "only_here": None, "has": None, "bring": None}},
+            "trust": {"how": None, "file": None, "table": None, "line": None, "key": None, "comments": None},
+            "more_dirs": None,
+            "view": {"tmp": None, "own": None},
+        },
+        # ...or the older words for the same, read as the launch words they are.
+        "env": OWN, "briefing": {"how": None, "flag": None, "env": None}, "respawn": None,
+        "first_prompt": {"how": None, "flag": None}, "model_flag": None,
+        "hooks": {
+            "file": None, "shape": None,
+            "document": {"under": None, "with": None, "keep": None, "handler": None, "entry": None,
+                         "entries": {ev: None for ev in AGENT_EVENTS}},
+            "payload": {"session": None, "cwd": None, "tool": None, "input": None, "prompt": None, "stop_active": None,
+                        "transcript": None, "call": None, "args": {"command": None, "file": None, "pattern": None}},
+            "answers": {ev: dict.fromkeys(AGENT_ANSWERS) for ev in AGENT_EVENTS},
+            "events": {ev: None for ev in AGENT_EVENTS},
+            "tools": {"shell": None, "edit": None, "grep": None},
+            "plan": None, "prompt_fires": None, "background": {"arg": None, "is": None, "most": None},
+            "home_env": None, "home": None, "keep": None, "log": {"from": None, "else": None, "under": None, "file": None},
+            "matchers": OWN,
+        },
+        "signin": {
+            "login": None, "file": None, "env": None,
+            "flow": {"answers": [{"when": None, "send": None}], "url": None, "prompt": None, "code_after": None, "refused": None,
+                     "kept": None, "logout": None, "ends": None,
+                     "who": {"file": None, "email": None, "plan": None, "key": None, "key_named": None, "named": None},
+                     "forget": {"keys": None, "like": None, "file": None}},
+        },
+        "allow": {"how": None, "says": None, "rule": None, "flag": None, "file": None},
+        "transcripts": {"dir": None, "file": None, "session_key": None},
+        "models": None,
+        # What stands beside its launch (agentwords.beside_checked).
+        "efforts": None, "model_from": None, "state_from": None,
+        "title": {"working": None, "waiting": None, "fresh": None}, "pasted": None, "log": None,
+        "page": {"guards": None, "plugins": None, "extras": None},
+        "mcp": {"file": None, "key": None, "table": None},
+        "plugins": {"installed": None, "enabled": {"file": None, "key": None}},
+        # What one of AerieOS's own agents said before pack format 7, with
+        # a recipe and jobs of its own: known, so not named, and refused
+        # whole by toolpacks.validate in the one sentence it has for that.
+        "install": None, "update_job": None, "login_job": None, "logout_job": None, "latest_url": None, "reported": None,
+        "state": None, "tool": None, "rev": None, "guards": None,
+    },
+    "shipped": None,
+    "service": {"kind": None},
+    "images": OWN,
+}
+TOP_KEYS = frozenset(KEYS)
+FETCH_KEYS = frozenset(keys_of("install.fetch"))
+
+
 def files_checked(raw, what="source.files"):
     """The small files a shipped row carries, held to their shape: (clean,
     errors). {path: text}: each a file inside the row's directory that
@@ -735,10 +1048,29 @@ ENV_KEPT = frozenset((
     # A download's options, the certificates it trusts and where it connects through.
     "TAR_OPTIONS", "CURL_HOME", "WGETRC", "GNUPGHOME", "CURL_CA_BUNDLE", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
     "NODE_EXTRA_CA_CERTS", "HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"))
-ENV_KEPT_PREFIXES = ("LD_", "DYLD_", "GIT_SSH", "GIT_CONFIG", "SSH_", "XDG_", "BB_", "BUILDERBOT_", "AERIEOS_")
+
+
+def _own_prefixes():
+    """The prefixes of AerieOS's own variables, the earlier ones first and
+    today's last, from the table of names in the library beside this folder
+    (scripts/lib/names), read here because this file imports nothing of the
+    dashboard's. None where the table is not there."""
+    said = {}
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib", "names"), encoding="utf-8") as f:
+            for line in f:
+                key, eq, value = line.strip().partition("=")
+                if eq and key in ("PRODUCT_PREFIX", "PRODUCT_EARLIER_PREFIXES"):
+                    said[key] = value.strip('"').split()
+    except OSError:
+        pass
+    return tuple(p + "_" for p in (*said.get("PRODUCT_EARLIER_PREFIXES", ()), *said.get("PRODUCT_PREFIX", ())))
+
+
+ENV_KEPT_PREFIXES = ("LD_", "DYLD_", "GIT_SSH", "GIT_CONFIG", "SSH_", "XDG_", *_own_prefixes())
 ENV_SAID = ("a name of capitals, digits and underscores, never one a loader, a shell, an interpreter, git, ssh, curl, tar, OpenSSL "
             "or AerieOS reads at its start (PATH, HOME, LD_*, BASH_ENV, PYTHONPATH, NODE_OPTIONS, GIT_SSH*, SSH_*, HTTPS_PROXY, "
-            "SSL_CERT_FILE, XDG_*, BB_* and their like)")
+            "SSL_CERT_FILE, XDG_*, AERIE_* and their like)")
 
 
 def env_name_ok(name):
@@ -808,6 +1140,8 @@ def source_refused(src):
         errors.append("source.offline is true or false")
     if src.get("lock") is not None:
         errors += lock_checked(src["lock"], "source.lock")[1]
+    if src.get("local_disk") is not None:
+        errors += local_disk_checked(src["local_disk"], "source.local_disk")[1]
     if src.get("files") is not None:
         errors += files_checked(src["files"], "source.files")[1]
     if src.get("env") is not None and not (isinstance(src["env"], dict) and all(env_name_ok(k) and isinstance(v, str) for k, v in src["env"].items())):
@@ -873,9 +1207,14 @@ def _entry_source(doc):
     if isinstance(sh, dict) and isinstance(sh.get("source"), dict):
         return sh["source"], False
     if doc.get("agent") is not None and doc.get("tier") == "official":
-        # A shipped coding agent: its recipe (agent.install) is its install.
+        # One of AerieOS's own agents as an entry from before pack format
+        # 7 carried it: its recipe (agent.install) is its install. One
+        # written as a pack says its install at its top, read below.
         inst = doc["agent"].get("install") if isinstance(doc["agent"], dict) else None
-        return (agent_source(inst), True) if isinstance(inst, dict) else None
+        if isinstance(inst, dict):
+            return agent_source(inst), True
+        if not isinstance(doc.get("install"), dict):
+            return None
     if doc.get("service") is not None:
         return None
     raw = isinstance(doc.get("install"), dict)
@@ -890,11 +1229,12 @@ def _entry_source(doc):
             "verify": inst.get("verify")}, True
 
 
-# A coding agent's install recipe (agent.install, agents.install_checked)
-# is an install like any entry's, read as one: what it declares (fetch,
-# keyring, online) and the steps that run from it. One that says no steps
-# (a vendor's installer fetched and handed to a shell, which no recipe may
-# be: install_checked refuses it) declares nothing and is read as that,
+# A coding agent's install recipe as one of AerieOS's own carried it before
+# pack format 7 (agent.install, in the place of a pack's install): read as
+# an install like any entry's, for what an entry of that format says its
+# downloads are held to. What it declares (fetch, keyring, online) and the
+# steps that run from it; one that says no steps (a vendor's installer
+# fetched and handed to a shell) declares nothing and is read as that,
 # under a kind of its own.
 PIPED = "piped"
 PIPED_SAID = ("its vendor's installer is fetched and handed to a shell as it arrives, and it downloads the rest: "
@@ -913,12 +1253,6 @@ def agent_source(inst):
             "online": online, "offline": not online.strip(), "run": inst["steps"]}
 
 
-def agent_held(inst):
-    """held_of for a coding agent's install recipe alone, as the controller
-    holds one (its table's, or the catalog's newer one)."""
-    return held_of({"tier": "official", "agent": {"install": inst}})
-
-
 def declares_none(doc):
     """Whether a pack's manifest declares that its install downloads
     nothing: `"fetch": []` under install, from pack format 5. Its steps
@@ -926,6 +1260,23 @@ def declares_none(doc):
     Before format 5 an empty list declared nothing, and still does."""
     inst = doc.get("install") if isinstance(doc, dict) else None
     return isinstance(inst, dict) and isinstance(inst.get("fetch"), list) and not inst["fetch"] and (of(doc) or 1) >= HELD_FORMAT
+
+
+# What a download held by its publisher's signature alone is said as, where
+# its entry names no version: a signature says who published a file and
+# never which release it is, so every build that publisher ever signed
+# passes it, an older one included.
+UNVERSIONED_SAID = ("its publisher's signature says who made {what}, and its entry names no version, "
+                    "so what arrives is whatever the publisher serves that day")
+
+
+def versioned(url, version):
+    """Whether a download held by its publisher's signature names the one
+    release it is: a version said, and {version} in every address it is
+    fetched from (one, or one per platform)."""
+    urls = list(url.values()) if isinstance(url, dict) else [url]
+    return (isinstance(version, str) and bool(PIN_VERSION.fullmatch(version))
+            and bool(urls) and all(isinstance(u, str) and "{version}" in u for u in urls))
 
 
 def held(doc):
@@ -961,6 +1312,8 @@ def held(doc):
         elif not ((how == "signature" and ck.get("sig") and ck.get("keys")) or (how == "file" and signed.get("sig") and signed.get("keys"))):
             return "open", (f"its download is checked against what its own origin says at the moment of the install ({how}), "
                             "not against a pin or a signature its entry carries")
+        elif not versioned(src.get("url"), ck.get("version")):
+            return "open", UNVERSIONED_SAID.format(what="its download")
     elif kind == "sdkmanager":
         # A package of another row's program: it has no download of its
         # own, and the program that installs it (the row it requires)
@@ -982,7 +1335,9 @@ def held(doc):
         # A pack carries the key itself; a row AerieOS ships may name one
         # of the release's own (config/release-keys).
         if signed.get("sig") and signed.get("keys") and (not pack or signed["keys"] in keyring):
-            continue
+            if versioned(f.get("url"), f.get("version")):
+                continue
+            return "open", UNVERSIONED_SAID.format(what=f.get("to") or "a download it declares")
         return "open", f"{f.get('to') or 'a download it declares'} is held to nothing its entry carries: no sha256, and no signature under a key in it"
     # What runs, and whether it can fetch.
     online = src.get("online")
@@ -1075,6 +1430,19 @@ def uses_of(doc):
             out.append(((2, 1), "maker"))
         if doc.get("credits") is not None:
             out.append(((2, 1), "credits"))
+        if doc.get("kind") is not None:
+            out.append(((5, 5), "kind"))
+        if notes_of(doc) is not None:
+            out.append(((5, 5), "notes"))
+        # A pack says it in its install, a shipped row in its source, and
+        # that row's pack under `shipped`.
+        inst, row = doc.get("install"), doc.get("shipped")
+        src = row.get("source") if isinstance(row, dict) else None
+        if any(isinstance(d, dict) and d.get("local_disk") is not None for d in (inst, src, doc.get("source"))):
+            out.append(((5, 3), "local_disk"))
+        allow = (doc.get("agent") or {}).get("allow") if isinstance(doc.get("agent"), dict) else None
+        if isinstance(allow, dict) and allow.get("says") is not None:
+            out.append(((5, 4), "agent.allow.says"))
     return out
 
 
@@ -1113,7 +1481,7 @@ def too_new(fmt, since=""):
 # own fields are its newest pin, as they always were.
 #
 # A pack that moves to a newer format keeps serving the releases that read
-# only the one before (the operator, 20 Nov): its older manifest is still
+# only the one before: its older manifest is still
 # there at its older commit, so nothing is copied, and the entry keeps that
 # pin beside the newest under `older`, newest first:
 #
@@ -1127,7 +1495,7 @@ def too_new(fmt, since=""):
 # who it is by, what it is about, whether it is withdrawn) is said once.
 # One function answers the entry as a build takes it (pin_for), and every
 # reader of an index goes through it (taken).
-ENTRY_PIN = ("format", "framework", "commit", "sha256", "platforms", "label", "works_with", "held", "online", "install_rev", "shipped_rev")
+ENTRY_PIN = ("format", "framework", "commit", "sha256", "platforms", "label", "works_with", "held", "online", "install_rev", "adapter_rev", "shipped_rev")
 ENTRY_OWN = ("name", "url", "path", "kind", "tier", "maker", "about", "topics", "added", "withdrawn", "agent", "older")
 OLDER_MOST = 8
 ENTRY_COMMIT = re.compile(r"^[0-9a-f]{40}$")
@@ -1161,21 +1529,50 @@ def older_refused(entry):
     return ""
 
 
+# The pack format from which one of AerieOS's own coding agents is a whole
+# pack, installed and said as anybody's is (FORMATS).
+AGENT_PACK_FORMAT = 7
+
+
+def earlier_agent(entry):
+    """Whether an index entry, at the pin it is read at, is one of AerieOS's
+    own coding agents as a release before AGENT_PACK_FORMAT was handed it:
+    a recipe and jobs of its own, which no later build installs."""
+    return isinstance(entry, dict) and entry.get("tier") == "official" and kind_of(entry) == "agent" and (of(entry) or 1) < AGENT_PACK_FORMAT
+
+
+def reads_pin(pin, reads=None):
+    """Whether a build that reads pack format `reads` (this build's, when
+    none is named) takes an entry at this pin, its format aside: every pin
+    but one of AerieOS's own coding agents from before it was a whole pack
+    (earlier_agent), which a build that installs every agent as a pack
+    passes over. What the catalog's own check asks of a release, so a pin
+    is held to the releases that take it and to no other."""
+    return not ((FORMAT if reads is None else reads) >= AGENT_PACK_FORMAT and earlier_agent(pin))
+
+
 def pin_for(entry, reads=None):
     """An index entry as a build that reads pack format `reads` (this
     build's, when none is named) takes it: its newest pin where the build
     reads that format, else the newest of its older pins the build reads,
     laid over the entry's own fields, with no `older` left on it; None
     where no pin of it is readable. An `older` that is not the format's
-    (older_refused) is read as none."""
+    (older_refused) is read as none.
+
+    One of AerieOS's own coding agents at a pin from before it was a whole
+    pack (earlier_agent) is no pin of a build that installs every agent as
+    a pack: such a build reads none of it, and goes on with the agent's
+    pack it carries until the entry has a pin written as one."""
     reads = FORMAT if reads is None else reads
     fmt = of(entry) if isinstance(entry, dict) else None
     if fmt is None:
         return None
     if fmt <= reads:
-        return {k: v for k, v in entry.items() if k != "older"} if "older" in entry else entry
-    pin = next((p for p in entry.get("older") or [] if p["format"] <= reads), None) if not older_refused(entry) else None
-    return _at(entry, pin) if pin else None
+        got = {k: v for k, v in entry.items() if k != "older"} if "older" in entry else entry
+    else:
+        pin = next((p for p in entry.get("older") or [] if p["format"] <= reads), None) if not older_refused(entry) else None
+        got = _at(entry, pin) if pin else None
+    return got if got is None or reads_pin(got, reads) else None
 
 
 def _at(entry, pin):
@@ -1196,6 +1593,11 @@ def taken(index, reads=None):
             continue
         got = pin_for(e, reads)
         if got is None:
+            # No pin written in a format past the build's: every pin of it
+            # is one the build does not read for another reason (pin_for),
+            # and the entry is none of this build's.
+            if (of(e) or 1) <= (FORMAT if reads is None else reads):
+                continue
             last = e["older"][-1] if e.get("older") and not older_refused(e) else None
             got = _at(e, last) if last else {k: v for k, v in e.items() if k != "older"} if "older" in e else e
         out.append(got)
@@ -1238,3 +1640,240 @@ def held_offer(entry):
     if word == "installer":
         return {"word": word, "why": online_checked(entry.get("online"))[0] or OFFER_INSTALLER}
     return {"word": word, "why": OFFER_OPEN}
+
+
+# ---- an entry's history ----
+# What each version an entry has served changed, kept with the entry and
+# never rewritten: history.json in its folder, beside its bbtool.json or
+# bbapp.json, so the index's sha256 of that folder signs it and a build
+# from before passes it over. One file for every kind of entry, newest
+# first:
+#
+#   {"history": [{"on": "2026-12-02", "version": "6.4.3", "was": "6.4.2",
+#                 "moved": [{"what": "its download", "from": "6.4.2", "to": "6.4.3"}],
+#                 "says": "what whoever moved the pin says of it",
+#                 "notes": "its maker's notes for 6.4.3, as plain text",
+#                 "url": "https://.../releases/tag/6.4.3",
+#                 "after": "<the commit the index pinned before>"}]}
+#
+# An entry says the day (`on`) and at least one of version, moved and says.
+# It is written when a pin moves, by the tool that moves it, so the notes
+# are those of exactly the version pinned and never of a maker's newest;
+# and it is read from the folder at the very pin an install serves, so
+# what a person is shown cannot be newer than what they are offered
+# (history_between). A key this build does not know is passed over.
+HISTORY = "history.json"
+HISTORY_MOST = 30
+HISTORY_BYTES = 256 << 10
+NOTES_MAX, SAYS_MAX, MOVED_MOST = 4000, 400, 40
+DAY = re.compile(r"^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
+
+
+def _plain(v, most, lines=True):
+    """Text as a page draws it plain: printable, its line ends kept where
+    `lines`, cut at `most`."""
+    if not isinstance(v, str):
+        return ""
+    s = "".join(c for c in v.replace("\r\n", "\n").replace("\r", "\n") if c == "\n" or c == "\t" or (c.isprintable() and c != "\x7f"))
+    s = "\n".join(ln.rstrip() for ln in s.split("\n")).strip("\n") if lines else " ".join(s.split())
+    return s[:most].rstrip()
+
+
+def notes_plain(text):
+    """A maker's notes as an entry keeps them: plain text (their Markdown
+    left as it reads, comments and tags of HTML gone, runs of empty lines
+    one), cut at a line's end within the most an entry holds."""
+    s = re.sub(r"<!--.*?-->", "", text if isinstance(text, str) else "", flags=re.S)
+    s = re.sub(r"</?[A-Za-z][^<>\n]{0,300}>", "", s)
+    s = re.sub(r"\n{3,}", "\n\n", _plain(s, 1 << 20))
+    if len(s) > NOTES_MAX:
+        s = s[:NOTES_MAX]
+        s = s[:s.rfind("\n")] if "\n" in s[NOTES_MAX // 2:] else s
+    return s.rstrip()
+
+
+def history_checked(doc):
+    """(entries, errors): a history.json as this build reads it, each entry
+    cut down to the keys above, and what is wrong with it as sentences. An
+    install shows the entries of one that reads clean and none of one that
+    does not; the catalog's check refuses the second."""
+    rows = doc.get("history") if isinstance(doc, dict) else None
+    if not isinstance(rows, list):
+        return [], ['history.json is {"history": [...]}, the newest entry first']
+    out, errors = [], []
+    if len(rows) > HISTORY_MOST:
+        errors.append(f"history holds at most {HISTORY_MOST} entries: the oldest go when a new one is written")
+    for i, e in enumerate(rows[:HISTORY_MOST]):
+        at = f"history entry {i + 1}"
+        if not isinstance(e, dict):
+            errors.append(f"{at} is an object")
+            continue
+        one = {}
+        if not (isinstance(e.get("on"), str) and DAY.fullmatch(e["on"])):
+            errors.append(f"{at}: on is the day the pin moved, as 2026-12-02")
+        else:
+            one["on"] = e["on"]
+        for k in ("version", "was"):
+            if e.get(k) is not None:
+                if isinstance(e[k], str) and PIN_VERSION.fullmatch(e[k]):
+                    one[k] = e[k]
+                else:
+                    errors.append(f"{at}: {k} is a version as a pin says one, up to 64 of letters, digits and . _ + -")
+        if e.get("moved") is not None:
+            moved = e["moved"] if isinstance(e["moved"], list) else None
+            if moved is None or len(moved) > MOVED_MOST or not all(
+                    isinstance(m, dict) and isinstance(m.get("what"), str) and m["what"].strip()
+                    and all(isinstance(m.get(k, ""), str) for k in ("from", "to")) for m in moved):
+                errors.append(f"{at}: moved is up to {MOVED_MOST} of {{what, from, to}}, each what moved in a few words")
+            else:
+                one["moved"] = [{"what": _plain(m["what"], 120, False), "from": _plain(m.get("from", ""), 80, False),
+                                 "to": _plain(m.get("to", ""), 80, False)} for m in moved]
+        for k, most in (("says", SAYS_MAX), ("notes", NOTES_MAX)):
+            if e.get(k) is not None:
+                if not isinstance(e[k], str) or len(e[k]) > most:
+                    errors.append(f"{at}: {k} is plain text of up to {most} characters")
+                elif _plain(e[k], most):
+                    one[k] = _plain(e[k], most)
+        if e.get("url") is not None:
+            if isinstance(e["url"], str) and HTTPS.fullmatch(e["url"]):
+                one["url"] = e["url"]
+            else:
+                errors.append(f"{at}: url is the https address of that version's notes at its maker")
+        if e.get("after") is not None:
+            if isinstance(e["after"], str) and COMMIT.fullmatch(e["after"]):
+                one["after"] = e["after"]
+            else:
+                errors.append(f"{at}: after is the full commit the index pinned before this one")
+        if "on" in one and not any(k in one for k in ("version", "moved", "says")):
+            errors.append(f"{at} says a version, what moved, or what changed in its submitter's words")
+        out.append(one)
+    return ([] if errors else out), errors
+
+
+def history_grows(before, now):
+    """Why `now` is no later state of the history `before` (each a list as
+    history_checked answers), or "": a history is only added to at its top.
+    Every entry it had is still there, unchanged and in its order, under
+    the new ones; the oldest alone may have gone, past the most it holds."""
+    if not before:
+        return ""
+    for skip in range(len(now) + 1):
+        kept = now[skip:]
+        if kept == before[:len(kept)] and (len(kept) == len(before) or len(now) == HISTORY_MOST):
+            return ""
+    return ("its history rewrites or drops an entry it had: a history is added to at the top, "
+            "and what it said of an earlier version stays as it was written")
+
+
+def same_version(a, b):
+    """Whether two words name one version: alike past what stands before
+    the first digit, since a pin says go1.27.4 or v26.13.1 of what the
+    program itself reports as 1.27.4 and 26.13.1."""
+    a, b = (re.sub(r"^[^0-9]*", "", v) if isinstance(v, str) else "" for v in (a, b))
+    return bool(a) and a == b
+
+
+def history_between(entries, served="", installed="", kept=""):
+    """The entries a person updating is shown, newest first: from the one
+    whose version is the version served (`served`), down to and not
+    including the one that is installed. Where the entry served names no
+    version (a pack pinned by its commit alone, `served` empty), from the
+    top, down to and including the one written on the commit kept
+    (`kept`). An entry newer than what is served is never among them: with
+    a version served that no entry names, nothing is shown."""
+    rows = list(entries or [])
+    if served:
+        at = next((i for i, e in enumerate(rows) if same_version(e.get("version"), served)), None)
+        if at is None:
+            return []
+        rows = rows[at:]
+    out = []
+    for e in rows:
+        if installed and same_version(e.get("version"), installed):
+            break
+        out.append(e)
+        if kept and e.get("after") == kept:
+            break
+    return out
+
+
+# Where a maker's notes for a version are, said at the top of the entry's
+# manifest whatever kind it is (a shipped row says it in the row, which
+# its pack's manifest repeats at its top), and read by the tool that moves
+# the pin; an install reads only the address, for the link it gives:
+#   {"url": "https://github.com/OWNER/REPO/releases/tag/v{version}", "from": "github-release"}
+# `url` is that version's notes as a person opens them, {version} standing
+# for the version, and is the link a page gives where there is no text.
+# `from` is how the text is read: github-release (the body of the release
+# the address names), section (the part of a changelog under the heading
+# that names the version; `file` is the changelog's own https address as
+# plain text), or none (the link alone).
+NOTES_FROM = ("github-release", "section", "none")
+GITHUB_RELEASE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]{1,100})/([A-Za-z0-9_.-]{1,100})/releases/tag/([\x21-\x7e]{1,200})$")
+
+
+def notes_refused(n):
+    """Why an entry's `notes` is not one this build reads, or ""."""
+    if not isinstance(n, dict):
+        return "notes is {url, from}: where its maker's notes for a version are, and how their text is read"
+    url, how = n.get("url"), n.get("from", "none")
+    if not (isinstance(url, str) and HTTPS.fullmatch(url.replace("{version}", "0"))):
+        return "notes.url is the https address of a version's notes at its maker, {version} standing for the version"
+    if how not in NOTES_FROM:
+        return f"notes.from is one of {', '.join(NOTES_FROM)}"
+    if how == "github-release" and not GITHUB_RELEASE.fullmatch(url.replace("{version}", "0")):
+        return "notes.from github-release reads the release notes.url names: https://github.com/OWNER/REPO/releases/tag/TAG"
+    if how == "section" and not (isinstance(n.get("file"), str) and HTTPS.fullmatch(n["file"].replace("{version}", "0"))):
+        return "notes.from section reads a changelog: notes.file is its https address as plain text"
+    return ""
+
+
+def notes_url(n, version):
+    """The address of `version`'s notes as an entry's `notes` says it, or
+    "": for the link a page gives beside the text, or in its place."""
+    if notes_refused(n):
+        return ""
+    if "{version}" not in n["url"]:
+        return n["url"]
+    return n["url"].replace("{version}", version) if isinstance(version, str) and PIN_VERSION.fullmatch(version) else ""
+
+
+def notes_of(doc):
+    """The `notes` a manifest or a shipped row carries at its top, or None."""
+    return doc["notes"] if isinstance(doc, dict) and isinstance(doc.get("notes"), dict) else None
+
+
+def version_of(doc):
+    """The version an entry serves, where it names one, or "": a shipped
+    row's pinned or signed version (or the tag its commit is fetched
+    under), or the one version every versioned download of a pack or of an
+    agent's install carries. An entry whose downloads carry several
+    versions (several makers' tools in one pack) names none, and neither
+    does one that only runs images. Read from a row, from a manifest as
+    written, or from one as toolpacks.validate keeps it."""
+    if not isinstance(doc, dict):
+        return ""
+    seen = []
+
+    def of_source(src):
+        if not isinstance(src, dict):
+            return
+        ck = src.get("checksum")
+        if isinstance(ck, dict) and isinstance(ck.get("version"), str) and ck["version"]:
+            seen.append(ck["version"])
+        if src.get("kind") == "git" and isinstance(src.get("tag"), str) and src["tag"]:
+            seen.append(src["tag"])
+        of_fetch(src.get("fetch"))
+
+    def of_fetch(fetch):
+        for f in fetch if isinstance(fetch, list) else ():
+            if isinstance(f, dict) and isinstance(f.get("version"), str) and f["version"]:
+                seen.append(f["version"])
+
+    row, agent = doc.get("shipped"), doc.get("agent")
+    of_source(doc.get("source"))
+    of_source(row.get("source") if isinstance(row, dict) else None)
+    of_fetch(doc.get("fetch"))
+    for d in (doc.get("install"), agent.get("install") if isinstance(agent, dict) else None):
+        of_fetch(d.get("fetch") if isinstance(d, dict) else None)
+    return seen[0] if len(set(seen)) == 1 and PIN_VERSION.fullmatch(seen[0]) else ""

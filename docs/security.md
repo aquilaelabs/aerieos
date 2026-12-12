@@ -1,7 +1,7 @@
 # The threat model
 
 What AerieOS protects, from whom, and what it does not. Written before
-AerieOS ships as an operating system (R158), so that every hardening
+AerieOS ships as an operating system, so that every hardening
 step names the line here it closes, and so that whoever runs an install
 can tell their own users what a copy of the disk, a person on the LAN or a
 tampered page would and would not get. [privacy.md](privacy.md) says what
@@ -12,23 +12,27 @@ not beside it, and is handed to the one process that needs it for the one
 moment it needs it. Root on the running controller reads everything the
 controller can; nobody else reads anything whole.
 
+Found a way past any of it? Report it privately, as
+[SECURITY.md](../SECURITY.md) says: on GitHub, this repository's Security
+tab, Report a vulnerability.
+
 ## Who is trusted for what
 
 | Who | Trusted to | Not trusted to |
 |---|---|---|
-| **The owner** | run the install: the controller's settings, every space, every account, the install key, maintenance mode | open another person's key store (their agent sign-ins, their git tokens): sealed under that person's key, which only the install key opens, which the owner holds, so this is a line of policy today and a line of cryptography once R157 lands |
+| **The owner** | run the install: the controller's settings, every space, every account, the install key, maintenance mode | open another person's key store (their agent sign-ins, their git tokens): sealed under that person's key, which only the install key opens, which the owner holds, so this is a line of policy today and a line of cryptography once a person holds a key of their own |
 | **An administrator** | spaces, nodes, people, the Keys page's inventory, purging a store | read a store's contents; sign in as another person |
 | **A person** | their own spaces, their own key store, their own sign-ins | another person's sessions, store or sign-ins; the controller's settings |
-| **A person's coding agent (a session)** | the space it runs in, the spaces it reads, `aerie` on its person's behalf under the space's dials | the controller's state, another space's tree, any token (it pushes and signs through AerieOS, which holds the credential), another account's home or tmux (R125), the dashboard's shell history (R155) |
+| **A person's coding agent (a session)** | the space it runs in, the spaces it reads, `aerie` on its person's behalf under the space's dials | the controller's state, another space's tree, any token (it pushes and signs through AerieOS, which holds the credential), another account's home or tmux, the dashboard's shell history |
 | **Root on a node** | the machine: every session there, every token file on it | the controller: a node has no credential to the controller beyond its own enrollment, which reaches its own space's work and nothing of another node's |
 | **Root on the controller** | everything the controller can read, the install key included | nothing is kept from root on the running controller; this is the host's own trust (`docker exec`, the machine's console) |
 | **A copy of a disk** (a backup, a stolen drive, a copy of `/config`) | nothing | the sealed stores open without the install key (kept outside `/config`), the node's sealed sign-ins open without the controller, the signing keys and git tokens are ciphertext |
 | **Someone on the LAN** | nothing | changing what the agent channel carries, or opening a terminal, a file request or a VM's screen on a node: each is signed with that node's own key, and a request to a node's relay is taken once. Reading what the relay carries (a shell's keys and output, a file, a VM's screen): it crosses in TLS to a certificate the node made for itself and reported over its channel, the only one the controller takes there; a node that could not make one (it has neither Python's cryptography library nor `openssl`) has no terminal, file or screen opened on it, and its page says so. The page's own traffic is theirs to read where the dashboard is served over http (step 2 below), and so is the channel of a node whose row says it is over plain http ([a node's channel](#a-nodes-channel-to-its-controller)) |
-| **The page's own code** | drawing what the controller answers and asking it to act | holding a key: the page never holds a key (a key of a person's own is a passkey's or a companion's, R157), keeps no secret in local or session storage, and under the CSP of step 4 runs no script it did not ship |
+| **The page's own code** | drawing what the controller answers and asking it to act | holding a key: the page never holds a key (a key of a person's own is a passkey's or a companion's), keeps no secret in local or session storage, and under the CSP of step 4 runs no script it did not ship |
 
 ## What each store protects, and what it does not
 
-**The install key** (`BB_SECRETS_DIR/install-key`, or `/config/.install-key`
+**The install key** (`AERIE_SECRETS_DIR/install-key`, or `/config/.install-key`
 where there is no secrets folder; made at the first start, changed from the
 Keys page). The secrets folder is root's: the controller's account may pass
 through it to its own key folder (mode 0710, the account's group), and may
@@ -39,7 +43,14 @@ opens it; while that pool is not mounted the folder is held empty and the
 controller starts with nothing sealed or opened, then starts again when the
 pool mounts. Everything the controller keeps sealed is sealed under a key
 derived from it: the accounts' keys, the signing keys, two-factor secrets,
-the deploy keys, a space's own git line from before 0.8.0.
+the deploy keys, a space's own git line from before 0.8.0, the settings
+that are secrets, a notification's address, the private keys of the
+certificates served through a node's nginx and the ACME account's, each
+account's share password (the hash Samba keeps, which stands for the
+password on every share), and what the containers another system ran were
+set with. A sealed value kept as text says which key it is under beside
+its seal (`sealed:1:KEYID:...`), so a change of key knows what is still
+under the one before.
 
 - Protects against: a copy of `/config` (ciphertext alone), a move's
   bundle landed on another machine without the key ticked (what is sealed
@@ -64,7 +75,7 @@ seals those under derive from it.
   disk reading the store; the install key changing (the account's key is
   sealed again, nothing on the nodes moves).
 - Does not protect against: the owner, who holds the install key the
-  account's key is sealed under. R157 closes this: a key of the person's
+  account's key is sealed under. What closes this is a key of the person's
   own, held by a passkey or the companion, which the controller cannot
   open.
 
@@ -84,7 +95,7 @@ that is nobody's (watching CI) takes any signed-in giver's.
   token is opened per use for the window the person picks, the opened line
   is what the controller keeps (in memory, and in a handout file for git
   under `/run` for the window), and each use is on their Profile. With a
-  key of their own (R157) the store opens only while they have unlocked it.
+  key of their own the store opens only while they have unlocked it.
 
 **The agent sign-ins on a node** (sealed by the node under a public key
 whose secret only the controller derives; `tokenseal.py`). The node seals
@@ -94,7 +105,7 @@ this boot.
 
 - Protects against: a copy of the node's disk or of the share; the traffic
   captured and the disk copied together; another account's shell on the
-  node (R125: each account is a Unix user of its own).
+  node (each account is a Unix user of its own).
 - Does not protect against: root on that node while the sign-in is open in
   a terminal there, which reads the process's memory; a controller that is
   itself compromised, which can derive any node's secret.
@@ -135,15 +146,18 @@ same library. Where the library is missing the controller seals nothing
 and says why, never with a cipher of its own. What is still written here:
 MD4 for a share's NT hash on a machine whose OpenSSL withholds it (the
 library has none; it is held to the RFC's answers), the reader for a
-passkey's CBOR, which parses and decides nothing, and the seals of the
-format before, which are opened and never made. A node that has not the
+passkey's CBOR, which parses and decides nothing, and a node's reader for
+a sign-in sealed in the format before, which is opened and never made. The
+controller opens no seal of that format: a signing key or a kept token
+still sealed that way says so on its row, to be unlocked on an earlier
+build or imported again. A node that has not the
 library seals no sign-in, says so on its row, and leaves them as they are.
 Step 7 is the outside review.
 
 ## What an unlock gives up
 
 A store is opened to be used. Each opening is a moment the controller holds
-the plain token, and R158 step 5 makes each one a choice the person made:
+the plain token, and each one is a choice the person made:
 
 - A person's git token is opened the first time git asks for it in a
   window, for the window they picked on their Profile (a quarter of an
@@ -160,7 +174,7 @@ the plain token, and R158 step 5 makes each one a choice the person made:
 - The install key is in the controller's memory for as long as it runs:
   what root on the controller reads.
 
-**A key of the person's own (R157).** Under the install key, the unlock
+**A key of the person's own.** Under the install key, the unlock
 bounds how long an opened token stays in memory; the controller could open
 the store at any time, since it holds the key. *Hold the key yourself* on
 the Profile moves the store under a key the controller never holds: a
@@ -186,7 +200,7 @@ them under their key and accept that this work waits for their unlock.
 ## Memory and process
 
 The dashboard and the node agent each do three things about the keys they
-hold (R158 step 6, `hardening.py` and `aerieos_agent.base.harden`): no
+hold (`hardening.py` and `aerieos_agent.base.harden`): no
 core dump (the core limit is zero and the process is not dumpable, which
 also keeps another process of the same user from reading its memory
 through ptrace or `/proc/PID/mem`), no swap (the process locks its pages
@@ -200,7 +214,7 @@ user.
 What sessions ask for never runs in either process: the controller runs
 nothing, and on a node the agent that opens a seal is apart from the
 sessions, which run as their account's own user in a view of their own
-(R125, `bb-session`), so a session reaches no key the agent holds.
+(`bb-session`), so a session reaches no key the agent holds.
 
 **Root's work in an account's folder is done as that account.** A node's
 agent is root, and much of what it writes and reads is in folders an
@@ -235,7 +249,7 @@ nothing.
 
 ## The lines the hardening closes
 
-| Step of R158 | The line it closes |
+| Hardening step | The line it closes |
 |---|---|
 | 2, TLS | someone on the LAN reading the page's traffic, a session cookie or a token typed into a form; http stays a choice for an install with no CA, said on the page with what then crosses in the clear. A node's channel is over TLS whatever that choice ([a node's channel](#a-nodes-channel-to-its-controller)) |
 | 3, vetted cryptography | the hand-built seal and key exchange, replaced with a library somebody else has reviewed |
@@ -288,7 +302,12 @@ do act for the person a session works for (their memories and
 conversations on the space, their git token for a push, the phone lent to
 them) ask for that person by name. What a session may ask of the
 permissions at all is a list of four (read its space, work in it, write
-to it, and the relayed verbs), each still held to the account behind it.
+to it, and the relayed verbs), each still held to the account behind it,
+and what a space's Agents may dials hand a session (a release, signing, its
+container, its VMs, a pack, its git host) is held there too: the dial says
+what a session does on its own, the account's roles what it may do at all.
+A token minted for an account that has since been removed is no token, and
+a verb a person relays through the controller runs as that person.
 
 **A request from another site.** A change, and a read of `/api/`, sent with
 the browser's cookie is taken from the dashboard's own page alone
@@ -335,11 +354,30 @@ wait for the move.
 that network reads the node's token and everything the channel carries
 (the jobs and their logs, a session's token on its way to a terminal),
 and whoever can change traffic there can answer as the controller. Two
-things hold even then: an agent update, root's tools and the bundle's
-files are taken only under the release key the node pinned (below), and a
+things hold even then: an agent update and the bundle's files (root's tools
+among them) are taken only under the release key the node pinned (below), and a
 terminal, a file request or a VM's screen on the node's relay is signed
 and crosses in TLS of the node's own. A browser at `http://` is what the
 Connection section says, and is not changed by any of this.
+
+**The relay's key.** A request to a node's relay is signed with a key
+derived from the node's token, which the controller works out from the
+token as the node presents it on its own calls and keeps in its memory
+alone. The database keeps only each token's sha256, which signs nothing
+there, so a copy of `/config` opens no terminal, file or screen on a node.
+For the few seconds after the controller starts, before a node's first
+call, a relay to it says so and is tried again. An agent from before this
+took the token's sha256, and is signed with that until it is updated.
+
+**What a node's token is handed.** A node's token is the node, so whoever
+holds a copy can ask what the node may. What the controller hands a node
+is held to what the node was given already: a fresh session token only for
+an account and space whose terminal the controller opened on that node
+itself (kept a month after it was last seen), a project's signing key only
+to the sign job running there that asked, once, and a runner's registration
+or removal token only to the job installing or removing that runner while
+it runs. A token copied off a node gets no other account's session and
+registers no runner.
 
 **A renewed certificate, and a replaced key.** The controller remakes its
 own certificate a month before it ends, and when a name is added, over the
@@ -450,13 +488,10 @@ and writes nothing.
 provisioner with the machine's own helper in it, the helper that builds a
 session's view and the one that cuts a pack's install off the network reach
 a node in the bundle of `aerie` the controller serves, whose digest moves
-with a person's tool packs and is the controller's word. A release's build
-signs the list of those files, each with its digest, and a pinned node
-keeps a copy of them for root only under that signature: otherwise root
-goes on with the copy it has, the job saying why, and a machine whose
-console allows unsigned builds takes them from a branch's build as it takes
-that build's agent. A key added at the console counts here as it does for
-the agent: root's tools signed by it are kept.
+with a person's tool packs and is the controller's word. They are files a
+release ships in that bundle, held as the others below are: root keeps its
+copy of them only from a bundle whose signed list they passed, and
+otherwise goes on with the copy it has.
 
 **Nor the other files a release ships in that bundle.** `aerie` itself and
 its library (the toolchain installer and its checksum logic are in it, and a
@@ -467,7 +502,7 @@ in the same bundle. The bundle carries the list of them, a line a file with
 its sha256 (`nodes/bundle.list`, made one way by
 `scripts/lib/bundleparts.py` for the build's signer and the controller
 alike), and the release's signature over that list (`nodes/bundle.sig`, the
-third part of `scripts/agent/agent.sig`). A pinned node unpacks a bundle
+second part of `scripts/agent/agent.sig`). A pinned node unpacks a bundle
 only when that signature is under a key it trusts and every file in the
 bundle is the one the list names: none changed, none missing, no link, and
 none beside them except what a controller adds of its own. A bundle that
@@ -496,8 +531,9 @@ with whether the build signed it as `files_signed`, and `tools/sign-agent.py
 
 What a controller adds beside those files is still its word, and no
 release can sign it: the tool packs a person added and the ones made on
-that install (`config/toolpacks.json`, `config/toolpacks/NAME.bundle`), and
-the vetted catalog's newer rows for the shipped toolchains
+that install (`config/toolpacks.json`, `config/toolpacks/NAME.bundle`), the
+coding agents' rows as the controller made them from the packs it keeps
+(`config/agents.json`), and the vetted catalog's newer rows for the shipped toolchains
 (`config/toolchains.catalog.json`, which a node reads in the shipped
 catalog's place where the bundle carries it; the shipped file itself goes
 as the release signed it). So whoever holds a controller can still hand a
@@ -557,7 +593,7 @@ machine lacks is fetched and held to its pin:
 So an image built again from one commit starts from the same base, holds
 the same tools and the same npm trees, and differs only in what apt
 installs: `tools/pins.py check` says what would move in the first three
-rows of the table (with the toolchains, the agents' recipes, the runners
+rows of the table (with the toolchains, the coding agents' packs, the runners
 and the services' images, one command), and `move` proposes it for a
 person to review. What this does not hold: a key says a package is its
 publisher's, not which version it is, so each apt package, from the
@@ -615,6 +651,40 @@ What AerieOS does as root by name (storage, updates, its own tools) goes
 on, and where the machine runs containers, Docker there is still root's:
 the switch closes the free-form command, which is the widest of them.
 
+## The system's own root
+
+On AerieOS the system is an image, and each slot's root is read through
+dm-verity ([image.md](image.md#the-root-is-sealed)): the root's hash tree
+follows it on the slot, and the initrd that boots the slot carries the
+tree's root hash, so that initrd mounts the root it was built beside and no
+other. What this holds:
+
+- A root changed or damaged on the disk is not used. A slot that does not
+  answer to the hash stops the boot, saying so, and a slot on trial after an
+  update falls back by itself; a block that goes bad while the system runs
+  is an I/O error for whatever reads it, the kernel names the block, and
+  the bell says the root is damaged until an update has written the slot
+  again.
+- An update reads every block of the new root against the hash the release's
+  image names before the other slot is touched, and reads the slot back
+  against it before the next boot is pointed there. The image itself is
+  held to the release's signed list and its build attestation first, as
+  before.
+
+What it does not hold, yet or by design:
+
+- The kernel, the initrd and the boot menu on the boot partition are not
+  signed, and nothing in the firmware checks them. Somebody who can write
+  that partition (root on the machine, or the disk in another machine) can
+  replace the initrd, and the hash with it. The seal is against a disk that
+  changed under the system, not against that person.
+- `/etc` and `/usr/local` are the image's with the machine's own changes
+  laid over them from the data partition, which is outside the seal, as it
+  has to be for a setting to last. The machine's own node agent, which
+  runs as root and is updated by its controller, is in `/usr/local`.
+- An install that is not AerieOS (the container, or the installer on a
+  system of your own) has the root that system gives it.
+
 ## The signing keys, and replacing one
 
 What an install takes from outside is checked against a key it already
@@ -622,9 +692,9 @@ holds, never one that arrives with the thing itself:
 
 | What is checked | The public half an install holds | Where the private half is |
 |---|---|---|
-| The catalog's index | `config/catalog.pub`, shipped in the release | the catalog repository's secret `CATALOG_SIGNING_KEY`, used by its `sign` workflow |
-| A node's agent update, root's tools and the files of the bundle it fetches | `config/aerieos-release.pub`, pinned by the node when it enrolls | the release build's secret `AERIEOS_RELEASE_KEY`, read by two jobs on a `v*` tag alone ([versions.md](versions.md#the-release-key-on-github)) |
-| A release's list of its files (`SHA256SUMS`), for a dev build | `config/release-signers`, its `aerieos-dev` lines: the release key and its spare again, as OpenSSH keys | the release build's secret `AERIEOS_RELEASE_KEY` |
+| The catalog's index | `config/catalog.pub`, shipped in the release | the secret `CATALOG_SIGNING_KEY` of the catalog repository's environment `sign`, used by its `sign` workflow |
+| A node's agent update and the files of the bundle it fetches (root's tools among them) | `config/aerieos-release.pub`, pinned by the node when it enrolls | the release build's secret `AERIE_RELEASE_KEY`, read by two jobs on a `v*` tag alone ([versions.md](versions.md#the-release-key-on-github)) |
+| A release's list of its files (`SHA256SUMS`), for a dev build | `config/release-signers`, its `aerieos-dev` lines: the release key and its spare again, as OpenSSH keys | the release build's secret `AERIE_RELEASE_KEY` |
 | A release's list of its files, for a stable release | `config/release-signers`, its `aerieos-release` line | offline, on the stable key holder's own machine |
 
 The third and fourth rows are one file, which the image carries and a
@@ -674,5 +744,17 @@ spare, or whose console chose to pin no key, is left as it is. Its row
 says no spare is pinned under Updates until then.
 `config/release-signers` was a list from the start, and its dev lines are
 written from the release key and its spare (`tools/release-signers.py`,
-held by `aerie lint`), so a build signed by either is taken.
+held by `aerie lint`), so a build signed by either is taken. The stable
+channel names a key and may name a spare the same way.
+
+**Taking a signer away.** A key that is lost or no longer trusted is
+revoked by a release: its line leaves `config/release-signers`, its key is
+written into `config/release-revoked` with the day and the reason, and the
+release that carries both is signed by a key that stays, which is what the
+spare of each channel is for. An install trusts the old key until it has
+updated to that release, and takes nothing signed with it afterwards;
+nothing reaches an install that does not update, which is why the key CI
+holds can sign no stable release and the stable key never leaves its
+holder's machine. A revoked key is never a signer again: `aerie lint`
+refuses a signers file that names one.
 

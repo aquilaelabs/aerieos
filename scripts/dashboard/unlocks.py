@@ -1,5 +1,5 @@
-"""An unlock that gives up less (R158 step 5), and a key of the person's
-own (R157).
+"""An unlock that gives up less, and a key of the person's
+own.
 
 What the controller holds of a person's key store, and for how long:
 
@@ -22,6 +22,7 @@ in RUN_DIR/<who>/<project>, 0600, written when a token is used and shredded
 when the window ends, the store is locked, or the person signs out
 everywhere, so git-credential-bb opens nothing itself for a person's token.
 """
+import sys
 import base64
 import contextlib
 import hashlib
@@ -32,6 +33,8 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product
 import statefile
 
 STATE = None
@@ -39,7 +42,7 @@ RUN_DIR = Path("/run/bb-git")
 DEFAULT_FOR = 3600
 CHOICES = (900, 3600, 28800, 0)              # 0: while signed in
 USES_KEEP = 200
-OWN_INFO = b"builderbot own key v1|"
+OWN_INFO = f"{product.ORIGIN} own key v1|".encode()
 _lock = threading.RLock()
 # {uid: {"key": bytes or None, "until": t (0: while signed in), "tokens": {fid: {"line", "until"}}}}
 _open = {}
@@ -52,6 +55,10 @@ entry_of = None
 own_of = None
 set_for = None
 live = None
+# (uid) -> the account's stamp, which moves with its password: a window
+# opened under one password is shut under the next, whichever process
+# changed it (aerie users passwd runs in its own).
+stamp_of = None
 ts = None
 wipe = None
 
@@ -109,10 +116,20 @@ def _expired(uid, until):
     return (int(time.time()) > until) if until else not _live(uid)
 
 
+def _stamp(uid):
+    try:
+        return str(stamp_of(uid) or "") if stamp_of else ""
+    except Exception:                                           # noqa: BLE001 (the accounts unreadable: no stamp to hold to)
+        return ""
+
+
 def _row(uid):
     r = _open.get(uid)
     if r and _expired(uid, r["until"]):
         lock(uid, why="the window ended" if r["until"] else "signed out everywhere")
+        return None
+    if r and r.get("stamp") and r["stamp"] != _stamp(uid):
+        lock(uid, why="the password changed")
         return None
     return r
 
@@ -193,7 +210,7 @@ def unlock(uid, secret=None, for_s=None):
         r = _open.get(uid) or {"tokens": {}}
         if r.get("key"):
             _wipe(r["key"])
-        r["key"], r["until"] = (bytearray(k) if k else None), until
+        r["key"], r["until"], r["stamp"] = (bytearray(k) if k else None), until, _stamp(uid)
         _open[uid] = r
     _use(uid, "", "", "", "unlocked", "")
     return {"ok": True, "until": until, "for": unlock_for(uid)}
@@ -254,7 +271,7 @@ def token(uid, fid, why="", project="", by="", host="", login=""):
             if not line:
                 return ""
             if r is None:
-                r = _open[uid] = {"key": None, "until": _until(uid), "tokens": {}}
+                r = _open[uid] = {"key": None, "until": _until(uid), "tokens": {}, "stamp": _stamp(uid)}
             r["tokens"][fid] = {"line": line, "until": _until(uid)}
     _use(uid, fid, host, login, why, project, by)
     return line
@@ -271,9 +288,9 @@ def forget_token(uid, fid):
 
 def handout(uid, project, fid, why="", by="", host="", login=""):
     """The path git's helper reads the opened token from, for `project`:
-    RUN_DIR/<uid>/<project>, written now from token(), or "" when there is
+    RUN_DIR/<uid>/<project>, written now from token, or "" when there is
     nothing to hand out."""
-    # The lock held from the opening to the file (B547): a Lock landing
+    # The lock held from the opening to the file: a Lock landing
     # between them shredded the handouts and this then wrote one with no
     # window left to shred it, there until a restart.
     with _lock:

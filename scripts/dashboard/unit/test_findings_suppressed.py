@@ -31,6 +31,16 @@ class Suppressed(unittest.TestCase):
         lines = sorted(r.get("line") for r in rows)
         self.assertEqual(lines, [1, 3])
 
+    def test_a_line_is_a_whole_number_and_a_link_is_http_or_https(self):
+        rows = self.rows(res("<img src=x>"), res("12"), res(None), res(-4))
+        self.assertEqual(sorted(r["line"] for r in rows), [0, 0, 0, 12])
+        self.assertEqual([findings._link(u) for u in ("https://example.com/r1", "HTTP://example.com", "javascript:alert(1)",
+                                                       "data:text/html,x", " https://example.com", None, 7)],
+                         ["https://example.com/r1", "HTTP://example.com", "", "", "", "", ""])
+        hostile = {"tool": {"driver": {"name": "semgrep", "rules": [{"id": "r1", "helpUri": "javascript:alert(1)"}]}}, "results": [res(1)]}
+        out = findings._parse_run(hostile, {"app"})
+        self.assertEqual([r["uri"] for r in (out[1] if isinstance(out, tuple) else out)], [""])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,4 @@
-"""An agent update waits for its node to go quiet (B516). The agent refuses
+"""An agent update waits for its node to go quiet. The agent refuses
 a self-update while another job runs, and a node a session builds and tests
 on all day refused every press of Update agent. So while one is queued the
 node is handed nothing new, and the update once the node is idle; one that
@@ -92,8 +92,8 @@ class UpdateGate(Gate):
 class HeldJobs(unittest.TestCase):
     """The agent counts a job until the controller takes its end, and posts
     its log before its end. A job this side dropped had every log post
-    refused, so the agent held it forever and refused every update as busy
-    (B519)."""
+    refused, so the agent held it forever and refused every update as busy.
+    """
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -139,7 +139,7 @@ class HeldJobs(unittest.TestCase):
         self.assertIn("press Update agent again", err)
 
     def test_an_update_refused_as_busy_says_what_the_node_was_doing(self):
-        # B862: the row and the bell said "exit 75"; they say what held it,
+        # The row and the bell said "exit 75"; they say what held it,
         # and that nothing retries it.
         self.job("u1", "self-update", state="assigned")
         self.job("j_tc", "toolchain", state="running")
@@ -173,7 +173,7 @@ class AgentFlush(unittest.TestCase):
         self.assertEqual(self.flush(400), (True, []))
 
     def test_a_post_is_kept_under_the_controllers_cap(self):
-        # B520: 40 kB of batch and then a whole 32 kB chunk went over 64 kB.
+        # 40 kB of batch and then a whole 32 kB chunk went over 64 kB.
         sent = []
         class Ctl:
             def call(self, verb, body=None, timeout=30):
@@ -263,6 +263,19 @@ class AgentFlush(unittest.TestCase):
         self.assertEqual([c for c in calls if c[0] == "result"], [("result", 200)],
                          "no end is posted past a log that never arrived")
 
+    def test_an_end_refused_over_the_token_is_posted_again_once_it_is_mended(self):
+        # A hello on another thread rotated the token under this post: the
+        # loop mends it at its next poll, and the log and the end go then.
+        calls = self.report({"log": [401, 200], "result": [401, 200]}, give_up=3600)
+        self.assertEqual(calls, [("log", 401), ("result", 401), ("log", 200), ("result", 200)])
+        done, pending = self.flush(401)
+        self.assertFalse(done)
+        self.assertEqual(len(pending), 1, "the log is kept for the mended token")
+
+    def test_a_token_never_mended_is_given_up_on(self):
+        calls = self.report({"log": [401], "result": [401]}, give_up=0)
+        self.assertLess(len(calls), 10, calls)
+
     def test_a_log_that_did_not_arrive_is_kept(self):
         done, pending = self.flush(502)
         self.assertFalse(done)
@@ -276,7 +289,7 @@ MOVE = '{"apply": "storage", "quiet": true, "config": {}}'
 
 class StoreMoveGate(Gate):
     """A store move waits for the node's jobs AND its sessions' turns, and
-    holds the node while it runs (R120 step 7)."""
+    holds the node while it runs."""
 
     def setUp(self):
         super().setUp()

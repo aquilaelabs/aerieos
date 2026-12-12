@@ -2,7 +2,7 @@
 alone and answered "nothing on the page is unused" for a python file, which
 hid two dead functions. A python function counts as unused only when its
 name appears nowhere in the tree but its definition, and never when a
-decorator registers it (Flask's routes and hooks, MediaReducer's app.py)."""
+decorator registers it (Flask's routes and hooks in an app.py)."""
 import os
 import shutil
 import sys
@@ -44,9 +44,42 @@ class Unused(unittest.TestCase):
                          ["nothing in this python module is unused by this measure (app.py)"])
 
 
+class UnusedValues(unittest.TestCase):
+    """aerie map unused names a page-level value nothing reads: an icon kept
+    in a const that no script draws was listed nowhere, since only functions
+    and classes were measured."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+        (self.root / "test").mkdir()
+        (self.root / "nb-view.js").write_text(
+            '"use strict";\n'
+            "const SHELF_ICON = `<svg viewBox=\"0 0 16 16\">\n  <path d=\"M1 1\"/></svg>`;\n"
+            "const DRAWN_ICON = `<svg/>`;\n"
+            "let openRow = null, neverRead = 0;\n"
+            "const helper = () => 1;\n"
+            "function draw() {\n  const local = 2;\n  openRow = `<i>${DRAWN_ICON}</i>`;\n  return helper() + other();\n}\ndraw();\n")
+        (self.root / "page-other.js").write_text("function other() { return openRow; }\n")
+        (self.root / "test" / "surface.mjs").write_text("export const NAMES = ['SHELF_ICON', 'neverRead'];\n")
+        self.idx = codemap.build(str(self.root))
+
+    def test_a_value_nothing_reads_is_named_and_the_read_ones_are_not(self):
+        got = codemap.unused_values(self.idx, None, str(self.root))
+        self.assertEqual(got, [("nb-view.js", 2, "SHELF_ICON"), ("nb-view.js", 5, "neverRead")])
+
+    def test_the_verb_lists_them_under_their_own_head(self):
+        out = codemap.q_unused(self.idx, "nb-view.js", str(self.root))
+        self.assertIn("2 page-level names no page script reads", "\n".join(out))
+        self.assertIn("  nb-view.js:2  SHELF_ICON", out)
+        self.assertNotIn("nothing in this page is unused", "\n".join(out))
+        self.assertEqual(codemap.q_unused(self.idx, "page-other.js", str(self.root)),
+                         ["nothing in this page is unused by this measure (page-other.js)"])
+
+
 class UnusedClasses(unittest.TestCase):
-    """aerie map unused over a page's stylesheet (B79): R60 swept the classes
-    nothing names and took .gl0 to .gl4, which nb-git.js builds as
+    """aerie map unused over a page's stylesheet: a sweep of the classes
+    nothing names once took .gl0 to .gl4, which nb-git.js builds as
     gl${lane % 5}, for dead. A template's head or tail names a family."""
 
     def setUp(self):

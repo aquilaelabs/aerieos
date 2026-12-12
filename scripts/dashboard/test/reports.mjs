@@ -1,11 +1,11 @@
 // Problems with AerieOS itself, reported by a session on any project
-// (reports.py, aerie report; the operator, 24 Sep). A session files one instead
+// (reports.py, aerie report). A session files one instead
 // of putting it in its own project's tracker, as a shipped rule tells it to;
 // the report waits on the controller and is read in the diagnostics behind
 // their gate, a log a person clears. Nothing goes back to the session that
 // made it: that loop worked only where AerieOS's own tracker sat beside
-// the sessions reporting to it (the operator, 8 Oct).
-import { launch, newPage, ready, ok, done, saveDialog, URL, DIR, unfold, splitPick, prefsOf, OWNER as ADMIN, asUser, asSession, section, REPO, aerie } from './lib.mjs';
+// the sessions reporting to it.
+import { launch, newPage, ready, ok, done, saveDialog, URL, DIR, unfold, splitPick, prefsOf, OWNER as ADMIN, asUser, asSession, section, REPO, aerie, SAY, EARLIER_SLUGS } from './lib.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
@@ -48,8 +48,8 @@ ok(gone.every(r => r.status >= 400) && (await call('/api/reports', { action: 'ge
 
 // ---- the verb ------------------------------------------------------------------------
 // As a session on a node runs it: its token, its project, the controller's address.
-const node = { ...process.env, BUILDERBOT_ROLE: 'node', BB_CONTROLLER: base, BB_TOKEN: token('alpha'),
-               BB_PROJECT: 'alpha', XDG_CACHE_HOME: `${DIR}/cache-reports` };
+const node = { ...process.env, AERIE_ROLE: 'node', AERIE_CONTROLLER: base, AERIE_TOKEN: token('alpha'),
+               AERIE_PROJECT: 'alpha', XDG_CACHE_HOME: `${DIR}/cache-reports` };
 const bb = (args, env, cwd) => spawnSync('bash', [`${REPO}/scripts/aerie`, ...args],
   { encoding: 'utf8', env, cwd: cwd || `${DIR}/ws/alpha`, timeout: 60000 });
 const said = bb(['report', 'aerie map build wrote .bb-map into the tree unignored', '--area', 'aerie map'], node);
@@ -58,14 +58,14 @@ ok(/nothing more is needed/.test(said.stdout), '...and says nothing more is need
 const list = bb(['report'], node);
 ok(list.status !== 0 && /say what went wrong/.test(list.stderr),
    `aerie report alone asks for the words, with no listing of what became of earlier ones (${list.stderr.trim().slice(0, 100)})`);
-const admin = { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_AUTH: 'test:test',
-                BB_CONTROLLER: base, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` };
+const admin = { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_AUTH: 'test:test',
+                AERIE_CONTROLLER: base, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` };
 
 // ---- where a session is told --------------------------------------------------------
 const p = await call('/api/preamble?project=alpha');
 const text = p.text || '';
 const notebook = (await call('/api/preamble?project=alpha&topic=notebook')).text || '';
-ok(/`aerie report "\.\.\."` for a problem with AerieOS itself/.test(text) && !/report-builderbot/.test(text)
+ok(/`aerie report "\.\.\."` for a problem with AerieOS itself/.test(text) && !new RegExp(`report-(${EARLIER_SLUGS.join('|')})`).test(text)
    && notebook.split('goes to `aerie report').length === 2 && /nothing comes back/.test(notebook),
    'a session is told once, by the briefing\'s core and its notebook topic and not a rule, where AerieOS\'s problems go and what the verb does');
 // ...and stopped when it files one in its own tracker anyway: asked, before
@@ -74,25 +74,25 @@ const bugsNow = () => { try { return (JSON.parse(readFileSync(`${DIR}/state/bugs
                         catch { return 0; } };   // (none filed yet: no file)
 const had = bugsNow();
 const own = bb(['bug', 'add', 'aerie devapp status says the env is the operator\'s'],
-               { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
-ok(own.status !== 0 && /^\[builderbot\] not filed yet\. Send it with aerie report .*or add --here/.test(own.stderr)
+               { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
+ok(own.status !== 0 && own.stderr.startsWith(`${SAY} not filed yet. Send it with aerie report `) && /or add --here/.test(own.stderr)
    && own.stderr.indexOf('aerie report') < 60 && own.stderr.indexOf('--here') < 200 && bugsNow() === had,
    `a bug that names AerieOS, filed in another space, is not filed there, and both ways on are in the first of what it says (${own.stderr.trim().slice(0, 110)})`);
 const colon = bb(['bug', 'add', 'bb: tests preflight runs every suite', '--sev', 'high'],
-                 { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
+                 { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
 ok(colon.status !== 0 && bugsNow() === had,
    '...however the verb is written (bb: ..., `aerie`, bb-tty), and the severity is not read as words');
 // A repro that uses bb is how a project's own bug is shown, not a sign it is
-// AerieOS's: two of MediaReducer's were stopped for one (7 Oct).
+// AerieOS's: two of one space's were stopped for one.
 const byRepro = bb(['bug', 'add', 'the dashboard repaints after it loads', '--repro', 'record it with aerie capture reel', '--reproduces', 'once'],
-                   { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
+                   { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
 ok(byRepro.status === 0 && /filed B\d+/.test(byRepro.stdout) && bugsNow() === had + 1,
    `...and a repro that uses bb does not make it AerieOS's (${(byRepro.stdout + byRepro.stderr).trim().slice(0, 80)})`);
-const helped = bb(['bug', 'add', '-h'], { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
+const helped = bb(['bug', 'add', '-h'], { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
 ok(helped.status === 0 && /aerie bug/.test(helped.stdout) && bugsNow() === had + 1,
    '...and aerie bug add -h prints the help rather than filing a bug called -h');
 const mine2 = bb(['bug', 'add', 'aerie build fails because this space pins an old compiler', '--here'],
-                 { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
+                 { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
 ok(mine2.status === 0 && /filed B\d+/.test(mine2.stdout) && bugsNow() === had + 2,
    `...while --here files one that is the space's own (${mine2.stdout.trim().slice(0, 80)})`);
 // ---- off for a project, in its settings -------------------------------------------
@@ -108,7 +108,7 @@ const quiet = (await call('/api/preamble?project=alpha&topic=notebook')).text ||
 ok(/setting Report AerieOS bugs is deny/.test(quiet) && /`aerie bug add --here` files it here/.test(quiet),
    '...and its sessions are told what deny means: the verb refuses, and --here files it in this tracker');
 const noNudge = bb(['bug', 'add', 'aerie devapp status is wrong about the env'],
-                   { ...admin, DASHBOARD_AUTH: '', BB_BUG_PROJECT: 'alpha' });
+                   { ...admin, DASHBOARD_AUTH: '', AERIE_BUG_PROJECT: 'alpha' });
 ok(noNudge.status === 0 && !/not filed yet/.test(noNudge.stderr),
    '...and a bug naming AerieOS filed there is not pointed at it');
 ok(prefsOf('alpha').report === 'deny',
@@ -122,7 +122,7 @@ await page.goto(URL);
 await ready(page);
 await page.evaluate(() => renameProject('alpha'));
 await page.waitForSelector('#rnmodal:not([hidden]) #rnGateReport', { timeout: 15000 });
-// A repository's door offers "as the project" first (R208 step 6); the auto set above is alpha's own.
+// A repository's door offers "as the project" first; the auto set above is alpha's own.
 ok(await page.$eval('#rnGateReport', e => e.value === 'auto' && [...e.options].map(o => o.value).join() === 'inherit,auto,deny'),
    "the space's settings carry it under Agents may, on auto, with nothing to ask");
 await page.selectOption('#rnGateReport', 'deny');
@@ -135,7 +135,7 @@ ok(true, '...and saving the dialog turns it off');
 await setReport('auto');
 
 // ---- cleared from Controller settings --------------------------------------------------
-// The operator, 24 Sep: a button there to clear them. Every one goes after a
+// A button there to clear them. Every one goes after a
 // confirm that says how many; the numbers carry on, and a session may not.
 const bySession = await call('/api/reports', { action: 'clear' }, ALPHA);
 ok(bySession.status === 403 && /a person's, from Controller settings/.test(bySession.error || '')
@@ -143,7 +143,7 @@ ok(bySession.status === 403 && /a person's, from Controller settings/.test(bySes
    `a session may not clear them (${bySession.error})`);
 await call('/api/reports', { action: 'add', text: 'one nobody has looked at yet' }, ALPHA);
 // Read until it answers a number: under an eight-worker load one count came
-// back without one (B722), and the check then compared against undefined.
+// back without one, and the check then compared against undefined.
 let before = {};
 for (let i = 0; i < 10 && typeof before.all !== 'number'; i++) before = await call('/api/reports', { action: 'count' });
 ok(typeof before.all === 'number' && before.all > 0, `the reports are counted before the press (${before.all})`);
@@ -152,14 +152,19 @@ await page.evaluate(() => openSettingsTab());
 await page.waitForSelector('.settingstab .snav [data-spick="reports"]', { timeout: 15000 }); await splitPick(page, 'reports');
 await page.waitForSelector('#setReportsClear', { timeout: 15000 });
 // Every report listed, each with its delete, so one is taken out before the
-// diagnostics are downloaded (the operator, 26 Oct).
+// diagnostics are downloaded.
 await page.waitForSelector(`.settingstab [data-report="${lastId}"] [data-repdel="${lastId}"]`, { timeout: 15000 });
 const onPage = await page.$$eval('.settingstab [data-report]', rs => rs.map(r => +r.dataset.report));
 ok(onPage.length === before.all && onPage.includes(lastId), `the section lists every report, each with its delete (${onPage.length} of ${before.all})`);
+// Its row goes on the press, before the server has answered
+// (a press must never look as if nothing happened).
+const deleted = page.waitForResponse(r => r.url().endsWith('/api/reports') && /"delete"/.test(r.request().postData() || ''), { timeout: 15000 });
 await page.click(`.settingstab [data-repdel="${lastId}"]`);
-await page.waitForSelector(`.settingstab [data-report="${lastId}"]`, { state: 'detached', timeout: 15000 });
+ok(await page.evaluate(id => !document.querySelector(`.settingstab [data-report="${id}"]`), lastId),
+   `its delete takes the row away on the press (#${lastId})`);
+await deleted;
 const after = (await call('/api/reports', { action: 'list' })).reports.map(r => r.id);
-ok(!after.includes(lastId) && after.length === before.all - 1, `...and its delete takes that one out and no other (#${lastId})`);
+ok(!after.includes(lastId) && after.length === before.all - 1, `...and once the server has answered, that one is out and no other (#${lastId})`);
 const dl = await page.evaluate(() => document.querySelector('.settingstab details[data-sect="settings:reports"] a[href="/logs/download?what=diag"]')?.textContent.trim());
 ok(dl === 'Download diagnostics', `...with Download diagnostics under the list (${dl})`);
 const delBySession = await call('/api/reports', { action: 'delete', id: after[0] }, ALPHA);
@@ -176,7 +181,7 @@ await page.waitForFunction(async () => (await (await fetch('/api/reports', { met
 ok(page.dialogs.length === 1 && new RegExp(`Delete all ${before.all} reports`).test(page.dialogs[0])
    && !/open/.test(page.dialogs[0]),
    `Clear reports in Controller settings asks first, naming how many (${page.dialogs[0]})`);
-// The section opens on what it holds (R218 step 32): its count its status,
+// The section opens on what it holds: its count its status,
 // counted again after the Clear.
 await page.waitForFunction(() => document.querySelector('.settingstab details[data-sect="settings:reports"] > summary .sst')?.textContent === 'none',
   null, { timeout: 10000 }).catch(() => {});
@@ -191,7 +196,7 @@ await call('/api/reports', { action: 'clear' });
 await page.click('#setReportsClear');
 await page.waitForFunction(() => /no reports to clear/.test(document.getElementById('toast').textContent), null, { timeout: 10000 });
 ok(page.dialogs.length === 0, '...and with none kept, it says so rather than asking');
-// ---- a person's report, from a project's row (the operator, 2 Oct) -------------
+// ---- a person's report, from a project's row -------------
 // The bug on the row opens a dialog: a category, what happened, how to make
 // it happen; Send puts it in the diagnostics under that project, marked as
 // from the dashboard, whatever the project's Claude dial says.
@@ -221,8 +226,8 @@ await section("a person's report, from a project's row", async () => {
      `...and Send puts it in the diagnostics under alpha, with its category, marked as from the dashboard (${JSON.stringify(mine || diag).slice(0, 200)})`);
 });
 
-// A project's report can carry the reporter's latest conversation on it
-// (the operator, 2 Oct), ticked in the dialog, redacted, and carried by the
+// A project's report can carry the reporter's latest conversation on it,
+// ticked in the dialog, redacted, and carried by the
 // diagnostics and their download.
 await section("A project's report can carry the reporter's latest conversation on it", async () => {
   const dir = `${DIR}/home/.claude/projects/${`${DIR}/ws/alpha`.replace(/\//g, '-')}`;
@@ -261,8 +266,8 @@ print(json.dumps({"r": r, "text": z.read(f).decode() if f and f in z.namelist() 
      `...ticked, it goes with the report: the diagnostics name its file and the download carries it beside them, the token taken out (${JSON.stringify(r?.conversation || null)})`);
 });
 
-// The header's bug is the same dialog about no project in particular (the
-// operator, 2 Oct): any account sends one, and the diagnostics say general.
+// The header's bug is the same dialog about no project in particular:
+// any account sends one, and the diagnostics say general.
 await section("The header's bug is the same dialog about no project in particular", async () => {
   await page.click('#bReport');
   await page.waitForSelector('#reportModal:not([hidden]) #reportCat', { timeout: 10000 });
@@ -279,13 +284,13 @@ await section("The header's bug is the same dialog about no project in particula
      `...and Send puts it in the diagnostics with no space, marked as from the dashboard (${JSON.stringify(gen || {}).slice(0, 160)})`);
 });
 
-// ...and only from a project the person works on (the operator, 2 Oct): an
+// ...and only from a project the person works on: an
 // administrator shown every project but not on this one cannot start a
 // session there, so has nothing of its to report.
 await section("and only from a project the person works on", async () => {
   execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'add', 'repadmin', '--role', 'admin'],
     { input: 'repadminpass1\nrepadminpass1\n', encoding: 'utf8',
-      env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } });
+      env: { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } });
   const as = asUser('repadmin', 'repadminpass1');
   const send = async p => { const r = await fetch(URL.replace(/\/$/, '') + '/api/reports', { method: 'POST', headers: as,
     body: JSON.stringify({ action: 'add', project: p, text: 'seen from outside', area: 'Something else' }) }); return { status: r.status, body: await r.json() }; };

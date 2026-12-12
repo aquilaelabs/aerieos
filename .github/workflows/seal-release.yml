@@ -14,20 +14,22 @@
 # the controller was down: Actions, seal release, Run workflow, Use workflow
 # from the tag, and the tag typed again.
 #
-# What the seal checks before it signs (tools/release-sign.py seal
-# --attested): the release carries every file .release-files names; the tag
-# still names the commit this run is on; each file's bytes hash to the
-# sha256 beside it; each file has a build attestation by the workflow that
-# builds it, run on this tag; and the Android app, which no build attests,
-# verifies with apksigner as signed by a certificate config/apk-signers
-# names. A stable release is not sealed here: its key's holder signs it on
+# What the seal checks before it signs (tools/release-sign.py seal): the
+# release carries every file .release-files names; the tag still names the
+# commit this run is on; each file's bytes hash to the sha256 beside it;
+# each file has a build attestation by the workflow that builds it, run on
+# this tag; and the Android app, which no build attests, verifies with
+# apksigner as signed by a certificate config/apk-signers names. A stable release is not sealed here: its key's holder signs it on
 # their own machine, and it stays a draft for that.
 #
 # Run again for a release that is sealed, it makes the same list and the
-# same signature, and a published release is left published. Run after a
-# file of the release was replaced (the app signed again), it says what
-# changed in a warning on the run and replaces the list, each file vouched
-# for as above.
+# same signature, and a published release is left as it is, file for file:
+# the run passes, and its last step starts publish-release.yml again, which
+# moves the image tags where an earlier start of it failed. Run after a
+# file of a draft was replaced (the app signed again), it says what changed
+# in a warning on the run and replaces the list, each file vouched for as
+# above. No file of a published release is replaced, its list among them
+# (tools/release-attach.sh), and the controller signs no app again for one.
 name: seal release
 
 on:
@@ -143,13 +145,13 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
-          AERIEOS_RELEASE_KEY: ${{ secrets.AERIEOS_RELEASE_KEY }}
+          AERIE_RELEASE_KEY: ${{ secrets.AERIEOS_RELEASE_KEY }}
           PYTHONPATH: ${{ runner.temp }}/release-lib
         run: |
           # A few minutes' wait for a file still landing; the tool uploads
           # nothing and leaves the two files in the folder named.
           rc=0
-          python3 tools/release-sign.py seal "$TAG" --commit "$GITHUB_SHA" --attested --wait 600 --out "$RUNNER_TEMP/sealed" || rc=$?
+          python3 tools/release-sign.py seal "$TAG" --commit "$GITHUB_SHA" --wait 600 --out "$RUNNER_TEMP/sealed" || rc=$?
           if [ "$rc" = 3 ]; then
             echo "::error::$TAG is not whole yet, so its list is not signed: run this again once the file named above is on the release"
           fi
@@ -167,8 +169,10 @@ jobs:
       # tags, and one never got its image. The list just attached was the
       # last of them, so this finds the release whole; one that is not
       # stays a draft, the missing file named. One published already is
-      # left as it is. A pre-release of another name stays a draft for its
-      # owner to read.
+      # left as it is, and what follows a publication is started for it
+      # again: it moves nothing that is where it belongs, and it is the
+      # way back where the start below failed after the release went out.
+      # A pre-release of another name stays a draft for its owner to read.
       - name: A dev build's release goes out once it is whole
         if: steps.tag.outputs.seal == 'true' && contains(inputs.tag, '-dev.')
         shell: bash
@@ -177,10 +181,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_WAIT_S: "120"
         run: |
-          bash tools/release-attach.sh "$TAG" --publish-when-whole .release-files | tee whole.log
+          # Held, the moment before it goes out, to the very files the
+          # list was signed over (by the ids the seal read them under): a
+          # job of the tag's build run again meanwhile replaces a draft's
+          # file, and the release would go out with bytes its list does not
+          # name. Such a release stays a draft and this run fails, for the
+          # seal to be run again.
+          bash tools/release-attach.sh "$TAG" --publish-when-whole .release-files --as-sealed "$RUNNER_TEMP/sealed/sealed-assets" | tee whole.log
           # A release this job's own token publishes starts no workflow
           # (GitHub's rule), so what follows a publication, the image tags
           # people follow moved onto this build, is started by name.
-          if grep -q " published: whole" whole.log; then
+          if grep -qE " published: whole| was published already, whole now" whole.log; then
             gh workflow run publish-release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f tag="$TAG"
           fi

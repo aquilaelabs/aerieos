@@ -1,4 +1,4 @@
-"""A project's Android signing keys, kept by the controller (R106).
+"""A project's Android signing keys, kept by the controller.
 
 Two routes, either or both per project:
 
@@ -12,7 +12,7 @@ Two routes, either or both per project:
 
 The keystore and its passwords live under /config/signing/PROJECT/, the
 directory 0700 and every file 0600, beside the git tokens and like them
-outside every session's view, and sealed there (R111 step 2) under the
+outside every session's view, and sealed there under the
 install's key, which is never in /config: a copied /config, or a
 backup of it, holds ciphertext alone. Root on the running controller still
 reads them, as it reads everything the dashboard can. A session never receives either: a signing is
@@ -20,7 +20,7 @@ a job on the project's node that fetches the key over the agent's own
 channel for that one job (step 2), so what a session can read, print or
 commit holds no key and no password.
 
-Nothing here runs a jdk or build-tools (the operator, 22 Oct: the
+Nothing here runs a jdk or build-tools (the
 controller runs nothing). What needs keytool or apksigner, an upload checked,
 a key made, a backup wrapped, a rotation's proof and a release's APK signed,
 is a sign-key job on the project's node (_on_node), as aerie sign is a sign job
@@ -31,10 +31,9 @@ an alias the store does not hold is refused rather than at the first
 signing, and the certificate's SHA-256 fingerprint is read so the Artifacts
 view can say which key signed a build.
 """
+import sys
 import base64
 import contextlib
-import hashlib
-import hmac
 import io
 import json
 import os
@@ -44,6 +43,11 @@ import threading
 import time
 import zipfile
 from pathlib import Path
+from fields import field
+import agents
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product
+import refusals
 
 ROUTES = ("play", "sideload")
 WORDS = {"play": "Play upload key", "sideload": "sideload signing key"}
@@ -74,22 +78,27 @@ def configure(*, state, project_name, secret_file=None):
     load_master(secret_file)
 
 
-# ---- sealed at rest (R111 step 2) ------------------------------------------
-# The install's key: INSTALL_KEY in the container's environment (R135, named
+# ---- sealed at rest ------------------------------------------
+# The install's key: INSTALL_KEY in the container's environment (named
 # SIGNING_SECRET before 0.8.0),
 # which the entrypoint shields like every secret and hands the dashboard as a
 # file of its own in /run (never /config), or with none set the key the
-# install made itself and the page changes (R154, installkey.py), with the
+# install made itself and the page changes (installkey.py), with the
 # one before it while anything is still sealed under that. Each keystore and each record's
 # passwords are sealed under it. The standard library has no cipher, so the
 # seal is built from what it has: HMAC-SHA256 as a pseudorandom function in
 # counter mode for the keystream (a fresh 16-byte nonce per seal) and a
 # second HMAC over the whole for its tag, checked before anything is opened
 # (encrypt-then-MAC, two keys derived from the secret apart).
-SECRET_FILE = "/run/builderbot-key"
-PREVIOUS_FILE = "/run/builderbot-key-previous"
+# Under the product's slug, or the one the boot before this release wrote.
+SECRET_FILE = product.found("/run", "{slug}-key")
+PREVIOUS_FILE = product.found("/run", "{slug}-key-previous")
 MAGIC = b"BBSEAL2\n"
-MAGIC1 = b"BBSEAL1\n"       # the format before, opened for one release
+# The format before it, a cipher built here from HMAC-SHA256: no longer
+# opened. It is still known by its mark, so a seal of it is said to be one
+# and never taken for a key kept open and sealed a second time.
+OLD = b"BBSEAL1\n"
+TOO_OLD = "sealed in a format this release no longer opens: unlock it on an earlier build, or import the key again"
 MASTER = None
 PREVIOUS = None
 
@@ -102,41 +111,27 @@ class Locked(Exception):
 def load_master(path=None):
     """Read the install key, or none: a missing file is an install that
     has not set one, and keeps its keys unsealed as before."""
-    f = Path(path or os.environ.get("BB_SIGNING_SECRET_FILE") or SECRET_FILE)
+    f = Path(path or os.environ.get("AERIE_SIGNING_SECRET_FILE") or SECRET_FILE)
     try:
         raw = f.read_bytes().strip()
     except OSError:
         raw = b""
     globals()["MASTER"] = raw if len(raw) >= 16 else None
     try:
-        prev = Path(os.environ.get("BB_INSTALL_KEY_PREVIOUS_FILE") or PREVIOUS_FILE).read_bytes().strip()
+        prev = Path(os.environ.get("AERIE_INSTALL_KEY_PREVIOUS_FILE") or PREVIOUS_FILE).read_bytes().strip()
     except OSError:
         prev = b""
     globals()["PREVIOUS"] = prev if len(prev) >= 16 and MASTER is not None and prev != MASTER else None
     return MASTER is not None
 
 
-def _subkeys(key=None):
-    root = hashlib.sha256(b"builderbot signing seal v1\0" + (key or MASTER)).digest()
-    return (hmac.new(root, b"encrypt", hashlib.sha256).digest(),
-            hmac.new(root, b"authenticate", hashlib.sha256).digest())
-
-
-def _stream(key, nonce, n):
-    out, i = bytearray(), 0
-    while len(out) < n:
-        out += hmac.new(key, nonce + i.to_bytes(8, "big"), hashlib.sha256).digest()
-        i += 1
-    return bytes(out[:n])
-
-
 def _aead(key=None):
     """ChaCha20-Poly1305 under a key HKDF derives from the install key, or
-    from `key` (an account's own): the vetted seal (R158 step 3)."""
+    from `key` (an account's own): the vetted seal."""
     from cryptography.hazmat.primitives import hashes                      # noqa: PLC0415
     from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305  # noqa: PLC0415
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF               # noqa: PLC0415
-    k = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"builderbot signing seal v2").derive(bytes(key or MASTER))
+    k = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=f"{product.ORIGIN} signing seal v2".encode()).derive(bytes(key or MASTER))
     return ChaCha20Poly1305(k)
 
 
@@ -153,13 +148,12 @@ def _have_aead():
 
 
 def seal(data, key=None):
-    """`data` sealed under the install key, or under `key` (an account's own,
-    R154): MAGIC, nonce, ciphertext with its tag, ChaCha20-Poly1305 from the
-    cryptography library (R158 step 3). Where the library is not on the
+    """`data` sealed under the install key, or under `key` (an account's own):
+    MAGIC, nonce, ciphertext with its tag, ChaCha20-Poly1305 from the
+    cryptography library. Where the library is not on the
     machine nothing is sealed, said by NoCipher: it fell back to a cipher
-    built here from HMAC-SHA256 (BBSEAL1), so a controller missing one
-    package sealed every secret with code nobody had reviewed, silently
-    (R243). A seal of that format is still opened."""
+    built here from HMAC-SHA256, so a controller missing one package
+    sealed every secret with code nobody had reviewed, silently."""
     if not _have_aead():
         raise NoCipher("the cryptography library is not on this machine, so nothing can be sealed: "
                        "install python3-cryptography (the image carries it) and start again")
@@ -167,36 +161,22 @@ def seal(data, key=None):
     return MAGIC + nonce + _aead(key).encrypt(nonce, data, MAGIC)
 
 
-def old_format(blob):
-    """Whether a seal is of the format before (BBSEAL1), to be sealed again
-    the vetted way at the next start that can (seal_all passes)."""
-    return bytes(blob or b"").startswith(MAGIC1)
-
-
 def _open_with(key, blob):
-    """The data a seal holds under `key`, or None: checked whole first,
-    whichever format it is."""
+    """The data a seal holds under `key`, or None: checked whole first."""
     blob = bytes(blob or b"")
-    if blob.startswith(MAGIC):
-        if len(blob) < len(MAGIC) + 12 + 16 or not _have_aead():
-            return None
-        try:
-            return _aead(key).decrypt(blob[len(MAGIC):len(MAGIC) + 12], blob[len(MAGIC) + 12:], MAGIC)
-        except Exception:                                   # noqa: BLE001 (InvalidTag: another key, or damaged)
-            return None
-    if not blob.startswith(MAGIC1):
+    if not blob.startswith(MAGIC) or len(blob) < len(MAGIC) + 12 + 16 or not _have_aead():
         return None
-    enc, mac = _subkeys(key)
-    body, tag = blob[:-32], blob[-32:]
-    if len(blob) < len(MAGIC1) + 48 or not hmac.compare_digest(tag, hmac.new(mac, body, hashlib.sha256).digest()):
+    try:
+        return _aead(key).decrypt(blob[len(MAGIC):len(MAGIC) + 12], blob[len(MAGIC) + 12:], MAGIC)
+    except Exception:                                   # noqa: BLE001 (InvalidTag: another key, or damaged)
         return None
-    nonce, ct = body[len(MAGIC1):len(MAGIC1) + 16], body[len(MAGIC1) + 16:]
-    return bytes(a ^ b for a, b in zip(ct, _stream(enc, nonce, len(ct)), strict=True))
 
 
 def unseal(blob):
     """The data a seal holds, or Locked: under the install key, or the one
-    before it while a change keeps it (R154)."""
+    before it while a change keeps it."""
+    if bytes(blob or b"").startswith(OLD):
+        raise Locked(TOO_OLD)
     if MASTER is None:
         raise Locked("this controller has no install key: set INSTALL_KEY as it was, or import the key's backup")
     for key in (MASTER, PREVIOUS):
@@ -209,6 +189,8 @@ def unseal(blob):
 
 def open_with(key, blob):
     """The data a seal holds under `key` (an account's own), or Locked."""
+    if bytes(blob or b"").startswith(OLD):
+        raise Locked(TOO_OLD)
     data = _open_with(key, blob) if key else None
     if data is None:
         raise Locked("sealed under another key")
@@ -216,15 +198,15 @@ def open_with(key, blob):
 
 
 def current(blob):
-    """Whether a seal is under today's install key and of today's format,
-    so a change's pass knows which to seal again."""
-    return MASTER is not None and not old_format(blob) and _open_with(MASTER, blob) is not None
+    """Whether a seal is under today's install key, so a change's pass
+    knows which to seal again."""
+    return MASTER is not None and _open_with(MASTER, blob) is not None
 
 
 def _read_secret(path):
     """A keystore's bytes from disk, opened if sealed (Locked if it cannot be)."""
     data = Path(path).read_bytes()
-    return unseal(data) if data.startswith((MAGIC, MAGIC1)) else data
+    return unseal(data) if data.startswith((MAGIC, OLD)) else data
 
 
 def _write_secret(path, data):
@@ -277,33 +259,47 @@ def _projects():
 def seal_all(again=False):
     """Seal every key kept open, at start and whenever a secret first
     arrives: its keystore and its record's passwords. `again`, after the
-    install key changed (R154): one sealed under the key before it is
-    sealed again under today's. Returns how many."""
+    install key changed: one sealed under the key before it is
+    sealed again under today's. Returns how many. A keystore that opens
+    and could not be written is left as it was and raised once the rest
+    are done, so whoever asked knows something is still under the key it
+    was under; one that does not open is left and is nobody's failure."""
     if MASTER is None:
         return 0
-    n = 0
+    n, unwritten = 0, 0
     for proj in _projects():
         for k in key_names(proj):
             for r in ROUTES:
                 rec = _record(proj, r, k)
                 if not rec or rec.get("locked"):
                     continue
-                stale = bool(rec.get("sealed") and (again or old_format(base64.b64decode(rec["sealed"])))
-                             and not current(base64.b64decode(rec["sealed"])))
+                stale = bool(rec.get("sealed") and again and not current(base64.b64decode(rec["sealed"])))
                 ks = _dir(proj, k) / f"{r}.ks"
                 try:
                     data = ks.read_bytes()
-                    if not data.startswith((MAGIC, MAGIC1)):
+                except OSError:
+                    continue
+                try:
+                    if not data.startswith((MAGIC, OLD)):
                         _write_private(ks, seal(data))
-                    elif (again or old_format(data)) and not current(data):
+                    elif again and not current(data):
                         _write_private(ks, seal(unseal(data)))
                         stale = True
-                except (OSError, Locked):
+                except Locked:
+                    continue
+                except OSError:
+                    unwritten += 1
                     continue
                 if rec.get("sealed") and not stale:
                     continue
-                _save_rec(proj, k, r, rec)
+                try:
+                    _save_rec(proj, k, r, rec)
+                except OSError:
+                    unwritten += 1
+                    continue
                 n += 1
+    if unwritten:
+        raise OSError(f"{unwritten} signing key(s) could not be written")
     return n
 
 
@@ -397,7 +393,7 @@ def key_for(project, package, route=""):
     else `default`, else, when no key is called that, the project's only key
     holding the route. A project whose one key had another name had every
     unmapped build approved and then failed for want of `default`
-    (AerieOS's own app, 5 Oct, B509)."""
+    (AerieOS's own app)."""
     mapped = mapping(project).get(package or "")
     if mapped:
         return mapped
@@ -413,7 +409,7 @@ def listing(project):
     which keys exist and their fingerprints is what lets a person check a
     signed build."""
     if not _ok_project(project):
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     keys = {}
     for k in key_names(project):
         keys[k] = {r: (_public(rec) if (rec := _record(project, r, k)) else None) for r in ROUTES}
@@ -423,7 +419,7 @@ def listing(project):
             "node": signer_name(project), "node_why": signer(project)[1],
             "backup_locked": bool(backup_locked(project)),
             # Sealed under the install's key, kept open, or
-            # locked (R111 step 2): the view says which.
+            # locked: the view says which.
             "at_rest": at_rest(project)}, 200
 
 
@@ -464,7 +460,7 @@ def _keep(project, route, key, blob, alias, kind, sha, store_pass, key_pass, by,
 
 def needs_lock(project):
     """(error, 409) while a project has no backup password, else None: a key
-    is only kept once its backups have one (the operator, 2 Oct), so no key
+    is only kept once its backups have one, so no key
     can leave the dashboard without it from the first one on."""
     if backup_locked(project):
         return None
@@ -474,7 +470,7 @@ def needs_lock(project):
 
 def _check(project, route, key):
     if not _ok_project(project):
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     if route not in ROUTES:
         return {"error": f"a key is for {' or '.join(ROUTES)}, not {route!r}"}, 400
     if not _ok_key(key):
@@ -532,7 +528,7 @@ def set_map(project, package, key):
     """Map an app's package to one of the project's keys, or unmap it with
     an empty key, which signs it with `default` again. (payload, status)."""
     if not _ok_project(project):
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     if not PACKAGE.fullmatch(package or ""):
         return {"error": f"{package!r} is not an Android package name (com.example.app)"}, 400
     m = mapping(project)
@@ -643,7 +639,7 @@ def _rewrap(project, blob, store_pass, key_pass, alias, new_pass):
     """(PKCS12 bytes, error, whether the error is the node's state): the
     keystore's key under `new_pass`, as its store and key password both, by
     keytool -importkeystore on the project's node, the keystore's own
-    encryption (R111)."""
+    encryption."""
     r = _on_node(project, "wrap", {"keystore": base64.b64encode(blob).decode(), "store_pass": store_pass,
                                    "key_pass": key_pass or store_pass, "alias": alias, "new_pass": new_pass})
     if r.get("error"):
@@ -660,7 +656,7 @@ def backup(project, route, key=DEFAULT, password=""):
     the record marks it backed up; (error payload, status) otherwise. With
     the project's backup password (checked by the caller), the keystore in
     the zip is wrapped under it and password.txt never holds a password, so
-    a copy of the file is no key without it (R111)."""
+    a copy of the file is no key without it."""
     if not _ok_project(project) or route not in ROUTES or not _ok_key(key):
         return {"error": "unknown space, key or route"}, 400
     rec = _record(project, route, key)
@@ -703,7 +699,7 @@ def backup(project, route, key=DEFAULT, password=""):
     return (f"{base}.{ext}", blob), 200
 
 
-# ---- a backup brought back (R103, the operator 22 Oct) ----------------------
+# ---- a backup brought back ----------------------
 # What Download backup hands over goes back in, to this project or another:
 # the zip a generated key's backup is (the keystore and password.txt, which
 # says its password and alias, so nothing is retyped), or a bare keystore
@@ -742,7 +738,7 @@ def _read_backup(blob):
     pw = line("keystore and key password")
     if not pw:
         return no("the backup's password.txt names no password")
-    # Wrapped under its project's backup password (R111): the one typed in.
+    # Wrapped under its project's backup password: the one typed in.
     if pw == "this space's backup password":
         pw = ""
     return ks, pw, line("alias"), line("SHA-256"), stores[0], ""
@@ -755,7 +751,7 @@ def import_backup(project, route, blob_b64, key="", password="", alias="", filen
     Refused over a slot that holds a different key. The password goes into
     the key's record and nowhere else. (payload, status)."""
     if not _ok_project(project):
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     if (no := needs_lock(project)):
         return no
     try:
@@ -800,7 +796,7 @@ def import_backup(project, route, blob_b64, key="", password="", alias="", filen
     return _keep(project, route, key, blob, alias, kind, sha, password, "", by, imported=zipped)
 
 
-# ---- the backup password (the operator, 1 Oct) ----------------------------
+# ---- the backup password ----------------------------
 # A project's owner may put a password on its keys' backups, which every
 # download then needs, AerieOS's owner's included: the dashboard's own
 # accounts stop being enough to walk off with a key. Kept as a PBKDF2 hash
@@ -830,7 +826,7 @@ def set_backup_password(project, current, new, by=""):
     asked for whenever there is one. (payload, status)."""
     import users
     if not _ok_project(project):
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     was = backup_locked(project)
     if was and not users.check_password(was["hash"], current or ""):
         return {"error": "that is not the backup password now"}, 403
@@ -885,7 +881,7 @@ def locked(project, route, key=DEFAULT):
     return str((_record(project, route, key) or {}).get("locked") or "")
 
 
-# ---- a release's APK, signed on the project's node (R106: the operator, 22 Oct)
+# ---- a release's APK, signed on the project's node (the operator)
 # Four keystore secrets set by hand on GitHub failed three ways and one put a
 # password in a public log. A release's APK is built unsigned in CI, fetched
 # by the controller, which holds the key, and signed on the project's node by
@@ -900,7 +896,7 @@ def release_key(project, package=""):
     only sideload key, followed through a rotation to the newest; or
     ("", None, why) said in words when there is none to use."""
     if not _ok_project(project):
-        return "", None, "unknown space"
+        return "", None, refusals.NO_SPACE
     held = [k for k in key_names(project) if _record(project, "sideload", k)]
     if not held:
         return "", None, (f"{project} has no sideload signing key, which signs its releases: an "
@@ -955,7 +951,7 @@ def sign_release(project, src, out):
             **({"rotated_from": chosen["rotated_from"]} if chosen.get("rotated_from") else {})}
 
 
-# ---- the key work on the project's node (R106, the operator 22 Oct) --------
+# ---- the key work on the project's node --------
 # One sign-key job per piece of work, on the node the project's signing runs
 # on. Its spec carries the op and a handover token and never a secret: what
 # the job needs waits here under the token, handed to that job's own node
@@ -1148,7 +1144,7 @@ def refusal(project, rel, route, key=""):
     one is queued. With no key named, any key holding the route will do
     here: which one is decided on the node, by the build's package."""
     if not _ok_project(project):
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     if route not in ROUTES:
         return {"error": f"a build is signed for {' or '.join(ROUTES)}, not {route!r}"}, 400
     if key and not _record(project, route, key):
@@ -1159,7 +1155,7 @@ def refusal(project, rel, route, key=""):
     # With no key named, the build's package decides on the node; when no
     # key is called default, several hold the route and none is mapped, no
     # package can find one, so it is refused here rather than after a
-    # person allowed it (B509).
+    # person allowed it.
     if not key and not _record(project, route, DEFAULT):
         holders = [k for k in key_names(project) if _record(project, route, k)]
         if len(holders) > 1 and not set(mapping(project).values()) & set(holders):
@@ -1174,7 +1170,7 @@ def refusal(project, rel, route, key=""):
     if not (node_of(project) or ""):
         return {"error": f"{project} has no node to sign on: its settings choose one"}, 400
     # A node whose agent is behind takes nothing but its own update, so the
-    # signing would be allowed and then refused (B515): said before the ask.
+    # signing would be allowed and then refused: said before the ask.
     why = node_refuses(node_of(project)) if node_refuses else ""
     if why:
         return {"error": why}, 409
@@ -1196,6 +1192,84 @@ def start(principal, project, rel, route, key=""):
         spec["key"] = key
     r = job_add(principal, {"node": node_of(project)}, "sign", spec, project=project)
     return r, (400 if r.get("error") else 200)
+
+
+def change(action, project, args, by=""):
+    """A new generated key, a package's key or a rotation: a session's auto
+    dial, and Allow on its ask. (payload, status)."""
+    if action == "generate":
+        return generate(project, str(args.get("route") or ""), str(args.get("key") or "default"), by=by)
+    if action == "map":
+        return set_map(project, str(args.get("package") or ""), str(args.get("key") or ""))
+    if action == "rotate":
+        return rotate(project, str(args.get("from") or ""), str(args.get("to") or ""), by=by)
+    return {"error": f"not a key change: {action}"}, 400
+
+
+# What a session's ask and a person's list read besides the keys: the ask
+# queued for the space's owner (phone.ask_sign, ask_keys), whose space it is
+# (membership.owner_of, owner_name), what keeps an account from changing the
+# keys (users.may) and which account asks (users.uid_of), and how the
+# releases' signing went (releasesign.status).
+ask_sign = None
+ask_keys = None
+owner_of = None
+owner_name = None
+may = None
+uid_of = None
+release_status = None
+
+
+def asked_keys(project, act, req, mode, asker):
+    """A session's word on its space's keys, under the Manage signing keys
+    dial (`mode` auto or ask): which keys there are (names and fingerprints,
+    never a secret), or a new key, a package's key or a rotation, made where
+    the dial says auto and proposed to the space's owner otherwise.
+    `asker` is the asking account's name. (payload, status)."""
+    if act == "keys":
+        return listing(project)
+    # Said before anybody is asked to allow a key that could not be made:
+    # no backup password yet.
+    if act == "generate" and (no := needs_lock(project)):
+        return no
+    args = ({"key": field(req, "key") or "default", "route": field(req, "route")} if act == "generate"
+            else {"from": field(req, "from"), "to": field(req, "to")} if act == "rotate"
+            else {"package": field(req, "package"), "key": field(req, "key")})
+    if mode == "auto":
+        return change(act, project, args, by=agents.SESSION_WORD)
+    r = ask_keys(field(req, "why"), project, act, args, owner_of(project), owner_name(project) or "the space's owner", asker_name=asker)
+    return r, 400 if r.get("error") else 200
+
+
+def asked_sign(project, req, mode, asker, principal):
+    """A session's build signed with a key its space keeps, under the Sign
+    a build dial: started where the dial says auto, asked of the space's
+    owner otherwise. It never receives the key. (payload, status)."""
+    file, route, key = field(req, "file"), field(req, "route"), field(req, "key")
+    if (no := refusal(project, file, route, key)):
+        return no
+    if mode == "auto":
+        return start(principal, project, file, route, key)
+    r = ask_sign(field(req, "why"), project, file, route, owner_of(project), owner_name(project) or "the space's owner",
+                 asker_name=asker, principal=principal, key=key)
+    return r, 400 if r.get("error") else 200
+
+
+def asked(req, who, by=""):
+    """A person's action on a space's keys (verb), and for the list what
+    the Signing view draws beside it: `why`, what keeps this person from
+    changing the keys, which the view says in place of the controls it
+    leaves out; whether a backup would be handed over and whether the
+    backup password is theirs to set; and which key signs the releases with
+    how the last ones went. (payload, status)."""
+    got, status = verb(req, by=by)
+    if field(req, "action") == "list" and status == 200:
+        project = field(req, "project")
+        got["why"] = may(who, "signing", project)
+        got["may_backup"] = not got["why"]
+        got["may_lock"] = uid_of(who) == owner_of(project)
+        got["release"] = release_status(project)
+    return got, status
 
 
 def verb(req, by=""):

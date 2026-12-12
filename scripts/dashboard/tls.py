@@ -1,6 +1,6 @@
-"""The dashboard served over TLS where it can be had, http where it cannot
-(R158 step 2; the operator, 27 Oct), and a node's channel over TLS under a
-key it pinned, whatever a browser is served (R267 step 15).
+"""The dashboard served over TLS where it can be had, http where it cannot,
+and a node's channel over TLS under a
+key it pinned, whatever a browser is served.
 
 One port, both ways: the listening socket peeks at a connection's first
 byte and wraps the ones that open a TLS handshake (0x16) in a certificate
@@ -45,23 +45,27 @@ way.
 import base64
 import contextlib
 import datetime
+import ipaddress
 import json
 import os
 import selectors
 import socket
 import ssl
+import sys
 import threading
 import time
 from pathlib import Path
+import sealtext
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
 
 STATE = None
 seal = None
 unseal = None
 sealing = None
-RUN_DIR = os.environ.get("BB_RUN_DIR") or "/run"
+RUN_DIR = os.environ.get("AERIE_RUN_DIR") or "/run"
 SELF_DAYS = 825                # Apple's limit for a certificate a browser will take
 RENEW_BEFORE = 30 * 86400
-SEALED = "bbseal:"
 OWN, ACME = "self", "acme"     # the two pairs kept: the install's own, and the name's
 FILES = {OWN: ("cert.pem", "key.pem"), ACME: ("acme-cert.pem", "acme-key.pem")}
 PIN = "sha256//"               # a key's pin, as curl's --pinnedpubkey and the agent read it
@@ -136,9 +140,9 @@ def _key_read(kind=OWN):
         return NONE, ""
     except (OSError, ValueError):
         return DAMAGED, ""
-    if raw.startswith(SEALED):
+    if sealtext.is_sealed(raw):
         try:
-            blob = base64.b64decode(raw[len(SEALED):], validate=True)
+            blob = sealtext.unwrap(raw)
         except ValueError:
             return DAMAGED, ""
         try:
@@ -193,7 +197,7 @@ def _keep(cert_pem, key_pem, kind, names):
     kept, and the key file is left as it is."""
     d = _dir()
     if key_pem:
-        text = (SEALED + base64.b64encode(seal(key_pem.encode())).decode()) if (seal and sealing and sealing()) else key_pem
+        text = (sealtext.wrap(seal(key_pem.encode()))) if (seal and sealing and sealing()) else key_pem
         _write(d / FILES[kind][1], text.strip() + "\n")
     _write(d / FILES[kind][0], cert_pem.strip() + "\n", 0o644)
     m = _meta()
@@ -220,12 +224,12 @@ def seal_all(again=False):
                 raw = path.read_text().strip()
             except OSError:
                 continue
-            if not raw or (raw.startswith(SEALED) and not again):
+            if not raw or (sealtext.is_sealed(raw) and not again):
                 continue
             key = _key_text(kind)
             if not key:
                 continue
-            _write(path, SEALED + base64.b64encode(seal(key.encode())).decode() + "\n")
+            _write(path, sealtext.wrap(seal(key.encode())) + "\n")
             n += 1
     return n
 
@@ -393,6 +397,53 @@ def self_signed(names, key_pem=""):
 DEFAULT_NAME = "aerieos"
 
 
+# Strict-Transport-Security, in the acme mode alone:
+# a browser that keeps it refuses to click past a
+# certificate's warning, which the install's own certificate always brings.
+HSTS_S = 180 * 86400
+
+
+def hsts(settings_get, host):
+    """The Strict-Transport-Security value for a response over TLS to the
+    Host `host`: the Let's Encrypt name's alone, while its certificate is
+    held; "" for any other."""
+    if mode_of(settings_get) != ACME or not _cert_text(ACME):
+        return ""
+    name = str(settings_get("tls_host") or "").strip().lower()
+    h = str(host or "").strip().lower()
+    h = h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+    return f"max-age={HSTS_S}" if name and h == name else ""
+
+
+# The last sign-in over plain http from an address outside the network:
+# {at, addr}, said by the Doctor for a week.
+_plain = {}
+PLAIN_SAID_S = 7 * 86400
+
+
+def plain_sign_in(addr, now=None):
+    """A sign-in that crossed over plain http, from `addr`: kept where that
+    address is outside the network (not private, loopback, link-local or a
+    tailnet's)."""
+    try:
+        far = ipaddress.ip_address(str(addr or "").strip()).is_global
+    except ValueError:
+        far = False
+    if far:
+        _plain.update(at=time.time() if now is None else now, addr=str(addr))
+
+
+def doctor_lines(settings_get, now=None):
+    """The Doctor's line for a password sent over plain http from outside
+    the network within the week, in the http mode; [] otherwise."""
+    now = time.time() if now is None else now
+    at = _plain.get("at") or 0
+    if mode_of(settings_get) != "http" or not at or now - at > PLAIN_SAID_S:
+        return []
+    return [{"level": "warn", "text": f"someone signed in over plain http from outside your network ({_plain.get('addr')})",
+             "detail": "their password crossed the internet unencrypted: set a hostname under Controller settings, Connection, for https"}]
+
+
 def mode_of(settings_get):
     """The mode in force from the settings: `""` reads as self where a
     hostname is set and http otherwise."""
@@ -431,7 +482,7 @@ def status(settings_get):
 
 def _key_sealed():
     try:
-        return (_dir() / FILES[OWN][1]).read_text().startswith(SEALED)
+        return sealtext.is_sealed((_dir() / FILES[OWN][1]).read_text())
     except OSError:
         return False
 
@@ -462,7 +513,7 @@ def _context_of(kind):
             os.write(fd, key.encode())
             where = f"/proc/self/fd/{fd}"
         else:
-            kf = Path(RUN_DIR) / f"builderbot-tls-{os.getpid()}-{kind}.pem"
+            kf = Path(RUN_DIR) / f"{product.SLUG}-tls-{os.getpid()}-{kind}.pem"
             with os.fdopen(os.open(kf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as fh:
                 fh.write(key)
             where = str(kf)
@@ -643,12 +694,21 @@ def wrap(sock, peek_timeout=5.0):
 
 class WrapOnItsThread:
     """A threading server's mixin: each connection is wrapped (wrap) on the
-    thread that serves it (R228 step 3). wrap waits up to its peek_timeout
+    thread that serves it. wrap waits up to its peek_timeout
     for a first byte, and in get_request, on the one accept thread, a
     connection that sent nothing held every other behind it that long."""
 
     def process_request_thread(self, request, client_address):
         super().process_request_thread(wrap(request), client_address)
+
+    def handle_error(self, request, client_address):
+        """A connection its peer dropped (a tab closed or reloaded, a browser
+        retrying across a restart) is not the server's error and says
+        nothing: each wrote a whole traceback, burying a start's own lines.
+        Anything else is socketserver's traceback as before."""
+        if isinstance(sys.exc_info()[1], ConnectionError):
+            return
+        super().handle_error(request, client_address)
 
 
 def over_tls(connection):

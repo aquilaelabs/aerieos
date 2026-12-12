@@ -237,11 +237,11 @@ def _int(v):
 # findings, each attributed to the project its path names, the reports a
 # whole cycle behind their siblings left out, and the counts the status
 # poll carries. Here rather than in server.py, beside the
-# history those reads feed (R60): the server hands in the project list it
+# history those reads feed: the server hands in the project list it
 # already holds, and nothing in here knows who is asking.
 CVE_RE = re.compile(r"CVE-\d{4}-\d{4,7}")
 REPORTS = Path(os.environ.get("FINDINGS_DIR", "/reports"))
-# The reports the nodes' own scanners sent up (R145, scanners.report_files),
+# The reports the nodes' own scanners sent up (scanners.report_files),
 # set by the server: read beside the host folder, which is deprecated.
 STATE_REPORTS = None
 
@@ -380,6 +380,21 @@ def nonproject_dirs(valid):
     return out
 
 
+def _line(v):
+    """A result's line as a whole number, 0 for none: a report is a
+    scanner's words, sent up by a node, and the page draws it."""
+    try:
+        return max(0, int(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _link(v):
+    """A rule's help link, kept only where it is one a browser opens as a
+    page: http or https."""
+    return v if isinstance(v, str) and re.match(r"https?://", v, re.I) else ""
+
+
 def _parse_run(runinfo, known, nonproject=frozenset()):
     """One SARIF run -> (tool name, rows)."""
     driver = (runinfo.get("tool") or {}).get("driver") or {}
@@ -389,7 +404,7 @@ def _parse_run(runinfo, known, nonproject=frozenset()):
             "desc": ((r.get("shortDescription") or {}).get("text")
                      or (r.get("fullDescription") or {}).get("text") or ""),
             "help": ((r.get("help") or {}).get("text") or ""),
-            "uri": r.get("helpUri") or "",
+            "uri": _link(r.get("helpUri")),
             "level": ((r.get("defaultConfiguration") or {}).get("level") or "warning"),
         }
     rows = []
@@ -407,7 +422,7 @@ def _parse_run(runinfo, known, nonproject=frozenset()):
         msg = ((res.get("message") or {}).get("text") or "")
         loc = ((res.get("locations") or [{}])[0].get("physicalLocation") or {})
         uri = ((loc.get("artifactLocation") or {}).get("uri") or "?")
-        line = ((loc.get("region") or {}).get("startLine") or 0)
+        line = _line((loc.get("region") or {}).get("startLine"))
         proj, rel = _project_of(uri, known, nonproject)
         # CVEs turn up in the rule id (Trivy) or the prose (most others).
         cves = sorted(set(CVE_RE.findall(" ".join([rid, msg, meta.get("desc", ""),
@@ -464,7 +479,7 @@ def _valid_projects(ps):
 
 
 def _sent_up():
-    """The reports the nodes' scanners sent up (R145), or []."""
+    """The reports the nodes' scanners sent up, or []."""
     try:
         return list(STATE_REPORTS()) if STATE_REPORTS else []
     except OSError:
@@ -473,10 +488,10 @@ def _sent_up():
 
 def mounted():
     """Whether there is a reports directory, False for one that cannot even
-    be looked at: pathlib's is_dir() raises for a mount gone stale under the
+    be looked at: pathlib's is_dir raises for a mount gone stale under the
     container (NFS errno 116) rather than answering, and the status poll
-    asks this every time (B326). A report a node's scanner sent up counts
-    the same way (R145)."""
+    asks this every time. A report a node's scanner sent up counts
+    the same way."""
     if _sent_up():
         return True
     try:
@@ -486,11 +501,11 @@ def mounted():
 
 
 def report_files():
-    """Every report: the ones the nodes' scanners sent up (R145), then those
+    """Every report: the ones the nodes' scanners sent up, then those
     under REPORTS, the .sarif then the .sarif.json, each sorted; None when
-    there is neither. A stale mount is one of those: counts() runs on every
+    there is neither. A stale mount is one of those: counts runs on every
     /api/status, and one unreadable directory answered the whole poll with
-    an error and held every page on loading (B326)."""
+    an error and held every page on loading."""
     sent = _sent_up()
     if not mounted():
         return None
@@ -515,7 +530,7 @@ def payload(ps):
     # rest of the page said did not exist: a stale COPY of a live report
     # doubled every rule it contained.
     dropped = stale_reports()
-    files = [f for f in files if f.name not in dropped]
+    files = [f for f in files if report_name(f) not in dropped]
     # Only the projects worth reading findings for get attributed to: listed,
     # no error-level issue. Everything else under the share
     # (a project shut out, one that is broken, the toolchain store, a directory
@@ -564,6 +579,15 @@ def payload(ps):
 STALE_AFTER = 86400
 
 
+def report_name(f):
+    """A report as it is named everywhere one is told from another: a host
+    folder's by its file, a node's by the node and the file. By the file
+    alone a node's semgrep.sarif and an old one of that name left in the
+    host folder were one report, and leaving the stale one out left the
+    node's out with it: Analysis read nothing on an install that had both."""
+    return f.name if f.parent == REPORTS else f"{f.parent.name}/{f.name}"
+
+
 def reports_ages():
     """Each report, when it was written, and whether it is too far behind."""
     out = []
@@ -571,7 +595,7 @@ def reports_ages():
         files = _sent_up() + ((sorted(REPORTS.glob("*.sarif")) + sorted(REPORTS.glob("*.sarif.json"))) if REPORTS.is_dir() else [])
         for f in files:
             try:
-                out.append({"name": f.name if f.parent == REPORTS else f"{f.parent.name}/{f.name}", "when": int(f.stat().st_mtime)})
+                out.append({"name": report_name(f), "when": int(f.stat().st_mtime)})
             except OSError:
                 pass
     except OSError:
@@ -626,12 +650,12 @@ def counts(ps):
     # picture more complete, it makes it wrong, and quietly. Said on the card
     # rather than merely done: see reports_ages.
     dropped = stale_reports()
-    files = [f for f in files if f.name not in dropped]
+    files = [f for f in files if report_name(f) not in dropped]
     # Nanosecond mtime plus size, per file: a report parsed mid-write and
     # finished within the same second must not stay cached as "no findings"
     # until the next scan.
     try:
-        stamp = tuple((f.name, f.stat().st_mtime_ns, f.stat().st_size) for f in files)
+        stamp = tuple((report_name(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files)
     except OSError:
         stamp = ()
     nonproject = nonproject_dirs(valid)

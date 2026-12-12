@@ -1,14 +1,14 @@
-# The lab (roadmap R54): a real Gitea and Forgejo for `aerie tests lab`, a
+# The lab: a real Gitea and Forgejo for `aerie tests lab`, a
 # stack of its own beside AerieOS's dev instance, never a service in
-# AerieOS's docker-compose.yml (the operator, 17 Oct): the dev instance is
+# AerieOS's docker-compose.yml: the dev instance is
 # the one container built from the tree, rebuilt and pinned to a branch with
 # it, and the lab is neither. Images only, nothing built from the tree, so it
 # is made as any container beside a project is:
 #
-#   aerie container new --why "the lab's Gitea and Forgejo for aerie tests lab" \
-#     --name builderbot-lab --compose lab/compose.yml --env lab/.env.example
+#   aerie container add --why "the lab's Gitea and Forgejo for aerie tests lab" \
+#     --name aerie-lab --compose lab/compose.yml --env lab/.env.example
 #
-# BB_LAB_HOST (lab/.env.example) is the address other machines reach it at.
+# AERIE_LAB_HOST (lab/.env.example) is the address other machines reach it at.
 
 services:
   # A real Gitea, for `aerie tests lab` to prove the link, unlink and runner
@@ -22,9 +22,9 @@ services:
       USER_UID: "1000"
       USER_GID: "1000"
       GITEA__security__INSTALL_LOCK: "true"
-      GITEA__server__ROOT_URL: "http://${BB_LAB_HOST:-127.0.0.1}:3000/"
+      GITEA__server__ROOT_URL: "http://${AERIE_LAB_HOST:-${BB_LAB_HOST:-127.0.0.1}}:3000/"
       GITEA__server__HTTP_PORT: "3000"
-      GITEA__server__SSH_DOMAIN: "${BB_LAB_HOST:-127.0.0.1}"
+      GITEA__server__SSH_DOMAIN: "${AERIE_LAB_HOST:-${BB_LAB_HOST:-127.0.0.1}}"
       GITEA__server__SSH_PORT: "2222"
       GITEA__service__DISABLE_REGISTRATION: "true"
       GITEA__actions__ENABLED: "true"
@@ -62,10 +62,10 @@ services:
         --email lab@example.invalid --must-change-password=false
         2>&1 | grep -v 'already exists' || true;
         echo 'lab seeded: labadmin/labpassword'
-  # ...and a real Forgejo beside it (the operator, 13 Oct: vet it as a git
+  # ...and a real Forgejo beside it (vet it as a git
   # host), the same shape one port along: it answers Gitea's API, which is
   # what the catalog's entry claims and what lab-forge.mjs proves against
-  # it with BB_LAB_FORGE=forgejo. Its seed is the same administrator.
+  # it with AERIE_LAB_FORGE=forgejo. Its seed is the same administrator.
   forgejo:
     image: codeberg.org/forgejo/forgejo:16
     restart: unless-stopped
@@ -73,9 +73,9 @@ services:
       USER_UID: "1000"
       USER_GID: "1000"
       FORGEJO__security__INSTALL_LOCK: "true"
-      FORGEJO__server__ROOT_URL: "http://${BB_LAB_HOST:-127.0.0.1}:3001/"
+      FORGEJO__server__ROOT_URL: "http://${AERIE_LAB_HOST:-${BB_LAB_HOST:-127.0.0.1}}:3001/"
       FORGEJO__server__HTTP_PORT: "3000"
-      FORGEJO__server__SSH_DOMAIN: "${BB_LAB_HOST:-127.0.0.1}"
+      FORGEJO__server__SSH_DOMAIN: "${AERIE_LAB_HOST:-${BB_LAB_HOST:-127.0.0.1}}"
       FORGEJO__server__SSH_PORT: "2223"
       FORGEJO__service__DISABLE_REGISTRATION: "true"
       FORGEJO__actions__ENABLED: "true"

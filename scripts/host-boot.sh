@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# A controller installed bare metal starts here (R90 step 3).
+# A controller installed bare metal starts here.
 #
 # What the container's entrypoint is under tini, this is under systemd: the
 # unit nodes/install-controller.sh writes (aerieos-controller.service)
@@ -19,8 +19,8 @@
 set -euo pipefail
 
 [ "$(id -u)" -eq 0 ] || { echo "host-boot.sh runs as root, from the aerieos-controller service" >&2; exit 1; }
-# What the controller writes is its account's alone, wherever it writes it
-# (R90 step 15): its own folders are 0700 already, and a store moved from
+# What the controller writes is its account's alone, wherever it writes it:
+# its own folders are 0700 already, and a store moved from
 # Settings to a folder of the machine's is made the same way rather than
 # readable by the node's accounts beside it.
 umask 077
@@ -31,24 +31,24 @@ umask 077
 # shellcheck source=lib/common.sh
 . /opt/aerieos/scripts/lib/common.sh
 
-BB_ACCOUNT="${BB_ACCOUNT:-aerieos}"
+AERIE_ACCOUNT="${AERIE_ACCOUNT:-aerieos}"
 # Exported with the ids below: a root hook (46-playwright.root.sh) is a
 # process of its own, and drops to the account through common.sh with them.
-BB_DROP=setpriv
-export BB_DROP
-BB_SECRETS_DIR="${BB_SECRETS_DIR:-/etc/aerieos-controller/secrets}"
+AERIE_DROP=setpriv
+export AERIE_DROP
+AERIE_SECRETS_DIR="${AERIE_SECRETS_DIR:-/etc/aerieos-controller/secrets}"
 export BOOT_WHAT="controller"
-id -u "$BB_ACCOUNT" >/dev/null 2>&1 \
-    || die "there is no account ${BB_ACCOUNT} on this machine: run nodes/install-controller.sh again"
-PUID="$(id -u "$BB_ACCOUNT")"
-PGID="$(id -g "$BB_ACCOUNT")"
-export PUID PGID BB_ACCOUNT
+id -u "$AERIE_ACCOUNT" >/dev/null 2>&1 \
+    || die "there is no account ${AERIE_ACCOUNT} on this machine: run nodes/install-controller.sh again"
+PUID="$(id -u "$AERIE_ACCOUNT")"
+PGID="$(id -g "$AERIE_ACCOUNT")"
+export PUID PGID AERIE_ACCOUNT
 # shellcheck source=lib/boot.sh
 . /opt/aerieos/scripts/lib/boot.sh
 
 # The folder the deploy-key agent's socket for the account lives in: the
 # account's group may enter it and nobody else (the node's session and job
-# accounts above all, R90's wall), where the container's sits in /run.
+# accounts above all), where the container's sits in /run.
 sock_dir() {
     local d
     d="$(dirname "${SSH_AUTH_SOCK:-/run/aerieos-controller/ssh-agent.sock}")"
@@ -65,7 +65,7 @@ main() {
     sock_dir
     setup_ssh_agent
     record_image
-    # Before the hooks, which start the dashboard (B388).
+    # Before the hooks, which start the dashboard.
     install_key_file
     load_deploy_keys
     run_hooks
@@ -74,10 +74,10 @@ main() {
 
     local -a cmd=()
     mapfile -d '' -t cmd < <(resolve_command "$@")
-    log "starting: ${cmd[*]} as ${BB_ACCOUNT}"
+    log "starting: ${cmd[*]} as ${AERIE_ACCOUNT}"
     unset "${SECRET_VARS[@]}"
-    exec setpriv --reuid="$BB_ACCOUNT" --regid="$PGID" --init-groups \
-        env HOME="$BUILDER_HOME" USER="$BB_ACCOUNT" LOGNAME="$BB_ACCOUNT" "${cmd[@]}"
+    exec setpriv --reuid="$AERIE_ACCOUNT" --regid="$PGID" --init-groups \
+        env HOME="$BUILDER_HOME" USER="$AERIE_ACCOUNT" LOGNAME="$AERIE_ACCOUNT" "${cmd[@]}"
 }
 
 main "$@"

@@ -1,4 +1,4 @@
-"""The catalog's format number (R234): a manifest says the format it needs,
+"""The catalog's format number: a manifest says the format it needs,
 an entry repeats it, an install too old for one says so and adds nothing,
 and a manifest that was valid at a number stays valid at every later one.
 
@@ -13,8 +13,10 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import agentwords  # noqa: E402
 import catalogindex  # noqa: E402
 import library  # noqa: E402
 import nasapps  # noqa: E402
@@ -42,10 +44,13 @@ class Kept(unittest.TestCase):
             self.assertTrue(kept(n) or apps(n), n)
 
     # What a kept manifest says that no build takes any more, and the
-    # refusal it meets: a shipped agent's recipe that hands its vendor's
-    # installer to a shell as it arrives, which nothing held. An install
-    # that meets one keeps the recipe it shipped with.
-    REFUSED = {"1/grok.json": "agent.install.script is no recipe"}
+    # refusal it meets: one of AerieOS's own coding agents as a release
+    # before pack format 7 was handed it, with a recipe and install jobs of
+    # its own in the place of a pack's install. Every agent is installed as
+    # a pack now, so an install that meets one says so in a sentence and
+    # goes on with the agent's pack it carries.
+    EARLIER = "is one of AerieOS's own coding agents as an earlier release read it"
+    REFUSED = {"1/grok.json": f"grok {EARLIER}", "5/merlin.json": f"merlin {EARLIER}", "6/shrike.json": f"shrike {EARLIER}"}
 
     def test_a_manifest_valid_at_a_number_is_valid_at_every_later_one(self):
         for n in range(1, packformat.FORMAT + 1):
@@ -73,8 +78,103 @@ class Kept(unittest.TestCase):
                 self.assertFalse(seen.get("error"), (p.name, seen))
 
 
+class Unread(unittest.TestCase):
+    """A key at a manifest's top that this build does not read is passed
+    over, which is how the second number grows, and named for whoever is
+    looking, so a misspelt key is seen; a maker's own (x-...) is nobody's."""
+
+    def test_no_kept_or_shipped_manifest_carries_a_key_nothing_reads(self):
+        for n in range(1, packformat.FORMAT + 1):
+            for p in kept(n):
+                self.assertEqual(packformat.unread(json.loads(p.read_text())), [], p.name)
+        for p in sorted((Path(__file__).resolve().parents[3] / "packs").glob("*/*/bbtool.json")):
+            self.assertEqual(packformat.unread(json.loads(p.read_text())), [], str(p))
+
+    def test_a_key_it_does_not_read_is_said_and_never_refused(self):
+        m = json.loads(kept(packformat.FORMAT)[0].read_text())
+        got, errors = toolpacks.validate({**m, "verbz": {}, "later_word": 1, "x-notes": "the maker's own"}, official=m.get("tier") == "official")
+        self.assertEqual(errors, [])
+        self.assertEqual(got["unread"], ["verbz", "later_word"])
+        self.assertNotIn("unread", toolpacks.validate(m, official=m.get("tier") == "official")[0])
+        self.assertEqual(packformat.unread("not a manifest"), [])
+
+    # A slip of the hand inside an object is named as one at the top is, by
+    # its dotted path, and the manifest is taken or refused as it was.
+    SLIPS = {"agent.hooks.promt_fires": True, "agent.modles": True, "agent.signin.flow.code_aftr": True, "install.kering": True,
+             "agent.launch.modl_args": False}
+
+    def test_a_key_it_does_not_read_inside_an_object_is_named_by_its_path(self):
+        m = json.loads((KEPT / "7" / "harrier.json").read_text())
+        self.assertIn("flow", m["agent"]["signin"])
+        for path, taken in self.SLIPS.items():
+            doc = json.loads(json.dumps(m))
+            at = doc
+            for part in path.split(".")[:-1]:
+                at = at[part]
+            at[path.rsplit(".", 1)[1]] = "a slip"
+            self.assertEqual(packformat.unread(doc), [path])
+            got, errors = toolpacks.validate(doc, official=True)
+            if taken:
+                self.assertEqual(errors, [], path)
+                self.assertEqual(got["unread"], [path])
+            else:
+                # agent.launch is read whole, so its validator refuses the key, as before.
+                self.assertIsNone(got, path)
+                self.assertTrue(any("modl_args, which this AerieOS does not read" in e for e in errors), errors)
+
+    def test_a_list_s_item_is_named_by_its_place_and_a_maker_s_own_is_nobody_s_at_any_level(self):
+        m = {"name": "hexkit", "install": {"fetch": [{"url": "u"}, {"url": "u", "shaa256": "s"}]}, "verbs": {"dump": {"abuot": ""}},
+             "config": [{"name": "a", "kind": "list", "fields": [{"name": "b", "lable": ""}]}],
+             "layout": {"env": {"HEXKIT_HOME": ""}}, "agent": {"hooks": {"x-mine": 1}, "x-notes": ""}, "x-top": 1}
+        self.assertEqual(packformat.unread(m), ["install.fetch[2].shaa256", "verbs.dump.abuot", "config[1].fields[1].lable"])
+
+    def test_a_validator_holds_an_object_to_the_keys_the_format_says(self):
+        self.assertEqual(toolpacks.FLOW_KEYS, frozenset(packformat.keys_of("agent.signin.flow")))
+        self.assertEqual(packformat.FETCH_KEYS, frozenset(packformat.keys_of("install.fetch")))
+        self.assertEqual(packformat.TOP_KEYS, frozenset(packformat.KEYS))
+        self.assertEqual(toolpacks.PACK_AGENT_EVENTS, packformat.keys_of("agent.hooks.events"))
+        self.assertEqual(packformat.keys_of("agent.launch.resume.store")[:3], ("own", "at", "find"))
+        self.assertEqual(packformat.keys_of("verbs"), (), "a verb's name is the manifest's own")
+        # A key the format learns is one its validator takes and its report knows, at once.
+        view = {"tmp": "tool-{uid}", "later": "x"}
+        self.assertIsNone(agentwords._view(view, []))
+        with mock.patch.dict(packformat.KEYS["agent"]["launch"]["view"], {"later": None}):
+            self.assertEqual(agentwords._view(view, []), {"tmp": "tool-{uid}"})
+            self.assertEqual(packformat.unread({"agent": {"launch": {"view": view}}}), [])
+        self.assertEqual(packformat.unread({"agent": {"launch": {"view": view}}}), ["agent.launch.view.later"])
+
+
+class Going(unittest.TestCase):
+    """A key marked as going is still read, and said with what replaces
+    it, for a release before any stops reading it: at a manifest's top or
+    inside it, and named in the docs where it is marked."""
+    MARKED = {"about": "say what it is in label", "agent.model_flag": "say how a model is picked in agent.launch.model_args"}
+
+    def test_a_key_marked_as_going_is_said_and_the_manifest_taken_whole(self):
+        m = json.loads((KEPT / "2" / "heron.json").read_text())
+        self.assertEqual(packformat.deprecated(m), [], "none is going today")
+        self.assertNotIn("going", toolpacks.validate(m)[0])
+        with mock.patch.dict(packformat.DEPRECATED, self.MARKED):
+            says = {**m, "agent": {**m["agent"], "model_flag": "--model"}}
+            self.assertEqual(packformat.deprecated(says), list(self.MARKED.items()))
+            self.assertEqual(packformat.deprecated(m), [("about", self.MARKED["about"])])
+            self.assertEqual(packformat.deprecated({"agent": "not an object"}), [])
+            self.assertEqual(packformat.deprecated("not a manifest"), [])
+            got, errors = toolpacks.validate(m)
+            self.assertEqual(errors, [])
+            self.assertEqual(got["going"], [{"key": "about", "instead": self.MARKED["about"]}])
+            self.assertEqual(got["about"], m["about"], "and it is read as ever")
+
+    def test_every_key_marked_is_named_where_the_docs_say_how_one_is_retired(self):
+        page = (Path(__file__).resolve().parents[3] / "docs" / "tool-packs.md").read_text()
+        said = page.split("**Retiring a key.**", 1)[1].split("\n\n", 2)
+        for key in packformat.DEPRECATED:
+            self.assertIn(f"`{key}`", said[0] + said[1], key)
+        self.assertIn("None is marked today" if not packformat.DEPRECATED else "Marked today", said[0] + said[1])
+
+
 class Makers(unittest.TestCase):
-    """Who a tool is by (the operator, 12 Nov): a line a card draws, from a
+    """Who a tool is by: a line a card draws, from a
     manifest, an index entry or a shipped row; said wrong it is nobody."""
 
     def test_a_maker_is_one_line_of_plain_words(self):
@@ -108,12 +208,14 @@ class Makers(unittest.TestCase):
             self.assertEqual(packformat.credits_of(r), r.get("credits") or [], r["name"])
             if r["maker"] == "AerieOS":
                 self.assertGreater(len(r.get("credits") or []), 1, f"{r['name']}: a toolchain AerieOS put together credits each maker's tool in it")
+        # A coding agent this release carries says who it is by in its
+        # pack's manifest, as any entry does.
         import agents
-        self.assertEqual([a.id for a in agents.TABLE if not (library.AGENT_MAKERS.get(a.id) or a.provider)], [])
+        self.assertEqual([i for i in agents.bundled_ids() if not packformat.maker_of(agents.bundled_manifest(i))], [])
 
 
 class Framework(unittest.TestCase):
-    """The framework's version is two numbers (the operator, 12 Nov): the
+    """The framework's version is two numbers: the
     format, which an install must read to run an entry, and a second for
     what was added that an earlier install leaves out; a manifest says the
     version it is written for, and what it uses is in that version."""
@@ -153,6 +255,29 @@ class Framework(unittest.TestCase):
         self.assertIn("written for catalog framework 2.7", packformat.ahead(idx["packs"][0]))
         self.assertEqual(packformat.ahead({"framework": packformat.VERSION}), "")
 
+    def test_a_tool_that_cannot_run_from_a_share_says_so_in_one_sentence(self):
+        said = "its tools take a lock that a network share refuses"
+        self.assertEqual(packformat.local_disk_checked("  its tools take a lock\n that a network share refuses "), (said, []))
+        for bad in ("", "short", 7, True, "x" * 400, "a {brace} in the middle of the sentence"):
+            self.assertTrue(packformat.local_disk_checked(bad)[1], bad)
+        # A pack says it in its install, a shipped row in its source, that
+        # row's pack under shipped: each is the framework's 5.3.
+        for doc in ({"install": {"local_disk": said}}, {"source": {"local_disk": said}}, {"shipped": {"source": {"local_disk": said}}}):
+            self.assertEqual(packformat.uses_of(doc), [((5, 3), "local_disk")], doc)
+        self.assertEqual(packformat.uses_of({"install": {"steps": []}, "shipped": {"source": {"kind": "git"}}}), [])
+        # A person's own pack: taken with the version that holds it, and
+        # told which that is with an earlier one.
+        root = Path(__file__).resolve().parent / "packformat" / "5"
+        m = json.loads((root / "wren.json").read_text())
+        m["install"]["local_disk"] = said
+        clean, errors = toolpacks.validate(dict(m, framework="5.3"))
+        self.assertEqual(errors, [])
+        self.assertEqual(clean.get("local_disk"), said)
+        clean, errors = toolpacks.validate(dict(m, framework="5.2"))
+        self.assertTrue(any("local_disk is catalog framework 5.3's" in e for e in errors), errors)
+        m["install"]["local_disk"] = "no"
+        self.assertTrue(any("install.local_disk is one sentence" in e for e in toolpacks.validate(dict(m, framework="5.3"))[1]))
+
     def test_a_manifest_written_from_a_table_says_the_least_version_that_holds_what_it_uses(self):
         self.assertEqual(packformat.least({"maker": "Google"}), "2.1")
         self.assertEqual(packformat.least({"name": "plain"}), "")
@@ -167,6 +292,23 @@ class Framework(unittest.TestCase):
             # written in pack format 5, which is its first number.
             if packformat.of(m) > 2:
                 want = f"{packformat.of(m)}.{want[2:]}"
+            # ...and one that cannot run from a network share says so, which
+            # is 5.3's.
+            if ((m.get("shipped") or {}).get("source") or {}).get("local_disk"):
+                want = f"{packformat.of(m)}.3"
+            # ...and an agent that says why it is told nothing about the
+            # aerie verbs says it in a sentence, which is 5.4's.
+            if ((m.get("agent") or {}).get("allow") or {}).get("says"):
+                want = f"{packformat.of(m)}.4"
+            # ...and one that says where its maker's notes for a version
+            # are, or what it is in the one word, says so, which is 5.5's.
+            if m.get("notes") or m.get("kind"):
+                want = f"{max(packformat.of(m), 5)}.5"
+            # ...and an agent whose shell tool says how it runs a command in
+            # the background, or that names its own plan tools, says so,
+            # which is 7.6's.
+            if any(((m.get("agent") or {}).get("hooks") or {}).get(k) is not None for k in ("background", "plan")):
+                want = f"{max(packformat.of(m), 7)}.6"
             self.assertEqual(m.get("framework"), want, f"{f.parent.name} names its maker, which is framework 2.1's")
             if want == "2.2":
                 self.assertTrue(toolpacks.validate(dict(m, framework="2.1"))[1], f"{f.parent.name}: what it uses is held to the version it says")
@@ -198,7 +340,7 @@ class Number(unittest.TestCase):
 
 
 class Tiers(unittest.TestCase):
-    """Who stands behind an entry (the operator, 12 Nov): Packaged by Aerie,
+    """Who stands behind an entry: Packaged by Aerie,
     Verified and Vetted are what a person reads; the stored words stay."""
 
     def test_the_index_s_words_are_kept_and_one_not_met_reads_as_vetted(self):
@@ -209,15 +351,135 @@ class Tiers(unittest.TestCase):
 
     def test_what_a_person_reads_for_each(self):
         self.assertEqual([packformat.TIER_WORDS[t] for t in packformat.TIERS], ["Packaged by Aerie", "Packaged by Aerie", "Verified", "Vetted"])
-        rows = library.rows({"items": []}, [], [], {"packs": [dict(ENTRY, name=f"p{i}", tier=t) for i, t in enumerate(("aerie", "verified", "vetted"))]}, {})
+        rows = library.rows({"items": []}, [], {"packs": [dict(ENTRY, name=f"p{i}", tier=t) for i, t in enumerate(("aerie", "verified", "vetted"))]}, {})
         self.assertEqual([(r["tier"], library.TIER_WORDS[r["tier"]]) for r in rows],
                          [("official", "Packaged by Aerie"), ("verified", "Verified"), ("vetted", "Vetted")])
 
     def test_a_pack_s_agent_is_offered_from_any_signed_tier_and_never_from_an_address(self):
         m, errors = toolpacks.validate(json.loads((KEPT / "1" / "kite.json").read_text()))
         self.assertEqual(errors, [])
-        for tier, offered in (("official", True), ("aerie", True), ("verified", True), ("vetted", True), ("url", False), ("here", False)):
+        for tier, offered in [(t, True) for t in packformat.TIERS] + [("url", False), ("here", False)]:
             self.assertEqual(bool(toolpacks.offers_agent({"manifest": m, "tier": tier})), offered, tier)
+
+
+class Kind(unittest.TestCase):
+    """What an entry is, in one word that every surface reads."""
+
+    def test_what_a_manifest_carries_decides_and_the_rest_is_its_author_s_word(self):
+        self.assertEqual(packformat.kind_of({"agent": {"command": "kite"}}), "agent")
+        self.assertEqual(packformat.kind_of({"pack_agent": {"command": "kite"}}), "agent", "as toolpacks.validate keeps one")
+        self.assertEqual(packformat.kind_of({"service": {"kind": "router"}}), "service")
+        self.assertEqual(packformat.kind_of({"name": "whoami"}, app=True), "app")
+        self.assertEqual(packformat.kind_of({"shipped": {"source": {}}}), "toolchain")
+        self.assertEqual(packformat.kind_of({"install": {"steps": []}}), "pack")
+        self.assertEqual(packformat.kind_of({"install": {"steps": []}, "kind": "toolchain"}), "toolchain")
+
+    def test_an_index_entry_says_the_word_or_what_one_from_before_said(self):
+        self.assertEqual([packformat.kind_of(e) for e in ({"kind": "app"}, {"kind": "service"}, {"agent": True}, {"install_rev": 3},
+                                                           {"shipped_rev": 2}, {}, {"kind": "agent"}, {"kind": "toolchain"}, {"kind": "zebra"})],
+                         ["app", "service", "agent", "agent", "toolchain", "pack", "agent", "toolchain", "pack"])
+        self.assertEqual([packformat.packed({"kind": k}) for k in packformat.KINDS], [True, True, True, False, False])
+
+    def test_a_word_that_is_not_what_the_manifest_carries_is_refused(self):
+        self.assertEqual(packformat.kind_refused({"install": {}}), "")
+        self.assertEqual(packformat.kind_refused({"kind": "toolchain"}), "")
+        self.assertEqual(packformat.kind_refused({"kind": "agent", "agent": {}}), "")
+        self.assertIn("one of agent, toolchain, pack, service, app", packformat.kind_refused({"kind": "plugin"}))
+        self.assertIn("carries a coding agent", packformat.kind_refused({"kind": "pack", "agent": {}}))
+        self.assertIn("this one carries none", packformat.kind_refused({"kind": "agent"}))
+        self.assertIn("carries a Docker app", packformat.kind_refused({"kind": "pack"}, app=True))
+
+    def test_the_validators_hold_it_and_keep_it(self):
+        pack = json.loads((KEPT / "5" / "quill.json").read_text())
+        clean, errors = toolpacks.validate(pack)
+        self.assertEqual((errors, clean["kind"]), ([], "pack"), "one that says none reads as it did")
+        said = {**pack, "kind": "toolchain", "framework": f"{packformat.FORMAT}.5"}
+        clean, errors = toolpacks.validate(said)
+        self.assertEqual((errors, clean["kind"]), ([], "toolchain"))
+        _, errors = toolpacks.validate({**pack, "kind": "toolchain"})
+        self.assertTrue(any("kind is catalog framework 5.5's" in e for e in errors), errors)
+        _, errors = toolpacks.validate({**said, "kind": "agent"})
+        self.assertTrue(any("this one carries none" in e for e in errors), errors)
+        self.assertIn("carries a Docker app", nasapps.check_app({"name": "x", "kind": "pack"}, "services: {}\n").get("error", ""))
+
+
+class History(unittest.TestCase):
+    """What each version an entry has served changed, kept beside its
+    manifest and shown when a person updates."""
+    ROWS = [{"on": "2026-12-02", "version": "6.4.3", "was": "6.4.2", "notes": "Three", "url": "https://x.example.org/6.4.3", "after": "b" * 40},
+            {"on": "2026-11-20", "version": "6.4.2", "was": "6.4.1", "says": "Two", "after": "a" * 40},
+            {"on": "2026-11-01", "version": "6.4.1", "moved": [{"what": "its download", "from": "", "to": "6.4.1"}]}]
+
+    def test_a_history_is_read_cut_down_to_what_this_build_knows(self):
+        raw = {"history": [{**self.ROWS[0], "notes": "Three\r\n\x07", "a key from later": 1}, *self.ROWS[1:]]}
+        rows, errors = packformat.history_checked(raw)
+        self.assertEqual((errors, rows), ([], self.ROWS))
+        for bad, why in (({"history": {}}, "the newest entry first"), ({"history": [{"version": "1"}]}, "on is the day"),
+                         ({"history": [{"on": "2026-12-02"}]}, "says a version, what moved"),
+                         ({"history": [{"on": "2026-12-02", "version": "a b"}]}, "version is a version"),
+                         ({"history": [{"on": "2026-12-02", "version": "1", "url": "http://x.example.org"}]}, "url is the https address"),
+                         ({"history": [{"on": "2026-12-02", "version": "1", "notes": "x" * (packformat.NOTES_MAX + 1)}]}, "notes is plain text"),
+                         ({"history": [{"on": "2026-12-02", "version": "1", "after": "abc"}]}, "after is the full commit"),
+                         ({"history": [{"on": "2026-12-02", "version": str(i)} for i in range(packformat.HISTORY_MOST + 1)]}, "at most")):
+            rows, errors = packformat.history_checked(bad)
+            self.assertEqual(rows, [], "one that reads wrong shows nothing")
+            self.assertTrue(any(why in e for e in errors), (why, errors))
+
+    def test_a_history_is_only_added_to_at_its_top(self):
+        self.assertEqual(packformat.history_grows(self.ROWS[1:], self.ROWS), "")
+        self.assertEqual(packformat.history_grows(self.ROWS, self.ROWS), "")
+        self.assertEqual(packformat.history_grows([], self.ROWS), "")
+        for now in (self.ROWS[1:], [self.ROWS[0], self.ROWS[2]], [{**self.ROWS[0], "notes": "Otherwise"}, *self.ROWS[1:]], [*reversed(self.ROWS)]):
+            self.assertIn("rewrites or drops", packformat.history_grows(self.ROWS, now))
+        # The oldest go only past the most it holds.
+        full = [{"on": "2026-12-02", "version": str(i)} for i in range(packformat.HISTORY_MOST, 0, -1)]
+        self.assertEqual(packformat.history_grows(full, [{"on": "2026-12-03", "version": "99"}, *full[:-1]]), "")
+        self.assertIn("rewrites or drops", packformat.history_grows(full, full[:-1]))
+
+    def test_what_is_shown_is_between_what_is_installed_and_what_is_served(self):
+        between = lambda **k: [e["version"] for e in packformat.history_between(self.ROWS, **k)]   # noqa: E731
+        self.assertEqual(between(served="6.4.3", installed="6.4.1"), ["6.4.3", "6.4.2"])
+        self.assertEqual(between(served="6.4.2", installed="6.4.1"), ["6.4.2"], "never an entry newer than what is served")
+        self.assertEqual(between(served="6.4.4", installed="6.4.1"), [], "a version served that no entry names shows none")
+        self.assertEqual(between(served="6.4.3", installed="6.0.0"), ["6.4.3", "6.4.2", "6.4.1"], "one installed from before it began sees all of it")
+        self.assertEqual(between(served="6.4.3", installed="6.4.3"), [])
+        # A pack pinned by its commit alone: down to the entry written on the commit kept.
+        self.assertEqual(between(kept="a" * 40), ["6.4.3", "6.4.2"])
+        self.assertEqual(between(kept="b" * 40), ["6.4.3"])
+
+    def test_where_a_maker_s_notes_are_is_the_entry_s_own_word(self):
+        rel = {"url": "https://github.com/kitworks/kit/releases/tag/v{version}", "from": "github-release"}
+        self.assertEqual((packformat.notes_refused(rel), packformat.notes_url(rel, "1.5.0")), ("", "https://github.com/kitworks/kit/releases/tag/v1.5.0"))
+        self.assertEqual(packformat.notes_url({"url": "https://kit.example.org/changes"}, "1.5.0"), "https://kit.example.org/changes")
+        self.assertEqual(packformat.notes_url(rel, ""), "", "an address with a version in it is none without one")
+        for bad, why in (("x", "notes is {url, from}"), ({"url": "ftp://x"}, "notes.url is the https address"), ({**rel, "from": "rss"}, "notes.from is one of"),
+                         ({"url": "https://kit.example.org/{version}", "from": "github-release"}, "reads the release notes.url names"),
+                         ({"url": "https://kit.example.org/changes", "from": "section"}, "notes.file is its https address")):
+            self.assertIn(why, packformat.notes_refused(bad))
+        pack = json.loads((KEPT / "5" / "quill.json").read_text())
+        clean, errors = toolpacks.validate({**pack, "notes": rel, "framework": "5.5"})
+        self.assertEqual((errors, clean["notes"]), ([], rel))
+        self.assertTrue(any("notes is catalog framework 5.5's" in e for e in toolpacks.validate({**pack, "notes": rel})[1]))
+        self.assertTrue(any("notes.from is one of" in e for e in toolpacks.validate({**pack, "notes": {**rel, "from": "rss"}, "framework": "5.5"})[1]))
+
+    def test_notes_are_kept_as_plain_text_within_what_an_entry_holds(self):
+        self.assertEqual(packformat.notes_plain("## Changes\r\n<!-- hidden -->\n- <b>Bold</b> thing  \n\n\n\n- Other\n"), "## Changes\n\n- Bold thing\n\n- Other")
+        long = "\n".join(f"- line {i} of the notes" for i in range(400))
+        cut = packformat.notes_plain(long)
+        self.assertLessEqual(len(cut), packformat.NOTES_MAX)
+        self.assertTrue(long.startswith(cut) and cut.endswith("of the notes"), "cut at a line's end")
+        self.assertEqual(packformat.notes_plain(None), "")
+
+    def test_the_version_an_entry_serves_is_read_wherever_its_kind_keeps_it(self):
+        pin = {"source": {"checksum": {"from": "pin", "version": "go1.27.4"}}}
+        self.assertEqual(packformat.version_of(pin), "go1.27.4")
+        self.assertEqual(packformat.version_of({"shipped": pin}), "go1.27.4")
+        self.assertEqual(packformat.version_of({"source": {"kind": "git", "commit": "a" * 40, "tag": "3.50.1"}}), "3.50.1")
+        fetch = [{"to": "a", "version": "1.5.20"}, {"to": "b", "version": "1.5.20"}, {"to": "c"}]
+        for doc in ({"install": {"fetch": fetch}}, {"fetch": fetch}, {"agent": {"install": {"fetch": fetch}}}):
+            self.assertEqual(packformat.version_of(doc), "1.5.20", doc)
+        self.assertEqual(packformat.version_of({"install": {"fetch": [*fetch, {"to": "d", "version": "9.0"}]}}), "", "several makers' tools name no one version")
+        self.assertEqual(packformat.version_of({"images": {"nginx": "nginx:1.31@sha256:" + "c" * 64}}), "")
 
 
 class Index(unittest.TestCase):
@@ -238,7 +500,7 @@ class Index(unittest.TestCase):
         n = packformat.FORMAT + 1
         idx = self.index(dict(ENTRY, name="now"), dict(ENTRY, name="later", format=n), dict(ENTRY, name="laterapp", kind="app", format=n),
                          formats={str(n): "0.10.0"})
-        by = {r["name"]: r for r in library.rows({"items": []}, [], [], idx, {})}
+        by = {r["name"]: r for r in library.rows({"items": []}, [], idx, {})}
         self.assertEqual((by["now"]["verb"], by["now"].get("too_new")), ("add", None))
         for name in ("later", "laterapp"):
             self.assertEqual(by[name]["verb"], "", name)
@@ -247,7 +509,7 @@ class Index(unittest.TestCase):
     def test_a_kept_pack_is_not_offered_a_pin_past_this_build(self):
         n = packformat.FORMAT + 1
         node = {"items": [{"name": "otter", "label": "Otter", "installed": "1", "pack": {"tier": "vetted", "url": ENTRY["url"], "commit": "c" * 40}}]}
-        row = lambda idx: next(r for r in library.rows(node, [], [], idx, {}) if r["name"] == "otter")  # noqa: E731
+        row = lambda idx: next(r for r in library.rows(node, [], idx, {}) if r["name"] == "otter")  # noqa: E731
         self.assertTrue(row(self.index(dict(ENTRY, name="otter")))["repin"])
         self.assertIsNone(row(self.index(dict(ENTRY, name="otter", format=n)))["repin"])
 

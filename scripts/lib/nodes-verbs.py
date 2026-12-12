@@ -12,7 +12,7 @@ import os
 import sys
 
 import dash
-from say import need
+from say import SAY, need
 
 verb, py = sys.argv[1], sys.argv[2]
 arg = sys.argv[3] if len(sys.argv) > 3 else ""
@@ -20,12 +20,12 @@ nodes = dash.load("nodes", dash.beside(py))
 
 
 def _seen(rows):
-    """What a session asking through the relay may read (B727): its space's
+    """What a session asking through the relay may read: its space's
     own nodes (its node, Also works on, the hosting-only ones) and every
     node only for an owner's or an administrator's seat, as the Nodes page
     narrows them; a person at the controller reads them all."""
-    uid = os.environ.get("BB_ACCOUNT_UID") or ""
-    if os.environ.get("BB_RELAYED") != "1" or not uid:
+    uid = os.environ.get("AERIE_ACCOUNT_UID") or ""
+    if os.environ.get("AERIE_RELAYED") != "1" or not uid:
         return rows
     import json
     state = os.environ["DASHBOARD_STATE"]
@@ -39,7 +39,7 @@ def _seen(rows):
     with contextlib.suppress(Exception):
         prefs = dash.load("prefs", dash.beside(py))
         prefs.configure(state=state, write_json=lambda *a: None)
-        rec = prefs.get(os.environ.get("BB_PROJECT") or "") or {}
+        rec = prefs.get(os.environ.get("AERIE_PROJECT") or "") or {}
         mine = {rec.get("node") or "", *(rec.get("nodes") or []), *(rec.get("hosts") or [])} - {""}
     return [n for n in rows if n["id"] in mine]
 
@@ -80,7 +80,7 @@ def list_():
 
 
 def _agent(n):
-    """The agent a node runs beside the row (B9): its version, and
+    """The agent a node runs beside the row: its version, and
     "update due" when it is not the one this controller ships, which is
     what Update agent on the Nodes page fixes."""
     if n["kind"] != "agent":
@@ -101,7 +101,7 @@ def show(name):
         raise SystemExit(0) from None
     n = next((r for r in rows if name in (r["name"], r["id"])), None)
     if not n:
-        raise SystemExit(f"[builderbot] ERROR: no node called {name}; aerie nodes lists them: "
+        raise SystemExit(f"{SAY} ERROR: no node called {name}; aerie nodes lists them: "
                          + ", ".join(r["name"] for r in rows))
     ag = n.get("agent") or {}
     rows_out = [("node", f'{n["name"]} ({n["id"]})'), ("state", n["state"] + (", dialing in" if n.get("live") else "")),
@@ -124,24 +124,28 @@ def labels():
 
 
 def enroll_token():
-    """A node's enrollment token for a setup scripted from a shell (R84):
+    """A node's enrollment token for a setup scripted from a shell:
     the row and the token Enroll node's Just a token makes, printed once.
     Its run user is --user's, bb by default. --own makes the row the
     controller's own machine, which nodes/install-controller.sh enrolls on a
-    controller installed bare metal (R90). --pins prints, a line each after
+    controller installed bare metal. --pins prints, a line each after
     the token, the words the provisioner is handed with it, as the Enroll
     script carries them (nodes.enroll_pins): the release key the node pins,
     and the digest and the signature its first agent is held to."""
     rest = sys.argv[3:]
     if not rest or rest[0].startswith("-"):
-        sys.exit("[builderbot] ERROR: aerie nodes enroll-token NAME [--user U] [--own] [--pins]: which name?")
+        sys.exit(f"{SAY} ERROR: aerie nodes enroll-token NAME [--user U] [--own] [--pins]: which name?")
     name, user = rest[0], "bb"
     if "--user" in rest:
         i = rest.index("--user")
         if i + 1 >= len(rest):
-            sys.exit("[builderbot] ERROR: --user needs the account the node's jobs run as")
+            sys.exit(f"{SAY} ERROR: --user needs the account the node's jobs run as")
         user = rest[i + 1]
-    nodes.configure(state=os.environ["DASHBOARD_STATE"])
+    # Opening the store makes its database: on a folder that never started
+    # that is its first record, so the folder is stamped before it is made.
+    state = os.environ["DASHBOARD_STATE"]
+    dash.stamp_if_fresh(dash.beside(py), state, dash.fresh_store(dash.beside(py), state))
+    nodes.configure(state=state)
     r = nodes.enroll_mint("user:shell", name, user=user, own="--own" in rest)
     need(r)
     print(r["token"])

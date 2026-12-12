@@ -4,7 +4,7 @@
 // project on several nodes, and dialogs that scroll.
 import { launch, newPage, ok, done, ready, openArchived, doctorFixture, animatedDuring, refreshUntil,
          holdPoll, freePoll, tmuxNew, tmuxKill, tmuxFmt, nbShown, URL, DIR, unfold, registerProject,
-         saveDialog, sectSave, splitPick, until, quiet, settled, sleep, OWNER, section, REPO } from './lib.mjs';
+         saveDialog, sectSave, splitPick, until, quiet, settled, sleep, OWNER, section, REPO, SLUG } from './lib.mjs';
 import { writeFileSync, readFileSync, existsSync, rmSync, utimesSync,
          mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -28,7 +28,7 @@ const turned = (sel, on = true) => page.waitForFunction(([s, on]) => {
 }, [sel, on], { timeout: 10000 }).catch(() => {});
 
 // A card's link, lock, pin and the rest are on its back on the Projects
-// page (R138): Edit turns it over first, the way a thumb does.
+// page: Edit turns it over first, the way a thumb does.
 const pjMenu = async name => {
   // An archived card is in the Archived fold at the page's foot: opened
   // first, and the card brought on screen, as a person scrolls to it.
@@ -57,37 +57,27 @@ const pjMenu = async name => {
   if (turning) await sleep(Math.max(0, 500 - (Date.now() - pressed)));
 };await page.goto(URL);
 await ready(page);
-// The Nostromo glass (the operator, 24 Sep): a pane's bar, the dock's line
-// and the ground under a document wear one glass, over a pane left open so
-// it is the hull that shows through. The ground is the stack's and the
-// document box paints none, so the document fading in does not take the
-// glass with it (27 Sep).
-await section("The Nostromo glass", async () => {
-  await page.evaluate(() => document.documentElement.dataset.theme = 'nostromo');
-  const glass = await page.evaluate(() => {
-    const alpha = c => {
-      const m = /\/\s*([0-9.]+)\s*\)$/.exec(c || '') || /^rgba\([^,]+,[^,]+,[^,]+,\s*([0-9.]+)\)$/.exec(c || '');
-      return m ? Number(m[1]) : 1;
-    };
-    const bg = e => e ? getComputedStyle(e).backgroundColor : '';
-    // A document on show, as a page draws one, read and taken away again in
-    // the same task, so it is never painted.
-    const pane = document.querySelector('.pane');
-    const st = document.createElement('div'), doc = document.createElement('div');
-    st.className = 'stack'; st.style.visibility = 'hidden';
-    doc.className = 'doc on';
-    st.appendChild(doc);
-    pane?.appendChild(st);
-    const out = { dock: bg(document.querySelector('#pane1 .bar')), bar: bg(document.querySelector('#pane0 .bar')) || 'no bar',
-                  ground: bg(st), doc: bg(doc), pane: bg(pane) };
-    st.remove();
-    out.alpha = alpha(out.dock);
+// Nostromo has one color that means chosen: what is lit is filled with the
+// accent itself in both halves, never the scheme's second color, and no
+// picture is loaded for it.
+await section("Nostromo fills what is chosen with its accent", async () => {
+  const got = [];
+  for (const mode of ['', 'light']) got.push(await page.evaluate(m => {
+    const h = document.documentElement;
+    h.dataset.theme = 'nostromo'; if (m) h.dataset.mode = m; else delete h.dataset.mode;
+    const px = v => { const e = document.createElement('i'); e.style.color = v; document.body.appendChild(e);
+                      const c = getComputedStyle(e).color; e.remove(); return c; };
+    const b = document.createElement('button'); b.className = 'primary'; b.style.transition = 'none';
+    document.body.appendChild(b);
+    const out = { fill: getComputedStyle(b).backgroundColor, accent: px('var(--accent)'), note: px('var(--note)'),
+                  drawn: /url\(/.test(getComputedStyle(document.body, '::before').backgroundImage
+                                     + getComputedStyle(document.querySelector('header')).backgroundImage) };
+    b.remove();
     return out;
-  });
-  ok(glass.alpha > 0 && glass.alpha < 0.8 && glass.dock === glass.ground && glass.doc === 'rgba(0, 0, 0, 0)'
-     && (glass.bar === 'no bar' || glass.bar === glass.dock) && glass.pane === 'rgba(0, 0, 0, 0)',
-     `the bars, the dock and the ground wear one glass, over a pane left open (${JSON.stringify(glass)})`);
-  await page.evaluate(() => { delete document.documentElement.dataset.theme; });
+  }, mode));
+  ok(got.every(g => g.fill === g.accent && g.fill !== g.note && !g.drawn),
+     `a primary button is the accent in the dark half and the light one, and nothing is loaded behind the page (${JSON.stringify(got)})`);
+  await page.evaluate(() => { delete document.documentElement.dataset.theme; delete document.documentElement.dataset.mode; });
 });
 
 // The header fits, at every width a phone comes in. It did not: measured at
@@ -125,7 +115,7 @@ await section("The header fits, at every width a phone comes in", async () => {
   const over = measured.filter(m => m.over > 0);
   const cut = measured.filter(m => m.clipped.length);
   // ...and the search keeps room to be typed into: six buttons a thumb wide
-  // once left it a sliver at 344px, with nothing overflowing (B744).
+  // once left it a sliver at 344px, with nothing overflowing.
   const narrow = measured.filter(m => m.jump < 80);
   // The room comes from the gear: on a phone its menu carries Report a bug
   // and Sign out, and the header does not.
@@ -135,7 +125,7 @@ await section("The header fits, at every width a phone comes in", async () => {
   const gearPhone = await page.evaluate(() => ({ menu: ['uiReport', 'uiOut'].every(id => document.getElementById(id).offsetWidth > 0),
     header: ['bReport', 'bOut'].some(id => document.getElementById(id).offsetWidth > 0) }));
   // ...on one row: Profile across it, the two beside it square icons, as the
-  // header draws them (the operator, 16 Oct).
+  // header draws them.
   const acct = await page.evaluate(() => ['uiProfile', 'uiReport', 'uiOut'].map(id => {
     const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }));
   ok(acct.every(a => a[0] === acct[0][0]) && acct.slice(1).every(a => Math.abs(a[1] - a[2]) <= 1) && acct[0][1] > 2 * acct[1][1]
@@ -161,7 +151,7 @@ await section("The header fits, at every width a phone comes in", async () => {
        cut.length ? `: ${cut.map(m => `${m.clipped.join('/')} at ${m.w}`).join(', ')}` : ''}`);
 });
 
-// ---- the doctor: a dot in the top bar, its checks in a panel (R218 step 3) ----
+// ---- the doctor: a dot in the top bar, its checks in a panel ----
 // The column of cards went: the dot wears the worst check's color, and its
 // panel lists problems as lines in their level's color, each with the rest
 // of what the check said under it, and passing checks as chips.
@@ -171,7 +161,7 @@ await section("the doctor: a dot in the top bar, its checks in a panel", async (
   ok(/all 3 ok/.test(dd.said) && dd.w > 0 && dd.top,
      `the doctor is a dot in the top bar, its verdict all 3 ok (${JSON.stringify(dd)})`);
   ok(await page.$eval('#docPanel', p => p.hidden), '...its panel shut until pressed');
-  // A pass is the same green whatever the scheme (the operator, 16 Oct):
+  // A pass is the same green whatever the scheme:
   // on Ember, whose accent is orange, the dot is --pass, not the accent.
   const pass = await page.evaluate(() => {
     const h = document.documentElement, was = h.dataset.theme;
@@ -191,7 +181,7 @@ await section("the doctor: a dot in the top bar, its checks in a panel", async (
     chips: document.querySelectorAll('#doctor .chips .pill').length }));
   ok(await page.$eval('#bDocDot', b => b.getAttribute('aria-expanded') === 'true') && /^all \d+ pass/.test(compact.sum) && compact.chips === 0,
      `...and a press opens it compact: its passing checks counted, not listed, the full ones being on Controller settings (${JSON.stringify(compact)})`);
-  // One header panel at a time (the operator, 16 Oct): the gear pressed
+  // One header panel at a time: the gear pressed
   // with the doctor open shuts the doctor, and the bell shuts the gear.
   await page.click('#bCards');
   const one = await page.evaluate(() => ({ doc: document.getElementById('docPanel').hidden, gear: !document.getElementById('uiMenu').hidden }));
@@ -204,8 +194,8 @@ await section("the doctor: a dot in the top bar, its checks in a panel", async (
   await page.waitForSelector('#docPanel:not([hidden])', { timeout: 5000 });
   ok(one.doc && one.gear && two.gear && two.bell,
      `...the gear pressed shuts it, and the bell shuts the gear: one header panel at a time (${JSON.stringify({ one, two })})`);
-  // A long check wraps inside the panel rather than ending in an ellipsis
-  // (B742): no tooltip says the rest.
+  // A long check wraps inside the panel rather than ending in an ellipsis:
+  // no tooltip says the rest.
   const long = await page.evaluate(() => {
     const keep = state.doctor.checks;
     state.doctor.checks = [...keep, { level: 'warn', text: 'a node cannot run a session: bb-dev-sandbox, bb-dev-sandbox-rh, a third node with a long name and a fourth whose name is longer still' }];
@@ -360,7 +350,7 @@ await section("Every band of the tab starts at the same x", async () => {
     const x = sel => { const e = document.querySelector(sel);
       return e ? Math.round(e.getBoundingClientRect().x
                             + parseFloat(getComputedStyle(e).paddingLeft)) : null; };
-    // ...and at a desk the rules float in a card (R262): where the card
+    // ...and at a desk the rules float in a card: where the card
     // stands is what lines up with the bands around it.
     const card = document.querySelector('.fxtab .fx:has(> .rule)');
     const inCard = card && innerWidth > 900 && parseFloat(getComputedStyle(card).borderLeftWidth) > 0;
@@ -383,12 +373,12 @@ await section("`aerie findings sample`", async () => {
     } catch (e) { return { code: e.status ?? 1, out: String(e.stdout || '') + String(e.stderr || '') }; }
   };
   const made = bb('sample');
-  const f = `${DIR}/sample-reports/builderbot-sample.sarif`;
+  const f = `${DIR}/sample-reports/${SLUG}-sample.sarif`;
   ok(made.code === 0 && existsSync(f), `a sample report is written where no scanner runs (${
     made.out.trim().split('\n')[0].slice(0, 70)})`);
   const doc = JSON.parse(readFileSync(f, 'utf8'));
   const rows = doc.runs[0].results;
-  ok(doc.runs[0].tool.driver.name === 'builderbot-sample'
+  ok(doc.runs[0].tool.driver.name === `${SLUG}-sample`
      && rows.every(r => /sample/i.test(r.message.text)),
      '...named and worded so nobody reads it as a scan');
   // One per project, so the per-project rows have something, plus one the
@@ -407,12 +397,12 @@ await section("`aerie findings sample`", async () => {
       return '';
     } catch (e) { return String(e.stdout || '') + String(e.stderr || ''); }
   })();
-  ok(/already holds a real report/.test(beside) && !existsSync(`${DIR}/reports/builderbot-sample.sarif`),
+  ok(/already holds a real report/.test(beside) && !existsSync(`${DIR}/reports/${SLUG}-sample.sarif`),
      `...and refused beside a real one, which is left alone (${beside.trim().slice(-60)})`);
   ok(bb('sample', '--remove').code === 0 && !existsSync(f),
      '...and taken away again by the same verb');
 
-  // `aerie findings` from a session, which is what BB_RELAYED marks: the report
+  // `aerie findings` from a session, which is what AERIE_RELAYED marks: the report
   // covers the whole share, so the two lines that used to help are the two
   // that leak. With no findings of its own it listed every project the report
   // covered, by name, and with some it advertised --all, which the relay
@@ -421,7 +411,7 @@ await section("`aerie findings sample`", async () => {
     try {
       return execFileSync('bash', [`${REPO}/scripts/aerie`, 'findings', `${DIR}/reports`],
         { encoding: 'utf8', cwd, stdio: ['ignore', 'pipe', 'pipe'],
-          env: { ...process.env, BB_RELAYED: '1', WORKSPACE: `${DIR}/ws` } });
+          env: { ...process.env, AERIE_RELAYED: '1', WORKSPACE: `${DIR}/ws` } });
     } catch (e) { return String(e.stdout || '') + String(e.stderr || ''); }
   };
   const quiet = asSession(`${DIR}/ws/ep.silon`);
@@ -442,7 +432,7 @@ await section("`aerie findings sample`", async () => {
 // "nothing here" is a tab somebody has to close by hand.
 await section("Nothing readable in /reports and the way in says so", async () => {
   const keep = readFileSync(`${DIR}/reports/test.sarif`);
-  rmSync(`${DIR}/reports`, { recursive: true, force: true });
+  rmSync(`${DIR}/reports`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   await refreshUntil(page, () => state?.reports_ok === false, { timeout: 20000 });
   ok(/\/reports is not mapped in/.test(await page.evaluate(() => findingsOff())),
      'with no readable report Analysis is off, saying which of the three reasons it is');
@@ -475,8 +465,8 @@ await section("Nothing readable in /reports and the way in says so", async () =>
      '...and a readable one turns it on again');
   // A fourth way to have nothing: a mount gone stale under the container.
   // The directory is fine on the host and every read of it here raises
-  // (NFS errno 116), and counts() runs on every /api/status, so the whole
-  // poll answered with the error and the page never left loading (B326).
+  // (NFS errno 116), and counts runs on every /api/status, so the whole
+  // poll answered with the error and the page never left loading.
   // No NFS in the harness to go stale, so the module is handed a reports
   // path that raises what a stale one does, on the look and on the listing.
   {
@@ -521,7 +511,7 @@ await section("Two projects whose names shorten to one slug are one dev instance
   mkdirSync(`${DIR}/ws/my-app`, { recursive: true });
   writeFileSync(`${DIR}/ws/My.App/README.md`, '#\n');
   writeFileSync(`${DIR}/ws/my-app/README.md`, '#\n');
-  registerProject('My.App', 'my-app');   // dropped in, recorded as an import would (R154)
+  registerProject('My.App', 'my-app');   // dropped in, recorded as an import would
   await refreshUntil(page, () => (state?.projects || []).some(p => p.name === 'my-app'),
                      { timeout: 20000 });
   const said = await page.evaluate(() => (state.projects || [])
@@ -533,13 +523,13 @@ await section("Two projects whose names shorten to one slug are one dev instance
        .issues.find(i => /shorten to/.test(i.text)).level === 'warning'),
      '...as a warning: an error would take them out of findings attribution and '
      + 'off the Claude button, which is a bigger fault than the one being reported');
-  rmSync(`${DIR}/ws/My.App`, { recursive: true, force: true });
-  rmSync(`${DIR}/ws/my-app`, { recursive: true, force: true });
+  rmSync(`${DIR}/ws/My.App`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSync(`${DIR}/ws/my-app`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   await refreshUntil(page, () => !(state?.projects || []).some(p => p.name === 'my-app'),
                      { timeout: 20000 });
 });
 // ---- a project's card on the Projects page, at a phone and at a desk ------
-// A project is a card on the Projects page (R138): its front the agent, Add
+// A project is a card on the Projects page: its front the agent, Add
 // repository and Edit, no menu; Edit turns it over to the rest, at every
 // width.
 await section("a project's card on the Projects page, at a phone and at a desk", async () => {
@@ -553,7 +543,7 @@ await section("a project's card on the Projects page, at a phone and at a desk",
   ok(f.at(-1) === 'Edit' && f.includes('Add repository') && !await page.$(`${card} [data-pmore]`),
      `a phone's card shows its agent, Add repository and Edit, and no menu (${JSON.stringify(f)})`);
   // Its repositories sit close: a line is its name and branch, no control's
-  // height on the name's link (the operator, 27 Oct).
+  // height on the name's link.
   const lines = await page.$$eval(`${card} .pcfront .pcrepo`, rs => rs.map(r => Math.round(r.getBoundingClientRect().height)));
   ok(lines.length && lines.every(h => h <= 30), `...and its repositories' lines are set close (${lines.join(', ')}px)`);
   await page.click(`${card} .pcfront [data-pedit]`);
@@ -571,7 +561,7 @@ await section("a project's card on the Projects page, at a phone and at a desk",
   ok(/transform/.test(turn) && !/^\[/.test(turn), `...on a tween of its transform (${turn})`);
   // The face away is not painted at all once the turn ends: an engine with
   // no 3D compositing culls no back face, and drew the one away mirrored
-  // through the one on show (B1038).
+  // through the one on show.
   const faces = await page.waitForFunction(sel => {
     const c = document.querySelector(sel), v = e => getComputedStyle(e).visibility;
     return !!c && v(c.querySelector(':scope > .pcfront')) === 'hidden' && v(c.querySelector(':scope > .pcback')) === 'visible'
@@ -583,14 +573,14 @@ await section("a project's card on the Projects page, at a phone and at a desk",
   // The turn over: measured mid-turn, the icons of a face still swinging
   // round sit at five heights.
   await turned(card);
-  // The back's foot is one line of icons, each named (the operator, 25 Oct).
+  // The back's foot is one line of icons, each named.
   const foot = await page.$$eval(`${card} .pcback .pcacts > button`, bs => ({
     names: bs.map(b => b.getAttribute('aria-label')), tops: new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size }));
   ok(foot.tops === 1 && ['Color', 'Group', 'Report bug', 'Back to the front'].every(n => foot.names.includes(n)) && !foot.names.includes('Settings'),
      `the back's controls are one line of named icons (${JSON.stringify(foot)})`);
   // A box opening on the back fades in by itself, with no copy of the face
   // fading out over it: the card's ground showed between the two, a flicker
-  // in Firefox (the operator, 27 Oct).
+  // in Firefox.
   const opened = await page.evaluate(sel => {
     document.querySelector(sel + ' .pcback [data-pcolor]').click();
     const pop = document.querySelector(sel + ' .pcback .pcpop');
@@ -602,7 +592,7 @@ await section("a project's card on the Projects page, at a phone and at a desk",
   ok(opened.ghosts === 0 && opened.fades === 1 && opened.face === 0,
      `...and a box opening there fades in alone, the face never copied over it (${JSON.stringify(opened)})`);
   // Back turns the same card, never a copy drawn over it as the turn ends:
-  // the grid replaced then flashed the card in Firefox (the operator, 29 Oct).
+  // the grid replaced then flashed the card in Firefox.
   const kept = await page.evaluate(async sel => {
     const c = document.querySelector(sel);
     c.querySelector('.pcback [data-pedit]').click();
@@ -648,7 +638,7 @@ await section("the card's notice", async () => {
   ok(await line() === '', 'a space whose node takes sessions carries no notice');
   await plant({ session_at: 'shed', locked: false,
                 session_why: "alpha's sessions run on shed, which is offline. Sessions run on a "
-                           + 'node and nowhere else (this container carries no Claude Code), so '
+                           + 'node and nowhere else (this container carries no coding agent), so '
                            + 'the way on is that machine coming back, or another node in the '
                            + "space's settings." });
   ok(/offline/.test(await line()),
@@ -679,9 +669,9 @@ await section("the card's notice", async () => {
   ok(await line() === '', 'a locked space says nothing: no session there is the decision, not a fault');
   await plant({ locked: false, session_at: '', session_why: '' });
   // Who is here is the card's state: this account's session as the dot
-  // and a word, in the session dot's own colors (the operator, 29 Sep).
+  // and a word, in the session dot's own colors.
   // Who is here, one row per person per agent where each session is
-  // (claude_where, B344).
+  // (claude_where).
   await page.evaluate(() => { state.claude_with = { alpha: ['test', 'alice'] };
                               state.claude_where = { alpha: [{ who: 'test', agent: 'claude', node: 'n1', working: false },
                                                              { who: 'alice', agent: 'claude', node: 'n1', working: true }] };
@@ -697,7 +687,7 @@ await section("the card's notice", async () => {
     tab.remove(); return same && !document.querySelector('.sdot');
   }), "the card's dot is drawn by the one rule the session dots share, and no dot of its own is left");
   // On Claude Code's permission prompt it is asking, amber, as the dock
-  // and Sessions say (B98), not waiting for you.
+  // and Sessions say, not waiting for you.
   {
     const asked = await page.evaluate(() => {
       state.claude_where.alpha[0] = { ...state.claude_where.alpha[0], working: false, asking: true };
@@ -709,7 +699,7 @@ await section("the card's notice", async () => {
     });
     ok(/asking you/.test(asked.word) && asked.asking,
        `a session on its permission prompt reads asking, with the amber dot (${asked.word})`);
-    // B104: another account's session on the prompt reads asking too, by
+    // Another account's session on the prompt reads asking too, by
     // that person's name and not "asking you", on the card's state and its
     // session rows.
     const theirs = await page.evaluate(() => {
@@ -725,7 +715,7 @@ await section("the card's notice", async () => {
     ok(/^alice asking/.test(theirs.word) && theirs.asking && theirs.row,
        `another account's session on its permission prompt reads asking, not waiting (${JSON.stringify(theirs)})`);
     // One person running two agents is two entries, each its own state and
-    // agent (B344), where they folded into one.
+    // agent, where they folded into one.
     const two = await page.evaluate(() => {
       state.claude_where = { alpha: [{ who: 'test', agent: 'claude', node: 'n1', working: false },
                                      { who: 'test', agent: 'codex', node: 'n1', working: true }] };
@@ -739,7 +729,7 @@ await section("the card's notice", async () => {
   await page.evaluate(() => liveRefresh());
   ok(/waiting for you|working/.test(await stateWord()),
      'liveRefresh reads who is here from /api/live and draws the cards again');
-  // Your own session starting is read off the status read at once (B828):
+  // Your own session starting is read off the status read at once:
   // the card's Manage agent reads its session list, which /api/live does not
   // carry. Someone else's coming or going, or nothing moving, reads nothing.
   const reads = await page.evaluate(async () => {
@@ -776,7 +766,7 @@ ns = importlib.util.module_from_spec(spec); spec.loader.exec_module(ns)
 mi = """
 26 25 0:24 /development/projects /workspace rw - fuse.shfs x rw
 27 25 0:24 /development/SDK /sdk rw - fuse.shfs x rw
-28 25 0:25 /appdata/BuilderBot /config rw - xfs x rw
+28 25 0:25 /appdata/AerieOS /config rw - xfs x rw
 29 25 0:26 / /reports ro - xfs x ro
 """
 print(json.dumps(sorted(ns.siblings_of(mi, '/workspace'))))
@@ -824,12 +814,12 @@ ok(await page.evaluate(() => document.documentElement.dataset.theme) === 'nostro
 ok(await page.evaluate(() => { try { return localStorage.getItem('bb.theme'); }
                                catch (e) { return null; } }) === 'nostromo',
    '...and remembers it here rather than on the server: it is about the room, not the work');
-// ...for the account that picked it (B491): a browser whose choice was
+// ...for the account that picked it: a browser whose choice was
 // another account's takes this account's own scheme on the next poll,
 // rather than carrying the first account's colors over.
 // Asked of the poll until it has answered: a refresh joins one already out,
 // whose answer may predate the switch, and the page then read abyss still,
-// taking the two hallway checks below down with it (B622).
+// taking the two hallway checks below down with it.
 await page.evaluate(() => {
   localStorage.setItem('bb.theme', 'abyss'); localStorage.setItem('bb.theme.who', 'somebody-else');
   document.documentElement.dataset.theme = 'abyss';
@@ -839,16 +829,15 @@ const switched = await page.evaluate(() =>
   ({ theme: document.documentElement.dataset.theme || 'default', who: localStorage.getItem('bb.theme.who') }));
 ok(switched.theme === 'nostromo' && switched.who === 'test',
    `another account's choice in this browser gives way to this account's own scheme (${JSON.stringify(switched)})`);
-// Nostromo's dark half is the ship's hallways (the operator, 16 Oct): a
-// steel rail along the header's foot, drawn, and the deck grating and a
-// bulkhead on the page's own layer behind everything.
-const hall = await page.evaluate(() => ({ rail: /linear-gradient/.test(getComputedStyle(document.querySelector('header'), '::after').backgroundImage),
-  deck: /grate\.svg/.test(getComputedStyle(document.body, '::before').backgroundImage),
-  frame: /bulkhead\.svg/.test(getComputedStyle(document.body, '::before').backgroundImage) }));
-ok(hall.rail && hall.deck && hall.frame, `...and Nostromo brings its hallway: the steel rail, the deck and the bulkhead (${JSON.stringify(hall)})`);
-// The deck is on that layer, one viewport, and never on the tall content
-// of a notebook (bug #57): a pattern rasterized across a long roadmap's
-// whole scroll height is what Firefox for Android painted as striped tiles.
+// Nostromo's dark half is the ship's corridors: square plates, and the one
+// hazard stripe on the page along the dock's edge.
+const hall = await page.evaluate(() => ({ square: getComputedStyle(document.documentElement).getPropertyValue('--r-control').trim(),
+  plate: getComputedStyle(document.documentElement).getPropertyValue('--plate').trim() !== '',
+  hatch: /repeating-linear-gradient/.test(getComputedStyle(document.querySelector('.pane .bar.dockbar') || document.body).backgroundImage) }));
+ok(hall.square === '0' && hall.plate && hall.hatch, `...and Nostromo brings its corridor: square plates and the dock's hazard stripe (${JSON.stringify(hall)})`);
+// No pattern is on the tall content of a notebook (bug #57): one rasterized
+// across a long roadmap's whole scroll height is what Firefox for Android
+// painted as striped tiles.
 await page.evaluate(() => openNotebook(state.projects[0].name));
 await page.waitForSelector('.pane .doc > .nb');
 const scan = await page.evaluate(() => {
@@ -870,29 +859,38 @@ ok(await fieldBg() !== nosField,
    '...and a text field is painted from the scheme, not from a hardcoded hex');
 ok(await page.evaluate(() => document.documentElement.dataset.theme) === undefined,
    'Default carries no attribute at all, so :root is simply left to stand');
-// The scheme's other half (R216): Dark, Light or System beside the swatches,
+// The scheme's other half: Dark, Light or System beside the swatches,
 // applied on the press like a scheme, kept in the browser and on the
 // account, and the swatches show the half that is on.
 await section("The scheme's other half", async () => {
   const pageBg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  // Past the crossfade Default's pick above started (320ms of html.theming):
-  // read mid-swap, the color to come back to was one no theme paints.
-  await page.waitForFunction(() => !document.documentElement.classList.contains('theming'), null, { timeout: 5000 });
+  // The page at rest after a pick: html.theming off, and no fade of the
+  // body's own still running. The class goes 320ms after the press, and the
+  // 300ms fade begins at the first frame after it, which a loaded machine
+  // draws late: read in that tail, the color to come back to was one shade
+  // short of the scheme's, a color no theme paints.
+  const atRest = (also = '') => page.waitForFunction(mode => !document.documentElement.classList.contains('theming')
+    && !document.body.getAnimations().length
+    && (mode === '' || (document.documentElement.dataset.mode || 'dark') === mode), also, { timeout: 10000 });
+  await atRest();
   const darkBg = await pageBg();
   ok(await page.$eval('#uiMenu [data-mode="dark"]', b => b.classList.contains('on')),
      'the gear offers Dark, Light and System, on Dark to begin with');
   await page.click('#uiMenu [data-mode="light"]');
   // Light on, and past its crossfade, as Default's above.
-  await page.waitForFunction(() => document.documentElement.dataset.mode === 'light'
-    && !document.documentElement.classList.contains('theming'), null, { timeout: 10000 }).catch(() => {});
+  await atRest('light').catch(() => {});
   ok(await page.evaluate(() => document.documentElement.dataset.mode) === 'light'
      && await pageBg() !== darkBg,
      'Light repaints the page on the press, the light half of the same scheme');
   ok(await page.evaluate(() => { try { return localStorage.getItem('bb.mode'); } catch (e) { return 'no storage'; } }) === 'light',
      '...and the browser keeps it, as it keeps the scheme');
   // Reduce motion sits beside Dark, Light and System, the account's own and
-  // kept as the scheme is (the operator, 19 Oct): on <html> at once, in this browser, and on
+  // kept as the scheme is: on <html> at once, in this browser, and on
   // the account; every animation then ends where it would have, at once.
+  const look = await page.evaluate(() => { const seg = document.querySelector('#uiMenu .modeseg').getBoundingClientRect(),
+    mo = document.querySelector('#uiMenu .uimotion').getBoundingClientRect();
+    return { same: Math.abs((seg.top + seg.bottom) / 2 - (mo.top + mo.bottom) / 2) <= 2, right: mo.left >= seg.right, menu: Math.round(document.querySelector('#uiMenu').getBoundingClientRect().width) }; });
+  ok(look.same && look.right, `Reduce motion is on the line of Dark, Light and System, at its right (${JSON.stringify(look)})`);
   await page.check('#uiMenu #uiMotion');
   await page.waitForFunction(() => document.documentElement.dataset.motion === 'reduce', null, { timeout: 5000 });
   const still = await page.evaluate(async () => {
@@ -909,10 +907,10 @@ await section("The scheme's other half", async () => {
   const swLight = await page.$eval('#uiMenu .sw[data-theme="moss"]', b => getComputedStyle(b).backgroundColor);
   // A switch's pick (the gear's Dark and Light) is the lit control on show:
   // the page's sub-nav is tabs with no fill since 17 Oct.
-  // Waited for, not slept on (B753): the Light crossfade and the button's
+  // Waited for, not slept on: the Light crossfade and the button's
   // own color transition were still running 300ms in under a whole run.
   // A lit control in the light half is a soft tint of the second color with
-  // the ink on it (the operator, 16 Oct: the darkened fill was too dark).
+  // the ink on it (the darkened fill was too dark).
   const white = await page.waitForFunction(() => { const e = document.querySelector('#uiMenu .modeseg button.on');
     if (!e) return false;
     const c = getComputedStyle(e), x = document.createElement('canvas').getContext('2d');
@@ -921,32 +919,35 @@ await section("The scheme's other half", async () => {
     return c.color === getComputedStyle(document.body).color && (r + g + b) / 3 > 190; }, null, { timeout: 5000 }).then(() => true, () => false);
   ok(white, `a lit control in the light half is a light tint with the ink on it (${
     await page.$eval('#uiMenu .modeseg button.on', e => getComputedStyle(e).color).catch(() => 'no button')})`);
-  // Nostromo's light half is the ship's white corridors: rounded like the
-  // rest, its own wall panels rather than the deck, no steel rail (the
-  // operator, 16 Oct); the dark half keeps its hallway.
+  // Nostromo's light half is the ship's brighter rooms: wide round corners,
+  // its panels pressed from one sheet, no hazard stripe on the dock; the
+  // dark half keeps its corridor.
   await page.click('#uiMenu .sw[data-theme="nostromo"]');
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'nostromo' && document.documentElement.dataset.mode === 'light', null, { timeout: 5000 });
-  const ship = () => page.evaluate(() => ({ r: getComputedStyle(document.documentElement).getPropertyValue('--r-control').trim(),
-    stripe: getComputedStyle(document.querySelector('header'), '::after').content,
-    hull: getComputedStyle(document.body, '::before').backgroundImage.includes('grate'),
-    wall: getComputedStyle(document.body, '::before').backgroundImage.includes('panels') }));
-  const lightShip = await ship();
-  ok(lightShip.r !== '0' && lightShip.r !== '0px' && lightShip.stripe === 'none' && !lightShip.hull && lightShip.wall,
-     `Nostromo under Light is the white corridor: rounded, its wall panels and not the deck (${JSON.stringify(lightShip)})`);
+  const lightShip = await page.evaluate(() => ({ r: getComputedStyle(document.documentElement).getPropertyValue('--r-control').trim(),
+    plate: getComputedStyle(document.documentElement).getPropertyValue('--plate').trim() !== '',
+    hatch: /repeating-linear-gradient/.test(getComputedStyle(document.querySelector('.pane .bar.dockbar') || document.body).backgroundImage) }));
+  ok(lightShip.r === '12px' && lightShip.plate && !lightShip.hatch,
+     `Nostromo under Light is the brighter rooms: round, pressed panels, no hazard stripe (${JSON.stringify(lightShip)})`);
   await page.click('#uiMenu [data-mode="dark"]');
   await page.waitForFunction(() => !document.documentElement.dataset.mode, null, { timeout: 5000 });
-  const darkShip = await ship();
-  ok((darkShip.r === '0' || darkShip.r === '0px') && darkShip.stripe !== 'none' && darkShip.hull,
-     `...and its dark half keeps the hallway, square with the rail and the deck (${JSON.stringify(darkShip)})`);
+  const darkShip = await page.evaluate(() => ({ r: getComputedStyle(document.documentElement).getPropertyValue('--r-control').trim(),
+    hatch: /repeating-linear-gradient/.test(getComputedStyle(document.querySelector('.pane .bar.dockbar') || document.body).backgroundImage) }));
+  ok((darkShip.r === '0' || darkShip.r === '0px') && darkShip.hatch,
+     `...and its dark half keeps the corridor, square with the dock's hazard stripe (${JSON.stringify(darkShip)})`);
   await page.click('#uiMenu [data-mode="light"]');
   await page.waitForFunction(() => document.documentElement.dataset.mode === 'light', null, { timeout: 5000 });
   await page.click('#uiMenu .sw[data-theme="default"]');
   await page.waitForFunction(() => !document.documentElement.dataset.theme, null, { timeout: 5000 });
   await page.click('#uiMenu [data-mode="dark"]');
-  // Past the crossfade, which a loaded box stretches.
-  await page.waitForFunction(bg => getComputedStyle(document.body).backgroundColor === bg, darkBg, { timeout: 5000 });
-  ok(await page.evaluate(() => document.documentElement.dataset.mode) === undefined && await pageBg() === darkBg,
-     '...and Dark puts it back, carrying no attribute at all');
+  // Dark on, and past its crossfade.
+  await atRest('dark').catch(() => {});
+  const backDark = await page.evaluate(() => ({ mode: document.documentElement.dataset.mode, theme: document.documentElement.dataset.theme,
+    kept: localStorage.getItem('bb.mode'), bg: getComputedStyle(document.body).backgroundColor,
+    fading: document.documentElement.classList.contains('theming'), on: document.querySelector('#uiMenu [data-mode].on')?.dataset.mode,
+    menu: !!document.querySelector('#uiMenu [data-mode="dark"]')?.offsetWidth }));
+  ok(backDark.mode === undefined && backDark.bg === darkBg,
+     `...and Dark puts it back, carrying no attribute at all${backDark.mode === undefined && backDark.bg === darkBg ? '' : ` (${JSON.stringify(backDark)}, wanted ${darkBg})`}`);
   ok(swLight !== await page.$eval('#uiMenu .sw[data-theme="moss"]', b => getComputedStyle(b).backgroundColor),
      '...the swatches having shown the light half while it was on');
 });
@@ -993,7 +994,7 @@ ok(about.includes('abc1234def5678901234567890abcdef12345678')
    '...and About carries the whole commit, the build time and where to look');
 await page.click('#aboutClose');
 await page.waitForSelector('#aboutModal', { state: 'hidden' });
-// Escape and the backdrop let a person out too (B229): after an update the
+// Escape and the backdrop let a person out too: after an update the
 // popup opens itself over whatever they came to do.
 await page.click('#bAbout');
 await page.waitForSelector('#aboutModal:not([hidden])');
@@ -1005,7 +1006,7 @@ await page.waitForSelector('#aboutModal:not([hidden])');
 await page.click('#aboutModal', { position: { x: 4, y: 4 } });
 await page.waitForSelector('#aboutModal', { state: 'hidden' });
 ok(true, '...and so does a click on the page under it');
-// One place for a dialog and the keyboard (R88): focus goes in as it opens,
+// One place for a dialog and the keyboard: focus goes in as it opens,
 // Tab and Shift+Tab go round inside it, Escape closes the one on top, and
 // the focus comes back to what opened it.
 await section("One place for a dialog and the keyboard", async () => {
@@ -1061,12 +1062,29 @@ await section("the welcome panel", async () => {
     body: JSON.stringify({ action: 'prefs', prefs: p }) })).json();
   await prefs({ welcome_seen: false });
   await page.reload(); await ready(page);
-  // An administrator has Home's Getting started for this (R267, the
-  // operator 18 Oct): the guide over it would be two at once, so it does
+  // An administrator has Home's Getting started for this:
+  // the guide over it would be two at once, so it does
   // not open by itself for one; it is About's, on its guide.
   await quiet(2500);
   ok(await page.$eval('#aboutModal', e => e.hidden),
      'an administrator who has not read the guide is not shown it on sign-in: Home\'s Getting started is theirs');
+  // ...and is still told of an update, never having closed About: the
+  // one who runs the updates is the one who reads what changed.
+  await prefs({ welcome_seen: false, image_seen: 'ffffffffffffffffffffffffffffffffffffffff' });
+  await page.reload(); await ready(page);
+  const told = await page.waitForSelector('#updatedBand:not([hidden])', { timeout: 15000 }).then(() => true, () => false);
+  ok(told && /^Updated to \S/.test(await page.$eval('#updatedSay', e => e.textContent)) && await page.$eval('#aboutModal', e => e.hidden),
+     '...and one who never closed About is told Updated to its version on a build they have not seen, with no guide over Home');
+  // A first sign-in has met no build before this one: nothing was
+  // updated, so nothing is said, and this build is noted as the one the
+  // account started on.
+  await prefs({ welcome_seen: false, image_seen: '' });
+  await page.reload(); await ready(page);
+  const noted = await page.waitForFunction(async () => (await (await fetch('/api/status')).json()).welcome.image_seen === 'abc1234def5678901234567890abcdef12345678', null, { timeout: 10000 })
+    .then(() => true, () => false);
+  await quiet(800);
+  ok(noted && await page.$eval('#updatedBand', e => e.hidden) && await page.$eval('#aboutModal', e => e.hidden),
+     '...and a first sign-in is not told Updated to: the build it starts on is noted with nothing said');
   await page.click('#bAbout');
   await page.waitForSelector('#aboutModal:not([hidden])', { timeout: 15000 });
   await page.click('.abswitch [data-ab="guide"]');
@@ -1084,7 +1102,7 @@ await section("the welcome panel", async () => {
   });
   ok(guide.heads.join('|') === guide.docHeads.join('|') && !guide.plainAdmin && guide.plainLast,
      `About's guide is docs/start-here.md, section for section, and a plain account's leaves out As an administrator only (${guide.heads.join(', ')})`);
-  // B110: a link to a doc reads as its title, not its file name; a heading
+  // A link to a doc reads as its title, not its file name; a heading
   // starts where the text under it starts; and the guide has the box, with
   // the build lines on the changelog's page rather than under it.
   const look = await page.evaluate(() => {
@@ -1179,7 +1197,7 @@ print(json.dumps({"kept": [s["title"] for s in kept], "held": held, "series": se
        JSON.stringify(grouped.cats)}, ${grouped.lists.length} lists)`);
 
   // A release the size of the first bump (everything ever logged, dated in
-  // one move) is capped with a press to see the rest (B95). Not the section
+  // one move) is capped with a press to see the rest. Not the section
   // holding the "new since you last looked" line, which is the one thing
   // somebody opening this panel came for.
   await page.evaluate(() => abDrawLog({ present: true, seen: '', held: 0, series: '0.7',
@@ -1217,6 +1235,27 @@ print(json.dumps({"kept": [s["title"] for s in kept], "held": held, "series": se
   await page.waitForFunction(
     () => !/a thing/.test(document.querySelector('#abLog')?.textContent || ''),
     null, { timeout: 15000 });
+  // A read that fails is said and never kept as the answer: the changelog
+  // and the guide are each read again at the next look.
+  const reread = await page.evaluate(async () => {
+    const real = getJSON, away = { error: 'the controller did not answer', unreached: true };
+    const out = {};
+    abLogLoaded = false; abGuideDoc = null;
+    getJSON = (path, o) => path === '/api/welcome' || path === '/api/help?doc=' + AB_GUIDE_DOC ? Promise.resolve(away) : real(path, o);
+    try{
+      await abLoadLog();
+      out.log = { said: document.querySelector('#abLog').textContent.trim(), kept: abLogLoaded };
+      await abLoadGuide();
+      out.guide = { kept: abGuideDoc !== null };
+    }finally{ getJSON = real; }
+    await abLoadLog();
+    await abLoadGuide();
+    out.back = { log: abLogLoaded && !!document.querySelector('#abLog h4'), guide: !!abGuideDoc?.text };
+    return out;
+  });
+  ok(reread.log.said === 'The changelog could not be read: the controller did not answer.' && !reread.log.kept && !reread.guide.kept,
+     `a changelog or a guide whose read failed says so in a sentence and is not kept as the answer (${JSON.stringify(reread)})`);
+  ok(reread.back.log && reread.back.guide, `...and each is read again at the next look (${JSON.stringify(reread.back)})`);
 
   await page.click('#aboutClose');
   await page.waitForSelector('#aboutModal', { state: 'hidden' });
@@ -1276,8 +1315,8 @@ tmuxKill('claude-alpha');
 await page.evaluate(() => refresh());
 
 // ---- every node's runner, on the CI runner page ----------------------------
-// A view of the NODES' runners: one row each above the chosen node's section
-// (the sidebar's Runner card's, until R218 step 3). Drawn directly, because
+// A view of the NODES' runners: one row each above the chosen node's section.
+// Drawn directly, because
 // each state needs a node to be in a particular one.
 const runnerCard = rows => page.evaluate(x => {
   const keep = state.node_runners; state.node_runners = x;
@@ -1290,7 +1329,7 @@ const runnerCard = rows => page.evaluate(x => {
 let rc = await runnerCard([]);
 ok(rc.body === '', 'with no runner anywhere there is no list: the node\'s own section says how to add one');
 // At a phone's width a row wraps, its state on a line of its own, rather
-// than running off the edge (B745).
+// than running off the edge.
 const narrowRows = await page.evaluate(() => {
   const keep = state.node_runners;
   state.node_runners = [{ id: 'n_x', node: 'bb-dev-sandbox-rh', url: 'http://192.168.1.16:3000/lab/hello', live: true,
@@ -1327,7 +1366,7 @@ ok(/installing/.test(rc.body) && !/not reported yet/.test(rc.body),
    '...and one being installed right now says that instead');
 await page.evaluate(() => refresh());
 
-// Lock and Archive, two presses since the operator split them (R119, 23 Oct).
+// Lock and Archive, two presses since the operator split them.
 // The lock: its owner's leaves the card in the grid with its mark and its
 // owner working; an administrator's shuts the owner out as well.
 await page.evaluate(() => { refresh(); openProjectsTab(); });
@@ -1467,7 +1506,7 @@ ok(await page.$eval('.doc .projtab .pcard', r =>
      && !!r.querySelector('[data-kmark]') && !!r.querySelector('[data-lock]') && !!r.querySelector('[data-pmark]')),
    '...with the same controls on a card: its page, shell, Archive, Lock and the pin');
 
-// Groups (the operator, 18 Oct): a label of this account's that keeps
+// Groups: a label of this account's that keeps
 // projects together on the page, set from a card's menu in a box under its
 // name, the groups made already offered; an empty answer takes it out.
 await section("Groups (the operator, 18 Oct)", async () => {
@@ -1483,21 +1522,63 @@ await section("Groups (the operator, 18 Oct)", async () => {
   const g = await page.$eval('.doc .projtab .pjgroup[data-group="Clients"]', s => ({
     head: s.querySelector('.pjgname').textContent.replace(/\s+/g, ' ').trim(),
     cards: [...s.querySelectorAll('.pcard')].map(c => c.dataset.row) }));
-  // The groups as chips over the grid, as the Containers page's are (the
-  // operator, 19 Oct): All, No group and Clients, each counted; a chip
+  // The groups as chips over the grid, as the Containers page's are:
+  // All, No group and Clients, each counted; a chip
   // narrows the grid to its group, and All brings the rest back.
   const chips = await page.$$eval('.doc .projtab #pjChips [data-pjchip]', cs => cs.map(c =>
     `${c.firstChild.textContent.trim()} ${c.querySelector('.pill')?.textContent.trim()}`));
   await page.click('.doc .projtab #pjChips [data-pjchip="Clients"]');
   await page.waitForFunction(() => !document.querySelector('.doc .projtab .pcard[data-row="gamma"]')
-    && document.querySelector('.doc .projtab .pcard[data-row="beta"]'), null, { timeout: 5000 });
+    && document.querySelector('.doc .projtab .pcard[data-row="beta"]'), null, { timeout: 5000,
+    tell: () => ({ chip: pjChip, chips: [...document.querySelectorAll(".doc .projtab #pjChips [data-pjchip]")].map(c => c.dataset.pjchip + (c.classList.contains("on") ? "*" : "")),
+                   beta: (state?.repos?.beta || (state?.projects || []).find(p => p.name === "beta") || {}).group || "",
+                   held: projHeld.size, ghosts: document.querySelectorAll(".fghost").length, polling: !!refreshBusy,
+                   toasts: [...document.querySelectorAll(".toast")].map(t => t.textContent.trim().slice(0, 70)) }) });
   await page.click('.doc .projtab #pjChips [data-pjchip=""]');
   await page.waitForSelector('.doc .projtab .pcard[data-row="gamma"]', { timeout: 5000 });
   ok(chips[0]?.startsWith('All') && chips.some(c => c.startsWith('No group')) && chips.includes('Clients 1'),
      `the groups are chips over the grid, each counted, and one narrows it to its group (${chips.join(' | ')})`);
+  // A mark set on a space is held over every read of the spaces until its
+  // save is answered. A read that draws the panes before the cards (another
+  // browser's strip taken on, a dead terminal's tab closed) drew them from
+  // what the server still had: the group gone for that one draw, and a chip
+  // pressed on it back on All for good.
+  {
+    // A write as another browser of this account's would make it, past the
+    // page's own code.
+    const write = (path, body) => page.evaluate(([p, b]) => fetch(p, { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.status), [path, body]);
+    let letGo;
+    const out = new Promise(r => { letGo = r; });
+    await page.route('**/api/project-group', async r => { await out; await r.continue().catch(() => {}); });
+    await group('gamma', 'Held');
+    await page.waitForSelector('.doc .projtab .pjgroup[data-group="Held"] .pcard[data-row="gamma"]', { timeout: 15000 });
+    await page.click('.doc .projtab #pjChips [data-pjchip="Held"]');
+    await page.waitForFunction(() => pjChip === 'Held' && !savePending && !pushing, null, { timeout: 10000 });
+    // Another browser's strip, its tabs the other way round, while the save
+    // is still out: the read that brings it draws the panes as it is taken.
+    const mine = await page.evaluate(() => layoutNow());
+    await write('/api/layout', { ...mine, tabs: [...mine.tabs].reverse() });
+    const kept = await page.evaluate(async was => { await refresh();
+      return { chip: pjChip, taken: JSON.stringify(tabs.map(t => t.id)) !== was, held: projHeld.size,
+               card: !!document.querySelector('.doc .projtab .pjgroup[data-group="Held"] .pcard[data-row="gamma"]') }; },
+      JSON.stringify(mine.tabs.map(t => t.id)));
+    ok(kept.taken && kept.held === 1 && kept.chip === 'Held' && kept.card,
+       `a group whose save is still out stands through a read that takes on another browser's strip, and so does the chip pressed on it (${JSON.stringify(kept)})`);
+    letGo();
+    await page.waitForFunction(() => !projHeld.size, null, { timeout: 15000 });
+    await page.unroute('**/api/project-group');
+    // As it was: the strip, the chip on All, gamma in no group.
+    await write('/api/layout', mine);
+    await page.evaluate(() => refresh());
+    await page.click('.doc .projtab #pjChips [data-pjchip=""]');
+    await write('/api/project-group', { name: 'gamma', group: '' });
+    await page.evaluate(() => refresh());
+    await page.waitForFunction(() => !document.querySelector('.doc .projtab .pjgroup[data-group="Held"]'), null, { timeout: 15000 });
+  }
   await pjMenu('gamma');
   // The card keeps its size as the box opens on it, the box in the
-  // repositories' place (the operator, 26 Oct).
+  // repositories' place.
   const cardH = () => page.$eval('.doc .projtab .pcard[data-row="gamma"]', c => Math.round(c.getBoundingClientRect().height));
   const shut = await cardH();
   await page.click('.doc .projtab .pcard[data-row="gamma"] [data-pgroup]');
@@ -1509,11 +1590,11 @@ await section("Groups (the operator, 18 Oct)", async () => {
   const listGone = await page.$eval('.doc .projtab .pcard[data-row="gamma"] .pcback .pcrepos', l => !l.checkVisibility());
   ok(Math.abs(opened - shut) <= 1 && listGone,
      `a card is the same size with its Group box open, the box in its repositories' place (${shut} then ${opened}, list hidden ${listGone})`);
-  // The field is also a pulldown of every group made (the operator, 26 Oct):
+  // The field is also a pulldown of every group made:
   // its chevron opens them all, Escape shuts the list before the box.
   await page.click('.doc .projtab .askline .combobtn');
   const offered = await page.$$eval('.doc .projtab .askline .combolist [data-combo]', bs => bs.map(b => b.textContent));
-  // B404: a press held on an option to scroll the list takes nothing; the
+  // A press held on an option to scroll the list takes nothing; the
   // click, a press and release on it, does.
   {
     const opt = await page.$('.doc .projtab .askline .combolist [data-combo]');
@@ -1561,10 +1642,10 @@ await section("Groups (the operator, 18 Oct)", async () => {
   await page.click('.doc .projtab .pcard[data-row="gamma"] [data-pgroup]');
   await page.waitForSelector('.doc .projtab .askline input', { timeout: 5000 });
   await page.click('.doc .projtab .askline [data-askno]');
-  // A box opening or closing on a card fades in what it brings (the
-  // operator, 26 Oct: they cut in): the box as it opens, the repositories
+  // A box opening or closing on a card fades in what it brings
+  // (they cut in): the box as it opens, the repositories
   // as it shuts, never the whole face, whose fade let the card's ground
-  // flash through in Firefox (the operator, 27 Oct). A move is a slide.
+  // flash through in Firefox. A move is a slide.
   await page.evaluate(() => { window.__fades = []; const was = fadeThrough, wasIn = fadeIn;
     const said = es => [...(es instanceof Element ? [es] : es || [])].map(e => (e.closest('.pcard')?.dataset.row || '?') + ':' + [...e.classList].join('.')).join(',');
     fadeThrough = (pick, swap) => { window.__fades.push('through ' + said(typeof pick === 'function' ? pick() : document.querySelectorAll(pick))); return was(pick, swap); };
@@ -1592,7 +1673,7 @@ await section("Groups (the operator, 18 Oct)", async () => {
   await page.evaluate(() => setProjectPinned(reposOf('gamma') || 'gamma', false));
   await pjMenu('gamma');
   // The pencil beside the group's name renames it in a box under the
-  // heading, for every project in it (R273).
+  // heading, for every project in it.
   await page.click('.doc .projtab .pjgroup[data-group="Clients"] [data-pjgrename]');
   await page.waitForSelector('.doc .projtab .pjgroup .askline input', { timeout: 5000 });
   await page.fill('.doc .projtab .pjgroup .askline input', 'Customers');
@@ -1601,7 +1682,7 @@ await section("Groups (the operator, 18 Oct)", async () => {
   ok(!(await page.$('.doc .projtab .pjgroup[data-group="Clients"]')),
      'the pencil beside a group\'s name renames the group, its spaces with it');
   // Delete group, last on the pencil's box, takes the group away and its
-  // projects back to no group (the operator, 19 Oct).
+  // projects back to no group.
   await page.click('.doc .projtab .pjgroup[data-group="Customers"] [data-pjgrename]');
   await page.waitForSelector('.doc .projtab .pjgroup .askline [data-askalso]', { timeout: 5000 });
   const last = await page.$eval('.doc .projtab .pjgroup .askline .askrow', r => r.lastElementChild.matches('[data-askalso].danger'));
@@ -1679,9 +1760,9 @@ await section("Full and Compact on the Spaces page", async () => {
       if (this.dataset?.pkey && Array.isArray(k) && k[0] && 'height' in k[0]) window.__pjMoves.push(`${this.dataset.pkey}:${k[0].height}>${k[k.length - 1].height}`);
       return animate.call(this, k, o);
     };
-    const fade = fadeThrough;
+    const fade = morphThrough;
     window.__pjFadeWas = fade;
-    fadeThrough = (pick, swap) => { if (/projtab/.test(String(pick))) window.__pjFades++; return fade(pick, swap); };
+    morphThrough = (pick, swap, key) => { if (/projtab/.test(String(pick))) window.__pjFades++; return fade(pick, swap, key); };
   });
   await page.click('.doc .projtab [data-pjview="list"]');
   await page.waitForFunction(() => [...document.querySelectorAll('.doc .projtab #pjGrid .pcard[data-pkey]')].every(c => c.classList.contains('compact')),
@@ -1703,13 +1784,19 @@ await section("Full and Compact on the Spaces page", async () => {
   const moved = await page.evaluate(() => {
     const out = { moves: window.__pjMoves, fades: window.__pjFades };
     Element.prototype.animate = Element.prototype.__pjWas; delete Element.prototype.__pjWas;
-    fadeThrough = window.__pjFadeWas;
+    morphThrough = window.__pjFadeWas;
     return out;
   });
   const grew = (k, up) => moved.moves.some(m => { const [key, h] = m.split(':'); const [a, b] = h.split('>').map(parseFloat);
     return key === k && (up ? b > a : b < a); });
-  ok(moved.fades === 2 && grew(k1, true) && grew(k2, true) && grew(k1, false),
-     `...each animated as the Containers page's are: the switch fades the cards through, a card opened grows from its name and the one it folds shrinks (${JSON.stringify(moved)})`);
+  // The switch tweens every card from its size to its new one as its
+  // drawing fades through (the boxes popped to their
+  // size half way through the fade): Compact shrinks each card, Full grows
+  // each back.
+  const all = await page.$$eval('.doc.on .projtab #pjGrid .pcard[data-pkey]', cs => cs.map(c => c.dataset.pkey));
+  const shrankAll = all.every(k => grew(k, false)), grewAll = all.every(k => grew(k, true));
+  ok(moved.fades === 2 && grew(k1, true) && grew(k2, true) && grew(k1, false) && shrankAll && grewAll,
+     `...each animated as the Containers page's are: the switch tweens every card to its new size as its drawing fades through, a card opened grows from its name and the one it folds shrinks (${JSON.stringify({ ...moved, shrankAll, grewAll })})`);
   ok(seg.join() === 'Full,Compact' && folded.n > 1 && folded.folded === folded.n,
      `Compact beside Full folds every space's card to its name line (${JSON.stringify({ seg, folded })})`);
   ok(one.open.join() === k1 && two.open.join() === k2 && full.open.length === full.n,
@@ -1747,13 +1834,13 @@ await section("polls do not stack", async () => {
   // route was set is joined by the five asks, rightly, and the one it then
   // asks for is the remembered one: held, released, and nothing after it
   // but the fifteen-second poll, so the wait below for one more ran out at
-  // 15s on a loaded box (B430, B219). Waited out here, so the read the five
+  // 15s on a loaded box. Waited out here, so the read the five
   // join is always one the route holds: the poll's own, if it went first.
   for (const t1 = Date.now(); held === before && await page.evaluate(() => refreshBusy) && Date.now() - t1 < 20000;)
     await new Promise(r => setTimeout(r, 50));
   // Five asks while the first is still out. They must coalesce into one more.
   // The first is waited for rather than given a fixed 400ms: it goes only
-  // when the route lets it, which on a loaded box is later than that (B430).
+  // when the route lets it, which on a loaded box is later than that.
   await page.evaluate(() => { refresh(); refresh(); refresh(); refresh(); refresh(); });
   for (const t1 = Date.now(); held < before + 1 && Date.now() - t1 < 20000;)
     await new Promise(r => setTimeout(r, 50));
@@ -1772,7 +1859,7 @@ await section("polls do not stack", async () => {
         held - before} in ${Date.now() - t0}ms)`);
   await page.unroute('**/api/status*');
 });
-// ...and the revisions poll the same (R88): the timer, a tab coming back and
+// ...and the revisions poll the same: the timer, a tab coming back and
 // a menu let go each start one, and stacked an older reply landing second
 // set the page's revisions back and fired every watch again.
 await section("and the revisions poll the same", async () => {
@@ -1878,7 +1965,7 @@ const api = (path, body) => page.evaluate(async ([p, b]) => {
 // Renaming is a dialog now, not a prompt. One dialog, two doors: the gear is
 // the project's own settings and the chain is GitHub's half of them, so where
 // a credential is changed does not depend on whether a remote exists yet.
-await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went in R119 step 3)
+await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
 await page.waitForSelector('#rnmodal:not([hidden])');
 ok(await page.$eval('#rnName', el => el.value) === 'alpha',
    'the rename dialog opens on the current name');
@@ -1886,9 +1973,9 @@ ok(/Folder: \/workspace\/alpha · space #\d+/.test(await page.$eval('#rnHint', e
    'the settings say the folder the space lives in, and its id, under the name');
 await section("Sections, every one open by default at every width, with a jump bar", async () => {
   // Sections, every one open by default at every width, with a jump bar
-  // over them (the operator, 8 Oct: too much was hidden in folds). One shut
-  // stays shut for the page's life; the chain's door shows the repository's
-  // alone, open. Read with $eval, which the harness's own fold-opening leaves be.
+  // over them (too much was hidden in folds). One shut
+  // stays shut for the page's life. Read with $eval, which the harness's
+  // own fold-opening leaves be.
   const folds = (p = page) => p.$$eval('details.rngroup', ds => ds.map(d => ({
     k: d.dataset.sect, open: d.open, shown: getComputedStyle(d).display !== 'none' })));
   const shut = fs => fs.filter(f => f.shown && !f.open).map(f => f.k).join();
@@ -1898,19 +1985,15 @@ await section("Sections, every one open by default at every width, with a jump b
   const jumps = await page.$$eval('#rnmodal .sectjump a', as => as.map(a => a.textContent));
   ok(jumps.includes('General') && jumps.includes('Agents may'),
      `...with a jump bar naming them (${jumps.join(', ')})`);
-  await page.$eval('details[data-sect="rn:claude"] > summary', s => s.click());
-  await page.waitForFunction(() => !document.querySelector('details[data-sect="rn:claude"]').open, null, { timeout: 5000 }).catch(() => {});
+  await page.$eval('details[data-sect="rn:agents"] > summary', s => s.click());
+  await page.waitForFunction(() => !document.querySelector('details[data-sect="rn:agents"]').open, null, { timeout: 5000 }).catch(() => {});
   await quiet(300);   // alone: time for another section to have shut with it
-  ok(shut(await folds()) === 'rn:claude', `...a heading pressed shuts its own section alone (${shut(await folds())})`);
-  await page.evaluate(() => { closeRename(); renameProject('alpha', 'git'); });
-  const chain = await folds();
-  ok(chain.filter(f => f.shown).map(f => f.k).join() === 'rn:repo' && chain.find(f => f.k === 'rn:repo')?.open,
-     `...and the chain's door shows the repository's section alone, open (${JSON.stringify(chain.filter(f => f.shown))})`);
+  ok(shut(await folds()) === 'rn:agents', `...a heading pressed shuts its own section alone (${shut(await folds())})`);
   await page.evaluate(() => { closeRename(); renameProject('alpha'); });
-  ok(shut(await folds()) === 'rn:claude', `...and the gear opens again with the one this person shut, shut (${shut(await folds())})`);
+  ok(shut(await folds()) === 'rn:agents', `...and the gear opens again with the one this person shut, shut (${shut(await folds())})`);
   await page.$eval('#rnmodal .sectjump a:last-child', a => a.click()).catch(() => {});
   await page.$$eval('#rnmodal .sectjump a', as => as.find(a => a.textContent === 'Agents may')?.click());
-  await page.waitForFunction(() => document.querySelector('details[data-sect="rn:claude"]').open, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelector('details[data-sect="rn:agents"]').open, null, { timeout: 5000 }).catch(() => {});
   ok(!shut(await folds()), '...and its name in the jump bar opens it again');
   // A phone: every section open there too.
   const phone = await newPage(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -1919,31 +2002,55 @@ await section("Sections, every one open by default at every width, with a jump b
   await phone.evaluate(() => renameProject('alpha'));
   await phone.waitForSelector('#rnmodal:not([hidden])');
   ok(!shut(await folds(phone)), `on a phone every section is open too (${shut(await folds(phone)) || 'none shut'})`);
+  // A chip on the bar opens its section as its heading does, the rest
+  // sliding shut on a phone (a jump left the last one
+  // open).
+  const openNow = async () => (await folds(phone)).filter(f => f.shown && f.open).map(f => f.k).join();
+  await phone.$$eval('#rnmodal .sectjump a', as => as.find(a => a.textContent === 'Agents may')?.click());
+  await phone.waitForFunction(() => [...document.querySelectorAll('#rnmodal details.rngroup')]
+    .filter(d => getComputedStyle(d).display !== 'none' && d.open).map(d => d.dataset.sect).join() === 'rn:agents', null, { timeout: 5000 }).catch(() => {});
+  ok(await openNow() === 'rn:agents', `...and a chip on its bar opens that one alone (${await openNow()})`);
+  // A space's own settings have no General: its name is the card's back's,
+  // and its id is a line under the title, the space's and not its first
+  // repository's folder's.
+  await phone.evaluate(() => { closeRename(); openSpaceSettings('alpha'); });
+  await phone.waitForSelector('#rnmodal:not([hidden])');
+  const door = await phone.evaluate(() => ({ general: getComputedStyle(document.querySelector('details[data-sect="rn:project"]')).display,
+    head: $('rnProjectHead').checkVisibility() ? $('rnProjectHead').textContent.trim() : '', want: String(state.repos?.[reposOf('alpha')]?.pid || '') }));
+  ok(door.general === 'none' && door.head === `Space P${door.want.replace(/^P?/, '')}.`,
+     `a space's own settings have no General, the space's id a line under its title (${JSON.stringify(door)})`);
+  // ...and its bar names the sections that show once their reads land
+  // (People, Nodes): drawn once at the opening, it had none for them.
+  const chips = await phone.waitForFunction(() => {
+    const said = [...document.querySelectorAll('#rnmodal .sectjump a')].map(a => a.textContent);
+    return said.includes('People') && said.includes('Nodes') ? said : false;
+  }, null, { timeout: 10000 }).then(h => h.jsonValue()).catch(async () => phone.$$eval('#rnmodal .sectjump a', as => as.map(a => a.textContent)));
+  ok(chips.includes('People') && chips.includes('Nodes'), `...and its bar names every section that shows, those whose reads land late too (${chips.join(', ')})`);
   await phone.close();
 });
 ok(await page.evaluate(() => document.activeElement?.tagName) !== 'INPUT',
    '...with the keyboard down, like every other dialog here');
-ok(await page.$eval('#rnTokenField', el => el.hidden)
-   && await page.$eval('#rnAuthField', el => el.hidden),
-   '...and holds no credential: the gear is the project, the chain is its remote');
+ok(await page.$eval('#rnTokenField', el => !el.hidden && el.closest('details')?.dataset.sect === 'rn:repo'),
+   '...and its credential is in its Repository section, where the chain opens too (the operator, 23 Nov)');
 // Its people (membership.py): the owner, who may hand it on and make it
 // invite only, staged until Save, and an Invite that acts on the press;
-// the space's, so on its own dialog (R223).
+// the space's, so on its own dialog.
 await page.evaluate(() => renameProject('alpha', 'project'));
 await page.waitForSelector('#rnPeopleField:not([hidden]) #rnOwner', { timeout: 10000 });
-// What Invite only allows is the ? help on People now (R244), not prose
-// drawn on every visit; the section itself is the two settings and a facts
-// line.
+// What Invite only allows is the ? help on Space owner, the field it sits
+// under, and who may add people the one on People, not prose drawn
+// on every visit; the section is its form of two settings and a facts line.
 ok(await page.$eval('#rnOwner', s => s.value) === 'test'
    && await page.$('#rnInviteOnly:not([disabled])') !== null
    && /Any administrator can add people/.test(await page.$eval('#rnPeopleLabel .help', e => e.dataset.help))
+   && /Invite only means people join by accepting an invitation/.test(await page.$eval('label[for=rnOwner] .help', e => e.dataset.help))
    && /On it:/.test(await page.$eval('#rnPeople', e => e.textContent)),
    'the gear shows the space\'s owner, to hand on, and Invite only, off, what that allows behind the ? on People');
 await page.click('#rnInviteOnly');
 ok(await page.$eval('#rnInviteOnly', c => c.checked)
    && (await api('/api/members', { action: 'view', project: 'alpha' })).body.invite_only === false,
    '...ticking Invite only stages it and changes nothing until Save');
-// People is a section of its own (R255 step 7): its change wakes its own
+// People is a section of its own: its change wakes its own
 // Save, not The project's.
 await page.waitForFunction(() => !document.querySelector('.rnbar[data-rnbar="people"] [data-rnsave]')?.disabled, null, { timeout: 5000 });
 ok(await page.$eval('#rnPeopleField', f => f.closest('details')?.dataset.sect === 'rn:people')
@@ -1953,13 +2060,33 @@ await page.click('#rnInviteOnly');
 // ...and Agents may says what each part is for, its guards folded, and no
 // push line of its own: Permissions' Pushing shows and sets that.
 const gp = await page.evaluate(() => ({ push: !!document.getElementById('rnGitPolField'),
-  guards: document.getElementById('rnAgentGuards')?.closest('details')?.open, label: document.getElementById('rnAgentsLabel')?.textContent }));
-ok(!gp.push && gp.guards === false && /Claude, which always may/.test(gp.label || ''),
-   `Agents may: no push line, the guards folded, and Claude's place said beside the list (${JSON.stringify(gp)})`);
+  guards: document.getElementById('rnAgentGuards')?.closest('details')?.open, label: document.getElementById('rnAgents')?.closest('.fgroup')?.querySelector('.fgrouphead')?.textContent }));
+ok(!gp.push && gp.guards === false && /One always stays on/.test(gp.label || ''),
+   `Agents may: no push line, the guards folded, and the one rule of the list said beside it (${JSON.stringify(gp)})`);
+// Every agent has a tick, the table's first as any other, and the last one
+// ticked is held with the reason on its row; Start opens one left on.
+await section("a space's coding agents, one of which stays on", async () => {
+  const boxes = () => page.$$eval('#rnAgents input', xs => xs.map(i => ({ id: i.value, on: i.checked, dead: i.disabled, says: i.closest('.lrow').querySelector('.lsub')?.textContent || '' })));
+  const was = await boxes(), opened = await page.$eval('#rnAgentDefault', e => e.value);
+  const all = await page.evaluate(() => agentsLive().map(a => a.id));
+  ok(was.map(b => b.id).join() === all.join() && was.every(b => b.on && !b.dead),
+     `the list holds every agent, each ticked and free (${was.map(b => b.id).join()})`);
+  for (const b of was.slice(0, -1)) await page.click(`#rnAgents input[value="${b.id}"]`);
+  const one = await boxes(), last = one.at(-1);
+  ok(one.slice(0, -1).every(b => !b.on && !b.dead) && last.on && last.dead && /one agent stays on/.test(last.says)
+     && await page.$eval('#rnAgentDefault', e => [...e.options].map(o => o.value).join()) === last.id,
+     `...and with the rest unticked the last is held, saying one agent stays on, and is what Start opens (${JSON.stringify(last)})`);
+  await page.click(`#rnAgents input[value="${was[1].id}"]`);
+  const two = await boxes();
+  ok(!two.at(-1).dead && !/stays on/.test(two.at(-1).says), '...and is free again once another is ticked');
+  // As it was, so the dialog closes with nothing staged.
+  for (const b of two.filter(x => !x.on)) await page.click(`#rnAgents input[value="${b.id}"]`);
+  await page.selectOption('#rnAgentDefault', opened);
+});
 await page.click('#rnCancel');
 
-// Its Android signing keys (R106) are a view of the notebook's own, Signing,
-// in Ship after VMs (R103, the operator 22 Oct), and no longer a section of
+// Its Android signing keys are a view of the notebook's own, Signing,
+// in Ship after VMs, and no longer a section of
 // the settings: a section per key with a row per route, a picked keystore
 // staged until its section's Save, its password asked for before anything
 // is sent, and a key the server will not keep refused with nothing kept.
@@ -1977,7 +2104,7 @@ await section("Its Android signing keys", async () => {
     sect: !!document.querySelector('details.rngroup[data-sect="rn:signing"]'), hash: location.hash,
     head: (document.querySelector(`${v} #sgHint`)?.textContent || '').replace(/\s+/g, ' ').trim(),
     empty: document.querySelector(`${v} > .nbhead > .nbsaidslot`)?.textContent.replace(/\s+/g, ' ') || '' }), V);
-  ok(where.ship === 'artifacts,docker,vms,signing' && !where.sect && /\/spaces\/alpha\/signing$/.test(where.hash)
+  ok(where.ship === 'artifacts,docker,vms,kubernetes,discord,signing' && !where.sect && /\/spaces\/alpha\/signing$/.test(where.hash)
      && where.head === '' && /no key yet/.test(where.empty),
      `the keys are the notebook's Signing view, last in Ship, at its own address, no tiles over its head, and the settings have no signing section (${JSON.stringify(where)})`);
   const signRows = await page.$$eval(`${V} .rnsign[data-key]`, rs => rs.map(r => r.firstElementChild.textContent.trim()));
@@ -2011,7 +2138,7 @@ await section("Its Android signing keys", async () => {
      && await page.$eval(`${V} [data-ssave="signing:key:default"]`, b => !b.disabled),
      `...and one the server will not keep is refused, its draft kept and nothing kept (${signErr.slice(0, 90)})`);
   await page.click(`${V} [data-srevert="signing:key:default"]`);
-  // Import a backup (R103, the operator 22 Oct): the band under the head,
+  // Import a backup: the band under the head,
   // a zip that is not Download backup's two files refused by name.
   await page.click(`${V} #sgImp`);
   execFileSync('python3', ['-I', '-c', 'import sys, zipfile\nwith zipfile.ZipFile(sys.argv[1], "w") as z:\n  z.writestr("alpha-default-sideload.p12", "x")\n  z.writestr("password.txt", "keystore and key password: p\\n")\n  z.writestr("extra.sh", "x")',
@@ -2024,7 +2151,7 @@ await section("Its Android signing keys", async () => {
      'Import a backup unrolls under the head, and a zip holding more than the keystore and password.txt is refused by name, the form left open');
   await page.click(`${V} #sgAddCancel`);
   await api('/api/signing', { action: 'backup-password', project: 'alpha', current: 'a-backup-password', new: '' });
-  // A rotated key (R106 step 7): the retired one says why it is kept and
+  // A rotated key: the retired one says why it is kept and
   // offers no Remove; the one it went to says who still sees the old.
   const sd = `${DIR}/state/signing/alpha`;
   for (const [k, rec] of [['default', { retired_for: 'watch' }], ['watch', { rotated_from: 'default' }]]){
@@ -2042,7 +2169,7 @@ await section("Its Android signing keys", async () => {
      && now && /Rotated from default: Android 9 and newer see this key, older devices still see default/.test(now.text) && !now.rotate
      && /^2 keys\b/.test(await page.$eval(`${V} #sgHint`, e => e.textContent.replace(/\s+/g, ' ').trim())),
      'a retired sideload key says why it is kept and offers no Remove, the key it went to says who still sees the old one, and a tile counts them');
-  // Releases (R106): a workflow that hands over its unsigned APK has it
+  // Releases: a workflow that hands over its unsigned APK has it
   // signed here, and the view names the key each app's releases sign with,
   // a retired key's successor; the bell says what would stop it before the
   // release, and its row opens this view.
@@ -2063,7 +2190,7 @@ await section("Its Android signing keys", async () => {
   ok(await page.$(`${V} #sgRelGo`) !== null && /signed on the space's node.*never in CI/s.test(await page.$eval(`${V} #sgRel`, e => e.textContent)),
      '...says the APK is signed on the space\'s node and not in CI, and offers a look now');
   // What keeps the project's node from a key's work is said in its words,
-  // naming the node and what it lacks, never the controller's keytool (B232).
+  // naming the node and what it lacks, never the controller's keytool.
   const signList = (await api('/api/signing', { project: 'alpha', action: 'list' })).body;
   const nodeLine = await page.$eval(`${V} .sgnode`, e => e.textContent.trim()).catch(() => '');
   ok(!/keytool/i.test(await page.$eval(V, e => e.textContent)) && typeof signList.node_why === 'string'
@@ -2084,7 +2211,7 @@ await section("Its Android signing keys", async () => {
   await freePoll(page);
   rmSync(`${wsA}/.github/workflows/r106-apk.yml`, { force: true });
   rmSync(`${wsA}/app/build.gradle.kts`, { force: true });
-  rmSync(sd, { recursive: true, force: true });
+  rmSync(sd, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   // Back to the Projects page, where the rest of this file presses.
   await page.evaluate(() => openProjectsTab());
   await page.waitForSelector('.doc .projtab .pcard[data-row="alpha"]', { timeout: 15000 });
@@ -2092,7 +2219,7 @@ await section("Its Android signing keys", async () => {
 
 // An invitation waiting on this account sits in the bell with its answer,
 // above the page's own notes, like every other thing waiting on you.
-// The poll held for it (B750): one landing between the write and the read
+// The poll held for it: one landing between the write and the read
 // put the server's empty list back.
 await holdPoll(page);
 await page.evaluate(() => { state.invites = [{ id: 7, project: 'beta', by: 'ada', at: Math.floor(Date.now() / 1000) }];
@@ -2109,11 +2236,18 @@ await page.evaluate(() => { state.invites = []; drawBell(); toggleBell(false); }
 // is offered a token, and told what setting one does and does not do.
 await pjMenu('alpha');
 await page.click('.doc .projtab [data-l="alpha"]');
+// Its notebook's Settings at Repository, where the credentials are drawn
+// (the section was one line and a button to a dialog).
+await page.waitForFunction(() => /\/settings/.test(location.hash)
+  && document.querySelector('.nbsettings #rnAuthField:not([hidden])'), null, { timeout: 15000 }).catch(() => {});
+const chainAt = await page.evaluate(() => ({ at: location.hash, dialog: !document.getElementById('rnmodal').hidden,
+  shown: [...document.querySelectorAll('.nbsettings details.rngroup')].filter(d => d.checkVisibility()).map(d => d.dataset.sect).join(),
+  fields: ['rnTokenField', 'rnAuthField', 'rnTestField', 'rnAddrField', 'rnUnlink'].filter(id => document.querySelector(`.nbsettings #${id}:not([hidden])`)).length }));
+ok(/alpha\/settings/.test(chainAt.at) && !chainAt.dialog && chainAt.shown === 'rn:repo' && chainAt.fields === 5,
+   `the chain opens its notebook's Settings at Repository, with the token, the switch, Test, the address and Unlink there, not a dialog of its own (${JSON.stringify(chainAt)})`);
+// The rest is read in the same form, as a dialog over the Spaces page.
+await page.evaluate(() => { openProjectsTab(); renameProject('alpha'); });
 await page.waitForSelector('#rnmodal:not([hidden])');
-ok(/GitHub/.test(await page.$eval('#rnTitle', e => e.textContent))
-   && await page.$eval('#rnNameField', el => el.hidden)
-   && await page.$eval('#rnMineField', el => el.hidden),
-   'the chain opens the same dialog on the remote alone, with the rest put away');
 ok(!await page.$eval('#rnTokenField', el => el.hidden),
    'a space pushing with a deploy key is offered a token');
 const kh = await page.$eval('#rnTokenHint', e => e.textContent);
@@ -2128,7 +2262,7 @@ ok(await page.$eval('#rnAuthKey', b => b.classList.contains('on') && !b.disabled
    'the authentication segment opens on the credential the remote actually uses');
 ok(await page.$eval('#rnAuthToken', b => b.disabled),
    '...with the token side disabled while no token is stored');
-ok(/No token is stored/.test(await page.$eval('#rnAuthHint', e => e.textContent)),
+ok(/Nobody has given it a token yet/.test(await page.$eval('#rnAuthHint', e => e.textContent)),
    '...saying so, rather than leaving a dead button to be poked at');
 await page.fill('#rnToken', 'ghp_ExampleTokenValue123');
 await page.waitForFunction(() => !document.getElementById('rnAuthToken').disabled,
@@ -2147,8 +2281,10 @@ await page.click('#rnCancel');
 // Closing over a typed token asks first, in the page's modal, so the dialog
 // shuts once that is answered: reopened before then, the late close shut it.
 await page.waitForFunction(() => document.getElementById('rnmodal').hidden, null, { timeout: 8000 });
-await page.evaluate(() => renameProject('alpha', 'git'));
-ok(await page.$eval('#rnDelete', e => e.hidden), 'the chain\'s door has no Delete: it is about the remote, not the space');
+await page.evaluate(() => renameProject('alpha'));
+ok(await page.$eval('#rnUnlink', e => !e.hidden && e.closest('details')?.dataset.sect === 'rn:repo'
+     && !!e.closest('.fbox > .ffoot.rnbar') && e.matches('.lead') && !!e.closest('.rnbar').querySelector('[data-rnsave]')),
+   'Unlink is at the left of the Repository form\'s foot, apart from its Save at the right');
 await page.waitForSelector('#rnAuthField:not([hidden])', { timeout: 8000 });
 ok(await page.$eval('#rnTokenClear', b => b.hidden),
    'a space with no token stored is offered nothing to clear');
@@ -2157,7 +2293,7 @@ ok(await page.$eval('#rnTokenClear', b => b.hidden),
 // refusal said in the dialog with the remote left where it was.
 const addrWas = await page.$eval('#rnAddr', e => e.value);
 ok(!await page.$eval('#rnAddrField', e => e.hidden) && /alpha/.test(addrWas),
-   `the chain's door shows where the remote points, to change after a rename on the host (${addrWas})`);
+   `the Repository section shows where the remote points, to change after a rename on the host (${addrWas})`);
 await page.fill('#rnAddr', 'https://elsewhere.example/someone/alpha.git');
 const addrErr = await sectSave(page, 'repo');
 ok(/another host/.test(addrErr) && !await page.$eval('#rnmodal', e => e.hidden),
@@ -2167,12 +2303,12 @@ ok(addrAfter.body.url === addrWas, '...and the remote still points where it did'
 await page.fill('#rnAddr', addrWas);
 await page.evaluate(() => { rnBarSay('repo', ''); rnBars(); });
 
-// Test (the operator, 7 Oct): a press asks the server for a read and a
+// Test: a press asks the server for a read and a
 // dry-run push and draws what is missing in red under the button, a list
 // when it is more than one thing; the server's half is unit/test_auth_test.py,
 // so its answer is set here and the draw is what is read.
 await section("Test (the operator, 7 Oct)", async () => {
-  ok(!await page.$eval('#rnTestField', e => e.hidden), 'the chain\'s door offers Test for a space with a remote');
+  ok(!await page.$eval('#rnTestField', e => e.hidden), 'the Repository section offers Test for a space with a remote');
   let asked = null;
   const answer = { using: 'its deploy key', mode: 'ssh', read: true, push: false,
                    missing: ['write access for the deploy key: ERROR: The key you are authenticating with has been marked as read only.',
@@ -2180,6 +2316,8 @@ await section("Test (the operator, 7 Oct)", async () => {
                    notes: ['This space was set up without push rights.'] };
   await page.route('**/api/project-auth', async route => {
     const b = JSON.parse(route.request().postData() || '{}');
+    if (b.action === 'key-make')
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'the host is not one a key can be made for' }) });
     if (b.action !== 'test') return route.continue();
     asked = b;
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) });
@@ -2192,6 +2330,23 @@ await section("Test (the operator, 7 Oct)", async () => {
      && /With its deploy key it is missing/.test(out.text) && /marked as read only/.test(out.text)
      && /without push rights/.test(out.text) && out.label === 'Test',
      `...and what it is missing is said under it in red, one line each (${out.text.slice(0, 90)})`);
+  // The press given back whole: busy() put a ring and the name Testing on
+  // it, and the dialog's markup is never drawn again to take them off.
+  const whole = s => !s.disabled && s.busy === null && s.label === null && !s.working && s.ring === null && s.named === null;
+  const given = id => page.$eval('#' + id, b => ({ disabled: b.disabled, busy: b.getAttribute('aria-busy'), label: b.getAttribute('aria-label'),
+    working: b.classList.contains('working'), ring: b.dataset.busyRing ?? null, named: b.dataset.busyNamed ?? null }));
+  const tested = await given('rnTest');
+  ok(whole(tested), `...and Test is given back as it was, with no ring and not named Testing (${JSON.stringify(tested)})`);
+  // ...and the same for a deploy key's presses, on a refusal that leaves the
+  // button where it was.
+  const made = { said: await page.evaluate(async () => {
+    await rnKeyAct('key-make');
+    const out = document.getElementById('rnKeyOut'), said = out.textContent;
+    out.textContent = ''; out.hidden = true; out.classList.remove('bad');
+    return said;
+  }), btn: await given('rnKeyMake') };
+  ok(/a key can be made/.test(made.said) && whole(made.btn),
+     `...and Make a key, refused, says why and is given back the same way (${JSON.stringify(made)})`);
   answer.missing = []; answer.push = true; answer.notes = [];
   await page.$eval('#rnTest', b => b.click());
   await page.waitForFunction(() => /can read and push/.test(document.getElementById('rnTestOut').textContent), null, { timeout: 10000 });
@@ -2221,22 +2376,22 @@ const seen = () => page.evaluate(() => ({
   hint: document.getElementById('rnAuthHint').textContent,
 }));
 
-await authState({ now: 'ssh', token: true, ssh: true }, 'ssh');
+await authState({ now: 'ssh', token: true, ssh: true, own: true }, 'ssh');
 let v = await seen();
-ok(v.closed && v.clear && !v.key && !v.token && v.onKey,
-   'a stored token closes the field and offers a way to clear it, both sides live');
+ok(!v.closed && v.clear && !v.key && !v.token && v.onKey,
+   'a token kept as the space\'s own offers its owner a way to clear it, the field open for their own, both sides live');
 await page.click('#rnTokenClear');
 v = await seen();
 ok(!v.closed && v.token && v.onKey && !v.onToken,
-   '...and clearing opens the field, ghosts the token side and puts the pick back on the key');
-ok(await page.$eval('#rnTokenClear', b => /Keep the stored token/.test(b.textContent)),
+   '...and clearing ghosts the token side and puts the pick back on the key');
+ok(await page.$eval('#rnTokenClear', b => /Keep the space's own token/.test(b.textContent)),
    '...with the way back offered, since nothing has happened to the space yet');
 
 // Only a token, no key: the side that does not exist is the ghosted one, and
 // the pick cannot leave the side that does.
-await authState({ now: 'https', token: true, ssh: false }, 'https');
+await authState({ now: 'https', token: true, ssh: false, own: true }, 'https');
 v = await seen();
-ok(v.closed && v.key && !v.token && v.onToken,
+ok(!v.closed && v.key && !v.token && v.onToken,
    'with no deploy key the key side is ghosted and the pick stays on the token');
 // Clearing does NOT slide the pick somewhere else. It stays where it was put,
 // goes invalid, and Save refuses: being corrected without being asked is how
@@ -2245,7 +2400,7 @@ await page.click('#rnTokenClear');
 v = await seen();
 ok(v.onToken && v.token,
    'clearing the token leaves the pick where it was, and ghosts it');
-ok(v.bad && /none will be stored/.test(v.hint),
+ok(v.bad && /nobody's will be given/.test(v.hint),
    '...saying in red that there will be nothing to authenticate with');
 ok(/no access token after this save/.test(await sectSave(page, 'repo')),
    '...and Save refuses rather than writing a remote with no credential');
@@ -2257,8 +2412,26 @@ await page.click('#rnAuthNone');
 v = await seen();
 ok(v.onNone && !v.bad,
    '...and picking it settles the dialog, because nothing is missing any more');
+// Somebody who is not its owner: the switch and the
+// deploy key's verbs are dead or not drawn, the switch's line naming whose
+// it is, and the tokens' rows say each person pushes with their own.
+await authState({ now: 'none', token: true, ssh: true, deploy: null, owner: { me: false, name: 'ada' },
+  givers: [{ id: 'f1', name: 'ada', host: 'github.com', login: 'ada', mine: false, live: true },
+           { id: 'f2', name: 'stencil', host: 'github.com', login: 'me', mine: true, live: true }], store: [] }, 'none');
+const other = await page.evaluate(() => { rnDrawKey(); rnDrawStore('alpha'); return {
+  sw: ['rnAuthNone', 'rnAuthKey', 'rnAuthToken'].map(id => document.getElementById(id).disabled),
+  hint: document.getElementById('rnAuthHint').textContent,
+  key: document.getElementById('rnKeyField').hidden,
+  rows: [...document.querySelectorAll('#rnStore .setrow')].map(r => r.textContent.replace(/\s+/g, ' ').trim()),
+  off: document.querySelector('#rnStore .rnauthoff')?.textContent || '',
+  clear: !document.getElementById('rnTokenClear').hidden }; });
+ok(other.sw.every(Boolean) && /ada, its owner, sets this/.test(other.hint) && other.key && !other.clear
+   && other.rows.some(r => /^ada's github\.com token, as ada: their pushes and pulls here use it/.test(r))
+   && other.rows.some(r => /^Your github\.com token, as me: your pushes and pulls here use it.*Take it back$/.test(r))
+   && /ada, its owner, has Authentication set to Off/.test(other.off),
+   `for anybody but its owner the switch is dead and says whose it is, no deploy key is offered, and each person's row says their own pushes use it (${JSON.stringify(other).slice(0, 300)})`);
 
-// File access over FTP (R151): the owner's section, staged until Save. alpha
+// File access over FTP: the owner's section, staged until Save. alpha
 // has no node here, so turning it on is refused in the dialog by name; an
 // account's access saves on its own, and reads back on the next open.
 await page.click('#rnCancel');
@@ -2267,15 +2440,15 @@ await section("The editor's and the apps' door is on unless a project closed it"
   await page.waitForSelector('#rnmodal:not([hidden])');
   await page.waitForSelector('#rnFtpField:not([hidden])', { timeout: 10000 });
   await page.evaluate(() => { const d = document.querySelector('details[data-sect="rn:files"]'); d.open = true; });
-  // The editor's and the apps' door is on unless a project closed it
-  // (R104, the operator, 22 Oct): switched off here, the section is shut.
+  // The editor's and the apps' door is on unless a project closed it:
+  // switched off here, the section is shut.
   const editorOn = await page.$eval('#rnFtpEditor', c => c.checked);
   ok(editorOn, '...a space is open to its people\'s editors and apps until its owner closes it (R104)');
   await page.click('#rnFtpEditor');
-  const shut = await page.$eval('#rnFtp', e => ({ port: e.querySelector('.logdays').hidden,
+  const shut = await page.$eval('#rnFtpField', e => ({ port: e.querySelector('#rnFtpPortF').hidden,
     people: e.querySelector('.rnftppeople').hidden }));
   await page.click('#rnFtpOn');
-  const open = await page.$eval('#rnFtp', e => ({ port: e.querySelector('.logdays').hidden,
+  const open = await page.$eval('#rnFtpField', e => ({ port: e.querySelector('#rnFtpPortF').hidden,
     people: e.querySelectorAll('.rnftprow').length, noNode: /no node to run on/.test(e.textContent),
     value: e.querySelector('#rnFtpPort').value }));
   ok(shut.port && shut.people && !open.port && open.people >= 1 && open.noNode && open.value === '2121',
@@ -2283,24 +2456,49 @@ await section("The editor's and the apps' door is on unless a project closed it"
   const err = await sectSave(page, 'files');
   ok(/no node to run its file access on/.test(err) && !await page.$eval('#rnmodal', e => e.hidden),
      `...and Save refuses turning it on with no node, in the dialog (${err.slice(0, 70)})`);
-  const uid = await page.$eval('#rnFtp [data-ftpuid]', s => s.dataset.ftpuid);
-  await page.selectOption(`#rnFtp [data-ftpuid="${uid}"]`, 'rw');
+  const uid = await page.$eval('#rnFtpField [data-ftpuid]', s => s.dataset.ftpuid);
+  await page.selectOption(`#rnFtpField [data-ftpuid="${uid}"]`, 'rw');
   const draft = await page.evaluate(() => rnFtpChange());
   ok(draft?.on === true && draft.port === 2121 && draft.access?.[uid] === 'rw',
      `...and what Save sends is the switch, the port and the access picked (${JSON.stringify(draft)})`);
-  // ...and how long it stays on (R196): a day picked is sent as its seconds.
+  // ...and how long it stays on: a day picked is sent as its seconds.
   await page.selectOption('#rnFtpFor', '86400');
   const timed = await page.evaluate(() => rnFtpChange());
   ok(timed?.for === 86400 && timed.on === true, `...and Keep it on for a day sends how long (${JSON.stringify(timed)})`);
-  // The editor's door (R159): its own switch over the same people, with no
+  // The editor's door: its own switch over the same people, with no
   // port, and FTPS left off.
   await page.click('#rnFtpOn');
   await page.click('#rnFtpEditor');
-  const ed = await page.$eval('#rnFtp', e => ({ port: e.querySelector('.logdays').hidden,
+  const ed = await page.$eval('#rnFtpField', e => ({ port: e.querySelector('#rnFtpPortF').hidden,
     people: e.querySelector('.rnftppeople').hidden, noNode: /no node to run on/.test(e.textContent) }));
   const edDraft = await page.evaluate(() => rnFtpChange());
   ok(ed.port && !ed.people && !ed.noNode && edDraft?.editor !== false && !edDraft?.on,
      `...and opening it in an editor is a switch of its own: the same people, no port, no node needed (${JSON.stringify({ ...ed, ...edDraft })})`);
+  // Where FTPS answers is the first thing under its tick, a value to copy
+  // that says it is the node's and not this controller's; the editor's hint
+  // is under the editor's tick; and an account with two-factor sign-in is
+  // told its code goes right after its password. The node's answer is
+  // stood in: alpha has no node here.
+  const at = await page.evaluate(() => {
+    const was = rnFtp, draft = rnFtpDraft;
+    const read = two => {
+      rnFtp = { ...was, on: true, editor: true, node: 'n_far', two_factor: two, status: { up: true, addr: '192.0.2.16', port: 2122 } };
+      rnFtpDraft = {};
+      rnDrawFtp();
+      const box = document.getElementById('rnFtp'), kids = [...box.children];
+      const i = k => kids.findIndex(e => e.matches(k));
+      return { order: [i('label:has(#rnFtpOn)'), i('[data-ftpat]'), i('label:has(#rnFtpEditor)'), kids.findIndex(e => /Through this controller/.test(e.textContent))],
+               at: box.querySelector('[data-ftpat]')?.textContent.replace(/\s+/g, ' ').trim() || '', copy: !!box.querySelector('[data-ftpat] [data-ftpcopy]'),
+               said: document.getElementById('rnFtpSaid').textContent.replace(/\s+/g, ' ').trim() };
+    };
+    const plain = read(false), two = read(true);
+    rnFtp = was; rnFtpDraft = draft; rnDrawFtp();
+    return { plain, two };
+  });
+  ok(at.plain.order.join() === '0,1,2,3' && at.plain.copy && /^At 192\.0\.2\.16:2122, the space's node and not this controller's address\. Copy$/.test(at.plain.at),
+     `the FTPS address is under the FTPS tick, to copy, saying it is the node's; the editor's hint is under the editor's tick (${JSON.stringify(at.plain)})`);
+  ok(/^Running\. Use FTPS/.test(at.plain.said) && !/six digits/.test(at.plain.said) && /your authenticator's six digits typed right after the password/.test(at.two.said),
+     `...and an account with two-factor sign-in is told its code goes right after its password, no other account (${at.two.said})`);
   await page.click('#rnCancel');
   const set = await api('/api/project-ftp', { action: 'set', project: 'alpha', access: { [uid]: 'r' } });
   const back = await api('/api/project-ftp', { project: 'alpha' });
@@ -2313,12 +2511,12 @@ await section("The editor's and the apps' door is on unless a project closed it"
 // when a session starts rather than typed into a running one, so the dialog's
 // job is to say which of those two you are doing.
 await page.evaluate(() => { if (!document.getElementById('rnmodal').hidden) closeRename(); });
-await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went in R119 step 3)
+await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
 await page.waitForSelector('#rnmodal:not([hidden])');
 ok(await page.$eval('#rnTitle', e => e.textContent.trim()) === 'alpha',
    'the dialog is the space\'s settings, not a rename form wearing its name');
 ok(await page.$$eval('.rnbar', bs => bs.length >= 5 && bs.every(b => b.querySelector('[data-rnsave]') && b.querySelector('[data-rnrevert]')
-     && [...b.querySelectorAll('button')].every(x => x.disabled))),
+     && [...b.querySelectorAll('[data-rnsave],[data-rnkeep],[data-rnrevert],[data-rnend]')].every(x => x.disabled))),
    '...each section with its own Save and Revert, dead while nothing in it has changed');
 // The bin is here too, at the foot of the gear's door: on the All projects
 // tab it sits behind the row's fold on a phone, which is where it was not
@@ -2331,24 +2529,24 @@ await section("which asks, names the bin, and moves nothing when declined", asyn
   await page.click('#rnDelete');
   await page.waitForFunction(() => document.getElementById('rnmodal').hidden, null, { timeout: 15000 });
   // The settings close before the question is put: read once it has been
-  // asked and answered, not in the moment between (B817, 'asked: nothing').
+  // asked and answered, not in the moment between ('asked: nothing').
   await until(() => asked, 15000, 100);
   await page.waitForFunction(() => !document.querySelector('.askdlg'), null, { timeout: 5000 });
   ok(/moves to \/workspace\/\.trash\/alpha/.test(asked) && existsSync(`${DIR}/ws/alpha/.git`),
      `...which asks, names the bin, and moves nothing when declined (asked: ${asked.replace(/\s+/g, ' ').slice(0, 90) || 'nothing'})`);
-  await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went in R119 step 3)
+  await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
   await page.waitForSelector('#rnmodal:not([hidden])');
 });
 await page.selectOption('#rnAsks', 'fewer');
 ok(!await page.$eval('#rnAsks', e => e.disabled) && !(await page.$('#rnModel')) && !(await page.$('#rnEffort'))
-   && /next time Claude starts/.test(await page.$eval('#rnPrefHint', e => e.textContent))
-   && /picked each time a session starts, in the Claude button's menu/.test(await page.$eval('#rnPrefHint', e => e.textContent)),
+   && /next time a session starts/.test(await page.$eval('#rnPrefHint', e => e.textContent))
+   && /picked each time a session starts, in Start agent's menu/.test(await page.$eval('#rnPrefHint', e => e.textContent)),
    'with no session running it simply applies at the next start; the model and effort are no longer the dialog\'s');
 // A change in a section wakes its own Save and no other, and Revert puts
 // it back without saving.
 await page.selectOption('#rnAsks', '');
 await page.fill('#rnName', 'alpha draft name');
-// The bars wake on a 0 ms timer after the input (B691): read them after it.
+// The bars wake on a 0 ms timer after the input: read them after it.
 await page.waitForFunction(() => !document.querySelector('.rnbar[data-rnbar="project"] [data-rnsave]')?.disabled, null, { timeout: 5000 });
 ok(await page.$eval('.rnbar[data-rnbar="project"] [data-rnsave]', b => !b.disabled)
    && await page.$eval('.rnbar[data-rnbar="runs"] [data-rnsave]', b => b.disabled),
@@ -2358,7 +2556,7 @@ await page.waitForFunction(() => document.getElementById('rnName').value === pro
 ok(!await page.$('#rnColor'), '...and the dialog has no color: a space\'s color is each person\'s own');
 await page.click('#rnCancel');
 await page.waitForFunction(() => document.getElementById('rnmodal').hidden, null, { timeout: 10000 });
-// A color is this account's own (the operator, 18 Oct): picked from a card's
+// A color is this account's own: picked from a card's
 // menu, Color, nine swatches and none unrolling under its name, worn by the
 // card and the project's page at once, and stored for this account rather
 // than on the project. No dot beside the name: it read as a checkbox.
@@ -2385,7 +2583,7 @@ ok(kept.mine === 'teal' && kept.project === '' && !await page.$('.doc .projtab [
    `a pick wears it on the card at once and rolls the swatches up, kept as this account's and not the space's (${JSON.stringify(kept)})`);
 // Settings is the gear at the back's top right, where the front's Edit
 // stands, and Back, which turns the card over saving nothing, is the last of
-// the foot's icons and no primary (the operator, 18 Nov: the two traded).
+// the foot's icons and no primary (the two traded).
 const back = await page.$eval('.doc .projtab [data-row="alpha"] .pcback', b => ({
   top: b.querySelector('.pcname .actbar [data-rn]')?.getAttribute('aria-label') || '',
   foot: [...b.querySelectorAll('.pcfoot > button')].map(x => x.dataset.pedit !== undefined ? 'Back' : x.getAttribute('aria-label')),
@@ -2393,12 +2591,12 @@ const back = await page.$eval('.doc .projtab [data-row="alpha"] .pcback', b => (
 ok(back.top === 'Settings' && back.foot.at(-1) === 'Back' && !back.foot.includes('Settings') && !back.primary,
    `a card's back has Settings at its top right and Back last in its foot (${JSON.stringify(back)})`);
 // A long name wraps on the back with its Settings held at the card's top
-// right (the operator, 26 Oct: it pushed the button onto a line of its own).
+// right (it pushed the button onto a line of its own).
 for (const w of [1280, 393]){
   await page.setViewportSize({ width: w, height: 900 });
   const line = await page.evaluate(() => {
     const p = state.projects.find(x => x.name === 'alpha'), key = reposOf('alpha') || 'alpha', was = state.repos[key].name;
-    state.repos[key].name = 'Destiny-2-Armor-Stat-Planner-with-a-longer-name-still'; drawProjects(state.projects);
+    state.repos[key].name = 'Orchard-3-Fruit-Tree-Planner-with-a-longer-name-still'; drawProjects(state.projects);
     const c = document.querySelector('.doc .projtab .pcard[data-row="alpha"]'), back = c.querySelector('.pcback .pcname [data-rn]');
     const name = c.querySelector('.pcback .pcname .name'), cr = c.getBoundingClientRect(), br = back.getBoundingClientRect(), nr = name.getBoundingClientRect();
     const out = { top: Math.round(br.top - cr.top), right: Math.round(cr.right - br.right), wraps: nr.height > 30, beside: nr.right <= br.left,
@@ -2416,7 +2614,7 @@ for (const w of [1280, 393]){
      `a long name wraps beside Settings, which stays at the card's top right, and beside the marks on the front, at ${w} (${JSON.stringify(line)})`);
 }
 await page.setViewportSize({ width: 1280, height: 800 });
-// One card on its back at a time (the operator, 26 Oct): Edit on another
+// One card on its back at a time: Edit on another
 // turns this one back, a box open on it canceled.
 await section("One card on its back at a time", async () => {
   const A = '.doc .projtab .pcard[data-row="alpha"]', G = '.doc .projtab .pcard[data-row="gamma"]';
@@ -2441,7 +2639,7 @@ await section("One card on its back at a time", async () => {
   await turned(A);
 });
 // A card that moves slides there, the rest closing up, and the page follows
-// the one pressed on (the operator, 26 Oct). A star moves nothing, the page
+// the one pressed on. A star moves nothing, the page
 // being by name; a space whose name comes to sort first (a rename's answer)
 // moves up, slid there and in sight.
 await section("A card that moves slides there, the rest closing up, and the page follows", async () => {
@@ -2462,14 +2660,22 @@ await section("A card that moves slides there, the rest closing up, and the page
   ok(starred.at === at0 && !starred.slid, `a star leaves its card where its name puts it, nothing sliding (${JSON.stringify({ at0, ...starred })})`);
   await page.click(`${sel} .pcfront [data-pmark]`);
   await page.waitForFunction(s => !document.querySelector(s)?.querySelector('.pcfront [data-pmark].on'), sel, { timeout: 10000 }).catch(() => {});
-  // Its name made to sort first, as the answer to a rename pressed on it.
+  // Each slide a card starts is counted as it starts: sampled, one that had
+  // not begun or had ended read as none.
+  await page.evaluate(() => { window.__slid = 0;
+    if (!window.__slideCounted){ const was = Element.prototype.animate;
+      Element.prototype.animate = function(k, o){ try { if (this.classList?.contains('pcard') && /translate/.test(JSON.stringify(k))) window.__slid++; } catch {} return was.call(this, k, o); };
+      window.__slideCounted = true; } });
+  // Its name made to sort first, as the answer to a rename pressed on it,
+  // the status poll held meanwhile: a read landing under a gate's load put
+  // the server's name back and the card where it was (seen false).
+  await holdPoll(page);
   await page.evaluate(k => { pjFollow = { key: k, until: Date.now() + 8000 }; const r = state.repos[k]; r.__was = r.name; r.name = '0 first'; drawProjects(state.projects); }, last);
   const r = await page.waitForFunction(s => {
     const c = document.querySelector(s); if (!c) return null;
     const first = [...document.querySelectorAll('.doc .projtab #pjGrid > .pgrid .pcard[data-pkey]')].indexOf(c) === 0;
-    const slid = [...document.querySelectorAll('.doc .projtab .pcard')].some(x => x.getAnimations().some(a => /translate/.test(JSON.stringify(a.effect?.getKeyframes?.() || []))));
-    return first ? { first, slid } : null;
-  }, sel, { timeout: 10000 }).then(h => h.jsonValue()).catch(() => null);
+    return first && window.__slid > 0 ? { first, slid: window.__slid } : null;
+  }, sel, { timeout: 10000 }).then(h => h.jsonValue()).catch(() => page.evaluate(() => ({ first: null, slid: window.__slid })));
   // Its slide over, since while it slides it is drawn where it left, and
   // the page come to it where it landed.
   await page.waitForFunction(s => { const c = document.querySelector(s);
@@ -2478,6 +2684,7 @@ await section("A card that moves slides there, the rest closing up, and the page
   const seen = await page.$eval(sel, c => { const r = c.getBoundingClientRect(), d = c.closest('.doc').getBoundingClientRect(); return r.top >= d.top - 2 && r.bottom <= d.bottom + 2; });
   ok(r?.first && r?.slid && seen, `a card whose name comes to sort first slides up, the others with it, and the page follows it there (${JSON.stringify({ ...r, seen })})`);
   await page.evaluate(k => { const x = state.repos[k]; x.name = x.__was; delete x.__was; drawProjects(state.projects); }, last);
+  await freePoll(page);
   // Back in its place, and no card still sliding back.
   await page.waitForFunction(() => ![...document.querySelectorAll('.doc .projtab .pcard')]
       .some(x => x.getAnimations().some(a => /translate/.test(JSON.stringify(a.effect?.getKeyframes?.() || [])))), null, { timeout: 10000 }).catch(() => {});
@@ -2505,9 +2712,9 @@ ok(true, '...and none takes it off again');
 // Back to the projects tab, which the notebook pushed out of the pane.
 await page.evaluate(() => openProjectsTab());
 await page.waitForSelector('.doc .projtab .pcard', { timeout: 15000 });
-// A card's Settings is the project's own dialog (R208, the operator, 3 Nov),
+// A card's Settings is the project's own dialog,
 // over the Projects page, whether or not its notebook was open a moment ago
-// (B82 was the Settings view turning the notebook behind the page): the form
+// (the Settings view once turned the notebook behind the page): the form
 // comes back from the notebook's view to the dialog for it.
 await pjMenu('alpha');
 await page.click('.doc .projtab .pcard[data-row="alpha"] [data-rn]');
@@ -2519,7 +2726,7 @@ await page.click('#rnCancel');
 await page.waitForFunction(() => $('rnmodal').hidden, null, { timeout: 5000 });
 await page.evaluate(() => openProjectsTab());
 await page.waitForSelector('.doc .projtab .pcard', { timeout: 15000 });
-await page.evaluate(n => renameProject(n), 'alpha');  // the settings form (the row's gear went in R119 step 3)
+await page.evaluate(n => renameProject(n), 'alpha');  // the settings form (the row's gear went)
 await page.waitForSelector('#rnmodal:not([hidden])');
 await page.click('#rnCancel');
 
@@ -2527,16 +2734,16 @@ await page.click('#rnCancel');
 // about. Declining the restart used to return before anything was written, so
 // somebody who wanted the setting kept and their conversation left alone got
 // neither, and restarting the session by hand afterwards changed nothing,
-// because there was nothing stored to read (B88).
+// because there was nothing stored to read.
 await section("Saving and interrupting are two decisions, and only one of them is asked", async () => {
   tmuxNew('claude-alpha', `${DIR}/ws/alpha`);
-  await refreshUntil(page, () => liveSessions().has(myClaude('alpha')),
+  await refreshUntil(page, () => liveSessions().has(myAgentSession('', 'alpha')),
                      { timeout: 20000 });
-  await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went in R119 step 3)
+  await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
   await page.waitForSelector('#rnmodal:not([hidden])');
   await page.selectOption('#rnAsks', 'fewer');
-  // Both answers are on the section's bar from the start (the operator,
-  // 10 Oct): a first press that only asked saved nothing for whoever pressed
+  // Both answers are on the section's bar from the start:
+  // a first press that only asked saved nothing for whoever pressed
   // it once and moved on.
   const before = page.dialogs.length;
   await page.waitForSelector('.rnbar[data-rnbar="yours"] [data-rnkeep]:not([hidden])', { timeout: 10000 });
@@ -2553,11 +2760,12 @@ await section("Saving and interrupting are two decisions, and only one of them i
   await refreshUntil(page, () => (state?.projects || [])
     .find(p => p.name === 'alpha')?.yours?.asks === 'fewer', { timeout: 20000 });
   ok(true, '...and keeping it running still saves the setting');
-  ok(await page.evaluate(() => liveSessions().has(myClaude('alpha'))),
+  ok(await page.evaluate(() => liveSessions().has(myAgentSession('', 'alpha'))),
      '...while the session it declined to restart is still running');
-  ok(await page.$eval('.rnbar[data-rnbar="yours"]', b => !b.querySelector('[data-rnsave]').hidden && b.querySelector('[data-rnsave]').disabled
-       && !document.getElementById('rnmodal').hidden),
-     '...and the bar goes quiet with the form still open');
+  const quiet = await page.$eval('.rnbar[data-rnbar="yours"]', b => ({ save: !b.querySelector('[data-rnsave]').hidden && b.querySelector('[data-rnsave]').disabled,
+    open: !document.getElementById('rnmodal').hidden, said: b.querySelector('.state').textContent }));
+  ok(quiet.save && quiet.open && quiet.said === 'Saved',
+     `...and the bar goes quiet with the form still open, saying it saved (${JSON.stringify(quiet)})`);
   // The other answer: saved, and the session ended for the next press of
   // Claude to start on the new setting.
   await page.selectOption('#rnAsks', '');
@@ -2566,39 +2774,87 @@ await section("Saving and interrupting are two decisions, and only one of them i
   ok(true, '...and names only what changed this time');
   ok(!(await sectSave(page, 'yours', { end: true })), 'Save and end it saves');
   await page.click('#rnCancel');
-  await refreshUntil(page, () => !liveSessions().has(myClaude('alpha')), { timeout: 20000 });
+  await refreshUntil(page, () => !liveSessions().has(myAgentSession('', 'alpha')), { timeout: 20000 });
   ok(await page.evaluate(() => ((state?.projects || []).find(p => p.name === 'alpha')?.yours?.asks || '') === ''),
      'Save and end it saves the setting and ends the session');
   tmuxNew('claude-alpha', `${DIR}/ws/alpha`);
-  await refreshUntil(page, () => liveSessions().has(myClaude('alpha')), { timeout: 20000 });
+  await refreshUntil(page, () => liveSessions().has(myAgentSession('', 'alpha')), { timeout: 20000 });
   // A change a running session reads when it is used (the build command)
   // asks nothing.
-  await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went in R119 step 3)
+  await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
   await page.waitForSelector('#rnmodal:not([hidden])');
   const wasBuild = await page.$eval('#rnBuildCmd', e => e.value);
   await page.fill('#rnBuildCmd', wasBuild + ' && make all');
   const plain = await page.$eval('.rnbar[data-rnbar="build"]', b => !b.querySelector('[data-rnsave]').hidden && b.querySelector('[data-rnend]').hidden);
   await saveDialog(page);
-  ok(plain && await page.evaluate(() => liveSessions().has(myClaude('alpha'))) && page.dialogs.length === before,
+  ok(plain && await page.evaluate(() => liveSessions().has(myAgentSession('', 'alpha'))) && page.dialogs.length === before,
      'a change the session reads when it is used (the build command) asks nothing and ends nothing');
-  await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went in R119 step 3)
+  await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
   await page.waitForSelector('#rnmodal:not([hidden])');
   await page.fill('#rnBuildCmd', wasBuild);
   await saveDialog(page);
+  // The press answers at once: the read of the space a save makes first
+  // held the bar still for seconds on a busy controller, Save lit and nothing
+  // said, which read as a press that did nothing.
+  await section("a section's Save says Saving on the press, before the read it waits on", async () => {
+    await page.evaluate(n => renameProject(n), 'alpha');
+    await page.waitForSelector('#rnmodal:not([hidden])');
+    await page.fill('#rnBuildCmd', wasBuild + ' && make slow');
+    await page.waitForFunction(() => !document.querySelector('.rnbar[data-rnbar="build"] [data-rnsave]').disabled, null, { timeout: 5000 });
+    // Every read asked meanwhile is held, the poll's too, and all of them let
+    // go; the stand-in passes straight through after, for whatever kept it.
+    await page.evaluate(() => { window.__realRefresh = refresh; window.__heldRefresh = [];
+      refresh = (...a) => window.__heldRefresh ? new Promise(r => { window.__heldRefresh.push(() => r(window.__realRefresh(...a))); })
+                                               : window.__realRefresh(...a); });
+    await page.click('.rnbar[data-rnbar="build"] [data-rnsave]');
+    const held = await page.$eval('.rnbar[data-rnbar="build"]', b => ({ word: b.querySelector('[data-rnsave]').getAttribute('aria-busy') === 'true' && b.querySelector('[data-rnsave]').getAttribute('aria-label'),
+      dead: [...b.querySelectorAll('[data-rnsave],[data-rnrevert]')].every(x => x.disabled), waiting: window.__heldRefresh.length > 0 }));
+    await page.evaluate(() => { refresh = window.__realRefresh; const held = window.__heldRefresh; window.__heldRefresh = null; held.forEach(go => go()); });
+    await page.waitForFunction(() => document.querySelector('.rnbar[data-rnbar="build"] .state').textContent === 'Saved', null, { timeout: 15000 });
+    ok(/Saving/.test(held.word) && held.dead && held.waiting,
+       `...its verbs dead and the button busy, saying Saving, while the read is held (${JSON.stringify(held)}), then Saved`);
+    await page.fill('#rnBuildCmd', wasBuild);
+    await saveDialog(page);
+  });
+  // A saved value spelled another way is no change: a list without the
+  // space after its commas, a line with spaces around it. The saved side is
+  // stood in on the form's own record of what it opened on, as a value kept
+  // through the API would come.
+  await page.evaluate(n => renameProject(n), 'alpha');
+  await page.waitForSelector('#rnmodal:not([hidden])');
+  const same = await page.evaluate(() => {
+    const p = { prefs: { outputs: ['a/*.apk ', ' b/*.xpi'], build: ' make ', test: 'make check ', capture_days: 7, snapshot_days: 14, dev_keep: 3 },
+                yours: { git_name: ' Ann ', git_email: 'ann@example.org ' } };
+    const was = rnPrefWas;
+    rnPrefWas = { ...was, ...Object.fromEntries(RN_SIMPLE.filter(f => f.norm).map(f => [f.k, rnFieldOf(f, p)])) };
+    const set = (id, v) => { document.getElementById(id).value = v; };
+    const keep = Object.fromEntries(RN_SIMPLE.filter(f => f.norm).map(f => [f.id, document.getElementById(f.id).value]));
+    set('rnOutputs', 'a/*.apk,b/*.xpi'); set('rnBuildCmd', 'make  '); set('rnTestCmd', '  make check');
+    set('rnGitName', 'Ann'); set('rnGitEmail', ' ann@example.org'); set('rnCaptureDays', '7');
+    const quiet = { build: rnSectChanges('build').said, yours: rnSectChanges('yours').said, opened: rnPrefWas.outputs };
+    set('rnOutputs', 'a/*.apk');
+    const moved = rnSectChanges('build').said;
+    for (const [id, v] of Object.entries(keep)) set(id, v);
+    rnPrefWas = was;
+    return { ...quiet, moved };
+  });
+  ok(same.build.length === 0 && same.yours.length === 0 && same.opened === 'a/*.apk, b/*.xpi' && same.moved.join() === 'Outputs',
+     `a list typed without its spaces and a line typed with spaces around it read as the saved value, and a real change still counts (${JSON.stringify(same)})`);
+  await page.click('#rnCancel');
   // Back to the default, so nothing after this runs against a project whose
   // sessions were left on another mode. The session goes FIRST: with nothing
   // running there is nothing to interrupt, so this save asks nothing and the
   // standing accept-everything dialog handler is not put in the way of it.
   tmuxKill('claude-alpha');
-  await refreshUntil(page, () => !liveSessions().has(myClaude('alpha')),
+  await refreshUntil(page, () => !liveSessions().has(myAgentSession('', 'alpha')),
                      { timeout: 20000 });
-  await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went in R119 step 3)
+  await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
   await page.waitForSelector('#rnmodal:not([hidden])');
   await page.click('#rnCancel');
 });
 
 // Ghosted where no session can start: a project locked against this account,
-// which for its owner is an administrator's lock (R119). Unlike the credential
+// which for its owner is an administrator's lock. Unlike the credential
 // fields above there is no typing that brings this back, so the reason is the
 // whole message.
 writeFileSync(`${DIR}/state/locked-projects.json`, JSON.stringify({ gamma: { by: 'u_0000aaaa', admin: true }, delta: { by: 'u_0000aaaa', admin: true } }));
@@ -2613,20 +2869,49 @@ ok(/locked by an administrator/.test(await page.$eval('#rnPrefHint', e => e.text
 await page.click('#rnCancel');
 writeFileSync(`${DIR}/state/locked-projects.json`, JSON.stringify({ delta: { by: 'u_0000aaaa', admin: true } }));   // the fixture's own lock, kept
 await refreshUntil(page, () => !(state?.projects || []).some(p => p.name === 'gamma' && p.locked), { timeout: 15000 });
+// The one form is every space's in turn. A Save waits on a read of the
+// spaces before it sends, and one whose settings were opened on another
+// space during that wait sends nothing: read after the wait, the name it
+// sent was the other space's.
+await section("a Save whose settings moved to another space sends nothing", async () => {
+  const sent = [];
+  const hold = async route => {
+    sent.push(route.request().url().replace(/^.*\/api\//, '') + ' ' + (route.request().postData() || ''));
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'held by the suite' }) });
+  };
+  await page.route('**/api/rename', hold);
+  await page.route('**/api/prefs', hold);
+  const r = await page.evaluate(async () => {
+    renameProject('alpha');
+    document.getElementById('rnName').value = 'alpha renamed';
+    const real = window.refresh;
+    // The wait, stood in: the settings are opened on another space in it.
+    window.refresh = async () => { window.refresh = real; renameProject('gamma'); };
+    let saved;
+    try{ saved = await rnSubmit('project'); }finally{ window.refresh = real; }
+    const out = { saved, now: rnFor, name: document.getElementById('rnName').value };
+    closeRename();
+    return out;
+  });
+  await page.unroute('**/api/rename', hold);
+  await page.unroute('**/api/prefs', hold);
+  ok(r.saved === false && r.now === 'gamma' && !sent.length,
+     `nothing is sent for the space whose settings were left, and the other's form is as it opened (${JSON.stringify(r)} ${sent.join(' | ').slice(0, 120)})`);
+});
 // ep.silon is linked and cannot push, which is the third state the chain has
 // to have an answer for: not a form to fill in, and not an empty box either.
 await pjMenu('ep.silon');
 await page.click('.doc .projtab [data-l="ep.silon"]');
-await page.waitForSelector('#rnmodal:not([hidden])');
+await page.waitForFunction(() => /ep\.silon\/settings/.test(location.hash)
+  && document.querySelector('.nbsettings details[data-sect="rn:repo"]')?.checkVisibility(), null, { timeout: 15000 }).catch(() => {});
 ok(await page.$eval('#rnTokenField', el => el.hidden)
-   && !await page.$eval('#rnGitNone', el => el.hidden),
+   && await page.$eval('#rnGitNone', el => el.checkVisibility()),
    '...and a read-only project is told there is nothing to set, not shown a blank field');
-ok(await page.$$eval('.rnbar', bs => bs.every(b => !b.checkVisibility())),
+ok(await page.$$eval('.rnbar[data-rnbar="repo"]', bs => bs.every(b => !b.checkVisibility())),
    '...with no Save to press, since nothing there can be saved');
 // Back to alpha's dialog: everything below is about the name field, and a
 // collision check run against the wrong project's name proves nothing.
-await page.click('#rnCancel');
-await page.evaluate(() => renameProject('alpha'));
+await page.evaluate(() => { openProjectsTab(); renameProject('alpha'); });
 await page.waitForSelector('#rnmodal:not([hidden])');
 await page.fill('#rnName', 'gamma');
 ok(await page.$eval('#rnName', el => el.classList.contains('bad')),
@@ -2715,7 +3000,7 @@ await section("the theme crossfades", async () => {
   const was = await bg();
   // To a scheme the page is not already on: one an earlier check left on
   // Nostromo swapped to Nostromo again, changed nothing and read as no
-  // swap at all (B487).
+  // swap at all.
   const swap = await page.evaluate(() => {
     applyTheme(document.documentElement.dataset.theme === 'nostromo' ? 'ember' : 'nostromo');
     return { during: document.documentElement.classList.contains('theming'),
@@ -2785,13 +3070,13 @@ await section("one field skin, everywhere", async () => {
 
 // ---- one frame ---------------------------------------------------------
 // At a desk the terminal's frame ends at its panes: the band that stood
-// under them held Commands alone, which is gone (the operator, 12 Nov), and
+// under them held Commands alone, which is gone, and
 // the terminal's keys float over it. A band drawn there again, or a gap
 // left where it was, is what this measures.
 await section("one frame", async () => {
   await page.evaluate(() => { const b = [...document.querySelectorAll('button')]
     .find(x => /^Terminal$/.test(x.textContent.trim())); b && b.click(); });
-  // A terminal in the dock, in front (R218 step 4).
+  // A terminal in the dock, in front.
   await page.evaluate(() => { const t = tabs.find(x => x.kind === 'term'); if (t) dockShow(t.id); });
   // The terminal the dock's, and drawn.
   await page.waitForFunction(() => { const t = tabs.find(x => x.kind === 'term');
@@ -2811,8 +3096,8 @@ await section("the logs, in the gear menu", async () => {
   const LD = `${DIR}/state/logs`;
   execFileSync('mkdir', ['-p', LD]);
   const old = Date.now() / 1000 - 90 * 86400;
-  for (const [n, age] of [['builderbot.log', 0], ['builderbot.log.1', 0],
-                          ['builderbot.log.9', 90], ['docker.log', 0],
+  for (const [n, age] of [[`${SLUG}.log`, 0], [`${SLUG}.log.1`, 0],
+                          [`${SLUG}.log.9`, 90], ['docker.log', 0],
                           ['not-ours.log.4', 90]]){
     writeFileSync(`${LD}/${n}`, 'x'.repeat(64));
     if (age) utimesSync(`${LD}/${n}`, old, old);
@@ -2822,11 +3107,11 @@ await section("the logs, in the gear menu", async () => {
      'the log policy defaults to thirty days, and rides on the status poll');
 
   const set = await api('/api/logs', { action: 'days', days: 30 });
-  ok(set.body.removed >= 1 && !existsSync(`${LD}/builderbot.log.9`),
+  ok(set.body.removed >= 1 && !existsSync(`${LD}/${SLUG}.log.9`),
      'a generation past the policy is pruned when the policy is applied');
   ok(existsSync(`${LD}/not-ours.log.4`),
      '...and a file this container did not write is left alone, however old');
-  ok(existsSync(`${LD}/builderbot.log`),
+  ok(existsSync(`${LD}/${SLUG}.log`),
      '...as is the live one, which this session is still writing to');
 
   // Through the button, because that is the whole point of it: lowering the
@@ -2883,8 +3168,8 @@ await section("the logs, in the gear menu", async () => {
      'a policy that is not a number is refused rather than defaulted');
 
   const cleared = await api('/api/logs', { action: 'clear' });
-  ok(cleared.body.removed === 1 && !existsSync(`${LD}/builderbot.log.1`)
-     && existsSync(`${LD}/builderbot.log`) && existsSync(`${LD}/not-ours.log.4`),
+  ok(cleared.body.removed === 1 && !existsSync(`${LD}/${SLUG}.log.1`)
+     && existsSync(`${LD}/${SLUG}.log`) && existsSync(`${LD}/not-ours.log.4`),
      'Clear takes the kept generations and nothing else');
 
   // Downloads are links, because a browser saves a link and this is megabytes
@@ -2894,10 +3179,10 @@ await section("the logs, in the gear menu", async () => {
     return { status: r.status, cd: r.headers.get('content-disposition'),
              body: await r.text() };
   });
-  ok(dl.status === 200 && /===== builderbot\.log =====/.test(dl.body)
+  ok(dl.status === 200 && new RegExp(`===== ${SLUG}\\.log =====`).test(dl.body)
      && /===== docker\.log =====/.test(dl.body),
      'the session download is every stream of this boot in one file');
-  ok(/attachment; filename="builderbot-session\.log"/.test(dl.cd || ''),
+  ok((dl.cd || '').includes(`attachment; filename="${SLUG}-session.log"`),
      '...offered as a download rather than rendered into the tab');
   const arc = await page.evaluate(async () => {
     const r = await fetch('/logs/download?what=archive');
@@ -2907,16 +3192,16 @@ await section("the logs, in the gear menu", async () => {
   ok(arc.status === 200 && arc.ct === 'application/gzip' && arc.len > 0,
      'and the whole archive comes back as a tarball');
   // ...and the diagnostics, with what sessions reported about AerieOS in
-  // them (the operator, 24 Sep): a zip from a link beside the logs, the
+  // them: a zip from a link beside the logs, the
   // report as diagnostics.json and each conversation a report carries as a
-  // file of its own beside it (the operator, 2 Oct).
+  // file of its own beside it.
   const dg = await page.evaluate(async () => {
     const r = await fetch('/logs/download?what=diag');
     const b = new Uint8Array(await r.arrayBuffer());
     let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192));
     return { status: r.status, ct: r.headers.get('content-type'),
              cd: r.headers.get('content-disposition'), zip: btoa(s),
-             // The bug reports section's markup (the operator, 26 Oct: the
+             // The bug reports section's markup (the
              // download is where the reports it carries are), not the logs'.
              link: /<a class="btnish" href="\/logs\/download\?what=diag" download/.test(reportsSection())
                && !/what=diag/.test(logSection()) };
@@ -2925,9 +3210,9 @@ await section("the logs, in the gear menu", async () => {
 import base64, io, json, sys, zipfile
 z = zipfile.ZipFile(io.BytesIO(base64.b64decode(sys.stdin.read())))
 print(json.dumps({"names": z.namelist(), "diag": json.loads(z.read("diagnostics.json"))}))`], { input: dg.zip, encoding: 'utf8' }));
-  ok(dg.status === 200 && dg.ct === 'application/zip' && /builderbot-diagnostics-\d{8}-\d{4}\.zip/.test(dg.cd || '')
-     && 'controller' in inZip.diag && Array.isArray(inZip.diag.reports) && dg.link,
-     `the diagnostics download beside them as a zip, diagnostics.json with the reports in it (${dg.cd}; ${inZip.names.join(', ')})`);
+  ok(dg.status === 200 && dg.ct === 'application/zip' && new RegExp(`${SLUG}-diagnostics-\\d{8}-\\d{4}\\.zip`).test(dg.cd || '')
+     && 'controller' in inZip.diag && Array.isArray(inZip.diag.reports) && dg.link && inZip.diag.format === 1 && Object.keys(inZip.diag)[0] === 'format',
+     `the diagnostics download beside them as a zip, diagnostics.json with its format first and the reports in it (${dg.cd}; ${inZip.names.join(', ')})`);
 });
 
 // The command pin and the project pin are different features that spent an
@@ -2946,13 +3231,13 @@ ok((await api('/api/pin', { name: 'alpha', pinned: true })).status === 400,
    'a space name is not a command, and the command pin says so');
 ok((await api('/api/project-pin', { name: 'lx-free', pinned: true })).status === 400,
    '...and a command name is not a project');
-// The bb commands left the panel (the operator, 17 Oct): every one has its
+// The bb commands left the panel: every one has its
 // page, so a pin names a Linux or git command and a bb one is not a command.
 ok((await api('/api/pin', { name: 'status', pinned: true })).status === 400,
    '...and a bb command is no longer one to pin');
 await api('/api/pin', { name: 'lx-free', pinned: false });
 
-// ---- a project on several nodes: one chooser, a part per node (R82) --------
+// ---- a project on several nodes: one chooser, a part per node --------
 // The press opens a chooser with each node under its name, what it has and
 // how busy it is: Resume and New conversation where this account is signed
 // in, that node's sign-in where it is not, and only the reason where a
@@ -2964,13 +3249,13 @@ await section("a project on several nodes", async () => {
   // plant and the read put the server's rows back, which have one node.
   await holdPoll(page);
   const plant = (patch) => page.evaluate(p2 => {
-    state.claude_auth = { nodes: { n_ubu: { email: 'tester@example.com', plan: 'max' } } };
+    state.agent_auth = { ...(state.agent_auth || {}), claude: { nodes: { n_ubu: { email: 'tester@example.com', plan: 'max' } } } };
     Object.assign(state.projects.find(x => x.name === 'alpha'), p2); drawProjects(state.projects); }, patch);
   await plant({ locked: false, session_at: 'ubu', session_node: 'n_ubu', session_why: '', held: '',
     last_claude: { id: 'abc123', when: Math.floor(Date.now() / 1000) - 7200 },
     session_nodes: [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu',
-                      sample: { cpu_pct: 7, mem_mb: 8192, mem_used_mb: 2048 }, gpu: 'NVIDIA RTX A2000', tools: ['python'] },
-                    { id: 'n_new', name: 'fresh', where: 'node', why: '', boot: 'b-new', sample: {}, gpu: '', tools: [] },
+                      sample: { cpu_pct: 7, mem_mb: 8192, mem_used_mb: 2048 }, gpu: 'NVIDIA RTX A2000', tools: ['python'], agents: ['claude'] },
+                    { id: 'n_new', name: 'fresh', where: 'node', why: '', boot: 'b-new', sample: {}, gpu: '', tools: [], agents: ['claude'] },
                     { id: 'n_rh', name: 'rh', where: 'refused', boot: '',
                       why: 'rh is offline. Sessions run on a node and nowhere else' }] });
   // Through the function the button calls: by this point in the file the
@@ -2982,7 +3267,7 @@ await section("a project on several nodes", async () => {
   await page.evaluate(() => { resumeFor = null; openClaude('alpha'); });
   // Read in the one evaluation that waits for it: the card repaints, and a
   // read after a separate wait found the menu mid-rebuild.
-  // One node at a time (the operator, 22 Oct): a switch of the nodes' names,
+  // One node at a time: a switch of the nodes' names,
   // the one the project works on picked, its facts on a quiet line, and a
   // line per agent there with its presses.
   const readMenu = () => page.waitForFunction(() => {
@@ -2990,13 +3275,13 @@ await section("a project on several nodes", async () => {
     if (!m || !m.querySelector('#rmNodeSel')) return null;
     return JSON.stringify({ nodes: [...m.querySelectorAll('#rmNodeSel option')].map(o => `${o.selected ? '*' : ''}${o.textContent.trim()}`),
       facts: m.querySelector('.rmfacts')?.textContent.trim() || '', state: m.querySelector('.rmstate')?.textContent.trim() || '',
-      // The Start band's lines (R143): a conversation to resume is a row of
+      // The Start band's lines: a conversation to resume is a row of
       // the Resume band under it, read apart.
       lines: [...m.querySelectorAll('.rmline:not(.rmconv)')].map(l => `${[...l.querySelector('.rmwho').children].map(e => e.textContent.trim()).join(' ')}: ${
         [...l.querySelectorAll('button')].map(b => b.textContent.trim()).join('/')}`),
       titles: [...m.querySelectorAll('.rmtitle')].map(t => t.textContent.trim()),
-      buttons: [...m.querySelectorAll('.rmline:not(.rmconv) button')].map(b => ({ text: b.textContent.trim(), node: b.dataset.node || b.dataset.signinNode,
-        kind: b.dataset.r ? 'resume' : b.dataset.n ? 'new' : b.dataset.signinNode ? 'signin' : '?', dead: b.disabled })) });
+      buttons: [...m.querySelectorAll('.rmline:not(.rmconv) button')].map(b => ({ text: b.textContent.trim(), node: b.dataset.node || b.dataset.nid,
+        kind: b.dataset.r ? 'resume' : b.dataset.anew ? 'new' : b.dataset.asignin ? 'signin' : '?', dead: b.disabled })) });
   }, null, { timeout: 10000 }).then(h => h.jsonValue()).then(JSON.parse);
   const menu = await readMenu();
   ok(menu.nodes.join() === '*ubu,fresh,rh' && /^cpu 7%/.test(menu.facts) && /RTX A2000/.test(menu.facts),
@@ -3005,11 +3290,11 @@ await section("a project on several nodes", async () => {
      && menu.lines[0] === 'Claude: New' && menu.titles.join() === 'Start,Resume',
      `...and a Start band with a line for Claude there, New where this account is signed in, and a Resume band under it (${menu.lines.join(' | ')}; ${menu.titles.join()})`);
   // Start is one line, the agents installed on the node picked a pulldown
-  // and the picked one's press beside it (the operator, 26 Oct); an agent
+  // and the picked one's press beside it; an agent
   // not installed there is not in it.
   const pull = await page.evaluate(async () => {
     const p = state.projects.find(x => x.name === 'alpha'), n = p.session_nodes.find(x => x.id === 'n_ubu');
-    const was = n.agents; n.agents = agentsLive().filter(a => a.id !== 'claude').slice(0, 1).map(a => a.id);
+    const was = n.agents; n.agents = ['claude', ...agentsLive().filter(a => a.id !== 'claude').slice(0, 1).map(a => a.id)];
     placeResumeMenu(); await new Promise(r => setTimeout(r, 200));
     const sel = document.querySelector('#resumemenu #rmAgentSel');
     const out = { opts: [...(sel?.options || [])].map(o => o.value), lines: document.querySelectorAll('#resumemenu .rmgroup:has(#rmAgentSel) .rmline').length };
@@ -3032,7 +3317,7 @@ await section("a project on several nodes", async () => {
   ok(/^rh is offline/.test(gone.state) && !gone.lines.length,
      `...and one where no session can start, only its reason (${gone.state})`);
   await page.selectOption('#rmNodeSel', 'n_ubu');
-  // The last session here answered on Fable: the next step's Model names it
+  // The last session here answered on Fable: Model under Start names it
   // on "Claude's default", read from the newest transcript.
   const slug = `${DIR}/ws/alpha`.replace(/\//g, '-');
   const tdir = `${DIR}/home/.claude/projects/${slug}`;
@@ -3040,57 +3325,55 @@ await section("a project on several nodes", async () => {
   writeFileSync(`${tdir}/aaaaaaaa-0000-4000-8000-000000000001.jsonl`,
     '{"type":"user","message":{"role":"user","content":"hi"}}\n'
     + '{"type":"assistant","message":{"model":"claude-fable-5-1","role":"assistant","content":[]}}\n');
+  // What New starts on is under the agent's line
+  // (the step of its own was a fourth press for two picks already
+  // kept): Model and Effort, this account's for the space, with the last
+  // session's model named on the default; New starts at once.
+  await page.evaluate(() => { resumeModelNow = { project: '', model: '' }; placeResumeMenu(); });
+  await page.waitForFunction(() => /last session: Fable/.test(document.querySelector('#resumemenu #rmStartModel option[value=""]')?.textContent || ''),
+                             null, { timeout: 8000 });
+  const step = await page.$eval('#resumemenu', m => ({
+    models: [...m.querySelectorAll('#rmStartModel option')].map(o => o.value), efforts: [...m.querySelectorAll('#rmStartEffort option')].map(o => o.value),
+    labels: [...m.querySelectorAll('.rmstarton label')].map(l => l.textContent.trim()), steps: !!m.querySelector('#rmModel, [data-start]') }));
+  ok(step.models.includes('opus') && step.models.includes('fable') && step.efforts.includes('high')
+     && step.labels.join() === 'Model,Effort' && !step.steps,
+     `New's Model and Effort are under Start, naming the last session's model on the default, with no step of their own (${JSON.stringify(step)})`);
   // The chooser is the house dialog: over the dimmed page, centered as every
-  // dialog is, its box titled, its lines field bands, its presses the box's
-  // foot, held where it opened while its step changes.
+  // dialog is, its box titled, its lines field bands, Close its foot, held
+  // where it opened while its picks change.
   const top1 = await page.evaluate(() => { const d = document.getElementById('rmModal');
     return d && !d.hidden ? Math.round(d.querySelector('.box').getBoundingClientRect().top) : null; });
-  await page.waitForFunction(() => { const b = document.querySelector('#resumemenu [data-n][data-node="n_ubu"]');
-    if (!b) return false; b.click(); return true; }, null, { timeout: 10000 });
-  // New conversation picked: the menu turns to the model and effort to start
-  // on, with Start (the operator, 12 Oct), and starts nothing yet.
-  await page.waitForSelector('#resumemenu #rmModel', { timeout: 10000 });
-  await page.waitForFunction(() => /last session: Fable/.test(document.querySelector('#rmModel option[value=""]')?.textContent || ''),
-                             null, { timeout: 8000 });
-  const step = await page.$eval('#resumemenu', m => ({ text: `${m.querySelector('.rmhead b')?.textContent.trim()} ${m.querySelector('.rmhead .rmfacts')?.textContent.trim()}`,
-    models: [...m.querySelectorAll('#rmModel option')].map(o => o.value), efforts: [...m.querySelectorAll('#rmEffort option')].map(o => o.value),
-    buttons: [...m.querySelectorAll('button')].map(b => b.textContent.trim()) }));
-  ok(/^A new Claude conversation Claude Code on ubu$/.test(step.text) && step.models.includes('opus') && step.models.includes('fable')
-     && step.efforts.includes('high') && step.buttons.join() === 'Start,Back'
-     && !(await page.evaluate(() => tabs.some(t => t.kind === 'term' && String(t.arg) === 'claude:alpha:n:n_ubu'))),
-     `...New conversation turns the menu to Model and Effort with Start, naming the last session's model on the default, and starts nothing yet (${step.text}; ${step.buttons.join(' | ')})`);
+  await page.selectOption('#rmStartModel', 'sonnet');
+  await page.selectOption('#rmStartEffort', 'high');
   const dlg = await page.evaluate(() => { const d = document.getElementById('rmModal'), b = d?.querySelector(':scope > .box');
     const r = b?.getBoundingClientRect();
     return { up: !!d && !d.hidden, inIt: b?.id === 'resumemenu', dim: d ? getComputedStyle(d).backgroundColor : '',
              top: r ? Math.round(r.top) : null, h3: !!b?.querySelector(':scope > h3'), fields: b ? b.querySelectorAll(':scope > .field').length : 0,
-             foot: !!b?.querySelector(':scope > .foot [data-start]'), mid: r ? Math.round(r.top + r.height / 2) : null, vmid: Math.round(innerHeight / 2) }; });
+             foot: !!b?.querySelector(':scope > .foot [data-rmclose]'), mid: r ? Math.round(r.top + r.height / 2) : null, vmid: Math.round(innerHeight / 2) }; });
   ok(dlg.up && dlg.inIt && !/^rgba\(0, 0, 0, 0\)$|^transparent$/.test(dlg.dim) && dlg.h3 && dlg.fields >= 2 && dlg.foot
-     && Math.abs(dlg.mid - dlg.vmid) <= 2 && top1 !== null && dlg.top === top1,
-     `the chooser is the house dialog over the dimmed page, centered, titled, its lines fields and its presses the box's foot, held where it opened as its step changes (${JSON.stringify({ ...dlg, top1 })})`);
-  // A poll redraws the card: the step and what was picked stay.
-  await page.selectOption('#rmModel', 'sonnet');
-  await page.selectOption('#rmEffort', 'high');
-  await page.evaluate(() => refresh());
-  // No read still out, so the card is drawn again from the one just asked for.
-  await page.waitForFunction(() => !refreshBusy && !!document.querySelector('#rmModel') && !!document.querySelector('#rmEffort'),
-    null, { timeout: 10000 }).catch(() => {});
-  ok(await page.$eval('#rmModel', e => e.value) === 'sonnet' && await page.$eval('#rmEffort', e => e.value) === 'high',
-     '...and a poll redrawing the card keeps the step and the picks');
-  await page.click('#resumemenu [data-start]');
-  await page.waitForFunction(() => tabs.some(t => t.kind === 'term' && String(t.arg) === 'claude:alpha:n:n_ubu'), null, { timeout: 10000 });
+     && Math.abs(dlg.mid - dlg.vmid) <= 2 && top1 !== null && Math.abs(dlg.top - top1) <= 2,
+     `the chooser is the house dialog over the dimmed page, centered, titled, its lines fields and Close its foot, held where it opened as its picks change (${JSON.stringify({ ...dlg, top1 })})`);
+  // A pick is this account's for the space as it is made, which the
+  // launcher reads; a poll redrawing the card keeps it.
   await refreshUntil(page, () => { const y = (state?.projects || []).find(p => p.name === 'alpha')?.yours || {};
     return y.model === 'sonnet' && y.effort === 'high'; }, { timeout: 20000 });
-  ok(true, '...and Start saves them as this account\'s for the space, which the launcher reads, and opens the session');
+  await page.evaluate(() => refresh());
+  await page.waitForFunction(() => !refreshBusy && !!document.querySelector('#rmStartModel'), null, { timeout: 10000 }).catch(() => {});
+  ok(await page.$eval('#rmStartModel', e => e.value) === 'sonnet' && await page.$eval('#rmStartEffort', e => e.value) === 'high',
+     '...a pick is kept as this account\'s for the space as it is made, and a poll redrawing the card keeps it');
+  await page.click('#resumemenu [data-anew][data-node="n_ubu"]');
+  await page.waitForFunction(() => tabs.some(t => t.kind === 'term' && String(t.arg) === 'claude:alpha:n:n_ubu'), null, { timeout: 10000 });
+  ok(true, '...and New opens the session at once, on them');
   await (await fetch(URL.replace(/\/$/, '') + '/api/prefs', { method: 'POST',
     headers: OWNER,
     body: JSON.stringify({ project: 'alpha', model: '', effort: '' }) })).json();
-  rmSync(tdir, { recursive: true, force: true });
+  rmSync(tdir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   // The row planted again in the same evaluation as the read: a poll that
   // was already on its way when the hold went on lands whenever it lands.
   const tab = await page.evaluate(() => {
     const t = tabs.find(t => t.kind === 'term' && String(t.arg) === 'claude:alpha:n:n_ubu');
     const p = state.projects.find(x => x.name === 'alpha');
-    p.session_nodes = [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu' }, { id: 'n_rh', name: 'rh', where: 'refused', boot: '' }];
+    p.session_nodes = [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu', agents: ['claude'] }, { id: 'n_rh', name: 'rh', where: 'refused', boot: '' }];
     return { label: t.label, url: termArg(t.arg) }; });
   ok(tab.label === 'Claude: alpha (ubu)' && /:b:b-ubu$/.test(tab.url),
      `...and a pick opens the terminal on that node, named on the tab and stamped with that node's boot (${tab.label}; ${tab.url})`);
@@ -3099,24 +3382,24 @@ await section("a project on several nodes", async () => {
   // for that node, and the other nodes still offered beside it.
   const live = JSON.parse(await (await page.waitForFunction(() => {
     state.projects.find(x => x.name === 'alpha').session_nodes = [
-      { id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu' },
-      { id: 'n_new', name: 'fresh', where: 'node', why: '', boot: 'b-new' }];
-    state.sessions = [...(state.sessions || []).filter(s => s.name !== myClaude('alpha')),
-                      { name: myClaude('alpha'), node_id: 'n_ubu', attached: false }];
+      { id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu', agents: ['claude'] },
+      { id: 'n_new', name: 'fresh', where: 'node', why: '', boot: 'b-new', agents: ['claude'] }];
+    state.sessions = [...(state.sessions || []).filter(s => s.name !== myAgentSession('', 'alpha')),
+                      { name: myAgentSession('', 'alpha'), node_id: 'n_ubu', attached: false }];
     resumeFor = null; openClaude('alpha');
     const m = document.getElementById('resumemenu');
-    if (!m || !m.querySelector('[data-end]')) return null;
+    if (!m || !m.querySelector('[data-aend]')) return null;
     return JSON.stringify({ nodes: [...m.querySelectorAll('#rmNodeSel option')].map(o => `${o.selected ? '*' : ''}${o.textContent.trim()}`),
       line: [...(m.querySelector('.rmline.live .rmwho')?.children || [])].map(e => e.textContent.trim()).join(' '),
       fresh: [...m.querySelectorAll('.rmline:not(.live):not(.rmconv)')].map(l => `${l.querySelector('.rmwho b')?.textContent.trim()} ${l.querySelector('.rmsays')?.textContent.trim() || ''}:${
         [...l.querySelectorAll('button')].map(b => `${b.textContent.trim()}${b.dataset.slot ? '@' + b.dataset.slot : ''}`).join('/')}`),
-      buttons: [...m.querySelectorAll('.rmline.live button')].map(b => `${b.textContent.trim()}:${b.dataset.node || b.dataset.restart || b.dataset.end || b.dataset.signinNode || ''}`) });
+      buttons: [...m.querySelectorAll('.rmline.live button')].map(b => `${b.textContent.trim()}:${b.dataset.node || b.dataset.nid || ''}`) });
   }, null, { timeout: 10000 })).jsonValue());
   ok(live.nodes.join() === '*ubu · yours running,fresh' && live.line === 'Claude running · on ubu' && live.buttons.join() === 'Open:n_ubu,Restart:n_ubu,End:n_ubu',
      `with a session running on one node the press opens the chooser on that node, marked in the picker: yours on top with Open, Restart and End, the other node still in it (${live.nodes.join()}; ${live.line}; ${live.buttons.join(' | ')})`);
   ok(live.fresh[0] === 'Claude as Claude 2:New@2',
      `...and Start's New beside it opens a second Claude session, in a slot of its own (R143: ${live.fresh.join(' | ')})`);
-  // ...up to the project's cap (R143): a slot past it is refused at the
+  // ...up to the project's cap: a slot past it is refused at the
   // terminal, whatever asks for it, saying how many it lets each person run.
   {
     const cap = async n => (await fetch(URL.replace(/\/$/, '') + '/api/prefs', { method: 'POST',
@@ -3137,39 +3420,39 @@ await section("a project on several nodes", async () => {
     const real = endSession; let asked = null;
     window.endSession = async (name, node) => { asked = { name, node }; return { ok: true }; };
     const before = tabs.length;
-    document.querySelector('#resumemenu [data-end]').click();
+    document.querySelector('#resumemenu [data-aend]').click();
     await new Promise(r => setTimeout(r, 300));
     window.endSession = real;
     return { asked, dropped: before - tabs.length, open: !!document.getElementById('resumemenu'),
              tab: tabs.some(t => String(t.arg) === 'claude:alpha:n:n_ubu') };
   });
   ok(/End your Claude session on alpha on ubu\?/.test(page.dialogs.at(-1) || '') && ended.asked?.node === 'n_ubu'
-     && ended.asked?.name === await page.evaluate(() => myClaude('alpha')) && ended.dropped === 1 && !ended.tab && !ended.open,
+     && ended.asked?.name === await page.evaluate(() => myAgentSession('', 'alpha')) && ended.dropped === 1 && !ended.tab && !ended.open,
      `End session asks first, ends that node's session and drops its tab (${JSON.stringify(ended)})`);
-  // Restart (the operator, 12 Oct): the model and effort first, then the
+  // Restart: the model and effort first, then the
   // question, and only then the session ended and started again. Asked
   // first and ended at once, it left a person picking a model with no
   // session running, and a start racing the end needed a second press.
   {
     await page.waitForFunction(() => {
       state.projects.find(x => x.name === 'alpha').session_nodes = [
-        { id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu' }];
-      state.sessions = [...(state.sessions || []).filter(s => s.name !== myClaude('alpha')),
-                        { name: myClaude('alpha'), node_id: 'n_ubu', attached: false }];
+        { id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu', agents: ['claude'] }];
+      state.sessions = [...(state.sessions || []).filter(s => s.name !== myAgentSession('', 'alpha')),
+                        { name: myAgentSession('', 'alpha'), node_id: 'n_ubu', attached: false }];
       resumeFor = null; resumePick = null; openClaude('alpha');
-      return !!document.querySelector('#resumemenu [data-restart]');
+      return !!document.querySelector('#resumemenu [data-arestart]');
     }, null, { timeout: 10000 });
     const d0 = page.dialogs.length;
     const first = await page.evaluate(async () => {
       window.bbRestartLog = [];
-      window.realEnd = endSession; window.realStart = startClaude;
+      window.realEnd = endSession; window.realStart = startAgent;
       window.endSession = async (name, node) => {
         bbRestartLog.push(['end', node]);
         state.sessions = (state.sessions || []).filter(s => s.name !== name);
         return { ok: true };
       };
-      window.startClaude = (name, sid, node) => { bbRestartLog.push(['start', node]); resumePick = null; resumeFor = null; };
-      document.querySelector('#resumemenu [data-restart]').click();
+      window.startAgent = (id, name, sid, node) => { bbRestartLog.push(['start', node]); resumePick = null; resumeFor = null; };
+      document.querySelector('#resumemenu [data-arestart]').click();
       await new Promise(r => setTimeout(r, 300));
       const go = document.querySelector('#resumemenu [data-start]');
       return { label: go?.textContent.trim(), amber: !!go?.classList.contains('caution') && !go.classList.contains('danger'),
@@ -3180,7 +3463,7 @@ await section("a project on several nodes", async () => {
     const done = await page.evaluate(async () => {
       document.querySelector('#resumemenu [data-start]').click();
       for (let i = 0; i < 50 && !bbRestartLog.some(x => x[0] === 'start'); i++) await new Promise(r => setTimeout(r, 100));
-      window.endSession = realEnd; window.startClaude = realStart;
+      window.endSession = realEnd; window.startAgent = realStart;
       return bbRestartLog;
     });
     ok(page.dialogs.length === d0 && JSON.stringify(done) === JSON.stringify([['end', 'n_ubu'], ['start', '']]),
@@ -3190,16 +3473,16 @@ await section("a project on several nodes", async () => {
     // by itself: its agent takes the end at its next poll, a minute away
     // after its own update, and the page said to press Restart again.
     const waited = await page.evaluate(async () => {
-      const realEnd = endSession, realStart = startClaude, realPost = postJSON;
+      const realEnd = endSession, realStart = startAgent, realPost = postJSON;
       const log = [], said = [];
       let asks = 0;
       window.endSession = async () => ({ ok: true, gone: false, node: 'n_ubu', name: 'u_x~claude-alpha' });
       window.postJSON = async (path, body) => path === '/api/session' && body.action === 'gone'
         ? (log.push(['gone?', body.node, body.name]), { gone: ++asks >= 2 }) : realPost(path, body);
-      window.startClaude = () => log.push(['start']);
+      window.startAgent = () => log.push(['start']);
       const why = await restartNow('alpha', { restart: { id: 'n_ubu', name: 'ubu', several: false } }, t => said.push(t));
-      if (!why) startClaude();
-      window.endSession = realEnd; window.startClaude = realStart; window.postJSON = realPost;
+      if (!why) startAgent();
+      window.endSession = realEnd; window.startAgent = realStart; window.postJSON = realPost;
       return { why, log, said: said.filter(Boolean) };
     });
     ok(waited.why === '' && JSON.stringify(waited.log) === JSON.stringify([['gone?', 'n_ubu', 'u_x~claude-alpha'], ['gone?', 'n_ubu', 'u_x~claude-alpha'], ['start']])
@@ -3208,7 +3491,7 @@ await section("a project on several nodes", async () => {
   }
   // On a phone the Restart step stays on the screen, its Restart included,
   // with the model's longest choice in the box and nothing in it reaching
-  // past its edge (B140). Drawn by resumePicker itself, from alpha's card.
+  // past its edge. Drawn by resumePicker itself, from alpha's card.
   {
     const desk = page.viewportSize();
     // An XL phone, 449 wide: under 600 the two fields are one column.
@@ -3229,7 +3512,7 @@ await section("a project on several nodes", async () => {
       m.className = 'box resumemenu'; m.id = 'resumemenu';
       slot.hidden = false;
       resumePicker(state.projects.find(x => x.name === 'alpha'), m, slot,
-                   [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '' }], false);
+                   [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '', agents: ['claude'] }], false);
       const go = m.querySelector('[data-start]');
       const far = Math.max(...[...m.querySelectorAll('*')].map(e => e.getBoundingClientRect().right));
       const out = { slot: true, menu: Math.round(m.getBoundingClientRect().right), go: Math.round(go?.getBoundingClientRect().right || 0),
@@ -3248,7 +3531,8 @@ await section("a project on several nodes", async () => {
       await page.evaluate(() => { resumeFor = null; openClaude('alpha'); });
       await page.waitForFunction(() => !document.getElementById('rmModal')?.hidden && !!document.querySelector('#resumemenu [data-rmclose]'), null, { timeout: 10000 }).catch(() => {});
       if (how === 'close') await page.click('#resumemenu [data-rmclose]');
-      else if (how === 'backdrop') await page.mouse.click(4, 860);
+      // Inside the page: a press below its 800px is no press in Firefox.
+      else if (how === 'backdrop') await page.mouse.click(4, desk.height - 40);
       else await page.keyboard.press('Escape');
       await page.waitForFunction(() => document.getElementById('rmModal')?.hidden && !document.getElementById('resumemenu'), null, { timeout: 5000 }).catch(() => {});
       away[how] = await page.evaluate(() => !!document.getElementById('rmModal')?.hidden && !document.getElementById('resumemenu') && resumeFor === null);
@@ -3260,7 +3544,7 @@ await section("a project on several nodes", async () => {
   const one = await page.evaluate(() => {
     const p = state.projects.find(x => x.name === 'alpha');
     Object.assign(p, { session_nodes: [{ id: 'n_ubu', name: 'ubu', where: 'node', why: '', boot: 'b-ubu',
-      sample: { cpu_pct: 7, mem_mb: 8192, mem_used_mb: 2048 }, gpu: 'NVIDIA RTX A2000', tools: [] }] });
+      sample: { cpu_pct: 7, mem_mb: 8192, mem_used_mb: 2048 }, gpu: 'NVIDIA RTX A2000', tools: [], agents: ['claude'] }] });
     resumeFor = 'alpha'; drawProjects(state.projects);
     return [...(document.getElementById('resumemenu')?.querySelectorAll('.rmhead') || [])].map(e =>
       `${e.querySelector('b')?.textContent.trim()} ${e.querySelector('.rmfacts')?.textContent.trim() || ''}`);
@@ -3300,7 +3584,7 @@ await section("a project on several nodes", async () => {
   const bands = await page.evaluate(() => {
     state.claude_where = {};
     // A project with no session of this account's, so its note is said.
-    const p = { ...state.projects.find(x => x.name === 'alpha'), name: 'bandtest', held: '', locked_me: false, claude_missing: '',
+    const p = { ...state.projects.find(x => x.name === 'alpha'), name: 'bandtest', held: '', locked_me: false, no_agent: '',
                 session_why: 'bb-sandbox-redhat was removed from the Nodes page. Pick another node in bandtest\'s settings, or enroll it again' };
     const has = h => /pband/.test(h) && /data-pnote-x/.test(h) && /was removed from the Nodes page/.test(h);
     pnoteOnShow('bandtest');
@@ -3311,7 +3595,7 @@ await section("a project on several nodes", async () => {
     const sameVisit = projectNote(p, true);
     pnoteOnShow('');
     pnoteOnShow('bandtest');
-    // An error is red, a wait yellow (the operator, 29 Oct).
+    // An error is red, a wait yellow.
     const waiting = projectNote({ ...p, session_why: 'bb-sandbox is reconnecting after the controller restarted', session_waiting: true }, true);
     return { band: has(shown), card: /pband/.test(card) ? 'band' : /pnote dim/.test(card) ? 'line' : card, away, sameVisit, back: has(projectNote(p, true)),
              red: /class="pnote bad pband"/.test(shown), yellow: /class="pnote warn pband"/.test(waiting) };
@@ -3337,17 +3621,16 @@ await section("a project on several nodes", async () => {
      `...and every facts line says the branch and the id the same way (${JSON.stringify(once)})`);
   await page.evaluate(() => { tabs = tabs.filter(t => !(t.kind === 'term' && String(t.arg).includes(':n:')));
     state.claude_where = {};
-    state.sessions = (state.sessions || []).filter(s => s.name !== myClaude('alpha')); drawPanes(); });
+    state.sessions = (state.sessions || []).filter(s => s.name !== myAgentSession('', 'alpha')); drawPanes(); });
   await freePoll(page);
   page.errors = [];
 });
 // ---- a dialog that scrolls says so, and opens at its top -------------------
 // On a short screen the project's settings dialog is taller than the room:
 // its title and its buttons stay put with their hairlines while what is
-// between them scrolls (the operator, 16 Oct: no black fades), it still
+// between them scrolls (no black fades), it still
 // knows which edge has more (the classes a list's hairline follows); and
-// closed and opened again it is back at its top, however far down it was
-// (the operator, 30 Sep).
+// closed and opened again it is back at its top, however far down it was.
 await section("a dialog that scrolls says so, and opens at its top", async () => {
   await page.setViewportSize({ width: 420, height: 560 });
   const box = '#rnmodal > .box';
@@ -3368,7 +3651,7 @@ await section("a dialog that scrolls says so, and opens at its top", async () =>
   const readsEnd = await page.$eval('#rnReads', l => [l.classList.contains('scrollup'), l.classList.contains('scrolldown')]);
   ok(reads.room > 0 && reads.down && !reads.up && /inset/.test(reads.shadow) && readsEnd[0] && !readsEnd[1],
      `a list that scrolls, the space's Reads, draws a hairline on the edge with more past it, and the other at its end (${JSON.stringify({ ...reads, shadow: reads.shadow.slice(0, 30), end: readsEnd })})`);
-  // To the end once the dialog has stopped growing (B741, B749): its
+  // To the end once the dialog has stopped growing: its
   // sections fill in after it opens (the Claude section's content is a
   // thousand pixels that land late), so a wait that succeeded at the first
   // height was read after the rest had arrived, with more below. Its height
@@ -3395,8 +3678,8 @@ await section("a dialog that scrolls says so, and opens at its top", async () =>
   await page.evaluate(() => closeRename());
   await page.setViewportSize({ width: 1280, height: 900 });
 });
-// A reload reads the page the address names beside the status read (the
-// operator, 18 Oct: it showed the boot's placeholder, then the page's own
+// A reload reads the page the address names beside the status read
+// (it showed the boot's placeholder, then the page's own
 // while only then asking for its data): its reads start before the status
 // read has answered, and each is asked once.
 // Where each of these reads was asked from, said when one is asked twice.
@@ -3435,6 +3718,8 @@ for (const [addr, reads] of [['#/people/users', ['/api/users', '/api/roles']],
   const twice = got.filter(g => g.n > 1).map(g => g.u);
   if (twice.length) console.log((await page.evaluate(us => window.__asks.filter(a => us.some(u => a.startsWith(u + ' '))), twice)).join('\n'));
   ok(got.every(g => g.n === 1 && g.early),
-     `a reload at ${addr} asks for the page's own data beside the status read, once each (at ${at}; ${got.map(g => `${g.u.replace(/\?.*/, '')} ${g.n}x${g.early ? ' early' : ' late'}`).join(', ')})`);
+     `a reload at ${addr} asks for the page's own data beside the status read, once each (at ${at}; ${got.map(g => `${g.u.replace(/\?.*/, '')} ${g.n}x${g.early ? ' early' : ' late'}`).join(', ')}${
+       // The address not taken: what the page asked on the way, and where it is, for a failure under load.
+       String(at).startsWith(addr) ? '' : `; asked: ${JSON.stringify(page.dialogs.slice(-2))}; now ${await page.evaluate(() => `${location.hash} ${tabOf(panes[0])?.kind}`)}`})`);
 }
 await done(browser);

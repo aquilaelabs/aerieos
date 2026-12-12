@@ -2,7 +2,7 @@
 // newest first with the first thing typed, and each downloadable as a text
 // that carries the words, every command Claude ran and what came back, and
 // never Claude's private reasoning nor another account's file.
-import { URL, launch, newPage, ok, done, ready, DIR, splitPick, section, REPO, aerie } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, DIR, splitPick, section, REPO, aerie, until } from './lib.mjs';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -43,7 +43,7 @@ const browser = await launch();
 const page = await newPage(browser);
 await page.goto(URL); await ready(page);
 // Your conversations are the project's notebook's, in its Sessions view
-// beside Overview (the operator, 22 Oct), no longer a section of Profile.
+// beside Overview, no longer a section of Profile.
 await page.evaluate(() => openProfileTab());
 await page.waitForSelector('.profiletab .snav [data-spick]', { timeout: 15000 });
 ok(!(await page.$('.profiletab .snav [data-spick="logs"]')) && !(await page.$('.profiletab .cvlogs')),
@@ -82,7 +82,7 @@ ok(!/SECRET REASONING/.test(got.text), "Claude's private reasoning is not in it"
 ok(!/SIDECHAIN WORDS/.test(got.text), 'a subagent side chain is not in it');
 ok(!/not a turn/.test(got.text), 'a summary line is not in it');
 
-// Read here (R83): the same conversation as turns in a dialog, Claude's
+// Read here: the same conversation as turns in a dialog, Claude's
 // commands folded under its turn with what each answered.
 await page.click(`${SESS} .cvlogs .artrow [data-cvread="conv-one-2026"]`);
 await page.waitForSelector('#cvModal:not([hidden]) .cvturn', { timeout: 15000 });
@@ -109,24 +109,24 @@ const empty = await page.evaluate(() => { const was = $('cvBody').innerHTML;
   $('cvBody').innerHTML = was; return h; });
 ok(empty < 260 && tall > empty * 2, `...and a conversation with nothing said in it is a dialog its own size (${empty}px, a read one ${tall}px)`);
 await page.click('#cvClose');
-// Any one of them resumed (the operator, 22 Oct: the Claude button resumes
-// only the last): Resume opens the chooser on that conversation, at the
-// model and effort step, and nothing starts until Start.
+// Any one of them resumed (the Claude button resumes
+// only the last): Resume opens the chooser with that conversation picked
+// under its Resume, whose press starts it, and nothing starts
+// until then.
 await page.click(`${SESS} .cvlogs .artrow [data-cvresume="conv-two-2025"]`);
-await page.waitForSelector('.resumemenu .rmhead', { state: 'attached', timeout: 10000 }).catch(() => {});
-const rm = await page.evaluate(() => ({ head: document.querySelector('.resumemenu .rmhead')?.textContent.replace(/\s+/g, ' ').trim() || '',
-  pick: typeof resumePick === 'object' && resumePick ? resumePick.sessionId : null,
+await page.waitForSelector('.resumemenu', { state: 'attached', timeout: 10000 }).catch(() => {});
+const rm = await page.evaluate(() => ({ open: resumeFor, pick: rmConv?.project === 'alpha' ? rmConv.id : null, step: !!resumePick,
   anchor: !!document.querySelector('[data-c="alpha"]'),
   said: (typeof notes !== 'undefined' ? notes : []).map(n => n.msg).join(' '),
   started: tabs.some(t => /:r:conv-two-2025/.test(String(t.arg))) }));
 // With Start Claude on show it opens the chooser there; without (Claude Code
 // not installed on this fixture's node) it says why rather than doing nothing.
-ok(!rm.started && (rm.anchor ? /Resume the Claude conversation/.test(rm.head) && rm.pick === 'conv-two-2025'
-                             : /not installed|cannot start/.test(rm.said)),
-   `Resume opens the chooser on the conversation picked, or says why it cannot, starting nothing yet (${JSON.stringify(rm)})`);
+ok(!rm.started && !rm.step && (rm.anchor ? rm.open === 'alpha' && rm.pick === 'conv-two-2025'
+                                         : /not installed|cannot start/.test(rm.said)),
+   `Resume opens the chooser with the conversation picked under Resume, or says why it cannot, starting nothing yet (${JSON.stringify(rm)})`);
 await page.evaluate(() => { resumePick = null; resumeFor = null; drawProjects(state.projects); });
 
-// A label, a note and Kept (R236, the operator, 12 Nov): Edit swaps a row's
+// A label, a note and Kept: Edit swaps a row's
 // fields in, Save says each to the controller, and the row is then read by
 // its label, its first words still under it.
 await section("A label, a note and Kept", async () => {
@@ -165,6 +165,25 @@ await section("A label, a note and Kept", async () => {
     await page.waitForFunction(() => /left off at the token test/.test(document.querySelector('.resumemenu .rmnote')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
     const picked = await page.evaluate(() => ({ note: document.querySelector('.resumemenu .rmnote')?.textContent || '', cv: document.querySelector('.resumemenu [data-cv]')?.dataset.cv || '' }));
     ok(/left off at the token test/.test(picked.note) && picked.cv === 'conv-two-2025', `picking one shows its note under it and points Resume at it (${JSON.stringify(picked)})`);
+    // A conversation goes on with its own agent, on that agent's kept
+    // model, whichever agent the Start line above is on: said under it only
+    // where the boxes above are another agent's.
+    const goes = await page.evaluate(async () => {
+      const m = () => document.querySelector('.resumemenu'), line = () => m()?.querySelector('.rmgoes')?.textContent || '';
+      const same = line(), other = [...(m()?.querySelector('#rmAgentSel')?.options || [])].map(o => o.value).find(v => v !== rmAgent.agent);
+      if (!other) return { same, other: '' };
+      const was = rmAgent;
+      rmAgent = { project: 'alpha', agent: other };
+      placeResumeMenu();
+      await new Promise(r => setTimeout(r, 200));
+      const said = line(), cv = m()?.querySelector('[data-cv]')?.dataset.cvagent || '';
+      rmAgent = was;
+      placeResumeMenu();
+      await new Promise(r => setTimeout(r, 200));
+      return { same, other, said, cv, first: agentFirst().id, back: line() };
+    });
+    ok(goes.same === '' && (!goes.other || (/^Goes on with Claude( on [^,.]+)?(, \w+ effort)?\.$/.test(goes.said) && goes.cv === goes.first && goes.back === '')),
+       `...and with another agent on the Start line it says what it goes on with, and nothing while the boxes above are its own (${JSON.stringify(goes)})`);
     await page.evaluate(() => document.querySelector('.resumemenu [data-rmall]')?.click());
     await page.waitForSelector(`${SESS} .cvlogs .artrow`, { timeout: 10000 });
     ok(await page.evaluate(() => !document.querySelector('.resumemenu') && !!document.querySelector('.nb .nbview[data-view="sessions"]:not([hidden]) .cvlogs')),
@@ -189,7 +208,7 @@ const none = await page.evaluate(async () => (await fetch('/api/transcript?proje
 ok(none === 400, `a space that is not one is refused as not a space (${none})`);
 
 // ---- a session reads its account's own conversations, on its project and on a read ----
-// The operator's ask (29 Sep): a session on alpha, with beta among alpha's
+// The operator's ask: a session on alpha, with beta among alpha's
 // reads, reads the account's conversations on beta, through aerie transcripts;
 // a project alpha does not read is not a project to it, and nothing of
 // another account's is ever found.
@@ -198,14 +217,14 @@ const betaTree = join(DIR, 'home', '.claude', 'projects', slug(join(DIR, 'ws', '
 mkdirSync(betaTree, { recursive: true });
 writeFileSync(join(betaTree, 'beta-chat-1.jsonl'), line(msg('user', 'Make the beta page blue')) + line(msg('assistant', [{ type: 'text', text: 'Blue it is.' }])));
 const token = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', 'alpha', 'test'], { encoding: 'utf8',
-  env: { ...process.env, BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).trim();
+  env: { ...process.env, AERIE_ROLE: 'controller', AERIE_TOKEN: '', DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws` } }).trim();
 const asSession = { headers: { Authorization: 'Bearer ' + token } };
 const sfetch = (path, opts = {}) => fetch(URL.replace(/\/$/, '') + path, { ...opts, headers: { ...(opts.headers || {}), ...asSession.headers } });
 await page.evaluate(async () => { await fetch('/api/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: 'alpha', reads: ['beta'] }) }); });
 const own = await (await sfetch('/api/transcripts?project=alpha')).json();
 ok(own.rows?.some(r => r.id === 'conv-one-2026'), `a session lists the account's conversations on its own space (${(own.rows || []).length})`);
-// Make visible and Delete are the person's, from the Sessions view's ⋯
-// (the operator, 22 Oct): a session reads conversations, it does not share
+// Make visible and Delete are the person's, from the Sessions view's ⋯:
+// a session reads conversations, it does not share
 // or delete them.
 const bySession = await (await sfetch('/api/transcripts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ project: 'alpha', id: 'conv-two-2025', action: 'share' }) })).json();
@@ -216,7 +235,7 @@ const rowOf = id => `${SESS} .artrow:has([data-cvresume="${id}"])`;
 await section("A person's own session says the same of their conversations", async () => {
   // A person's own session says the same of their conversations (aerie transcripts label).
   const cliS = (...a) => aerie(a, {
-    env: { BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''), BB_TOKEN: token, BB_PROJECT: 'alpha', XDG_CACHE_HOME: `${DIR}/cache-transcripts` } });
+    env: { AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''), AERIE_TOKEN: token, AERIE_PROJECT: 'alpha', XDG_CACHE_HOME: `${DIR}/cache-transcripts` } });
   const said = cliS('transcripts', 'label', 'conv-one-2026', 'Ticking', 'the', 'roadmap');
   const list2 = cliS('transcripts', 'list');
   ok(/conv-one-2026 is labeled: Ticking the roadmap/.test(said) && /conv-one-2026 .*Ticking the roadmap/.test(list2) && /conv-two-2025 .*kept {2}The worktree chat\n {6}note: left off at the token test next: the upgrade suite/.test(list2),
@@ -224,10 +243,10 @@ await section("A person's own session says the same of their conversations", asy
   const del = await sfetch('/api/transcripts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: 'alpha', id: 'conv-one-2026', action: 'delete' }) }).then(r => r.status, () => 0);
   ok(del === 403, `...while deleting one stays its person's, never a session's (${del})`);
 });
-// A row's ⋯ opened until its item shows (B384): a redraw landing between
+// A row's ⋯ opened until its item shows: a redraw landing between
 // the press and the menu replaced the row, and the menu opened on the one
 // taken away.
-// The press itself is inside the loop too (3 Nov): the menu shut by a
+// The press itself is inside the loop too: the menu shut by a
 // redraw between its item showing and the press left the press waiting
 // a minute on an item no longer visible.
 const pressInMenu = async (id, item) => {
@@ -242,14 +261,17 @@ await pressInMenu('conv-two-2025', '[data-cvshare]');
 // The row's text, not a pill: its agent already wears one.
 await page.waitForFunction(sel => /visible to every session/.test(document.querySelector(sel)?.textContent || ''),
                            rowOf('conv-two-2025'), { timeout: 10000 }).catch(() => {});
-const shared = await page.evaluate(async () => ((await (await fetch('/api/transcripts?project=alpha')).json()).rows || [])
-  .find(r => r.id === 'conv-two-2025')?.shared);
+// Drawn on the press (under a menu that shuts on it);
+// the controller follows.
+const convRows = () => page.evaluate(async () => (await (await fetch('/api/transcripts?project=alpha')).json()).rows || []);
+const shared = await until(async () => (await convRows()).find(r => r.id === 'conv-two-2025')?.shared, 10000);
 ok(shared === true && /visible to every session/.test(await page.$eval(rowOf('conv-two-2025'), e => e.textContent)),
-   `Make visible marks it visible to every session on the space (${shared})`);
+   `Make visible marks it visible to every session on the space, on the press (${shared})`);
 await pressInMenu('conv-two-2025', '[data-cvdel]');
 await page.waitForFunction(id => !document.querySelector(`[data-cvresume="${id}"]`), 'conv-two-2025', { timeout: 10000 }).catch(() => {});
-const gone = await page.evaluate(async () => ((await (await fetch('/api/transcripts?project=alpha')).json()).rows || []).map(r => r.id));
-ok(!gone.includes('conv-two-2025') && gone.includes('conv-one-2026'), `Delete removes that conversation and no other (${gone.join(', ')})`);
+await until(async () => !(await convRows()).some(r => r.id === 'conv-two-2025'), 10000);
+const gone = (await convRows()).map(r => r.id);
+ok(!gone.includes('conv-two-2025') && gone.includes('conv-one-2026'), `Delete removes that conversation on the press and no other (${gone.join(', ')})`);
 const onRead = await (await sfetch('/api/transcripts?project=beta')).json();
 ok(onRead.rows?.length === 1 && onRead.rows[0].id === 'beta-chat-1' && /Make the beta page blue/.test(onRead.rows[0].first),
    `...and on a space its own reads (${JSON.stringify(onRead.rows?.[0] || onRead)})`);
@@ -260,7 +282,7 @@ ok(readText.status === 200 && /You \(.*\):\nMake the beta page blue/.test(rj.tex
 const notRead = await sfetch('/api/transcripts?project=delta');
 ok(notRead.status === 400, `a space alpha does not read is not a space to the session (${notRead.status})`);
 const cli = (...a) => aerie(a, {
-  env: { BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''), BB_TOKEN: token, BB_PROJECT: 'alpha', XDG_CACHE_HOME: `${DIR}/cache-transcripts` } });
+  env: { AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''), AERIE_TOKEN: token, AERIE_PROJECT: 'alpha', XDG_CACHE_HOME: `${DIR}/cache-transcripts` } });
 const listed = cli('-p', 'beta', 'transcripts');
 ok(/^your conversations on beta, every agent's, newest first:\n  beta-chat-1  Claude /.test(listed) && /Make the beta page blue/.test(listed),
    `bb -p NAME transcripts lists the account's conversations on a read space, each marked with its agent (${listed.split('\n')[1]?.trim()})`);
@@ -269,7 +291,7 @@ ok(/^Conversation on beta, session beta-chat-1/.test(shown) && /You \(2026-09-28
    'aerie transcripts show ID prints one, stamped in the zone asked for');
 ok(/^your conversations on alpha, every agent's/.test(cli('transcripts', 'list')), 'and with no -p it is the session\'s own space');
 // A memory saved by a session is the account's on that repository, the one
-// the Memory view reads and every agent's briefing carries (R152).
+// the Memory view reads and every agent's briefing carries.
 const added = cli('memory', 'add', 'alpha-deploys', '--type', 'project', '--about', 'alpha deploys from its main branch', 'Deploys come from main; a tag starts one.');
 const mem = await page.evaluate(async () => ((await (await fetch('/api/memory?project=alpha')).json()).memories || [])
   .map(m => ({ name: m.name, hook: m.hook, type: m.type })));
@@ -280,7 +302,7 @@ ok(/alpha-deploys  \[project\]  alpha deploys from its main branch/.test(cli('me
 ok(/^your memories on beta|^no memories of yours on beta/.test(cli('-p', 'beta', 'memory')), 'bb -p NAME memory answers for another repository');
 ok(/^forgot alpha-deploys\.md on alpha/.test(cli('memory', 'forget', 'alpha-deploys'))
    && !(await page.evaluate(async () => ((await (await fetch('/api/memory?project=alpha')).json()).memories || []).some(m => m.name === 'alpha-deploys'))),
-   'aerie memory forget takes it out, the Memory view with it');
+   'aerie memory remove takes it out, the Memory view with it');
 await page.evaluate(async () => { await fetch('/api/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: 'alpha', reads: [] }) }); });
 await page.close();
 await done(browser);

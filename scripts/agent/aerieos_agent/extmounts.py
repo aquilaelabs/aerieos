@@ -1,4 +1,4 @@
-"""Other disks and shares on the controller's own machine (R162 step 4):
+"""Other disks and shares on the controller's own machine:
 the hello hands the record (a USB or eSATA disk by its by-id link, an SMB
 share, an NFS export, each with a name and whether it is on), and this
 mounts each at /mnt/other/NAME when it is on and its source is here, and
@@ -31,7 +31,7 @@ def _mounted(path):
 
 def _df(path):
     try:
-        st = statvfs_within(path)     # a share gone away does not hold the census (B980)
+        st = statvfs_within(path)     # a share gone away does not hold the census
         return st.f_frsize * st.f_blocks // 1048576, st.f_frsize * (st.f_blocks - st.f_bavail) // 1048576
     except OSError:
         return 0, 0
@@ -40,7 +40,7 @@ def _df(path):
 def disk_dev(source):
     """The device for a disk's by-id link: its first partition's link
     where one exists (a disk with a table), else the disk's own."""
-    root = env_or("BB_BY_ID", "/dev/disk/by-id")
+    root = env_or("AERIE_BY_ID", "/dev/disk/by-id")
     # One link's name in that folder, never a path out of it: ../../sda1
     # mounted any device.
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:+@-]{0,200}", source or ""):
@@ -58,7 +58,7 @@ def extmounts_now(state):
     for m in state.get("ext_mounts") or []:
         if not isinstance(m, dict) or not NAME_RE.fullmatch(str(m.get("name") or "")):
             continue
-        path = f"{env_or('BB_OTHER_ROOT', ROOT)}/{m['name']}"
+        path = f"{env_or('AERIE_OTHER_ROOT', ROOT)}/{m['name']}"
         mounted = _mounted(path)
         present = bool(disk_dev(str(m.get("source") or ""))) if m.get("kind") == "disk" else True
         size, used = _df(path) if mounted else (0, 0)
@@ -67,7 +67,7 @@ def extmounts_now(state):
     return out
 
 
-# How often the pass looks, on its own thread (B980): once a minute, as it
+# How often the pass looks, on its own thread: once a minute, as it
 # always said, rather than at every turn of the agent's loop.
 EVERY_S = 60
 # One pass at a time: the thread's and a change of the record's (forced).
@@ -90,7 +90,7 @@ class ExtMountsMixin:
             save_state(self.state)
         # Root's alone from here: an agent that is not root (a node whose
         # agent is the jobs account) keeps the record and mounts nothing,
-        # and never raises inside the hello (B421).
+        # and never raises inside the hello.
         if os.geteuid() != 0:
             return
         if changed:
@@ -103,7 +103,7 @@ class ExtMountsMixin:
     def _ext_creds(self, want):
         """An SMB share's credentials file, root's alone; the files of shares
         gone removed."""
-        root = env_or("BB_CREDS", CREDS)
+        root = env_or("AERIE_CREDS", CREDS)
         os.makedirs(root, mode=0o700, exist_ok=True)
         keep = set()
         for r in want:
@@ -127,7 +127,7 @@ class ExtMountsMixin:
                     pass
 
     def ext_mounts_start(self):
-        """The pass once a minute on a thread of its own (B980). On the
+        """The pass once a minute on a thread of its own. On the
         agent's loop, a share that stopped answering held every turn for
         minutes (mount.nfs retrying, a stat of the dead mount), and the work
         poll, the jobs, the cancels and the keys waited behind it."""
@@ -154,7 +154,7 @@ class ExtMountsMixin:
         if os.geteuid() != 0:
             return
         rows = self.state.get("ext_mounts") or []
-        root = env_or("BB_OTHER_ROOT", ROOT)
+        root = env_or("AERIE_OTHER_ROOT", ROOT)
         errors = dict(self.state.get("ext_errors") or {})
         wanted_names = set()
         for m in rows:
@@ -207,12 +207,12 @@ class ExtMountsMixin:
             # programs or device files counting for anything here.
             return [shutil.which("mount") or "mount", "-o", "nosuid,nodev" + (",ro" if m.get("ro") else ""), dev, path] if dev else None
         if kind == "smb":
-            creds = os.path.join(env_or("BB_CREDS", CREDS), m["name"])
+            creds = os.path.join(env_or("AERIE_CREDS", CREDS), m["name"])
             opts = f"credentials={creds},uid=0,gid=0,file_mode=0664,dir_mode=0775,vers=3.0,soft,nosuid,nodev" + (",ro" if m.get("ro") else "")
             return [shutil.which("mount") or "mount", "-t", "cifs", f"//{m.get('host')}/{m.get('path')}", path, "-o", opts]
         if kind == "nfs":
             # retry=0: one try a pass, not mount.nfs's two minutes of its own
-            # in the foreground (B980); the pass is the retry.
+            # in the foreground; the pass is the retry.
             opts = "nfsvers=4,soft,timeo=100,retry=0,nosuid,nodev" + (",ro" if m.get("ro") else "")
             return [shutil.which("mount") or "mount", "-t", "nfs", f"{m.get('host')}:{m.get('path')}", path, "-o", opts]
         return None

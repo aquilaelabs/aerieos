@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The way in at the screen while a machine is first set up (R194, the
-# operator, 8 Nov): admin logs in with no password until setup ends, so
+# The way in at the screen while a machine is first set up:
+# admin logs in with no password until setup ends, so
 # there is a way in when the agent or the dashboard is what stopped, without
 # the reboot Rescue takes, which on a stick loses the journal of the boot
 # being looked at. Made here at boot rather than by the agent for the same
@@ -13,12 +13,18 @@
 # closes: the agent runs "close" when the controller says setup has ended,
 # or when a console password is set.
 set -euo pipefail
-LIB="${BB_OS_LIB:-/usr/lib/aerieos-os}"
-MARK="${BB_CONSOLE_OPEN:-/var/lib/aerieos-os/console-open}"
-HASH="${BB_CONSOLE_HASH:-$( [ -d /var/lib/aerieos ] && echo /var/lib/aerieos || echo /var/lib/builderbot )/console-hash}"
-OWN="${BB_OWN_NODE:-/etc/aerieos-controller/own-node}"
-SUDOERS="${BB_CONSOLE_SUDOERS:-/etc/sudoers.d/aerieos-console-open}"
-CMDLINE="${BB_CMDLINE:-/proc/cmdline}"
+LIB="${AERIE_OS_LIB:-/usr/lib/aerieos-os}"
+MARK="${AERIE_CONSOLE_OPEN:-/var/lib/aerieos-os/console-open}"
+# The agent's folder, under today's slug or an earlier one on a machine laid
+# before, from the table of the release installed here.
+# shellcheck source=/dev/null
+. "${AERIE_NAMES:-/opt/aerieos/scripts/lib/names}" 2>/dev/null || true
+AGENT_VAR="/var/lib/${PRODUCT_SLUG:-aerieos}"
+for s in ${PRODUCT_EARLIER_SLUGS:-}; do [ -d "$AGENT_VAR" ] || AGENT_VAR="/var/lib/$s"; done
+HASH="${AERIE_CONSOLE_HASH:-$AGENT_VAR/console-hash}"
+OWN="${AERIE_OWN_NODE:-/etc/aerieos-controller/own-node}"
+SUDOERS="${AERIE_CONSOLE_SUDOERS:-/etc/sudoers.d/aerieos-console-open}"
+CMDLINE="${AERIE_CMDLINE:-/proc/cmdline}"
 ACCOUNT="admin"
 
 redraw() {

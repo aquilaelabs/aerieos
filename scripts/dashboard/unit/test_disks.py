@@ -1,4 +1,4 @@
-"""The machine's disks in the census (R162 step 1): read off lsblk's and
+"""The machine's disks in the census: read off lsblk's and
 smartctl's JSON, loop and RAM devices left out, each partition's holding
 in words, the system disk marked; and the controller keeps each to its
 shape."""
@@ -45,6 +45,30 @@ class Disks(unittest.TestCase):
         self.assertEqual([p["holds"] for p in nv["parts"]], ["vfat at /boot/efi", "squashfs at /", "swap"])
         self.assertEqual((sdb["removable"], sdb["holds"], sdb["parts"]), (True, "exfat, not mounted", []))
 
+    def test_a_disk_that_holds_the_data_partition_or_the_medium_is_the_systems(self):
+        # An image that runs from memory has no / on its disk.
+        for at in ("/var", "/run/live/medium", "/usr", "/etc"):
+            blk = {"blockdevices": [{"name": "sdc", "kname": "sdc", "type": "disk", "size": 1 << 34, "children": [
+                {"name": "sdc4", "kname": "sdc4", "type": "part", "size": 1 << 33, "fstype": "ext4", "mountpoint": at}]}]}
+            with mock.patch.object(self.dk, "_json", return_value=blk), mock.patch.object(self.dk.shutil, "which", return_value="/x"):
+                got = self.dk.disks_now(smart=False)
+            self.assertTrue(got[0]["system"] and got[0]["mounted"], at)
+
+    def test_a_disk_that_has_spun_down_is_not_woken_and_keeps_what_it_last_said(self):
+        asked, answers = [], [SMART, {"smartctl": {"exit_status": 2, "messages": [{"string": "Device is in STANDBY mode, exit(2)"}]}}]
+
+        def fake(argv, timeout=0):
+            if argv[0] == "lsblk":
+                return {"blockdevices": LSBLK["blockdevices"][:1]}
+            asked.append(argv)
+            return answers[min(len(asked), 2) - 1]
+        with mock.patch.object(self.dk, "_json", side_effect=fake), mock.patch.object(self.dk.shutil, "which", return_value="/usr/sbin/x"):
+            up = self.dk.disks_now()[0]["smart"]
+            asleep = self.dk.disks_now()[0]["smart"]
+            self.assertEqual(self.dk._smart("sda", "another disk under the name"), {})
+        self.assertEqual(asked[0][1:5], ["-j", "-n", "standby", "-H"])
+        self.assertEqual((up, asleep), ({"health": "ok", "temp_c": 34, "hours": 12345},) * 2)
+
     def test_without_smartctl_or_lsblk_nothing_breaks(self):
         with mock.patch.object(self.dk, "_json", return_value=LSBLK), mock.patch.object(self.dk.shutil, "which", side_effect=lambda n: None if n == "smartctl" else "/x"):
             got = self.dk.disks_now()
@@ -60,7 +84,7 @@ class TheController(unittest.TestCase):
                                         "parts": [{"name": "sda1", "size_mb": "9", "holds": "ZFS pool tank"}], "smart": {"health": "meh", "temp_c": 40, "hours": "1"}},
                                        {"name": "bad name"}, "junk"]})
         self.assertEqual(got["disks"], [{"name": "sda", "model": "WD bRed/b", "serial": "X1", "size_mb": 1000, "ssd": False, "tran": "sata", "removable": False, "by_id": "",
-                                         "system": True, "holds": "", "parts": [{"name": "sda1", "size_mb": 0, "holds": "ZFS pool tank"}], "smart": {"temp_c": 40}}])
+                                         "system": True, "mounted": False, "holds": "", "parts": [{"name": "sda1", "size_mb": 0, "holds": "ZFS pool tank"}], "smart": {"temp_c": 40}}])
 
 
 if __name__ == "__main__":

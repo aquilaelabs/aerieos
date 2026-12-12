@@ -1,11 +1,15 @@
-// The Schedules page (R117): an administrator's own cron. Each schedule a row: its name, whether it is on, its
+// The Schedules page: an administrator's own cron. Each schedule a row: its name, whether it is on, its
 // timetable said in words, the node it runs on and as whom, its last run
 // (its state, when, and its log on the Jobs page) and its next; Run now,
 // Edit, Turn on or off, and Remove behind its More. New schedule in the
 // bar opens the same dialog a row's Edit does. The static analysis scan, once
 // built in: off until turned on, which asks for its node and its paths.
+// A space's own schedules (one of its named actions, asked for by its agents
+// with aerie schedule) are a section of their own under these, each row
+// saying its space: run, turned on or off and removed here, never edited,
+// since what one does is its space's to say.
 //
-// Chrome from docSurface(); the hard rules are uniform.mjs's. Data from
+// Chrome from docSurface; the hard rules are uniform.mjs's. Data from
 // /api/schedules, read when the page opens, after every press and on the
 // jobs revision, since a run is a job.
 
@@ -31,36 +35,40 @@ function loadSchedules(){
 function postSchedule(body){ return poster("/api/schedules")(body); }
 
 // When a run was or will be, as a person reads it: a weekday and a time,
-// the date where it is not this week.
+// the date where it is not this week, in their zone (fmtTime).
 function schedWhen(s){
   if (!s) return "";
-  const d = new Date(s * 1000), soon = Math.abs(d - Date.now()) < 6 * 86400000;
-  return d.toLocaleString(undefined, soon ? {weekday: "short", hour: "numeric", minute: "2-digit"}
-                                          : {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  const soon = Math.abs(s * 1000 - Date.now()) < 6 * 86400000;
+  return fmtTime(s * 1000, soon ? {weekday: "short", hour: "numeric", minute: "2-digit"}
+                                : {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
 }
 
 const SCHED_STATE = {succeeded: ["ok", "succeeded"], failed: ["bad", "failed"], canceled: ["warn", "canceled"],
                      running: ["live", "running"], queued: ["", "waiting"], assigned: ["", "waiting"]};
 
-function schedRow(s, may){
-  const n = (schedData.nodes || []).find(x => x.id === s.node);
+// `own` is a space's own view of its row, where naming the space says nothing.
+function schedRow(s, may, own = false){
+  const n = (schedData?.nodes || []).find(x => x.id === s.node);
   const last = s.last || {}, st = SCHED_STATE[last.state] || ["", last.state || ""];
-  const where = !s.node ? "nowhere picked yet" : !n ? "on a node no longer enrolled"
+  const where = s.space && own ? (s.node_name ? `on ${s.node_name}` : "on its environment's cluster")
+    : s.space ? `in ${s.space_name || s.project || "its space"}${s.node_name ? `, on ${s.node_name}` : ""}`
+    : !s.node ? "nowhere picked yet" : !n ? "on a node no longer enrolled"
     : n.controller ? "on the controller" : `on ${n.name}${s.as === "root" ? " as root" : ""}`;
   const lastSaid = last.error ? `<span class="pill bad">not run</span> ${esc(last.error)}`
     : last.job ? `<span class="pill ${st[0]}">${esc(st[1])}</span> ${esc(ago(last.at))}${last.late ? `, late: it was due ${esc(last.late)}` : ""}
         <a href="#" data-schedlog="${esc(last.job)}">its log</a>` : "never run";
   const acts = !may ? "" : `<span class="actbar">
-      <button type="button" data-schedrun="${esc(s.id)}"${s.node ? "" : " disabled"} title="${s.node ? "run it now, once" : "pick its node first"}">Run now</button>
-      <button type="button" data-schededit="${esc(s.id)}">Edit</button>
+      <button type="button" data-schedrun="${esc(s.id)}"${s.node || s.space ? "" : " disabled"} title="${s.node || s.space ? "run it now, once" : "pick its node first"}">Run now</button>
+      ${s.space ? "" : `<button type="button" data-schededit="${esc(s.id)}">Edit</button>`}
       <button type="button" data-schedon="${esc(s.id)}" data-on="${s.on ? "0" : "1"}">${s.on ? "Turn off" : "Turn on"}</button>
       ${s.builtin ? "" : actMore([`<button type="button" class="danger" data-schedrm="${esc(s.id)}">Remove</button>`], true)}</span>`;
   return `<div class="row schedrow" data-sched="${esc(s.id)}">
       <div class="grow">
         <div class="top"><b>${esc(s.name || "")}</b> <span class="pill${s.on ? " ok" : ""}">${s.on ? "on" : "off"}</span>${
-          s.builtin ? ` <span class="pill">built in</span>` : ""}</div>
+          s.builtin ? ` <span class="pill">built in</span>` : ""}${s.space ? ` <span class="pill">set by an agent</span>` : ""}</div>
         ${factGrid([["When", s.words || ""], ...(s.does ? [["Does", s.does]] : []), ["Where", where], ["Last run", lastSaid, {html: true}],
-                    ["Next run", s.on && s.next_at ? schedWhen(s.next_at) : ""]], "schedfacts")}
+                    ["Next run", s.on && s.next_at ? schedWhen(s.next_at) : ""],
+                    ...(s.space ? [["Allowed by", s.allowed_by || "nobody: its space's settings let its agents set it"]] : [])], "schedfacts")}
       </div>${acts}
     </div>`;
 }
@@ -70,8 +78,8 @@ function schedRow(s, may){
 const SCHED_WHEN = [["0 * * * *", "Hourly"], ["0 4 * * *", "Daily, at 4:00"], ["0 4 * * 0", "Weekly, Sundays at 4:00"],
                     ["0 4 1 * *", "Monthly, on the 1st at 4:00"]];
 
-// The dialog a schedule is added or changed with (the a-dialog layout, the
-// operator, 26 Oct: as few fields as User Scripts): its name, when, where it
+// The dialog a schedule is added or changed with (the a-dialog layout,
+// as few fields as it can have): its name, when, where it
 // runs, and its script; the scan's paths in place of a script. A run is
 // stopped after a day, which is not asked.
 function schedForm(s){
@@ -79,33 +87,30 @@ function schedForm(s){
   const nodes = (schedData.nodes || []);
   const cron = schedDraft.cron ?? s?.cron ?? SCHED_WHEN[1][0];
   const custom = schedDraft.custom ?? !SCHED_WHEN.some(([c]) => c === cron);
-  return `<div data-schedform="${esc(s?.id || "new")}">
-      <div class="field">${lbl("schName", "Name")}
-        <input id="schName" data-schedf="name" type="text" value="${v("name")}" autocomplete="off"></div>
-      <div class="field"><div class="fgrid">
-        <div class="setrow col ctlrow">${lbl("schWhen", "When")}
-          <select id="schWhen">${optionList([...SCHED_WHEN, ["", "Custom"]], custom ? "" : cron)}</select></div>
-        <div class="setrow col ctlrow">${lbl("schNode", "Runs on")}
-          <select id="schNode" data-schedf="node">${s?.node || schedDraft.node ? "" : `<option value="">pick where</option>`}${
-            optionList(nodes.map(n => [n.id, n.name]), schedDraft.node ?? s?.node)}</select></div>
-      </div></div>
-      <div class="field" id="schCronF"${custom ? "" : " hidden"}>${lbl("schCron", "Timetable", "cron's five fields: minute, hour, day of the month, month, weekday")}
-        <input id="schCron" data-schedf="cron" type="text" value="${esc(cron)}" spellcheck="false" autocomplete="off"
-          placeholder="0 4 * * 0">
-        <div class="hint" id="schCronSaid">${esc(s?.words || "0 4 * * 0 is Sundays at 4:00")}</div></div>
-      ${s?.system ? `<div class="field">${lbl("schDoes", "Does")}
-        <div class="hint" id="schDoes">${esc(s.does || s.system.apply)}: one of the machine's own jobs, made on the Storage page, which is where its keep count is set.</div></div>`
-      : `<div class="field" id="schAsRow">${schedAs(s)}</div>
-      <div class="field">${lbl("schScript", "Script")}
-        <textarea id="schScript" data-schedf="script" rows="8" spellcheck="false">${v("script")}</textarea>
-        <div class="hint">Run by bash where it runs: on the controller, as the controller's account, with all it holds; on a node, as its jobs account. Its output is the job's log on the Jobs page.</div></div>`}
+  // One form over the dialog's own foot; Runs as is a cell of its
+  // own, drawn again when the node changes, and not drawn where there is
+  // nothing to ask.
+  const as = s?.system ? "" : schedAs(s);
+  return `<div class="field" data-schedform="${esc(s?.id || "new")}">${formBox({fields: [
+      formField("schName", "Name", `<input id="schName" data-schedf="name" type="text" value="${v("name")}" autocomplete="off">`, {wide: true}),
+      formField("schWhen", "When", `<select id="schWhen">${optionList([...SCHED_WHEN, ["", "Custom"]], custom ? "" : cron)}</select>`),
+      formField("schNode", "Runs on", `<select id="schNode" data-schedf="node">${s?.node || schedDraft.node ? "" : `<option value="">pick where</option>`}${
+          optionList(nodes.map(n => [n.id, n.name]), schedDraft.node ?? s?.node)}</select>`),
+      formField("schCron", "Timetable", `<input id="schCron" data-schedf="cron" type="text" value="${esc(cron)}" spellcheck="false" autocomplete="off" placeholder="0 4 * * 0">
+        <div class="hint" id="schCronSaid">${esc(s?.words || "0 4 * * 0 is Sundays at 4:00")}</div>`,
+        {wide: true, hidden: !custom, attrs: `id="schCronF"`,
+         help: `cron's five fields: minute, hour, day of the month, month, weekday, on this controller's clock (${state?.clock_tz || "UTC"}); the times shown are in your own zone`}),
+      ...(s?.system ? [formField("schDoes", "Does", `<div class="hint" id="schDoes">${esc(s.does || s.system.apply)}: one of the machine's own jobs, made on the Storage page, which is where its keep count is set.</div>`, {wide: true})]
+        : [`<div class="fcell fwide" id="schAsRow"${as ? "" : " hidden"}>${as}</div>`,
+           formField("schScript", "Script", `<textarea id="schScript" data-schedf="script" rows="8" spellcheck="false">${v("script")}</textarea>`,
+             {wide: true, hint: "Run by bash where it runs: on the controller, as the controller's account, with all it holds; on a node, as its jobs account. Its output is the job's log on the Jobs page."})])]})}
     </div>`;
 }
 
 // As whom it runs on a node AerieOS provisioned as a sandbox, the one
 // place root is AerieOS's to use (as aerie root run's): asked only there.
-// Anywhere else it is the jobs account, with nothing to ask (the operator,
-// 26 Oct), and a schedule saved as root elsewhere says why it will not run.
+// Anywhere else it is the jobs account, with nothing to ask,
+// and a schedule saved as root elsewhere says why it will not run.
 function schedAs(s){
   const nid = schedDraft.node ?? s?.node ?? "", n = (schedData.nodes || []).find(x => x.id === nid);
   const as = schedDraft.as ?? s?.as ?? "job";
@@ -161,7 +166,9 @@ function wireSchedForm(m, s){
       // Off a sandbox, the jobs account: root is not this node's to give.
       if (!n?.sandbox && (schedDraft.as ?? s?.as) === "root") schedDraft.as = "job";
       if (!row) return;             // a system schedule has no Runs as
-      drawHTML(row, schedAs(s));
+      const html = schedAs(s);
+      row.hidden = !html;
+      drawHTML(row, html);
       const as = row.querySelector("[data-schedf]");
       if (as) wireField(as);
     }
@@ -172,7 +179,7 @@ function wireSchedForm(m, s){
   when.onchange = () => {
     schedDraft.custom = !when.value;
     if (when.value){ schedDraft.cron = when.value; m.querySelector("#schCron").value = when.value; }
-    cronF.hidden = !!when.value;
+    slideShow(cronF, !when.value);
     if (!when.value) m.querySelector("#schCron").focus();
   };
   m.querySelector("[data-schedsave]").onclick = async e => {
@@ -194,7 +201,7 @@ function renderSchedulesInto(i){
   if (!d) return;
   if (schedData === null){
     d.setBar("");
-    drawHTML(d.list, skTpl(pageHead({facts: [["Schedules", GHOST], ["Turned on", GHOST], ["Next run", GHOST]],
+    drawHTML(d.list, skTpl(pageHead({line: [{value: GHOST, label: "turned on"}],
                                        actions: `<button type="button" class="primary" disabled>New schedule</button>`})
       + docSection("schedules", "list", "Schedules", "", skRows(2))));
     loadSchedules();
@@ -205,18 +212,25 @@ function renderSchedulesInto(i){
     drawHTML(d.list, `<div class="field"><div class="notice bad">${esc(schedErr)}</div></div>`);
     return;
   }
-  const rows = schedData.schedules || [], may = !!schedData.may;
-  const on = rows.filter(s => s.on), next = on.filter(s => s.next_at).sort((a, b) => a.next_at - b.next_at)[0];
-  // New schedule on the head (the operator, 29 Oct: not a row of its own).
+  const all = schedData.schedules || [], may = !!schedData.may;
+  const rows = all.filter(s => !s.space);
+  const theirs = all.filter(s => s.space).sort((a, b) => String(a.space_name || "").localeCompare(String(b.space_name || "")) || String(a.name).localeCompare(String(b.name)));
+  const on = all.filter(s => s.on), next = on.filter(s => s.next_at).sort((a, b) => a.next_at - b.next_at)[0];
+  // New schedule on the head (not a row of its own).
   d.setBar("");
-  patch(d.list, pageHead({facts: [["Schedules", String(rows.length)], ["Turned on", String(on.length)],
-                                       ["Next run", next ? `${next.name}, ${schedWhen(next.next_at)}` : "none"]],
+  // One line: how many run, and which is next; the count of all is
+  // the section's.
+  patch(d.list, pageHead({line: [{value: on.length, label: "turned on"},
+                                 next ? {text: `next: ${next.name}, ${schedWhen(next.next_at)}`} : null],
                                actions: may ? `<button type="button" class="primary" id="bSchedNew">New schedule</button>` : ""})
     + docSection("schedules", "list", "Schedules", `${rows.length}`,
         rows.length ? `<div class="schedrows">${rows.map(s => schedRow(s, may)).join("")}</div>`
           // Nothing yet, said in words (the scan that used to stand here is
-          // the Scanners page's own since R145).
-          : `<div class="empty">No schedule yet. New schedule runs a command on a node at the times you set, as cron runs one; the static analysis scan has a schedule of its own on the Scanners page.</div>`));
+          // the Scanners page's own).
+          : `<div class="empty">No schedule yet. New schedule runs a command on a node at the times you set, as cron runs one; the static analysis scan has a schedule of its own on the Scanners page.</div>`)
+    // A space's own, where any space has one.
+    + (theirs.length ? docSection("schedules", "spaces", "Spaces' own", `${theirs.length}`,
+        `<div class="schedrows">${theirs.map(s => schedRow(s, may)).join("")}</div>`) : ""));
   wireSchedules(d.el);
 }
 
@@ -231,7 +245,7 @@ function wireSchedules(root){
     const s = (schedData.schedules || []).find(x => x.id === b.dataset.schedon);
     // Turning on a schedule with no node opens its form: the server would
     // refuse it, saying what is missing.
-    if (turning && !s?.node){
+    if (turning && !s?.node && !s?.space){
       openSchedForm(s);
       return notify("pick its node first");
     }
@@ -249,7 +263,7 @@ function wireSchedules(root){
   });
   root.querySelectorAll("[data-schedrm]").forEach(b => b.onclick = async () => {
     const s = (schedData.schedules || []).find(x => x.id === b.dataset.schedrm);
-    if (!await askYes(`Remove ${s?.name || "this schedule"}?\n\nIts script goes with it; the logs of its runs stay on the Jobs page.`)) return;
+    if (!await askYes(`Remove ${s?.name || "this schedule"}?\n\n${s?.space ? "Its space's agents may ask for it again" : "Its script goes with it"}; the logs of its runs stay on the Jobs page.`)) return;
     await postSchedule({action: "remove", id: b.dataset.schedrm});
     loadSchedules();
   });

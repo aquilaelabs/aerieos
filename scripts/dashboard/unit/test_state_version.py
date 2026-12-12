@@ -1,4 +1,4 @@
-"""/config's state version (R79): a fresh /config is stamped, one newer
+"""/config's state version: a fresh /config is stamped, one newer
 than the build or older than it migrates from is refused in one sentence,
 one about to move is copied first (the newest three kept, what grows left
 out), and the numbered migrations past the stamp run once, in order, each
@@ -40,7 +40,7 @@ class Gate(unittest.TestCase):
         (self.state / "wiki" / "alpha").mkdir(parents=True)
         (self.state / "wiki" / "alpha" / "Home.md").write_text("# Home\n")
         (self.state / "roadmap.json.lock").write_text("")
-        db = sqlite3.connect(self.state / "builderbot.db")
+        db = sqlite3.connect(self.state / "aerieos.db")
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TABLE t (x)")
         db.execute("INSERT INTO t VALUES (7)")
@@ -48,20 +48,43 @@ class Gate(unittest.TestCase):
         return db
 
     def test_this_build_writes_its_newest_migration(self):
-        self.assertEqual(self.cur, sv.migrations()[-1][0])
+        ms = sv.migrations()
+        self.assertEqual(self.cur, ms[-1][0] if ms else sv.SUPPORTED_FROM)
         self.assertLessEqual(sv.SUPPORTED_FROM, self.cur)
-        self.assertGreater(sv.migrations()[0][0], sv.SUPPORTED_FROM, "a migration at or under the floor never runs")
+        self.assertEqual([n for n, _ in ms if n <= sv.SUPPORTED_FROM], [], "a migration at or under the floor never runs")
+
+    def test_with_no_migration_past_the_floor_the_floor_is_the_state(self):
+        # A tree whose migrations were all folded into the floor still
+        # writes a state, the floor's, and the next migration is one past it.
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(sv, "MIGRATIONS", Path(d)):
+            self.assertEqual(sv.migrations(), [])
+            self.assertEqual(sv.current(), sv.SUPPORTED_FROM)
+            (Path(d) / f"{sv.SUPPORTED_FROM + 1:04d}_next.py").write_text("def run(ctx):\n    pass\n")
+            self.assertEqual(sv.current(), sv.SUPPORTED_FROM + 1)
 
     def test_a_fresh_config_is_stamped_current_with_nothing_copied(self):
         self.assertEqual(sv.gate(self.state, "0.5.0"), self.cur)
         self.assertEqual(sv.read(self.state), (self.cur, "0.5.0"))
         self.assertFalse((self.state / "backups").exists())
 
+    def a_migration_ahead(self):
+        """A tree with one migration past the floor, so a /config at the
+        floor is a step behind it."""
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        (d / f"{sv.SUPPORTED_FROM + 1:04d}_next.py").write_text("def run(ctx):\n    pass\n")
+        held = mock.patch.object(sv, "MIGRATIONS", d)
+        held.start()
+        self.addCleanup(held.stop)
+        self.cur = sv.current()
+        self.assertEqual(self.cur, sv.SUPPORTED_FROM + 1)
+
     def test_a_config_a_step_behind_is_copied_before_it_moves(self):
+        self.a_migration_ahead()
         db = self.lived_in()
         self.addCleanup(db.close)
         self.stamp(self.cur - 1, "0.8.0")
-        with mock.patch.object(sv, "SUPPORTED_FROM", self.cur - 1), redirect_stdout(io.StringIO()):
+        with redirect_stdout(io.StringIO()):
             self.assertEqual(sv.gate(self.state, "0.9.0"), self.cur - 1)
         dest = self.state / "backups" / "before-0.9.0"
         self.assertTrue((dest / "users.json").is_file())
@@ -69,14 +92,15 @@ class Gate(unittest.TestCase):
         self.assertFalse((dest / "logs").exists(), "logs are not")
         self.assertFalse((dest / "roadmap.json.lock").exists())
         self.assertFalse((dest / "backups").exists())
-        got = sqlite3.connect(dest / "builderbot.db").execute("SELECT x FROM t").fetchall()
+        got = sqlite3.connect(dest / "aerieos.db").execute("SELECT x FROM t").fetchall()
         self.assertEqual(got, [(7,)], "the database copied whole, its WAL folded in")
         self.assertEqual(sv.read(self.state), (self.cur - 1, "0.8.0"), "the stamp moves when the migrations have run")
 
     def test_a_second_try_keeps_the_first_copy(self):
+        self.a_migration_ahead()
         self.lived_in().close()
         self.stamp(self.cur - 1, "0.8.0")
-        with mock.patch.object(sv, "SUPPORTED_FROM", self.cur - 1), redirect_stdout(io.StringIO()):
+        with redirect_stdout(io.StringIO()):
             sv.gate(self.state, "0.9.0")
             (self.state / "users.json").write_text('{"half": "migrated"}')
             sv.gate(self.state, "0.9.0")
@@ -126,12 +150,17 @@ class Gate(unittest.TestCase):
 
     def test_a_newer_config_is_refused_naming_the_copy_to_restore(self):
         (self.state / "users.json").write_text("{}")
+        self.stamp(self.cur, "0.5.0")
         sv.backup(self.state, "0.9.0")
         self.stamp(self.cur + 1, "0.9.0")
         why = sv.refusal(self.state, "0.5.0")
         self.assertIn("Downgrades are not supported", why)
         self.assertIn("0.9.0", why)
         self.assertIn(str(self.state / "backups" / "before-0.9.0"), why)
+        # Never told to copy the folder over /config: the copy holds no
+        # install key, and the command named does the swap whole.
+        self.assertNotIn(f"over {self.state}", why)
+        self.assertIn(f"stateversion.py back {self.state}", why)
         self.assertNotIn("—", why)
         err = io.StringIO()
         with mock.patch.object(sys, "stderr", err), self.assertRaises(SystemExit) as cm:
@@ -139,6 +168,18 @@ class Gate(unittest.TestCase):
         self.assertEqual(cm.exception.code, 78)
         self.assertIn("will not start", err.getvalue())
         self.assertEqual(sv.read(self.state)[0], self.cur + 1, "nothing written")
+
+    def test_the_oldest_release_an_install_updates_from_is_said_one_way(self):
+        root = Path(__file__).resolve().parents[3]
+        rel = sv.SUPPORTED_RELEASE
+        self.assertRegex(rel, r"^\d+\.\d+\.\d+(-[a-z][a-z0-9]*\.\d+)?$")
+        for page in ("docs/versions.md", "docs/install.md"):
+            self.assertIn(rel, (root / page).read_text(), f"{page} names the floor's release")
+        # ...and no page names another dev build as the oldest.
+        import re
+        said = set(re.findall(r"0\.9\.0-dev\.\d+", (root / "docs" / "install.md").read_text().split("**What is supported:**", 1)[1].split("\n\n", 2)[1]))
+        self.assertEqual(said, {rel})
+        self.assertIn("SUPPORTED_RELEASE", (root / "scripts" / "dashboard" / "test" / "agent.mjs").read_text(), "the released-agents suite starts from it")
 
     def test_nothing_older_than_the_floor_starts_and_it_says_to_install_fresh(self):
         self.stamp(sv.SUPPORTED_FROM, "0.9.0")
@@ -153,9 +194,88 @@ class Gate(unittest.TestCase):
             self.assertTrue(why.endswith("with a new /config."), why)
         (self.state / "state.json").unlink()
         self.lived_in().close()
-        self.assertIn("install fresh", sv.refusal(self.state, "0.9.0"), "a lived-in /config from before the stamp is state 0")
+        # A lived-in /config whose stamp is gone is not told to start over:
+        # the stamp may only be lost, and the copies kept are named.
+        why = sv.refusal(self.state, "0.9.0")
+        self.assertNotIn("install fresh", why)
+        self.assertIn("its stamp (state.json) is missing", why)
+        self.assertIn(f"restore {self.state} from your own backup", why)
+        kept = self.state / sv.BACKUPS / "before-0.9.0-dev.7000"
+        kept.mkdir(parents=True)
+        self.assertIn(f"restore {self.state} from your own backup", sv.refusal(self.state, "0.9.0"),
+                      "a copy that holds no state this build reads is not named")
+        (kept / "state.json").write_text(json.dumps({"state": self.cur, "by": "0.9.0"}))
+        self.assertIn(f"put back {kept}, the copy kept from before the update", sv.refusal(self.state, "0.9.0"))
+        self.assertNotIn(f"over {self.state}", sv.refusal(self.state, "0.9.0"))
+        self.assertEqual(sv.refusal(self.state, "0.9.0").count(". "), 0, "one sentence")
+        shutil.rmtree(self.state / sv.BACKUPS)
         with mock.patch.object(sv, "SUPPORTED_FROM", 0):
             self.assertEqual(sv.refusal(self.state, "0.5.0"), "", "a build with no floor migrates from 0")
+
+    def copy(self, name, n, by, at):
+        d = self.state / sv.BACKUPS / name
+        d.mkdir(parents=True)
+        (d / "state.json").write_text(json.dumps({"state": n, "by": by}))
+        (d / "users.json").write_text(json.dumps({"from": name}))
+        os.utime(d, (at, at))
+        return d
+
+    def test_the_copy_named_is_the_one_this_build_reads_not_the_newest(self):
+        (self.state / "users.json").write_text('{"from": "now"}')
+        self.stamp(self.cur + 2, "0.9.2")
+        mine = self.copy("before-0.9.1", self.cur, "0.9.0", 1000)
+        newest = self.copy("before-0.9.2", self.cur + 1, "0.9.1", 2000)
+        self.assertEqual(sv.copy_for(self.state, "0.9.0"), mine, "the newest holds a state this build refuses too")
+        why = sv.refusal(self.state, "0.9.0")
+        self.assertIn(str(mine), why)
+        self.assertNotIn(str(newest), why)
+        # Of two it reads, the one this very build wrote; else the higher state.
+        older = self.copy("before-0.9.0", self.cur, "0.8.9", 3000)
+        self.assertEqual(sv.copy_for(self.state, "0.9.0"), mine)
+        self.assertEqual(sv.copy_for(self.state, "0.8.8"), older, "equals: the newest")
+        # None it reads: none is named.
+        with mock.patch.object(sv, "current", lambda: sv.SUPPORTED_FROM - 1):
+            self.assertIsNone(sv.copy_for(self.state, "0.1.0"))
+
+    def test_back_puts_the_matching_copy_back_and_leaves_the_install_key(self):
+        (self.state / "users.json").write_text('{"from": "now"}')
+        (self.state / ".install-key").write_text("the key\n")
+        (self.state / "logs").mkdir()
+        self.stamp(self.cur + 1, "0.9.1")
+        mine = self.copy("before-0.9.1", self.cur, "0.9.0", 1000)
+        with mock.patch.object(sv, "build_version", lambda: "0.9.0"):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(sv.main(["back", str(self.state)]), 0)
+            self.assertIn("is back to before-0.9.1", out.getvalue())
+            self.assertIn("The install key was not in the copy and stays where it is", out.getvalue())
+            self.assertEqual(sv.refusal(self.state), "", "the build starts on it now")
+            self.assertEqual(json.loads((self.state / "users.json").read_text()), {"from": "before-0.9.1"})
+            self.assertEqual((self.state / ".install-key").read_text(), "the key\n", "the key is where it was")
+            self.assertTrue((self.state / "logs").is_dir())
+            self.assertFalse(mine.exists(), "the copy is used once")
+            aside = [d for d in (self.state / sv.BACKUPS).iterdir() if d.name.startswith("rolled-back-")]
+            self.assertEqual(json.loads((aside[0] / "users.json").read_text()), {"from": "now"}, "what it held is kept")
+            # Nothing to put back now, and it says so.
+            err = io.StringIO()
+            with mock.patch.object(sys, "stderr", err):
+                self.assertEqual(sv.main(["back", str(self.state)]), 1)
+            self.assertIn("nothing to put back", err.getvalue())
+
+    def test_back_refuses_while_a_controller_runs_and_with_no_copy(self):
+        import fcntl
+        (self.state / "users.json").write_text("{}")
+        self.stamp(self.cur + 1, "0.9.1")
+        with self.assertRaises(ValueError) as e:
+            sv.back(self.state, "0.9.0")
+        self.assertIn("there is no copy", str(e.exception))
+        self.copy("before-0.9.1", self.cur, "0.9.0", 1000)
+        with open(self.state / ".server.lock", "a+") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            with self.assertRaises(ValueError) as e:
+                sv.back(self.state, "0.9.0")
+            self.assertIn("a controller is running", str(e.exception))
+        self.assertEqual(sv.read(self.state)[0], self.cur + 1, "nothing moved")
 
     def test_an_unreadable_stamp_is_refused_rather_than_guessed(self):
         (self.state / "state.json").write_text("{nope")
@@ -174,13 +294,13 @@ class Gate(unittest.TestCase):
 
 
 class ClaimFromAShell(unittest.TestCase):
-    """B436: the owner made from a shell on a new install, before its first
+    """The owner made from a shell on a new install, before its first
     start, leaves a stamped store, which that start takes as its own."""
     def test_a_claim_on_a_fresh_store_stamps_it(self):
         import subprocess
         here = Path(__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as d:
-            env = dict(os.environ, DASHBOARD_STATE=d, BB_USERS_PW="longenough1")
+            env = dict(os.environ, DASHBOARD_STATE=d, AERIE_USERS_PW="longenough1")
             r = subprocess.run([sys.executable, str(here.parent / "lib" / "users-verbs.py"), "claim", str(here / "users.py"), "owner1"],
                                env=env, capture_output=True, text=True, check=False)
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -215,13 +335,34 @@ class Migrate(unittest.TestCase):
         self.assertEqual(ctx["ran"], [1, 2, 3])
         self.assertEqual(sv.read(self.state), (3, "0.6.0"))
 
+    def test_a_schema_change_runs_in_the_one_sequence_and_on_a_fresh_install_alone_of_the_two_kinds(self):
+        # statemigrations/ holds the database's changes too, numbered
+        # with /config's; a fresh /config runs the schema files and no .py.
+        (self.mig / "0004_add_t.sql").write_text("CREATE TABLE t (x INTEGER);\n")
+        (self.mig / "0005_m.py").write_text("def run(ctx):\n    ctx['ran'].append(5)\n")
+        ctx = {"ran": [], "sql": lambda text, num, name: ctx["ran"].append((text.split()[2], num, name)[0])}
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(sv.migrate(self.state, ctx, "0.6.0"), [1, 2, 3, 4, 5])
+        self.assertEqual(ctx["ran"], [1, 2, 3, "t", 5])
+        self.assertEqual(sv.read(self.state), (5, "0.6.0"))
+        fresh = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, fresh, True)
+        ctx2 = {"ran": [], "sql": lambda text, num, name: ctx2["ran"].append((text.split()[2], num, name)[0])}
+        sv._COPY.pop("fresh", None)
+        with redirect_stdout(io.StringIO()):
+            sv.gate(fresh, "0.6.0")
+            self.assertEqual(sv.migrate(fresh, ctx2, "0.6.0"), [4])
+        sv._COPY.pop("fresh", None)
+        self.assertEqual(ctx2["ran"], ["t"], "the schema made, and nothing of /config's moved")
+        self.assertEqual(sv.read(fresh), (5, "0.6.0"), "the stamp stays where the fresh install put it")
+
     def listing(self):
         """Everything in the state but what a copy leaves where it is."""
         return {str(p.relative_to(self.state)): p.read_bytes() for p in sorted(self.state.rglob("*"))
                 if p.is_file() and not sv._skipped(p.relative_to(self.state).parts[0])}
 
     def test_a_failure_puts_the_state_back_and_stops_the_start(self):
-        # The operator, 13 Nov: it went on, the new build running on state
+        # It went on, the new build running on state
         # half changed, with one line in the log.
         (self.state / "state.json").write_text('{"state": 1, "by": "0.5.0"}')
         (self.state / "roadmap.json").write_text('{"items": [1, 2, 3]}')
@@ -243,7 +384,8 @@ class Migrate(unittest.TestCase):
         self.assertIn("its migration 0003_m.py failed (ValueError: no)", note)
         self.assertIn("the 1 migration(s) before it were undone with it", note)
         self.assertIn("AerieOS 0.6.0 will not start", err.getvalue())
-        self.assertIn("Start the release this /config ran before", err.getvalue())
+        self.assertIn("Start the release this /config ran before, AerieOS 0.5.0.", err.getvalue())
+        self.assertIn("Start the release this /config ran before, AerieOS 0.5.0, or,", sv.wont_start(self.state, "0.6.0"))
         # What the failed start left is kept aside, never deleted.
         aside = [d for d in (self.state / "backups").iterdir() if d.name.startswith("rolled-back-")]
         self.assertEqual(len(aside), 1)
@@ -336,7 +478,7 @@ class Migrate(unittest.TestCase):
             self.assertIn("disk full", sv.HELD)
             self.assertEqual(sv.migrate(self.state, {"ran": []}), [])
         self.assertEqual(sv.read(self.state), (None, ""))
-        # B109: said where aerie doctor reads it, and cleared once nothing is held.
+        # Said where aerie doctor reads it, and cleared once nothing is held.
         self.assertIn("disk full", (self.state / sv.HELD_FILE).read_text())
         with mock.patch.object(sv, "HELD", ""), redirect_stdout(io.StringIO()):
             sv.gate(self.state, "0.6.0")
@@ -344,7 +486,7 @@ class Migrate(unittest.TestCase):
 
     @unittest.skipIf(os.geteuid() == 0, "root reads everything")
     def test_what_it_cannot_read_does_not_hold_the_upgrade(self):
-        # B109: the root-only runner-tokens volume stopped every upgrade.
+        # The root-only runner-tokens volume stopped every upgrade.
         (self.state / "users.json").write_text('{"users": {}}')
         (self.state / "wiki" / "alpha").mkdir(parents=True)
         rt = self.state / "runner-tokens"
@@ -373,9 +515,17 @@ class Release(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tree, True)
         with mock.patch.object(version, "root", lambda _p: tree):
             self.assertEqual(version.no_upgrade_snapshot("p", "", "0.5.0"), "", "a tree that keeps none")
-            snaps = tree / version.UPGRADE_SNAPSHOTS
-            (snaps / "0.5.0").mkdir(parents=True)
+            snaps = tree / "kept" / "snapshots"
+            (snaps / "0.4.0").mkdir(parents=True)
+            # A folder is held to nothing by its name: the repository says
+            # it keeps them, and where (.aerie/release.json).
+            (tree / "scripts" / "dashboard" / "test" / "upgrade" / "0.4.0").mkdir(parents=True)
+            self.assertEqual(version.no_upgrade_snapshot("p", "", "0.5.0"), "", "a folder of the same name asks for nothing")
+            (tree / ".aerie").mkdir()
+            (tree / ".aerie" / "release.json").write_text('{"upgrade_snapshots": "kept/snapshots"}')
             self.assertIn("tools/upgrade-snapshot.py", version.no_upgrade_snapshot("p", "", "0.5.0"))
+            self.assertIn("kept/snapshots/0.5.0/", version.no_upgrade_snapshot("p", "", "0.5.0"))
+            (snaps / "0.5.0").mkdir()
             (snaps / "0.5.0" / "manifest.json").write_text("{}")
             self.assertEqual(version.no_upgrade_snapshot("p", "", "0.5.0"), "")
             self.assertIn("0.5.1", version.no_upgrade_snapshot("p", "", "0.5.1"))
@@ -388,8 +538,10 @@ class Release(unittest.TestCase):
         (tree / "scripts" / "dashboard" / "statemigrations").mkdir(parents=True)
         for n in (19, 20, 21):
             (tree / "scripts" / "dashboard" / "statemigrations" / f"{n:04d}_m.py").write_text("def run(ctx): pass\n")
-        snap = tree / version.UPGRADE_SNAPSHOTS / "0.9.0"
+        snap = tree / "scripts" / "dashboard" / "test" / "upgrade" / "0.9.0"
         snap.mkdir(parents=True)
+        (tree / ".aerie").mkdir()
+        (tree / ".aerie" / "release.json").write_text('{"upgrade_snapshots": "scripts/dashboard/test/upgrade"}')
         with mock.patch.object(version, "root", lambda _p: tree):
             (snap / "manifest.json").write_text('{"state": 19, "version": "0.9.0"}')
             said = version.no_upgrade_snapshot("p", "", "0.9.0")
