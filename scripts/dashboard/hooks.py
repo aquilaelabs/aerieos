@@ -135,7 +135,7 @@ def verb(kind, req, me, uid, project):
         chat.post(project, uid, f"{name} asked: {text}", kind="asked")
         return {"ok": True}, 200
     if kind == "started":
-        chat.event(project, uid, f"{name} started a {ag.name if ag else agent} session on {project}"
+        chat.event(project, uid, f"{name} started a {getattr(agents.get(agent), 'name', agent)} session on {project}"
                                  + (f" ({field(req, 'node')})" if field(req, "node") else ""))
         if asking_clear is not None:
             asking_clear(project, uid, agent, slot)
