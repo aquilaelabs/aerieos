@@ -1502,6 +1502,13 @@ def receipt_of(nid, rep, name, p, plat=""):
     out["downloads"] = [d for d in p.get("downloads") or [] if packformat.fits_machine(d.get("platform"), plat)]
     kept = kept_id(p, plat)
     out["stale"] = kept if kept and rc.get("commit") and kept != rc["commit"] else ""
+    # A pack kept here again with a change only the controller reads (its
+    # agent's hooks, its page words) is a new commit whose install lands
+    # the same files: the copy there is the one it would install.
+    if out["stale"] and isinstance(p.get("pack"), dict):
+        import toolpacks  # noqa: PLC0415
+        if toolpacks.same_install(name, rc["commit"], kept):
+            out["stale"] = ""
     out["before"] = rc.get("before") or ""
     out["differs"] = []
     for other in nodes.node_list() if nodes else []:

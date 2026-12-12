@@ -11,6 +11,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import agentpkg  # noqa: E402
@@ -300,6 +301,73 @@ class Receipt(unittest.TestCase):
             # Installed before receipts, or by an agent from before them.
             self.assertIsNone(toolchains.receipt_of("n_me", {}, "hexkit", row))
             self.assertIsNone(toolchains.receipt_of("n_me", mine, "other", row))
+
+
+class SameInstall(unittest.TestCase):
+    """A pack kept again with a change only the controller reads is a new
+    commit in its repository here, and the copy a node has of the earlier
+    one is what the new one would install: not stale. A change to what an
+    install puts there is."""
+    MANIFEST = {"name": "hexkit", "format": 7, "label": "Hexkit", "about": "Hex tools.",
+                "platforms": ["linux/amd64"], "layout": {"bin": ["bin"], "tool": "bin/hexkit"},
+                "install": {"steps": [["{dir}/install.sh"]], "verify": ["{dir}/bin/hexkit", "--version"]},
+                "agent": {"hooks": {"stop": ["{dir}/bin/hexkit", "stop"]}}}
+
+    def setUp(self):
+        import toolpacks  # noqa: PLC0415
+        import toolchains  # noqa: PLC0415
+        self.tp, self.tc = toolpacks, toolchains
+        self.hosted = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.hosted, True)
+        patch = mock.patch.object(toolpacks, "HOSTED", Path(self.hosted))
+        patch.start()
+        self.addCleanup(patch.stop)
+        toolpacks._same_install.clear()
+        self.work = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.work, True)
+        toolpacks._git(["init", "-q", "--bare", "-b", "main", os.path.join(self.hosted, "hexkit.git")])
+
+    def keep(self, manifest, files=None):
+        shutil.rmtree(self.work)
+        os.makedirs(self.work)
+        put(self.work, "bbtool.json", json.dumps(manifest))
+        for rel, text in (files or {"install.sh": "#!/bin/sh\n"}).items():
+            put(self.work, rel, text)
+        for args in (["read-tree", "--empty"], ["add", "-A", "."], ["commit", "-q", "--allow-empty", "-m", "kept"]):
+            r = self.tp._git_here("hexkit", *args, work=self.work)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        return self.tp._git_here("hexkit", "rev-parse", "refs/heads/main").stdout.strip()
+
+    def stale(self, was, now):
+        rep = {"toolchain_receipts": {"hexkit": {"commit": was, "tree": "1" * 64, "files": 2, "bytes": 1, "at": 1}}}
+        with mock.patch.object(self.tc, "nodes", None):
+            return self.tc.receipt_of("n_me", rep, "hexkit", {"source": {"commit": now}, "pack": {}})["stale"]
+
+    def test_only_what_an_install_lands_makes_a_copy_stale(self):
+        import copy  # noqa: PLC0415
+        was = self.keep(self.MANIFEST)
+        hooks = copy.deepcopy(self.MANIFEST)
+        hooks["agent"]["hooks"]["stop"] = ["{dir}/bin/hexkit", "halt"]
+        hooks["about"] = "Hex tools, said again."
+        now = self.keep(hooks)
+        self.assertNotEqual(was, now)
+        self.assertEqual(self.stale(was, now), "", "a change to the agent's hooks and the page's words alone")
+        # Asked again, it is answered from what was kept, git not run.
+        with mock.patch.object(self.tp, "_git", side_effect=AssertionError("git ran again")):
+            self.assertEqual(self.stale(was, now), "")
+        steps = copy.deepcopy(self.MANIFEST)
+        steps["install"]["steps"].append(["{dir}/install.sh", "--more"])
+        now = self.keep(steps)
+        self.assertEqual(self.stale(was, now), now, "its install steps")
+        layout = copy.deepcopy(self.MANIFEST)
+        layout["layout"]["bin"] = ["bin", "sbin"]
+        now = self.keep(layout)
+        self.assertEqual(self.stale(was, now), now, "its layout")
+        now = self.keep(self.MANIFEST, {"install.sh": "#!/bin/sh\necho more\n"})
+        self.assertEqual(self.stale(was, now), now, "another file of the pack")
+        # A commit the repository no longer has, or one never kept here.
+        self.assertEqual(self.stale("c" * 40, now), now)
+        self.assertFalse(self.tp.same_install("absent", was, now))
 
 
 if __name__ == "__main__":

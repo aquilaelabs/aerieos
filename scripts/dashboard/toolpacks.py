@@ -1485,6 +1485,51 @@ def _git_here(name, *args, work=None):
     return _git([*AUTHOR, *pre, *args])
 
 
+# The parts of a manifest as written that decide what an install puts on a
+# node: `install` (its steps, verify, fetch, keyring, online, lock and
+# local_disk, which recipe turns into the row's source and the node's
+# sdk.sh and sdkmeta.py run), `layout` (the tool, bin and env the node
+# marks executable and writes its env from), `verbs` (whose programs the
+# install marks executable), `system` (the packages the node's family
+# script installs), `platforms` and `kind` (where and as what it installs),
+# `format` (which says how the rest is read, an empty fetch among them),
+# `name`, and `shipped` (an official pack's own recipe). Everything else
+# (agent, page words, terms, maker, credits, notes, icon, guidance, config,
+# images, service) is the controller's, or reaches the node in its bundle
+# rather than by an install.
+INSTALL_KEYS = ("name", "format", "kind", "platforms", "install", "layout", "verbs", "system", "shipped")
+_same_install = {}
+
+
+def same_install(name, was, now):
+    """Whether pack `name` at commit `was` of its repository here installs
+    exactly what it does at `now`: no file but its manifest differs, and
+    the manifest's INSTALL_KEYS are the same. False wherever that cannot
+    be read (no repository, a commit gone, git failing), so a copy from
+    an earlier manifest is never hidden. Kept per (name, was, now), since
+    every read of the installed rows asks it."""
+    key = (str(name), str(was), str(now))
+    if key in _same_install:
+        return _same_install[key]
+    got = False
+    commits = all(re.fullmatch(r"[0-9a-f]{40,64}", c) for c in key[1:])
+    if HOSTED is not None and NAME_OFFICIAL.fullmatch(key[0]) and commits:
+        try:
+            diff = _git_here(key[0], "diff", "--name-only", "--no-renames", key[1], key[2])
+            if diff.returncode == 0 and all(f == MANIFEST for f in diff.stdout.splitlines() if f):
+                both = [_git_here(key[0], "show", f"{c}:{MANIFEST}") for c in key[1:]]
+                if all(r.returncode == 0 for r in both):
+                    a, b = (json.loads(r.stdout) for r in both)
+                    got = isinstance(a, dict) and isinstance(b, dict) \
+                        and all(a.get(k) == b.get(k) for k in INSTALL_KEYS)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            got = False
+    if len(_same_install) > 512:
+        _same_install.clear()
+    _same_install[key] = got
+    return got
+
+
 def add_staged(staged, by, shipped=(), may_root=False, official=False, source=""):
     """Keep a pack made here, as the version that was looked at: committed
     to its repository on this controller, its bundle written for the nodes.
