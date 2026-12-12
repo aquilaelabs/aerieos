@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0-dev.7296: 2026-12-12
 
 ### Added
 
@@ -36,7 +36,7 @@
 
 ### Upgrading
 
-- Any model needs OpenCode 2 on each node where you use it: where its row says 2.5.0 is out, press Software update before starting a session.
+- Any model needs OpenCode 2 on each node where you use it: where its row says 2.5.0 is out, press Software update before starting a session. (cdee361)
 
 ## 0.9.0-dev.7247: 2026-12-11
 
