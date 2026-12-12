@@ -12,3 +12,4 @@ b911797 the Look line in the changelog says what these change, with the commit t
 cdee361 the README's pictures and the changelog's own note
 f558eea fixes a line 8213e72 changed, which no release carried
 4ecb53a AerieOS's own test harness, which no install runs
+3217798 the Android workflow's own output on a failed build
