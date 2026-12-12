@@ -20,6 +20,11 @@ set -uo pipefail          # no -e: a write that fails must not end the split
 full="${1:?usage: log-split.sh FULL_LOG [TAG]}"
 tag="${2:-}"
 
+# The word its own lines start with, from the table of names beside it.
+# shellcheck source=lib/names
+[ -r "${BASH_SOURCE[0]%/*}/names" ] && . "${BASH_SOURCE[0]%/*}/names"
+say="${PRODUCT_SAY:-${0##*/}}"
+
 # Deliberately broad, and deliberately not anchored. These streams are Python
 # tracebacks, compose output and whatever a library decided to print, so there
 # is no format to match on, only words that mean somebody should look.
@@ -28,7 +33,7 @@ want='WARN|ERROR|Error|Traceback|Exception|CRITICAL|refused|denied|failed|Failed
 while IFS= read -r line; do
     printf '%s\n' "$line" >> "$full" 2>/dev/null || true
     if printf '%s' "$line" | grep -qE "$want"; then
-        printf '[builderbot] %s%s\n' "${tag:+$tag: }" "$line"
+        printf '[%s] %s%s\n' "$say" "${tag:+$tag: }" "$line"
     fi
 done
 
@@ -36,4 +41,4 @@ done
 # line in both places: a dashboard that exited is the single most confusing
 # thing that can happen to somebody looking at a page that stopped updating.
 printf '%s exited\n' "${tag:-process}" >> "$full" 2>/dev/null || true
-printf '[builderbot] WARN: %s exited, see %s\n' "${tag:-process}" "$full"
+printf '[%s] WARN: %s exited, see %s\n' "$say" "${tag:-process}" "$full"

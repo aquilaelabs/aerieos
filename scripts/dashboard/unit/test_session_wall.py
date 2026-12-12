@@ -1,4 +1,4 @@
-"""The wall a session meets on the controller's own machine (R90 step 7):
+"""The wall a session meets on the controller's own machine:
 bb-session reads the folders /etc/bb-session.wall names and covers each in
 the view, and refuses to start a session (and `check` says why, which the
 node's row then says) when the machine carries a controller and no wall,
@@ -42,32 +42,32 @@ def wall_file(d, text):
 
 class TheFile(unittest.TestCase):
     def test_no_controller_no_wall(self):
-        with mock.patch.dict(os.environ, {"BB_SESSION_WALL": "/nonexistent/wall", "BB_SESSION_MARKS": "/nonexistent/x"}):
+        with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": "/nonexistent/wall", "AERIE_SESSION_MARKS": "/nonexistent/x"}):
             self.assertEqual(session.wall_conf(), "")
 
     def test_a_controller_without_a_wall_is_refused(self):
         with tempfile.TemporaryDirectory() as d:
-            with mock.patch.dict(os.environ, {"BB_SESSION_WALL": f"{d}/none", "BB_SESSION_MARKS": d}):
+            with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": f"{d}/none", "AERIE_SESSION_MARKS": d}):
                 with self.assertRaises(session.Refused) as e:
                     session.wall_conf()
                 self.assertIn("no wall", str(e.exception))
 
     def test_read_as_written(self):
         with tempfile.TemporaryDirectory() as d:
-            p = wall_file(d, "# a comment\nACCOUNT=builderbot\nJOBS_USER=bb\n"
+            p = wall_file(d, "# a comment\nACCOUNT=aerieos\nJOBS_USER=bb\n"
                              "COVER=/var/lib/aerieos-controller:/etc/aerieos-controller/:/x/../y:rel\n"
                              "PORTS=7681,7682\n")
-            with mock.patch.dict(os.environ, {"BB_SESSION_WALL": p}):
+            with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": p}):
                 w = session.wall_conf()
-        self.assertEqual(w["ACCOUNT"], "builderbot")
+        self.assertEqual(w["ACCOUNT"], "aerieos")
         self.assertEqual(w["JOBS_USER"], "bb")
         self.assertEqual(w["COVER"], ["/var/lib/aerieos-controller", "/etc/aerieos-controller"])
         self.assertEqual(w["PORTS"], [7681, 7682])
 
     def test_one_naming_nothing_is_refused(self):
         with tempfile.TemporaryDirectory() as d:
-            p = wall_file(d, "ACCOUNT=builderbot\n")
-            with mock.patch.dict(os.environ, {"BB_SESSION_WALL": p}):
+            p = wall_file(d, "ACCOUNT=aerieos\n")
+            with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": p}):
                 with self.assertRaises(session.Refused):
                     session.wall_conf()
 
@@ -102,7 +102,7 @@ class Faults(unittest.TestCase):
 
     def test_a_group_that_is_root_by_another_door(self):
         # libvirt's, disk's, lxd's and incus-admin's are root on the machine
-        # as docker's is (R90 step 14): the session account in one is a fault.
+        # as docker's is: the session account in one is a fault.
         import collections
         import grp
         G = collections.namedtuple("G", "gr_gid")
@@ -116,7 +116,7 @@ class Faults(unittest.TestCase):
         self.assertIn(f"the session account ({ME}) is in the libvirt group", got)
 
     def test_an_account_user_is_held_to_the_same_groups(self):
-        # Each account's own user (R125, bbu-) runs that account's sessions,
+        # Each account's own user (bbu-) runs that account's sessions,
         # so a banned group of its is a fault as the session account's is.
         import collections
         import grp
@@ -183,7 +183,7 @@ class Faults(unittest.TestCase):
         got = session.wall_faults(self.c(), self.wall(["/root"]), guard=False)
         self.assertEqual(len(got), 1)
         self.assertIn("7681, 7682", got[0])
-        self.assertIn("builderbot_wall", got[0])
+        self.assertIn("the wall's nftables table is not there", got[0])
 
     def test_every_fault_is_said_at_once(self):
         got = session.wall_faults({"SESSION_USER": ME}, self.wall(["/usr"]), guard=False)
@@ -225,7 +225,7 @@ class TheView(unittest.TestCase):
         self.assertLess(steps.index(("hide", f"{self.d}/ctl")), steps.index(("detach", session.STAGE)))
 
     def test_no_wall_no_covers(self):
-        with mock.patch.dict(os.environ, {"BB_SESSION_WALL": "/nonexistent/wall", "BB_SESSION_MARKS": "/nonexistent/x"}):
+        with mock.patch.dict(os.environ, {"AERIE_SESSION_WALL": "/nonexistent/wall", "AERIE_SESSION_MARKS": "/nonexistent/x"}):
             steps = session.plan(self.c, self.a, None)
         self.assertFalse(any(s[-1].startswith(f"{self.d}/ctl") for s in steps))
 
@@ -244,7 +244,7 @@ class TheView(unittest.TestCase):
 class NoFallback(unittest.TestCase):
     """bb-tty runs a session without a view on a node that cannot build one
     (a Mac, a guest); on the controller's own machine it never does: a
-    failing check there is a refusal, in bb-session's words (R90)."""
+    failing check there is a refusal, in bb-session's words."""
 
     def run_in_view(self, marks):
         src = open(os.path.join(ROOT, "scripts", "dashboard", "bb-tty"), encoding="utf-8").read()

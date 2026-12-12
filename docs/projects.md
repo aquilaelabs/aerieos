@@ -38,9 +38,11 @@ different promise.
 In the page's bar, **New space** asks for a name and nothing else, and
 makes a space with no repository in it. Its name is what people read, so
 spaces and punctuation are kept ("Web shop, v2"); two spaces never share
-one. **Add repository** on its card then makes or clones a repository into
-it, in the dialog described next, which leaves out the node and the Agents
-may dials, since those are the space's. First run and Home's Getting
+one. Its first repository is asked at once, in the dialog described next,
+named for the space (a clone takes the repository's own name as its address
+is typed), which leaves out the node and the Agents may dials, since those
+are the space's; **Cancel** there leaves the space with none. **Add
+repository** on its card makes or clones another. First run and Home's Getting
 started open the same dialog on its own, and the space is made around the
 repository, named as it is.
 
@@ -48,7 +50,7 @@ A space needs no repository at all. Press **Start agent** on an empty
 space's card and a session starts in a plain folder of the space's own
 (`/workspace/KEY`, with no git and no notebook), told that there is no code
 here: its work is containers and VMs on the space's node, made with
-`aerie container new` from a compose file it writes in that folder, or
+`aerie container add` from a compose file it writes in that folder, or
 `aerie vm`, under the space's Agents may dials. Name a space "Media
 server" and ask its session for a media server stack, or for a VM set up to
 your requirements, and nothing about code is ever on the screen: the card
@@ -74,7 +76,7 @@ A fresh local repo (`git init`) asks for a name and a free-text *Brief*: what yo
 built. The brief is not the space's `CLAUDE.md`, which every session
 reads as standing instructions and which would go on asserting the first
 day's decisions after the space moved past them. It is kept in the tree
-as `BUILDERBOT-BRIEF.md`, out of git through the repository's own exclude
+as `AERIEOS-BRIEF.md`, out of git through the repository's own exclude
 file, for the first session: pressing Start agent on the space opens
 it in a dialog, editable, beside the model and effort that session starts
 on. **Build it** starts the session with the brief as its first prompt;
@@ -126,7 +128,7 @@ in: for one with **no remote at all** it is **Link to a git host**, and
 for one that already has a remote it is the host's settings (**GitHub
 settings**, say): the access token, which credential git reaches for, the
 repository's address, and **Unlink**, all described under
-[An access token for one space](#an-access-token-for-one-project),
+[An access token for one space](#an-access-token-for-one-space),
 [A new address for the same repository](#a-new-address-for-the-same-repository) and
 [Unlinking](#unlinking).
 Linking looks like the bottom of the clone form: the repository's address
@@ -138,12 +140,27 @@ hostname does not say what is running on it and only the person who set
 the server up knows; the answer is remembered against that host, so the
 second space on the same server is read back rather than asked again.
 Then it asks how the push authenticates: a **deploy key**
-the agent holds, or an **access token** for this space alone, checked
-with the host where the host has an API to ask, stored under `/config` and
-read by git's helper. It sets `origin`, records the space as able to
-push, and pushes the current branch, but **only into an empty repository**:
-`git ls-remote` must come back with no refs first, so linking can never
-write over existing work. A repository that does not exist at all is
+the agent holds, or an **access token**, checked
+with the host where the host has an API to ask, kept in your own key store and
+read by git's helper. **A token you already keep for that host is offered
+in place of typing one**: once the address names a repository, the dialog
+asks the host which of your kept tokens reach it and lists them, the first
+that does picked, each row saying what the host answered; a kept token is
+never shown, and *Use another token* is always the last row, so one that
+works can still be replaced by another. New space's clone offers them the
+same way. It sets `origin`, records the space as able to
+push, and pushes the current branch, **never over what the repository
+holds**. `git ls-remote` says what is there. An empty repository is pushed
+to as it is. One that already holds work is linked only where it holds this
+space's own history, which is how a space goes back to a repository it
+came from without losing what belongs to the repository on the host (its
+stars, issues and pull requests): at the same commit the remote is set and
+nothing is pushed; behind this space, the commits it lacks are pushed, a
+fast-forward; ahead of it, or moved apart from a commit the two share, the
+remote is set, nothing is pushed, and the line says to pull or merge in
+the Git view first; with no commit in common it is refused, since any push
+would have to replace what is there. Nothing is ever forced, and a
+repository is never deleted or made again. A repository that does not exist at all is
 created for you, always private, and only after the host itself has
 answered "not found": through the host's own API on GitHub, Gitea,
 Forgejo, Codeberg and GitLab, and through `gh repo create` on the GitHub
@@ -236,13 +253,13 @@ Build and test, What sessions reach, File access, Snapshots and Running
 sessions; its Android signing keys are a view of their own, Signing, in Ship.
 The git credential is not in it; that is the remote, in the
 same menu, so a credential has one home whether or not the space has a remote
-yet. Renaming changes the name it is shown under and nothing else (R154):
+yet. Renaming changes the name it is shown under and nothing else:
 a space has a permanent id and a directory that is never handed out again,
 and everything (the notebook, the containers, the sessions, the agents' own
 transcripts and memories) is keyed by the directory, so a rename moves
 nothing and needs nothing closed first. A name follows GitHub's rules for a
 repository's: letters, digits, `-`, `_` and `.` only, each run of anything
-else one `-`, so "Turing Lens" is shown as Turing-Lens, and the field says
+else one `-`, so "Tundra Lens" is shown as Tundra-Lens, and the field says
 so as it is typed. Two live spaces are never shown under one name: a
 second gets Name-2, whether it was created, cloned or put back from the
 trash. A name ever used gives a new space the next free
@@ -252,8 +269,8 @@ inherits an old space's notebook or containers, and a space put back from the tr
 Each space also has an id, P and a number (P3), shown first on its card's
 and its page's facts line: it never changes and is never given to another
 space, so it names the space for good. A Claude session is named after
-the space with its id, "builderbot (P3)", which is how the Claude app lists
-it, and `aerie -p P3` names it as `aerie -p builderbot` does.
+the space with its id, "myapp (P3)", which is how the Claude app lists
+it, and `aerie -p P3` names it as `aerie -p myapp` does.
 Only AerieOS makes a space (create, clone, or start from an imported
 archive): a folder made by hand on the share is not listed, and the folders
 already there when this arrived were recorded once, as they were.
@@ -396,17 +413,27 @@ is used only while its person is
 signed in, on any browser or device (the phone app counts): your sessions'
 `aerie git`, your presses in the Git view, the release you cut and the wiki
 you sync all run with yours, and signed out everywhere, a session of yours
-is told that `aerie git` waits for you. The Git view's line says whose token a
-press would use. Work that is nobody's in the moment (watching CI) takes
-the token of anyone on the space signed in now, and pauses, said on the
-space, while nobody who gave one is. A space's token from before 0.9.0
-stays its owner's for that space.
+is told that `aerie git` waits for you. Everyone's pushes run at the same
+time, each with their own token and its rights, and never with another
+person's: somebody who has not given a token is told to give theirs, and
+their push or pull waits until they do. Work that is nobody's in the moment
+(watching CI) takes the token of anyone on the space signed in now, and
+pauses, said on the space, while nobody who gave one is. A space's token
+from before 0.9.0 stays its owner's for that space.
 
-A space that already has push rights can be given a token from its host's
-settings, in its menu, including one that pushes with a **deploy key**. Setting one there
-does not switch anything by itself: git never asks a credential helper about an
-ssh remote, so a space with an `ssh://` or `git@` origin goes on using its
-key however many tokens are stored for it.
+**Where a repository links is its owner's.** It has one git host link,
+and its address, its **Authentication**, its deploy key, **Unlink** and
+**Link to a git host** are changed by the space's owner, or AerieOS's own
+owner, alone; anybody else reads them in the section under a line naming
+the owner, and gives or takes back their own token there.
+
+The section is **Repository**, in a repository's notebook Settings; the
+chain on its card and its menu's git host item open it there. A space that
+already has push rights can be given tokens there, including one that
+pushes with a **deploy key**. Giving one does not switch anything by itself:
+git never asks a credential helper about an ssh remote, so a space with an
+`ssh://` or `git@` origin goes on using its key however many tokens are
+given to it.
 
 The same section holds the space's **deploy key**, beside the token:
 **Make a key** makes one and **Paste a key** keeps one you already have. The
@@ -418,36 +445,49 @@ the host's deploy-keys page, the key becomes the ssh remote to switch to,
 and a key in use is not forgotten out from under the push. A key dropped
 into the secrets folder's `ssh/` by hand works as before.
 
-None of this is GitHub's alone. The same dialog, the same file and the same
+None of this is GitHub's alone. The same section, the same files and the same
 switch serve a Gitea, a Forgejo, a GitLab or anything else git can reach; only
 two things differ by host, and both live in `forges.py`: whether a token can
 be checked before it is stored, and whether a missing repository can be
 created. Where the host has no API for either, the first fetch is the check
-and the repository has to exist already, which the dialog says in a line.
+and the repository has to exist already, which the section says in a line.
 
-The **Authentication** segment beside that field is what changes it. Three
-answers, not two: *Disabled*, *Deploy key* and *Access token*. It shows which
-one the remote actually reaches for and lets you move between them; the change
-is applied when you press Save, which is also how a token typed in the same
-dialog gets written before the switch that needs it. Under the hood it is one
+The **Authentication** segment under the tokens is what changes it, and it is
+the owner's. Three answers, not two: *Off*, *Deploy key* and *Each person's
+token*. It shows which one the remote actually reaches for and lets the owner
+move between them; the change is applied when they press Save, which is also
+how a token typed in the same section gets written before the switch that
+needs it. Under the hood it is one
 `git remote set-url`, between `git@…:owner/repo.git` and
 `https://host/owner/repo.git`, plus the credential helper.
 
-*Disabled* is a real answer rather than the absence of one: the remote keeps
-its https form and the helper comes off it, so a push is refused instead of
-quietly falling back on whatever else git can find. It is also what makes the
-dangerous case sayable: **clearing a token while the switch still says
-*Access token* is refused at Save**, in those words. The pick is left exactly
+*Off* is a real answer rather than the absence of one: the remote keeps its
+https form and the helper comes off it, so a push is refused at once, saying
+so, instead of quietly falling back on whatever else git can find; the
+section says over the tokens that pushes are off. It is also what makes the
+dangerous case sayable: **clearing the space's own token while the switch
+still says *Each person's token* and nobody else has given one is refused at
+Save**, in those words. The pick is left exactly
 where you put it and the reason is stated, rather than sliding to another mode
 on your behalf: being corrected without being asked is how you end up on a
 credential you did not choose.
+
+**Allow pushes.** A space cloned without push rights reads its remote and
+cannot push to it. Its Repository section says so and offers *Allow
+pushes*: a token you keep that reaches the repository, one typed, or a
+deploy key. The credential is tried against the repository first, with a
+push that sends nothing; only when the host accepts that are the push
+rights recorded and the read-only clone's refusing hook taken off. One
+space pushes to a repository, so a repository another space already
+pushes to is refused.
 
 **Test**, under the segment, says whether it works before a session finds
 out (the operator, 7 Oct). It runs `git ls-remote` for the read and `git push
 --dry-run` of HEAD to a branch nobody has for the write, which the host refuses
 at the handshake when a deploy key is read-only or a token cannot push, and
 which sends nothing; the space's own pre-push hook is skipped, so a clone
-without push rights is still asked about its credential. For a token it also
+without push rights is still asked about its credential. A token remote is
+tried with your own token, as your pushes are. For a token it also
 asks the host's API what git cannot see: on GitHub a classic token's scopes
 (without `workflow` a push touching `.github/workflows` is refused) and the
 repository's push permission, on GitLab the role and the token's scopes, on
@@ -460,13 +500,14 @@ constant: a deploy-key remote names a `bb-<key>-<host>` alias, and the server
 it stands for is resolved out of `~/.ssh/config` with `ssh -G`, which reads
 the file and touches no network.
 
-**A stored token is closed, not shown.** Only its file has the value, so the
-field cannot be pre-filled and typing over an invisible one is how a working
-credential gets replaced by accident. It is disabled, with **Clear the stored
-token** under it: pressing that opens the field for a new one, ghosts the
-*Access token* side and puts the choice back on *Deploy key*. Like everything
-else in this dialog it is staged: the space changes when you press Save,
-and the link offers the way back until you do.
+**A token is never shown.** Only your own store has the value, so the field
+is never pre-filled: **Your access token** is empty, and a token typed there
+replaces the one you gave when you press Save. A token kept as the space's
+own, from before each person gave their own, is its owner's: **Clear the
+token kept as the space's own** under the field ghosts the *Each person's
+token* side where nobody else has given one and puts the choice back on
+*Deploy key*. Like everything else in the section it is staged: the space
+changes when Save is pressed, and the link offers the way back until then.
 
 Clear the only credential a space has and both sides go quiet, with a line
 saying it cannot push to GitHub and that everything else, commit, branch and
@@ -547,11 +588,11 @@ moves the directory, still asks for them to be closed first.
 ## File access over FTP
 
 A space's tree can be reached from outside AerieOS with an FTP client
-(R151, the operator, 7 Oct): the **File access** section of its settings
+(the operator, 7 Oct): the **File access** section of its settings
 turns it on, picks the port, and gives each account that sees the space
 **Read** or **Read and write**. Setting it up is the space owner's or an
 administrator's; signing in also needs File access on the account's roles
-on that space (R152), and gets the lesser of the two, so a role without it
+on that space, and gets the lesser of the two, so a role without it
 refuses even the space's owner. A session never may set it. Anybody else on the space
 is shown only that it is on, and where. An account with two-factor sign-in
 gives its password with its authenticator app's six-digit code right after

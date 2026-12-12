@@ -2,8 +2,8 @@
 command put in front of the operator with its reason, run when they allow it.
 
 The first argument is the verb (status or run); for run the rest are the adb
-arguments. BB_PHONE_WHY is the sentence the operator reads, BB_PHONE_PROJECT
-the project asking. The auth header is bbapi's own (BB_AUTH_HEADER, from
+arguments. AERIE_PHONE_WHY is the sentence the operator reads, AERIE_PHONE_PROJECT
+the project asking. The auth header is bbapi's own (AERIE_AUTH_HEADER, from
 api_py in aerie).
 """
 import json
@@ -13,15 +13,15 @@ import sys
 import bbapi
 import hand
 import waits
-from say import need
+from say import SAY, need
 
 
 def status():
     d = bbapi.call("/api/phone")
     if d.get("error"):
-        sys.exit(f"[builderbot] ERROR: could not reach the dashboard at {bbapi.url()}: {d['error']}")
+        sys.exit(f"{SAY} ERROR: could not reach the dashboard at {bbapi.url()}: {d['error']}")
     rows = d.get("nodes") or []
-    proj = os.environ.get("BB_PHONE_PROJECT", "")
+    proj = os.environ.get("AERIE_PHONE_PROJECT", "")
     if not rows:
         print("phone:   no node of this space's to drive a phone from: the space's settings name its node")
     for n in rows:
@@ -53,15 +53,15 @@ def run():
 
     # The project names the node, and the node's phone names who is asked: a
     # session's token carries its project; a person running this names theirs.
-    r = post({"action": "ask", "why": os.environ["BB_PHONE_WHY"], "cmd": sys.argv[2:],
-              "project": os.environ.get("BB_PHONE_PROJECT", "")})
+    r = post({"action": "ask", "why": os.environ["AERIE_PHONE_WHY"], "cmd": sys.argv[2:],
+              "project": os.environ.get("AERIE_PHONE_PROJECT", "")})
     need(r)
     rid = r["id"]
     if r.get("allowed"):
-        print(f"[builderbot] #{rid}: {r.get('to') or 'the owner'} allowed this session's commands to the phone",
+        print(f"{SAY} #{rid}: {r.get('to') or 'the owner'} allowed this session's commands to the phone",
               file=sys.stderr)
     else:
-        print(f"[builderbot] asked {r.get('to') or 'the operator'} (#{rid}), waiting up to 15 minutes "
+        print(f"{SAY} asked {r.get('to') or 'the operator'} (#{rid}), waiting up to 15 minutes "
               "for Approve in the bell, or the Phone page", file=sys.stderr)
     # Polled rather than pushed: this is a shell command waiting on a person, and
     # a person is slow in a way no callback improves.
@@ -70,24 +70,24 @@ def run():
     sys.exit(o.get("code") or 0)
 
 
-# ---- a phone lent to this project (R113, R120) -------------------------------
+# ---- a phone lent to this project -------------------------------
 # The owner lent the phone to this project, and the controller allows only the
 # project's own app on it (phonelease.py). Every command but reading the lease
-# asks the phone's owner and runs on their Allow (R120): whether a session
-# drives somebody's phone is theirs to say each time. BB_PHONE_WHY, from --why,
+# asks the phone's owner and runs on their Allow: whether a session
+# drives somebody's phone is theirs to say each time. AERIE_PHONE_WHY, from --why,
 # is the sentence they read.
 
 def use(op, args=None, quiet=False):
     r = bbapi.call("/api/phone", {"action": "use", "op": op, "args": args or {},
-                                  "why": os.environ.get("BB_PHONE_WHY", ""),
-                                  "project": os.environ.get("BB_PHONE_PROJECT", "")},
+                                  "why": os.environ.get("AERIE_PHONE_WHY", ""),
+                                  "project": os.environ.get("AERIE_PHONE_PROJECT", "")},
                    timeout=900)
     if r.get("asked"):
         if r.get("allowed"):
-            print(f"[builderbot] #{r['asked']}: {r.get('to') or 'its owner'} allowed this session's commands "
+            print(f"{SAY} #{r['asked']}: {r.get('to') or 'its owner'} allowed this session's commands "
                   "to the phone", file=sys.stderr)
         else:
-            print(f"[builderbot] asked {r.get('to') or 'its owner'} (#{r['asked']}), waiting up to 15 minutes "
+            print(f"{SAY} asked {r.get('to') or 'its owner'} (#{r['asked']}), waiting up to 15 minutes "
                   "for Approve in their bell", file=sys.stderr)
         o = waits.outcome("", r["asked"], f"{r.get('to') or 'its owner'} said no")
         try:
@@ -108,7 +108,7 @@ def flag(argv, name, default=None):
     if name in argv:
         i = argv.index(name)
         if i + 1 >= len(argv):
-            sys.exit(f"[builderbot] ERROR: {name} takes a value")
+            sys.exit(f"{SAY} ERROR: {name} takes a value")
         v = argv[i + 1]
         del argv[i:i + 2]
         return v
@@ -122,7 +122,7 @@ def lent():
     if op == "lease":
         r = use("status", quiet=True)
         left = r.get("left")
-        print(f"{r['model']}, lent to {os.environ.get('BB_PHONE_PROJECT')} by {r.get('by') or 'its owner'}"
+        print(f"{r['model']}, lent to {os.environ.get('AERIE_PHONE_PROJECT')} by {r.get('by') or 'its owner'}"
               + (f", {left // 60} min left" if left is not None else ", until taken back"))
         print("apps: " + (", ".join(r.get("pkgs") or []) or "none yet: aerie phone install dist/APP.apk"))
     elif op == "shot":
@@ -152,7 +152,7 @@ def lent():
         use("ui")
     elif op == "touch":
         # --any-app: the one touch on whatever is in front, not only a lease
-        # app (B485: another project's keyboard on a lent phone had no way to
+        # app (another project's keyboard on a lent phone had no way to
         # be glided on); its owner's ask says so, and their Allow for this
         # session does not cover it.
         anyapp = "--any-app" in rest
@@ -168,12 +168,12 @@ def lent():
             if ms:
                 a["ms"] = ms
         elif kind == "glide":
-            # The path is a hand's (R127): its flags ride along, checked here
+            # The path is a hand's: its flags ride along, checked here
             # and again on the controller.
             try:
                 pts, hopts = hand.parse(rest[1:])
             except ValueError as e:
-                sys.exit(f"[builderbot] ERROR: {e}")
+                sys.exit(f"{SAY} ERROR: {e}")
             a.update(points=pts, hand=hopts)
             if ms:
                 a["ms"] = ms

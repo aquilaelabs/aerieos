@@ -25,14 +25,14 @@ class Paths(unittest.TestCase):
     def test_room_is_the_space_where_config_and_the_spaces_live_and_the_databases_size(self):
         (self.root / "state").mkdir(parents=True, exist_ok=True)
         (self.root / "ws").mkdir(parents=True, exist_ok=True)
-        (self.root / "state" / "builderbot.db").write_bytes(b"x" * 1000)
-        (self.root / "state" / "builderbot.db-wal").write_bytes(b"x" * 24)
+        (self.root / "state" / "aerieos.db").write_bytes(b"x" * 1000)
+        (self.root / "state" / "aerieos.db-wal").write_bytes(b"x" * 24)
         r = paths.room()
         self.assertTrue(r["config"]["total"] >= r["config"]["free"] > 0)
         self.assertTrue(r["spaces"]["total"] > 0)
         self.assertEqual(r["db"], 1024, "the database with its log")
-        (self.root / "state" / "builderbot.db").unlink()
-        (self.root / "state" / "builderbot.db-wal").unlink()
+        (self.root / "state" / "aerieos.db").unlink()
+        (self.root / "state" / "aerieos.db-wal").unlink()
         self.assertNotIn("db", paths.room(), "no database, no size said")
     def tearDown(self):
         self.tmp.cleanup()
@@ -72,7 +72,7 @@ class Paths(unittest.TestCase):
 
     def test_a_place_made_is_the_controllers_alone(self):
         # Beside a controller installed bare metal, the node's accounts are on
-        # the same machine (R90 step 15): a store moved is made 0700.
+        # the same machine: a store moved is made 0700.
         r = paths.set_path("project-snapshots", str(self.root / "deep" / "snaps"))
         self.assertTrue(r.get("ok"), r)
         self.assertEqual(os.stat(self.root / "deep" / "snaps").st_mode & 0o777, 0o700)
@@ -88,6 +88,74 @@ class Paths(unittest.TestCase):
         paths.set_path("gitrelay", str(self.root / "one"))
         self.assertIn("already holds gitrelay", paths.set_path("gitview", str(self.root / "one"))["error"])
         self.assertIn("not a kind", paths.set_path("nope", "/tmp/x")["error"])
+
+    def test_a_place_inside_the_stores_own_folder_is_refused(self):
+        # Its entries would be moved into one of themselves and the old
+        # folder cleared after, the new one with it.
+        at = self.root / "pool" / "aerie"
+        self.assertTrue(paths.set_path("project-snapshots", str(at)).get("ok"))
+        (at / "days").mkdir()
+        (at / "days" / "kept.json").write_text("kept")
+        r = paths.set_path("project-snapshots", str(at / "snaps"))
+        self.assertEqual(r.get("error"), f"{at / 'snaps'} is inside the folder project-snapshots is in now", r)
+        self.assertFalse(paths._moving, "nothing was started")
+        self.assertEqual((at / "days" / "kept.json").read_text(), "kept")
+        self.assertEqual(paths.of("project-snapshots"), at)
+        self.assertIn("inside the folder", paths.problem("project-snapshots", str(at / "a" / "b")))
+        # A folder beside it whose name begins the same is another place.
+        self.assertEqual(paths.problem("project-snapshots", str(at) + "-2"), "")
+        # The default, where the store is now a folder above it.
+        (self.root / "state" / "paths.json").write_text('{"gitview": "%s"}' % (self.root / "state"))
+        paths.statefile.forget(self.root / "state" / "paths.json")
+        self.assertIn("inside the folder gitview is in now", paths.set_path("gitview", "").get("error", ""))
+
+    def test_what_arrived_while_the_copy_ran_stays_where_it_is(self):
+        # Across two filesystems an entry is copied, then removed: one
+        # written into the old place meanwhile is in no copy.
+        src = paths.of("gitview")
+        (src / "a").mkdir(parents=True)
+        (src / "a" / "f").write_text("kept")
+        to = self.root / "other-disk" / "gitview"
+        real_rename, real_copytree = os.rename, paths.shutil.copytree
+
+        def rename(a, b):
+            if Path(a).parent == src:
+                raise OSError(18, "Invalid cross-device link")
+            return real_rename(a, b)
+
+        def copytree(a, b, **kw):
+            (src / "late").mkdir()
+            (src / "late" / "g").write_text("written during the copy")
+            return real_copytree(a, b, **kw)
+        paths.os.rename, paths.shutil.copytree = rename, copytree
+        self.addCleanup(setattr, paths.os, "rename", real_rename)
+        self.addCleanup(setattr, paths.shutil, "copytree", real_copytree)
+        self.assertTrue(paths.set_path("gitview", str(to)).get("moving"))
+        self.wait("gitview")
+        self.assertEqual(paths.of("gitview"), to)
+        self.assertEqual((to / "a" / "f").read_text(), "kept")
+        self.assertFalse((src / "a").exists(), "what was copied is removed")
+        self.assertEqual((src / "late" / "g").read_text(), "written during the copy")
+
+    def test_a_store_from_a_bundle_lands_only_at_a_path_of_its_own(self):
+        state, ws = self.root / "state", self.root / "ws"
+        ok = lambda name, path: paths.carried_problem(name, path, state, ws)   # noqa: E731
+        self.assertEqual(ok("gitrelay", self.root / "elsewhere" / "gitrelay"), "")
+        self.assertEqual(ok("job-snapshots", state / "snapshots"), "", "its own folder under the state")
+        self.assertEqual(ok("gitrelay", str(state) + "2/gitrelay"), "", "a folder whose name begins as the state's is not inside it")
+        self.assertIn("not a kind of storage", ok("startup.d", self.root / "elsewhere"))
+        self.assertIn("inside the state", ok("gitrelay", state / "startup.d"))
+        self.assertIn("inside the state", ok("gitrelay", state))
+        self.assertIn("inside the state", ok("gitrelay", state / "images"), "another kind's folder")
+        self.assertIn("inside the spaces", ok("gitrelay", ws / "alpha" / "x"))
+        self.assertIn("the system's", ok("gitrelay", "/etc/cron.d"))
+        self.assertIn("the system's", ok("gitrelay", "/"))
+        self.assertIn("not an absolute path", ok("gitrelay", "relative/x"))
+        self.assertIn("not an absolute path", ok("gitrelay", f"{self.root}/elsewhere/../state/startup.d"))
+        # Through a link, too: where it leads is what is held.
+        os.symlink(state / "startup.d", self.root / "link")
+        (state / "startup.d").mkdir()
+        self.assertIn("inside the state", ok("gitrelay", self.root / "link"))
 
     def test_a_failed_move_leaves_the_old_place_in_use(self):
         src = paths.of("logs")

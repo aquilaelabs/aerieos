@@ -4,10 +4,10 @@ the caller, which narrows it the way the Jobs page is narrowed: a session
 to its own project's jobs, an account to its projects', an administrator
 to all. It read the node store directly before, which on a machine that
 holds the controller's state showed a session every project's jobs by
-name (B317).
+name.
 
 Arguments: how many jobs to list, and a job's id for its log. The auth
-header is bbapi's own (BB_AUTH_HEADER, from api_py in aerie).
+header is bbapi's own (AERIE_AUTH_HEADER, from api_py in aerie).
 """
 import os
 import re
@@ -15,7 +15,7 @@ import sys
 import time
 
 import bbapi
-from say import need
+from say import SAY, need
 
 import urllib.parse
 
@@ -23,9 +23,9 @@ jid = sys.argv[2] if len(sys.argv) > 2 else ""
 try:
     n = int(sys.argv[1])
 except ValueError:
-    sys.exit(f"[builderbot] ERROR: -n takes a number, not {sys.argv[1]!r}")
-q = {"n": n} | {k: v for k, v in (("node", os.environ.get("BB_JOBS_NODE", "")),
-                                  ("type", os.environ.get("BB_JOBS_TYPE", ""))) if v}
+    sys.exit(f"{SAY} ERROR: -n takes a number, not {sys.argv[1]!r}")
+q = {"n": n} | {k: v for k, v in (("node", os.environ.get("AERIE_JOBS_NODE", "")),
+                                  ("type", os.environ.get("AERIE_JOBS_TYPE", ""))) if v}
 d = bbapi.call(f"/api/v1/jobs?id={urllib.parse.quote(jid)}" if jid
                else "/api/v1/jobs?" + urllib.parse.urlencode(q))
 if jid:
@@ -60,7 +60,7 @@ for j in rows:
             if j["type"] == "cache-clear" else
             # A line typed into a Claude session (the bell's Resume, a step or
             # a bug sent, Send to Claude): which session and what it said,
-            # since a failed one is otherwise a mystery (B775).
+            # since a failed one is otherwise a mystery.
             f'tell {s.get("session") or "?"}: "{" ".join(str(s.get("text") or "").split())[:60]}"'
             if j["type"] == "tell" else
             # A coding agent's install, sign-in and sign-out, by the program's
@@ -88,7 +88,7 @@ for j in rows:
                   + ("still running" if j["state"] in ("queued", "assigned", "running")
                      else "an empty pane waiting to fill") + ")")
         else:
-            cut = log if os.environ.get("BB_JOBS_ALL") else log[-20000:]
+            cut = log if os.environ.get("AERIE_JOBS_ALL") else log[-20000:]
             print(f"\n  ---- log{' (last 20000 characters; --all for the whole of it)' if cut != log else ''} ----")
             for ln in cut.splitlines():
                 print("  " + ln)

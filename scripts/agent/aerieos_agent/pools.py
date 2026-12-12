@@ -1,4 +1,4 @@
-"""ZFS pools on the controller's own machine (R162 step 1): each pool as
+"""ZFS pools on the controller's own machine: each pool as
 zpool says it (size, what is used, health, its members by layout, the last
 scrub) for the census, and the storage-pool job: a pool made, grown,
 scrubbed, a member replaced, the pool exported or destroyed, each argument
@@ -6,7 +6,7 @@ held to its shape and each disk to the census's list before zpool runs.
 Disks are named to zpool by their /dev/disk/by-id links, so a pool follows
 its disks across ports and reboots; a disk that holds anything is refused
 unless the job says to wipe it, and nothing is ever made on the system disk.
-Snapshots (R162 step 5): each pool's bb-KIND-DATE-TIME snapshots counted by
+Snapshots: each pool's bb-KIND-DATE-TIME snapshots counted by
 kind for the census, and the storage-snapshot job: one taken of the pool's
 every dataset (the oldest of its kind pruned past what is kept), a dataset
 rolled back to one, or one destroyed.
@@ -19,6 +19,7 @@ import time
 
 from .base import log, read_json, run_out, write_json
 from .disks import disks_now, moved
+from . import names
 from .names import ETC
 
 POOL_RE = re.compile(r"[a-z][a-z0-9_-]{0,30}")
@@ -29,7 +30,7 @@ POOL_RE = re.compile(r"[a-z][a-z0-9_-]{0,30}")
 POOL_RESERVED = re.compile(r"(user0?|disks?|disk[0-9]+|parity|array|other|remotes|addons|rootshare)")
 LAYOUTS = {"single": 1, "mirror": 2, "raidz1": 3, "raidz2": 4}
 ACTIONS = ("create", "add", "scrub", "replace", "export", "destroy", "import")
-# Pools another machine made, imported here as they are (R163 step 1): kept
+# Pools another machine made, imported here as they are: kept
 # under /mnt by their own mountpoints (altroot /mnt, as a NAS that mounts its
 # pools there does), which zpool.cache does not keep, so each is imported
 # again from this record at the agent's minute pass after a reboot.
@@ -86,7 +87,7 @@ def pools_now():
         props = _out([shutil.which("zfs") or "zfs", "get", "-H", "-o", "value", "mountpoint,encryption,keystatus", f[0]]).split("\n")
         mp = (props[0] if props else "").strip()
         row["mount"] = mp[:120] if mp.startswith("/") else ""
-        # Native encryption (R162 step 3): whether the root dataset is
+        # Native encryption: whether the root dataset is
         # encrypted, and whether its key is loaded; locked means nothing
         # under it is mounted until a key comes.
         row["encrypted"] = len(props) > 1 and props[1].strip() not in ("", "off", "-")
@@ -122,12 +123,32 @@ def pools_now():
     return out
 
 
+# The last look for pools to import: what the machine's disks and its
+# imported pools were then, when, and what was found.
+_IMPORTABLE = {"key": None, "at": 0.0, "found": []}
+IMPORTABLE_AGE = 86400
+
+
 def importable_now():
     """[{name, id, state, said}]: the pools zpool import finds on the disks
-    that are not imported here; [] without zpool."""
+    that are not imported here; [] without zpool.
+
+    zpool import reads every disk, which spins each one up, and the census
+    asks every few minutes: the disks are read again only when a disk came,
+    went or changed what it holds, when the pools imported here changed, or
+    once a day, and the last answer is given until then."""
     zpool = shutil.which("zpool")
     if not zpool:
         return []
+    key = (_out(["lsblk", "-rno", "KNAME,SIZE,SERIAL,FSTYPE,LABEL"], timeout=20), _out([zpool, "list", "-H", "-o", "name,guid"], timeout=20))
+    if key == _IMPORTABLE["key"] and time.monotonic() - _IMPORTABLE["at"] < IMPORTABLE_AGE:
+        return [dict(x) for x in _IMPORTABLE["found"]]
+    found = _importable(zpool)
+    _IMPORTABLE.update(key=key, at=time.monotonic(), found=[dict(x) for x in found])
+    return found
+
+
+def _importable(zpool):
     out, cur = [], None
     for ln in _out([zpool, "import"], timeout=60).splitlines():
         m = re.match(r"\s*(pool|id|state|action|status):\s*(.*)$", ln)
@@ -142,7 +163,7 @@ def importable_now():
         elif cur is not None and k == "state":
             cur["state"] = v.lower()[:16]
         elif cur is not None and k in ("action", "status"):
-            # Last used by another system and never exported (B938): a
+            # Last used by another system and never exported: a
             # machine whose stick died meets its own pools so, under the
             # new stick's host id.
             if "another system" in v or "'-f'" in v:
@@ -153,24 +174,25 @@ def importable_now():
 
 
 def _imported():
-    rows = read_json(os.environ.get("BB_POOLS_IMPORTED", IMPORTED), [], kind=list)
+    rows = read_json(os.environ.get("AERIE_POOLS_IMPORTED", IMPORTED), [], kind=list)
     return [x for x in rows if isinstance(x, dict) and POOL_RE.fullmatch(str(x.get("name") or ""))]
 
 
 def _imported_set(rows):
-    write_json(os.environ.get("BB_POOLS_IMPORTED", IMPORTED), rows, makedirs=True)
+    write_json(os.environ.get("AERIE_POOLS_IMPORTED", IMPORTED), rows, makedirs=True)
 
 
 def controller_account():
     """The controller's account on this machine, as its environment file
-    names it (BB_ACCOUNT, aerieos when unsaid): (uid, gid), or None where
+    names it (AERIE_ACCOUNT, aerieos when unsaid): (uid, gid), or None where
     there is no such account (a machine that is not the controller's)."""
     import pwd
     name = "aerieos"
     try:
-        with open(os.environ.get("BB_CONTROLLER_ENV", "/etc/aerieos-controller/controller.env"), encoding="utf-8") as f:
+        with open(os.environ.get("AERIE_CONTROLLER_ENV", "/etc/aerieos-controller/controller.env"), encoding="utf-8") as f:
             for line in f:
-                if line.startswith("BB_ACCOUNT="):
+                # Under today's prefix, or the one a file written before has.
+                if line.split("=", 1)[0] in names.keys("ACCOUNT"):
                     name = line.split("=", 1)[1].strip().strip('"') or name
     except OSError:
         return None
@@ -182,10 +204,12 @@ def controller_account():
 
 
 def give_backup_dir(top, acct):
-    """`top`/.builderbot/backup made, the account's alone (0700), with
-    .builderbot itself root's and walkable; a link where either should be
-    is left alone."""
-    base, back = os.path.join(top, ".builderbot"), os.path.join(top, ".builderbot", "backup")
+    """`top`'s backup folder made (.SLUG/backup, under the slug the pool has
+    it by, today's on one that has none: names.found), the account's alone
+    (0700), with the folder above it root's and walkable; a link where
+    either should be is left alone."""
+    base = names.found(top, ".{slug}")
+    back = os.path.join(base, "backup")
     try:
         if os.path.islink(base) or os.path.islink(back):
             return
@@ -198,6 +222,40 @@ def give_backup_dir(top, acct):
             os.chmod(back, 0o700)
     except OSError as e:
         log(f"the backup folder on {top} could not be given to the controller's account: {e}")
+
+
+def pool_guid(zpool, name):
+    """The pool's own number (its guid, what zpool import lists as its id),
+    or "": what an import is kept by, so the minute pass imports that pool
+    and never another of the same name."""
+    got = _out([zpool, "get", "-H", "-o", "value", "guid", name], timeout=30).strip()
+    return got if re.fullmatch(r"\d{1,24}", got) else ""
+
+
+def mount_under(say, run, zfs, pool, root):
+    """Each dataset of `pool` mounted where its mountpoint is under `root`,
+    and one whose mountpoint is elsewhere said and left: a pool's
+    mountpoints are its disks' to say, and `zfs mount -a` mounted one saying
+    /etc there. One left is also set to mount only when asked by name
+    (canmount=noauto), so nothing that mounts every dataset (the start of
+    the machine, for a pool it imports by itself) puts it there later. The
+    first exit code of a mount that was not 0, or 0."""
+    listed = _out([zfs, "list", "-H", "-r", "-t", "filesystem", "-o", "name,mountpoint,canmount,mounted", pool], timeout=60)
+    worst = 0
+    for line in listed.splitlines():
+        parts = line.split("\t")
+        if len(parts) != 4:
+            continue
+        name, mp, canmount, mounted = parts
+        if canmount == "off" or mp in ("none", "legacy", "-") or mounted == "yes":
+            continue
+        if mp.startswith(root.rstrip("/") + "/"):
+            worst = worst or run([zfs, "mount", name])
+        else:
+            kept = canmount == "noauto" or run([zfs, "set", "canmount=noauto", name]) == 0
+            say(f"{name} is not mounted: its mountpoint {mp[:80]} is outside {root}"
+                + ("" if kept else ", and it could not be kept from mounting when the machine starts") + "\n")
+    return worst
 
 
 def import_argv(zpool, name, pid, force=False):
@@ -250,10 +308,10 @@ def snapshots_now():
 
 
 def safe_mode():
-    """Safe mode on AerieOS (R161 step 2): aeriesafe=1 on the kernel's
+    """Safe mode on AerieOS: aeriesafe=1 on the kernel's
     command line; every encrypted pool stays locked in it."""
     try:
-        with open(os.environ.get("BB_CMDLINE") or "/proc/cmdline", encoding="utf-8", errors="replace") as f:
+        with open(os.environ.get("AERIE_CMDLINE") or "/proc/cmdline", encoding="utf-8", errors="replace") as f:
             return "aeriesafe=1" in f.read().split()
     except OSError:
         return False
@@ -264,7 +322,7 @@ class PoolsMixin:
     _pool_keys = ()
 
     def pool_keys_want(self, rows):
-        """The passphrases the hello hands over (R162 step 3): kept in this
+        """The passphrases the hello hands over: kept in this
         process's memory only (never node.json, never a file), and every
         locked pool among them unlocked and mounted now; nothing in Safe
         mode. A pool made later finds its passphrase here (create)."""
@@ -286,7 +344,12 @@ class PoolsMixin:
             if r.returncode != 0:
                 log(f"pools: {p['name']} did not unlock: {(r.stderr or r.stdout or '').strip()[:160]}")
                 continue
-            subprocess.run([zfs, "mount", "-a"], capture_output=True, timeout=120, check=False)
+            # Its own datasets, each under /mnt, and never every dataset of
+            # every pool: one an import left unmounted for saying /etc
+            # would go there now.
+            mount_under(lambda line: log("pools: " + line.strip()),
+                        lambda argv: subprocess.run(argv, capture_output=True, timeout=120, check=False).returncode,
+                        zfs, p["name"], MOUNT_ROOT)
             log(f"pools: {p['name']} unlocked")
             self.hello_again(f"the pool {p['name']} unlocked")
 
@@ -308,18 +371,18 @@ class PoolsMixin:
         if mp.startswith(MOUNT_ROOT + "/"):
             say(f"{name} mounts at {mp}: this machine's own pool from before, back where it was and imported at every boot\n")
             self._sh(job, [zpool, "set", "cachefile=", name], timeout=60)
-            return self._sh(job, [zfs, "mount", "-a"], timeout=600)
+            return mount_under(say, lambda argv: self._sh(job, argv, timeout=600), zfs, name, MOUNT_ROOT)
         say(f"{name} mounts at {mp or 'its own place'}: another machine's, imported again under {MOUNT_ROOT}\n")
         self._sh(job, [zpool, "export", name], timeout=600)
         rc = self._sh(job, import_argv(zpool, name, pid, force=True), timeout=600)
         if rc == 0:
-            _imported_set([x for x in _imported() if x["name"] != name] + [{"name": name, "id": pid}])
+            _imported_set([x for x in _imported() if x["name"] != name] + [{"name": name, "id": pid or pool_guid(zpool, name)}])
         return rc
 
     def backup_dirs_pass(self):
         """Once a minute: on each pool and the array here, the folder the
-        controller keeps copies of its configuration in, made its account's
-        (B937): a pool's top is root's, so the copies were written nowhere
+        controller keeps copies of its configuration in, made its account's:
+        a pool's top is root's, so the copies were written nowhere
         but the stick, and a stick that died took them with it."""
         if os.geteuid() != 0:
             return
@@ -338,15 +401,19 @@ class PoolsMixin:
 
     def pools_pass(self):
         """Once a minute: a pool imported from another machine that is not
-        imported now (after a reboot) imported again, as it was."""
+        imported now (after a reboot) imported again, as it was: by its own
+        number, never by a name another pool plugged in could carry, and
+        never forced. This machine's host id is pinned (pin_hostid),
+        and a pool it imported is its own to import again without force."""
         rows = _imported()
         zpool = shutil.which("zpool")
         if not rows or not zpool or os.geteuid() != 0:
             return
         have = {p["name"] for p in pools_now()}
         for x in rows:
-            if x["name"] not in have:
-                subprocess.run(import_argv(zpool, x["name"], str(x.get("id") or ""), force=True), capture_output=True, timeout=120, check=False)
+            pid = str(x.get("id") or "")
+            if x["name"] not in have and re.fullmatch(r"\d{1,24}", pid):
+                subprocess.run(import_argv(zpool, x["name"], pid), capture_output=True, timeout=120, check=False)
 
     def _apply_storage_snapshot(self, job, cfg):
         say = job.say
@@ -440,6 +507,10 @@ class PoolsMixin:
             if (why := moved(n, d, cfg.get("ids"))):
                 say(f"refused: {why}\n")
                 return False
+            # Anything mounted on it is in use, wipe or not.
+            if d.get("mounted"):
+                say(f"refused: {n} has something mounted on it\n")
+                return False
             held = [p for p in d.get("parts") or [] if p.get("holds") not in ("nothing", "")] or ([d] if d.get("holds") not in ("nothing", "") else [])
             if held and not wipe:
                 say(f"refused: {n} holds {held[0].get('holds')}; the job must say to wipe it\n")
@@ -485,7 +556,7 @@ class PoolsMixin:
                 argv = [zpool, "add", name] + vdev
             say(f"pool {action} {name}: {layout} of {', '.join(want)} ({', '.join(ids)})\n")
             if action == "create" and cfg.get("encrypt") is True:
-                # Native encryption (R162 step 3): the passphrase never rides
+                # Native encryption: the passphrase never rides
                 # the job; it came with the hello (pool_keys_want) and goes to
                 # zpool on its stdin, nowhere else.
                 key = next((k["passphrase"] for k in getattr(self, "_pool_keys", []) if k.get("pool") == name), "")
@@ -532,7 +603,7 @@ class PoolsMixin:
                 say("refused: a pool's id is its number, as zpool import lists it\n")
                 return "failed", 64
             if cfg.get("force") is True:
-                # One last used by another system (B938): forced only with its
+                # One last used by another system: forced only with its
                 # name typed again; never upgraded either way.
                 if str(cfg.get("confirm") or "") != name:
                     say("refused: importing a pool another system used last takes its name typed again\n")
@@ -542,7 +613,7 @@ class PoolsMixin:
                 say(f"pool import {name}: as it is, never upgraded, its datasets under {MOUNT_ROOT}; a pool another machine did not export is refused, not forced\n")
                 rc = self._sh(job, import_argv(zpool, name, pid), timeout=600)
                 if rc == 0:
-                    _imported_set([x for x in _imported() if x["name"] != name] + [{"name": name, "id": pid}])
+                    _imported_set([x for x in _imported() if x["name"] != name] + [{"name": name, "id": pid or pool_guid(zpool, name)}])
         else:
             if name not in have:
                 say(f"refused: no pool called {name} here\n")
@@ -552,5 +623,8 @@ class PoolsMixin:
                 return "failed", 64
             say(f"pool destroy {name}: everything on it is gone\n")
             rc = self._sh(job, [zpool, "destroy", "-f", name], timeout=600)
+            # ...and no longer one to import again.
+            if rc == 0 and any(x["name"] == name for x in _imported()):
+                _imported_set([x for x in _imported() if x["name"] != name])
         self.hello_again(f"the pool {name}: {action}")
         return ("succeeded", 0) if rc == 0 else ("failed", rc)

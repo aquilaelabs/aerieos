@@ -42,8 +42,10 @@ write_json = None
 FILE = None
 # The canonical tables. roadmap.py and bugs.py carry copies for their own
 # switching; a value stored here must satisfy theirs, so keep them equal.
-MODELS = ("opus", "sonnet", "haiku", "fable")
-EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# The space's own models and efforts are the agent's whose pick is the
+# space's, as its row lists them (agents.SPACE_MODELS, SPACE_EFFORTS).
+MODELS = tuple(agents.SPACE_MODELS)
+EFFORTS = tuple(agents.SPACE_EFFORTS)
 # How much the operator wants to be in the loop on what a session ENTERS
 # into each notebook tab (roadmap #27): auto lands it, ask holds it for
 # approval, deny refuses it. Creation only; see pending.py. Kept here
@@ -55,24 +57,72 @@ GATE_KINDS = ("roadmap", "bugs", "rules", "settings", "design", "wiki")
 GITPOL_KEYS = ("push", "main", "scan")
 GITPOL_MODES = ("allow", "deny")
 # `scan`: whether a push with lines that look sensitive is held for a
-# person's approval on the bell (R219), or goes without the hold (the
-# operator, 15 Oct: a test's made-up address held a push fifteen minutes).
+# person's approval on the bell, or goes without the hold
+# (a test's made-up address held a push fifteen minutes).
 GITPOL_KEY_MODES = {"push": GITPOL_MODES, "main": GITPOL_MODES, "scan": ("hold", "off")}
 GITPOL_DEFAULT = {"push": "allow", "main": "deny", "scan": "hold"}
-# What an agent may do on the git host over what the project's token allows
-# (R188): one per ability in forgeaccess.ABILITIES, which a unit test holds
+# What an agent may do on the git host over what the project's token allows:
+# one per ability in forgeaccess.ABILITIES, which a unit test holds
 # equal, allow or deny, merging off until somebody turns it on.
 FORGEPOL_DEFAULT = {"code_read": "allow", "push": "allow", "workflows": "allow", "pr_read": "allow",
                     "pr_write": "allow", "merge": "deny", "issues_read": "allow", "issues_write": "allow",
                     "actions_read": "allow", "actions_write": "allow", "releases_read": "allow",
                     "releases_write": "allow"}
-# The abilities another setting governs (B559), with where: no deny here.
+# The abilities another setting governs, with where: no deny here.
 FORGEPOL_FIXED = {"code_read": "a session has the tree itself", "push": "it is set under Pushing",
                   "releases_write": "it is set under Agents may: Tag and publish a release"}
 GATE_MODES = ("auto", "ask", "deny")
+# Agents may: every dial, once, in the order they are said, each as (the key
+# it is stored under, the name it is shown by, what it is when nothing is
+# set, the verb of a session's it decides). A key under gate. is one of the
+# notebook's (GATE_KINDS), kept together in the record's `gate`. The
+# briefing's line (preamble.dials_line), `aerie settings` and the refusals'
+# own words read this; the space's dialog and the Permissions view are held
+# to its names (unit/test_dials_once.py). Who may move the version is the
+# version module's policy and is said after these.
+DIALS = (("gate.roadmap", "Add to roadmap", "auto", "aerie roadmap add"),
+         ("gate.bugs", "File bugs", "auto", "aerie bug add"),
+         ("gate.rules", "Add rules", "auto", "aerie rules add"),
+         ("gate.settings", "Fill in build and test", "auto", "aerie settings set"),
+         ("gate.design", "Add to the design", "auto", "aerie design save"),
+         ("gate.wiki", "Write the wiki", "auto", "aerie wiki save"),
+         ("devbuild", "Run its container", "deny", "aerie devapp"),
+         ("makevms", "Make VMs", "deny", "aerie vm"),
+         ("kube", "Deploy to Kubernetes", "deny", "aerie k8s"),
+         ("discord", "Manage Discord", "deny", "aerie discord"),
+         ("schedules", "Set schedules", "ask", "aerie schedule"),
+         ("installpacks", "Install a tool pack", "ask", "aerie tool install"),
+         ("report", "Report AerieOS bugs", "auto", "aerie report"),
+         ("sign", "Sign a build", "ask", "aerie sign"),
+         ("keys", "Manage signing keys", "ask", "aerie sign key"),
+         ("release", "Tag and publish a release", "ask", "aerie version release"),
+         ("pc", "Use a lent PC", "deny", "aerie pc"))
+# The dials a space with no repository keeps: what a session may run and ask
+# for, none of what it would enter into a notebook or ship.
+WORK_DIALS = ("devbuild", "makevms", "schedules", "installpacks", "report", "pc")
+
+
+def dial_label(key):
+    """The name a dial is shown by, or the key where there is none by it."""
+    return next((label for k, label, _d, _v in DIALS if k == key), key)
+
+
+def dials_of(rec, work=False):
+    """Every dial of a space's record as it stands: [(label, value, key)],
+    in the table's order; `work` for a space with no repository, which
+    keeps only WORK_DIALS."""
+    rec = rec if isinstance(rec, dict) else {}
+    gate = rec.get("gate") if isinstance(rec.get("gate"), dict) else {}
+    out = []
+    for key, label, dflt, _verb in DIALS:
+        if work and key not in WORK_DIALS:
+            continue
+        v = gate.get(key[5:]) if key.startswith("gate.") else rec.get(key)
+        out.append((label, v or dflt, key))
+    return out
 # The modes a gate takes beyond those three, by kind: the wiki may also be
 # hidden, which keeps it from a session altogether, reading included
-# (wiki.py; the operator, 2 Oct).
+# (wiki.py).
 GATE_EXTRA = {"wiki": ("hidden",)}
 
 
@@ -82,7 +132,7 @@ def gate_ok(kind, mode):
 # project's dev instance. One vocabulary: a person who has set a notebook
 # tab to "ask me" knows what this one does without being told twice.
 DEVBUILD_MODES = ("deny", "ask", "auto")
-# What one project's VMs may hold in all, at most (R91 step 7): how many, and
+# What one project's VMs may hold in all, at most: how many, and
 # their vCPUs, memory and disk added up. An administrator's to raise.
 VM_CAPS = {"count": 4, "vcpus": 8, "mem_mb": 16384, "disk_gb": 200}
 VM_CAPS_MAX = {"count": 64, "vcpus": 256, "mem_mb": 1048576, "disk_gb": 16384}
@@ -97,10 +147,10 @@ def _vm_caps(v):
         x = v.get(k)
         out[k] = x if isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= VM_CAPS_MAX[k] else d
     return out
-# Agents may: Sign a build (R106). Ask by default: a signed build is
+# Agents may: Sign a build. Ask by default: a signed build is
 # something that leaves, and a person reads which build and which key.
 SIGN_MODES = ("deny", "ask", "auto")
-# Where `aerie test` runs a project's tests (roadmap R48, B241): on the node and
+# Where `aerie test` runs a project's tests: on the node and
 # never in its dev instance, which is the default; inside the instance when
 # it is up and on the node otherwise; or inside it and nowhere else.
 TESTS_IN = ("node", "up", "only")
@@ -109,19 +159,20 @@ TESTS_IN = ("node", "up", "only")
 # used to disagree about this per project; it is a setting now (25 Sep).
 TEST_CHANGE = ("wait", "restart")
 # Whether this project's sessions, builds and tests may compute on their
-# node's NVIDIA card (R102): on unless somebody said otherwise, since an
+# node's NVIDIA card: on unless somebody said otherwise, since an
 # unused card costs nothing; off runs them as if the machine had none.
 GPU = ("on", "off")
 # Whether this project's sessions report AerieOS's own problems with
 # `aerie report` (reports.py): on everywhere by default, and off where the
-# project IS AerieOS, whose sessions file those in its own tracker (the
-# operator, 24 Sep). Two of the gates' words, since there is nothing to ask.
+# project IS AerieOS, whose sessions file those in its own tracker.
+# Two of the gates' words, since there is nothing to ask.
 REPORT_MODES = ("auto", "deny")
-# A color for the project, worn by its notebook tab and its row so that
-# eight open notebooks can be told apart at a glance. Names, not hex: the
-# page maps each to a tone that sits on its palette, and a name survives a
-# theme change where a hex value picked against one background does not.
-# "" is no color, which is the default and leaves nothing on the file.
+# The colors a person gives a space, worn by its card, its notebook tab and
+# its row so that eight open notebooks can be told apart at a glance: each
+# person's own (projects.set_mark), no longer kept in a space's settings
+# (statemigrations 0032). Names, not hex: the page maps each to a tone that
+# sits on its palette, and a name survives a theme change where a hex value
+# picked against one background does not.
 COLORS = ("red", "orange", "yellow", "green", "teal", "blue", "violet", "pink")
 
 import statefile  # noqa: E402
@@ -149,47 +200,54 @@ def configure(*, write_json, state):
     globals()["FILE"] = Path(state) / "claude-prefs.json"
 
 
-# ---- a project of several repositories (R136) ------------------------------
+# ---- a project of several repositories ------------------------------
 #
 # What one session in all of a project's repositories needs, and what the
 # project grants others, is the project's: kept on its own record (its key in
 # registry.py) and laid over each repository's as it is read, so every
-# caller of get() sees a repository's settings as its project has them. Each
+# caller of get sees a repository's settings as its project has them. Each
 # repository's own values for these are kept as they were, untouched, so a
 # repository split out is back to them. The rest (its build and test, its
 # outputs, its captures and snapshots, its tests' place, its gate on what a
 # session enters into its notebook) stays the repository's.
 GROUP_FIELDS = ("node", "nodes", "hosts", "reads", "sees", "reaches", "tc_off", "packs_on", "test_node",
-                "agents_off", "agent_default", "agent_slots", "gitpol", "forgepol", "color", "devbuild", "makevms", "vm_caps", "installpacks",
-                "test_change", "gpu", "report", "sign", "keys", "release", "pc", "log_from", "diag")
-# The dials a repository may set apart from its project (R208 step 6, the
-# operator, 3 Nov): the project's Agents may holds the defaults, and a
+                "agents_off", "agent_default", "agent_slots", "gitpol", "forgepol", "devbuild", "makevms", "vm_caps", "installpacks",
+                "kube", "discord", "schedules", "test_change", "gpu", "report", "sign", "keys", "release", "pc", "log_from", "diag")
+# The dials a repository may set apart from its project:
+# the project's Agents may holds the defaults, and a
 # repository inherits each unless its record names the dial in `overrides`,
 # the notebook's own choice. A gate is named gate.KIND. "inherit" written
 # to one takes the override away.
-OVERRIDABLE = ("devbuild", "makevms", "installpacks", "report", "sign", "keys", "release", "pc", "test_change", "test_node")
+OVERRIDABLE = ("devbuild", "makevms", "kube", "discord", "schedules", "installpacks", "report", "sign", "keys", "release", "pc", "test_change", "test_node")
 INHERIT = "inherit"
 
 
 # What each dial reads as when nothing is set.
-DIAL_DEFAULTS = {"devbuild": "deny", "makevms": "deny", "installpacks": "ask", "report": "auto", "sign": "ask",
+DIAL_DEFAULTS = {"devbuild": "deny", "makevms": "deny", "kube": "deny", "discord": "deny", "schedules": "ask", "installpacks": "ask", "report": "auto", "sign": "ask",
                  "keys": "ask", "release": "ask", "pc": "deny", "test_change": "wait", "test_node": ""}
+
+
+def _dict_dials():
+    """The dials made of parts, each part a repository may set apart from
+    its space on its own: the gates, and how it pushes and what the git host
+    allows (a space default with each
+    repository's override; they were the space's alone while edited on one
+    repository's Permissions view, so a change there changed every one)."""
+    return {"gate": (GATE_KINDS, lambda k: "auto"),
+            "gitpol": (tuple(GITPOL_DEFAULT), lambda k: GITPOL_DEFAULT[k]),
+            "forgepol": (tuple(FORGEPOL_DEFAULT), lambda k: FORGEPOL_DEFAULT[k])}
+
+
+def _dial_parts():
+    return {f"{d}.{k}" for d, (keys, _) in _dict_dials().items() for k in keys}
 
 
 def _overrides_of(rec):
     """The dials this repository sets apart from its project, as names: the
-    record's own list, or, for a record from before there was one (every
-    released install's), each dial it stores a value for, so what a
-    repository's notebook had set before stays its own."""
-    ok = set(OVERRIDABLE) | {f"gate.{k}" for k in GATE_KINDS}
-    if isinstance(rec.get("overrides"), list):
-        return sorted({str(x) for x in rec["overrides"] if str(x) in ok})
-    # A value at its default is nothing somebody chose: a record written
-    # whole carries every field, chosen or not.
-    got = {f for f in OVERRIDABLE if rec.get(f) not in (None, DIAL_DEFAULTS[f])}
-    gate = rec.get("gate") if isinstance(rec.get("gate"), dict) else {}
-    got |= {f"gate.{k}" for k in GATE_KINDS if gate.get(k) not in (None, "auto") and gate_ok(k, gate.get(k))}
-    return sorted(got)
+    record's own list (migration 0037 wrote one for every record from before
+    there was one)."""
+    ok = set(OVERRIDABLE) | _dial_parts()
+    return sorted({str(x) for x in rec.get("overrides") or [] if str(x) in ok}) if isinstance(rec.get("overrides"), list) else []
 # repos.py's answers, handed over by the server: (project_of, members,
 # is_repos). Unset (bb loading this by path), _rp reads the same from the files.
 _repos = None
@@ -198,7 +256,7 @@ _repos = None
 def configure_repos(*, project_of, members, is_repos, keys=None):
     globals()["_repos"] = (project_of, members, is_repos)
     # Every project's key (registry.repos_keys), so the whole-list read
-    # names a repository whose project has no record yet (R208 step 6).
+    # names a repository whose project has no record yet.
     globals()["_keys"] = keys
 
 
@@ -209,7 +267,7 @@ def _rp():
     """repos.py's answers: the server's, or, in a process with no server (a
     bb verb loading this by path), the same three read from the state files
     themselves, so a repository is read with its project's settings there
-    too (R138)."""
+    too."""
     return _repos or _file_repos()
 
 
@@ -250,15 +308,22 @@ def _over(project, rec, raw):
     if key:
         g = _clean(raw.get(key))
         own = set(rec.get("overrides") or [])
-        rec.update({f: g[f] for f in GROUP_FIELDS if not (f in OVERRIDABLE and f in own)})
-        rec["gate"] = {k: rec["gate"][k] if f"gate.{k}" in own else g["gate"][k] for k in GATE_KINDS}
-        rec["project_dials"] = {f: g[f] for f in OVERRIDABLE} | {"gate": dict(g["gate"])}
+        dicts = _dict_dials()
+        mine = {d: dict(rec.get(d) or {}) for d in dicts}
+        rec.update({f: g[f] for f in GROUP_FIELDS if not (f in OVERRIDABLE and f in own) and f not in dicts})
+        for d, (keys, _) in dicts.items():
+            rec[d] = {k: mine[d].get(k, g[d][k]) if f"{d}.{k}" in own else g[d][k] for k in keys}
+        rec["project_dials"] = {f: g[f] for f in OVERRIDABLE} | {d: dict(g[d]) for d in dicts}
         # The space's hosting nodes, less the ones this repository keeps its
-        # containers off (R223); the space's whole list beside them.
+        # containers off; the space's whole list beside them.
         off = set(rec.get("hosts_off") or [])
         rec["space_hosts"] = list(rec.get("hosts") or [])
         rec["hosts"] = [h for h in rec["space_hosts"] if h not in off]
         rec["repos_of"] = key
+        # ...and the folders of its repositories, this one among them, as a
+        # session's verb that works across them reads them (aerie version
+        # follow).
+        rec["space_repos"] = list(_rp()[1](key))
     return rec
 
 
@@ -287,8 +352,8 @@ def adopt(key, first):
     with _lock:
         d = _load()
         was = d["projects"].get(first) if isinstance(d["projects"].get(first), dict) else {}
-        # ...the gates too, which are a project's defaults now (R208 step
-        # 6), and each moves rather than copies, so the repository inherits
+        # ...the gates too, which are a project's defaults now,
+        # and each moves rather than copies, so the repository inherits
         # them instead of reading as having set each apart.
         moved = tuple(GROUP_FIELDS) + ("gate",)
         rec = {f: was[f] for f in moved if f in was}
@@ -302,8 +367,8 @@ def adopt(key, first):
 
 def regrant(key, members):
     """Every project that reads one of these repositories reads their project
-    instead, and so every repository in it, the ones added later too (the
-    operator, 24 Oct: what one project grants another goes by the project).
+    instead, and so every repository in it, the ones added later too
+    (what one project grants another goes by the project).
     The projects whose reads changed, for a move to say who reads more now."""
     changed = []
     with _lock:
@@ -327,7 +392,7 @@ def regrant(key, members):
 
 # ---- what is the PERSON's rather than the project's ------------------------
 #
-# The operator's call (17 Sep): the model and the effort a session launches on
+# The operator's call: the model and the effort a session launches on
 # are facts about whoever is at the keyboard, not about the directory. Two
 # people on one project want different ones, and the old per-project pair made
 # one of them change the other's sessions. The author a commit carries is the
@@ -344,18 +409,32 @@ def regrant(key, members):
 # they read, and the notebook, commits and files are written as ever.
 # `asks`: how often Claude puts a question to this person on this project,
 # "" (Claude's own), fewer or rarely. Theirs too: it is their attention.
-# A terminal's colors (R133 step 10): Default the plain dark ground,
+# A terminal's colors: Default the plain dark ground,
 # Dashboard the color scheme the page is in, and the tints a person gives a
 # project to know it at a glance (a production one red). The rest of the
 # look is the person's alone, on their Profile.
 TERM_SCHEMES = ("default", "amber", "blue", "dashboard", "green", "light", "red")
-USER_CHOICES = {"model": MODELS, "effort": EFFORTS, "reply": ("minimal",),
-                "asks": ("more", "fewer", "rarely"),
-                # Each other agent's model and effort, this person's on this
-                # project, from that agent's own lists (R95 step 9): what
-                # Start's step opens on next time.
-                **{f"{a}_{k}": tuple(getattr(agents, k.upper() + "S")[a])
-                   for a in agents.MODELS for k in ("model", "effort")}}
+def _user_choices():
+    return {"model": MODELS, "effort": EFFORTS, "reply": ("minimal",),
+            "asks": ("more", "fewer", "rarely"),
+            # Each other agent's model and effort, this person's on this
+            # project, from that agent's own lists: what
+            # Start's step opens on next time.
+            **{f"{a}_{k}": tuple(getattr(agents, k.upper() + "S").get(a, ()))
+               for a in agents.MODELS for k in ("model", "effort")}}
+
+
+USER_CHOICES = _user_choices()
+
+
+def retable():
+    """The lists read off the coding agents' rows, read again: a pack was
+    added, updated or removed, and an agent's models are its pack's to say."""
+    global MODELS, EFFORTS, YOURS
+    MODELS, EFFORTS = tuple(agents.SPACE_MODELS), tuple(agents.SPACE_EFFORTS)
+    YOURS = _yours()
+    USER_CHOICES.clear()
+    USER_CHOICES.update(_user_choices())
 USER_TEXT = {"git_name": 120, "git_email": 200}
 
 
@@ -365,7 +444,7 @@ def _clean_user(rec):
     rec = rec if isinstance(rec, dict) else {}
     out = {k: (rec.get(k) if rec.get(k) in vals else "") for k, vals in USER_CHOICES.items()}
     out.update({k: str(rec.get(k) or "").strip()[:n] for k, n in USER_TEXT.items()})
-    # Any model's pick (R144): a model name as the router lists it, held to
+    # Any model's pick: a model name as the router lists it, held to
     # its shape here and to the router's list where it is read.
     om = str(rec.get("open_model") or "").strip()
     out["open_model"] = om if agents.OPEN_MODEL.match(om) else ""
@@ -432,7 +511,7 @@ def _load():
     on every project that exists at the time, so nothing changes underfoot for
     an install that had one.
     """
-    # Read once while it is the same file (statefile.read_json, R228 step 1):
+    # Read once while it is the same file (statefile.read_json):
     # every space's row asks; its own copy each, as the shaping below edits it.
     d = statefile.read_json(FILE)
     if not isinstance(d, dict):
@@ -440,13 +519,6 @@ def _load():
     p = d.get("projects")
     u = d.get("users")
     p = p if isinstance(p, dict) else {}
-    # Where the tests run was a boolean, `devtest`, before it was one of
-    # three places: read as tests_in on the way in, and the file follows on
-    # the next save of any project, which writes the whole of it back.
-    for rec in p.values():
-        if isinstance(rec, dict) and "devtest" in rec:
-            if rec.pop("devtest") is True and "tests_in" not in rec:
-                rec["tests_in"] = "only"
     return {"projects": p, "users": u if isinstance(u, dict) else {}}
 
 
@@ -465,27 +537,27 @@ def _clean(rec):
             # The project's node (docs/nodes.md §6, §13): where EVERYTHING
             # this project does on a node goes: its containers, builds,
             # tests, CI and emulation. One setting, by the operator's
-            # decision (1 Sep): per-role pickers were more control than
+            # decision: per-role pickers were more control than
             # anybody wanted. A node id, "" meaning none.
             "node": str(rec.get("node") or "")[:40],
-            # ...and the set it works on (R82): the primary first, then the
+            # ...and the set it works on: the primary first, then the
             # others, so a project with a Linux node and a Windows one can be
             # worked on from either. Everything that reads one node keeps
             # reading `node`; containers may live on any of these.
             "nodes": _nodes_of(rec),
-            # The node its test suites run on (R151): one of its nodes, or
+            # The node its test suites run on: one of its nodes, or
             # "" for the session's own node, which is what aerie tests run and
             # the gate used before there was a choice.
             "test_node": str(rec.get("test_node") or "")[:40],
             # The nodes outside that set its containers may also run on: a
             # hosting-only node (nodes.host_only) holds no code and no
             # session, and a container of this project there is built on
-            # its own node and shipped (R166). Naming one here lets the
+            # its own node and shipped. Naming one here lets the
             # project's sessions make, rebuild and remove containers there
-            # under its Run its container dial (the operator, 10 Oct).
+            # under its Run its container dial.
             "hosts": _hosts_of(rec),
             # The space's hosting nodes this repository's containers may not
-            # go to (R223, the operator, 7 Nov): a repository narrows its
+            # go to: a repository narrows its
             # space's list, never adds to it.
             "hosts_off": _hosts_of({"hosts": rec.get("hosts_off")}),
             # The other projects a session here may READ: their trees, bound
@@ -494,33 +566,33 @@ def _clean(rec):
             # to them refused. Named here by the operator, never by a
             # session; a project never reads itself.
             "reads": _reads_of(rec),
-            # Which toolchains its sessions may use (R77): the shipped ones
+            # Which toolchains its sessions may use: the shipped ones
             # switched off here, and the tool packs switched on. Shipped
             # toolchains are on and packs off until somebody says otherwise,
             # so adding a pack hands it to no project by itself.
             "tc_off": _toolchain_names(rec, "tc_off"),
-            # The coding agents beside Claude its sessions may not run
-            # (R95): every live one allowed until somebody says otherwise.
+            # The coding agents beside Claude its sessions may not run:
+            # every live one allowed until somebody says otherwise.
             "agents_off": _agents_off(rec),
-            # The agent its Start opens (R95 step 4): Claude's unless the
+            # The agent its Start opens: Claude's unless the
             # project says another, which must be one it allows.
             "agent_default": _agent_default(rec),
             # How many sessions of one agent each person may run on it at
-            # once (R143), each a slot of its own: 3 unless it says.
+            # once, each a slot of its own: 3 unless it says.
             "agent_slots": _agent_slots(rec),
             "packs_on": _toolchain_names(rec, "packs_on"),
             # The places on its node a session here is shown besides its own
             # project: a share it works with. A session's view is built from
-            # what it is given (bb-session, B378), so a share mounted on the
+            # what it is given (bb-session), so a share mounted on the
             # node is out of it unless it is named here, by whoever may set
             # the project's node.
             "sees": _sees_of(rec),
             # Addresses a session here may still reach where its node keeps
-            # each session to its own project's network (R79): a machine or
+            # each session to its own project's network: a machine or
             # one port on it, named by the operator so a project need not be
             # made to read another for its sessions to reach a service, each
-            # on the project's nodes it names, every one when it names none
-            # (the operator, 7 Oct). devapp.session_net_own hands them on.
+            # on the project's nodes it names, every one when it names none.
+            # devapp.session_net_own hands them on.
             "reaches": _reaches_of(rec),
             # What `aerie build` / `aerie test` run there, and the globs whose
             # matches come back into dist/.
@@ -531,7 +603,7 @@ def _clean(rec):
             # Anything unrecognized reads as auto, for the same reason an
             # unknown model reads as "leave as is": a hand-edited file must
             # not lock a session out of the notebook by typo.
-            # What a session may do with git's network half (roadmap R36):
+            # What a session may do with git's network half:
             # push its own branch, and push to main. Enforced where the
             # controller runs git (the relay) and read by a session with
             # aerie git policy; a local commit or merge cannot be forbidden.
@@ -539,7 +611,7 @@ def _clean(rec):
                            if isinstance(rec.get("gitpol"), dict)
                            and (rec.get("gitpol") or {}).get(k) in GITPOL_KEY_MODES[k] else GITPOL_DEFAULT[k])
                        for k in GITPOL_KEYS},
-            # ...and on the git host, over what its token allows (R188).
+            # ...and on the git host, over what its token allows.
             "forgepol": {k: ((rec.get("forgepol") or {}).get(k)
                              if isinstance(rec.get("forgepol"), dict)
                              and (rec.get("forgepol") or {}).get(k) in GITPOL_MODES else v)
@@ -548,10 +620,9 @@ def _clean(rec):
                          if isinstance(rec.get("gate"), dict)
                          and gate_ok(k, (rec.get("gate") or {}).get(k)) else "auto")
                      for k in GATE_KINDS},
-            # The dials this repository sets apart from its project (R208
-            # step 6); every other reads the project's.
+            # The dials this repository sets apart from its project;
+            # every other reads the project's.
             "overrides": _overrides_of(rec),
-            "color": rec.get("color") if rec.get("color") in COLORS else "",
             # Whether a SESSION may rebuild this project's dev instance,
             # and it is a real grant rather than a nicety: a rebuild runs the
             # project's own Dockerfile and brings the container up, on the
@@ -562,18 +633,31 @@ def _clean(rec):
             # those are docker-write, which a session never has.
             "devbuild": _devbuild(rec.get("devbuild")),
             # Whether a session may make, start, stop and remove this
-            # project's VMs (R91 step 4), read as devbuild is: `deny` by
+            # project's VMs, read as devbuild is: `deny` by
             # default, `ask` puts each in front of a person, `auto` lets it.
             "makevms": _devbuild(rec.get("makevms")),
-            # Whether a session may add a tool pack from the vetted catalog
-            # (R169 step 5): `ask` by default puts it to a person who may
+            # Whether a session may deploy to and roll back this space's
+            # Kubernetes environments, read as devbuild is:
+            # `deny` by default, `ask` puts each in front of a person, `auto`
+            # lets it; an environment marked production asks whatever it says.
+            "kube": _devbuild(rec.get("kube")),
+            # Whether a session may apply its space's Discord layout,
+            # read as kube is; a change that removes, changes a permission or
+            # reaches members asks a person whatever it says.
+            "discord": _devbuild(rec.get("discord")),
+            # Whether a session may add a tool pack from the vetted catalog:
+            # `ask` by default puts it to a person who may
             # curate, `auto` adds it at the index's pin, `deny` refuses.
             "installpacks": rec.get("installpacks") if rec.get("installpacks") in DEVBUILD_MODES else "ask",
+            # Whether a session may set a schedule of one of the space's
+            # named actions (spaceschedules.py): `ask` by default puts it
+            # to the space's owner, each run held to the action's own dial.
+            "schedules": rec.get("schedules") if rec.get("schedules") in DEVBUILD_MODES else "ask",
             "vm_caps": _vm_caps(rec.get("vm_caps")),
             # Where `aerie test` runs the tests, one of TESTS_IN. On the node
             # unless the project says otherwise: an image built to ship
             # carries no tests, and a run inside one found none and reported
-            # success (B241). "only" makes a down instance a refusal that
+            # success. "only" makes a down instance a refusal that
             # names it, with nothing run on the node. Per project because
             # only a project with a compose file has a container to run in.
             "tests_in": _tests_in(rec),
@@ -584,27 +668,27 @@ def _clean(rec):
             # Agents may: Report AerieOS bugs. Off takes `aerie report` and
             # the rule that points at it away from this project's sessions.
             "report": "deny" if rec.get("report") == "deny" else "auto",
-            # Agents may: Sign a build, one of SIGN_MODES (aerie sign, R106).
+            # Agents may: Sign a build, one of SIGN_MODES (aerie sign).
             "sign": rec.get("sign") if rec.get("sign") in SIGN_MODES else "ask",
             # Agents may: Manage signing keys, one of SIGN_MODES: a new
-            # generated key or a package mapped to a key (R106 step 6).
+            # generated key or a package mapped to a key.
             "keys": rec.get("keys") if rec.get("keys") in SIGN_MODES else "ask",
             # Agents may: Tag and publish a release, one of SIGN_MODES (bb
             # version release): the tag and the forge's release, made on the
             # controller with the project's own credentials, which no session
-            # holds. Ask by default: the operator, 5 Oct.
+            # holds. Ask by default.
             "release": rec.get("release") if rec.get("release") in SIGN_MODES else "ask",
-            # Agents may: Use a lent PC, one of SIGN_MODES (aerie pc, R270
-            # step 6): the verbs a person's Windows companion lends this
+            # Agents may: Use a lent PC, one of SIGN_MODES (aerie pc):
+            # the verbs a person's Windows companion lends this
             # project. Deny by default: it is somebody's own machine.
             "pc": rec.get("pc") if rec.get("pc") in SIGN_MODES else "deny",
             # How long a capture (a reel's sheet, an emulator shot) stays in
-            # dist/ before the Artifacts tab's sweep removes it (R96). By
+            # dist/ before the Artifacts tab's sweep removes it. By
             # age and never by need: two sessions on one project may each
             # be reading a reel the other made. 0 keeps them.
             "capture_days": _capture_days(rec.get("capture_days")),
             "snapshot_days": _snapshot_days(rec.get("snapshot_days")),
-            # Releases (R255): whether a fixed bug with no changelog line and
+            # Releases: whether a fixed bug with no changelog line and
             # no reason refuses a release or goes out with it said, and the
             # table of what each of a release's files is for, put over its
             # notes unless switched off.
@@ -612,16 +696,16 @@ def _clean(rec):
             "files_table": rec.get("files_table") is not False,
             "files": _files(rec.get("files")),
             # How many dev builds of each kind the Artifacts tab keeps in
-            # dist/ before it removes the older (R105); 0 keeps them all.
+            # dist/ before it removes the older; 0 keeps them all.
             "dev_keep": _dev_keep(rec.get("dev_keep")),
             # What this project's sessions may read for debugging, by an
-            # administrator's grant (the operator, 6 Oct): the machine logs
+            # administrator's grant: the machine logs
             # of these nodes, and the controller's diagnostics. Per project,
             # not per node: a node's tick reached every project on it.
             "log_from": _log_from(rec),
             "diag": rec.get("diag") is True,
             # Gradle builds on the node's own disk rather than the projects
-            # share (B439): a build folder emptied on NFS while the daemon
+            # share: a build folder emptied on NFS while the daemon
             # holds a file in it keeps a .nfs file and will not go. On unless
             # the project says otherwise.
             "build_local": rec.get("build_local") is not False}
@@ -647,7 +731,7 @@ def debug_changed(project, req):
 
 
 CAPTURE_DAYS = 7
-# How many days of the project's daily snapshots are kept (R165), 0 for none:
+# How many days of the project's daily snapshots are kept, 0 for none:
 # what a node gone wrong through its synced copy can be undone from.
 SNAPSHOT_DAYS = 14
 DEV_KEEP = 3
@@ -666,7 +750,7 @@ FILES_MOST = 40
 
 
 def _files(v):
-    """A release's files described (R255): [{name, what}], a name being a
+    """A release's files described: [{name, what}], a name being a
     file's name with @VER@ for the version or * for any run of characters."""
     out = []
     for r in v if isinstance(v, list) else []:
@@ -732,10 +816,10 @@ def all_projects(workspace=None):
     d = _load()["projects"]
     out = {k: _over(k, _clean(v), d) for k, v in d.items() if isinstance(k, str)}
     # ...and every repository of a project with no record of its own yet (one
-    # made into it, R138), which reads the project's settings all the same.
+    # made into it), which reads the project's settings all the same.
     if _rp():
         # ...reached through a project's record or any of its repositories'
-        # (R208 step 6: a dial set in a notebook leaves the project with no
+        # (a dial set in a notebook leaves the project with no
         # record of its own).
         seen = set()
         keys = [k if _rp()[2](k) else _rp()[0](k) for k in list(d)]
@@ -754,13 +838,16 @@ def all_projects(workspace=None):
 
 def _agent_default(rec):
     """The coding agent a project's Start names: a live agent's id it does
-    not switch off, Claude's when it names none (or one it switched off)."""
+    not switch off; when it names none (or one it switched off), the first
+    of the table's it leaves on."""
     a = agents.get(rec.get("agent_default"))
     off = _agents_off(rec)
-    return a.id if a and a.live and a.id not in off else "claude"
+    if a and a.id not in off:
+        return a.id
+    return next((x.id for x in agents.live() if x.id not in off), agents.default().id)
 
 
-# A person's sessions of one agent on one project at once (R143), unless
+# A person's sessions of one agent on one project at once, unless
 # the project says otherwise: at most agents.MAX_SLOTS.
 AGENT_SLOTS = 3
 
@@ -774,10 +861,15 @@ def _agent_slots(rec):
 
 def _agents_off(rec):
     """The coding agents switched off for a project, as stored: ids of the
-    agent table's other than Claude's, which a project always runs."""
+    agent table's, in its order. One agent stays on: a list that would
+    leave no live agent is read with the table's first live one left out
+    of it."""
     got = rec.get("agents_off") if isinstance(rec.get("agents_off"), list) else []
-    ids = [a.id for a in agents.rows() if a.id != "claude"]
-    return [i for i in ids if i in {str(x) for x in got}]
+    off = [a.id for a in agents.rows() if a.id in {str(x) for x in got}]
+    live = [a.id for a in agents.live()]
+    if live and all(i in off for i in live):
+        off.remove(live[0])
+    return off
 
 
 def _toolchain_names(rec, key):
@@ -808,7 +900,7 @@ def reads_changed(project, reads):
     """Whether `reads`, as the dialog sends it, names other projects than the
     ones stored: the dialog sends every field on every save."""
     got = reads if isinstance(reads, list) else str(reads).split(",")
-    # By project (R138), as the setter keeps them: a repository named is its
+    # By project, as the setter keeps them: a repository named is its
     # project, and the project itself is never one it reads.
     home = (lambda r: r if _rp()[2](r) else (_rp()[0](r) or r)) if _rp() else (lambda r: r)
     own = home(project)
@@ -828,7 +920,7 @@ def node_changed(project, req):
     """Whether the node fields the dialog sent name another node set than
     the one stored: the dialog sends every field on every save, and a user
     changing their commit name was refused over the node riding along
-    unchanged (B488)."""
+    unchanged."""
     cur = get(project) or {}
     want = {"node": req.get("node") if "node" in req else cur.get("node"),
             "nodes": req.get("nodes") if "nodes" in req else cur.get("nodes")}
@@ -968,8 +1060,8 @@ def reaches_on(project, node):
 def set_prefs(project, scope=None, **kw):
     """Change any of one project's settings; None leaves it, "" clears it.
     For a repository in a project, what the project holds (GROUP_FIELDS) is
-    written to the project and the rest to the repository (R136), but for
-    the dials (OVERRIDABLE and the gates, R208 step 6): from a notebook
+    written to the project and the rest to the repository, but for
+    the dials (OVERRIDABLE and the gates): from a notebook
     (no `scope`, or "repository") a dial lands on the repository as its
     own override, and "inherit" takes the override away; from the
     project's own door (`scope` "project") the dials land on the project,
@@ -978,7 +1070,7 @@ def set_prefs(project, scope=None, **kw):
     if not key:
         return _set_prefs(project, **_no_inherit(kw))
     to_project = scope == "project"
-    dial = lambda k: k in OVERRIDABLE or k == "gate"                   # noqa: E731
+    dial = lambda k: k in OVERRIDABLE or k in _dict_dials()            # noqa: E731
     mine = {k: v for k, v in kw.items() if (k not in GROUP_FIELDS or dial(k)) and not (to_project and dial(k))}
     theirs = {k: v for k, v in kw.items() if v is not None and ((k in GROUP_FIELDS and not dial(k)) or (to_project and dial(k)))}
     if theirs:
@@ -997,16 +1089,18 @@ def set_prefs(project, scope=None, **kw):
             else:
                 mine[k] = v
                 over[k] = True
-        gate = mine.get("gate")
-        if isinstance(gate, dict):
+        for d in _dict_dials():
+            parts = mine.get(d)
+            if not isinstance(parts, dict):
+                continue
             kept = {}
-            for k, v in gate.items():
+            for k, v in parts.items():
                 if v == INHERIT:
-                    over[f"gate.{k}"] = False
+                    over[f"{d}.{k}"] = False
                 else:
                     kept[k] = v
-                    over[f"gate.{k}"] = True
-            mine["gate"] = kept
+                    over[f"{d}.{k}"] = True
+            mine[d] = kept
         if over:
             mine["overrides"] = over
     got = _set_prefs(project, **mine)
@@ -1020,7 +1114,7 @@ def _no_inherit(kw):
     for k, v in kw.items():
         if k in OVERRIDABLE and v == INHERIT:
             continue
-        if k == "gate" and isinstance(v, dict):
+        if k in _dict_dials() and isinstance(v, dict):
             v = {gk: gv for gk, gv in v.items() if gv != INHERIT}
         out[k] = v
     return out
@@ -1028,15 +1122,15 @@ def _no_inherit(kw):
 
 def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=None,
               outputs=None, gate=None, gitpol=None, forgepol=None,
-              devbuild=None, tests_in=None, test_node=None, report=None, color=None, workspace=None, sign=None, keys=None,
+              devbuild=None, tests_in=None, test_node=None, report=None, workspace=None, sign=None, keys=None,
               test_change=None, capture_days=None, reads=None, sees=None, gpu=None, dev_keep=None,
               snapshot_days=None, release_gate=None, files_table=None, files=None,
               release=None, log_from=None, diag=None, build_local=None, reaches=None, hosts=None,
-              pc=None, tc_off=None, packs_on=None, makevms=None, vm_caps=None, installpacks=None, agents_off=None,
+              pc=None, tc_off=None, packs_on=None, makevms=None, kube=None, discord=None, vm_caps=None, installpacks=None, schedules=None, agents_off=None,
               agent_default=None, agent_slots=None, overrides=None):
     """Change any of one project's settings; None leaves it, "" clears it.
     `overrides` is {dial name: True to set it apart from the project,
-    False to inherit again} (R208 step 6)."""
+    False to inherit again}."""
     if not project:
         return {"error": "no space"}
     with _lock:
@@ -1046,7 +1140,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             if not isinstance(overrides, dict):
                 return {"error": "overrides is {dial: true|false}"}
             have = set(cur["overrides"])
-            ok = set(OVERRIDABLE) | {f"gate.{k}" for k in GATE_KINDS}
+            ok = set(OVERRIDABLE) | _dial_parts()
             for k, on in overrides.items():
                 if k not in ok:
                     return {"error": f"not a dial a repository may set apart: {k}"}
@@ -1055,15 +1149,12 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 # record read as one from before the list (the stored
                 # value alone) does not bring the override back.
                 if not on:
-                    if k.startswith("gate."):
-                        cur["gate"][k[5:]] = "auto"
+                    dial_name, _, part = k.partition(".")
+                    if part and dial_name in _dict_dials():
+                        cur[dial_name][part] = _dict_dials()[dial_name][1](part)
                     else:
                         cur[k] = DIAL_DEFAULTS[k]
             cur["overrides"] = sorted(have)
-        if color is not None:
-            if color not in COLORS and color != "":
-                return {"error": f"color is one of {', '.join(COLORS)}, or none: not {color}"}
-            cur["color"] = color
         if nodes is not None:
             got = nodes if isinstance(nodes, list) else str(nodes).split(",")
             cur["nodes"] = [str(n).strip()[:40] for n in got if str(n).strip()][:16]
@@ -1076,13 +1167,15 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 cur["nodes"] = [cur["node"]] + cur["nodes"]
         if agents_off is not None:
             got = agents_off if isinstance(agents_off, list) else [x for x in str(agents_off).split(",") if x]
-            bad = [x for x in got if x not in {a.id for a in agents.rows() if a.id != "claude"}]
+            bad = [x for x in got if x not in {a.id for a in agents.rows()}]
             if bad:
-                return {"error": f"agents_off names coding agents other than Claude's, not {', '.join(map(str, bad))}"}
+                return {"error": f"agents_off names coding agents, not {', '.join(map(str, bad))}"}
+            if all(a.id in got for a in agents.live()):
+                return {"error": f"one coding agent stays on for {project}: leave at least one ticked"}
             cur["agents_off"] = _agents_off({"agents_off": got})
         if agent_default is not None:
-            a = agents.get(str(agent_default or "claude"))
-            if not a or not a.live:
+            a = agents.get(str(agent_default or agents.default().id))
+            if not a:
                 return {"error": f"agent_default is one of {', '.join(x.id for x in agents.live())}, not {agent_default}"}
             if a.id in cur["agents_off"]:
                 return {"error": f"{a.name} is switched off for {project}: allow it before making it the one Start opens"}
@@ -1097,14 +1190,14 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             cur["agent_slots"] = n
         # An agent switched off is no longer the one Start opens.
         if cur.get("agent_default") in cur["agents_off"]:
-            cur["agent_default"] = "claude"
+            cur["agent_default"] = _agent_default({"agents_off": cur["agents_off"]})
         for key, val in (("tc_off", tc_off), ("packs_on", packs_on)):
             if val is not None:
                 got = val if isinstance(val, list) else str(val).split(",")
                 cur[key] = _toolchain_names({key: [str(x).strip() for x in got]}, key)
         if reads is not None:
             got = reads if isinstance(reads, list) else str(reads).split(",")
-            # By project (R138): a repository named is read as the project
+            # By project: a repository named is read as the project
             # it is in now, so a later move changes nobody's reads.
             if _rp():
                 home = lambda r: r if _rp()[2](r) else (_rp()[0](r) or r)  # noqa: E731
@@ -1179,10 +1272,22 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             if makevms not in DEVBUILD_MODES:
                 return {"error": f"makevms is one of {', '.join(DEVBUILD_MODES)}, not {makevms}"}
             cur["makevms"] = makevms
+        if kube is not None:
+            if kube not in DEVBUILD_MODES:
+                return {"error": f"kube is one of {', '.join(DEVBUILD_MODES)}, not {kube}"}
+            cur["kube"] = kube
+        if discord is not None:
+            if discord not in DEVBUILD_MODES:
+                return {"error": f"discord is one of {', '.join(DEVBUILD_MODES)}, not {discord}"}
+            cur["discord"] = discord
         if installpacks is not None:
             if installpacks not in DEVBUILD_MODES:
                 return {"error": f"installpacks is one of {', '.join(DEVBUILD_MODES)}, not {installpacks}"}
             cur["installpacks"] = installpacks
+        if schedules is not None:
+            if schedules not in DEVBUILD_MODES:
+                return {"error": f"schedules is one of {', '.join(DEVBUILD_MODES)}, not {schedules}"}
+            cur["schedules"] = schedules
         if vm_caps is not None:
             if not isinstance(vm_caps, dict):
                 return {"error": "vm_caps is {count, vcpus, mem_mb, disk_gb}"}
@@ -1219,10 +1324,10 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 return {"error": f"tests_in is one of {', '.join(TESTS_IN)}, not {tests_in}"}
             cur["tests_in"] = tests_in
         if test_node is not None:
-            # One of the project's own nodes (R151), where its tree is synced
+            # One of the project's own nodes, where its tree is synced
             # and its session may run a job; "" is the session's own node.
             tn = str(test_node or "").strip()[:40]
-            # A repository's are its space's (R223): its own record holds none.
+            # A repository's are its space's: its own record holds none.
             sk = _rp()[0](project) if _rp() else ""
             sp = _clean(d["projects"].get(sk)) if sk and sk != project else {}
             if tn and tn not in _nodes_of(cur) + _nodes_of(sp) and tn not in (cur.get("node"), sp.get("node")):
@@ -1285,8 +1390,8 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
         # An empty pair is removed rather than stored: the file then says only
         # what somebody chose, and a project left alone leaves no trace to read
         # past when its directory is renamed or deleted.
-        if (cur["node"] or cur["hosts"] or cur["hosts_off"] or cur["color"] or cur["reads"] or cur["sees"] or cur["reaches"]
-                or cur["tc_off"] or cur["packs_on"] or cur["agents_off"] or cur["agent_default"] != "claude"
+        if (cur["node"] or cur["hosts"] or cur["hosts_off"] or cur["reads"] or cur["sees"] or cur["reaches"]
+                or cur["tc_off"] or cur["packs_on"] or cur["agents_off"] or cur["agent_default"] != agents.default().id
                 or cur["agent_slots"] != AGENT_SLOTS
                 or cur["log_from"] or cur["diag"]
                 or not cur["build_local"]
@@ -1298,7 +1403,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 or cur["snapshot_days"] != SNAPSHOT_DAYS
                 or cur["release_gate"] != "refuse" or not cur["files_table"] or cur["files"]
                 or cur["sign"] != "ask" or cur["keys"] != "ask" or cur["release"] != "ask"
-                or cur["pc"] != "deny" or cur["installpacks"] != "ask"
+                or cur["pc"] != "deny" or cur["installpacks"] != "ask" or cur["schedules"] != "ask"
                 or cur["dev_keep"] != DEV_KEEP
                 or cur["overrides"]
                 or cur["gitpol"] != GITPOL_DEFAULT or cur["forgepol"] != FORGEPOL_DEFAULT):
@@ -1318,8 +1423,14 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 rec.pop("devbuild", None)
             if cur["makevms"] == "deny":
                 rec.pop("makevms", None)
+            if cur["kube"] == "deny":
+                rec.pop("kube", None)
+            if cur["discord"] == "deny":
+                rec.pop("discord", None)
             if cur["installpacks"] == "ask":
                 rec.pop("installpacks", None)
+            if cur["schedules"] == "ask":
+                rec.pop("schedules", None)
             if cur["vm_caps"] == VM_CAPS:
                 rec.pop("vm_caps", None)
             if cur["tests_in"] == "node":
@@ -1352,7 +1463,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 rec.pop("dev_keep", None)
             if cur["build_local"]:
                 rec.pop("build_local", None)
-            if cur["agent_default"] == "claude":
+            if cur["agent_default"] == agents.default().id:
                 rec.pop("agent_default", None)
             if cur["agent_slots"] == AGENT_SLOTS:
                 rec.pop("agent_slots", None)
@@ -1429,32 +1540,50 @@ def replay(project, verb, args):
 
 # ---- the settings dialog's save, one call from the dashboard ------------------
 
-# What dialog_save() needs from the server, set by configure_dialog: the
+# What dialog_save needs from the server, set by configure_dialog: the
 # projects' directory (set_prefs reads a project's files), a dev instance
 # pinned to the node it is on before its project moves
 # (devapp.pin_to_current_node), a project's agent sessions ended
-# (end_agents), and the sessions' networks told (R79).
+# (end_agents), and the sessions' networks told.
 WORKSPACE = None
 pin_instances = None
 end_agents = None
 net_nudge = None
+# ...and what its asks and refusals read: a node's row and whether it only
+# hosts (nodes.node, nodes.host_only), whether the node store opened,
+# whether debug mode can be on at all (settings.debug_available), and the
+# synced nodes told that a space's node set moved (wssync.held_changed).
+node_of = None
+host_only = None
+nodes_up = None
+debug_available = None
+held_changed = None
 
 
 def configure_dialog(**parts):
+    unknown = sorted(k for k in parts if k not in globals())
+    if unknown:
+        raise TypeError(f"prefs takes nothing called {', '.join(unknown)}")
     globals().update(parts)
 
 
 # The dialog's fields that are the asking account's own on the project, not
 # the project's: anybody on it sets these for themselves.
-YOURS = ("model", "effort", "git_name", "git_email", "reply", "asks",
-         *(f"{a}_{k}" for a in agents.MODELS for k in ("model", "effort")), "open_model")
+def _yours():
+    return ("model", "effort", "git_name", "git_email", "reply", "asks",
+            *(f"{a}_{k}" for a in agents.MODELS for k in ("model", "effort")), "open_model")
+
+
+# Read again with the rest when a pack comes or goes (retable): built once, a
+# pack's agent had its model asked for as the space's own setting.
+YOURS = _yours()
 
 
 def project_changes(name, req):
     """The fields of a settings save that would change the PROJECT's own
-    settings (B19): the asker's own (YOURS) left out, and a field sent with
+    settings: the asker's own (YOURS) left out, and a field sent with
     the value it already has, as the dialog sends the node beside a commit
-    name (B488), not counted."""
+    name, not counted."""
     cur = get(name) or {}
     out = []
     for k, v in req.items():
@@ -1480,6 +1609,192 @@ def project_changes(name, req):
     return out
 
 
+# ---- what a save of the dialog asks, and what it refuses ----
+# The dialog sends every field on every save, so what a save asks of the
+# person saving is by what it would CHANGE. Each row of SAVE_ASKS: what is
+# asked, when (the change), of which nodes where it is asked of nodes, and
+# the row's own refusal once the ask has passed. What is asked: "node", the
+# right to place a space on each node named (a node is shared: moving a
+# space onto one reaches every other space there); "owner"; a permission of
+# the install by its name; or one asked of the space, "space:NAME". A row
+# that asks nothing only refuses. server.py's handler walks the rows in this
+# order and adds nothing of its own, and the route record's names for
+# /api/prefs are read off this table (scripts/lib/routegates.py).
+OWNER_ONLY = "which other spaces a space's sessions may read is set by AerieOS's owner alone"
+
+
+def debug_only(req):
+    """A save from the Debug page: its grants and nothing else."""
+    return set(req) <= {"project", "diag", "log_from"}
+
+
+def _nodes_sent(name, req):
+    return "node" in req or "nodes" in req
+
+
+def _nodes_change(name, req):
+    return _nodes_sent(name, req) and node_changed(name, req)
+
+
+def _nodes_named(name, req):
+    return [req.get("node") or ""] + (req.get("nodes") if isinstance(req.get("nodes"), list) else [])
+
+
+def _named(ids):
+    return [(node_of(n) or {}).get("name") or n for n in ids]
+
+
+def _nodes_fit(name, req):
+    # A hosting-only node holds no project: its code and its sessions are
+    # what the flag keeps off it (nodes.host_only).
+    if not nodes_up():
+        return None
+    want = (req.get("nodes") if isinstance(req.get("nodes"), list) else []) + [req.get("node") or ""]
+    host = _named([n for n in want if n and host_only(n)])
+    if host:
+        return {"error": f"{', '.join(host)} hosts containers only: no space's code "
+                         "or sessions go there. Send a container to it from the "
+                         "Containers page instead"}, 400
+    # A disabled node is kept but not offered.
+    off = _named([n for n in want if n and (node_of(n) or {}).get("state") == "disabled"])
+    if off:
+        return {"error": f"{', '.join(off)} is disabled on the Nodes page: Enable it there first"}, 400
+    return None
+
+
+def _hosts_change(name, req):
+    return req.get("hosts") is not None and hosts_changed(name, req.get("hosts"))
+
+
+def _hosts_named(name, req):
+    return req.get("hosts") if isinstance(req.get("hosts"), list) else str(req.get("hosts")).split(",")
+
+
+def _hosts_fit(name, req):
+    # Only a hosting-only node is one of these: a node that holds the
+    # project is in its node set already.
+    if not nodes_up():
+        return None
+    bad = _named([n for n in _hosts_named(name, req) if str(n).strip() and not host_only(str(n).strip())])
+    if bad:
+        return {"error": f"{', '.join(bad)} is not a hosting-only node: a node the "
+                         "space works on takes its containers already, from Nodes in its settings"}, 400
+    return None
+
+
+def _reads_change(name, req):
+    return req.get("reads") is not None and reads_changed(name, req.get("reads"))
+
+
+def _sees_change(name, req):
+    return req.get("sees") is not None and sees_changed(name, req.get("sees"))
+
+
+def _nodes_now(name, req):
+    cur = get(name) or {}
+    return [cur.get("node") or ""] + list(cur.get("nodes") or [])
+
+
+def _reaches_change(name, req):
+    return req.get("reaches") is not None and reaches_changed(name, req.get("reaches"))
+
+
+def _reaches_fit(name, req):
+    # The node's own address is not one this opens: a session's traffic
+    # to its own node is judged on the way in, where only the controller
+    # and the resolvers pass, and its containers are reached as its own.
+    if not nodes_up():
+        return None
+    ids = req.get("nodes") if isinstance(req.get("nodes"), list) else (get(name) or {}).get("nodes") or []
+    addr_of = {n: str(((node_of(n) or {}).get("agent") or {}).get("addr") or "") for n in ids}
+    got = req.get("reaches") if isinstance(req.get("reaches"), list) else str(req.get("reaches")).split(",")
+    for e in (_reach_entry(x) for x in got):
+        on = e["nodes"] or ids
+        own = [n for n in on if addr_of.get(n) and addr_of[n] == e["addr"].split(":")[0]]
+        if own:
+            return {"error": f"{e['addr']} is {_named(own[:1])[0]} itself: a session there reaches its "
+                             "node's containers as its own, and nothing else on its node"}, 400
+    return None
+
+
+def _debug_fit(name, req):
+    # Granted only where debug mode can be on at all (DEBUG_MODE=1); a
+    # grant taken off is always allowed.
+    if not debug_available() and (req.get("diag") is True or req.get("log_from")):
+        return {"error": "the debug options are not available on this controller"}, 403
+    return None
+
+
+def _dial_change(key):
+    return lambda name, req: req.get(key) is not None and str(req.get(key)) != get(name)[key]
+
+
+def _vm_change(name, req):
+    return _dial_change("makevms")(name, req) or (req.get("vm_caps") is not None and req.get("vm_caps") != get(name)["vm_caps"])
+
+
+def _own_change(name, req):
+    return bool(project_changes(name, req))
+
+
+SAVE_ASKS = (
+    # The nodes it works on: only a change is asked about.
+    ("node", _nodes_change, _nodes_named, None),
+    ("", _nodes_sent, None, _nodes_fit),
+    # The hosting nodes its containers may also go to (hosts): naming one
+    # is for whoever may set the space's node.
+    ("node", _hosts_change, _hosts_named, _hosts_fit),
+    # Which other spaces a session here may read: it hands one space's
+    # sessions another's code and notebook, which no administrator or user
+    # grants on their own say.
+    ("owner", _reads_change, None, None),
+    # The places on its nodes a session here is shown (sees): a share on a
+    # node is every space's there.
+    ("node", _sees_change, _nodes_now, None),
+    # The addresses its sessions may still reach where the node filters
+    # their network: a hole in a shared node's firewall.
+    ("nodes-write", _reaches_change, None, _reaches_fit),
+    # What its sessions may read for debugging (the machine logs of named
+    # nodes, the controller's diagnostics): the debug grant's.
+    ("", debug_changed, None, _debug_fit),
+    ("debug", debug_changed, None, None),
+    # The dial that hands a session this space's container: it lets a
+    # session create one and set its env, which is Docker configuration.
+    ("docker-write", _dial_change("devbuild"), None, None),
+    # The tool pack dial: adding to the catalog every node shares is
+    # Curate's to hand a session.
+    ("curate", _dial_change("installpacks"), None, None),
+    # The VM dial and the VMs' limits: a VM is a machine on a node.
+    ("space:vms-write", _vm_change, None, None),
+    # Deploy to Kubernetes: handing a session the space's deploys.
+    ("space:deploy", _dial_change("kube"), None, None),
+    # Handing a session the space's Discord server: the connection's own.
+    ("space:settings", _dial_change("discord"), None, None),
+    # Handing a session the space's own schedules, of what it may already do.
+    ("space:settings", _dial_change("schedules"), None, None),
+    # Then the rest: the space's own settings. What is the asker's own
+    # here (YOURS) is anybody's on the space, and a field sent with the
+    # value it has is no change.
+    ("space:settings", _own_change, None, None),
+)
+
+
+def dialog_saved(name, req, uid):
+    """dialog_save, with what follows a change: the sessions' networks told
+    where the addresses they reach moved, and the synced nodes told at once
+    where the space's node set or what it reads did, so a node that now
+    holds it starts its first copy. What changed is read before the save.
+    (payload, status)."""
+    reach = _reaches_change(name, req)
+    held = _nodes_change(name, req) or _reads_change(name, req)
+    got = dialog_save(name, req, uid)
+    if reach and not got[0].get("error"):
+        net_nudge()
+    if held and not got[0].get("error") and nodes_up():
+        held_changed()
+    return got
+
+
 def dialog_save(name, req, uid):
     """A project's settings dialog saved, once server.py has let this person
     at the project, its node and its container dial: the project's own
@@ -1503,7 +1818,7 @@ def dialog_save(name, req, uid):
                   test=req.get("test"), outputs=req.get("outputs"),
                   gate=req.get("gate"), gitpol=req.get("gitpol"), forgepol=req.get("forgepol"),
                   devbuild=req.get("devbuild"),
-                  makevms=req.get("makevms"), vm_caps=req.get("vm_caps"), installpacks=req.get("installpacks"),
+                  makevms=req.get("makevms"), kube=req.get("kube"), discord=req.get("discord"), vm_caps=req.get("vm_caps"), installpacks=req.get("installpacks"), schedules=req.get("schedules"),
                   tests_in=req.get("tests_in"), test_node=req.get("test_node"),
                   test_change=req.get("test_change"), gpu=req.get("gpu"),
                   report=req.get("report"), capture_days=req.get("capture_days"),
@@ -1513,7 +1828,7 @@ def dialog_save(name, req, uid):
                   files=req.get("files"),
                   dev_keep=req.get("dev_keep"), sign=req.get("sign"), keys=req.get("keys"),
                   release=req.get("release"), pc=req.get("pc"),
-                  color=req.get("color"), reads=req.get("reads"), sees=req.get("sees"),
+                  reads=req.get("reads"), sees=req.get("sees"),
                   reaches=req.get("reaches"), hosts=req.get("hosts"), hosts_off=req.get("hosts_off"),
                   tc_off=req.get("tc_off"), packs_on=req.get("packs_on"),
                   agents_off=req.get("agents_off"), agent_default=req.get("agent_default"),
@@ -1528,7 +1843,20 @@ def dialog_save(name, req, uid):
     # should be able to change the other's (17 Sep).
     mine = {k: req[k] for k in YOURS if k in req}
     if mine and not r.get("error"):
-        r = dict(r) | {"yours": set_for_user(uid, name, mine)}
+        # From the space's own door, for every repository of it:
+        # it wrote the first repository's alone, so a session on another
+        # started on the defaults. A repository's own Settings view writes
+        # that repository, its own choice over the space's.
+        names = [name]
+        if req.get("scope") == "project" and _rp():
+            key = _rp()[0](name)
+            names = list(dict.fromkeys([name, *(_rp()[1](key) or [])])) if key else [name]
+        yours = None
+        for n in names:
+            got = set_for_user(uid, n, mine)
+            if n == name:
+                yours = got
+        r = dict(r) | {"yours": yours}
     # The restart is asked for by the dialog, which is where the
     # operator was told what it costs, and never inferred here from the
     # change alone, because the same write happens when nothing is
@@ -1537,7 +1865,7 @@ def dialog_save(name, req, uid):
         r |= end_agents(name)
     if moved and not r.get("error"):
         r = dict(r) | {"pinned": moved}
-    # A project on another node owns its instances somewhere else now (R79).
+    # A project on another node owns its instances somewhere else now.
     if moved_node and not r.get("error"):
         net_nudge()
     return r, (400 if r.get("error") else 200)

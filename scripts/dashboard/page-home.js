@@ -1,4 +1,4 @@
-// Home (R218 step 5, the design's the-dashboard/home rule): the landing page
+// Home (the design's the-dashboard/home rule): the landing page
 // and the one single-screen view. A row of tiles, each a number across the
 // whole install and a link into the page that holds it; under them
 // Attention (the bell's rows, put away there as on the bell) and the last
@@ -66,7 +66,7 @@ function homeUpdates(){
 function homeTiles(){
   const h = homeData || {};
   // What the Sessions page lists and counts, so the tile and the page it
-  // opens say one number (B59): every session of this account's, Claude's
+  // opens say one number: every session of this account's, Claude's
   // and the terminals.
   const ss = state?.sessions || [];
   const agentSs = ss.filter(s => agentOfSession(tmuxBase(s.name)));
@@ -75,23 +75,27 @@ function homeTiles(){
   const jobs = h.jobs || {};
   const c = h.containers;
   return [
-    h.nodes ? {key: "nodes", label: "nodes online", value: h.nodes.online, sub: `of ${h.nodes.enrolled} enrolled`,
+    h.nodes ? {key: "nodes", label: h.nodes.online === 1 ? "node online" : "nodes online", value: h.nodes.online, sub: `of ${h.nodes.enrolled} enrolled`,
                tone: h.nodes.online < h.nodes.enrolled ? "warn" : ""} : null,
-    c ? {key: "containers", label: "containers running", value: c.unknown === c.nodes && c.nodes ? "–" : c.running,
+    c ? {key: "containers", label: c.running === 1 && !(c.unknown === c.nodes && c.nodes) ? "container running" : "containers running",
+         value: c.unknown === c.nodes && c.nodes ? "–" : c.running,
          sub: `of ${c.all}${c.stale || c.unknown ? ", as last seen" : ""}`}
       // Asked of every docker node, after the rest has drawn.
       : h.nodes ? {key: "containers", label: "containers running", value: "–", sub: "asking the nodes…"} : null,
     // The news here is a failure, not the count running, so the bad tone is
     // on the line that says it rather than on a red zero.
-    {key: "jobs", label: "jobs running", value: jobs.running ?? "–",
+    {key: "jobs", label: jobs.running === 1 ? "job running" : "jobs running", value: jobs.running ?? "–",
      sub: jobs.failed_today ? `${jobs.failed_today} failed today` : jobs.waiting ? `${jobs.waiting} waiting` : "none failed today",
      subTone: jobs.failed_today ? "bad" : ""},
     // These three are the status read's: before its first answer they wait
     // rather than say 0 (a reload read 0 sessions open beside 24 a moment on).
-    {key: "sessions", label: "sessions open", value: sessions, wait: !state, sub: claudes ? `${claudes} of them ${agentsWord(agentSs.map(s => s.name))}` : ""},
+    {key: "sessions", label: sessions === 1 ? "session open" : "sessions open", value: sessions, wait: !state, sub: claudes ? `${claudes} of them ${agentsWord(agentSs.map(s => s.name))}` : ""},
     {key: "updates", label: updates === 1 ? "update due" : "updates due", value: updates, wait: !state, tone: updates ? "warn" : ""},
     {key: "ci", label: "CI red", value: red, wait: !state, tone: red ? "bad" : "", sub: red === 1 ? projLabel(state.ci_red[0].project) : ""},
-    // The own machine's backups (R162 step 5): the last good run, or what
+    // The Kubernetes clusters kept, once one is.
+    h.clusters ? {key: "clusters", label: h.clusters.ready === 1 ? "cluster ready" : "clusters ready", value: h.clusters.ready,
+                  sub: `of ${h.clusters.all} kept`, tone: h.clusters.ready < h.clusters.all ? "warn" : ""} : null,
+    // The own machine's backups: the last good run, or what
     // failed or went stale; only where a backup is recorded.
     h.backups ? {key: "backups", label: h.backups.count === 1 ? "backup" : "backups", value: h.backups.count,
                  sub: h.backups.failed?.length ? `${h.backups.failed.length} failed` : h.backups.stale?.length ? `${h.backups.stale.length} not run in two days`
@@ -106,14 +110,14 @@ function homeTiles(){
 function homeHref(key){
   const c = (state?.ci_red || [])[0];
   // The jobs tile says what failed today when anything did, and opens the
-  // Jobs page narrowed to those, the number pressed the number listed (B74,
-  // B113: it opened on every failed job, yesterday's too).
+  // Jobs page narrowed to those, the number pressed the number listed
+  // (it opened on every failed job, yesterday's too).
   const failed = homeData?.jobs?.failed_today;
   return {nodes: "#/machines/nodes", containers: "#/containers", jobs: failed ? "#/jobs/failed-today" : "#/jobs",
           // The updates due are toolchains, images, nginx and agents on every
           // node, which no one node's page holds: they are listed
-          // on Home's own Attention card, so the tile brings that into view (B73).
-          updates: "#/home", backups: "#/machines/storage",
+          // on Home's own Attention card, so the tile brings that into view.
+          updates: "#/home", backups: "#/machines/storage", clusters: "#/machines/clusters",
           ci: c ? `#/spaces/${encodeURIComponent(c.project)}/git` : "#/spaces", sessions: "#"}[key] || "#";
 }
 function homeTilesHtml(tiles){
@@ -141,8 +145,8 @@ function homeGlanceHtml(){
   const pinned = projectList().filter(c => c.pinned);
   if (!pinned.length) return `<div class="empty">no favorite space yet: the star by a space's name on the Spaces page puts it here</div>`;
   // In groups, in the Projects page's order, each group's name over its
-  // cards (R273): the page this glances at is sorted so. Each opens its
-  // first repository's page (R138).
+  // cards: the page this glances at is sorted so. Each opens its
+  // first repository's page.
   const card = c => {
     const pc = colorAttrs(c.color), first = c.first;
     return `<div class="hproj${pc.cls}"${pc.style}>
@@ -158,7 +162,7 @@ function homeGlanceHtml(){
     `${group ? `<div class="hgroup">${esc(group)} <span class="dim">${list.length}</span></div>` : ""}<div class="hglance">${list.map(card).join("")}</div>`).join("");
 }
 
-// Getting started (R267): what is left of first run's four once Finish is
+// Getting started: what is left of first run's four once Finish is
 // pressed, each with its own way there, until all are done or it is put
 // away; read from setupSteps, the setup page's own reading, so the two
 // never disagree. Put away is this browser's, which is all it needs.
@@ -167,8 +171,8 @@ let homeStartHidden = (() => { try{ return localStorage.getItem("bb.gsHidden") =
 // a list from before the nodes dialed in again after a restart said there
 // was no node and no Claude Code until a reload (19 Oct).
 function homeStartReadsNodes(){
-  return !homeStartHidden && !setupNeeded() && !!state?.can?.admin && railAllows("nodes")
-    && !(nodesList && homeStartSteps().claude);
+  return !homeStartHidden && !setupNeeded() && !!state?.admin && railAllows("nodes")
+    && !(nodesList && homeStartSteps().agent);
 }
 // The card's reading of the node steps: the setup page's, with one more
 // node counted. First run waits for the first node to dial in, so its
@@ -176,19 +180,19 @@ function homeStartReadsNodes(){
 // node that has dialed in before is still the first node while its agent
 // is not heard from lately (the machine off for the night, the LAN out),
 // and Claude Code on it is still installed. Read live, the card came back
-// at 2 of 4 whenever the nodes went quiet (B651, the operator, 3 Nov).
+// at 2 of 4 whenever the nodes went quiet.
 function homeStartSteps(){
   const s = setupSteps();
   if (s.node) return s;
   const own = setupOwn();
   const known = (nodesList || []).find(n => n.kind === "agent" && n.state !== "retired" && !n.config?.host_only
                                            && (n.agent?.last_seen || n.reported?.at) && (!own || n === own)) || null;
-  return known ? {...s, node: known, claude: known.reported?.session?.claude || ""} : s;
+  return known ? {...s, node: known, agent: setupAgentOn(known)} : s;
 }
 function homeStartHtml(){
   // First run's continuation, so the owner's and an administrator's: a
   // person without the role may have no New project to press.
-  if (homeStartHidden || setupNeeded() || !state?.can?.admin) return "";
+  if (homeStartHidden || setupNeeded() || !state?.admin) return "";
   const s = homeStartSteps(), canNodes = railAllows("nodes");
   // What the card cannot read yet it does not claim: the nodes list comes
   // once, with the Claude step's state.
@@ -196,7 +200,7 @@ function homeStartHtml(){
   const steps = [
     canNodes ? ["Your first node", !!s.node, `<button type="button" data-hstart="node">Nodes page</button>`] : null,
     ["Your name and email", s.git, `<button type="button" data-hstart="git">Profile</button>`],
-    canNodes ? ["Claude Code on your node", !!s.claude, `<button type="button" data-hstart="claude"${s.node ? "" : " disabled"}>Library</button>`] : null,
+    canNodes ? ["A coding agent on your node", !!s.agent, `<button type="button" data-hstart="agent"${s.node ? "" : " disabled"}>Library</button>`] : null,
     ["A first space", s.project, `<button type="button" data-hstart="project">New space</button>`],
     // What a move from an old system leaves for after it lands.
     state?.held?.held ? ["Start this machine: nothing runs until then", false, `<button type="button" data-hstart="machine">This controller</button>`] : null,
@@ -214,7 +218,7 @@ function homeStartHtml(){
 // Attention, Last jobs and the favorite spaces: the cards under the tiles,
 // with Last jobs' rows handed in (its own, or the shapes of them on the way).
 function homeCards(jobs){
-  const needs = needsRows(), hidden = state?.bell_hidden || 0;
+  const needs = needsRows(), hidden = bellHidden();
   return `${homeStartHtml()}<div class="field"><div class="homegrid">
         <section class="hcard hattn"><h3>Attention</h3>${!state ? skRows(2) : needs.length ? needs.join("")
           : `<div class="empty">nothing needs attention</div>`}${hidden
@@ -226,7 +230,7 @@ function homeCards(jobs){
 }
 
 // The Attention card brought into view and marked a moment: where the
-// updates due tile's number is listed (B73).
+// updates due tile's number is listed.
 function homeAttention(root){
   const card = root.querySelector(".hattn");
   if (!card) return;
@@ -239,7 +243,7 @@ function renderHomeInto(i){
   const d = docSurface(i, "home");
   if (!d) return;
   if (homeData === null){
-    // Its template while /api/home is on its way (R218 step 16): the poll
+    // Its template while /api/home is on its way: the poll
     // already holds Attention, the favorite spaces and three of the tiles,
     // so only the node, container and job numbers and Last jobs wait.
     const tiles = homeTiles().map(t => t.key === "jobs" ? {...t, wait: true, sub: ""} : t);
@@ -252,8 +256,10 @@ function renderHomeInto(i){
   }
   // Painted only when it changed: Home redraws on every poll (its rows are
   // the poll's), and an unchanged draw keeps a pointer's hover and a fold.
-  if (!patch(d.list, (homeData.error ? `<div class="hint bad">${esc(homeData.error)}</div>` : "")
-    + homeTilesHtml(homeTiles()) + homeCards(homeJobsHtml()))) return;
+  // A job finishing or one arriving moves the rows of Last jobs: each slides
+  // to its new place and a new one fades in (reflow).
+  if (!reflow(d.list, ".hjob[data-hjob]", e => e.dataset.hjob, () => patch(d.list, (homeData.error ? `<div class="hint bad">${esc(homeData.error)}</div>` : "")
+    + homeTilesHtml(homeTiles()) + homeCards(homeJobsHtml())))) return;
   const root = d.list;
   root.querySelectorAll('[data-htile="sessions"]').forEach(a => a.onclick = e => { e.preventDefault(); railGo("sessions"); });
   root.querySelectorAll('[data-htile="updates"]').forEach(a => a.onclick = e => { e.preventDefault(); homeAttention(root); });
@@ -269,11 +275,14 @@ function renderHomeInto(i){
     const k = b.dataset.hstart, s = setupSteps();
     if (k === "node") railGo("machines");
     else if (k === "git") openProfileTab();
-    else if (k === "claude" && s.node) openNodeClaude(s.node.id);
+    else if (k === "agent" && s.node) openNodeClaude(s.node.id);
     else if (k === "project") openNewProject();
     else if (k === "machine") openMachineTab();
     else if (k === "ownnode") openDockerOn(ownMachine()?.id || "");
-    else if (k === "hide"){ homeStartHidden = true; try{ localStorage.setItem("bb.gsHidden", "1"); }catch(e){ /* private */ } drawPanes(); }
+    // Put away, it leaves as a row does: faded as its height folds, what is
+    // under it riding up (nothing goes with a cut).
+    else if (k === "hide"){ homeStartHidden = true; try{ localStorage.setItem("bb.gsHidden", "1"); }catch(e){ /* private */ }
+      leaveBox(b.closest(".hstart")?.closest(".field"), () => drawPanes()); }
   });
   // The Claude step's state is the nodes list's, read on open and again
   // when the nodes move (index.html's watch).

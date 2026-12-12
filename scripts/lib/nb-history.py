@@ -10,6 +10,7 @@ files are.
 import os
 import sys
 import time
+from say import SAY
 
 import dash
 
@@ -42,7 +43,7 @@ while i < len(argv):
             try:
                 since = int(time.mktime(time.strptime(v, "%Y-%m-%d")))
             except ValueError:
-                print(f"[builderbot] ERROR: not a date or a day count: {v}",
+                print(f"{SAY} ERROR: not a date or a day count: {v}",
                       file=sys.stderr)
                 sys.exit(1)
         i += 2
@@ -73,7 +74,7 @@ if not rows:
 for tag, e in rows:
     when = time.strftime("%d %b %H:%M", time.localtime(e.get("at", 0)))
     where = f" step {e['step'] + 1} of" if e.get("step") is not None else ""
-    # The tab's own letter on the number (R12, B62), because a merged log is
+    # The tab's own letter on the number, because a merged log is
     # exactly where a bare number could be read against the wrong list.
     kind = tag
     if tag == "waiting":

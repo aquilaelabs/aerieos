@@ -23,11 +23,15 @@
 // notebook picture opens (the first one shown otherwise), README_SHOT_VIEW
 // the view it opens on (roadmap otherwise), README_SHOT_OPEN the number of a
 // roadmap item to show unfolded, with its steps.
+// README_SHOT_HOST is the host the terminal picture's prompt names (the
+// compose file's own, aerie-workshop, otherwise).
 import { createRequire } from 'node:module';
 // require, not import: ESM resolution ignores NODE_PATH (test/lib.mjs).
 const { chromium } = createRequire(import.meta.url)('playwright');
 const BASE = process.env.README_SHOT_URL, [USER, PASS] = (process.env.README_SHOT_AUTH || ':').split(':');
 const OUT = process.argv[2];
+// The host a terminal's prompt names in a picture: the compose file's own.
+const HOST = /^[a-z0-9-]{1,40}$/.test(process.env.README_SHOT_HOST || '') ? process.env.README_SHOT_HOST : 'aerie-workshop';
 const SHOW = process.env.README_SHOT_PROJECTS ? process.env.README_SHOT_PROJECTS.split(',').map(x => x.trim()) : null;
 if (!BASE || !USER || !OUT){
   console.error('usage: README_SHOT_URL=... README_SHOT_AUTH=user:password node tools/readme-shots.mjs DIR');
@@ -42,7 +46,11 @@ const scrub = page => page.evaluate(() => {
   const ip = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g, seen = new Map();
   const fake = a => a.startsWith('192.0.2.') || a === '127.0.0.1' ? a
     : (seen.has(a) || seen.set(a, `192.0.2.${10 + seen.size}`), seen.get(a));
-  const clean = s => s.replace(mail, 'you@example.com').replace(ip, fake).replace(/bb-dev-sandbox/g, 'workshop-1');
+  // A dev instance built from its space's synced copy is stamped .dirty by
+  // what the copy holds beside the commit, which is the instance's and not
+  // the build's: the version is the commit's.
+  const clean = s => s.replace(mail, 'you@example.com').replace(ip, fake).replace(/bb-dev-sandbox/g, 'workshop-1')
+    .replace(/(\d+\.\d+\.\d+-dev\.\d+\+[0-9a-f]{7,40})\.dirty\b/g, '$1');
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n; n = w.nextNode()){ const c = clean(n.nodeValue); if (c !== n.nodeValue) n.nodeValue = c; }
   document.querySelectorAll('[title]').forEach(e => { e.title = clean(e.title); });
@@ -51,12 +59,12 @@ const scrub = page => page.evaluate(() => {
   return [...(text.match(mail) || []).filter(a => a !== 'you@example.com'),
           ...(text.match(ip) || []).filter(a => !a.startsWith('192.0.2.') && a !== '127.0.0.1')];
 });
-const open = async ({ tour = false, ...opts }, view) => {
+const open = async (opts, view) => {
   const ctx = await browser.newContext(opts);
-  // The first-use tour (R94) only in the picture that is of it.
-  if (!tour) await ctx.addInitScript(() => { window.BB_NO_TOUR = true; });
+  // No first-use tour in any picture.
+  await ctx.addInitScript(() => { window.AERIE_NO_TOUR = true; });
   // Marked as this account's own choice, or the page adopts the account's
-  // saved scheme over it (adoptTheme, B491).
+  // saved scheme over it (adoptTheme).
   await ctx.addInitScript(who => { try { localStorage.setItem('bb.theme', 'default'); localStorage.setItem('bb.theme.who', who); } catch (e) {} }, USER);
   const page = await ctx.newPage();
   // Every project the instance has, as the status read names them: what
@@ -78,8 +86,10 @@ const open = async ({ tour = false, ...opts }, view) => {
           .map(([k, r]) => [k, {...r, members: (r.members || []).filter(m => SHOW.includes(m))}])
           .filter(([k, r]) => r.members.length || SHOW.includes(k) || SHOW.includes(r.name)));
       }
-      // The tour's picture is of a first visit, whatever the account has seen.
-      if (tour) j.tour = { seen: [], off: false };
+      // ...and the build as one the account has seen, so no picture carries
+      // the Updated to band a rebuilt instance shows until it is pressed
+      // away, which would be a post this tool never makes.
+      if (j.welcome && j.image?.rev) j.welcome = { ...j.welcome, image_seen: j.image.rev };
       // A lived-in instance's bell is long: two rows say what it is for.
       if (Array.isArray(j.attention)) j.attention = j.attention.slice(0, 2);
       const sh = (j.layout?.tabs || []).find(t => t.kind === 'term' && /^sh:\d+:$/.test(t.arg));
@@ -123,11 +133,15 @@ const open = async ({ tour = false, ...opts }, view) => {
   for (let i = 0; i < 3; i++){ const c = await page.$('.modal:not([hidden]) button:has-text("Close")'); if (!c) break; await c.click(); await page.waitForTimeout(300); }
   // A phone has one page area and the dock under it: Home is what it opens
   // on, and a terminal is the dock pulled up.
-  if (view === 'terminal') await page.evaluate(() => {
-    if (!tabs.some(t => t.kind === 'term')) newShell('');
+  // A shell this run opens is its own to end: the layout is never
+  // saved, so one left running was another found the next run.
+  const opened = view === 'terminal' && await page.evaluate(() => {
+    const none = !tabs.some(t => t.kind === 'term');
+    if (none) newShell('');
     dockToggle(true);
+    return none;
   });
-  return { ctx, page };
+  return { ctx, page, opened };
 };
 // The shell tab in front, its scrollback cleared and one plain command run,
 // so the picture is a terminal at work and not a page of old prompts.
@@ -140,11 +154,21 @@ const shell = async (page, tidy) => {
   const input = page.locator('.xterm-helper-textarea').first();
   if (input && tidy && await input.count()){
     await input.focus();
-    await page.keyboard.type('clear', { delay: 20 }); await page.keyboard.press('Enter');
+    // The prompt names the host an install's own compose file gives it,
+    // never the instance's: kept aside first and put back by unshell.
+    await page.keyboard.type(`AERIE_SHOT_PS1=$PS1; PS1='\\[\\e[1;32m\\]\\u@${HOST}\\[\\e[0m\\]:\\[\\e[1;34m\\]\\w\\[\\e[0m\\]\\$ '; clear`, { delay: 5 });
+    await page.keyboard.press('Enter');
     await page.waitForTimeout(600);
     await page.keyboard.type(tidy, { delay: 15 }); await page.keyboard.press('Enter');
     await page.waitForTimeout(1500);
+    return true;
   }
+  return false;
+};
+// ...and the shell as it was found, for one that was the account's own.
+const unshell = async page => {
+  await page.keyboard.type('PS1=$AERIE_SHOT_PS1; unset AERIE_SHOT_PS1; clear', { delay: 5 }); await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
 };
 // A document tab opened in the left pane, given time for its first fetch.
 const tab = async (page, open, settle = 4000) => {
@@ -182,14 +206,14 @@ const desk = { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 };
 { const { ctx, page } = await open(desk);
   await tab(page, 'openLibrary()', 7000); await shoot(page, 'library.png'); await ctx.close(); }
 // The Installed page: what one node holds, each coding agent's version and
-// each person's sign-in there (R172; the scrub rewrites the accounts' addresses).
+// each person's sign-in there (the scrub rewrites the accounts' addresses).
 { const { ctx, page } = await open(desk);
   await tab(page, 'openInstalledTab()', 7000); await shoot(page, 'installed.png'); await ctx.close(); }
 { const { ctx, page } = await open(desk);
   await tab(page, 'openDocker()', 7000); await shoot(page, 'containers.png'); await ctx.close(); }
 { const { ctx, page } = await open(desk);
   await tab(page, 'openVmsTab()', 5000); await shoot(page, 'vms.png'); await ctx.close(); }
-// A VM's Screen in the dock (R99): README_SHOT_SCREEN names the VM, as
+// A VM's Screen in the dock: README_SHOT_SCREEN names the VM, as
 // PROJECT/NAME, whose installer or desktop the picture shows.
 if (process.env.README_SHOT_SCREEN){
   const { ctx, page } = await open(desk);
@@ -198,21 +222,11 @@ if (process.env.README_SHOT_SCREEN){
   await page.waitForTimeout(9000);
   await shoot(page, 'vm-screen.png', { keep: true }); await ctx.close();
 }
-// A node's Features section (R91), scrolled to: what the machine has and what
-// installs from there.
-{ const { ctx, page } = await open(desk);
-  await tab(page, 'openNodesTab()', 6000);
-  await page.evaluate(() => document.querySelector('[data-sect="nodes:features"]')?.scrollIntoView({ block: 'start' }));
-  await page.waitForTimeout(500);
-  await shoot(page, 'features.png', { keep: true }); await ctx.close(); }
-// The tour (R94) on Home, at its second step: the rail ringed, its card beside it.
-{ const { ctx, page } = await open({ ...desk, tour: true });
-  await page.evaluate(() => openHome());
-  await page.waitForSelector('#tourCard:not([hidden])', { timeout: 15000 });
-  await page.click('#tourNext'); await page.waitForTimeout(600);
-  await shoot(page, 'tour.png', { keep: true }); await ctx.close(); }
 { const { ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'dash');
   await page.waitForTimeout(1200); await shoot(page, 'phone-dashboard.png'); await ctx.close(); }
-{ const { ctx, page } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, 'terminal');
-  await shell(page, 'ls /workspace/droid'); await shoot(page, 'phone-terminal.png'); await ctx.close(); }
+{ const { ctx, page, opened } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }, 'terminal');
+  const typed = await shell(page, 'ls /workspace/droid'); await shoot(page, 'phone-terminal.png');
+  if (typed && !opened) await unshell(page);
+  if (opened) await page.evaluate(async () => { const t = tabs.find(x => x.kind === 'term'); if (t) await endSession(sessionOf(t.arg)); });
+  await ctx.close(); }
 await browser.close();

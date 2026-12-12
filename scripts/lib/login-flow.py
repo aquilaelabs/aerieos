@@ -1,5 +1,5 @@
 """Behind `aerie login --flow` and `--out` for every coding agent that says
-how it signs in: its sign-in run for the page (R233 step 6, R234 step 6).
+how it signs in: its sign-in run for the page.
 
 One driver for all of them, the shipped agents and the ones a tool pack
 brings: each describes its sign-in as data (its row in the agents' table,
@@ -33,9 +33,12 @@ A program that stays up is ended once its sign-in is kept: what it asks
 after that (a color scheme, terms, a folder's trust) is the person's own to
 answer, in their first session.
 
-    login-flow.py has AGENT    exit 0 when AGENT describes a sign-in here
-    login-flow.py in AGENT     run the flow in HOME
-    login-flow.py out AGENT    sign out in HOME
+    login-flow.py has AGENT       exit 0 when AGENT describes a sign-in here
+    login-flow.py in AGENT        run the flow in HOME
+    login-flow.py out AGENT       sign out in HOME
+    login-flow.py product AGENT   what a person reads its program as
+    login-flow.py here AGENT      exit 0 when its program is on the PATH
+    login-flow.py terminal AGENT  its own sign-in command, in this terminal
 """
 import contextlib
 import fcntl
@@ -51,6 +54,7 @@ import termios
 import time
 
 import dash
+import product
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The terminal the program draws on: wide, so a link is one row of it.
@@ -62,8 +66,8 @@ CSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 SHORT = re.compile(r"\x1b[()][0-9A-Za-z]|\x1b[@-Z\\^_=>]")
 # How long the screen is quiet before a link on it is taken as whole, how
 # long the program has after a code to keep the sign-in, and the flow's own
-# limit (the job's is a little longer). BB_FLOW_KEEP_S is the suite's seam.
-QUIET_S, KEEP_S, LIMIT_S = 0.6, float(os.environ.get("BB_FLOW_KEEP_S") or 120), 880
+# limit (the job's is a little longer). AERIE_FLOW_KEEP_S is the suite's seam.
+QUIET_S, KEEP_S, LIMIT_S = 0.6, float(os.environ.get("AERIE_FLOW_KEEP_S") or 120), 880
 # How much of its screen's bytes is kept to read: a link and the screens
 # around it many times over, and no more however long it draws.
 KEEP_CHARS = 120000
@@ -80,8 +84,8 @@ def readers():
 
 
 def flows():
-    """{agent: its adapter} for every coding agent in this bundle that
-    describes a sign-in's flow: the shipped ones and the packs'."""
+    """{agent: its row} for every coding agent in this bundle that
+    describes a sign-in's flow."""
     return readers().signins()
 
 
@@ -153,7 +157,7 @@ def sign_in(agent, a):
     home = os.environ.get("HOME") or ""
     name = a.get("name") or agent
     kept = os.path.join(home, flow["kept"])
-    argv = [str(x) for x in a.get("login") or []]
+    argv = [str(x) for x in a["signin"].get("login") or []]
     if not home or not argv:
         say(f"{name} has no sign-in to run here")
         return 1
@@ -171,15 +175,15 @@ def sign_in(agent, a):
         os.makedirs(os.path.dirname(kept), mode=0o700, exist_ok=True)
     # A folder of its own to start in, empty and the account's: a program
     # that asks about the folder it is in is asked about this one.
-    where = os.path.join(home, ".cache", "aerieos", "signin")
+    where = str(product.found(os.path.join(home, ".cache"), "{slug}/signin"))
     os.makedirs(where, mode=0o700, exist_ok=True)
     master, slave = os.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
     env = dict(os.environ, TERM="xterm-256color", COLUMNS=str(COLS), LINES=str(ROWS))
-    env.update({str(k): str(v) for k, v in (a.get("env") or {}).items()})
+    env.update({str(k): str(v) for k, v in ((a.get("launch") or {}).get("env") or {}).items()})
     # What this flow tells the controller with afterwards is aerie's own to
     # hold: the program signing in has no use for it.
-    for k in ("BB_TOKEN", "BB_AUTH_HEADER"):
+    for k in ("AERIE_TOKEN", "AERIE_AUTH_HEADER"):
         env.pop(k, None)
     # The code is typed into the program, never said back up the log.
     with contextlib.suppress(termios.error, OSError):
@@ -246,7 +250,7 @@ def sign_in(agent, a):
                         sent_at, since, typed_code = time.time(), "", got
                         say(f"the code is with {name}; waiting for it to keep the sign-in")
             if not by_exit and kept_now(kept):
-                say(f"signed in to {name} on {os.environ.get('BB_NODE') or 'this machine'}")
+                say(f"signed in to {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
                 return 0
             text = visible(raw)
             flat, fresh = squash(text), squash(visible(since))
@@ -282,7 +286,7 @@ def sign_in(agent, a):
                 # Ended by itself: signed in where it says so by its exit,
                 # or where the file its sign-in is kept in is there.
                 if (by_exit and proc.returncode == 0) or (not by_exit and kept_now(kept)):
-                    say(f"signed in to {name} on {os.environ.get('BB_NODE') or 'this machine'}")
+                    say(f"signed in to {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
                     return 0
                 break
             # It said it did not take the code: ended a moment later, once
@@ -319,10 +323,10 @@ def sign_out(agent, a):
         if readers().forget(home, flow) != 0:
             say(f"{name}'s sign-in could not be taken out of {(flow['forget'].get('file') or flow['kept'])} in your home here")
             return 1
-        say(f"signed out of {name} on {os.environ.get('BB_NODE') or 'this machine'}")
+        say(f"signed out of {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
         return 0
     env = dict(os.environ)
-    env.update({str(k): str(v) for k, v in (a.get("env") or {}).items()})
+    env.update({str(k): str(v) for k, v in ((a.get("launch") or {}).get("env") or {}).items()})
     if argv:
         if not shutil.which(argv[0]):
             say(f"{a.get('product') or name} is not installed on this machine, so there is no sign-in of its own to end")
@@ -338,19 +342,35 @@ def sign_out(agent, a):
     # a sealed copy goes the same way (the node's agent forgets the seal).
     with contextlib.suppress(FileNotFoundError):
         os.unlink(os.path.join(home, flow["kept"]))
-    say(f"signed out of {name} on {os.environ.get('BB_NODE') or 'this machine'}")
+    say(f"signed out of {name} on {os.environ.get('AERIE_NODE') or 'this machine'}")
     return 0
 
 
 def main(argv):
-    if len(argv) != 2 or argv[0] not in ("has", "in", "out"):
-        sys.stderr.write("usage: login-flow.py has|in|out AGENT\n")
+    if len(argv) != 2 or argv[0] not in ("has", "in", "out", "product", "here", "terminal"):
+        sys.stderr.write("usage: login-flow.py has|in|out|product|here|terminal AGENT\n")
         return 2
     a = flows().get(argv[1])
     if not a:
         return 1
     if argv[0] == "has":
         return 0
+    if argv[0] == "product":
+        print(a.get("product") or a.get("name") or argv[1])
+        return 0
+    words = [str(w) for w in a["signin"].get("login") or []]
+    if argv[0] == "here":
+        return 0 if words and shutil.which(words[0]) else 1
+    if argv[0] == "terminal":
+        # For a person at this machine's own terminal: the program asks and
+        # they answer, with nothing of it read here.
+        if not words:
+            return 1
+        try:
+            return subprocess.run(words, check=False).returncode
+        except OSError as e:
+            sys.stderr.write(f"{words[0]}: {e}\n")
+            return 1
     return sign_in(argv[1], a) if argv[0] == "in" else sign_out(argv[1], a)
 
 

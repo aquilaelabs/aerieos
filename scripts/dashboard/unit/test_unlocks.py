@@ -1,5 +1,5 @@
-"""An unlock that gives up less (R158 step 5) and a key of the person's own
-(R157): a token opened per use for the window picked and logged; a store
+"""An unlock that gives up less and a key of the person's own:
+a token opened per use for the window picked and logged; a store
 moved under a key the person holds opens only while unlocked, with a
 secret that is theirs; Lock lets go of everything, handouts included; the
 node's public halves are remembered while it is shut; the move puts a
@@ -68,8 +68,8 @@ class Unlocks(unittest.TestCase):
         self.assertEqual(unlocks.uses(UID)[0]["why"], "locked")
 
     def test_signed_out_everywhere_or_a_token_removed_shuts_what_was_opened(self):
-        # B545: a password change (signed out everywhere) left the window
-        # open; B546: a token removed stayed opened until it ended.
+        # A password change (signed out everywhere) left the window
+        # open; a token removed stayed opened until it ended.
         import users
         self.assertEqual(accountkeys.forge_line(UID, self.fid, why="push"), LINE)
         self.assertEqual(unlocks.status(UID)["open_tokens"], 1)
@@ -80,6 +80,22 @@ class Unlocks(unittest.TestCase):
         self.assertTrue(accountkeys.unlink_forge(UID, self.fid))
         self.assertEqual(unlocks.status(UID)["open_tokens"], 0)
         self.assertEqual(unlocks.uses(UID)[0]["why"], "a token removed")
+
+    def test_a_password_changed_anywhere_shuts_the_window(self):
+        # The window is bound to the account's stamp, which moves with its
+        # password: aerie users passwd runs in a process of its own and
+        # cannot reach this one's memory, so the window asks.
+        stamp = ["one"]
+        unlocks.configure(stamp_of=lambda uid: stamp[0])
+        self.addCleanup(unlocks.configure, stamp_of=None)
+        self.assertEqual(accountkeys.forge_line(UID, self.fid, why="push"), LINE)
+        self.assertEqual(unlocks.status(UID)["open_tokens"], 1)
+        stamp[0] = "two"
+        self.assertEqual(unlocks.status(UID)["open_tokens"], 0, "what was opened under the old password is let go")
+        self.assertEqual(unlocks.uses(UID)[0]["why"], "the password changed")
+        # ...and the next use opens it again under the new one.
+        self.assertEqual(accountkeys.forge_line(UID, self.fid, why="pull"), LINE)
+        self.assertEqual(unlocks._open[UID]["stamp"], "two")
 
     def test_a_key_of_the_persons_own(self):
         before = accountkeys.status(UID)["fingerprint"]
@@ -103,7 +119,9 @@ class Unlocks(unittest.TestCase):
         self.assertEqual(accountkeys.forge_line(UID, self.fid), "")
         self.assertEqual(gitcreds.helpers("web", UID), [])
         self.assertIn("locked", gitcreds.usable("web", UID)["why"])
-        self.assertIn("locked", gitcreds.usable("web", OTHER)["why"], "the one giver signed in has it locked")
+        self.assertIn("you have not given this space a token", gitcreds.usable("web", OTHER)["why"],
+                      "somebody who gave none is lent nobody's, locked or not (the operator, 23 Nov)")
+        self.assertIn("locked", gitcreds.usable("web", "")["why"], "work that is nobody's: the one giver signed in has it locked")
         # Nobody else's secret opens it; theirs does, for the window.
         self.assertIn("error", unlocks.unlock(UID, b"x" * 32))
         got = unlocks.unlock(UID, secret, 28800)

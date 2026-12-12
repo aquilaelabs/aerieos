@@ -45,7 +45,7 @@ function getNotebook(project){
 }
 
 function openNotebook(name, view){
-  // A project with no repository (R208) has no notebook: what there is to
+  // A project with no repository has no notebook: what there is to
   // open is its settings, as its card's Settings opens them.
   if ((state?.projects || []).find(x => x.name === name)?.work) return renameProject(name, "project");
   openTab({kind: "notebook", arg: name, label: "Notebook: " + projLabel(name)});
@@ -141,6 +141,7 @@ function openNotebook(name, view){
 //   drawDesign          redraws the Design view from what is in hand; nbDesignView
 //   loadWiki            reads and draws the Wiki view; nbWikiView
 //   wikiNews            whether a wiki token's move is worth a re-read; nbWikiView
+//   gitNews, verNews    the same for the Git view and the version block; nbGitView, nbArtifactsView
 //   wikiAt              opens the wiki page an address names; nb-wiki.js
 //   loadRules           reads and draws the rules; nbRulesView
 //   drawRules           redraws the rules from what is in hand; nbRulesView
@@ -277,10 +278,10 @@ function makeNotebook(project){
   const root = nbCoreClone(project);
   const $ = id => root.querySelector('[id="' + CSS.escape(id) + '"]');
   // The notebook's state, one object rather than sixty closure variables,
-  // so a view can live in its own file and reach it by name (R60).
+  // so a view can live in its own file and reach it by name.
   const nb = {};
   Object.assign(nb, {root, $, project});
-  nb.groupLast = {};                 // a view group's last view, so its button returns there (R259)
+  nb.groupLast = {};                 // a view group's last view, so its button returns there
   nbCorePublish(nb);
   nbCoreBag(nb);
   nbCoreReadingRoom(nb);
@@ -457,7 +458,7 @@ function nbCoreOpenState(nb){
   // the tab opened and then held that drawing until it was closed and reopened,
   // which is a long time to be looking at a list a session has moved on from.
   nb.roadmapRev = null; nb.memRev = null;
-  nb.movedUnder = false;        // another writer moved a half this panel is holding edits to (B199)
+  nb.movedUnder = false;        // another writer moved a half this panel is holding edits to
 }
 
 async function nbCoreOpenMemory(nb, name){
@@ -516,7 +517,7 @@ function nbCoreNoteBatch(nb, b){
 // everything: the Saves, and the write-through controls on the memory and
 // bug views, because "a session is mid-change here" is a fact about the
 // notebook, not about one of its tabs.
-// A batch open past BATCH_STALE holds nothing (B198): its session is gone,
+// A batch open past BATCH_STALE holds nothing: its session is gone,
 // and a hold nobody can lift is a notebook nobody can save.
 function nbCoreHeld(nb){ return (!!nb.roadmapBatch && !nb.roadmapBatch.stale) || nb.roadmapStale; }
 
@@ -593,7 +594,7 @@ async function nbCoreRereadRoadmap(nb){
   await nbCoreReloadViews(nb);
 }
 
-// ---- a section's own Save and Revert (the operator, 5 Oct) ------------------
+// ---- a section's own Save and Revert ------------------
 // Every section that stages anything carries its own Save and Revert at its
 // foot, and they write or throw away that section's changes and nothing
 // else. There was one pair at the bottom of the tab, and on a phone a
@@ -612,7 +613,7 @@ function nbCoreStage(nb, key, st){ nb.stagers[key] = st; }
 // absent while there is nothing to save, so it does not move under a thumb.
 function nbCoreSectBar(nb, key){
   // Drawn as syncSave would leave it, its words and its dead buttons with
-  // it (B2): a view whose draw did not call syncSave after (the rules')
+  // it: a view whose draw did not call syncSave after (the rules')
   // left the bar untitled until whatever synced next, and that wrote two
   // titles into a status read that brought nothing.
   const b = nbCoreBarSays(nb, key);
@@ -637,7 +638,7 @@ function nbCoreBarSays(nb, key){
                          : "a session changed this list: reload it before saving over it")
       : "save this section; a session running here hears about it on its next prompt",
     // A panel holding unsaved work stops re-reading, since a redraw would
-    // eat the typing (B199); said where the Save is, once something here
+    // eat the typing; said where the Save is, once something here
     // has moved under it. A Save lit with nothing staged is the change no
     // session has been told about yet, which says so rather than sitting
     // there unexplained.
@@ -666,8 +667,8 @@ function nbCoreSyncSave(nb){
     const save = bar.querySelector("[data-ssave]"), rv = bar.querySelector("[data-srevert]");
     if (!st || !save || !rv || save.getAttribute("aria-busy")) return;
     const b = nbCoreBarSays(nb, key);
-    // The Roadmap's bar is its status line (R109), and its Save and Revert
-    // are the ones that sat dead most of the time (R224): they appear with
+    // The Roadmap's bar is its status line, and its Save and Revert
+    // are the ones that sat dead most of the time: they appear with
     // a reorder or an edit staged, and go with the Save. The rest stay,
     // dead, so they do not move under a thumb.
     if (key === "roadmap"){ setHidden(save, b.hide); setHidden(rv, b.hide); }
@@ -692,8 +693,7 @@ async function nbCoreSaveSection(nb, key, b){
   // the band asking which version wins; settling it calls this again.
   if (msg === null){ unbusy(b, was); nbCoreSyncSave(nb); return; }
   const j = await nb.postRoadmap({action: "save"});
-  b.removeAttribute("aria-busy");
-  b.textContent = was;
+  unbusy(b, was);
   nbCoreSyncSave(nb);
   if (j) notify([msg, "saved: the session reads it on its next prompt"].filter(Boolean).join(" · "));
 }
@@ -759,7 +759,7 @@ function nbCoreOnShow(nb){ const t = tabOf(panes[0]); return t?.kind === "notebo
 async function nbCoreBeat(nb, leave, keepalive){
   if (!nb.memProj) return;
   // Not for a project this account no longer has (deleted, or taken off
-  // it): the server answers that with a 400 on every poll (B65), and
+  // it): the server answers that with a 400 on every poll, and
   // there is no one there to say anything to.
   if (state && !(state.projects || []).some(p => p.name === nb.memProj)) return;
   try{
@@ -767,15 +767,15 @@ async function nbCoreBeat(nb, leave, keepalive){
     // page: keepalive is what lets it arrive after the page has gone.
     const j = await postJSON("/api/presence", {project: nb.memProj, client: nbClient,
                                                where: nb.nbWhere, ...(leave ? {leave: 1} : {})},
-                             {keepalive: !!keepalive});
+                             {keepalive: !!keepalive, background: true});
     if (leave || !j.ok) return;
     nb.nbRead = j.read || 0;
     nbCoreDrawHere(nb);
   }catch(e){ /* the least important thing on the page */ }
 }
 
-// Who else has the notebook open is no longer said (the operator, 17 Oct:
-// not necessary): two windows writing one item are caught at the save,
+// Who else has the notebook open is no longer said
+// (not necessary): two windows writing one item are caught at the save,
 // which refuses the second and shows both. The heartbeat stays for what a
 // session has read, said on the Roadmap's status line.
 function nbCoreDrawHere(nb){
@@ -783,7 +783,7 @@ function nbCoreDrawHere(nb){
   // A session that has gone and read the list, which is a different claim
   // from having been told: being told rides in on its next prompt (#27), and
   // what the operator wants to know after changing something is whether it
-  // has actually looked. The Roadmap's fact, on its status line (R222): it
+  // has actually looked. The Roadmap's fact, on its status line: it
   // stood over every view.
   const rd = $("roadmapRead");
   if (rd) rd.textContent = nb.nbRead ? ` · read by a session ${ago(nb.nbRead)}` : "";
@@ -804,6 +804,7 @@ const NB_UNSAVED = [
   ["settings", () => "settings being edited"],
   ["signing", () => "a staged signing key change"],
   ["artifacts", n => `${n} staged version bump${n === 1 ? "" : "s"}`],
+  ["permissions:push", () => "a staged push policy"],
   ["permissions:githost", () => "a staged git host permission"],
 ];
 function nbCoreSettingsEdited(nb){
@@ -851,7 +852,7 @@ const NB_GROUPS = [["overview", "Overview"], ["plan", "Plan"], ["code", "Code"],
 //           Permissions draws itself from what the page holds, and a mark
 //           put on first would flash under it
 //   read    what it asks for once marked, so it waits as its markup
-//           declares (R109)
+//           declares
 //   watch   what it reads again while it is on screen, by the revision
 //           token that moves; a token ending in a colon is the space's own.
 //           Only ever acted on while the view is the one showing: a token
@@ -873,7 +874,10 @@ const NB_VIEWS = [
   {key: "settings", label: "Settings", group: "overview"},
   {key: "roadmap", label: "Roadmap", group: "plan"},
   {key: "bugs", label: "Bugs", group: "plan", read: nb => { if (!nb.bugs) nb.loadBugs(); }},
-  {key: "git", label: "Git", group: "code", read: nb => nb.loadGit(), watch: {"git:": nb => nb.loadGit()}},
+  {key: "git", label: "Git", group: "code", read: nb => nb.loadGit(),
+   // Read again for a token the view has not read up to: the token first
+   // appearing on the page, a moment after the view opened, is not one.
+   watch: {"git:": (nb, k) => { if (nb.gitNews(k)) nb.loadGit(); }}},
   {key: "tests", label: "Tests", group: "code", read: nb => { if (!nb.tests) nb.loadTests(); }},
   {key: "analysis", label: "Analysis", group: "code", read: nb => nb.loadAnalysis(),
    watch: {reports: nb => nb.loadAnalysis(), findings: nb => nb.loadAnalysis()}},
@@ -882,21 +886,27 @@ const NB_VIEWS = [
     // A session bumping while this tab is open, and the policy changing from
     // anywhere else. Both are file mtimes on the server: neither costs a git
     // call to notice.
-    "ver:": nb => nb.loadVersion(),
+    "ver:": (nb, k) => { if (nb.verNews(k)) nb.loadVersion(); },
     vpolicy: nb => nb.loadVersion(),
     devapp: nb => nb.loadArtifacts(),
     // A commit changes what the dev row says about the build being current,
     // and what the version block computes since the target last moved.
-    "git:": nb => { nb.loadArtifacts(); nb.loadVersion(); },
+    "git:": (nb, k) => { if (nb.verNews(k)){ nb.loadArtifacts(); nb.loadVersion(); } },
     "phone.dev": nb => nb.loadArtifacts()}},
   // The Docker view re-reads on the manager's token, as the Docker tab
   // does: a job queued, taken or finished, an instance written. Not on the
-  // status poll (B727): a read of an agent node's docker is a round trip
+  // status poll: a read of an agent node's docker is a round trip
   // through its agent, whose heartbeat moves the nodes token, whose watch
   // runs the status poll, which re-read docker again, 134 requests in 30 s.
-  {key: "docker", label: "Docker", group: "ship", read: nb => nbCoreLoadDocker(nb), watch: {devapp: nb => nbCoreLoadDocker(nb)}},
+  // ...with the space's own schedules under its containers, read beside them.
+  {key: "docker", label: "Docker", group: "ship", read: nb => { nbSchedLoad(nb); return nbCoreLoadDocker(nb); },
+   watch: {devapp: nb => nbCoreLoadDocker(nb), schedules: nb => nbSchedLoad(nb)}},
   {key: "vms", label: "VMs", group: "ship", read: nb => nbCoreLoadVms(nb), watch: {vms: nb => nbCoreLoadVms(nb)}},
-  // A release's APK looked for and signed (R106), by the press or the
+  // What runs in the space's Kubernetes environments: read
+  // again as an environment or a deploy moves.
+  {key: "kubernetes", label: "Kubernetes", group: "ship", read: nb => nbKubeLoad(nb), watch: {deploy: nb => nbKubeLoad(nb)}},
+  {key: "discord", label: "Discord", group: "ship", read: nb => nbDiscordLoad(nb), watch: {discord: nb => nbDiscordLoad(nb)}},
+  // A release's APK looked for and signed, by the press or the
   // hourly look: the Releases section follows it to its end.
   {key: "signing", label: "Signing", group: "ship", read: nb => nb.loadSigning(), watch: {releasesign: nb => nb.loadSigning()}},
   {key: "wiki", label: "Wiki", group: "docs", read: nb => nb.loadWiki(),
@@ -911,9 +921,9 @@ function nbCoreSetView(nb, v){
   // other window would otherwise name the tab this one just left.
   if (nb.nbWhere !== v){ nb.nbWhere = v; nbCoreBeat(nb); }
   nbViewMemo.keep(project, v);
-  shellSync();                    // the address names the view (R218 step 3)
+  shellSync();                    // the address names the view
   // Its group lit in the top row and the group's views in the row under it
-  // with this one lit (R259), so the row is always there and every view's
+  // with this one lit, so the row is always there and every view's
   // head at one height; Settings sits beside Overview in its group. The
   // view is the group's to come back to.
   const me = root.querySelector(`.nbtabs button[data-v="${CSS.escape(v)}"]`);
@@ -936,8 +946,8 @@ function nbCoreSetView(nb, v){
   // from another group's.
   slideMark(root.querySelector(".nbtabs .nbgroups"), "nbg:" + project);
   slideMark(sub, "nbv:" + project + ":" + g);
-  // A view switched fades through as a rail page does (the operator,
-  // 18 Oct): the one going out as a still copy fading on docOut's time,
+  // A view switched fades through as a rail page does:
+  // the one going out as a still copy fading on docOut's time,
   // the incoming on docIn's (fadeThrough's halves), rather than a tab
   // switch being the one place on the page where something simply appears.
   let away = null;
@@ -950,6 +960,13 @@ function nbCoreSetView(nb, v){
     if (show && wasHidden){ x.classList.remove("justpainted"); fadeIn(x); }
   });
   ghostOut(away);
+  // Its sections open as they will once it is drawn, its placeholder's
+  // among them: at a desk every one, on a phone the
+  // one this visit opened or the first. A view's placeholder is several
+  // pieces of markup, each with its section, and only the view sees them
+  // side by side.
+  const shown = root.querySelector(`.nbview[data-view="${v}"]`);
+  if (shown) oneOpen(shown);
   // The settings form comes into this view while it is on screen, and goes
   // back to the dialog when another view is picked (page-projsettings.js).
   // ...and its Agents may section into Permissions, which hands it back
@@ -961,7 +978,7 @@ function nbCoreSetView(nb, v){
   // is no view's does nothing here.
   const view = NB_VIEWS.find(x => x.key === v);
   view?.show?.(nb);
-  // A view still waiting on its data waits as its markup declares (R109).
+  // A view still waiting on its data waits as its markup declares.
   glanceWaiting(root.querySelector(`.nbview[data-view="${v}"] .nbglance`));
   view?.read?.(nb);
 }
@@ -994,9 +1011,9 @@ async function nbCoreLeaveView(nb, v){
   return true;
 }
 // A view's own button opens it; a group's opens the view it was last on,
-// else its first (R259).
+// else its first.
 // The line under the strip moves first and the view is drawn a frame
-// after (the operator, 26 Oct: the slide lagged): drawn in the same task,
+// after (the slide lagged): drawn in the same task,
 // a notebook's long view held the slide's first frame until it was done.
 function nbCoreWireStrip(nb){
   const {root} = nb;
@@ -1128,7 +1145,7 @@ function nbCoreHalves(nb){
 }
 // ...while this notebook is the page on show: one left behind another
 // page marks the half and reads it when it is shown again, if it is still
-// news then (R228 step 11).
+// news then.
 function nbCoreWatchHalves(nb){
   const {project} = nb;
   nb.staleHalves = new Set();
@@ -1138,7 +1155,7 @@ function nbCoreWatchHalves(nb){
       if (nbCoreOnShow(nb)) read(); else nb.staleHalves.add(key);
     });
   // ...and the other half of each guard: the token moved and the panel did NOT
-  // re-read, because it is holding work. That is the moment to say so (B199).
+  // re-read, because it is holding work. That is the moment to say so.
   const MOVED = [
     [() => `roadmap:${project}`, k => nb.roadmapRev !== null && revs[k] > nb.roadmapRev && nb.roadmapPending.length > 0],
     [() => `mem:${project}`, k => nb.memRev !== null && revs[k] && revs[k] !== nb.memRev && nb.memDirty()],
@@ -1167,7 +1184,7 @@ function nbCoreWatchHalves(nb){
 // set. `rev` is the pair that reads and writes the view's revision. The one
 // noted is the ANSWER's, never the page's token as of now: a write landing
 // between the read and that line moved the token, and recording that marked
-// the write as seen, so the row it made never showed (B201). An answer that
+// the write as seen, so the row it made never showed. An answer that
 // failed carries none, and the token stands in so the watch keeps asking
 // rather than waiting on a number that never comes.
 //
@@ -1210,6 +1227,13 @@ function nbRevRead(nb, o, again = false){
 // body)` takes a write the server refused because somebody else wrote
 // first, and what it answers is the post's; `ok(j, opts)` takes a write
 // that landed, with whatever the caller passed after the body.
+//
+// `opts.now`, where the page knows the result before the answer (a row
+// ticked, moved or deleted), draws it on the press as drawNow does:
+// after the hold has had its say, so a held notebook
+// draws nothing, and inside the write, so no poll reads the list back over
+// it before the answer. What it gives back puts the page as it was when
+// nothing was written: a refusal, a clash, or no answer at all.
 function nbPoster(nb, url, {proj = () => nb.project, hold = true, holdExcept, conflict, ok} = {}){
   return async (body, opts) => nb.writing(async () => {
     if (hold && nb.nbHeld() && (holdExcept === undefined || body.action !== holdExcept)){
@@ -1217,35 +1241,31 @@ function nbPoster(nb, url, {proj = () => nb.project, hold = true, holdExcept, co
              + "check the banner at the top", true);
       return null;
     }
+    let undo = null;
+    try{ undo = opts?.now?.(); }catch(e){ console.error(e); }
+    const back = () => { try{ if (typeof undo === "function") undo(); }catch(e){ console.error(e); } };
     try{
       const j = await postJSON(url, {project: proj(), ...body});
-      if (conflict && j.conflict) return conflict(j, body);
-      if (j.error){ notify(j.error, true); return null; }
+      if (conflict && j.conflict){ back(); return conflict(j, body); }
+      if (j.error){ back(); notify(j.error, true); return null; }
       ok?.(j, opts);
       return j;
-    }catch(e){ notify("could not reach the server: " + failWords(e), true); return null; }
+    }catch(e){ back(); notify("could not reach the server: " + failWords(e), true); return null; }
   });
 }
 
 // What a send to a session came to, said when it did not go: the line was
 // typed into the session's input with Enter held back because it was busy,
 // and the person is told what to do about that. Answers whether it went,
-// so each view goes on to its own next thing. `noun` is what was sent
-// ("step", "bug") where a /model line can go ahead of it: which line
-// stalled matters then, since the one left in the box has the thing still
-// to come and Enter would glue the two together. A send with no noun has
-// no such line.
-function sendOutcome(j, noun){
+// so each view goes on to its own next thing.
+function sendOutcome(j){
   if (j.sent) return true;
-  notify(noun && j.switching
-    ? `Not sent: the session is busy with the /${j.switching} line. `
-      + `Clear its tab and send the ${noun} again.`
-    : "Not sent: the session is busy. Press Enter in its tab when it is free.", true);
+  notify("Not sent: the session is busy; press Enter in its tab when it is free.", true);
   return false;
 }
 
 // ---- this space's VMs and containers -------------------------------------
-// This project's VMs as the VMs page draws them, scoped to it (R96): the
+// This project's VMs as the VMs page draws them, scoped to it: the
 // page's own rows and their presses, the project's card alone.
 function nbCoreLoadVms(nb){
   const {$, project} = nb;
@@ -1256,8 +1276,8 @@ function nbCoreLoadVms(nb){
     nbCoreDrawVms(nb);
   });
 }
-// A band of chips narrowing a notebook's list to one node (the operator,
-// 19 Nov): drawn only where what the space has is on more than one, All and
+// A band of chips narrowing a notebook's list to one node:
+// drawn only where what the space has is on more than one, All and
 // a chip a node with its count, the pick kept for the page's life as the
 // Roadmap's is. `counts` is [[node id, name, how many]...]; answers the pick
 // that stands.
@@ -1272,7 +1292,9 @@ function nbCoreNodeChips(nb, box, counts, picked, attr, items, pick){
 }
 function nbCoreDrawVms(nb){
   const {$, project} = nb;
-  const all = (vmsData?.vms || []).filter(v => v.project === project);
+  // The space's, every repository's in it (never by
+  // repository), as the VMs page groups them.
+  const all = (vmsData?.vms || []).filter(v => dmSpaceOf(v.project) === dmSpaceOf(project));
   const nodes = [...new Set(all.map(v => v.node || ""))];
   nb.nvNode = nbCoreNodeChips(nb, $("nvChips"), nodes.map(id => [id, all.find(v => (v.node || "") === id)?.node_name || id || "no node",
                                                                all.filter(v => (v.node || "") === id).length]),
@@ -1280,31 +1302,40 @@ function nbCoreDrawVms(nb){
                               id => { nb.nvNode = id; nbCoreDrawVms(nb); });
   const rows = nb.nvNode ? all.filter(v => (v.node || "") === nb.nvNode) : all;
   const up = rows.filter(v => v.state === "running").length;
-  // The glance (R109): what runs of how many, as the VMs page counts,
+  // The glance: what runs of how many, as the VMs page counts,
   // and on the row with VMs page and New VM what a session here may do
-  // about VMs, so those two are never on a line of their own (the sweep,
-  // 7 Nov, on a phone).
+  // about VMs, so those two are never on a line of their own
+  // (on a phone).
   const dial = (state?.projects || []).find(x => x.name === project)?.prefs?.makevms || "deny";
+  // ...and where they are, said first as the Docker view says its
+  // containers' node: the one node's name, or how many.
+  const on = [...new Set(rows.map(v => v.node || ""))];
+  const where = !rows.length ? "" : on.length === 1 ? `on ${rows[0].node_name || "no node"} · ` : `on ${on.length} nodes · `;
   viewGlance($("nvHint"), rows.length ? [{label: "running", value: up, sub: `of ${rows.length} VM${rows.length === 1 ? "" : "s"}`}] : [],
-             dial === "auto" ? "a session here makes VMs on its own" : dial === "ask" ? "a session here asks before it makes a VM"
-               : "a session here may not make VMs");
+             esc(where) + (dial === "auto" ? "a session here makes VMs on its own" : dial === "ask" ? "a session here asks before it makes a VM"
+               : "a session here may not make VMs"));
+  // Cards or a list, the VMs page's own choice, where there is a VM to draw.
+  patch($("nvSeg"), rows.length ? vmViewSeg() : "");
+  vmViewWire($("nvSeg"), () => nbCoreDrawVms(nb));
   const may = (vmsData.can || {})[project] === "write";
   const add = $("nvNew");
   add.hidden = !may;
   add.disabled = !(vmsData.hosts || []).length;
   add.onclick = () => openNewVm(project);
-  $("nvOpen").onclick = () => openVmsTab();
-  // What the view is for, as its empty state (R119 step 4).
+  // The page opens on the node this view is about: the one its VMs are
+  // on, or the one its chips narrowed it to.
+  $("nvOpen").onclick = () => openVmsTab(on.length === 1 ? on[0] : "");
+  // What the view is for, as its empty state.
   drawHTML($("nvList"), rows.length ? vmGroupsHtml(rows)
     : `<div class="field"><div class="hint nbempty">${!(vmsData.hosts || []).length
         ? `No node has VM host yet: a node's Features section on the ${pageLink("nodes", "Nodes page")} installs it.`
         : dial === "deny" ? "A session here may not make VMs (Make VMs is deny in this space's settings); a person makes one with New VM."
-        : "A session makes one with aerie vm new NAME --os debian, or a person with New VM."}</div></div>`);
+        : "A session makes one with aerie vm add NAME --os debian, or a person with New VM."}</div></div>`);
   wireVms($("nvList"));
 }
 
 // This project's containers as the Containers page draws them, scoped to
-// it (the operator, 19 Oct): its tiles, when the images were checked, and
+// it: its tiles, when the images were checked, and
 // its card in the page's cards or list, whichever this browser keeps.
 function nbCoreWireDocker(nb){
   const {$} = nb;
@@ -1329,7 +1360,11 @@ function nbCoreLoadDocker(nb){
     const url = n => "/api/docker" + (own ? `?project=${encodeURIComponent(project)}&node=${encodeURIComponent(n)}`
       : n ? "?node=" + encodeURIComponent(n) : "");
     try{
-      nb.dkGot = await getJSON(url(node));
+      // What it last read at once (a reload, or a tab with nothing of its
+      // own handed the controller's), the node asked behind it.
+      nb.dkGot = await getLast(url(node), () => nbCoreLoadDocker(nb), {slow: true,
+        asking: () => ({el: $("dkList") || $("dkHint")?.parentElement,
+          said: `Still asking ${(nodesList || []).find(n => n.id === node)?.name || "the node"} for this space's containers`})});
     }catch(e){ glanceBad($("dkHint"), "docker", e); return; }
     dockerSeen[nb.dkGot.node || node || ""] = nb.dkGot;
     const rest = (nb.dkGot.nodes || []).map(n => n.id).filter(id => id !== (nb.dkGot.node || node));
@@ -1347,12 +1382,14 @@ function nbCoreLoadDocker(nb){
 function nbCoreDrawDocker(nb){
   const {$, project} = nb;
   const called = id => (nodesList || []).find(n => n.id === id)?.name || (nb.dkGot.nodes || []).find(n => n.id === id)?.name || "its node";
-  // What belongs to the project on each node read, which is the Containers
-  // page's group for it there.
+  // What belongs to the space on each node read, every repository's in it
+  // and what was given to the space itself, which is the Containers page's
+  // group for it there (never by repository).
+  const space = dmSpaceOf(project);
   const parts = [nb.dkGot, ...(nb.dkMore || [])].map(got => ({
     got, node: got.node || "",
-    mine: (got.instances || []).filter(d => d.owner === project),
-    others: (got.containers || []).filter(c => c.owner === project),
+    mine: (got.instances || []).filter(d => d.owner && dmSpaceOf(d.owner) === space),
+    others: (got.containers || []).filter(c => c.owner && dmSpaceOf(c.owner) === space),
     job: got.job && (got.job.running || got.job.error) ? got.job : null,
     blind: !!(got.blind || got.error || got.on === false)}));
   const held = parts.filter(x => x.mine.length + x.others.length);
@@ -1368,7 +1405,7 @@ function nbCoreDrawDocker(nb){
   const blind = !!one && one.blind;
   const where = one ? called(node) : `${shown.length} nodes`;
   const n = mine.length + others.length;
-  // The glance (R109): the Containers page's tiles for the project's own,
+  // The glance: the Containers page's tiles for the project's own,
   // then its node and when the images were checked, or why the rows
   // cannot say what runs.
   const imgs = !mine.length || !mayDocker() || featureOff("image-updates") ? ""
@@ -1379,7 +1416,7 @@ function nbCoreDrawDocker(nb){
       // ...named while they are one or two; more are counted, each one's card saying so.
       : !one && dark.length ? `on ${esc(where)}: ${dark.length > 2 ? dark.length : esc(dark.map(x => called(x.node)).join(" and "))} did not answer, so ${dark.length === 1 ? "its" : "their"} rows cannot say what is running`
       : n ? `on ${esc(where)}${one ? imgs : ""}` : "no node runs this space's containers yet", "", (blind || (!one && dark.length)) && n ? "warn" : "");
-  // Patched as the Containers page's rows are (R244): a row's settings
+  // Patched as the Containers page's rows are: a row's settings
   // dialog open, a field typed in it and a fold stay as they are, and a
   // draw that brings nothing new writes nothing, which a key of its own
   // used to decide.
@@ -1391,12 +1428,12 @@ function nbCoreDrawDocker(nb){
   ck.hidden = !checks.length || !mayDocker();
   ck.onclick = async () => {
     for (const id of checks.slice(0, -1)) await dmCheck(ck, id, () => {});
-    dmCheck(ck, checks.at(-1), () => { unbusy(ck, "Check"); ck.insertAdjacentHTML("beforeend", `<span class="lng"> for updates</span>`); nbCoreLoadDocker(nb); });
+    dmCheck(ck, checks.at(-1), () => { unbusy(ck); nbCoreLoadDocker(nb); });
   };
-  // What the view is for, as its empty state (R119 step 4).
+  // What the view is for, as its empty state.
   dmNoteOpen($("dkList"));
-  patch($("dkList"), shown.map(x => dmGroupsHtml(x.mine, x.others, x.job, x.blind, project,
-                                                 {id: x.node, name: one ? "" : called(x.node) + (x.blind ? ", which did not answer" : "")})).join("")
+  patch($("dkList"), shown.map(x => dmGroupsHtml(x.mine, x.others, x.job, x.blind, space,
+                                                 {id: x.node, list: x.got, name: one ? "" : called(x.node) + (x.blind ? ", which did not answer" : "")})).join("")
     || `<div class="field"><div class="hint nbempty">Send ${esc(projLabel(project))} from ${pageLink("", "Artifacts", `#/spaces/${encodeURIComponent(project)}/artifacts`)}, or pick it on a container's row on the ${pageLink("docker", "Containers page")}.</div></div>`);
   // Each node's card is wired with its own read: a press on a row goes to
   // the node that row is on.
@@ -1418,8 +1455,8 @@ function nbCoreHandle(nb){
     reload(){ return nb.loadRoadmap(nb.memGen); },
     reloadMemory(){ return nb.loadMemory(nb.memGen); },
     reloadBugs(){ return nb.loadBugs(); },
-    // A roadmap item or a bug by its id (R12, B34), from a link elsewhere
-    // (the changelog, R254 step 4): its view, its list narrowed to it.
+    // A roadmap item or a bug by its id, from a link elsewhere
+    // (the changelog): its view, its list narrowed to it.
     find(id){ nbCoreFind(nb, id); },
     reloadTests(){ return nb.loadTests(); },
     leaving: () => nbCoreLeaving(nb),
@@ -1427,10 +1464,10 @@ function nbCoreHandle(nb){
     unsaved: () => nbCoreUnsaved(nb),
     view: v => nbCoreSetView(nb, v),
     where: () => nb.nbWhere,
-    // The wiki page on show, for the address, and set from one (R256 step 3).
+    // The wiki page on show, for the address, and set from one.
     wikiPage: () => nb.wkCur,
     wikiAt: name => nb.wikiAt(name),
-    // The branch whose comparison is on show, and set from an address (R269 step 2).
+    // The branch whose comparison is on show, and set from an address.
     gitPage: () => nb.gitPage?.() || "",
     gitAt: name => nb.gitAt?.(name),
     // The design page on show, and set from an address.
@@ -1473,7 +1510,7 @@ function nbCorePoll(nb, p){
   nbCoreNoteBatch(nb, p.todo_batch); nbCoreDrawBatchNote(nb); nbCoreSyncSave(nb);
   // ...and who else is in here (roadmap #26), while this is the page on
   // show: a project page left for another stays in the page model, and
-  // it went on saying this person was in its notebook (B765). Off show,
+  // it went on saying this person was in its notebook. Off show,
   // it says once that it has left; shown again, it says it is back.
   if (nbCoreOnShow(nb)){ nb.away = false; nbCoreBeat(nb); }
   else if (!nb.away){ nb.away = true; nbCoreBeat(nb, true); }
@@ -1491,7 +1528,7 @@ function nbCorePoll(nb, p){
   // on screen may be carrying staged changes that are not on the server,
   // and a refetch here would quietly throw them away.
   const now = myLiveSession(project);
-  if (now !== nb.roadmapSession){ nb.roadmapSession = now; nb.redrawRoadmap(); }
+  if (now !== nb.roadmapSession){ nb.roadmapSession = now; nb.redrawRoadmap(false); }
   // The Docker view follows a job on the devapp token above, never here.
   // What this notebook re-reads and when is declared once, up where the
   // watches are taken; nothing here decides it. All six halves are on

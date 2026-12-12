@@ -1,5 +1,5 @@
 """The apps a person installs, shipped with every controller and kept current
-by it (R272 steps 3 and 4): the Android app, the VS Code extension and the
+by it: the Android app, the VS Code extension and the
 Windows companion, each built for every release and attached to it with its
 sha256 (the android app and companion app workflows).
 
@@ -8,10 +8,10 @@ apps_* switches, settings.py), or by the seed file a generator writes beside
 a compose file, read once on the first boot and then put aside. At boot and
 once a day the controller fetches each offered app from the release that
 matches its own version (the newest release when none does, and says so),
-holds it to the release's signed list of its files (R199) and to its sha256
+holds it to the release's signed list of its files and to its sha256
 file, keeps it under /config/apps, and serves it at /apps/NAME/FILE to
 anybody signed in and to a device's app, which is how the companion keeps
-itself current (R270 step 9). Nothing here runs a file it fetched.
+itself current. Nothing here runs a file it fetched.
 
 The signed list is what makes a file AerieOS's: the sha256 beside a file is
 the release's word for itself, and whoever can replace a file on a release
@@ -23,17 +23,19 @@ named for is the channel, a pre-release takes a list signed in either, and a
 stable release takes aerieos-release alone, so the key the release build
 holds can never sign one. A release whose list is unsigned, signed by
 nobody this install names or by somebody its tag may not have, is refused
-and said; only an install that names no signer at all goes on without, and
-says so. The rule the OS updater (osimage.py), the installer and the stick
+and said, and so is every release on an install that names no signer at
+all: no app is taken from it. The rule the OS updater (osimage.py), the installer and the stick
 maker follow; test_release_signing.py holds the four to one table of cases.
 
     configure(state=, version=, setting=, write_json=, audit=)
-    view()                     the Settings section's and the Library's reading
-    check_now()                look again, in the background
+    view                     the Settings section's and the Library's reading
+    check_now                look again, in the background
     path(name, file)           a held file's path, or None
-    start()                    the boot look and the daily one
-    seed()                     apply /config/seed.json once
+    start                    the boot look and the daily one
+    seed                     apply /config/seed.json once
 """
+import sys
+import base64
 import hashlib
 import json
 import os
@@ -49,12 +51,13 @@ from pathlib import Path
 
 import releasecheck
 import seams
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
 
 # The releases are AerieOS's own on GitHub; a test in the source tree
 # points this at a file (seams.py).
-RELEASES_URL = (seams.get("BB_APPS_RELEASES_URL")
-                or "https://api.github.com/repos/aquilaelabs/aerieos/releases")
-BOOT_DELAY = float(os.environ.get("BB_APPS_BOOT_DELAY") or 30)
+RELEASES_URL = seams.get("AERIE_APPS_RELEASES_URL") or releasecheck.RELEASES_FAR
+BOOT_DELAY = float(os.environ.get("AERIE_APPS_BOOT_DELAY") or 30)
 EVERY = 24 * 3600
 TIMEOUT = 60
 MAX_BYTES = 200 << 20
@@ -67,7 +70,7 @@ APPS = {
                 "does": "The notebook, the bell and your sessions on a phone, and the phone lent to a space.",
                 "files": [("aerieos-app-", ".apk")]},
     # dev: offered only with Offer dev features on, until walked on a real
-    # Windows PC and a real VS Code (the operator, 20 Oct).
+    # Windows PC and a real VS Code.
     "vscode": {"title": "VS Code extension", "setting": "apps_vscode", "dev": True,
                "does": "A space's files and its terminal in VS Code, opened from the controller.",
                "files": [("aerieos-vscode-", ".vsix")]},
@@ -79,7 +82,7 @@ SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,120}$")
 # Who may sign a release: this build's own copy of config/release-signers,
 # so a key is trusted because the install held it, never because a release
 # names it. A test in the source tree names another file (seams.py).
-SIGNERS = seams.get("BB_RELEASE_SIGNERS") or os.path.join(
+SIGNERS = seams.get("AERIE_RELEASE_SIGNERS") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "..", "config", "release-signers")
 SIG_RELEASE, SIG_DEV = "aerieos-release", "aerieos-dev"
 SIGNED_BY = {SIG_RELEASE: "AerieOS's release key", SIG_DEV: "the key AerieOS's dev builds are signed with"}
@@ -108,10 +111,65 @@ _lock = threading.Lock()
 _state = {"checking": False}
 
 
-def configure(*, state, version, setting, write_json, audit=None):
+def configure(*, state, version, setting, write_json, audit=None, container=None, registry_digest=None):
     globals().update(DIR=Path(state) / "apps", SEED=Path(state) / "seed.json", _version=version,
-                     _setting=setting, write_json=write_json, audit=audit)
+                     _setting=setting, write_json=write_json, audit=audit,
+                     _container=container or (lambda: False), _registry_digest=registry_digest or (lambda ref: ("", "")))
     globals()["INDEX"] = DIR / "index.json"
+
+
+_container = lambda: False                      # noqa: E731 (configure: the container edition)
+_registry_digest = lambda ref: ("", "")         # noqa: E731 (configure: imagecheck.remote_digest)
+IMAGE_REF = re.compile(r"[a-z0-9][a-z0-9.-]*(?::[0-9]+)?/[a-z0-9._/-]+@sha256:[0-9a-f]{64}")
+
+
+def own_image(releases):
+    """The container edition's image held to its signed release:
+    the release for this very build, its signed
+    list verified, the image reference its aerieos-image-VERSION.digest
+    names, and what the registry serves under this version's tag now.
+    {version, signed, registry, ok} where it could be told, {said} where
+    the release cannot be read for it, {} on another edition or a build
+    no release is for. A container cannot read its own image's digest, so
+    what is held is the tag a person pulls this version by."""
+    ver = str(_version() or "").split("+")[0]
+    if not _container() or not ver:
+        return {}
+    tag = f"v{ver}"
+    rel = next((r for r in releases if isinstance(r, dict) and r.get("tag_name") == tag and not r.get("draft")), None)
+    if not rel:
+        return {}
+    listed, _sig, refused = _signed_list(rel)
+    if refused:
+        return {"version": ver, "said": refused}
+    name = f"aerieos-image-{ver}.digest"
+    asset = next((a for a in rel.get("assets") or [] if isinstance(a, dict) and a.get("name") == name), None)
+    if not asset or name not in listed:
+        return {"version": ver, "said": f"{tag} names no image in its signed list"}
+    try:
+        body = _get(_where(asset), 4096)
+    except (OSError, ValueError, KeyError) as e:
+        return {"version": ver, "said": f"{name} could not be read: {e}"}
+    if hashlib.sha256(body).hexdigest() != listed[name]:
+        return {"version": ver, "said": f"{name} is not the file {tag}'s signed list names"}
+    ref = body.decode("ascii", "replace").strip()
+    if not IMAGE_REF.fullmatch(ref):
+        return {"version": ver, "said": f"{name} does not name an image by its digest"}
+    repo, digest = ref.split("@", 1)
+    have, why = _registry_digest(f"{repo}:{ver}")
+    if not have:
+        return {"version": ver, "signed": ref, "said": why or "the registry did not say"}
+    return {"version": ver, "signed": ref, "registry": have, "ok": have == digest}
+
+
+def image_attention(own_node_id):
+    """The bell's row (kind image-signed) where the registry serves another
+    image under this build's version than its signed release names."""
+    im = _index().get("image") or {}
+    if im.get("ok") is not False:
+        return []
+    return [{"kind": "image-signed", "id": own_node_id or "controller", "version": im.get("version", ""),
+             "key": f"image-signed:{im.get('version')}:{str(im.get('registry') or '')[7:19]}"}]
 
 
 # Whether dev features are offered (settings' offer_unvetted), set by server.py.
@@ -160,6 +218,9 @@ def view():
             "release": idx.get("release", ""), "matched": bool(idx.get("matched")),
             # Who signed the release's list of files, or that nothing was checked.
             "signature": idx.get("signature", ""),
+            # ...and the list and its signature, for a client that checks them
+            # itself: {sums, sig (base64)} or None.
+            "proof": idx.get("proof"),
             "checking": _state["checking"], "version": _version()}
 
 
@@ -175,11 +236,12 @@ def path(name, file):
     return None
 
 
-def _get(url, limit=MAX_BYTES, accept="application/octet-stream, application/json"):
-    # No credential: the apps come from AerieOS's public releases alone
-    # (the operator, 20 Oct), so a controller holds no GitHub token for them.
-    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "builderbot-apps"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:                   # noqa: S310 (our releases, or a test's file)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
+def _get(url, limit=MAX_BYTES, accept="application/octet-stream, application/json", wait=None):
+    # No credential: the apps come from AerieOS's public releases alone,
+    # so a controller holds no GitHub token for them. `wait` is how long an
+    # address that only sends the ask on is given (addresses.first).
+    req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": f"{product.SLUG}-apps"})
+    with urllib.request.urlopen(req, timeout=min(TIMEOUT, wait) if wait else TIMEOUT) as r:                   # noqa: S310 (our releases, or a test's file)  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
         body = r.read(limit + 1)
     if len(body) > limit:
         raise ValueError(f"more than {limit >> 20} MB")
@@ -196,12 +258,20 @@ def _pick(releases, want):
     return (live[0], False) if live else (None, False)
 
 
+def _named(rel, prefix, suffix):
+    """The name release `rel`'s build gives a file: PREFIX VERSION SUFFIX."""
+    tag = str(rel.get("tag_name") or "")
+    return f"{prefix}{tag[1:] if tag.startswith('v') else tag}{suffix}"
+
+
 def _asset(rel, prefix, suffix):
-    for a in rel.get("assets") or []:
-        n = str(a.get("name") or "")
-        if n.startswith(prefix) and n.endswith(suffix) and SAFE.match(n):
-            return a
-    return None
+    """Release `rel`'s file named for its version (_named): never another
+    file with the prefix, which may be an older release's attached to this
+    one with that release's own list."""
+    want = _named(rel, prefix, suffix)
+    if not SAFE.match(want):
+        return None
+    return next((a for a in rel.get("assets") or [] if isinstance(a, dict) and a.get("name") == want), None)
 
 
 def signers():
@@ -211,6 +281,12 @@ def signers():
             return [ln.strip() for ln in f if ln.strip() and not ln.lstrip().startswith("#")]
     except OSError:
         return []
+
+
+# The signed list itself and its signature, by tag, as the last look read
+# them: handed to the companion with the files, so it checks the signature
+# with keys of its own and not on this controller's word.
+_proof = {}
 
 
 def _signed_list(rel):
@@ -261,6 +337,7 @@ def _signed_list(rel):
     if kind == "stable" and ns != SIG_RELEASE:
         return None, "", (f"{tag} is a stable release and its list is signed by the key dev builds are signed with: "
                           "a stable release takes its own key's signature alone")
+    _proof[tag] = {"sums": sums.decode("utf-8", "replace"), "sig": base64.b64encode(sig).decode()}
     listed = {}
     for line in sums.decode("utf-8", "replace").splitlines():
         parts = line.split()
@@ -275,9 +352,11 @@ def check():
     idx = _index()
     held = idx.get("apps") or {}
     err, rel, matched = "", None, False
+    image = idx.get("image") or {}
     try:
-        releases = json.loads(_get(RELEASES_URL, 8 << 20))
+        releases = json.loads(releasecheck.addresses.first(releasecheck.asked(RELEASES_URL), lambda u, wait: _get(u, 8 << 20, wait=wait)))
         rel, matched = _pick(releases if isinstance(releases, list) else [], base_version(_version()))
+        image = own_image(releases if isinstance(releases, list) else [])
         if not rel:
             err = "no published release to take the apps from"
     except (OSError, ValueError) as e:
@@ -308,7 +387,7 @@ def check():
         for prefix, suffix in a["files"]:
             asset = _asset(rel, prefix, suffix)
             if not asset:
-                missing.append(f"{prefix}*{suffix}")
+                missing.append(_named(rel, prefix, suffix))
                 continue
             sums = {str(x.get("name")): x for x in rel.get("assets") or []}
             sha_asset = sums.get(asset["name"] + ".sha256")
@@ -331,8 +410,15 @@ def check():
             absent[name] = str(rel.get("tag_name") or "")
         elif missing and not err:
             err = f"{a['title']}: {', '.join(missing)} not in {rel.get('tag_name')}"
+    tag = str((rel or {}).get("tag_name") or "")
     idx = {"apps": held, "checked": int(time.time()), "problem": err, "absent": absent, "signature": signature,
-           "release": str((rel or {}).get("tag_name") or idx.get("release") or ""), "matched": matched}
+           "release": tag or idx.get("release") or "", "matched": matched,
+           # The signed list the held files were taken on, kept for the
+           # companion's own check; the one before stays while
+           # nothing new was taken.
+           "proof": _proof.get(tag) if tag and not refused else idx.get("proof"),
+           # The container edition's image against its signed release.
+           "image": image}
     write_json(INDEX, idx)
     return view()
 
@@ -424,7 +510,7 @@ def start():
     threading.Thread(target=loop, daemon=True, name="apps-loop").start()
 
 
-# ---- the seed file (R272 step 4) -------------------------------------------
+# ---- the seed file -------------------------------------------
 #
 # /config/seed.json, written by a compose generator beside the compose file:
 #

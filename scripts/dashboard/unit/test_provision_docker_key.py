@@ -1,5 +1,5 @@
-"""Docker's own package source is held to a key the provisioner carries
-(R267 step 17), on each family that adds it: Debian's and Ubuntu's apt
+"""Docker's own package source is held to a key the provisioner carries,
+on each family that adds it: Debian's and Ubuntu's apt
 repository and the RHEL family's rpm one. The key was fetched from Docker at
 the moment of every enrollment (its gpg piped into `gpg --dearmor`, and a
 docker-ce.repo whose gpgkey line names an address), so it arrived with the
@@ -167,7 +167,7 @@ class Installed(unittest.TestCase):
         with open(script, "w", encoding="utf-8") as f:
             f.write("#!/usr/bin/env bash\nset -euo pipefail\n" + pre + docker_functions() + text + "\ndocker_install\necho installed\n")
         p = subprocess.run([shutil.which("bash"), script], capture_output=True, text=True, timeout=60, check=False,
-                           env={"PATH": self.bin, "HOME": self.dir, "BB_OS_RELEASE": os.path.join(self.dir, "no-image")})
+                           env={"PATH": self.bin, "HOME": self.dir, "AERIE_OS_RELEASE": os.path.join(self.dir, "no-image")})
         ran = []
         if os.path.exists(self.log):
             with open(self.log, encoding="utf-8") as f:

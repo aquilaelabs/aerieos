@@ -1,4 +1,4 @@
-"""A controller installed bare metal (R90 steps 4 and 5): nodes/install-controller.sh
+"""A controller installed bare metal: nodes/install-controller.sh
 is built on the provisioner's core (sourced, not copied), lays a release out
 by the Dockerfile's own COPY lines so the image and the install cannot
 drift, gives every process the environment the image's ENV gives the
@@ -12,10 +12,14 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
 import unittest
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
@@ -27,8 +31,8 @@ SNAPS = os.path.join(DASH, "test", "upgrade")
 def sh(body, env=None, root=""):
     """bash with the installer sourced for its functions, under a scratch
     prefix; nothing is root, and nothing outside the prefix is written."""
-    pre = f'set -euo pipefail\nBB_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
-    e = {**os.environ, "BB_INSTALL_ROOT": root, "NO_FETCH": "1", **(env or {})}
+    pre = f'set -euo pipefail\nAERIE_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
+    e = {**os.environ, "AERIE_INSTALL_ROOT": root, "NO_FETCH": "1", **(env or {})}
     return subprocess.run(["bash", "-c", pre + body], capture_output=True, text=True, timeout=120,
                           check=False, env=e)
 
@@ -101,11 +105,11 @@ class LaidOutAsTheImage(unittest.TestCase):
         for f in ("nodes/install-controller.sh", "config/controller.env", "Dockerfile"):
             self.assertTrue(os.path.isfile(os.path.join(rel, f)), f)
         env = open(os.path.join(rel, "build.env"), encoding="utf-8").read()
-        self.assertIn("BB_VERSION=1.2.3\n", env)
-        self.assertIn("BB_IMAGE_REV=abc123\n", env)
+        self.assertIn("AERIE_VERSION=1.2.3\n", env)
+        self.assertIn("AERIE_IMAGE_REV=abc123\n", env)
         self.assertFalse(os.path.exists(rel + ".partial"))
-        # ...with the scripts' bytecode made here, as the image makes it (R228
-        # step 8), and not copied from the tree's (cp -a keeps its old time).
+        # ...with the scripts' bytecode made here, as the image makes it,
+        # and not copied from the tree's (cp -a keeps its old time).
         cache = os.path.join(rel, "scripts", "dashboard", "__pycache__")
         made = [n for n in os.listdir(cache) if n.startswith("server.") and n.endswith(".pyc")]
         self.assertTrue(made)
@@ -142,6 +146,50 @@ class LaidOutAsTheImage(unittest.TestCase):
             f.write("f" * 40 + "\n")
         r = sh(f'tree_stamp "{t}"')
         self.assertEqual(r.stdout.split(), ["0.9.0", "f" * 40])
+
+    def test_a_bundle_that_says_its_own_version_is_stamped_with_it(self):
+        # Two dev builds of one release carry the same VERSION file; what
+        # tells them apart is the bundle's own word.
+        stamps = []
+        for n, build in enumerate(("0.9.0-dev.6645", "v0.9.0-dev.6665")):
+            t = os.path.join(self.root, f"bundle{n}")
+            os.makedirs(t)
+            for name, text in (("VERSION", "0.9.0"), (".release-rev", str(n) * 40), (".release-version", build)):
+                with open(os.path.join(t, name), "w") as f:
+                    f.write(text + "\n")
+            stamps.append(sh(f'tree_stamp "{t}"').stdout.split())
+        self.assertEqual(stamps, [["0.9.0-dev.6645", "0" * 40], ["0.9.0-dev.6665", "1" * 40]])
+        # ...and a word that is no version is not taken for one.
+        with open(os.path.join(t, ".release-version"), "w") as f:
+            f.write("0.9.0; rm -rf /\n")
+        self.assertEqual(sh(f'tree_stamp "{t}"').stdout.split()[0], "0.9.0")
+
+    def test_a_stamp_that_says_no_build_gives_way_to_a_dev_build_of_its_number(self):
+        opt = os.path.join(self.root, "opt", "aerieos")
+        os.makedirs(opt, exist_ok=True)
+        env = os.path.join(opt, "build.env")
+
+        def says(cur, ver, stamp=""):
+            with open(env, "w") as f:
+                f.write(f"AERIE_VERSION={cur}\n{stamp}")
+            return sh(f'stamp_cannot_say "{cur}" "{ver}"', root=self.root).returncode == 0
+
+        # Laid out by an installer that read VERSION alone: no AERIE_STAMP line.
+        self.assertTrue(says("0.9.0", "0.9.0-dev.6700"))
+        # The same number from another commit is still not laid out over itself,
+        self.assertFalse(says("0.9.0", "0.9.0"))
+        # a dev build of another release is held to the order,
+        self.assertFalse(says("0.9.0", "0.8.2-dev.5"))
+        self.assertFalse(says("0.9.0", "0.9.1-dev.3"))
+        # a stamp that names its build is believed,
+        self.assertFalse(says("0.9.0-dev.6665", "0.9.0-dev.6700"))
+        # and so is one this installer wrote: 0.9.0 itself never moves back to its dev builds.
+        self.assertFalse(says("0.9.0", "0.9.0-dev.6700", "AERIE_STAMP=2\n"))
+
+    def test_the_stamp_written_here_says_its_format(self):
+        src = open(INSTALLER, encoding="utf-8").read()
+        self.assertIn("printf 'AERIE_STAMP=2\\n'", src)
+        self.assertIn('if stamp_cannot_say "$cur" "$ver"; then', src)
 
     def test_novnc_is_laid_out_from_the_file_the_trees_table_pins(self):
         # lay_out with the tree's pin-fetch stood in: what it is asked for
@@ -185,7 +233,7 @@ class TheEnvironment(unittest.TestCase):
     # apt's, the container's ids, and the docker-exec wrappers' folder.
     CONTAINER_ALONE = {"DEBIAN_FRONTEND", "PUID", "PGID"}
     # Written per release into build.env, as the image stamps them.
-    STAMPED = {"BB_IMAGE_REV", "BB_IMAGE_BUILT", "BB_VERSION"}
+    STAMPED = {"AERIE_IMAGE_REV", "AERIE_IMAGE_BUILT", "AERIE_VERSION"}
 
     def test_every_env_the_image_sets_is_set_here(self):
         names = set(re.findall(r"(?:^ENV |^\s+)([A-Z_][A-Z0-9_]*)=", dockerfile(), re.M))
@@ -199,11 +247,11 @@ class TheEnvironment(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "controller.env")
             with open(p, "w") as f:
-                f.write('DASHBOARD_STATE=/x/config\nDASHBOARD_PORT=7700\nBANNER_TEXT="Back at six"\nBB_INSTALL=bare-metal\n')
+                f.write('DASHBOARD_STATE=/x/config\nDASHBOARD_PORT=7700\nBANNER_TEXT="Back at six"\nAERIE_INSTALL=bare-metal\n')
             r = subprocess.run(["bash", "-c", f'. "{ROOT}/scripts/lib/host-env.sh"; '
-                                'echo "$DASHBOARD_STATE|$DASHBOARD_PORT|$BANNER_TEXT|$BB_INSTALL|$WORKSPACE|$PATH"'],
+                                'echo "$DASHBOARD_STATE|$DASHBOARD_PORT|$BANNER_TEXT|$AERIE_INSTALL|$WORKSPACE|$PATH"'],
                                capture_output=True, text=True, timeout=30, check=False,
-                               env={"BB_CONTROLLER_ENV": p, "PATH": "/usr/bin:/bin"})
+                               env={"AERIE_CONTROLLER_ENV": p, "PATH": "/usr/bin:/bin"})
             state, port, banner, kind, ws, path = r.stdout.strip().split("|")
             self.assertEqual((state, port, banner, kind, ws),
                              ("/x/config", "7700", "Back at six", "bare-metal", "/srv/aerieos/projects"))
@@ -241,7 +289,7 @@ class TheEnvironment(unittest.TestCase):
 
 
 class TheWall(unittest.TestCase):
-    """What the installer writes for bb-session (R90 step 7): every folder of
+    """What the installer writes for bb-session: every folder of
     the controller's the env file names, each once and none inside another,
     and no loopback port: the controller keeps none that answers without a
     sign-in, so the table an earlier install wrote is not written again."""
@@ -254,14 +302,15 @@ class TheWall(unittest.TestCase):
                 f.write(f"DASHBOARD_STATE={d}/var/lib/aerieos-controller/config\n"
                         f"BUILDER_HOME={d}/var/lib/aerieos-controller/home\n"
                         "SDK_ROOT=/mnt/sdk/\nWORKSPACE=/srv/aerieos/projects\n"
-                        f"BB_SECRETS_DIR={d}/etc/aerieos-controller/secrets\n"
+                        f"AERIE_SECRETS_DIR={d}/etc/aerieos-controller/secrets\n"
                         "SSH_AUTH_SOCK=/run/aerieos-controller/ssh-agent.sock\n")
             r = sh('JOBS_USER=bb; echo old > "$WALL_NFT"; wall_write; cat "$WALL_FILE"; [ -e "$WALL_NFT" ] || echo "no nft"', root=d)
             self.assertEqual(r.returncode, 0, r.stderr)
             cover = re.search(r"^COVER=(.*)$", r.stdout, re.M).group(1).split(":")
             self.assertEqual(sorted(cover), sorted([
-                f"{d}/var/lib/aerieos-controller", f"{d}/etc/aerieos-controller", "/run/builderbot",
-                "/run/builderbot-key",
+                f"{d}/var/lib/aerieos-controller", f"{d}/etc/aerieos-controller",
+                # The run folder and the key file under every name a boot has made them by.
+                *(f"/run/{s}{end}" for s in (product.SLUG, *product.EARLIER_SLUGS) for end in ("", "-key")),
                 "/run/aerieos-controller", "/mnt/sdk", "/srv/aerieos/projects"]))
             self.assertIn("ACCOUNT=aerieos\nJOBS_USER=bb\n", r.stdout)
             self.assertIn("PORTS=\n", r.stdout)
@@ -269,10 +318,11 @@ class TheWall(unittest.TestCase):
 
     def test_the_table_is_the_one_bb_session_asks_for(self):
         text = open(os.path.join(ROOT, "nodes", "bb-session"), encoding="utf-8").read()
-        self.assertIn('WALL_TABLE = "builderbot_wall"', text)
+        # Both name the table by the slug it was made with, from the table's words.
+        self.assertIn('WALL_TABLES = tuple(f"{s}_wall" for s in (SLUG, *EARLIER_SLUGS))', text)
         self.assertIn('WALL = "/etc/bb-session.wall"', text)
         inst = open(INSTALLER, encoding="utf-8").read()
-        self.assertIn("WALL_TABLE=builderbot_wall", inst)
+        self.assertIn('nft delete table inet "${s}_wall"', inst)
         self.assertIn('WALL_FILE="$P/etc/bb-session.wall"', inst)
 
     def test_the_wall_is_up_before_the_node_enrolls(self):
@@ -280,6 +330,108 @@ class TheWall(unittest.TestCase):
         body = text[text.index("cmd_install() {"):]
         body = body[:body.index("\n}\n")]
         self.assertLess(body.index("wall_write"), body.index("own_node"))
+
+
+class TheMachinesAddress(unittest.TestCase):
+    """The address its own node reaches the controller at: found on a
+    network with no way out, asked for again at the first boot, and
+    followed at a later boot when it moved."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.bin = os.path.join(self.root, "bin")
+        os.makedirs(self.bin)
+
+    def tool(self, name, body):
+        path = os.path.join(self.bin, name)
+        with open(path, "w") as f:
+            f.write("#!/bin/bash\n" + body)
+        os.chmod(path, 0o755)
+        return path
+
+    def run_sh(self, body, **env):
+        return sh(body, {"PATH": self.bin + os.pathsep + os.environ["PATH"], **env}, self.root)
+
+    ADDRS = ("1: lo    inet 127.0.0.1/8 scope host lo\\n"
+             "3: docker0    inet 172.17.0.1/16 brd 172.17.255.255 scope global docker0\\n"
+             "4: br-0a1b2c    inet 172.18.0.1/16 scope global br-0a1b2c\\n"
+             "2: enp3s0    inet 10.20.0.7/24 brd 10.20.0.255 scope global dynamic enp3s0\\n")
+
+    def test_the_address_a_route_out_leaves_from(self):
+        self.tool("ip", 'case "$*" in *"route get"*) echo "1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.20 uid 0";; esac\n')
+        r = self.run_sh("lan_ip")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "192.168.1.20"), r.stderr)
+
+    def test_a_network_with_no_gateway_still_has_an_address(self):
+        self.tool("ip", f'case "$*" in *"route get"*) echo "RTNETLINK answers: Network is unreachable" >&2; exit 2;; '
+                        f'*"addr show"*) printf "{self.ADDRS}";; esac\n')
+        r = self.run_sh("lan_ip")
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "10.20.0.7"), "the interface's own, never a bridge this machine made")
+
+    def test_no_address_is_said_as_none(self):
+        self.tool("ip", "exit 2\n")
+        r = self.run_sh('lan_ip || echo "rc=$?"; echo "at $(lan_ip || echo localhost)"')
+        self.assertEqual(r.stdout.split("\n")[:2], ["rc=1", "at localhost"])
+
+    def test_the_first_boot_asks_again_inside_its_unit(self):
+        body = ('n=0; own_node() { n=$((n + 1)); echo "try $n"; [ "$n" -ge 3 ]; }; wait_up() { return 0; }; wall_write() { :; }; '
+                'load_core() { :; }; id() { echo 0; }; ENV_FILE="$AERIE_INSTALL_ROOT/env"; : > "$ENV_FILE"; cmd_firstboot')
+        r = self.run_sh(body, AERIE_FIRSTBOOT_WAIT="0", AERIE_FIRSTBOOT_TRIES="5")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([ln for ln in r.stdout.splitlines() if ln.startswith("try ")], ["try 1", "try 2", "try 3"])
+        self.assertIn("this machine is its controller's node", r.stdout)
+        r = self.run_sh(body, AERIE_FIRSTBOOT_WAIT="0", AERIE_FIRSTBOOT_TRIES="2")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("in 2 tries", r.stderr)
+        self.assertIn("runs again at the next boot", r.stderr)
+
+    def follow(self, agent_body, ip="10.20.0.9"):
+        self.tool("ip", f'case "$*" in *"route get"*) echo "1.1.1.1 via 10.20.0.1 dev eth0 src {ip}";; esac\n')
+        agent = self.tool("agent", f'echo "$@" >> "{self.root}/asked"\n{agent_body}\n')
+        prov = os.path.join(self.root, "opt", "aerieos", "nodes")
+        os.makedirs(prov, exist_ok=True)
+        with open(os.path.join(prov, "provision-linux.sh"), "w") as f:
+            f.write(f'echo "provisioned $*" >> "{self.root}/asked"\n')
+        return self.run_sh('load_core() { :; }; svc_restart() { echo "restarted $1" >> "$AERIE_INSTALL_ROOT/asked"; }; '
+                           'mkdir -p "$(dirname "$OWN_MARK")"; [ -z "${MARK:-}" ] || echo "$MARK" > "$OWN_MARK"; '
+                           'cmd_own_follow; echo "rc=$? mark=$(cat "$OWN_MARK" 2>/dev/null)"', AERIE_AGENT_BIN=agent, **self.env)
+
+    env = {}
+
+    def asked(self):
+        try:
+            with open(os.path.join(self.root, "asked")) as f:
+                return f.read().splitlines()
+        except OSError:
+            return []
+
+    def test_a_machine_whose_address_moved_takes_its_node_with_it(self):
+        self.env = {"MARK": "http://10.20.0.7:7680"}
+        r = self.follow("echo changed")
+        self.assertIn("rc=0 mark=http://10.20.0.9:7680", r.stdout, r.stderr)
+        got = self.asked()
+        self.assertEqual(got[0], "record own-address 10.20.0.9")
+        self.assertRegex(got[1], r"^provisioned --session-user \S+ --user \S+ --beside-controller", "the session port's rule is written for the new address")
+        self.assertEqual(got[2], "restarted aerieos-agent")
+
+    def test_the_same_address_changes_nothing_and_says_nothing(self):
+        self.env = {"MARK": "http://10.20.0.9:7680"}
+        r = self.follow("exit 0")
+        self.assertEqual(r.stdout.strip(), "rc=0 mark=http://10.20.0.9:7680")
+        self.assertEqual(self.asked(), ["record own-address 10.20.0.9"])
+
+    def test_a_refusal_by_the_agent_leaves_the_node_where_it_was(self):
+        self.env = {"MARK": "http://10.20.0.7:7680"}
+        r = self.follow('echo "10.20.0.9 is not an address this machine holds" >&2; exit 1')
+        self.assertIn("rc=0 mark=http://10.20.0.7:7680", r.stdout)
+        self.assertIn("was not pointed at 10.20.0.9", r.stderr)
+        self.assertEqual(len(self.asked()), 1)
+
+    def test_a_machine_that_is_not_its_own_node_is_never_asked(self):
+        r = self.follow("echo changed")
+        self.assertIn("rc=0 mark=", r.stdout)
+        self.assertEqual(self.asked(), [])
 
 
 class TheImagesOtherTools(unittest.TestCase):
@@ -310,7 +462,7 @@ class Updates(unittest.TestCase):
         return sh(f'ENV_FILE="{envf}"; gate "{ROOT}" {ver}')
 
     def test_the_state_is_the_services_own_when_the_env_file_names_none(self):
-        # B499: an empty answer had the gate read the current directory.
+        # An empty answer had the gate read the current directory.
         with tempfile.TemporaryDirectory() as d:
             envf = os.path.join(d, "controller.env")
             open(envf, "w").write("PORT=7680\n")
@@ -353,6 +505,32 @@ class Updates(unittest.TestCase):
         self.assertLess(body.index("lay_out "), body.index("flip "))
 
 
+class NeverOnTheImage(unittest.TestCase):
+    """An AerieOS image takes its updates whole, into the other slot: the
+    installer's own update is refused there before anything is read."""
+
+    def test_an_update_is_refused_on_a_machine_that_runs_the_image(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        os.makedirs(os.path.join(d, "usr", "lib", "aerieos-os"))
+        r = sh("RELEASE=v9.9.9; cmd_update", root=d)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("runs the AerieOS image, which is updated whole", r.stderr)
+        self.assertNotIn("fetching", r.stdout)
+
+    def test_staging_the_image_and_its_boots_never_ask_for_an_update(self):
+        # What builds the image and what its boots run are other verbs.
+        with open(INSTALLER, encoding="utf-8") as f:
+            src = f.read()
+        for fn in ("cmd_stage", "cmd_firstboot", "cmd_own_follow"):
+            body = re.search(rf"^{fn}\(\) \{{\n.*?^\}}\n", src, re.S | re.M).group(0)
+            self.assertNotIn("cmd_update", body, fn)
+        units = os.path.join("mkosi.extra", "usr", "lib", "systemd", "system")
+        for part in ("mkosi.postinst", os.path.join(units, "aerieos-os-firstboot.service"), os.path.join(units, "aerieos-os-own-node.service")):
+            with open(os.path.join(ROOT, "image", part), encoding="utf-8") as f:
+                self.assertNotIn("--update", f.read(), part)
+
+
 class Rollback(unittest.TestCase):
     def run_sv(self, *argv):
         return subprocess.run(["python3", os.path.join(DASH, "stateversion.py"), *argv], capture_output=True,
@@ -363,7 +541,7 @@ class Rollback(unittest.TestCase):
             # What a newer build left: the state moved on, a record it added,
             # a log, and the copy it took before it migrated.
             for name, text in (("state.json", '{"state": 7, "by": "2.0.0"}'), ("users.json", "new"),
-                               ("added-by-2.json", "x"), ("logs/builderbot.log", "log")):
+                               ("added-by-2.json", "x"), ("logs/aerieos.log", "log")):
                 os.makedirs(os.path.dirname(os.path.join(state, name)), exist_ok=True)
                 with open(os.path.join(state, name), "w") as f:
                     f.write(text)
@@ -383,7 +561,7 @@ class Rollback(unittest.TestCase):
             self.assertEqual(read("users.json"), "old")
             self.assertIn('"state": 3', read("state.json"))
             self.assertFalse(os.path.exists(os.path.join(state, "added-by-2.json")))
-            self.assertEqual(read("logs", "builderbot.log"), "log")           # left out on purpose, left
+            self.assertEqual(read("logs", "aerieos.log"), "log")           # left out on purpose, left
             self.assertEqual(read("signing", "key.jks"), "root's")           # unreadable to the copy, kept
             aside = [d for d in os.listdir(os.path.join(state, "backups")) if d.startswith("rolled-back-")]
             self.assertEqual(len(aside), 1)
@@ -408,12 +586,87 @@ class Rollback(unittest.TestCase):
         self.assertLess(body.index("restore"), body.index('flip "$prev"'))
 
     def test_there_is_no_roll_back_by_hand(self):
-        # The operator, 28 Oct: a release moves forward only.
+        # A release moves forward only.
         text = open(INSTALLER, encoding="utf-8").read()
         self.assertNotIn("--rollback", text)
         r = subprocess.run(["bash", INSTALLER, "--rollback"], capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(r.returncode, 1)
         self.assertIn("unknown option: --rollback", r.stderr)
+
+
+class TheAccountIsKnownAsItsOwn(unittest.TestCase):
+    """The record of the accounts the installer made is what lets a second
+    --install take its own account: it is written the moment the account is
+    made, and it outlives a --purge whose account could not be removed.
+    Run as the bash it is under a scratch prefix, with the system's account
+    tools standing in: `accounts` is the machine's passwd, one name a line."""
+    TOOLS = r'''
+ACC="$AERIE_INSTALL_ROOT/accounts"; touch "$ACC"
+id() { if [ "$1" = -u ] && [ -n "${2:-}" ]; then grep -qx "$2" "$ACC"; elif [ "$1" = -nG ]; then echo; else command id "$@"; fi; }
+useradd() { for a; do :; done; echo "$a" >> "$ACC"; }
+userdel() { [ -z "${BUSY:-}" ] || return 8; grep -vx "$1" "$ACC" > "$ACC.new" || true; mv "$ACC.new" "$ACC"; }
+passwd() { :; }; getent() { return 2; }; usermod() { :; }; gpasswd() { :; }
+install() { case " $* " in *" -g "*) [ -z "${NO_GROUP:-}" ] || return 1 ;; esac; for a; do :; done; mkdir -p "$a"; }
+ACCOUNT=aerie; DOCKER_GROUP=0
+'''
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.made = os.path.join(self.root, "etc", "aerieos-controller", "made-accounts")
+
+    def run_(self, body, **env):
+        return sh(self.TOOLS + body, env=env, root=self.root)
+
+    def record(self):
+        try:
+            with open(self.made, encoding="utf-8") as f:
+                return f.read().split()
+        except OSError:
+            return None
+
+    def test_an_account_made_is_recorded_before_anything_else_can_fail(self):
+        r = self.run_("make_account", NO_GROUP="1")
+        self.assertNotEqual(r.returncode, 0, "the folder's group could not be set, and the run stopped")
+        self.assertEqual(self.record(), ["aerie"])
+        r = self.run_("make_account")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("made by an earlier run", r.stdout)
+        self.assertEqual(self.record(), ["aerie"], "named once")
+
+    def test_a_purge_that_cannot_remove_the_account_keeps_its_record(self):
+        self.assertEqual(self.run_("make_account").returncode, 0)
+        os.makedirs(os.path.join(self.root, "etc", "aerieos-controller", "secrets"))
+        os.makedirs(os.path.join(self.root, "var", "lib", "aerieos-controller", "config"))
+        r = self.run_("purge_state", BUSY="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("could not be removed", r.stderr)
+        self.assertIn("the account aerie stays", r.stdout)
+        self.assertEqual(self.record(), ["aerie"])
+        self.assertEqual(os.listdir(os.path.dirname(self.made)), ["made-accounts"], "the settings and the secrets went")
+        self.assertFalse(os.path.exists(os.path.join(self.root, "var", "lib", "aerieos-controller")))
+        r = self.run_("make_account")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("made by an earlier run", r.stdout)
+
+    def test_a_purge_that_removes_it_leaves_nothing(self):
+        self.assertEqual(self.run_("make_account").returncode, 0)
+        r = self.run_("purge_state")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("and aerie are gone", r.stdout)
+        self.assertFalse(os.path.exists(os.path.dirname(self.made)))
+
+    def test_an_account_that_was_here_before_is_never_taken_or_removed(self):
+        with open(os.path.join(self.root, "accounts"), "w", encoding="utf-8") as f:
+            f.write("aerie\n")
+        r = self.run_("make_account")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not one this installer made", r.stderr)
+        r = self.run_("purge_state")
+        self.assertIn("the account aerie stays", r.stdout)
+        with open(os.path.join(self.root, "accounts"), encoding="utf-8") as f:
+            self.assertEqual(f.read().split(), ["aerie"])
+        self.assertFalse(os.path.exists(os.path.dirname(self.made)), "no record is made of an account it did not make")
 
 
 if __name__ == "__main__":
@@ -429,16 +682,16 @@ class TheUpdatesFetch(unittest.TestCase):
     list stops there, unpacked nowhere; the signed list's rules are
     test_release_signing.py's."""
 
-    def world(self, code, gh_ok=True):
+    def world(self, code, gh_ok=True, site="", latest=""):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
-        tree = os.path.join(d, "t", "builderbot-9")
+        tree = os.path.join(d, "t", "aerieos-9")
         os.makedirs(os.path.join(tree, "nodes"))
         open(os.path.join(tree, "Dockerfile"), "w").write("FROM x\n")
         open(os.path.join(tree, "nodes", "install-controller.sh"), "w").write("#!/bin/sh\n")
         tgz = os.path.join(d, "b.tar.gz")
         with tarfile.open(tgz, "w:gz") as t:
-            t.add(tree, arcname="builderbot-9")
+            t.add(tree, arcname="aerieos-9")
         dig = subprocess.run(["sha256sum", tgz], capture_output=True, text=True).stdout.split()[0]
         bin_ = os.path.join(d, "bin")
         os.makedirs(bin_)
@@ -447,10 +700,13 @@ class TheUpdatesFetch(unittest.TestCase):
 out=""; url=""; w=""
 while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift 2;; -w) w="$2"; shift 2;; -H) shift 2;; -*) shift;; *) url="$1"; shift;; esac; done
 case "$url" in
+  *aerieos.org/cgi-bin/at/attestation/*) exit 22 ;;   # the site does not answer for it: GitHub is asked by its own name
   *attestations/sha256:*) echo '{{"attestations":[{{"bundle":{{"x":1}}}}]}}' > "$out" ;;
+  *aerieos.org/cgi-bin/at/releases/latest) [ -z '{latest}' ] && exit 22; echo '{latest}' ;;
+  *aerieos.org/cgi-bin/at/releases) [ -z '{site}' ] && exit 22; echo '{site}' ;;
   *releases/latest*) ;;
   *api.github.com/repos/*/releases?per_page=1) echo '[{{"tag_name":"v0.9.0-dev.5700","assets":[{{"name":"aerieos-controller-0.9.0-dev.5700.tar.gz"}}]}}]' ;;
-  *.tar.gz.sha256) echo "{dig}  b.tar.gz" > "$out" ;;
+  *.tar.gz.sha256) echo "{dig}  b.tar.gz" > "$out"; [ -n "$w" ] && printf 200 ;;
   *archive/refs/tags/*) cp "{tgz}" "$out" ;;
   *.tar.gz) [ "{code}" = 200 ] && cp "{tgz}" "$out"; [ -n "$w" ] && printf '%s' "{code}" ;;
 esac
@@ -467,12 +723,18 @@ case " $* " in *" --bundle "*) exit {0 if gh_ok else 1};; *) exit 1;; esac
             os.chmod(os.path.join(bin_, n), 0o755)
         return d, bin_
 
-    def fetch(self, tag, code, gh_ok=True):
-        d, bin_ = self.world(code, gh_ok)
+    def fetch(self, tag, code, gh_ok=True, site="", latest="", channel="", line=""):
+        d, bin_ = self.world(code, gh_ok, site, latest)
         with open(os.path.join(d, "release-signers"), "w") as f:
             f.write("# no key\n")
-        r = sh(f'fetch_tree {tag}', env={"PATH": bin_ + ":" + os.environ["PATH"],
-                                         "BB_RELEASE_SIGNERS": os.path.join(d, "release-signers")}, root=d)
+        # The channel as the dashboard keeps it, in the state's settings.
+        if channel:
+            state = os.path.join(d, "var", "lib", "aerieos-controller", "config")
+            os.makedirs(state)
+            with open(os.path.join(state, "settings.json"), "w") as f:
+                json.dump({"release_channel": channel}, f)
+        r = sh(f'fetch_tree {tag}', env={"PATH": bin_ + ":" + os.environ["PATH"], "AERIE_RELEASE_LINE": line,
+                                         "AERIE_RELEASE_SIGNERS": os.path.join(d, "release-signers")}, root=d)
         log = open(os.path.join(d, "gh.log")).read() if os.path.exists(os.path.join(d, "gh.log")) else ""
         return r, log
 
@@ -495,6 +757,50 @@ case " $* " in *" --bundle "*) exit {0 if gh_ok else 1};; *) exit 1;; esac
         r, _ = self.fetch("", 200)
         self.assertIn("bundle aerieos-controller-0.9.0-dev.5700.tar.gz", r.stderr)
         self.assertIn("so v0.9.0-dev.5700's signature cannot be checked", r.stderr)
+
+    def test_the_site_is_asked_first_which_release_is_the_newest(self):
+        # The project's own site says where the releases are: the newest
+        # stable one of its list, whatever order it lists them in, and a
+        # draft never; with no stable one yet, the newest pre-release.
+        rows = [{"tag_name": "v1.0.1-dev.7100", "prerelease": True}, {"tag_name": "v1.1.0", "draft": True}, {"tag_name": "v0.9.9"},
+                {"tag_name": "v1.0.0"}, {"tag_name": "nightly"}]
+        r, _ = self.fetch("", 200, site=json.dumps(rows))
+        self.assertIn("bundle aerieos-controller-1.0.0.tar.gz", r.stderr)
+        r, _ = self.fetch("", 200, site=json.dumps([{"tag_name": "v1.0.1-dev.7100"}, {"tag_name": "v1.0.1-dev.7000"}]))
+        self.assertIn("bundle aerieos-controller-1.0.1-dev.7100.tar.gz", r.stderr)
+        # A page of pre-releases with the stable release behind it: the
+        # site's address for the newest stable one says which it is.
+        devs = [{"tag_name": f"v1.1.0-dev.{8000 - n}", "prerelease": True} for n in range(100)]
+        r, _ = self.fetch("", 200, site=json.dumps(devs), latest=json.dumps({"tag_name": "v1.0.3"}))
+        self.assertIn("bundle aerieos-controller-1.0.3.tar.gz", r.stderr)
+        r, _ = self.fetch("", 200, site=json.dumps(devs), latest=json.dumps({"tag_name": "v1.0.4", "draft": True}))
+        self.assertIn("bundle aerieos-controller-1.1.0-dev.8000.tar.gz", r.stderr, "a draft is nobody's newest")
+
+    def test_no_tag_takes_the_newest_on_the_channel_and_line_the_install_follows(self):
+        # What the dashboard would offer: on the dev channel a dev build past
+        # the newest release, and the release once it is out; on the normal
+        # channel the release whatever dev builds came after it.
+        rows = [{"tag_name": "v1.0.0"}, {"tag_name": "v1.0.1-dev.7100", "prerelease": True},
+                {"tag_name": "v1.1.0-dev.7200", "prerelease": True}, {"tag_name": "v0.9.4"}, {"tag_name": "v0.9.5-dev.6900", "prerelease": True}]
+        site = json.dumps(rows)
+        r, _ = self.fetch("", 200, site=site, channel="dev")
+        self.assertIn("bundle aerieos-controller-1.1.0-dev.7200.tar.gz", r.stderr)
+        r, _ = self.fetch("", 200, site=site, channel="normal")
+        self.assertIn("bundle aerieos-controller-1.0.0.tar.gz", r.stderr)
+        r, _ = self.fetch("", 200, site=json.dumps(rows + [{"tag_name": "v1.1.0"}]), channel="dev")
+        self.assertIn("bundle aerieos-controller-1.1.0.tar.gz", r.stderr, "a release stands above the dev builds that led to it")
+        # The release line the install names keeps both channels to it.
+        r, _ = self.fetch("", 200, site=site, line="0.9")
+        self.assertIn("bundle aerieos-controller-0.9.4.tar.gz", r.stderr)
+        r, _ = self.fetch("", 200, site=site, channel="dev", line="v0.9")
+        self.assertIn("bundle aerieos-controller-0.9.5-dev.6900.tar.gz", r.stderr)
+        r, _ = self.fetch("", 200, site=site, line="the newest")
+        self.assertIn("bundle aerieos-controller-1.0.0.tar.gz", r.stderr, "anything else named there is no line")
+        # Nothing on the line is said, never another line's release.
+        r, _ = self.fetch("", 200, site=site, line="2.0")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("no published release is on the release line this install follows", r.stderr)
+        self.assertNotIn("bundle", r.stderr)
 
     def test_a_bundle_that_does_not_verify_is_not_taken(self):
         r, _ = self.fetch("v0.9.1", 200, gh_ok=False)

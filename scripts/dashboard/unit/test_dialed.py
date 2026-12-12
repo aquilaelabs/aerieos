@@ -14,8 +14,8 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 from fields import field  # noqa: E402
 
 SERVER = open(os.path.join(HERE, "..", "server.py"), encoding="utf-8").read()
-TABLES = ("DIALS", "ReleaseChange", "RELEASE_CHANGES")
-LIFTED = ("_dialed", "_release_change", "_result", "_refused")
+TABLES = ("DIALS", "DIAL_ACTION", "ReleaseChange", "RELEASE_CHANGES")
+LIFTED = ("_dialed", "_release_change", "_result", "_refused", "_session_elsewhere")
 SESSION = {"name": "session:alpha", "session": "alpha"}
 PERSON = {"name": "olga", "uid": "u_1"}
 
@@ -54,6 +54,11 @@ CODE = compile(source(), "server.py", "exec")
 def lifted(answers):
     """(stand-in handler class, the log its modules write, the tables)."""
     log = []
+    # The session's account holds the grant unless a test says it does not.
+    answers = {"users._session_account_why": "",
+               # A space's key is its own name here: no repository stands for
+               # another (_session_elsewhere compares by key).
+               "users.key_of": lambda name: name, **answers}
     ns = {"collections": collections, "field": field}
     for name in ("prefs", "forgerelease", "phone", "version", "users", "membership",
                  "_release_remover", "_release_withdrawer", "_release_editor"):
@@ -93,15 +98,15 @@ class Dial(unittest.TestCase):
     def test_deny_is_refused_in_the_dial_s_sentence(self):
         said = {
             ("release", "; a person cuts it with Release on the Artifacts view"):
-                "alpha's settings say Claude does not release it (Agents may: Tag and publish a release); "
+                "alpha's settings say a coding agent does not release it (Agents may: Tag and publish a release); "
                 "a person cuts it with Release on the Artifacts view",
             ("sign", "; a person signs from the Artifacts view"):
-                "alpha's settings say Claude does not sign its builds (Agents may: Sign a build); "
+                "alpha's settings say a coding agent does not sign its builds (Agents may: Sign a build); "
                 "a person signs from the Artifacts view",
             ("sign", "; a person presses Look for unsigned APKs now in the Signing view"):
-                "alpha's settings say Claude does not sign its builds (Agents may: Sign a build); "
+                "alpha's settings say a coding agent does not sign its builds (Agents may: Sign a build); "
                 "a person presses Look for unsigned APKs now in the Signing view",
-            ("keys", ""): "alpha's settings say Claude does not manage its signing keys (Agents may: Manage signing keys)",
+            ("keys", ""): "alpha's settings say a coding agent does not manage its signing keys (Agents may: Manage signing keys)",
         }
         for (dial, instead), words in said.items():
             stand, _, _ = lifted(answers("deny"))
@@ -115,6 +120,16 @@ class Dial(unittest.TestCase):
             h = stand(SESSION)
             self.assertEqual(h._dialed("alpha", "release"), dial)
             self.assertEqual(h.said, [])
+
+    def test_a_session_does_no_more_than_its_account_whatever_the_dial(self):
+        # The dial on auto released for an
+        # account with no Releases Write.
+        h, log, _ = lifted({"prefs.get": {"release": "auto"},
+                            "users._session_account_why": "dana's roles give no Releases Write on alpha"})
+        s = h(SESSION)
+        self.assertIsNone(s._dialed("alpha", "release"))
+        self.assertEqual(s.said, [(403, {"error": "dana's roles give no Releases Write on alpha"})])
+        self.assertIn(("users._session_account_why", (SESSION, "version", "alpha"), {}), log)
 
     def test_a_dial_never_set_asks(self):
         for kept in (None, {}, {"release": ""}, {"release": None}):
@@ -152,12 +167,24 @@ class Changes(unittest.TestCase):
             h = stand(SESSION)
             h._release_change(act, "beta", {"tag": "v1.0.0"}, SESSION)
             self.assertEqual(h.said, [(403, {"error": f"a session {does} its own space's release and no other"})])
-            self.assertEqual(log, [], act)
+            # Nothing asked of any module but which space each name is.
+            self.assertEqual([row for row in log if row[0] != "users.key_of"], [], act)
+
+    def test_a_session_s_own_space_is_every_repository_of_it(self):
+        # alpha-web is a repository of alpha's space; beta is another space.
+        keys = {"alpha": "alpha", "alpha-web": "alpha", "beta": "beta"}
+        stand, _, _ = lifted(answers("auto", **{"users.key_of": lambda n: keys.get(n, n)}))
+        h = stand(SESSION)
+        self.assertFalse(h._session_elsewhere("alpha-web", "no"), "its space's second repository is its own")
+        self.assertFalse(h._session_elsewhere("alpha", "no"))
+        self.assertTrue(h._session_elsewhere("beta", "a session stays on its own space"))
+        self.assertEqual(h.said, [(403, {"error": "a session stays on its own space"})])
+        self.assertFalse(stand(PERSON)._session_elsewhere("beta", "no"), "a person is not held by it")
 
     def test_deny_refuses_a_session_before_a_plan_is_made(self):
         for act, (_, instead) in self.WORDS.items():
             said, log = self.run_one(act, SESSION, "deny")
-            self.assertEqual(said, [(403, {"error": "alpha's settings say Claude does not release it "
+            self.assertEqual(said, [(403, {"error": "alpha's settings say a coding agent does not release it "
                                                     "(Agents may: Tag and publish a release)" + instead})])
             self.assertEqual([row[0] for row in log], ["prefs.get"], act)
 

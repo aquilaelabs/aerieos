@@ -1,10 +1,10 @@
-// The Scanners page (R145): every node with its scanners' state, Deploy on
+// The Scanners page: every node with its scanners' state, Deploy on
 // the one that holds the fixture's projects (a compose job the stub agent
 // takes), the schedule turned on and a run now (a scan job the stub takes,
 // sending a SARIF per scanner up), the report on the Analysis page and the
 // node's section saying its last run and the reports it sent; the projects
 // nothing covers listed with why; Remove taking it off again.
-import { URL, launch, newPage, ok, done, ready, patience, settled, api } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, patience, settled, api, section } from './lib.mjs';
 
 const BASE = URL.replace(/\/$/, '');
 const until = async (fn, ms = 30000) => { const end = Date.now() + patience(ms); for (;;) { const v = await fn(); if (v) return v; if (Date.now() > end) return null; await new Promise(r => setTimeout(r, 400)); } };   // the loop's own period
@@ -14,7 +14,7 @@ const page = await newPage(browser, { viewport: { width: 1280, height: 900 } });
 await page.goto(URL);
 await ready(page);
 
-// The page: a service's, beside Installed (R264), the schedule first, a
+// The page: a service's, beside Installed, the schedule first, a
 // section per node.
 await page.evaluate(() => openScannersTab());
 await page.waitForSelector('.scannerstab details[data-sect="scanners:schedule"]', { timeout: patience(20000) });
@@ -58,6 +58,21 @@ const after = await until(async () => { const v = await api('/api/scanners'); co
 ok(!!after && after.last.state === 'succeeded', `the node's section has its three reports and the run as done (${after ? Object.keys(after.reports).join(', ') : ''})`);
 const found = await until(async () => { const f = await api('/api/findings'); return f.available && (f.reports || []).some(r => r.findings.some(x => x.project === node.projects[0])) ? f : null; });
 ok(!!found, `the Analysis page reads what was sent up, by space (${found ? found.reports.map(r => r.tool).join(', ') : 'nothing'})`);
+// A report's values are drawn as words, and a rule's link only where it is
+// http or https: a line that carries markup draws no element, and a link of
+// another scheme is the rule's name alone.
+await section('a finding is drawn as text, link and line', async () => {
+  const drawnAs = await page.evaluate(() => {
+    const box = document.createElement('div');
+    const row = (rule, uri, line) => ({ rule, uri, line, level: 'error', path: 'x.py', desc: 'd', message: 'm', cves: [] });
+    box.innerHTML = findingsRulesHtml([row('r-script', 'javascript:alert(1)', '<img data-fxx="1">'), row('r-script', '', '<img data-fxx="2">'),
+                                       row('r-data', 'data:text/html,x', 3), row('r-web', 'https://example.com/r', 4)]);
+    return { made: box.querySelectorAll('[data-fxx]').length, links: [...box.querySelectorAll('.rname a')].map(a => a.getAttribute('href')),
+             rules: box.querySelectorAll('.rule').length, said: /x\.py:<img data-fxx="1">/.test(box.textContent) };
+  });
+  ok(drawnAs.made === 0 && drawnAs.said && drawnAs.rules === 3 && JSON.stringify(drawnAs.links) === '["https://example.com/r"]',
+     `a finding's line is drawn as its words and its link only where it is http or https (${JSON.stringify(drawnAs)})`);
+});
 await page.evaluate(() => loadScanners());
 await page.waitForFunction(id => /done|succeeded/.test(document.querySelector(`.scannerstab details[data-sect="scanners:node-${id}"]`)?.textContent || ''), node.node, { timeout: patience(15000) });
 ok(true, 'the node\'s section says its last run');

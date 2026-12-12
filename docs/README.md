@@ -1,9 +1,10 @@
 # AerieOS documentation
 
-AerieOS is your own server, for your files, your apps and your code: your disks,
-shares, apps, VMs and spaces, with coding agents (Claude Code, ChatGPT's Codex
-CLI, GitHub's Copilot CLI, xAI's Grok Build, and any model through OpenCode) when
-you want them. The **controller** serves this dashboard and keeps every space's plan, bugs
+AerieOS is your own server, with coding agents that keep working after you
+close the tab: open a space from any browser and Claude Code, Codex CLI,
+Copilot CLI, Grok Build or any model through OpenCode starts on a machine you
+own, already briefed; underneath is a real home server, your disks, shares,
+apps and VMs in the same dashboard. The **controller** serves this dashboard and keeps every space's plan, bugs
 and rules; the machines it enrolls, the **nodes**, do the work: the agents'
 sessions, builds, tests, CI, Android emulators, containers and VMs. On a
 machine of its own it runs the storage too. These
@@ -35,7 +36,7 @@ dashboard's rail.
 
 - [projects.md](projects.md): the Spaces page: making, cloning and linking a space, its menu and settings, archiving and deleting it
 - [git-hosts.md](git-hosts.md): what an agent can do on your git host (GitHub, GitLab, Gitea): each ability, the token permission it needs, and the space's Allow or Deny over it
-- [notebook.md](notebook.md): a space's page: Overview, Roadmap, Bugs, Git, Tests, Analysis, Artifacts, Docker, Wiki and Design
+- [notebook.md](notebook.md): a space's page: Overview, Roadmap, Bugs, Git, Tests, Analysis, Artifacts, Docker, Wiki and Design, and where its other views (Sessions, Permissions, VMs, Kubernetes, Discord, Signing) are explained
 - [sessions.md](sessions.md): sessions of each agent, Claude, ChatGPT and Copilot: starting one, the Sessions page, what a session sees, what it is told and the rules it is held to
 
 ## Build, test and ship
@@ -49,6 +50,8 @@ dashboard's rail.
 - [submitting.md](submitting.md): submitting a tool pack, a coding agent or a Docker app to the vetted catalog, from writing it to a merged entry
 - [containers.md](containers.md): the Containers page and nginx: dev instances, how one is reached, their networks and image updates
 - [vms.md](vms.md): the VMs page and `aerie vm`: VM host on a node, the OS catalog, Make VMs, the network, snapshots, a VM made a node
+- [discord.md](discord.md): a space's Discord server built out from the layout in its repository: connecting its bot, Pull, Plan and Apply, `aerie discord` and Manage Discord
+- [kubernetes.md](kubernetes.md): a space's Kubernetes environments, what a deploy is, Draft from the compose, the Kubernetes view, `aerie k8s` and Deploy to Kubernetes, when it deploys by itself
 - [nas.md](nas.md): the installed edition as a NAS, its design: Python the management plane and never the data path, the two storage profiles, and what AerieOS does not build
 - [image.md](image.md): AerieOS, the appliance image the installed editions are made from: Debian pinned to a snapshot, two root slots, what persists, how it boots and how it is built
 
@@ -63,6 +66,7 @@ dashboard's rail.
 - [reference.md](reference.md): every setting in the environment, every `aerie` command, the apps to install, and signing Android releases
 - [aerie-command.md](aerie-command.md): the `aerie` verbs with more behind them: the test harness, the code map, capture, sound and documents
 - [privacy.md](privacy.md): what an install keeps about the people who use it, what it contacts, and how to remove it; nothing goes to AerieOS's authors
+- [compatibility.md](compatibility.md): what stays the same from one release to the next: what an install stores, the protocols between machines and apps, the command line, a release's files and the catalog, each with the test that holds it
 - [security.md](security.md): the threat model: who is trusted for what, what each store protects and does not, what an unlock gives up, and the line each hardening step closes
 
 ## Working on AerieOS

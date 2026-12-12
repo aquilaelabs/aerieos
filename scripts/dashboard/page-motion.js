@@ -9,8 +9,8 @@
 
 "use strict";
 
-// Less motion, asked for by the device or by the account in the gear's menu
-// (the operator, 19 Oct): the one gate every moving thing asks.
+// Less motion, asked for by the device or by the account in the gear's menu:
+// the one gate every moving thing asks.
 const noMotion = () => document.documentElement.dataset.motion === "reduce"
   || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -68,7 +68,7 @@ function armModal(el){
         this.removeAttribute("hidden");
         // A dialog opens at its top: the box kept where it was last scrolled
         // to, and a field focused on the way in scrolled it further, so one
-        // opened on a phone could start halfway down (the operator, 30 Sep).
+        // opened on a phone could start halfway down.
         // Again after the frame, for what the opener fills and focuses.
         if (was){ modalTop(this); modalOpened(this); requestAnimationFrame(() => { modalTop(this); scrollHints(this); }); }
         return;
@@ -100,7 +100,7 @@ function modalWayOut(m){
 }
 
 // ---- a dialog and the keyboard ------------------------------------------
-// One place for what every dialog does with the keyboard (R88), rather than
+// One place for what every dialog does with the keyboard, rather than
 // an Escape listener per dialog, which seven of the sixteen had: it takes
 // the focus as it opens, so a screen reader starts in it and Tab starts
 // from it; Tab and Shift+Tab go round inside it rather than out to the page
@@ -272,15 +272,14 @@ function modalTop(el){
 
 // ---- scroll hints -------------------------------------------------------
 // A box that scrolls says so: a soft shadow on each edge with more past it,
-// gone at the end (the operator, 30 Sep). A phone hides its scrollbars until
+// gone at the end. A phone hides its scrollbars until
 // a finger moves, and a dialog cut off at a field boundary read as the whole
 // dialog. An inset shadow rather than a painted gradient, since several
 // themes put their own texture on these grounds; the classes are set here,
 // from the box's own numbers, on scroll and on a slow clock for content that
 // grows while nobody scrolls.
 // ...and the lists and logs that scroll inside a surface: a project's Reads
-// and nodes in its settings, the notebook's lists, a job's log, the chat
-// (the operator, 30 Sep).
+// and nodes in its settings, the notebook's lists, a job's log, the chat.
 const SCROLL_HINTED = ".modal:not([hidden]):not(.inline) > .box, .modal:not([hidden]):not(.inline) .sheetslot, .pane .doc.on, "
   + ".lbox, #roadmapList, #memList, #pendList, .dllog, .dmlog, .chatlog, .mpanel.show, .abpage, .dsboardwrap";
 function scrollHint(el){
@@ -289,7 +288,7 @@ function scrollHint(el){
   el.classList.toggle("scrolldown", more && el.scrollTop + el.clientHeight < el.scrollHeight - 2);
 }
 // Without a root, the parts on show alone: a pane's page, an open dialog, an
-// open menu (R228 step 14). A box in a page left behind the one on show is
+// open menu. A box in a page left behind the one on show is
 // one content-visibility spares laying out, and measuring it laid it out
 // again, every look.
 const HINT_ROOTS = ".pane .doc.on, .modal:not([hidden]), .mpanel.show";
@@ -336,7 +335,19 @@ function flip(els, key, ms = 140){
 function foldHeight(el, from, to, done){
   // Only its own kind: another animation on the element is not this fold's.
   el.getAnimations().forEach(a => { if (a.id === "fold") a.cancel(); });
-  el.style.overflow = "hidden";
+  // Clipped, never scrolled: a box with overflow hidden can still be
+  // scrolled, and a browser bringing a control in it into view (a focus,
+  // a test's press) scrolled what the fold had not reached yet up into
+  // it, the scroll falling back as the box grew, so the control slid
+  // from under the finger between its press and its release and the click
+  // went to the box. Hidden stands where clip is not known.
+  el.style.overflow = "hidden"; el.style.overflow = "clip";
+  // Held at where it ends until its end has been drawn: a finished tween
+  // lets go of the box, which stood back at its natural height (a job's row
+  // with its log still in it) while `done` drew it shut, and a list redrawn
+  // there (reflow) read the rows under it from that height and slid them up
+  // a second time (a skip as a job folds).
+  el.style.height = to + "px";
   const anim = el.animate([{height: from + "px"}, {height: to + "px"}],
                           {duration: 180, easing: "ease"});
   anim.id = "fold";
@@ -367,7 +378,7 @@ function slideDetails(el, willOpen){
 }
 // Whether a fold reads as open to a press: where its slide is headed while
 // one runs, since it is held open for the tween, else its own flag. Read as
-// open mid-slide, a second press to open a fold sliding shut shut it (B838).
+// open mid-slide, a second press to open a fold sliding shut shut it.
 function foldOpen(el){
   return el.dataset.slideTo && el.getAnimations().some(a => a.id === "fold" && a.playState === "running")
     ? el.dataset.slideTo === "1" : el.open;
@@ -382,7 +393,53 @@ function foldOpen(el){
 function arriveBox(el){
   proselines(el);
   if (noMotion() || !el) return;
+  // An element drawn into the place of one that left still holds that
+  // leaving at nothing (leaveBox): let go first, so its height is its own.
+  el.getAnimations().forEach(a => { if (a.id === "leave") a.cancel(); });
   foldHeight(el, 0, el.offsetHeight, () => {});
+}
+
+// A row or a line that comes into a list already on screen unrolls into
+// its place (arriveBox), as one that goes folds away (leaveBox), so what is
+// under it rides down rather than jumping: the bell's and Home's Attention
+// rows, and the line that counts what was put away, which came in a moment
+// after the row it counts had gone (Dismiss skipped).
+// The list's first drawing, and one written whole, is the list's own
+// arrival, and nothing in it unrolls on its own. What is new is told by
+// `id`, what an element is, never by the element: a patched draw keeps
+// elements by their place, so the row that just left is the element the
+// line counting it is drawn into.
+const arrivedSeen = new WeakMap();
+function arriveNew(root, sel, id){
+  if (!root) return;
+  const now = [...root.querySelectorAll(sel)].map(el => [id(el), el]), was = arrivedSeen.get(root);
+  arrivedSeen.set(root, {first: root.firstElementChild, ids: new Set(now.map(([k]) => k))});
+  if (!was?.first || was.first !== root.firstElementChild) return;
+  now.forEach(([k, el]) => { if (!was.ids.has(k)) arriveBox(el); });
+}
+
+// ...and a row that goes leaves the way a box arrives, backwards: it fades as
+// its height folds to nothing, the rows under it riding up rather than
+// jumping (a dismissed row just disappeared). `done`
+// runs once it has gone, where the page then draws without it; a newer
+// draw meanwhile may take it first, which is the same end. Canceled (a
+// refusal putting the row back), it is whole again at once.
+function leaveBox(el, done){
+  if (!el || noMotion()){ done?.(); return; }
+  el.getAnimations().forEach(a => { if (a.id === "leave" || a.id === "fold") a.cancel(); });
+  const cs = getComputedStyle(el), px = v => parseFloat(v) || 0;
+  const was = {height: el.offsetHeight + "px", opacity: 1, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom,
+               marginTop: cs.marginTop, marginBottom: cs.marginBottom};
+  el.style.overflow = "hidden"; el.style.overflow = "clip";   // as a fold is (foldHeight)
+  const anim = el.animate([was, {height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px",
+                                 marginTop: px(cs.marginTop) < 0 ? cs.marginTop : "0px", marginBottom: "0px"}],
+                          {duration: 180, easing: "ease", fill: "forwards"});
+  anim.id = "leave";
+  // Held at nothing until the page has drawn without it, then let go: an
+  // element a patched draw kept for another row must not stay folded.
+  anim.onfinish = () => { done?.(); anim.cancel(); };
+  // ...its clip kept where the element unrolls as something else now.
+  anim.oncancel = () => { if (!el.getAnimations().some(a => a.id === "fold")) el.style.overflow = ""; };
 }
 
 // A box whose CONTENTS are replaced: the memory writer and the bug reporter,
@@ -401,7 +458,9 @@ function swapBox(el, paint){
   // all: the second click in a row was the one that looked broken.
   const from = el.offsetHeight;
   el.getAnimations().forEach(a => { if (a.id === "fold") a.cancel(); });
-  paint();
+  // Its own motion: what the paint moves under it rides on its fold.
+  pressMoving++;
+  try{ paint(); }finally{ pressMoving--; }
   const to = el.offsetHeight;
   if (from === to) return;
   foldHeight(el, from, to, () => {});
@@ -409,7 +468,7 @@ function swapBox(el, paint){
 
 // What a press just redrew in place (a chip narrowing a list, Cards or a
 // List, a group picked) fades in as a rail page does: the in-half of the
-// fade through, on the parts that changed (the operator, 17 Oct). Only for
+// fade through, on the parts that changed. Only for
 // a press: a redraw the poll makes is not a change of page and never fades.
 function fadeIn(els){
   if (noMotion()) return;
@@ -421,7 +480,7 @@ function fadeIn(els){
   }
 }
 
-// ...and the out-half (the operator, 18 Oct: a section, a person, a chip
+// ...and the out-half (a section, a person, a chip
 // and a view switched with a cut where the rail fades through). What is on
 // show is copied before the press redraws it; the copy goes back where it
 // stood, in the parent the redraw left (or drew again) there, so the page's
@@ -429,7 +488,7 @@ function fadeIn(els){
 // fades in. The copy is inert, has no ids and wears .fghost, which every
 // reader of the parts skips, and is the page's own (data-own), which a
 // patch landing while it fades steps over: matched by the key it was
-// copied with, it would be taken for the part it copies (R244).
+// copied with, it would be taken for the part it copies.
 function ghostOf(el){
   if (!el || !el.offsetParent) return null;
   return { g: el.cloneNode(true), r: el.getBoundingClientRect(), home: el.parentNode };
@@ -455,6 +514,91 @@ function ghostOut(w, home){
   g.animate([{opacity: 1}, {opacity: 0}], {duration: 90, easing: "ease-in", fill: "forwards"}).finished.then(gone, gone);
   setTimeout(gone, 400);
 }
+// A view switched over the same things (Full and Compact, Cards and Rows) as
+// one motion (half way through the fade the boxes
+// popped to their new size, everywhere a view switches). Each thing drawn
+// in both views keeps its box: it tweens from the size and place it had to
+// the ones it has, on the fold's tween, the old drawing fading out inside it
+// as the new one fades in, so what is under it rides along rather than
+// jumping. What is drawn in only one of the two fades through as
+// fadeThrough does. `pick` names the parts, `swap` redraws them, and `key`
+// says which part is which across the redraw.
+function morphThrough(pick, swap, key = e => e.dataset.key || ""){
+  const parts = () => [...(typeof pick === "function" ? pick() : document.querySelectorAll(pick))]
+    .filter(e => !e.classList.contains("fghost") && e.offsetParent);
+  if (noMotion()) return swap();
+  const was = new Map(), loose = [];
+  for (const e of parts()){
+    const k = key(e);
+    if (k && !was.has(k)) was.set(k, {r: e.getBoundingClientRect(), g: ghostOf(e)});
+    else loose.push(ghostOf(e));
+  }
+  pressMoving++;
+  try{ swap(); }finally{ pressMoving--; }
+  const kept = [], fresh = [];
+  for (const e of parts()){
+    const w = was.get(key(e));
+    if (w){ was.delete(key(e)); kept.push([e, w]); } else fresh.push(e);
+  }
+  // Every box set back to the size it had first, all at once, so the
+  // layout under them is the one before the press; then each one's place
+  // is read in that layout and the difference slid away. On the fold's
+  // curve, which starts soft: the menus' ease-out moved a box a third of
+  // the way in its first frame, which still read as a pop.
+  const ease = "ease", ms = 260;
+  // Every box's new size read first, all in the new layout: read as each
+  // one's tween began, a box beside ones already set back read its row
+  // shrunk around them, tweened to that and snapped at the end.
+  kept.forEach(k => k[0].getAnimations().forEach(a => { if (a.id === "morph" || a.id === "fold") a.cancel(); }));
+  const ends = kept.map(([e]) => e.getBoundingClientRect());
+  for (const [i, [e, w]] of kept.entries()){
+    const to = ends[i];
+    if (getComputedStyle(e).position === "static"){ e.style.position = "relative"; e.dataset.morphPos = "1"; }
+    e.style.overflow = "hidden"; e.style.overflow = "clip";     // as a fold is (foldHeight)
+    const size = [{height: `${w.r.height}px`, width: `${w.r.width}px`}, {height: `${to.height}px`, width: `${to.width}px`}];
+    const a = e.animate(size, {duration: ms, easing: ease});
+    a.id = "morph";
+  }
+  for (const [e, w] of kept){
+    const at = e.getBoundingClientRect();
+    const dx = w.r.left - at.left, dy = w.r.top - at.top;
+    if (Math.abs(dx) > .5 || Math.abs(dy) > .5)
+      e.animate([{translate: `${dx.toFixed(1)}px ${dy.toFixed(1)}px`}, {translate: "0 0"}], {duration: ms, easing: ease, composite: "add"}).id = "morph";
+    fadeIn([...e.children]);
+    // Inside the box, which clips it as it shrinks; beside a <details>,
+    // which shows nothing in it but its summary and its content.
+    ghostOut(w.g, e.tagName === "DETAILS" ? e.parentNode : e);
+    const settle = () => {
+      if (e.getAnimations().some(a => a.id === "morph" && a.playState === "running")) return;
+      e.style.overflow = "";
+      if (e.dataset.morphPos){ e.style.position = ""; delete e.dataset.morphPos; }
+    };
+    e.getAnimations().filter(a => a.id === "morph").forEach(a => { a.onfinish = settle; a.oncancel = settle; });
+  }
+  [...loose, ...[...was.values()].map(w => w.g)].forEach((w, i) => ghostOut(w, (fresh[i] || fresh[0] || kept[0]?.[0])?.parentNode));
+  fadeIn(fresh);
+}
+
+// A press's own motion drawing (chipMove, morphThrough, fadeThrough): a
+// list's redraw inside it leaves the moving to the press (reflow).
+let pressMoving = 0;
+// A list drawn again with its things in a new order, or some of them gone
+// or come, as the Spaces page's cards always have
+// (the Library's cards jumped to their new places when an update sorted them
+// anew): `draw` redraws `root`, each thing (`sel`, named by `key`) that
+// moved slides there from where it was, and each new one fades in. Inside a
+// press's own motion it only draws.
+function reflow(root, sel, key, draw, ms = 360){
+  if (!root || pressMoving || noMotion()) return draw();
+  const all = () => [...root.querySelectorAll(sel)].filter(e => !e.classList.contains("fghost") && e.offsetParent);
+  const had = new Set(all().map(key));
+  const play = flip(all, key, ms);
+  const out = draw();
+  play();
+  if (had.size) fadeIn(all().filter(e => !had.has(key(e))));
+  return out;
+}
+
 // A press's redraw as a fade through: `pick` names the parts that change
 // (a selector, or a function giving them), `swap` redraws them.
 function fadeThrough(pick, swap){
@@ -462,13 +606,25 @@ function fadeThrough(pick, swap){
     .filter(e => !e.classList.contains("fghost") && e.offsetParent);
   if (noMotion()) return swap();
   const was = parts().map(ghostOf);
-  swap();
+  pressMoving++;
+  try{ swap(); }finally{ pressMoving--; }
   const now = parts();
+  // Each part drawn again in its place tweens from the height it had to its
+  // new one, on the fold's tween, as its drawing fades through
+  // (a detail beside a list, a settings section, popped to
+  // its new size half way through the fade). All read before any moves.
+  if (was.length === now.length){
+    const ends = now.map(el => el.offsetHeight);
+    now.forEach((el, i) => {
+      const h = was[i]?.r.height;
+      if (h && ends[i] && Math.abs(h - ends[i]) > 1) foldHeight(el, h, ends[i], () => {});
+    });
+  }
   was.forEach((w, i) => ghostOut(w, (now[i] || now[0])?.parentNode));
   fadeIn(now);
 }
 
-// A chip's press as a move (R192, the operator, 31 Oct): what the list holds
+// A chip's press as a move: what the list holds
 // on both sides of the press slides from where it stood to where it stands
 // now, what the chip leaves out fades away where it was, and what it brings
 // in fades up in its place, so the eye follows the list rather than finding
@@ -497,7 +653,9 @@ function chipMove(scope, items, swap){
     const k = moveKey(el), r = el.getBoundingClientRect();
     if (k && !before.has(k)) before.set(k, {el, r});
   }
-  const out = swap();
+  pressMoving++;
+  let out;
+  try{ out = swap(); }finally{ pressMoving--; }
   const host = scope();
   // The list is not a page arriving: paint's fade on what it redrew went
   // under the move, the whole list blinking while its cards slid.
@@ -505,8 +663,13 @@ function chipMove(scope, items, swap){
     host.classList.remove("justpainted");
     host.querySelectorAll(".justpainted").forEach(e => e.classList.remove("justpainted"));
   }
-  const kept = new Set();
-  let late = 0;
+  // One after another, so nothing moves through anything on show
+  // (a filter's rows slid across the ones fading in and
+  // out, their words drawn over each other): what leaves fades first, then
+  // what stays slides to its place, then what arrives fades up there. What
+  // stays keeps its order, so the sliding rows never cross each other.
+  const LEAVE = 110, MOVE = 260;
+  const kept = new Set(), moves = [], arrivals = [];
   // Every place read before anything is started or added, so the page is
   // laid out once (a read after each write laid out a big page per card,
   // and the screen stood still while it did).
@@ -516,13 +679,8 @@ function chipMove(scope, items, swap){
     if (was && !kept.has(k)){
       kept.add(k);
       const dx = was.r.left - r.left, dy = was.r.top - r.top;
-      if ((dx || dy) && (onScreen(was.r) || onScreen(r)))
-        el.animate([{transform: `translate(${dx}px,${dy}px)`}, {transform: "none"}], {duration: 320, easing: MOVE_EASE});
-    } else if (onScreen(r)){
-      // Arriving one after another, a beat apart, as a store's shelf fills.
-      el.animate([{opacity: 0, transform: "scale(.96)"}, {opacity: 1, transform: "none"}],
-                 {duration: 240, delay: 110 + Math.min(late++, 8) * 18, fill: "backwards", easing: MOVE_EASE});
-    }
+      if ((dx || dy) && (onScreen(was.r) || onScreen(r))) moves.push([el, dx, dy]);
+    } else if (onScreen(r)) arrivals.push(el);
   }
   const ghosts = [];
   if (host) for (const [k, was] of before){
@@ -538,6 +696,15 @@ function chipMove(scope, items, swap){
                             width: `${was.r.width}px`, height: `${was.r.height}px`, pointerEvents: "none", zIndex: "1"});
     ghosts.push([g, was]);
   }
+  const moveAt = ghosts.length ? LEAVE : 0, arriveAt = moveAt + (moves.length ? MOVE : 0);
+  // Held where it was until what leaves has gone, then slid.
+  for (const [el, dx, dy] of moves)
+    el.animate([{transform: `translate(${dx}px,${dy}px)`}, {transform: "none"}],
+               {duration: MOVE, delay: moveAt, fill: "backwards", easing: MOVE_EASE});
+  // Arriving one after another, a beat apart, as a store's shelf fills,
+  // once nothing is sliding past where they land.
+  arrivals.forEach((el, n) => el.animate([{opacity: 0, transform: "scale(.96)"}, {opacity: 1, transform: "none"}],
+    {duration: 220, delay: arriveAt + Math.min(n, 8) * 18, fill: "backwards", easing: MOVE_EASE}));
   // All laid in, then all measured, then all put in place: one layout.
   ghosts.forEach(([g]) => host.appendChild(g));
   const at = ghosts.map(([g]) => g.getBoundingClientRect());
@@ -546,14 +713,14 @@ function chipMove(scope, items, swap){
     g.style.top = `${(was.r.top - at[n].top).toFixed(1)}px`;
     const gone = () => g.remove();
     g.animate([{opacity: 1, transform: "none"}, {opacity: 0, transform: "scale(.96)"}],
-              {duration: 180, easing: "ease-in", fill: "forwards"}).finished.then(gone, gone);
+              {duration: LEAVE, easing: "ease-in", fill: "forwards"}).finished.then(gone, gone);
     setTimeout(gone, 600);
   });
   return out;
 }
 
 // A change inside a project's card fades in what it brings to the face on
-// show (the operator, 26 Oct: a box opening on the card appeared with a cut):
+// show (a box opening on the card appeared with a cut):
 // the box opened, or the repositories coming back as it shuts. Only those,
 // never the face through a copy of it: the copy went out before the face
 // came in, and the card's own ground showed between them, a flicker. `el`
@@ -568,8 +735,8 @@ function faceFade(el, swap){
   if (face.isConnected) fadeIn(shown().filter(e => !was.has(e)));
 }
 
-// The marker on the item on show slides to the one pressed (the operator,
-// 17 Oct): the line under a sub-nav's tab and a notebook strip's, the bar
+// The marker on the item on show slides to the one pressed:
+// the line under a sub-nav's tab and a notebook strip's, the bar
 // beside the rail's group. One element per strip, put back when a draw
 // replaced the strip's contents, moved from where it last stood (kept by
 // `key`, so a group's sub-nav never slides from another group's) to the
@@ -593,8 +760,8 @@ function slideMark(box, key, vertical = false){
   if (m.style.transform !== move(at)) m.style.transform = move(at);
   if (m.style[dim] !== `${size}px`) m.style[dim] = `${size}px`;
   const was = SLIDE_MARKS[key];
-  SLIDE_MARKS[key] = {at, size, el: m};
-  // Transform alone, so the compositor runs it (the operator, 18 Oct: the
+  SLIDE_MARKS[key] = {at, size, el: m, vertical};
+  // Transform alone, so the compositor runs it (the
   // notebook's line stuttered): the marker takes its new size at once and
   // its old size is a scale that eases to 1, rather than a width animated
   // on the main thread, which the view drawn on the same press held up.
@@ -604,6 +771,39 @@ function slideMark(box, key, vertical = false){
               {duration: 260, easing: "cubic-bezier(.33,1,.68,1)"});
 }
 
+// Every marker on the page put where its item stands now, with no slide: a
+// window narrowed or widened moves the items, and a marker left where the
+// layout before had its item stands past the strip's end, which then counts
+// as running off its edge and grows a scroll arrow over its last tab.
+function slideMarksFit(){
+  for (const rec of Object.values(SLIDE_MARKS)){
+    const m = rec.el, box = m?.parentNode;
+    if (!m?.isConnected || !box) continue;
+    const on = [...box.children].find(e => e.classList.contains("on") && !e.hidden && e.offsetWidth);
+    if (!on) continue;
+    const at = rec.vertical ? on.offsetTop + 8 : on.offsetLeft;
+    const size = rec.vertical ? Math.max(0, on.offsetHeight - 16) : on.offsetWidth;
+    if (rec.at === at && rec.size === size) continue;
+    m.getAnimations?.().forEach(a => a.cancel());
+    m.style.transform = rec.vertical ? `translateY(${at}px)` : `translateX(${at}px)`;
+    m.style[rec.vertical ? "height" : "width"] = `${size}px`;
+    rec.at = at; rec.size = size;
+  }
+}
+
+// A block a choice shows or hides (a hint under a tick, a field a switch
+// asks for), slid in or out over its height rather than cut
+// (every reveal moves); nothing when it is already so.
+function slideShow(el, show){
+  if (el && el.hidden === !!show) slideHidden(el, !!show);
+}
+// ...or put so at once, where `slide` is false: a dialog setting its fields
+// as it opens draws them where they belong; a change while it is open slides.
+function showBlock(el, show, slide = true){
+  if (!el) return;
+  if (slide) slideShow(el, show);
+  else el.hidden = !show;
+}
 function slideHidden(el, willShow, after){
   const done = () => { el.hidden = !willShow; after?.(); };
   if (noMotion()){ done(); return; }
@@ -616,36 +816,45 @@ function slideHidden(el, willShow, after){
 
 // ---- a press that is taken -------------------------------------------------
 // A press's own work holds its button until it is done, and a button still
-// waiting after a moment wears the ring (the operator, 8 Nov: buttons that
+// waiting after a moment wears the ring (buttons that
 // answered nothing for a while read as missed). Its work is what the press
 // asked for, never what happened to start near it: a request sent while a
 // click is being handled (postJSON, getJSON) asks for the clicked button's
-// ring, and a click handler set on an element (every press's, since R244
+// ring, and a click handler set on an element (every press's
 // sets them as properties) holds it through the promise it returns, the
 // questions it asks on the way included. A poll that starts just after a
 // click on a slow link is the page's own and holds nothing.
 //
 // One mechanism for the three ways a press says it is taken: pressHold is
-// the ring, pressing() is a press that is also kept from being pressed again
-// while it runs, and busy() puts a word in the button's place, which the
+// the ring, pressing is a press that is also kept from being pressed again
+// while it runs, and busy puts a word in the button's place, which the
 // ring stands down for.
 const PRESS_SHOW_MS = 200;
-// ...unless the ring has no room (the operator, 13 Nov: where the wheel would
+// ...unless the ring has no room (where the wheel would
 // disrupt a small space, like the rail's icons, none pops up). A strip of
 // presses packed side by side, or one over another, is that by its shape: a
 // group on the rail or the phone's bar grew a third line and pushed every
 // group under it, a page of a sub-nav widened and slid its neighbors. There
 // the page arriving is the answer. Anywhere else the ring is tried and
 // taken back off if it made its button taller, or its row taller or wider
-// than its box: a row of buttons that just fits a phone.
-const PRESS_TIGHT = ".rail, .railbar, .railmore, .pseg, .nbtabs, .dockline, .chip, .lfilter, header";
+// than its box: a row of buttons that just fits a phone. A filter band is no
+// such strip (Check on the Library's band stayed dead
+// with no ring for seconds, once its buttons moved onto the search's line):
+// its buttons are tried as any other's are, the ring in the word's place.
+const PRESS_TIGHT = ".rail, .railbar, .railmore, .pseg, .nbtabs, .dockline, .chip, header";
 function pressRing(b){
   if (b.closest(PRESS_TIGHT)) return false;
   const row = b.parentElement;
-  const was = {h: b.offsetHeight, rh: row ? row.offsetHeight : 0, over: row ? Math.max(0, row.scrollWidth - row.clientWidth) : 0};
+  const was = {w: b.offsetWidth, h: b.offsetHeight, rh: row ? row.offsetHeight : 0, over: row ? Math.max(0, row.scrollWidth - row.clientWidth) : 0};
+  // The ring sits in the word's place, centered in the button: a button the
+  // page has not positioned becomes its frame for as long as it wears it.
+  if (getComputedStyle(b).position === "static") b.classList.add("ringrel");
   b.classList.add("working");
-  if (b.offsetHeight <= was.h && (!row || (row.offsetHeight <= was.rh && row.scrollWidth - row.clientWidth <= was.over))) return true;
-  b.classList.remove("working");
+  // Never bigger: not wider, not taller, and its row not pushed;
+  // a button the ring would grow wears none.
+  if (b.offsetWidth <= was.w && b.offsetHeight <= was.h
+      && (!row || (row.offsetHeight <= was.rh && row.scrollWidth - row.clientWidth <= was.over))) return true;
+  b.classList.remove("working", "ringrel");
   return false;
 }
 // The button a click is a press of: the button or a.btn it landed on. Not
@@ -666,9 +875,49 @@ function pressQuiet(b){
   for (const m of document.querySelectorAll(".modal:not([hidden]):not(.inline)")) if (!m.contains(b)) return true;
   return false;
 }
+// A pick shows on the click (a press must never look
+// as if nothing happened): a chip in its band, or a segment of a segmented
+// control, wears `on` before its handler's work, and its siblings let go.
+// One already on is left as it is, for a handler that lets it go itself.
+// The draw that follows says the same, or puts it right.
+function pressPick(b){
+  const band = b?.classList?.contains("chip") ? b.parentElement : b?.parentElement?.closest?.(".pseg");
+  if (!band || b.classList.contains("on") || b.disabled) return;
+  const sibs = b.classList.contains("chip") ? band.querySelectorAll(":scope > .chip") : band.querySelectorAll("button");
+  for (const s of sibs){
+    const me = s === b;
+    s.classList.toggle("on", me);
+    if (s.hasAttribute("aria-pressed")) s.setAttribute("aria-pressed", String(me));
+  }
+}
+// ...and a chip whose press waits (a narrowing the server reads) turns its
+// count into the ring, where the count already has room: no ring grows a
+// chip (pressRing), and a count is never taller than its chip.
+function pressCount(b){
+  const pill = b?.classList?.contains("chip") ? b.querySelector(":scope > .pill") : null;
+  if (!pill) return false;
+  if (!pill.classList.contains("counting")){
+    pill.style.minWidth = pill.offsetWidth + "px";
+    pill.classList.add("counting");
+  }
+  return true;
+}
+function pressCountDone(b){
+  const pill = b?.querySelector?.(":scope > .pill.counting");
+  if (!pill) return;
+  pill.classList.remove("counting");
+  pill.style.minWidth = "";
+}
 function pressHold(b, p){
   if (!b) return;
   b.__pending = (b.__pending || 0) + 1;
+  // A chip's count is the ring at once: the list under it is its
+  // placeholder at the same moment, so the two say it together.
+  if (pressCount(b)){
+    const done = () => { b.__pending -= 1; if (b.__pending <= 0){ b.__pending = 0; pressCountDone(b); } };
+    Promise.resolve(p).then(done, done);
+    return;
+  }
   const t = setInterval(() => {
     if (!b.__pending || !b.isConnected || b.dataset.pressWorking || b.__noRing) return;
     if (pressQuiet(b)) return;
@@ -680,7 +929,7 @@ function pressHold(b, p){
     b.__pending -= 1;
     if (b.__pending > 0) return;
     delete b.__noRing;
-    if (b.dataset.pressWorking){ b.classList.remove("working"); b.removeAttribute("aria-busy"); delete b.dataset.pressWorking; }
+    if (b.dataset.pressWorking){ b.classList.remove("working", "ringrel"); b.removeAttribute("aria-busy"); delete b.dataset.pressWorking; }
   };
   Promise.resolve(p).then(done, done);
 }
@@ -715,6 +964,7 @@ function pressHook(){
 function pressRun(el, e, fn){
   const b = pressOf(e, el), was = pressNow;
   if (b) pressNow = b;
+  if (b) pressPick(b);
   let out;
   try{ out = fn.call(el, e); }finally{ pressNow = was; }
   if (b && out && typeof out.then === "function") pressHold(b, out);
@@ -725,9 +975,9 @@ function pressRun(el, e, fn){
 // the click, and a second press queued a second job or met a refusal of
 // "one at a time". The ring after a moment where it has room, and given back as
 // its markup has it at the end (pressBack): a surface the page patches
-// (R244) keeps the button the press began on, which a redraw during the
+// keeps the button the press began on, which a redraw during the
 // press may have drawn disabled, or made another button in its place. Put
-// an `await askYes()` BEFORE the call, so canceling leaves the button alive.
+// an `await askYes` BEFORE the call, so canceling leaves the button alive.
 async function pressing(btn, fn){
   if (!btn || btn.disabled) return undefined;
   btn.disabled = true;
@@ -740,14 +990,22 @@ async function pressing(btn, fn){
 // A press that says in a word what it set going (the progress rule: a word
 // and an animated ellipsis, never a bar of the page's own guessing), dead
 // while it runs; the ring stands down for it.
+// What busy() keeps for a button that had no name of its own before it.
+const BUSY_UNNAMED = "\u0000";
 function busy(btn, word){
   if (!btn) return;
   btn.disabled = true;
   btn.setAttribute("aria-busy", "true");
-  drawHTML(btn, `${esc(word)}<span class="dots"></span>`);
-  // The one ticker every .dots on the page shares; it stops itself when
-  // the last one is repainted away.
-  if (!tcDotsTimer) tcDotsTimer = setInterval(tcTickDots, 400);
+  // The ring in its word's place at once, the button its own size
+  // ("Checking..." grew the button); the word is what a
+  // screen reader says of it while it runs, and the toast says it in full.
+  // Where even the ring would grow it (pressRing), it is dead and says
+  // nothing more.
+  if (word){
+    if (btn.dataset.busyNamed === undefined) btn.dataset.busyNamed = btn.getAttribute("aria-label") ?? BUSY_UNNAMED;
+    btn.setAttribute("aria-label", word);
+  }
+  if (!btn.dataset.busyRing && pressRing(btn)) btn.dataset.busyRing = "1";
 }
 
 // ...and the other half, for a press that can fail without a repaint behind
@@ -757,8 +1015,8 @@ function busy(btn, word){
 // refusal is the worst of both.
 function unbusy(btn, word){
   if (!btn) return;
-  btn.removeAttribute("aria-busy");
-  // A button a patched surface drew (R244) is given back as its markup has
+  busyOff(btn);
+  // A button a patched surface drew is given back as its markup has
   // it now: the redraw the press brought may have drawn it with another
   // label (a branch switched to) or disabled, and the word kept from before
   // the press would undo that.
@@ -768,7 +1026,22 @@ function unbusy(btn, word){
     return;
   }
   btn.disabled = false;
-  btn.textContent = word;
+  // busy() leaves the button's words as they are, so a press that names
+  // none has nothing to put back; one that does is giving it new words.
+  if (word !== undefined) btn.textContent = word;
+}
+// What busy() put on a button, taken off: the busy mark, the ring and the
+// name it said while it ran. unbusy() at the end of a press, and a patch
+// that keeps the button through the redraw the press brought (patchNode),
+// whose markup says nothing of any of them.
+function busyOff(btn){
+  btn.removeAttribute("aria-busy");
+  if (btn.dataset.busyRing){ btn.classList.remove("working", "ringrel"); delete btn.dataset.busyRing; }
+  if (btn.dataset.busyNamed !== undefined){
+    const was = btn.dataset.busyNamed;
+    delete btn.dataset.busyNamed;
+    if (was === BUSY_UNNAMED) btn.removeAttribute("aria-label"); else btn.setAttribute("aria-label", was);
+  }
 }
 
 // The word a press wears for its verb, where a page's buttons carry the verb

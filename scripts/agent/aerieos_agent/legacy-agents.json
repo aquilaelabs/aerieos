@@ -1,0 +1,14 @@
+{
+ "//": [
+  "Where a release from before every coding agent was a pack left the agents it installed on a node, by the agent's id: read by legacy.py and by nothing else, and added to by nobody.",
+  "pinned is the root-owned folder a session's PATH read its program from, under this product's library folder; command the program's name in it; home the places its installer left under the session account's home.",
+  "Each is taken away once the node's toolchain store holds that agent's pack, which is how every agent is installed now."
+ ],
+ "agents": {
+  "claude": {"pinned": "claude", "command": "claude", "home": [".local/bin/claude", ".local/share/claude"]},
+  "codex": {"pinned": "agents/codex", "command": "codex", "home": [".local/bin/codex"]},
+  "copilot": {"pinned": "agents/copilot", "command": "copilot", "home": [".local/bin/copilot"]},
+  "grok": {"pinned": "agents/grok", "command": "grok", "home": [".local/bin/grok", ".grok/downloads/grok"]},
+  "open": {"pinned": "agents/open", "command": "opencode", "home": [".opencode/bin/opencode", ".local/bin/opencode"]}
+ }
+}

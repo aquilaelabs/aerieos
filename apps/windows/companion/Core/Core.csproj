@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The companion's own work, apart from any window: the device door, the
+       folder sync, the update check and what this PC lends. Built for any
+       system, so the command line and its tests run on Linux as well. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Companion</RootNamespace>
+    <AssemblyName>Companion.Core</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Who may sign a release, as AerieOS's own config/release-signers names
+         them: what an update is held to (Update.Proven). -->
+    <EmbeddedResource Include="../../../../config/release-signers" LogicalName="release-signers" />
+  </ItemGroup>
+</Project>

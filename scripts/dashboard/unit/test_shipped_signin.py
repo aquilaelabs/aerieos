@@ -1,5 +1,5 @@
-"""The shipped agents signed in by the one driver a pack's agent is (R234
-step 6): each row of the agents' table says its sign-in as the data a
+"""The shipped agents signed in by the one driver a pack's agent is:
+each row of the agents' table says its sign-in as the data a
 manifest carries, held by the manifest's own validator, and
 scripts/lib/login-flow.py runs each program from it. The programs here are
 stand-ins that draw the screens the real ones drew on 12 Nov (Claude Code,
@@ -22,6 +22,8 @@ import agents  # noqa: E402
 import packformat  # noqa: E402
 import toolpacks  # noqa: E402
 from aerieos_agent import base, tokens, tokenwatch  # noqa: E402
+sys.path.insert(0, HERE)
+import rowsfile  # noqa: E402
 
 FLOW = os.path.join(HERE, "..", "..", "lib", "login-flow.py")
 LIST = os.path.join(HERE, "..", "..", "lib", "login-list.py")
@@ -106,45 +108,46 @@ with open(os.path.expanduser("~/.grok/auth.json"), "w") as f: json.dump({"token"
 }
 
 
-class TheTablesData(unittest.TestCase):
-    def test_each_shipped_sign_in_is_what_a_manifest_may_say(self):
-        for a in agents.TABLE:
-            if not a.signin:
-                self.assertFalse(a.login_job, f"{a.id} has a sign-in job and says no sign-in")
-                continue
-            errors = []
-            got = toolpacks.signin_checked(a.signin, a.command, errors)
-            self.assertEqual(errors, [], a.id)
-            for k, v in a.signin["flow"].items():
-                self.assertEqual(got["flow"][k], v, f"{a.id}: {k} is kept as written")
-            self.assertTrue(a.login_job and a.logout_job, a.id)
+class TheManifestsData(unittest.TestCase):
+    def test_each_sign_in_is_what_a_manifest_may_say(self):
+        for i in agents.bundled_ids():
+            m = agents.bundled_manifest(i)
+            got, errors = toolpacks.validate(m, official=True)
+            self.assertEqual(errors, [], i)
+            said = (m["agent"].get("signin") or {}).get("flow")
+            a = agents.get(i)
+            self.assertEqual(a.signs_in, bool(said), i)
+            for k, v in (said or {}).items():
+                self.assertEqual(got["pack_agent"]["signin"]["flow"][k], v, f"{i}: {k} is kept as written")
+                self.assertEqual(a.signin["flow"][k], v, f"{i}: and is its row's")
+            self.assertEqual(a.signin["login"], list((m["agent"].get("signin") or {}).get("login") or []), i)
 
-    def test_every_agent_with_a_sign_in_job_describes_its_flow(self):
-        self.assertEqual(sorted(agents.signs_in()), sorted(a.id for a in agents.TABLE if a.login_job))
+    def test_one_that_describes_no_flow_signs_in_to_nobody(self):
+        self.assertEqual(sorted(a.id for a in agents.rows() if a.signs_in), sorted(a.id for a in agents.rows() if agents.flow_of(a.id)))
         self.assertEqual(agents.flow_of("open"), None, "Any model signs in to nobody")
 
-    def test_its_official_manifest_carries_it_and_says_the_framework_it_needs(self):
-        for a in agents.TABLE:
-            with open(os.path.join(HERE, "..", "..", "..", "packs", "agents", a.id, "bbtool.json"), encoding="utf-8") as f:
-                m = json.load(f)
-            self.assertEqual(m["agent"].get("signin"), a.signin, a.id)
+    def test_its_manifest_says_the_framework_it_needs(self):
+        for i in agents.bundled_ids():
+            m = agents.bundled_manifest(i)
             got, errors = toolpacks.validate(m, official=True)
-            self.assertEqual(errors, [], a.id)
-            if a.signin:
-                self.assertEqual(got["agent"]["signin"]["flow"]["kept"], a.signin["flow"]["kept"])
-                # The least that holds what it uses, whatever this build
-                # reads now: its second number is 2.2's, and its first the
-                # format its recipe is written in (5, since it holds what
-                # it fetches).
-                self.assertEqual(m.get("framework"), f"{packformat.of(m)}.2", f"{a.id}: who is signed in read from a named file is 2.2's")
-                self.assertEqual(packformat.of(m), packformat.HELD_FORMAT if "steps" in a.install else 1, a.id)
+            self.assertEqual(errors, [], i)
+            # The least that holds what it uses: its first number the format
+            # every agent of AerieOS's own is a whole pack from, its second
+            # what says the entry's kind in one word.
+            self.assertEqual(packformat.of(m), toolpacks.AGENT_PACK_FORMAT, i)
+            self.assertEqual(m.get("framework"), packformat.least(m, toolpacks._agent_uses(got["pack_agent"])), i)
+            # A version of the framework before what it uses is refused.
+            if agents.get(i).signs_in:
+                self.assertTrue(toolpacks.validate(dict(m, framework=f"{packformat.of(m)}.1"), official=True)[1], i)
 
     def test_who_and_forget_are_held_to_plain_keys(self):
-        base = {"login": ["foo", "login"], "flow": {"url": "https://auth.example.com/", "code_after": "enter code", "kept": ".foo/auth.json"}}
+        base_ = {"name": "Foo", "product": "Foo CLI", "command": "foo",
+                 "hooks": {"file": ".foo/hooks.json", "shape": "grouped", "payload": "snake", "events": {"pre": "A", "prompt": "B", "stop": "C"}},
+                 "signin": {"login": ["foo", "login"], "flow": {"url": "https://auth.example.com/", "code_after": "enter code", "kept": ".foo/auth.json"}}}
 
         def check(**flow):
             errors = []
-            toolpacks.signin_checked({**base, "flow": {**base["flow"], **flow}}, "foo", errors)
+            toolpacks._pack_agent("foo", {**base_, "signin": {**base_["signin"], "flow": {**base_["signin"]["flow"], **flow}}}, errors)
             return errors
         self.assertEqual(check(who={"email": ["account", "email"], "plan": ["account", "plan"], "named": "an Example account"}), [])
         self.assertEqual(check(forget={"keys": ["user"], "like": "token"}), [])
@@ -157,18 +160,22 @@ class TheTablesData(unittest.TestCase):
 
 
 class TheNodesAgent(unittest.TestCase):
-    """The node's agent carries no dashboard module, so its copy of where
-    each sign-in is kept and whom it names is held to the table here."""
+    """The node's agent carries no dashboard module: where each sign-in is
+    kept and whom it names is what the rows its bundle carries say."""
 
-    def test_its_copy_is_the_tables(self):
-        self.assertEqual(sorted(base.SIGNINS), sorted(agents.signs_in()))
-        for agent, row in base.SIGNINS.items():
+    def setUp(self):
+        rowsfile.handed(self, base)
+
+    def test_what_it_reads_is_the_rows(self):
+        got = base.agent_signins()
+        self.assertEqual(sorted(got), sorted(a.id for a in agents.rows() if a.signs_in))
+        for agent, row in got.items():
             a, flow = agents.get(agent), agents.flow_of(agent)
             self.assertEqual((row["kept"], row["provider"], row.get("who")), (flow["kept"], a.provider, flow.get("who")), agent)
 
     def test_what_is_sealed_and_watched_follows_from_it(self):
-        self.assertEqual(dict(tokens.FILES), {a: os.path.join(*r["kept"].split("/")) for a, r in base.SIGNINS.items()})
-        self.assertEqual(tokenwatch.TOKENS, {".claude": ".credentials.json", ".codex": "auth.json", ".copilot": "config.json", ".grok": "auth.json"})
+        self.assertEqual(dict(tokens.files()), {a: r["kept"] for a, r in base.agent_signins().items()})
+        self.assertEqual(tokenwatch.watched(), {".claude": ".credentials.json", ".codex": "auth.json", ".copilot": "config.json", ".grok": "auth.json"})
 
     def test_a_seals_header_names_whom_the_open_file_would(self):
         enc = lambda d: __import__("base64").urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")  # noqa: E731
@@ -203,8 +210,8 @@ class OnTheNode(unittest.TestCase):
                 f.write(text)
             os.chmod(os.path.join(self.bin, name), 0o755)
         # Its own programs and the system's, never this machine's agents.
-        self.env = {"HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "BB_NODE": "node one", "BB_FLOW_KEEP_S": "3",
-                    "BB_TOOLPACKS_JSON": os.path.join(self.d, "none.json"), "LANG": "C.UTF-8"}
+        self.env = {"HOME": self.home, "PATH": self.bin + ":/usr/bin:/bin", "AERIE_NODE": "node one", "AERIE_FLOW_KEEP_S": "3",
+                    "AERIE_TOOLPACKS_JSON": os.path.join(self.d, "none.json"), "LANG": "C.UTF-8"}
 
     def flow(self, agent, *answers, env=None, limit=40):
         """The driver run as the job runs it, under a terminal: each of
@@ -236,8 +243,8 @@ class OnTheNode(unittest.TestCase):
         return subprocess.run([sys.executable, FLOW, "out", agent], env=self.env, capture_output=True, text=True, check=False)
 
     def listed(self):
-        p = subprocess.run([sys.executable, LIST], env={"BB_USERS_DIR": os.path.dirname(self.home), "PATH": os.environ["PATH"],
-                                                       "BB_TOOLPACKS_JSON": self.env["BB_TOOLPACKS_JSON"]}, capture_output=True, text=True, check=True)
+        p = subprocess.run([sys.executable, LIST], env={"AERIE_USERS_DIR": os.path.dirname(self.home), "PATH": os.environ["PATH"],
+                                                       "AERIE_TOOLPACKS_JSON": self.env["AERIE_TOOLPACKS_JSON"]}, capture_output=True, text=True, check=True)
         return json.loads(p.stdout)[0]
 
     def test_claude_the_link_whole_the_code_typed_and_signed_in_when_it_ends_clean(self):

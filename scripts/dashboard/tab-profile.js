@@ -19,13 +19,20 @@ let profile = null;
 // Settings; nothing takes effect until Save).
 const profileDraft = {};
 // This browser's zone and every zone it knows, alphabetically after it. UTC
-// by that name, which some browsers leave out of their own list.
-function tzOptions(cur){
+// by that name, which some browsers leave out of their own list. `browser`:
+// the gear's pick, where nothing is the person's own zone when they set one
+// and "device" this device's; `person`: Profile's, where nothing is the
+// controller's clock.
+function tzOptions(cur, {browser = false, person = false} = {}){
   const own = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
   let zones = [];
   try{ zones = Intl.supportedValuesOf("timeZone"); }catch(e){ zones = own ? [own] : []; }
   if (!zones.includes("UTC")) zones = [...zones, "UTC"];
-  return optionList([["", `This device's own${own ? ` (${own})` : ""}`], ...[...zones].sort()], cur || "");
+  const device = `This device's own${own ? ` (${own})` : ""}`, mine = state?.tz || "";
+  const first = person ? [["", `None: the controller's clock${state?.clock_tz ? ` (${state.clock_tz})` : ""}`]]
+    : browser && mine ? [["", `Your own, from your Profile (${mine})`], ["device", device]]
+    : [["", device]];
+  return optionList([...first, ...[...zones].sort()], cur || "");
 }
 
 function openProfileTab(){
@@ -53,22 +60,23 @@ const PROFILE_FIELDS = [
 
 // Each section's line on the list beside it.
 const PROFILE_SAYS = {
-  you: "your name, email and commit author", may: "what your roles let you do",
+  you: "your name, email, commit author and time zone", may: "what your roles let you do",
   password: "change it, signing out everywhere",
   twofactor: "an authenticator app, passkeys and recovery codes",
   mykey: "your key, who holds it, the tokens you gave repositories, Unlock and Lock",
   uses: "each time a token of yours was opened, and for what",
+  agents: "each coding agent's sign-in on each node you work on, to sign in or out",
   terminal: "the size, cursor and colors of your terminals",
   shares: "the shares on this machine you may reach, the address of each, and your SMB password",
   devices: "your browsers and apps, to sign out",
   reach: "email, a webhook, ntfy, Gotify, Pushover, Telegram, Discord or Slack, each with what it takes and a quiet window",
 };
-// The apps signed in as this account on its own machines (R272 step 1), the
-// last of Profile's sections (the operator, 19 Oct): a table, a line a device (its name,
+// The apps signed in as this account on its own machines, the
+// last of Profile's sections: a table, a line a device (its name,
 // what it is, when it last called) with Disconnect at its end, which signs
 // that one out.
 const PF_DEVICE_COLS = [{label: "Device"}, {label: "Kind", w: "6rem"}, {label: "Last call", w: "minmax(0,.6fr)"}, {act: true, w: "8rem"}];
-// ...and the browsers signed in as the account (R158 step 8), each bound
+// ...and the browsers signed in as the account, each bound
 // to the browser it was made in, this one first; Sign out ends one, and a
 // cookie copied elsewhere already opens nothing.
 const PF_SIGNIN_COLS = [{label: "Browser"}, {label: "From", w: "minmax(0,.7fr)"}, {label: "Last used", w: "minmax(0,.6fr)"}, {act: true, w: "8rem"}];
@@ -80,8 +88,8 @@ function profileSignins(rows){
     `<button type="button"${r.mine ? "" : ' class="caution"'} data-pfsignout="${esc(r.id)}">Sign out</button>`])}</div>`).join(""), "pfsignins");
 }
 const PF_DEVICE_KIND = {pc: "PC", phone: "Phone", editor: "Editor"};
-// `of` names the account when an administrator reads it on the Users page
-// (R272 step 8), whose Disconnect asks for that account.
+// `of` names the account when an administrator reads it on the Users page,
+// whose Disconnect asks for that account.
 function profileDevices(rows, of = ""){
   if (!rows.length) return of ? `<div class="hint">No device is signed in as ${esc(of)}.</div>`
     : `<div class="empty">No device yet. The Windows companion signs in here with your name and password, and is listed for you to disconnect.</div>`;
@@ -94,87 +102,67 @@ function renderProfileInto(i){
   const d = docSurface(i, "profile");
   if (!d) return;
   if (!profile){
-    // Its template (R218 step 16): every heading and field label here is the
+    // Its template: every heading and field label here is the
     // page's own; what is yours to fill them is on its way.
     // A page of settings as it lands (skSplit): the sections listed, Who
     // you are picked beside them with its fields.
     const fld = label => skField(label, 18);
     d.setBar("");
     splitOff(d.list);                   // drawn before: its grid is the template's to bring
-    // Every section the page always has, so none arrives after (the
-    // operator, 7 Nov: settings popping in on a page that never changes);
+    // Every section the page always has, so none arrives after
+    // (settings popping in on a page that never changes);
     // Your shares, a machine install's alone, comes with its answer.
     drawHTML(d.list, skTpl(skSplit([["Who you are", PROFILE_SAYS.you], ["What you may do", PROFILE_SAYS.may],
       ["Password", PROFILE_SAYS.password], ["Two-factor sign-in", PROFILE_SAYS.twofactor], ["Your key store", PROFILE_SAYS.mykey],
-      ["Uses of your tokens", PROFILE_SAYS.uses], ["Your terminal", PROFILE_SAYS.terminal],
-      ["Where the bell reaches you", PROFILE_SAYS.reach], ["Signed in as you", PROFILE_SAYS.devices]], "Who you are", PROFILE_FIELDS.map(([, label]) => fld(label)).join(""),
-      pageHead({title: GHOST, facts: [["Roles", GHOST], ["Owner of", GHOST]]}))));
+      ["Uses of your tokens", PROFILE_SAYS.uses], ["Your coding agents", PROFILE_SAYS.agents], ["Your terminal", PROFILE_SAYS.terminal],
+      ["Where the bell reaches you", PROFILE_SAYS.reach], ["Signed in as you", PROFILE_SAYS.devices]], "Who you are", PROFILE_FIELDS.map(([, label]) => fld(label)).join("") + fld("Your time zone"),
+      pageHead({title: GHOST, line: [{value: GHOST, label: ""}]}))));
     return;
   }
-  const p = {...(profile.profile || {}), account: profile.name}, g = profile.git || {};
+  const p = {...(profile.profile || {}), account: profile.name, tz: state?.tz || ""}, g = profile.git || {};
   const val = k => profileDraft[k] ?? p[k] ?? "";
-  const dirty = PROFILE_FIELDS.some(([k]) => (profileDraft[k] ?? p[k] ?? "") !== (p[k] ?? ""));
+  const dirty = [...PROFILE_FIELDS.map(([k]) => k), "tz"].some(k => (profileDraft[k] ?? p[k] ?? "") !== (p[k] ?? ""));
   const wm = profile.what_may || {roles: [], may: []};
-  // Who this is, as a node's head says what it is (the operator, 25 Oct:
-  // a run-on mono line could not be read): the name, the roles as facts,
+  // Who this is, as a node's head says what it is
+  // (a run-on mono line could not be read): the name, the roles as facts,
   // the projects owned on a line of their own, each agent's account its own.
   d.setBar("");
   const owns = wm.roles.filter(r => /^Owner of /.test(r)).map(r => r.slice(9));
   const held = wm.roles.filter(r => !/^Owner of /.test(r));
   const by = {...(profile.claude ? {claude: profile.claude} : {}), ...(profile.agents || {})};
-  const head = pageHead({title: profile.name, facts: [
-    ["Roles", held.length ? held.join(", ") : "no role"],
-    ["Owner of", owns.join(", ")],
-    ...AGENTS.filter(a => by[a.id]).map(a => [a.name, by[a.id]])]});
-  // A page of settings (page-docs.js splitSects, the operator, 16 Oct):
+  // Who they are on the line: their roles and what they own; the
+  // accounts each agent is signed in as are its own section's.
+  const head = pageHead({title: profile.name, line: [
+    {text: held.length ? held.join(", ") : "no role"},
+    owns.length ? {text: `owner of ${owns.join(", ")}`} : null]});
+  // A page of settings (page-docs.js splitSects):
   // each block a section, the sections a list beside the one picked; who
   // you are first, since that is what is changed here most.
   const sec = (id, title, inner) => docSection("profile", id, title, "",
     `<div class="row stack2"><div class="grow">${inner}</div></div>`);
   patch(d.list, `${head}
-    ${sec("you", "Who you are", `
-        <div class="logset">
-          ${PROFILE_FIELDS.map(([k, label, hint, type]) => `
-            <div class="logdays setrow col ctlrow">
-              ${lbl("pf_" + k, label, hint)}
-              <input id="pf_${k}" type="${type}" data-pf="${k}" value="${esc(val(k))}"
-                     spellcheck="false" autocomplete="off">
-            </div>`).join("")}
-          <div class="actbar">
-            <span class="state${profile.git_ready === false ? " warn" : ""}">${
-              profile.git_ready === false
-                ? "no author for commits yet: a session waits for a name and an email here"
-                : `commits are signed ${esc(g.name)} &lt;${esc(g.email)}&gt;`}</span>
-            <button type="button" id="pfSave"${dirty ? "" : " disabled"}>Save</button>
-            <button type="button" id="pfRevert" class="caution"${dirty ? "" : " disabled"}>Revert</button>
-          </div>
-        </div>`)}
+    ${sec("you", "Who you are", formBox({
+      fields: [...PROFILE_FIELDS.map(([k, label, hint, type]) => formField("pf_" + k, label, `<input id="pf_${k}" type="${type}" data-pf="${k}" value="${esc(val(k))}" spellcheck="false" autocomplete="off">`, {help: hint})),
+        formField("pf_tz", "Your time zone", `<select id="pf_tz" data-pf="tz">${tzOptions(val("tz"), {person: true})}</select>`,
+          {help: "the hours of your quiet windows on the bell, and the times every browser of yours shows unless it picks its own in the gear's menu"})],
+      state: `<span class="state${profile.git_ready === false ? " warn" : ""}">${profile.git_ready === false
+        ? "no author for commits yet: a session waits for a name and an email here"
+        : `commits are signed ${esc(g.name)} &lt;${esc(g.email)}&gt;`}</span>`,
+      foot: [`<button type="button" id="pfSave"${dirty ? "" : " disabled"}>Save</button>`,
+        `<button type="button" id="pfRevert" class="caution"${dirty ? "" : " disabled"}>Revert</button>`]}))}
     ${sec("may", "What you may do", `
         ${wm.may.length ? factGrid(wm.may) : `<div class="hint">nothing yet: an administrator gives you a role</div>`}`)}
-    ${sec("password", "Password", `
-        <div class="logset">
-          <div class="logdays setrow col ctlrow">
-            ${lbl("pfCur", "Current password")}
-            <input id="pfCur" type="password" autocomplete="current-password">
-            <div class="notice bad" id="pfCurWhy" hidden></div>
-          </div>
-          <div class="logdays setrow col ctlrow">
-            ${lbl("pfNew", "New password", "at least 8 characters; every browser signed in as you signs out")}
-            <input id="pfNew" type="password" autocomplete="new-password">
-            <div class="notice bad" id="pfNewWhy" hidden></div>
-          </div>
-          <div class="logdays setrow col ctlrow">
-            ${lbl("pfNew2", "New password again")}
-            <input id="pfNew2" type="password" autocomplete="new-password">
-            <div class="notice bad" id="pfNew2Why" hidden></div>
-          </div>
-          <div class="actbar">
-            <span class="state"></span>
-            <button type="button" id="pfPasswd" disabled>Change password</button>
-          </div>
-        </div>`)}
+    ${sec("password", "Password", formBox({
+      // The one in use on a line of its own, the new one and its repeat
+      // side by side under it.
+      groups: [{fields: [formField("pfCur", "Current password", `<input id="pfCur" type="password" autocomplete="current-password"><div class="notice bad" id="pfCurWhy" hidden></div>`)]},
+        {fields: [formField("pfNew", "New password", `<input id="pfNew" type="password" autocomplete="new-password"><div class="notice bad" id="pfNewWhy" hidden></div>`,
+          {help: "at least 8 characters; every browser signed in as you signs out"}),
+        formField("pfNew2", "New password again", `<input id="pfNew2" type="password" autocomplete="new-password"><div class="notice bad" id="pfNew2Why" hidden></div>`)]}],
+      foot: [`<button type="button" id="pfPasswd" disabled>Change password</button>`]}))}
     ${sec("twofactor", "Two-factor sign-in", profileTwoFactor(profile.two_factor || {}, !!profile.two_factor_required))}
     ${keyMineSection()}
+    ${profileAgentsSection()}
     ${sec("terminal", "Your terminal", profileTerminal())}
     ${profile.smb ? docSection("profile", "shares", "Your shares", profile.smb.rows?.length ? String(profile.smb.rows.length) : "", profileShares(profile.smb)) : ""}
     ${docSection("profile", "reach", "Where the bell reaches you", (pfReach?.dest || []).length ? String(pfReach.dest.length) : "", profileReach())}
@@ -188,9 +176,56 @@ function renderProfileInto(i){
   wireKeyMine(d.el);
   wireTerminalLook(d.el);
   wireShares(d.el);
+  wireProfileAgents(d.el);
 }
 
-// Your shares (R164 step 1): the SMB shares on the controller's own machine
+// Your coding agents: each agent with a sign-in of its own on
+// each node this person may sign in on, a person's own connection and so on
+// their Profile (the connections rule), where the Installed page has it one
+// node at a time. Which rows there are is the profile read's (scoped as a
+// sign-in is); whether each is signed in is the status's, so a sign-in
+// finishing shows here at once. Sign in runs the flow on this page, its link
+// and its code under the table while it runs.
+const PF_AGENT_COLS = [{label: "Agent"}, {label: "Node", w: "minmax(0,.8fr)"}, {label: "Signed in as", w: "minmax(0,1.3fr)"}, {act: true, w: "8rem"}];
+// A row's node as the sign-in's own block reads one: answering, since the
+// block is drawn only for a flow the server started there.
+const pfAgentNode = r => ({id: r.node, name: r.node_name, state: "online", live: true, reported: {session: {up: true}}});
+function profileAgentsSection(){
+  const rows = profile?.agent_signins || [];
+  const on = rows.filter(r => agentOn(r.agent, r.node)).length;
+  const lg = state?.signin || {};
+  const flow = lg.running ? rows.find(r => r.node === lg.node && r.agent === agentOr(lg.agent).id) : null;
+  const body = !rows.length
+    ? `<div class="empty">No node your spaces work on has a coding agent with a sign-in of its own yet: the Library installs one on a node.</div>`
+    : tblWrap(PF_AGENT_COLS, rows.map(r => {
+        const me = agentOn(r.agent, r.node), busyOn = me ? signinBusy({id: r.node}, r.agent) : [];
+        const why = r.cannot || (busyOn.length ? `end your ${r.agent_name} session${busyOn.length === 1 ? "" : "s"} on ${busyOn.join(", ")} first` : "");
+        const running = flow === r;
+        const who = me ? `${esc(me.email)}${me.plan ? ` <span class="dim">· ${esc(me.plan)}</span>` : ""}`
+          : `<span class="warn">not signed in</span>`;
+        const btn = running ? `<button type="button" disabled>Signing in</button>`
+          : me ? `<button type="button" class="caution" data-pfagent="out" data-node="${esc(r.node)}" data-agent="${esc(r.agent)}" data-nname="${esc(r.node_name)}"${why ? " disabled" : ""}>Sign out</button>`
+          : `<button type="button" data-pfagent="in" data-node="${esc(r.node)}" data-agent="${esc(r.agent)}"${why || lg.running ? " disabled" : ""}>Sign in</button>`;
+        return `<div class="row" data-pfagentrow="${esc(r.node)}:${esc(r.agent)}">${tblLine(PF_AGENT_COLS, [
+          esc(r.agent_name), esc(r.node_name), who + (why ? `<div class="sub">${esc(why)}</div>` : ""), btn])}</div>`;
+      }).join(""), "pfagents")
+      + (flow ? `<div class="pfagentflow">${signinBlock(pfAgentNode(flow), flow.agent)}</div>` : "");
+  return docSection("profile", "agents", "Your coding agents", rows.length ? `${on} of ${rows.length} signed in` : "",
+    `<div class="row stack2"><div class="grow">${body}
+      <div class="hint">A sign-in is one node's alone: each node you work on is signed in on its own row.</div></div></div>`);
+}
+function wireProfileAgents(root){
+  const flow = root.querySelector(".pfagentflow");
+  if (flow) wireSignin(flow);
+  root.querySelectorAll("[data-pfagent]").forEach(b => b.onclick = async () => {
+    const {node, agent, nname} = b.dataset;
+    if (b.dataset.pfagent === "in") await signIn(node, b, agent);
+    else await signOut(node, b, agent, nname);
+    readMoved("profile"); drawPanes();
+  });
+}
+
+// Your shares: the SMB shares on the controller's own machine
 // this account may reach (named on them, or everybody as a guest), each
 // with the address to map it by on Windows and on a Mac, and the SMB
 // password, set here and never shown: the machine keeps what Samba keeps.
@@ -200,36 +235,32 @@ function profileShares(sm){
       <div class="name">${esc(r.name)}${r.ro ? ` <span class="pill">read-only</span>` : ""}${r.guest ? ` <span class="pill">everybody</span>` : ""}${r.tm ? ` <span class="pill">Time Machine</span>` : ""}</div>
       <div class="sub"><code>\\${esc(host)}\${esc(r.name)}</code> on Windows, <code>smb://${esc(host)}/${esc(r.name)}</code> on a Mac${addr ? `, or by the address ${esc(addr)}` : ""}</div>
     </div></div>`).join("");
-  // Kept only while a share names you (R243): made from your password as you next sign in.
+  // Kept only while a share names you: made from your password as you next sign in.
   const when = sm.follows ? "your shares use your sign-in password" : sm.at ? `a separate password, set ${esc(ago(sm.at))}`
     : sm.named ? "none yet: sign in again and your shares use your sign-in password" : "nothing is kept for shares while none names you";
   return `<div class="row stack2"><div class="grow">
     ${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No share names you yet. An administrator names you on one from the Storage page.</div>`}
-    <div class="logset">
-      <div class="logdays setrow col ctlrow">
-        ${lbl("pfSmb", "A separate password for shares", "only if you want one: a share asks for your name and, unless you set this, your sign-in password. At least 8 characters")}
-        <input id="pfSmb" type="password" autocomplete="new-password">
-      </div>
-      <div class="logdays setrow col ctlrow">
-        ${lbl("pfSmb2", "The same again")}
-        <input id="pfSmb2" type="password" autocomplete="new-password">
-      </div>
-      <div class="actbar">
-        <span class="state">${when}${sm.set ? ` · sign in to a share as <code>${esc(profile.name)}</code>` : ""}</span>
-        ${sm.set ? `<button type="button" id="pfSmbClear">Clear</button>` : ""}
-        <button type="button" id="pfSmbSet" class="primary" disabled>${sm.set ? "Change" : "Set"}</button>
-      </div>
-    </div></div></div>`;
+    ${formBox({fields: [
+      formField("pfSmb", "A separate password for shares", `<input id="pfSmb" type="password" autocomplete="new-password">`,
+        {help: "only if you want one: a share asks for your name and, unless you set this, your sign-in password. At least 8 characters"}),
+      formField("pfSmb2", "The same again", `<input id="pfSmb2" type="password" autocomplete="new-password">`),
+      formField("pfSmbCur", "Your sign-in password", `<input id="pfSmbCur" type="password" autocomplete="current-password">`,
+        {help: "so a browser left signed in cannot give somebody your files"})],
+      state: `<span class="state">${when}${sm.set ? ` · sign in to a share as <code>${esc(profile.name)}</code>` : ""}</span>`,
+      foot: [sm.set ? `<button type="button" id="pfSmbClear">Clear</button>` : "", `<button type="button" id="pfSmbSet" class="primary" disabled>${sm.set ? "Change" : "Set"}</button>`]})}
+    </div></div>`;
 }
 function wireShares(root){
-  const a = root.querySelector("#pfSmb"), b = root.querySelector("#pfSmb2"), set = root.querySelector("#pfSmbSet"), clear = root.querySelector("#pfSmbClear");
+  const a = root.querySelector("#pfSmb"), b = root.querySelector("#pfSmb2"), cur = root.querySelector("#pfSmbCur"),
+        set = root.querySelector("#pfSmbSet"), clear = root.querySelector("#pfSmbClear");
   if (!a || !b || !set) return;
-  const check = () => { set.disabled = !(a.value.length >= 8 && a.value === b.value); };
+  const check = () => { set.disabled = !(a.value.length >= 8 && a.value === b.value && cur?.value); };
   a.oninput = b.oninput = check;
+  if (cur) cur.oninput = check;
   const post = async (btn, password, word) => {
     busy(btn, word);
     try{
-      const j = await postJSON("/api/profile", {action: "smb-password", password});
+      const j = await postJSON("/api/profile", {action: "smb-password", password, current: password ? cur?.value || "" : ""});
       if (j.error){ notify(j.error, true); return; }
       notify(password ? "your separate share password is set: the machine takes it up within a minute" : "cleared: sign in again and your shares follow your password");
       await loadProfile();
@@ -242,7 +273,7 @@ function wireShares(root){
   };
 }
 
-// Your terminal (R133 step 10): its text size, cursor and colors, yours in
+// Your terminal: its text size, cursor and colors, yours in
 // every tab of AerieOS's own terminal, applied as picked as the gear's
 // appearance is. A project's own colors, in your settings for it, win there.
 const PF_TERM = [
@@ -255,24 +286,24 @@ const PF_TERM = [
 function profileTerminal(){
   const look = state?.term_look || {}, scheme = look.scheme || "default";
   const mine = (look.colors || {})[scheme] || {}, pal = termPalette(scheme, mine);
-  // Under the preset, each of its colors with its own swatch (the operator,
-  // 25 Oct): a change is this person's to that preset, Reset takes it away.
+  // Under the preset, each of its colors with its own swatch:
+  // a change is this person's to that preset, Reset takes it away.
   const swatch = ([k, name]) => `<label class="tcolor${k in mine ? " mine" : ""}">
       <input type="color" data-pftcolor="${k}" value="${esc(pal[k] || "#000000")}" aria-label="${esc(name)}">
       <span>${esc(name)}</span></label>`;
-  return `<div class="logset">${PF_TERM.map(([k, label, opts, dflt]) => `
-      <div class="logdays setrow col ctlrow">
-        ${lbl("pfTerm_" + k, label)}
-        <select id="pfTerm_${k}" data-pfterm="${k}">${opts.map(([v, w]) =>
-          `<option value="${v}"${String(look[k] ?? dflt) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select>
-      </div>`).join("")}
-      <div class="logdays setrow ctlrow"><label class="ndcap"><input type="checkbox" data-pfterm="blink"${look.blink === false ? "" : " checked"}> The cursor blinks</label></div>
-    </div>
-    <div class="field">${lbl("pfTermColors", `The colors of ${PF_TERM[2][2].find(([v]) => v === scheme)?.[1] || scheme}`)}
-      <div class="tcolors" id="pfTermColors">${TERM_COLOR_NAMES.map(swatch).join("")}</div>
-      ${Object.keys(mine).length ? `<div class="actbar"><span class="state">${Object.keys(mine).length} of them yours</span>
-        <button type="button" data-pftreset>Reset to the preset</button></div>` : ""}</div>
-    <div class="field">${lbl("pfTermPreview", "How it looks")}<div id="pfTermPreview">${termPreview(pal, look)}</div></div>`;
+  // A form whose fields take effect as they change, as the color scheme
+  // does: a look is looked at, so its foot is Reset alone, there when some
+  // of the colors are this person's own.
+  const n = Object.keys(mine).length;
+  return formBox({groups: [
+      {fields: [...PF_TERM.map(([k, label, opts, dflt]) => formField("pfTerm_" + k, label, `<select id="pfTerm_${k}" data-pfterm="${k}">${opts.map(([v, w]) =>
+          `<option value="${v}"${String(look[k] ?? dflt) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select>`)),
+        `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" data-pfterm="blink"${look.blink === false ? "" : " checked"}> The cursor blinks</label></div>`]},
+      {fields: [formField("pfTermColors", `The colors of ${PF_TERM[2][2].find(([v]) => v === scheme)?.[1] || scheme}`,
+          `<div class="tcolors" id="pfTermColors">${TERM_COLOR_NAMES.map(swatch).join("")}</div>`, {wide: true}),
+        formField("pfTermPreview", "How it looks", `<div id="pfTermPreview">${termPreview(pal, look)}</div>`, {wide: true})]}],
+    state: n ? `<span class="state">${n} of them yours</span>` : "",
+    foot: n ? [`<button type="button" data-pftreset>Reset to the preset</button>`] : []});
 }
 // The look as the fields say it now, the colors changed of the scheme picked.
 function termLookPicked(root){
@@ -317,7 +348,7 @@ function wireTerminalLook(root){
 // Disconnect: asked, then that device signed out; the app finds its token
 // refused on its next call and says to sign in again. One of another
 // account's, on the Users page, is an administrator's to cut off for them.
-// Where the bell reaches you (R149, reach.py): each destination a row
+// Where the bell reaches you (reach.py): each destination a row
 // with its kind, name, what it takes and its quiet window, Test and Remove;
 // Add opens the form for one kind, its fields the channel's own. A secret
 // field (a token, a webhook address) says only that it is set.
@@ -334,7 +365,7 @@ function loadReach(){
 }
 
 
-// One block per channel kind (R173, the operator, 28 Oct: the Add pulldown
+// One block per channel kind (the Add pulldown
 // hid that several can be on): each a row with its switch, its destinations
 // under it and Add for another of that kind, the form opening in place.
 function profileReach(){
@@ -357,26 +388,24 @@ function profileReach(){
       <div class="field"><div class="addbar ctlrow" data-add="reach-${esc(k)}"${form ? " hidden" : ""}><button type="button" data-reachadd="${esc(k)}">${mine.length ? `Add another ${esc(c.label)}` : `Set up ${esc(c.label)}`}</button></div></div>`,
       {cls: on ? "ok" : "", item: true});
   }).join("");
-  return `${dests.length ? "" : `<div class="field"><div class="hint">Nothing yet. The bell's rows reach you here as well as on the page: an ask waiting on you, what a node needs, a red CI run, an invitation, a file changed in two places. More than one can be on at once.</div></div>`}${blocks}`;
+  return `${dests.length ? "" : `<div class="field"><div class="hint">Nothing yet: the bell's rows can reach you here too (an ask waiting on you, what a node needs, a red CI run), on as many as you add.</div></div>`}${blocks}`;
 }
 
 function profileReachForm(f, ch, kinds){
   const c = ch[f.kind] || {label: f.kind, fields: []};
   const was = (pfReach?.dest || []).find(d => d.id === f.id) || {};
-  return `<div class="reachform" data-reachform="${esc(f.kind)}">
-    <div class="field"><div class="hint">${esc(c.label)}${f.kind === "email" && !pfReach?.mail ? ": no mail server is set yet (Controller settings, Mail), so nothing is sent until one is" : ""}</div></div>
-    <div class="field">${lbl("pfReachName", "Name")}<input id="pfReachName" type="text" value="${esc(was.name || c.label)}" autocomplete="off"></div>
-    ${c.fields.map(([n, label, secret]) => `<div class="field">${lbl("pfReachF_" + n, label)}
-      <input id="pfReachF_${esc(n)}" data-reachf="${esc(n)}" type="${secret ? "password" : "text"}" value="${esc(secret ? "" : (was.fields || {})[n] || "")}" placeholder="${secret && (was.fields || {})[n] ? "set: type to replace" : ""}" autocomplete="off" spellcheck="false"></div>`).join("")}
-    <div class="field">${lbl("pfReachKinds", "Takes")}<div class="chips">${kinds.map(([k, w]) => `<label class="chip"><input type="checkbox" data-reachk="${esc(k)}" ${!was.kinds || was.kinds.includes(k) ? "checked" : ""}> ${esc(w)}</label>`).join("")}</div></div>
-    <div class="prefrow ctlrow">
-      <div class="setrow col ctlrow">${lbl("pfReachQf", "Quiet from")}<input id="pfReachQf" type="time" value="${esc(was.quiet?.from || "")}"></div>
-      <div class="setrow col ctlrow">${lbl("pfReachQt", "until")}<input id="pfReachQt" type="time" value="${esc(was.quiet?.to || "")}"></div>
-    </div>
-    <div class="field"><div class="hint">Nothing is sent inside the quiet window; what came up then is sent once it ends.</div></div>
-    <div class="actbar"><span class="state" id="pfReachSaid"></span><span class="sp"></span>
-      <button type="button" data-reachcancel>Cancel</button><button type="button" class="primary" data-reachsave>Save</button></div>
-  </div>`;
+  // One form: what it is, its name and the channel's own fields, what
+  // it takes, and the quiet window, Cancel and Save at the foot.
+  return `<div class="reachform" data-reachform="${esc(f.kind)}">${formBox({fields: [
+    `<div class="fcell fwide"><div class="hint">${esc(c.label)}${f.kind === "email" && !pfReach?.mail ? ": no mail server is set yet (Controller settings, Mail), so nothing is sent until one is" : ""}</div></div>`,
+    formField("pfReachName", "Name", `<input id="pfReachName" type="text" value="${esc(was.name || c.label)}" autocomplete="off">`),
+    ...c.fields.map(([n, label, secret]) => formField("pfReachF_" + n, label, `<input id="pfReachF_${esc(n)}" data-reachf="${esc(n)}" type="${secret ? "password" : "text"}" value="${esc(secret ? "" : (was.fields || {})[n] || "")}" placeholder="${secret && (was.fields || {})[n] ? "set: type to replace" : ""}" autocomplete="off" spellcheck="false">`)),
+    formField("pfReachKinds", "Takes", `<div class="fticks" id="pfReachKinds">${kinds.map(([k, w]) => `<label class="ndcap"><input type="checkbox" data-reachk="${esc(k)}" ${!was.kinds || was.kinds.includes(k) ? "checked" : ""}> ${esc(w)}</label>`).join("")}</div>`, {wide: true}),
+    formField("pfReachQf", "Quiet from", `<input id="pfReachQf" type="time" value="${esc(was.quiet?.from || "")}">`),
+    formField("pfReachQt", "until", `<input id="pfReachQt" type="time" value="${esc(was.quiet?.to || "")}">`),
+    `<div class="fcell fwide"><div class="hint">Nothing is sent inside the quiet window; what came up then is sent once it ends.</div></div>`],
+    state: `<span class="state" id="pfReachSaid"></span>`,
+    foot: [`<button type="button" data-reachcancel>Cancel</button>`, `<button type="button" class="primary" data-reachsave>Save</button>`]})}</div>`;
 }
 
 function wireReach(root){
@@ -386,9 +415,11 @@ function wireReach(root){
     if (d){ pfReachForm = {kind: d.kind, id: d.id}; readMoved("profile"); drawPanes(); }
   });
   // The switch: off keeps its settings, so a kind is turned on again as it was.
+  // The row says it on the press (pfReachNow), and the list is read after.
   root.querySelectorAll("[data-reachon]").forEach(i => i.onchange = async () => {
-    const r = await pfTf({action: "reach-on", id: i.dataset.reachon, on: i.checked});
-    if (r.error) notify(r.error, true);
+    const id = i.dataset.reachon, on = i.checked;
+    await drawNow(() => pfReachNow(dest => dest.map(d => d.id === id ? {...d, on} : d)),
+                  () => pfTf({action: "reach-on", id, on}));
     loadReach();
   });
   root.querySelectorAll("[data-reachcancel]").forEach(b => b.onclick = () => { pfReachForm = null; readMoved("profile"); drawPanes(); });
@@ -401,7 +432,7 @@ function wireReach(root){
     busy(b, "Saving");
     const r = await pfTf({action: "reach-set", id: pfReachForm?.id || "", kind: pfReachForm?.kind, name: form.querySelector("#pfReachName")?.value || "",
                           fields, kinds, quiet: qf && qt ? {from: qf, to: qt} : null});
-    if (r.error){ const s = form.querySelector("#pfReachSaid"); if (s){ s.textContent = r.error; s.classList.add("bad"); } b.disabled = false; b.textContent = "Save"; return; }
+    if (r.error){ const s = form.querySelector("#pfReachSaid"); if (s){ s.textContent = r.error; s.classList.add("bad"); } unbusy(b, "Save"); return; }
     pfReachForm = null;
     notify(`the bell reaches you at ${r.dest.name}`);
     loadReach();
@@ -413,35 +444,62 @@ function wireReach(root){
     loadReach();
   });
   root.querySelectorAll("[data-reachrm]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.reachrm;
     if (!await askYes("Remove this destination? The bell stays on the page.", {verb: "Remove", danger: true})) return;
-    busy(b, "Removing");
-    await pfTf({action: "reach-remove", id: b.dataset.reachrm});
+    await drawNow(() => pfReachNow(dest => dest.filter(d => d.id !== id)),
+                  () => pfTf({action: "reach-remove", id}));
     loadReach();
   });
 }
+// A destination's switch or its removal, drawn on the press
+// (a press must never look as if nothing happened): `to` is the list
+// as it will be. drawNow's first half; what it gives back puts it back.
+function pfReachNow(to){
+  const was = pfReach;
+  pfReach = {...was, dest: to(was?.dest || [])};
+  readMoved("profile"); drawPanes();
+  return () => { pfReach = was; readMoved("profile"); drawPanes(); };
+}
 
+// A browser signed out or a device disconnected leaves its table on the press,
+// and comes back saying why on a refusal; the list
+// is read again after.
 function wireDeviceOut(root){
   root.querySelectorAll("[data-pfsignout]").forEach(b => b.onclick = async () => {
-    // Signing a browser out asks nothing (R265): it signs in again.
-    busy(b, "Signing out");
-    const j = await postJSON("/api/profile", {action: "signin-out", id: b.dataset.pfsignout});
-    if (j.error) notify(j.error, true);
-    else if (j.this){ location.href = "/login"; return; }
+    // Signing a browser out asks nothing: it signs in again.
+    const id = b.dataset.pfsignout;
+    const j = await drawNow(() => pfGone("signins", id), () => postJSON("/api/profile", {action: "signin-out", id}));
+    // This very browser signed out: a sign-out, so the next sign-in here
+    // opens on Home (signOutGo).
+    if (j.this && !j.error){ signOutGo("/login"); return; }
     await loadProfile();
   });
   root.querySelectorAll("[data-pfdevout]").forEach(b => b.onclick = async () => {
-    const of = b.dataset.devof || "";
-    const d = [...(profile?.devices || []), ...(usersList || []).flatMap(u => u.devices || [])].find(x => x.id === b.dataset.pfdevout);
+    const of = b.dataset.devof || "", id = b.dataset.pfdevout;
+    const d = [...(profile?.devices || []), ...(usersList || []).flatMap(u => u.devices || [])].find(x => x.id === id);
     if (!await askYes(`Disconnect ${d ? d.name : "this device"}${of ? ` of ${of}` : ""}? It stops syncing at once and signs in again to come back.`)) return;
-    busy(b, "Disconnecting");
-    const j = await postJSON(of ? "/api/users" : "/api/profile",
-      of ? {action: "device-signout", name: of, device: b.dataset.pfdevout} : {action: "device-signout", device: b.dataset.pfdevout});
-    if (j.error) notify(j.error, true);
+    await drawNow(() => of ? pfDeviceGone(of, id) : pfGone("devices", id), () => postJSON(of ? "/api/users" : "/api/profile",
+      of ? {action: "device-signout", name: of, device: id} : {action: "device-signout", device: id}));
     await (of ? loadUsers() : loadProfile());
   });
 }
+// drawNow's first half for one row of the profile's own lists (`key`, as
+// the profile read has it), and for a device of another account on the
+// Users page; what each gives back puts the row back.
+function pfGone(key, id){
+  const was = profile;
+  profile = {...was, [key]: (was?.[key] || []).filter(x => x.id !== id)};
+  readMoved("profile"); drawPanes();
+  return () => { profile = was; readMoved("profile"); drawPanes(); };
+}
+function pfDeviceGone(of, id){
+  const was = usersList;
+  usersList = (usersList || []).map(u => u.name === of ? {...u, devices: (u.devices || []).filter(x => x.id !== id)} : u);
+  readMoved("users"); drawPanes();
+  return () => { usersList = was; readMoved("users"); drawPanes(); };
+}
 
-// A conversation read here (R83): its turns as the reader route gives them,
+// A conversation read here: its turns as the reader route gives them,
 // the newest part of a long one, with the commands folded under Claude's.
 async function openConversation(project, id){
   const m = $("cvModal"), body = $("cvBody");
@@ -453,8 +511,8 @@ async function openConversation(project, id){
   const tz = userTZ() || Intl.DateTimeFormat().resolvedOptions().timeZone || "";
   const j = await getJSON(`/api/transcript?project=${encodeURIComponent(project)}&id=${encodeURIComponent(id)}&as=turns&tz=${encodeURIComponent(tz)}`);
   if (j.error){ drawHTML(body, `<div class="notice bad">${esc(j.error)}</div>`); return; }
-  // The agent the conversation is with (R95): Claude, or the one it names.
-  const WHO = {you: "You", claude: j.agent_name || "Claude", system: "System"};
+  // The agent the conversation is with: Claude, or the one it names.
+  const WHO = {you: "You", [AGENT_SESSION_WORD]: j.agent_name || agentFirst()?.name || "", system: "System"};
   drawHTML(body, (j.turns || []).map(t => `<div class="cvturn ${esc(t.who)}">
       <div class="cvwho">${esc(WHO[t.who] || t.who)}${t.at ? ` · ${esc(t.at)}` : ""}</div>
       ${t.text ? `<div class="cvtext">${esc(t.text)}</div>` : ""}
@@ -465,7 +523,7 @@ async function openConversation(project, id){
   body.scrollTop = body.scrollHeight;
 }
 function wireProfile(root){
-  const p = {...(profile?.profile || {}), account: profile?.name};
+  const p = {...(profile?.profile || {}), account: profile?.name, tz: state?.tz || ""};
   root.querySelectorAll("[data-pf]").forEach(inp => inp.oninput = () => {
     const k = inp.dataset.pf;
     if (inp.value === (p[k] ?? "")) delete profileDraft[k];
@@ -495,8 +553,16 @@ function wireProfile(root){
       const el = root.querySelector("#" + id);
       if (el && el.value && !el.checkValidity()) return notify(`${el.value} is not an email address`, true);
     }
+    // The time zone is the account's own preference, kept with its theme.
+    const tz = body.tz;
+    delete body.tz;
     busy(save, "Saving");
     try{
+      if (tz !== undefined && tz !== (state?.tz || "")){
+        const t = await postJSON("/api/users", {action: "prefs", prefs: {tz}});
+        if (t.error) return notify(t.error, true);
+        if (state) state.tz = tz;
+      }
       const j = await postJSON("/api/profile", {action: "save", profile: body, account});
       if (j.error) return notify(j.error, true);
       for (const k of Object.keys(profileDraft)) delete profileDraft[k];
@@ -510,7 +576,7 @@ function wireProfile(root){
   // Change password wakes once the current one is typed and the new one is
   // 8 or more, typed the same twice; what is wrong is said under the field
   // it is about as it is typed, and the server's refusal lands there too,
-  // never only in a toast (B90, Add user's B37).
+  // never only in a toast.
   const pw = root.querySelector("#pfPasswd");
   const fld = id => root.querySelector("#" + id);
   const sayAt = (id, t) => { setText(fld(id + "Why"), t); setHidden(fld(id + "Why"), !t); };
@@ -540,7 +606,7 @@ function wireProfile(root){
   };
 }
 
-// ---- two-factor sign-in (R127) ----
+// ---- two-factor sign-in ----
 // Profile's section: the authenticator app (added by its QR and a first
 // code), passkeys by name, the recovery codes left and new ones, and the
 // browsers remembered for 30 days. What is set up here is asked at every
@@ -561,10 +627,9 @@ function profileTwoFactor(tf, required){
       t.on ? `<button type="button" data-tf="totp-remove">Remove</button>` : pfTotp ? "" : `<button type="button" data-tf="totp-add">Add</button>`)}
     ${pfTotp ? `<div class="tfadd"><div class="tfqr">${pfTotp.qr}</div>
       <div class="hint">Scan it with the app, or type the secret: <code>${esc(pfTotp.secret)}</code></div>
-      <div class="logdays setrow col ctlrow">${lbl("pfTfCode", "The code the app shows")}
-        <input id="pfTfCode" autocomplete="one-time-code" inputmode="numeric" spellcheck="false"></div>
-      <div class="actbar"><span class="state" id="pfTfSaid"></span>
-        <button type="button" data-tf="totp-cancel">Cancel</button><button type="button" class="primary" data-tf="totp-confirm">Turn it on</button></div></div>` : ""}
+      ${formBox({fields: [formField("pfTfCode", "The code the app shows", `<input id="pfTfCode" autocomplete="one-time-code" inputmode="numeric" spellcheck="false">`)],
+        state: `<span class="state" id="pfTfSaid"></span>`,
+        foot: [`<button type="button" data-tf="totp-cancel">Cancel</button>`, `<button type="button" class="primary" data-tf="totp-confirm">Turn it on</button>`]})}</div>` : ""}
     ${keys.map(k => line(`Passkey: ${esc(k.name || "a passkey")}`, `added ${esc(ago(k.added))}${k.used ? `, last used ${esc(ago(k.used))}` : ""}`,
       `<button type="button" data-tf="passkey-remove" data-id="${esc(k.id)}">Remove</button>`)).join("")}
     ${window.PublicKeyCredential ? line("Add a passkey", "this device's own, or a security key", `<button type="button" data-tf="passkey-add">Add a passkey</button>`) : ""}
@@ -602,7 +667,16 @@ function wireTwoFactor(root){
   const redraw = async () => { await loadProfile(); readMoved("profile"); drawPanes(); };
   root.querySelectorAll("[data-tf]").forEach(b => b.onclick = async () => {
     const what = b.dataset.tf;
-    if (what === "totp-add"){ pfTotp = await pfTf({action: "2fa-totp-begin"}); readMoved("profile"); drawPanes(); return; }
+    // Adding to a sign-in that has a factor already takes it first, as a
+    // removal does: a browser left signed in adds none of its own.
+    const proof = async () => profile?.two_factor?.on ? await pfFresh() : {};
+    if (what === "totp-add"){
+      const fresh = await proof();
+      if (!fresh) return;
+      const r = await pfTf({action: "2fa-totp-begin", ...fresh});
+      if (r.error){ notify(r.error, true); return; }
+      pfTotp = r; readMoved("profile"); drawPanes(); return;
+    }
     if (what === "totp-cancel"){ pfTotp = null; readMoved("profile"); drawPanes(); return; }
     if (what === "codes-done"){ pfCodes = null; readMoved("profile"); drawPanes(); return; }
     if (what === "totp-confirm"){
@@ -614,8 +688,11 @@ function wireTwoFactor(root){
     }
     if (what === "passkey-add"){
       try{
-        const o = await pfTf({action: "2fa-passkey-begin"});
-        // The PRF extension asked for at creation (R157): an authenticator
+        const fresh = await proof();
+        if (!fresh) return;
+        const o = await pfTf({action: "2fa-passkey-begin", ...fresh});
+        if (o.error){ notify(o.error, true); return; }
+        // The PRF extension asked for at creation: an authenticator
         // that answers it can hold a key of the person's own.
         const c = await navigator.credentials.create({publicKey: {challenge: pfU8(o.challenge), rp: {name: "AerieOS", id: location.hostname},
           user: {id: pfU8(o.user), name: o.name, displayName: o.name}, pubKeyCredParams: [{type: "public-key", alg: -7}],
@@ -631,8 +708,12 @@ function wireTwoFactor(root){
         return redraw();
       }catch(e){ if (e.name !== "NotAllowedError") notify("the passkey was not made: " + (e.message || e), true); return; }
     }
+    // A remembered browser forgotten, or a factor removed, leaves its row on
+    // the press (pfTfNow), and comes back saying why on a refusal.
     if (what === "trust-remove"){
-      await pfTf({action: "2fa-trust-remove", id: b.dataset.id});
+      const id = b.dataset.id;
+      await drawNow(() => pfTfNow(tf => ({...tf, trusted: (tf.trusted || []).filter(x => x.id !== id)})),
+                    () => pfTf({action: "2fa-trust-remove", id}));
       return redraw();
     }
     // A removal or new recovery codes: a fresh second factor first.
@@ -640,13 +721,26 @@ function wireTwoFactor(root){
       if (what !== "recovery" && !await askYes(what === "totp-remove" ? "Remove the authenticator app from your sign-in?" : "Remove this passkey from your sign-in?", {verb: "Remove", danger: true})) return;
       const fresh = await pfFresh();
       if (!fresh) return;
+      const id = b.dataset.id;
       const r = what === "recovery" ? await pfTf({action: "2fa-recovery", ...fresh})
-        : await pfTf({action: "2fa-remove", what: what === "totp-remove" ? "totp" : "passkey:" + b.dataset.id, ...fresh});
-      if (r.error){ notify(r.error, true); return; }
+        : await drawNow(() => pfTfNow(tf => what === "totp-remove" ? {...tf, totp: {...(tf.totp || {}), on: false}}
+                                                                    : {...tf, passkeys: (tf.passkeys || []).filter(k => k.id !== id)}),
+                        () => pfTf({action: "2fa-remove", what: what === "totp-remove" ? "totp" : "passkey:" + id, ...fresh}));
+      if (r.error){ if (what === "recovery") notify(r.error, true); return; }
       if (r.recovery?.length) pfCodes = r.recovery;
       return redraw();
     }
   });
+}
+
+// The two-factor section as it will be (`to` of what the profile read has),
+// drawn on the press: drawNow's first half, and what it gives back puts it
+// back.
+function pfTfNow(to){
+  const was = profile;
+  profile = {...was, two_factor: to(was?.two_factor || {})};
+  readMoved("profile"); drawPanes();
+  return () => { profile = was; readMoved("profile"); drawPanes(); };
 }
 
 // Profile opened at its Two-factor section: the bell's Set up.

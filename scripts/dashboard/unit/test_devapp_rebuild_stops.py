@@ -1,4 +1,4 @@
-"""aerie devapp rebuild when the rebuilt container stops as it starts (B804):
+"""aerie devapp rebuild when the rebuilt container stops as it starts:
 a controller refusing its state exits at once, and the verb read it running
 in that moment and said 'is up' with exit 0. It looks again a few seconds
 on, and one that has stopped by then is said and fails."""
@@ -60,9 +60,9 @@ class RebuiltAndStopped(unittest.TestCase):
         self.srv.server_close()
 
     def run_rebuild(self):
-        env = dict(os.environ, BB_CONTROLLER=f"http://127.0.0.1:{self.srv.server_address[1]}",
-                   BB_PROJECT="web", BB_AUTH_HEADER="Bearer x", BB_DEV_CONTAINER="site",
-                   BB_CONTROLLER_WAIT="0", PYTHONPATH=os.path.join(HERE, "..", "..", "lib"))
+        env = dict(os.environ, AERIE_CONTROLLER=f"http://127.0.0.1:{self.srv.server_address[1]}",
+                   AERIE_PROJECT="web", AERIE_AUTH_HEADER="Bearer x", AERIE_DEV_CONTAINER="site",
+                   AERIE_CONTROLLER_WAIT="0", PYTHONPATH=os.path.join(HERE, "..", "..", "lib"))
         return subprocess.run([sys.executable, VERBS, "rebuild"], env=env, capture_output=True,
                               text=True, timeout=90, check=False)
 

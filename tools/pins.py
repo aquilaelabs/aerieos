@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Moves the pins of what AerieOS ships: the toolchains (config/toolchains.json),
-the coding agents' recipes, the CI runners, the images its services run and
+the coding agents' packs, the CI runners, the images its services run and
 the programs the controller's image takes from their vendors as it is built.
 
 Whatever a row fetches from somewhere else is held to something the row
@@ -28,7 +28,7 @@ replaces the lock's set whole, leaving the row's other downloads alone.
                                       a row names holds the row where it is: said, and not a move.
                                       With nothing named and no table named, everything this tree
                                       ships that carries a pin: the toolchains, the coding agents'
-                                      recipes, the CI runners, the services' images and the
+                                      packs, the CI runners, the services' images and the
                                       image's own tools, so a release's pass is this one command.
                                       A row held by its publisher's signature is asked the same
                                       way for the version it carries, and one carrying none is said
@@ -52,12 +52,10 @@ replaces the lock's set whole, leaving the row's other downloads alone.
                                       one. A file is streamed and hashed, never kept. Exit 1 naming
                                       each file that is not its pin.
 
-The coding agents' install recipes are held the same way and are rows here too, each under the
-name its row in the Library has. A recipe's declared downloads are read from the one file that holds them
-(scripts/dashboard/agent-recipes.json, which the agent table reads), and a move writes the new
-version and digest back there and raises the recipe's rev: an installer with a version in its
-address moves with its track, a program a platform moves as one set, and a vendor's one moving
-script, which has nothing to track, is asked for the bytes it answers today.
+The coding agents this release carries are packs (packs/agents/NAME), and each is a row here
+too, under its pack's name: what its manifest declares (install.fetch) is read from its
+bbtool.json where it lies, and a move writes the new version and digests back there, a program a
+platform moving as one set.
 
 Two things of the controller's image are pinned where they lie, and are rows here too. The
 programs it takes from npm (config/image-npm, a folder a program: its package.json names the one
@@ -78,7 +76,7 @@ for several platforms, which covers each of them; a row may name the platforms i
 (platforms), and a tag whose list lacks one holds the row where it is.
 
     --file PATH     another table than config/toolchains.json. The official packs are written only
-                    for the shipped one, and the coding agents' recipes are read beside it alone.
+                    for the shipped one, and the coding agents' packs are read beside it alone.
                     A table lists its rows under toolchains, under runners, under services or
                     under tools: the CI runners a node installs are pinned the same way, in
                     scripts/dashboard/runner-pins.json, the images of AerieOS's own services
@@ -97,14 +95,19 @@ for several platforms, which covers each of them; a row may name the platforms i
                     is a row, named as its manifest names it. A pack's bbtool.json gives what it
                     declares (install.fetch) and what it asks a package manager for (install.lock,
                     whose requirements or lock are files of the pack's own folder); a shipped
-                    toolchain's pack its whole recipe (shipped), a coding agent's its install recipe
-                    (agent.install), a service's the images it runs (images); and a Docker app's
+                    toolchain's pack its whole recipe (shipped), a service's the images it runs
+                    (images); and a Docker app's
                     compose.yml the images its lines name, held for the platforms its bbapp.json
                     names. check, move, pin and verify read and write those files where they lie, a
                     manifest written back in the layout it had, so the catalog's scheduled pass is
                     one command too. What moved is the catalog's to commit and pin in its index
-                    (tools/packs-export.py --catalog DIR --entry FOLDER).
-    --agents PATH   another file of the coding agents' recipes than the shipped one.
+                    (tools/packs-export.py --catalog DIR --entry FOLDER). A move there adds an
+                    entry to the folder's history.json (packformat.HISTORY): the day, the version
+                    before and after, what moved, and the maker's notes for exactly the version now
+                    pinned, read from where the manifest's notes says they are; where they cannot
+                    be read the entry carries their address alone, and the move stands.
+    --says "..."    with move in a catalog: what the mover says of the change, kept on the entry.
+    --agents DIR    another folder of coding agents' packs than this tree's packs/agents.
     --version V     with pin or move and one NAME: that version, not the one the resolver finds (a
                     release whose files for every platform are not out yet).
 
@@ -124,8 +127,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -139,8 +144,8 @@ import packformat  # noqa: E402
 import sdkmeta  # noqa: E402
 
 TABLE = os.path.join(ROOT, "config", "toolchains.json")
-# The coding agents' install recipes, the one copy of them (agents.py RECIPES).
-AGENTS = os.path.join(ROOT, "scripts", "dashboard", "agent-recipes.json")
+# The coding agents this release carries, a pack's folder each (agents.py).
+AGENTS = agents.BUNDLED
 # A digest its publisher states that is no sha256 is checked while the file
 # is hashed, by these.
 ALSO = ("sha1", "sha512")
@@ -155,11 +160,11 @@ IMAGE_TOOLS = os.path.join(ROOT, "config", "image-tools.json")
 # Dockerfile whose FROM line names the image it is built on.
 IMAGE_NPM = os.path.join(ROOT, "config", "image-npm")
 DOCKERFILE = os.path.join(ROOT, "Dockerfile")
-# Everything this tree ships that carries a pin: each table, and the file
-# of the coding agents' recipes read beside the toolchains'; then what is
-# pinned where it lies, each path read as what it is (path_doc): the
-# image's npm programs and the Dockerfile's base image.
-SHIPPED = ((TABLE, AGENTS), (RUNNERS, ""), (SERVICES, ""), (IMAGE_TOOLS, ""))
+# Everything this tree ships that carries a pin: each table; the coding
+# agents' packs, a folder each (agent_docs); then what is pinned where it
+# lies, each path read as what it is (path_doc): the image's npm programs
+# and the Dockerfile's base image.
+SHIPPED = (TABLE, RUNNERS, SERVICES, IMAGE_TOOLS)
 SHIPPED_WHERE_IT_LIES = (IMAGE_NPM, DOCKERFILE)
 # The name a table's document lists its rows under: the toolchains', the
 # CI runners' (scripts/dashboard/runner-pins.json) and the image's own
@@ -981,7 +986,7 @@ def npm_doc(root):
                                                      "lock": load(lock) if os.path.isfile(lock) else {}}})
     if not rows:
         raise ValueError("no folder of it holds a package.json")
-    return {LISTS[3]: rows, "_list": LISTS[3], "_npm": root, "_file": root, "_agents": [], "_recipes": {"recipes": {}}, "_moved": set()}
+    return {LISTS[3]: rows, "_list": LISTS[3], "_npm": root, "_file": root, "_moved": set()}
 
 
 def npm_written(doc):
@@ -1009,7 +1014,7 @@ def dockerfile_doc(path, plats=("linux/amd64",)):
     if not refs:
         raise ValueError("it is built FROM no image")
     row = {"name": "image-base", "compose": True, "images": {ref: ref for ref in refs}, "platforms": list(plats)}
-    return {LISTS[2]: [row], "_list": LISTS[2], "_dockerfile": path, "_text": text, "_file": path, "_agents": [], "_recipes": {"recipes": {}}, "_moved": set()}
+    return {LISTS[2]: [row], "_list": LISTS[2], "_dockerfile": path, "_text": text, "_file": path, "_moved": set()}
 
 
 def dockerfile_repinned(text, moved_):
@@ -1018,20 +1023,20 @@ def dockerfile_repinned(text, moved_):
     return FROM_LINE.sub(lambda m: m.group("head") + moved_.get(m.group("ref"), m.group("ref")) + m.group("tail"), text)
 
 
-def path_doc(path, recipes=""):
+def path_doc(path):
     """What a path is read as in a table's place: a Dockerfile, a folder of
     npm programs, or a table."""
     if os.path.isdir(path):
         return npm_doc(path)
     if os.path.basename(path).startswith("Dockerfile"):
         return dockerfile_doc(path)
-    return table_doc(path, recipes)
+    return table_doc(path)
 
 
 def shipped_docs():
     """Every document of this tree that carries a pin: the tables, the
     image's npm programs and the image it is built FROM."""
-    return [table_doc(path, recipes) for path, recipes in SHIPPED] + [path_doc(path) for path in SHIPPED_WHERE_IT_LIES]
+    return [table_doc(path) for path in SHIPPED] + agent_docs(AGENTS)[0] + [path_doc(path) for path in SHIPPED_WHERE_IT_LIES]
 
 
 # ---- what a row is, and what would move ---------------------------------------
@@ -1199,6 +1204,106 @@ def lines(name, parts):
     return out
 
 
+# ---- an entry's history -------------------------------------------------------
+# What a move changed, written beside the manifest it moved
+# (packformat.HISTORY): the day, the version before and after, each part
+# that moved, the mover's own words (--says) and the maker's notes for
+# exactly the version now pinned, read from where the entry says they are
+# (its `notes`). Written in a checkout of the catalog, where an install
+# reads it at the pin its index names.
+def section_of(text, version):
+    """The part of a changelog under the heading that names `version`, up
+    to the next heading of its level or above, or ""."""
+    want = re.compile(r"(?<![0-9A-Za-z.])v?" + re.escape(version.removeprefix("v")) + r"(?![0-9A-Za-z])(?!\.[0-9])")
+    out, level = [], 0
+    for line in text.splitlines():
+        head = re.match(r"^(#{1,6})\s+(.*)$", line)
+        if level and head and len(head.group(1)) <= level:
+            break
+        if level:
+            out.append(line)
+        elif head and want.search(head.group(2)):
+            level = len(head.group(1))
+    return "\n".join(out).strip()
+
+
+def notes_text(notes, version):
+    """A maker's notes for `version` as plain text, read the way the
+    entry's `notes` says, or "" where it says the link alone."""
+    how, url = notes.get("from", "none"), packformat.notes_url(notes, version)
+    if how == "github-release":
+        owner, repo, tag = packformat.GITHUB_RELEASE.fullmatch(url).groups()
+        return packformat.notes_plain(sdkmeta.release_notes(f"{owner}/{repo}", urllib.parse.unquote(tag)))
+    if how == "section":
+        return packformat.notes_plain(section_of(sdkmeta.get(notes["file"].replace("{version}", version)), version))
+    return ""
+
+
+def pinned_before(root, folder):
+    """The commit the catalog's index pins `folder` at now, or "": what a
+    history entry is written after."""
+    try:
+        packs = load(os.path.join(root, "index.json")).get("packs")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    rel = os.path.relpath(os.path.abspath(folder), os.path.abspath(root))
+    e = next((p for p in packs if isinstance(p, dict) and str(p.get("path") or "").strip("/") == rel), None) if isinstance(packs, list) else None
+    return e["commit"] if e and packformat.COMMIT.fullmatch(str(e.get("commit") or "")) else ""
+
+
+def history_entry(before, now, moves, opts, folder, out):
+    """The entry a move adds: `before` and `now` are the manifest (or an
+    app's bbapp.json) before and after, `moves` the parts that moved."""
+    version, was = packformat.version_of(now), packformat.version_of(before)
+    e = {"on": time.strftime("%Y-%m-%d", time.gmtime())}
+    if version:
+        e["version"] = version
+    if was and was != version:
+        e["was"] = was
+    moved_ = [{"what": " ".join(str(p["what"]).split())[:120], "from": str(p.get("old") or "")[:80], "to": str(p.get("new") or "")[:80]}
+              for p in moves][:packformat.MOVED_MOST]
+    if moved_:
+        e["moved"] = moved_
+    if opts.get("says"):
+        e["says"] = " ".join(str(opts["says"]).split())[:packformat.SAYS_MAX]
+    notes = packformat.notes_of(now)
+    if notes and not packformat.notes_refused(notes) and version and version != was:
+        if packformat.notes_url(notes, version):
+            e["url"] = packformat.notes_url(notes, version)
+        try:
+            text = notes_text(notes, version)
+        except ERRORS as err:
+            # The move stands without them: the link is the entry's then.
+            text = ""
+            out(f"{now.get('name')}: its maker's notes for {version} could not be read ({said(err)}): the entry carries the link alone")
+        if text:
+            e["notes"] = text
+    after = pinned_before(opts["catalog"], folder) if opts.get("catalog") else ""
+    if after:
+        e["after"] = after
+    return e
+
+
+def history_written(folder, entry, out, name=""):
+    """`entry` put at the top of the folder's history, the oldest past the
+    most it holds dropped; nothing written where the result is no history
+    an install reads."""
+    path = os.path.join(folder, packformat.HISTORY)
+    had = []
+    if os.path.isfile(path):
+        had, errors = packformat.history_checked(load(path))
+        if errors:
+            out(f"{name}: its {packformat.HISTORY} is left as it was, being none an install reads: {errors[0]}")
+            return False
+    rows, errors = packformat.history_checked({"history": [entry, *had][:packformat.HISTORY_MOST]})
+    if errors:
+        out(f"{name}: no entry is added to its {packformat.HISTORY}: {errors[0]}")
+        return False
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(json.dumps({"history": rows}, indent=1, ensure_ascii=False) + "\n")
+    return True
+
+
 # ---- the verbs ----------------------------------------------------------------
 def load(path):
     with open(path, encoding="utf-8") as f:
@@ -1217,60 +1322,27 @@ def save(path, doc):
         f.write(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
 
 
-# ---- the coding agents' recipes --------------------------------------------------
-# A coding agent's install recipe declares its downloads in the shape a
-# row's source does, so it is read here as a row: its name the one its row
-# in the Library has, its source the recipe as the format reads one
-# (packformat.agent_source). The rows are kept beside the table's, never in
-# it, and a row that moved is written back into the recipes' own file.
-def agent_rows(recipes):
-    """[row] for the recipes of a recipes file's document, in its order.
-    One that says no steps declares nothing: it is a row with nothing
-    pinned, which check says by name."""
-    names = {a.id: a.tool or a.id for a in agents.TABLE}
-    # A source says only what the recipe says: no keys, no sentence, where it has none.
-    return [{"name": names.get(aid, aid), "agent": aid, "rev": catalogrows.rev_of(r),
-             "source": {k: v for k, v in packformat.agent_source(r).items() if v not in ({}, "", False)}}
-            for aid, r in recipes.items() if isinstance(r, dict)]
-
-
-# What this tool keeps in the table's document beside the table: the
-# agents' rows, the file they came from, which of the two files moved, and
-# the name the table lists its rows under.
-BESIDE = ("_agents", "_recipes", "_moved", "_list", "_compose", "_text", "_file", "_agents_file", "_pack", "_npm", "_dockerfile")
-
-
-def agents_written(doc):
-    """The recipes file's document with what each agent's row holds now
-    written into its recipe: the downloads and the rev, the rest as it was.
-    Refused where a recipe would no longer be one."""
-    out = copy.deepcopy(doc["_recipes"])
-    for row in doc["_agents"]:
-        r = out["recipes"][row["agent"]]
-        if isinstance(r.get("fetch"), list):
-            r["fetch"], r["rev"] = row["source"]["fetch"], row["rev"]
-            why = agents.install_checked(r)[1]
-            if why:
-                raise Refused(f"{row['name']}: what its recipe would become is refused: {why}")
-    return out
+# What this tool keeps in the table's document beside the table: the file
+# it came from, whether it moved, and the name the table lists its rows
+# under.
+BESIDE = ("_moved", "_list", "_compose", "_text", "_file", "_pack", "_npm", "_dockerfile", "_parts")
 
 
 def put(doc, row, new):
-    """`new` in `row`'s place, in the table or among the agents' rows."""
-    rows = doc["_agents"] if row.get("agent") else table(doc)
+    """`new` in `row`'s place in the table."""
+    rows = table(doc)
     rows[rows.index(row)] = new
-    doc.setdefault("_moved", set()).add("agents" if row.get("agent") else "table")
+    doc.setdefault("_moved", set()).add("table")
 
 
 def chosen(doc, names):
-    """The rows named, in the table's order and then the coding agents';
-    every one with none named."""
-    rows = table(doc) + doc.get("_agents", [])
+    """The rows named, in the table's order; every one with none named."""
+    rows = table(doc)
     have = {r.get("name") for r in rows}
     missing = [n for n in names if n not in have]
     if missing:
         what = (doc.get("_list") or LISTS[0]).removesuffix("s")
-        raise Refused(f"no {what}{' or coding agent' if doc.get('_agents') else ''} named {', '.join(missing)} in the table")
+        raise Refused(f"no {what} named {', '.join(missing)} in the table")
     return [r for r in rows if not names or r.get("name") in names]
 
 
@@ -1348,6 +1420,8 @@ def cmd_move(doc, names, opts, out):
         if has_rev(doc, row):
             out(f"{name}: rev {catalogrows.rev_of(row)} to {new['rev']}")
         put(doc, row, new)
+        # What moved, for the entry its history gets (history_entry).
+        doc.setdefault("_parts", []).extend(p for p in parts if p.get("apply"))
         changed += 1
     return finish(doc, opts, out, changed, failed)
 
@@ -1453,17 +1527,23 @@ def has_rev(doc, row):
 
 
 def finish(doc, opts, out, changed, failed):
-    """Write the table where a row of it changed, the coding agents'
-    recipes where one of theirs did, and the official packs from them where
-    either is the shipped one (the toolchains' table, or the services'
-    images); a compose file where the row is one; a catalog pack's
-    manifest where the row is that."""
+    """Write the table where a row of it changed, and the official packs
+    from it where it is a shipped one (the toolchains' table, or the
+    services' images); a compose file where the row is one; a pack's
+    manifest where the row is that, a catalog's or one of the coding
+    agents' this tree carries."""
     if changed and doc.get("_pack"):
         try:
-            pack_written(doc)
+            now = pack_written(doc)
         except Refused as e:
             out(f"{doc['_pack']['name']}: its manifest is left as it was: {e}")
             failed += 1
+        else:
+            pack = doc["_pack"]
+            # What each version it served changed is the catalog's to keep,
+            # beside the folder there.
+            if opts.get("catalog"):
+                history_written(pack["folder"], history_entry(pack["manifest"], now, doc.get("_parts") or [], opts, pack["folder"], out), out, pack["name"])
         return 1 if failed else 0
     if changed and doc.get("_npm"):
         npm_written(doc)
@@ -1478,20 +1558,15 @@ def finish(doc, opts, out, changed, failed):
         row = table(doc)[0]
         with open(doc["_compose"], "w", encoding="utf-8") as f:
             f.write(packformat.compose_repinned(doc["_text"], row["images"]))
+        # An app of the catalog: its history beside its bbapp.json.
+        folder = os.path.dirname(os.path.abspath(doc["_compose"]))
+        if opts.get("catalog") and os.path.isfile(os.path.join(folder, APP)):
+            meta = load(os.path.join(folder, APP))
+            history_written(folder, history_entry(meta, meta, doc.get("_parts") or [], opts, folder, out), out, row["name"])
         return 1 if failed else 0
     if changed:
-        shipped = False
-        if "agents" in doc.get("_moved", ()):
-            try:
-                save(doc["_agents_file"], agents_written(doc))
-                shipped = os.path.abspath(doc["_agents_file"]) == os.path.abspath(AGENTS)
-            except Refused as e:
-                out(f"the coding agents' recipes are left as they were: {e}")
-                failed += 1
-        if "table" in doc.get("_moved", ("table",)):
-            save(doc["_file"], {k: v for k, v in doc.items() if k not in BESIDE})
-            shipped = shipped or os.path.abspath(doc["_file"]) in (os.path.abspath(TABLE), os.path.abspath(SERVICES))
-        if shipped:
+        save(doc["_file"], {k: v for k, v in doc.items() if k not in BESIDE})
+        if os.path.abspath(doc["_file"]) in (os.path.abspath(TABLE), os.path.abspath(SERVICES)):
             p = subprocess.run([sys.executable, os.path.join(HERE, "packs-export.py"), "--write"], capture_output=True, text=True, check=False)
             out((p.stdout + p.stderr).strip())
             failed += bool(p.returncode)
@@ -1605,21 +1680,14 @@ VERBS = {"check": cmd_check, "move": cmd_move, "pin": cmd_pin, "verify": cmd_ver
 
 
 # ---- the tables a run reads ------------------------------------------------------
-def table_doc(path, recipes=""):
+def table_doc(path):
     """A table's document as the verbs read it: its rows under the name it
-    lists them by, the file it came from, and beside it the coding agents'
-    rows from `recipes`, the file of their install recipes, where one is
-    named."""
+    lists them by, and the file it came from."""
     doc = load(path)
     doc["_list"] = next((k for k in LISTS if isinstance(doc.get(k), list)), "")
     if not doc["_list"]:
         raise ValueError(f"it has no list of {' or '.join(LISTS)}")
-    doc.update(_file=path, _agents=[], _recipes={"recipes": {}}, _moved=set())
-    if recipes:
-        doc["_recipes"] = load(recipes)
-        if not isinstance(doc["_recipes"].get("recipes"), dict):
-            raise ValueError(f"{recipes} has no recipes")
-        doc.update(_agents=agent_rows(doc["_recipes"]["recipes"]), _agents_file=recipes)
+    doc.update(_file=path, _moved=set())
     return doc
 
 
@@ -1633,15 +1701,15 @@ def compose_doc(path, plats=()):
         raise ValueError("it names no image")
     row = {"name": os.path.basename(os.path.dirname(os.path.abspath(path))) or path, "compose": True,
            "images": {ref: ref for ref in refs}, **({"platforms": list(plats)} if plats else {})}
-    return {LISTS[2]: [row], "_list": LISTS[2], "_compose": path, "_text": text, "_file": path, "_agents": [], "_recipes": {"recipes": {}}, "_moved": set()}
+    return {LISTS[2]: [row], "_list": LISTS[2], "_compose": path, "_text": text, "_file": path, "_moved": set()}
 
 
 # ---- a checkout of the catalog -----------------------------------------------------
 # Every folder under the catalog's packs/ is a row here, read from the file
 # that holds its pins and written back to it: a pack's bbtool.json or an
 # app's compose.yml. What a manifest is says which part of it carries pins
-# (a shipped toolchain's recipe, a coding agent's install recipe, the
-# images a service runs, a pack's own declared install), and nothing here
+# (a shipped toolchain's recipe, the images a service runs, a pack's own
+# declared install, which is a coding agent's too), and nothing here
 # knows one pack from another.
 MANIFEST, APP, COMPOSE = "bbtool.json", "bbapp.json", "compose.yml"
 # The small files a lock installs by are a pack's own, kept in its folder.
@@ -1652,12 +1720,15 @@ def laid_out(text, doc):
     """How a JSON file is laid out, as what json.dumps takes to write it
     the same way: the indent and the key order that give back its text, so
     a move's diff is the lines that changed. One laid out by hand is
-    written with its own indent and its keys in the order they were."""
+    written with its own indent and its keys in the order they were, and
+    a character past ASCII as it was written: itself, or escaped (a title's
+    marks in a manifest the export writes escaped)."""
     for indent in (1, 2, 4, "\t"):
         for sort in (True, False):
-            kw = {"indent": indent, "sort_keys": sort, "ensure_ascii": False}
-            if json.dumps(doc, **kw) + "\n" == text:
-                return kw
+            for ascii_ in (False, True):
+                kw = {"indent": indent, "sort_keys": sort, "ensure_ascii": ascii_}
+                if json.dumps(doc, **kw) + "\n" == text:
+                    return kw
     m = re.search(r"^([ \t]+)\S", text, re.M)
     lead = m.group(1) if m else " "
     return {"indent": "\t" if lead[0] == "\t" else len(lead), "sort_keys": False, "ensure_ascii": False}
@@ -1683,6 +1754,47 @@ def pack_source(m, folder):
     return src
 
 
+def pack_doc(folder):
+    """The document of a folder that holds a pack's manifest: one row, of
+    what the manifest pins (a pack's declared downloads, a shipped
+    toolchain's whole recipe, a service's images), with the manifest as it
+    is written, for a move to write back where it lies."""
+    path = os.path.join(folder, MANIFEST)
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    m = json.loads(text)
+    if not isinstance(m, dict) or not isinstance(m.get("name"), str):
+        raise ValueError("it is no manifest")
+    pack = {"path": path, "folder": folder, "manifest": m, "text": text, "name": m["name"]}
+    doc = {LISTS[0]: [], "_list": LISTS[0], "_file": path, "_moved": set(), "_pack": pack}
+    if isinstance(m.get("shipped"), dict):
+        pack["kind"] = "shipped"
+        doc[LISTS[0]] = [catalogrows.row_of(m)]
+    elif isinstance(m.get("images"), dict):
+        pack["kind"] = "service"
+        doc[LISTS[0]] = [{"name": m["name"], "platforms": m.get("platforms") or [], "images": dict(m["images"])}]
+    else:
+        pack["kind"] = "pack"
+        # `pack` says the keys a signed download is checked with are the pack's own (packformat.held).
+        doc[LISTS[0]] = [{"name": m["name"], "platforms": m.get("platforms") or [], "source": pack_source(m, folder), "pack": {}}]
+    return doc
+
+
+def agent_docs(top):
+    """A document for each coding agent's pack under `top` (this tree's
+    packs/agents), in the folders' order: (docs, what could not be read)."""
+    docs, bad = [], []
+    for name in sorted(os.listdir(top)) if os.path.isdir(top) else []:
+        folder = os.path.join(top, name)
+        if not os.path.isfile(os.path.join(folder, MANIFEST)):
+            continue
+        try:
+            docs.append(pack_doc(folder))
+        except (OSError, ValueError, AttributeError, TypeError) as e:
+            bad.append(f"{os.path.relpath(folder, ROOT)}: {said(e)}")
+    return docs, bad
+
+
 def catalog_docs(root, plat=""):
     """A document for every folder under the catalog's packs/ that carries
     a pin's file, in the folders' order: (docs, what could not be read).
@@ -1702,33 +1814,8 @@ def catalog_docs(root, plat=""):
                     plats = [p for p in meta.get("platforms") or [] if isinstance(p, str) and "*" not in p] if isinstance(meta, dict) else []
                     docs.append(compose_doc(os.path.join(folder, COMPOSE), [plat] if plat else plats))
                     continue
-                path = os.path.join(folder, MANIFEST)
-                if not os.path.isfile(path):
-                    continue
-                with open(path, encoding="utf-8") as f:
-                    text = f.read()
-                m = json.loads(text)
-                if not isinstance(m, dict) or not isinstance(m.get("name"), str):
-                    raise ValueError("it is no manifest")
-                pack = {"path": path, "folder": folder, "manifest": m, "text": text, "name": m["name"]}
-                doc = {LISTS[0]: [], "_list": LISTS[0], "_file": path, "_agents": [], "_recipes": {"recipes": {}}, "_moved": set(), "_pack": pack}
-                install = (m.get("agent") or {}).get("install") if isinstance(m.get("agent"), dict) else None
-                if isinstance(m.get("shipped"), dict):
-                    pack["kind"] = "shipped"
-                    doc[LISTS[0]] = [catalogrows.row_of(m)]
-                elif m.get("tier") == "official" and isinstance(install, dict):
-                    pack["kind"] = "agent"
-                    doc["_recipes"] = {"recipes": {m["name"]: install}}
-                    doc["_agents"] = agent_rows(doc["_recipes"]["recipes"])
-                    pack["name"] = doc["_agents"][0]["name"]
-                elif isinstance(m.get("images"), dict):
-                    pack["kind"] = "service"
-                    doc[LISTS[0]] = [{"name": m["name"], "platforms": m.get("platforms") or [], "images": dict(m["images"])}]
-                else:
-                    pack["kind"] = "pack"
-                    # `pack` says the keys a signed download is checked with are the pack's own (packformat.held).
-                    doc[LISTS[0]] = [{"name": m["name"], "platforms": m.get("platforms") or [], "source": pack_source(m, folder), "pack": {}}]
-                docs.append(doc)
+                if os.path.isfile(os.path.join(folder, MANIFEST)):
+                    docs.append(pack_doc(folder))
             except (OSError, ValueError, AttributeError, TypeError) as e:
                 bad.append(f"{rel}: {said(e)}")
     return docs, bad
@@ -1738,15 +1825,13 @@ def pack_written(doc):
     """A catalog pack's manifest written with what its row holds now, in
     the layout it had, and a pack's lock's files into its folder. Refused,
     with nothing written, where the manifest would no longer be one an
-    install takes."""
+    install takes. Answers the manifest as written."""
     import toolpacks  # noqa: PLC0415 (the validator, and all it loads, for a catalog's manifest alone)
     pack = doc["_pack"]
     m = copy.deepcopy(pack["manifest"])
     files = {}
     if pack["kind"] == "shipped":
         m = catalogrows.manifest_of(table(doc)[0])
-    elif pack["kind"] == "agent":
-        m["agent"]["install"] = agents_written(doc)["recipes"][pack["manifest"]["name"]]
     elif pack["kind"] == "service":
         m["images"] = dict(table(doc)[0]["images"])
     else:
@@ -1768,11 +1853,12 @@ def pack_written(doc):
                 f.write(text)
     with open(pack["path"], "w", encoding="utf-8") as f:
         f.write(json.dumps(m, **laid_out(pack["text"], pack["manifest"])) + "\n")
+    return m
 
 
 # ---- a run over several tables -------------------------------------------------------
 def names_of(doc):
-    return [r.get("name") for r in table(doc) + doc.get("_agents", [])]
+    return [r.get("name") for r in table(doc)]
 
 
 def run(verb, docs, names, opts, out, what="row"):
@@ -1800,7 +1886,7 @@ def main(argv, out=print):
     args = list(argv)
     while args:
         a = args.pop(0)
-        if a in ("--file", "--version", "--platform", "--agents", "--compose", "--catalog"):
+        if a in ("--file", "--version", "--platform", "--agents", "--compose", "--catalog", "--says"):
             if not args:
                 out(f"{a} takes a value")
                 return 1
@@ -1838,8 +1924,8 @@ def main(argv, out=print):
             code = run(verb, docs, names, opts, out, "pack or app of the catalog")
             return 1 if bad else code
         if verb == "check" and not names and not any(k in opts for k in ("file", "compose", "agents")):
-            # Everything this tree ships that carries a pin: the toolchains
-            # with the coding agents' recipes, the CI runners, the services'
+            # Everything this tree ships that carries a pin: the toolchains,
+            # the coding agents' packs, the CI runners, the services'
             # images, the image's own tools, what it takes from npm and the
             # image it is built FROM.
             return run(verb, shipped_docs(), names, opts, out)
@@ -1860,19 +1946,20 @@ def main(argv, out=print):
     except (OSError, ValueError, AttributeError) as e:
         out(f"pins: cannot read {opts['file']}: {said(e)}")
         return 1
-    # The coding agents' recipes beside the table: the shipped ones beside
-    # the shipped table, or the file named. Another table alone has none.
+    # The coding agents' packs beside the table: this tree's beside the
+    # shipped table, or the folder named. Another table alone has none.
     if "agents" not in opts and os.path.abspath(opts["file"]) == os.path.abspath(TABLE):
         opts["agents"] = AGENTS
     if opts.get("agents"):
+        packs, bad = agent_docs(opts["agents"])
+        for line in bad:
+            out(f"pins: cannot read {line}")
         try:
-            doc["_recipes"] = load(opts["agents"])
-            if not isinstance(doc["_recipes"].get("recipes"), dict):
-                raise ValueError("it has no recipes")
-            doc.update(_agents=agent_rows(doc["_recipes"]["recipes"]), _agents_file=opts["agents"])
-        except (OSError, ValueError, AttributeError) as e:
-            out(f"pins: cannot read {opts['agents']}: {said(e)}")
+            code = run(verb, [doc, *packs], names, opts, out, "toolchain or coding agent")
+        except ERRORS as e:
+            out(f"pins: {said(e)}")
             return 1
+        return 1 if bad else code
     try:
         return VERBS[verb](doc, names, opts, out)
     except ERRORS as e:

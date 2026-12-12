@@ -1,12 +1,14 @@
 """The card is read on a thread of its own and the heartbeat takes what it
-last read (B841): nvidia-smi takes a second or so to start, and asked three
+last read: nvidia-smi takes a second or so to start, and asked three
 times before every work poll it held a job queued after another for three
 seconds on a node with the driver installed. The sample never waits on it,
 one reading is two calls, and a driver with no card is asked again only
 after GPU_GONE_S."""
 import os
+import shutil
 import subprocess
 import time
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,20 +31,24 @@ class GpuCache(unittest.TestCase):
             if "--query-gpu=utilization.gpu,memory.used,memory.total" in argv:
                 return subprocess.CompletedProcess(argv, 0, "40, 3072, 8192\n", "")
             return subprocess.CompletedProcess(argv, 0, TABLE, "")
-        self.saved = (gpu.subprocess.run, gpu.shutil.which, dict(gpu._gpu))
-        gpu.subprocess.run = run
-        gpu.shutil.which = lambda name: "/usr/bin/" + name
+        # The stand-ins are this copy of the agent's own names: the modules
+        # of a bucket share a process, and one put on subprocess or shutil
+        # themselves is called by any other module's thread still running,
+        # whose calls would be counted here.
+        self.saved = (gpu.subprocess, gpu.shutil, dict(gpu._gpu))
+        gpu.subprocess = types.SimpleNamespace(**{**vars(subprocess), "run": run})
+        gpu.shutil = types.SimpleNamespace(**{**vars(shutil), "which": lambda name: "/usr/bin/" + name})
         gpu._gpu.update(val={}, thread=None)
 
     def tearDown(self):
-        gpu.subprocess.run, gpu.shutil.which, was = self.saved
+        gpu.subprocess, gpu.shutil, was = self.saved
         gpu._gpu.update(was)
 
     def test_the_heartbeat_never_waits_on_nvidia_smi(self):
         t0 = time.monotonic()
         first = gpu.gpu_cached()
         # Under one stand-in nvidia-smi's 0.3 s, not a guess at how fast a
-        # busy machine starts a thread (B812: 0.1 s was missed in a whole run).
+        # busy machine starts a thread (0.1 s was missed in a whole run).
         self.assertLess(time.monotonic() - t0, 0.25, "the first call starts the reader and returns")
         self.assertEqual(first, {})
         for _ in range(200):

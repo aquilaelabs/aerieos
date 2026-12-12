@@ -74,6 +74,13 @@ ENV DEBIAN_FRONTEND=noninteractive \
 # and first, so only an edit of the list itself rebuilds this layer. The
 # count is checked: a reader that printed nothing would otherwise install
 # nothing and pass.
+#
+# Every apt in the build, and in the image after it, tries a download that
+# failed five times before it gives up (the file written first below), and
+# each `apt-get update` of the build fails when any index could not be
+# fetched (Error-Mode=any). By itself an update exits 0 with every index
+# missing, so an archive that did not answer for a few seconds ended the
+# build in the install after it, as fifty packages it could not locate.
 # ---------------------------------------------------------------------------
 COPY config/controller-packages.tsv /opt/aerieos/config/controller-packages.tsv
 COPY scripts/lib/controller-packages.sh /opt/aerieos/scripts/lib/controller-packages.sh
@@ -81,7 +88,8 @@ COPY scripts/lib/controller-packages.sh /opt/aerieos/scripts/lib/controller-pack
 RUN set -eux; \
     pkgs="$(bash /opt/aerieos/scripts/lib/controller-packages.sh deb core tools image)"; \
     [ "$(printf '%s\n' "$pkgs" | wc -l)" -ge 50 ]; \
-    apt-get update; \
+    printf 'Acquire::Retries "5";\n' > /etc/apt/apt.conf.d/80-aerieos-retries; \
+    apt-get -o APT::Update::Error-Mode=any update; \
     apt-get install -y --no-install-recommends $(printf '%s\n' "$pkgs"); \
     ln -sf /usr/bin/fdfind /usr/local/bin/fd; \
     git lfs install --system; \
@@ -115,7 +123,7 @@ RUN set -eux; \
         > /etc/apt/sources.list.d/docker.list; \
     chmod 0644 /etc/apt/keyrings/nodesource.gpg /etc/apt/keyrings/githubcli.gpg /etc/apt/keyrings/docker.gpg; \
     rm -rf /tmp/apt-keys; \
-    apt-get update; \
+    apt-get -o APT::Update::Error-Mode=any update; \
     apt-get install -y --no-install-recommends $(printf '%s\n' "$pkgs"); \
     rm -rf /var/lib/apt/lists/*
 
@@ -214,7 +222,7 @@ RUN set -eux; \
     npm ci --ignore-scripts --no-audit --prefix /usr/local/lib/aerieos-npm/playwright; \
     ln -s /usr/local/lib/aerieos-npm/playwright/node_modules/playwright "$(npm root -g)/playwright"; \
     ln -s /usr/local/lib/aerieos-npm/playwright/node_modules/.bin/playwright /usr/local/bin/playwright; \
-    apt-get update; \
+    apt-get -o APT::Update::Error-Mode=any update; \
     playwright install-deps chromium firefox webkit; \
     npm cache clean --force; \
     rm -rf /var/lib/apt/lists/*; \
@@ -235,9 +243,11 @@ RUN set -eux; \
     # root-only secret stash, and the deploy keys below. System packages install via EXTRA_APT_PACKAGES,
     # which runs as root during startup.
     # ...and keeping the deploy keys made or pasted in a project's settings,
-    # whose private halves the builder user never reads (deploy-key).
+    # whose private halves the builder user never reads (deploy-key), and the
+    # root startup hooks an administrator approved (root-hook, B1166).
     printf '%s\n' 'builder ALL=(root) NOPASSWD: /opt/aerieos/scripts/mint-runner-token' \
-        'builder ALL=(root) NOPASSWD: /opt/aerieos/scripts/deploy-key' > /etc/sudoers.d/builder; \
+        'builder ALL=(root) NOPASSWD: /opt/aerieos/scripts/deploy-key' \
+        'builder ALL=(root) NOPASSWD: /opt/aerieos/scripts/root-hook' > /etc/sudoers.d/builder; \
     chmod 0440 /etc/sudoers.d/builder; \
     # Explicitly lock both accounts' passwords: password auth must never be a
     # path to privilege in this container, and there is nothing to brute-force,
@@ -315,10 +325,19 @@ COPY config/templates/ /opt/aerieos/templates/
 # here as it is in a checkout, which is what lets `aerie dashboard dev` and the
 # tests read it.
 COPY config/toolchains.json /opt/aerieos/config/toolchains.json
+# ...and the makers' own icons its rows name, served on their Library cards.
+COPY config/pack-icons/ /opt/aerieos/config/pack-icons/
+# ...and the coding agents this release carries, a pack's folder each: the
+# same manifests the catalog serves, kept as packs when the controller
+# starts, so an install with no network has them to install.
+COPY packs/agents/ /opt/aerieos/packs/agents/
 # ...and the publishers' release keys a download is checked against (R137).
 COPY config/release-keys/ /opt/aerieos/config/release-keys/
 # ...and the vetted catalog maintainers' key its signed index is checked against (R169).
 COPY config/catalog.pub /opt/aerieos/config/catalog.pub
+# ...and GitHub's published SSH host keys, which a start writes into the
+# account's known_hosts in place of scanning whatever answers.
+COPY config/github-known-hosts /opt/aerieos/config/github-known-hosts
 # ...and the oldest index this release takes, so an install that holds none
 # yet is not handed one from before it (catalogindex.floor).
 COPY config/catalog-floor /opt/aerieos/config/catalog-floor
@@ -383,8 +402,11 @@ RUN set -eux; \
     # wrappers, so `docker exec -it Aerie-Workshop aerie` runs as `builder`
     # (correct HOME, correct file ownership) instead of as root.
     mkdir -p /opt/aerieos/bin; \
-    # An existing checkout's .git/config names its credential helper by this path.
-    ln -s /opt/aerieos /opt/builderbot; \
+    # An existing checkout's .git/config names its credential helper by the
+    # path the image had under an earlier name: each of the table's earlier
+    # slugs answers too.
+    . /opt/aerieos/scripts/lib/names; \
+    for s in $PRODUCT_EARLIER_SLUGS; do ln -s /opt/aerieos "/opt/$s"; done; \
     ln -sf /opt/aerieos/scripts/as-builder /opt/aerieos/bin/aerie; \
     chown -R builder:builder /opt/aerieos/skel
 
@@ -429,9 +451,9 @@ ENV PUID=99 \
 ARG IMAGE_REV
 ARG IMAGE_BUILT
 ARG IMAGE_VERSION
-ENV BB_IMAGE_REV=${IMAGE_REV} \
-    BB_IMAGE_BUILT=${IMAGE_BUILT} \
-    BB_VERSION=${IMAGE_VERSION}
+ENV AERIE_IMAGE_REV=${IMAGE_REV} \
+    AERIE_IMAGE_BUILT=${IMAGE_BUILT} \
+    AERIE_VERSION=${IMAGE_VERSION}
 
 WORKDIR /workspace
 

@@ -1,4 +1,4 @@
-"""AerieOS's own terminal on a node (R133, term.py on screen.py's port):
+"""AerieOS's own terminal on a node (term.py on screen.py's port):
 only what the controller signed opens, and the program it runs is the one
 the session agent recorded for that kind, in a real pty. Keys typed reach
 it, a resize reaches it, a read-only terminal drops keys, and when the
@@ -35,11 +35,13 @@ class Client:
         a, b = socket.socketpair()
         self.sock, self.frames = a, screen._Frames()
         when = int(time.time()) if when is None else when
-        sig = term.sign(KEY, blob, when) if sig is None else sig
+        # A value of its own on every open, as the controller sends one.
+        nonce = os.urandom(6).hex()
+        sig = term.sign(KEY, f"{blob}.{nonce}", when) if sig is None else sig
         self.t = threading.Thread(target=self._serve, args=(b, kinds), daemon=True)
         self.t.start()
         key = base64.b64encode(os.urandom(16)).decode()
-        a.sendall(f"GET /term?a={blob}&t={when}&s={sig} HTTP/1.1\r\nHost: n\r\nUpgrade: websocket\r\n"
+        a.sendall(f"GET /term?a={blob}&t={when}&s={sig}&n={nonce} HTTP/1.1\r\nHost: n\r\nUpgrade: websocket\r\n"
                   f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n\r\n".encode())
         self.head = b""
         a.settimeout(10)
@@ -108,7 +110,7 @@ class Term(unittest.TestCase):
 
     def test_a_rotation_s_previous_key_is_taken_beside_the_current(self):
         # The controller signs with the token it has seen used, for a few
-        # minutes the one before a rotation (R135 step 4).
+        # minutes the one before a rotation.
         blob, now = term.pack({"kind": "rw", "argv": ["x"]}), int(time.time())
         old, new = screen.screen_key("bbn_old"), screen.screen_key("bbn_new")
         self.assertTrue(term.signed([new, old], blob, now, term.sign(old, blob, now)))
@@ -181,13 +183,12 @@ if __name__ == "__main__":
 
 
 class Census(unittest.TestCase):
-    def test_the_controller_keeps_whether_a_node_serves_its_own_terminal(self):
-        # The controller keeps a node's session half field by field; one it
-        # drops reads as a node that serves none, and no terminal opens there
-        # (found walking it on the dev pair).
+    def test_the_controller_keeps_a_nodes_terminal_fields(self):
+        # The controller keeps a node's session half field by field (found
+        # walking it on the dev pair). Whether its agent serves AerieOS's own
+        # terminal is not one: every agent of a listed release does.
         sys.path.insert(0, os.path.join(HERE, ".."))
         import nodes
         got = nodes._census({"session": {"up": True, "term": True, "screen": 17684, "ctr": True}})
-        self.assertIs(got["session"]["term"], True)
         self.assertEqual((got["session"]["screen"], got["session"]["ctr"]), (17684, True))
-        self.assertIs(nodes._census({"session": {"up": True}})["session"]["term"], False)
+        self.assertNotIn("term", got["session"])

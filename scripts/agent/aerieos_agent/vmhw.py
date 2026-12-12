@@ -1,4 +1,4 @@
-"""A VM's hardware beyond its size (R100): CPU pinning, a memory ceiling it
+"""A VM's hardware beyond its size: CPU pinning, a memory ceiling it
 may balloon to, its network, a project folder shared in by virtiofs, and
 devices passed through from the host (USB, PCI, a GPU with its vBIOS).
 
@@ -8,6 +8,7 @@ checked against its shape here before it reaches the XML; who may ask for
 what (a passthrough is an administrator's) is the controller's to decide.
 """
 import base64
+import contextlib
 import glob
 import os
 import re
@@ -15,6 +16,7 @@ import shutil
 import subprocess
 import time
 import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml (libvirt's own XML from virsh on this node; and ElementTree resolves no external entity)
+from . import names
 from .base import write_atomic
 
 PCI_RE = re.compile(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]")
@@ -60,7 +62,7 @@ def host_hw(sys_root="/sys"):
         if not (v and p) or _read(f"{d}/bDeviceClass") == "09":     # hubs are the host's own
             continue
         name = " ".join(x for x in (_read(f"{d}/manufacturer"), _read(f"{d}/product")) if x)[:80]
-        # What names it again after a replug or a reboot (R116): its serial,
+        # What names it again after a replug or a reboot: its serial,
         # and its port (bus-port.port, the physical socket) when two are
         # alike; and what the host does with it, which a Give refuses on.
         port = os.path.basename(d)
@@ -86,7 +88,7 @@ def host_hw(sys_root="/sys"):
             continue
         link = f"{d}/iommu_group"
         drv = f"{d}/driver"
-        # What the host itself needs of it (R116 step 4): the interface its
+        # What the host itself needs of it: the interface its
         # default route leaves by, a storage controller with a mounted disk
         # behind it, the USB controller a device the host uses hangs off.
         host = ""
@@ -105,7 +107,7 @@ def host_hw(sys_root="/sys"):
             "bridges": bridges(sys_root), "vnets": vnets(), "tpm": tpm_here()}
 
 
-# Devices held for VMs from boot (R163 step 16): each PCI address given to
+# Devices held for VMs from boot: each PCI address given to
 # vfio-pci before any driver of the host's can take it, as the machine a VM
 # came from held them, so a card the host would have taken is free when
 # the VM starts. A udev rule by address (driver_override), which a device
@@ -130,7 +132,7 @@ def hold_for_vms(addrs, sys_root="/sys", path=None):
     """Hold these PCI addresses for VMs from the next boot: (held, [why each
     left out]). One the host needs (its LAN card, a disk it has mounted) or
     that is not on this machine is left out and said."""
-    path = path or os.environ.get("BB_VFIO_RULES", VFIO_RULES)
+    path = path or os.environ.get("AERIE_VFIO_RULES", VFIO_RULES)
     have = {d["addr"]: d for d in host_hw(sys_root)["pci"]}
     held, said = [], []
     for a in sorted({str(x).lower() for x in addrs or []}):
@@ -148,7 +150,7 @@ def hold_for_vms(addrs, sys_root="/sys", path=None):
     return held, said
 
 
-# What a VM's interface can be (R219 step 4, as the old system's form
+# What a VM's interface can be (as the old system's form
 # offers): the space's own network, the host's LAN, any bridge on the host
 # by name, or a libvirt network by name; and its model, from QEMU's list.
 NET_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,31}")
@@ -189,7 +191,7 @@ def net_ok(net):
     kind, _, name = str(net or "").partition(":")
     # Never a container network's bridge (docker0, br-<id>), which the
     # listing leaves out: picked by name, it put a VM on another space's
-    # containers' network (R247 step 5).
+    # containers' network.
     return kind in ("br", "net") and bool(NET_NAME.fullmatch(name)) and not name.startswith("bbvm-") \
         and not (kind == "br" and DOCKER_BR.fullmatch(name))
 
@@ -242,7 +244,7 @@ def _lan_pci(sys_root="/sys"):
             for line in f.read().splitlines()[1:]:
                 p = line.split()
                 if len(p) > 3 and p[1] == "00000000" and int(p[3], 16) & 2:
-                    # A bridge (br0, R219) has no device: its port is the card.
+                    # A bridge (br0) has no device: its port is the card.
                     ports = sorted(glob.glob(f"{sys_root}/class/net/{p[0]}/brif/*"))
                     names = [os.path.basename(x) for x in ports] or [p[0]]
                     for n in names:
@@ -260,7 +262,7 @@ USB_PORT_RE = re.compile(r"\d{1,3}-[\d.]{1,20}")
 
 
 def usb_want(d):
-    """A device as the controller names one (R116): its vendor and product,
+    """A device as the controller names one: its vendor and product,
     its serial and its port; None when it is not that shape."""
     if not isinstance(d, dict) or not (USB_ID_RE.fullmatch(str(d.get("vendor"))) and USB_ID_RE.fullmatch(str(d.get("product")))):
         return None
@@ -297,7 +299,7 @@ def usb_same(a, b):
 
 
 def usb_hostdev(dev, by_address=False):
-    """libvirt's hostdev for one USB device (R116 step 3): by vendor and
+    """libvirt's hostdev for one USB device: by vendor and
     product, optional at the VM's start so a stick pulled out does not keep
     it from starting, and by its bus and device number too when the host
     has two alike, so the right one goes."""
@@ -313,27 +315,108 @@ def usb_hostdev(dev, by_address=False):
 def usb_refresh(xml, kept, usb):
     """The domain's USB hostdevs that name a bus and device number, pointed
     at where each device is now (its numbers move with every replug and
-    reboot): the new XML, or None when nothing moved. A device not here now
-    keeps its old numbers; its source is optional, so the VM starts without
-    it."""
+    reboot): the new XML, or None when nothing moved. Never at a device the
+    host uses (the stick it boots from, alike and with no serial to tell
+    it from the one given), and never two at one device: each kept device
+    is looked for among the ones the host leaves alone, and found once. A
+    device not here now keeps its old numbers while no device alike has
+    them; where one has (numbers are handed out again at a boot), it is
+    pointed at device 0 of its bus, which no device is. Its source is
+    optional, so the VM starts without it."""
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return None
+    at = lambda u: (str(u.get("bus")), str(u.get("dev")))  # noqa: E731
+    # Where each kept device is now, by its vendor and product.
+    free, found = [u for u in usb if not u.get("use")], {}
+    for k in kept:
+        dev = usb_find(free, k)
+        if dev:
+            free = [u for u in free if u is not dev]
+            found.setdefault((k.get("vendor"), k.get("product")), []).append(at(dev))
+    addrs = []
+    for h in root.findall("devices/hostdev"):
+        addr, v, p = h.find("source/address"), h.find("source/vendor"), h.find("source/product")
+        if h.get("type") == "usb" and addr is not None and v is not None and p is not None:
+            addrs.append((addr, (v.get("id"), p.get("id"))))
+    # One that points at its device already keeps it; the others take what
+    # is left of theirs, in order.
+    rest = []
+    for addr, vp in addrs:
+        here = (addr.get("bus"), addr.get("device"))
+        if here in found.get(vp, []):
+            found[vp].remove(here)
+        else:
+            rest.append((addr, vp, here))
+    moved = False
+    for addr, vp, here in rest:
+        new = found[vp].pop(0) if found.get(vp) else None
+        if new is None and any(at(u) == here and (u.get("vendor"), u.get("product")) == vp for u in usb):
+            new = (here[0], "0")
+        if new and new != here:
+            addr.set("bus", new[0])
+            addr.set("device", new[1])
+            moved = True
+    return ET.tostring(root, encoding="unicode") if moved else None
+
+
+# What a VNC server on this machine alone listens on: any account here can
+# dial it, which is what the socket form below is for.
+_LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def screen_at(xml):
+    """Where a running VM's screen answers, from its live XML: ("unix",
+    path) for the socket libvirt made for it, ("tcp", port) for one still
+    on the loopback port it was started with before this agent, or None
+    for no screen, or one listening anywhere else, which is not AerieOS's
+    to relay."""
+    try:
+        root = ET.fromstring(xml)
+    except ET.ParseError:
+        return None
+    for g in root.findall("devices/graphics"):
+        if g.get("type") != "vnc":
+            continue
+        listens = g.findall("listen")
+        sock = g.get("socket") or next((x.get("socket") for x in listens if x.get("type") == "socket" and x.get("socket")), "")
+        if sock.startswith("/"):
+            return "unix", sock
+        addr = g.get("listen") or next((x.get("address") for x in listens if x.get("type") == "address"), "")
+        port = g.get("port") or ""
+        if addr in _LOOPBACK and port.isdigit() and int(port) > 0:
+            return "tcp", int(port)
+    return None
+
+
+def screen_private(xml):
+    """The domain's VNC screen moved off the loopback, where every account
+    of the machine could dial it and a password was optional, onto a unix
+    socket libvirt makes in the domain's own folder, which root and the
+    emulator's account alone reach: the new XML, or None when nothing
+    moved. Its password and the rest of the element are kept. A screen
+    somebody set to listen on another address is theirs, and stays."""
     try:
         root = ET.fromstring(xml)
     except ET.ParseError:
         return None
     moved = False
-    for h in root.findall("devices/hostdev"):
-        if h.get("type") != "usb":
+    for g in root.findall("devices/graphics"):
+        if g.get("type") != "vnc":
             continue
-        src, addr = h.find("source"), h.find("source/address")
-        v, p = h.find("source/vendor"), h.find("source/product")
-        if src is None or addr is None or v is None or p is None:
+        listens = g.findall("listen")
+        if any(x.get("type") == "socket" for x in listens) or g.get("socket"):
             continue
-        want = next((k for k in kept if k.get("vendor") == v.get("id") and k.get("product") == p.get("id")), None)
-        dev = usb_find(usb, want) if want else None
-        if dev and (addr.get("bus"), addr.get("device")) != (str(dev["bus"]), str(dev["dev"])):
-            addr.set("bus", str(dev["bus"]))
-            addr.set("device", str(dev["dev"]))
-            moved = True
+        addr = g.get("listen") or next((x.get("address") for x in listens if x.get("type") == "address"), "")
+        if addr not in _LOOPBACK:
+            continue
+        for k in ("listen", "port", "autoport", "websocket"):
+            g.attrib.pop(k, None)
+        for x in listens:
+            g.remove(x)
+        ET.SubElement(g, "listen", type="socket")
+        moved = True
     return ET.tostring(root, encoding="unicode") if moved else None
 
 
@@ -393,7 +476,7 @@ def clean(hw, vcpus, mem_mb, project=""):
                 return None, "a shared folder is one of the space's own, under /workspace"
             # Where it really is: virtiofsd serves a link's target as root,
             # so a link to / or to another project's folder in the project's
-            # tree gave the VM that (B541). Resolved, inside the project's own
+            # tree gave the VM that. Resolved, inside the project's own
             # folder, and the resolved path is what the domain is given.
             root, real = os.path.realpath("/workspace/" + parts[2]), os.path.realpath(path)
             if real != root and not real.startswith(root + "/"):
@@ -436,7 +519,7 @@ def _need(parent, tag):
     return el
 
 
-VIRTIOFSD_WRAP = "/usr/local/libexec/builderbot-virtiofsd"
+VIRTIOFSD_WRAP = names.found("/usr/local/libexec", "{slug}-virtiofsd")
 GUEST_UID = 2000   # the VM's account, whose the shared folder's files are inside (the wrapper's squash-host)
 
 
@@ -459,7 +542,7 @@ def rom_name(addr):
 def apply(xml, hw, vcpus, mem_mb, lan="", network="", vbios_dir="", fsd=""):
     """The domain's XML with `hw` in it: each key given replaces what the XML
     had of it, each left out keeps it."""
-    ET.register_namespace("bb", "https://builderbot.dev/vm/1")
+    ET.register_namespace("bb", f"https://{names.ORIGIN}.dev/vm/1")       # vms.META_NS, frozen
     root = ET.fromstring(xml)
     dev, vcpu_el, mem_el = _need(root, "devices"), _need(root, "vcpu"), _need(root, "memory")
     if "cpuset" in hw:
@@ -485,10 +568,14 @@ def apply(xml, hw, vcpus, mem_mb, lan="", network="", vbios_dir="", fsd=""):
     if "net" in hw:
         nic = dev.find("interface")
         mac = nic.find("mac") if nic is not None else None
-        # On the LAN, a port on the host's bridge where it has one (R219);
+        # On the LAN, a port on the host's bridge where it has one;
         # a bridge or a libvirt network by name, as picked (step 4).
         net = hw["net"]
         kind, _, name = net.partition(":")
+        if net == "lan" and not lan:
+            # Never an interface on a card with no name, which libvirt
+            # defines and then cannot start.
+            raise ValueError("this machine has no interface to put a VM on the LAN by")
         on_br = net == "lan" and os.path.isdir(f"/sys/class/net/{lan}/bridge")
         if kind == "br":
             new = ET.Element("interface", type="bridge")
@@ -587,7 +674,7 @@ def read(xml):
     kind = nic.get("type") if nic is not None else ""
     br = src.get("bridge", "") if src is not None else ""
     vn = src.get("network", "") if src is not None else ""
-    # The LAN is the card's macvtap or the host's own bridge (br0, R219);
+    # The LAN is the card's macvtap or the host's own bridge (br0);
     # another bridge or a libvirt network is named, a space's is "project".
     out["net"] = ("lan" if kind == "direct" or (kind == "bridge" and br == lanbridge_name())
                   else f"br:{br}" if kind == "bridge" and br
@@ -630,18 +717,53 @@ def vbios_keep(addr, b64, out_dir, say):
         return ""
     os.makedirs(out_dir, exist_ok=True)
     name = rom_name(addr)
-    with open(os.path.join(out_dir, name), "wb") as f:
-        f.write(data)
+    write_atomic(os.path.join(out_dir, name), data)
     say(f"{name}: {len(data) // 1024} KB, given on the VMs page\n")
     return name
 
 
-def vbios_dump(addr, out_dir, say, sys_root="/sys"):
+def _virsh(args, timeout=30):
+    """One virsh command with a time limit: what ran, or None where it did
+    not run or did not end in time."""
+    try:
+        return subprocess.run(["virsh", "-c", "qemu:///system", *args], capture_output=True, text=True,
+                              timeout=timeout, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def card_busy(addr, sys_root="/sys"):
+    """Why the PCI card at `addr` is not one to take for a moment, or "":
+    a driver of this machine's own has it (its screen, its containers'
+    work), or a VM is running with it."""
+    drv = f"{sys_root}/bus/pci/devices/{addr}/driver"
+    name = os.path.basename(os.readlink(drv)) if os.path.islink(drv) else ""
+    if name and name != "vfio-pci":
+        return f"this machine's own driver ({name}) has the card"
+    r = _virsh(["list", "--name"], 15)
+    if r is None or r.returncode != 0:
+        return "libvirt did not say which VMs are running"
+    for vm in [n.strip() for n in r.stdout.splitlines() if n.strip()][:128]:
+        x = _virsh(["dumpxml", vm], 15)
+        if x is None or x.returncode != 0:
+            return f"libvirt did not say what {vm} holds"
+        if any(d.get("type") == "pci" and d.get("addr") == addr for d in read(x.stdout).get("devices") or []):
+            return f"{vm} is running with the card"
+    return ""
+
+
+def vbios_dump(addr, out_dir, say, sys_root="/sys", held=None):
     """A GPU's vBIOS read through sysfs, the way the usual dump script
     does it: the VGA function only; a throwaway domain started and
     destroyed with the card in it to wake its ROM when the first read comes
-    back short; kept under the VM host's own folder by its PCI address.
-    Root's. Returns the file's name, or "" with why said."""
+    back short, only for a card nothing else has (card_busy), each step of
+    it within its time and the domain taken away again however the steps
+    went; kept under the VM host's own folder by its PCI address.
+    Root's, but for what it writes in that folder, which is done inside
+    `held()` where one is given: the caller's way of writing there as the
+    account whose folder it is. Returns the file's name, or "" with why
+    said."""
+    held = held or contextlib.nullcontext
     if not PCI_RE.fullmatch(addr):
         say(f"refused: {addr} is not a PCI address\n")
         return ""
@@ -649,7 +771,8 @@ def vbios_dump(addr, out_dir, say, sys_root="/sys"):
     if not _read(f"{d}/class").startswith("0x0300"):
         say(f"refused: {addr} is not a GPU's display function (VGA); a card's audio or USB part has no vBIOS\n")
         return ""
-    os.makedirs(out_dir, exist_ok=True)
+    with held():
+        os.makedirs(out_dir, exist_ok=True)
     name = rom_name(addr)
     dest = os.path.join(out_dir, name)
 
@@ -671,31 +794,42 @@ def vbios_dump(addr, out_dir, say, sys_root="/sys"):
         return data
 
     data = read_rom()
-    if len(data) < 70_000:
+    busy = card_busy(addr, sys_root) if len(data) < 70_000 else ""
+    if busy:
+        # Waking it takes the card from whatever has it: never from this
+        # machine's own driver or from a VM that is running with it.
+        say(f"the first read was short, and the card is not woken with a throwaway VM: {busy}\n")
+    elif len(data) < 70_000:
         # A card the host booted on keeps its ROM shadowed until a guest has
         # had it once: a domain with the card in it, started and destroyed.
         say("the first read was short: waking the card with a throwaway VM, then reading again\n")
         tmp = "bbvm-vbios-wake"
+        arch = os.uname().machine
+        machine = "q35" if arch == "x86_64" else "virt"
         xml = (f"<domain type='kvm'><name>{tmp}</name><memory unit='MiB'>256</memory><vcpu>1</vcpu>"
-               "<os><type arch='x86_64' machine='q35'>hvm</type></os><devices>"
+               f"<os><type arch='{arch}' machine='{machine}'>hvm</type></os><devices>"
                f"<hostdev mode='subsystem' type='pci' managed='yes'><source><address "
                + " ".join(f"{k}='{v}'" for k, v in _pci_parts(addr).items()) + "/></source></hostdev></devices></domain>")
         path = os.path.join(out_dir, tmp + ".xml")
-        with open(path, "w") as f:
-            f.write(xml)
-        virsh = ["virsh", "-c", "qemu:///system"]
-        subprocess.run(virsh + ["define", path], capture_output=True, check=False)
-        subprocess.run(virsh + ["start", tmp], capture_output=True, check=False)
-        time.sleep(9)
-        subprocess.run(virsh + ["destroy", tmp], capture_output=True, check=False)
-        subprocess.run(virsh + ["undefine", tmp], capture_output=True, check=False)
-        os.unlink(path)
+        try:
+            with held():
+                write_atomic(path, xml)
+            _virsh(["define", path], 30)
+            if _virsh(["start", tmp], 60) is not None:
+                time.sleep(9)
+        finally:
+            _virsh(["destroy", tmp], 30)
+            _virsh(["undefine", tmp], 30)
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
         data = read_rom()
     if len(data) < 2_000:
         say("no vBIOS came back: the card may need binding to vfio-pci at boot first, or it is the one the "
             "host's own screen uses; a .rom from the card's maker (or TechPowerUp's collection) can be given instead\n")
         return ""
-    with open(dest, "wb") as f:
-        f.write(data)
+    with held():
+        write_atomic(dest, data)
     say(f"{name}: {len(data) // 1024} KB{', which is small for a vBIOS: try it, and give a .rom instead if the VM shows nothing' if len(data) < 70_000 else ''}\n")
     return name

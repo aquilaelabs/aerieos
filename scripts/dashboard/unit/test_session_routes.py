@@ -1,5 +1,5 @@
-"""A session's token reaches the routes its table names and nothing else
-(R227 step 4). Held here without a server: the table names only routes there
+"""A session's token reaches the routes its table names and nothing else.
+Held here without a server: the table names only routes there
 are, every path a session-side client names (aerie, its library, bb-tty and
 the hooks) is in it, and the dispatcher's question refuses a session on any
 other route before the route's own gate is read."""
@@ -52,10 +52,10 @@ NOT_OURS = {"/api/healthz"}
 
 
 def handlers(path):
-    out = set()
+    out, bare = set(), path.split("?")[0]
     for routes in (GET, POST):
         for how, route, name in routes:
-            if (path.split("?")[0] == route) if how == "exact" else path.startswith(route):
+            if (bare == route) if how == "exact" else bare.startswith(route):
                 out.add(name)
                 break
     return out

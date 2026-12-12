@@ -115,7 +115,7 @@ class Update(first.Update):
     def test_the_way_back_a_failed_update_takes_is_the_kept_file_and_asks_nothing(self):
         """The entry puts FILE.prev back by itself: it reads no signature
         and no version, so the floor does not stand in its way."""
-        with open(os.path.join(agentpkg.PKG, "..", "builderbot-agent.py"), encoding="utf-8") as f:
+        with open(os.path.join(agentpkg.PKG, "..", "main.py"), encoding="utf-8") as f:
             entry = f.read()
         self.assertIn(".prev", entry)
         self.assertNotIn("may_install", entry)

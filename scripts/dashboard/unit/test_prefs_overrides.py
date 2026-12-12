@@ -1,4 +1,4 @@
-"""R208 step 6: a project's Agents may dials are the defaults for every
+"""A project's Agents may dials are the defaults for every
 repository in it; a repository's notebook sets one apart as its own
 override, and "inherit" gives it back."""
 import json
@@ -36,6 +36,45 @@ class Overrides(unittest.TestCase):
         for d in ("app", "server"):
             self.assertTrue(repos.add(self.key, d).get("ok"))
 
+    def test_just_for_you_from_the_space_s_door_reaches_every_repository(self):
+        # The space's card wrote the first repository's alone.
+        r, status = prefs.dialog_save("app", {"scope": "project", "codex_model": "gpt-5.5"}, "u_0000aaaa")
+        self.assertEqual(status, 200, r)
+        for repo in ("app", "server"):
+            self.assertEqual(prefs.for_user("u_0000aaaa", repo).get("codex_model"), "gpt-5.5", repo)
+        # ...and a repository's own Settings view writes that repository alone.
+        prefs.dialog_save("app", {"scope": "project", "codex_effort": "high"}, "u_0000aaaa")
+        prefs.dialog_save("server", {"scope": "repository", "codex_effort": "low"}, "u_0000aaaa")
+        self.assertEqual((prefs.for_user("u_0000aaaa", "app").get("codex_effort"),
+                          prefs.for_user("u_0000aaaa", "server").get("codex_effort")), ("high", "low"))
+
+    def test_push_rules_are_the_space_s_default_and_a_repository_s_own(self):
+        # How a repository pushes and what
+        # the git host allows were the space's alone while edited on one
+        # repository's Permissions view, so a change there changed every one.
+        r = prefs.set_prefs("app", scope="project", gitpol={"main": "allow"}, forgepol={"workflows": "deny"})
+        self.assertTrue(r.get("ok"), r)
+        for repo in ("app", "server"):
+            got = prefs.get(repo)
+            self.assertEqual((got["gitpol"]["main"], got["forgepol"]["workflows"]), ("allow", "deny"), repo)
+        # One repository's notebook sets a part apart: the other keeps the space's.
+        r = prefs.set_prefs("server", gitpol={"main": "deny"})
+        self.assertTrue(r.get("ok"), r)
+        self.assertEqual(prefs.get("server")["gitpol"]["main"], "deny")
+        self.assertIn("gitpol.main", prefs.get("server")["overrides"])
+        self.assertEqual(prefs.get("app")["gitpol"]["main"], "allow", "the other repository still inherits")
+        self.assertEqual(prefs.get("server")["project_dials"]["gitpol"]["main"], "allow", "...and says what it would inherit")
+        # The space's default moves under the one that inherits, not the override.
+        prefs.set_prefs("app", scope="project", gitpol={"main": "deny", "push": "deny"})
+        self.assertEqual((prefs.get("app")["gitpol"]["push"], prefs.get("server")["gitpol"]["push"]), ("deny", "deny"))
+        prefs.set_prefs("app", scope="project", gitpol={"main": "allow"})
+        self.assertEqual((prefs.get("app")["gitpol"]["main"], prefs.get("server")["gitpol"]["main"]), ("allow", "deny"))
+        # Inherit gives the part back.
+        r = prefs.set_prefs("server", gitpol={"main": "inherit"})
+        self.assertTrue(r.get("ok"), r)
+        self.assertEqual(prefs.get("server")["gitpol"]["main"], "allow")
+        self.assertNotIn("gitpol.main", prefs.get("server")["overrides"])
+
     def test_a_repository_inherits_the_projects_dials_until_its_notebook_sets_one(self):
         # The project's own door sets the defaults.
         r = prefs.set_prefs("app", scope="project", makevms="auto", gate={"roadmap": "ask"})
@@ -69,12 +108,12 @@ class Overrides(unittest.TestCase):
         self.assertEqual((prefs.get("server")["test_change"], prefs.get("server")["overrides"]), ("wait", ["test_change"]))
         self.assertIn("not a dial", prefs._set_prefs("server", overrides={"node": True}).get("error", ""))
 
-    def test_a_record_from_before_the_list_keeps_what_its_notebook_set(self):
-        # A released install's repository record: its gate values stored,
-        # no overrides list. Each stays that repository's own.
+    def test_a_stored_record_keeps_what_its_notebook_set(self):
+        # A repository record as it is stored: its own gate values, and the
+        # list of the dials it sets apart. Each stays that repository's own.
         f = Path(self.tmp) / "claude-prefs.json"
         d = json.loads(f.read_text()) if f.is_file() else {"projects": {}}
-        d.setdefault("projects", {})["server"] = {"gate": {"bugs": "deny"}, "pc": "auto"}
+        d.setdefault("projects", {})["server"] = {"gate": {"bugs": "deny"}, "pc": "auto", "overrides": ["gate.bugs", "pc"]}
         f.write_text(json.dumps(d))
         prefs._cache.update(mtime=None, data=None) if hasattr(prefs, "_cache") else None
         prefs.set_prefs("app", scope="project", pc="deny", gate={"bugs": "auto"})
@@ -102,7 +141,7 @@ class Overrides(unittest.TestCase):
 
 
     def test_a_repository_narrows_its_spaces_hosting_nodes_and_sets_its_test_node_apart(self):
-        # R223: the space's hosting nodes are its own list; a repository keeps
+        # The space's hosting nodes are its own list; a repository keeps
         # its containers off some of them, never adding one; Test node is a
         # dial a repository may set apart.
         r = prefs.set_prefs("app", scope="project", node="n_cccccccc", hosts=["n_aaaaaaaa", "n_bbbbbbbb"], test_node="")

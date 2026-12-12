@@ -1,8 +1,8 @@
-"""The stop hook's house-rule check (bb-check-relay, B759): it never waits for
+"""The stop hook's house-rule check (bb-check-relay): it never waits for
 a test run that holds the lock, since a session's own suites are what hold
 it, and a refused check is skipped rather than reported; and when it does
 block, the failing checks lead, not a tail of passing lint lines. Where the
-project's new asks cut a test run (B824), the checks run detached and the
+project's new asks cut a test run, the checks run detached and the
 stop goes through at once; the verdict is served on the next hand-back."""
 import time
 import json
@@ -12,12 +12,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOOK = os.path.join(HERE, "..", "bb-check-relay")
 FAKE_BB = """#!/bin/bash
 # Stands in for bb: says what it was handed, then answers as FAKE_MODE says.
-echo "wait=${BB_TEST_WAIT_LOCK:-unset}" >> "$FAKE_LOG"
+echo "wait=${AERIE_TEST_WAIT_LOCK:-unset}" >> "$FAKE_LOG"
 [ "$1" = toolchains ] && exit 0
 # The project's Claude setting: restart where FAKE_CUT says so (B824).
 [ "$1" = settings ] && { printf '{"test_change": "%s"}\\n' "${FAKE_CUT:-wait}"; exit 0; }
@@ -38,7 +40,7 @@ class CheckRelay(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "dashboard"))
         shutil.copy(HOOK, os.path.join(self.root, "dashboard", "bb-check-relay"))
         os.makedirs(os.path.join(self.root, "lib"))
-        for m in ("rulehook.py", "cmdmatch.py", "scopedir.py"):
+        for m in ("rulehook.py", "cmdmatch.py", "scopedir.py", "agentids.py", "product.py", "names"):
             shutil.copy(os.path.join(HERE, "..", "..", "lib", m), os.path.join(self.root, "lib", m))
         bb = os.path.join(self.root, "aerie")
         with open(bb, "w") as f:
@@ -52,9 +54,9 @@ class CheckRelay(unittest.TestCase):
         self.log = os.path.join(self.root, "bb.log")
 
     def hook(self, mode, cut="wait"):
-        env = {**os.environ, "BB_TREE": self.tree, "XDG_CACHE_HOME": os.path.join(self.root, "cache"),
-               "FAKE_MODE": mode, "FAKE_LOG": self.log, "BB_ACCOUNT_UID": "u_1", "FAKE_CUT": cut}
-        env.pop("BB_TEST_WAIT_LOCK", None)
+        env = {**os.environ, "AERIE_TREE": self.tree, "XDG_CACHE_HOME": os.path.join(self.root, "cache"),
+               "FAKE_MODE": mode, "FAKE_LOG": self.log, "AERIE_ACCOUNT_UID": "u_1", "FAKE_CUT": cut}
+        env.pop("AERIE_TEST_WAIT_LOCK", None)
         r = subprocess.run([sys.executable, os.path.join(self.root, "dashboard", "bb-check-relay"), "alpha"],
                            input="{}", capture_output=True, text=True, env=env, check=False, timeout=60)
         return r.stdout
@@ -74,7 +76,7 @@ class CheckRelay(unittest.TestCase):
 
     def run_rec(self):
         try:
-            with open(os.path.join(self.root, "cache", "builderbot", "u", "u_1", "project", "alpha", "checked.run")) as f:
+            with open(os.path.join(self.root, "cache", product.every("{slug}")[0], "u", "u_1", "project", "alpha", "checked.run")) as f:
                 return json.load(f)
         except (OSError, ValueError):
             return {}
@@ -95,7 +97,7 @@ class CheckRelay(unittest.TestCase):
         self.assertEqual(out["decision"], "block")
         self.assertIn("FAIL  [nodes] a status read", out["reason"])
         sys.path.insert(0, os.path.join(self.root, "lib"))
-        os.environ["XDG_CACHE_HOME"], os.environ["BB_ACCOUNT_UID"] = os.path.join(self.root, "cache"), "u_1"
+        os.environ["XDG_CACHE_HOME"], os.environ["AERIE_ACCOUNT_UID"] = os.path.join(self.root, "cache"), "u_1"
         try:
             import rulehook
             said = rulehook.check_failed("alpha")
@@ -105,7 +107,7 @@ class CheckRelay(unittest.TestCase):
             sys.path.remove(os.path.join(self.root, "lib"))
             sys.modules.pop("rulehook", None)
             os.environ.pop("XDG_CACHE_HOME", None)
-            os.environ.pop("BB_ACCOUNT_UID", None)
+            os.environ.pop("AERIE_ACCOUNT_UID", None)
 
     def test_a_newer_hand_back_cuts_the_run_still_going(self):
         self.assertEqual(self.hook("slow", cut="restart").strip(), "")

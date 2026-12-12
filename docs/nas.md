@@ -2,9 +2,9 @@
 
 What the installed edition does with disks, and what it leaves to the
 kernel and to the daemons that already do it well. The decisions are the
-operator's (R56, R115 and R162, 18 to 27 Oct 2026) and [decisions.md](decisions.md)
+operator's (18 to 27 Oct 2026) and [decisions.md](decisions.md)
 carries them with their dates; this page is the design they add up to,
-written down before the storage module lands (R162) so the module is built
+written down before the storage module lands so the module is built
 to it rather than the other way round.
 
 ## Python is the management plane, never the data path
@@ -15,15 +15,15 @@ Not one byte of a person's data goes through them. Samba and NFS serve the
 shares, the filesystems (ZFS, XFS, btrfs) and the kernel's block layer hold
 the data, SnapRAID computes parity, and each runs as its own daemon under
 systemd. The dashboard stopped or crashed changes nothing a share serves
-(R56 step 6 is the test that proves it: the dashboard killed mid-copy, the
+(a test proves it: the dashboard killed mid-copy, the
 share read back whole). A change to storage is a job from the root agent's
 fixed table with checked arguments, audited under the person's name, never
-a command string (R56 step 4).
+a command string.
 
 ## Two storage profiles
 
-Every NAS makes one choice its own, and the comparison behind these two is
-in R56's notes: the per-disk design (a filesystem per disk behind real-time
+Every NAS makes one choice its own, and the comparison behind these two
+was: the per-disk design (a filesystem per disk behind real-time
 parity, a union layer and a mover), TrueNAS (ZFS checksums and self-heal, rigid growth, L2ARC and SLOG
 that are not a tier), Synology SHR (md slices under btrfs, an SSD cache),
 OpenMediaVault (mergerfs with SnapRAID, periodic parity). AerieOS offers
@@ -111,7 +111,7 @@ the bell, and a dead SSD is restored from last night's.
 - **A storage engine.** No filesystem, no block layer, no RAID of its own:
   ZFS, mergerfs and SnapRAID are what they are, packaged by Debian and built
   with the image's kernel so the two never part (the installed edition is
-  Debian stable, built with mkosi; R56's decision of 22 Oct).
+  Debian stable, built with mkosi; decided 22 Oct).
 - **Real-time parity of its own.** A real-time parity driver is its maker's;
   nothing of it is copied, and the array option says periodic where it is periodic.
 - **Tiering on an experimental filesystem.** bcachefs is left out while its
@@ -123,9 +123,9 @@ the bell, and a dead SSD is restored from last night's.
 
 ## Where the pieces are
 
-The storage module is R162 (the Storage page: pools, the array, encryption,
-other disks, backups); the machine's own page, network and VMs are R165;
-the root agent's table and the installed edition's features are R56 steps
-2 and 4; the images and the USB edition are R160 and R161. Each lands as a
+The storage module is the Storage page (pools, the array, encryption,
+other disks, backups); beside it are the machine's own page, network and VMs,
+the root agent's table and the installed edition's features, and the
+images and the USB edition. Each lands as a
 feature of the controller's own node, reported in its census as VM host is
 today, so the container edition, which has no own node, never offers them.

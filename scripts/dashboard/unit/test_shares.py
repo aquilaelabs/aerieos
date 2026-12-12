@@ -1,4 +1,4 @@
-"""SMB and NFS shares on the controller's own machine (R162 step 1): the
+"""SMB and NFS shares on the controller's own machine: the
 agent reads its two files whole into the census and writes them whole from
 the storage-share job, each argument held to its shape, each user to the
 machine's and the path to a folder under a pool; the controller keeps the
@@ -53,12 +53,12 @@ class TheAgent(unittest.TestCase):
         self.agent = agentpkg.load("aerieos_agent_shares")
         self.sm = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".shares"]
         self.d = tempfile.mkdtemp()
-        self.smb = os.path.join(self.d, "samba", "builderbot.conf")
-        self.nfs = os.path.join(self.d, "exports.d", "builderbot.exports")
+        self.smb = os.path.join(self.d, "samba", "aerieos.conf")
+        self.nfs = os.path.join(self.d, "exports.d", "aerieos.exports")
         os.makedirs(os.path.dirname(self.smb)); os.makedirs(os.path.dirname(self.nfs))
         open(self.smb, "w").write(SMB); open(self.nfs, "w").write(NFS)
         self.internal = os.path.join(self.d, "internal.json")
-        self.env = {"BB_SMB_FILE": self.smb, "BB_NFS_FILE": self.nfs, "BB_SMB_MAIN": os.path.join(self.d, "smb.conf"), "BB_SHARES_INTERNAL": self.internal}
+        self.env = {"AERIE_SMB_FILE": self.smb, "AERIE_NFS_FILE": self.nfs, "AERIE_SMB_MAIN": os.path.join(self.d, "smb.conf"), "AERIE_SHARES_INTERNAL": self.internal}
         sm = self.sm
         ran = self.ran = []
 
@@ -110,7 +110,7 @@ class TheAgent(unittest.TestCase):
         self.assertNotIn("/mnt/tank/media", open(self.nfs).read())
 
     def test_a_share_with_a_space_in_its_name_is_served_and_read_back(self):
-        # R163 step 13: another NAS names one TV Shows; a doubled space, a
+        # Another NAS names one TV Shows; a doubled space, a
         # quote or a newline is still refused.
         state, code, text = self.run_job({"share": "set", "name": "TV Shows", "path": "/mnt/tank/TV Shows",
                                           "smb": {"on": True, "guest": True, "ro": False, "users": []},
@@ -175,7 +175,7 @@ class TheAgent(unittest.TestCase):
             raise KeyError(n)
         rows = [{"user": "bbu-0a1b2c3d", "nt": "8846f7eaee8fb117ad06bdd830b7586c"}, {"user": "bbu-deadbeef", "nt": "31D6CFE0D16AE931B73C59D7E0C089C0"},
                 {"user": "root", "nt": "31D6CFE0D16AE931B73C59D7E0C089C0"}, {"user": "bbu-00000000", "nt": "junk"}]
-        with mock.patch.dict(os.environ, {"BB_SMB_USERS_FILE": users_file}), mock.patch.object(sm.shutil, "which", return_value="/usr/bin/pdbedit"), \
+        with mock.patch.dict(os.environ, {"AERIE_SMB_USERS_FILE": users_file}), mock.patch.object(sm.shutil, "which", return_value="/usr/bin/pdbedit"), \
              mock.patch.object(sm.os, "geteuid", return_value=0), mock.patch.object(sm.subprocess, "run", side_effect=run), \
              mock.patch.object(sm, "save_state"), mock.patch("pwd.getpwnam", side_effect=getpwnam), \
              mock.patch.object(self.A, "_out", create=True, return_value="bbu-0a1b2c3d:1001:\nbbu-feedface:1003:\nnobody:65534:\n"):
@@ -188,7 +188,7 @@ class TheAgent(unittest.TestCase):
         self.assertIn(["/usr/bin/pdbedit", "-x", "-u", "bbu-feedface"], runs)
         text = [r[1] for r in runs if isinstance(r, tuple)][0]
         # X and a real time: LCT-00000000 tells Samba the password must change
-        # first, which no share client can do (B672).
+        # first, which no share client can do.
         self.assertRegex(text, r"\Abbu-0a1b2c3d:1001:X{32}:8846F7EAEE8FB117AD06BDD830B7586C:\[UX {9}\]:LCT-[0-9A-F]{8}:\n")
         self.assertRegex(text, r"\nbbu-deadbeef:1002:X{32}:31D6CFE0D16AE931B73C59D7E0C089C0:\[UX {9}\]:LCT-[0-9A-F]{8}:\n\Z")
         self.assertNotIn("LCT-00000000", text)
@@ -196,7 +196,7 @@ class TheAgent(unittest.TestCase):
         self.assertTrue(a.state.get("smb_users_sig"))
 
     def test_an_accounts_user_the_share_names_is_made_here_when_missing(self):
-        # B633 (the VM walk, 2 Nov): a share adopted from another system
+        # A share adopted from another system
         # named a person who had never signed in, so their bbu- user was not
         # here yet and the whole share was refused; it is made at share time.
         made = []
@@ -221,11 +221,11 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(open(self.smb).read(), before)
 
     def test_samba_is_told_of_the_shares_file_and_the_names_map_once(self):
-        # B672: the image's smb.conf includes neither.
+        # The image's smb.conf includes neither.
         main = os.path.join(self.d, "smb.conf")
         with open(main, "w") as f:
             f.write("[global]\n   workgroup = WORKGROUP\n\n[printers]\n   path = /x\n")
-        with mock.patch.dict(os.environ, {"BB_SMB_MAP": "/m/map", "BB_SMB_FILE": "/s/file"}):
+        with mock.patch.dict(os.environ, {"AERIE_SMB_MAP": "/m/map", "AERIE_SMB_FILE": "/s/file"}):
             self.assertTrue(self.sm._samba_hooks(main))
             once = open(main).read()
             self.assertTrue(self.sm._samba_hooks(main))
@@ -235,20 +235,51 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(lines[-2], "   include = /s/file", "the include comes last, since it starts sections of its own")
 
     def test_a_shares_missing_folder_is_made_only_on_a_disk_the_machine_has(self):
-        # B672: the Storage page says it is made; never on the root's tmpfs.
+        # The Storage page says it is made; never on the root's tmpfs.
         sm = self.sm
         base = os.path.join(self.d, "pool")
         os.makedirs(base)
-        with mock.patch.object(sm.os.path, "ismount", lambda p: False):
+        base = os.path.realpath(base)
+        roots = mock.patch.object(sm, "ROOTS", (os.path.realpath(self.d) + "/",))
+        with roots, mock.patch.object(sm.os.path, "ismount", lambda p: False):
             self.assertIn("not on a disk", sm._make_folder(os.path.join(base, "media")))
         self.assertFalse(os.path.exists(os.path.join(base, "media")))
         me = mock.Mock(pw_uid=os.getuid()); grp = mock.Mock(gr_gid=os.getgid())
-        with mock.patch.object(sm.os.path, "ismount", lambda p: p == base), mock.patch("pwd.getpwnam", return_value=me), mock.patch("grp.getgrnam", return_value=grp):
+        with roots, mock.patch.object(sm.os.path, "ismount", lambda p: p == base), mock.patch("pwd.getpwnam", return_value=me), mock.patch("grp.getgrnam", return_value=grp):
             self.assertEqual(sm._make_folder(os.path.join(base, "media")), "")
+            self.assertEqual(sm._make_folder(os.path.join(base, "films", "old")), "")
         self.assertEqual(os.stat(os.path.join(base, "media")).st_mode & 0o777, 0o770)
+        self.assertEqual(os.stat(os.path.join(base, "films", "old")).st_mode & 0o777, 0o770)
+        self.assertEqual(os.stat(os.path.join(base, "films")).st_mode & 0o777, 0o755, "a folder on the way is not the share's")
+
+    def test_a_shares_missing_folder_behind_a_link_out_of_the_disks_is_not_made(self):
+        # A link is a share's user's to leave: nothing is made, and nothing
+        # changes hands, where it points.
+        sm = self.sm
+        base, out = os.path.realpath(os.path.join(self.d, "pool")), tempfile.mkdtemp()
+        os.makedirs(base)
+        os.symlink(out, os.path.join(base, "elsewhere"))
+        me = mock.Mock(pw_uid=os.getuid()); grp = mock.Mock(gr_gid=os.getgid())
+        with mock.patch.object(sm, "ROOTS", (os.path.realpath(self.d) + "/",)), mock.patch.object(sm.os.path, "ismount", lambda p: True), \
+                mock.patch("pwd.getpwnam", return_value=me), mock.patch("grp.getgrnam", return_value=grp), \
+                mock.patch.object(sm.os, "chown") as by_path:
+            self.assertIn("a link out of", sm._make_folder(os.path.join(base, "elsewhere", "media")))
+            self.assertEqual(os.listdir(out), [])
+            # One swapped in as the folders are made is not followed either.
+            real = os.mkdir
+
+            def swapped(name, mode=0o777, dir_fd=None):
+                real(name, mode, dir_fd=dir_fd)
+                if name == "a":
+                    os.rmdir(os.path.join(base, "a"))
+                    os.symlink(out, os.path.join(base, "a"))
+            with mock.patch.object(sm.os, "mkdir", side_effect=swapped):
+                self.assertIn("could not be made", sm._make_folder(os.path.join(base, "a", "b")))
+            self.assertEqual(os.listdir(out), [])
+        by_path.assert_not_called()
 
     def test_a_share_with_no_export_is_a_share_samba_never_hears_of(self):
-        # The operator, 4 Nov: internal until it is exported.
+        # Internal until it is exported.
         state, code, text = self.run_job({"share": "set", "name": "photos", "path": "/mnt/tank/photos", "smb": {"on": False}, "nfs": {"on": False}})
         self.assertEqual((state, code), ("succeeded", 0), text)
         self.assertIn("internal, not exported", text)
@@ -307,7 +338,7 @@ class TheAgent(unittest.TestCase):
 
 class SambaOwn(unittest.TestCase):
     def test_samba_s_own_section_names_are_never_a_share(self):
-        # R247 step 5: [global] in the included file reopened Samba's own
+        # [global] in the included file reopened Samba's own
         # section, its path, guest ok and force user every share's after it.
         sh = agentpkg.load("aerieos_agent_shares_names").module("shares")
         for bad in ("global", "Global", "HOMES", "printers"):

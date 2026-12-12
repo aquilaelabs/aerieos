@@ -36,7 +36,6 @@ import agents
 import json
 import os
 import re
-import subprocess
 import sys
 
 # `aerie` execs this module by path (spec_from_file_location), so its directory
@@ -68,6 +67,9 @@ WORKSPACE = None
 releases = None
 changelog_refs = None
 changelog_lines = None
+# The (workspace, state) _stamp gave version.py, when it was the one to
+# configure it.
+_stamped = None
 
 
 def configure(*, write_json, state, tell=None, tmux_name=None, workspace=None,
@@ -75,15 +77,15 @@ def configure(*, write_json, state, tell=None, tmux_name=None, workspace=None,
     globals().update(write_json=write_json, STATE=Path(state),
                      tell=tell, tmux_name=tmux_name, actor=actor,
                      # project -> its Unreleased lines, [{words, cat}], for a
-                     # row's Tie to a line (R255).
+                     # row's Tie to a line.
                      changelog_lines=changelog_lines,
                      # project -> [(version, end of its day)], newest first
-                     # (roadmap.releases): what a fix shipped in (R254).
+                     # (roadmap.releases): what a fix shipped in.
                      releases=releases, changelog_refs=changelog_refs,
                      # Where the projects are, for the version stamp below.
                      # bb passes it explicitly; the dashboard too; the
                      # environment is the fallback for whoever forgot.
-                     WORKSPACE=Path(workspace or os.environ.get("BB_WORKSPACE")
+                     WORKSPACE=Path(workspace or os.environ.get("AERIE_WORKSPACE")
                                     or os.environ.get("WORKSPACE") or "/workspace"))
     globals()["FILE"] = Path(state) / "bugs.json"
     # The approval queue (roadmap #27): see roadmap.configure.
@@ -93,7 +95,7 @@ def configure(*, write_json, state, tell=None, tmux_name=None, workspace=None,
 def _by_whom():
     """{"who": name} for the account behind this change, or {}.
 
-    "you" and "claude" say a person or a session and stop there; with two
+    "you" and the session's word say a person or a session and stop there; with two
     people on a project that answers nothing about which of them it was.
     The Nodes page's audit has recorded the account since accounts existed
     (server._principal), and this is the same thing for the notebook.
@@ -106,9 +108,9 @@ def replay(project, verb, args):
     """A held tracker call, replayed on approval: a report, or a note or
     field edit that rode behind a held report."""
     if verb == "add":
-        return add(project, args.pop("title", ""), by="claude", **args)
+        return add(project, args.pop("title", ""), by=agents.SESSION_WORD, **args)
     if verb == "edit":
-        return edit(project, args.pop("bug_id", None), by="claude", **args)
+        return edit(project, args.pop("bug_id", None), by=agents.SESSION_WORD, **args)
     return {"error": f"not a tracker change that can be replayed: {verb}"}
 
 
@@ -141,7 +143,7 @@ _tracker = tracker.Tracker(
     counts_revn=True)
 
 SEVERITIES = ("low", "medium", "high", "critical")
-# Whether it reproduces (R124), beside how: every time, now and then, the
+# Whether it reproduces, beside how: every time, now and then, the
 # once it was seen, or nobody has tried. A report from before the field has
 # none and reads as untried, which is what the tracker knew of it.
 REPRODUCES = ("always", "sometimes", "once", "untried")
@@ -204,7 +206,7 @@ def _clean(text, limit):
 # log: two people write this, and the tracker itself only shows the present
 # tense. Capped per project alongside the bugs it describes.
 MAX_HISTORY = 300
-# What the trim keeps whatever its age (R254 step 5): a report's filing and
+# What the trim keeps whatever its age: a report's filing and
 # its closing, so its history says when it came and how it went, as the
 # roadmap keeps a finished item's.
 KEEP_ACTS = ("filed", "fixed", "wontfix", "na")
@@ -280,7 +282,7 @@ def _coalesce(events):
     return out
 
 
-def begin(project, by="claude"):
+def begin(project, by=agents.SESSION_WORD):
     return _tracker.begin(project, by)
 
 
@@ -328,16 +330,16 @@ def payload(project):
     with _lock:
         d = load()
         rows = list(d["projects"].get(project) or [])
-        # The revision of this answer, the number revisions() gives for the
+        # The revision of this answer, the number revisions gives for the
         # same state, so the panel records what it read and not the page's
-        # later token (B201).
+        # later token.
         rev = len((d.get("history") or {}).get(project) or []) + int((d.get("revn") or {}).get(project) or 0)
     rows.sort(key=lambda b: (b.get("status") != "open", -b.get("at", 0)))
     # The lines each bug is tied to in the notebook (link_changelog), found
     # in the changelog by their words, with the release that carried each.
     linked = {f"B{b['id']}": b["changelog"] for b in rows if isinstance(b.get("changelog"), list) and b["changelog"]}
     # ...and, for a fixed bug with none tied, the lines naming the commits
-    # that fixed it (R255), said as found by its commits.
+    # that fixed it, said as found by its commits.
     commits = {f"B{b['id']}": b["commits"] for b in rows
                if b.get("status") == "fixed" and isinstance(b.get("commits"), list) and b["commits"]}
     return {"project": project, "bugs": rows, "rev": rev,
@@ -370,14 +372,14 @@ def revisions():
     # was the token, and the history is capped at MAX_HISTORY: past 300
     # events it sat at 300 for good, the watch on it never fired again, and
     # an open Bugs tab showed a tracker frozen at whatever it held when it
-    # was opened (B197). The sum only ever grows, and a tracker written
+    # was opened. The sum only ever grows, and a tracker written
     # before the counter existed still answers with the length it always had.
     return {p: len(h.get(p) or []) + int(n.get(p) or 0) for p in set(h) | set(n)}
 
 
 def _too_long(title):
     """Why a title is refused for its length, or "". Refused rather than cut:
-    cutting it lost whatever followed, often the half that said why (B621)."""
+    cutting it lost whatever followed, often the half that said why."""
     n = len(" ".join(str(title or "").split()))
     if n > MAX_SHORT:
         return (f"a title is one line of at most {MAX_SHORT} characters (this one is {n}): "
@@ -396,10 +398,10 @@ def add(project, title, by="you", severity="medium", **fields):
     reproduces = str(fields.pop("reproduces", None) or "")
     if reproduces and reproduces not in REPRODUCES:
         return {"error": f"whether it reproduces is one of: {', '.join(REPRODUCES)}"}
-    # A session that says how to reproduce it says how often that worked
-    # (R124): the steps alone read as a sure thing whether or not they are.
+    # A session that says how to reproduce it says how often that worked:
+    # the steps alone read as a sure thing whether or not they are.
     # A report held before the field is replayed as it was asked.
-    if by == "claude" and not reproduces and not pending.replaying() and _clean(fields.get("repro"), MAX_LONG):
+    if by == agents.SESSION_WORD and not reproduces and not pending.replaying() and _clean(fields.get("repro"), MAX_LONG):
         return {"error": "say whether those steps reproduce it: --reproduces always, sometimes, once "
                          "(seen the one time) or untried"}
     reproduces = reproduces or "untried"
@@ -411,7 +413,7 @@ def add(project, title, by="you", severity="medium", **fields):
     seen_on = fields.pop("seen_on", None) or _image()
     # The gate (roadmap #27), the same shape as roadmap.add's: a session's report
     # may be held or refused per project, and a held one keeps its number.
-    if by == "claude" and not pending.replaying():
+    if by == agents.SESSION_WORD and not pending.replaying():
         g = pending.mode(project, "bugs")
         if g == "deny":
             return {"error": pending.refusal("bugs")}
@@ -438,7 +440,7 @@ def add(project, title, by="you", severity="medium", **fields):
                              "this stops being a tracker and starts being a log"}
         bug = {"id": number or _next_id(d, project),
                "title": title, "severity": severity, "reproduces": reproduces, "status": "open", "rev": 1,
-               "by": "claude" if by == "claude" else "you", **agents.asker(by),
+               "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
           **_by_whom(),
                "at": int(time.time()),
                # Never backfilled onto older reports: a made-up "first seen
@@ -472,12 +474,17 @@ def _stamp(project):
     version.py is configured here only if nobody has: the dashboard
     configures it with the rest of its modules, bb has not, and configuring
     it twice with the same paths would only drop the callbacks the dashboard
-    gave it.
+    gave it. What this module handed it is kept, so a process that
+    configures this module again for other paths has version.py follow,
+    while paths somebody else gave it are left alone.
     """
+    global _stamped
     try:
         import version  # noqa: E402  (beside this file, on sys.path already)
-        if getattr(version, "WORKSPACE", None) is None:
+        has = (getattr(version, "WORKSPACE", None), getattr(version, "STATE", None))
+        if has[0] is None or (has == _stamped and has != (WORKSPACE, STATE)):
             version.configure(workspace=WORKSPACE, state=STATE, write_json=write_json)
+            _stamped = (version.WORKSPACE, version.STATE)
         v = version.render(project)
         return (v.get("forms") or {}).get("semver") or None
     except Exception as e:  # noqa: BLE001  (a stamp must never stop a report)
@@ -492,7 +499,7 @@ def _image():
     """What the container itself was running, for the environmental half of
     what gets filed: much of it is about the image rather than the
     project, and the image is what moved between "works" and "broken"."""
-    return os.environ.get("BB_VERSION", "").strip() or None
+    return os.environ.get("AERIE_VERSION", "").strip() or None
 
 
 def _next_id(d, project):
@@ -546,7 +553,7 @@ def _edit(project, bug_id, change, by="you", rev=None):
     return out
 
 
-# The commits that fixed a bug (R255): several to a bug, and one commit may
+# The commits that fixed a bug: several to a bug, and one commit may
 # fix several bugs. Kept here, never in a commit's message, so a public
 # repository's history names no notebook number; the release check reads
 # them first (releasegaps.fix_commits).
@@ -563,13 +570,20 @@ def _resolve(project, sha):
     s = str(sha or "").strip().lower()
     if not _HEX.match(s):
         return None
-    try:
-        r = subprocess.run(["git", "-C", str(Path(WORKSPACE) / project), "rev-parse", "--verify", "--quiet",
-                            "--short=7", s + "^{commit}"], capture_output=True, text=True, timeout=15)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    out = r.stdout.strip()
-    return out[:7] if r.returncode == 0 and out else None
+    import git as gitview                                   # noqa: PLC0415
+    out = (gitview.read(Path(WORKSPACE) / project, "rev-parse", "--verify", "--quiet",
+                        "--short=7", s + "^{commit}", timeout=15) or "").strip()
+    return out[:7] if out else None
+
+
+def _all_committed(project):
+    """Whether every file git tracks in the project is as its commit has it.
+    A stamp is dirty for a file nobody added too, which changes nothing the
+    commit holds: with the tracked files all committed, the commit the tree
+    is on is the fix's."""
+    import git as gitview                                   # noqa: PLC0415
+    out = gitview.read(Path(WORKSPACE) / project, "status", "--porcelain", "--untracked-files=no", timeout=15)
+    return out is not None and not out.strip()
 
 
 def fixed_by(project, bug_id, add=(), drop=(), by="you"):
@@ -764,7 +778,7 @@ def send(project, bug_id, sessions=(), note="", prefix="", want=""):
     # No /model or /effort ahead of it: a project's pair are launch flags now,
     # so the session this reaches is already running on them.
     # The caller's own session, not the project's bare one: see roadmap.send
-    # for why the bare name is the owner's conversation (B194).
+    # for why the bare name is the owner's conversation.
     session = running_session(prefix, project, set(sessions), want)
     tag = ids.label("bugs", bug_id)
     line = (f"Please look at bug {tag} in this space's tracker. "
@@ -802,7 +816,7 @@ def set_status(project, bug_id, status, note="", by="you", commits=None):
     # Taken once, outside the lock: git is slow and the lock is held by the
     # dashboard's poll too.
     closed_in = _stamp(project) if status != "open" else None
-    # The commits that fixed it (R255): the ones named, or the commit the
+    # The commits that fixed it: the ones named, or the commit the
     # project is on when the tree holds nothing uncommitted. A fix closed
     # before it is committed names none, and its row says to add it.
     fixes = []
@@ -816,7 +830,7 @@ def set_status(project, bug_id, status, note="", by="you", commits=None):
                     fixes.append(r)
         else:
             m = _STAMP_SHA.search(closed_in or "")
-            if m and not m.group(2):
+            if m and (not m.group(2) or _all_committed(project)):
                 fixes = [m.group(1)[:7]]
 
     def change(bug):
@@ -840,8 +854,8 @@ def set_status(project, bug_id, status, note="", by="you", commits=None):
             bug.pop("commits", None)
         else:
             bug["status_note"] = note_
-            bug["status_by"] = "claude" if by == "claude" else "you"
-            # When, for the row's facts and what release shipped it (R254).
+            bug["status_by"] = agents.SESSION_WORD if by == agents.SESSION_WORD else "you"
+            # When, for the row's facts and what release shipped it.
             bug["closed_at"] = int(time.time())
             if closed_in:
                 bug["fixed_in"] = closed_in[:80]
@@ -886,7 +900,7 @@ def open_bugs(project):
 
 
 def brief(project):
-    """The tracker's lines in a session's block (R202): how many are open by
+    """The tracker's lines in a session's block: how many are open by
     severity and the verbs, in place of the list; the bugs a prompt names
     arrive on that prompt (preamble.mentioned) and `aerie bug show` prints one
     in full. Empty when nothing is open."""
@@ -922,7 +936,7 @@ def verb(name, act, req, *, sessions, prefix):
     `prefix` the asking account's session prefix. (payload, status)."""
     parts = {k: field(req, k) for k in ("title", "area", "repro",
                                         "expected", "actual", "notes")}
-    # Whether it reproduces (R124), only when sent: a page from before the
+    # Whether it reproduces, only when sent: a page from before the
     # field edits a report without touching it.
     if field(req, "reproduces"):
         parts["reproduces"] = field(req, "reproduces")
@@ -938,7 +952,7 @@ def verb(name, act, req, *, sessions, prefix):
     elif act == "remove":
         r = remove(name, req.get("id"), why=field(req, "why"))
     elif act == "commits":
-        # Its Fixed in (R255): commits added by their hash, or taken off.
+        # Its Fixed in: commits added by their hash, or taken off.
         lst = lambda k: [str(x) for x in (req.get(k) or []) if isinstance(x, (str, int))][:COMMITS_MOST]  # noqa: E731
         r = fixed_by(name, req.get("id"), add=lst("add"), drop=lst("drop"))
     elif act == "tie":

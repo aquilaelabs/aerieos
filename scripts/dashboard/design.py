@@ -14,7 +14,7 @@ tab, `aerie design` and the file cannot drift:
 
   * the prose a session reads piece by piece with `aerie design show`: the
     language, one page, one theme or one rule. The tab shows none of it
-    (the operator, 29 Sep: a whole dump is not how a session should read
+    (a whole dump is not how a session should read
     a design), and nothing on the view reaches into a session;
   * docs/design-language.md in the project's tree, the same shape as
     AerieOS's own, written on request from the saved state. A session
@@ -32,9 +32,10 @@ import time
 from pathlib import Path
 
 import pending
+import agents
 import statefile
 # A rule's and a page's names, which a node's aerie design edit reads too
-# (B934: a node's bundle carries records.py, not this).
+# (a node's bundle carries records.py, not this).
 from records import design_page_key as page_key  # noqa: E402
 from records import design_rules as scoped_rules  # noqa: E402
 from records import design_slug as _slug  # noqa: E402
@@ -53,7 +54,7 @@ NOTES_MAX = 20000
 # file or is asked about a word the rule names (rules.matching, through the
 # hooks), never the whole text at once: AerieOS's own design language is
 # thirty thousand characters, and a dump of it on every design question is
-# what nobody reads (the operator, 28 Sep). One without triggers stands in
+# what nobody reads. One without triggers stands in
 # every briefing, as a house rule does.
 RULES_MAX = 500
 RULE_TEXT_MAX = 20000
@@ -175,40 +176,39 @@ TOKEN_KEYS = [k for k, _, _ in TOKENS]
 # for. Default leads because it is what you get having made no choice; the
 # rest are alphabetical.
 SCHEMES = [
-    ("default", "Default", {"bg": "#0b1322", "panel": "#121c30", "line": "#3e5378", "ink": "#eaf1fc",
-                            "dim": "#a9b7ce", "accent": "#2fc6ff", "warn": "#d29922", "bad": "#f8524a", "note": "#8cc8ff", "good": "#56d364"}),
-    ("abyss", "Abyss", {"bg": "#111d20", "panel": "#18262a", "line": "#3e5e66", "ink": "#dcecee",
-                        "dim": "#93a9ac", "accent": "#2fb8c6", "warn": "#d7ab4c", "bad": "#ef6a63", "note": "#6fb3e0", "good": "#4fd1a1"}),
+    ("default", "Default", {"bg": "#0f192e", "panel": "#28354f", "line": "#506995", "ink": "#edf4ff",
+                            "dim": "#b2c2db", "accent": "#00c1fd", "warn": "#d29922", "bad": "#f8524a", "note": "#4eafff", "good": "#56d364"}),
+    ("abyss", "Abyss", {"bg": "#0d1c20", "panel": "#26393f", "line": "#4b707a", "ink": "#e7f7f9",
+                        "dim": "#adc6ca", "accent": "#00d3e4", "warn": "#d7ab4c", "bad": "#ef6a63", "note": "#fa77ed", "good": "#4fd1a1"}),
     ("ash", "Ash", {"bg": "#1b1b1b", "panel": "#222322", "line": "#555955", "ink": "#e2e4e0",
                     "dim": "#a1a59f", "accent": "#a3b18a", "warn": "#cfa94a", "bad": "#e26d60", "note": "#82a7b8", "good": "#9ccf8a"}),
-    ("carbon", "Carbon", {"bg": "#141417", "panel": "#1c1c1f", "line": "#53535b", "ink": "#e8e8ea",
-                          "dim": "#9d9da4", "accent": "#e64e53", "warn": "#d9a441", "bad": "#ff6b6b", "note": "#7aa2f7", "good": "#57d17a"}),
-    ("ember", "Ember", {"bg": "#1f1814", "panel": "#271f1a", "line": "#67533e", "ink": "#f0e4d8",
-                        "dim": "#af9f90", "accent": "#f0873f", "warn": "#e8bb50", "bad": "#ef5f52", "note": "#8fb4d9", "good": "#8fcf7a"}),
-    ("ice", "Ice", {"bg": "#151c21", "panel": "#1c252c", "line": "#465b6c", "ink": "#e3edf5",
-                    "dim": "#9aa8ae", "accent": "#58c7e8", "warn": "#d3ab52", "bad": "#ee6a68", "note": "#7cc0ff", "good": "#5fd39a"}),
+    ("carbon", "Carbon", {"bg": "#19181f", "panel": "#35353b", "line": "#676775", "ink": "#f3f3f5",
+                          "dim": "#c0c0c8", "accent": "#ff817f", "warn": "#d9a441", "bad": "#ff6b6b", "note": "#00e2cd", "good": "#57d17a"}),
+    ("ember", "Ember", {"bg": "#201712", "panel": "#3e332c", "line": "#7b644b", "ink": "#fdf1e5",
+                        "dim": "#d0bdac", "accent": "#ff862a", "warn": "#e8bb50", "bad": "#ef5f52", "note": "#00dee8", "good": "#8fcf7a"}),
+    ("ice", "Ice", {"bg": "#121b21", "panel": "#2a3740", "line": "#536c81", "ink": "#ebf5fd",
+                    "dim": "#b4c4cb", "accent": "#00cffb", "warn": "#d3ab52", "bad": "#ee6a68", "note": "#b198ff", "good": "#5fd39a"}),
     ("linen", "Linen (light)", {"bg": "#f6f1e8", "panel": "#fffaf2", "line": "#d5c9b6", "ink": "#2b2620",
                                 "dim": "#6f665b", "accent": "#b5562a", "warn": "#9a6a00", "bad": "#b8322b", "note": "#2d6a9f", "good": "#2e8b57"}),
     ("mint", "Mint (light)", {"bg": "#eef5f1", "panel": "#ffffff", "line": "#c3d6cb", "ink": "#1d2a24",
                               "dim": "#5f6f67", "accent": "#1f8a5b", "warn": "#9a6a00", "bad": "#c0392b", "note": "#2a6f9e", "good": "#2f9e6b"}),
-    ("moss", "Moss", {"bg": "#161f1b", "panel": "#1d2920", "line": "#48604f", "ink": "#dfe9df",
-                      "dim": "#9daba0", "accent": "#63c98a", "warn": "#d6ad4e", "bad": "#e8695f", "note": "#74b3d8", "good": "#7fd67a"}),
-    ("nocturne", "Nocturne", {"bg": "#181825", "panel": "#202031", "line": "#53537b", "ink": "#e4e2f5",
-                              "dim": "#a2a0c1", "accent": "#9d7cff", "warn": "#e0b24d", "bad": "#f2637b", "note": "#7cb0ff", "good": "#6fd39a"}),
-    ("nostromo", "Nostromo", {"bg": "#101712", "panel": "#162018", "line": "#405b37", "ink": "#d7e3c8",
-                              "dim": "#95a488", "accent": "#ffb000", "warn": "#ffd166", "bad": "#ff5f45", "note": "#9ad07a", "good": "#9ad07a"}),
+    ("moss", "Moss", {"bg": "#101c17", "panel": "#293a2d", "line": "#54715d", "ink": "#edf7ed",
+                      "dim": "#b6c6b9", "accent": "#00de7e", "warn": "#d6ad4e", "bad": "#e8695f", "note": "#b89aff", "good": "#7fd67a"}),
+    ("nocturne", "Nocturne", {"bg": "#181827", "panel": "#333349", "line": "#636392", "ink": "#f3f2ff",
+                              "dim": "#bfbce0", "accent": "#af98ff", "warn": "#e0b24d", "bad": "#f2637b", "note": "#00e5b2", "good": "#6fd39a"}),
+    ("nostromo", "Nostromo", {"bg": "#0e1114", "panel": "#20262b", "line": "#3a4650", "ink": "#e3e9ed",
+                              "dim": "#9eacb6", "accent": "#f2a516", "warn": "#ffd166", "bad": "#ff5f45", "note": "#6fb7f2", "good": "#9ad07a"}),
     ("paper", "Paper (light)", {"bg": "#f4f5f7", "panel": "#ffffff", "line": "#cfd4dc", "ink": "#1f2328",
                                 "dim": "#59636e", "accent": "#0969da", "warn": "#9a6700", "bad": "#cf222e", "note": "#0550ae", "good": "#1a7f37"}),
-    ("plum", "Plum", {"bg": "#1e1623", "panel": "#261d2d", "line": "#654d73", "ink": "#eddff2",
-                      "dim": "#ae9cb7", "accent": "#c874d8", "warn": "#dfae52", "bad": "#ee6183", "note": "#83aee8", "good": "#7fcf9a"}),
-    ("rust", "Rust", {"bg": "#1e1614", "panel": "#261d1a", "line": "#6a4e4a", "ink": "#ecdedb",
-                      "dim": "#ae9d99", "accent": "#cf6a4c", "warn": "#d9a441", "bad": "#e8544a", "note": "#7fa8c9", "good": "#8fcf7a"}),
-    ("sepia", "Sepia", {"bg": "#1f1b14", "panel": "#272219", "line": "#63563e", "ink": "#ece0cb",
-                        "dim": "#b0a28c", "accent": "#d3a94f", "warn": "#e3c069", "bad": "#e0705f", "note": "#9db98c", "good": "#9db98c"}),
-    ("slate", "Slate", {"bg": "#181c23", "panel": "#1f242d", "line": "#4f5a68", "ink": "#dfe5ec",
-                        "dim": "#9fa6ae", "accent": "#6ea8fe", "warn": "#d9a441", "bad": "#ef6f6c", "note": "#7fb8ff", "good": "#5fd39a"}),
+    ("plum", "Plum", {"bg": "#1f1526", "panel": "#3b3045", "line": "#795b89", "ink": "#fbefff",
+                      "dim": "#cdb8d7", "accent": "#e87afd", "warn": "#dfae52", "bad": "#ee6183", "note": "#2de78d", "good": "#7fcf9a"}),
+    ("rust", "Rust", {"bg": "#201714", "panel": "#3e322e", "line": "#815f5b", "ink": "#fef0ed",
+                      "dim": "#cfbcb7", "accent": "#ff8662", "warn": "#d9a441", "bad": "#e8544a", "note": "#35e3b9", "good": "#8fcf7a"}),
+    ("sepia", "Sepia", {"bg": "#1e1911", "panel": "#3b3529", "line": "#77664a", "ink": "#fef2dd",
+                        "dim": "#cebfa6", "accent": "#ebb000", "warn": "#e3c069", "bad": "#e0705f", "note": "#00e2ce", "good": "#9db98c"}),
+    ("slate", "Slate", {"bg": "#151922", "panel": "#2f3641", "line": "#5d6a7a", "ink": "#eef4fb",
+                        "dim": "#bac2cb", "accent": "#6fa9ff", "warn": "#d9a441", "bad": "#ef6f6c", "note": "#97dd24", "good": "#5fd39a"}),
 ]
-SCHEME_KEYS = [k for k, _, _ in SCHEMES]
 
 # What a page is for. On the page rather than the language, because one
 # project can be several products (a web app and its Android companion) in
@@ -268,16 +268,6 @@ MOTION = [
 ]
 CHOICES = {"font": FONTS, "corners": CORNERS, "density": DENSITY, "motion": MOTION}
 
-def theme_from(scheme_key, name=""):
-    """A theme filled from a preset scheme: the ten colors, named and
-    explained, in the scheme's hexes, dark or light by its background."""
-    key, label, colors = next((row for row in SCHEMES if row[0] == scheme_key), SCHEMES[0])
-    # The preset's label says "(light)" to tell the pickers apart; a theme
-    # says its mode beside its name, so the name is the bare word.
-    return {"name": name or label.replace(" (light)", ""), "mode": "light" if _luma(colors["bg"]) > 0.5 else "dark",
-            "colors": [{"name": k, "hex": colors[k], "means": means} for k, _, means in TOKENS]}
-
-
 def _other(mode):
     """The mode a theme's second palette is for."""
     return "light" if mode == "dark" else "dark"
@@ -288,14 +278,14 @@ def _luma(hexcol):
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
-# A design nobody has touched chooses nothing (the operator, 29 Sep): no
+# A design nobody has touched chooses nothing: no
 # theme, and no type, corners, space or motion either. Each of those four
 # carries a sentence a session holds the work to, and while "quiet" was
 # here by default a project's stylesheet was reported as falling short of
 # a promise nobody had made.
 # A language is its themes and what it governs; the choices (type, corners,
 # space, motion), the font families, the custom rule each choice may name
-# and the rules are each THEME's (the operator, 29 Sep). The first theme is
+# and the rules are each THEME's. The first theme is
 # the default, and its choices and rules are the design's: said bare, as
 # the design's own; another theme's are said under it, where they differ.
 LANGUAGE_DEFAULT = {"themes": [], "scope": ""}
@@ -341,7 +331,7 @@ def _open_line(lang):
               "rules say it better than a choice can).")
 
 # Six hex digits, or eight when a color carries its alpha: a glass theme's
-# tokens do (B342), and a stylesheet reads #rrggbbaa as it reads #rrggbb.
+# tokens do, and a stylesheet reads #rrggbbaa as it reads #rrggbb.
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 
 
@@ -358,7 +348,7 @@ def replay(project, verb, args):
     """A held save, approved: the same save, as the session's."""
     if verb != "save":
         return {"error": f"nothing to replay for design {verb}"}
-    r, st = save(project, args if isinstance(args, dict) else {}, "claude")
+    r, st = save(project, args if isinstance(args, dict) else {}, agents.SESSION_WORD)
     return r if st == 200 else {"error": r.get("error") or "the save failed"}
 
 
@@ -375,7 +365,7 @@ def _record(d, project):
     """The stored record, read the forgiving way a save is checked: a
     problem in it is noted and a stand-in used, never raised. Read strictly,
     a record saved under the build before, valid then, took every aerie design
-    verb down with it once the shape moved (B386), and nothing from a
+    verb down with it once the shape moved, and nothing from a
     session could get past it: schema could not even say the new shape."""
     rec = d.get(project)
     if not isinstance(rec, dict):
@@ -388,7 +378,6 @@ def _record(d, project):
     finally:
         if outer is None:
             _collecting.found = None
-    # A page saved before pages had rules of their own reads as one with none.
     pages = [{**p, "rules": p.get("rules") if isinstance(p.get("rules"), list) else []}
              for p in (rec.get("pages") or []) if isinstance(p, dict)]
     return {"language": lang, "pages": pages, "next": int(rec.get("next") or 1),
@@ -475,7 +464,7 @@ def _clean_theme(t, n):
     if mode not in MODES:
         bg = _role({"colors": colors}, "bg")
         mode = "light" if bg and _luma(bg) > 0.5 else "dark"
-    # The other half (R216): a theme may carry a second palette of the same
+    # The other half: a theme may carry a second palette of the same
     # tokens for the opposite mode, so one name is one scheme with a dark
     # half and a light one, and a switch beside the picker chooses the half.
     # Empty when the theme has one palette only.
@@ -497,44 +486,16 @@ def _clean_theme(t, n):
 
 def _clean_language(lang):
     """A language as stored, from whatever arrived: every choice one of the
-    vocabulary's, every color a hex, the notes capped. A record from before
-    themes (one scheme and its ten colors) is read as one theme."""
+    vocabulary's, every color a hex, the notes capped. Colors, choices and
+    rules are each theme's (migration 0038 wrote older records so)."""
     if not isinstance(lang, dict):
         lang = {}
     out = dict(LANGUAGE_DEFAULT)
-    if "themes" not in lang and ("colors" in lang or "scheme" in lang):
-        scheme = str(lang.get("scheme") or "default")
-        base = theme_from(scheme if scheme in SCHEME_KEYS else "default",
-                          "Custom" if scheme not in SCHEME_KEYS else "")
-        colors = lang.get("colors") if isinstance(lang.get("colors"), dict) else {}
-        for c in base["colors"]:
-            c["hex"] = str(colors.get(c["name"]) or c["hex"]).strip().lower()
-        base["colors"] += [m for m in (lang.get("more") or []) if isinstance(m, dict)]
-        lang = {**lang, "themes": [base]}
+    moved = [k for k in ("colors", "scheme", "font", "corners", "density", "motion", "fonts", "custom", "rules") if lang.get(k)]
+    if moved:
+        _bad(f"{', '.join(moved)} {'is a theme' if len(moved) == 1 else 'are each theme'}'s own: put them in a theme under themes")
     raw = lang.get("themes") if isinstance(lang.get("themes"), list) else []
     raw = [dict(t) if isinstance(t, dict) else t for t in raw]
-    # A record from before the choices and the rules were each theme's
-    # (29 Sep) carried them on the language: every theme takes a choice it
-    # has none of its own for, and the language's rules go to the default
-    # theme, ahead of its own. A language that made choices with no theme
-    # yet gets a theme to hold them.
-    carried = {k: lang.get(k) for k in ("font", "corners", "density", "motion", "fonts", "custom") if lang.get(k)}
-    old_rules = lang.get("rules") if isinstance(lang.get("rules"), list) else []
-    if (carried or old_rules) and not raw:
-        raw = [{"name": "Default", "mode": "dark", "colors": []}]
-    for i, t in enumerate(raw):
-        if not isinstance(t, dict):
-            continue
-        for k, v in carried.items():
-            # The custom map names the language's rules, which go to the
-            # first theme: it goes with them and to no other (B386: carried
-            # into a theme without the rules, it refused the whole record).
-            if k == "custom" and i:
-                continue
-            if not t.get(k):
-                t[k] = v
-        if i == 0 and old_rules:
-            t["rules"] = old_rules + (t.get("rules") if isinstance(t.get("rules"), list) else [])
     if len(raw) > THEMES_MAX:
         _bad(f"a language holds at most {THEMES_MAX} themes, and this has {len(raw)}")
         raw = raw[:THEMES_MAX]
@@ -546,7 +507,7 @@ def _clean_language(lang):
             continue
         names.add(t["name"].lower())
         themes.append(t)
-    # None is a language too (the operator, 29 Sep): a project designed by
+    # None is a language too: a project designed by
     # its first session starts empty, and the session fills it in.
     out["themes"] = themes
     out["scope"] = _line(lang.get("scope"), NAME_MAX, "what the language governs")
@@ -610,13 +571,12 @@ def _clean_rules(raw, whose):
     language, a theme or a page): the operator asked for rules of a theme's
     own and a page's own (28 Sep), since the Nostromo scheme has needs no
     other theme shares."""
-    if isinstance(raw, str):
-        # The notes from before rules: one standing rule, kept whole.
-        raw = [{"name": "design-notes", "text": raw}] if raw.strip() else []
+    if raw not in (None, "") and not isinstance(raw, list):
+        _bad(f"the rules of {whose} are a list of objects with a name and a text, not {str(raw)[:60]!r}")
     raw = raw if isinstance(raw, list) else []
     # A rule that is not an object is refused by what it is, not dropped: a
     # session that sent ["some rule"] found its rules gone with no word
-    # said (B342).
+    # said.
     for r in raw:
         if not isinstance(r, dict):
             _bad(f"a rule of {whose} is an object with a name and a text, not {str(r)[:60]!r}")
@@ -639,7 +599,7 @@ def saved(project):
     """The project's record when somebody saved one (the briefing's line),
     None when the design is still the default nobody touched. Asked of a
     store nobody configured, it says so: the answer None there read as
-    "nothing designed", and a briefing said that of a designed project (B355)."""
+    "nothing designed", and a briefing said that of a designed project."""
     if FILE is None:
         raise RuntimeError("the design store is not configured")
     rec = _record(_load(), project)
@@ -762,7 +722,7 @@ def _inside_parents(blocks, places, what, where):
         if not k:
             continue
         # ...and is drawn over it: a later block draws over an earlier one,
-        # so a child comes after its parent in the list (the operator, 29 Sep).
+        # so a child comes after its parent in the list.
         if k - 1 > i and not where:
             _bad(f"{what} {i + 1} is inside block {k} but comes before it, so it would draw under it: "
                  "a block comes after the one it is inside")
@@ -839,7 +799,7 @@ def _clean_page(p, pid):
 
 def _clean_layouts(raw, frame, blocks, called):
     """Where the page's blocks sit on the other frames it has: per frame,
-    one place per block, in the blocks' order (B348). A layout that is not
+    one place per block, in the blocks' order. A layout that is not
     that is refused and says why: one about another number of blocks was
     dropped whole, and the save said it had saved. One for a frame the
     page's platform has not is kept and not said: a page moved to Android
@@ -1080,7 +1040,7 @@ def page_text(page):
             what = f": {b['label']}" if b["label"] else ""
             par = blocks[b["in"] - 1] if b.get("in") else None
             # The parent by its number and the first clause of its label:
-            # six children of one parent said its whole label six times (B384).
+            # six children of one parent said its whole label six times.
             first = re.split(r"[:;,.] ", par["label"], maxsplit=1)[0][:40] if par and par["label"] else ""
             inside = (f", inside block {b['in']} ({_label(KINDS, par['kind'])}"
                       f"{': ' + first if first else ''})") if par else ""
@@ -1113,7 +1073,7 @@ def prompt(lang, page=None):
     a page and `aerie design show` prints. The language alone when no page."""
     scope = lang.get("scope") or "the space's user interface"
     # Whose the file is, said outright: a session read "keep it in step",
-    # found no file in the tree, and had to guess whether to make one (B344).
+    # found no file in the tree, and had to guess whether to make one.
     keep = (f"{FILE_PATH} is yours to write and commit with the work, from what is saved here: "
             f"`aerie design file > {FILE_PATH}`; the notebook never writes it into the tree by itself.")
     if page is None:
@@ -1126,10 +1086,32 @@ def prompt(lang, page=None):
     return head + "\n\n" + page_text(page) + "\n\n" + language_text(lang, page["platform"])
 
 
+# One item of the notebook as a rule or a note cites it: a roadmap item or a
+# bug by its number, with the step or steps it names.
+_CITE = (r"(?:roadmap |bug )?[RB]\d{1,5}(?:\.\d+)?(?:,? steps? \d+(?:(?:, | and | to )\d+)*)?")
+_CITES = rf"{_CITE}(?:(?:, | and |; |, and ){_CITE})*"
+
+
+def public_text(text):
+    """A text of the design without the notebook items it cites, for the
+    file a repository publishes: the notebook's numbers are the space's own
+    and say nothing to a reader of the repository. A citation is an item's
+    number among a parenthesis's other words or alone in one, (R12),
+    (R12 step 3; the operator, 2 Dec), (6px, R12) and a list's own item
+    between commas; the words beside it stay. A number said any other way
+    is left as it is written, for whoever keeps the record to reword."""
+    text = re.sub(rf" ?\({_CITES}\)", "", str(text or ""))
+    text = re.sub(rf"\({_CITES}[,;:] ", "(", text)
+    text = re.sub(rf"[,;] {_CITES}\)", ")", text)
+    text = re.sub(rf"([,;:]) {_CITES}, ", r"\1 ", text)
+    return re.sub(rf", {_CITES}([;:]) ", r"\1 ", text)
+
+
 def file_text(rec):
     """docs/design-language.md for a project: its language and its pages,
     the shape AerieOS's own file has, generated from the saved state so
-    it cannot say what the notebook no longer does."""
+    it cannot say what the notebook no longer does. The notebook items its
+    rules cite are left out (public_text): the file is the repository's."""
     lang, pages = rec["language"], rec["pages"]
     out = ["# The design language", "",
            "What this space looks like, in one place. Written by AerieOS's Design view "
@@ -1189,7 +1171,7 @@ def file_text(rec):
             out += ["", f"### {p['name'] or 'unnamed page'} ({_platform(p['platform'])[1]})", "", page_text(p)]
             out += _file_rules(p.get("rules") or [], page_key(p),
                                f"Rules of {p['name'] or 'this page'}'s own", "####")
-    return "\n".join(out).rstrip() + "\n"
+    return public_text("\n".join(out).rstrip()) + "\n"
 
 
 def _file_rules(rules, scope, head, level):
@@ -1207,7 +1189,7 @@ def _file_rules(rules, scope, head, level):
 # ---- writes ----------------------------------------------------------------------
 def problems(lang, pages):
     """Everything wrong with a record, in one pass, so a save is corrected
-    once rather than one refusal at a time (B342): every validator notes
+    once rather than one refusal at a time: every validator notes
     what it meets and goes on (_bad)."""
     found = _collecting.found = []
     try:
@@ -1229,12 +1211,13 @@ def problems(lang, pages):
 
 def schema_text():
     """aerie design schema: the record's shape and every limit, so a session
-    writes a record that saves the first time (B342)."""
+    writes a record that saves the first time."""
     kinds = ", ".join(k for k, _, _ in KINDS)
     return "\n".join([
         "The record aerie design save takes (and aerie design json prints), as JSON:",
         "",
         "{",
+        f'  "format": {RECORD_FORMAT},   the record\'s format; one that says none is read as 1, and a later one than this AerieOS reads is refused whole',
         '  "language": {',
         f'    "themes": [ {{   at most {THEMES_MAX}; the first is the default, whose choices and rules are the design\'s',
         '      "name": "Night", "mode": "dark" | "light",',
@@ -1274,10 +1257,35 @@ def schema_text():
     ])
 
 
+# The record aerie design json prints and aerie design save takes back, by
+# its format number: a record goes from one install to another and from one
+# release to a later one, as a file somebody kept. A record that says no
+# format is one from before it said any, and is read as the first; one that
+# says a later format than this build reads is refused whole, since a save
+# of what this build understood of it would drop the rest.
+RECORD_FORMAT = 1
+
+
+def format_refused(rec):
+    """Why a record's format is one this build does not take, or ""."""
+    f = rec.get("format") if isinstance(rec, dict) else None
+    if f is None:
+        return ""
+    if not isinstance(f, int) or isinstance(f, bool) or f < 1:
+        return "the record's format is a whole number from 1"
+    if f > RECORD_FORMAT:
+        return (f"the record is format {f}, written by a later AerieOS, and this one reads up to {RECORD_FORMAT}: "
+                "save it there, or update this AerieOS first")
+    return ""
+
+
 def save(project, req, who=""):
     """The notebook's Save, and a session's aerie design save: the whole record
     replaced by what was staged, each page keeping its id (a new one gets
     the next), with who saved it and when. (payload, status)."""
+    why = format_refused(req)
+    if why:
+        return {"error": why, "problems": [why]}, 400
     raw = req.get("pages") if isinstance(req.get("pages"), list) else []
     bad = problems(req.get("language") or {}, raw)
     if bad:
@@ -1287,7 +1295,7 @@ def save(project, req, who=""):
         d = _load()
         rec = _record(d, project)
         # A new page's id is past every id on the list as well as the
-        # counter (B408): a page saved with an id of its own, past the
+        # counter: a page saved with an id of its own, past the
         # counter, left the next new page colliding with it.
         nxt = max(rec["next"], 1 + max([p["id"] for p in raw if isinstance(p, dict) and isinstance(p.get("id"), int)] + [0]))
         pages = []
@@ -1324,8 +1332,8 @@ def write_file(project, who=""):
 def render(req):
     """aerie design file --from FILE: docs/design-language.md from a record
     given rather than the saved one, so a branch writes the file from its own
-    design without taking in what other branches saved to the notebook
-    (B227). Checked as a save is, and nothing is stored. (payload, status)."""
+    design without taking in what other branches saved to the notebook.
+    Checked as a save is, and nothing is stored. (payload, status)."""
     raw = req.get("pages") if isinstance(req.get("pages"), list) else []
     bad = problems(req.get("language") or {}, raw)
     if bad:
@@ -1390,7 +1398,7 @@ def text_for(project, which=""):
     if which == "list":
         return listing(project), ""
     if which == "json":
-        return json.dumps({"language": rec["language"], "pages": rec["pages"],
+        return json.dumps({"format": RECORD_FORMAT, "language": rec["language"], "pages": rec["pages"],
                            "presets": presets()}, indent=1), ""
     if which == "file":
         return file_text(rec), ""
@@ -1468,7 +1476,8 @@ def listing(project):
 # Every preset passes its own validation, so a template or a scheme that
 # drifts from the vocabulary fails at import rather than at the first save.
 for _k, _l, _c in SCHEMES:
-    _clean_language({"scheme": _k, "colors": _c})
+    _clean_language({"themes": [{"name": _l.replace(" (light)", ""), "mode": "light" if _luma(_c["bg"]) > 0.5 else "dark",
+                                 "colors": [{"name": n, "hex": h} for n, h in _c.items()]}]})
 for _t in TEMPLATES:
     _clean_page({"frame": _t["frame"], "template": _t["key"],
                  "blocks": [dict(zip(("kind", "label", "x", "y", "w", "h"), b, strict=True)) for b in _t["blocks"]]}, 1)

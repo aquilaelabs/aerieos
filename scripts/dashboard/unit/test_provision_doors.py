@@ -183,7 +183,7 @@ class Doors(unittest.TestCase):
             with open(release, "w", encoding="utf-8") as f:
                 f.write("AerieOS\n")
         p = subprocess.run([shutil.which("bash"), script], capture_output=True, text=True, timeout=60, check=False,
-                           env={"PATH": self.bin, "HOME": self.dir, "BB_OS_RELEASE": release})
+                           env={"PATH": self.bin, "HOME": self.dir, "AERIE_OS_RELEASE": release})
         ran = []
         if os.path.exists(self.log):
             with open(self.log, encoding="utf-8") as f:

@@ -1,0 +1,15 @@
+# Commits that need no changelog line and why, until the next release (aerie changelog skip).
+4d8acfd the same pin the catalog serves already
+0eb7ca7 a release step, moved to the index that lists the release
+7ad827a AerieOS's own CI, nothing an install runs
+34c37fa the test runner's own library path; nothing shipped behaves differently
+fe29029 the same behavior for Claude Code, said by its manifest where code said it
+f6622d4 the same behavior for Claude Code, said by its manifest where code said it
+5913cb7 the same behavior for Claude Code, said by its manifest where code said it
+0f2e889 the node agent's number and lint counts
+b911797 the Look line in the changelog says what these change, with the commit that names every unread key
+521278b the Look line in the changelog says what these change, with the commit that names every unread key
+cdee361 the README's pictures and the changelog's own note
+f558eea fixes a line 8213e72 changed, which no release carried
+4ecb53a AerieOS's own test harness, which no install runs
+3217798 the Android workflow's own output on a failed build

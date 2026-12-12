@@ -1,9 +1,10 @@
 """Behind `aerie rules check` (cmd_rules in bb): each rule's check command, run
-HERE in this tree on whichever machine the session is on (roadmap R31).
+HERE in this tree on whichever machine the session is on.
 The rules themselves arrive in the file RULES_JSON_FILE names (or in
-RULES_JSON itself, for a short list), from `aerie rules --json`, which
-a node relays; this needs neither /config nor rules.py, only git, the
-tree and the command.
+RULES_JSON itself, for a short list), from `aerie rules --effective`,
+which a node relays; this needs neither /config nor rules.py, only git,
+the tree and the command. A controller that answered with the rules'
+document instead is read by its records.
 
 Arguments: the project's tree, then a rule's name, --all, or nothing for
 the rules whose paths this tree has changed under.
@@ -13,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+from say import SAY
 
 tree, argv = sys.argv[1], sys.argv[2:]
 if os.environ.get("RULES_JSON_FILE"):
@@ -20,10 +22,12 @@ if os.environ.get("RULES_JSON_FILE"):
         rules = json.loads(f.read() or "[]")
 else:
     rules = json.loads(os.environ.get("RULES_JSON") or "[]")
+if isinstance(rules, dict):
+    rules = rules.get("records") or []
 
 
 def patch_scope(files):
-    """A patch line's own rules (R112 step 5): a rule named patch, or
+    """A patch line's own rules: a rule named patch, or
     patch-SOMETHING, says in its paths what a patch release may not change
     (a migration, the API, a dependency's lock file), and aerie tests preflight
     on a branch whose line is X.Y.Z with Z above 0 fails on any of the files
@@ -78,7 +82,7 @@ if PATCH_FILES is not None:
     sys.exit(patch_scope(PATCH_FILES))
 due = [r for r in rules if r.get("check") and (want is None or r.get("name") == want)]
 if want is not None and not due:
-    sys.exit(f"[builderbot] ERROR: no rule called {want} carries a check")
+    sys.exit(f"{SAY} ERROR: no rule called {want} carries a check")
 if not everything:
     files = changed()
     due = [r for r in due if not r.get("paths") or any(covers(r, f) for f in files)]

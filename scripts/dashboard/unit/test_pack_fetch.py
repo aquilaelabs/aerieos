@@ -1,4 +1,4 @@
-"""Declared downloads (R234, pack format 3; the operator, 13 Nov: what a
+"""Declared downloads (pack format 3: what a
 pack's install takes from somewhere else had no paper trail, and after the
 receipt, a way to stop what is not declared). A manifest lists each download
 with its address, its sha256 and the file it is kept as; the recipe a node
@@ -123,8 +123,8 @@ sdk_meta() {{
 {fake}{body}
 """
         p = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False,
-                           env={**os.environ, "BB_TOOLPACKS_FILE_URLS": "1",
-                                "BUILDERBOT_NETCUT_BIN": os.path.join(self.root, "no-helper"), **(env or {})})
+                           env={**os.environ, "AERIE_TOOLPACKS_FILE_URLS": "1",
+                                "AERIE_NETCUT_BIN": os.path.join(self.root, "no-helper"), **(env or {})})
         return p.returncode, p.stdout + p.stderr
 
     def fields(self, sha, url=None, to="dl/a.tgz"):
@@ -172,7 +172,7 @@ sdk_meta() {{
         bin_ = os.path.join(self.root, "bin")
         os.makedirs(bin_)
         tool = os.path.join(self.root, "bb-netcut")
-        told = "BB_NETCUT_RUN=covered " if covers else ""
+        told = "AERIE_NETCUT_RUN=covered " if covers else ""
         for path, text in ((tool, f'#!/bin/sh\nVIA=helper {told}exec env "$@"\n'),
                            (os.path.join(bin_, "sudo"),
                             '#!/bin/sh\n[ "$1" = -n ] && shift\n' + ('exec env -i PATH=/usr/bin:/bin "$@"\n' if sudo_ok else 'exit 1\n'))):
@@ -181,7 +181,7 @@ sdk_meta() {{
             os.chmod(path, 0o755)
         tmp = os.path.join(self.root, "tmp")
         os.makedirs(tmp)
-        return {"BUILDERBOT_NETCUT_BIN": tool, "PATH": bin_ + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"), "TMPDIR": tmp}, tmp
+        return {"AERIE_NETCUT_BIN": tool, "PATH": bin_ + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"), "TMPDIR": tmp}, tmp
 
     def test_where_the_account_cannot_the_nodes_helper_cuts_it(self):
         env, tmp = self.helper()
@@ -228,7 +228,7 @@ sdk_meta() {{
             with open(os.path.join(bin_, name), "w") as f:
                 f.write(text)
             os.chmod(os.path.join(bin_, name), 0o755)
-        return {**env, "BUILDERBOT_RUN_DIR": run}
+        return {**env, "AERIE_SDK_RUN_DIR": run}
 
     CUT_BODY = 'sdk_net_cut hexkit {d}; cat {d}/.bb-net; "${{SDK_CUT[@]}}" sh -c \'echo "via=$VIA"\''
 

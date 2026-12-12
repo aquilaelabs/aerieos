@@ -46,16 +46,45 @@ the initramfs, `fstab` and GRUB alike:
 | `esp` | 512 MiB | the ESP: GRUB for UEFI and BIOS, one menu, its environment, each slot's kernel and initrd under `/aerieos/a` and `/aerieos/b` |
 | `bbroot-a` | 4 GiB | root slot A: a squashfs, read-only |
 | `bbroot-b` | 4 GiB | root slot B: empty until an update writes it |
-| `bbdata` | 2 GiB in the image, the rest of the disk when installed | `/var`, and under it the changes to `/etc` |
+| `aeriedata` | 2 GiB in the image, the rest of the disk when installed | `/var`, and under it the changes to `/etc` |
 
 Beside the disk, the build leaves the slot's squashfs (`.root.squashfs`),
 its kernel and initrd, and the release stamp, each with a `.sha256`; the ISO
 carries the same four under `live/`, which is where an update takes them
 from.
 
+### What a laid disk fixes for good
+
+A disk is laid once, at install, and an update only ever writes a slot and
+the files of the ESP. So a few things are the same on a machine for as long
+as it runs from that disk, and every later image is made to live with them:
+
+- **The sizes of the ESP and of a slot**, 512 MiB and 4 GiB. An image is
+  built to fit a slot: the build refuses one that does not and says so from
+  three quarters on. A machine that ever needs larger slots is installed
+  anew from a stick, with its configuration put back from a backup.
+- **The order and the UUIDs of the partitions.** Each is found by its UUID;
+  the data partition is also the fifth, which is how the boot menu's Older
+  versions finds it on the disk it started from.
+- **GRUB itself.** The program and its modules are the ones the disk was
+  laid with. Its menu is not: after an update that is marked good, the menu
+  on the ESP is replaced by the running image's. So the menus are written
+  with the commands every laid disk's GRUB has, and no others.
+- **The words on the kernel's line** (`aerieslot=`, `aerietoram=1`,
+  `aeriekept=` and the rest). Each image's own start reads them, and the
+  menu that writes them arrives with the image, so a word is added beside
+  the ones before it and none is taken away while a slot or a kept older
+  version from before it can still be chosen.
+- **The regions a stick is filled through**: `aerieos.env` (4 KiB),
+  `aerieos/firstboot.json` (64 KiB) and `aerieos/catalog-mirror.bin`
+  (64 MiB), each behind a line that marks it. A region keeps its size under
+  its mark; one that has to grow gets a new mark and its own size, beside
+  the old, so a stick maker saved years ago still fills the image it
+  downloads.
+
 ## On a stick, run from memory
 
-The same disk written to a USB stick is the USB edition's base (R161): with
+The same disk written to a USB stick is the USB edition's base: with
 `aerie_toram=1` in GRUB's environment (`slot ram on`; the stick maker sets
 it) the initramfs copies the slot's squashfs into memory, exactly its
 bytes, and the root is that copy, so the stick is read once at boot and the
@@ -149,7 +178,7 @@ in its bundle: name their folder first, and they are found where they are.
 
 **The data partition takes the stick's room.** The image's data partition
 is 2 GB; at each boot it is grown to the end of the stick (the filesystem
-with it, while mounted) and never shrunk. `BB_DATA_MAX` in `aerieos.env`
+with it, while mounted) and never shrunk. `AERIE_DATA_MAX` in `aerieos.env`
 caps it (`64G`, `512M`, `2T`; a bare number is GiB), to leave the rest of a
 big stick unused.
 
@@ -161,10 +190,10 @@ carries: the state without its logs, the stores, the secrets, and the
 install key, so the password alone restores what the state keeps sealed;
 never the repositories) after every change, once the state has been quiet for a
 quarter of an hour: under the state, and on every pool of the machine at
-`/mnt/POOL/.builderbot/backup`, the five newest in each; Back up now writes
+`/mnt/POOL/.aerieos/backup` (or the folder the pool already has from an install made before), the five newest in each; Back up now writes
 one at once, and each copy under the state is downloadable. Backup copies'
 **Also copied to** sends each copy as well to a disk or share ticked under
-Other disks and shares (`/mnt/other/NAME/.builderbot/backup`), so one is off
+Other disks and shares (`/mnt/other/NAME/.aerieos/backup`), so one is off
 the machine. The key is the password's (scrypt), so a copy carried off is a
 sealed file, and one opened with the password is the whole controller, its
 sign-ins and tokens included: keep the password as you keep the owner's. A
@@ -216,12 +245,12 @@ names the removable disks here (the system disk marked, and never written),
 release's signed list of its files, checks it against both, says what is on
 the stick is lost, writes the disk whole and reads it back; `verify` reads a stick back against an image. `--set KEY=VALUE`, as
 often as needed, writes a line into the stick's `aerieos.env`, the file on
-the ESP each boot reads: `TZ` (`Europe/Berlin`) and `BB_RELEASE_LINE` (the
+the ESP each boot reads: `TZ` (`Europe/Berlin`) and `AERIE_RELEASE_LINE` (the
 release line updates follow, `0.9`) for the controller, and the stick's
-network settings. `BB_HOSTNAME` names the machine; `BB_NET_ADDRESS`
+network settings. `AERIE_HOSTNAME` names the machine; `AERIE_NET_ADDRESS`
 (`192.0.2.20`) gives the wired interfaces a static address instead of
-DHCP, with `BB_NET_MASK` (`24` or `255.255.255.0`, `24` when left out),
-`BB_NET_GATEWAY` and `BB_NET_DNS` (`1.1.1.1,9.9.9.9`). `BB_DATA_MAX` caps the
+DHCP, with `AERIE_NET_MASK` (`24` or `255.255.255.0`, `24` when left out),
+`AERIE_NET_GATEWAY` and `AERIE_NET_DNS` (`1.1.1.1,9.9.9.9`). `AERIE_DATA_MAX` caps the
 stick's data partition (below). A value that is not
 an address is said in the boot's log and DHCP stands, so a mistyped stick
 still comes up on the network. The file is 4 KiB laid by the image itself, and
@@ -262,7 +291,7 @@ own node as the installer's are.
 
 Before the controller starts, the boot sets the hostname and the time zone,
 writes a static address (`"network": "dhcp"` or leaving it out keeps DHCP)
-into the stick's `aerieos.env` as the `BB_NET_` lines above, unless the
+into the stick's `aerieos.env` as the `AERIE_NET_` lines above, unless the
 stick already names one, hands the rest to the controller and blanks the file on the stick, so the
 password hash is never left there. The controller makes the owner from the
 hash (the dashboard's own scheme, so a tool that writes the file hashes what
@@ -279,7 +308,7 @@ themselves. It runs as root (sudo) on Linux and a
 Mac and as an administrator on Windows, where it locks and dismounts the
 stick's volumes first. A stick made this way boots the appliance with the
 slot loaded into memory and keeps its configuration on the stick's data
-partition. Its network settings are the `BB_NET_` lines in `aerieos.env`;
+partition. Its network settings are the `AERIE_NET_` lines in `aerieos.env`;
 without them the stick takes DHCP.
 
 ## A graphics card
@@ -291,7 +320,7 @@ a container that asks for the card gets it; nouveau is kept off the card.
 On a machine without a card the modules stay unloaded. An AMD card or APU
 runs on the kernel's own amdgpu driver with the firmware the image carries.
 Which way a card is used, by this machine and its containers or by one VM
-through vfio, is a choice under Features on the Nodes page (R207).
+through vfio, is a choice under Features on the Nodes page.
 
 ## Its disks at the first run
 
@@ -396,20 +425,43 @@ have, and it is never the default.
 
 ## Setting up a new machine
 
-A new machine is set up from the USB edition: the stick's image, written
-with the USB maker or `tools/aerieos-stick.py`, booted on the machine, and
-the dashboard's first page at `http://ITS-ADDRESS:7680` on the LAN, which
-makes the owner, names the machine and sets up its disks as a pool or an
-array ([On a stick](#on-a-stick-run-from-memory), [The stick maker](#the-stick-maker)).
+A new machine is set up one of two ways. From the USB edition: the stick's
+image, written with the USB maker or `tools/aerieos-stick.py`, booted on the
+machine, which then runs from the stick ([On a stick](#on-a-stick-run-from-memory),
+[The stick maker](#the-stick-maker)). Or from the ISO, which installs
+AerieOS onto a disk of the machine. Either way the dashboard's first page,
+at `http://ITS-ADDRESS:7680` on the LAN, makes the owner, names the machine
+and sets up its disks as a pool or an array.
 
-`aerieos-os-VERSION.iso` is not an installer. It is the file a machine
-already running AerieOS updates from ([Updating](#updating)): the same root,
-kernel and initrd under `live/`. Booted by itself (UEFI or BIOS) its menu
-starts nothing on its own; its one entry runs AerieOS from the medium with
-nothing installed and nothing kept, for a look or a rescue, and the other
-says where a new machine starts. An installer on the machine's own screen,
-which puts this system on a disk and sets up the machine's disks there, is
-being built; until it is, no release offers one.
+`aerieos-os-VERSION.iso` installs AerieOS onto a disk of the machine it is
+booted on (UEFI or BIOS). Its menu's first entry, which starts by itself
+after a count, runs AerieOS from the medium and shows one page on the
+machine's own screen: the disk AerieOS goes on, each with what it holds
+now, the features turned on at the first start, and a box to tick that
+says everything on the disk is lost. The medium itself and a disk in use
+are never offered. The page then lays the disk out with the script that
+made the image (`lay-disk`: two root slots and a data partition grown to
+the disk), says to take the medium out and restarts the machine, whose
+first page makes the owner and sets up its disks as on a stick. No account
+is made from the medium, and the page is served to that screen alone: a
+browser elsewhere on the network is told where the install is happening.
+
+The screen is a compositor holding one window (cage) and a small browser
+(cog) on a terminal of its own, started only by that menu entry and only
+where a screen is connected (`usr/lib/aerieos-os/kiosk`,
+`aerieos-os-kiosk.service`); the console's login stays on the first
+terminal, Ctrl+Alt+F1 away. The work is a job of the machine's own node
+(`os-install`), which its agent refuses on any start but that entry's. A
+machine with no screen is installed from the console instead:
+`bbinstaller=1` on the kernel's line opens the text installer on the
+console, and `aerie_install_to=/dev/X` beside it asks nothing, which is
+what the build's own check runs. Both read one list of disks
+(`usr/lib/aerieos-os/install-disks`).
+
+The menu's second entry runs AerieOS from the medium with nothing installed
+and nothing kept, for a look or a rescue. The same file is what a machine
+already running AerieOS updates from ([Updating](#updating)): the same
+root, kernel and initrd under `live/`.
 
 The console installer that the ISO used to open is still in the image, for
 the build's check and for what replaces it: with `bbinstaller=1` on the
@@ -475,19 +527,59 @@ waits for the controller, which the image's own service started, puts up
 the wall between the controller and the sessions, and enrolls the machine as
 its controller's own node, as a bare-metal install's last step does. From
 there the machine is what [install.md](install.md)'s bare-metal section
-describes, and its row is on the Nodes page.
+describes, and its row is on the Nodes page. A network that is not up yet
+is waited for inside the unit, which asks again every half minute for six
+minutes before it leaves the rest to the next boot, and a network with no
+gateway gives the machine its node all the same, at the address its
+interface holds.
+
+The node reaches its controller at the machine's own address on its
+network. At every later boot `aerieos-os-own-node.service` reads that
+address again, and where it moved (a lease that changed, a cable into
+another network) the node's record is taken to the new one, the session
+port's rule is written for it, and the agent starts on it: nothing to do
+at a console, and nothing happens where the address is the one it had.
 
 `/usr/lib/aerieos-os/slot` is the slot tool: `current` (the slot this
 boot came from), `other`, `next [a|b]` (the one GRUB boots next time, which
 is what an update sets once it has written the other slot) and `status`.
 An updated slot's trial and Safe mode are under [Updating](#updating).
 
+### The root is sealed
+
+A slot's root is read through dm-verity. The build writes the root's hash
+tree after the squashfs, in the same file (`image/seal-root`), and puts the
+tree's root hash into the initrd that boots it, as one more archive on the
+initrd's end holding `/etc/aerieos-verity`. At boot the initramfs opens the
+slot through that tree (`scripts/local-top/aerieos-os-verity`) and the
+system's root is `/dev/mapper/aerieroot`: an initrd mounts the one root it
+was built beside. A slot whose tree does not answer to the hash is not
+opened, and the boot stops saying so, where the other slot is on the menu
+(a slot on trial goes back by itself, as any boot that fails does); a block
+changed on the disk afterwards is an I/O error when it is read, never the
+changed bytes. The copy a stick loads into memory and a kept older version's
+file are opened the same way, since each is the slot's file whole, its tree
+with it.
+
+What this holds is the root as built against a disk that changed under it:
+a failing drive, a write that went to the wrong partition, a root edited
+from another system. It is not yet a chain from the firmware: the kernel,
+the initrd and GRUB's menu on the ESP are not signed, so somebody who can
+write the ESP can replace the initrd and its hash with it. `/etc` and
+`/usr/local` are overlays whose changes live on the data partition, outside
+the seal, as they must to be kept. An image built before roots were sealed
+has no tree and no hash, and boots as it always did.
+
 ## Building it
 
 CI builds the image on a hosted runner with a workflow of its own,
 `.github/workflows/os-image.yml`, which builds it and then boots the VM
 disk under QEMU until the dashboard answers (`appliance-boot`), and the ISO
-installed onto a blank disk there, which is then booted to its dashboard. The image
+installed onto a blank disk there, which is then booted to its dashboard. Each of
+those boots must say on its serial line that the root was opened through its
+dm-verity tree, and two more disks, one with a byte of the root's first block
+changed and one with a byte of the tree, must stop saying the slot is not the
+one the version was built with and never reach a dashboard. The image
 build calls it on every release tag, from the Actions page's *Run
 workflow* with its *appliance* box ticked, and weekly; a branch push that
 touches the image runs it alone and publishes nothing, so a fix to the
@@ -523,8 +615,8 @@ rebuild takes the day before's snapshot on its own.
 
 A newer release is found the way a bare-metal install's is (checked weekly
 unless Controller settings' Update checks says otherwise, and on **Check
-now** under Controller settings, Updates, and said on the bell). It follows
-the release line the install is on (`BB_RELEASE_LINE`, which the stick
+for updates** on This controller, under Updates, and said on the bell). It follows
+the release line the install is on (`AERIE_RELEASE_LINE`, which the stick
 maker's `--set` writes: `0.9` is offered 0.9's releases and dev builds alone,
 and a stick that names none every release) and the releases as published; the dev builds'
 channel is in [versions.md](versions.md#two-channels). On AerieOS **Update** does not run the installer: the own
@@ -535,8 +627,12 @@ the release carries, against its build attestation (`gh attestation
 verify`, held to the release workflow on a version's tag; an image that
 does not verify, or a machine without `gh`, writes nothing) and against
 the signed list, opens it read-only and takes the root, the kernel, the initrd and
-the stamp out of its `live/` folder as plain files, points the next boot
-back at the slot running now, writes the slot not in use, puts the kernel
+the stamp out of its `live/` folder as plain files, holds the root to its
+dm-verity hash (`live/verity`, which the initrd must carry too: every block
+of the root and of its tree is read, so a root its own initrd would not
+open is never written over the slot there is to fall back to), points the next boot
+back at the slot running now, writes the slot not in use, reads the slot
+back against the same hash, puts the kernel
 beside it on the ESP, and only then names that slot for the next boot, on
 trial, in one write. An update is refused while the slot running now is
 itself on trial, since the other slot is then the only good one, and when
@@ -544,7 +640,9 @@ a second AerieOS disk or stick in the machine carries the same slot.
 Nothing running changes until you restart
 from This controller, and the slot running now stays to fall back to: at the
 GRUB menu, or with `slot next a`. The Updates section says which slot runs
-and which boots next.
+and which boots next. Once a slot is written it names the version waiting
+there and offers **Restart** in the update's place, and the bell's row for
+that release becomes the restart that finishes it.
 
 An offline machine takes the same files from a folder on it (a stick, a
 share): **Update from the folder** under Updates, the folder holding the
@@ -554,6 +652,8 @@ checked against each with no network: the attestation against the trusted root t
 built with, so a folder on a share others can write cannot hand over an
 image AerieOS's release workflow did not build. A release's attestation
 is read from GitHub's public API, and neither way asks for a sign-in.
+An image older than the one the machine runs is not taken, from a folder
+or online: going back is the boot menu's, which keeps the version before.
 
 **The release keys.** The sha256 beside a file is the release's word for
 itself, and whoever can replace a file on a release can replace that too;
@@ -567,13 +667,17 @@ The keys a signature must verify against are the install's own copy of
 with, never the release's: a file is taken only when it is in a list a key
 this install already held signed. Four things check it, each with OpenSSH's
 `ssh-keygen -Y verify`, and each hashes the file it took and holds those
-bytes to the list: the OS updater, the installer's `--update`, the stick
-maker (`write`, which carries the same lines in itself) and the Library's
-downloads of the apps.
+bytes to the list: the OS updater, the installer's `--update` from a
+release (`--from DIR` takes a tree you vouch for yourself, unchecked), the
+stick maker (`write`, which carries the same lines in itself) and the
+Library's downloads of the apps.
 
 What the list is made over is every file of the release, and each is
-vouched for before it is listed. Every file CI builds carries a build
-attestation made by the job that built it: the controller bundle, the ISO,
+vouched for before it is listed. Every file CI builds is named in a build
+attestation from the workflow the seal names for it (files one step
+attests together share one attestation; the ISO and the stick's image are
+attested by the release job, held first to the sha256 the OS image's
+build put out): the controller bundle, the ISO,
 the stick's image and the line naming the container image by the release
 workflow (`build-image.yml`), the two `.exe`, the `.pyz` and the `.vsix` by
 the companion's workflow it calls (`companion-app.yml`), each run on the
@@ -602,7 +706,10 @@ OpenSSH keys by `tools/release-signers.py` and held there by `aerie lint`.
 A stable release is signed in `aerieos-release` by its key's holder, on
 their own machine (`tools/release-sign.py sign TAG`), with a key that is
 never in CI, the repository or a controller, so a stable release waits for
-its holder's signature. A pre-release tag (`vX.Y.Z-dev.N`, `-rc.N`) takes a
+its holder's signature. That machine needs `gh` and the Android SDK's
+`apksigner`, since the signing holds every file to its attestation and
+the app to its signature exactly as the seal does, and stops where it
+cannot. A pre-release tag (`vX.Y.Z-dev.N`, `-rc.N`) takes a
 list signed in either namespace; a stable tag (`vX.Y.Z`) takes
 `aerieos-release` alone, so the key CI holds can never sign a stable
 release. A release whose list is missing (every release made before
@@ -634,11 +741,16 @@ Before an update the controller's configuration is copied to
 that cannot take that copy writes nothing. The other slot's old release is
 taken off it before its root is written, so a write cut short leaves a slot
 that reads as empty, never as the version it held. A boot that fell
-back puts that copy back before the controller starts, when the newer slot
-moved the configuration on further than the slot before reads, and so does
+back puts the configuration back before the controller starts, when the
+newer slot moved it on further than the slot before reads, and so does
 the slot before picked by hand from the boot menu, when a newer build wrote
-the configuration; what it held is kept in
-`/var/lib/aerieos-os/rolled-back-TIME/`. A patch carries no
+the configuration. What goes back is the copy the newer build took itself
+at its first start, just before it changed anything (`backups/before-VERSION`
+under the configuration): the configuration as it was at the restart, however
+long the written slot waited for it. What it held is kept beside that copy,
+in `backups/rolled-back-TIME/`. Only where that copy is not there does the
+one from before the slot was written go back, and what the configuration
+held is then kept in `/var/lib/aerieos-os/rolled-back-TIME/`. A patch carries no
 configuration change, so falling back on one boots the same configuration
 as it is.
 
@@ -674,9 +786,11 @@ that runs now with the start held: the dashboard and the shares come up
 and nothing else starts (no container, VM or session) until Start is
 pressed on This controller.
 
-**Update window.** By default nothing is applied by itself. Under
-Controller settings, *Update window* names a day (daily, or one weekday)
-and an hour; in that hour a newer release is applied the way Update does
+**Update window.** By default nothing is applied by itself. On This
+controller, beside Updates and the older versions (everything about
+updating the machine is there, and not in Controller settings), *Update
+window* names a day (daily, or one weekday) and an hour on the controller's
+clock; in that hour a newer release is applied the way Update does
 it, once per release, and the restart still waits for you.
 
 ## What is not here yet

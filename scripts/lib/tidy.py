@@ -10,7 +10,7 @@ the background, whose launcher has since exited), and its own files in
 /tmp, which in a session is memory
 (a tmpfs). What it keeps is named with --keep and a reason said in the
 reply: the next task uses the emulator, a daemon is warm for a build
-about to run (the operator, 6 Oct: one verb for every resource a task
+about to run (one verb for every resource a task
 holds, not one per resource).
 
 Only this session's own: its view holds only its processes, and only this
@@ -19,7 +19,7 @@ the terminal server or anything this command runs under; never Claude
 Code's own folder in /tmp (the scratchpad, background commands' output);
 never a socket, and never a file a running process still has open.
 
-And the project's phones' disk (R129, the operator, 23 Oct): the quick-boot
+And the project's phones' disk: the quick-boot
 snapshot of each phone not started for a week goes (the phone and its data
 stay; its next start boots cold), and a phone that is not the project's
 default and has not run for two weeks is named, with where to remove it: a
@@ -35,12 +35,20 @@ import signal
 import subprocess
 import sys
 import time
+from say import SAY
+
+# The agents' ids and programs, from beside this file however it was loaded.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import agentids  # noqa: E402
 
 KINDS = ("emulator", "gpu", "gradle", "browser", "server", "tmp")
-TMP = os.environ.get("BB_TIDY_TMP", "/tmp")
-PROC = os.environ.get("BB_TIDY_PROC", "/proc")
+TMP = os.environ.get("AERIE_TIDY_TMP", "/tmp")
+PROC = os.environ.get("AERIE_TIDY_PROC", "/proc")
+# The programs a session's coding agent runs as, whichever agent (the
+# table's rows and the packs' adapters say).
+AGENTS = agentids.commands()
 # Never ended, whatever they hold: what this session runs inside of.
-SPARE = ("claude", "tmux", "tmux: server", "bb-session", "bash", "sh", "zsh", "sudo", "node")
+SPARE = (*AGENTS, "tmux", "tmux: server", "bb-session", "bash", "sh", "zsh", "sudo", "node")
 
 
 def proc_info(pid, root=PROC):
@@ -131,18 +139,18 @@ def ppid_of(pid, root=PROC):
         return -1
 
 
-# What a tool call's background job runs under between Claude Code and its
+# What a tool call's background job runs under between the agent's program and its
 # server: the call's own shell, aerie run's, and what wraps a command.
 LAUNCHERS = ("bash", "sh", "env", "timeout", "nohup", "setsid")
 
 
 def orphaned(pid, root=PROC):
     """Whether what started this process is gone: it was adopted by the
-    session's first process or by Claude Code, which adopts what a tool
+    session's first process or by the coding agent's program, which adopts what a tool
     call put in the background once that call's shell has ended. Or it is a
-    background tool call's own job still running, reached from Claude Code
+    background tool call's own job still running, reached from the agent's program
     through nothing but shells and aerie run: nobody keeps that open once the
-    task is done, and tidy said nothing was running beside one (B840)."""
+    task is done, and tidy said nothing was running beside one."""
     ppid = ppid_of(pid, root)
     if ppid < 0:
         return False
@@ -151,7 +159,7 @@ def orphaned(pid, root=PROC):
     info = proc_info(ppid, root)
     if not info:
         return False
-    if info[0] == "claude":
+    if info[0] in AGENTS:
         return True
     for _ in range(6):
         if info[0] not in LAUNCHERS:
@@ -160,7 +168,7 @@ def orphaned(pid, root=PROC):
         info = proc_info(ppid, root) if ppid > 1 else None
         if not info:
             return False
-        if info[0] == "claude":
+        if info[0] in AGENTS:
             return True
     return False
 
@@ -174,7 +182,7 @@ def suite_running(tmp=None):
             with open(lock, encoding="utf-8") as f:
                 pid = int(f.read().strip() or 0)
             if pid and os.path.isdir(os.path.join(PROC, str(pid))):
-                # ...unless what started it is gone (B926): a gate ended by
+                # ...unless what started it is gone: a gate ended by
                 # its own pid left its harness running under nobody, holding
                 # the lock, and that is a run to end, not one to spare.
                 return ppid_of(pid, PROC) > 1 or held_on_purpose(pid)
@@ -183,11 +191,11 @@ def suite_running(tmp=None):
 
 def held_on_purpose(pid, root=None):
     """Whether a run outlives its launcher on purpose: a kept fixture
-    (aerie tests keep starts it detached) or one started BB_TEST_DETACHED."""
+    (aerie tests keep starts it detached) or one started AERIE_TEST_DETACHED."""
     with contextlib.suppress(OSError):
         with open(os.path.join(root or PROC, str(pid), "environ"), "rb") as f:
             env = f.read().split(b"\0")
-        return b"BB_TEST_HOLD=1" in env or b"BB_TEST_DETACHED=1" in env
+        return b"AERIE_TEST_HOLD=1" in env or b"AERIE_TEST_DETACHED=1" in env
     return False
 
 
@@ -220,7 +228,7 @@ def processes(root=PROC, uid=None, spare=None):
         if not info or info[2] != uid:
             continue
         fds = fds_of(pid, root)
-        # A server left listening (the operator, 7 Oct: an aquilaeLabs session's
+        # A server left listening (an aquilaeLabs session's
         # astro preview held files in the project tree until npm ci failed):
         # listening, and its launcher gone. node is otherwise spared, since
         # Claude Code's own helpers run as node; a node that is an orphan
@@ -228,7 +236,7 @@ def processes(root=PROC, uid=None, spare=None):
         serving = bool(socks) and not any(h in info[1] for h in HARNESS) and orphaned(pid, root) \
             and any(f.startswith("socket:[") and f[8:-1] in socks for f in fds)
         # A harness's server with no run holding the lock (a kept fixture
-        # holds it too): what a run cut by its process group left (B650).
+        # holds it too): what a run cut by its process group left.
         if not running and any(h in info[1] for h in HARNESS) and orphaned(pid, root):
             out.append((int(pid), info[0], "test server"))
             continue
@@ -314,14 +322,14 @@ def card_used():
 
 
 # A phone idle this long gives back its quick-boot snapshot; one that is not
-# the default, this long, is named for removal (R129).
+# the default, this long, is named for removal.
 SNAPSHOT_IDLE_DAYS = 7
 SPARE_PHONE_DAYS = 14
 
 
 def phones_dir():
-    """This project's phones, where aerie emu keeps them (B511)."""
-    project = os.environ.get("BB_PROJECT", "")
+    """This project's phones, where aerie emu keeps them."""
+    project = os.environ.get("AERIE_PROJECT", "")
     if not project or "/" in project:
         return ""
     d = os.environ.get("ANDROID_AVD_HOME") or os.path.join(os.path.expanduser("~"), ".android",
@@ -408,7 +416,7 @@ def main(argv):
         if a == "--keep" and argv:
             k = argv.pop(0)
             if k not in KINDS:
-                sys.exit(f"[builderbot] ERROR: aerie tidy --keep takes one of {', '.join(KINDS)}, not '{k}'")
+                sys.exit(f"{SAY} ERROR: aerie tidy --keep takes one of {', '.join(KINDS)}, not '{k}'")
             keep.add(k)
         elif a == "--dry":
             dry = True
@@ -416,7 +424,7 @@ def main(argv):
             print((__doc__ or "").strip())
             return 0
         else:
-            sys.exit(f"[builderbot] ERROR: aerie tidy [--keep {'|'.join(KINDS)}]... [--dry]: not '{a}'")
+            sys.exit(f"{SAY} ERROR: aerie tidy [--keep {'|'.join(KINDS)}]... [--dry]: not '{a}'")
     card0 = card_used()
     procs = [p for p in processes() if p[2] not in keep]
     files = [] if "tmp" in keep else tmp_entries()

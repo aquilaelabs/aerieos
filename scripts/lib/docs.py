@@ -10,7 +10,7 @@ Run with the documents toolchain's own Python (its venv), which carries
 markitdown and PyMuPDF. `read` is markitdown: a PDF, a Word document, a
 slide deck, a spreadsheet, and HTML, EPUB and plain text beside them.
 `pages` draws a PDF's pages with PyMuPDF; anything else is made a PDF first
-by LibreOffice (BB_DOCS_SOFFICE, the office toolchain's), with a profile of
+by LibreOffice (AERIE_DOCS_SOFFICE, the office toolchain's), with a profile of
 its own for the run so two runs do not trip over one. Pages land in
 dist/docs/NAME/ by default, where the Artifacts view lists them.
 """
@@ -21,13 +21,13 @@ import subprocess
 import sys
 import tempfile
 
-from say import die
+from say import SAY, die
 
 MAX_PAGES = 20          # drawn when no --pages is given: a long PDF is read, not looked at
 
 
 def say(msg):
-    sys.stderr.write(f"[builderbot] {msg}\n")
+    sys.stderr.write(f"{SAY} {msg}\n")
 
 
 def read(files):
@@ -67,7 +67,7 @@ def as_pdf(f, work):
     """The file as a PDF: itself, or LibreOffice's rendering of it."""
     if f.lower().endswith(".pdf"):
         return f
-    so = os.environ.get("BB_DOCS_SOFFICE") or ""
+    so = os.environ.get("AERIE_DOCS_SOFFICE") or ""
     if not (so and os.access(so, os.X_OK)):
         die(f"{f} is not a PDF, and its pages are drawn from one: LibreOffice makes it, which is the office "
             "toolchain; install it from the Library with this node picked (aerie tool docs read gives its text now)")

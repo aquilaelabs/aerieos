@@ -1,8 +1,8 @@
-"""Moving a controller to another home (R90 step 12, move.py): the bundle
+"""Moving a controller to another home (move.py): the bundle
 sealed under a token shown once, the nodes' challenges, the restore held to
 the version gate and refused under another token, the old home marked
-moved, and what the new home answers a node's knock; and the second pass
-(R175): the move armed with no life and the bundle packed fresh, a late
+moved, and what the new home answers a node's knock; and the second pass:
+the move armed with no life and the bundle packed fresh, a late
 node handed its challenge after the move, the landing told both ways under
 the move key, the pull's proof, the pieces, and the nodes not yet here."""
 import contextlib
@@ -13,6 +13,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -20,6 +21,9 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import move     # noqa: E402
 import signing  # noqa: E402
+
+# The state a bundle is made at here: the oldest this build lands.
+FLOOR = move.stateversion.SUPPORTED_FROM
 
 
 def write_json(path, obj, mode=0o644):
@@ -47,7 +51,7 @@ class Move(unittest.TestCase):
     def configure(self, state, bare, url="https://old.example/"):
         self.audits = []
         move.configure(state=state, workspace=self.ws, secrets_dir=str(self.secrets), write_json_fn=write_json,
-                       seal_fn=signing.seal, open_fn=signing.open_with, state_version_fn=lambda: 27, build_version_fn=lambda: "0.9.0",
+                       seal_fn=signing.seal, open_fn=signing.open_with, state_version_fn=lambda: FLOOR, build_version_fn=lambda: "0.9.0",
                        install_key_fn=lambda: b"k" * 32, store_paths_fn=lambda: {"gitrelay": str(self.store), "logs": str(self.tmp / "logs")},
                        page_url_fn=lambda: url, node_ids_fn=lambda: ["n_1", "n_2"], bare_metal_fn=lambda: bare,
                        node_name_fn=lambda nid: {"n_1": "alpha", "n_2": "beta"}.get(nid, nid),
@@ -55,7 +59,7 @@ class Move(unittest.TestCase):
 
     def _land(self, path, token):
         return move.restore(str(path), token, state_dir=self.tmp / "new-config", workspace_dir=self.tmp / "new-ws",
-                            secrets_dir=self.tmp / "new-secrets", build_state_version=27, here_bare_metal=False)
+                            secrets_dir=self.tmp / "new-secrets", build_state_version=FLOOR, here_bare_metal=False)
 
     def _pieces(self, path):
         """The bundle's head (its two lines) and its pieces, each with its
@@ -70,7 +74,7 @@ class Move(unittest.TestCase):
         return head, out
 
     def test_a_bundle_is_sealed_a_piece_at_a_time_and_every_piece_is_held_to_its_place(self):
-        # B558: never whole in memory; here pieces of 4 KiB over a
+        # Never whole in memory; here pieces of 4 KiB over a
         # repository of 64 KiB of noise, so a bundle is many pieces.
         (self.ws / "alpha" / "big.bin").write_bytes(os.urandom(64 << 10))
         move.PIECE, was = 4096, move.PIECE
@@ -93,7 +97,7 @@ class Move(unittest.TestCase):
         self.assertEqual((self.tmp / "new-ws" / "alpha" / "big.bin").read_bytes(), (self.ws / "alpha" / "big.bin").read_bytes())
 
     def test_a_bundle_is_packed_in_place_and_the_one_before_goes_first(self):
-        # A full disk on the old home (the operator, 8 Nov): the body went to
+        # A full disk on the old home: the body went to
         # a file beside the bundle and was copied after, and the bundle
         # before stayed until the new one was done, so packing took three
         # times the bundle's room.
@@ -151,7 +155,7 @@ class Move(unittest.TestCase):
             move.split_form(src, "application/x-www-form-urlencoded", "bundle", dest)
 
     def test_a_landing_without_room_is_refused_before_it_takes_the_bundle(self):
-        # B588: a stick before a system pool lands on its own partition.
+        # A stick before a system pool lands on its own partition.
         from unittest import mock
         with mock.patch.object(move.shutil, "disk_usage", return_value=mock.Mock(free=2 << 30)):
             why = move.room_for(5 << 30, self.tmp)
@@ -166,7 +170,7 @@ class Move(unittest.TestCase):
         r = move.prepare("user:ann", "https://new.example")
         token = r["token"]
         raw, counts = move.pack()
-        m = {"format": 1, "version": "0.9.0", "state_version": 27, "made_at": 1, "packed_at": 1, "from": "https://old.example/",
+        m = {"format": 1, "version": "0.9.0", "state_version": FLOOR, "made_at": 1, "packed_at": 1, "from": "https://old.example/",
              "to": "https://new.example", "repos": False, "carries_key": False, "nodes": ["n_1"], "bare_metal": False, "counts": counts,
              "token_hash": move.token_hash(token)}
         old = self.tmp / "old.aeriemove"
@@ -185,7 +189,7 @@ class Move(unittest.TestCase):
         self.assertEqual([p.suffix for p in (self.state / "move").iterdir()], [".aeriemove"], "the bundle before went with the next")
 
     def test_a_manifest_changed_after_the_bundle_was_made_is_refused(self):
-        # B724: the plain line's origin, kind and versions were believed.
+        # The plain line's origin, kind and versions were believed.
         r = move.prepare("user:ann", "https://new.example")
         path = self.tmp / "config" / "move" / r["bundle"]
         head, line, body = path.read_bytes().split(b"\n", 2)
@@ -248,7 +252,7 @@ class Move(unittest.TestCase):
         self.assertEqual(move.restored()["from"], "https://old.example/")
         self.assertFalse(move.status()["prepared"], "landed, the move is used")
         self.assertEqual(move.for_node("n_1"), {}, "the new home tells its nodes of no move: the record came with the bundle")
-        # The nodes not yet here (R175 step 3): both, until each says hello
+        # The nodes not yet here: both, until each says hello
         # after the landing; each with its follow line.
         self.configure(new_state, bare=True, url="https://new.example/")
         nh = move.not_yet_here()
@@ -264,7 +268,7 @@ class Move(unittest.TestCase):
         move.node_here("n_9")
         self.assertEqual([x["id"] for x in move.not_yet_here()], ["n_2"], "a hello here takes a node off the list; a stranger is nobody's")
         # The old home, marked moved: read-only, saying where; and a late
-        # node still hears the move with its challenge (R175 step 2).
+        # node still hears the move with its challenge.
         self.configure(self.state, bare=False)
         self.assertEqual(move.mark_moved("https://new.example")["to"], "https://new.example")
         self.assertEqual(move.moved_to(), "https://new.example")
@@ -283,8 +287,8 @@ class Move(unittest.TestCase):
         with open(os.path.join(os.path.dirname(__file__), "..", "server.py"), encoding="utf-8") as f:
             self.assertIn('self._json(move.moved_answer(late.get("node") or "", tls.key_pin()), 410)', f.read())
         # A node enrolled at the home tunnel's public hostname is told that
-        # hostname, never the new home's local address (the operator, 10 Nov:
-        # a server elsewhere could not follow a move to a LAN address).
+        # hostname, never the new home's local address
+        # (a server elsewhere could not follow a move to a LAN address).
         move.tunnel_host = lambda nid: "aerie.example.com" if nid == "n_2" else ""
         try:
             self.assertEqual(move.for_node("n_2")["url"], "https://aerie.example.com")
@@ -296,7 +300,7 @@ class Move(unittest.TestCase):
         self.assertIn("not withdrawn", move.forget("user:ann")["error"])
 
     def test_a_repositorys_links_move_as_links_and_one_leading_out_stays_behind(self):
-        # B556: links were skipped, so a moved repository showed them deleted.
+        # Links were skipped, so a moved repository showed them deleted.
         import os
         (self.ws / "alpha" / "README.md").write_text("hi\n")
         os.symlink("README.md", self.ws / "alpha" / "README")
@@ -314,7 +318,7 @@ class Move(unittest.TestCase):
         self.assertFalse(os.path.lexists(self.tmp / "new-ws" / "alpha" / "outside"), "one leading out is not restored")
 
     def test_a_space_folder_already_here_is_set_aside_never_merged(self):
-        # B707: the new controller's own alpha and the moved alpha's files
+        # The new controller's own alpha and the moved alpha's files
         # were mixed in one folder.
         (self.ws / "alpha" / "README.md").write_text("moved\n")
         (self.ws / ".trash" / "old").mkdir(parents=True)
@@ -359,7 +363,7 @@ class Move(unittest.TestCase):
         return got, new_state
 
     def test_a_workspace_copy_that_fails_is_said_with_what_was_set_aside(self):
-        # B725: the copy's error escaped restore() after this controller's
+        # The copy's error escaped restore after this controller's
         # alpha had gone to the trash, and the line saying so was lost.
         got, new_state = self.land_with_copy_failing("workspace")
         self.assertIn("could not be copied", got.get("error", ""), got)
@@ -368,14 +372,14 @@ class Move(unittest.TestCase):
         self.assertFalse((new_state / "users.json").exists())
 
     def test_secrets_the_home_cannot_take_are_said_and_the_rest_lands(self):
-        # B728: a secrets folder that is root's stopped the whole landing.
+        # A secrets folder that is root's stopped the whole landing.
         got, new_state = self.land_with_copy_failing("secrets")
         self.assertTrue(got.get("ok"), got)
         self.assertIn("secrets were not written", " ".join(got.get("said") or []))
         self.assertTrue((new_state / "users.json").exists())
 
     def test_share_users_made_here_are_kept_through_a_landing(self):
-        # B716: the accounts a stick made from the old system's share users
+        # The accounts a stick made from the old system's share users
         # went with the state the move replaced, and the shares lost them.
         r = move.prepare("user:ann", "https://new.example", repos=True, carry_key=True)
         new_state = self.tmp / "new-config"
@@ -401,7 +405,7 @@ class Move(unittest.TestCase):
         self.assertEqual(os.stat(new_state / "users.json").st_mode & 0o777, 0o600)
 
     def test_a_backup_arms_nothing_and_lands_under_its_own_token(self):
-        # The operator, 6 Nov: a copy of the controller to keep, under a token
+        # A copy of the controller to keep, under a token
         # the person records, no move armed and no node told; landed, it
         # never tells the controller it came from, and nodes still there
         # follow by its key.
@@ -426,7 +430,7 @@ class Move(unittest.TestCase):
         self.assertTrue(rec.get("key_b64") and rec.get("token_hash") == move.token_hash(r["token"]), "nodes still there follow by its key")
 
     def test_a_restore_that_fails_puts_the_state_back(self):
-        # B557: a failure after the swap left the new state half restored
+        # A failure after the swap left the new state half restored
         # and the old one aside, unsaid.
         r = move.prepare("user:ann", "https://new.example", repos=True, carry_key=True)
         new_state = self.tmp / "new-config"
@@ -444,7 +448,7 @@ class Move(unittest.TestCase):
         self.assertEqual([p.name for p in new_state.iterdir() if p.name.startswith(".move")], [], "nothing of the landing left")
 
     def test_a_carried_key_the_home_cannot_take_is_said(self):
-        # B623: INSTALL_KEY in the new home's environment, so the carried key
+        # INSTALL_KEY in the new home's environment, so the carried key
         # is not taken; the landing reported ok and nothing said why the
         # moved state's sealed settings answered Locked.
         r = move.prepare("user:ann", "https://new.example", repos=False, carry_key=True)
@@ -460,7 +464,7 @@ class Move(unittest.TestCase):
         self.assertIn("INSTALL_KEY", json.loads((new_state / "move.json").read_text()).get("said", [""])[0]) if (new_state / "move.json").is_file() else None
 
     def test_a_landing_cut_midway_is_marked_and_said_and_finishes_on_the_next(self):
-        # B622: the power goes between the renames; the next start finds the
+        # The power goes between the renames; the next start finds the
         # mark, the bell says what is where, and the same bundle lands again.
         r = move.prepare("user:ann", "https://new.example", repos=False, carry_key=False)
         new_state = self.tmp / "new-config"
@@ -494,8 +498,90 @@ class Move(unittest.TestCase):
         self.assertIsNone(move.cut_landing(new_state))
         self.assertTrue((new_state / "users.json").is_file())
 
+    def _cut_at(self, new_state, bundle, token, step):
+        """The landing run until its `step`th move of an entry (aside or in),
+        where the power goes."""
+        n, real_rename, real_move = [0], os.rename, shutil.move
+
+        def count():
+            n[0] += 1
+            if n[0] == step:
+                raise KeyboardInterrupt("the power")
+
+        def rename(a, b):
+            if Path(a).parent == new_state and Path(b).parent.name.startswith(".moved-"):
+                count()
+            return real_rename(a, b)
+
+        def moved(a, b):
+            if Path(b).parent == new_state:
+                count()
+            return real_move(a, b)
+        with mock.patch.object(move.os, "rename", rename), mock.patch.object(move.shutil, "move", moved):
+            try:
+                move.restore(bundle, token, state_dir=new_state, workspace_dir=self.tmp / "new-ws", secrets_dir=self.tmp / "new-secrets")
+            except KeyboardInterrupt:
+                return True
+        return False
+
+    def test_a_landing_cut_at_any_step_is_put_back_whole_by_its_mark(self):
+        # A start that finds the mark puts back what was here, whichever
+        # entry the power went at: while the old state was going aside, and
+        # while the bundle's was coming in.
+        r = move.prepare("user:ann", "https://new.example", repos=False, carry_key=False)
+        bundle = str(self.tmp / "config" / "move" / r["bundle"])
+        was = {"fresh.json": "{}", "state.json": '{"state": %d}' % FLOOR, "users.json": '{"users": {"here": {}}}', "keep/inner.txt": "kept"}
+        step, cuts = 0, 0
+        while True:
+            step += 1
+            new_state = self.tmp / f"new-config-{step}"
+            (new_state / "keep").mkdir(parents=True)
+            for name, text in was.items():
+                (new_state / name).write_text(text)
+            self.configure(new_state, bare=True)
+            if not self._cut_at(new_state, bundle, r["token"], step):
+                break
+            cuts += 1
+            c = move.cut_landing(new_state)
+            self.assertTrue(c and c["phase"] in ("aside", "in"), (step, c))
+            said = move.put_back(new_state)
+            self.assertRegex(said, r"^A move's landing was cut midway on [^.]*: what was here is back as it was, and the same bundle can be landed again$")
+            self.assertEqual({str(p.relative_to(new_state)): p.read_text() for p in new_state.rglob("*") if p.is_file() and not p.name.startswith(".move-")},
+                             was, f"cut at step {step}, in phase {c['phase']}")
+            self.assertIsNone(move.cut_landing(new_state), "the mark is off")
+            self.assertEqual([p.name for p in new_state.iterdir() if p.name.startswith(".moved-")], [], "nothing left aside")
+            self.assertEqual(move.stateversion.refusal(new_state, "0.9.0"), "", "and a start takes the folder")
+            self.assertEqual(move.put_back(new_state), "", "once")
+        self.assertGreaterEqual(cuts, 6, "cut in both halves of the swap")
+
+    def test_a_mark_that_does_not_say_what_is_whose_undoes_nothing(self):
+        new_state = self.tmp / "new-config"
+        (new_state / ".moved-20260101-000000").mkdir(parents=True)
+        (new_state / ".moved-20260101-000000" / "old.json").write_text("{}")
+        (new_state / "users.json").write_text("{}")
+        for mark in ({"at": 1, "stamp": "20260101-000000", "aside": str(new_state / ".moved-20260101-000000")},      # no step named
+                     {"at": 1, "stamp": "../../x", "phase": "in"}, {"at": 1, "stamp": "20260102-000000", "phase": "in"}):  # no such folder
+            (new_state / move.LANDING_MARK).write_text(json.dumps(mark))
+            self.assertIn("could not be undone, so nothing here was changed", move.put_back(new_state))
+            self.assertTrue((new_state / "users.json").is_file() and (new_state / ".moved-20260101-000000" / "old.json").is_file())
+            self.assertTrue(move.cut_landing(new_state), "the mark stays")
+
+    def test_a_landing_that_cannot_write_its_mark_changes_nothing(self):
+        r = move.prepare("user:ann", "https://new.example")
+        new_state = self.tmp / "new-config"
+        new_state.mkdir()
+        (new_state / "fresh.json").write_text("{}")
+
+        def refused(state_dir, mark):
+            raise OSError("no room")
+        with mock.patch.object(move, "_mark_landing", refused):
+            got = self._land(self.tmp / "config" / "move" / r["bundle"], r["token"])
+        self.assertIn("nothing of the state was changed", got.get("error", ""), got)
+        self.assertEqual(sorted(p.name for p in new_state.iterdir()), ["fresh.json"])
+        move.statefile.write_json(new_state / "after.json", {})   # and the folder takes writes again
+
     def test_a_landing_swaps_inside_a_state_folder_it_cannot_rename(self):
-        # B594: the parent is root's on an installed machine, a mount point's
+        # The parent is root's on an installed machine, a mount point's
         # in a container. Here the parent is read-only, as it is for the
         # controller's account there.
         r = move.prepare("user:ann", "https://new.example")
@@ -509,14 +595,14 @@ class Move(unittest.TestCase):
         os.chmod(parent, 0o555)
         self.addCleanup(os.chmod, parent, 0o755)
         got = move.restore(path, r["token"], state_dir=new_state, workspace_dir=self.tmp / "new-ws", secrets_dir=self.tmp / "new-secrets",
-                           build_state_version=27, here_bare_metal=False)
+                           build_state_version=FLOOR, here_bare_metal=False)
         self.assertTrue(got.get("ok"), got)
         self.assertTrue((new_state / "users.json").is_file())
         self.assertTrue((Path(got["moved_aside"]) / "fresh.json").is_file(), "set aside, never deleted")
         self.assertEqual(Path(got["moved_aside"]).parent, new_state)
 
     def test_a_store_whose_path_cannot_be_made_lands_under_the_state(self):
-        # B598: and the record stops naming the path.
+        # And the record stops naming the path.
         (self.state / "paths.json").write_text(json.dumps({"gitrelay": "/nowhere/gitrelay"}))
         r = move.prepare("user:ann", "https://new.example")
         new_state = self.tmp / "new-config"
@@ -524,13 +610,43 @@ class Move(unittest.TestCase):
         blocker.write_text("not a folder")
         with mock.patch.object(move, "store_paths", lambda: {"gitrelay": str(blocker / "gitrelay")}):
             got = move.restore(str(self.tmp / "config" / "move" / r["bundle"]), r["token"], state_dir=new_state, workspace_dir=self.tmp / "new-ws",
-                               secrets_dir=self.tmp / "new-secrets", build_state_version=27, here_bare_metal=False)
+                               secrets_dir=self.tmp / "new-secrets", build_state_version=FLOOR, here_bare_metal=False)
         self.assertTrue(got.get("ok"), got)
         self.assertTrue((new_state / "gitrelay" / "alpha.git" / "HEAD").is_file())
         self.assertNotIn("gitrelay", json.loads((new_state / "paths.json").read_text()))
 
+    def test_only_a_kind_of_store_lands_and_only_at_a_path_of_its_own(self):
+        # A bundle is made by anybody before an owner exists: a folder it
+        # calls a store by the name of the start's hooks lands nowhere.
+        hooks = self.tmp / "elsewhere" / "startup.d"
+        hooks.mkdir()
+        (hooks / "x.root.sh").write_text("#!/bin/sh\n")
+        new_state = self.tmp / "new-config"
+        with mock.patch.object(move, "store_paths", lambda: {"gitrelay": str(self.store), "startup.d": str(hooks)}):
+            r = move.prepare("user:ann", "https://new.example")
+        self.assertEqual(r["counts"]["startup.d"], 1, "the bundle carries it")
+        # ...and its record names the hooks' folder as a real store's place.
+        with mock.patch.object(move, "store_paths", lambda: {"gitrelay": str(new_state / "startup.d")}):
+            got = self._land(self.tmp / "config" / "move" / r["bundle"], r["token"])
+        self.assertTrue(got.get("ok"), got)
+        self.assertFalse((new_state / "startup.d").exists(), "nothing lands where a start runs hooks from")
+        self.assertEqual([str(p) for p in new_state.rglob("x.root.sh")], [])
+        self.assertTrue((new_state / "gitrelay" / "alpha.git" / "HEAD").is_file(), "the store, in its own folder under the state")
+        self.assertEqual(len([s for s in got["said"] if "startup.d" in s and "left out" in s]), 1, got["said"])
+        self.assertEqual(len([s for s in got["said"] if s.startswith("gitrelay was kept under the state")]), 1, got["said"])
+
+    def test_a_store_in_a_folder_whose_name_begins_as_the_states_is_packed(self):
+        # .../config2 is not inside .../config: held by its letters alone it
+        # was taken for part of the state and packed nowhere.
+        beside = self.tmp / "config2" / "gitrelay"
+        shutil.copytree(self.store, beside)
+        with mock.patch.object(move, "store_paths", lambda: {"gitrelay": str(beside)}):
+            self.assertIn("store:gitrelay", [p["key"] for p in move.pieces()])
+            r = move.prepare("user:ann", "https://new.example")
+        self.assertEqual(r["counts"].get("gitrelay"), 1)
+
     def test_a_state_this_build_does_not_read_is_refused(self):
-        # B600: before it lands, not at the next start.
+        # Before it lands, not at the next start.
         r = move.prepare("user:ann", "https://new.example")
         with mock.patch.object(move.stateversion, "SUPPORTED_FROM", 99):
             got = self._land(self.tmp / "config" / "move" / r["bundle"], r["token"])
@@ -572,7 +688,7 @@ class Move(unittest.TestCase):
         self.assertFalse((Path(got["moved_aside"]) / ".server.pid").exists(), "never set aside with the old state")
 
     def test_deploy_keys_go_to_the_helper_where_this_home_cannot_write_them(self):
-        # B966: the home's deploy-keys folder is the root helper's; a landing
+        # The home's deploy-keys folder is the root helper's; a landing
         # that merged into it stopped there and went back whole.
         dk = self.state / "deploy-keys"
         dk.mkdir()
@@ -598,7 +714,7 @@ class Move(unittest.TestCase):
         self.assertEqual(os.listdir(new_state / "deploy-keys"), [], "nothing written there by the landing itself")
 
     def test_a_landing_says_a_key_left_behind_and_spaces_with_no_folder(self):
-        # B953, B956: what stays locked, and the spaces whose repositories
+        # What stays locked, and the spaces whose repositories
         # did not come, said in the landing's result.
         (self.state / "claude-prefs.json").write_text(json.dumps({"projects": {"alpha": {}, "gone": {}}}))
         r = move.prepare("user:ann", "https://new.example")
@@ -625,6 +741,144 @@ class Move(unittest.TestCase):
         self.assertIn("not an AerieOS move bundle", why)
 
 
+    def test_a_pull_is_told_which_pack_it_was_handed_and_holds_the_bundle_to_it(self):
+        # Every pack of one move is sealed under the move's one key: an
+        # older pack of it stood in for the newest with nothing to say so.
+        r = move.prepare("user:ann", "https://new.example")
+        token, key = r["token"], move.key_of(r["token"])
+        first = (self.tmp / "config" / "move" / r["bundle"]).read_bytes()
+        again = move.pack_bundle()
+        newest = (self.tmp / "config" / "move" / again["bundle"]).read_bytes()
+        ids = [json.loads(b.split(b"\n", 2)[1])["pack"] for b in (first, newest)]
+        self.assertTrue(all(len(i) == 32 for i in ids) and ids[0] != ids[1], ids)
+        self.assertEqual(move.status().get("bundle"), again["bundle"])
+
+        def pull(body, headers):
+            class Answer:
+                def __init__(self, nonce):
+                    self.headers = {"Content-Length": str(len(body)), **headers(nonce)}
+                    self.left = [body]
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    return False
+
+                def read(self, n=-1):
+                    return self.left.pop() if self.left else b""
+
+            def urlopen(req, **kw):
+                q = move.urllib.parse.parse_qs(move.urllib.parse.urlparse(req.full_url).query)
+                return Answer(q["nonce"][0])
+            with mock.patch.object(move.urllib.request, "urlopen", urlopen):
+                return move.fetch_bundle("https://old.example/", token, str(self.tmp / "pulled"))
+        said = lambda pack: lambda nonce: {"X-Aerie-Pack": pack, "X-Aerie-Pack-Proof": move.pack_proof(key, nonce, pack)}  # noqa: E731
+        # The old controller's own words for a pull are its newest pack's.
+        self.assertEqual(move.pulled_headers({"nonce": "n1"}), said(ids[1])("n1"))
+        self.assertEqual(pull(newest, said(ids[1])), "")
+        # A controller from before packs had an id says none: updated first.
+        self.assertIn("update it, then move again", pull(newest, lambda nonce: {}))
+        # A word that is not the key's, or was made for another pull.
+        self.assertIn("does not verify", pull(newest, lambda nonce: {"X-Aerie-Pack": ids[1], "X-Aerie-Pack-Proof": "0" * 64}))
+        self.assertIn("does not verify", pull(newest, lambda nonce: said(ids[1])("another pull's nonce")))
+        # ...and the older pack of the same move in the newest's place.
+        self.assertIn("not the one the old controller packed for this pull", pull(first, said(ids[1])))
+
+    def test_a_body_under_another_pack_s_details_is_refused(self):
+        # The details and the body are sealed apart under one key: the id in
+        # both is what holds a body to its own details.
+        r = move.prepare("user:ann", "https://new.example")
+        one = (self.tmp / "config" / "move" / r["bundle"]).read_bytes()
+        two = (self.tmp / "config" / "move" / move.pack_bundle()["bundle"]).read_bytes()
+        head, line, _ = one.split(b"\n", 2)
+        body = two.split(b"\n", 2)[2]
+        bad = self.tmp / "spliced.aeriemove"
+        bad.write_bytes(head + b"\n" + line + b"\n" + body)
+        self.assertIn("body is not the one its outer details were written for", self._land(bad, r["token"]).get("error", ""))
+
+    def test_a_bundle_file_from_before_packs_had_an_id_still_lands(self):
+        # A file kept from an earlier build names no pack in its details or
+        # its body, and lands as it did; its id taken off the details of one
+        # that has it, by somebody holding the key, does not.
+        r = move.prepare("user:ann", "https://new.example")
+        with mock.patch.object(move.secrets, "token_hex", return_value=""):
+            old = self.tmp / "config" / "move" / move.pack_bundle()["bundle"]
+        self.assertEqual(json.loads(old.read_bytes().split(b"\n", 2)[1])["pack"], "")
+        kept = self.tmp / "kept.aeriemove"
+        kept.write_bytes(old.read_bytes())
+        with_id = (self.tmp / "config" / "move" / move.pack_bundle()["bundle"]).read_bytes()
+        head, line, body = with_id.split(b"\n", 2)
+        m = json.loads(line)
+        m.pop("pack")
+        m["mac"] = move._manifest_mac(move.key_of(r["token"]), m)
+        bad = self.tmp / "stripped.aeriemove"
+        bad.write_bytes(head + b"\n" + json.dumps(m).encode() + b"\n" + body)
+        self.assertIn("body is not the one its outer details were written for", self._land(bad, r["token"]).get("error", ""))
+        got = self._land(kept, r["token"])
+        self.assertTrue(got.get("ok"), got)
+
+    def test_a_pull_sends_the_timed_proof_and_the_one_an_older_controller_reads(self):
+        asked = []
+
+        class Answer:
+            headers = {"Content-Length": "5"}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, n=-1):
+                self.read = lambda n=-1: b""
+                return b"hello"
+
+        def urlopen(req, **kw):
+            asked.append(req.full_url)
+            return Answer()
+        token = move.new_token()
+        key = move.key_of(token)
+        with mock.patch.object(move.urllib.request, "urlopen", urlopen):
+            # The answer here says no pack, as a controller from before
+            # packs had an id: the pull is made whole and then refused.
+            self.assertIn("update it, then move again", move.fetch_bundle("https://old.example/", token, str(self.tmp / "pulled")))
+        q = {k: v[0] for k, v in move.urllib.parse.parse_qs(move.urllib.parse.urlparse(asked[0]).query).items()}
+        self.assertEqual(q["hash"], move.token_hash(token))
+        self.assertEqual(q["tproof"], move.fetch_proof(key, q["nonce"], int(q["at"])))
+        self.assertEqual(q["proof"], move.fetch_proof(key, q["nonce"]))
+        self.assertNotEqual(q["proof"], q["tproof"])
+        self.assertLess(abs(int(q["at"]) - time.time()), 5)
+
+    def test_a_pulled_landing_knows_the_address_it_pulled_from(self):
+        # A controller on a local network names no address of its own (no
+        # hostname set), so its bundle says none: the new home, which just
+        # pulled from an address, keeps that one as where it came from.
+        def landed(url, pulled, backup=False):
+            state = self.tmp / f"old-{len(list(self.tmp.iterdir()))}"
+            shutil.copytree(self.state, state, ignore=shutil.ignore_patterns("move.json", "move"))
+            self.configure(state, bare=False, url=url)
+            if backup:
+                r = move.backup_bundle("user:ann", repos=False, carry_key=False)
+                path = move.backup_path(r["bundle"])
+            else:
+                r = move.prepare("user:ann", "")
+                key, th, now = move.key_of(r["token"]), move.token_hash(r["token"]), int(time.time())
+                path, why, st = move.serve_fetch({"hash": th, "nonce": "p1", "at": now, "tproof": move.fetch_proof(key, "p1", now)})
+                self.assertEqual(st, 200, why)
+            new_state = self.tmp / f"new-{len(list(self.tmp.iterdir()))}"
+            new_state.mkdir()
+            self.configure(new_state, bare=True, url="")
+            got = move.restore(str(path), r["token"], state_dir=new_state, workspace_dir=new_state / "ws",
+                               secrets_dir=new_state / "secrets", pulled_from=pulled)
+            self.assertTrue(got.get("ok"), got)
+            return got.get("from"), json.loads((new_state / "move.json").read_text()).get("came_from"), move.restored().get("from")
+        self.assertEqual(landed("", "http://192.0.2.7:7680/"), ("http://192.0.2.7:7680",) * 3, "the address that answered the pull")
+        self.assertEqual(landed("", ""), ("", "", ""), "a bundle given as a file, from a controller with no address: none to name")
+        self.assertEqual(landed("https://old.example/", "http://192.0.2.7:7680"), ("https://old.example/",) * 3,
+                         "an address the old controller names for itself stands")
+        self.assertEqual(landed("", "http://192.0.2.7:7680", backup=True)[1:], ("", "a backup"), "a backup is never told, wherever it was read from")
+
     def test_the_landing_is_told_both_ways_and_the_pull_is_proved(self):
         r = move.prepare("user:ann", "https://new.example")
         token, key = r["token"], move.key_of(r["token"])
@@ -638,9 +892,11 @@ class Move(unittest.TestCase):
         self.assertEqual((move.status()["how"], move.status()["landed_at"]), ("told", 5))
         self.assertEqual(self.audits[-1][0], "moved-by-landing")
         self.assertEqual(move.take_landing({"hash": th, "at": 5, "proof": move.landed_proof(key, 5)})[0]["moved"], True, "told twice is one answer")
-        # The pull's proof (R175 step 5): refused after the move, so a
+        # The pull's proof: refused after the move, so a
         # fresh old controller is armed for it.
-        self.assertEqual(move.serve_fetch({"hash": th, "nonce": "n1", "proof": move.fetch_proof(key, "n1")})[2], 410)
+        now = int(time.time())
+        pull = lambda nonce, at=now, **kw: move.serve_fetch({"hash": th, "nonce": nonce, "at": at, "tproof": move.fetch_proof(key, nonce, at), **kw})  # noqa: E731
+        self.assertEqual(pull("n1")[2], 410)
         self.configure(self.state, bare=False)
         move.forget("user:ann") if not move.moved_to() else None
         state2 = self.tmp / "config2"
@@ -648,17 +904,30 @@ class Move(unittest.TestCase):
         self.configure(state2, bare=False)
         r = move.prepare("user:ann", "")
         token, key, th = r["token"], move.key_of(r["token"]), move.token_hash(r["token"])
-        self.assertEqual(move.serve_fetch({"hash": th, "nonce": "n1", "proof": "bad"})[2], 403)
-        path, why, st = move.serve_fetch({"hash": th, "nonce": "n1", "proof": move.fetch_proof(key, "n1")})
+        self.assertEqual(move.serve_fetch({"hash": th, "nonce": "n1", "at": now, "tproof": "bad"})[2], 403)
+        # A proof with no time in it, which is all an older install sends,
+        # is refused in a sentence that says what to do; so is a time that
+        # is not now by this clock, and a proof made for another time.
+        got = move.serve_fetch({"hash": th, "nonce": "n0", "proof": move.fetch_proof(key, "n0")})
+        self.assertEqual(got[2], 403)
+        self.assertIn("update the install that is pulling", got[1])
+        for late in (now - move.NONCE_LIFE, now + move.NONCE_LIFE):
+            got = pull("n0", late)
+            self.assertEqual(got[2], 403, late)
+            self.assertIn("clocks differ", got[1])
+        self.assertEqual(move.serve_fetch({"hash": th, "nonce": "n0", "at": now, "tproof": move.fetch_proof(key, "n0", now - 60)})[2], 403)
+        path, why, st = pull("n1")
         self.assertTrue(st == 200 and Path(path).is_file() and Path(path).name == move.status()["bundle"], (path, why))
-        self.assertEqual(move.serve_fetch({"hash": th, "nonce": "n1", "proof": move.fetch_proof(key, "n1")})[2], 403, "a nonce is good once")
+        self.assertEqual(pull("n1")[2], 403, "a nonce is good once")
         self.assertEqual(self.audits[-1][0], "move-bundle-pulled")
+        # ...and its nonce is remembered for as long as its time could pass.
+        self.assertGreaterEqual(move.NONCE_LIFE, 2 * (move.NONCE_LIFE // 2))
         # The bundle is packed fresh: a record written after Prepare is in it.
         (state2 / "later.json").write_text("{}")
-        path, why, st = move.serve_fetch({"hash": th, "nonce": "n2", "proof": move.fetch_proof(key, "n2")})
+        path, why, st = pull("n2")
         m, _ = move.read_manifest(path)
         self.assertEqual(m["counts"]["state"], 3, "the record, the users and the later file")
-        # The new side answering the old one's asking (R175 step 4), once
+        # The new side answering the old one's asking, once
         # the bundle landed there.
         new_state = self.tmp / "new-config"
         new_state.mkdir()
@@ -674,7 +943,7 @@ class Move(unittest.TestCase):
         self.assertIn("tell_error", move.restored())
 
     def test_a_secrets_folder_the_dashboard_cannot_list_is_said_on_its_piece(self):
-        # B728: root's folder on a machine of its own was walked as empty,
+        # Root's folder on a machine of its own was walked as empty,
         # and the piece said nothing of it.
         os.chmod(self.secrets, 0o100)
         self.addCleanup(os.chmod, self.secrets, 0o700)
@@ -705,7 +974,7 @@ class Move(unittest.TestCase):
         self.assertNotIn("gitrelay", r["counts"], "no store ticked, none carried")
 
     def test_the_install_key_under_the_secrets_travels_only_by_its_tick(self):
-        # B619: an install keeps its key at secrets/install-key (lib/boot.sh);
+        # An install keeps its key at secrets/install-key (lib/boot.sh);
         # the secrets are packed whole, and the key went with them unticked.
         (self.secrets / "install-key").mkdir()
         (self.secrets / "install-key" / "key").write_bytes(b"k" * 32)
@@ -721,7 +990,7 @@ class Move(unittest.TestCase):
         self.assertEqual(pcs["secrets"]["size"], len("DEPLOY=1\n"), "the tick's size leaves the key's folder out too")
 
     def test_the_install_key_beside_the_state_travels_only_by_its_tick(self):
-        # B720: an install with no secrets folder keeps its key at
+        # An install with no secrets folder keeps its key at
         # /config/.install-key (lib/boot.sh), which the state's walk packed.
         (self.state / ".install-key").mkdir()
         (self.state / ".install-key" / "key").write_bytes(b"k" * 32)
@@ -731,25 +1000,70 @@ class Move(unittest.TestCase):
             self.assertFalse([n for n in names if ".install-key" in n], f"carry_key={carry}: the state's key folder stays out")
             self.assertEqual("install-key" in names, carry)
 
+    def _state_with_a_store(self):
+        (self.state / "gitrelay" / "alpha.git").mkdir(parents=True)
+        (self.state / "gitrelay" / "alpha.git" / "HEAD").write_text("bare\n")
+        (self.state / "notes" / "deep").mkdir(parents=True)
+        (self.state / "notes" / "deep" / "a.json").write_text('{"a": 1}')
+        os.chmod(self.state / "users.json", 0o600)
+        os.symlink("users.json", self.state / "link.json")
+        return mock.patch.object(move, "store_paths", lambda: {"gitrelay": str(self.state / "gitrelay"), "logs": str(self.state / "logs")})
+
+    def test_no_save_waits_while_a_store_under_the_state_is_packed(self):
+        # The records are one moment, copied under the freeze; the relays
+        # and the other stores are walked after it, so a save made while
+        # gigabytes of them are packed lands at once, and is not in the bundle.
+        import threading
+        landed, real = [], move._tar_tree
+
+        def walking(tar, src, arc, leave=()):
+            if Path(src) == self.state / "gitrelay":
+                t = threading.Thread(target=lambda: (move.statefile.write_json(self.state / "users.json", {"users": {"late": {}}}), landed.append(1)))
+                t.start()
+                t.join(3)
+            return real(tar, src, arc, leave)
+        with self._state_with_a_store(), mock.patch.object(move, "_tar_tree", walking):
+            raw, counts = move.pack()
+        self.assertEqual(landed, [1], "the save did not wait for the pack")
+        tf = tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz")
+        self.assertEqual(sorted(n for n in tf.getnames() if n.startswith("state/")),
+                         ["state/gitrelay/alpha.git/HEAD", "state/link.json", "state/notes/deep/a.json", "state/users.json"])
+        self.assertEqual(counts["state"], 4)
+        self.assertEqual(json.loads(tf.extractfile("state/users.json").read()), {"users": {"ann": {}}}, "the records as they were at the one moment")
+        self.assertEqual(tf.getmember("state/users.json").mode & 0o777, 0o600)
+        self.assertTrue(tf.getmember("state/link.json").issym())
+        self.assertEqual([p.name for p in self.state.iterdir() if p.name.startswith(".move-")], [], "the copy is gone after")
+
+    def test_a_state_with_no_room_for_the_copy_is_still_packed_whole(self):
+        def full(src, dst, **kw):
+            raise OSError(28, "No space left on device")
+        with self._state_with_a_store(), mock.patch.object(move.shutil, "copy2", full):
+            raw, counts = move.pack()
+        names = tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz").getnames()
+        self.assertEqual(sorted(n for n in names if n.startswith("state/")),
+                         ["state/gitrelay/alpha.git/HEAD", "state/link.json", "state/notes/deep/a.json", "state/users.json"])
+        self.assertEqual(counts["state"], 4)
+        self.assertEqual([p.name for p in self.state.iterdir() if p.name.startswith(".move-")], [])
+
     def test_the_database_goes_as_a_snapshot_never_a_file_copy(self):
-        # B720: the server writes its database all the while; a copy of the
+        # The server writes its database all the while; a copy of the
         # file read across a write is torn. What a backup reads is whole,
         # its log folded in, with no -wal or -shm beside it.
         import sqlite3
-        db = sqlite3.connect(str(self.state / "builderbot.db"))
+        db = sqlite3.connect(str(self.state / "aerieos.db"))
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TABLE t (x)")
         db.executemany("INSERT INTO t VALUES (?)", [(i,) for i in range(100)])
         db.commit()
-        self.assertTrue((self.state / "builderbot.db-wal").exists(), "the rows are in the log, not yet the file")
+        self.assertTrue((self.state / "aerieos.db-wal").exists(), "the rows are in the log, not yet the file")
         raw, _counts = move.pack()
         tf = tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz")
         names = tf.getnames()
         db.close()
-        self.assertEqual([n for n in names if "builderbot.db" in n], ["state/builderbot.db"])
+        self.assertEqual([n for n in names if "aerieos.db" in n], ["state/aerieos.db"])
         self.assertFalse([n for n in names if "/.move-" in n], "the snapshot's own file is never packed by its name")
         out = self.tmp / "out.db"
-        out.write_bytes(tf.extractfile("state/builderbot.db").read())
+        out.write_bytes(tf.extractfile("state/aerieos.db").read())
         self.assertEqual(sqlite3.connect(str(out)).execute("SELECT count(*) FROM t").fetchone()[0], 100)
         self.assertFalse([p for p in self.state.iterdir() if p.name.startswith(".move-db-")], "the snapshot is gone after")
 

@@ -6,12 +6,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.20" apply false
 }
 
-// Where the build writes, on a node (B351). The tree there is on the
+// Where the build writes, on a node. The tree there is on the
 // projects share, and a directory emptied and removed in one build on NFS
 // can fail to go: a file deleted while a process still holds it is renamed,
 // not removed, and the directory around it is not empty. So a build on a
 // node writes under the node's own disk: a job's cache folder when the
-// agent hands one (BUILDERBOT_CACHE), else the session's own folder in the
+// agent hands one (AERIE_CACHE), else the session's own folder in the
 // account's AerieOS cache, which is on the node's disk and outlives the
 // session. $HOME and not user.home: Java reads the latter from the account
 // database, which on a node names the base home, and the base home's cache
@@ -20,11 +20,15 @@ plugins {
 // one, so app/build/outputs stays where those look for it; the bbApk task
 // below puts the APK where it is asked either way.
 val home: String? = System.getenv("HOME")
-val scratch: String? = System.getenv("BUILDERBOT_CACHE")
-    ?: if (System.getenv("BB_NODE") != null && home != null) {
-        val account = System.getenv("BB_ACCOUNT_UID"); val project = System.getenv("BB_PROJECT")
-        if (!account.isNullOrBlank() && !project.isNullOrBlank()) "$home/.cache/builderbot/u/$account/project/$project/gradle"
-        else "$home/.cache/builderbot-gradle"
+val scratch: String? = System.getenv("AERIE_CACHE")
+    ?: if (System.getenv("AERIE_NODE") != null && home != null) {
+        val account = System.getenv("AERIE_ACCOUNT_UID"); val project = System.getenv("AERIE_PROJECT")
+        // The account's folder in AerieOS's cache, under whatever name the
+        // home has that cache by: the folder in ~/.cache that holds u/ACCOUNT.
+        val cache = if (account.isNullOrBlank()) null
+            else File("$home/.cache").listFiles()?.firstOrNull { File(it, "u/$account").isDirectory }
+        if (cache != null && !project.isNullOrBlank()) "${cache.path}/u/$account/project/$project/gradle"
+        else "$home/.cache/gradle-builds"
     } else null
 if (scratch != null) {
     allprojects {

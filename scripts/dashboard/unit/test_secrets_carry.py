@@ -1,5 +1,5 @@
-"""The controller's secrets carried across a move on a machine of its own
-(B728): the folder is root's there, so the root helper packs it on the old
+"""The controller's secrets carried across a move on a machine of its own:
+the folder is root's there, so the root helper packs it on the old
 home and places it on the new, where every *.env line is held to a secret's
 name and a value with no shell in it, since the controller's start reads
 those files as root. Run here as the test's own account against folders of
@@ -25,7 +25,7 @@ TOOL = HERE.parent.parent / "secrets-carry"
 
 def run(verb, folder, data=None):
     return subprocess.run(["bash", str(TOOL), verb], input=data, capture_output=True, timeout=60, check=False,
-                          env=dict(os.environ, BB_SECRETS_DIR=str(folder)))
+                          env=dict(os.environ, AERIE_SECRETS_DIR=str(folder)))
 
 
 def tar_of(files, links=()):
@@ -136,13 +136,13 @@ class Moved(unittest.TestCase):
         (self.real / "tokens.env").write_text("NPM_TOKEN=npm_abc123\n")
         (self.real / "ssh" / "id_ed25519").write_text("PRIVATE\n")
         stand = self.d / "carry"
-        stand.write_text(f'#!/bin/sh\nBB_SECRETS_DIR="{self.real}" exec bash "{TOOL}" "$@"\n')
+        stand.write_text(f'#!/bin/sh\nAERIE_SECRETS_DIR="{self.real}" exec bash "{TOOL}" "$@"\n')
         os.chmod(stand, 0o755)
-        was = (move.SECRETS, move.CARRY, os.environ.get("BB_SECRETS_CARRY"))
+        was = (move.SECRETS, move.CARRY, os.environ.get("AERIE_SECRETS_CARRY"))
         self.addCleanup(lambda: (setattr(move, "SECRETS", was[0]), setattr(move, "CARRY", was[1]),
-                                 os.environ.pop("BB_SECRETS_CARRY", None) if was[2] is None else os.environ.__setitem__("BB_SECRETS_CARRY", was[2])))
+                                 os.environ.pop("AERIE_SECRETS_CARRY", None) if was[2] is None else os.environ.__setitem__("AERIE_SECRETS_CARRY", was[2])))
         move.SECRETS, move.CARRY = str(self.d / "closed"), str(stand)
-        os.environ["BB_SECRETS_CARRY"] = str(stand)
+        os.environ["AERIE_SECRETS_CARRY"] = str(stand)
 
     def test_a_bundle_carries_what_root_packs_and_a_landing_hands_it_to_root(self):
         self.assertTrue(move._secrets_closed())
@@ -163,9 +163,9 @@ class Moved(unittest.TestCase):
         self.assertIn("NPM_TOKEN='npm_abc123'", (self.real / "tokens.env").read_text())
 
     def test_with_no_helper_to_run_nothing_is_asked_of_root(self):
-        os.environ.pop("BB_SECRETS_CARRY")
+        os.environ.pop("AERIE_SECRETS_CARRY")
         # Pinned here, not left to what a module run earlier in the same
-        # process set (B808): bare_metal() true and a helper file in place
+        # process set: bare_metal true and a helper file in place
         # would have this ask sudo.
         was = move.bare_metal
         self.addCleanup(setattr, move, "bare_metal", was)

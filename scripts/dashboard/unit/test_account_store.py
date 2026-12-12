@@ -1,11 +1,10 @@
-"""An account's own key store (R154): a token it gives a repository is kept
+"""An account's own key store: a token it gives a repository is kept
 sealed under its own key, any number for one host, and sealed again when
 that key changes; its own git work asks it before the project's, the entry
 its project is linked to first; git's helper answers from it; a token kept
 as a project's own from before goes to the project owner's store (0011);
 purging it, or removing the account, unlinks those projects, each saying
 so until it is given access again."""
-import json
 import os
 import subprocess
 import sys
@@ -35,7 +34,7 @@ class Store(unittest.TestCase):
         accountkeys.configure(state=self.d)
         gitcreds.configure(state=self.d, seal_fn=signing.seal, unseal_fn=signing.unseal,
                            sealing_fn=lambda: signing.MASTER is not None)
-        # A token is used only while its person is signed in (R159): this
+        # A token is used only while its person is signed in: this
         # account is, in a browser.
         logins.configure(state=self.d, devices_of=lambda uid: [])
         logins.mint(UID, "a browser")
@@ -54,7 +53,7 @@ class Store(unittest.TestCase):
         self.assertEqual(accountkeys.forges_of(UID)[0]["login"], "octo")
         self.assertEqual(accountkeys.forge_line("u_0000000b", host="github.com"), "")
         # The same token again is the same entry; a new one for that account
-        # on the host replaces it in place (the operator, 30 Oct: no record
+        # on the host replaces it in place (no record
         # of the tokens before); another account on the host is its own.
         self.assertEqual(accountkeys.link_forge(UID, "github.com", LINE, "octo")[0]["id"], self.fid)
         new = LINE.replace("ghp_abcdef", "ghp_zzzzzz")
@@ -73,15 +72,11 @@ class Store(unittest.TestCase):
         self.assertEqual(got["host"], "192.168.1.16:3000")
         self.assertEqual(accountkeys.forge_of(UID, got["id"])["host"], "192.168.1.16:3000")
         self.assertEqual(accountkeys.forge_line(UID, host="192.168.1.16:3000"), line)
-        # ...and an entry already kept with the colon encoded reads the same.
-        sd = json.loads((self.d / "account-secrets.json").read_text())
-        sd[UID]["forges"][got["id"]]["host"] = "192.168.1.16%3a3000"
-        (self.d / "account-secrets.json").write_text(json.dumps(sd))
         self.assertIn("192.168.1.16:3000", [f["host"] for f in accountkeys.forges_of(UID)])
         self.assertEqual(accountkeys.link_forge(UID, "192.168.1.16:3000", line, "octo")[0]["id"], got["id"])
 
     def test_a_key_that_does_not_open_is_kept_not_made_anew(self):
-        # B542: started with another install key, the account's key does not
+        # Started with another install key, the account's key does not
         # open; it is kept as it was (and nothing is opened), and with the
         # right install key back, the token sealed under it opens again.
         was = (self.d / "account-keys.json").read_text()
@@ -99,7 +94,7 @@ class Store(unittest.TestCase):
         self.assertEqual(accountkeys.forge_line(UID, self.fid), LINE)
 
     def test_the_key_before_stays_while_a_token_is_under_it_alone(self):
-        # B548: a token the change could not seal again stayed under the key
+        # A token the change could not seal again stayed under the key
         # before, which was dropped at once, and never opened again.
         old = accountkeys.key_of(UID)
         real = signing.seal
@@ -127,8 +122,8 @@ class Store(unittest.TestCase):
         self.assertEqual(gitcreds.git_c("nothing-here"), [])
 
     def test_their_own_work_is_handed_their_token_opened_per_use(self):
-        # Their token, given to the project, reaches git as a handout file
-        # (R158 step 5): one line, theirs, for the window; the helper
+        # Their token, given to the project, reaches git as a handout file:
+        # one line, theirs, for the window; the helper
         # opens nothing itself, and the use is on their Profile.
         gitcreds.link_account("web", UID, self.fid)
         hs = gitcreds.helpers("web", UID, why="push")
@@ -144,14 +139,15 @@ class Store(unittest.TestCase):
         # Locked, nothing is handed out, and what was is shredded.
         unlocks.lock(UID)
         self.assertFalse(Path(handout).exists())
-        # Somebody who gave nothing, and work that is nobody's, take a
-        # signed-in giver's, handed out the same way and logged for them.
-        self.assertEqual(len(gitcreds.helpers("web", "u_0000000b")), 1)
+        # Somebody who gave nothing is handed nobody's (the operator, 23
+        # Nov); work that is nobody's takes a signed-in giver's, handed out
+        # the same way and logged for them.
+        self.assertEqual(gitcreds.helpers("web", "u_0000000b"), [])
         self.assertEqual(len(gitcreds.helpers("web", "")), 1)
         self.assertEqual(unlocks.uses(UID)[0]["by"], "")
 
     def helper(self, argv, host="github.com"):
-        env = {**os.environ, "BB_SIGNING_SECRET_FILE": str(self.d / "key")}
+        env = {**os.environ, "AERIE_SIGNING_SECRET_FILE": str(self.d / "key")}
         (self.d / "key").write_bytes(KEY)
         r = subprocess.run([sys.executable, str(HERE.parent / "git-credential-bb"), *argv],
                            input=f"protocol=https\nhost={host}\n", capture_output=True, text=True, env=env, timeout=30)
@@ -167,19 +163,17 @@ class Store(unittest.TestCase):
         self.assertEqual(gitcreds.linked_to("web"), (UID, self.fid))
         self.assertEqual(gitcreds.read_line("web"), LINE)
         self.assertEqual(gitcreds.linked_projects(UID), ["web"])
-        self.assertIn("password=ghp_abcdefghijklmnop0123", self.helper([str(self.d / "gitcreds" / "web"), "get"]))
+        # The space's helper answers with the space's own line and never
+        # a giver's: a person's token reaches git as a handout alone.
+        self.assertEqual(self.helper([str(self.d / "gitcreds" / "web"), "get"]), "")
+        gitcreds.keep_as_own("web", "https://x:projtoken123@github.com")
+        self.assertEqual(gitcreds.givers("web"), [(UID, self.fid)])
+        self.assertEqual(self.helper([str(self.d / "gitcreds" / "web"), "get"]), "username=x\npassword=projtoken123\n",
+                         "another person's work, handed the space's helper, gets the space's line and not the giver's")
+        gitcreds._write_givers("web", [(UID, self.fid)], keep_own=False)
         # Sealing the install's own leaves a link as it is.
         gitcreds.seal_all(again=True)
         self.assertEqual(gitcreds.linked_to("web"), (UID, self.fid))
-
-    def test_a_token_from_before_goes_to_the_project_owner(self):
-        gitcreds.write_line("web", "https://x:projtoken123@github.com")
-        gitcreds.write_line("api", "https://y:apitoken123@gitlab.com")
-        self.assertEqual(gitcreds.adopt(lambda p: UID), 2)
-        self.assertEqual(gitcreds.linked_to("web")[0], UID)
-        self.assertEqual(gitcreds.read_line("web"), "https://x:projtoken123@github.com")
-        self.assertEqual(gitcreds.read_line("api"), "https://y:apitoken123@gitlab.com")
-        self.assertEqual(gitcreds.adopt(lambda p: UID), 0, "once: a linked space is left as it is")
 
     def test_a_token_given_is_the_givers(self):
         self.assertTrue(gitcreds.keep_for("web", UID, "https://x:given123@github.com", "x"))

@@ -21,7 +21,7 @@ whoever opened the page. Three things follow.
 
 ## The model
 
-Three built-in roles, one special account, and since R137 (5 Oct) roles of
+Three built-in roles, one special account, and since 5 Oct roles of
 your own: named sets of grants, made on the Roles page and given to a
 person in their settings on the Users page, or by a space's owner from
 a name in that space's People section (17 Oct). The first version of
@@ -47,7 +47,7 @@ not edited: Copy makes one of your own from a built-in. The page's buttons
 and pages are drawn from the same answer the server refuses on
 (`state.can`), which is what keeps them consistent.
 
-**An area instance by instance** (R260, 16 Oct). On an Everywhere role the
+**An area instance by instance** (16 Oct). On an Everywhere role the
 areas that reach a machine (Nodes, Toolchains, Jobs, New spaces, Storage)
 open on the nodes, and CI runner on each runner, with Read and Write on each.
 The area's own boxes tick or clear every instance, and show partly ticked
@@ -89,13 +89,13 @@ somebody decides it should not be.
 
 **A session, and the branch it works on, are its account's.** Nobody presses
 a key in another person's session or types into it, an admin included: a key
-there answers a question it asked them (B172). An admin may end one, from the
+there answers a question it asked them. An admin may end one, from the
 space's settings, which list every account's sessions on that space. A
 branch belongs to the session that works on it: checked out in that account's
 worktree, or `claude/<name>` for an account that exists, and the space
 directory's branch is the owner's; main is everybody's. A user merges only
 their own. An admin may merge anyone's, is asked each time with the owner
-named, and is refused while that person's Claude session is working, because
+named, and is refused while that person's coding agent session is working, because
 a branch mid-prompt holds half a change. A merge into the space directory
 waits only while the session standing in it is working. The space
 directory is the owner's working tree: from the Git view nobody else

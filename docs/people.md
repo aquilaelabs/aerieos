@@ -1,7 +1,7 @@
 # People and access
 
 The People group on the rail holds **Users** and **Roles**, for an account
-that may read accounts, and **Settings** holds each person's own
+that may read accounts, and **You** holds each person's own
 **Profile**. This doc covers the first account, accounts and roles, a
 space's owner and its invitations, what each account keeps of its own,
 several people on one space, the chat, and a user's console. The design
@@ -12,8 +12,10 @@ and its reasoning are in [users.md](users.md).
 **There is no password setting.** The first page the dashboard serves asks you
 to make the **owner** account, and it is the only page it serves until you
 have; nothing else is reachable, signed in or not. So open it as soon as the
-container is up: until somebody claims it, whoever can reach the port can.
-The setup page follows (R199, R267): four steps, each a card with its state
+container is up: until somebody claims it, whoever can reach the port can,
+for the 15 minutes after a start that the page takes a first account, a
+move or a restore; past that, restart AerieOS to open it again.
+The setup page follows: four steps, each a card with its state
 and its own button. A first node cannot wait: **New VM** or
 **Enroll node** in its card opens the Nodes page's own dialogs, the card says
 when the machine dials in, and **Finish** stays shut, on the server too,
@@ -29,7 +31,7 @@ from the Network page and Enroll node.
 Afterwards, `aerie users passwd <name>` changes a password and `aerie users add`
 makes the others. `aerie users token <project> [<account>]` mints the scoped
 session token a session is given, for proving a node by hand, where
-`aerie` reaches the controller with `BB_TOKEN` and nothing else; with an
+`aerie` reaches the controller with `AERIE_TOKEN` and nothing else; with an
 account named it is the token a node-bound terminal carries, which is also
 what reports that account's sign-ins to each agent on the node.
 
@@ -40,39 +42,47 @@ one picked, whose settings (its name, roles and spaces, profile, git
 identity and a new password) are saved together, with **Remove** at their
 foot; **Add user**, at the right of the page's bar, adds one. There is exactly one **owner**,
 undeletable and renameable; an **admin** can do everything except act on the
-owner; a **user** gets the spaces you give them and the work inside them,
-but not deleting one, renaming one, or changing which node it builds on: a
-node is shared, and that setting reaches every space on it.
+owner's account; every other account holds what its roles give and nothing
+more: a role given on a space holds on that space, an Everywhere role on
+every space and on what belongs to no space (the nodes, their services, the
+controller). Only an administrator makes an administrator, and the owner's
+account is the owner's alone to change.
 
 **The space list means the same thing for every role; what differs is the
-remedy.** A space not on your list is read-only: no session, no
+remedy.** A space not on your list is read-only: no session, no shell in its tree, no
 notebook edits, no rebuild. An admin is shown *every* space: hiding one
 from somebody who administers the box only sends them looking for it, with
 the ones they have not taken on marked read-only, and they can add any of them
 to their own list themselves. A user is shown only what you give them, and
 cannot grant themselves anything. So for an admin the list is a seatbelt
 against working on the wrong space; for a user it is the boundary. The
-owner wears the same seatbelt (R135): they see every space by role and
+owner wears the same seatbelt: they see every space by role and
 work on the ones on their own list; the one difference from an
 administrator is that the owner may add themselves to an invite-only
 space without an invitation.
 
 **Roles and permissions.** Everything an account may do comes from its
-roles, made on the **Roles** page (R152, the operator, 7 Oct). A role is a
+roles, made on the **Roles** page (the operator, 7 Oct). A role is a
 **kind** (**Everywhere**, which holds on every space and is the only kind
 that reaches the machinery, or **On a space**, given per space and
 holding there) and, per area, **Read** and **Write**: Spaces, Space
-settings, Releases and versions, Git authentication, File access, Containers
-and Terminal on a space; Nodes, Install, Configure, Curate, Jobs, CI
-runner, Accounts and roles, New spaces, Controller and Storage beside them.
+settings, Releases and versions, Git authentication, File access, Containers,
+VMs, Terminal and Deploy (its Kubernetes environments: Read sees them and
+what runs in them, Write deploys, rolls back, restarts and scales; every
+space owner's role holds it at Write) on a space; Nodes, Clusters (the Kubernetes clusters a space
+may deploy to: Read sees them, Write adds, tests and forgets one), Install,
+Configure, Curate, Jobs, CI runner, Accounts and roles, New spaces,
+Controller and Storage beside them.
 **Install** is the Library's and the Installed page's install, update and
 remove on a node; **Configure** a service's and a pack's settings on a node,
 and deploying or removing a service there; **Curate** the catalog's own
-entries every node shares, a pack or an app of your own (R174; before 0.9
+entries every node shares, a pack or an app of your own (before 0.9
 the first two were one area, Toolchains). On an Everywhere role the areas
 that reach a machine (Nodes, Install, Configure, Jobs, New spaces,
-Storage) open on the nodes, and CI runner on each runner, with Read and Write
-on each, every one ticked being every node, those added later included: a
+Storage) open on the nodes, CI runner on each runner and Clusters on each
+cluster, with Read and Write on each, every one ticked being every node,
+those added later included (a new cluster is added on Clusters Write held
+on every cluster): a
 role with New spaces to write on bb-sandbox alone lets an
 account make spaces there and nowhere else, a space made elsewhere or on
 no node being refused by name, and the account owns what it makes, so it
@@ -98,9 +108,11 @@ An area without Read is not offered (the status carries each area's level,
 and the rail does not draw its page), and the server holds the same line: the
 Users and Roles reads, an agent's console without Terminal Read (no terminal
 at all), the Jobs listing (a person's own spaces' jobs alone) and the
-Docker listing (the spaces whose Containers they may read). Without Nodes
-or Install Read those reads answer only for the nodes of the person's own
-spaces, which a sign-in there needs, and never for another machine.
+Docker listing (the spaces whose Containers they may read; every space's
+is Containers Read held Everywhere). Without Nodes, Install or Configure
+Read those reads answer only for the nodes of the person's own spaces, which
+a sign-in there needs, and never for another machine; a role holding one of
+them on named nodes reaches those.
 
 The **Roles** page lists the roles beside the one picked (the spaces'
 owner roles folded into one row at the list's end): its kind, what it is
@@ -110,9 +122,13 @@ What one account holds (its Everywhere roles, the spaces it is on and its
 roles there, and what that adds up to) is picked in its settings on the
 Users page. A space's owner who is not an administrator gives people roles
 on the spaces they own from a name in that space's People section, and
-nothing Everywhere. Every gate on the server reads the same roles
-(`users.may` through `roles.CAP_AREA`), which keeps the pages and the
-refusals consistent.
+nothing Everywhere. Every area's gate on the server reads the same roles
+(`users.may` through `roles.CAP_AREA`), each asked of the space or the node
+the action reaches: a role on one space opens nothing on another, and a
+node's services (nginx, the scanners, the model router) are Configure's on
+that node. Beside the areas a few things are a person's whoever their roles
+say: the owner's account, locking a space (its owner or an administrator),
+making an administrator, and joining a space only its members may join.
 
 **Every space has an owner, and an owner can close it to administrators.**
 Whoever made a space owns it; one from before there were owners belongs to
@@ -207,34 +223,37 @@ terms allow one person per Claude account, and nothing is refused for it.
 The notebook (roadmap, bugs, analysis) stays shared, because it is about the
 space; memories do not, because they are about the person.
 
-## A user's console
+## A console without a shell
 
-**A `user` has no shell and no command line at all**, and that is what makes
-the rest of the role mean something: everything else is enforced by the
-dashboard, in Python, and a terminal is the way around all of it. So a `user`
-gets no shell, and their agent's session opens as a **console** instead:
+**An account without Terminal Write on a space has no shell there**, and that
+is what makes the rest of its roles mean something: everything else is
+enforced by the dashboard, in Python, and a terminal is the way around all
+of it. A shell on no space (the workspace's) reaches every space's trees, so
+it is Terminal Write held Everywhere. Without one, an agent's session opens
+as a **console** instead:
 the real interface, rendered by a read-only terminal that takes no keys, with
 a box to type a message and a button to end the conversation. The controller
 refuses anything else they ask a terminal for, so a read-only window cannot be
 pointed at somebody else's session. They see the Containers page and the Library
 for their own spaces' nodes: the scoping is on the answer, not just the
 picker, so a node none of their spaces builds on is refused rather than
-listed, and change neither, with one exception: **Rebuild**, and Abort with
-it. Building what you committed and looking at it is the point of having the
-space, and Rebuild is also how a stopped instance comes back; the page
-already ghosts it until the code has actually moved. They cannot create or
-rename a space, change how one authenticates, or touch a stored token. What
-they can write is the notebook, a rebuild, and a session on a space
-they were given.
+listed. **Rebuild**, and Abort with it, take Spaces Write or Containers
+Write on the space: building what you committed and looking at it is the
+point of having the space, and Rebuild is also how a stopped instance comes
+back; the page already ghosts it until the code has actually moved.
 
 ## Your profile
 
 The gear in the header keeps what belongs to this **browser**: the color
-scheme (Dark, Light or System, and the schemes) and the time zone, and one
-entry, **Profile**, which is also **Settings** on the rail: the signed-in
+scheme (Dark, Light or System, and the schemes) and a time zone of its own
+(the person's own, this device's, or any, for a phone abroad), and one
+entry, **Profile**, which is also **You** on the rail: the signed-in
 account's own page, in sections. **Who you are** holds the account name,
-their name and email, and the name and email their commits carry (blank means
-the ones above); **What you may do** is what their roles add up to;
+their name and email, the name and email their commits carry (blank means
+the ones above) and their time zone, the hours of their quiet windows on the
+bell and the times every browser of theirs shows unless it picks its own
+(none is the controller's clock); **What you may do** is what their roles
+add up to;
 **Password** is a change that asks for the current one first;
 **Two-factor sign-in** is described below; **Your key store** is the key
 the person's agent sign-ins and tokens are sealed under, who holds it (this
@@ -243,9 +262,12 @@ moves it, *Give the key back* moves it back), the tokens they gave
 repositories with the spaces that use them, *Unlock for* with the window
 a token stays opened (a quarter of an hour, an hour, eight hours, or while
 signed in), *Lock*, and *Purge*; **Uses of your tokens** lists each time
-one was opened and for what; **Where the bell reaches you** is the places
-the bell's rows are sent as well as shown (R149): one block per kind
-(R173), email (through the server under Controller settings, Mail), a
+one was opened and for what; **Your coding agents** is each agent with a
+sign-in of its own on each node they may sign in on, who it is signed in as
+there, with *Sign in*, its link and code drawn under the list while it runs,
+and *Sign out*; **Where the bell reaches you** is the places
+the bell's rows are sent as well as shown: one block per kind
+, email (through the server under Controller settings, Mail), a
 webhook, ntfy, Gotify, Pushover, Telegram, Discord and Slack, each with
 Set up (or Add another of that kind), its destinations under it with a
 switch each, so more than one kind is on at once and one switched off
@@ -254,11 +276,24 @@ you, what a node or a space needs, a red CI run, an invitation, a file
 changed in two places) and a quiet window during which nothing is sent; a
 row is sent once and not again while it is unchanged, Test sends a line
 to check the way, and a token or address typed is sealed under the install
-key; and **Signed in as you**, last, is
+key. A webhook is sent one JSON object, for a receiver you write yourself:
+`format` (1), `title`, `text`, `lines` and `url`, and `rows`, one for each
+thing the message is about, with its `kind` (`asks`, `needs`, `ci` and the
+other kinds you ticked; `test` for Test), a `key` that stays the same while
+that row stands, and its own `title`, `text` and `url`; a key is only ever
+added to the object, so route by `kind` and tell rows apart by `key`
+rather than by reading the sentences. And **Signed in as you**, last, is
 the browsers signed in as this account (a line a browser, named with its
 system and the address it came from, this one first, each with **Sign out**,
 which ends that one's sign-in) and the devices (a line a device, with when it
-last called and **Disconnect**, which signs that one out). A browser's
+last called and **Disconnect**, which signs that one out). A device is a
+phone with the app, a PC with the companion, or an editor with the
+extension, each signed in once with the account's password and its second
+factor where it has one, and each holding a token of its own: a phone's is
+that person; an editor's opens the files of the spaces they may open and
+their agents' sessions there, and nothing else of the dashboard; a PC's
+speaks only to the door devices sign in at. A password change signs the
+phones and the editors out with the browsers. A browser's
 sign-in is bound to the browser it was made in: its cookie presented from
 another is refused, so one copied off a device opens nothing elsewhere. The plugins and MCP servers a person added to each coding agent
 are on the Installed page, per agent on each node.

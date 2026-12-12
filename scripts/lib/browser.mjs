@@ -1,5 +1,5 @@
 // aerie browser: a browser with an extension loaded, Chrome or Firefox, that a
-// session drives from one verb (R247).
+// session drives from one verb.
 //
 //   aerie browser open --ext DIR [--firefox] [--url URL] [--headed]
 //   aerie browser go ID URL          (ext:popup.html is the extension's own page)
@@ -9,9 +9,9 @@
 //   aerie browser stop ID | --all
 //
 // Each browser runs detached in its own process group, on a debugging port
-// of its own and a profile of its own under ~/.cache/builderbot/browser, and
-// is ended by that group, never by a pattern: Turing Lens built a harness of
-// its own for this (14 Oct), and lost 45 minutes to browsers left from
+// of its own and a profile of its own under ~/.cache/SLUG/browser (the slug the home's cache folder has), and
+// is ended by that group, never by a pattern: one space built a harness of
+// its own for this, and lost 45 minutes to browsers left from
 // earlier runs holding the port and to a cleanup that matched itself.
 //
 // Chrome is Playwright's Chrome for Testing, which still takes
@@ -27,10 +27,25 @@ import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const HOME = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'builderbot', 'browser');
-const CHROME = process.env.BB_BROWSER_CHROME || '';
-const FIREFOX = process.env.BB_BROWSER_FIREFOX || '';
-const die = msg => { console.error(`[builderbot] ERROR: ${msg}`); process.exit(1); };
+const HOME = (() => {
+  const base = process.env.XDG_CACHE_HOME || join(homedir(), '.cache');
+  let slugs = [];
+  try {
+    const t = readFileSync(new URL('./names', import.meta.url), 'utf8');
+    const said = k => (new RegExp(`^PRODUCT_${k}="([^"]*)"`, 'm').exec(t) || [, ''])[1];
+    slugs = [said('SLUG'), ...said('EARLIER_SLUGS').split(' ')].filter(Boolean);
+  } catch { }
+  if (!slugs.length) return join(base, 'browser');
+  return slugs.map(s => join(base, s, 'browser')).find(p => existsSync(p)) || join(base, slugs[0], 'browser');
+})();
+const CHROME = process.env.AERIE_BROWSER_CHROME || '';
+const FIREFOX = process.env.AERIE_BROWSER_FIREFOX || '';
+// The word the command's own lines start with, from the table of names beside this file.
+const SAY = (() => {
+  try { return '[' + /^PRODUCT_SAY="([^"]*)"/m.exec(readFileSync(new URL('./names', import.meta.url), 'utf8'))[1] + ']'; }
+  catch { return '[browser]'; }
+})();
+const die = msg => { console.error(`${SAY} ERROR: ${msg}`); process.exit(1); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function freePort(){
@@ -179,7 +194,7 @@ async function open(args){
   writeFileSync(recPath(id), JSON.stringify(rec));
   // Up when its port answers, within a minute: a cold Firefox takes about
   // fifteen seconds on a quiet box, and the old fifteen-second cap ran out on
-  // a busy one with the browser still starting (B758). One that dies stops
+  // a busy one with the browser still starting. One that dies stops
   // the wait at once.
   let up = false;
   for (let i = 0; i < 240 && !up; i++){
@@ -305,7 +320,7 @@ async function main(argv){
     case 'shot': return shot(rest[0], rest[1]);
     case 'list': case undefined: {
       const rs = records();
-      if (!rs.length){ console.log('[builderbot] no browser of yours is open'); return; }
+      if (!rs.length){ console.log(`${SAY} no browser of yours is open`); return; }
       for (const r of rs) console.log(`${r.id}  ${r.kind.padEnd(7)}  port ${r.port}  pid ${r.pid}${alive(r.pid) ? '' : ' (exited)'}  ${r.ext}`);
       return;
     }
@@ -313,7 +328,7 @@ async function main(argv){
       const rs = rest[0] === '--all' ? records() : records().filter(r => r.id === rest[0]);
       if (!rest[0]) die('aerie browser stop ID, or --all');
       if (!rs.length) die(`no browser ${rest[0]} of yours`);
-      for (const r of rs){ await stopOne(r); console.log(`[builderbot] ended ${r.id} (${r.kind}, pid ${r.pid}) and removed its profile`); }
+      for (const r of rs){ await stopOne(r); console.log(`${SAY} ended ${r.id} (${r.kind}, pid ${r.pid}) and removed its profile`); }
       return;
     }
     case '-h': case '--help': {

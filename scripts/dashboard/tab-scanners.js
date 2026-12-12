@@ -1,4 +1,4 @@
-// The Scanners page (R145, the operator, 26 Oct): AerieOS's own static
+// The Scanners page: AerieOS's own static
 // analysis scanners (Semgrep, Trivy, mobsfscan) deployed to each node that
 // holds projects and run there on one schedule. Every node at once rather
 // than one picked in the bar: the question here is whether every project
@@ -10,7 +10,7 @@
 // the page, each with why. The SARIF a run sends up lands on the Analysis
 // page as a host scanner's report did.
 //
-// Chrome from docSurface(); the hard rules are uniform.mjs's. Data from
+// Chrome from docSurface; the hard rules are uniform.mjs's. Data from
 // /api/scanners, read when the page opens, after each press and on the
 // jobs revision while a run or a deploy is going.
 
@@ -32,13 +32,14 @@ function loadScanners(){
   });
 }
 
-async function scannersAct(body){
+async function scannersAct(body, {queued = false} = {}){
   const j = await postJSON("/api/scanners", body);
   if (j.error) notify(j.error, true);
   else if (j.note) notify(j.note, true);
   else if (body.action === "deploy") notify("deploying the scanners: the pull is a job on the Jobs page");
   else if (body.action === "deploy-all") notify(`deploying on ${Object.keys(j.nodes || {}).length} node${Object.keys(j.nodes || {}).length === 1 ? "" : "s"}`);
-  else if (body.action === "update") notify("updating the scanners: the pull is a job on the Jobs page");
+  else if (body.action === "update") notify(queued ? queuedSaid("updating the scanners", "their deploy")
+                                                       : "updating the scanners: the pull is a job on the Jobs page");
   else if (body.action === "run"){
     const errs = Object.values(j.nodes || {}).filter(x => x.error).map(x => x.error);
     notify(errs.length ? errs.join("; ") : "scanning: each node's run is a job on the Jobs page", errs.length > 0);
@@ -67,15 +68,21 @@ function scannersLastRun(n){
         last.job ? ` <a href="#" data-scanlog="${esc(last.job)}">its log</a>` : ""}`;
 }
 
+// A node read without Configure Write there: said under what it reads,
+// and nothing that changes it drawn (its section is .svcro).
+const scannersRo = (ro, body, why = SVC_RO) => ro ? `${body}<div class="field"><div class="hint">${esc(why)}</div></div>` : body;
+
 function scannersNodeSection(n){
   const key = `node-${n.node}`;
+  const ro = n.may === "read";
   const projects = (n.projects || []).length;
   if (n.host_only) return docSection("scanners", key, n.name, "hosts containers only",
     `<div class="field"><div class="hint">This node hosts containers only and holds no space, so there is nothing here to scan.</div></div>`);
   if (!n.deployed){
-    return docSection("scanners", key, n.name, "not deployed",
+    return docSection("scanners", key, n.name, "not deployed", scannersRo(ro,
       `<div class="field"><div class="hint">${projects ? `${projects} space${projects === 1 ? "" : "s"} here ${projects === 1 ? "is" : "are"} not scanned until the scanners are deployed.` : "No space is bound to this node; one bound later is scanned here once the scanners are deployed."}</div></div>
-       <div class="field"><div class="actbar"><span class="sp"></span><button type="button" class="primary" data-scandeploy="${esc(n.node)}">Deploy</button></div></div>`);
+       <div class="field"><div class="actbar"><span class="sp"></span><button type="button" class="primary" data-scandeploy="${esc(n.node)}">Deploy</button></div></div>`),
+      {sectCls: ro ? "svcro" : ""});
   }
   const behind = Object.keys(n.behind || {});
   const dep = n.deploy_state && !["succeeded", "failed", "canceled"].includes(n.deploy_state) ? "deploying" : "";
@@ -84,46 +91,54 @@ function scannersNodeSection(n){
                  ["Last run", scannersLastRun(n), {html: true}],
                  ["Reports", Object.keys(n.reports || {}).length ? Object.entries(n.reports).map(([k, r]) => `${SCAN_NAMES[k] || k} ${ago(r.at)}`).join(", ") : "none sent yet"]];
   const news = behind.length ? `${behind.map(k => `${SCAN_NAMES[k] || k} ${n.behind[k]}`).join(", ")} ${behind.length === 1 ? "is" : "are"} out: Update pins ${behind.length === 1 ? "it" : "them"} and pulls.` : "";
-  return docSection("scanners", key, n.name, status,
+  // A run still going holds Run now (scanners.run_now skips the node), so
+  // it is dead until that run ends and the row says why (the operator, 22
+  // Nov); Update queues behind a deploy and stays live.
+  const going = ["queued", "assigned", "running"].includes(n.last?.state);
+  return docSection("scanners", key, n.name, status, scannersRo(ro,
     `${factGrid(facts)}
      ${news ? `<div class="field"><div class="hint warn">${esc(news)}</div></div>` : ""}
+     ${going ? `<div class="field"><div class="hint scanwait">Run now waits for this run to end.</div></div>` : ""}
      <div class="field"><div class="actbar"><span class="sp"></span>
-       <button type="button" data-scanrun="${esc(n.node)}"${projects ? "" : " disabled"}>Run now</button>
+       <button type="button" data-scanrun="${esc(n.node)}"${projects && !going ? "" : " disabled"}>Run now</button>
        ${behind.length ? `<button type="button" class="primary" data-scanupdate="${esc(n.node)}">Update</button>` : ""}
-       <button type="button" class="danger" data-scanremove="${esc(n.node)}">Remove</button></div></div>`,
-    {cls: behind.length ? "warn" : ""});
+       <button type="button" class="danger" data-scanremove="${esc(n.node)}">Remove</button></div></div>`),
+    {cls: behind.length ? "warn" : "", sectCls: ro ? "svcro" : ""});
 }
 
-function scannersScheduleSection(s, deployed){
+// The timetable is every node's, so its controls are Configure Write's on
+// every node (may_all); a reader reads it with them dead.
+function scannersScheduleSection(s, deployed, ro = false){
   const custom = scannersCustom !== null || !SCAN_WHEN.some(([c]) => c === s.cron);
   const cron = scannersCustom ?? s.cron;
-  return docSection("scanners", "schedule", "Schedule", s.on ? s.words : "off",
+  const dead = ro ? " disabled" : "";
+  return docSection("scanners", "schedule", "Schedule", s.on ? s.words : "off", scannersRo(ro,
     `<div class="field"><div class="hint">One timetable for every node's scanners; each run is a job on its node, one at a time there, and a run missed while the controller was down runs once when it is back.</div></div>
-     <div class="prefrow ctlrow">
-       <div class="setrow col ctlrow">${lbl("scanWhen", "When")}
-         <select id="scanWhen">${optionList([...SCAN_WHEN, ["", "Custom"]], custom ? "" : s.cron)}</select></div>
-     </div>
-     <div class="field" id="scanCronF"${custom ? "" : " hidden"}>${lbl("scanCron", "Timetable", "cron's five fields: minute, hour, day of the month, month, weekday")}
-       <input id="scanCron" type="text" value="${esc(cron)}" spellcheck="false" autocomplete="off" placeholder="0 4 * * 0"></div>
-     <div class="field"><div class="actbar"><span class="state">${[
+     ${formBox({fields: [
+       formField("scanWhen", "When", `<select id="scanWhen"${dead}>${optionList([...SCAN_WHEN, ["", "Custom"]], custom ? "" : s.cron)}</select>`),
+       formField("scanCron", "Timetable", `<input id="scanCron" type="text" value="${esc(cron)}" spellcheck="false" autocomplete="off" placeholder="0 4 * * 0"${dead}>`,
+         {help: "cron's five fields: minute, hour, day of the month, month, weekday", hidden: !custom, attrs: `id="scanCronF"`})],
+       state: `<span class="state">${[
        s.on && s.next_at ? `next ${esc(fmtTime(s.next_at * 1000, {weekday: "short", hour: "numeric", minute: "2-digit"}))}` : "",
        // On the bar's status line, in its voice, where it stood alone at body size.
-       s.last?.at ? `last run ${esc(ago(s.last.at))}${s.last.by ? ` by ${esc(s.last.by)}` : ""}` : ""].filter(Boolean).join(" · ")}</span><span class="sp"></span>
-       <button type="button" data-scanrunall${deployed ? "" : " disabled"}>Run now on every node</button>
-       <button type="button" data-scansave${custom ? "" : " hidden"}>Save timetable</button>
-       <button type="button" class="${s.on ? "" : "primary"}" data-scanon="${s.on ? "0" : "1"}">${s.on ? "Turn off" : "Turn on"}</button></div></div>`);
+       s.last?.at ? `last run ${esc(ago(s.last.at))}${s.last.by ? ` by ${esc(s.last.by)}` : ""}` : ""].filter(Boolean).join(" · ")}</span>`,
+       foot: [`<button type="button" data-scanrunall${deployed ? "" : " disabled"}>Run now on every node</button>`,
+         `<button type="button" data-scansave${custom ? "" : " hidden"}>Save timetable</button>`,
+         `<button type="button" class="${s.on ? "" : "primary"}" data-scanon="${s.on ? "0" : "1"}">${s.on ? "Turn off" : "Turn on"}</button>`]})}`,
+    "read only: the timetable is Configure Write's on every node"), {sectCls: ro ? "svcro" : ""});
 }
 
 function scannersUncovered(rows){
-  if (!rows.length) return docSection("scanners", "uncovered", "Not covered", "every space is", `<div class="field"><div class="sub">Every project is scanned on its node.</div></div>`);
+  if (!rows.length) return docSection("scanners", "uncovered", "Not covered", "every space is", `<div class="field"><div class="sub">Every space is scanned on its node.</div></div>`);
   const cols = [{label: "Space"}, {label: "Why"}];
   return docSection("scanners", "uncovered", "Not covered", String(rows.length),
     tblWrap(cols, rows.map(r => `<div class="row">${tblLine(cols, [esc(r.project), esc(r.why)])}</div>`).join(""), "scanuncovered"));
 }
 
-// The page's buttons, on its head (the operator, 29 Oct: never a row of
+// The page's buttons, on its head (never a row of
 // their own over a gap).
 function scannersActs(d){
+  if (d && d.may_all === false) return "";
   const undeployed = d ? (d.nodes || []).filter(n => !n.deployed && !n.host_only && (n.projects || []).length).length : 0;
   return undeployed ? `<button type="button" class="primary" data-scandeployall>Deploy on ${undeployed === 1 ? "the node" : `${undeployed} nodes`}</button>` : "";
 }
@@ -134,7 +149,7 @@ function renderScannersInto(i){
   if (scannersData === null){
     d.setBar("");
     drawHTML(d.list, scannersErr ? `<div class="hint bad">${esc(scannersErr)}</div>`
-      : skTpl(pageHead({facts: [["This AerieOS names", GHOST], ["Nodes scanning", GHOST]], actions: scannersActs(null)})
+      : skTpl(pageHead({line: [{value: GHOST, label: "nodes scanning"}], actions: scannersActs(null)})
         + docSection("scanners", "schedule", "Schedule", "", `<div class="field">${skRows(2)}</div>`)
         // A node's section before its name is read: a word, since a
         // section's title is words and the ghost is a fact's value.
@@ -147,12 +162,15 @@ function renderScannersInto(i){
   const lt = data.latest || {};
   d.setBar("");
   const deployed = (data.nodes || []).some(n => n.deployed);
-  patch(d.list, pageHead({facts: [["This AerieOS names", scannersVersions(lt.versions)],
-      ["Nodes scanning", String((data.nodes || []).filter(n => n.deployed).length)]], actions: scannersActs(data)})
-    + scannersScheduleSection(data.schedule || {}, deployed)
+  // One line: how many nodes scan; the versions this AerieOS names
+  // at the foot, under the nodes that run them.
+  const names = scannersVersions(lt.versions);
+  patch(d.list, pageHead({line: [(n => ({value: n, label: n === 1 ? "node scanning" : "nodes scanning"}))((data.nodes || []).filter(x => x.deployed).length)], actions: scannersActs(data)})
+    + scannersScheduleSection(data.schedule || {}, deployed, data.may_all === false)
     + (data.nodes || []).map(scannersNodeSection).join("")
     + ((data.nodes || []).length ? "" : noNodeYet("the scanners run on a node"))
-    + scannersUncovered(data.uncovered || []));
+    + scannersUncovered(data.uncovered || [])
+    + (names ? `<div class="field"><div class="hint">This AerieOS names ${esc(names)}.</div></div>` : ""));
   wireScannersTab(d.el);
 }
 
@@ -161,10 +179,36 @@ function wireScannersTab(root){
   const act = (sel, fn) => root.querySelectorAll(sel).forEach(b => b.onclick = async () => { busyFor(b); await fn(b); });
   act("[data-scandeploy]", b => scannersAct({action: "deploy", node: b.dataset.scandeploy}));
   act("[data-scandeployall]", () => scannersAct({action: "deploy-all"}));
-  act("[data-scanupdate]", b => scannersAct({action: "update", node: b.dataset.scanupdate}));
+  // Behind a deploy still going on that node it is queued (one compose job
+  // at a time on the scanners' container), and said so.
+  // Update opens the dialog every update opens (page-update.js), then is
+  // the press it was.
+  root.querySelectorAll("[data-scanupdate]").forEach(b => b.onclick = async () => {
+    const n = (scannersData?.nodes || []).find(x => x.node === b.dataset.scanupdate);
+    const out = Object.keys(n?.behind || {}).map(k => `${SCAN_NAMES[k] || k} ${n.behind[k]}`);
+    if (!await updateAsk(b.dataset.scanupdate, {label: "the scanners"}, () => ({from: "", to: out.join(", "),
+          interrupts: {sessions: 0, says: "Nothing is interrupted: the newer images are pulled, and the next scan runs them."},
+          changes: [], more: false, link: ""}))) return;
+    busyFor(b);
+    const queued = !!n?.deploy_state && !["succeeded", "failed", "canceled"].includes(n.deploy_state);
+    await scannersAct({action: "update", node: b.dataset.scanupdate}, {queued});
+  });
   act("[data-scanrun]", b => scannersAct({action: "run", node: b.dataset.scanrun}));
   act("[data-scanrunall]", () => scannersAct({action: "run"}));
-  act("[data-scanon]", b => scannersAct({action: "schedule", on: b.dataset.scanon === "1"}));
+  // Turn on and Turn off flip on the press: the
+  // section's head and its button say it at once, and a refusal flips them
+  // back saying why.
+  root.querySelectorAll("[data-scanon]").forEach(b => b.onclick = async () => {
+    const on = b.dataset.scanon === "1", s = scannersData?.schedule;
+    const redraw = () => { readMoved("scanners"); drawPanes(); };
+    await drawNow(() => {
+      if (!s) return null;
+      const was = s.on;
+      s.on = on; redraw();
+      return () => { s.on = was; redraw(); };
+    }, () => postJSON("/api/scanners", {action: "schedule", on}));
+    await loadScanners();
+  });
   act("[data-scansave]", () => scannersAct({action: "schedule", cron: scannersCustom ?? root.querySelector("#scanCron")?.value ?? ""}).then(() => { scannersCustom = null; }));
   root.querySelectorAll("[data-scanremove]").forEach(b => b.onclick = async () => {
     const n = (scannersData?.nodes || []).find(x => x.node === b.dataset.scanremove);

@@ -11,11 +11,11 @@ as plain text: a turn a line, the tool calls with their command and the
 whole of what the tool answered, so `aerie roadmap` and its reply are in it
 as they were. Claude's private reasoning is not conversation and is left
 out. A notebook's Sessions view offers each to resume, read, download,
-delete, or make visible to every session on the project (shared(); the
-operator, 22 Oct); otherwise only the account's own.
+delete, or make visible to every session on the project (shared);
+otherwise only the account's own.
 
-A person gives a conversation a label and a note (R236, the operator, 12
-Nov), kept here and not in the agent's file, and marks one Kept: a second
+A person gives a conversation a label and a note,
+kept here and not in the agent's file, and marks one Kept: a second
 name for its file where no agent's own cleanup looks, so it is still there
 to read and resume when the original has gone.
 """
@@ -57,7 +57,7 @@ _shared_lock = threading.Lock()
 BUSY_S = 120
 
 
-# What a person says of their own conversations (R236): {uid: {project:
+# What a person says of their own conversations: {uid: {project:
 # {session id: {"label", "note", "kept", "at"}}}}, in the state directory
 # (a file absent is none said). A label is a line, a note a few.
 NOTES = None
@@ -140,7 +140,7 @@ def _kept_dir(uid, project):
 
 
 def _kept_find(uid, project, sid):
-    for agent in ("claude", *OTHER_AGENTS):
+    for agent in (OWN_AGENT, *others()):
         f = _kept_dir(uid, project) / agent / f"{sid}.jsonl"
         if f.is_file():
             return f
@@ -270,10 +270,10 @@ def visible(uid, project, name_of=lambda u: u):
             st = f.stat()
         except OSError:
             continue
-        # ...each marked with its agent, as the account's own rows are (R95).
+        # ...each marked with its agent, as the account's own rows are.
         # ...and under the label its person gave it, where they gave one.
         rows.append({"project": project, "id": sid, "at": int(st.st_mtime), "bytes": st.st_size,
-                     "first": _first_prompt(f), "by": name_of(o), "agent": agent_of(f),
+                     "first": _first_prompt(f), "by": name_of(o), "agent": agent_of(f), "agent_name": _name(agent_of(f)),
                      "label": (notes_of(o, project).get(sid) or {}).get("label", "")})
     rows.sort(key=lambda r: r["at"], reverse=True)
     return rows[:MAX_LIST]
@@ -283,32 +283,69 @@ def _slug(path):
     return str(path).replace("/", "-")
 
 
-# The coding agents beside Claude whose conversations are kept here too
-# (R95 step 8): each session's own log, copied at the end of every turn by
+# The coding agents beside Claude whose conversations are kept here too:
+# each session's own log, copied at the end of every turn by
 # its Stop hook (bb-agent-hook) into an <agent>/ folder of the transcripts
 # folder of the tree it works in, so the share and claudesync carry it
 # exactly as they carry Claude Code's.
-# Read from the agent table, so a new agent is not a second list to keep.
-OTHER_AGENTS = tuple(a.id for a in agents.TABLE if a.id != "claude" and a.live)
+# Read from the agents' rows, so a new agent is not a second list to keep.
+# The one a record that names no agent is read as is the one whose
+# program's own folder the transcripts folder is: its conversations lie in
+# it, every other agent's in a folder under it by the agent's id.
+OWN_AGENT = agents.UNNAMED
+
+
+def others():
+    """Every other agent whose conversations are read here: one whose
+    manifest says the shape of log its program writes (agent.log). One
+    that does not say is passed over: a log nothing here can read is not
+    listed as a conversation with nothing in it. Read at each use, since a
+    pack is added and removed while this runs."""
+    return tuple(a.id for a in agents.rows() if a.id != OWN_AGENT and a.row.get("log"))
+# Who a turn is by, in turns()'s shape, when it is the agent's, whichever
+# agent: the word a record stores for a session (agents.SESSION_WORD).
+AGENT = agents.SESSION_WORD
+
+
+def _name(agent):
+    """The agent as a person reads it, by its row; its id where it has none."""
+    a = agents.get(agent)
+    return a.name if a else str(agent or "")
+
+
+def _own_shape(path):
+    """Whether a conversation's log is in the shape the first agent's
+    program writes (a line a message, its content in blocks), whichever
+    agent wrote it: read by the reader below, every other shape by
+    _agent_turns."""
+    return _log(agent_of(path)) == _log(OWN_AGENT)
+
+
+def _log(agent):
+    """The shape of the conversation log this agent's program writes, as its
+    row says (agents.py `log`)."""
+    a = agents.get(agent)
+    return a.log if a else "events"
 
 
 def _dirs(uid, project):
     """Where this account's sessions on the project wrote: the project's
     own tree, the account's worktree of it, and each other agent's worktree
-    of the account's (R95), each also under the name Claude Code itself
+    of the account's, each also under the name Claude Code itself
     gives a tree's folder (every character not a letter or a digit a dash),
     which is the one another agent's log is kept under."""
     base = Path(root_for(uid))
-    # Worked out once an account, space and root (R228 step 26): a status
+    # Worked out once an account, space and root: a status
     # read asked it a dozen times, and the list's own membership test
     # compared every path with every other, some five thousand a call.
-    key = (str(base), str(WORKSPACE), uid, project)
+    mine = others()
+    key = (str(base), str(WORKSPACE), uid, project, mine)
     got = _dirs_kept.get(key)
     if got is not None:
         return list(got)
     out, seen = [], set()
-    # ...and each slot's past the first (R143): u_x-2, u_x-codex-2.
-    trees = [f"{uid}-{a}" for a in OTHER_AGENTS]
+    # ...and each slot's past the first: u_x-2, u_x-codex-2.
+    trees = [f"{uid}-{a}" for a in mine]
     trees += [f"{t}-{n}" for t in [uid, *trees] for n in range(2, agents.MAX_SLOTS + 1)]
     for p in (WORKSPACE / project, WORKTREES / project / uid,
               *(WORKTREES / project / t for t in trees)):
@@ -328,7 +365,7 @@ _dirs_kept = {}
 def _files(uid, project):
     """Every conversation of this account's on the project: (file, agent)."""
     for d in _dirs(uid, project):
-        for sub, agent in ((d, "claude"), *((d / a, a) for a in OTHER_AGENTS)):
+        for sub, agent in ((d, OWN_AGENT), *((d / a, a) for a in others())):
             try:
                 found = [f for f in sub.glob("*.jsonl") if f.is_file()]
             except OSError:
@@ -339,18 +376,18 @@ def _files(uid, project):
 
 def agent_of(f):
     """The coding agent a conversation's file is with: its folder says."""
-    return f.parent.name if f.parent.name in OTHER_AGENTS else "claude"
+    return f.parent.name if f.parent.name in others() else OWN_AGENT
 
 
 def dirs(uid, project):
-    """The same, for the server's resume offer (B489): an account is offered
+    """The same, for the server's resume offer: an account is offered
     its own newest conversation, never another account's."""
     return _dirs(uid, project)
 
 
 def _first_prompt(path):
     """The first thing the person typed, for the row: a line, cut short."""
-    if agent_of(path) != "claude":
+    if not _own_shape(path):
         t = next((t for t in _agent_turns(path, agent_of(path), None, 0, first=True)[0] if t["who"] == "you"), None)
         return " ".join(t["text"].split())[:120] if t else ""
     try:
@@ -376,7 +413,7 @@ def _first_prompt(path):
 def has_turn(path):
     """Whether a conversation holds anything the person typed: one that
     does not (a 1 KB file of a session's start and nothing said) is not
-    one Claude Code resumes, so it is never offered as Resume (B276)."""
+    one Claude Code resumes, so it is never offered as Resume."""
     return bool(_first_prompt(path))
 
 
@@ -412,12 +449,12 @@ def mine(uid, projects):
             mark = said.get(f.stem) or {}
             if mark.get("kept"):
                 _kept_current(f, _kept_dir(uid, project) / agent / f"{f.stem}.jsonl")
-            # Which coding agent's (R95): Claude Code's at the top of the
+            # Which coding agent's: Claude Code's at the top of the
             # folder, another agent's in its own folder beside them. Only
             # ever this account's own, whichever agent it used.
             rows.append({"project": project, "id": f.stem, "at": int(st.st_mtime),
                          "bytes": st.st_size, "first": _first_prompt(f),
-                         "shared": f.stem in on, "agent": agent,
+                         "shared": f.stem in on, "agent": agent, "agent_name": _name(agent),
                          "label": mark.get("label", ""), "note": mark.get("note", ""), "kept": mark.get("kept") is True})
         # A kept conversation whose first name has gone (an agent's own
         # cleanup, a tree removed): still here, from its kept copy.
@@ -432,7 +469,7 @@ def mine(uid, projects):
             if st is None or st.st_size == 0:
                 continue
             rows.append({"project": project, "id": sid, "at": int(st.st_mtime), "bytes": st.st_size,
-                         "first": _first_prompt(f), "shared": sid in on, "agent": agent_of(f),
+                         "first": _first_prompt(f), "shared": sid in on, "agent": agent_of(f), "agent_name": _name(agent_of(f)),
                          "label": mark.get("label", ""), "note": mark.get("note", ""), "kept": True, "gone": True})
     # One conversation is one row: its file can stand in two of the account's
     # folders (a resume in another tree copies it there), and it was listed
@@ -447,20 +484,20 @@ def mine(uid, projects):
 
 
 def _find(uid, project, sid):
-    if not sid or "/" in sid or sid.startswith(".") or not all(c.isalnum() or c == "-" for c in sid):
+    if not re.fullmatch(agents.agentids.CONV, str(sid or "")):
         return None
     for d in _dirs(uid, project):
-        for sub in (d, *(d / a for a in OTHER_AGENTS)):
+        for sub in (d, *(d / a for a in others())):
             f = sub / f"{sid}.jsonl"
             if f.is_file():
                 return f
     # ...or its kept copy, where the conversation itself has gone: read,
-    # downloaded and fetched for a resume from there (R236).
+    # downloaded and fetched for a resume from there.
     return _kept_find(uid, project, sid)
 
 
 def raw(uid, project, sid):
-    """The transcript file itself, for a synced node resuming it (B613):
+    """The transcript file itself, for a synced node resuming it:
     its path, or None."""
     return _find(uid, project, sid)
 
@@ -524,7 +561,7 @@ def render(uid, project, sid, tz=None, tail=0):
     f = _find(uid, project, sid)
     if f is None:
         return None, "no such conversation of yours on this space"
-    if agent_of(f) != "claude":
+    if not _own_shape(f):
         return _agent_render(f, agent_of(f), project, sid, tz, tail)
     try:
         mtime = f.stat().st_mtime
@@ -596,14 +633,14 @@ TURN_RESULT_MAX = 4000
 
 
 def turns(uid, project, sid, tz=None, tail=0):
-    """(payload, status) for the dashboard's reader (R83): the conversation as
-    turns, {who: "you" | "claude" | "system", at, text, tools: [{call, result,
+    """(payload, status) for the dashboard's reader: the conversation as
+    turns, {who: "you" | the session's word | "system", at, text, tools: [{call, result,
     error}]}, each tool's answer attached to the call it answers, from the
-    same records render() writes the text download from."""
+    same records render writes the text download from."""
     f = _find(uid, project, sid)
     if f is None:
         return {"error": "no such conversation of yours on this space"}, 404
-    if agent_of(f) != "claude":
+    if not _own_shape(f):
         got, partial = _agent_turns(f, agent_of(f), tz, tail)
         a = agent_of(f)
         return {"project": project, "id": sid, "partial": partial, "turns": got, "agent": a,
@@ -646,20 +683,24 @@ def turns(uid, project, sid, tz=None, tail=0):
                         if not isinstance(b, dict):
                             continue
                         if b.get("type") == "text" and str(b.get("text") or "").strip():
-                            out.append({"who": "claude", "at": stamp, "text": str(b["text"]), "tools": []})
+                            out.append({"who": AGENT, "at": stamp, "text": str(b["text"]), "tools": []})
                             total += len(b["text"])
                         elif b.get("type") == "tool_use":
-                            if not out or out[-1]["who"] != "claude":
-                                out.append({"who": "claude", "at": stamp, "text": "", "tools": []})
+                            if not out or out[-1]["who"] != AGENT:
+                                out.append({"who": AGENT, "at": stamp, "text": "", "tools": []})
                             call = {"call": _tool_line(b), "result": "", "cut": False, "error": False}
                             out[-1]["tools"].append(call)
                             calls[str(b.get("id") or "")] = call
     except OSError as e:
         return {"error": f"could not read it: {e}"}, 500
-    return {"project": project, "id": sid, "partial": partial, "turns": out}, 200
+    # Whose it is where it is not the first agent's own: a pack's agent
+    # whose program writes the same shape of log.
+    a = agent_of(f)
+    return {"project": project, "id": sid, "partial": partial, "turns": out,
+            **({"agent": a, "agent_name": _name(a)} if a != OWN_AGENT else {})}, 200
 
 
-# ---- another agent's conversation (R95 step 8) -------------------------------
+# ---- another agent's conversation -------------------------------
 # Codex CLI writes a rollout, a line per record ({timestamp, type, payload}:
 # a response_item a message, a function call or its output); Copilot CLI an
 # events log ({type, data, timestamp}: user.message, assistant.message,
@@ -668,7 +709,7 @@ def turns(uid, project, sid, tz=None, tail=0):
 # message streamed in pieces; tool_call and tool_call_update, by toolCallId).
 # Each read here into the same turns Claude Code's are, the reader's and the
 # download's. Read against the shapes Codex CLI 0.163.0 and Copilot CLI
-# 1.0.102 write and Grok Build's user guide names (25 Oct); a record of any
+# 1.0.102 write and Grok Build's user guide names; a record of any
 # other shape is passed over, never a failure.
 
 # What Codex puts in front of a conversation as the person's words, which
@@ -735,8 +776,8 @@ def _agent_turns(f, agent, tz, tail, first=False):
         out.append({"who": who, "at": stamp, "text": text, "tools": []})
 
     def tool(call, key, stamp):
-        if not out or out[-1]["who"] != "claude":
-            say("claude", "", stamp)
+        if not out or out[-1]["who"] != AGENT:
+            say(AGENT, "", stamp)
         c = {"call": call, "result": "", "cut": False, "error": False}
         out[-1]["tools"].append(c)
         if key:
@@ -754,7 +795,7 @@ def _agent_turns(f, agent, tz, tail, first=False):
                 fh.seek(size - tail)
                 fh.readline()
                 partial = True
-            for line in (_by_event(fh) if agent == "grok" else fh):
+            for line in (_by_event(fh) if _log(agent) == "acp" else fh):
                 # The first words: read until the person's turn has ended,
                 # which for Grok is a message streamed in chunks.
                 if total > MAX_OUT or (first and any(t["who"] == "you" for t in out) and out[-1]["who"] != "you"):
@@ -767,7 +808,7 @@ def _agent_turns(f, agent, tz, tail, first=False):
                 if not isinstance(d, dict):
                     continue
                 stamp = _when(d, tz)
-                if agent == "grok":
+                if _log(agent) == "acp":
                     u = d.get("update") if isinstance(d.get("update"), dict) \
                         else (d.get("params") or {}).get("update") if isinstance(d.get("params"), dict) else d
                     if not isinstance(u, dict):
@@ -777,7 +818,7 @@ def _agent_turns(f, agent, tz, tail, first=False):
                         text = _acp_text(u.get("content"))
                         if not text:
                             continue
-                        who = "you" if t == "user_message_chunk" else "claude"
+                        who = "you" if t == "user_message_chunk" else AGENT
                         # One message streamed in pieces is one turn.
                         if out and out[-1]["who"] == who and not out[-1]["tools"]:
                             out[-1]["text"] += text
@@ -792,13 +833,36 @@ def _agent_turns(f, agent, tz, tail, first=False):
                         result(str(u.get("toolCallId") or ""),
                                _acp_text(u.get("content")) if r is None else r if isinstance(r, str)
                                else json.dumps(r, ensure_ascii=False)[:TURN_RESULT_MAX])
-                elif agent == "open":
-                    # OpenCode's export (R144 step 2), one JSON document a
+                elif _log(agent) == "export":
+                    # OpenCode's export, one JSON document a
                     # line: its messages, each a role and its parts (text,
                     # a tool with its input and its output).
                     for m in d.get("messages") or []:
+                        if isinstance(m, dict) and m.get("type") in ("user", "assistant") and "info" not in m:
+                            # Its second shape (OpenCode 2): a message's
+                            # type, the person's text, and the agent's
+                            # content (text, and a tool with its state).
+                            who = "you" if m["type"] == "user" else AGENT
+                            ms = (m.get("time") or {}).get("created") if isinstance(m.get("time"), dict) else None
+                            at = _when({"timestamp": datetime.fromtimestamp(ms / 1000, timezone.utc).isoformat()}, tz) \
+                                if isinstance(ms, (int, float)) and not isinstance(ms, bool) and 0 < ms < 1e14 else ""
+                            parts = [{"type": "text", "text": m.get("text")}] if who == "you" else m.get("content") or []
+                            for part in parts if isinstance(parts, list) else []:
+                                if not isinstance(part, dict):
+                                    continue
+                                if part.get("type") == "text" and str(part.get("text") or "").strip():
+                                    say(who, str(part["text"]), at or stamp)
+                                    total += len(str(part["text"]))
+                                elif part.get("type") == "tool":
+                                    st = part.get("state") if isinstance(part.get("state"), dict) else {}
+                                    key = str(part.get("id") or "")
+                                    tool(f"{part.get('name') or 'tool'}: {_args(st.get('input'))}", key, at or stamp)
+                                    if st.get("status") in ("completed", "error"):
+                                        err = st.get("error")
+                                        result(key, _texts_of(st.get("content")) or (err.get("message") if isinstance(err, dict) else err) or "")
+                            continue
                         info = m.get("info") if isinstance(m, dict) and isinstance(m.get("info"), dict) else {}
-                        who = "you" if info.get("role") == "user" else "claude"
+                        who = "you" if info.get("role") == "user" else AGENT
                         for part in (m.get("parts") or []) if isinstance(m, dict) else []:
                             if not isinstance(part, dict):
                                 continue
@@ -813,7 +877,7 @@ def _agent_turns(f, agent, tz, tail, first=False):
                                 tool(f"{part.get('tool') or 'tool'}: {_args(st.get('input'))}", str(part.get("callID") or part.get("id") or ""), stamp)
                                 if st.get("output") is not None:
                                     result(str(part.get("callID") or part.get("id") or ""), st.get("output"))
-                elif agent == "codex":
+                elif _log(agent) == "rollout":
                     p = d.get("payload") if isinstance(d.get("payload"), dict) else {}
                     if d.get("type") != "response_item":
                         continue
@@ -825,7 +889,7 @@ def _agent_turns(f, agent, tz, tail, first=False):
                         if p.get("role") == "user" and not text.lstrip().startswith(_CODEX_PREAMBLE):
                             say("you", text, stamp)
                         elif p.get("role") == "assistant":
-                            say("claude", text, stamp)
+                            say(AGENT, text, stamp)
                         total += len(text)
                     elif t in ("function_call", "custom_tool_call", "local_shell_call"):
                         tool(f"{p.get('name') or 'shell'}: {_args(p.get('arguments') or p.get('input') or p.get('action'))}",
@@ -844,7 +908,7 @@ def _agent_turns(f, agent, tz, tail, first=False):
                     elif t == "assistant.message":
                         text = _texts_of(data.get("content") or data.get("message") or "")
                         if text.strip():
-                            say("claude", text, stamp)
+                            say(AGENT, text, stamp)
                             total += len(text)
                     elif t == "tool.execution_start":
                         tool(f"{data.get('toolName') or 'tool'}: {_args(data.get('arguments') or data.get('args'))}",
@@ -860,7 +924,7 @@ def _agent_turns(f, agent, tz, tail, first=False):
 
 def _agent_render(f, agent, project, sid, tz, tail):
     """render()'s (text, filename) for another agent's conversation."""
-    name = {"codex": "ChatGPT", "copilot": "Copilot", "grok": "Grok", "open": "Any model"}.get(agent, agent)
+    name = _name(agent)
     try:
         mtime = f.stat().st_mtime
     except OSError as e:
@@ -873,7 +937,7 @@ def _agent_render(f, agent, project, sid, tz, tail):
     if partial:
         out += ["[the newest part of a longer conversation]", ""]
     for t in got:
-        who = {"you": "You", "claude": name, "system": "System"}.get(t["who"], t["who"])
+        who = {"you": "You", AGENT: name, "system": "System"}.get(t["who"], t["who"])
         if t["text"]:
             out += [f"{who} ({t['at']}):" if t["at"] else f"{who}:", t["text"], ""]
         for c in t["tools"]:
@@ -882,13 +946,13 @@ def _agent_render(f, agent, project, sid, tz, tail):
     return "\n".join(out).rstrip() + "\n", fname
 
 
-# ---- what the conversations did, against the house rules (R200 step 6) -----
+# ---- what the conversations did, against the house rules -----
 
 AUDIT_DAYS = 7
 _EXAMPLES = 3
 # How much of one transcript the audit reads, from its end: a day-long
 # conversation is hundreds of megabytes (the block rides on every turn), on
-# the share, and reading all of it timed out the verb (B689). The newest
+# the share, and reading all of it timed out the verb. The newest
 # part is what the number is about; a file cut is said as `partial`.
 AUDIT_MAX_BYTES = 48 * 1024 * 1024
 
@@ -900,7 +964,7 @@ def _simple_commands(command):
     import sys
     lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
     if lib not in sys.path:
-        sys.path.insert(0, lib)
+        sys.path.append(lib)
     import cmdmatch
     return cmdmatch.commands(command)
 

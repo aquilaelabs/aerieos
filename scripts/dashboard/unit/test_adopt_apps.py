@@ -1,11 +1,11 @@
-"""The containers and VMs another system ran, taken again here (R163 steps
-10 and 11): each container's settings as the agent reads them from the old
+"""The containers and VMs another system ran, taken again here:
+each container's settings as the agent reads them from the old
 Docker folder (adopt.container_spec: only what its image does not say), the
 compose file each becomes (adoptapps.compose_of, and compose_for for a
 stick plan's template: its network of fixed addresses, restarting with the
 machine where it started with it, its paths said where the adopted disks do
-not hold them or may not write them), the zip of them to import (the
-operator, 10 Nov), and the agent's rewrite of a VM for this machine."""
+not hold them or may not write them), the zip of them to import,
+and the agent's rewrite of a VM for this machine."""
 import json
 import os
 import sys
@@ -181,6 +181,40 @@ class Read(unittest.TestCase):
         self.assertFalse(adopt.on_lan("172.18.0.0/16", "eth0", run=run))
         self.assertTrue(adopt.on_lan("172.18.0.0/16", "", run=run), "no LAN read: as before")
 
+    def test_two_vms_whose_names_differ_only_by_a_space_keep_their_own_files(self):
+        # The firmware variables and the TPM state copied out of the old
+        # system are kept by the VM's name; one made safe for a file's name
+        # is told from the name it then reads as, so neither copy is
+        # written over the other's.
+        self.assertEqual(adopt.file_stem("Windows_10"), "Windows_10")
+        self.assertEqual(adopt.file_stem("debian-12.5"), "debian-12.5")
+        spaced = adopt.file_stem("Windows 10")
+        self.assertRegex(spaced, r"^Windows_10-[0-9a-f]{8}$")
+        self.assertEqual(len({adopt.file_stem(n) for n in ("Windows 10", "Windows_10", "Windows.10", "Windows-10")}), 4)
+        self.assertEqual(spaced, adopt.file_stem("Windows 10"), "the same at the read and at the define")
+        root = tempfile.mkdtemp()
+        os.makedirs(f"{root}/qemu/nvram")
+        for name, fill in (("Windows 10", b"a"), ("Windows_10", b"b")):
+            open(f"{root}/qemu/{name}.xml", "w").write(
+                f"<domain type='kvm'><name>{name}</name><os><nvram>/etc/libvirt/qemu/nvram/{name}_VARS.fd</nvram></os><devices/></domain>")
+            open(f"{root}/qemu/nvram/{name}_VARS.fd", "wb").write(fill * 16)
+        state = tempfile.mkdtemp()
+        a = object.__new__(adopt.AdoptMixin)
+        a._mount_image = lambda job, img: root
+        a._unmount_image = lambda job, d: None
+        a.hello_again = lambda why: None
+
+        class Job:
+            def say(self, x):
+                pass
+        from unittest import mock
+        with mock.patch.object(adopt, "NVRAM_KEPT", f"{state}/nvram"), mock.patch.object(adopt, "TPM_KEPT", f"{state}/tpm"), \
+             mock.patch.dict(os.environ, {"AERIE_ADOPT_APPS": f"{state}/apps.json"}):
+            self.assertEqual(a._apply_apps(Job(), "read-apps", {"vms": {"image": "/x/libvirt.img"}}), ("succeeded", 0))
+            kept = {x["name"]: x["nvram"] for x in json.load(open(f"{state}/apps.json"))["vms"]}
+        self.assertNotEqual(kept["Windows 10"], kept["Windows_10"])
+        self.assertEqual((open(kept["Windows 10"], "rb").read(), open(kept["Windows_10"], "rb").read()), (b"a" * 16, b"b" * 16))
+
     def test_a_libvirt_folder_says_each_vm_and_whether_it_started(self):
         root = tempfile.mkdtemp()
         os.makedirs(f"{root}/qemu/autostart")
@@ -191,6 +225,51 @@ class Read(unittest.TestCase):
         open(f"{root}/qemu/autostart/Windows 11.xml", "w").write("")
         got = adopt.read_libvirt_root(root)
         self.assertEqual([(x["name"], x["autostart"], bool(x["nvram"])) for x in got], [("Windows 11", True, True)])
+
+
+class Links(unittest.TestCase):
+    """The old system's image or folder is its own, and an absolute
+    link in it names this machine's files; nothing is read or copied through
+    one."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.secret = os.path.join(self.d, "shadow")
+        open(self.secret, "w").write("root:$6$hash:19000:0:99999:7:::\n")
+
+    def test_an_autostart_file_that_is_a_link_is_read_as_none(self):
+        root = os.path.join(self.d, "docker")
+        os.makedirs(f"{root}/containers")
+        os.symlink(self.secret, f"{root}/autostart-list")
+        self.assertEqual(adopt.read_docker_root(root, "autostart-list")["autostart"], [])
+
+    def test_a_containers_folder_that_is_a_link_is_read_as_none(self):
+        root = os.path.join(self.d, "docker")
+        os.makedirs(f"{self.d}/elsewhere/abc")
+        json.dump({"Name": "/planted", "Config": {"Image": "x"}}, open(f"{self.d}/elsewhere/abc/config.v2.json", "w"))
+        os.makedirs(root)
+        os.symlink(f"{self.d}/elsewhere", f"{root}/containers")
+        self.assertEqual(adopt.read_docker_root(root)["containers"], {})
+
+    def test_a_domain_and_its_variables_that_are_links_are_not_taken(self):
+        root = os.path.join(self.d, "libvirt")
+        os.makedirs(f"{root}/qemu/nvram")
+        open(f"{root}/qemu/vm.xml", "w").write("<domain><name>vm</name><os><nvram>/x/vm_VARS.fd</nvram></os><devices/></domain>")
+        os.symlink(self.secret, f"{root}/qemu/nvram/vm_VARS.fd")
+        os.symlink(self.secret, f"{root}/qemu/planted.xml")
+        got = adopt.read_libvirt_root(root)
+        self.assertEqual([(x["name"], x["nvram"]) for x in got], [("vm", "")])
+
+    def test_a_tpms_state_is_copied_with_no_link_in_it(self):
+        state = os.path.join(self.d, "swtpm", "0" * 8 + "-0000-4000-8000-" + "0" * 12)
+        os.makedirs(f"{state}/tpm2")
+        open(f"{state}/tpm2/tpm2-00.permall", "wb").write(b"state")
+        os.symlink(self.secret, f"{state}/tpm2/planted")
+        uuid = os.path.basename(state)
+        x = {"xml": f"<domain><uuid>{uuid}</uuid><devices><tpm/></devices></domain>", "tpm": state}
+        out = os.path.join(self.d, "here")
+        adopt.carry_tpm(x, True, swtpm_dir=out)
+        self.assertEqual(sorted(os.listdir(os.path.join(out, uuid, "tpm2"))), ["tpm2-00.permall"])
 
 
 class Rewrite(unittest.TestCase):
@@ -216,7 +295,7 @@ WIN = (f"<domain type='kvm'><name>Windows 11</name><uuid>{U}</uuid><os><loader>/
 
 
 class Settings(unittest.TestCase):
-    """R163 step 16: what an adopted VM keeps that this machine can honor."""
+    """What an adopted VM keeps that this machine can honor."""
     def test_its_tpm_state_is_found_wherever_the_old_system_kept_it(self):
         root = tempfile.mkdtemp()
         os.makedirs(f"{root}/qemu")
@@ -293,6 +372,74 @@ class Settings(unittest.TestCase):
         rules = open(f"{d}/rules").read()
         self.assertIn('KERNEL=="0000:01:00.1", ATTR{driver_override}="vfio-pci"', rules)
         self.assertNotIn("0000:03:00.0", rules)
+
+
+
+class SealedAtRest(unittest.TestCase):
+    """What the containers another system ran were set with holds their
+    environments, passwords among them: sealed under the install key where
+    there is one, read back opened, and sealed at the next start where it
+    was written open."""
+
+    def setUp(self):
+        import io
+        import json
+        import shutil
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        import adoptapps
+        import sealtext
+        import signing
+        self.aa, self.sealtext, self.signing, self.json, self.io = adoptapps, sealtext, signing, json, io
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        m = mock.patch.object(signing, "MASTER", b"an install key for the adopted apps' test")
+        m.start()
+        self.addCleanup(m.stop)
+        self.addCleanup(adoptapps.configure, state=adoptapps.STATE)
+        self.body = json.dumps({"specs": {"db": {"image": "postgres:16", "environment": ["POSTGRES_PASSWORD=hunter2"]}},
+                                "autostart": ["db"]}).encode()
+
+    def keyed(self, on=True):
+        self.aa.configure(state=self.tmp, **(dict(seal_fn=self.signing.seal, unseal_fn=self.signing.unseal, sealing_fn=lambda: True) if on else {}))
+
+    def raw(self):
+        return (self.tmp / self.aa.FILE).read_text()
+
+    def test_taken_under_a_key_it_is_sealed_and_read_back_whole(self):
+        self.keyed()
+        self.assertEqual(self.aa.take(self.io.BytesIO(self.body), len(self.body)), ({"ok": True, "containers": 1}, 200))
+        self.assertNotIn("hunter2", self.raw())
+        self.assertTrue(self.sealtext.is_sealed(self.json.loads(self.raw())["sealed"]))
+        got = self.aa.kept()
+        self.assertEqual((got["specs"]["db"]["environment"], got["autostart"]), (["POSTGRES_PASSWORD=hunter2"], ["db"]))
+
+    def test_written_open_it_is_sealed_by_the_pass_and_again_on_a_keys_change(self):
+        self.keyed(False)
+        self.aa.take(self.io.BytesIO(self.body), len(self.body))
+        self.assertIn("hunter2", self.raw(), "with no install key it is as it was")
+        self.assertEqual(self.aa.seal_all(), 0)
+        self.assertIs(self.aa.kept_sealed(), False, "the Keys page is told it is kept open")
+        self.keyed()
+        self.assertEqual(self.aa.seal_all(), 1)
+        self.assertIs(self.aa.kept_sealed(), True)
+        first = self.raw()
+        self.assertNotIn("hunter2", first)
+        self.assertEqual(self.aa.seal_all(), 0, "sealed already")
+        self.assertEqual(self.aa.seal_all(again=True), 1)
+        self.assertNotEqual(self.raw(), first)
+        self.assertEqual(self.aa.kept()["specs"]["db"]["image"], "postgres:16")
+
+    def test_under_another_key_it_reads_as_none_and_is_left(self):
+        from unittest import mock
+        self.keyed()
+        self.aa.take(self.io.BytesIO(self.body), len(self.body))
+        was = self.raw()
+        with mock.patch.object(self.signing, "MASTER", b"another install key, as long as the first is"):
+            self.assertEqual(self.aa.kept(), {})
+            self.assertEqual(self.aa.seal_all(again=True), 0)
+        self.assertEqual(self.raw(), was)
 
 
 if __name__ == "__main__":

@@ -1,11 +1,12 @@
 """A node's agent behind this controller inside its window is updated by the
-controller itself once the node is idle (R253); one with a job in flight is
+controller itself once the node is idle; one with a job in flight is
 left until it is idle, one from another window is the operator's press, an
 attempt is not repeated within AUTO_UPDATE_EVERY, and a node that will
 refuse the build for want of a release's signature is not sent it unasked."""
 import os
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -34,6 +35,11 @@ class World(unittest.TestCase):
     def queued(self):
         return [j for j in nodes.jobs_for(node_id=self.nid, n=10, active=True) if j.get("type") == "self-update"]
 
+    def job(self, jid, type, state, spec="{}"):
+        nodes._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source, spec, outputs, "
+                    "state, node, queued) VALUES (?, ?, '', 'test', '{}', '{}', ?, '[]', ?, ?, ?)",
+                    (jid, type, spec, state, self.nid, int(time.time())))
+
     def pins(self, unsigned_ok=False):
         nodes._exec("UPDATE nodes SET reported = json_set(reported, '$.release_key', ?, '$.unsigned_ok', json(?)) WHERE id = ?",
                     ("2eb9add8c0659630", "true" if unsigned_ok else "false", self.nid))
@@ -49,16 +55,97 @@ class AutoUpdate(World):
 
     def test_a_busy_node_waits_and_another_window_is_the_operators(self):
         self.runs(self.ours["version"])
-        with mock.patch.object(nodes, "agent_stale", lambda n: "behind"), \
-             mock.patch.object(nodes, "jobs_for", lambda **k: [{"id": "j_busy"}]):
-            self.assertIsNone(nodes.auto_update(self.nid), "a job in flight: left until the node is idle")
-        nodes._auto_tried.clear()
+        for state in ("running", "assigned"):
+            self.job("j_busy", "exec", state)
+            self.assertIsNone(nodes.auto_update(self.nid), f"a job {state}: left until the node is idle")
+            nodes._exec("DELETE FROM jobs WHERE id = 'j_busy'")
+            nodes._auto_tried.clear()
         self.runs("0.1.1")
         with mock.patch.object(nodes, "agent_stale", lambda n: "behind"):
             self.assertIsNone(nodes.auto_update(self.nid), "another window ends sessions: the operator presses it")
         self.runs("harness")
         self.assertIsNone(nodes.auto_update(self.nid), "a version with no window is no proof of the same one")
         self.assertEqual(self.queued(), [])
+
+    def test_a_job_left_queued_does_not_keep_the_update_back_and_goes_after_it(self):
+        # A toolchain job queued for the node when the controller was
+        # updated: the agent behind is handed nothing but its update, so
+        # the update is queued past the job, handed over first, and the job
+        # follows once the node runs this controller's agent.
+        self.runs(self.ours["version"])
+        self.job("j_tool", "toolchain", "queued", spec='{"action": "install", "names": ["go"]}')
+        self.assertTrue(nodes.agent_stale(nodes.node(self.nid)))
+        self.assertIsNone(nodes.job_next(self.nid, 0), "the job is not handed to an agent behind")
+        self.assertTrue(nodes.auto_update(self.nid), "a job only queued does not keep the update back")
+        self.assertEqual(len(self.queued()), 1)
+        got = nodes.job_next(self.nid, 0)
+        self.assertEqual((got or {}).get("type"), "self-update", "the update is handed over first")
+        self.assertEqual(nodes._rows("SELECT state FROM jobs WHERE id = 'j_tool'")[0]["state"], "queued")
+        self.assertIsNone(nodes.job_next(self.nid, 0), "and the job waits behind it while it runs")
+        # The node says hello on the build this controller ships.
+        nodes.job_result(self.nid, got["id"], "succeeded", 0, "")
+        nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.digest', ?) WHERE id = ?", (self.ours["digest"], self.nid))
+        self.assertEqual((nodes.job_next(self.nid, 0) or {}).get("id"), "j_tool", "the job left queued runs after the update")
+
+    def test_an_update_that_installed_its_file_dates_the_agent_it_installed(self):
+        # The end of the update writes the new digest before the new agent's
+        # hello does, so the date is written with it: left to the hello,
+        # which finds the digest already there, an older agent's date stood.
+        self.runs(self.ours["version"])
+        nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.built', '2026-11-08T03:00Z') WHERE id = ?", (self.nid,))
+        self.assertTrue(nodes.auto_update(self.nid))
+        got = nodes.job_next(self.nid, 0)
+        with mock.patch.dict(os.environ, {"AERIE_IMAGE_BUILT": "2026-12-10T14:51Z"}):
+            nodes.job_result(self.nid, got["id"], "succeeded", 0, "")
+            ag = nodes._node(self.nid)["agent"]
+            self.assertEqual((ag["digest"], ag["built"]), (self.ours["digest"], "2026-12-10T14:51Z"))
+            # ...and the hello after it keeps that date.
+            nodes.agent_built(ag, self.ours["digest"], self.ours["digest"], "2026-12-11T00:00Z")
+            self.assertEqual(ag["built"], "2026-12-10T14:51Z")
+        # An update to an agent this controller does not ship (its sources
+        # moved since) leaves no date rather than the old one.
+        nodes._exec("UPDATE nodes SET agent = json_set(agent, '$.digest', 'sha256:old') WHERE id = ?", (self.nid,))
+        nodes._exec("UPDATE jobs SET state = 'running', spec = json_set(spec, '$.digest', 'sha256:other') WHERE id = ?", (got["id"],))
+        nodes.job_result(self.nid, got["id"], "succeeded", 0, "")
+        self.assertNotIn("built", nodes._node(self.nid)["agent"])
+
+    def test_a_refusal_for_an_agent_behind_says_press_only_where_a_press_is_what_sends_it(self):
+        # Inside the window the controller sends the update by itself: the
+        # line a refused job carries says to try again, not to press.
+        self.runs(self.ours["version"])
+        n = nodes.node(self.nid)
+        self.assertTrue(nodes.auto_due(n))
+        self.assertEqual(nodes.agent_stale(n), f"box runs an older build of agent {self.ours['version']}: "
+                                               "it updates itself once it is idle, so try again shortly")
+        major, minor, build = (int(x) for x in self.ours["version"].split("."))
+        self.runs(f"{major}.{minor}.{max(0, build - 1)}")
+        self.assertRegex(nodes.agent_stale(nodes.node(self.nid)), r"this controller ships \S+: it updates itself once it is idle, so try again shortly$")
+        # A build it went back from is a person's press, and so is a
+        # version that names no window.
+        with mock.patch.object(nodes, "went_back", lambda n: "it did not start there"):
+            self.assertFalse(nodes.auto_due(nodes.node(self.nid)))
+            self.assertRegex(nodes.agent_stale(nodes.node(self.nid)), r": press Update agent on its row first$")
+        self.runs("harness")
+        self.assertRegex(nodes.agent_stale(nodes.node(self.nid)), r": press Update agent on its row first$")
+
+    def test_a_draining_or_disabled_node_is_promised_no_update(self):
+        # It is handed nothing, its own update included: none is queued,
+        # and its bell row does not say it updates itself.
+        self.runs(self.ours["version"])
+        for state in ("draining", "disabled"):
+            nodes._exec("UPDATE nodes SET state = ? WHERE id = ?", (state, self.nid))
+            self.assertFalse(nodes.auto_due(nodes.node(self.nid)), state)
+            self.assertIsNone(nodes.auto_update(self.nid), state)
+            self.assertEqual(self.queued(), [])
+            self.assertEqual(nodes._auto_tried, {}, "and no try is counted against it")
+            with mock.patch.object(nodes, "node_list", lambda: [{**nodes.node(self.nid), "live": True}]):
+                row = next(a for a in nodes.attention({}) if a.get("id") == self.nid)
+            self.assertEqual((row["auto"], row["paused"]), (False, state))
+        nodes._exec("UPDATE nodes SET state = 'online' WHERE id = ?", (self.nid,))
+        with mock.patch.object(nodes, "node_list", lambda: [{**nodes.node(self.nid), "live": True}]):
+            row = next(a for a in nodes.attention({}) if a.get("id") == self.nid)
+        self.assertEqual((row["auto"], row["paused"]), (True, ""))
+        self.assertTrue(nodes.auto_update(self.nid))
 
     def test_a_node_taking_only_signed_updates_is_not_sent_an_unsigned_build_by_itself(self):
         # It refuses it, and asked again it refuses it again: a failed job
@@ -73,8 +160,72 @@ class AutoUpdate(World):
             if row:
                 self.assertFalse(row["auto"])
                 self.assertIn("signed", row["held"])
-            # A person's press still sends it: the node says why itself.
-            self.assertTrue(nodes.node_update_agent("user:test", self.nid).get("job"))
+            # Nor on a person's press: the job could only fail
+            # there, and what keeps it is said where the press was, and in
+            # every line that says the node is behind.
+            said = nodes.node_update_agent("user:test", self.nid)
+            self.assertFalse(said.get("job"))
+            self.assertEqual(said.get("error"), "box refuses this controller's agent: the build is unsigned")
+            self.assertEqual(nodes.agent_stale(nodes.node(self.nid)),
+                             f"box runs agent {self.ours['version']} and refuses this controller's build of "
+                             f"{self.ours['version']}: the build is unsigned")
+            self.assertNotIn("Update agent", nodes.agent_stale(nodes.node(self.nid)))
+            with mock.patch.object(nodes, "turns_of", lambda n: []):
+                row = nodes.tab_view([nodes.node(self.nid)], True)["nodes"][0]
+            self.assertEqual(row.get("update_held"), "the build is unsigned")
+            self.assertEqual(self.queued(), [])
+
+    def test_a_session_s_job_on_a_node_that_refuses_the_build_does_not_wait_for_it(self):
+        # bb waits up to 150 s for an update the controller sends by itself
+        # where agent_behind is true (bbapi._agent_wait): none comes here.
+        self.runs(self.ours["version"])
+        self.pins()
+        with mock.patch.object(nodes, "agent_sig", lambda digest=None: ""):
+            got = nodes.job_add("user:test", {"node": self.nid}, "exec", {"cmd": ["true"]})
+        self.assertFalse(got.get("agent_behind"), got)
+        self.assertIn("refuses this controller's build", got.get("error", ""))
+        with mock.patch.object(nodes, "agent_sig", lambda digest=None: "ab" * 64):
+            got = nodes.job_add("user:test", {"node": self.nid}, "exec", {"cmd": ["true"]})
+        self.assertTrue(got.get("agent_behind"), "a build it takes is worth the wait")
+
+    def test_a_node_that_trusts_another_key_than_the_build_s_is_known_and_said_everywhere(self):
+        # A signed build the node trusts none of the keys of: nothing is
+        # sent by itself or on a press, no session waits for an update,
+        # and every line says what keeps it and the way out.
+        self.runs(self.ours["version"])
+        self.pins()
+        rel = "ab" * 32
+        with mock.patch.object(nodes, "agent_sig", lambda digest=None: "ab" * 64), \
+                mock.patch.object(nodes, "agent_sig_key", lambda: rel), \
+                mock.patch.object(nodes.enrollscript, "release_keys", lambda: [rel]):
+            n = nodes.node(self.nid)
+            self.assertEqual(nodes.build_refused(n), nodes.BUILD_OTHER_KEY)
+            self.assertIsNone(nodes.auto_update(self.nid))
+            self.assertEqual(self.queued(), [], "nothing queued for a node that will refuse it")
+            said = nodes.node_update_agent("user:test", self.nid)
+            self.assertFalse(said.get("job"))
+            way = "it trusts a different key than the one this build is signed under; " \
+                  "its Enroll script, run again on that machine, pins this controller's key"
+            self.assertEqual(said.get("error"), f"box refuses this controller's agent: {way}")
+            self.assertEqual(nodes.agent_stale(n), f"box runs agent {self.ours['version']} and refuses this controller's build of "
+                                                   f"{self.ours['version']}: {way}")
+            self.assertNotIn("Update agent", nodes.agent_stale(n))
+            got = nodes.job_add("user:test", {"node": self.nid}, "exec", {"cmd": ["true"]})
+            self.assertFalse(got.get("agent_behind"), "no wait for an update that is never sent")
+            self.assertIn("Enroll script", got.get("error", ""))
+            with mock.patch.object(nodes, "turns_of", lambda n: []):
+                row = nodes.tab_view([nodes.node(self.nid)], True)["nodes"][0]
+            self.assertEqual((row.get("update_held"), row.get("update_way")), (nodes.BUILD_OTHER_KEY, nodes.WAY_ENROLL))
+            with mock.patch.object(nodes, "node_list", lambda: [{**nodes.node(self.nid), "live": True}]):
+                bell = next(a for a in nodes.attention({}) if a.get("id") == self.nid)
+            self.assertEqual((bell["auto"], bell["held"], bell["way"]), (False, nodes.BUILD_OTHER_KEY, nodes.WAY_ENROLL))
+            self.assertEqual(self.queued(), [])
+            # Signed under the key it pinned, it is sent as ever.
+            with mock.patch.object(nodes, "agent_sig_key", lambda: "2eb9add8c0659630" + "0" * 48):
+                with mock.patch.object(nodes, "node_list", lambda: [{**nodes.node(self.nid), "live": True}]):
+                    bell = next(a for a in nodes.attention({}) if a.get("id") == self.nid)
+                self.assertEqual((bell["auto"], bell["held"], bell["way"]), (True, "", ""))
+                self.assertTrue(nodes.auto_update(self.nid))
 
     def test_with_a_signature_or_unsigned_builds_allowed_it_is_sent(self):
         self.runs(self.ours["version"])
@@ -115,7 +266,7 @@ class AgentDir(unittest.TestCase):
         import seams
         tree = os.path.normpath(os.path.join(HERE, "..", "..", "agent"))
         try:
-            with mock.patch.dict(os.environ, {"BB_AGENT_DIR": "/tmp/planted-agent"}):
+            with mock.patch.dict(os.environ, {"AERIE_AGENT_DIR": "/tmp/planted-agent"}):
                 with mock.patch.object(seams, "IN_TREE", False):
                     importlib.reload(nodes)
                     self.assertEqual(os.path.normpath(str(nodes.AGENT_DIR)), tree)
@@ -192,6 +343,18 @@ class Newer(World):
             self.assertEqual(nodes.agent_gap(n), gap, v)
         self.runs("harness")
         self.assertEqual(nodes.agent_newer(nodes.node(self.nid)), "", "a version with no window is neither")
+
+    def test_from_1_0_the_window_is_the_major_so_no_minor_ends_a_nodes_sessions(self):
+        self.assertEqual([nodes.agent_window(v) for v in ("0.9.570", "0.10.600", "1.0.700", "1.3.812", "2.0.900", "harness", "")],
+                         ["0.9", "0.10", "1", "1", "2", "", ""])
+        self.assertEqual((nodes.window_moves("0.9.570"), nodes.window_moves("1.0.700"), nodes.window_moves("harness")),
+                         (("minor", "major"), ("major",), ("minor", "major")))
+        with mock.patch.object(nodes, "agent_file", lambda: {**self.ours, "version": "1.2.900"}):
+            for v, gap, newer in (("1.0.850", False, ""), ("1.2.899", False, ""), ("1.4.950", False, "build"),
+                                  ("0.9.570", True, ""), ("2.0.1000", True, "window")):
+                self.runs(v)
+                n = nodes.node(self.nid)
+                self.assertEqual((nodes.agent_gap(n), nodes.agent_newer(n)), (gap, newer), v)
 
     def test_a_refusal_for_its_age_says_so_on_the_bell(self):
         self.runs(self.ours["version"])

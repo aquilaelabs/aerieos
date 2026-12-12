@@ -1,5 +1,5 @@
 """Behind `aerie pc` (cmd_pc in bb): a person's Windows PC lent to this project
-by the Windows companion (R270 step 6). A fixed table of verbs, each run on
+by the Windows companion. A fixed table of verbs, each run on
 the PC as its person set it up there, under the project's Agents may: Use a
 lent PC; never a command string.
 
@@ -8,13 +8,13 @@ lent PC; never a command string.
     aerie pc editor-call METHOD PATH [--body JSON] [--why "..."]
                                   one request to the editor's local interface
 
-The auth header is bbapi's own (BB_AUTH_HEADER, from aerie).
+The auth header is bbapi's own (AERIE_AUTH_HEADER, from aerie).
 """
 import sys
 import time
 
 import bbapi
-from say import need
+from say import SAY, need
 
 args = sys.argv[1:]
 post = lambda b, t=60: bbapi.call("/api/pc", b, timeout=t)  # noqa: E731
@@ -24,7 +24,7 @@ def take(name):
     if name in args:
         i = args.index(name)
         if i + 1 >= len(args):
-            sys.exit(f"[builderbot] ERROR: {name} needs a value after it")
+            sys.exit(f"{SAY} ERROR: {name} needs a value after it")
         v = args[i + 1]
         del args[i:i + 2]
         return v
@@ -51,7 +51,7 @@ if verb == "editor-call":
     call = {"method": args[0], "path": args[1], "body": body}
 d = post({"action": "run", "verb": verb, "args": call, "why": why})
 need(d)
-print(f"[builderbot] asked {d['pc']} to {verb}" + (": its person is asked first" if d.get("mode") == "ask" else ""),
+print(f"{SAY} asked {d['pc']} to {verb}" + (": its person is asked first" if d.get("mode") == "ask" else ""),
       flush=True)
 end = time.time() + 900
 while time.time() < end:
@@ -60,12 +60,12 @@ while time.time() < end:
     if r["state"] in ("done", "refused", "lapsed"):
         res = r.get("result") or {}
         if r["state"] == "lapsed":
-            sys.exit(f"[builderbot] ERROR: {d['pc']} did not take it up; is the companion running there?")
+            sys.exit(f"{SAY} ERROR: {d['pc']} did not take it up; is the companion running there?")
         if res.get("refused"):
-            sys.exit(f"[builderbot] ERROR: {d['pc']}'s person said no" + (f": {res['text']}" if res.get("text") else ""))
+            sys.exit(f"{SAY} ERROR: {d['pc']}'s person said no" + (f": {res['text']}" if res.get("text") else ""))
         if res.get("text"):
             sys.stdout.write(res["text"] if res["text"].endswith("\n") else res["text"] + "\n")
         if res.get("picture"):
-            print(f"[builderbot] the picture is {res['picture']} in the space")
+            print(f"{SAY} the picture is {res['picture']} in the space")
         sys.exit(0 if res.get("ok") else 1)
-sys.exit(f"[builderbot] ERROR: {d['pc']} took longer than 15 minutes; aerie pc result is not kept past that")
+sys.exit(f"{SAY} ERROR: {d['pc']} took longer than 15 minutes; aerie pc result is not kept past that")

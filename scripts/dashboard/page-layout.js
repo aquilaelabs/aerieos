@@ -1,8 +1,8 @@
 // The layout: the tabs, shared between browsers, saved on the server so a
 // phone and a desk have the same strip open and adopted when another
 // browser changes it; the panes and the tab in front, each browser's own
-// (R131: switching tabs on the phone switched the desk too, the operator,
-// 5 Oct); and render(), the one draw of the page every change ends in.
+// (switching tabs on the phone switched the desk too);
+// and render, the one draw of the page every change ends in.
 //
 // One classic script beside index.html (docs/design-language.md, Files):
 // pure declarations, nothing runs at load. What runs at load is
@@ -32,7 +32,7 @@ function render(){ shellBoot(); if (state) dockSettle(); drawPanes(); drawKeys()
 // poll carrying a different one means another browser changed something.
 // Which tab is in front, and which tab each pane holds, are this browser's
 // own, kept in localStorage: the server's copy is taken only by a browser that has
-// none yet, and a switch writes nothing to the server (R131).
+// none yet, and a switch writes nothing to the server.
 let myRev = -1, savePending = false, saveTimer = null, adopting = false;
 const PANES_KEY = "bb.panes";
 let lastLocal = null;
@@ -87,20 +87,21 @@ async function pushLayout(){
   if (pushing) return;
   pushing = true;
   const body = lastSaved;
-  let ok = false;
-  try{
-    const j = await postJSON("/api/layout", JSON.parse(body));
-    if (typeof j.rev === "number"){ myRev = j.rev; ok = true; }
-  }catch(e){ /* below */ }
+  // The layout follows the page by itself, so it holds no question as
+  // the page goes (writeOut).
+  const j = await postJSON("/api/layout", JSON.parse(body), {background: true});
+  const ok = typeof j.rev === "number";
+  if (ok) myRev = j.rev;
   pushing = false;
   if (lastSaved !== body) pushLayout();
   else if (ok) savePending = false;
   else {
-    // Not saved. Forget that it was, so the next render (the poll, within
-    // fifteen seconds) tries again: a change silently kept local would be
-    // overwritten by the other browser's next write. Not retried right here:
-    // a server that is down would be hammered.
-    lastSaved = null; savePending = false;
+    // Not saved. Forget that it was, the strip it was of with it, so the
+    // next render (the poll, within fifteen seconds) finds the strip changed
+    // and tries again: a change silently kept local would be overwritten by
+    // the other browser's next write. Not retried right here: a server that
+    // is down would be hammered.
+    lastSaved = null; lastKey = null; savePending = false;
   }
 }
 
@@ -125,7 +126,7 @@ function adoptLayout(v){
   adopting = true;
   // Taken whole: a browser that closed a tab must not have it resurrected
   // by this one.
-  // `popped` (R8) survives only where this window holds the popped window's
+  // `popped` survives only where this window holds the popped window's
   // handle: another browser's pop-out is not one this page can see or close,
   // and a placeholder nobody can reattach would be a dead pane.
   // A tab of a kind this page does not have is left out rather than drawn

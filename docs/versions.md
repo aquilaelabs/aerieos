@@ -37,13 +37,14 @@ publishes: a tag `vX.Y.Z-dev.N`, or a pre-release of another name
 (`vX.Y.Z-rc.N`), built by the same workflow
 as a release, marked a pre-release and never the latest, with the same
 files (the controller bundle, the OS image, the stick disk, the APK). The
-channel is picked under Controller settings, Updates, on any install, and a
+channel is picked in the Updates section (on This controller, or under
+Controller settings on an install with no machine of its own), and a
 dev build follows the dev channel until another is picked. Aerie Workshop
 follows its image's tag instead: `:dev` for the dev builds, `:latest` for the
 releases once there is one. Until AerieOS has a stable release, dev is the one
 channel with anything on it.
 On
-the dev channel Check now, Update and the update window take the newest
+the dev channel Check for updates, Update and the update window take the newest
 of the releases and the dev builds by rank (a release stands above every
 dev build heading for it, a dev build by its ordinal), so a dev build
 moves to a later dev build or to the release it was heading for. A dev
@@ -53,7 +54,9 @@ such a tag (no bump) and pushes it, which is what a session's release from a
 branch other than main is unless `--stable` says otherwise; `--pre NAME`
 cuts a pre-release of any other name, `vX.Y.Z-rc.N` or `-beta.N`, numbered by
 the commit as a dev build is, so one number orders every pre-release whatever
-it is called. The dev channel takes a pre-release of any name, Check now and
+it is called. A name is a lowercase letter, then lowercase letters and
+digits (`dev`, `rc`, `beta`, `rc2`), read that one way by everything that
+reads a tag. The dev channel takes a pre-release of any name, Check for updates and
 the stick maker's `--channel dev` alike, and Release makes its page on the
 forge marked a pre-release, where the space's CI does not make it;
 the stick maker's `--latest` takes the normal channel unless `--channel dev`
@@ -68,9 +71,10 @@ its notes are read and corrected first. Publishing is a person's press; a
 coding agent's session cannot do it, whatever the space's dials say, and
 it is refused while the release is short of a file `.release-files` names.
 The tag and the code are public once pushed; the release's files and the
-image tags people follow are not. A tag pushes the image under its exact
-version alone (`:0.9.0`, `:0.9.0-dev.N`), and publishing it moves `:dev`,
-and for a stable release `:latest` and `:0.9` too.
+image tags people follow are not. A tag pushes the image under no name
+anybody pulls; publishing it names that image by its exact version
+(`:0.9.0`, `:0.9.0-dev.N`), by the digest the release's signed list names,
+and moves `:dev`, and for a stable release `:latest` and `:0.9` too.
 
 AerieOS's own dev builds are published by CI, not by a press, and in two
 runs. The tag's own run builds every file it can, attests each one, and
@@ -99,9 +103,13 @@ When the controller was down, or could not start the run (the bell says so,
 and the Signing view), a person starts it: the repository's Actions page,
 **seal release**, **Run workflow**, from the tag, with the tag typed as its
 input. Run again for a release that is sealed and published, it makes the
-same list and changes nothing. Run after a file was replaced (the Android
-app signed again with `aerie sign release --again`), it says what changed
-in a warning on the run and replaces the list.
+same list, changes nothing, and starts `publish-release.yml` again, which
+is the way back where the image tags were not moved the first time. Run
+after a file of a draft was replaced (the Android app signed again with
+`aerie sign release --again`), it says what changed in a warning on the
+run and replaces the list. No file of a published release is replaced, its
+signed list among them: `aerie sign release --again` says so for a release
+that is out with its list, and a fix goes on a release cut again.
 
 Two things the controller's start of it needs, as `aerie version rehearse`
 does: the space's token allowed to start workflows (Actions, write), and
@@ -114,7 +122,7 @@ sealed from the Actions page once the file has reached main.
 ### The release key on GitHub
 
 The key CI signs with (the agent's signature and a dev build's list) is
-the repository's secret `AERIEOS_RELEASE_KEY`. Two jobs read it: `signature`
+the repository's secret `AERIE_RELEASE_KEY`. Two jobs read it: `signature`
 in the tag's run, which signs the agent once for the image, the bundle and
 the OS image, and `seal` in `seal-release.yml`. A push to main, the weekly
 rebuild, a run by hand and a branch's OS image build do not read it and
@@ -147,7 +155,7 @@ each made once on GitHub, and until they are made the key is as open as
 the widest of them leaves it:
 
 - **The key in the environment alone.** Settings, Environments, `release`:
-  add `AERIEOS_RELEASE_KEY` as an environment secret, then delete it under
+  add `AERIE_RELEASE_KEY` as an environment secret, then delete it under
   Settings, Secrets and variables, Actions, Repository secrets. A
   repository secret is handed to any workflow of any branch that names it;
   an environment's only to a job the environment admits.
@@ -185,8 +193,8 @@ the widest of them leaves it:
   requests" off. Each workflow here names what its jobs need.
 - **The Windows certificate.** Settings, Environments, New environment
   `windows-signing`: **Deployment branches and tags**, Selected branches
-  and tags, the tag pattern `v*`; then add `BB_WIN_CERT_PFX_B64` and
-  `BB_WIN_CERT_PASSWORD` as its secrets and delete any repository secrets
+  and tags, the tag pattern `v*`; then add `AERIE_WIN_CERT_PFX_B64` and
+  `AERIE_WIN_CERT_PASSWORD` as its secrets and delete any repository secrets
   of those names. The companion's Windows job names the environment on a
   tag's ref alone, so a run by hand from a branch, a rehearsal, and a
   branch that rewrites the workflow to name it are handed no certificate
@@ -251,18 +259,26 @@ repository cannot open them.
 ## What a release upgrades from
 
 Each release says how far back it reaches, in two numbers.
+[compatibility.md](compatibility.md) lists everything else a release keeps
+the same, and what a patch, a minor and a major release may each change.
 
 - **The state floor** is the oldest `/config` it reads (`SUPPORTED_FROM` in
-  `scripts/dashboard/stateversion.py`). Nothing updates from
-  `0.9.0-dev.5641` or earlier: such a `/config` is refused at start, and
-  the way on is a fresh install.
-- **The agent's window** is the minor of `AGENT_VERSION`. A node whose agent is
-  from another window takes nothing but its own update, and its spaces'
+  `scripts/dashboard/stateversion.py`). An install updates from the
+  released dev build 0.9.0-dev.6645 and anything later; nothing older
+  updates: such a `/config` is refused at start, and the way on is a fresh
+  install. From 1.0 the floor does not rise within a major: any 1.x updates
+  to any later 1.x in one step, and `aerie lint` holds the floor to the one
+  the major's first release shipped.
+- **The agent's window** is the minor of `AGENT_VERSION` before 1.0 and
+  its major from 1.0 on, so no 1.x release ends a node's sessions. A node
+  whose agent is from another window takes nothing but its own update, and
+  its spaces'
   sessions wait until it has it. The controller keeps what an older agent
   needs to take that update, and sends it no other job until it has.
 
-There is no downgrade. A container goes back by restoring the copy the
-upgrade took (`backups/before-VERSION`) under the older image. A bare-metal
+There is no downgrade. A container goes back by putting back the copy the
+upgrade took (`backups/before-VERSION`) under the older image, with the
+command [install.md](install.md#upgrading) gives under Rolling back. A bare-metal
 install goes back by itself only when a new release does not answer after an
 update. A node that holds AerieOS's release key never takes an agent older
 than the one it runs (its age floor), so after going back across an

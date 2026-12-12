@@ -1,4 +1,4 @@
-"""Backups off the machine (R162 step 5): the controller's record held to
+"""Backups off the machine: the controller's record held to
 its shapes and summarized for Home and the bell, and the agent's job
 copying with rsync, each run hard-linked to the one before, the oldest
 pruned, a failed run leaving nothing, and a destination not mounted
@@ -52,7 +52,7 @@ class TheAgent(unittest.TestCase):
         self.src, self.dest = os.path.join(self.d, "mnt", "tank", "media"), os.path.join(self.d, "mnt", "other", "usb")
         os.makedirs(self.src); os.makedirs(self.dest)
         open(os.path.join(self.src, "a.txt"), "w").write("hello")
-        self.env = {"BB_BACKUPS_STATE": os.path.join(self.d, "state.json")}
+        self.env = {"AERIE_BACKUPS_STATE": os.path.join(self.d, "state.json")}
         bm = self.bm
         ran = self.ran = []
 
@@ -95,6 +95,19 @@ class TheAgent(unittest.TestCase):
                 r["source"], r["dest"] = "/mnt/tank/media", "/mnt/other/usb"
             return got
 
+    def test_a_destination_is_on_a_mount_however_deep_either_is(self):
+        # A share mounted two folders down holds a destination three
+        # folders inside it; a folder beside a mount is on the system disk.
+        mounts = {"/mnt/other/nas/media"}
+        with mock.patch.object(self.bm.os.path, "ismount", side_effect=lambda p: p in mounts), \
+                mock.patch.object(self.bm.os.path, "realpath", side_effect=lambda p: p):
+            self.assertTrue(self.bm.on_a_mount("/mnt/other/nas/media/backups/2026/films"))
+            self.assertTrue(self.bm.on_a_mount("/mnt/other/nas/media/"))
+            self.assertFalse(self.bm.on_a_mount("/mnt/other/nas/photos/backups"))
+            self.assertFalse(self.bm.on_a_mount("/mnt/other"))
+        with mock.patch.object(self.bm.os.path, "ismount", side_effect=lambda p: p == "/"):
+            self.assertFalse(self.bm.on_a_mount("/mnt/other/usb/backups"), "the system disk's own mount is not one")
+
     def test_runs_are_dated_linked_and_pruned(self):
         a = self.A()
         self.assertEqual(self.run_job(a, {"name": "media"}, "20261028-040000"), ("succeeded", 0), self.job.text())
@@ -108,11 +121,37 @@ class TheAgent(unittest.TestCase):
         self.run_job(a, {"name": "media"}, "20261030-040000")
         kept = sorted(d for d in os.listdir(os.path.join(self.dest, "media")) if d[0].isdigit())
         self.assertEqual(kept, ["20261029-040000", "20261030-040000"], "two kept, the oldest pruned")
-        st = json.load(open(self.env["BB_BACKUPS_STATE"]))["media"]
+        st = json.load(open(self.env["AERIE_BACKUPS_STATE"]))["media"]
         self.assertEqual((st["ok"], st["runs"], st["size_mb"]), (True, 2, 1))
         with mock.patch.dict(os.environ, self.env):
             rows = self.bm.backups_now(a.state)
         self.assertEqual((rows[0]["name"], rows[0]["ok"], rows[0]["runs"]), ("media", True, 2))
+
+    def test_a_destination_that_keeps_no_modes_takes_no_secrets(self):
+        # exFAT, FAT or a share with one mode for every file shows
+        # root's copy to whoever can reach it: the controller's state is
+        # refused there, and anything else goes with that said.
+        a = self.A()
+        with mock.patch.object(self.bm, "_keeps_modes", return_value=False), \
+                mock.patch.object(self.bm, "STATE_ROOT", os.path.realpath(self.src)):
+            self.assertEqual(self.run_job(a, {"name": "media"}, "20261028-040000"), ("failed", 64), self.job.text())
+        self.assertIn("keeps no file modes", self.job.text())
+        self.assertIn("controller's secrets", self.job.text())
+        self.assertEqual(self.ran, [], "rsync is not run")
+        self.assertEqual(os.listdir(os.path.join(self.dest, "media")), [], "the partial run is gone")
+        self.job.log.clear()
+        with mock.patch.object(self.bm, "_keeps_modes", return_value=False):
+            self.assertEqual(self.run_job(a, {"name": "media"}, "20261029-040000"), ("succeeded", 0), self.job.text())
+        self.assertIn("note:", self.job.text())
+
+    def test_a_folder_that_kept_its_modes_is_told_from_one_that_did_not(self):
+        fd = os.open(self.dest, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, fd)
+        os.mkdir("run", 0o700, dir_fd=fd)
+        self.assertTrue(self.bm._keeps_modes(fd, "run"))
+        self.assertEqual(os.listdir(os.path.join(self.dest, "run")), [], "the probe file is gone")
+        os.chmod(os.path.join(self.dest, "run"), 0o777)
+        self.assertFalse(self.bm._keeps_modes(fd, "run"))
 
     def test_a_link_at_the_backups_name_is_refused(self):
         # A share user may write the destination: a link left at the
@@ -241,7 +280,7 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(self.run_job(a2, {"name": "media"}, "20261028-050000"), ("failed", 23))
         self.assertFalse(os.path.exists(os.path.join(self.dest, "media", "20261028-050000.partial")))
         self.assertFalse(os.path.exists(os.path.join(self.dest, "media", "20261028-050000")))
-        self.assertEqual(json.load(open(self.env["BB_BACKUPS_STATE"]))["media"]["error"], "rsync exit 23")
+        self.assertEqual(json.load(open(self.env["AERIE_BACKUPS_STATE"]))["media"]["error"], "rsync exit 23")
 
 
 class TheController(unittest.TestCase):

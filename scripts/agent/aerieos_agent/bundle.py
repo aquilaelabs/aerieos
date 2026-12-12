@@ -13,7 +13,7 @@ import io
 import os
 import zipfile
 
-ENTRY = "builderbot-agent.py"
+ENTRY = "main.py"
 PACKAGE = "aerieos_agent"
 
 
@@ -22,7 +22,8 @@ def sources(src_dir):
     out = [("__main__.py", os.path.join(src_dir, ENTRY))]
     pkg = os.path.join(src_dir, PACKAGE)
     for name in sorted(os.listdir(pkg)):
-        if name.endswith(".py"):
+        # Its modules, and the tables it reads as data (agents.json).
+        if name.endswith((".py", ".json")):
             out.append((f"{PACKAGE}/{name}", os.path.join(pkg, name)))
     return out
 
@@ -31,8 +32,8 @@ def sources(src_dir):
 # end, so the line costs nothing, and the file runs as a program again. The
 # provisioner runs it as "$AGENT enroll" and the unit as "$AGENT run", both
 # written when the agent was one script, and a zip with no first line made
-# both "Exec format error": a new node could not enroll (the operator,
-# 11 Oct), and a node that took the zip would not have started after a
+# both "Exec format error": a new node could not enroll,
+# and a node that took the zip would not have started after a
 # reboot, the agent's own restarts going through sys.executable.
 SHEBANG = b"#!/usr/bin/env python3\n"
 

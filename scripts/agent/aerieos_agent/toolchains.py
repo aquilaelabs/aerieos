@@ -1,14 +1,20 @@
-"""The toolchain store, scoped by platform (roadmap R19): what is installed, who uses it, and what a session's environment gets from it."""
+"""The toolchain store, scoped by platform: what is installed, who uses it, and what a session's environment gets from it."""
 import contextlib
 import json
 import os
 import re
 import shutil
+import signal
 import subprocess
+import threading
+import time
+from . import names
 from .base import (
     APK_BIN,
     APT_CACHE_BIN,
     DNF_BIN,
+    NETCUT_BIN,
+    NETCUT_SUDOERS,
     PACMAN_BIN,
     ROOT_BUNDLE_DIR,
     XBPS_QUERY_BIN,
@@ -36,6 +42,171 @@ def tc_dir(store, name, entry, action):
     return d if os.path.isdir(d) else ""
 
 
+# ---- a toolchain kept on the node's own disk ------------------------------
+# A tool that cannot run from a network share says so in its entry
+# (source.local_disk, a pack's install.local_disk: one sentence, why).
+# Flutter's does: its tools take an exclusive lock on a file they only
+# read, which an NFS share refuses, so its first run there retried for good
+# and its install ran out its limit. Where this node's toolchain store is a
+# share and the agent is root, such a toolchain's folder is made on the
+# node's own disk and mounted at its place in the store, so the installer,
+# a job and a session's view (whose bind of the store carries what is
+# mounted in it) all find it where they look. The mount is put back at
+# every start of the agent and goes with the toolchain. An entry that does
+# not say it stays in the store, so the node's disk holds only what needs
+# it. Where the agent is not root nothing is placed, and the installer
+# refuses the install at once with the entry's sentence (sdk.sh).
+OWN_ROOT = "/var/lib/aerieos/toolchains-own"
+OWN_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+# What a network share is mounted as, by the start of its filesystem's
+# name: the installer's own list (sdkmeta.py SHARE_FS), which
+# unit/test_toolchain_own_disk.py holds this one to.
+SHARE_FS = ("nfs", "cifs", "smb", "9p", "virtiofs", "ceph", "afs", "lustre", "beegfs",
+            "fuse.sshfs", "fuse.rclone", "fuse.glusterfs", "fuse.s3fs", "fuse.davfs")
+_own_said = set()
+
+
+def fs_type(path):
+    """What the filesystem holding `path` is mounted as, from this
+    process's mount table, or "" when it cannot be read."""
+    real, best, kind = os.path.realpath(path), "", ""
+    try:
+        with open("/proc/self/mountinfo", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                left, _, right = line.partition(" - ")
+                at = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), (left.split() + [""] * 5)[4])
+                if at and (real == at or real.startswith(at.rstrip("/") + "/")) and len(at) >= len(best):
+                    best, kind = at, (right.split() + [""])[0]
+    except OSError:
+        return ""
+    return kind
+
+
+def on_share(path):
+    """Whether `path` is on a network share, by what it is mounted as."""
+    return fs_type(path).startswith(SHARE_FS)
+
+
+def tc_own(name):
+    """Where a toolchain kept on this node's own disk is."""
+    return os.path.join(OWN_ROOT, name)
+
+
+def tc_wants_own(store, name, entry):
+    """Whether this toolchain is to be kept on the node's own disk: its entry
+    says it cannot run from a share (source.local_disk), this node's store
+    is one, and this agent is root on a system that can mount a folder at
+    another's place."""
+    src = (entry or {}).get("source") or {}
+    return bool(src.get("local_disk")) and bool(OWN_NAME.fullmatch(name or "")) and os.geteuid() == 0 \
+        and os.uname().sysname == "Linux" and bool(store) and os.path.isdir(store) and on_share(store)
+
+
+def _as(who, argv, timeout=120):
+    """One small command as the job account (`who`, drop_privileges' words),
+    which is whose the store's folders are: (ok, what it said)."""
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, **(who or {}))
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, str(e)
+    return r.returncode == 0, (r.stderr or r.stdout or "").strip()[:300]
+
+
+def tc_place(store, name, entry, who, say):
+    """The toolchain's folder made on this node's own disk, the job
+    account's, and mounted at its place in the store. True when it is
+    there (already or now). What an install that did not finish left in the
+    store is cleared first; a whole install found there is left as it is."""
+    own, at = tc_own(name), os.path.join(store, name)
+    if os.path.ismount(at):
+        return True
+    tool = str(((entry or {}).get("layout") or {}).get("tool") or "")
+    try:
+        held = os.path.isdir(at) and bool(os.listdir(at))
+    except OSError:
+        held = True
+    if os.path.islink(at) or (os.path.lexists(at) and not os.path.isdir(at)):
+        say(f"{at} is not a folder, so {name} is not put on this node's own disk\n")
+        return False
+    if held:
+        if tool and not tool.startswith("root:") and os.path.exists(os.path.join(at, tool)):
+            return False
+        say(f"clearing what an install that did not finish left in {at}\n")
+        ok, why = _as(who, ["rm", "-rf", "--", at], timeout=900)
+        if not ok:
+            say(f"could not clear {at}: {why}\n")
+            return False
+    try:
+        os.makedirs(OWN_ROOT, mode=0o755, exist_ok=True)
+        if os.path.isdir(own):
+            shutil.rmtree(own)
+        os.mkdir(own, 0o755)
+        if who:
+            os.chown(own, who["user"], who["group"])
+    except OSError as e:
+        say(f"could not make {own}: {e}\n")
+        return False
+    ok, why = _as(who, ["mkdir", "-p", "--", at])
+    if ok:
+        ok, why = _as({}, ["mount", "--bind", own, at])
+    if not ok:
+        say(f"could not put {name} on this node's own disk: {why}\n")
+        with contextlib.suppress(OSError):
+            os.rmdir(own)
+        return False
+    say(f"{name} is kept on this node's own disk ({own}), mounted at {at}: the store is a share, which its entry says it cannot run from\n")
+    return True
+
+
+def tc_unplace(store, name, who, say):
+    """A toolchain kept on this node's own disk taken away: its mount, its
+    folder on the disk and its place in the store. Nothing to do for one
+    that was never placed."""
+    own, at = tc_own(name), os.path.join(store, name)
+    if not OWN_NAME.fullmatch(name or "") or not (os.path.ismount(at) or os.path.isdir(own)):
+        return
+    if os.path.ismount(at):
+        ok, why = _as({}, ["umount", at])
+        if not ok:
+            say(f"could not take {name}'s mount off {at}: {why}\n")
+            return
+    shutil.rmtree(own, ignore_errors=True)
+    _as(who, ["rmdir", "--", at])
+
+
+def tc_replace(store, who, say=log):
+    """Every toolchain kept on this node's own disk mounted at its place
+    again: a restart of the machine drops the mounts and keeps the folders.
+    One whose place holds something else is left alone, and each failure is
+    said once."""
+    if os.geteuid() != 0 or not store or not os.path.isdir(store) or not os.path.isdir(OWN_ROOT):
+        return
+    for name in sorted(os.listdir(OWN_ROOT)):
+        own, at = tc_own(name), os.path.join(store, name)
+        if not OWN_NAME.fullmatch(name) or not os.path.isdir(own) or os.path.ismount(at):
+            continue
+        try:
+            if not os.listdir(own):
+                os.rmdir(own)
+                continue
+            if os.path.islink(at) or (os.path.isdir(at) and os.listdir(at)):
+                raise OSError(f"{at} holds something else")
+        except OSError as e:
+            if name not in _own_said:
+                _own_said.add(name)
+                say(f"toolchains: {name} is on this node's own disk and not at its place in the store ({e})")
+            continue
+        ok, why = _as(who, ["mkdir", "-p", "--", at])
+        if ok:
+            ok, why = _as({}, ["mount", "--bind", own, at])
+        if ok:
+            _own_said.discard(name)
+            say(f"toolchains: {name}, kept on this node's own disk, is mounted at {at} again")
+        elif name not in _own_said:
+            _own_said.add(name)
+            say(f"toolchains: could not mount {name} at {at}: {why}")
+
+
 # The recipes `aerie toolchains update` knows (sdk.sh sdk_update); an android:*
 # package is updated by sdkmanager. Any other is updated by a remove and an
 # install, whatever its catalog says.
@@ -45,11 +216,11 @@ UPDATE_VERBS = ("flutter", "dotnet", "swift", "playwright")
 def tc_verbs(store, name, entry, action):
     """The aerie toolchains verbs a job runs for one name, in order. An install
     of a toolchain that is there already is an update: `update` for a recipe
-    that verb knows, and for the rest a remove and then the install (R193,
-    the operator, 11 Oct: "have it uninstall and reinstall automatically"),
+    that verb knows, and for the rest a remove and then the install
+    ("have it uninstall and reinstall automatically"),
     where aerie toolchains install alone dies with "already installed" on a
     fresh_only recipe. Swift is updatable and fresh_only both, and this
-    sent it to `install` on a node, which refused it every time (12 Oct).
+    sent it to `install` on a node, which refused it every time.
     Not installed, or any other action: the one verb."""
     src = (entry or {}).get("source") or {}
     if action != "install" or src.get("versioned") or not tc_dir(store, name, entry, action):
@@ -64,10 +235,10 @@ def tc_verbs(store, name, entry, action):
 def tc_users(path, limit=8):
     """The processes using anything under `path`: as their program, a
     library or a jar they have open, or the directory they run in. Each as
-    {pid, what, project}, the project from the BB_PROJECT a session's
+    {pid, what, project}, the project from the AERIE_PROJECT a session's
     processes carry. Read from /proc, which an agent that is root sees
     whole; one that is not sees its own account's, and says no more than it
-    can (the operator, 6 Oct: an update under a running build is refused,
+    can (an update under a running build is refused,
     naming whose it is)."""
     root = os.path.realpath(path).rstrip("/") + "/"
     inside = lambda p: (p or "").startswith(root) or (p or "") + "/" == root  # noqa: E731
@@ -91,11 +262,22 @@ def tc_users(path, limit=8):
                 continue
             with open(f"{base}/comm", encoding="utf-8", errors="replace") as f:
                 what = f.read().strip()
+            # ...and the program it runs, where it is an interpreter's (the
+            # first argument that is a path): a language server and a test
+            # run are both "node" by that name.
+            with contextlib.suppress(OSError), open(f"{base}/cmdline", "rb") as f:
+                ran = next((a.decode("utf-8", "replace") for a in f.read().split(b"\0")[1:4]
+                            if b"/" in a and not a.startswith(b"-")), "")
+                ran = re.sub(r"[^A-Za-z0-9._+-]", "", os.path.basename(ran))[:40]
+                if ran and ran != what:
+                    what = f"{what} ({ran})"
             project = ""
             with contextlib.suppress(OSError), open(f"{base}/environ", "rb") as f:
-                for kv in f.read().split(b"\0"):
-                    if kv.startswith(b"BB_PROJECT="):
-                        project = kv[len(b"BB_PROJECT="):].decode("utf-8", "replace")[:80]
+                # Under today's name or one a session started before still has.
+                said = dict(kv.split(b"=", 1) for kv in f.read().split(b"\0") if b"=" in kv)
+                for key in names.keys("PROJECT"):
+                    if key.encode() in said:
+                        project = said[key.encode()].decode("utf-8", "replace")[:80]
                         break
         except (OSError, ValueError):
             continue
@@ -103,6 +285,74 @@ def tc_users(path, limit=8):
         if len(out) >= limit:
             break
     return out
+
+
+def tc_unfinished(store, name, entry):
+    """Whether what the store holds of this toolchain is an install that did
+    not finish: the installer's marker beside its folder (sdk.sh
+    sdk_mark_partial), or a folder with something in it and no tool its
+    layout runs. Nothing in such a folder was ever offered to a session."""
+    if not OWN_NAME.fullmatch(name or ""):
+        return False
+    d = os.path.join(store, name)
+    if os.path.exists(os.path.join(store, f".bb-installing.{name}")):
+        return True
+    tool = str(((entry or {}).get("layout") or {}).get("tool") or "")
+    try:
+        held = os.path.isdir(d) and bool(os.listdir(d))
+    except OSError:
+        return False
+    return held and bool(tool) and not tool.startswith("root:") and not os.path.exists(os.path.join(d, tool))
+
+
+def tc_end_leftovers(d, users, say, tries=5):
+    """What still runs from an install that did not finish, ended: its own
+    first run or a version probe of it that never came back (Flutter's
+    start retried a lock for days on a share that refuses it, and held the
+    folder so the next install was refused as in use, until somebody ended
+    it by hand as root). Only as root, and never a session's process: one
+    of those is somebody's work and the refusal stands. Returns what is
+    still using the folder afterwards."""
+    if os.geteuid() != 0 or any(u.get("project") for u in users):
+        return users
+    left = ", ".join("{} (pid {})".format(u["what"], u["pid"]) for u in users)
+    say(f"ending what an install that did not finish left running: {left}\n")
+    for _ in range(tries):
+        for u in users:
+            with contextlib.suppress(OSError):
+                os.kill(u["pid"], signal.SIGKILL)
+        time.sleep(0.4)
+        users = tc_users(d)
+        if not users or any(u.get("project") for u in users):
+            break
+    return users
+
+
+def tc_end_named(d, users, pids, say, tries=8):
+    """The processes a person chose to end so an install can go on: those
+    of `users` whose pid is among `pids`, as the refusal before it named
+    them and the person read them. Asked to stop, then ended; only as
+    root, and only what is using the folder now, so a pid that has since
+    become some other program is never touched. Whatever else uses the
+    folder stands, and the refusal names it. Returns what is still using
+    the folder afterwards."""
+    named = [u for u in users if u["pid"] in set(pids)]
+    if not named:
+        return users
+    if os.geteuid() != 0:
+        say("nothing was ended: this node's agent does not run as root, so what holds it is ended on the node itself\n")
+        return users
+    say("ending what a person chose to end: " + ", ".join("{} (pid {})".format(u["what"], u["pid"]) for u in named) + "\n")
+    for i in range(tries):
+        for u in named:
+            with contextlib.suppress(OSError):
+                os.kill(u["pid"], signal.SIGTERM if i < 4 else signal.SIGKILL)
+        time.sleep(0.5)
+        users = tc_users(d)
+        named = [u for u in users if u["pid"] in set(pids)]
+        if not named:
+            break
+    return users
 
 
 def tc_users_said(name, users):
@@ -154,9 +404,53 @@ def share_images(store, say=None):
             os.symlink(os.path.relpath(shared, os.path.dirname(mine)), mine)
 
 
+# The census's two readings of the store run programs out of it (java
+# -version, the store's own listing), and a toolchain job replaces and
+# removes those folders: a program started from a folder being removed
+# holds its files open, which on a store that is a share leaves them there
+# with nothing behind them and fails the remove. So the two never overlap:
+# a job that changes the store waits for a reading under way, and a reading
+# asked for while one runs answers what the last one found.
+_CHANGING = [0]
+_COUNT_LOCK = threading.Lock()
+_READING = threading.Lock()
+_READ = {}
+
+
+@contextlib.contextmanager
+def store_changing():
+    """Around a job that changes the toolchain store."""
+    with _COUNT_LOCK:
+        _CHANGING[0] += 1
+    with _READING:
+        pass                               # a reading under way ends first
+    try:
+        yield
+    finally:
+        with _COUNT_LOCK:
+            _CHANGING[0] -= 1
+
+
+def _read_kept(key, read):
+    """`read()`'s answer, or the last one while a job is changing the
+    store. A first reading has none to answer with and is taken."""
+    if _CHANGING[0] and key in _READ:
+        return dict(_READ[key])
+    with _READING:
+        if _CHANGING[0] and key in _READ:
+            return dict(_READ[key])
+        got = read()
+    _READ[key] = dict(got)
+    return got
+
+
 def _toolchains(state):
     """What this node can build with: on PATH, or in its toolchain store.
     The census's `toolchains` is what package-build placement selects on."""
+    return _read_kept("toolchains", lambda: _toolchains_now(state))
+
+
+def _toolchains_now(state):
     tc = {}
     store = tc_root(state)
     by_report = {}
@@ -237,7 +531,7 @@ def root_catalog(into):
 
 def read_catalog(into):
     """The catalog the bundle carries, or {} when it cannot be read, with the
-    tool packs a person added (R77, config/toolpacks.json beside it) among
+    tool packs a person added (config/toolpacks.json beside it) among
     its toolchains. Where the bundle carries the vetted catalog's newer
     rows (config/toolchains.catalog.json, the shipped rows with those in
     their places), that file is the one read: the shipped one goes as its
@@ -324,7 +618,7 @@ def pkg_available(fam, name):
 # The most system packages one recipe may name: a bound on what a catalog
 # can make a machine install, not a guess at what any needs. It was 64, and
 # Playwright with WebKit's libraries is 76 on apt; what was past it was
-# dropped without a word, and WebKit installed and could not launch (B836).
+# dropped without a word, and WebKit installed and could not launch.
 SYSDEPS_MAX = 160
 
 
@@ -383,7 +677,7 @@ def held_recipes(state, cat):
         # android:* recipe shares the directory `android`, so the directory
         # existing said the emulator was held on a node that had installed
         # only the command-line tools, and the page asked for the
-        # emulator's libraries on every such node (B139).
+        # emulator's libraries on every such node.
         tool = e.get("tool")
         if tool:
             held = os.path.exists(_lay_path(store, e, tool))
@@ -395,7 +689,7 @@ def held_recipes(state, cat):
 
 
 def sysdeps_now(state):
-    """The census's answer (roadmap R51): {family, unmet: {recipe: [pkg]}},
+    """The census's answer: {family, unmet: {recipe: [pkg]}},
     from the bundle the store already holds; nothing until one is there."""
     store = tc_root(state)
     into = os.path.join(store, ".bb", "current") if store else ""
@@ -498,11 +792,11 @@ def sdk_env(state, who=None, layout_env=True):
     env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "LANG": "C.UTF-8"}
     if store:
         android = os.path.join(store, "android")
-        env.update({"SDK_ROOT": store, "BUILDER_HOME": store, "BB_NODE_TOOLCHAINS": "1",
+        env.update({"SDK_ROOT": store, "BUILDER_HOME": store, "AERIE_NODE_TOOLCHAINS": "1",
                     # The scope bb scopes by (common.sh sdk_scope), so a aerie run
                     # here installs into and reads this node's own directory
-                    # (R196) rather than the platform's shared one.
-                    "BB_SDK_SCOPE": tc_scope(),
+                    # rather than the platform's shared one.
+                    "AERIE_SDK_SCOPE": tc_scope(),
                     "ANDROID_HOME": android, "ANDROID_SDK_ROOT": android})
         front = []
         for entry in store_layout(state):
@@ -512,7 +806,7 @@ def sdk_env(state, who=None, layout_env=True):
                     front.append(d)
             for k, v in (entry.get("env") or {}).items() if layout_env else ():
                 # `=VALUE` is the value itself, not a path: what a toolchain
-                # needs set beside where it is (B548: Playwright told not to
+                # needs set beside where it is (Playwright told not to
                 # sweep browsers another install of it did not ask for).
                 # Where that toolchain is installed here and nowhere else: a
                 # pack's reaches no job on a node that does not hold it.
@@ -529,17 +823,17 @@ def sdk_env(state, who=None, layout_env=True):
         env["PATH"] = ":".join(front + [env["PATH"]])
     env["ANDROID_AVD_HOME"] = os.path.join(stores.get("data") or "/tmp", "avd")
     # Where CI logs are archived on this node (roadmap #24, step 4). The
-    # workflows honor BB_CI_LOG_DIR and so does `aerie ci-log`; without it the
+    # workflows honor AERIE_CI_LOG_DIR and so does `aerie ci-log`; without it the
     # runner kept them under its own home, 0700, where a session on the node
     # (a different account) could not read them. The data store is the
     # one directory both accounts see, and the runner's .env (written by
     # _apply_runner) names the same path, so the archive and the reader
     # agree without either being configured by hand.
-    env["BB_CI_LOG_DIR"] = ci_log_dir(state)
-    # How many workers a test run here may use (R81): the node's setting,
+    env["AERIE_CI_LOG_DIR"] = ci_log_dir(state)
+    # How many workers a test run here may use: the node's setting,
     # else its cores. A project's test command reads it as it likes;
     # AerieOS's own harness shards its suites across it.
-    env["BB_TEST_WORKERS"] = str(state.get("test_workers") or os.cpu_count() or 1)
+    env["AERIE_TEST_WORKERS"] = str(state.get("test_workers") or os.cpu_count() or 1)
     return env
 
 
@@ -550,19 +844,19 @@ def ci_log_dir(state):
 def runner_env_text(state):
     """The runner's .env: the SAME environment sdk_env hands every other job
     on this node, one KEY=VALUE per line, which the runner reads into every
-    job it runs. It carried only BB_CI_LOG_DIR until 8 Sep, so a CI job's
+    job it runs. It carried only AERIE_CI_LOG_DIR until 8 Sep, so a CI job's
     PATH was the bare system's, with no node, no Playwright and no store, while a
     session or a bb job on the same machine had the toolchain. The browser
     suite then skipped with exit 0 and every 'dashboard tests' run on
-    bb-sandbox was green without running a test (bug B74). Sorted, so the
-    text is stable and runner_env_sync can compare it byte for byte.
+    bb-sandbox was green without running a test. Sorted, so the
+    text is stable and runner_sync can compare it byte for byte.
     """
     return "".join(f"{k}={v}\n" for k, v in sorted(sdk_env(state).items()))
 
 
 def sdk_verified(state):
-    """How each toolchain in the store was checked when it was installed
-    (R137): {name: {algo, where}}, algo "none" with why where its publisher
+    """How each toolchain in the store was checked when it was installed:
+    {name: {algo, where}}, algo "none" with why where its publisher
     states nothing; a toolchain installed before this has no record and is
     left out."""
     store = tc_root(state)
@@ -589,7 +883,7 @@ def sdk_verified(state):
 
 def netcut_sudoers(user, tool):
     """The sudo rule that lets the account a node's jobs run as cut the
-    network for a declared pack's install steps (R234): the one command, which
+    network for a declared pack's install steps: the one command, which
     runs what it is handed as that account again and never as root."""
     return (f"# Written by the AerieOS agent (R234): the one command {user}, the account this\n"
             f"# node's jobs run as, may run as root for a tool pack's install. It runs what it\n"
@@ -598,8 +892,63 @@ def netcut_sudoers(user, tool):
             f"{user} ALL=(root) NOPASSWD: {tool}\n")
 
 
+_PACK_STEPS = {}        # {(the helper as it stands, the account): whether it walls a step}: asked once for each
+
+
+def pack_steps(state):
+    """Where a pack's install steps run on this node, said before any is
+    installed: {wall, docker}. `wall` is whether they get a view of their
+    own, which is the helper root's agent keeps (bb-netcut), the job
+    account's rule for it, and a machine that lets the helper make one:
+    asked of the helper itself for an empty folder of that account's, as
+    an install asks before it relies on it (sdk.sh sdk_wall), once for the
+    helper as it stands. `docker` is whether the account they run as
+    reaches a Docker daemon by its groups, which is what a step with no
+    view of its own has in reach."""
+    import grp
+    import pwd
+    import stat
+    import tempfile
+    user = str(state.get("user") or "")
+    try:
+        who = pwd.getpwnam(user) if user else pwd.getpwuid(os.geteuid())
+    except KeyError:
+        return {"wall": False, "docker": False}
+    docker = False
+    with contextlib.suppress(OSError, KeyError):
+        gid = os.stat("/run/docker.sock").st_gid
+        docker = gid == who.pw_gid or who.pw_name in grp.getgrgid(gid).gr_mem
+    out = {"wall": False, "docker": bool(docker)}
+    if os.geteuid() != 0 or not user or user == "root" or not os.path.isfile(NETCUT_SUDOERS):
+        return out
+    try:
+        st = os.lstat(NETCUT_BIN)
+    except OSError:
+        return out
+    if not (stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022 and st.st_mode & 0o100):
+        return out
+    key = (st.st_size, st.st_mtime_ns, who.pw_uid)
+    if key not in _PACK_STEPS:
+        made, d = False, ""
+        try:
+            d = tempfile.mkdtemp(prefix="aerie-wall.")
+            os.chown(d, who.pw_uid, who.pw_gid)
+            made = subprocess.run([NETCUT_BIN, "--own", os.path.realpath(d), "--keep-net", "--", "true"], cwd="/", timeout=30, check=False,
+                                  env={"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8", "SUDO_UID": str(who.pw_uid)},
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            made = False
+        finally:
+            if d:
+                shutil.rmtree(d, ignore_errors=True)
+        _PACK_STEPS.clear()
+        _PACK_STEPS[key] = made
+    out["wall"] = _PACK_STEPS[key]
+    return out
+
+
 def sdk_receipts(state):
-    """What each pinned install left behind (R234): {name: {commit, tree,
+    """What each pinned install left behind: {name: {commit, tree,
     files, bytes, at, before, net, and why where net is online}} from the
     first line of its .bb-receipt, which the installer writes (sdkmeta.py
     receipt). `tree` is one sha256 over every file's, `before` the tree the
@@ -633,6 +982,10 @@ def sdk_receipts(state):
             # its installer downloads by itself, and from where.
             if out[name]["net"] == "online":
                 out[name]["why"] = " ".join(r[8].split())[:300] if len(r) > 8 else ""
+            # A pack's steps in a view of their own, or as this account
+            # where this node walls none: the field after the sentence.
+            if len(r) > 9 and r[9] in ("walled", "open"):
+                out[name]["wall"] = r[9]
     return out
 
 
@@ -652,7 +1005,12 @@ def jobs_who(state, env):
 
 
 def sdk_versions(state):
-    """What `aerie toolchains versions` reports on this node: {name: version}.
+    """What `aerie toolchains versions` reports on this node: {name: version}."""
+    return _read_kept("versions", lambda: _sdk_versions_now(state))
+
+
+def _sdk_versions_now(state):
+    """The store's own listing, run.
 
     The SAME generator the controller runs for its own list, so the two
     describe one store the same way. Before this, a node's versions came

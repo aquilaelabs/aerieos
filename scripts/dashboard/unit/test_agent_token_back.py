@@ -1,6 +1,7 @@
 """The token before the last rotation tried when the controller does not
-know the newest (B655): written to node.json first, taken for the next
+know the newest: written to node.json first, taken for the next
 call, once per rotation, and nothing to go back to without a rotation."""
+import contextlib
 import os
 import sys
 import unittest
@@ -43,7 +44,7 @@ class TokenBack(unittest.TestCase):
             self.assertFalse(a.token_back())
 
     def test_the_newest_is_kept_ahead_of_the_one_gone_back_to(self):
-        # B759: a move's new home refused the newest (it had not issued it),
+        # A move's new home refused the newest (it had not issued it),
         # the node went back a token and was taken back there; the old home,
         # running again, holds the newest live and the one before retired.
         a = bare("bbn_x", "bbn_w")
@@ -66,7 +67,7 @@ class TokenBack(unittest.TestCase):
 
 
 class Recovered(unittest.TestCase):
-    """A controller restored from a backup (the operator, 6 Nov): the node
+    """A controller restored from a backup: the node
     keeps a month of its tokens, newest first, and offers them a chunk a call
     until the controller answers with a fresh one."""
     def test_each_rotation_keeps_the_one_before_and_a_month_alone(self):
@@ -93,6 +94,79 @@ class Recovered(unittest.TestCase):
         a.ctl.call = lambda *x, **k: (0, {"error": "no answer"})
         with mock.patch.object(agentmod, "save_state"), mock.patch.object(agentmod, "log"):
             self.assertFalse(a.recover_token(), "no answer is not a refusal: tried again later")
+
+class OneHelloAtATime(unittest.TestCase):
+    """A hello is said on job threads beside the loop's. Each is one at a
+    time from its call to the token it answers being taken, so the token
+    this node holds is always the last one the controller handed out."""
+
+    def test_two_hellos_never_cross(self):
+        import threading
+        import time
+
+        class Controller:
+            """Hands out a token a hello and retires the one before, as the
+            controller does; slow to answer the first caller, so an
+            unserialized second would be answered first."""
+
+            def __init__(self):
+                self.token, self.n, self.inside, self.crossed = "bbn_0", 0, 0, False
+                self.gate = threading.Lock()
+
+            def call(self, verb, body=None, timeout=30):
+                with self.gate:
+                    self.inside += 1
+                    self.crossed = self.crossed or self.inside > 1
+                    self.n += 1
+                    mine, n = f"bbn_{self.n}", self.n
+                time.sleep(0.15 if n == 1 else 0)
+                with self.gate:
+                    self.inside -= 1
+                return 200, {"token": mine}
+
+        a = bare("bbn_0")
+        a.ctl = ctl = Controller()
+        a.census_beating = lambda: {}
+        a.token_census = lambda: None
+        a.running_ids = lambda: []
+        a.keep_report = lambda: {}
+        took = []
+        real = a.take_token
+        a.take_token = lambda new: (took.append(new), real(new))[1]
+
+        def hello():
+            # What follows the token in a hello is the agent's whole start; a
+            # stand-in agent has none of it, and the token is taken before it.
+            with contextlib.suppress(Exception):
+                a.hello()
+        with mock.patch.object(agentmod, "save_state"), mock.patch.object(agentmod, "log"), \
+                mock.patch.object(agentmod, "own_digest", lambda: ""), mock.patch.object(agentmod, "back_note", lambda: None):
+            ts = [threading.Thread(target=hello) for _ in range(2)]
+            ts[0].start()
+            time.sleep(0.03)
+            ts[1].start()
+            for t in ts:
+                t.join(10)
+        self.assertFalse(ctl.crossed, "the second hello waited for the first")
+        self.assertEqual(took, ["bbn_1", "bbn_2"])
+        self.assertEqual((a.state["token"], a.ctl.token), ("bbn_2", "bbn_2"), "the last one handed out is the one held")
+
+    def test_going_back_and_being_taken_back_wait_for_a_hello(self):
+        a = bare("bbn_new", "bbn_old")
+        with mock.patch.object(agentmod, "save_state"), mock.patch.object(agentmod, "log"):
+            self.assertTrue(agentmod.Agent.token_lock.acquire(False))
+            try:
+                import threading
+                done = []
+                t = threading.Thread(target=lambda: done.append(a.token_back()))
+                t.start()
+                t.join(0.2)
+                self.assertEqual(done, [], "held while a hello has the token")
+            finally:
+                agentmod.Agent.token_lock.release()
+            t.join(10)
+            self.assertEqual(done, [True])
+
 
 if __name__ == "__main__":
     unittest.main()

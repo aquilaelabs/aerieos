@@ -1,9 +1,9 @@
-"""The dashboard's own TLS (R158 step 2): the mode read from the settings,
+"""The dashboard's own TLS: the mode read from the settings,
 a self-signed pair made for the names and kept with its key sealed, one
 socket serving https and http by the first byte, and the status the
 Connection section and the Doctor read.
 
-And what a node's channel is pinned to (R267 step 15): the install's own
+And what a node's channel is pinned to: the install's own
 certificate is there and loaded in every mode, http among them, with what a
 browser at http:// gets unchanged; its key is kept when the certificate is
 remade, so the key's pin outlives every renewal; in the acme mode the
@@ -44,6 +44,39 @@ class Mode(unittest.TestCase):
         self.assertEqual(tls.mode_of({"tls_mode": "ACME", "tls_host": "x"}.get), "acme")
 
 
+class Hsts(unittest.TestCase):
+    # HSTS for the Let's Encrypt name
+    # alone, never over the install's own certificate, which a browser
+    # under HSTS could not click past.
+    def test_hsts_goes_to_the_lets_encrypt_name_alone(self):
+        from unittest import mock
+        acme = {"tls_mode": "acme", "tls_host": "bb.example.com"}.get
+        with mock.patch.object(tls, "_cert_text", lambda kind=tls.OWN: "PEM" if kind == tls.ACME else ""):
+            self.assertEqual(tls.hsts(acme, "bb.example.com"), f"max-age={tls.HSTS_S}")
+            self.assertEqual(tls.hsts(acme, "BB.example.com:443"), f"max-age={tls.HSTS_S}")
+            self.assertEqual(tls.hsts(acme, "192.168.1.5:7680"), "", "an address, under the install's own")
+            self.assertEqual(tls.hsts({"tls_mode": "self", "tls_host": "bb.example.com"}.get, "bb.example.com"), "")
+            self.assertEqual(tls.hsts({"tls_mode": "http"}.get, "bb.example.com"), "")
+        with mock.patch.object(tls, "_cert_text", lambda kind=tls.OWN: ""):
+            self.assertEqual(tls.hsts(acme, "bb.example.com"), "", "not before its certificate is held")
+
+    def test_a_password_over_plain_http_from_outside_is_said_for_a_week(self):
+        tls._plain.clear()
+        http_ = {"tls_mode": "http"}.get
+        for near in ("192.168.1.20", "10.0.0.4", "127.0.0.1", "100.101.102.103", "fe80::1", "not an address"):
+            tls.plain_sign_in(near, now=1000)
+        self.assertEqual(tls.doctor_lines(http_, now=1001), [], "the network's own, and a tailnet's, are not outside")
+        tls.plain_sign_in("203.0.113.9", now=1000)
+        tls.plain_sign_in("8.8.8.8", now=1000)
+        lines = tls.doctor_lines(http_, now=1001)
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0]["level"], "warn")
+        self.assertIn("8.8.8.8", lines[0]["text"])
+        self.assertEqual(tls.doctor_lines(http_, now=1000 + tls.PLAIN_SAID_S + 1), [], "a week, then not")
+        self.assertEqual(tls.doctor_lines({"tls_mode": "self"}.get, now=1001), [], "said only while the page is plain http")
+        tls._plain.clear()
+
+
 class Pair(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -74,9 +107,9 @@ class Pair(unittest.TestCase):
         self.assertGreater(st["expires"], 0)
         self.assertTrue(st["key_sealed"])
         raw = open(os.path.join(self.tmp, "tls", "key.pem")).read()
-        self.assertTrue(raw.startswith("bbseal:") and "PRIVATE KEY" not in raw)
+        self.assertTrue(raw.startswith("sealed:1:") and "PRIVATE KEY" not in raw)
         self.assertIn("BEGIN CERTIFICATE", tls.certificate_pem())
-        self.assertEqual([f for f in os.listdir(self.tmp) if f.startswith("builderbot-tls-")], [], "the opened key is gone after the load")
+        self.assertEqual([f for f in os.listdir(self.tmp) if f.startswith("aerieos-tls-")], [], "the opened key is gone after the load")
         # Applied again with the same names: the pair stays.
         fp = st["fingerprint"]
         self.assertEqual(tls.apply({"tls_mode": "self", "tls_host": "bb.example.com"}.get, names=["192.168.1.10"])["fingerprint"], fp)
@@ -117,7 +150,7 @@ class Pair(unittest.TestCase):
         from cryptography.hazmat.primitives import hashes
         got = ":".join(f"{b:02X}" for b in x509.load_der_x509_certificate(der).fingerprint(hashes.SHA256()))
         self.assertEqual(got, tls.fingerprint())
-        # A connection that sends nothing holds nobody else up (R228 step 3):
+        # A connection that sends nothing holds nobody else up:
         # its first byte is waited for on its own thread, not the accept one.
         with socket.create_connection(("127.0.0.1", port), timeout=5):
             t0 = time.monotonic()
@@ -243,7 +276,7 @@ class Own(unittest.TestCase):
         self.assertEqual((st["mode"], st["on"]), ("http", False), "the Connection section still reads http")
         self.assertRegex(st["pin"], r"^sha256//[A-Za-z0-9+/]{43}=$")
         self.assertEqual(st["names"], ["aerieos"], "with no name or address known, it names aerieos")
-        self.assertTrue(self.kept("key.pem").startswith("bbseal:"))
+        self.assertTrue(self.kept("key.pem").startswith("sealed:1:"))
         port = self.serve()
         plain = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         plain.request("GET", "/")
@@ -316,44 +349,6 @@ class Own(unittest.TestCase):
         self.assertFalse(tls._answers(("*.example.com",), "a.bb.example.com"))
         self.assertFalse(tls._answers(("*.example.com",), "example.com"))
 
-    def test_an_install_that_kept_the_names_pair_in_cert_pem_has_it_carried(self):
-        # As a build before this kept it: one pair, of the kind in force.
-        # The numbered migration moves it to the name's own files, and the
-        # start after it makes the install's own pair beside it.
-        import importlib
-        cert, key = tls.self_signed(["bb.example.com"])
-        d = os.path.join(self.tmp, "tls")
-        os.makedirs(d, mode=0o700)
-        with open(os.path.join(d, "cert.pem"), "w") as f:
-            f.write(cert)
-        with open(os.path.join(d, "key.pem"), "w") as f:
-            f.write("bbseal:" + base64.b64encode(signing.seal(key.encode())).decode() + "\n")
-        with open(os.path.join(d, "meta.json"), "w") as f:
-            json.dump({"kind": "acme", "names": ["bb.example.com"], "made": 5}, f)
-        mig = importlib.import_module("statemigrations.0028_a_pair_for_the_name")
-        mig.run({"state": self.tmp})
-        with open(os.path.join(d, "meta.json")) as f:
-            self.assertEqual(json.load(f), {"kind": "self", "names": [], "made": 0, "acme": {"names": ["bb.example.com"], "made": 5}})
-        self.assertFalse(os.path.exists(os.path.join(d, "cert.pem")) or os.path.exists(os.path.join(d, "key.pem")))
-        mig.run({"state": self.tmp})   # run again: as it left it
-        st = tls.apply({"tls_mode": "acme", "tls_host": "bb.example.com"}.get, names=["192.168.1.10"])
-        self.assertEqual(self.kept("acme-cert.pem"), cert)
-        self.assertEqual(tls._key_text(tls.ACME).strip(), key.strip())
-        self.assertEqual((st["kind"], st["on"]), ("acme", True))
-        self.assertEqual(tls.key_pin_of(tls.certificate_pem()), tls.key_pin_of(cert))
-        self.assertNotEqual(st["pin"], tls.key_pin_of(cert), "the install's own pair is made beside it, with a key of its own")
-        self.assertEqual(json.loads(self.kept("meta.json"))["acme"], {"names": ["bb.example.com"], "made": 5})
-        # An install's own pair of before (the self mode) is kept as it is: certificate, key and all.
-        tls._ctx = None
-        shutil.rmtree(d)
-        cert, key = tls.self_signed(["bb.example.com", "192.168.1.10"])
-        tls._keep(cert, key, "self", ["bb.example.com", "192.168.1.10"])
-        before = self.kept("meta.json")
-        mig.run({"state": self.tmp})
-        self.assertEqual(self.kept("meta.json"), before, "the install's own pair is not the migration's to move")
-        st = tls.apply({"tls_mode": "self", "tls_host": "bb.example.com"}.get, names=["192.168.1.10"])
-        self.assertEqual((self.kept("cert.pem"), st["pin"]), (cert, tls.key_pin_of(cert)))
-
     def test_the_key_is_sealed_again_when_the_install_key_changes(self):
         pin = tls.apply({"tls_mode": "http"}.get)["pin"]
         self.named_pair("bb.example.com")
@@ -368,7 +363,7 @@ class Own(unittest.TestCase):
         with open(os.path.join(self.tmp, "tls", "key.pem"), "w") as f:
             f.write(plain + "\n")
         self.assertEqual(tls.seal_all(), 1)
-        self.assertTrue(self.kept("key.pem").startswith("bbseal:"))
+        self.assertTrue(self.kept("key.pem").startswith("sealed:1:"))
         self.assertEqual(tls.seal_all(), 0)
 
     def quiet(self, settings, **kw):
@@ -477,8 +472,8 @@ class Own(unittest.TestCase):
         def doctor(key):
             with open(secret, "wb") as f:
                 f.write(key)
-            env = dict(os.environ, DASHBOARD_STATE=self.tmp, BB_SIGNING_SECRET_FILE=secret,
-                       BB_INSTALL_KEY_PREVIOUS_FILE=os.path.join(self.tmp, "none"))
+            env = dict(os.environ, DASHBOARD_STATE=self.tmp, AERIE_SIGNING_SECRET_FILE=secret,
+                       AERIE_INSTALL_KEY_PREVIOUS_FILE=os.path.join(self.tmp, "none"))
             r = subprocess.run([sys.executable, probes, "tlskey", os.path.join(os.path.dirname(__file__), "..", "tls.py")],
                                capture_output=True, text=True, timeout=60, check=False, env=env)
             return r.returncode, r.stdout, r.stderr
@@ -527,6 +522,29 @@ class Own(unittest.TestCase):
             tls.RENEW_BEFORE = was
         self.assertNotEqual(again["fingerprint"], st["fingerprint"])
         self.assertEqual(curl(st["pin"]).returncode, 0)
+
+
+class DroppedConnection(unittest.TestCase):
+    """A connection its peer dropped writes nothing to the log;
+    anything else is still socketserver's traceback."""
+
+    def test_only_a_dropped_connection_is_quiet(self):
+        said = []
+
+        class Base:
+            def handle_error(self, request, client_address):
+                del request, client_address
+                said.append(sys.exc_info()[0])
+
+        class Q(tls.WrapOnItsThread, Base):
+            pass
+
+        for exc in (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, ValueError):
+            try:
+                raise exc
+            except exc:
+                Q().handle_error(None, ("192.0.2.1", 1))
+        self.assertEqual(said, [ValueError])
 
 
 if __name__ == "__main__":

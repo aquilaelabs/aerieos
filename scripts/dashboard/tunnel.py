@@ -1,7 +1,7 @@
-"""The home tunnel, run by the controller itself (R176, the operator, 11 Oct).
+"""The home tunnel, run by the controller itself.
 
 A node off the LAN reaches the controller at a public hostname a tunnel from
-home publishes (R170). Rather than a cloudflared somebody sets up beside
+home publishes. Rather than a cloudflared somebody sets up beside
 AerieOS, the controller carries cloudflared in its own image and runs it
 from two settings: the tunnel's token, pasted once from Zero Trust, and the
 hostname. The process is this module's child, started when the settings
@@ -15,6 +15,7 @@ clicked, so the whole of the home side is one paste.
 The token never reaches a command line: cloudflared reads TUNNEL_TOKEN from
 its environment. Nothing of it is logged.
 """
+import sys
 import base64
 import collections
 import json
@@ -28,10 +29,12 @@ import urllib.error
 import urllib.request
 
 import seams
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
 
 # Which binary: the image's, or a stub the harness points at in the source
 # tree alone (seams.py).
-BIN = seams.get("BB_CLOUDFLARED", "cloudflared")
+BIN = seams.get("AERIE_CLOUDFLARED", "cloudflared")
 API = "https://api.cloudflare.com/client/v4"
 # The dashboard's own port inside the container, which is where cloudflared
 # forwards to: it runs beside the server in the same network.
@@ -171,13 +174,13 @@ def _read(p):
 # Registered is cloudflared's word, not the route's: a tunnel whose rule for
 # /api/v1/agent/ pointed at a fixed status answered 200 with nothing, the
 # tab said "reaches this controller", and a node enrolled with an empty
-# agent (the operator, 11 Oct). So the name is asked, off the request's
+# agent. So the name is asked, off the request's
 # thread and at most once a minute: an agent path that is not one answers
 # 405 with this server's JSON, and anything else is somebody else.
 ROUTE_EVERY = 60
 # Where the name is asked: https://HOST, or the harness's own server, which
 # stands in for a tunnel whose name nobody owns.
-ROUTE_BASE = seams.get("BB_TUNNEL_ROUTE_BASE")
+ROUTE_BASE = seams.get("AERIE_TUNNEL_ROUTE_BASE")
 _route = {"at": 0, "ok": None, "said": "", "host": ""}
 
 
@@ -186,7 +189,7 @@ def route_check(host):
     answer is this controller's (JSON with an error in it), with what was
     seen otherwise."""
     req = urllib.request.Request(f"{ROUTE_BASE or 'https://' + host}/api/v1/agent/route-check", method="GET",
-                                 headers={"User-Agent": "builderbot-route-check"})
+                                 headers={"User-Agent": f"{product.SLUG}-route-check"})
     try:
         with urlopen(req, timeout=15) as r:
             code, ctype, body = r.status, r.headers.get("Content-Type", ""), r.read(400)
@@ -223,7 +226,7 @@ def _redact(line):
 def running():
     """Whether the install's own tunnel is up: its process is this
     machine's, so what reaches the page through it comes from loopback
-    (the wrong-password hold counts the address it passes on, R243)."""
+    (the wrong-password hold counts the address it passes on)."""
     return _proc is not None and _proc.poll() is None
 
 
@@ -302,7 +305,7 @@ def publish(api_token):
     if err:
         return {"error": err}
     rec = {"type": "CNAME", "name": host, "content": target, "proxied": True, "ttl": 1,
-           "comment": "AerieOS: the controller's public hostname (R176)"}
+           "comment": "AerieOS: the controller's public hostname"}
     have = next((r for r in recs or [] if r.get("type") == "CNAME"), None)
     if have and have.get("content") == target and have.get("proxied"):
         did.append(f"DNS: {host} already points at the tunnel")

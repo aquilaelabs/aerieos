@@ -1,4 +1,4 @@
-"""An Unraid-style array on the controller's own machine (R162 step 2):
+"""An Unraid-style array on the controller's own machine:
 disks of mixed sizes, each its own XFS or btrfs filesystem, pooled into one
 tree by mergerfs with parity on one or two disks kept by SnapRAID, which
 is periodic rather than real time: a file written since the last sync is
@@ -17,11 +17,13 @@ import contextlib
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 import threading
 import time
 
+from . import names
 from .base import env_or, log, read_json, run_out, write_atomic, write_json
 from .disks import disks_now, moved
 from .pools import by_id
@@ -31,7 +33,8 @@ RECORD = ETC + "/array.json"
 STATE = VAR + "/array-state.json"
 SNAPRAID_CONF = "/etc/snapraid.conf"
 FSTAB = "/etc/fstab"
-MARK = "# builderbot-array"
+MARKS = names.marks("array")
+MARK = MARKS[0]
 MOUNT = "/mnt/array"
 ADOPTED_MOUNT = "/mnt/user"
 # A share as the mover takes it (the share rule of shares.py), and a place
@@ -43,6 +46,12 @@ MAX_MOVES = 128
 DISKS = "/mnt/disks"
 PARITY = "/mnt/parity"
 CONTENT = VAR + "/snapraid.content"
+# Where SnapRAID keeps its content file on each data disk: a folder root's
+# alone. A disk's own top is often everybody's to write (one taken over
+# from another system is 0777), and SnapRAID writes its content beside it
+# as .snapraid.content.tmp first, as root, following a link planted at that
+# name to /etc/passwd or anywhere.
+CONTENT_DIR = ".aerie-snapraid"
 FS = ("xfs", "btrfs")
 # mergerfs's create policies as the page offers them.
 POLICIES = {"mfs": "most free space", "lfs": "fill up (least free space)", "epmfs": "existing path, then most free space", "ff": "first disk with room"}
@@ -57,22 +66,74 @@ _out = run_out
 
 
 def read_record():
-    r = read_json(env_or("BB_ARRAY_RECORD", RECORD), {})
+    r = read_json(env_or("AERIE_ARRAY_RECORD", RECORD), {})
     return r if isinstance(r.get("data"), list) else {}
 
 
 def write_record(rec):
-    write_json(env_or("BB_ARRAY_RECORD", RECORD), rec, indent=1, sort_keys=True, mode=0o644, makedirs=True)
+    write_json(env_or("AERIE_ARRAY_RECORD", RECORD), rec, indent=1, sort_keys=True, mode=0o644, makedirs=True)
 
 
 def _state():
-    return read_json(env_or("BB_ARRAY_STATE", STATE), {})
+    return read_json(env_or("AERIE_ARRAY_STATE", STATE), {})
+
+
+def _started(pid):
+    """When the process `pid` started, as the kernel counts it: "" where
+    that cannot be read of one that is there, None where there is none."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as f:
+            return f.read().rsplit(")", 1)[-1].split()[19]
+    except (OSError, IndexError):
+        pass
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return None
+    except OSError:
+        pass
+    return ""
+
+
+# This process from its start to its end (its number, when it started, and
+# a word of its own that a restart in place changes): what a run is stamped
+# with, so one whose runner is gone (the agent killed or restarted, the
+# power cut) is told from one going now, by this process or by another.
+_OWNER = f"{os.getpid()}.{_started(os.getpid()) or ''}.{time.time_ns()}"
+
+
+def _runner_gone(st):
+    """Whether the run the state names has nothing behind it."""
+    own = str(st.get("owner") or "")
+    if own == _OWNER:
+        return bool(st.get("bg")) and not bg_alive()
+    pid, _, rest = own.partition(".")
+    if not pid.isdigit() or int(pid) == os.getpid():
+        return True
+    return _started(int(pid)) != rest.partition(".")[0]
 
 
 def _state_set(**kw):
     s = _state()
     s.update(kw)
-    write_json(env_or("BB_ARRAY_STATE", STATE), s, makedirs=True)
+    if "running" in kw:
+        s["owner"] = _OWNER if kw["running"] else ""
+    write_json(env_or("AERIE_ARRAY_STATE", STATE), s, makedirs=True)
+
+
+def _live():
+    """The array's state, a run that ended with its runner taken out of it
+    first: one in the background with no thread behind it, or one whose
+    process is gone. Said once in the status, and nothing after it is
+    refused as one at a time for a run that is not going. A run another
+    process has going (the agent's, read by a command beside it) stays."""
+    st = _state()
+    run = st.get("running")
+    if not run or not _runner_gone(st):
+        return st
+    more = "; Sync now resumes it" if run in ("sync", "scrub") else ""
+    _state_set(running="", progress="", bg=False, status=f"the {run} stopped with the agent{more}")
+    return _state()
 
 
 def mount_of(kind, slot):
@@ -81,7 +142,7 @@ def mount_of(kind, slot):
 
 def slot_mount(kind, x):
     """Where a slot's disk is: its own path for a disk another system's
-    array had (R163 step 3: /mnt/diskN, kept), the array's otherwise."""
+    array had (/mnt/diskN, kept), the array's otherwise."""
     return str(x.get("where") or "") or mount_of(kind, int(x["slot"]))
 
 
@@ -125,6 +186,31 @@ def place_of(root, place, share):
     return os.path.join(root, "user0" if place == "array" else place, share)
 
 
+def _make_as(here, st):
+    """The folder `here` made, with the mode and the owner `st` says where
+    there is one. Its parent may be anybody's to write, so the folder is
+    made closed, opened by its name under a descriptor on the parent with
+    no link followed, and changed through that opening alone, and only
+    when it is the one made here: a name swapped for a link or for
+    somebody else's folder is an OSError, and nothing of its is changed."""
+    name = os.path.basename(here)
+    pfd = os.open(os.path.dirname(here), os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        os.mkdir(name, 0o700 if st else 0o777, dir_fd=pfd)
+        if not st:
+            return
+        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=pfd)
+        try:
+            if os.fstat(fd).st_uid != os.geteuid():
+                raise PermissionError(1, "it was replaced as it was made")
+            os.fchown(fd, st.st_uid, st.st_gid)
+            os.fchmod(fd, st.st_mode & 0o7777)
+        finally:
+            os.close(fd)
+    finally:
+        os.close(pfd)
+
+
 def _mounted(path):
     """Whether something is mounted at `path`: what the mover and SnapRAID
     ask before they write under it."""
@@ -162,6 +248,51 @@ def unmounted_slots(rec):
             for x in rec.get(key) or [] if not _mounted(slot_mount(kind, x))]
 
 
+def _lstat_at(fd, name):
+    try:
+        return os.stat(name, dir_fd=fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+
+
+def content_dirs(rec):
+    """Each mounted data disk's content folder made root's alone before
+    SnapRAID runs: one somebody else made, or opened to others, is moved
+    aside whole (nothing in it followed or read) and a new one made; and a
+    content file at the disk's top from before this folder, root's own and
+    a plain file, moved into it, so the array's catalog is kept."""
+    for d in rec.get("data") or []:
+        top = slot_mount("d", d)
+        if not _mounted(top):
+            continue
+        tfd = cfd = -1
+        try:
+            try:
+                tfd = os.open(top, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            except FileNotFoundError:
+                continue                            # nothing there to keep a catalog in
+            st = _lstat_at(tfd, CONTENT_DIR)
+            if st and not (stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and stat.S_IMODE(st.st_mode) == 0o700):
+                aside = f"{CONTENT_DIR}.not-roots-{int(time.time())}"
+                os.rename(CONTENT_DIR, aside, src_dir_fd=tfd, dst_dir_fd=tfd)
+                log(f"array: {top}/{CONTENT_DIR} was not root's alone; moved aside to {aside}")
+                st = None
+            if not st:
+                os.mkdir(CONTENT_DIR, 0o700, dir_fd=tfd)
+            cfd = os.open(CONTENT_DIR, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=tfd)
+            os.fchown(cfd, 0, 0)
+            os.fchmod(cfd, 0o700)
+            old = _lstat_at(tfd, ".snapraid.content")
+            if old and stat.S_ISREG(old.st_mode) and old.st_uid == 0 and not _lstat_at(cfd, ".snapraid.content"):
+                os.rename(".snapraid.content", ".snapraid.content", src_dir_fd=tfd, dst_dir_fd=cfd)
+        except OSError as e:
+            log(f"array: {top}/{CONTENT_DIR} could not be made root's alone: {e}")
+        finally:
+            for fd in (cfd, tfd):
+                if fd >= 0:
+                    os.close(fd)
+
+
 def adopted_pools():
     """The pools in front of the data disks in the old system's merged
     tree, by name, in its order."""
@@ -173,9 +304,9 @@ def adopted_pools():
 
 def stale_content():
     """With no array recorded, any content file on the system is an earlier
-    one's (B704): taken away before a new array's first sync, which would
+    one's: taken away before a new array's first sync, which would
     otherwise read it and refuse its disks as changed."""
-    p = env_or("BB_SNAPRAID_CONTENT", CONTENT)
+    p = env_or("AERIE_SNAPRAID_CONTENT", CONTENT)
     for x in (p, p + ".tmp", p + ".lock"):
         with contextlib.suppress(OSError):
             os.unlink(x)
@@ -186,7 +317,7 @@ def on_stick():
     its /var the stick's own small partition): the kernel's command line
     says so (aerietoram=1)."""
     try:
-        with open(env_or("BB_CMDLINE", "/proc/cmdline"), encoding="utf-8") as f:
+        with open(env_or("AERIE_CMDLINE", "/proc/cmdline"), encoding="utf-8") as f:
             return "aerietoram=1" in f.read().split()
     except OSError:
         return False
@@ -195,8 +326,8 @@ def on_stick():
 def render_snapraid(rec):
     """snapraid.conf from the record: the parity files on the parity disks,
     a content file on every data disk and, on a machine installed to a disk,
-    one on the system too; never on a stick (the operator, 8 Nov): the
-    content file is a catalogue of every block of the array, gigabytes for
+    one on the system too; never on a stick: the
+    content file is a catalog of every block of the array, gigabytes for
     a large one and rewritten whole at every autosave, which filled the
     stick's own partition and took the controller down with it."""
     out = ["# Written by AerieOS (the Storage page): the array's SnapRAID layout. Do not edit; the page writes it whole.\n"]
@@ -206,11 +337,11 @@ def render_snapraid(rec):
     if not on_stick():
         out.append(f"content {CONTENT}\n")
     for d in rec.get("data") or []:
-        out.append(f"content {slot_mount('d', d)}/.snapraid.content\n")
+        out.append(f"content {slot_mount('d', d)}/{CONTENT_DIR}/.snapraid.content\n")
     for d in rec.get("data") or []:
         out.append(f"data d{int(d['slot'])} {slot_mount('d', d)}/\n")
-    out.append("exclude *.unrecoverable\nexclude /lost+found/\nexclude .snapraid.content\nexclude /.Trash*/\nexclude .DS_Store\n"
-               "blocksize 256\nhashsize 16\nautosave 500\n")
+    out.append(f"exclude *.unrecoverable\nexclude /lost+found/\nexclude .snapraid.content\nexclude /{CONTENT_DIR}/\nexclude /.Trash*/\nexclude .DS_Store\n"
+               f"blocksize {BLOCK_KIB}\nhashsize 16\nautosave 500\n")
     return "".join(out)
 
 
@@ -235,10 +366,10 @@ def render_fstab(rec):
 
 
 def write_fstab(rec):
-    path = env_or("BB_ARRAY_FSTAB", FSTAB)
+    path = env_or("AERIE_ARRAY_FSTAB", FSTAB)
     try:
         with open(path, encoding="utf-8") as f:
-            kept = [ln for ln in f.read().splitlines(True) if not ln.rstrip().endswith(MARK)]
+            kept = [ln for ln in f.read().splitlines(True) if not ln.rstrip().endswith(MARKS)]
     except OSError:
         kept = []
     text = "".join(kept)
@@ -253,6 +384,29 @@ def _df(path):
         return st.f_frsize * st.f_blocks // 1048576, st.f_frsize * (st.f_blocks - st.f_bavail) // 1048576
     except OSError:
         return 0, 0
+
+
+# SnapRAID's block, in KiB: a file's last block is whole in the parity.
+BLOCK_KIB = 256
+
+
+def parity_need_mb(where):
+    """About what SnapRAID's parity file takes for the data disk mounted at
+    `where`: what its files hold, and half a block more for each, the
+    average its last block rounds up by; 0 where the disk does not answer."""
+    used = _df(where)[1]
+    try:
+        st = os.statvfs(where)
+        files = max(0, st.f_files - st.f_ffree)
+    except OSError:
+        files = 0
+    return used + files * BLOCK_KIB // 2048
+
+
+def parity_room_mb(size_mb):
+    """About what a partition of `size_mb` holds once it is XFS: a hundredth
+    goes to the filesystem's own log and tables."""
+    return size_mb - size_mb // 100
 
 
 # The SnapRAID run going in the background (background_run): one at a time,
@@ -273,13 +427,10 @@ def array_now():
     rec = read_record()
     if not rec:
         return {}
-    st = _state()
-    # A run the state says is going with no thread behind it stopped with
-    # the agent (a restart, an update): said once, and Sync now resumes it
-    # from the content files SnapRAID saved as it went.
-    if st.get("running") in ("sync", "scrub") and not bg_alive() and st.get("bg"):
-        _state_set(running="", progress="", bg=False, status=f"the {st['running']} stopped with the agent; Sync now resumes it")
-        st = _state()
+    # A run the state says is going with nothing behind it stopped with
+    # the agent (a restart, an update, a power cut): said once, and Sync
+    # now resumes a sync from the content files SnapRAID saved as it went.
+    st = _live()
 
     def row(kind, x):
         m = slot_mount(kind, x)
@@ -294,7 +445,7 @@ def array_now():
             "last_sync": int(st.get("last_sync") or 0), "last_scrub": int(st.get("last_scrub") or 0),
             "last_check": int(st.get("last_check") or 0), "status": str(st.get("status") or "")[:400],
             "running": str(st.get("running") or "")[:16], "progress": str(st.get("progress") or "")[:40],
-            # The last full parity check (R163 step 15); its key's presence
+            # The last full parity check; its key's presence
             # says this agent has the verb.
             "verify": st.get("verify") if isinstance(st.get("verify"), dict) else {}}
 
@@ -331,11 +482,19 @@ def scrub_log(path):
     return counts_, files[:1000]
 
 
-def run_watched(argv, say, progress, timeout=172800):
+def run_watched(argv, say, progress, timeout=172800, job=None):
     """A SnapRAID run whose lines go to the job and whose progress line
     ("45%, 1234 MB, 120 MB/s ...", redrawn with a carriage return) is handed
-    to `progress` as it moves: (exit code, all it said)."""
-    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    to `progress` as it moves: (exit code, all it said). It runs in a group
+    of its own, and `job` holds it as its process while it runs, so a job
+    canceled ends the run with it."""
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    if job is not None:
+        with contextlib.suppress(AttributeError):
+            job.proc = proc
+        if getattr(job, "canceled", False):      # asked to stop while it was starting
+            with contextlib.suppress(OSError):
+                os.killpg(proc.pid, 15)
     said, buf, end = [], b"", time.time() + timeout
     while True:
         chunk = proc.stdout.read1(4096) if hasattr(proc.stdout, "read1") else proc.stdout.read(4096)
@@ -354,13 +513,73 @@ def run_watched(argv, say, progress, timeout=172800):
                 said.append(line)
                 say(line + "\n")
         if time.time() > end:
-            proc.kill()
+            with contextlib.suppress(OSError):
+                os.killpg(proc.pid, 9)
             say("stopped: it ran past its time\n")
             break
     if buf.strip():
         said.append(buf.decode("utf-8", "replace"))
         say(said[-1] + "\n")
-    return proc.wait(), "\n".join(said)
+    rc = proc.wait()
+    if job is not None:
+        with contextlib.suppress(AttributeError):
+            job.proc = None
+    return rc, "\n".join(said)
+
+
+def _close(fds):
+    for fd in fds:
+        with contextlib.suppress(OSError):
+            os.close(fd)
+
+
+def _held_dir(path, fds, like=None):
+    """A descriptor on the folder at `path` (added to `fds`), its last part
+    opened through no link; made where it is not, with the mode and owner of
+    the folder `like` is a descriptor on."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        if like is None:
+            raise
+        st = os.fstat(like)
+        os.mkdir(path, 0o700)
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        os.fchown(fd, st.st_uid, st.st_gid)
+        os.fchmod(fd, st.st_mode & 0o7777)
+    fds.append(fd)
+    return fd
+
+
+def _walk_held(top, rel, fds, like_top=None):
+    """A descriptor on the folder `rel` under the folder `top` is a
+    descriptor on (added to `fds`), each part opened through no link: OSError
+    at a link, at anything not a folder, at a part that is not there. With
+    `like_top`, a part not there is made with the mode and owner of the same
+    part under it."""
+    fd, like_fd = top, like_top
+    for part in [x for x in rel.split("/") if x]:
+        if part in (".", ".."):
+            raise OSError(f"{rel} climbs with {part}")
+        if like_top is not None:
+            like_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=like_fd)
+            fds.append(like_fd)
+        try:
+            nfd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+        except FileNotFoundError:
+            if like_top is None:
+                raise
+            st = os.fstat(like_fd)
+            os.mkdir(part, 0o700, dir_fd=fd)
+            nfd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            fds.append(nfd)
+            os.fchown(nfd, st.st_uid, st.st_gid)
+            os.fchmod(nfd, st.st_mode & 0o7777)
+            fd = nfd
+            continue
+        fds.append(nfd)
+        fd = nfd
+    return fd
 
 
 class ArrayMixin:
@@ -421,8 +640,8 @@ class ArrayMixin:
             if held is None:
                 held = _open_paths()
             files, kept, busy = [], 0, 0
-            for here, _dirs, names in os.walk(src):
-                for nm in names:
+            for here, _dirs, files_here in os.walk(src):
+                for nm in files_here:
                     f = os.path.join(here, nm)
                     rel = os.path.relpath(f, src)
                     try:
@@ -445,27 +664,67 @@ class ArrayMixin:
                 say(f"{mv['share']}: {busy} file{'' if busy == 1 else 's'} held open by a program, left for next time\n")
             if not files:
                 continue
-            with tempfile.NamedTemporaryFile("w", delete=False, suffix=".list") as fl:
-                fl.write("".join(x + "\0" for x in files))
-            try:
-                say(f"{mv['share']}: {len(files)} file{'' if len(files) == 1 else 's'} from {said.get(mv['from'], mv['from'])} to {said.get(mv['to'], mv['to'])}\n")
-                # rsync itself leaves a source in place whose size or time
-                # changed while it was copied; --ignore-existing keeps a file
-                # that appeared on the other side since the list was made.
-                rc = self._sh(job, ["rsync", "-aHAXS", "--ignore-existing", "--remove-source-files", "--from0",
-                                    f"--files-from={fl.name}", src + "/", dst + "/"], timeout=86400)
-            finally:
-                os.unlink(fl.name)
-            worst = worst or rc
+            say(f"{mv['share']}: {len(files)} file{'' if len(files) == 1 else 's'} from {said.get(mv['from'], mv['from'])} to {said.get(mv['to'], mv['to'])}\n")
+            worst = worst or self._move_held(job, mv["share"], said.get(mv["from"], mv["from"]), src, dst, files)
+        return worst
+
+    def _move_held(self, job, share, where, src, dst, files):
+        """The listed files moved a folder at a time, rsync handed each
+        folder by a descriptor opened a part at a time through no link: a
+        share's users write its tree, and a folder swapped for a link
+        between the list and the copy took root's copy, and its removal of
+        the source, wherever the link pointed. A folder made on the
+        other side takes its source's mode and owner, as rsync's own did.
+        The folders it empties are removed through descriptors as well."""
+        say, worst = job.say, 0
+        by_dir = {}
+        for rel in files:
+            by_dir.setdefault(os.path.dirname(rel), []).append(os.path.basename(rel))
+        held = []
+        try:
+            s_top = _held_dir(src, held)
+            d_top = _held_dir(dst, held, like=s_top)
+        except OSError:
+            say(f"{share}: its folder moved while the mover began, and it never follows a link: left\n")
+            _close(held)
+            return 1
+        try:
+            for d, names in sorted(by_dir.items()):
+                fds = []
+                try:
+                    s_fd = _walk_held(s_top, d, fds)
+                    d_fd = _walk_held(d_top, d, fds, like_top=s_top)
+                except OSError:
+                    say(f"{share}: {d} on {where} has a link along it or moved, and the mover never follows one: left\n")
+                    worst = worst or 1
+                    _close(fds)
+                    continue
+                with tempfile.NamedTemporaryFile("w", delete=False, suffix=".list") as fl:
+                    fl.write("".join(x + "\0" for x in names))
+                try:
+                    # rsync itself leaves a source in place whose size or time
+                    # changed while it was copied; --ignore-existing keeps a
+                    # file that appeared on the other side since the list was
+                    # made.
+                    rc = self._sh(job, ["rsync", "-aHAXS", "--ignore-existing", "--remove-source-files", "--from0",
+                                        f"--files-from={fl.name}", f"/proc/self/fd/{s_fd}/", f"/proc/self/fd/{d_fd}/"],
+                                  timeout=86400, pass_fds=(s_fd, d_fd))
+                finally:
+                    os.unlink(fl.name)
+                    _close(fds)
+                worst = worst or rc
             emptied = set()
-            for rel in files:
-                d = os.path.dirname(rel)
+            for d in by_dir:
                 while d:
                     emptied.add(d)
                     d = os.path.dirname(d)
             for d in sorted(emptied, key=lambda x: -x.count("/")):
+                fds = []
                 with contextlib.suppress(OSError):
-                    os.rmdir(os.path.join(src, d))
+                    os.rmdir(os.path.basename(d), dir_fd=_walk_held(s_top, os.path.dirname(d), fds))
+                _close(fds)
+        finally:
+            _close(held)
         return worst
 
     def _landing(self, say, moves, pools, root=None):
@@ -487,10 +746,7 @@ class ArrayMixin:
                 except OSError:
                     st = None
                 try:
-                    os.mkdir(here, 0o777)
-                    if st:
-                        os.chmod(here, st.st_mode & 0o7777)
-                        os.chown(here, st.st_uid, st.st_gid)
+                    _make_as(here, st)
                 except OSError as e:
                     say(f"{s}: its folder could not be made on {land} ({e.strerror}), so its new files land where its folder already is\n")
                     continue
@@ -508,7 +764,7 @@ class ArrayMixin:
                     say(f"{s}: files are still on {p}, so its new files may land there until the mover takes them\n")
 
     def _array_takeover(self, job, cfg, rec, disks, snapraid, settle, run_snapraid):
-        """Take an adopted array over (R163 step 3): its data disks made
+        """Take an adopted array over: its data disks made
         writable where they are (/mnt/diskN, never formatted or
         repartitioned), SnapRAID's parity on its old parity disk's first
         partition, given a filesystem (its partition table never rewritten),
@@ -542,7 +798,7 @@ class ArrayMixin:
         # The parity disk found again by what the adoption read of it (its
         # by-id link or serial), never by the kernel name it had then: a
         # stick plugged in or a reboot moves sdX to another disk, which this
-        # would format (B718).
+        # would format.
         pars = []
         for x in (plan_.get("parity") or [])[:MAX_PARITY]:
             if not x.get("id"):
@@ -561,6 +817,7 @@ class ArrayMixin:
                 "before the array is taken over\n")
             return "failed", 66
         biggest = max(_df(m["where"])[0] for m in datas)
+        need = max(parity_need_mb(m["where"]) for m in datas)
         parity, slot = [], 0
         for d in pars:
             slot += 1
@@ -581,6 +838,16 @@ class ArrayMixin:
                 return "failed", 65
             if d.get("size_mb", 0) < biggest:
                 say(f"refused: {d['name']} is smaller than the largest data disk, so it cannot hold SnapRAID's parity\n")
+                return "failed", 64
+            # ...and what the fullest data disk holds has to fit in the
+            # parity partition as a file on a filesystem of its own: a
+            # disk of the same size as a full data disk is short by the
+            # filesystem's overhead and by each file's last block, and the
+            # first sync would end out of parity with the old one gone.
+            room = parity_room_mb(parts[0].get("size_mb") or d.get("size_mb", 0))
+            if need > room:
+                say(f"refused: {part} holds about {room // 1024} GB as a parity disk and the fullest data disk needs about "
+                    f"{need // 1024} GB of parity: free about {(need - room) // 1024 + 1} GB on it, or use a larger parity disk\n")
                 return "failed", 64
             parity.append({"slot": slot, "dev": d["name"], "part": part, "again": again})
         say("Taking the array over, as SnapRAID's: " + "; ".join(f"{os.path.basename(m['where'])} at {m['where']}, made writable where it is" for m in datas) + "\n")
@@ -613,14 +880,14 @@ class ArrayMixin:
         for m in datas:
             if os.path.ismount(m["where"]):
                 self._sh(job, ["umount", m["where"]], timeout=120)
-            if self._sh(job, ["mount", "-T", env_or("BB_ADOPT_FSTAB", adopt.FSTAB), m["where"]], timeout=120) != 0:
+            if self._sh(job, ["mount", "-T", env_or("AERIE_ADOPT_FSTAB", adopt.FSTAB), m["where"]], timeout=120) != 0:
                 for w in sorted(plan_.get("merged") or {}):
-                    self._sh(job, ["mount", "-T", env_or("BB_ADOPT_FSTAB", adopt.FSTAB), w], timeout=60)
+                    self._sh(job, ["mount", "-T", env_or("AERIE_ADOPT_FSTAB", adopt.FSTAB), w], timeout=60)
                 say(f"{m['where']} did not mount writable (above): stopped before the parity disk was touched. The disks before it are "
                     "writable now, so the old system's parity no longer matches them; run the takeover again once it mounts\n")
                 return "failed", 1
         for w in sorted(plan_.get("merged") or {}):
-            self._sh(job, ["mount", "-T", env_or("BB_ADOPT_FSTAB", adopt.FSTAB), w], timeout=60)
+            self._sh(job, ["mount", "-T", env_or("AERIE_ADOPT_FSTAB", adopt.FSTAB), w], timeout=60)
         self._landing(say, moves, pools)
         new = {"policy": "adopted", "adopted": True, "data": [], "parity": [], "moves": moves}
         for m in datas:
@@ -653,7 +920,7 @@ class ArrayMixin:
         # The first sync builds the parity from nothing, hours for a large
         # array: run in the background, so this job ends and the machine's
         # other jobs (a system pool, a spaces folder) are not held behind
-        # it (the operator, 8 Nov); its progress is the array's, on This
+        # it; its progress is the array's, on This
         # machine and the Storage page.
         why = self.background_run("sync", [snapraid, "sync"], key="last_sync", rec=rec)
         if why:
@@ -665,20 +932,24 @@ class ArrayMixin:
         self.hello_again("the array was taken over")
         return "succeeded", 0
 
-    def background_run(self, what, argv, key=None, rec=None, timeout=172800):
+    def background_run(self, what, argv, key=None, rec=None, timeout=172800, then=None):
         """A long SnapRAID run (a sync, a scrub) on a thread of its own, the
         job that asked for it ending at once: its progress in the array's
         state every ten seconds for the census, the lines it says in the
-        agent's journal, and last_* and status set when it ends. "" when it
-        started, else why not (one at a time; a disk not mounted)."""
+        agent's journal, and last_* and status set when it ends, `then`
+        called when it ended well. "" when it started, else why not (one at
+        a time; a disk not mounted; a disk not rebuilt yet)."""
         rec = rec if rec is not None else read_record()
-        st = _state()
+        st = _live()
         if st.get("running"):
             return f"a {st['running']} is running on the array already; one at a time"
+        if what == "sync" and rec.get("rebuilding"):
+            return f"{rec['rebuilding']} is not rebuilt from parity yet, and a sync would drop from the parity every file not back on it"
         missing = unmounted_slots(rec)
         if missing:
             return (f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not mounted, and SnapRAID run without "
                     f"{'it' if len(missing) == 1 else 'them'} would write its parity into memory or read a missing disk as emptied")
+        content_dirs(rec)
         _state_set(running=what, progress="", bg=True, status="")
         last = [0.0]
 
@@ -697,6 +968,8 @@ class ArrayMixin:
             took = int(time.time() - began)
             tail = " ".join(text.splitlines()[-3:])[:400]
             if rc == 0:
+                if then:
+                    then()
                 _state_set(running="", progress="", bg=False, status="", **({key: int(time.time())} if key else {}))
                 log(f"array: {what} finished in {took} s")
             else:
@@ -783,17 +1056,22 @@ class ArrayMixin:
 
         def settle():
             write_fstab(rec)
-            write_atomic(env_or("BB_SNAPRAID_CONF", SNAPRAID_CONF), render_snapraid(rec))
+            write_atomic(env_or("AERIE_SNAPRAID_CONF", SNAPRAID_CONF), render_snapraid(rec))
             os.makedirs(os.path.dirname(CONTENT), exist_ok=True)
+            content_dirs(rec)
             write_record(rec)
 
         def run_snapraid(what, *extra, key=None, timeout=86400):
+            if what == "sync" and rec.get("rebuilding"):
+                say(f"refused: {rec['rebuilding']} is not rebuilt from parity yet, and a sync would drop from the parity every file not back on it\n")
+                return 65
             missing = unmounted_slots(rec)
             if missing:
                 say(f"refused: {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not mounted, and SnapRAID run without "
                     f"{'it' if len(missing) == 1 else 'them'} would write its parity into memory or read a missing disk as emptied: "
                     "nothing run\n")
                 return 65
+            content_dirs(rec)
             _state_set(running=what)
             try:
                 rc = self._sh(job, [snapraid, what, *extra], timeout=timeout)
@@ -803,6 +1081,16 @@ class ArrayMixin:
                 _state_set(**{key: int(time.time())})
             return rc
 
+        # Nothing is formatted, added or swapped under a run, and no disk
+        # joins or leaves while another's rebuild is unfinished: only that
+        # disk's own slot may be replaced again.
+        if action in ("create", "add", "replace"):
+            if _live().get("running"):
+                say(f"refused: a {_state()['running']} is running on the array already; one at a time\n")
+                return "failed", 75
+            if rec.get("rebuilding") and not (action == "replace" and str(cfg.get("which") or "") == rec["rebuilding"]):
+                say(f"refused: {rec['rebuilding']} is not rebuilt from parity yet; Sync now goes on with it, and the array changes after it ends\n")
+                return "failed", 75
         fs = str(cfg.get("fs") or "xfs")
         if action == "create":
             data = [str(x) for x in (cfg.get("data") or []) if isinstance(x, str)]
@@ -889,7 +1177,7 @@ class ArrayMixin:
             if not rec.get("adopted"):
                 say("refused: the mover is for an array taken over, whose pools take new files first\n")
                 return "failed", 66
-            if _state().get("running"):
+            if _live().get("running"):
                 say(f"refused: a {_state()['running']} is running on the array already; one at a time\n")
                 return "failed", 75
             _state_set(running="mover")
@@ -958,6 +1246,12 @@ class ArrayMixin:
             if not uuid:
                 return "failed", 1
             old.update(id=by_id(n), uuid=uuid)
+            # The record names the new disk from here on, and says its
+            # files are not back yet until the rebuild ends well: a sync
+            # before then would take every file not yet rebuilt out of the
+            # parity, so none is run while it is said.
+            if kind == "d":
+                rec["rebuilding"] = f"d{slot}"
             settle()
             if not mount_all():
                 return "failed", 1
@@ -965,18 +1259,22 @@ class ArrayMixin:
                 say(f"rebuilding d{slot} from parity: the array is readable meanwhile, slower\n")
                 rc = run_snapraid("fix", "-d", f"d{slot}")
                 if rc == 0:
+                    rec.pop("rebuilding", None)
+                    write_record(rec)
                     rc = run_snapraid("sync", key="last_sync")
+                else:
+                    _state_set(status=f"d{slot} is not rebuilt from parity yet; Sync now goes on with it")
             else:
                 say(f"rebuilding parity on p{slot}: the array is unprotected until this ends\n")
                 rc = run_snapraid("sync", "-F", key="last_sync")
         elif action == "verify":
-            # Check parity (R163 step 15): every block of every data disk
+            # Check parity: every block of every data disk
             # read back against the parity, not the scrub's sampled part;
             # what differs is corrected only when asked, its count said first.
             if not rec:
                 say("refused: no array here yet\n")
                 return "failed", 66
-            if _state().get("running"):
+            if _live().get("running"):
                 say(f"refused: a {_state()['running']} is running on the array already; one at a time\n")
                 return "failed", 75
             missing = unmounted_slots(rec)
@@ -984,6 +1282,7 @@ class ArrayMixin:
                 say(f"refused: {', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not mounted: nothing is read or corrected "
                     "until every disk of the array is\n")
                 return "failed", 65
+            content_dirs(rec)
             _state_set(running="verify", progress="")
             last = [0.0]
 
@@ -995,7 +1294,10 @@ class ArrayMixin:
                 say("reading every block of every data disk back against the parity: hours for a large array\n")
                 with tempfile.TemporaryDirectory() as td:
                     log1 = os.path.join(td, "scrub.log")
-                    rc, _text = run_watched([snapraid, "scrub", "-p", "full", "-l", log1], say, progressed)
+                    rc, _text = run_watched([snapraid, "scrub", "-p", "full", "-l", log1], say, progressed, job=job)
+                    if getattr(job, "canceled", False):
+                        say("stopped\n")
+                        return "failed", 130
                     c, files = scrub_log(log1)
                     found = c.get("data", 0) + c.get("io", 0) + c.get("file", 0)
                     fixed = unfixed = 0
@@ -1013,7 +1315,10 @@ class ArrayMixin:
                             runs.append([snapraid, "fix"])
                         for k, argv in enumerate(runs):
                             logk = os.path.join(td, f"fix{k}.log")
-                            run_watched([*argv[:1], "-l", logk, *argv[1:]], say, progressed)
+                            run_watched([*argv[:1], "-l", logk, *argv[1:]], say, progressed, job=job)
+                            if getattr(job, "canceled", False):
+                                say("stopped\n")
+                                return "failed", 130
                             ck, _f = scrub_log(logk)
                             fixed += ck.get("recovered", 0)
                             unfixed += ck.get("unrecoverable", 0)
@@ -1031,9 +1336,25 @@ class ArrayMixin:
             if not rec:
                 say("refused: no array here yet\n")
                 return "failed", 66
-            if _state().get("running"):
+            if _live().get("running"):
                 say(f"refused: a {_state()['running']} is running on the array already; one at a time\n")
                 return "failed", 75
+            if action == "sync" and SLOT_RE.fullmatch(str(rec.get("rebuilding") or "")):
+                # A rebuild that stopped half-way goes on before any sync.
+                which = rec["rebuilding"]
+
+                def rebuilt():
+                    now = read_record()
+                    if now.pop("rebuilding", None):
+                        write_record(now)
+                why = self.background_run("fix", [snapraid, "fix", "-d", which], rec=rec, then=rebuilt)
+                if why:
+                    say(f"refused: {why}\n")
+                    return "failed", 75
+                say(f"{which} was not rebuilt from parity to its end, so its rebuild goes on in the background before anything is synced: "
+                    "its progress is on the Storage page; sync once it ends\n")
+                self.hello_again("the array's rebuild went on")
+                return "succeeded", 0
             if action == "check":
                 rc = run_snapraid("status", key="last_check", timeout=3600)
                 _state_set(status=" ".join(job.text().splitlines()[-3:])[:400] if hasattr(job, "text") else "")
@@ -1056,9 +1377,10 @@ class ArrayMixin:
                 return "failed", 64
             # SnapRAID's content files go with it, on the system and on each
             # data disk, or the next array's first sync reads them as this
-            # one's and refuses its disks as changed (B704); on a disk taken
+            # one's and refuses its disks as changed; on a disk taken
             # over from another system they are what this machine added.
-            for path in [env_or("BB_SNAPRAID_CONTENT", CONTENT)] + [os.path.join(slot_mount("d", d), ".snapraid.content") for d in rec.get("data") or []]:
+            for path in [env_or("AERIE_SNAPRAID_CONTENT", CONTENT)] + [os.path.join(slot_mount("d", d), sub, ".snapraid.content")
+                                                                     for d in rec.get("data") or [] for sub in (CONTENT_DIR, "")]:
                 for p_ in (path, path + ".tmp", path + ".lock"):
                     with contextlib.suppress(OSError):
                         os.unlink(p_)
@@ -1083,7 +1405,7 @@ class ArrayMixin:
                     adopt.write_record(arec)
             rec = {}
             write_fstab(rec)
-            for path in (env_or("BB_ARRAY_RECORD", RECORD), env_or("BB_SNAPRAID_CONF", SNAPRAID_CONF), env_or("BB_ARRAY_STATE", STATE)):
+            for path in (env_or("AERIE_ARRAY_RECORD", RECORD), env_or("AERIE_SNAPRAID_CONF", SNAPRAID_CONF), env_or("AERIE_ARRAY_STATE", STATE)):
                 try:
                     os.unlink(path)
                 except OSError:

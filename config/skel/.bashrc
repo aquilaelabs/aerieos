@@ -12,8 +12,8 @@ export PATH="$HOME/.npm-global/bin:$HOME/.local/bin:$PATH"
 export EDITOR="${EDITOR:-nano}"
 export WORKSPACE="${WORKSPACE:-/workspace}"
 
-# Color prompt: user@builderbot:cwd$
-PS1='\[\033[01;32m\]\u@builderbot\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
+# Color prompt: user@host:cwd$
+PS1='\[\033[01;32m\]\u@\h\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ '
 
 alias ll='ls -alFh --color=auto'
 alias la='ls -A --color=auto'
@@ -28,7 +28,7 @@ command -v mise >/dev/null 2>&1 && eval "$(mise activate bash)"
 
 [ -f "$HOME/.bash_aliases" ] && . "$HOME/.bash_aliases"
 
-if [ -z "${BUILDERBOT_MOTD_SHOWN:-}" ]; then
-    export BUILDERBOT_MOTD_SHOWN=1
+if [ -z "${AERIE_MOTD_SHOWN:-}" ]; then
+    export AERIE_MOTD_SHOWN=1
     echo "AerieOS: 'aerie status' for an overview, 'claude' to start a session."
 fi

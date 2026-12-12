@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """bb-session: run a session inside a view of this node that holds only its own
-project (roadmap R35, B156).
+project.
 
 Every session on a node runs as one account, and the node holds every project
 bound to it, so file permissions cannot keep one project's session out of
@@ -13,9 +13,10 @@ mount, PID and IPC namespace in which:
   * the account's home is the only home, and its AerieOS cache holds only
     this project's folder and the account's own;
   * /tmp, /var/tmp and /dev/shm are the session's own, made new with every
-    start, but for what Claude Code keeps there between the turns of one
-    conversation (/tmp/claude-<uid>), which is kept in the project's cache
-    folder and outlives a restart of the session; /run/user is an empty
+    start, but for what a coding agent keeps there between the turns of
+    one conversation (the folder its manifest names, launch.view.tmp),
+    which is kept in the project's cache folder and outlives a restart of
+    the session; /run/user is an empty
     folder, so no user manager's bus or socket of the host's is reached;
   * the agent's stores show only what a session reads: its own CI logs and
     artifacts, and the emulator's logs; jobs, compose files, the runner's
@@ -37,7 +38,7 @@ mount, PID and IPC namespace in which:
 Then it drops to the session account for good (no_new_privs) and runs the
 session under a small init that forwards a stop and reaps what is orphaned.
 
-Where the node keeps each session to its own project's network (R79, on in
+Where the node keeps each session to its own project's network (on in
 the layout file when the agent has set it up), the session also gets a
 network namespace of its own: a veth pair to the node, an address from the
 agent's range, and the agent's resolver file. What it may reach from there
@@ -52,7 +53,7 @@ their shapes and checked as real directories, and the session's environment
 file is read only after the drop, as the session.
 
 On the controller's own machine (a controller installed bare metal that is a
-node of itself, R90) a session is walled off from the controller as well:
+node of itself) a session is walled off from the controller as well:
 the folders /etc/bb-session.wall names (its state, env file, secrets and
 agent socket) are covered in the view, the session must run in a network of
 its own, the session and job accounts must reach none of it, and the
@@ -85,6 +86,19 @@ import subprocess
 import sys
 import time
 
+# The product's words: the slug AerieOS's own cache folder in a home has (a
+# home made before today's has it under an earlier one), from the table,
+# which this file cannot read where it runs as root.
+# >>> the product's words, written from scripts/lib/names by tools/names-carry.py: edit the table, never this block
+SLUG = "aerieos"
+ORIGIN = "builderbot"
+EARLIER_SLUGS = ("builderbot",)
+PREFIX = "AERIE"
+EARLIER_PREFIXES = ("BUILDERBOT", "BB", "AERIEOS")
+RENAMED = {"AERIEOS_SLOT": "OS_SLOT", "AERIEOS_TAG": "RELEASE_TAG", "AERIEOS_TREE": "RELEASE_TREE", "BB_AERIEOS_SLOT": "OS_SLOT_TOOL", "BUILDERBOT_NODE": "NODE_ID", "BUILDERBOT_OS_RELEASE": "ETC_OS_RELEASE", "BUILDERBOT_PROJECT": "JOB_PROJECT", "BUILDERBOT_RUN_DIR": "SDK_RUN_DIR", "BUILDERBOT_WORKSPACE": "JOB_WORKSPACE"}
+HANDED = ("BUILDERBOT_ROLE", "BUILDERBOT_NODE", "BUILDERBOT_JOB", "BUILDERBOT_WORKSPACE", "BUILDERBOT_PROJECT", "BUILDERBOT_CACHE", "BB_TOKEN", "BB_PROJECT", "BB_CONTROLLER", "BB_CONTROLLER_PIN", "BB_NODE", "BB_ACCOUNT_UID", "BB_ACCOUNT_NAME", "BB_TREE", "BB_AGENT", "BB_SLOT", "BB_LIB", "BB_BUILD_REV", "BB_BUILD_AT", "BB_BUILD_VERSION", "BB_BUILD_TAG", "BB_DOCKER_GID", "BB_DEV_DATA", "BB_DEV_DATA_DIR")
+# <<< the end of the product's words
+
 CONF = "/etc/bb-session.conf"
 STAGE = "/run/bb-session"
 PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
@@ -101,9 +115,11 @@ SEES = re.compile(r"(?:/[A-Za-z0-9._-]{1,80}){1,12}")
 SYSTEM = frozenset(("bin", "boot", "dev", "etc", "home", "lib", "lib32", "lib64", "libx32",
                     "lost+found", "nix", "opt", "proc", "root", "run", "sbin", "snap", "sys",
                     "tmp", "usr", "var"))
-# What a session runs from the base home: the launchers on its PATH, what
-# they load, and Claude Code. The rest of that home is its owner's.
-BASE_KEEPS = (".local/bin", ".local/lib", ".local/share/claude", ".npm-global")
+# What a session runs from the base home: the launchers on its PATH and
+# what they load. The rest of that home is its owner's. A coding agent is
+# not among them: its program is its pack's, in the toolchain store, which
+# a view holds read-only whole.
+BASE_KEEPS = (".local/bin", ".local/lib", ".npm-global")
 # What the pane itself knows better than the file bb-tty wrote: sudo keeps
 # these, and the terminal tmux gave the pane is not the one the pty gave bb-tty.
 FROM_PANE = ("TERM", "COLORTERM", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "LC_MESSAGES")
@@ -115,15 +131,16 @@ MNT_DETACH = 2
 CLONE_NEWNS, CLONE_NEWIPC, CLONE_NEWPID = 0x00020000, 0x08000000, 0x20000000
 CLONE_NEWNET = 0x40000000
 CLONE_NEWUSER = 0x10000000
-# An idmapped bind (R125 step 7, B356): open_tree, move_mount and
+# An idmapped bind: open_tree, move_mount and
 # mount_setattr, one number on x86_64 and aarch64 alike (the shared table).
 SYS_OPEN_TREE, SYS_MOVE_MOUNT, SYS_MOUNT_SETATTR = 428, 429, 442
 OPEN_TREE_CLONE, OPEN_TREE_CLOEXEC = 1, 0o2000000
 AT_FDCWD, AT_EMPTY_PATH, MOVE_MOUNT_F_EMPTY_PATH = -100, 0x1000, 0x4
 MOUNT_ATTR_IDMAP = 0x00100000
+MOUNT_ATTR_NOSUID, MOUNT_ATTR_NODEV = 0x2, 0x4
 PR_SET_NO_NEW_PRIVS = 38
 
-# The session network (R79). The folder is the agent's: its resolver file for
+# The session network. The folder is the agent's: its resolver file for
 # sessions, its mark that the firewall table is in place, and a file per
 # session saying which project an address is, which is all the table needs.
 NET_DIR = "/run/bb-session-net"
@@ -139,20 +156,20 @@ def conf():
     """The machine's layout, from the root-owned file the agent writes, over
     the defaults a provisioned node has."""
     c = {"SESSION_USER": "builder", "WORKSPACE": "/workspace", "HOME_ROOT": "",
-         "DATA_STORE": "/var/lib/builderbot/data", "ARTIFACTS_STORE": "/var/lib/builderbot/artifacts",
-         "RUNNER_DIR": "/var/lib/builderbot/runner", "HIDE": "/devdata",
+         # The stores, in the agent's directory unless the layout file says.
+         "DATA_STORE": "", "ARTIFACTS_STORE": "", "RUNNER_DIR": "", "HIDE": "/devdata",
          # The agent's own directory: in the view it holds the stores above
          # and nothing else of what the agent keeps there. Under whichever
          # of its two names is there (below), unless the layout file says.
          "STATE_DIR": "",
          # The scoped toolchain store, whose .bb bundle is the bb and bb-tty a
          # session and the agent run. Empty until the agent writes it, and then
-         # the bundle is read-only in the view (B157).
+         # the bundle is read-only in the view.
          "TOOLCHAINS_STORE": "",
-         # The session network (R79): "on" only where the agent has set it
+         # The session network: "on" only where the agent has set it
          # up, and the range sessions are addressed from.
          "SESSION_NET": "", "SESSION_NET_CIDR": "10.231.0.0/16",
-         # Accounts as their own users (R125): "on" where the agent has made
+         # Accounts as their own users: "on" where the agent has made
          # each account a user that owns its home. Then a terminal starts
          # through `tty`, which asks the controller whose it is, and runs as
          # that account from the root-owned copy of the bundle.
@@ -160,7 +177,7 @@ def conf():
     # Another layout file only for somebody who is not root, which is `plan`
     # run by the suite: `enter` is root through sudo, which resets the
     # environment, and root reads the machine's own file whatever it says.
-    path = os.environ.get("BB_SESSION_CONF", CONF) if os.geteuid() != 0 else CONF
+    path = os.environ.get("AERIE_SESSION_CONF", CONF) if os.geteuid() != 0 else CONF
     said = set()
     try:
         st = os.stat(path)
@@ -173,12 +190,14 @@ def conf():
                         said.add(key)
     except OSError:
         pass
-    # The agent's folder has two names (R204): /var/lib/aerieos, and
-    # /var/lib/builderbot on a machine provisioned before that, one of them
-    # a link to the other or not there at all. Whichever answers; plan reads
-    # every such path by where it really is.
+    # The agent's folder is under today's slug, or an earlier one on a
+    # machine provisioned before, one of them a link to the other or not
+    # there at all. Whichever answers; plan reads every such path by where
+    # it really is.
     if "STATE_DIR" not in said:
         c["STATE_DIR"] = next((d for d in AGENT_DIRS if os.path.isdir(d)), AGENT_DIRS[0])
+    for key, sub in (("DATA_STORE", "data"), ("ARTIFACTS_STORE", "artifacts"), ("RUNNER_DIR", "runner")):
+        c[key] = c[key] or os.path.join(c["STATE_DIR"], sub)
     if not c["HOME_ROOT"]:
         try:
             c["HOME_ROOT"] = pwd.getpwnam(c["SESSION_USER"]).pw_dir
@@ -187,27 +206,38 @@ def conf():
     return c
 
 
-def _repo_name(tree):
-    """The repository's name from the project's origin remote, the last part
-    of its path without .git, or "" (no remote, no git config here)."""
+def _read_nofollow(path, limit=65536):
+    """A regular file's first `limit` bytes as text, every part of its path
+    opened through no link (_src_fd), or "": a session can write the trees
+    this reads as root, and a link there named any file on the machine."""
     try:
-        text = open(f"{tree}/.git/config", encoding="utf-8").read()
+        d = _src_fd(os.path.dirname(path))
     except OSError:
         return ""
-    m = re.search(r'\[remote "origin"\][^\[]*?\burl\s*=\s*(\S+)', text)
-    if not m:
+    try:
+        fd = os.open(os.path.basename(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=d)
+    except OSError:
         return ""
-    name = re.split(r"[/:]", m.group(1).rstrip("/"))[-1]
-    name = name[:-4] if name.endswith(".git") else name
-    return name if re.fullmatch(r"[A-Za-z0-9._-]{1,100}", name) and not name.startswith(".") else ""
+    finally:
+        os.close(d)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return ""
+        return os.read(fd, limit).decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+    finally:
+        os.close(fd)
 
 
-AGENT_DIRS = ("/var/lib/aerieos", "/var/lib/builderbot")
+
+
+AGENT_DIRS = tuple(f"/var/lib/{s}" for s in (SLUG, *EARLIER_SLUGS))
 
 
 def _real(path):
     """A path of the layout by where it really is, "" for none. The agent's
-    folder answers to two names, one a link to the other (R204), and the
+    folder answers to two names, one a link to the other, and the
     layout names its stores under one and its runner under the other: read
     as written, the cover over the folder went on under one name and the
     runner's folder was then looked for under the other, where the cover had
@@ -231,13 +261,45 @@ def _slug(path):
     return re.sub(r"[^A-Za-z0-9]", "-", path)
 
 
+# A session's worktree folder: the account's uid, its agent where it is not
+# the first, its slot past the first (u_xxxxxxxx-codex-2). A copy of
+# scripts/lib/agentids.py's TREE, which this program cannot import (it runs
+# as root on its own path); unit/test_every_agent.py holds the two the same.
+TREE_AGENT = r"[a-z][a-z0-9]{1,15}"
+TREE_UID = r"u_[0-9a-f]{8}"
+TREE = rf"({TREE_UID})(?:-({TREE_AGENT}))?(?:-([2-9]))?"
+_TREE = re.compile(TREE)
+# ...and the same names as a transcript folder's name writes them, where
+# every character that is not a letter or a digit is a dash.
+_TREE_SLUG = TREE.replace("u_", "u-")
+
+
+def tree_of(folder):
+    """(uid, agent, slot) of a session's worktree folder by its name, the
+    agent "" for the first one's, or None for a folder that is no session's."""
+    m = _TREE.fullmatch(str(folder or ""))
+    return (m.group(1), m.group(2) or "", int(m.group(3) or 1)) if m else None
+
+
+def _trees_of(ws, project, account):
+    """The account's own worktrees of a project, every agent's and every
+    slot's, by their folders: [] where there are none."""
+    top = f"{ws}/.worktrees/{project}"
+    try:
+        names = sorted(os.listdir(top))
+    except OSError:
+        return []
+    return [f"{top}/{n}" for n in names if (t := tree_of(n)) and t[0] == account and _real_dir(f"{top}/{n}")]
+
+
 def _ours(entry, ws, project):
     """Whether a folder in the account's transcripts belongs to this project:
     the project's own tree, or one of its worktrees (an account's uid on the
-    end), so a project whose name starts another's never claims it."""
+    end, then any agent and slot), so a project whose name starts another's
+    never claims it."""
     name = _slug(entry)
     return name == _slug(f"{ws}/{project}") or re.fullmatch(
-        re.escape(_slug(f"{ws}/.worktrees/{project}/")) + r"u-[0-9a-f]{8}", name) is not None
+        re.escape(_slug(f"{ws}/.worktrees/{project}/")) + _TREE_SLUG, name) is not None
 
 
 def _inside(path, tops):
@@ -255,7 +317,7 @@ def _top():
     somebody who is not root, which is `plan` run by the suite against a
     stand-in for a machine's top."""
     if os.geteuid() != 0:
-        return os.environ.get("BB_SESSION_ROOT", "").rstrip("/")
+        return os.environ.get("AERIE_SESSION_ROOT", "").rstrip("/")
     return ""
 
 
@@ -264,7 +326,7 @@ def _mounts():
     table writes a space, a tab, a newline and a backslash as octal."""
     path = "/proc/self/mountinfo"
     if os.geteuid() != 0:
-        path = os.environ.get("BB_SESSION_MOUNTS", path)
+        path = os.environ.get("AERIE_SESSION_MOUNTS", path)
     out = []
     try:
         with open(path) as f:
@@ -278,7 +340,7 @@ def _mounts():
 
 
 def net_conf(c):
-    """The session network (R79) when this node keeps each session to its own
+    """The session network when this node keeps each session to its own
     project's network, or None. On only where the agent wrote it on, which it
     does once its firewall table is in place, with the range sessions are
     addressed from: a /30 each, so the range is carved into that many."""
@@ -292,7 +354,7 @@ def net_conf(c):
     return {"base": base, "slots": (1 << bits) // NET_SLOT}
 
 
-# ---- the wall: a node on the controller's own machine (R90) -----------------
+# ---- the wall: a node on the controller's own machine -----------------
 #
 # A controller installed bare metal can be a node of itself
 # (nodes/install-controller.sh). Its installer writes WALL: the controller's
@@ -307,7 +369,10 @@ CONTROLLER_MARKS = ("/etc/aerieos-controller", "/var/lib/aerieos-controller",
                     "/etc/systemd/system/aerieos-controller.service", "/etc/init.d/aerieos-controller",
                     "/etc/sv/aerieos-controller")
 NFT_BINS = ("/usr/sbin/nft", "/sbin/nft", "/usr/bin/nft")
-WALL_TABLE = "builderbot_wall"
+# The wall's table under the slug it was made with, today's or an earlier one.
+WALL_TABLES = tuple(f"{s}_wall" for s in (SLUG, *EARLIER_SLUGS))
+# The table that keeps a session's network to its own space, likewise.
+NET_TABLES = tuple(f"{s}_sessnet" for s in (SLUG, *EARLIER_SLUGS))
 
 
 def wall_conf():
@@ -315,9 +380,9 @@ def wall_conf():
     "" when this machine carries no controller, or a Refused when it does and
     the file is missing or not root's alone. Another file only for somebody
     who is not root, which is the suite."""
-    path = os.environ.get("BB_SESSION_WALL", WALL) if os.geteuid() != 0 else WALL
-    marks = os.environ.get("BB_SESSION_MARKS", "").split(":") if os.geteuid() != 0 \
-        and os.environ.get("BB_SESSION_MARKS") is not None else CONTROLLER_MARKS
+    path = os.environ.get("AERIE_SESSION_WALL", WALL) if os.geteuid() != 0 else WALL
+    marks = os.environ.get("AERIE_SESSION_MARKS", "").split(":") if os.geteuid() != 0 \
+        and os.environ.get("AERIE_SESSION_MARKS") is not None else CONTROLLER_MARKS
     try:
         st = os.stat(path)
     except OSError:
@@ -362,7 +427,7 @@ def wall_faults(c, w, guard=None):
     """What keeps the wall from holding, one sentence each; [] when it holds.
     The session account and the job account may not own, read or enter a
     folder it covers, may not be in the docker group or the controller's,
-    and a session here runs only in a network of its own (R79), with the
+    and a session here runs only in a network of its own, with the
     controller's loopback ports refused to everybody but it and root."""
     if not w:
         return []
@@ -372,10 +437,10 @@ def wall_faults(c, w, guard=None):
         got = _ids(name) if name else None
         if got:
             who[role] = (name, *got)
-    # ...and each account's own user here (R125), which runs that account's
+    # ...and each account's own user here, which runs that account's
     # sessions: held to the same groups as the session account.
     # One already named above (a node whose session account is itself an
-    # account user) is not said twice (B427).
+    # account user) is not said twice.
     named = {uid for _n, uid, _g in who.values()}
     for pw in pwd.getpwall():
         if pw.pw_name.startswith(ACCOUNT_USER):
@@ -386,8 +451,8 @@ def wall_faults(c, w, guard=None):
     banned = {}
     if ctl:
         banned[pwd.getpwnam(w["ACCOUNT"]).pw_gid] = f"{w['ACCOUNT']}'s group"
-    # ...nor in a group that is root on the machine by another door (R90 step
-    # 14): libvirt's runs VMs as root, disk's reads every disk raw, lxd's and
+    # ...nor in a group that is root on the machine by another door:
+    # libvirt's runs VMs as root, disk's reads every disk raw, lxd's and
     # incus-admin's start privileged containers.
     try:
         import grp
@@ -419,7 +484,7 @@ def wall_faults(c, w, guard=None):
                       "controller's own ports (Each session to its own network, on this node's row)")
     if w["PORTS"] and not (guard if guard is not None else _guard_ok()):
         faults.append(f"the controller's loopback ports ({', '.join(map(str, w['PORTS']))}) are not refused to "
-                      "the node's accounts (the nftables table builderbot_wall is not there)")
+                      "the node's accounts (the wall's nftables table is not there)")
     out = []
     for f in faults:
         if f not in out:
@@ -427,12 +492,14 @@ def wall_faults(c, w, guard=None):
     return out
 
 
-def _guard_ok():
+def _guard_ok(tables=WALL_TABLES):
+    """Whether one of `tables` is in the kernel's ruleset now, asked of nft
+    itself: a file saying a table was made says nothing of a ruleset that
+    was flushed since."""
     for nft in NFT_BINS:
         if os.access(nft, os.X_OK):
-            r = subprocess.run([nft, "list", "table", "inet", WALL_TABLE], capture_output=True, timeout=10,
-                               check=False)
-            return r.returncode == 0
+            return any(subprocess.run([nft, "list", "table", "inet", t], capture_output=True, timeout=10,
+                                      check=False).returncode == 0 for t in tables)
     return False
 
 
@@ -482,7 +549,7 @@ def args(argv):
             out.setdefault("reads", []).append(argv[i + 1])
             i += 2
             continue
-        # Another repository of this project (R136), once each: its tree
+        # Another repository of this project, once each: its tree
         # and its worktrees are in the view to write, as the project's own
         # are, since one session works in every repository of a project.
         if a == "--works" and i + 1 < len(argv):
@@ -494,7 +561,7 @@ def args(argv):
             out.setdefault("sees", []).append(argv[i + 1])
             i += 2
             continue
-        # A toolchain this project's sessions may not use (R77), once per
+        # A toolchain this project's sessions may not use, once per
         # toolchain: its directory in the store is hidden from the view.
         if a == "--off" and i + 1 < len(argv):
             if not re.fullmatch(r"[a-z][a-z0-9._-]{1,60}", argv[i + 1]):
@@ -502,7 +569,7 @@ def args(argv):
             out.setdefault("off", []).append(argv[i + 1])
             i += 2
             continue
-        # The card is not this session's to compute on (R102): the node's
+        # The card is not this session's to compute on: the node's
         # switch is off, or the project's. A word and its value, like every
         # option here, so the launcher line stays one a respawn reads back.
         if a == "--cuda" and i + 1 < len(argv):
@@ -519,7 +586,7 @@ def plan(c, a, uid, wall=None):
     """The mounts that make the view, as a list of steps, after checking
     everything they rest on. Pure: it reads the file system and changes
     nothing, so `plan` shows exactly what `enter` would do. `wall` is the
-    controller's, where this machine carries one (R90), read here when the
+    controller's, where this machine carries one, read here when the
     caller has not."""
     wall = wall_conf() if wall is None else wall
     ws, home_root = c["WORKSPACE"].rstrip("/"), c["HOME_ROOT"].rstrip("/")
@@ -569,23 +636,25 @@ def plan(c, a, uid, wall=None):
     # first cover kept. A cache that is itself a link is refused rather than
     # left untrimmed: that would put every other project's token in view.
     caches = {}
-    # Everything under u/<account> is that account's and nobody else's (B159);
+    # Everything under u/<account> is that account's and nobody else's;
     # machine/ is this box's and is shared on purpose.
     for h, keep in [(home, tuple(f"u/{account}/project/{p}" for p in [project] + works)
                      + (f"u/{account}/account", "machine"))] \
             + ([(home_root, ("machine",))] if base else []):
-        path = f"{h}/.cache/builderbot"
-        if os.path.lexists(path) and not _real_dir(path):
-            raise Refused(f"bb-session: {path} is not a directory, so the view could not leave other spaces out of it")
-        if _real_dir(path):
-            # Where it really is, which is one of the two places it can be:
-            # the home's own .cache, or the base home's that an account's
-            # .cache links to. A .cache the account pointed anywhere else
-            # chose what the view binds from (R247 step 5).
-            real = os.path.realpath(path)
-            if real not in {f"{os.path.realpath(x)}/.cache/builderbot" for x in (home, home_root) if x}:
-                raise Refused(f"bb-session: {path} leads to {real}, not to a home's own cache")
-            caches.setdefault(real, set()).update(keep)
+        # Under each name the folder has had: a home made before keeps its own.
+        for slug in (SLUG, *EARLIER_SLUGS):
+            path = f"{h}/.cache/{slug}"
+            if os.path.lexists(path) and not _real_dir(path):
+                raise Refused(f"bb-session: {path} is not a directory, so the view could not leave other spaces out of it")
+            if _real_dir(path):
+                # Where it really is, which is one of the two places it can be:
+                # the home's own .cache, or the base home's that an account's
+                # .cache links to. A .cache the account pointed anywhere else
+                # chose what the view binds from.
+                real = os.path.realpath(path)
+                if real not in {f"{os.path.realpath(x)}/.cache/{slug}" for x in (home, home_root) if x}:
+                    raise Refused(f"bb-session: {path} leads to {real}, not to a home's own cache")
+                caches.setdefault(real, set()).update(keep)
     caches = sorted(caches.items())
     data, art = _real(c["DATA_STORE"]), _real(c["ARTIFACTS_STORE"])
     store = _real(c.get("TOOLCHAINS_STORE"))
@@ -622,7 +691,7 @@ def plan(c, a, uid, wall=None):
     # one of these, so that one can be put back inside it, and hidden whole
     # where it holds none. It is decided by what is kept and never by what
     # is known to be there, so a share mounted on the node next month is out
-    # of every view without anybody naming it (B378: the view used to cover
+    # of every view without anybody naming it (the view used to cover
     # the projects share, the two stores and what HIDE named, and a session
     # listed other projects' container data, the dev instance's projects
     # and the base home's keys).
@@ -680,7 +749,7 @@ def plan(c, a, uid, wall=None):
     shown = [(i, p) for i, p in enumerate(sees) if _inside(p, covers)]
     for i, p in shown:
         steps.append(("bind", p, f"{STAGE}/sees{i}"))
-    # The GPU display's socket (R20): /tmp is the session's own below, so
+    # The GPU display's socket: /tmp is the session's own below, so
     # the X server's socket directory is staged here and bound back, and a
     # `aerie emu start` inside the session finds :0.
     x11 = _real_dir("/tmp/.X11-unix")
@@ -702,7 +771,7 @@ def plan(c, a, uid, wall=None):
     # and among those the other projects' transcripts empty.
     steps.append(("tmpfs", ws, "mode=0755"))
     # The trees mapped to the account's own user where it is one and they
-    # are another's (R125 step 7): bindmap, which main() makes a namespace
+    # are another's: bindmap, which main makes a namespace
     # for; its transcripts are its own already.
     trees = [x for p in [project] + works for x in (p, f".worktrees/{p}")]
     for rel in trees + [f".claude/{account}"]:
@@ -713,20 +782,27 @@ def plan(c, a, uid, wall=None):
     for r in reads:
         steps.append(("bindro", f"{STAGE}/ws/{r}", f"{ws}/{r}"))
     # The account's transcripts: this project's stay, a read project's are
-    # there to read (the account's own conversations there, read-only, the
-    # operator's ask of 29 Sep), and every other project's are not there at
-    # all, not even by name (B379): the folder is covered and only those are
+    # there to read (the account's own conversations there, read-only),
+    # and every other project's are not there at
+    # all, not even by name: the folder is covered and only those are
     # put back. This project's own two (its tree and the account's worktree
     # of it, named as Claude Code names them) are made first where they are
     # not yet, so a first conversation's folder lands on the disk rather
     # than on the cover and is kept.
     transcripts = f"{ws}/.claude/{account}/projects"
     if _real_dir(transcripts):
-        mine = {_slug(f"{ws}/{p}") for p in [project] + works} \
-            | {_slug(f"{ws}/.worktrees/{p}/{account}") for p in [project] + works}
-        # ...and the folder the session starts in, which is what Claude Code
-        # names its folder after, where that is somewhere inside the two.
-        if cwd and _inside(cwd, [d for p in [project] + works for d in (f"{ws}/{p}", f"{ws}/.worktrees/{p}/{account}")]):
+        # Every tree of the account's: the space's own, and its worktree for
+        # every agent and every slot (u_xxxxxxxx-codex, u_xxxxxxxx-2), not
+        # only the first agent's first, whose conversations were otherwise
+        # written on the cover and lost when the session ended.
+        owned = [d for p in [project] + works for d in [f"{ws}/{p}", f"{ws}/.worktrees/{p}/{account}", *_trees_of(ws, p, account)]]
+        mine = {_slug(d) for d in owned}
+        # ...and the folder the session starts in, which is what an agent
+        # names its folder after, where that is somewhere inside them or in
+        # a tree of the account's not made yet.
+        rel = cwd.split("/") if cwd.startswith(f"{ws}/.worktrees/") else []
+        made = len(rel) > len(ws.split("/")) + 2 and (tree_of(rel[len(ws.split("/")) + 2]) or ("",))[0] == account
+        if cwd and (_inside(cwd, owned) or made):
             mine.add(_slug(cwd))
         for name in sorted(mine):
             if not os.path.lexists(f"{transcripts}/{name}"):
@@ -741,22 +817,16 @@ def plan(c, a, uid, wall=None):
     # Homes: the account's own is the only one. The base home is another's
     # (on a node every account is homed under users/, and the session
     # account's own home is the base): in the view it is new, and holds what
-    # a session runs from it, read-only (B157), and the account's home.
+    # a session runs from it, read-only, and the account's home.
     # Every session runs as the account that owns it, so its permissions
     # kept nothing back: the Claude login and history were hidden by name,
     # and the keys, the shell history and the settings beside them were
-    # there to read (B378).
-    launcher = f"{home_root}/.local/bin/claude" if home_root else ""
-    real = os.path.realpath(launcher) if launcher and os.path.exists(launcher) else ""
+    # there to read.
     if base and _real_dir(home_root):
         steps.append(("tmpfs", home_root, "mode=0755"))
         for rel in BASE_KEEPS:
             if _real_dir(f"{home_root}/{rel}"):
                 steps.append(("bindro", f"{STAGE}/base/{rel}", f"{home_root}/{rel}"))
-        # The launcher's own file where it is anywhere else in that home.
-        if real and os.path.isfile(real) and _inside(real, (home_root,)) \
-                and not _inside(real, [f"{home_root}/{rel}" for rel in BASE_KEEPS]):
-            steps.append(("bindro", f"{STAGE}/base/{real[len(home_root) + 1:]}", real))
     if _real_dir(users):
         steps.append(("tmpfs", users, "mode=0755"))
         if base:
@@ -771,10 +841,10 @@ def plan(c, a, uid, wall=None):
     # The agent's stores: what a session reads, and nothing else.
     if data and _real_dir(data):
         steps.append(("tmpfs", data, "mode=0755"))
-        # This project's own emulator folder, not every project's (the
-        # operator, 12 Oct); and its CI logs under its name and under its
+        # This project's own emulator folder, not every project's;
+        # and its CI logs under its name and under its
         # repository's, which is the name the workflows file them by.
-        repo = _repo_name(f"{ws}/{project}")
+        repo = repo_of(project)
         rels = [f"emu/{project}", f"ci-logs/{project}"] + ([f"ci-logs/{repo}"] if repo and repo != project else [])
         for rel in rels:
             if _real_dir(f"{data}/{rel}"):
@@ -787,10 +857,10 @@ def plan(c, a, uid, wall=None):
     # agent runs for a job (as the enrolled account, in the docker group), on
     # the shared store the squash makes writable by the session account. So a
     # session could rewrite what another account's session, or a job, then
-    # executes. Read-only in the view (B157): the session still reads and runs
+    # executes. Read-only in the view: the session still reads and runs
     # it, and cannot change it.
     #
-    # ...and so is every toolchain beside it (B163). Each one's bin is on a
+    # ...and so is every toolchain beside it. Each one's bin is on a
     # session's PATH and a job's ahead of /usr/bin, so a writable store let a
     # session drop a `git` into jdk/bin that the next job ran as the job
     # account, which is in the docker group. Installing and updating a
@@ -804,61 +874,22 @@ def plan(c, a, uid, wall=None):
     # a layer of its own over it (below, once /tmp is the session's): what it
     # writes is its own and goes with it. The tree itself stays read-only: it
     # was writable but for bin/, and a session that changed bin/cache's dart
-    # had other spaces' sessions and the jobs run it (B888, R247 step 5).
+    # had other spaces' sessions and the jobs run it.
     flutter = ""
     if store and _real_dir(store):
-        steps.append(("bindro", store_from, store))
+        # ...with everything mounted in it: a toolchain the node keeps on
+        # its own disk is mounted at its place in the store.
+        steps.append(("bindrodeep", store_from, store))
         if beside:
             steps.append(("bindro", beside_from, beside))
         if _real_dir(f"{store}/flutter/bin/cache"):
             flutter = f"{store}/flutter"
-    # ...and the claude every account's session runs, for the same reason and
-    # the other half of B157. `.local` is one of the shared dotfiles, so every
-    # account's ~/.local is a link to the base home's: one session could
-    # rewrite the binary the next account's session execs. Read-only here.
-    #
-    # The FILE and not the directory: .local/bin also takes `pip install
-    # --user` and anything else a session installs for itself, which is the
-    # session's own to write and no one else's to run.
-    #
-    # What this costs, and it is the point: claude cannot update itself from
-    # inside a session any more. Updating it is the provisioner's, or a person
-    # on the node outside a view, which is the same bargain as the bundle.
-    #
-    # TWO SHAPES, both real and measured: a plain wrapper script at
-    # .local/bin/claude (the dev VM), and a symlink there pointing into
-    # .local/share/claude/versions/<version>, a 228MB binary (this box). The
-    # first version of this bound only a regular file and so did nothing at all
-    # on the second, which is the shape the controller's own node has.
-    #
-    # So: the file the name RESOLVES to, whichever shape it is, and the
-    # versions directory beside it, because a session that cannot overwrite
-    # 2.1.273 can otherwise write 2.1.274 and wait.
-    #
-    # What this alone did not stop was a session replacing the
-    # .local/bin/claude SYMLINK itself, since a bind cannot hold a symlink
-    # down. The base home being read-only in the view, below, is what stops
-    # that: nothing in it can be replaced any more, and an account's own
-    # pip --user installs go to its own home (common.sh, unshare_dotfiles).
-    #
-    # Where the account's home is the base home there is no new home to put
-    # them in, and they are made read-only where they are. Where it is not,
-    # they are among what the new base home holds, above, and only a
-    # launcher kept outside every home is left to do here.
-    if home_root and not (base and _real_dir(home_root)):
-        shared = f"{home_root}/.local/share/claude/versions"
-        if _real_dir(shared):
-            steps.append(("bindro", shared, shared))
-        if real and os.path.isfile(real) and not real.startswith(shared + "/"):
-            steps.append(("bindro", real, real))
-    elif real and os.path.isfile(real) and not _inside(real, (home_root,)):
-        steps.append(("bindro", real, real))
     # What the layout names to hide, where it is not out of sight already:
     # under a cover it is not there to mount on.
     for hidden in [_real(x) for x in [c["RUNNER_DIR"]] + c["HIDE"].split(":") if x]:
         if _real_dir(hidden) and not _inside(hidden, out_of_sight):
             steps.append(("hide", hidden))
-    # ...and, on the controller's own machine (R90), everything the wall
+    # ...and, on the controller's own machine, everything the wall
     # names: the controller's state, env file, secrets and agent socket.
     # Under /var, /etc and /run, which are the system's own and stay in the
     # view, so each is covered by name; one already out of sight is not
@@ -870,7 +901,7 @@ def plan(c, a, uid, wall=None):
             steps.append(("hide", p))
         elif os.path.lexists(p):
             steps.append(("hidefile", os.path.realpath(p)))
-    # ...and the toolchains this project's settings switch off (R77): a
+    # ...and the toolchains this project's settings switch off: a
     # session neither runs nor reads what is not there. Whether or not the
     # store sits under a cover: on a node it does, and is bound back into
     # the view above, so "out of sight already" would skip every one.
@@ -886,11 +917,11 @@ def plan(c, a, uid, wall=None):
         steps.append(("overlay", flutter, "/tmp/.bb-flutter"))
     # The host's per-user runtime folders: a user manager's bus there runs
     # a command as the session account outside every view (systemd-run
-    # --user), and podman's and an ssh agent's sockets are there too (R247
-    # step 5). Covered; nothing in a session uses them.
+    # --user), and podman's and an ssh agent's sockets are there too.
+    # Covered; nothing in a session uses them.
     if _real_dir("/run/user"):
         steps.append(("tmpfs", "/run/user", "mode=0755"))
-    # The container daemons' sockets (B308): the daemon is the node's and
+    # The container daemons' sockets: the daemon is the node's and
     # its group keeps a session out today, and the briefing says a session
     # has no socket at all, which was not so. One usermod or chmod on the
     # node and every session was root there; now there is nothing to widen.
@@ -906,7 +937,7 @@ def plan(c, a, uid, wall=None):
         if is_sock and real not in covered:
             covered.add(real)
             steps.append(("hidefile", real))
-    # No computing on the NVIDIA card from this session (R102): the
+    # No computing on the NVIDIA card from this session: the
     # unified-memory device CUDA cannot start without is covered, and
     # nothing else. The card's other nodes stay, because the emulator's GPU
     # rendering opens those from inside the session and is its own switch;
@@ -922,46 +953,42 @@ def plan(c, a, uid, wall=None):
                 steps.append(("hidefile", real))
     if x11:
         steps.append(("bind", f"{STAGE}/x11", "/tmp/.X11-unix"))
-    # What Claude Code keeps between the turns of one conversation (the
-    # files it was told to put in its scratchpad, what its background
-    # commands printed) is under /tmp/claude-<uid>, by the conversation's
-    # own id. A session is started again on the same conversation whenever
-    # the controller is updated, and each start made /tmp new: a session
-    # lost its scripts and measurements twice in a day, between two
-    # prompts of one conversation (B376). The launcher makes the folder in
-    # the project's cache as the session account; only one that is a
-    # directory of that account's own is bound, and one that is not leaves
-    # /tmp as it was.
+    # What a coding agent keeps that its view has to give a place for, as
+    # its manifest says (launch.view, read from the bundle root keeps):
+    #   tmp  a folder of its own under /tmp, kept between the turns of one
+    #        conversation by the conversation's own id (the files it was
+    #        told to put in its scratchpad, what its background commands
+    #        printed). A session is started again on the same conversation
+    #        whenever the controller is updated, and each start made /tmp
+    #        new: a session lost its scripts and measurements twice in a
+    #        day, between two prompts of one conversation.
+    #   own  a folder under its own in the home whose files it names BY ITS
+    #        PID. Each view has its own pid namespace, so the program is the
+    #        same pid in every one, and an account's sessions on one node
+    #        all wrote one file: it held one session's id with another
+    #        project's folder and name.
+    # The launcher makes each folder in the project's cache as the session
+    # account, under the agent's id; only one that is a directory of that
+    # account's own is bound, and one that is not leaves the view as it was.
     try:
         whose = uid if uid is not None else pwd.getpwnam(c["SESSION_USER"]).pw_uid
     except KeyError:
         whose = None
-    for i, (cache, _keep) in enumerate(caches if whose is not None else []):
-        kept = f"u/{account}/project/{project}/scratch"
-        try:
-            st = os.lstat(f"{cache}/{kept}")
-        except OSError:
-            continue
-        if stat.S_ISDIR(st.st_mode) and st.st_uid == whose:
-            steps.append(("bind", f"{STAGE}/cache{i}/{kept}", f"/tmp/claude-{whose}"))
-            break
-    # ...and its register of running sessions, ~/.claude/sessions, one file
-    # per session NAMED BY ITS PID. Each view has its own pid namespace, so
-    # Claude Code is pid 9 in every one, and an account's sessions on one
-    # node all wrote 9.json and 9.<hash>.key: the file held one session's id
-    # with another project's folder and name, and Remote Control in the
-    # Claude app did not show them (B522). A folder of the project's own,
-    # made by the launcher like the scratch one, is bound over it.
-    for i, (cache, _keep) in enumerate(caches if whose is not None else []):
-        kept = f"u/{account}/project/{project}/claude-sessions"
-        try:
-            st = os.lstat(f"{cache}/{kept}")
-        except OSError:
-            continue
-        if stat.S_ISDIR(st.st_mode) and st.st_uid == whose:
-            steps.append(("bind", f"{STAGE}/cache{i}/{kept}", f"{home}/.claude/sessions"))
-            break
-    # A network of its own (R79): the agent's resolver file over the node's,
+    for agent, view in agent_views(c) if whose is not None else ():
+        for part, target in (("tmp", f"/tmp/{view['tmp'].replace('{uid}', str(whose))}" if view.get("tmp") else ""),
+                             ("own", f"{home}/{view['own']}" if view.get("own") else "")):
+            if not target:
+                continue
+            for i, (cache, _keep) in enumerate(caches):
+                kept = f"u/{account}/project/{project}/view/{agent}/{part}"
+                try:
+                    st = os.lstat(f"{cache}/{kept}")
+                except OSError:
+                    continue
+                if stat.S_ISDIR(st.st_mode) and st.st_uid == whose:
+                    steps.append(("bind", f"{STAGE}/cache{i}/{kept}", target))
+                    break
+    # A network of its own: the agent's resolver file over the node's,
     # which names a resolver on the node's loopback that the session's own
     # namespace cannot reach; then the agent's folder out of sight, since it
     # says which project every other session's address is.
@@ -1009,11 +1036,14 @@ def _sys(nr, *argv):
 
 def idmap_userns(owner, account):
     """A user namespace that maps the trees' owner (uid, gid) onto the
-    account's user (uid, gid), as an fd, for an idmapped bind (R125 step 7):
+    account's user (uid, gid), as an fd, for an idmapped bind:
     made before the session's own namespaces, while /proc is the node's, by a
     child that enters it and waits while this side writes its one-line maps.
-    None where the kernel will not."""
+    None where the kernel will not, and for root on either side: a tree
+    root owns is not one to write as the account, nor an account root."""
     (ou, og), (au, ag) = owner, account
+    if 0 in (ou, og, au, ag):
+        return None
     ready_r, ready_w = os.pipe()
     hold_r, hold_w = os.pipe()
     pid = os.fork()
@@ -1052,7 +1082,9 @@ def _bind_idmapped(src, target, userns):
     try:
         fd = _sys(SYS_OPEN_TREE, ctypes.c_int(AT_FDCWD), src.encode(),
                   ctypes.c_uint(OPEN_TREE_CLONE | OPEN_TREE_CLOEXEC))
-        attr = _MountAttr(MOUNT_ATTR_IDMAP, 0, 0, userns)
+        # ...and with no set-id program or device node honored through it,
+        # as every other mount of the view.
+        attr = _MountAttr(MOUNT_ATTR_IDMAP | MOUNT_ATTR_NOSUID | MOUNT_ATTR_NODEV, 0, 0, userns)
         _sys(SYS_MOUNT_SETATTR, ctypes.c_int(fd), b"", ctypes.c_uint(AT_EMPTY_PATH),
              ctypes.byref(attr), ctypes.c_size_t(ctypes.sizeof(attr)))
         _sys(SYS_MOVE_MOUNT, ctypes.c_int(fd), b"", ctypes.c_int(AT_FDCWD), target.encode(),
@@ -1106,20 +1138,51 @@ def _bind_nofollow(src, target):
 
 
 _USERNS = None
+# ...and one for a tree of the toolchain store a session writes its own
+# layer over (flutter), whose owner is the node's job account and not the
+# space's trees' owner: made by main() the same way, when the plan has such
+# a layer and the tree is not the session account's already.
+_USERNS_TOOLS = None
 
 
 def _mkdirs(path, uid, gid):
     """Directories on a tmpfs this process mounted a moment ago, given to the
-    session account so its own folders sit in folders it can use."""
-    parts, cur = path.strip("/").split("/"), ""
-    for p in parts:
-        cur += "/" + p
-        if not os.path.isdir(cur):
-            os.mkdir(cur, 0o755)
-            # Never through a link: on a real home a racing session could
-            # swap the folder just made for one, and root's chown would go
-            # wherever it pointed (B511).
-            os.lchown(cur, uid, gid)
+    session account so its own folders sit in folders it can use.
+
+    Made a part at a time from descriptors opened through no link, and
+    never through a link anybody but root made: some targets are in a real
+    home the account writes, and ~/.claude made a link to any folder had
+    root make sessions/ there. A link root made (/home onto
+    /var/home) is the machine's own, and the walk goes on from where it
+    points. Every folder made is given to the account by its name in the
+    folder just opened, never through a link."""
+    flags = os.O_PATH | os.O_NOFOLLOW | os.O_DIRECTORY | os.O_CLOEXEC
+    parts, done, hops = [x for x in path.split("/") if x], "", 0
+    fd = os.open("/", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
+    try:
+        i = 0
+        while i < len(parts):
+            part = parts[i]
+            if part in (".", ".."):
+                raise OSError(errno.EINVAL, f"{path} climbs with {part}")
+            try:
+                st = os.stat(part, dir_fd=fd, follow_symlinks=False)
+            except FileNotFoundError:
+                os.mkdir(part, 0o755, dir_fd=fd)
+                os.chown(part, uid, gid, dir_fd=fd, follow_symlinks=False)
+                st = os.stat(part, dir_fd=fd, follow_symlinks=False)
+            if stat.S_ISLNK(st.st_mode):
+                if st.st_uid != 0 or hops >= 8:
+                    raise OSError(errno.ELOOP, f"{path} has a link along it at {done}/{part} that root did not make")
+                parts, i, done, hops = [x for x in os.path.realpath(f"{done}/{part}").split("/") if x] + parts[i + 1:], 0, "", hops + 1
+                os.close(fd)
+                fd = os.open("/", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
+                continue
+            nfd = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd, done, i = nfd, f"{done}/{part}", i + 1
+    finally:
+        os.close(fd)
 
 
 def apply(steps, uid, gid):
@@ -1135,7 +1198,7 @@ def apply(steps, uid, gid):
 
 
 def _apply(step, uid, gid):
-    kind, target = step[0], step[-1] if step[0] in ("bind", "bindmap", "bindmine", "bindro", "bindrw", "bindfile") else step[1]
+    kind, target = step[0], step[-1] if step[0] in ("bind", "bindmap", "bindmine", "bindro", "bindrodeep", "bindrw", "bindfile") else step[1]
     if kind == "private":
         _mount(None, "/", None, MS_REC | MS_PRIVATE)
     elif kind == "proc":
@@ -1153,7 +1216,7 @@ def _apply(step, uid, gid):
         if src.startswith(STAGE + "/"):
             # From the staged host, through folders the account owns: a
             # link it left along the path led the bind to another account's
-            # token and session (R247 step 5). Opened a part at a time
+            # token and session. Opened a part at a time
             # through no link, and bound from what was opened.
             _bind_nofollow(src, target)
         else:
@@ -1161,7 +1224,7 @@ def _apply(step, uid, gid):
     elif kind == "bindmap":
         # A tree of the session's project, its worktrees and its works,
         # with their owner read as the account's own user and written as
-        # the owner (R125 step 7, B356): a session that runs as its own
+        # the owner: a session that runs as its own
         # user can write its tree and its git reads it as its own. A plain
         # bind where the filesystem will not map one (a share squashes
         # every writer to one owner already).
@@ -1170,7 +1233,7 @@ def _apply(step, uid, gid):
             _mkdirs(target, uid, gid)
         if _USERNS is None or not _bind_idmapped(src, target, _USERNS):
             _mount(src, target, None, MS_BIND | MS_REC)
-    elif kind == "bindro":
+    elif kind in ("bindro", "bindrodeep"):
         # A read-only bind of a directory onto itself: bind first, then
         # remount read-only, which is the only way the flag takes on a bind.
         # The view's root is private, so this is read-only here and nowhere
@@ -1194,6 +1257,16 @@ def _apply(step, uid, gid):
                     pass
         _mount(src, target, None, MS_BIND | MS_REC)
         _mount(src, target, None, MS_BIND | MS_REMOUNT | MS_RDONLY)
+        if kind == "bindrodeep":
+            # What is mounted under it came along with the bind, each as
+            # writable as it was, and a remount takes one mount: a toolchain
+            # the node keeps on its own disk (the agent's tc_place, for one
+            # whose lock a share refuses) stayed writable under the
+            # read-only store. Each is made read-only here too, the
+            # shallowest first, and one that will not be ends the start.
+            under = target.rstrip("/") + "/"
+            for below in sorted({m for m in _mounts() if m.startswith(under)}, key=len):
+                _mount(None, below, None, MS_BIND | MS_REMOUNT | MS_RDONLY)
     elif kind == "bindrw":
         # A writable bind INSIDE a read-only one. A bind copies the flags
         # of the mount it is taken from, read-only included (measured on
@@ -1204,18 +1277,54 @@ def _apply(step, uid, gid):
         _mount(src, target, None, MS_BIND | MS_REC)
         _mount(src, target, None, MS_BIND | MS_REMOUNT)
     elif kind == "overlay":
-        # The session's own layer over a read-only tree (flutter, B888): its
-        # upper and work folders in the session's own /tmp, root's, which the
-        # overlay writes as its mounter. A filesystem that will not have it
-        # leaves the tree read-only, said, never writable.
+        # The session's own layer over a read-only tree (flutter): its
+        # upper and work folders in the session's own /tmp. A filesystem
+        # that will not have it leaves the tree read-only, said, never
+        # writable.
+        #
+        # An overlay's top folder is its upper's, owner and mode: made
+        # root's and 0700, the session account could not so much as list
+        # the tree, and flutter was "not found" with its bin on the PATH.
+        # And what a session writes there (flutter's lock and stamps under
+        # bin/cache) it writes as itself, into folders that are the tree's
+        # owner's: the job account's on a node's own disk, where no share
+        # maps every writer to one. So the tree is read through a mapping
+        # that makes its owner the session account (an idmapped copy of its
+        # mount, as the space's own trees are), the upper folder is the
+        # session account's with the tree's own mode, and what is written
+        # lands in that layer as the session's. Where the tree cannot be
+        # mapped (a share, an older kernel) the layer still opens, read as
+        # the tree is: listed and run, and a write refused as before.
         over = step[2]
         try:
-            for d in (over, f"{over}/upper", f"{over}/work"):
+            low = os.stat(target)
+            for d in (over, f"{over}/work"):
                 os.makedirs(d, mode=0o700, exist_ok=True)
                 os.chown(d, 0, 0)
                 os.chmod(d, 0o700)
-            _mount("overlay", target, "overlay", MS_NOSUID | MS_NODEV,
-                   f"lowerdir={target},upperdir={over}/upper,workdir={over}/work")
+            lower, owner = target, (low.st_uid, low.st_gid)
+            if (low.st_uid, low.st_gid) == (uid, gid):
+                pass
+            elif _USERNS_TOOLS is not None:
+                mapped = f"{over}/lower"
+                os.makedirs(mapped, mode=0o700, exist_ok=True)
+                if _bind_idmapped(target, mapped, _USERNS_TOOLS):
+                    lower, owner = mapped, (uid, gid)
+            upper = f"{over}/upper"
+            os.makedirs(upper, mode=0o700, exist_ok=True)
+            os.chown(upper, *owner)
+            os.chmod(upper, stat.S_IMODE(low.st_mode) or 0o755)
+            try:
+                _mount("overlay", target, "overlay", MS_NOSUID | MS_NODEV,
+                       f"lowerdir={lower},upperdir={upper},workdir={over}/work")
+            except OSError:
+                if lower == target:
+                    raise
+                # An overlay that will not take a mapped tree under it: over
+                # the tree as it is, then, its owner's.
+                os.chown(upper, low.st_uid, low.st_gid)
+                _mount("overlay", target, "overlay", MS_NOSUID | MS_NODEV,
+                       f"lowerdir={target},upperdir={upper},workdir={over}/work")
         except OSError as e:
             print(f"bb-session: {target} is read-only in this session ({e.strerror or e}): "
                   "a flutter command that writes its lock will say so", file=sys.stderr)
@@ -1223,7 +1332,7 @@ def _apply(step, uid, gid):
         _mount("tmpfs", target, "tmpfs", MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0500")
     elif kind == "make":
         # A folder made on the disk, before a cover goes over its parent,
-        # so the bind that puts it back has something to bind (B379). Made
+        # so the bind that puts it back has something to bind. Made
         # as the session account, the way Claude Code would have made it:
         # root's mkdir and chown are refused on a share that squashes root.
         pid = os.fork()
@@ -1241,8 +1350,7 @@ def _apply(step, uid, gid):
         # This project's own transcripts put back over the cover; where
         # the folder could not be made there is nothing to bind, and the
         # session still starts. A folder itself, never a link: root's
-        # bind followed one into a folder the account could not reach
-        # (B518).
+        # bind followed one into a folder the account could not reach.
         if _real_dir(step[1]):
             _mkdirs(target, uid, gid)
             _mount(step[1], target, None, MS_BIND | MS_REC)
@@ -1297,8 +1405,11 @@ def _ip4(n):
 def net_ready():
     """The agent's half, before a session is given a network of its own: its
     folder, its resolver file and its mark that the firewall table is in
-    place, each root's and nobody else's to write. A dir fd, for the parent
-    to take its file back out after the view has covered the folder."""
+    place, each root's and nobody else's to write, and the table itself,
+    looked for now: the mark outlives a ruleset flushed under it until the
+    agent next looks, and a session started then would reach every port
+    the table refuses. A dir fd, for the parent to take its file back out
+    after the view has covered the folder."""
     why = ""
     try:
         st = os.lstat(NET_DIR)
@@ -1312,6 +1423,8 @@ def net_ready():
         why = f"{e.filename} is not there"
     except OSError as e:
         why = str(e)
+    if not why and not _guard_ok(NET_TABLES):
+        why = "its firewall table is not in place"
     if why:
         raise Refused("bb-session: this node keeps each session to its own space's network, and the "
                       f"agent has not set that up: {why}. Its row on the Nodes page says why")
@@ -1350,7 +1463,7 @@ def net_attach(net, pid, project, dfd):
             os.unlink(f"s{k}.json", dir_fd=dfd)
         # By the namespace's file, not its pid: this side unshared a PID
         # namespace before forking the init, so the ip it runs is in that
-        # namespace, where the init's pid here names nothing (B325). The
+        # namespace, where the init's pid here names nothing. The
         # file under this side's /proc is the init's whatever ip sees.
         _ip("link", "add", host_if, "type", "veth", "peer", "name", "eth0", "netns", f"/proc/{pid}/ns/net")
         try:
@@ -1477,7 +1590,7 @@ def _default_signals():
         signal.signal(s, signal.SIG_DFL)
 
 
-# An account's own user on a node (R125): bbu- and the account's eight hex
+# An account's own user on a node: bbu- and the account's eight hex
 # digits, made by the agent, owning the account's home.
 ACCOUNT_USER = "bbu-"
 
@@ -1494,7 +1607,7 @@ def account_user(account):
 
 def caller(c, account=""):
     """(name, uid, gid) of who started this through sudo: the session
-    account, or, where accounts are their own users (R125), the user of the
+    account, or, where accounts are their own users, the user of the
     account the session is for, and no other account's."""
     if os.geteuid() != 0:
         raise Refused("bb-session: this runs as root, through sudo")
@@ -1512,44 +1625,88 @@ def caller(c, account=""):
 
 
 PROJECT_DIR = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
-AGENT_IDS = ("claude", "codex", "copilot", "grok", "open")
 PACK_AGENT = re.compile(r"[a-z][a-z0-9]{1,15}")
 BRANCH_TAIL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._@-]{0,79}")
 
 
-def pack_agents(c):
-    """The coding agents vetted packs bring (R169 step 10): the rows of the
-    node's own bundle's config/toolpacks.json that carry an adapter, read
-    from the bundle root keeps (BUNDLE in /etc/bb-session.conf), never from
-    anything the caller names. Never a shipped agent's id."""
-    path = os.path.join(c.get("BUNDLE") or "/nonexistent", "config", "toolpacks.json")
+def _kept(c, *rel):
+    """What a JSON file of the bundle root keeps (BUNDLE in
+    /etc/bb-session.conf) holds, or None: never a file the caller names,
+    and as root only one nobody else can write, since it says who an agent
+    is."""
+    path = os.path.join(c.get("BUNDLE") or "/nonexistent", *rel)
     try:
-        # As root, only a file nobody else can write says who an agent is.
         if os.geteuid() == 0 and not _root_owned(path):
-            return ()
+            return None
         with open(path, encoding="utf-8") as f:
-            rows = json.load(f).get("toolchains") or []
-    except (OSError, ValueError, AttributeError):
-        return ()
-    return tuple(sorted(r["name"] for r in rows if isinstance(r, dict) and isinstance(r.get("agent"), dict)
-                        and PACK_AGENT.fullmatch(str(r.get("name") or "")) and r["name"] not in AGENT_IDS))
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def agent_ids(c):
+    """The coding agents here, by id: the rows of the node's own bundle's
+    config/agents.json, every agent's pack as the controller read it. ()
+    where no bundle is kept: this program keeps no list of its own."""
+    t = _kept(c, "config", "agents.json")
+    rows = t.get("agents") if isinstance(t, dict) else None
+    return tuple(r["id"] for r in rows or [] if isinstance(r, dict) and PACK_AGENT.fullmatch(str(r.get("id") or "")))
+
+
+VIEW_TMP = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
+VIEW_OWN = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._-]{1,60}){1,5}")
+
+
+def agent_views(c):
+    """[(agent id, {tmp, own})] for the agents whose row says what a view
+    keeps for it (launch.view), each word held to a plain name here as it
+    was where its manifest was read: a folder's name under /tmp with at
+    most one {uid}, and a path of two or more parts under the home that
+    goes nowhere above it."""
+    t = _kept(c, "config", "agents.json")
+    out = []
+    for r in (t.get("agents") if isinstance(t, dict) else None) or []:
+        if not (isinstance(r, dict) and PACK_AGENT.fullmatch(str(r.get("id") or ""))):
+            continue
+        v = (r.get("launch") or {}).get("view") if isinstance(r.get("launch"), dict) else None
+        if not isinstance(v, dict):
+            continue
+        keep = {}
+        tmp, own = v.get("tmp"), v.get("own")
+        if isinstance(tmp, str) and tmp.count("{uid}") <= 1 and VIEW_TMP.fullmatch(tmp.replace("{uid}", "0")):
+            keep["tmp"] = tmp
+        if isinstance(own, str) and VIEW_OWN.fullmatch(own) and ".." not in own.split("/"):
+            keep["own"] = own
+        if keep:
+            out.append((r["id"], keep))
+    return out
+
+
+def unnamed_agent(c):
+    """The agent a session that names none is, whose tree goes by no
+    agent's name: the bundle's stored word for it
+    (scripts/dashboard/agent-words.json), "" where no bundle is kept."""
+    t = _kept(c, "scripts", "dashboard", "agent-words.json")
+    return str(t.get("unnamed") or "") if isinstance(t, dict) else ""
 
 
 def agent_branch(c, agent, branch):
-    """Whether `agent` is a coding agent here, shipped or a pack's, and
-    `branch` a branch of its own: AGENT/NAME."""
-    if agent not in AGENT_IDS and agent not in pack_agents(c):
+    """Whether `agent` is a coding agent here and `branch` a branch of its
+    own: AGENT/NAME."""
+    if agent not in agent_ids(c):
         return False
     return branch.startswith(agent + "/") and bool(BRANCH_TAIL.fullmatch(branch[len(agent) + 1:]))
 
 
 def worktree(c, argv):
-    """A worktree of a project for the account that asks (R125 step 7):
+    """A worktree of a project for the account that asks:
     where accounts are their own users, the project's tree is another's, so
     its own user can neither run git in it nor make a folder beside it.
     Made here, as root, with git run as the tree's owner, at the place and
     on the branch lib/common.sh's session_dir names, and printed. The
-    account is the caller's own, never one it names."""
+    account is the caller's own, never one it names, and the space one the
+    controller granted it a terminal on, or one such a space works in: the
+    sudo rule lets any account's user ask, for any space on the node."""
     if os.geteuid() != 0 or c.get("ACCOUNT_USERS") != "on":
         raise Refused("bb-session: worktrees are made here only where accounts are their own users")
     try:
@@ -1564,11 +1721,14 @@ def worktree(c, argv):
     project, agent, slot, branch = argv
     if not PROJECT_DIR.fullmatch(project) or slot not in "123456789" or len(slot) != 1 or not agent_branch(c, agent, branch):
         raise Refused("bb-session worktree: not a space, an agent, a slot and a branch")
+    if not grant_covers(account, project):
+        raise Refused(f"bb-session worktree: the controller has granted {account} no terminal on {project} on this "
+                      "machine since it started")
     ws = c["WORKSPACE"].rstrip("/")
     src = f"{ws}/{project}"
-    if not os.path.isdir(f"{src}/.git") and not os.path.isfile(f"{src}/.git"):
+    if not _own_repository(src):
         raise Refused(f"bb-session worktree: {project} is not a repository here")
-    wt = f"{ws}/.worktrees/{project}/{account}" + ("" if agent == "claude" else f"-{agent}") + ("" if slot == "1" else f"-{slot}")
+    wt = f"{ws}/.worktrees/{project}/{account}" + ("" if agent == unnamed_agent(c) else f"-{agent}") + ("" if slot == "1" else f"-{slot}")
     if not os.path.isdir(wt):
         st = os.stat(src)
         for d in (f"{ws}/.worktrees", f"{ws}/.worktrees/{project}"):
@@ -1584,7 +1744,7 @@ def worktree(c, argv):
                 env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/nonexistent", "GIT_CONFIG_NOSYSTEM": "1",
                        "GIT_CONFIG_GLOBAL": "/dev/null"}
                 # The repository's own hooks and fsmonitor off: a session can
-                # write them, and they would run here, outside its view (B512).
+                # write them, and they would run here, outside its view.
                 off = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"]
                 has = subprocess.run(["git", *off, "-C", src, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"],
                                      env=env, check=False).returncode == 0
@@ -1604,6 +1764,27 @@ def worktree(c, argv):
         if os.waitstatus_to_exitcode(status) != 0 or not os.path.isdir(wt):
             raise Refused(f"bb-session worktree: git could not make {wt}")
     print(wt)
+
+
+def _own_repository(src):
+    """Whether `src` is a repository of its own: its .git a folder in it and
+    not a link, or a file naming a folder inside it. A session of the space
+    can write that file, and one naming another space's repository had this
+    make a worktree of that one, with git run as the tree's owner."""
+    try:
+        st = os.lstat(f"{src}/.git")
+    except OSError:
+        return False
+    if stat.S_ISDIR(st.st_mode):
+        return True
+    if not stat.S_ISREG(st.st_mode):
+        return False
+    line = _read_nofollow(f"{src}/.git", 4096).split("\n", 1)[0].strip()
+    if not line.startswith("gitdir: "):
+        return False
+    admin = line[len("gitdir: "):]
+    admin = os.path.realpath(admin if os.path.isabs(admin) else os.path.join(src, admin))
+    return admin.startswith(os.path.realpath(src) + "/") and os.path.isdir(admin)
 
 
 def worktree_unfilled(wt):
@@ -1626,7 +1807,7 @@ def worktree_unfilled(wt):
 # only root writes: tty() writes it from the controller's answer, enter()
 # holds an account's own user to it. Under /run, so a restart of the machine,
 # which ends every session, ends every grant with them.
-GRANTS = os.environ.get("BUILDERBOT_SESSION_GRANTS", "/run/bb-session/grants")
+GRANTS = os.environ.get("AERIE_SESSION_GRANTS", "/run/bb-session/grants")
 
 
 def _names(v):
@@ -1664,6 +1845,53 @@ def grant_keep(account, got):
     os.replace(path + ".new", path)
 
 
+# The repository each space's CI logs are filed under, as the controller
+# said it with a terminal, kept where only root writes: the view binds that
+# folder by it. It was read from the tree's own git config, which a session
+# of the space writes, so naming another space's repository there bound that
+# space's CI logs into the view to write.
+REPOS = os.path.join(os.path.dirname(GRANTS.rstrip("/")), "repos.json")
+REPO_NAME = re.compile(r"(?!\.)[A-Za-z0-9._-]{1,100}")
+
+
+def repos_kept():
+    try:
+        with open(REPOS, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def repo_keep(got):
+    """The controller's word for a terminal: the space it is for and the
+    repository its CI logs are filed under, "" for none."""
+    project, repo = str(got.get("project") or ""), str(got.get("repo") or "")
+    if not PROJECT_DIR.fullmatch(project):
+        return
+    all_ = repos_kept()
+    all_[project] = repo if REPO_NAME.fullmatch(repo) else ""
+    os.makedirs(os.path.dirname(REPOS), mode=0o700, exist_ok=True)
+    fd = os.open(REPOS + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(all_, f)
+    os.replace(REPOS + ".new", REPOS)
+
+
+def repo_of(project):
+    """The repository the controller last said `project`'s CI logs are filed
+    under, or "" when it has said none since this machine started."""
+    repo = repos_kept().get(project)
+    return repo if isinstance(repo, str) and REPO_NAME.fullmatch(repo) else ""
+
+
+def grant_covers(account, project):
+    """Whether the controller granted `account` a terminal on `project`
+    here, or on a space that works in it."""
+    return any(isinstance(g, dict) and (space == project or project in _names(g.get("works")))
+               for space, g in grants_of(account).items())
+
+
 def grant_hold(account, a):
     """An account's own user enters the spaces the controller granted it a
     terminal on, with what they read, work in and see, and no other: it was
@@ -1694,20 +1922,28 @@ def enter(c, a, command):
     envfile = a.get("env", "")
     project, home = a.get("project", ""), a.get("home", "").rstrip("/")
     account = a.get("account", "")
-    want = f"{home}/.cache/builderbot/u/{account}/project/{project}/"
-    if not envfile.startswith(want):
-        raise Refused(f"bb-session: the environment file {envfile or '(none)'} is not in the space's cache folder {want}")
-    # On the controller's own machine (R90), the wall first: a session that
+    wants = [f"{home}/.cache/{slug}/u/{account}/project/{project}/" for slug in (SLUG, *EARLIER_SLUGS)]
+    if not any(envfile.startswith(want) for want in wants):
+        raise Refused(f"bb-session: the environment file {envfile or '(none)'} is not in the space's cache folder {wants[0]}")
+    # On the controller's own machine, the wall first: a session that
     # would not be walled off from the controller does not start.
     wall = wall_hold(c)
     steps = plan(c, a, uid, wall)
-    # The trees' owner mapped to the account's own user (R125 step 7): the
+    # The trees' owner mapped to the account's own user: the
     # namespace that says so made now, while /proc is still the node's.
-    global _USERNS
+    global _USERNS, _USERNS_TOOLS
     with contextlib.suppress(OSError):
         st = os.stat(f"{c['WORKSPACE'].rstrip('/')}/{project}")
         if any(x[0] == "bindmap" for x in steps) and (st.st_uid, st.st_gid) != (uid, gid):
             _USERNS = idmap_userns((st.st_uid, st.st_gid), (uid, gid))
+    for x in steps:
+        if x[0] != "overlay":
+            continue
+        with contextlib.suppress(OSError):
+            st = os.stat(x[1])
+            if (st.st_uid, st.st_gid) != (uid, gid):
+                _USERNS_TOOLS = idmap_userns((st.st_uid, st.st_gid), (uid, gid))
+        break
     net = net_conf(c)
     # Asked before anything is made: a node that keeps sessions to their own
     # network and has not got it ready starts none, rather than one on the
@@ -1718,7 +1954,7 @@ def enter(c, a, command):
     _call("unshare", ctypes.c_int(CLONE_NEWNS | CLONE_NEWIPC | CLONE_NEWPID))
     for s in (signal.SIGINT, signal.SIGQUIT, signal.SIGTSTP, signal.SIGTTIN, signal.SIGTTOU):
         signal.signal(s, signal.SIG_IGN)
-    # The network is made in two halves (R79): the namespace by the init,
+    # The network is made in two halves: the namespace by the init,
     # which moves into it, and the link by this side, which stays on the
     # node's network to make the node's end. Two pipes carry the turns:
     # "made" in, the address out, or a refusal either way.
@@ -1842,14 +2078,14 @@ def check(c):
     _, status = os.waitpid(pid, 0)
     if not (os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0):
         raise Refused("bb-session: this kernel would not make the namespaces a session's view needs")
-    # ...and on the controller's own machine (R90), the wall: the agent asks
+    # ...and on the controller's own machine, the wall: the agent asks
     # this before it offers sessions, so a wall that does not hold is the
     # reason the node gives for running none.
     wall_hold(c)
 
 
 def check_net(c):
-    """Whether this helper can give a session a network of its own (R79): an
+    """Whether this helper can give a session a network of its own: an
     ip command, and a network namespace made, its loopback brought up, and
     let go. The agent asks this before it offers the setting."""
     if os.geteuid() != 0:
@@ -1868,10 +2104,10 @@ def check_net(c):
         raise Refused("bb-session: this kernel would not make a network namespace for a session")
 
 
-# ---- a terminal, as its account (R125) -------------------------------------
+# ---- a terminal, as its account -------------------------------------
 #
 # The agent's terminal server runs this through sudo where accounts are their
-# own users. The URL's claims prove nothing on a node (bb-tty's B166), so the token that rode
+# own users. The URL's claims prove nothing on a node, so the token that rode
 # in is shown to the controller, which alone can check its signature, and the
 # account it answers with is the user this drops to. Nothing here comes from
 # the bundle on the toolchain store, which any process outside a view could
@@ -1883,6 +2119,10 @@ TOKEN = re.compile(r"bbs_[A-Za-z0-9_-]{8,200}")
 # the certificate's SubjectPublicKeyInfo. The agent writes this form into
 # the layout file only where this file reads it (it looks for this line).
 KEY_PIN = "sha256//"
+# The session API this helper speaks, said with its one request to the
+# controller as the aerie command says its own (lib/bbapi.py CLI_API, which
+# this is held equal to).
+CLI_API = 2
 
 
 def _tlv(buf, at):
@@ -1938,16 +2178,19 @@ def _grant(c, target, tok, ro):
     port = u.port or (443 if u.scheme == "https" else 80)
     if u.scheme == "https":
         ctx = ssl.create_default_context()
-        if c.get("CONTROLLER_PIN") == "ca":
+        pin = c.get("CONTROLLER_PIN") or ""
+        if pin in ("", "ca"):
             # Enrolled by a public hostname: the name's own certificate by
             # the system's CAs, nothing pinned, as the agent's client and
-            # bbapi's read this pin (R243: compared to a digest it was
-            # refused, and no terminal opened on such a node).
+            # bbapi's read this pin (compared to a digest it was
+            # refused, and no terminal opened on such a node). With no pin
+            # at all the same: this helper pins nothing on first use, as the
+            # agent does, so a certificate nobody vouches for is not taken
+            # on its word.
             conn = http.client.HTTPSConnection(u.hostname, port, timeout=20, context=ctx)
         else:
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE          # the pin below is the check, as bbapi's
-            pin = c.get("CONTROLLER_PIN") or ""
 
             class Unnamed(http.client.HTTPSConnection):
                 """A TLS connection that sends no server name, as the
@@ -1965,7 +2208,7 @@ def _grant(c, target, tok, ro):
             # The controller's key where that is what this node pinned (any
             # certificate over it passes), else the certificate itself.
             seen = key_pin_of(der) if pin.startswith(KEY_PIN) else "sha256:" + hashlib.sha256(der).hexdigest()
-            if pin and seen != pin:
+            if seen != pin:
                 conn.close()
                 raise Refused("bb-session: the controller's " + ("key" if pin.startswith(KEY_PIN) else "certificate")
                               + " is not the one this node pinned")
@@ -1973,7 +2216,7 @@ def _grant(c, target, tok, ro):
         conn = http.client.HTTPConnection(u.hostname, port, timeout=20)
     body = json.dumps({"arg": target, "ro": ro}).encode()
     conn.request("POST", u.path.rstrip("/") + "/api/v1/tty-grant", body,
-                 {"Content-Type": "application/json", "Authorization": "Bearer " + tok})
+                 {"Content-Type": "application/json", "Authorization": "Bearer " + tok, "X-Session-Api": str(CLI_API)})
     r = conn.getresponse()
     raw = r.read(1 << 16)
     conn.close()
@@ -2036,6 +2279,7 @@ def tty(c, argv, ro=False):
     account = str(got.get("uid") or "")
     if st != 200 or not ACCOUNT.fullmatch(account):
         raise Refused(str(got.get("error") or "the controller did not grant this terminal"))
+    repo_keep(got)
     pw = account_user(account)
     home = f"{c['HOME_ROOT'].rstrip('/')}/users/{account}"
     try:
@@ -2052,11 +2296,11 @@ def tty(c, argv, ro=False):
         # Not moved yet: no user of its own, no home here, or its home still
         # the session account's while sessions of it run that way. Opened
         # the way it was before the switch, as the session account, which
-        # asks the controller itself (B271); the agent moves the home once
+        # asks the controller itself; the agent moves the home once
         # nothing of it runs as the session account.
         env.update(HOME=sa.pw_dir, USER=sa.pw_name, LOGNAME=sa.pw_name)
         if ro:
-            env["BB_TTY_RO"] = "1"
+            env["AERIE_TTY_RO"] = "1"
         os.initgroups(sa.pw_name, sa.pw_gid)
         os.setgid(sa.pw_gid)
         os.setuid(sa.pw_uid)
@@ -2065,12 +2309,12 @@ def tty(c, argv, ro=False):
     if not stat.S_ISDIR(hst.st_mode) or hst.st_uid != pw.pw_uid:
         raise Refused(f"{home} belongs to neither this account's user nor the session account")
     # SHELL too: tmux runs every pane's command through it, and an account
-    # user's login shell is nologin, which ran nothing (B277).
+    # user's login shell is nologin, which ran nothing.
     # What it may enter from here on, kept where only root writes (enter holds it).
     grant_keep(account, got)
-    env.update(HOME=home, USER=pw.pw_name, LOGNAME=pw.pw_name, SHELL="/bin/bash", BB_TTY_GRANT=json.dumps(got))
+    env.update(HOME=home, USER=pw.pw_name, LOGNAME=pw.pw_name, SHELL="/bin/bash", AERIE_TTY_GRANT=json.dumps(got))
     if ro:
-        env["BB_TTY_RO"] = "1"
+        env["AERIE_TTY_RO"] = "1"
     # Not no_new_privs: the session it starts goes through sudo to `enter`.
     os.initgroups(pw.pw_name, pw.pw_gid)
     os.setgid(pw.pw_gid)
@@ -2097,10 +2341,10 @@ def main(argv):
         if verb in ("tty", "tty-ro"):
             try:
                 tty(c, argv[1:], ro=verb == "tty-ro")
-            except Exception as e:                               # noqa: BLE001 (said in the tab, R132)
+            except Exception as e:                               # noqa: BLE001 (said in the tab)
                 # Said in the terminal, where the tab shows it, and held until
                 # a key so it can be read: anything else, a traceback
-                # included, scrolled past before the tab could show it (R132).
+                # included, scrolled past before the tab could show it.
                 why = str(e) if isinstance(e, Refused) else f"bb-session failed: {type(e).__name__}: {e}"
                 sys.stdout.write(f"AerieOS: this terminal was refused: {why}\r\n"
                                  "Close the tab, or press Enter to try again.\r\n")
@@ -2120,7 +2364,7 @@ def main(argv):
     except Refused as e:
         sys.stderr.write(f"{e}\n")
         # A session's view that will not start is said in its pane and held
-        # there (R132): the pane closes with this process, and the tab only
+        # there: the pane closes with this process, and the tab only
         # reconnected to the same refusal with nothing on the screen.
         if verb == "enter" and sys.stdin.isatty():
             sys.stderr.write("Close the tab, or press Enter to try again.\n")

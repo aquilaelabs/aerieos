@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
-"""The official packs (R169 step 1): every shipped toolchain
-(config/toolchains.json) and every coding agent (agents.py's table) written
-as a pack in bbtool.json's format under packs/, tagged official, and
-carried by the vetted catalog (--catalog), whose mirror is how an install
-with no network takes them. One manifest
-for everything: the installer and the agents' adapters still read their
-own tables; the packs are those tables in the one format, and this
-script's --check holds the two to each other in aerie lint.
+"""The official packs: every shipped toolchain
+(config/toolchains.json) and every service AerieOS deploys (the model
+router, nginx, the scanners) written as a pack in bbtool.json's format under
+packs/, beside the coding agents this release carries, which are packs
+already (packs/agents/NAME: a manifest with its install and verify scripts,
+kept by hand and read by agents.py). All are tagged official and carried by
+the vetted catalog (--catalog), whose mirror is how an install with no
+network takes them. The installer and the services still read their own
+tables; their packs are those tables in the one format, and this script's
+--check holds the two to each other in aerie lint, and each agent's pack to
+the one reading of a pack's.
 
-    tools/packs-export.py --write     write packs/official/*/bbtool.json and packs/agents/*/bbtool.json
-    tools/packs-export.py --check     fail when what is written is not what the tables say
+    tools/packs-export.py --write     write packs/official/* and packs/services/* bbtool.json, and beside a
+                                      toolchain's the icon its row names (config/pack-icons)
+    tools/packs-export.py --check     fail when what is written is not what the tables say, an icon is not its
+                                      source's bytes or not the image its name says, or an agent's pack does not read
     tools/packs-export.py --catalog DIR          write the same folders under DIR/packs/ (the catalog's checkout)
+    tools/packs-export.py --catalog DIR --only NAME...
+                                                 write the folders named alone, the rest left as the catalog has them
     tools/packs-export.py --catalog DIR --index  rewrite DIR/index.json's official entries from DIR's HEAD commit
     tools/packs-export.py --catalog DIR --entry FOLDER... [--commit REF] [--tier TIER] [--topics T,T]
                                                  write the index entry of any folder under DIR/packs from its own
@@ -20,7 +27,12 @@ script's --check holds the two to each other in aerie lint.
     tools/packs-export.py --catalog DIR --drop-older N
                                                  drop every older pin written in pack format N; with --index or
                                                  --entry too, after they wrote
-The catalog (R170 step 6, the operator: the shipped toolchains and agents live
+    tools/packs-export.py --catalog DIR --index|--entry FOLDER... --kinds
+                                                 write what each entry written is in the one word (kind agent or
+                                                 toolchain, a tool pack saying none) in place of the agent mark: asked
+                                                 once no listed release reads the mark alone (the catalog's check
+                                                 holds an entry to each), and kept by every later write of that entry
+The catalog (the operator: the shipped toolchains and agents live
 in the catalog repository): every official pack is a folder of that repository,
 and its index entry pins the catalog's own commit, the folder as `path`, and
 the sha256 of `git archive --format=tar COMMIT PATH`. Two commits, since an
@@ -51,7 +63,6 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts", "dashboard"))
 import agents    # noqa: E402
 import catalogrows  # noqa: E402
-import library  # noqa: E402
 import packformat  # noqa: E402
 import toolpacks  # noqa: E402
 
@@ -74,36 +85,85 @@ def toolchain_packs():
 
 
 def agent_packs():
-    """[(path, manifest)] for every coding agent the table lists."""
+    """[(path, manifest)] for every coding agent this release carries: its
+    pack's manifest as its folder has it. The folder is the source; nothing
+    here writes it."""
+    return [(os.path.join(agents.BUNDLED, i, "bbtool.json"), agents.bundled_manifest(i)) for i in agents.bundled_ids()]
+
+
+# What an agent's pack is beside its manifest: every other file of its
+# folder but what is the catalog's own to keep there.
+CATALOGS_OWN = (packformat.HISTORY,)
+
+
+def agent_files(folder):
+    """The files of an agent's pack folder, as paths under it."""
     out = []
-    for a in agents.TABLE:
-        m = {"name": a.id, "label": a.name, "about": f"{a.product}, run by sessions as {a.command}", "tier": "official",
-             # Who the agent is by: its provider, or its maker where it runs
-             # any provider's model.
-             "maker": library.AGENT_MAKERS.get(a.id) or a.provider, "framework": "2.1",
-             "platforms": ["linux/*"], "terms": [],
-             # ...with how it is told a command needs no asking, where the
-             # table says a way (agents.allow_plan).
-             "agent": {k: getattr(a, k) for k in toolpacks.AGENT_FIELDS} | ({"allow": a.allow} if a.allow else {})
-                      # ...and how it is installed (R169 step 13): the recipe
-                      # the controller hands a node, which the catalog's copy
-                      # replaces when its rev is higher.
-                      | ({"install": a.install} if a.install else {})
-                      # ...and how it signs in (R234 step 6), in the words a
-                      # pack's agent says its own: the one driver runs both.
-                      | ({"signin": a.signin} if a.signin else {})}
-        # A recipe that holds what it fetches (its downloads declared, its
-        # steps run from them) is pack format 5's, and the manifest says so.
-        if (a.install or {}).get("steps"):
-            m["format"] = packformat.HELD_FORMAT
-        # The framework version it needs: the least that holds what it uses.
-        m["framework"] = packformat.least(m, toolpacks._agent_uses({"signin": a.signin or {}})) or m["framework"]
-        out.append((os.path.join(PACKS, "agents", a.id, "bbtool.json"), m))
+    for base, _dirs, files in os.walk(folder):
+        out += [os.path.relpath(os.path.join(base, f), folder) for f in files]
+    return sorted(f for f in out if f not in CATALOGS_OWN)
+
+
+# Where a shipped toolchain's icon is kept: one file beside the table whose
+# rows name it, so the seven Android rows share one and the controller's
+# image, which carries config/ and not packs/official, has it to serve.
+ICONS = os.path.join(ROOT, "config", "pack-icons")
+
+
+def icon_files(packs):
+    """[(a pack's icon file, its source)] for every toolchain pack whose
+    manifest names an icon: the file the row names under config/pack-icons,
+    written beside the manifest under the same name. An agent's pack keeps
+    its own in its folder, and a service names none."""
+    return [(os.path.join(os.path.dirname(path), m["icon"]), os.path.join(ICONS, m["icon"]))
+            for path, m in packs if m.get("icon") and not _is_agent(path)]
+
+
+def icons_refused(packs):
+    """[(path, why)] for every icon a pack names that is not there to read
+    or is not the image its name says, as an install would refuse it
+    (toolpacks.icon_refused): a toolchain's at its source, an agent's in
+    its folder."""
+    out = []
+    named = [(src, src) for _dst, src in icon_files(packs)] \
+        + [(os.path.join(os.path.dirname(path), m["icon"]),) * 2 for path, m in packs if m.get("icon") and _is_agent(path)]
+    for path, _ in sorted(set(named)):
+        try:
+            with open(path, "rb") as f:
+                raw = f.read()
+        except OSError:
+            out.append((path, "is named as an icon and is not there"))
+            continue
+        why = toolpacks.icon_refused(raw, path.rsplit(".", 1)[-1].lower())
+        if why:
+            out.append((path, why))
     return out
 
 
+def stray_icons(packs):
+    """The image files in a written pack's folder that its manifest does
+    not name: an icon a row stopped naming, left behind."""
+    out = []
+    for path, m in packs:
+        if _is_agent(path):
+            continue
+        d = os.path.dirname(path)
+        for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if f.rsplit(".", 1)[-1].lower() in toolpacks.ICON_TYPES and f != m.get("icon"):
+                out.append(os.path.join(d, f))
+    return out
+
+
+def _same(a, b):
+    try:
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            return fa.read() == fb.read()
+    except OSError:
+        return False
+
+
 def service_packs():
-    """[(path, manifest)] for every deployed thing of AerieOS's that is a pack (R172)."""
+    """[(path, manifest)] for every deployed thing of AerieOS's that is a pack."""
     import services
     return [(os.path.join(PACKS, "services", m["name"], "bbtool.json"), m) for m in services.packs()]
 
@@ -121,48 +181,131 @@ def catalog_dir_paths(root):
     return out
 
 
+def _is_agent(path):
+    return os.path.basename(os.path.dirname(os.path.dirname(path))) == "agents"
+
+
+def _version_ahead(path, m):
+    """(the catalog's version, this tree's) where the catalog's copy of an
+    agent's pack names a later version than this tree's: another one, with
+    this tree's among the versions its history there moved on from. None
+    otherwise."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            there = json.load(f)
+        with open(os.path.join(os.path.dirname(path), packformat.HISTORY), encoding="utf-8") as f:
+            hist = json.load(f).get("history")
+    except (OSError, ValueError, AttributeError):
+        return None
+    theirs, mine = packformat.version_of(there), packformat.version_of(m)
+    if theirs and mine and theirs != mine and any(isinstance(h, dict) and h.get("was") == mine for h in hist or []):
+        return theirs, mine
+    return None
+
+
 def _rev(m):
     """A pack's recipe revision, as the catalog's copy and this tree's are
-    compared by: a shipped toolchain's row's (`rev` in the pack), a coding
-    agent's install recipe's, 0 for a pack that carries neither."""
+    compared by: a shipped toolchain's row's (`rev` in the pack), 0 for a
+    pack that carries none."""
     def n(v):
         return v if isinstance(v, int) and not isinstance(v, bool) else 0
     m = m if isinstance(m, dict) else {}
     ship = m.get("shipped") if isinstance(m.get("shipped"), dict) else {}
-    agent = m.get("agent") if isinstance(m.get("agent"), dict) else {}
-    inst = agent.get("install") if isinstance(agent.get("install"), dict) else {}
-    return max(n(m.get("rev")), n(ship.get("rev")), n(inst.get("rev")))
+    return max(n(m.get("rev")), n(ship.get("rev")))
+
+
+def _image_said(ref):
+    """An image reference as a history's move says it: its tag and the
+    first twelve of its digest, or "" for one that carries no digest."""
+    got = packformat.image_parts(ref) or {}
+    return f"{got.get('tag')} {got['digest'][7:19]}" if got.get("digest") else ""
+
+
+def _images_ahead(path, m):
+    """(the catalog's image, this tree's) for the first image the catalog's
+    copy of a pack names another reference for than this tree's, where its
+    history there says it moved on from this tree's. A pack that runs
+    images carries no rev and no version, so its history is the one word
+    on which way a difference went. None otherwise."""
+    mine = m.get("images") if isinstance(m, dict) and isinstance(m.get("images"), dict) else {}
+    if not mine:
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            there = json.load(f)
+        with open(os.path.join(os.path.dirname(path), packformat.HISTORY), encoding="utf-8") as f:
+            hist = json.load(f).get("history")
+    except (OSError, ValueError, AttributeError):
+        return None
+    theirs = there.get("images") if isinstance(there, dict) and isinstance(there.get("images"), dict) else {}
+    left = {mv.get("from") for h in (hist if isinstance(hist, list) else []) if isinstance(h, dict)
+            for mv in (h.get("moved") if isinstance(h.get("moved"), list) else []) if isinstance(mv, dict)}
+    for key in sorted(mine):
+        said = _image_said(mine[key])
+        if key in theirs and theirs[key] != mine[key] and said and said in left:
+            return _image_said(theirs[key]) or str(theirs[key])[:80], said
+    return None
 
 
 def catalog_ahead(root):
     """[(name, the catalog's rev, this tree's)] for each official pack whose
-    recipe the catalog holds at a later revision than this tree. A pin moved
+    recipe the catalog holds at a later revision than this tree, an agent's
+    pack by the version it pins (_version_ahead), one that runs images by
+    the image its history there moved on from (_images_ahead). A pin moved
     in the catalog between releases raises its rev there; written over from a
     tree that has not taken the move, the catalog would go back to the older
     recipe, and an install would stop reading it as the newer one."""
     out = []
     for path, m, name in catalog_dir_paths(root):
+        if _is_agent(path):
+            got = _version_ahead(path, m)
+            if got:
+                out.append((name, f"version {got[0]}", f"version {got[1]}"))
+            continue
         try:
             with open(path, encoding="utf-8") as f:
                 there = json.load(f)
         except (OSError, ValueError):
             continue
         if _rev(there) > _rev(m):
-            out.append((name, _rev(there), _rev(m)))
+            out.append((name, f"rev {_rev(there)}", f"rev {_rev(m)}"))
+            continue
+        got = _images_ahead(path, m)
+        if got:
+            out.append((name, f"image {got[0]}", f"image {got[1]}"))
     return out
 
 
-def catalog_write(root):
-    ahead = catalog_ahead(root)
+def catalog_write(root, only=()):
+    """Write the official packs' folders under the catalog's packs/: all of
+    them, or the ones named (`only`), which leaves every other folder as the
+    catalog has it and asks only the named ones whether the catalog is ahead."""
+    ahead = [a for a in catalog_ahead(root) if not only or a[0] in only]
     if ahead:
         sys.exit("not written: the catalog holds a later recipe than this tree for "
-                 + ", ".join(f"{name} (rev {a} there, {b} here)" for name, a, b in ahead)
+                 + ", ".join(f"{name} ({a} there, {b} here)" for name, a, b in ahead)
                  + ". Move this tree's pin first (tools/pins.py move NAME), so the export does not take a newer recipe back.")
     n = 0
-    for path, m, _name in catalog_dir_paths(root):
+    for path, m, name in catalog_dir_paths(root):
+        if only and name not in only:
+            continue
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(text(m))
+        # A toolchain's icon beside its manifest, as this tree's pack has it.
+        for dst, src in icon_files([(path, m)]):
+            import shutil
+            shutil.copyfile(src, dst)
+        if _is_agent(path):
+            # An agent's pack is its whole folder: its install and verify
+            # scripts and its icon beside the manifest, each with the mode
+            # it has here.
+            import shutil
+            src = os.path.join(agents.BUNDLED, m["name"])
+            for rel in agent_files(src):
+                if rel != "bbtool.json":
+                    os.makedirs(os.path.dirname(os.path.join(os.path.dirname(path), rel)), exist_ok=True)
+                    shutil.copy(os.path.join(src, rel), os.path.join(os.path.dirname(path), rel))
         n += 1
     print(f"  wrote {n} official pack(s) under {os.path.join(root, 'packs')}")
 
@@ -250,7 +393,7 @@ def entry_at(root, folder, commit, was=None, tier="", url="", topics=None):
     # The checkout is read in a pack's place, which the controller's fetch
     # allows in the source tree alone (scripts/dashboard/seams.py): this
     # tool runs from one.
-    os.environ.update(BB_TOOLPACKS_FILE_URLS="1")
+    os.environ.update(AERIE_TOOLPACKS_FILE_URLS="1")
     pin, own, why = catalogentry.said_at("file://" + os.path.abspath(root), commit, hashlib.sha256(tar.stdout).hexdigest(), folder, kind,
                                          official=tier == "official")
     if why:
@@ -261,7 +404,7 @@ def entry_at(root, folder, commit, was=None, tier="", url="", topics=None):
         return None, "", "its manifest names no maker: an entry says who its tool is by"
     if topics and packformat.topics_refused({"topics": topics}):
         return None, "", packformat.topics_refused({"topics": topics})
-    entry, said = catalogentry.entry_with(was, pin, own, tier, url or catalog_url(root), folder, topics)
+    entry, said = catalogentry.entry_with(was, pin, own, tier, url or catalog_url(root), folder, topics, kinds=WRITE_KINDS)
     return entry, said, ""
 
 
@@ -393,7 +536,13 @@ def _values(argv, flag):
     return out
 
 
+# Whether this run writes each entry's kind in the one word (--kinds).
+WRITE_KINDS = False
+
+
 def main(argv):
+    global WRITE_KINDS  # noqa: PLW0603
+    WRITE_KINDS = "--kinds" in argv
     want = toolchain_packs() + agent_packs() + service_packs()
     if "--catalog" in argv:
         root = (_values(argv, "--catalog") or [""])[0]
@@ -416,10 +565,15 @@ def main(argv):
             return catalog_entries(root, folders, (_values(argv, "--commit") or [""])[0], (_values(argv, "--tier") or [""])[0], drop, topics)
         if drop:
             return catalog_drop(root, drop)
-        bad = sum(1 for _p, m in want if toolpacks.validate(m, shipped=(), official=True)[1])
+        bad = sum(1 for _p, m in want if toolpacks.validate(m, shipped=(), official=True)[1]) + len(icons_refused(want))
         if bad:
             return 1
-        catalog_write(root)
+        only = _values(argv, "--only")
+        known = {name for _p, _m, name in catalog_dir_paths(root)}
+        if ("--only" in argv and not only) or set(only) - known:
+            print("  [FAIL] --only names official packs: " + (", ".join(sorted(set(only) - known)) or "none named") + " is not one")
+            return 1
+        catalog_write(root, tuple(only))
         return 0
     bad = 0
     # Official by these tables' word: each manifest is written from a row
@@ -429,14 +583,25 @@ def main(argv):
         if errors:
             print(f"  [FAIL] {os.path.relpath(path, ROOT)}: " + "; ".join(errors))
             bad += 1
+    for path, why in icons_refused(want):
+        print(f"  [FAIL] {os.path.relpath(path, ROOT)}: {why}")
+        bad += 1
     if bad:
         return 1
     if "--write" in argv:
-        for path, m in want:
+        import shutil
+        made = [(path, m) for path, m in want if not _is_agent(path)]
+        for path, m in made:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text(m))
-        print(f"  wrote {len(want)} pack(s) under packs/")
+        # Each icon a row names beside its manifest, and none a row no
+        # longer names: nothing else of a folder is touched.
+        for dst, src in icon_files(made):
+            shutil.copyfile(src, dst)
+        for path in stray_icons(made):
+            os.remove(path)
+        print(f"  wrote {len(made)} pack(s) under packs/; the coding agents' packs are kept by hand")
         return 0
     wanted = {os.path.relpath(p, ROOT) for p, _ in want}
     for path, m in want:
@@ -446,14 +611,23 @@ def main(argv):
         except OSError:
             have = ""
         if have != text(m):
-            print(f"  [FAIL] {os.path.relpath(path, ROOT)} is not what the table says: tools/packs-export.py --write rewrites it")
+            print(f"  [FAIL] {os.path.relpath(path, ROOT)} is not " + ("laid out as a manifest is kept (one space a level, its keys in order)"
+                  if _is_agent(path) else "what the table says: tools/packs-export.py --write rewrites it"))
             bad += 1
+    for dst, src in icon_files(want):
+        if not _same(dst, src):
+            print(f"  [FAIL] {os.path.relpath(dst, ROOT)} is not {os.path.relpath(src, ROOT)}, the icon its row names: tools/packs-export.py --write copies it")
+            bad += 1
+    for path in stray_icons(want):
+        print(f"  [FAIL] {os.path.relpath(path, ROOT)} is an icon its manifest does not name: tools/packs-export.py --write removes it")
+        bad += 1
     for sub in ("official", "agents", "services"):
         d = os.path.join(PACKS, sub)
         for name in (os.listdir(d) if os.path.isdir(d) else []):
             rel = os.path.join("packs", sub, name, "bbtool.json")
             if rel not in wanted:
-                print(f"  [FAIL] {rel} names nothing the tables ship any more: remove it")
+                print(f"  [FAIL] {rel} " + ("is no manifest AerieOS reads: every folder of packs/agents is an agent's pack" if sub == "agents"
+                                            else "names nothing the tables ship any more: remove it"))
                 bad += 1
     if not bad:
         print(f"  [ok]   {len(want)} official pack(s) match the tables")

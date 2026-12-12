@@ -1,4 +1,4 @@
-"""aerie tidy gives back what a task left holding (the operator, 6 Oct): this
+"""aerie tidy gives back what a task left holding: this
 session's own emulator, its processes on the card, its build daemons, the
 browsers a finished test left, and its files in /tmp; never what it runs
 inside of, a running test's browsers, Claude Code's own folder, a socket,
@@ -40,7 +40,7 @@ class Tidy(unittest.TestCase):
     def test_what_it_ends_and_what_it_spares(self):
         r = self.root
         proc(r, 10, "claude", "claude")
-        proc(r, 20, "qemu-system-x86", "qemu-system-x86_64 -avd builderbot-36", fds=["/dev/nvidia0"])
+        proc(r, 20, "qemu-system-x86", "qemu-system-x86_64 -avd aerieos-36", fds=["/dev/nvidia0"])
         proc(r, 30, "python3", "python3 train.py", fds=["/dev/nvidiactl"])
         proc(r, 40, "java", "java org.gradle.launcher.daemon.bootstrap.GradleDaemon 9.1")
         proc(r, 50, "chrome", "/ms-playwright/chromium/chrome --headless", ppid=1)
@@ -68,7 +68,7 @@ class Tidy(unittest.TestCase):
         proc(r, 50, "python3", "python3 /tmp/bb-suite.x1/scripts/dashboard/server.py", ppid=1, fds=["socket:[5001]"])
         proc(r, 9, "claude", "claude")
         proc(r, 60, "node", "node vite.js --port 5173", ppid=9, fds=["socket:[5003]"])
-        # A background tool call's own server, still running (B840): the call's
+        # A background tool call's own server, still running: the call's
         # shell, aerie run's, then the server, under Claude Code.
         proc(r, 70, "bash", "bash -c aerie run -- python3 server.py", ppid=9)
         proc(r, 71, "bash", "bash /opt/aerieos/scripts/aerie run -- python3 server.py", ppid=70)
@@ -95,7 +95,7 @@ class Tidy(unittest.TestCase):
         self.assertEqual(tidy.processes(root=r, uid=UID, spare=set()), [])
 
     def test_a_run_its_launcher_left_holds_no_lock_but_a_kept_one_does(self):
-        # B926: a gate ended by its own pid leaves the harness under the
+        # A gate ended by its own pid leaves the harness under the
         # first process, holding the lock; that run is ended, not spared.
         # A kept fixture is started detached and is spared.
         r, t = self.root, Path(self.root, "tmp", "dashboard-test.d")
@@ -107,7 +107,7 @@ class Tidy(unittest.TestCase):
         proc(r, 40, "bash", "bash /tmp/bb-suite.x1/scripts/dashboard/test/run.sh cards", ppid=1)
         self.assertFalse(tidy.suite_running(tidy.TMP), "its launcher gone")
         self.assertIn((40, "bash", "test server"), tidy.processes(root=r, uid=UID, spare=set()))
-        Path(r, "40", "environ").write_bytes(b"PATH=/bin\0BB_TEST_HOLD=1\0")
+        Path(r, "40", "environ").write_bytes(b"PATH=/bin\0AERIE_TEST_HOLD=1\0")
         self.assertTrue(tidy.suite_running(tidy.TMP), "a kept fixture")
         proc(r, 41, "bash", "bash /tmp/bb-suite.x2/scripts/dashboard/test/run.sh", ppid=40)
         (t / "lock").write_text("41")
@@ -134,14 +134,14 @@ class Tidy(unittest.TestCase):
 
 class Phones(unittest.TestCase):
     """The project's idle phones give back their quick-boot snapshot after a
-    week, and one that is not the default is named after two (R129); the
+    week, and one that is not the default is named after two; the
     phone in use and every phone's data stay."""
 
     def setUp(self):
         import time
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
-        for name, days in (("builderbot-36", 1), ("builderbot-35", 20), ("old-34", 9)):
+        for name, days in (("aerieos-36", 1), ("aerieos-35", 20), ("old-34", 9)):
             a = os.path.join(self.d, name + ".avd")
             os.makedirs(os.path.join(a, "snapshots", "default_boot"))
             with open(os.path.join(a, "snapshots", "default_boot", "ram.img"), "wb") as f:
@@ -152,13 +152,13 @@ class Phones(unittest.TestCase):
                 f.write("x")
             old = time.time() - days * 86400
             os.utime(os.path.join(a, "hardware-qemu.ini"), (old, old))
-        env = {"ANDROID_AVD_HOME": self.d, "BB_PROJECT": "web"}
+        env = {"ANDROID_AVD_HOME": self.d, "AERIE_PROJECT": "web"}
         saved = {k: os.environ.get(k) for k in env}
         os.environ.update(env)
         self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
                                  for k, v in saved.items()])
         dp = tidy.default_phone
-        tidy.default_phone = lambda: "builderbot-36"
+        tidy.default_phone = lambda: "aerieos-36"
         self.addCleanup(setattr, tidy, "default_phone", dp)
 
     def snap(self, name):
@@ -166,24 +166,24 @@ class Phones(unittest.TestCase):
 
     def test_a_week_idle_gives_back_its_snapshot_and_keeps_its_data(self):
         said, freed = tidy.phones_tidy(False)
-        self.assertEqual(self.snap("builderbot-36"), ["default_boot"])
-        self.assertEqual(self.snap("builderbot-35"), [])
+        self.assertEqual(self.snap("aerieos-36"), ["default_boot"])
+        self.assertEqual(self.snap("aerieos-35"), [])
         self.assertEqual(self.snap("old-34"), [])
-        self.assertTrue(os.path.exists(os.path.join(self.d, "builderbot-35.avd", "userdata-qemu.img")))
+        self.assertTrue(os.path.exists(os.path.join(self.d, "aerieos-35.avd", "userdata-qemu.img")))
         self.assertEqual(freed, 8192)
 
     def test_only_a_spare_two_weeks_idle_is_named_and_none_removed(self):
         said, _ = tidy.phones_tidy(False)
         named = [x for x in said if "not this space's default" in x]
         self.assertEqual(len(named), 1)
-        self.assertIn("builderbot-35", named[0])
-        self.assertTrue(os.path.isdir(os.path.join(self.d, "builderbot-35.avd")))
+        self.assertIn("aerieos-35", named[0])
+        self.assertTrue(os.path.isdir(os.path.join(self.d, "aerieos-35.avd")))
 
     def test_dry_changes_nothing(self):
         said, freed = tidy.phones_tidy(True)
         self.assertEqual(freed, 0)
-        self.assertEqual(self.snap("builderbot-35"), ["default_boot"])
-        self.assertTrue(any(x.startswith("would remove builderbot-35") for x in said))
+        self.assertEqual(self.snap("aerieos-35"), ["default_boot"])
+        self.assertTrue(any(x.startswith("would remove aerieos-35") for x in said))
 
 
 if __name__ == "__main__":

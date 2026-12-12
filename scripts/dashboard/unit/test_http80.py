@@ -1,4 +1,4 @@
-"""http://THE-MACHINE/ finds the dashboard (R202): a redirect on port 80 on a
+"""http://THE-MACHINE/ finds the dashboard: a redirect on port 80 on a
 controller's own machine that lets go for nginx and for a compose job; nginx
 itself never points a request at the dashboard."""
 import os
@@ -77,13 +77,13 @@ class TheLoop(unittest.TestCase):
             nginx[0] = True
 
     def test_it_runs_on_a_controllers_own_machine_alone(self):
-        with mock.patch.dict(os.environ, {"BB_OWN_NODE_MARK": "/nonexistent/own-node"}):
+        with mock.patch.dict(os.environ, {"AERIE_OWN_NODE_MARK": "/nonexistent/own-node"}):
             self.assertFalse(h.start())
 
 
 class Nginx(unittest.TestCase):
     def test_nginx_never_points_a_stranger_at_the_dashboard(self):
-        # The operator, 1 Nov: a name nothing routes is closed, on every
+        # A name nothing routes is closed, on every
         # machine, the controller's own too.
         routes = npx.clean_routes([{"host": "a.example", "path": "/", "port": 8080}])
         conf = npx.nginx_conf(routes, {})

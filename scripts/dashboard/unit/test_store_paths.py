@@ -1,4 +1,4 @@
-"""Where a node's store or mount may go (R120): the controller refuses a
+"""Where a node's store or mount may go: the controller refuses a
 system directory before anybody presses Apply and the agent refuses it
 whatever it is told, from two copies of one list, held equal here."""
 import os
@@ -19,12 +19,12 @@ class StorePaths(unittest.TestCase):
         self.assertEqual(tuple(nodes.STORE_DENY_UNDER), tuple(base.STORE_DENY_UNDER))
 
     def test_system_folders_are_refused_on_both_ends(self):
-        for p in ("/", "/etc", "/etc/builderbot", "/usr/local/x", "/var", "/var/lib", "/var/log", "/boot/x"):
+        for p in ("/", "/etc", "/etc/aerieos", "/usr/local/x", "/var", "/var/lib", "/var/log", "/boot/x"):
             self.assertTrue(nodes.store_path_ok(p), p)
             self.assertTrue(stores.store_path_ok(p), p)
 
     def test_a_folder_of_its_own_is_allowed(self):
-        for p in ("/var/log/builderbot", "/var/lib/builderbot/data", "/mnt/tank/bb", "/srv/share/node"):
+        for p in ("/var/log/aerieos", "/var/lib/aerieos/data", "/mnt/tank/bb", "/srv/share/node"):
             self.assertEqual(nodes.store_path_ok(p), "", p)
             self.assertEqual(stores.store_path_ok(p), "", p)
 

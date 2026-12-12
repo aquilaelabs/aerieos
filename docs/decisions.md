@@ -167,7 +167,7 @@ verb. So a bug in a caller cannot become a freeform docker call. The **compose f
 check on a NAME can bound: a file that says `privileged: true` and mounts `/`
 produces a container named as innocently as any other. So it is read before anything
 starts, and `privileged`, host `pid`/`network_mode`, and bind mounts landing
-outside the project and `${BB_DEV_DATA}` are named on the row and put in a
+outside the project and `${AERIE_DEV_DATA}` are named on the row and put in a
 confirmation. Confirmed once per set rather than per press: an
 acknowledgement given every time is one nobody reads, and asked again the
 moment the file reaches for something new. It warns rather than refuses: a
@@ -211,7 +211,7 @@ instructions that override its defaults. So a request written on the first
 day (a stack, a layout, three tabs) went on asserting itself after the
 project had moved past it, and nothing kept it current (the operator, 28
 Sep). A request is a task for one session. It is kept as
-BUILDERBOT-BRIEF.md, a name Claude Code does not load, out of git; the first
+AERIEOS-BRIEF.md, a name Claude Code does not load, out of git; the first
 Claude press shows it in a dialog to change, with the model and effort, since
 nothing has started; the session takes it as its first prompt, and it leaves
 the tree then, kept outside the codebase rather than deleted. CLAUDE.md is
@@ -227,7 +227,7 @@ its reel is. So they are removed by age (the project's "captures kept" days,
 7 by default, swept on the read that draws the tab) or by somebody's hand
 (Remove on the fold, `bb capture prune NAME` from a session), never by a
 guess about need, and only the sheet and the record go to the share: the
-recording and the full-size frames stay on the node's own disk (27 Sep, R96).
+recording and the full-size frames stay on the node's own disk (27 Sep).
 
 ## Analysis
 
@@ -276,7 +276,7 @@ nothing on one machine can be a wall. What it buys is that reaching the phone
 is a deliberate act rather than an incidental one, and that every deliberate
 one leaves a question on the owner's screen.
 
-**A phone is the person's who connected it** (R120, 4 Oct). Only they lend
+**A phone is the person's who connected it** (4 Oct). Only they lend
 it to a project, from the project's row, and nobody else may, an
 administrator included: whose phone a session drives is not a role's to
 decide. A session never connects, lends or disconnects one. Lent, each
@@ -297,7 +297,7 @@ command so allowed is still an ask on the record, answered at once in the
 owner's name, and the companion app keeps a note in the shade for as long
 as a grant, or a lend, lasts; tapping it ends it.
 
-**An ask reaches the app in a second, by a held request** (R125, 4 Oct).
+**An ask reaches the app in a second, by a held request** (4 Oct).
 The app asked on Android's alarm, which an idle phone stretches to nine
 minutes or more against a fifteen-minute window to answer. A switch in the
 app (Hear asks at once) runs a foreground service holding GET
@@ -389,8 +389,8 @@ current, and the machinery that policed it was larger than the thing it
 policed.
 
 A project set up before that may still carry one. Earlier still the block was
-written into `CLAUDE.md` itself, between `<!-- BUILDERBOT:ENV:BEGIN -->` and
-`<!-- BUILDERBOT:ENV:END -->`, and a project that committed it then has it in
+written into `CLAUDE.md` itself, between an `ENV:BEGIN` and an `ENV:END`
+comment, and a project that committed it then has it in
 its history and its working copy now: prose about machinery that is gone,
 which nothing here reads and nothing here will ever update. It does no harm
 beyond being wrong. Removing it is an ordinary edit to the project's own
@@ -401,7 +401,7 @@ simply be deleted.
 
 ## Logs
 
-**Start with `builderbot.log`.** It used to end when the startup hooks
+**Start with the boot log.** It used to end when the startup hooks
 finished, so anything that broke an hour later was in a different file that
 nothing pointed at. The dashboard's output is now split as it is written: all
 of it into `dashboard.log`, and the warnings and errors copied into the boot
@@ -497,12 +497,12 @@ person's own machines.
 
 **One state version for /config, numbered migrations for the JSON stores,
 a snapshot per release booted by every later build, and lint over what has
-shipped (20 Oct 2026, R79).** The operator's ask, before the first release:
+shipped (20 Oct 2026).** The operator's ask, before the first release:
 keep older installs from being broken by newer versions, held where no
 contributor, pull request or session can miss it, rather than in a notebook
 rule that only a briefed session reads. The SQLite store already had its
 numbered migrations; the JSON stores beside it had one-off migrators run at
-every start (R135's "*", R152's roles, R155's project roles, a retired
+every start (the "*" grant, the roles, the project roles, a retired
 setting), each guarding itself with a flag of its own. They are migration
 0001 now, run once on a /config from before the stamp, and anything later
 is a new numbered file. A /config newer than the build is refused rather
@@ -515,7 +515,10 @@ release that drops one. Each release commits a lived-in /config made by its
 own controller through its own API (tools/upgrade-snapshot.py), and the
 upgrade suite starts this tree on every supported one, so a change that
 loses an account or a notebook entry on upgrade fails a test, not an
-install; `bb version release` refuses a version that has none.
+install; `aerie version release` refuses a version that has none at the
+tree's state. A dev build is held to it as well (23 Nov 2026): installs
+upgrade from dev builds too, and two shipped at a state no snapshot had
+been taken at.
 
 **A migration that fails stops the start and puts /config back (13 Nov
 2026).** A migration that raised was one line in the log and the new build
@@ -526,8 +529,8 @@ build, which migration and why, and the controller does not start, so the
 release from before starts on /config as it left it. The same build is not
 tried again until the note is removed: each try would copy the whole state
 and move another aside. The boot's check and the supervisor ask the same
-question as the server, so the container stops with the sentence instead of
-starting the server again. The upgrade suite reads values back, not names:
+question as the server, so the container says the sentence in the
+dashboard's place instead of starting the server again. The upgrade suite reads values back, not names:
 doing so found a shipped migration that read a file by a name nothing
 stores and had changed no install, which its own unit test, written
 against the same wrong name, had passed.
@@ -591,7 +594,7 @@ setting `PATH` stopped the controller starting.
 ## A VM manager beside the Containers page
 
 **VMs are made the way containers are, by the node that runs them, from a
-fixed table, under a dial a project sets (21 Oct 2026, R91).** The operator
+fixed table, under a dial a project sets (21 Oct 2026).** The operator
 asked for VMs a project's session can make, looking and asking like the
 Containers page. libvirt over KVM on any node with VM host installed, rather
 than a hypervisor of AerieOS's own: it is what every Linux distribution
@@ -612,12 +615,12 @@ change on its host instead.
 
 **A controller may be installed on a machine of its own, without the
 container, and then use that machine as one of its nodes, behind the same
-wall a session meets on any node (the operator, 21 and 22 Oct 2026, R90).**
+wall a session meets on any node (the operator, 21 and 22 Oct 2026).**
 The container install stays exactly what it is: the image, compose or the
 Unraid template, a `local` row that runs nothing (§18 of
 [nodes.md](nodes.md)). A bare-metal install is the same controller, run
 the same way: the same dashboard, state, verbs and updates, laid out under
-`/opt/builderbot` as the image lays it out, with systemd in place of tini
+`/opt/aerieos` as the image lays it out, with systemd in place of tini
 and an env file in place of compose's. It is not a lighter edition, and it
 is not a side door: it is the first step of 0.8.0's NAS work, so the
 installer, the service layout and the update path are what that work
@@ -638,7 +641,7 @@ the wall is built against. The adversary is a Claude session on a project
 bound to the controller's own node, and the code it writes that a job then
 runs. It must not read the controller's state (accounts and their password
 hashes, the dashboard's sign-in tokens, the node tokens, git credentials,
-signing keys), its env file, its secrets (the stash in `/run/builderbot`,
+signing keys), its env file, its secrets (the stash in the run folder under `/run`,
 the files the secrets folder holds, the deploy keys and the runner tokens
 root keeps), nor sign with the deploy-key agent; it must not reach the
 controller's process (signals, ptrace), its loopback-only ports (the
@@ -661,7 +664,7 @@ its gate), nor its Docker. How each is held:
   the person who presses. It opens no Shell in a container, whose terminal
   runs from the job account's store.
 - **Files.** The state is 0700, the env file 0640 root's and the
-  controller's group's, `/run/builderbot` 0700 root's, the deploy-key
+  controller's group's, the run folder under `/run` 0700 root's, the deploy-key
   agent's socket in a folder only the controller's group enters.
 - **The view.** `bb-session` reads the wall the installer wrote
   (`/etc/bb-session.wall`) and covers every folder it names with an empty,
@@ -692,7 +695,7 @@ rule 2 and §18 for this install alone, and the provisioner's and
 ## Coding agents beside Claude
 
 **Codex CLI and Copilot CLI are agents of their own, held to everything a
-Claude session is, through one table (22 Oct 2026, R95).** The operator asked
+Claude session is, through one table (22 Oct 2026).** The operator asked
 for ChatGPT's and GitHub's coding agents usable the way Claude Code is, from
 the same buttons. Every place that said Claude asks `agents.py` which agent a
 session name, a terminal argument, a job or a census key is, so a second
@@ -741,11 +744,29 @@ vendor's installer handed to a shell as it arrives, held nothing by
 construction and no shipped recipe had used it since pack format 5, so it
 is refused as a shape. Each replacement is a line in the audit.
 
+**Every coding agent is a pack, on one path (8 Dec 2026).** The agents a
+release carried were rows of a table with install and sign-in jobs of
+their own and their versions in the session's facts, while an agent from
+the catalog was a pack in the toolchain store, reported with the
+toolchains. Every place that read one of the two missed the other: an
+agent installed and signed in from the catalog was not offered by Start.
+So there is one path, and the other is removed rather than kept beside
+it. The five a release carries are packs like anybody's
+(`packs/agents/`, pack format 7), kept as packs when the controller
+starts so an install with no network has them; each is installed, updated
+and removed by the toolchain job into a node's store, signed in by one
+pair of jobs, and read on a node from one list of rows the bundle
+carries. A row is made from a manifest by one function, so no code can
+ask which kind an agent is, and a lint check refuses the names of the
+second path. A node set up before this moves by itself: its older copies
+run until its store holds the agent's pack, and are then taken away. The
+store is the job account's and read-only in a session's view, which is
+what the root-owned copy was for.
+
 ## The repository laid out by part
 
 **The tree is laid out by what each part is, before the platforms and the
-installed edition land (the operator, 21 and 27 Oct 2026, R98 step 1 and
-R56 step 1).** `apps/` holds the companions a person installs (the phone
+installed edition land (the operator, 21 and 27 Oct 2026).** `apps/` holds the companions a person installs (the phone
 app, the editor extension, the Windows companion), each released by its
 own workflow and offered as a card in the Library; `platforms/` holds each place
 the container edition installs, its template and generated files (Unraid
@@ -758,8 +779,8 @@ node, `config/`, `docs/`, `lab/`, `test/`, `tools/`. Each file moved with
 in the same change, and `docs/layout.md` names the new rows, which
 `bb lint` holds to the tree. No copy was kept at an old path: nobody is
 known to install from the template's old URL, and the changelog says where
-it went. With the catalog (R169) the layout spans two repositories:
-builderbot keeps everything a release ships, builderbot-catalog what
+it went. With the catalog the layout spans two repositories:
+aerieos keeps everything a release ships, aerieos-catalog what
 changes between releases (the index, its signing, the community packs and
 their vetting).
 
@@ -767,8 +788,7 @@ their vetting).
 
 **The installed edition stores data the way the kernel and its daemons
 already do, and AerieOS manages them from Python without ever being the
-data path (the operator, 18 to 27 Oct 2026, R56 steps 4 to 6, R115 and
-R162).** Two storage profiles are offered, each said for what it gives up:
+data path (the operator, 18 to 27 Oct 2026).** Two storage profiles are offered, each said for what it gives up:
 ZFS pools (mirrors or RAIDZ2, the default for matched disks) and an
 an array of mixed disks (a filesystem per disk under mergerfs with SnapRAID's
 periodic parity) for disks of mixed sizes; pools are by purpose, an SSD pool
@@ -786,7 +806,7 @@ whole.
 **The installed editions are made from one Debian image, pinned to a
 snapshot, with a read-only root in two slots and a named list of what
 persists (the operator, 22 Oct 2026: Debian stable and mkosi; the layout,
-28 Oct, R160 step 1).** Debian over Arch and Alpine because its ZFS is
+28 Oct).** Debian over Arch and Alpine because its ZFS is
 packaged with its kernel and built against it in the image, so the two never
 part; every package from one dated snapshot.debian.org archive, so a build
 is reproducible and a security rebuild is a change of one date. The root is
@@ -820,3 +840,231 @@ rather than a separate installer program with its own partitioning screens,
 so storage is built once; the console installer stays in the image behind
 the kernel's command line, for a serial line and for the build's check that
 the ISO lays out a blank disk.
+
+**The ISO installs from the machine's own screen (the operator, 30 Nov
+2026).** That installer is built: the medium's Install entry runs AerieOS
+from the medium and shows one page on the machine's screen, in a compositor
+that holds one window and a small browser, on a terminal of its own so the
+console's login is never taken. The page is the dashboard's, served to that
+screen alone and to nobody on the network, and it asks one thing, the disk
+AerieOS goes on; the work is a job of the machine's own node, which lays
+the disk out with the script that made the image and which its agent
+refuses on any other start. No account is made from the medium: what was
+made there would be gone at the restart, and a first page open on the
+network while every disk of the machine is attached is the one thing the
+console installer was kept from. The owner, the machine's name and its
+disks stay the installed machine's first page's, so they are built once.
+The entry starts by itself after a count, since a medium put in a machine
+is there to be installed from and nothing is written until a disk is
+picked and the loss ticked. The console installer stays for a machine with
+no screen and for the build's check.
+
+**The root is sealed with dm-verity, and the seal's hash rides in the initrd
+(28 Nov 2026).** A slot's root was a squashfs the kernel mounted as it
+found it: a failing disk, a write to the wrong partition or a root edited
+from another system was used without a word. The root's hash tree now
+follows the squashfs in the same file, so one file is still one slot and
+whatever copies a slot whole (the disk's layout, an update, a kept older
+version, the stick's copy in memory) carries the tree with it. The tree's
+root hash is put on the end of the initrd that boots the slot rather than
+on GRUB's command line or in its environment: nothing in the boot menu, the
+slot tool or an update's writes to GRUB had to change; an older agent that
+writes a newer image still writes a sealed slot whole; and when the kernel,
+the initrd and the command line become one signed file, the hash is inside
+the signature with nothing more to do. A block that goes bad while the
+system runs is an I/O error for what reads it, not a panic or a restart: a
+machine that serves files with one bad sector on its system disk keeps
+serving them, says so on the bell, and is put right by an update. An
+update checks the root against the hash itself, in the agent's own code,
+before the other slot is touched and as it reads back, so the check does
+not depend on what the running root happens to carry. What the seal is not
+is a chain from the firmware: that is the signed boot path, which is its
+own piece of work, and [security.md](security.md) says what holds until
+then.
+
+## The node system, built in phases
+
+[nodes.md](nodes.md) names the parts of the node system by number. This is
+the plan those numbers come from, as it was written, with where each phase
+landed.
+
+Each phase leaves a working system, and each is independently useful. The
+core track is unchanged from the first pass; the enterprise track is new and
+explicitly gated.
+
+**Phase 1: the seam, with nothing visibly changing.**
+A `nodes` module, the SQLite store and migration files, a node record for the
+controller (`local`), principals + the audit table on existing mutating
+endpoints. Everything that runs work asks for a node and always gets `local`.
+`DOCKER_HOST` migrates into an `ssh` node. Read-only node list. The operator
+notices nothing.
+
+**Phase 2: Tools → Nodes, and multiple Docker hosts over ssh.**
+CRUD, capability toggles, labels, test, drain, remove. The sandbox VM becomes
+an ordinary node. The Docker manager gains its node picker and per-node
+caches; the space dialog gains its Nodes group; the gear graduates to the
+Settings tab as the first controller-scoped settings arrive (§13). Delivers
+"more than one Docker host" with no agent written: worth doing even if
+nothing later happens.
+
+**Phase 3: the agent, enrollment, and the numbers.**
+Single-file Python agent, systemd unit, one-time tokens, `hello`/long-poll,
+heartbeat and census, **metrics included** (§9): CPU, memory and per-store
+headroom ride the heartbeat from day one, because they prove the channel with
+something the operator actually wants to see. Job type `exec` only. Nodes may
+be `agent` or `ssh`; both work. **Stop and reassess here**: this is the phase
+that changes the space's shape.
+
+**Phase 4: jobs and the queue.**
+The job model, placement function, streaming logs, concurrency, cancel,
+drain-aware assignment. Move the Docker manager's compose actions onto it, so
+"rebuild" is a job with a log rather than a module global. The Jobs tab.
+`/healthz` and `/metrics` land here, with something to measure.
+
+*Where phase 4 landed it:* the rows are the queue; there is no in-memory
+list to lose. A job is placed by an explicit node or by a selector over
+capability, labels, pool, `os` and `arch` (the node record carries the last
+two as columns now, from the census), checked against the live registry when
+it is queued so an impossible selector is refused with the selector in the
+message, and frozen onto the row when it is taken. Two runners serve one
+table: the agent takes `exec` and `self-update` on its own node; the
+controller's runner (`jobs.py`) takes everything else: every `compose`
+action, and `exec` on a node with no agent, run over ssh from here: through
+the same `job_next`/`job_log`/`job_result` the agent uses, so the rows cannot
+tell which served them. Concurrency is counted from the rows per node.
+Cancel is a flag on the row: the agent hears it on the wire, the controller's
+watcher turns it into a kill of the held process group, and the row moves
+when the runner reports it stopped, not when the button was pressed. Logs
+fold (a progress frame supersedes the last of its kind) and are held back at
+most two seconds, so a pull is a log that moves rather than a transcript. A
+job this process was running when it died is failed as lost at the next
+start. The Docker manager's Up, Down, Rebuild and Remove are compose jobs,
+busy per instance rather than per dashboard. The Jobs tab and `aerie jobs` read
+it; `/api/v1/healthz` answers without a credential, `/metrics` with one.
+
+**Phase 5: the node configuration plane.**
+Storage roles, mounts and network editable from the Nodes tab (§12), applied
+by the agent as `system` jobs (which is why this sits after phase 4) with
+the commit/confirm rollback for network changes. Deliberately **before** the
+toolchain store and caches: they consume the roles this phase makes editable,
+and building them against provision-time-only roles would bake the ssh-to-fix
+workflow in for another year.
+
+*Where phase 5 landed it:* §12's closing paragraph. Agent 3 adds the
+`system` job type and three census fields (`sandbox`, `mounts`, `network`);
+the protocol's verbs are unchanged.
+
+**Phase 6: workspace, caches, artifacts, and the toolchain store.**
+Dirty-tree snapshots, per-node caches with size/clear, artifact upload +
+provenance chain, the read-only workspace browser. The toolchain installer
+gains its node picker; toolchain installs become jobs against each node's
+toolchain store, gated on reported headroom. `package-build` becomes real: an APK
+compiles elsewhere and lands in the Artifacts tab.
+
+*Where phase 6 landed it:* §6's closing paragraph. Agent 4 adds the
+`toolchain` and `cache-clear` job types, workspaces for jobs with a source,
+`used_mb` on the stores and toolchains found in the toolchain store.
+
+**Phase 7: services.**
+The Actions runner as a per-node managed service with per-node labels,
+installed/removed from the Nodes screen.
+
+*Where phase 7 landed it:* the fold on a sandbox node's row grows a *CI
+runner* section. Install is a `system` job with `apply: runner`: the agent
+fetches GitHub's runner for the node's architecture into
+`/var/lib/aerieos/runner` (the release the controller's pin names, since
+20 Nov 2026, and unpacked only where the file is the pinned bytes; the
+newest release as GitHub named it that day, before), asks the controller
+for a registration token
+through the new `runner-token` agent verb: minted on request from the
+root-only stash by the same helper the container's runner uses, audited,
+never stored; the PAT stays here: registers as the enrolled account with
+labels `aerieos, self-hosted, linux, <arch>, <node name>` plus any typed,
+and installs and starts it with the runner's own `svc.sh`. Remove
+deregisters with a removal token first. The census reports every runner
+(`services.runners`, one per git host: its slot, registered as what, with
+which labels, listening or busy, and `services.actions-runner` as the first
+of them for a controller from before the list), the node record keeps what
+was asked for under each slot, and `aerie
+ci-labels` lists every label the registry knows; this box's and every
+node runner's, with `--write` regenerating `.github/actionlint.yaml` from
+it; `aerie lint` notes a declared label no runner carries. **A space's CI
+node setting decides where its jobs land by label**: the workflow's
+`runs-on` names the node, and nothing else can, because GitHub places the
+job, not this controller. The controller's own runner was retired on 5 Sep,
+by the phase's own rule: only after a node runner had taken a real job (3 Sep,
+a smoke test on a node) and every workflow in this repo had moved there.
+`runner.sh`, its supervision, its verb of the command, the image's install step and the
+five `RUNNER_*` settings all went in one change; the Runner card is a view of
+the nodes' runners now.
+
+**Phase 8: deploy targets.**
+Modes `lan` and `funnel`; the `route` record shaped for `public`.
+
+*Where phase 8 landed it:* §7's closing paragraph. Agent 6 adds
+`apply: funnel` and tailscale to the census.
+
+**Phase 9: device hosts.** Required, not optional, since §18.
+
+*Where phase 9 landed it:* `aerie emu` goes to the space's node when it has
+one (`AERIE_EMU_LOCAL=1` keeps a verb on a box that still carries its own
+emulator): the verb is an exec job whose spec carries `aerie` argv instead of
+a command, and the agent runs this very `aerie` from the bundle in
+`<data>/emu/<project>` with the node's store as its SDK, so `sdk_env()`:
+`SDK_ROOT`, `ANDROID_HOME` at the store's `android/`, `JAVA_HOME` at its
+`jdk/`, the tools on `PATH`, AVDs under the data store. Inputs come from the
+space's `dist/` by name through the new `file` agent verb (an APK for
+`aerie emu install`); what the verb writes comes back through the outputs
+globs like a build's. Two catalog rows bootstrap a node for Android:
+`jdk` (Temurin 21) and `android-tools` (sdkmanager, linked in as
+`android/cmdline-tools/latest`), after which `android:emulator` and the
+system images install through them; `aerie emu add <api>` makes the AVD.
+New verbs on both sides: `create`, `install`, `shot` (a screenshot into
+`dist/emu/`), `gfx` (gfxinfo framestats into `dist/emu/`). The census
+reports `emulator` among the toolchains. Not proven: an emulator booting on
+a real node: the tests run `aerie emu list` from the bundle against an empty
+store; the first `aerie emu add` on the VM downloads a system image and is
+worth watching. Interactive network adb was not needed for the verbs that
+exist, and is left unbuilt. Bug #17 (the headless Xorg dying) stays this
+container's until the local emulator goes with phase 10.
+Job-scoped emulation first: instrumented-test jobs that boot an emulator on a
+GPU node for the life of the job and return results as artifacts: no network
+adb involved. The GPU display arrangement is `bb-sandbox gpu` on a node that
+has the card, pressed from its Nodes page; the driver alone, for compute
+as well as the display, is `bb-sandbox gpu-driver install|remove`, pressed
+from the driver's card in the Library and its row on the Installed page, and the container toolkit
+under it is `bb-sandbox gpu-container install|remove`, which adds or takes
+away NVIDIA's package source and has Docker reload its configuration. The interactive `device-host` service (a
+long-lived emulator a session reaches over network adb) is designed in §2 and
+built only if the job-scoped path proves insufficient.
+
+**Phase 10, the lockdown.** After phases 6, 7 and 9 and never before them:
+the image drops the compile and emulation toolchains, the local node loses
+`package-build`, the session's settings file closes Bash to an allow-list,
+and every `aerie` verb that ran something here submits a job or refuses with
+the reason. §18 has the argument and the honest limit.
+
+**Running through every phase: the unhardwiring (§11).** Each phase moves the
+env vars it touches into the DB-backed settings, seeds-then-owns, and shrinks
+the five-places list in the same commit. Phase 2 starts it with the settings
+the new tab exists to hold; nothing waits for a dedicated migration phase,
+because there is not one.
+
+**Enterprise track**, not planned. There is no enterprise deployment today
+and pretending otherwise would put speculative code in the core; this list
+exists only to show that each item lands on a seam above without touching
+anything, and the order is a sketch of how it would go if the fantasy ever
+grew a name. The binding part of this document for enterprise purposes is not
+this list; it is §15, the doors.
+
+- **E1: Postgres** (the storage rule from phase 1, every statement through
+  db.py's few calls, is what keeps that change small).
+- **E2: bulk enrollment + approval queue + agent self-update + the Go
+  agent.** The fleet phase.
+- **E3: OIDC/SSO + roles** (admin/operator/viewer, then per-pool) on the
+  principal/authz seams; the audit view.
+- **E4: scale-out listener** (websocket/async or gateway) when connected
+  agents approach the long-poll ceiling; S3-compatible artifact backend;
+  active/passive HA runbook.
+- **E5: `public` preview routing** (Caddy + wildcard DNS) where an org wants
+  review environments.

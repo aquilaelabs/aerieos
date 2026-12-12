@@ -1,4 +1,4 @@
-"""Containers on the controller's own machine (B743): the job and session
+"""Containers on the controller's own machine: the job and session
 accounts stay off docker, so the root agent runs docker itself, with the
 system's programs alone and its compose files where the job account cannot
 touch them; what a compose reads of the host is put in front of a person, and
@@ -61,7 +61,7 @@ class Box(work.WorkMixin):
 SPEC = {"name": "web", "files": {"docker-compose.yml": "services: {}\n"},
         "plan": [{"name": "checking out", "as_job": True, "argv": ["sh", "-c", "git archive"], "env": {}},
                  {"name": "starting", "argv": ["docker", "compose", "-f", "{cdir}/docker-compose.yml", "up"],
-                  "env": {"BB_INSTANCE_ENV": "{cdir}/instance.env"}}]}
+                  "env": {"AERIE_INSTANCE_ENV": "{cdir}/instance.env"}}]}
 
 
 class ComposeHere(unittest.TestCase):
@@ -100,7 +100,7 @@ class ComposeHere(unittest.TestCase):
         self.assertNotIn("/store", up["env"]["PATH"])
         self.assertNotIn("JAVA_HOME", up["env"])
         self.assertEqual(up["env"]["HOME"], "/root")
-        self.assertEqual(up["env"]["BB_INSTANCE_ENV"], os.path.join(self.own, "web", "instance.env"))
+        self.assertEqual(up["env"]["AERIE_INSTANCE_ENV"], os.path.join(self.own, "web", "instance.env"))
 
     def test_a_step_with_no_docker_in_it_stays_the_job_accounts(self):
         _, job = self.run_it(True)
@@ -197,7 +197,7 @@ class BehindTheWall(unittest.TestCase):
 
 
 class ASessionsBuild(unittest.TestCase):
-    def run_it(self, dial, own, reach=(), beside=()):
+    def run_it(self, dial, own, reach=(), beside=(), req=None):
         act, ask = mock.Mock(return_value=({"ok": True}, 200)), mock.Mock(return_value={"ok": True, "asked": True})
         # What the build would run new beside the app is read off the
         # instance's record and its compose file, neither of which is here.
@@ -208,11 +208,13 @@ class ASessionsBuild(unittest.TestCase):
                 mock.patch.object(devactions.devapp, "_config", lambda *a, **k: {}), \
                 mock.patch.object(devactions.devapp, "beside_new", lambda *a, **k: list(beside)), \
                 mock.patch.object(devactions.devapp, "pname", lambda p, i: p), \
+                mock.patch.object(devactions.devapp, "named_instance", lambda p, i: i), \
+                mock.patch.object(devactions.devapp, "_load", lambda: {"web": {"main": {}}}), \
                 mock.patch.object(devactions.devapp, "field", lambda req, k: "", create=True), \
                 mock.patch.object(devactions, "say", lambda *a: None, create=True), \
                 mock.patch.object(devactions, "users", mock.Mock(account_of=lambda me: {}, uid_of=lambda me: "u", is_admin=lambda a: False)), \
                 mock.patch.object(devactions, "acting_as", mock.MagicMock(), create=True):
-            devactions.request("web", "main", "rebuild", {}, me={"session": "web"}, principal="session:web", dial=dial)
+            devactions.request("web", "main", "rebuild", dict(req or {}), me={"session": "web"}, principal="session:web", dial=dial)
         return act.called, ask.called
 
     def test_auto_waits_for_a_person_when_the_build_would_run_something_new_beside_the_app(self):
@@ -224,8 +226,16 @@ class ASessionsBuild(unittest.TestCase):
     def test_auto_anywhere_else_is_auto(self):
         self.assertEqual(self.run_it("auto", False), (True, False))
 
+    def test_auto_waits_for_a_person_when_the_session_asks_for_one(self):
+        # The verb's --ask: a container others use.
+        self.assertEqual(self.run_it("auto", False, req={"ask": True}), (False, True))
+
+    def test_asking_is_the_word_itself_and_never_lifts_a_dial(self):
+        self.assertEqual(self.run_it("auto", False, req={"ask": "no"}), (True, False))
+        self.assertEqual(self.run_it("ask", False, req={"ask": False}), (False, True))
+
     def test_auto_waits_for_a_person_when_the_compose_reaches_the_host(self):
-        # The operator, 10 Nov: auto runs at once unless the file asks for
+        # Auto runs at once unless the file asks for
         # more than its own folder that no person has acknowledged.
         self.assertEqual(self.run_it("auto", False, reach=["app runs privileged: root on the host, in effect"]), (False, True))
 

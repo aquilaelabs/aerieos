@@ -1,4 +1,4 @@
-"""Two-factor sign-in (R127): an authenticator app's codes, passkeys and
+"""Two-factor sign-in: an authenticator app's codes, passkeys and
 recovery codes, per account.
 
 The store is two-factor.json in the state directory, 0600, keyed by the
@@ -54,7 +54,7 @@ def _file():
 
 
 def load():
-    d = statefile.read_json(_file())          # read once while it is the same file (R228 step 1)
+    d = statefile.read_json(_file())          # read once while it is the same file
     return d if isinstance(d, dict) else {}
 
 
@@ -80,8 +80,20 @@ def _update(uid, fn):
         return out
 
 
+def unreadable():
+    """Why the second factors' file is there and cannot be read, or "".
+    `load` answers nobody's for such a file, which would sign every account
+    in on its password alone; so while it cannot be read every account is
+    taken to have one (enabled), and the sign-in page says why nobody gets
+    past it."""
+    return statefile.bad(_file())
+
+
 def enabled(uid):
-    """Whether this account signs in with a second factor."""
+    """Whether this account signs in with a second factor: every account
+    does while the record of them cannot be read."""
+    if unreadable():
+        return True
     r = record(uid)
     return bool((r.get("totp") or {}).get("on") or r.get("passkeys"))
 
@@ -137,7 +149,7 @@ def _secret_of(t):
 def seal_all(again=False):
     """Each account's authenticator secret sealed under today's install key:
     one kept plain once there is a key, and with `again`, after the key
-    changed (R154), one sealed under the key before it. Returns how many."""
+    changed, one sealed under the key before it. Returns how many."""
     if not (seal and sealing and sealing()):
         return 0
     n = 0
@@ -213,7 +225,15 @@ def totp_check(uid, code):
         t = r.get("totp") or {}
         if not t.get("on"):
             return False
-        c = _code_ok(_secret_of(t), code, t.get("last"))
+        # A secret this start cannot open (sealed under an install key it
+        # was not given) answers no, as a wrong code does: raising here took
+        # the recovery code and the passkey, which are asked after it, down
+        # with it, and the person could not sign in to put the key back.
+        try:
+            secret = _secret_of(t)
+        except Exception:                                   # noqa: BLE001 (locked, or not what was sealed)
+            return False
+        c = _code_ok(secret, code, t.get("last"))
         if c is None:
             return False
         t["last"] = c
@@ -336,8 +356,8 @@ def ecdsa_p256_verify(x, y, msg, sig):
     """Whether `sig` (ASN.1 DER) is an ES256 signature over `msg` by the
     P-256 key (x, y): the cryptography library's check, which also holds
     the point to the curve and reads the signature's encoding. The curve
-    arithmetic and the DER reader that stood here were written by hand
-    (R243). Where the library is not on the machine nothing verifies: a
+    arithmetic and the DER reader that stood here were written by hand.
+    Where the library is not on the machine nothing verifies: a
     passkey is then refused, never checked by other code."""
     try:
         from cryptography.exceptions import InvalidSignature                  # noqa: PLC0415
@@ -405,7 +425,7 @@ def passkey_add(uid, origin, name, client_b64, att_b64, prf=False):
         keys.append({"id": pid, "x": format(x, "x"), "y": format(y, "x"), "name": nm, "rp": b64u(auth[:32]),
                      "count": int.from_bytes(auth[33:37], "big"), "added": int(time.time()), "used": 0,
                      # Whether it answers the PRF extension, which is what
-                     # lets it hold a key of the person's own (R157).
+                     # lets it hold a key of the person's own.
                      "prf": bool(prf)})
         r["passkeys"] = keys[-20:]
         return {"ok": True, "id": pid, "name": nm}

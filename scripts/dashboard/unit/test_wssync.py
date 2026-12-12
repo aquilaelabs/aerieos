@@ -1,4 +1,4 @@
-"""A node's projects as a synced copy (R162): the controller's wssync.py and
+"""A node's projects as a synced copy: the controller's wssync.py and
 the agent's, end to end in one process, over a connection that hands each
 call to the controller's module the way channel.py would."""
 import hashlib
@@ -156,7 +156,7 @@ class Sync(unittest.TestCase):
         return os.path.join(self.tmp, k, "workspace", "alpha", rel)
 
     def test_a_node_cannot_plant_what_git_runs_on_the_controller(self):
-        """B618: the controller runs git in every tree, and git runs what its
+        """The controller runs git in every tree, and git runs what its
         config and hooks name, so a node's write of either is refused and
         audited; an ordinary config change (an upstream) still lands."""
         def put(rel, body=b"", link=""):
@@ -182,7 +182,7 @@ class Sync(unittest.TestCase):
         self.assertEqual(code, 200, out)
         self.assertEqual(read(f"{self.ws}/alpha/.git/config"), fine.decode())
         self.assertEqual(put("src/link", link="../a.txt")[1], 200, "a link inside the space is fine")
-        # B531: a link to "." reads harmless, and a link under it to ".."
+        # A link to "." reads harmless, and a link under it to ".."
         # read as inside by its path landed at the top and named the parent.
         self.assertEqual(put("p", link=".")[1], 200)
         out, code = put("p/q", link="..")
@@ -191,7 +191,7 @@ class Sync(unittest.TestCase):
         self.assertEqual(put("p/escaped.txt", b"x")[1], 200, "a file through a link inside the space lands inside it")
 
     def test_a_git_config_the_controller_already_holds_comes_back_as_already_so(self):
-        """B732: the controller writes the project's own credential helper
+        """The controller writes the project's own credential helper
         into its config and the sync carries that down, so the node sending
         the same bytes back is not planting anything; refused, the file
         stayed pending on every tick and every push from the node was
@@ -284,7 +284,7 @@ class Sync(unittest.TestCase):
         self.assertEqual(ctl_sync.projects("n1")["reads"], {"beta": ctl_sync.rev_of("beta")})
 
     def test_nothing_is_copied_while_the_share_is_still_mounted_there(self):
-        # A node moving off the share (R163) hears it is synced before its
+        # A node moving off the share hears it is synced before its
         # storage apply has unmounted /workspace: it waits, and says why.
         real = os.path.ismount
         root = self.n["n1"].root
@@ -309,11 +309,12 @@ class Sync(unittest.TestCase):
         self.assertEqual((sorted(got["projects"]), sorted(got["reads"])), (["alpha"], ["beta"]))
 
     def test_a_second_accounts_worktree_goes_both_ways(self):
-        # B615: a worktree the controller holds comes down to the project's
+        # A worktree the controller holds comes down to the project's
         # nodes, one made on a node goes up, and its .git line is each
         # side's own, never sent.
         wt = f"{self.ws}/.worktrees/alpha/u_12345678"
         write(f"{wt}/.git", f"gitdir: {self.ws}/alpha/.git/worktrees/u_12345678\n")
+        write(f"{self.ws}/alpha/.git/worktrees/u_12345678/HEAD", "ref: refs/heads/claude/dev\n")
         write(f"{wt}/notes.txt", "from the controller\n")
         self.assertIn(".worktrees/alpha/u_12345678", ctl_sync.projects("n1")["projects"])
         self.turn("n1")
@@ -334,8 +335,52 @@ class Sync(unittest.TestCase):
         self.assertIn("is not a space", ctl_sync.may("n9", ".worktrees/alpha/u_87654321"),
                       "a worktree is its space's nodes' alone")
 
+    def test_a_worktree_removed_on_a_node_is_no_unit_and_what_it_left_here_goes(self):
+        # Removed with git on a node, its record leaves the project's .git
+        # and reaches here; the folder kept here, with the .git line no
+        # node sends, was still handed to the node, which made it again
+        # as a folder git has no worktree for.
+        unit, wt = ".worktrees/alpha/u_12345678", f"{self.ws}/.worktrees/alpha/u_12345678"
+        reg = f"{self.ws}/alpha/.git/worktrees/u_12345678"
+        write(f"{wt}/.git", f"gitdir: {reg}\n")
+        write(f"{reg}/HEAD", "ref: refs/heads/claude/dev\n")
+        os.makedirs(f"{wt}/src/empty")
+        self.assertIn(unit, ctl_sync.projects("n1")["projects"])
+        self.assertIn(unit, ctl_sync.held())
+        self.assertEqual(ctl_sync.worktree_unit("alpha", "u_12345678"), unit)
+        os.remove(f"{reg}/HEAD")                     # the record's files gone, its folder left
+        self.assertEqual(ctl_sync.worktree_unit("alpha", "u_12345678"), "", "no session waits for it to be copied")
+        self.assertNotIn(unit, ctl_sync.projects("n1")["projects"])
+        self.assertNotIn(unit, ctl_sync.held())
+        out, code = ctl_sync.put("n1", unit, {"path": ["a.txt"], "base": [""]}, io.BytesIO(b"x"), 1)
+        self.assertEqual((code, out), (404, {"error": "no such worktree"}), "nothing is written into what was left")
+        # Left alone for its minute, then taken away: nothing but the line and empty folders.
+        ctl_sync._unregistered.clear()
+        self.assertEqual(ctl_sync.sweep_removed(now=1000.0), [])
+        self.assertTrue(os.path.isdir(wt))
+        self.assertEqual(ctl_sync.sweep_removed(now=1000.0 + ctl_sync.REMOVED_AFTER), [unit])
+        self.assertFalse(os.path.exists(wt))
+        self.assertEqual(ctl_sync._unregistered, {})
+        # One that still holds a file is set aside, never deleted, and is no unit.
+        write(f"{wt}/.git", f"gitdir: {reg}\n")
+        write(f"{wt}/src/work.py", "x = 1\n")
+        ctl_sync.sweep_removed(now=2000.0)
+        self.assertEqual(ctl_sync.sweep_removed(now=2100.0), [unit])
+        aside = [f for f in os.listdir(f"{self.ws}/.worktrees/alpha") if f.startswith(".removed-u_12345678-")]
+        self.assertEqual(len(aside), 1, os.listdir(f"{self.ws}/.worktrees/alpha"))
+        self.assertEqual(read(f"{self.ws}/.worktrees/alpha/{aside[0]}/src/work.py"), "x = 1\n")
+        self.assertEqual(ctl_sync.worktrees_of("alpha"), [])
+        # A worktree git has is never touched, however long, and neither is one whose record came back in time.
+        write(f"{wt}/.git", f"gitdir: {reg}\n")
+        write(f"{wt}/keep.txt", "kept\n")
+        ctl_sync.sweep_removed(now=3000.0)
+        write(f"{reg}/HEAD", "ref: refs/heads/claude/dev\n")
+        self.assertEqual(ctl_sync.sweep_removed(now=9000.0), [])
+        self.assertEqual(read(f"{wt}/keep.txt"), "kept\n")
+        self.assertEqual(ctl_sync._unregistered, {})
+
     def test_a_nodes_index_wins_over_one_refreshed_here(self):
-        # B617: git status on the controller rewrote .git/index; the node's
+        # Git status on the controller rewrote .git/index; the node's
         # own index after a commit then lost to it and came back stale.
         write(f"{self.ws}/alpha/.git/index", "index before\n")
         self.turn("n1")
@@ -393,7 +438,7 @@ class Sync(unittest.TestCase):
 
     def test_a_whole_pass_opens_the_tree_as_its_owner_and_the_agents_records_as_root(self):
         # The sync does a tree's file work as the tree's owner and its own
-        # records as root (R240). One place missed the second half (13 Nov):
+        # records as root. One place missed the second half:
         # a removal goes up as an empty file kept beside the records, it was
         # written as the owner, refused, and no removal reached the
         # controller. A suite's node is not root, where the two brackets
@@ -492,6 +537,39 @@ class Sync(unittest.TestCase):
         self.assertEqual(read(self.at("n2", kept[0])), "n2's\n")
         self.assertEqual([c["kept_as"] for c in ctl_sync.conflicts(lambda p: True)], [kept[0]])
 
+    def test_a_conflict_of_a_file_git_ignores_is_kept_out_of_the_tree_once(self):
+        # A log both sides write: its copy beside it was a file no ignore
+        # rule named, untracked in the repository, and a new one at every
+        # collision.
+        import subprocess
+        tree = f"{self.ws}/alpha"
+        shutil.rmtree(f"{tree}/.git")
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        for argv in (["init", "-q", "-b", "main"], ["add", "a.txt"],
+                     ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "one"]):
+            subprocess.run(["git", "-C", tree, *argv], check=True, capture_output=True, env=env)
+        write(f"{tree}/.gitignore", "*.log\n")
+        write(f"{tree}/run.log", "start\n")
+        ctl_sync.changed("alpha")
+        self.turn()
+        for said in ("first", "second"):
+            write(self.at("n1", "run.log"), f"n1's {said}\n")
+            write(self.at("n2", "run.log"), f"n2's {said}\n")
+            self.turn("n1")
+            self.turn("n2")
+            self.assertEqual(read(f"{tree}/run.log"), f"n1's {said}\n")
+            self.assertEqual(read(f"{tree}/.git/bbsync-conflicts/ignored/n2/run.log"), f"n2's {said}\n")
+            self.turn()
+        self.assertEqual([f for f in os.listdir(tree) if "conflict" in f], [], "nothing beside the file")
+        self.assertEqual([c["kept_as"] for c in ctl_sync.conflicts(lambda p: True)], [".git/bbsync-conflicts/ignored/n2/run.log"],
+                         "one row for the copy, its newest")
+        # A file git tracks or would add keeps its copy beside it, named for the node and the time.
+        write(self.at("n1", "a.txt"), "n1's\n")
+        write(self.at("n2", "a.txt"), "n2's\n")
+        self.turn("n1")
+        self.turn("n2")
+        self.assertEqual(len([f for f in os.listdir(tree) if f.startswith("a.conflict-n2-")]), 1)
+
     def test_a_conflict_inside_git_is_kept_out_of_the_tree(self):
         self.turn()
         write(self.at("n1", ".git/HEAD"), "ref: refs/heads/one\n")
@@ -516,7 +594,7 @@ class Sync(unittest.TestCase):
         self.assertEqual(read(f"{self.ws}/alpha/a.txt"), "offline\n")
 
     def test_one_path_that_cannot_be_sent_stops_nothing_after_it_and_is_said(self):
-        # B806: an exception in one path's put ended the pass, the path was
+        # An exception in one path's put ended the pass, the path was
         # not counted, and every change sorted after it waited unsaid.
         self.turn()
         s = self.n["n1"]
@@ -544,7 +622,7 @@ class Sync(unittest.TestCase):
         self.assertEqual(s.status()["alpha"]["error"], "")
 
     def test_many_removals_go_up_in_one_call(self):
-        # B789: after a git gc a tick holds thousands of removals, one
+        # After a git gc a tick holds thousands of removals, one
         # request each; they go together, and each is applied.
         self.turn()
         os.makedirs(self.at("n1", "src/many"), exist_ok=True)
@@ -600,7 +678,7 @@ class Sync(unittest.TestCase):
         self.assertEqual(node_sync.MAX_FILE, ctl_sync.MAX_FILE)
 
     def test_claude_codes_worktrees_are_not_synced(self):
-        # B68: an agent's worktree under .claude/worktrees has a .git file
+        # An agent's worktree under .claude/worktrees has a .git file
         # the controller refuses, which held the whole project behind.
         for side in (node_sync, ctl_sync):
             self.assertTrue(side.skipped(".claude/worktrees/agent-1/.git"))

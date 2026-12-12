@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A finger's path through points, for a glide (R127): aerie emu touch glide
+"""A finger's path through points, for a glide: aerie emu touch glide
 and aerie phone touch glide play what this makes, so a keyboard under test
 meets a stroke shaped like a person's rather than a ruler's.
 
@@ -9,8 +9,8 @@ A person's stroke bows between letters, speeds up between them and slows
 over them, passes a letter and comes back, lingers on it, and wobbles all
 the way. A glide keyboard decodes a word partly from that shape, so the
 straight, even stroke the injectors drew (five letters at 150 ms each, in
-straight lines) tested it against input nobody produces (the operator,
-5 Oct, watching one). The dials, each with the hand's own value unless
+straight lines) tested it against input nobody produces
+(watching one). The dials, each with the hand's own value unless
 named:
 
   --curve F       how far the path bows between two points, as a share of
@@ -33,6 +33,7 @@ script it prints them, one a line, with the summary on stderr.
 import math
 import random
 import sys
+from say import SAY
 
 DT = 10                 # ms between samples: a touch panel's own rate or finer
 MAX_MS = 6000           # a glide longer than this is a mistake in the points or the speed
@@ -191,7 +192,7 @@ def main(argv):
         rest, opts = parse(argv)
         r = path(list(zip(rest[0::2], rest[1::2], strict=True)), **opts)
     except ValueError as e:
-        sys.stderr.write(f"[builderbot] ERROR: {e}\n")
+        sys.stderr.write(f"{SAY} ERROR: {e}\n")
         return 1
     for t, x, y in r["samples"]:
         print(t, x, y)

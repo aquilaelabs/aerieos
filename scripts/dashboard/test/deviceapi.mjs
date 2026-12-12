@@ -1,4 +1,5 @@
-// The released apps' contract (R79 step 8). test/device-api.json pins, per
+// engines: chromium: it opens no browser, so one run of it is every engine's
+// The released apps' contract. test/device-api.json pins, per
 // app, every endpoint the Windows companion and the VS Code extension call
 // and the fields each reads, with their types; this drives every pinned
 // endpoint on this tree's controller, as the app would, and fails when one
@@ -86,6 +87,9 @@ const COMPANION = {
   // carries every field the app reads off sync-put.
   'POST /api/v1/device/sync-put?project=&path=&base=': () => dev('sync-put', undefined,
     { query: `?project=alpha&path=pin-probe.txt&base=${'0'.repeat(64)}`, raw: 'the PC\'s version\n' }),
+  // Several removals in one call: a row an asked path, each with its own code.
+  'POST /api/v1/device/sync gone': () => dev('sync', { action: 'gone', project: 'alpha',
+    paths: [['pin-never-here.txt', '0'.repeat(64)], ['pin-nor-this.txt', '0'.repeat(64)]] }),
   'POST /api/v1/device/pc-work': async () => {
     // Lent, then a session's ask under Auto, then the PC's poll hands it over.
     await dev('pc-work', { projects: { alpha: ['build'] }, wait: 0 });
@@ -99,17 +103,54 @@ const COMPANION = {
     await admin('/api/prefs', { project: 'alpha', pc: 'deny' });
     return r;
   },
+  // The bell's asks as an administrator's PC has them: a root ask a session
+  // made, listed and then denied through the door.
+  'POST /api/v1/device/asks': async () => {
+    aerie(['users', 'add', 'pin.admin', '--role', 'admin'], { input: 'pinadminpass1\npinadminpass1\n', env });
+    const pc = await dev('signin', { username: 'pin.admin', password: 'pinadminpass1', name: 'PIN-ADMIN-PC', kind: 'pc' });
+    globalThis.pinAdminToken = pc.json?.token || '';
+    // A root ask is about a machine: alpha bound to the harness's sandbox node for it.
+    const sandbox = ((await (await fetch(`${base}/api/v1/nodes`, { headers: ADMIN })).json()).nodes || []).find(n => n.name === 'sandbox');
+    await admin('/api/prefs', { project: 'alpha', node: sandbox?.id || '' });
+    const asked = await (await fetch(`${base}/api/phone`, { method: 'POST', headers: asSession(stok),
+      body: JSON.stringify({ action: 'ask', kind: 'root', why: 'the pin', cmd: ['true'] }) })).json();
+    globalThis.pinRootAsk = asked.id;
+    return dev('asks', {}, { headers: { Authorization: `Bearer ${globalThis.pinAdminToken}` } });
+  },
+  'POST /api/v1/device/ask': async () => {
+    const r = await dev('ask', { id: globalThis.pinRootAsk || 0, allow: false }, { headers: { Authorization: `Bearer ${globalThis.pinAdminToken}` } });
+    await admin('/api/prefs', { project: 'alpha', node: '' });
+    return r;
+  },
 };
 
 // ---- the extension, through its own client (apps/vscode/lib/client.js) ---------------------
-const cookie = await client.signIn(base, 'pin.rw', 'pinrwpass1');
-const ed = new client.Client(base, cookie);
+// The editor signs in as a device of its person's; the cookie a browser's
+// sign-in gives is what an extension from before that kept, and both are held.
+const edToken = await client.signIn(base, 'pin.rw', 'pinrwpass1', { device: 'pinned editor' });
+const ed = new client.Client(base, edToken);
+// Asked through the extension's own connection, as that extension did: a sign-in is bound to what made it.
+const loginAs = await client.request(base, '/login', { method: 'POST', body: new URLSearchParams({ username: 'pin.rw', password: 'pinrwpass1', next: '/' }).toString(),
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+const cookie = ([].concat(loginAs.headers['set-cookie'] || []).map(c => /bb_session=([^;]+)/.exec(c)).find(Boolean) || [])[1] || '';
+const before = new client.Client(base, cookie);
 const files = async (action, extra = {}) => {
   try { return { status: 200, json: await (action === 'projects' ? ed.post('/api/v1/files', { action }) : ed.files('alpha', action, extra)) }; }
   catch (e) { return { status: e.status || 0, json: e.body || { error: e.message } }; }
 };
 const VSCODE = {
-  'POST /login': async () => ({ status: cookie ? 303 : 0, json: {} }),
+  'POST /login': async () => ({ status: cookie ? loginAs.status : 0, json: {} }),
+  'POST /api/v1/device/signin': async () => {
+    const r = await fetch(`${base}/api/v1/device/signin`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'pin.rw', password: 'pinrwpass1', name: 'pinned editor two', kind: 'editor' }) });
+    const json = await r.json().catch(() => ({}));
+    globalThis.pinEditorToken = json.token || '';
+    return { status: r.status, json };
+  },
+  'POST /api/v1/device/signout': async () => {
+    const r = await fetch(`${base}/api/v1/device/signout`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${globalThis.pinEditorToken}` }, body: '{}' });
+    return { status: r.status, json: await r.json().catch(() => ({})) };
+  },
   'POST /api/v1/files projects': () => files('projects'),
   'POST /api/v1/files stat': () => files('stat', { path: 'pin-probe.txt' }),
   'POST /api/v1/files list': () => files('list', { path: '' }),
@@ -120,7 +161,7 @@ const VSCODE = {
   'POST /api/v1/files rename': () => files('rename', { path: 'pin-written.txt', to: 'pin-dir/pin-renamed.txt', overwrite: false }),
   'POST /api/v1/files delete': () => files('delete', { path: 'pin-dir', recursive: true }),
   'POST /api/v1/files search': () => files('search', { path: '', query: 'needle' }),
-  // What opening an agent's session asks first (R128): the boot it starts for.
+  // What opening an agent's session asks first: the boot it starts for.
   'GET /api/status': async () => {
     try { return { status: 200, json: await ed.status() }; }
     catch (e) { return { status: e.status || 0, json: e.body || { error: e.message } }; }
@@ -186,6 +227,12 @@ await section("the handshake", async () => {
   const proj = await dev('projects', {});
   ok(proj.json?.door >= appDoor && proj.json?.door_min <= appDoor,
      `this tree's companion speaks a door the controller keeps (app ${appDoor}, controller ${proj.json?.door_min} to ${proj.json?.door})`);
+  // An extension from before the editor signed in as a device kept the
+  // cookie a browser's sign-in gives: every call it makes answers as it did.
+  const was = await before.projects().then(j => j, e => ({ error: e.message }));
+  const wasFile = await before.files('alpha', 'stat', { path: 'pin-probe.txt' }).then(j => j, e => ({ error: e.message }));
+  ok(Array.isArray(was.projects) && was.projects.some(p => p.name === 'alpha') && wasFile.type === 'file',
+     `an extension that signed in with the browser's cookie is answered as it was (${was.error || wasFile.error || 'projects and a file'})`);
   // The extension: its headers on every call, and the same refusal.
   const pkg = JSON.parse(readFileSync(`${REPO}/apps/vscode/package.json`, 'utf8'));
   const h = ed.headers();

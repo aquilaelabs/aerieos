@@ -8,8 +8,10 @@ set -euo pipefail
 # No global commit identity: it is a project's own setting (prefs.py), written
 # into each repo's config by the settings dialog and by 40-projects.sh at boot.
 
-# Sane defaults for a container that edits shares owned by another uid.
-git config --global --add safe.directory '*'
+# Sane defaults for a container that edits shares owned by another uid. The
+# home is kept across starts, so the one line is written in place of any it
+# has and never added beside them.
+git config --global --replace-all safe.directory '*'
 git config --global init.defaultBranch main
 git config --global pull.rebase false
 git config --global core.editor "${GIT_EDITOR:-nano}"
@@ -28,13 +30,27 @@ git config --global advice.waitingForEditor false
 # container-wide GitHub token: a node's runner token is the node's, kept
 # root-only through mint-runner-token, and gh is not signed in here.
 
-# Pre-trust GitHub's SSH host keys so `git clone git@github.com:...` doesn't
-# stall on an interactive prompt inside a non-tty job.
+# GitHub's SSH host keys, so `git clone git@github.com:...` does not stall
+# on an interactive prompt inside a non-tty job: the keys GitHub publishes,
+# carried in the image (config/github-known-hosts), in place of whatever
+# the file says of github.com. Nothing is asked of the network, so a start
+# with no internet has them, and no answer to a scan is ever trusted as
+# GitHub. Every other host's lines are kept as they are.
 mkdir -p "${HOME}/.ssh"
 chmod 700 "${HOME}/.ssh"
-if [ ! -s "${HOME}/.ssh/known_hosts" ] || ! grep -q 'github.com' "${HOME}/.ssh/known_hosts" 2>/dev/null; then
-    ssh-keyscan -t rsa,ecdsa,ed25519 github.com >> "${HOME}/.ssh/known_hosts" 2>/dev/null \
-        && log "added github.com to known_hosts" \
-        || warn "ssh-keyscan for github.com failed (offline?)"
+github_keys=/opt/aerieos/config/github-known-hosts
+known="${HOME}/.ssh/known_hosts"
+if [ -s "$github_keys" ]; then
+    [ -e "$known" ] || : > "$known"
+    pinned="$(mktemp "${known}.XXXXXX")"
+    { grep -v -E '^github\.com[ ,]' "$known" || true; grep -v -E '^(#|$)' "$github_keys"; } > "$pinned"
+    if cmp -s "$pinned" "$known"; then
+        rm -f "$pinned"
+    else
+        mv "$pinned" "$known"
+        log "wrote GitHub's published host keys to known_hosts"
+    fi
+else
+    warn "GitHub's host keys are not in this image ($github_keys): github.com is not in known_hosts"
 fi
-chmod 600 "${HOME}/.ssh/known_hosts" 2>/dev/null || true
+chmod 600 "$known" 2>/dev/null || true

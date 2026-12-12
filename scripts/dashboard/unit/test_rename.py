@@ -1,4 +1,4 @@
-"""A written container renamed while down (the operator, 11 Oct): the node
+"""A written container renamed while down: the node
 carries its volumes and data directory under one job, the records, the
 compose directory and the env follow when it has, and a rename is refused
 while it is up, while a job runs on it, or under a name in use."""
@@ -90,7 +90,7 @@ class Rename(unittest.TestCase):
                       "a space's container is renamed with its instance named")
 
     def test_a_projects_container_takes_a_name_of_its_own(self):
-        """The operator, 11 Oct: a project's container is named whatever its
+        """A project's container is named whatever its
         owner wants, not after the project. The record carries the name, the
         instance keeps its key (its worktree, jobs and aerie devapp --instance
         stay), and the node carries the volumes and data under the new one."""
@@ -101,16 +101,16 @@ class Rename(unittest.TestCase):
         self.assertIn("is already aquilaeLabs's container", containers.rename_container("aquilaeLabs", "staging", "main")["error"],
                       "not a name another container answers to")
         self.assertIn("radarr already exists", containers.rename_container("aquilaeLabs", "radarr", "main")["error"])
-        r = containers.rename_container("aquilaeLabs", "Turing Site", "main")
+        r = containers.rename_container("aquilaeLabs", "Tundra Site", "main")
         self.assertTrue(r.get("ok"), r)
         job = self.q.jobs[r["job"]]
-        self.assertEqual(job["spec"]["rename"], {"to": "turing-site", "own": True})
-        self.assertEqual(job["spec"]["plan"][0]["argv"][3:7], ["aquilaelabs", "turing-site", "/d/aquilaeLabs", "/d/turing-site"])
+        self.assertEqual(job["spec"]["rename"], {"to": "tundra-site", "own": True})
+        self.assertEqual(job["spec"]["plan"][0]["argv"][3:7], ["aquilaelabs", "tundra-site", "/d/aquilaeLabs", "/d/tundra-site"])
         self.assertEqual(relocate.rename_done(job, "succeeded"), "")
         rec = devapp._read_rec("aquilaeLabs", "main")
-        self.assertEqual((rec.get("name"), rec.get("compose"), "renaming" in rec), ("turing-site", "site/compose.yml", False))
-        self.assertEqual(devapp._pname("aquilaeLabs", "main"), "turing-site", "the compose name is its own now")
-        self.assertEqual(devapp.row_named("turing-site"), ("aquilaeLabs", "main"), "aerie devapp --container finds it by it")
+        self.assertEqual((rec.get("name"), rec.get("compose"), "renaming" in rec), ("tundra-site", "site/compose.yml", False))
+        self.assertEqual(devapp._pname("aquilaeLabs", "main"), "tundra-site", "the compose name is its own now")
+        self.assertEqual(devapp.row_named("tundra-site"), ("aquilaeLabs", "main"), "aerie devapp --container finds it by it")
         self.assertEqual(devapp.read_env("aquilaeLabs", "main"), "PORT=8080\n", "its env followed the name")
         self.assertEqual(devapp._pname("aquilaeLabs", "staging"), "staging", "the space's other container is untouched")
         # Named back to the project's own default: no name kept.
@@ -176,7 +176,7 @@ exit 0
         self.assertFalse((self.root / "aquilaelabs-dev").exists())
 
     def test_a_failure_on_one_volume_removes_no_old_one(self):
-        # B554: one at a time, a failure on b left a copied and removed, the
+        # One at a time, a failure on b left a copied and removed, the
         # instance coming back on an empty a.
         r = self.run_script(VOLS="aquilaelabs_a aquilaelabs_b", FAILON="aquilaelabs_b")
         self.assertNotEqual(r.returncode, 0)

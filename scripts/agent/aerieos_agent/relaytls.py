@@ -1,4 +1,4 @@
-"""TLS for the node's relay port (R243): the terminals, the file explorer's
+"""TLS for the node's relay port: the terminals, the file explorer's
 requests and a VM's screen crossed the LAN as plain websockets, so anybody
 on the network read what was typed in a shell. Both ends keep the code they
 had, written for a plain socket: the TLS is done here, in one thread per
@@ -14,11 +14,14 @@ the TLS off, and opens nothing on a node that said none. Shared by both
 ends: the controller loads this file from the agent's package, as it does
 term.py.
 """
+import contextlib
 import hashlib
 import os
+import re
 import select
 import socket
 import ssl
+import stat
 import subprocess
 import threading
 import time
@@ -93,19 +96,45 @@ def _made_by_library(crt, key):
     c = (x509.CertificateBuilder().subject_name(who).issuer_name(who).public_key(k.public_key())
          .serial_number(x509.random_serial_number()).not_valid_before(now - datetime.timedelta(days=1))
          .not_valid_after(now + datetime.timedelta(days=3650)).sign(k, hashes.SHA256()))
-    with open(key, "wb") as f:
-        f.write(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
-    with open(crt, "wb") as f:
-        f.write(c.public_bytes(serialization.Encoding.PEM))
+    _put(key, k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    _put(crt, c.public_bytes(serialization.Encoding.PEM))
     return True
 
 
 def _made_by_openssl(crt, key):
-    """The pair written by openssl's command line, where the library is not on the machine."""
+    """The pair made by openssl's command line, where the library is not on
+    the machine: said on its standard output, and written here."""
     p = subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
-                        "-nodes", "-days", "3650", "-subj", "/CN=aerieos-node-relay", "-keyout", key, "-out", crt],
+                        "-nodes", "-days", "3650", "-subj", "/CN=aerieos-node-relay", "-keyout", "/dev/stdout", "-out", "/dev/stdout"],
                        capture_output=True, timeout=60, check=False)
-    return p.returncode == 0
+    if p.returncode != 0:
+        return False
+    parts = {}
+    for block, label in re.findall(rb"(-----BEGIN ([A-Z ]+)-----.*?-----END \2-----\n?)", p.stdout, re.S):
+        parts["key" if label.endswith(b"PRIVATE KEY") else "crt" if label == b"CERTIFICATE" else label] = block
+    if set(parts) != {"key", "crt"}:
+        return False
+    _put(key, parts["key"])
+    _put(crt, parts["crt"])
+    return True
+
+
+def _put(path, data):
+    """`data` in a new file at `path`, the owner's alone: nothing that was
+    at the name is written into, and no link there is followed."""
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(path)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+
+
+def _plain(path):
+    """Whether a file itself, and no link to one, is at `path`."""
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except OSError:
+        return False
 
 
 def cert(folder, name="relay"):
@@ -116,21 +145,17 @@ def cert(folder, name="relay"):
     "") only on a machine with neither, whose relay the controller then
     does not open."""
     crt, key = os.path.join(folder, f"{name}.crt"), os.path.join(folder, f"{name}.key")
-    if not (os.path.isfile(crt) and os.path.isfile(key) and fingerprint(crt)):
+    if not (_plain(crt) and _plain(key) and fingerprint(crt)):
         try:
-            os.makedirs(folder, exist_ok=True)
-            old = os.umask(0o077)
-            try:
-                made = False
-                for make in (_made_by_library, _made_by_openssl):
-                    try:
-                        made = make(crt + ".new", key + ".new")
-                    except (OSError, ValueError, subprocess.SubprocessError):
-                        made = False
-                    if made:
-                        break
-            finally:
-                os.umask(old)
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+            made = False
+            for make in (_made_by_library, _made_by_openssl):
+                try:
+                    made = make(crt + ".new", key + ".new")
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    made = False
+                if made:
+                    break
             if not made:
                 return "", "", ""
             os.replace(key + ".new", key)

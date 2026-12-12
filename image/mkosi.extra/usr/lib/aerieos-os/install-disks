@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""The disks AerieOS may be installed onto from the medium this machine
+booted, for both installers: the one on the console and the page on the
+machine's own screen. One list and one set of refusals, so the two never
+offer different disks.
+
+    install-disks            NAME<tab>what it is, a line a disk
+    install-disks --json     the same as one JSON list, with what each holds
+    install-disks --check /dev/X   exit 0 where that disk is one of them
+
+Never offered: the medium itself, through a dm mapping (Ventoy) by lsblk's
+inverse tree and through a loop device (an ISO file on a stick) by its
+backing file's own filesystem; a disk with anything mounted, which is in
+use; loop, ram, zram and optical devices.
+"""
+import json
+import os
+import subprocess
+import sys
+
+LIVE = os.environ.get("AERIE_LIVE_MEDIUM", "/run/live/medium")
+
+
+def _out(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def medium_disks():
+    """Every disk the medium sits on, by its short name."""
+    dev = _out(["findmnt", "-no", "SOURCE", LIVE]).strip().split("[")[0]
+    if dev.startswith("/dev/loop"):
+        back = _out(["losetup", "-nO", "BACK-FILE", dev]).strip().splitlines()
+        if back and back[0]:
+            dev = _out(["findmnt", "-no", "SOURCE", "-T", back[0]]).strip().split("[")[0]
+    if not dev:
+        return set()
+    names = {os.path.basename(dev)}
+    for ln in _out(["lsblk", "-nsrpo", "NAME,TYPE", dev]).splitlines():
+        w = ln.split()
+        if len(w) == 2 and w[1] == "disk":
+            names.add(os.path.basename(w[0]))
+    return names
+
+
+def _mounted(d):
+    return any(m for m in d.get("mountpoints") or [] if m) or any(_mounted(c) for c in d.get("children") or [])
+
+
+def _holds(d):
+    """What is on a disk now, a row a partition (or the disk's own
+    filesystem), so it is known by its contents and not its name alone."""
+    rows = []
+    for c in d.get("children") or []:
+        rows.append({"name": str(c.get("name") or "")[:64], "size": int(c.get("size") or 0),
+                     "fstype": str(c.get("fstype") or "")[:32], "label": str(c.get("label") or "")[:64]})
+    if not rows and d.get("fstype"):
+        rows.append({"name": str(d.get("name") or "")[:64], "size": int(d.get("size") or 0),
+                     "fstype": str(d.get("fstype") or "")[:32], "label": str(d.get("label") or "")[:64]})
+    return rows[:32]
+
+
+def disks(lsblk=None, skip=None):
+    """The disks to offer: read from lsblk's JSON, since a model with spaces
+    or none at all shifts a column read."""
+    if lsblk is None:
+        lsblk = _out(["lsblk", "-J", "-b", "-p", "-o", "NAME,SIZE,MODEL,TRAN,TYPE,FSTYPE,LABEL,MOUNTPOINTS"])
+    skip = medium_disks() if skip is None else set(skip)
+    try:
+        devs = json.loads(lsblk).get("blockdevices") or []
+    except ValueError:
+        return []
+    out = []
+    for d in devs:
+        n = str(d.get("name") or "")
+        if d.get("type") != "disk" or n.rsplit("/", 1)[-1] in skip or _mounted(d):
+            continue
+        if n.startswith(("/dev/loop", "/dev/ram", "/dev/zram", "/dev/sr")):
+            continue
+        out.append({"name": n, "size": int(d.get("size") or 0),
+                    "model": " ".join(str(d.get("model") or "").replace("_", " ").split())[:40],
+                    "tran": str(d.get("tran") or "")[:16], "holds": _holds(d)})
+    return out
+
+
+def what(d):
+    return f"{d['size'] / 1e9:.0f} GB {d['model']}".rstrip() + (f" · {d['tran']}" if d["tran"] else "")
+
+
+def main(argv):
+    found = disks()
+    if argv[:1] == ["--json"]:
+        print(json.dumps(found))
+    elif argv[:1] == ["--check"] and len(argv) == 2:
+        return 0 if any(d["name"] == argv[1] for d in found) else 1
+    elif not argv:
+        for d in found:
+            print(f"{d['name']}\t{what(d)}")
+    else:
+        print("usage: install-disks [--json | --check /dev/X]", file=sys.stderr)
+        return 64
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

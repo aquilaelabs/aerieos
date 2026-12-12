@@ -41,7 +41,7 @@ public.
 |---|---|---|---|
 | **Runner token** | PAT (fine-grained), resource owner = **the org** | *One* permission; see the runner-scope table below | Typed into the node's runner on the CI runner page; kept root-only on the controller. Never visible to sessions |
 | **SSH key** | ed25519, **no passphrase** | n/a, since access is whatever the git host grants the key | Made or pasted under **Deploy key** in a space's settings (kept at `/config/deploy-keys`, root-only), or dropped into `/secrets/ssh/` by hand. Either way loaded into a root-owned agent: usable by git, unreadable by sessions |
-| **Per-project token** | PAT (fine-grained) | *Contents*: R/W on the one repository | Typed into the dashboard's clone dialog or the space's settings, stored at `/config/gitcreds/<project>` and named by that repo's `.git/config`. There is no container-wide git token |
+| **Per-project token** | PAT (fine-grained) | *Contents*: R/W on the one repository | Typed into the dashboard's clone dialog or under Repository in the repository's settings (Your access token); each person's own, kept sealed in their key store, which `/config/gitcreds/<project>` only names. There is no container-wide git token |
 
 **Runner scope decides the runner token's permission**, and it is the only
 one that token needs:
@@ -235,7 +235,9 @@ notebook context.
 3. **The first page asks you to make the owner account.** There is no
    password in the template; it would sit there readable forever, and it is
    the one credential that opens a shell on this box. Do it straight away:
-   until somebody claims the container, whoever can reach the port can. After
+   until somebody claims the container, whoever can reach the port can, and
+   the page takes a first account for 15 minutes after a start (restart the
+   container to open it again). After
    that, `aerie users passwd <name>` changes a password and the Users page adds
    everyone else
 4. **Finish the setup page.** Its first step is the first node (**Enroll
@@ -251,10 +253,10 @@ looking at (thumbtack the ones you use to keep them on top),
 and browser terminals backed by tmux.
 
 Every tool is a page on the rail down the left edge, in groups: Home,
-Spaces (with Analysis), Build (Library, Emulator, Phone, CI runner),
+Spaces (with Analysis), Build (Library, Emulator, Phone),
 Containers (Containers, VMs), Controller (Settings, Network, Keys, Audit),
-Machines (Nodes, Storage, Installed), Sessions, Jobs (with Schedules),
-People (Users, Roles), Settings (Profile) and Help. A page your account's grants forbid is not drawn. On a phone the
+Machines (Nodes, Clusters, Storage, Installed, CI runner, Files), Sessions,
+Jobs (with Schedules), People (Users, Roles), You (Profile) and Help. A page your account's grants forbid is not drawn. On a phone the
 rail is a bar of five across the foot in the same order (Home, Spaces,
 Build, Containers, More), and
 every page is the one page area, with the terminals and the chat in the dock
@@ -362,21 +364,25 @@ everything a session asks this container to run on its behalf, and so is
 anything in `/home/builder`. The shielded path for both kinds of credential is one
 root-only folder:
 
-1. Create it on the host and drop your secrets in:
+1. Create it on the host and drop your secrets in. Keep it out of
+   `appdata`: the first start makes the install key in this folder, and a
+   backup of `appdata` would then carry the key beside the state it seals.
+   The `system` share is the template's default; a folder made before this
+   default changed can stay where it is.
    ```bash
-   mkdir -p /mnt/user/appdata/Aerie-Workshop/secrets/ssh
+   mkdir -p /mnt/user/system/aerie-workshop/secrets/ssh
 
    # any publishing token a session should use but never read (optional);
    # the install key is made here by the first start, saved from Controller, Keys
-   cat > /mnt/user/appdata/Aerie-Workshop/secrets/aerie.env <<'EOF'
+   cat > /mnt/user/system/aerie-workshop/secrets/aerie.env <<'EOF'
    NPM_TOKEN=npm_xxxxxxxxxxxxxxxx
    EOF
 
    # any git ssh keys (no passphrase; filename doesn't matter)
-   cp /path/to/id_ed25519 /mnt/user/appdata/Aerie-Workshop/secrets/ssh/
+   cp /path/to/id_ed25519 /mnt/user/system/aerie-workshop/secrets/ssh/
 
-   chown -R root:root /mnt/user/appdata/Aerie-Workshop/secrets
-   chmod -R go-rwx   /mnt/user/appdata/Aerie-Workshop/secrets
+   chown -R root:root /mnt/user/system/aerie-workshop/secrets
+   chmod -R go-rwx   /mnt/user/system/aerie-workshop/secrets
    ```
 2. Set the template's **Secrets directory** field (or uncomment the
    `/secrets` volume in compose) to that folder, read-write, so the first
@@ -493,7 +499,7 @@ Chromium, Firefox and WebKit are pre-installed with all system deps, shared
 at `/opt/pw-browsers`:
 
 ```bash
-docker exec -it -w /workspace/FreshBoot AerieOS aerie shell
+docker exec -it -w /workspace/FrontPorch AerieOS aerie shell
 npx playwright test                 # a project pinning another version can
 npx playwright install chromium     # add its own browsers to the shared dir
 ```
@@ -514,7 +520,7 @@ aerie emu stop
 ```
 
 AVDs live in the node's home; the images and platforms in its store, so an
-update never re-downloads them. Need another level? `aerie emu create 34` on the
+update never re-downloads them. Need another level? `aerie emu add 34` on the
 node, or add the image on the Emulator page.
 
 ### Publishing packages
@@ -540,7 +546,7 @@ not host-root.
 
 | Log | Where | Survives image updates? |
 |---|---|---|
-| Startup + supervisor | `/mnt/user/appdata/Aerie-Workshop/config/logs/builderbot.log` (also `docker logs Aerie-Workshop` / WebUI **Log** button) | ✅ file yes; `docker logs` no |
+| Startup + supervisor | `/mnt/user/appdata/Aerie-Workshop/config/logs/aerieos.log` (also `docker logs Aerie-Workshop` / WebUI **Log** button) | ✅ file yes; `docker logs` no |
 | ...or your own location | Map the optional **Logs directory** path (template, advanced view) / the `/logs` volume (compose) to any share, e.g. on the array, and the log moves there automatically | ✅ |
 | CI job output | GitHub → repo → *Actions* → the run | ✅ (kept by GitHub) |
 | A node's own logs (its agent and its terminals, CI runner, its nginx, the system journal, the kernel ring, the previous boot) | on the node: `aerie logs --node NAME` from a session granted it, or the machine's journal | ✅ |
@@ -567,7 +573,7 @@ if that happens, grab the files off the share before restarting again.
 
 **File ownership.** The container writes as `99:100` (`nobody:users`). If a
 space is owned differently, fix that space once
-(`chown -R 99:100 /mnt/user/projects/FreshBoot`). The container
+(`chown -R 99:100 /mnt/user/projects/FrontPorch`). The container
 never chowns the spaces share itself; that folder is yours, and a container
 quietly changing the ownership of a share because it started is a surprise, not
 a repair. It warns in the log if it cannot write there, and the dashboard names

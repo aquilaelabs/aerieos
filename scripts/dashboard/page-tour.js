@@ -1,5 +1,5 @@
 "use strict";
-// ---- the tour (R94) --------------------------------------------------------
+// ---- the tour --------------------------------------------------------
 // The first time an account opens each page, a few steps about it, each a
 // card beside the part of the page it is about, with Back, Next and Done;
 // Skip tour ends it, and its box skips the tour on every page. Which pages
@@ -12,7 +12,7 @@
 // the page as a whole. A step whose part is not on screen is left out.
 const TOUR_PANE = "#pane0";
 const TOUR_BAR = `${TOUR_PANE} .docbarrow:not([hidden]), ${TOUR_PANE} .vbar`;
-// The Machines group's header (R177): the node picker where the page's bar was.
+// The Machines group's header: the node picker where the page's bar was.
 const TOUR_MHEAD = ".pane .bar.grouped .phead";
 const TOUR_SUB = `${TOUR_PANE} .bar .pseg`;
 const TOUR_FIRST = `${TOUR_PANE} .dmcard, ${TOUR_PANE} details.sect, ${TOUR_PANE} .doclist > .row, ${TOUR_PANE} .doclist .row`;
@@ -21,7 +21,7 @@ const TOUR_STEPS = {
     {say: "Welcome to AerieOS. Home is what the whole install is doing at a glance: what is running, what failed, and what wants your attention."},
     {at: "#rail, .railbar", say: "Every page is here, grouped. A group with several tools opens on the first and carries the rest along its top."},
     {at: "#jump", say: "Search jumps to a page, a space, a container or a node by name. Enter opens the first match."},
-    {at: "#bBell", say: "The bell holds what needs a person: updates due, failures, and anything a session is asking you to allow."},
+    {at: "#bBell", say: "The bell holds what needs a person. Active, at its top, is what a session asks you to allow and what stops work; Earlier is what can wait, such as an update due."},
     {at: `${TOUR_PANE} .tiles, ${TOUR_PANE} .hometiles`, say: "Each number opens the page that holds it."},
     {at: "#pane1 .bar, .dockline", say: "The dock at the foot keeps the chat and your terminals and agents' sessions, whichever page you are on. Pull it up to work in one."},
   ],
@@ -30,7 +30,7 @@ const TOUR_STEPS = {
     {at: TOUR_BAR, say: "Search narrows the cards by name, branch or node. New space is at the right, and the trash beside it keeps the spaces you deleted."},
     // A page with no project yet shows an example card, as Containers and
     // VMs do; the three steps after it turn the card over, the example or
-    // the first card on the page, and back again after (the operator, 26 Oct).
+    // the first card on the page, and back again after.
     {at: `${TOUR_PANE} .pcard:not(.flipped) .pcfront`, sample: () => tourSampleProject(false), sampleKey: "project", part: true,
      say: "A space's card: its repositories with their branches, who has a session there, and Start agent. A repository's name opens its notebook; the star makes it one of your favorites, on Home, and the box beside it archives it. Edit turns the card over."},
     {at: `${TOUR_PANE} .pcard.flipped .pcback .pcrepo`, sample: () => tourSampleProject(true), sampleKey: "project", part: true, flip: true,
@@ -42,7 +42,7 @@ const TOUR_STEPS = {
   ],
   notebook: [
     {say: "A space's notebook: everything about it in one place, shared by the people and the sessions working on it."},
-    {at: `${TOUR_PANE} .nbtabs .nbgroups`, say: "Five groups: Overview (with your sessions here, what a session may do, and the settings), Plan (the roadmap and bugs), Code, Ship (artifacts, containers and VMs) and Docs. Each opens its views in the row under it."},
+    {at: `${TOUR_PANE} .nbtabs .nbgroups`, say: "Five groups: Overview (with your sessions here, what a session may do, and the settings), Plan (the roadmap and bugs), Code, Ship (artifacts, containers, VMs and Kubernetes) and Docs. Each opens its views in the row under it."},
     {at: `${TOUR_PANE} .phead, ${TOUR_PANE} .bar.proj`, say: "Start agent opens a session on this space; Shell a terminal in it. The menu holds its settings, its link and more."},
   ],
   findings: [
@@ -57,18 +57,18 @@ const TOUR_STEPS = {
     {say: "Installed is what a node has from the Library: its coding agents, toolchains, tool packs and services, and what each is set to there."},
     {at: TOUR_MHEAD, say: "The node picked above holds here too. Open on a row, or Configure where it asks for anything, opens that thing's own page: your sign-in to an agent, a toolchain's system packages, a pack's or a service's settings."},
   ],
-  // An installed thing's own page (R181 step 2), reached from its row.
+  // An installed thing's own page, reached from its row.
   thing: [
     {say: "One installed thing on one node: what it is there, and what you set for it. Back, at the top, returns to the page you opened it from."},
     {say: "Its sections are its kind's: an agent's facts, your sign-in and what you added to it; a toolchain's path and system packages; a pack's or a service's Configure, saved with Save."},
   ],
   library: [
     {say: "The Library is everything an AerieOS installs or runs on a node: the coding agents, the toolchains for builds and tests, the tool packs, the services a node runs for the others, the apps a NAS runs, and the apps for your own machines."},
-    {at: TOUR_MHEAD, say: "Pick the node here; it holds across the Library, the Emulator, the Phone and the CI runner. Check for updates reads what is newer; Add your own brings in a tool pack or an app of yours, looked at before it is kept."},
+    {at: TOUR_MHEAD, say: "Pick the node here; it holds across the Library, the Emulator and the Phone. Check for updates reads what is newer; Add your own brings in a tool pack or an app of yours, looked at before it is kept."},
     {at: `${TOUR_PANE} .libsearchrow`, say: "It opens on shelves: what is on this node, then some of each kind, with All for the rest. The search, a kind or a topic makes it one list instead."},
     {at: `${TOUR_PANE} .lcard`, say: "Each card says its tier, what is installed and whether a newer one is out, with Install or Software update on it; Details opens its own page with the whole description."},
   ],
-  // A Library entry's own page (R183), reached from its card's Details.
+  // A Library entry's own page, reached from its card's Details.
   entry: [
     {say: "One entry of the Library: what it is in full, where it comes from, what it asks for and what installing it does. Back, at the top, returns to the page you opened it from."},
     {say: "Its one verb is at the right of its head, as on its card: Install, Software update, Manifest update, New container or Download. What is set for it on a node is on the Installed page."},
@@ -90,12 +90,13 @@ const TOUR_STEPS = {
     {at: TOUR_MHEAD, say: "Pick the node here; a sub-tab says when the node lacks what it needs."},
     {at: TOUR_BAR, say: "Search, and switch between cards and a list. New container and Check for updates sit at the right."},
     // Its rows by name: TOUR_FIRST matched an empty page's own notice, so
-    // the example never came (the operator, 21 Oct, on a phone).
+    // the example never came (on a phone).
     {at: `${TOUR_PANE} .dmtab .dmcard, ${TOUR_PANE} .dmtab > .tbl`, sample: () => tourSampleCard(), say: "A space's card: each container with its state, where it answers, and its buttons. The ⋯ menu holds the rest: Log opens what it prints in a tab of the dock, and Remove is last."},
   ],
   vms: [
-    {say: "VMs: a space's virtual machines on the nodes with VM host installed, made from the cloud images of a dozen Linux systems."},
-    {at: TOUR_BAR, say: "Pick the node, search, and switch between cards and a list; the tiles and chips under it count the VMs and narrow them to one space's. New VM is at the right; a session can make one too, with aerie vm new, where the space's Make VMs setting allows it."},
+    {say: "VMs: every space's virtual machines on a node with VM host installed, made from the cloud images of a dozen Linux systems."},
+    {at: TOUR_MHEAD, say: "Pick the node here, as on Containers; the VMs sub-tab says when the node has no VM host."},
+    {at: TOUR_BAR, say: "Search, and switch between cards and a list; the line over it counts the node's VMs, and the chips narrow them to one space's. New VM is at the right; a session can make one too, with aerie vm add, where the space's Make VMs setting allows it."},
     {at: `${TOUR_PANE} .vmtab [data-vm-key]`, sample: () => vmGroupsHtml([{key: "example/db", project: "example", name: "db", state: "running",
       os_name: "Debian 13", node_name: "your-node", vcpus: 2, mem_mb: 2048, disk_gb: 20, ip: "10.232.0.12", user: "builder",
       snapshots: ["clean"], screen: true}]),
@@ -131,8 +132,12 @@ const TOUR_STEPS = {
   ],
   nodes: [
     {say: "Nodes are the machines your builds, tests, containers, VMs and sessions run on. The controller itself runs none of them."},
-    {at: TOUR_MHEAD, say: "Pick a node here; it holds across Nodes, Storage and Installed. Enroll node makes the script that adds a machine."},
+    {at: TOUR_MHEAD, say: "Pick a node here; it holds across every page of this group. Enroll node makes the script that adds a machine."},
     {at: TOUR_FIRST, say: "A node's sections: its health, the spaces on it, its sessions, its features, and the advanced verbs at the end."},
+  ],
+  clusters: [
+    {say: "Clusters: the Kubernetes clusters your spaces may deploy to, each added once from a kubeconfig. Its credential is kept sealed on the controller and never shown again."},
+    {at: TOUR_FIRST, say: "Each cluster is a section: its version and nodes ready on the heading, its namespaces and the space that owns each inside, and Test, Rename and Forget at its foot."},
   ],
   storage: [
     {say: "Storage: what every node's disks hold, by space and by kind, and where the room is going."},
@@ -178,14 +183,14 @@ function tourSoon(kind){
   // Another page come on show: the tour of the one left is put away, not
   // counted as seen, so that page tours on the next visit and this one now.
   if (tourKind && kind && tourKind !== kind) tourLeft();
-  // BB_NO_TOUR: a page the test harness or the README's pictures opened.
-  if (!kind || !TOUR_STEPS[kind] || !state?.me || state?.tour?.off || tourKind || window.BB_NO_TOUR) return;
+  // AERIE_NO_TOUR: a page the test harness or the README's pictures opened.
+  if (!kind || !TOUR_STEPS[kind] || !state?.me || state?.tour?.off || tourKind || window.AERIE_NO_TOUR) return;
   if (tourSeen().has(kind) || tourAsked.has(kind)) return;
   // The welcome panel first, and no tour over another dialog: the next draw
   // asks again once it is closed.
   if (document.querySelector(".modal:not([hidden])")) return;
   // ...nor over a placeholder: the page's own draw, once its data has
-  // landed, asks again (the operator, 21 Oct: the tour pointed at shimmer).
+  // landed, asks again (the tour pointed at shimmer).
   if (tourLoading()) return tourRetry(kind);
   // ...nor over the setup page, which is the whole page until Finish: a new
   // owner's first look was Home's tour over its four steps.
@@ -214,7 +219,7 @@ function tourTarget(sel){
 // tour asked for in between toured Projects instead.
 // Only a placeholder that shows counts: the Containers page keeps one in
 // each section it reads when opened, and a tour that waited for those never
-// came (B216).
+// came.
 function tourLoading(){
   return document.body.classList.contains("booting")
     || [...document.querySelectorAll(".doc.on .skel, .doc.on .loading, .doc.on .sk-b")].some(e => e.checkVisibility());
@@ -237,7 +242,7 @@ function tourStart(kind){
   }
   tourTries = 0;
   // A step about a row the page has none of yet keeps its place with an
-  // example of one (the operator, 21 Oct): an empty Containers or VMs page.
+  // example of one: an empty Containers or VMs page.
   tourSteps = TOUR_STEPS[kind].filter(s => !s.at || s.sample || tourTarget(s.at));
   if (!tourSteps.length) return;
   tourKind = kind;
@@ -279,7 +284,7 @@ function tourSample(s){
   if (!s?.sample || (s.at && tourTarget(s.at))) return null;
   // The page on show's, not the first the pane keeps: after Home, the
   // example went into Home's hidden page and the ring wrapped an empty box
-  // over the VMs page (B223).
+  // over the VMs page.
   const doc = document.querySelector(`${TOUR_PANE} .doc.on .doctab`) || document.querySelector(`${TOUR_PANE} .doctab`);
   if (!doc) return null;
   const box = document.createElement("div");
@@ -337,8 +342,8 @@ function tourSampleCard(){
 }
 
 // A page that redraws itself on its own poll, not through the panes' draw
-// (VMs), wiped a step's example and left the ring around where it had been
-// (B215): while a step with one shows, a redraw that takes it away puts it
+// (VMs), wiped a step's example and left the ring around where it had been:
+// while a step with one shows, a redraw that takes it away puts it
 // back and the ring with it.
 let tourWatch = null;
 function tourKeepSample(on){
@@ -429,7 +434,7 @@ function tourEnd(all){
   const seen = [...new Set([...tourSeen(), kind])].slice(-64);
   state.tour = {seen, off: !!state?.tour?.off || all};
   // A poll already out answers with the list from before this: dropped, as
-  // an action's own answer drops it (B217).
+  // an action's own answer drops it.
   adoptSeq++;
   postJSON("/api/users", {action: "prefs", prefs: {tour_seen: seen, tour_off: state.tour.off}}).catch(() => {});
 }
@@ -449,7 +454,7 @@ async function tourReset(){
   tourAsked.clear();
   state.tour = {seen: [], off: false};
   // ...and a reset the same way: a poll in flight put the old list back,
-  // and the tours waited for a reload (B217).
+  // and the tours waited for a reload.
   adoptSeq++;
   const j = await postJSON("/api/users", {action: "prefs", prefs: {tour_seen: [], tour_off: false}});
   // ...and a poll sent while this was on its way read the list from before it.

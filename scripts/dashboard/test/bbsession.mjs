@@ -1,4 +1,5 @@
-// A session's view (R35, B156). bb-session builds a mount, PID and IPC
+// engines: chromium: it opens no browser, so one run of it is every engine's
+// A session's view. bb-session builds a mount, PID and IPC
 // namespace per session that holds only its own project. The suite has no
 // root, so it proves the half that decides everything: the plan. Every path
 // `enter` binds, covers or hides is a step of `plan`, which reads the layout
@@ -6,7 +7,7 @@
 // projects, two accounts and the agent's stores.
 import { ok, done, DIR, section, REPO } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, symlinkSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, symlinkSync, existsSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { userInfo } from 'node:os';
@@ -17,7 +18,7 @@ const L = join(DIR, 'viewlayout');
 const ws = join(L, 'workspace'), homeRoot = join(L, 'home'), users = join(homeRoot, 'users');
 const data = join(L, 'data'), art = join(L, 'artifacts'), runner = join(L, 'runner'), devdata = join(L, 'devdata');
 // The scoped toolchain store: the .bb bundle a session and the agent run, and a
-// toolchain beside it a build writes to (B157).
+// toolchain beside it a build writes to.
 const pkg = join(L, 'toolchains', 'linux-x86_64');
 const me = 'u_0000abcd', other = 'u_1111abcd';
 const myHome = join(users, me);
@@ -31,12 +32,12 @@ for (const d of [join(ws, 'alpha'), join(ws, 'beta'), join(ws, 'alpha-two'),
                  join(tr, slug(join(ws, '.worktrees', 'alpha', me))),
                  join(tr, slug(join(ws, '.worktrees', 'alpha-two', me))),
                  join(ws, '.claude', other, 'projects'),
-                 join(myHome, '.cache', 'builderbot', 'u', me, 'project', 'alpha'),
-                 join(myHome, '.cache', 'builderbot', 'u', me, 'project', 'beta'),
-                 join(myHome, '.cache', 'builderbot', 'u', me, 'account'),
+                 join(myHome, '.cache', 'aerieos', 'u', me, 'project', 'alpha'),
+                 join(myHome, '.cache', 'aerieos', 'u', me, 'project', 'beta'),
+                 join(myHome, '.cache', 'aerieos', 'u', me, 'account'),
                  join(users, other, '.claude'),
-                 join(homeRoot, '.cache', 'builderbot', 'machine'),
-                 join(homeRoot, '.cache', 'builderbot', 'u', me, 'project', 'gamma'),
+                 join(homeRoot, '.cache', 'aerieos', 'machine'),
+                 join(homeRoot, '.cache', 'aerieos', 'u', me, 'project', 'gamma'),
                  join(homeRoot, '.claude'), join(homeRoot, '.ssh'), join(homeRoot, '.gradle'),
                  join(homeRoot, '.config', 'gh'), join(homeRoot, '.local', 'share', 'keyrings'),
                  join(data, 'emu', 'alpha'), join(data, 'emu', 'beta'), join(data, 'ci-logs', 'alpha'), join(data, 'ci-logs', 'beta'),
@@ -47,11 +48,9 @@ for (const d of [join(ws, 'alpha'), join(ws, 'beta'), join(ws, 'alpha-two'),
   mkdirSync(d, { recursive: true });
 writeFileSync(join(homeRoot, '.claude.json'), '{}');
 for (const f of ['.bash_history', 'id_somewhere', '.netrc']) writeFileSync(join(homeRoot, f), 'x\n', { mode: 0o600 });
-// The shared launcher, in the shape the controller's own node has: a symlink
-// in .local/bin pointing at a versioned binary under .local/share/claude. The
-// dev VM has the other shape, a plain wrapper script, and the block below
-// covers that one; testing only the plain file is how the first version of
-// this fix came to do nothing on the box the operator works on.
+// What an earlier install of a coding agent left in the base home: a link in
+// .local/bin at a versioned program under .local/share. The view keeps the
+// launchers' folder and nothing of the program.
 mkdirSync(join(homeRoot, '.local', 'share', 'claude', 'versions'), { recursive: true });
 writeFileSync(join(homeRoot, '.local', 'share', 'claude', 'versions', '2.1.273'), 'BINARY\n', { mode: 0o755 });
 symlinkSync(join(homeRoot, '.local', 'share', 'claude', 'versions', '2.1.273'),
@@ -68,13 +67,13 @@ writeFileSync(conf, [`SESSION_USER=${userInfo().username}`, `WORKSPACE=${ws}`, `
 const bare = join(L, 'bare'), noMounts = join(L, 'mounts-none');
 mkdirSync(bare, { recursive: true });
 writeFileSync(noMounts, '');
-process.env.BB_SESSION_ROOT = bare;
-process.env.BB_SESSION_MOUNTS = noMounts;
+process.env.AERIE_SESSION_ROOT = bare;
+process.env.AERIE_SESSION_MOUNTS = noMounts;
 
 const run = (...args) => {
   try {
     return { code: 0, out: execFileSync(HELPER, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, BB_SESSION_CONF: conf } }) };
+      env: { ...process.env, AERIE_SESSION_CONF: conf } }) };
   } catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; }
 };
 const plan = (over = {}) => {
@@ -82,21 +81,21 @@ const plan = (over = {}) => {
   return run('plan', ...Object.entries(a).flatMap(([k, v]) => [`--${k}`, v]));
 };
 
-const myCache = join(myHome, '.cache', 'builderbot'), rootCache = join(homeRoot, '.cache', 'builderbot');
-// The GPU display's socket (R20): where the machine has /tmp/.X11-unix, it
+const myCache = join(myHome, '.cache', 'aerieos'), rootCache = join(homeRoot, '.cache', 'aerieos');
+// The GPU display's socket: where the machine has /tmp/.X11-unix, it
 // is staged before /tmp becomes the session's own and bound back into it.
 // Made here when the box has none, since the plan reads the machine.
 const x11 = '/tmp/.X11-unix';
 const madeX11 = !existsSync(x11) && (() => { try { mkdirSync(x11); return true; } catch { return false; } })();
 const got = plan();
 const steps = got.code === 0 ? JSON.parse(got.out) : [];
-if (madeX11) { try { rmSync(x11, { recursive: true, force: true }); } catch { /* left as found */ } }
+if (madeX11) { try { rmSync(x11, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* left as found */ } }
 ok(!existsSync(x11) && !madeX11 ? true
    : steps.some(x => x[0] === 'bind' && x[1] === x11 && x[2] === `${STAGE}/x11`) && steps.some(x => x[0] === 'bind' && x[1] === `${STAGE}/x11` && x[2] === x11),
    'the X server\'s socket directory is staged and bound back into the session\'s own /tmp');
 const has = (...s) => steps.some(x => JSON.stringify(x) === JSON.stringify(s));
 const at0 = (...s) => steps.findIndex(x => JSON.stringify(x) === JSON.stringify(s));
-// A tree of the session's is a bindmap (R125 step 7: its owner read as the
+// A tree of the session's is a bindmap (its owner read as the
 // account's own user where it is one); a bind otherwise.
 const bound = t => steps.some(x => (x[0] === 'bind' || x[0] === 'bindmap') && x[2] === t);
 const hidden = t => steps.some(x => (x[0] === 'hide' || x[0] === 'hidefile') && x[1] === t);
@@ -106,7 +105,7 @@ ok(has('tmpfs', ws, 'mode=0755') && bound(join(ws, 'alpha')) && bound(join(ws, '
    && bound(join(ws, '.claude', me)) && !bound(join(ws, 'beta')) && !bound(join(ws, 'alpha-two'))
    && !bound(join(ws, '.claude', other)),
    'the spaces share in the view holds the space, its worktrees and the account\'s Claude share, and no other space or account');
-// Not there at all, not even by name (B379): the account's transcripts are
+// Not there at all, not even by name: the account's transcripts are
 // covered and only this project's are put back over the cover.
 const back = t => steps.some(x => x[0] === 'bindmine' && x[2] === t);
 const coverAt = at0('tmpfs', tr, 'mode=0755,owned');
@@ -160,18 +159,18 @@ print(json.dumps({'made': os.path.isdir(target), 'mounts': len(calls), 'onto': c
 ok(has('tmpfs', users, 'mode=0755') && has('bind', `${STAGE}/home`, myHome),
    'the account\'s home is the only home');
 // The base home is another's, and every session runs as the account that
-// owns it, so its permissions keep nothing back (B378): a session listed
+// owns it, so its permissions keep nothing back: a session listed
 // its .ssh, its shell history and a private key beside them. In the view
 // it is new, and holds what a session runs from it and nothing else.
 await section("The base home is another's, and every session runs as the account that", async () => {
   const base = steps.filter(x => String(x[x.length - 1]).startsWith(homeRoot + '/') || x[x.length - 1] === homeRoot);
   const put = base.filter(x => x[0] === 'bindro').map(x => [x[1], x[2]]);
-  const kept = ['.local/bin', '.local/share/claude'];
+  const kept = ['.local/bin'];
   ok(has('bind', homeRoot, `${STAGE}/base`) && has('tmpfs', homeRoot, 'mode=0755')
      && kept.every(k => put.some(([from, to]) => from === `${STAGE}/base/${k}` && to === join(homeRoot, k)))
      && at0('tmpfs', homeRoot, 'mode=0755') < at0('tmpfs', users, 'mode=0755')
      && at0('tmpfs', homeRoot, 'mode=0755') < at0('tmpfs', rootCache, 'mode=0700,owned'),
-     `the base home in the view is new, made before the homes and the caches inside it, and holds the launchers and Claude Code read-only (${
+     `the base home in the view is new, made before the homes and the caches inside it, and holds the launchers read-only (${
        put.map(p => p[1].slice(homeRoot.length + 1)).join(', ')})`);
   const named = ['.ssh', '.gradle', '.config', '.claude', '.claude.json', '.bash_history', 'id_somewhere', '.netrc', '.local/share/keyrings', '.local/share', '.local'];
   const back = named.filter(n => steps.some(x => x[0].startsWith('bind') && x[x.length - 1] === join(homeRoot, n)));
@@ -186,16 +185,16 @@ ok(has('tmpfs', data, 'mode=0755') && bound(join(data, 'emu', 'alpha')) && !boun
    && !bound(join(data, 'ci-logs', 'beta')) && !bound(join(data, 'jobs')) && !bound(join(data, 'compose'))
    && bound(join(art, 'alpha')) && !bound(join(art, 'beta')) && hidden(runner) && hidden(devdata),
    'the agent\'s stores keep its own emulator folder, its own CI logs and artifacts; another space\'s emulator, jobs, compose files, the runner and dev data are gone');
-ok(has('bindro', pkg, pkg) && !bound(join(pkg, 'jdk')) && !steps.some(x => x[0] === 'bindrw' && x[1] === join(pkg, 'jdk')),
+ok(has('bindrodeep', pkg, pkg) && !bound(join(pkg, 'jdk')) && !steps.some(x => x[0] === 'bindrw' && x[1] === join(pkg, 'jdk')),
    'the whole toolchain store is read-only in the view, the bundle and every toolchain, so a session cannot plant a command a job or another session runs (B157, B163)');
-// A toolchain the project's settings switch off (R77): its directory hidden
+// A toolchain the project's settings switch off: its directory hidden
 // after the store and its writable parts are bound, so nothing covers the
 // hide; a name that is not a toolchain's is refused by name.
 await section("A toolchain the project's settings switch off", async () => {
   const offd = plan({ off: 'flutter' });
   const os2 = offd.code === 0 ? JSON.parse(offd.out) : [];
   const ix = (...s) => os2.findIndex(x => JSON.stringify(x) === JSON.stringify(s));
-  ok(ix('hide', join(pkg, 'flutter')) > ix('bindro', pkg, pkg)
+  ok(ix('hide', join(pkg, 'flutter')) > ix('bindrodeep', pkg, pkg)
      && !os2.some(x => x[0] === 'overlay' && x[1] === join(pkg, 'flutter'))
      && !os2.some(x => x[0] === 'hide' && x[1] === join(pkg, 'jdk')),
      `--off hides that toolchain's directory in the store, after it is bound, and no other (${offd.code}: ${offd.out.slice(0, 60)})`);
@@ -206,58 +205,24 @@ const at = (...s) => steps.findIndex(x => JSON.stringify(x) === JSON.stringify(s
 const fl = join(pkg, 'flutter');
 // Flutter writes its own tree on every run: a session gets a layer of its own
 // over the read-only tree, in its own /tmp, and nothing of the tree is bound
-// writable (B888: a session that changed bin/cache's dart had others run it).
-ok(at('bindro', pkg, pkg) >= 0 && !steps.some(x => x[0] === 'bindrw' && String(x[1]).startsWith(fl))
+// writable (a session that changed bin/cache's dart had others run it).
+ok(at('bindrodeep', pkg, pkg) >= 0 && !steps.some(x => x[0] === 'bindrw' && String(x[1]).startsWith(fl))
    && at('overlay', fl, '/tmp/.bb-flutter') > at('tmpfs', '/tmp', 'mode=1777'),
    '...but flutter, which writes its own tree on every run, gets a layer of its own over the read-only tree, in the session\'s own /tmp');
+// A coding agent's program is its pack's, in the toolchain store, which the
+// view holds read-only whole: nothing of one is kept from the base home,
+// whatever an earlier install left there.
 const versions = join(homeRoot, '.local', 'share', 'claude', 'versions');
-ok(has('bindro', `${STAGE}/base/.local/share/claude`, join(homeRoot, '.local', 'share', 'claude'))
-   && has('bindro', `${STAGE}/base/.local/bin`, join(homeRoot, '.local', 'bin')),
-   'the claude binary every account\'s session runs, and the link that names it, are read-only in the view (B157)');
+ok(has('bindro', `${STAGE}/base/.local/bin`, join(homeRoot, '.local', 'bin'))
+   && !steps.some(x => x[0].startsWith('bind') && String(x[x.length - 1]).startsWith(join(homeRoot, '.local', 'share'))),
+   'the launchers on a session\'s PATH are read-only in the view, and no coding agent\'s program is kept from the base home: its pack\'s, in the store, is what runs');
 await section("An account whose home IS the base home has no new home to put them in", async () => {
   // An account whose home IS the base home has no new home to put them in:
-  // they are made read-only where they are, as they always were.
+  // that home stays as it is, and nothing in it is bound for an agent.
   const own = JSON.parse(plan({ home: homeRoot, cwd: join(ws, 'alpha') }).out || '[]');
-  ok(own.some(x => x[0] === 'bindro' && x[1] === versions && x[2] === versions)
-     && !own.some(x => x[0] === 'tmpfs' && x[1] === homeRoot),
-     '...and where the account\'s home is the base home, that home stays and the binary is made read-only in place');
-});
-await section("The OTHER shape, which the dev VM has", async () => {
-  // The OTHER shape, which the dev VM has: a plain wrapper script at
-  // .local/bin/claude and no versions directory at all. The file itself is
-  // what every account execs there, so it is the file that is bound.
-  const alt = join(L, 'althome');
-  mkdirSync(join(alt, '.local', 'bin'), { recursive: true });
-  writeFileSync(join(alt, '.local', 'bin', 'claude'), '#!/bin/sh\nexec real\n', { mode: 0o755 });
-  mkdirSync(join(alt, 'users', me), { recursive: true });
-  const altConf = join(L, 'bb-session-plainclaude.conf');
-  writeFileSync(altConf, [`SESSION_USER=${userInfo().username}`, `WORKSPACE=${ws}`,
-    `HOME_ROOT=${alt}`, `DATA_STORE=${data}`, `ARTIFACTS_STORE=${art}`,
-    `TOOLCHAINS_STORE=${pkg}`, `RUNNER_DIR=${runner}`, `HIDE=${devdata}`, 'STATE_DIR='].join('\n') + '\n', { mode: 0o644 });
-  const g2 = JSON.parse(execFileSync(HELPER,
-    ['plan', '--project', 'alpha', '--account', me, '--home', join(alt, 'users', me),
-     '--cwd', join(ws, 'alpha')],
-    { encoding: 'utf8', env: { ...process.env, BB_SESSION_CONF: altConf } }));
-  ok(g2.some(x => x[0] === 'bindro' && x[1] === `${STAGE}/base/.local/bin` && x[2] === join(alt, '.local', 'bin'))
-     && !g2.some(x => x[0] === 'bindro' && x[2] === join(alt, '.local', 'share', 'claude')),
-     'a node whose claude is a plain wrapper script has the folder it is in put back read-only, and no versions folder it does not have');
-  // ...and one kept anywhere else in that home is put back as the file it is.
-  const odd = join(L, 'oddhome');
-  mkdirSync(join(odd, '.local', 'bin'), { recursive: true });
-  mkdirSync(join(odd, 'tools'), { recursive: true });
-  mkdirSync(join(odd, 'users', me), { recursive: true });
-  writeFileSync(join(odd, 'tools', 'claude-real'), 'BINARY\n', { mode: 0o755 });
-  symlinkSync(join(odd, 'tools', 'claude-real'), join(odd, '.local', 'bin', 'claude'));
-  const oddConf = join(L, 'bb-session-oddclaude.conf');
-  writeFileSync(oddConf, [`SESSION_USER=${userInfo().username}`, `WORKSPACE=${ws}`,
-    `HOME_ROOT=${odd}`, `DATA_STORE=${data}`, `ARTIFACTS_STORE=${art}`,
-    `TOOLCHAINS_STORE=${pkg}`, `RUNNER_DIR=${runner}`, `HIDE=${devdata}`, 'STATE_DIR='].join('\n') + '\n', { mode: 0o644 });
-  const g3 = JSON.parse(execFileSync(HELPER,
-    ['plan', '--project', 'alpha', '--account', me, '--home', join(odd, 'users', me), '--cwd', join(ws, 'alpha')],
-    { encoding: 'utf8', env: { ...process.env, BB_SESSION_CONF: oddConf } }));
-  ok(g3.some(x => x[0] === 'bindro' && x[1] === `${STAGE}/base/tools/claude-real` && x[2] === join(odd, 'tools', 'claude-real'))
-     && !g3.some(x => x[0].startsWith('bind') && x[2] === join(odd, 'tools')),
-     'a launcher that points anywhere else in the base home has that one file put back, and not the folder around it');
+  ok(own.length > 10 && !own.some(x => x[0] === 'tmpfs' && x[1] === homeRoot)
+     && !own.some(x => x[0] === 'bindro' && String(x[1]).startsWith(versions)),
+     '...and where the account\'s home is the base home, that home stays');
 });
 await section("A file put back into a new home has a file to land on made for it", async () => {
   // A file put back into a new home has a file to land on made for it.
@@ -297,42 +262,55 @@ await section("An empty TOOLCHAINS_STORE", async () => {
     `DATA_STORE=${data}`, `ARTIFACTS_STORE=${art}`, 'TOOLCHAINS_STORE=', `RUNNER_DIR=${runner}`, `HIDE=${devdata}`, 'STATE_DIR='].join('\n') + '\n', { mode: 0o644 });
   const g = (() => { try { return { code: 0, out: execFileSync(HELPER,
     ['plan', '--project', 'alpha', '--account', me, '--home', myHome, '--cwd', join(ws, '.worktrees', 'alpha', me)],
-    { encoding: 'utf8', env: { ...process.env, BB_SESSION_CONF: noStore } }) };
+    { encoding: 'utf8', env: { ...process.env, AERIE_SESSION_CONF: noStore } }) };
   } catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; } })();
   // No BUNDLE bind. The launcher's is planned either way: it is read off the
   // home root, which every conf carries.
-  ok(g.code === 0 && !JSON.parse(g.out).some(x => x[0] === 'bindro' && x[1].startsWith(pkg)),
+  ok(g.code === 0 && !JSON.parse(g.out).some(x => x[0].startsWith('bindro') && x[1].startsWith(pkg)),
      '...and a conf with no TOOLCHAINS_STORE plans no bundle bind rather than failing');
-  ok(JSON.parse(g.out).some(x => x[0] === 'bindro' && x[1] === `${STAGE}/base/.local/share/claude`),
-     '...while the shared launcher is still made read-only there, since that is read off the home root');
+  ok(JSON.parse(g.out).some(x => x[0] === 'bindro' && x[1] === `${STAGE}/base/.local/bin`),
+     '...while the launchers of the base home are still made read-only there, since that is read off the home root');
 });
 ok(has('tmpfs', '/tmp', 'mode=1777') && steps[0][0] === 'private' && steps[1][0] === 'proc'
    && steps[steps.length - 1][0] === 'detach',
    'the view starts private with its own /proc, gets its own /tmp, and lets the staging copy of the machine go last');
 // What Claude Code keeps in /tmp for a conversation outlives a restart of
-// the session (B376): /tmp is made new with every start, and a session
+// the session: /tmp is made new with every start, and a session
 // started again on the same conversation after a controller update found
 // its scratchpad empty, twice in a day. The launcher makes a folder for it
 // in the project's cache, and the view binds that over /tmp/claude-<uid>.
 await section("What Claude Code keeps in /tmp for a conversation outlives a restart of", async () => {
   const uid = userInfo().uid;
-  const scratch = join(myCache, 'u', me, 'project', 'alpha', 'scratch');
+  // Which folders a view keeps for an agent is its manifest's to say
+  // (launch.view), read from the rows the node's bundle carries: a conf
+  // that names a bundle holding the release's rows, for this part.
+  const rowsAt = join(L, 'rows-bundle');
+  execFileSync('python3', ['-c', 'import sys; sys.path.insert(0, sys.argv[1]); import rowsfile; rowsfile.bundle(sys.argv[2])',
+    join(REPO, 'scripts', 'dashboard', 'unit'), rowsAt]);
+  const withRows = join(L, 'bb-session-rows.conf');
+  writeFileSync(withRows, readFileSync(conf, 'utf8') + `BUNDLE=${join(rowsAt, 'current')}\n`, { mode: 0o644 });
+  const plan = () => { try {
+    return { code: 0, out: execFileSync(HELPER, ['plan', '--project', 'alpha', '--account', me, '--home', myHome, '--cwd', join(ws, '.worktrees', 'alpha', me)],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, AERIE_SESSION_CONF: withRows } }) };
+  } catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; } };
+  const steps = JSON.parse(plan().out);
+  const scratch = join(myCache, 'u', me, 'project', 'alpha', 'view', 'claude', 'tmp');
   ok(!steps.some(x => x[2] === `/tmp/claude-${uid}`), 'with no folder made for it, /tmp is the session\'s own and nothing more');
   mkdirSync(scratch, { recursive: true });
   const kept = JSON.parse(plan().out);
   const at = kept.findIndex(x => x[0] === 'bind' && x[2] === `/tmp/claude-${uid}`);
   ok(at > kept.findIndex(x => x[0] === 'tmpfs' && x[1] === '/tmp') && at < kept.length - 1
-     && kept[at][1].startsWith(`${STAGE}/cache`) && kept[at][1].endsWith(`/u/${me}/project/alpha/scratch`),
-     `the conversation's folder in the space's cache is bound over /tmp/claude-${uid}, after /tmp is made (${JSON.stringify(kept[at] || null)})`);
-  rmSync(scratch, { recursive: true, force: true });
+     && kept[at][1].startsWith(`${STAGE}/cache`) && kept[at][1].endsWith(`/u/${me}/project/alpha/view/claude/tmp`),
+     `the folder the agent's manifest keeps for a conversation, in the space's cache under the agent's id, is bound over /tmp/claude-${uid}, after /tmp is made (${JSON.stringify(kept[at] || null)})`);
+  rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   symlinkSync(join(ws, 'beta'), scratch);
   ok(!JSON.parse(plan().out).some(x => x[2] === `/tmp/claude-${uid}`),
      '...and a link in its place is not followed: nothing is bound, and /tmp stays as it was');
   rmSync(scratch, { force: true });
   // Claude Code's register of running sessions is named by pid, and every
   // view is a pid namespace of its own, so every session was pid 9 and an
-  // account's sessions on one node shared ~/.claude/sessions/9.json (B522).
-  const reg = join(myCache, 'u', me, 'project', 'alpha', 'claude-sessions');
+  // account's sessions on one node shared ~/.claude/sessions/9.json.
+  const reg = join(myCache, 'u', me, 'project', 'alpha', 'view', 'claude', 'own');
   const home = steps.find(x => x[0] === 'bind' && x[1] === `${STAGE}/home`)?.[2];
   ok(!steps.some(x => /\/\.claude\/sessions$/.test(x[2] || '')),
      'with no folder made for it, the account\'s own ~/.claude/sessions is left as it is');
@@ -340,9 +318,9 @@ await section("What Claude Code keeps in /tmp for a conversation outlives a rest
   const own = JSON.parse(plan().out);
   const ra = own.findIndex(x => x[0] === 'bind' && x[2] === `${home}/.claude/sessions`);
   ok(home && ra > own.findIndex(x => x[0] === 'bind' && x[1] === `${STAGE}/home`)
-     && own[ra][1].endsWith(`/u/${me}/project/alpha/claude-sessions`),
+     && own[ra][1].endsWith(`/u/${me}/project/alpha/view/claude/own`),
      `the space's own sessions folder is bound over ~/.claude/sessions, after the home (${JSON.stringify(own[ra] || null)})`);
-  rmSync(reg, { recursive: true, force: true });
+  rmSync(reg, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 await section("everything a cover would hide is bound aside before the first cover", async () => {
   const firstCover = steps.findIndex(x => x[0] === 'tmpfs' && x[1] === ws);
@@ -350,7 +328,7 @@ await section("everything a cover would hide is bound aside before the first cov
   ok(lastStage < firstCover, 'everything a cover would hide is bound aside before the first cover');
 });
 
-// The rest of the machine (B378). The view used to cover what it was told to
+// The rest of the machine. The view used to cover what it was told to
 // (the projects share, the two stores, what HIDE named) and show the rest
 // as the node has it: on the dev node a session on a project that reads
 // nothing listed the other projects' container data and build caches, and
@@ -359,7 +337,7 @@ await section("everything a cover would hide is bound aside before the first cov
 // session is given, and what is not the system's own is out.
 await section("The rest of the machine", async () => {
   const M = join(DIR, 'viewmachine');
-  const mws = join(M, 'workspace'), mhome = join(M, 'home', 'builder'), mstate = join(M, 'var', 'lib', 'builderbot');
+  const mws = join(M, 'workspace'), mhome = join(M, 'home', 'builder'), mstate = join(M, 'var', 'lib', 'aerieos');
   const share = join(M, 'mnt', 'bbdata'), mstore = join(share, 'toolchains', 'linux-x86_64');
   const mdata = join(share, 'data'), mart = join(share, 'artifacts');
   for (const d of [join(mws, 'alpha'), join(mws, 'beta'), join(mhome, 'users', me), join(mhome, '.local', 'bin'),
@@ -372,7 +350,7 @@ await section("The rest of the machine", async () => {
     mkdirSync(d, { recursive: true });
   symlinkSync('usr/bin', join(M, 'bin'));
   writeFileSync(join(M, 'swap.img'), '');
-  // The daemon's socket, at /run and through /var/run's link to it (B308).
+  // The daemon's socket, at /run and through /var/run's link to it.
   mkdirSync(join(M, 'run'), { recursive: true });
   symlinkSync('run', join(M, 'var', 'run'));
   const sock = createServer();
@@ -396,17 +374,17 @@ await section("The rest of the machine", async () => {
       return { code: 0, out: execFileSync(HELPER, ['plan', '--project', 'alpha', '--account', me,
         '--home', join(mhome, 'users', me), '--cwd', join(mws, 'alpha'), ...more],
         { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-          env: { ...process.env, BB_SESSION_CONF: mconf, BB_SESSION_ROOT: M, BB_SESSION_MOUNTS: mounts } }) };
+          env: { ...process.env, AERIE_SESSION_CONF: mconf, AERIE_SESSION_ROOT: M, AERIE_SESSION_MOUNTS: mounts } }) };
     } catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; }
   };
   // On a machine like a node the store sits under a cover and is bound back:
-  // a toolchain switched off (R77) is hidden all the same, after that bind.
+  // a toolchain switched off is hidden all the same, after that bind.
   {
     mkdirSync(join(mstore, 'hexkit'), { recursive: true });
     const o = on('--off', 'hexkit');
     const os3 = o.code === 0 ? JSON.parse(o.out) : [];
     const at3 = (...s) => os3.findIndex(x => JSON.stringify(x) === JSON.stringify(s));
-    ok(at3('hide', join(mstore, 'hexkit')) > at3('bindro', `${STAGE}/store`, mstore) && at3('bindro', `${STAGE}/store`, mstore) >= 0,
+    ok(at3('hide', join(mstore, 'hexkit')) > at3('bindrodeep', `${STAGE}/store`, mstore) && at3('bindrodeep', `${STAGE}/store`, mstore) >= 0,
        `with the store under a cover, a toolchain switched off is hidden after the store is bound back (${o.code}: ${o.out.slice(0, 60)})`);
   }
   const r = on();
@@ -421,7 +399,7 @@ await section("The rest of the machine", async () => {
      && !is('hide', mws) && st.filter(x => x[0] === 'tmpfs' && x[1] === mws).length === 1,
      '...while the system\'s own names, a link and a file at the top are left as they are, and the spaces share is covered once, by its own rule');
   const back = st.filter(x => x[0].startsWith('bind') && (String(x[2]).startsWith(mnt + '/') || String(x[2]).startsWith(mstate + '/'))).map(x => x[2]);
-  ok(is('bindro', `${STAGE}/store`, mstore) && is('bind', mstore, `${STAGE}/store`)
+  ok(is('bindrodeep', `${STAGE}/store`, mstore) && is('bind', mstore, `${STAGE}/store`)
      && is('tmpfs', mdata, 'mode=0755') && is('bind', `${STAGE}/data/ci-logs/alpha`, join(mdata, 'ci-logs', 'alpha'))
      && is('bind', `${STAGE}/artifacts/alpha`, join(mart, 'alpha'))
      && is('bind', join(share, 'toolchains', 'shared'), `${STAGE}/store-shared`)
@@ -430,7 +408,7 @@ await section("The rest of the machine", async () => {
      `inside the covers the toolchain store, what every scope of it shares (the system images it links to) and this space's part of the two stores are put back, and nothing of another space's container data, the build caches, the agent's tools, another machine's toolchains or a share nobody named (${
        back.map(b => b.slice(M.length)).join(' ')})`);
   ok(ix('bind', mstore, `${STAGE}/store`) < ix('tmpfs', mnt, 'mode=0755') && ix('tmpfs', mnt, 'mode=0755') < ix('tmpfs', mws, 'mode=0755')
-     && ix('tmpfs', mnt, 'mode=0755') < ix('bindro', `${STAGE}/store`, mstore) && ix('tmpfs', mstate, 'mode=0755') < ix('tmpfs', mdata, 'mode=0755'),
+     && ix('tmpfs', mnt, 'mode=0755') < ix('bindrodeep', `${STAGE}/store`, mstore) && ix('tmpfs', mstate, 'mode=0755') < ix('tmpfs', mdata, 'mode=0755'),
      '...each bound aside before its cover and put back after it');
   // The runner's folder and what HIDE names are out of sight already:
   // under a cover there is nothing to mount on, and the view would not start.
@@ -447,7 +425,7 @@ await section("The rest of the machine", async () => {
   ok(st.filter(x => x[0] === 'hidefile' && x[1] === join(M, 'run', 'docker.sock')).length === 1
      && !st.some(x => x[x.length - 1] === join(M, 'var', 'run', 'docker.sock')),
      'the container daemon\'s socket is covered, once, where /var/run\'s link to /run really puts it (B308)');
-  // Computing on the NVIDIA card switched off for this session (R102): the
+  // Computing on the NVIDIA card switched off for this session: the
   // device CUDA cannot start without is covered, and the card's other nodes
   // are not, since the emulator's rendering opens those. A character device
   // cannot be made here without root, so the fake root's nvidia-uvm is a
@@ -507,7 +485,7 @@ await section("The shape a real node has", async () => {
   mkdirSync(join(rootCache, 'u', linked, 'project', 'alpha'), { recursive: true });
   const r = plan({ account: linked, home: linkedHome, cwd: join(ws, 'alpha') });
   const st = r.code === 0 ? JSON.parse(r.out) : [];
-  const covers = st.filter(x => x[0] === 'tmpfs' && x[1].endsWith('/.cache/builderbot'));
+  const covers = st.filter(x => x[0] === 'tmpfs' && x[1].endsWith('/.cache/aerieos'));
   const binds = st.filter(x => x[0] === 'bind' && x[2].startsWith(rootCache + '/')).map(x => x[2].slice(rootCache.length + 1));
   ok(r.code === 0 && covers.length === 1 && covers[0][1] === rootCache
      && binds.includes(`u/${linked}/project/alpha`) && binds.includes('machine')
@@ -515,13 +493,13 @@ await section("The shape a real node has", async () => {
      `an account whose .cache links to the base home's gets that one folder covered once, keeping this space's and the machine's (${covers.length} cover, kept ${binds.join(', ')})`);
   const planted = 'u_3333abcd', plantedHome = join(users, planted);
   mkdirSync(join(plantedHome, '.cache'), { recursive: true });
-  symlinkSync(rootCache, join(plantedHome, '.cache', 'builderbot'));
+  symlinkSync(rootCache, join(plantedHome, '.cache', 'aerieos'));
   const refused = plan({ account: planted, home: plantedHome, cwd: join(ws, 'alpha') });
   ok(refused.code === 2 && /is not a directory, so the view could not leave other spaces out/.test(refused.out),
      `...and a cache that is itself a link is refused, never left untrimmed with other spaces' tokens in it (${refused.out.trim().slice(0, 60)})`);
 });
 
-// A network of its own (R79). Where the agent has turned it on, the view
+// A network of its own. Where the agent has turned it on, the view
 // also puts the agent's resolver file over the node's (whose resolver sits on
 // the node's loopback, out of a namespace of its own's reach) and covers the
 // agent's folder, which says which project every other session's address is.
@@ -535,7 +513,7 @@ await section("A network of its own", async () => {
     try {
       return { code: 0, out: execFileSync(HELPER, ['plan', '--project', 'alpha', '--account', me, '--home', myHome,
         '--cwd', join(ws, 'alpha')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, BB_SESSION_CONF: netConf } }) };
+        env: { ...process.env, AERIE_SESSION_CONF: netConf } }) };
     } catch (e) { return { code: e.status, out: `${e.stdout || ''}${e.stderr || ''}` }; }
   };
   const on = withNet(['SESSION_NET=on', 'SESSION_NET_CIDR=10.231.0.0/16']);

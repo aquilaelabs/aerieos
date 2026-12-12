@@ -1,0 +1,155 @@
+{
+ "about": "One of AerieOS's own coding agents written as anybody's is: a whole pack, installed by its own declared downloads into a node's toolchain store.",
+ "agent": {
+  "allow": {
+   "flag": "--allow",
+   "how": "flag",
+   "rule": "Bash({cmd}:*)"
+  },
+  "command": "harrier",
+  "hooks": {
+   "events": {
+    "pre": "PreToolUse",
+    "prompt": "UserPromptSubmit",
+    "recall": "PostCompact",
+    "stop": "Stop"
+   },
+   "file": "hooks/{slug}.json",
+   "home": ".harrier",
+   "home_env": "HARRIER_HOME",
+   "log": {
+    "file": "{session}/updates.jsonl",
+    "from": "search",
+    "under": "sessions"
+   },
+   "payload": "camel",
+   "shape": "grouped"
+  },
+  "launch": {
+   "briefing": {
+    "flag": "--rules",
+    "how": "flag-text"
+   },
+   "env": {
+    "HARRIER_CLAUDE_HOOKS_ENABLED": "0",
+    "HARRIER_DISABLE_AUTOUPDATER": "1"
+   },
+   "first_prompt": {
+    "how": "after-dashdash"
+   },
+   "more_dirs": [
+    "--add-dir",
+    "{dir}"
+   ],
+   "respawn": [
+    "-c"
+   ],
+   "resume": {
+    "args": [
+     "--resume",
+     "{id}"
+    ],
+    "store": {
+     "find": "sessions",
+     "only_here": true,
+     "path": "*/{id}/updates.jsonl"
+    }
+   },
+   "signed_in": {
+    "env": [
+     "HARRIER_API_KEY"
+    ],
+    "file": "auth.json"
+   }
+  },
+  "log": "acp",
+  "name": "Harrier",
+  "page": {
+   "guards": "the same guards through Harrier's own hooks (before a tool, a prompt, the stop and after a summary), but for the asking mark, which it has no permission-prompt hook for, and a house rule's words on a prompt, which it does not pass on to the model"
+  },
+  "product": "Harrier CLI",
+  "provider": "Harrier Works",
+  "signin": {
+   "flow": {
+    "code_after": "Confirm this code in your browser",
+    "ends": "exit",
+    "kept": ".harrier/auth.json",
+    "logout": [
+     "harrier",
+     "logout"
+    ],
+    "url": [
+     "https://accounts.harrier.example.org/",
+     "https://auth.harrier.example.org/",
+     "https://harrier.example.org/",
+     "https://harrier.com/"
+    ],
+    "who": {
+     "named": "an Harrier Works account"
+    }
+   },
+   "login": [
+    "harrier",
+    "login",
+    "--device-auth"
+   ]
+  },
+  "transcripts": {
+   "dir": ".harrier/sessions"
+  }
+ },
+ "format": 7,
+ "framework": "7.5",
+ "install": {
+  "fetch": [
+   {
+    "platform": "linux/amd64",
+    "sha256": "0d124621fd4e6fa9267fb9983779c037d9df0a4b47b0acc23724c9cae5924cba",
+    "to": "dl/harrier",
+    "track": {
+     "resolver": "text",
+     "url": "https://harrier.example.org/cli/stable"
+    },
+    "url": "https://harrier.example.org/cli/harrier-{version}-linux-x86_64",
+    "version": "1.0.100"
+   },
+   {
+    "platform": "linux/arm64",
+    "sha256": "a23eaf7042b7858cecd01435e08e8bf5ffcfffc2e05325e68e2c9bfa10a111bd",
+    "to": "dl/harrier",
+    "track": {
+     "resolver": "text",
+     "url": "https://harrier.example.org/cli/stable"
+    },
+    "url": "https://harrier.example.org/cli/harrier-{version}-linux-aarch64",
+    "version": "1.0.100"
+   }
+  ],
+  "steps": [
+   [
+    "sh",
+    "{dir}/install.sh"
+   ]
+  ],
+  "verify": [
+   "sh",
+   "{dir}/verify.sh"
+  ]
+ },
+ "kind": "agent",
+ "label": "Harrier",
+ "layout": {
+  "bin": [
+   "bin"
+  ],
+  "tool": "bin/harrier"
+ },
+ "maker": "Harrier Works",
+ "name": "harrier",
+ "platforms": [
+  "linux/amd64",
+  "linux/arm64"
+ ],
+ "terms": [],
+ "tier": "official"
+}

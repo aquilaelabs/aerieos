@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# The system pool of an AerieOS stick (R161 step 10, the operator,
-# 29 Oct: the stick read once and written rarely, as Unraid's is): what
+# The system pool of an AerieOS stick
+# (the stick read once and written rarely): what
 # writes all day, docker's and containerd's data, libvirt's, the toolchain
 # store and the projects, lives on a pool, bound over its usual place at
 # every boot, and the stick keeps the configuration alone. Until a pool is
 # named, docker, containerd and libvirt are held (the initramfs's drop-ins
-# wait for /run/aerieos-os/system-pool-ready), as Unraid's Docker and VMs
-# wait for the array.
+# wait for /run/aerieos-os/system-pool-ready).
 #
 # The secrets folder (its *.env files, ssh/ and the install key) goes to the
-# pool too (the operator, 7 Nov): the stick alone, lost or taken, then opens
+# pool too: the stick alone, lost or taken, then opens
 # nothing the controller sealed. While a named pool is not mounted it is held
 # empty and read only, so no key is made on the stick in the key's place.
 #
@@ -34,16 +33,16 @@
 # On a boot that is not a stick's (an installed disk), apply and status say
 # so and change nothing: there the data partition is the machine's disk.
 set -euo pipefail
-WORK="${BB_OS_WORK:-/var/lib/aerieos-os}"
+WORK="${AERIE_OS_WORK:-/var/lib/aerieos-os}"
 FILE="$WORK/system-pool"
-RUN="${BB_OS_RUN:-/run/aerieos-os}"
+RUN="${AERIE_OS_RUN:-/run/aerieos-os}"
 READY="$RUN/system-pool-ready"
-CMDLINE="${BB_CMDLINE:-/proc/cmdline}"
-ENVF="${BB_CONTROLLER_ENV:-/etc/aerieos-controller/controller.env}"
+CMDLINE="${AERIE_CMDLINE:-/proc/cmdline}"
+ENVF="${AERIE_CONTROLLER_ENV:-/etc/aerieos-controller/controller.env}"
 SUB="aerieos-system"
 SERVICES=(containerd docker libvirtd)
 PFILE="$WORK/projects-folder"
-# Which install a pool's folder is (the operator, 6 Nov): another install's
+# Which install a pool's folder is: another install's
 # data (its containers, VMs, toolchains, spaces and the session accounts'
 # homes with their sign-ins) is never taken by a new one; that comes over only
 # through a move token from the controller it was.
@@ -87,7 +86,7 @@ others() {
     return 0
 }
 # ...and the id each of them is marked with, "PATH": "ID", so a controller
-# restored here knows its own pool from before among them (B939).
+# restored here knows its own pool from before among them.
 other_marks() {
     local t m
     while IFS= read -r t; do
@@ -106,13 +105,13 @@ projects_place() { local ws; ws="$(envget WORKSPACE)"; printf '%s' "${ws:-/srv/a
 # The folder named as the projects folder, if one is (projects PATH).
 named_projects() { [ -s "$PFILE" ] && head -1 "$PFILE"; }
 bound() { findmnt -rn -o TARGET "$1" 2>/dev/null | grep -qx "$1"; }
-# The projects never on the stick (the operator, 1 Nov): until a system pool
+# The projects never on the stick: until a system pool
 # or a folder on the disks is named, the projects folder is an empty
 # read-only mount of its own, held, so nothing can be written there.
 HELD="bb-projects-held"
 HELD_SECRETS="bb-secrets-held"
 held() { findmnt -rn -o SOURCE "$1" 2>/dev/null | grep -qx -e "$HELD" -e "$HELD_SECRETS"; }
-secrets_place() { printf '%s' "${BB_SP_SECRETS:-/etc/aerieos-controller/secrets}"; }
+secrets_place() { printf '%s' "${AERIE_SP_SECRETS:-/etc/aerieos-controller/secrets}"; }
 # The secrets held while the pool they live on is not mounted: an empty,
 # read-only folder with a mark the controller's boot reads (lib/boot.sh
 # secrets_held), so it makes no key and waits.
@@ -123,7 +122,7 @@ hold_secrets() {
     # Secrets the stick still holds (a pool named by an earlier release,
     # not mounted yet to take them) are the controller's key: used, not hidden.
     [ -n "$(ls -A "$place" 2>/dev/null)" ] && return 0
-    [ -n "${BB_SP_NO_MOUNT:-}" ] && return 0
+    [ -n "${AERIE_SP_NO_MOUNT:-}" ] && return 0
     if mount -t tmpfs -o size=64k,mode=0700 "$HELD_SECRETS" "$place" 2>/dev/null; then
         : > "$place/.aerieos-held"
         mount -o remount,ro "$place" 2>/dev/null || true
@@ -137,16 +136,16 @@ hold_projects() {
     mkdir -p "$place"
     held "$place" && return 0
     bound "$place" && return 0
-    if [ -z "${BB_SP_NO_MOUNT:-}" ] && ! mount -t tmpfs -o ro,size=64k,mode=0755 "$HELD" "$place" 2>/dev/null; then
+    if [ -z "${AERIE_SP_NO_MOUNT:-}" ] && ! mount -t tmpfs -o ro,size=64k,mode=0755 "$HELD" "$place" 2>/dev/null; then
         echo "system-pool: the spaces folder could not be held read only; the controller still makes no space until they have a place" >&2
         return 0
     fi
     echo "system-pool: the spaces are held: none is made on the stick, and they wait for a system pool or a folder on the disks"
 }
 # A folder made on a pool is as the place it is bound over is, whoever that is
-# (the projects and the toolchains are the controller's, not root's, B597).
+# (the projects and the toolchains are the controller's, not root's).
 as_place() {
-    [ -n "${BB_SP_NO_MOUNT:-}" ] && return 0
+    [ -n "${AERIE_SP_NO_MOUNT:-}" ] && return 0
     chown --reference="$2" "$1" 2>/dev/null || true
     chmod --reference="$2" "$1" 2>/dev/null || true
 }
@@ -156,7 +155,7 @@ as_place() {
 # boot.sh secrets_enterable, which only a controller's start sets). Shut
 # outright here, a running controller was locked out of its key until its
 # next start, and a move landed in that time, right after Moving here placed
-# the pool, was refused at the install key it carried (B777).
+# the pool, was refused at the install key it carried.
 secrets_shut() {
     local through=""
     [ -d "$2" ] && [ "$(( 0$(stat -c %a "$2" 2>/dev/null || echo 0) & 010 ))" -ne 0 ] && through=1
@@ -175,9 +174,9 @@ on_it() { [ "$(stat -c %d:%i "$1" 2>/dev/null)" = "$(stat -c %d:%i "$2" 2>/dev/n
 targets() {
     local sdk
     sdk="$(envget SDK_ROOT)"
-    printf '%s\n' "docker=${BB_SP_DOCKER:-/var/lib/docker}" "containerd=${BB_SP_CONTAINERD:-/var/lib/containerd}" \
-        "libvirt=${BB_SP_LIBVIRT:-/var/lib/libvirt}" "toolchains=${sdk:-/var/lib/aerieos-controller/sdk}" \
-        "home=${BB_SP_HOME:-/home}" "workspace=${BB_SP_WORKSPACE:-/workspace}" "secrets=$(secrets_place)"
+    printf '%s\n' "docker=${AERIE_SP_DOCKER:-/var/lib/docker}" "containerd=${AERIE_SP_CONTAINERD:-/var/lib/containerd}" \
+        "libvirt=${AERIE_SP_LIBVIRT:-/var/lib/libvirt}" "toolchains=${sdk:-/var/lib/aerieos-controller/sdk}" \
+        "home=${AERIE_SP_HOME:-/home}" "workspace=${AERIE_SP_WORKSPACE:-/workspace}" "secrets=$(secrets_place)"
     named_projects >/dev/null || printf '%s\n' "projects=$(projects_place)"
 }
 
@@ -198,15 +197,15 @@ apply_projects() {
     mkdir -p "$place"
     unhold "$place"
     if ! bound "$place"; then
-        [ -n "${BB_SP_NO_MOUNT:-}" ] || mount --bind "$f" "$place"
-        if [ -z "${BB_SP_NO_SYSTEMCTL:-}" ] && systemctl is-active --quiet "$CONTROLLER" 2>/dev/null; then
+        [ -n "${AERIE_SP_NO_MOUNT:-}" ] || mount --bind "$f" "$place"
+        if [ -z "${AERIE_SP_NO_SYSTEMCTL:-}" ] && systemctl is-active --quiet "$CONTROLLER" 2>/dev/null; then
             systemctl restart --no-block "$CONTROLLER" 2>/dev/null || true
         fi
     fi
     echo "system-pool: the spaces are $f"
 }
 stick() { grep -qw 'aerietoram=1' "$CMDLINE" 2>/dev/null; }
-mounted() { [ -n "${BB_SP_MOUNTED:-}" ] && { [ "$BB_SP_MOUNTED" = 1 ]; return; }; findmnt -rn --target "$1" -o TARGET 2>/dev/null | grep -qx "$1"; }
+mounted() { [ -n "${AERIE_SP_MOUNTED:-}" ] && { [ "$AERIE_SP_MOUNTED" = 1 ]; return; }; findmnt -rn --target "$1" -o TARGET 2>/dev/null | grep -qx "$1"; }
 pool() { [ -s "$FILE" ] && head -1 "$FILE"; }
 units() { for u in "${SERVICES[@]}"; do systemctl list-unit-files "$u.service" >/dev/null 2>&1 && printf '%s\n' "$u"; done; }
 
@@ -236,7 +235,7 @@ apply() {
         unhold "$place"
         if lasting "$name"; then
             # The image binds these from the data partition: the pool's goes
-            # over that one, so here "mounted" is not "there" (B669).
+            # over that one, so here "mounted" is not "there".
             # Only ever over the image's own: a plain folder there was never
             # moved (set_pool), so the pool's empty one must not cover it.
             if findmnt -rn -o TARGET "$place" 2>/dev/null | grep -qx "$place"; then
@@ -263,20 +262,20 @@ apply() {
     done < <(targets)
     # A controller that started while its secrets were held has no key: it
     # starts again on the pool's.
-    if [ -n "$waited" ] && [ -z "${BB_SP_NO_SYSTEMCTL:-}" ] && systemctl is-active --quiet "$CONTROLLER" 2>/dev/null; then
+    if [ -n "$waited" ] && [ -z "${AERIE_SP_NO_SYSTEMCTL:-}" ] && systemctl is-active --quiet "$CONTROLLER" 2>/dev/null; then
         systemctl restart --no-block "$CONTROLLER" 2>/dev/null || true
     fi
     mkdir -p "$RUN"; : > "$READY"
     # The held services start now their condition holds; at boot this runs
     # before them, so systemd starts them in order anyway.
-    [ -n "${BB_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "${SERVICES[@]/%/.service}" 2>/dev/null || true
+    [ -n "${AERIE_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "${SERVICES[@]/%/.service}" 2>/dev/null || true
     echo "system-pool: on $p: $(targets | cut -d= -f1 | paste -sd, -)"
     return "$rc"
 }
 
 # projects PATH [NAME...]: an existing folder taken as the projects folder.
 # Who had a projects folder before it was handed over, written as a script in
-# the folder itself (B665): it stays with the disks, so it runs on the other
+# the folder itself: it stays with the disks, so it runs on the other
 # system too, which has no AerieOS and has only what is on them. Let it go
 # runs it here. Nothing is written over one that is there, and a folder already
 # the account's own has nothing to give back. Relative paths, so it works from
@@ -286,7 +285,7 @@ note_owners() {
     local f="$1" acct="$2" s="$1/$GIVE_BACK" uid gid mode
     [ -e "$s" ] && return 0
     uid="$(stat -c %u "$f")"; gid="$(stat -c %g "$f")"; mode="$(stat -c %a "$f")"
-    if [ -z "${BB_SP_NO_MOUNT:-}" ] && [ "$uid" = "$(id -u "$acct" 2>/dev/null)" ]; then return 0; fi
+    if [ -z "${AERIE_SP_NO_MOUNT:-}" ] && [ "$uid" = "$(id -u "$acct" 2>/dev/null)" ]; then return 0; fi
     {
         printf '#!/bin/bash\n# Written by AerieOS when this folder became its spaces folder: gives the\n'
         printf '# folder back to who had it. Run it as root, on this system or the one before.\n'
@@ -301,7 +300,7 @@ note_owners() {
     } > "$s.new" || { rm -f "$s.new"; echo "system-pool: could not write in $f, so it stays as it is" >&2; return 2; }
     # The copy Let it go runs as root is root's own, outside the folder: the
     # one in it is handed to the controller's account with the rest, and
-    # anything running as that account could add to it (B719). It goes into
+    # anything running as that account could add to it. It goes into
     # the folder by its path, not its own place.
     local own; own="$(give_back_of "$f")"
     mkdir -p "$(dirname "$own")"; chmod 0700 "$(dirname "$own")"
@@ -321,7 +320,7 @@ set_projects() {
     [ -d "$f" ] || { echo "system-pool: $f is not a folder on this machine" >&2; return 2; }
     local place src_dev f_dev
     place="$(projects_place)"
-    src_dev="$(findmnt -rn -o SOURCE --target "${BB_SP_VAR:-/var}" 2>/dev/null || true)"
+    src_dev="$(findmnt -rn -o SOURCE --target "${AERIE_SP_VAR:-/var}" 2>/dev/null || true)"
     f_dev="$(findmnt -rn -o SOURCE --target "$f" 2>/dev/null || true)"
     if [ -n "$src_dev" ] && [ "$src_dev" = "$f_dev" ]; then
         echo "system-pool: $f is on the stick itself: name a folder on the machine's disks" >&2; return 2
@@ -340,22 +339,22 @@ set_projects() {
     # made is: another system's (uid 99, say) is refused by git as dubious
     # and cannot be written. Nothing in them changes but their owner.
     local acct grp
-    acct="$(envget BB_ACCOUNT)"; acct="${acct:-aerieos}"
+    acct="$(envget AERIE_ACCOUNT)"; acct="${acct:-aerieos}"
     grp="$(id -gn "$acct" 2>/dev/null || true)"
     note_owners "$f" "$acct" || return 2
     echo "system-pool: to give it back: Let it go here, or as root on the system that had it: bash $f/$GIVE_BACK"
-    if [ -z "${BB_SP_NO_MOUNT:-}" ]; then
+    if [ -z "${AERIE_SP_NO_MOUNT:-}" ]; then
         id "$acct" >/dev/null 2>&1 || { echo "system-pool: no account $acct here to hand the folder to" >&2; return 2; }
         echo "system-pool: handing $f to $acct (its files' owner alone)"
         chown -R "$acct${grp:+:$grp}" "$f"
         # The top closed to others: the wall refuses every session on this
-        # machine while anybody can walk into the projects (B596).
+        # machine while anybody can walk into the projects.
         chmod 0750 "$f"
     fi
-    [ -n "${BB_SP_NO_SYSTEMCTL:-}" ] || systemctl stop "$CONTROLLER" 2>/dev/null || true
-    if bound "$place" && [ -z "${BB_SP_NO_MOUNT:-}" ] && ! umount "$place"; then
+    [ -n "${AERIE_SP_NO_SYSTEMCTL:-}" ] || systemctl stop "$CONTROLLER" 2>/dev/null || true
+    if bound "$place" && [ -z "${AERIE_SP_NO_MOUNT:-}" ] && ! umount "$place"; then
         echo "system-pool: $place is busy and stays as it is: close what holds it and name the folder again" >&2
-        [ -n "${BB_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "$CONTROLLER" 2>/dev/null || true
+        [ -n "${AERIE_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "$CONTROLLER" 2>/dev/null || true
         return 1
     fi
     # What lay in the projects folder before stays where it was, under the
@@ -364,7 +363,7 @@ set_projects() {
     mkdir -p "$WORK"
     printf '%s\n' "$f" > "$PFILE.new"; mv -f "$PFILE.new" "$PFILE"
     apply_projects
-    [ -n "${BB_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "$CONTROLLER" 2>/dev/null || true
+    [ -n "${AERIE_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "$CONTROLLER" 2>/dev/null || true
 }
 
 # projects --release: the folder let go, the pool's projects (or the
@@ -373,10 +372,10 @@ release_projects() {
     local place f
     place="$(projects_place)"; f="$(named_projects || true)"
     [ -n "$f" ] || { echo "system-pool: no spaces folder is named"; return 0; }
-    [ -n "${BB_SP_NO_SYSTEMCTL:-}" ] || systemctl stop "$CONTROLLER" 2>/dev/null || true
-    if bound "$place" && [ -z "${BB_SP_NO_MOUNT:-}" ] && ! umount "$place"; then
+    [ -n "${AERIE_SP_NO_SYSTEMCTL:-}" ] || systemctl stop "$CONTROLLER" 2>/dev/null || true
+    if bound "$place" && [ -z "${AERIE_SP_NO_MOUNT:-}" ] && ! umount "$place"; then
         echo "system-pool: $place is busy: close what holds it and let it go again" >&2
-        [ -n "${BB_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "$CONTROLLER" 2>/dev/null || true
+        [ -n "${AERIE_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "$CONTROLLER" 2>/dev/null || true
         return 1
     fi
     rm -f "$PFILE"
@@ -391,13 +390,13 @@ release_projects() {
         echo "system-pool: $f has its give-back inside it only ($GIVE_BACK): read it, then run it as root to give the folder back" >&2
     fi
     local p; p="$(pool || true)"
-    if [ -n "$p" ] && mounted "$p" && [ -z "${BB_SP_NO_MOUNT:-}" ]; then
+    if [ -n "$p" ] && mounted "$p" && [ -z "${AERIE_SP_NO_MOUNT:-}" ]; then
         mkdir -p "$p/$SUB/projects"
         mount --bind "$p/$SUB/projects" "$place"
     elif [ -z "$p" ]; then
         hold_projects
     fi
-    [ -n "${BB_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "$CONTROLLER" 2>/dev/null || true
+    [ -n "${AERIE_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "$CONTROLLER" 2>/dev/null || true
 }
 
 set_pool() {
@@ -407,24 +406,24 @@ set_pool() {
     mounted "$p" || { echo "system-pool: $p is not a mounted pool" >&2; return 2; }
     # A pool is a disk's: the stick's own root (/, in memory on a stick) or
     # any folder of memory would take the system's data and lose it at the
-    # next boot (B719).
-    local fst="${BB_SP_FSTYPE:-}"
-    [ -n "$fst" ] || [ -n "${BB_SP_MOUNTED:-}" ] || fst="$(findmnt -rn -o FSTYPE --target "$p" 2>/dev/null || echo unknown)"
+    # next boot.
+    local fst="${AERIE_SP_FSTYPE:-}"
+    [ -n "$fst" ] || [ -n "${AERIE_SP_MOUNTED:-}" ] || fst="$(findmnt -rn -o FSTYPE --target "$p" 2>/dev/null || echo unknown)"
     case "$fst" in
         tmpfs|ramfs|overlay|squashfs|devtmpfs|proc|sysfs|unknown)
             echo "system-pool: $p is not on a disk (memory, or the system's own image): name a pool on the machine's disks" >&2; return 2 ;;
     esac
     local var_src p_src
-    var_src="$(findmnt -rn -o SOURCE --target "${BB_SP_VAR:-/var}" 2>/dev/null || true)"
+    var_src="$(findmnt -rn -o SOURCE --target "${AERIE_SP_VAR:-/var}" 2>/dev/null || true)"
     p_src="$(findmnt -rn -o SOURCE --target "$p" 2>/dev/null || true)"
     if [ -n "$var_src" ] && [ "$var_src" = "$p_src" ]; then
         echo "system-pool: $p is on the stick itself: name a pool on the machine's disks" >&2; return 2
     fi
-    # The pool this controller had before its stick died (B939): a
+    # The pool this controller had before its stick died: a
     # configuration restored here carries the install id its system pool is
     # marked with, and names it; the pool is this install's again, and the
     # stick takes that id for its own.
-    local adopt="${BB_SP_ADOPT_ID:-}"
+    local adopt="${AERIE_SP_ADOPT_ID:-}"
     if [ -n "$adopt" ] && [ "$(pool_owner "$p")" = other ] && [ "$(head -c 64 "$p/$SUB/$OWNER_MARK" 2>/dev/null || true)" = "$adopt" ] \
             && [[ "$adopt" =~ ^[0-9a-f]{32,64}$ ]]; then
         mkdir -p "$WORK"
@@ -436,7 +435,7 @@ set_pool() {
             echo "system-pool: $p holds another AerieOS install's data ($p/$SUB): it is never taken by a new install. Move that controller here with its move token, set it aside, or pick a pool without it; nothing on $p was touched" >&2
             return 3
         fi
-        # Set aside, never taken (the operator, 8 Nov): renamed beside it
+        # Set aside, never taken: renamed beside it
         # as it is, to be deleted by a person once sure, and this install
         # starts on an empty folder.
         local aside
@@ -444,7 +443,7 @@ set_pool() {
         mv -T "$p/$SUB" "$aside" || { echo "system-pool: $p/$SUB could not be set aside; nothing on $p was touched" >&2; return 1; }
         echo "system-pool: the other install's $p/$SUB is set aside as $aside, untouched: delete it once nothing in it is wanted"
     fi
-    [ -n "${BB_SP_NO_SYSTEMCTL:-}" ] || systemctl stop "${SERVICES[@]/%/.service}" 2>/dev/null || true
+    [ -n "${AERIE_SP_NO_SYSTEMCTL:-}" ] || systemctl stop "${SERVICES[@]/%/.service}" 2>/dev/null || true
     mark_pool "$p"
     local line name place src old_pool
     old_pool="$(pool || true)"
@@ -455,13 +454,13 @@ set_pool() {
             # Only ever a mount: a plain /home is not the image's bind, and
             # nothing of it is moved or deleted (a tool run where it does not
             # belong).
-            if [ -z "${BB_SP_NO_MOUNT:-}" ] && ! findmnt -rn -o TARGET "$place" 2>/dev/null | grep -qx "$place"; then
+            if [ -z "${AERIE_SP_NO_MOUNT:-}" ] && ! findmnt -rn -o TARGET "$place" 2>/dev/null | grep -qx "$place"; then
                 echo "system-pool: $place is not the image's own mount, and stays as it is" >&2
                 continue
             fi
             # Moved through what shows there, which is the data partition or
             # the old pool, then only an old pool's bind comes down: the image's
-            # stays underneath for the day the pool is gone (B669).
+            # stays underneath for the day the pool is gone.
             if ! on_it "$place" "$src"; then
                 if [ -d "$place" ] && [ -n "$(ls -A "$place" 2>/dev/null)" ]; then
                     cp -a "$place/." "$src/"
@@ -469,7 +468,7 @@ set_pool() {
                 fi
                 [ -n "$old_pool" ] && on_it "$place" "$old_pool/$SUB/$name" && { umount "$place" || {
                     echo "system-pool: $place is busy and stays where it is: close what holds it and set the pool again" >&2
-                    [ -n "${BB_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "${SERVICES[@]/%/.service}" 2>/dev/null || true
+                    [ -n "${AERIE_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "${SERVICES[@]/%/.service}" 2>/dev/null || true
                     return 1; }; }
             fi
             continue
@@ -477,7 +476,7 @@ set_pool() {
         # Unmounted until nothing is mounted there, and the move stopped
         # whole while something still is: a copy and a delete through a
         # bind still standing (a second one stacked under the first by two
-        # applies at once) would empty the old pool (B476, B613). Nothing
+        # applies at once) would empty the old pool. Nothing
         # more moves; what moved stays.
         # The secrets are the one folder carried from an old pool to the new:
         # the install key in them opens what the controller sealed, and the
@@ -492,7 +491,7 @@ set_pool() {
         while findmnt -rn -o TARGET "$place" 2>/dev/null | grep -qx "$place"; do
             if [ "$tries" -ge 8 ] || ! umount "$place"; then
                 echo "system-pool: $place is busy and stays where it is: close what holds it and set the pool again" >&2
-                [ -n "${BB_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "${SERVICES[@]/%/.service}" 2>/dev/null || true
+                [ -n "${AERIE_SP_NO_SYSTEMCTL:-}" ] || systemctl start --no-block "${SERVICES[@]/%/.service}" 2>/dev/null || true
                 return 1
             fi
             tries=$((tries + 1))
@@ -524,7 +523,7 @@ status() {
             on_stick+=("\"$name\"")
         fi
     done < <(targets)
-    dev="$(basename "$(findmnt -rn -o SOURCE --target "${BB_SP_VAR:-/var}" 2>/dev/null || true)")"
+    dev="$(basename "$(findmnt -rn -o SOURCE --target "${AERIE_SP_VAR:-/var}" 2>/dev/null || true)")"
     [ -n "$dev" ] && [ -r "/sys/fs/ext4/$dev/lifetime_write_kbytes" ] && kb="$(cat "/sys/fs/ext4/$dev/lifetime_write_kbytes")"
     [ -n "$dev" ] && [ -r "/sys/fs/ext4/$dev/session_write_kbytes" ] && since="$(cat "/sys/fs/ext4/$dev/session_write_kbytes")"
     local IFS=,
@@ -533,7 +532,7 @@ status() {
     # held (nowhere yet: never the stick).
     if [ -n "$pf" ]; then home="folder"; elif [ -n "$p" ] && [ "$ready" = true ]; then home="pool"; else home="held"; fi
     local oth; oth="$(others | paste -sd, -)"
-    # The id its system pool is marked with (B939), for a backup to carry.
+    # The id its system pool is marked with, for a backup to carry.
     local iid=""; [ -s "$IDFILE" ] && iid="$(head -c 64 "$IDFILE" | tr -cd '0-9a-f')"
     local marks; marks="$(other_marks | paste -sd, -)"
     printf '{"stick": true, "pool": "%s", "ready": %s, "on_stick": [%s], "written_kb": %s, "boot_written_kb": %s, "projects": "%s", "projects_bound": %s, "projects_home": "%s", "others": [%s], "install_id": "%s", "other_marks": {%s}}\n' \

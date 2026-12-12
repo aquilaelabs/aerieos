@@ -1,4 +1,4 @@
-"""A way in at AerieOS's console (R194): the admin account made from
+"""A way in at AerieOS's console: the admin account made from
 the kept hash at every start with sudo, locked where none is kept, nothing
 done off AerieOS; and the controller's hash of a password, made by
 openssl so neither the job nor its record holds the password."""
@@ -34,9 +34,9 @@ class Apply(unittest.TestCase):
         d = tempfile.mkdtemp()
         self.rel, self.hash = os.path.join(d, "release"), os.path.join(d, "hash")
         self.open = os.path.join(d, "open")
-        open(self.rel, "w").write("BUILDERBOT_OS_VERSION=1\n")
-        os.environ.update(BB_OS_RELEASE=self.rel, BB_CONSOLE_HASH=self.hash, BB_CONSOLE_OPEN=self.open, BB_CONSOLE_DOOR="door")
-        self.addCleanup(lambda: [os.environ.pop(k, None) for k in ("BB_OS_RELEASE", "BB_CONSOLE_HASH", "BB_CONSOLE_OPEN", "BB_CONSOLE_DOOR")])
+        open(self.rel, "w").write("AERIE_OS_VERSION=1\n")
+        os.environ.update(AERIE_OS_RELEASE=self.rel, AERIE_CONSOLE_HASH=self.hash, AERIE_CONSOLE_OPEN=self.open, AERIE_CONSOLE_DOOR="door")
+        self.addCleanup(lambda: [os.environ.pop(k, None) for k in ("AERIE_OS_RELEASE", "AERIE_CONSOLE_HASH", "AERIE_CONSOLE_OPEN", "AERIE_CONSOLE_DOOR")])
         self.euid = os.geteuid
         os.geteuid = lambda: 0
         self.addCleanup(lambda: setattr(os, "geteuid", self.euid))
@@ -81,7 +81,7 @@ class Apply(unittest.TestCase):
             raise FileNotFoundError(argv[0])
         self.assertEqual(console.close_door(run=gone), 1)
 
-    def test_nothing_off_builderbot_os(self):
+    def test_nothing_off_aerieos_os(self):
         os.unlink(self.rel)
         c = Calls(have=False)
         self.assertEqual(console.apply(run=c), 0)

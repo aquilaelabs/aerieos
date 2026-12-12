@@ -1,11 +1,13 @@
-"""bb-session's --cuda word (R102): on or off, a word and its value so the
+"""bb-session's --cuda word: on or off, a word and its value so the
 agent can read a launcher line back and respawn it."""
 import importlib.machinery
 import importlib.util
 import os
-import re
+import shutil
+import tempfile
 import unittest
 import agentpkg  # noqa: E402
+import rowsfile  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -36,12 +38,18 @@ class Cuda(unittest.TestCase):
                 session.args(self.BASE + bad)
 
     def test_a_launcher_line_with_it_is_one_the_agent_respawns(self):
-        run = "/home/x/.cache/builderbot/u/u_0000abcd/project/p/claude-run.sh"
+        run = "/home/x/.cache/aerieos/u/u_0000abcd/project/p/claude-run.sh"
         line = (f"sudo -n {agent.SESSION_BIN} enter --project p --account u_0000abcd --home /home/x "
                 f"--cwd /workspace/p --cuda off --env /home/x/.cache/e -- {run}")
-        self.assertIsNotNone(re.fullmatch(agent.RESPAWNABLE, line))
+        # The agents are the ones the node was handed in its bundle.
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        was = agent.ROOT_BUNDLE_DIR
+        self.addCleanup(lambda: setattr(agent, "ROOT_BUNDLE_DIR", was))
+        agent.ROOT_BUNDLE_DIR = rowsfile.bundle(d)
+        self.assertTrue(agent.respawnable(line))
         # ...and a bare flag with no value would not have been.
-        self.assertIsNone(re.fullmatch(agent.RESPAWNABLE, line.replace("--cuda off", "--no-cuda")))
+        self.assertFalse(agent.respawnable(line.replace("--cuda off", "--no-cuda")))
 
 
 if __name__ == "__main__":

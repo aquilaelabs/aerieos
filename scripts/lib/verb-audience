@@ -1,0 +1,77 @@
+# Who each verb of the command is for, which is what a release may change
+# of it: read by `aerie help`, whose last block this is, and so by
+# docs/reference.md. One line a verb, or a verb and its subcommand where the
+# two differ: NAME, then public, session or internal.
+#   public    a person's and a script's to rely on
+#   session   a coding agent's session's alone: an ask put to a person, a report, its briefing
+#   internal  AerieOS's own plumbing, and the tools of AerieOS's own tree
+# unit/test_cli_verbs.py holds this to the dispatcher: every verb is here once.
+status public
+version public
+changelog public
+projects public
+work public
+catchup public
+history public
+roadmap public
+bug public
+rules public
+design public
+wiki public
+memory public
+brief public
+transcripts public
+settings public
+build public
+test public
+run public
+tests public
+tests unit internal
+tests root internal
+tests lab internal
+tests keep internal
+tests probe internal
+tests coverage internal
+tests preflight internal
+tests bisect internal
+jobs public
+node public
+nodes public
+logs public
+ci-log public
+diag public
+doctor public
+lint public
+git public
+forge public
+devapp public
+container session
+vm public
+k8s public
+discord public
+schedule public
+emu public
+phone session
+browser public
+capture public
+tool public
+tool install session
+toolchains public
+sign public
+gpu public
+proc public
+tidy public
+map public
+users public
+findings public
+report session
+root session
+pc session
+preamble session
+login internal
+token internal
+router-key internal
+shell internal
+ci-labels internal
+dashboard internal
+drift internal

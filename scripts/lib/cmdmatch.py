@@ -10,7 +10,9 @@ The line is read as a shell would split it, not as text: a word inside
 quotes is an argument, so `grep "apt install" notes.md` runs grep and is
 let through, while `sudo apt install jq` runs apt and is not. Each simple
 command is cut at `;`, `&&`, `||`, `|`, `&`, a newline and the brackets of
-`$(...)` and a subshell; the wrappers that run another command in front of
+`$(...)`, a backtick and a subshell; a redirection is not one of a
+command's words, wherever it stands; a `#` starts a comment only where it
+starts a word; the wrappers that run another command in front of
 it (sudo, env, timeout, nohup, `aerie run --` and the like) and leading
 VAR=value assignments are stepped over; `bash -c '...'` is read again
 inside; a heredoc's body is data and is not read at all.
@@ -47,7 +49,7 @@ _VALUED = {"sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-r", "-t", "-U"},
            "xargs": {"-I", "-n", "-P", "-d", "-L", "-s", "-E", "-a"}}
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # The shell's own words in front of a command: `until ! pgrep -f x` runs
-# pgrep (B736: a wait loop that way was the shape the refusal missed).
+# pgrep (a wait loop that way was the shape the refusal missed).
 KEYWORDS = {"!", "if", "then", "else", "elif", "while", "until", "do", "{", "}"}
 # The words that start a loop's test or its body: what a wait loop runs.
 LOOP_WORDS = {"while", "until", "do"}
@@ -55,25 +57,124 @@ _HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 MAX_DEPTH = 3
 
 
-def _drop_heredocs(text):
-    """The line with every heredoc's body removed: what follows `<<WORD` up
-    to the line that is WORD is data a command reads, never a command."""
-    out, ending = [], []
-    for line in text.split("\n"):
-        if ending:
-            if line.strip() == ending[0]:
-                ending.pop(0)
+# A redirection's operator, and the two marks the reader puts around a whole
+# redirection (its descriptor, operator and target) so the words inside are
+# told from the command's own.
+_REDIR = re.compile(r"&>>|&>|>>|>&|>\||<<<|<<-|<<|<&|<>|>|<")
+_OPEN, _CLOSE = "\x00", "\x01"
+_BREAKS = set(" \t\r\n;&|()<>")
+
+
+def _plain(text):
+    """The line as its commands alone, read once from the left with the
+    shell's quoting in hand. A heredoc's body is removed (what follows
+    `<<WORD` up to the line that is WORD is data a command reads, never a
+    command); a comment is removed, and only where a `#` starts a word, so
+    `$#` and `a#b` keep the rest of their line; a backtick outside quotes
+    is read as the `$(` or `)` it stands for; and each redirection
+    is set between two marks with its operator said plainly, so `2>&1` is
+    one redirection and never a `&` that ends the command."""
+    text = text.replace(_OPEN, " ").replace(_CLOSE, " ")
+    out, ending, quote, word, tick = [], [], "", False, False
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        if quote:
+            out.append(c)
+            if c == "\\" and quote == '"' and i + 1 < n:
+                out.append(text[i + 1])
+                i += 1
+            elif c == quote:
+                quote = ""
+            i += 1
             continue
-        out.append(line)
-        ending = [m.group(2) for m in _HEREDOC.finditer(line)]
-    return "\n".join(out)
+        if c == "\\" and i + 1 < n:
+            out += [c, text[i + 1]]
+            word = text[i + 1] != "\n"
+            i += 2
+            continue
+        if c in "'\"":
+            quote, word = c, True
+            out.append(c)
+            i += 1
+            continue
+        if c == "\n" and ending:
+            j = i + 1
+            while ending and j <= n:
+                k = text.find("\n", j)
+                k = n if k < 0 else k
+                if text[j:k].strip() == ending[0]:
+                    ending.pop(0)
+                j = k + 1
+            ending = []
+            out.append("\n")
+            word = False
+            i = j
+            continue
+        if c == "#" and not word:
+            k = text.find("\n", i)
+            i = n if k < 0 else k
+            continue
+        if c == "`":
+            # Read as the `$(...)` it is the old spelling of.
+            out.append(" ) " if tick else " $ ( ")
+            tick = not tick
+            word = False
+            i += 1
+            continue
+        if (c in "<>" and text[i + 1:i + 2] != "(") or (c == "&" and text[i + 1:i + 2] == ">"):
+            # The descriptor in front (`2>`), when the digits are a word of
+            # their own, is the redirection's and not an argument.
+            k = len(out)
+            while k and out[k - 1].isdigit():
+                k -= 1
+            fd = ""
+            if k < len(out) and (k == 0 or out[k - 1][-1] in _BREAKS):
+                fd = "".join(out[k:])
+                del out[k:]
+            here = _HEREDOC.match(text, i)
+            if here:
+                ending.append(here.group(2))
+                out.append(f" {_OPEN} {fd}<< {here.group(2)} {_CLOSE} ")
+                word = False
+                i = here.end()
+                continue
+            op = _REDIR.match(text, i).group()
+            j = i + len(op)
+            while j < n and text[j] in " \t":
+                j += 1
+            k, q = j, ""
+            while k < n:
+                d = text[k]
+                if q:
+                    if d == "\\" and q == '"':
+                        k += 1
+                    elif d == q:
+                        q = ""
+                elif d == "\\":
+                    k += 1
+                elif d in "'\"":
+                    q = d
+                elif d in _BREAKS or d == "`":
+                    break
+                k += 1
+            k = min(k, n)
+            said = op.replace("&", "").replace("|", "").replace("-", "")
+            out.append(f" {_OPEN} {fd}{said} {text[j:k]} {_CLOSE} ")
+            word = False
+            i = k
+            continue
+        out.append(c)
+        word = c not in _BREAKS
+        i += 1
+    return "".join(out)
 
 
 def _tokens(text):
     lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()")
     lex.whitespace = " \t\r"          # a newline is a separator, said below
-    lex.wordchars += "~-./*?[]{}=:,+%@^!$"
-    lex.commenters = "#"
+    lex.wordchars += "~-./*?[]{}=:,+%@^!$#"
+    lex.commenters = ""               # _plain has taken the comments out
     try:
         return list(lex)
     except ValueError:
@@ -117,35 +218,74 @@ def _unwrap(words):
     return words[i:]
 
 
-def commands(text, depth=0):
-    """Every simple command the line runs, each as its list of words."""
-    toks = _tokens(_drop_heredocs(str(text or "")).replace("\\\n", " ").replace("\n", " \n "))
-    out, cur = [], []
+def _read(text, depth=0, both=False):
+    """Every simple command the line runs, each as its list of words with
+    its redirections left out. With `both`, a command that has
+    redirections is also given with them in, as a second reading."""
+    toks = _tokens(_plain(str(text or "")).replace("\\\n", " ").replace("\n", " \n "))
+    out, cur, whole, inside = [], [], [], False
+    # Whether the command being read opens a substitution (`kill $(pgrep
+    # ...`), and the pipeline it ends, so a rule can refuse what a
+    # command's output is fed to and leave the command alone be. Those
+    # readings are a rule's (`both`), never a list of what the line runs.
+    opens, piped, dollar = False, [], False
     for t in toks + [";"]:
-        # Punctuation run together (`);` after a `$(seq 1 9)`) is still
-        # separators: read as a word, it hid the next command (B170).
-        if t in SEPARATORS or t.strip() == "" or (set(t) <= set(";&|()") and t):
-            if cur:
-                words = _unwrap(cur)
-                if words:
-                    out.append(words)
-                    # A loop's own command is also read with its loop word in
-                    # front (`until grep -q exited f`), so a rule can refuse
-                    # the wait loop and leave the plain command be (B699).
-                    if cur[0] in LOOP_WORDS and words[0] != cur[0]:
-                        out.append([cur[0]] + words)
-                    # `bash -c 'apt install jq'` runs what is in the quotes.
-                    if (depth < MAX_DEPTH and os.path.basename(words[0]) in ("bash", "sh", "zsh", "dash")
-                            and "-c" in words[1:]):
-                        j = words.index("-c", 1)
-                        if j + 1 < len(words):
-                            out += commands(words[j + 1], depth + 1)
-            cur = []
+        if t in (_OPEN, _CLOSE):
+            inside = t == _OPEN
             continue
-        if t.endswith("$") and len(t) > 1:
+        # Punctuation run together (`);` after a `$(seq 1 9)`) is still
+        # separators: read as a word, it hid the next command.
+        if t in SEPARATORS or t.strip() == "" or (set(t) <= set(";&|()") and t):
+            words = _unwrap(cur) if cur else []
+            sub = bool(cur) and cur[-1] == "$"
+            if sub:
+                cur = cur[:-1]
+                words = _unwrap(cur) if cur else []
+            if words:
+                out.append(words)
+                # A loop's own command is also read with its loop word in
+                # front (`until grep -q exited f`), so a rule can refuse
+                # the wait loop and leave the plain command be.
+                if cur[0] in LOOP_WORDS and words[0] != cur[0]:
+                    out.append([cur[0]] + words)
+                # ...and one whose output a substitution hands to another
+                # with `$(` in front.
+                if opens and both:
+                    out.append(["$("] + words)
+                # A pipeline is also read whole, its commands joined by `|`.
+                if t == "|":
+                    piped += words + ["|"]
+                elif piped and both:
+                    out.append(piped + words)
+                # `bash -c 'apt install jq'` runs what is in the quotes.
+                if (depth < MAX_DEPTH and os.path.basename(words[0]) in ("bash", "sh", "zsh", "dash")
+                        and "-c" in words[1:]):
+                    j = words.index("-c", 1)
+                    if j + 1 < len(words):
+                        out += _read(words[j + 1], depth + 1, both)
+            if both and whole != cur:
+                more = _unwrap(whole)
+                if more and more != words:
+                    out.append(more)
+            if t != "|" and not (sub and not words):
+                piped = []
+            opens = (sub or dollar) and t.startswith("(")
+            cur, whole, inside, dollar = [], [], False, False
+            continue
+        dollar = t.endswith("$")
+        if dollar and len(t) > 1:
             t = t[:-1]                # `x=$(` leaves `x=$` before the bracket
-        cur.append(t)
+        whole.append(t)
+        if not inside:
+            cur.append(t)
     return out
+
+
+def commands(text, depth=0):
+    """Every simple command the line runs, each as its list of words. A
+    redirection is not one of a command's words: `2>/dev/null pkill -f x`
+    runs pkill."""
+    return _read(text, depth)
 
 
 def _fits(words, pattern):
@@ -155,7 +295,7 @@ def _fits(words, pattern):
         return False
     # The pattern's first word names the program: it has to fit the command's
     # first word on its own, so a star there cannot cross into the arguments
-    # (`*/test/run.sh` once refused `sed -n 1,5p scripts/.../test/run.sh`, B700).
+    # (`*/test/run.sh` once refused `sed -n 1,5p scripts/.../test/run.sh`).
     head = pat.split(" ", 1)[0]
     base = os.path.basename(words[0])
     if not (fnmatch.fnmatchcase(words[0], head) or fnmatch.fnmatchcase(base, head)):
@@ -178,7 +318,9 @@ def first_match(text, patterns):
     pats = [p for p in pats if not p.startswith("!")]
     if not pats:
         return None
-    for words in commands(text):
+    # A command with redirections is tried without them and with them, so
+    # a pattern that names a redirection still fits.
+    for words in _read(text, both=True):
         if any(_fits(words, b) for b in but):
             continue
         for p in pats:

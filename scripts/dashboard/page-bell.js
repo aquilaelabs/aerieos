@@ -9,7 +9,7 @@
 "use strict";
 
 // ---- toasts -------------------------------------------------------------
-// One stack at a corner (R218 step 6, the design's the-dashboard/notifications
+// One stack at a corner (the design's the-dashboard/notifications
 // rule): the bottom left above the dock's line, and there while a dialog is
 // open too, the newest at the foot, at most TOAST_MAX on screen, each with its
 // kind's icon and its own ×, gone after a while but held while the pointer
@@ -36,10 +36,12 @@ let toastHeld = false;
 
 // A failed request in words: the browser's TypeError for a fetch that never
 // landed is the controller not answering (a restart, the network), said so
-// rather than as a JavaScript error; anything else as it came (B301).
-const unreached = e => e instanceof TypeError && /fetch|network|load failed/i.test(e.message || "");
+// rather than as a JavaScript error; anything else as it came.
+// ...a read past its limit (readFetch) among them.
+const unreached = e => (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || ""))
+  || e?.name === "TimeoutError";
 const failWords = e => unreached(e) ? "the controller did not answer" : String(e?.message || e);
-// What nothing caught is said rather than lost (R9 step 1): a promise a
+// What nothing caught is said rather than lost: a promise a
 // press or a draw dropped with its failure in it, as a toast in words, once
 // a minute for the same words so a loop that keeps failing is one line. A
 // read the page itself called off (AbortError) is no failure.
@@ -75,8 +77,8 @@ function toastPlace(){
   if (!stack) return;
   const m = innerWidth <= 900 ? topModal() : null;
   const sheet = m && !m.classList.contains("inline") ? m : null;
-  // ...and above a question whole, which is a short sheet at the foot
-  // (R265): by its laid-out height, not where it is drawn at this moment,
+  // ...and above a question whole, which is a short sheet at the foot:
+  // by its laid-out height, not where it is drawn at this moment,
   // since it is placed while the sheet is still coming in and a few pixels
   // short of where it rests.
   const ask = sheet?.classList.contains("askdlg") && !sheet.classList.contains("typed") ? sheet.querySelector(":scope > .box") : null;
@@ -84,6 +86,15 @@ function toastPlace(){
   stack.style.bottom = ask?.offsetHeight ? `${ask.offsetHeight + 8}px`
     : r?.height ? `${Math.round(innerHeight - r.top + 8)}px`
     : sheet ? "calc(8px + env(safe-area-inset-bottom))" : "";
+  // A dialog still coming in is drawn short of where it rests (its box
+  // scales up into place), so its foot is read again once it has: WebKit
+  // placed the stack mid-entry, 8px above where the buttons came to rest.
+  const coming = r ? sheet.getAnimations({subtree: true}).filter(a => a.playState === "running"
+    && Number.isFinite(a.effect?.getComputedTiming().endTime)) : [];
+  if (coming.length && !toastPlace.again){
+    toastPlace.again = true;
+    Promise.allSettled(coming.map(a => a.finished)).then(() => { toastPlace.again = false; toastPlace(); });
+  }
 }
 
 function toastAdd(text, lv){
@@ -130,7 +141,27 @@ function toastGone(el){
   out.onfinish = out.oncancel = () => el.remove();
 }
 
-// A job's toast (R218 step 6): it stays while the job runs, its line the
+// Text put on the clipboard and said in a toast: the browser's way where it
+// allows it, and a hidden field's copy where it does not (a page not served
+// over TLS). Where neither copies, the toast says so in one sentence and
+// never prints the text: a key or a fingerprint is not toast words.
+// Every Copy on the page is this.
+async function copyText(text, said){
+  let ok = true;
+  try{ await navigator.clipboard.writeText(text); }
+  catch(e){
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.append(ta); ta.select();
+    try{ ok = document.execCommand("copy"); }catch(e2){ ok = false; }
+    ta.remove();
+  }
+  if (ok) notify(said || "Copied");
+  else notify("could not copy: this browser keeps the page from its clipboard", true);
+  return ok;
+}
+
+// A job's toast: it stays while the job runs, its line the
 // job's state and step as the queue reports them, read again each time the
 // jobs token moves; when the job ends it takes the outcome's tone, starts
 // its clock like any other, and the outcome is kept on the record as a
@@ -138,10 +169,10 @@ function toastGone(el){
 // Dismissed before then, it is still followed, so the end is still kept.
 const jobToasts = new Map();     // job id -> {el, label}
 // onEnd(job), when given, is called once the job is over: what pressed it
-// frees itself then, rather than waiting out a window of its own (B862).
+// frees itself then, rather than waiting out a window of its own.
 // Why a job failed, as a toast and the record's line say it: the reason's
 // first sentence, without a leading "refused: " or "ERROR: ", and no longer
-// than a line or two (the operator, 20 Nov: a node's refusal of an update
+// than a line or two (a node's refusal of an update
 // came up as a paragraph, with which keys it takes and what its console
 // can do). The whole of it is the job's own, on its row and in its log.
 function toastWhy(error){
@@ -158,30 +189,55 @@ function notifyJob(id, label, onEnd){
   logNote(`${label}: queued`, false);
   jobToastsCheck();
 }
-async function jobToastsCheck(){
-  for (const [id, t] of [...jobToasts]){
-    let j;
-    try{ j = await getJSON(`/api/v1/jobs?id=${encodeURIComponent(id)}`); }catch(e){ continue; }
-    // A job carries an error field of its own (a failed one's reason), so
-    // the read is good when it names the job.
-    if (!j || j.id !== id){ jobToasts.delete(id); continue; }
-    const over = ["succeeded", "failed", "canceled"].includes(j.state);
-    const line = over ? `${t.label}: ${j.state}${j.state === "failed" && toastWhy(j.error) ? " (" + toastWhy(j.error) + ")" : ""}`
-      : `${t.label}: ${j.state === "running" && j.step ? j.step : j.state}`;
-    if (t.el?.isConnected) t.el.querySelector(".tmsg").textContent = line;
-    if (!over) continue;
-    jobToasts.delete(id);
-    try{ t.onEnd?.(j); }catch(e){ console.error(e); }
-    const lv = j.state === "failed" ? "bad" : j.state === "canceled" ? "warn" : "info";
-    if (t.el?.isConnected){
-      t.el.className = "tst " + lv;
-      drawHTML(t.el.querySelector(".tic"), TOAST_ICONS[lv]);
-      t.el.left = lv === "info" ? 4000 : 7000;
-      toastTick(t.el);
+// The jobs being followed, each asked about: one check at a time (reading),
+// so a token that moves twice while one is out says a job's end once and
+// calls its onEnd once. A read that was not answered leaves its job
+// followed, and is made again in a moment as well as when the token moves.
+const JOB_TOAST_RETRY_MS = 5000;
+let jobToastsTimer = null;
+function jobToastsCheck(){
+  clearTimeout(jobToastsTimer); jobToastsTimer = null;
+  return reading("jobtoasts", async () => {
+    let unanswered = false;
+    for (const [id, t] of [...jobToasts]){
+      const j = await getJSON(`/api/v1/jobs?id=${encodeURIComponent(id)}`);
+      if (jobToasts.get(id) === t && !jobToastSaid(id, t, j)) unanswered = true;
     }
-    logNote(line, lv === "info" ? false : lv);
-    keepNotice({text: line, level: lv, kind: "job", job: id});
+    if (unanswered && !jobToastsTimer) jobToastsTimer = setTimeout(jobToastsCheck, JOB_TOAST_RETRY_MS);
+  });
+}
+// One followed job's toast brought up to what was read of it; false when
+// the read said nothing of the job either way. A job carries an error field
+// of its own (a failed one's reason), so the read is good when it names the
+// job. The controller away, a proxy's answer or a read past its limit names
+// none and is no end: the job is still followed. Only a job the controller
+// says it has not got is let go, its toast shut and whoever waits on its end
+// told.
+function jobToastSaid(id, t, j){
+  if (!j || j.id !== id){
+    if (!/^no such job/.test(j?.error || "")) return false;
+    jobToasts.delete(id);
+    if (t.el?.isConnected) toastGone(t.el);
+    try{ t.onEnd?.({id, state: "gone"}); }catch(e){ console.error(e); }
+    return true;
   }
+  const over = ["succeeded", "failed", "canceled"].includes(j.state);
+  const line = over ? `${t.label}: ${j.state}${j.state === "failed" && toastWhy(j.error) ? " (" + toastWhy(j.error) + ")" : ""}`
+    : `${t.label}: ${j.state === "running" && j.step ? j.step : j.state}`;
+  if (t.el?.isConnected) t.el.querySelector(".tmsg").textContent = line;
+  if (!over) return true;
+  jobToasts.delete(id);
+  try{ t.onEnd?.(j); }catch(e){ console.error(e); }
+  const lv = j.state === "failed" ? "bad" : j.state === "canceled" ? "warn" : "info";
+  if (t.el?.isConnected){
+    t.el.className = "tst " + lv;
+    drawHTML(t.el.querySelector(".tic"), TOAST_ICONS[lv]);
+    t.el.left = lv === "info" ? 4000 : 7000;
+    toastTick(t.el);
+  }
+  logNote(line, lv === "info" ? false : lv);
+  keepNotice({text: line, level: lv, kind: "job", job: id});
+  return true;
 }
 
 // Onto the account's record, a few at a time: a burst of toasts is one
@@ -193,7 +249,8 @@ function keepNotice(n){
   clearTimeout(noticeTimer);
   noticeTimer = setTimeout(async () => {
     const items = noticeQueue.splice(0);
-    try{ await postJSON("/api/notices", {action: "add", items}); }catch(e){ /* the toast was said */ }
+    // A refusal is not said: the toast was, and a toast for it would be kept in turn.
+    await postJSON("/api/notices", {action: "add", items});
     if (shown("notices")) loadNotices();
   }, 400);
 }
@@ -214,8 +271,8 @@ function keepNotice(n){
 const NOTE_CAP = 50;
 let notes = [], notesSeen = 0, bellOpen = false;
 // The red things the bell has already flashed for, by identity, so a new
-// one flashes it twice and a redraw of the same one does not (the operator,
-// 11 Oct). null until the first draw, which flashes nothing: a reload is
+// one flashes it twice and a redraw of the same one does not.
+// null until the first draw, which flashes nothing: a reload is
 // not news.
 let bellRedSeen = null;
 
@@ -234,39 +291,50 @@ function logNote(msg, bad){
 // way there and Dismiss on the row. Out of window is red and cannot be put
 // away: work there is stopped until it is updated.
 function attRow(a){
+  // What blocks work now stands in Active with no Dismiss:
+  // drawn without its key, it leaves when it stops being
+  // true.
+  if (a.active && a.key) a = {...a, key: ""};
+  // An environment whose workloads are stuck or short,
+  // Active until it recovers or is rolled back.
+  if (a.kind === "deploy") return `<div class="bnote att bad">
+      <div class="bt">${esc(a.env)} in ${esc(projLabel(a.space))} is not healthy</div>
+      <div class="bsum">${esc(a.why)}</div>
+      <div class="bfoot"><span>until it recovers or is rolled back · ${esc(ago(a.at))}</span>
+        <span class="acts"><a href="#" data-bkube="${esc(a.repo || a.space)}">Kubernetes view</a></span></div></div>`;
   if (a.kind === "toolchain" || a.kind === "agents"){
     const keys = a.tools.map(t => t.key).filter(Boolean).join(" ");
-    // The Claude sessions running there now, which an update ends (B57), not
-    // the projects bound to the node.
-    const cc = a.tools.some(t => t.name === "claude-code") && a.sessions > 0;
+    // The sessions running there now that an update ends, said for each
+    // coding agent whose own they are, not the projects bound to the node.
+    const ends = a.tools.filter(t => t.sessions > 0);
+    const cc = ends.length > 0;
     const n = a.tools.length;
-    // A coding agent's update and a toolchain's are each a row of their own
-    // (R95), both opening the Library on the node, where Update is.
+    // A coding agent's update and a toolchain's are each a row of their own,
+    // both opening the Library on the node, where Update is.
     const ag = a.kind === "agents";
     const where = "Library";
     return `<div class="bnote att">
       <div class="bt">${n} ${ag ? "coding agent" : "toolchain"} update${n === 1 ? "" : "s"} on ${esc(a.node)}</div>
       <div class="bsum">${a.tools.map(t => esc(t.label)).join(", ")}</div>
-      ${cc ? `<div class="bwarn">Updating Claude Code ends the Claude sessions there
-        (${a.sessions} running)</div>` : ""}
+      ${cc ? `<div class="bwarn">Updating ends the sessions running there: ${ends.map(t => `${esc(t.label)} ${t.sessions}`).join(", ")}</div>` : ""}
       <details class="bdetail chev"${sectAttr((ag ? "bell:ag:" : "bell:tc:") + a.id)}><summary>versions${cc ? " and sessions" : ""}</summary><pre>${
         a.tools.map(t => `${esc(t.label)}: ${esc(t.from || "?")} → ${t.to === "newer" ? "a newer version" : esc(t.to)}`).join("\n")}${
-        cc ? `\n\nsessions there: ${a.projects.map(esc).join(", ")}` : ""}</pre></details>
+        cc ? `\n\nsessions there: ${[...new Set(ends.flatMap(t => t.projects || []))].map(esc).join(", ")}` : ""}</pre></details>
       <div class="bfoot"><span>in the ${where}</span>
         <span class="acts">${keys ? `<a href="#" data-bdismiss="${esc(keys)}">Dismiss</a>` : ""}
           <a href="#" ${ag ? "data-bag" : "data-btc"}="${esc(a.id)}">${where}</a></span></div></div>`;
   }
-  // A session the controller's outage held (R251): it was told to write
+  // A session the controller's outage held: it was told to write
   // where it was and stop; Resume tells it to pick up from that note.
   if (a.kind === "held"){
     return `<div class="bnote att warn">
       <div class="bt">A session in ${esc(projLabel(a.project))} stopped for the update</div>
-      <div class="bsum">${esc(a.who ? `${a.who}'s` : "A")} session on ${esc(a.node)}, held ${a.since ? esc(ago(a.since)) : "while AerieOS was away"}</div>
+      <div class="bsum">${esc(a.who ? `${a.who}'s` : "A")} ${esc(a.said || "coding agent")} session on ${esc(a.node)}, held ${a.since ? esc(ago(a.since)) : "while AerieOS was away"}</div>
       <div class="bfoot"><span>it left a note of where it was</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
-          <a href="#" data-bheld="${esc(a.node_id)}" data-session="${esc(a.session)}" data-claude="${esc(a.claude || a.session)}">Resume</a></span></div></div>`;
+          <a href="#" data-bheld="${esc(a.node_id)}" data-session="${esc(a.session)}" data-project="${esc(a.project)}" data-agent="${esc(a.agent || "")}" data-slot="${esc(String(a.slot || 1))}" data-target="${esc(a.target || a.session)}">Resume</a></span></div></div>`;
   }
-  // A session working with no word from its hooks (B1009): its gate and
+  // A session working with no word from its hooks: its gate and
   // what AerieOS refuses are not running there. Starting it again brings
   // them back, which is the space's Manage agent.
   if (a.kind === "unguarded"){
@@ -287,10 +355,10 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bdocker="${esc(a.node_id)}">Containers page</a></span></div></div>`;
   }
-  // A release's APK signed on its project's node (R106): what would stop it, said
+  // A release's APK signed on its project's node: what would stop it, said
   // before the release in amber, and a signing that failed after one in red.
   // `sealing`: the APK is signed, and the workflow that signs the release's
-  // list of files could not be started (R199); the row says what to do.
+  // list of files could not be started; the row says what to do.
   if (a.kind === "release-sign"){
     return `<div class="bnote att${a.bad ? " bad" : ""}">
       <div class="bt">${a.sealing ? `${esc(a.tag)}'s list of files in ${esc(projLabel(a.project))} is not signed`
@@ -301,7 +369,7 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bsign="${esc(a.project)}">Signing view</a></span></div></div>`;
   }
-  // A release short of a file its project lists in .release-files (R190):
+  // A release short of a file its project lists in .release-files:
   // each file and why, and the release's page.
   if (a.kind === "release-files"){
     const n = (a.files || []).length;
@@ -313,7 +381,7 @@ function attRow(a){
           ${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">The release</a>` : ""}</span></div></div>`;
   }
   // A project whose git access was linked to an account's token, gone with
-  // that account's key store (R154): its settings, to give it another.
+  // that account's key store: its settings, to give it another.
   if (a.kind === "git-unlinked"){
     return `<div class="bnote att bad">
       <div class="bt">${esc(projLabel(a.project))} has no git access</div>
@@ -322,7 +390,7 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bprojset="${esc(a.project)}">Its settings</a></span></div></div>`;
   }
-  // An empty project 0.8.0's B402 left beside the one its repository went
+  // An empty project an older release left beside the one its repository went
   // into: Delete it from here, asked first as the card's Delete asks.
   if (a.kind === "project-leftover"){
     return `<div class="bnote att">
@@ -332,7 +400,7 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bleftover="${esc(a.project)}">Delete it</a></span></div></div>`;
   }
-  // A scheduled script (R117): a run that failed, could not be queued, or
+  // A scheduled script: a run that failed, could not be queued, or
   // was skipped because the one before it was still going; its log where
   // there is one, else the Schedules page.
   if (a.kind === "schedule"){
@@ -341,9 +409,11 @@ function attRow(a){
       <div class="bsum">${esc(a.why)}</div>
       <div class="bfoot"><span>${a.at ? esc(ago(a.at)) : "on the Schedules page"}</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
-          ${a.job ? `<a href="#" data-bschedjob="${esc(a.job)}">Its log</a>` : `<a href="#" data-bsched>Schedules page</a>`}</span></div></div>`;
+          ${a.job ? `<a href="#" data-bschedjob="${esc(a.job)}">Its log</a>`
+            // A space's own is on its space's Docker view, which whoever works there reads.
+            : a.project ? `<a href="#" data-bschedspace="${esc(a.project)}">Its space</a>` : `<a href="#" data-bsched>Schedules page</a>`}</span></div></div>`;
   }
-  // A container whose registry image moved (R195): one note per node, to
+  // A container whose registry image moved: one note per node, to
   // the Docker tab on that node, where Update is on each row.
   if (a.kind === "image"){
     const n = a.containers.length;
@@ -354,7 +424,7 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bdocker="${esc(a.id)}">Containers page</a></span></div></div>`;
   }
-  // A node short of disk or memory (R110): what is short and how much is
+  // A node short of disk or memory: what is short and how much is
   // left, to that node's Storage page, which says what is taking the room.
   if (a.kind === "room"){
     const parts = [...(a.short || []).map(x => x.used_pct != null ? `${x.what} has been ${x.used_pct}% used for ten minutes`
@@ -367,7 +437,7 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bstorage="${esc(a.id)}">Storage page</a></span></div></div>`;
   }
-  // No second factor on this account yet (R127): a standing notice, put
+  // No second factor on this account yet: a standing notice, put
   // away for the day at most, its Set up opening Profile's section.
   if (a.kind === "two-factor"){
     return `<div class="bnote att${a.required ? " warn" : ""}">
@@ -378,7 +448,7 @@ function attRow(a){
           <a href="#" data-b2fa="1">Set up</a></span></div></div>`;
   }
   // An account's coding-agent sign-in opened on a node by something that was
-  // neither that account nor the agent (R125 step 6): root, most likely. A
+  // neither that account nor the agent: root, most likely. A
   // sign-out here deletes this copy, not one already taken, so the row says
   // to treat it as copied and end it at the provider.
   if (a.kind === "token-read"){
@@ -392,7 +462,7 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bag="${esc(a.id)}">Library</a></span></div></div>`;
   }
-  // A node whose agent is turned away (B569): it is running and asking, and
+  // A node whose agent is turned away: it is running and asking, and
   // the controller will not take its credential, so it is quiet for good.
   if (a.kind === "node-refused"){
     return `<div class="bnote att bad">
@@ -402,7 +472,7 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bnode="${esc(a.id)}" data-bwhat="node">Nodes page</a></span></div></div>`;
   }
-  // A node's retired token presented again after its grace (R135 step 4): a
+  // A node's retired token presented again after its grace: a
   // copy of its credential is in use somewhere, and its tokens are revoked.
   if (a.kind === "token-reuse"){
     return `<div class="bnote att bad">
@@ -412,7 +482,7 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bnode="${esc(a.id)}" data-bwhat="node">Nodes page</a></span></div></div>`;
   }
-  // A certificate from Let's Encrypt (R150): came, or could not; the nginx
+  // A certificate from Let's Encrypt: came, or could not; the nginx
   // page on that node says the rest.
   if (a.kind === "acme"){
     return `<div class="bnote att${a.bad ? " bad" : ""}">
@@ -423,14 +493,14 @@ function attRow(a){
           <a href="#" data-bnginx="${esc(a.nid)}">nginx page</a></span></div></div>`;
   }
   // A scanner run that failed on a node, or a node behind the newest
-  // scanner versions (R145): to the Scanners page.
+  // scanner versions: to the Scanners page.
   if (a.kind === "scan"){
     return `<div class="bnote att${a.what === "failed" ? " bad" : ""}">
       <div class="bt">${a.what === "failed" ? `Scan failed on ${esc(a.node)}` : `Scanner update on ${esc(a.node)}`}</div>
       <div class="bsum">${a.what === "failed" ? esc(a.said) : `${esc(a.said)} ${/,/.test(a.said) ? "are" : "is"} out`}</div>
       <div class="bfoot"><span>on the Scanners page</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
-          ${a.job ? `<a href="#" data-bjob="${esc(a.job)}">its log</a>` : ""}
+          ${a.job ? `<a href="#" data-bschedjob="${esc(a.job)}">Its log</a>` : ""}
           <a href="#" data-bscanners="1">Scanners page</a></span></div></div>`;
   }
   // The controller's own machine's storage (R164 step 3): a disk SMART
@@ -443,14 +513,16 @@ function attRow(a){
     // spaces); the rest on the Storage page.
     const machine = {untaken: "adopted", stick: "stick"}[a.what];
     const until = a.what === "untaken" ? "until the array is taken over, or released" : a.what === "stick" ? "until the stick has room again"
-      : a.bad ? "until it is replaced or back" : "until it cools";
+      : a.what === "root" ? "until the slot is written again and booted" : a.bad ? "until it is replaced or back" : "until it cools";
     return `<div class="bnote att${a.bad ? " bad" : a.what === "untaken" || a.what === "stick" ? " warn" : ""}">
       <div class="bt">${esc({failing: "A disk is failing", hot: "A disk runs hot", pool: "A pool is not online", array: "An array disk is gone",
-                             untaken: "The array has no parity yet", stick: "The stick is running out of room"}[a.what] || "Storage")} on ${esc(a.node)}</div>
+                             untaken: "The array has no parity yet", stick: "The stick is running out of room",
+                             root: "The system's own root is damaged"}[a.what] || "Storage")} on ${esc(a.node)}</div>
       <div class="bsum">${esc(a.said)}</div>
       <div class="bfoot"><span>${until}</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
-          ${machine ? `<a href="#" data-bmachine="${machine}">Nodes page</a>` : `<a href="#" data-bstorage="${esc(a.id)}">Storage page</a>`}</span></div></div>`;
+          ${machine ? `<a href="#" data-bmachine="${machine}">Nodes page</a>` : a.what === "root" ? `<a href="#" data-bmachine="updates">This controller</a>`
+            : `<a href="#" data-bstorage="${esc(a.id)}">Storage page</a>`}</span></div></div>`;
   }
   // The controller's own machine's power (R164 step 3): on its UPS
   // battery, the battery low or to be replaced, the UPS silent; and its
@@ -495,15 +567,51 @@ function attRow(a){
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-bsettings="move">Controller settings</a></span></div></div>`;
   }
-  // A newer AerieOS release, on a controller installed bare metal (R90
-  // step 5): Update runs the installer through its own node's root agent.
+  // An update this install took and went back from: which release did not
+  // come up and what runs now, in the server's one sentence, to the Updates
+  // section where trying it again is a person's press.
+  if (a.kind === "update-back"){
+    return `<div class="bnote att">
+      <div class="bt">${a.version ? `AerieOS ${esc(a.version)} did not come up` : "An update did not come up"}</div>
+      <div class="bsum">${esc(a.said)}</div>
+      <div class="bfoot"><span>not tried again by itself</span>
+        <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
+          <a href="#" data-bmachine="updates">This controller</a></span></div></div>`;
+  }
+  // A newer AerieOS release, on a controller installed bare metal: what
+  // Update does there, the image into the other slot on an AerieOS machine
+  // and the installer's release anywhere else, and the page whose Updates
+  // section holds the same press (controllerUpdate).
+  // Written to an AerieOS machine's other slot already, the same release is
+  // a restart to press, on the page whose Updates section holds it.
+  if (a.kind === "release" && a.waits){
+    return `<div class="bnote att">
+      <div class="bt">A restart finishes the update to AerieOS ${esc(a.to)}</div>
+      <div class="bsum">it is written to the slot not in use and boots next; this machine runs ${esc(a.from || "an unstamped build")} until it restarts</div>
+      <div class="bfoot"><span>under This controller's Updates</span>
+        <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
+          <a href="#" data-bmachine="updates">This controller</a></span></div></div>`;
+  }
   if (a.kind === "release"){
     return `<div class="bnote att">
       <div class="bt">AerieOS ${esc(a.to)} is out</div>
-      <div class="bsum">this install runs ${esc(a.from || "an unstamped build")}; Update fetches the release's bundle, checks it, switches to it and comes back by itself if it does not answer</div>
-      <div class="bfoot"><span>under Controller settings</span>
+      <div class="bsum">${onOsImage()
+        ? `this machine runs ${esc(a.from || "an unstamped build")}; Update writes the image to the slot not in use, and a restart finishes it`
+        : `this install runs ${esc(a.from || "an unstamped build")}; Update fetches the release, checks it and restarts the controller on it, and goes back by itself if it does not answer`}</div>
+      <div class="bfoot"><span>under ${updatesOnMachine() ? "This controller's Updates" : "Controller settings"}</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
           <a href="#" data-brelease="${esc(a.id)}">Update</a></span></div></div>`;
+  }
+  // The registry serving another image under this build's version than its
+  // signed release names (R290 step 3), on the container edition: a person
+  // pulls by the digest the release names, as the install guide says.
+  if (a.kind === "image-signed"){
+    return `<div class="bnote att">
+      <div class="bt">The registry's AerieOS ${esc(a.version)} is not its signed image</div>
+      <div class="bsum">the image served under that version is not the one its release signed: pull the release's own by its digest</div>
+      <div class="bfoot"><span>in the install guide</span>
+        <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
+          <a href="#/help/install" data-bhelp="install">How to check</a></span></div></div>`;
   }
   // A node's nginx behind the newest line (R192): its own note, to the
   // nginx tab on that node, where Update is.
@@ -533,17 +641,23 @@ function attRow(a){
   // A node from a newer window than this controller's (one gone back to an
   // older image) is held as one from an older is, and said as newer: an
   // update would send it back, which a node that pinned a key refuses.
+  // One that trusts another key than this build is signed under (a.way)
+  // says so with the way out, whatever its last update said, and is not
+  // said to wait for a signed build: the build is signed.
   return `<div class="bnote att${a.window ? " bad" : ""}">
     <div class="bt">${a.window ? `${esc(a.node)}'s agent is out of window` : `Agent update on ${esc(a.node)}`}</div>
     <div class="bsum">runs agent ${esc(a.from)}${a.newer ? ", newer than" : " and"} this controller ships ${esc(a.to)}${a.window
       ? `: ${a.projects.length ? `${a.projects.length} space${a.projects.length === 1 ? "" : "s"} cannot build, test or use the emulator there`
                                : "nothing works there"} until ${a.newer ? "the two agree" : "it is updated"}` : ""}</div>
-    ${a.window && a.projects.length ? `<details class="bdetail chev"${sectAttr("bell:agent:" + a.id)}><summary>projects</summary><pre>${
-      a.projects.map(esc).join(", ")}</pre></details>` : ""}
+    ${a.window && a.projects.length ? `<details class="bdetail chev"${sectAttr("bell:agent:" + a.id)}><summary>spaces</summary><pre>${
+      a.projects.map(p => esc(projLabel(p))).join(", ")}</pre></details>` : ""}
     ${a.back ? `<div class="bsum bad">it took the update and went back to the agent it had: it ${esc(a.back)}</div>` : ""}
     ${a.failed && !a.back ? `<div class="bsum bad">its last update failed: ${esc(a.failed)}</div>` : ""}
-    ${a.held && !a.failed && !a.back ? `<div class="bsum">${esc(a.held)}</div>` : ""}
+    ${a.way ? `<div class="bsum">${esc(a.held)}; ${esc(a.way)}</div>`
+      : a.held && !a.failed && !a.back ? `<div class="bsum">${esc(a.held)}</div>` : ""}
     <div class="bfoot"><span>${a.window ? "work on it is stopped"
+      : a.way ? "not sent by itself: that node would refuse it"
+      : a.paused ? `no update is sent while it is ${esc(a.paused)}`
       : a.back ? "not sent again by itself: Update agent there tries it again"
       : a.held ? (a.older ? "not sent by itself: that node keeps the newer agent it runs" : "not sent by itself: it waits for a signed build")
       : a.auto ? (a.failed ? "tried again once the node is idle, or press Update agent there" : "updates itself once the node is idle")
@@ -556,13 +670,46 @@ function attRow(a){
 // attention" group and Home's Attention card (R218 step 5) draw the same
 // ones. From the poll, never stored here, so a row leaves the moment it
 // stops being true.
-function needsRows(){
-  const att = state?.attention || [], ciRed = state?.ci_red || [], syncC = state?.sync_conflicts || [];
+// A row put away and not yet answered is left out of each drawing of them,
+// the poll's included (goNow: Dismiss takes its row away on the press, the
+// operator 22 Nov). Its keys are held as its markup has them, escaped.
+// ...and what they held is counted at once with what the server says was
+// put away (bellHidden), so the line that says so moves with the press and
+// not a moment after the row it counts had gone (the operator, 23 Nov:
+// Dismiss skipped). Counted only while the server still lists the row: its
+// next read leaves the row out and counts it itself.
+let bellGoingKeys = 0;
+function bellLeft(rows){
+  let n = 0;
+  const kept = rows.filter(h => {
+    const m = /data-bdismiss="([^"]*)"/.exec(h);
+    const keys = m ? m[1].split(" ") : [];
+    if (!m || !keys.every(k => going("bell:" + k))) return true;
+    n += keys.length;
+    return false;
+  });
+  bellGoingKeys = n;
+  return kept;
+}
+// How many updates are put away: the server's count and the ones on their
+// way to it. needsRows() is read first, which counts the second.
+function bellHidden(){
+  return (state?.bell_hidden || 0) + bellGoingKeys;
+}
+// `which`: "active" for what blocks work now (bellseen.active: the bell's
+// Active section, no Dismiss), "earlier" for the rest (each with its
+// Dismiss), every row otherwise (Home's Attention).
+function needsRows(which = ""){
+  const pick = on => which === "" || (which === "active") === !!on;
+  const att = (state?.attention || []).filter(a => pick(a.active)),
+        ciRed = (state?.ci_red || []).filter(c => pick(c.active)),
+        syncC = pick(true) ? state?.sync_conflicts || [] : [];
+  const tf = state?.two_factor_due && pick(state.two_factor_due.required) ? [state.two_factor_due] : [];
   // What needs doing but is not a question: a node behind, a red CI run, a
   // file changed in two places. One quiet shape (attRow): a title, one line
   // of what, the action on the row, the long part folded (the operator,
   // 10 Oct: the amber wall of versions and project names).
-  return [
+  return bellLeft([
     // ...and the nodes. Out of window is red and names the projects it
     // stops; behind is amber and waits for a press on the Nodes tab.
     // A window move holds every project at once, so several of these is the
@@ -571,24 +718,36 @@ function needsRows(){
     ...att.map(attRow),
     // This account's own notice to add a second factor (R127), after what
     // stopped or what a node needs, which a person is waiting on.
-    ...(state?.two_factor_due ? [attRow(state.two_factor_due)] : []),
+    ...tf.map(attRow),
     ...ciRed.map(c => `<div class="bnote att bad">
         <div class="bt">CI failing in ${esc(projLabel(c.project))}</div>
         <div class="bsum">${esc(c.text)}</div>
         <div class="bfoot"><span>until the check passes again</span>
-          <span class="acts">${c.key ? `<a href="#" data-bdismiss="${esc(c.key)}">Dismiss</a>` : ""}
+          <span class="acts">${c.key && !c.active ? `<a href="#" data-bdismiss="${esc(c.key)}">Dismiss</a>` : ""}
             ${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">On GitHub</a>` : ""}
             <a href="#" data-bci="${esc(c.project)}">Git view</a></span></div></div>`),
     ...syncC.map(c => `<div class="bnote att">
         <div class="bt">Changed in two places: ${esc(projLabel(c.project))}</div>
         <div class="bsum">${esc(c.path)} was changed on ${esc(c.node)} after another copy had changed it; that version is kept as ${esc(c.kept_as)}</div>
         <div class="bfoot"><span>until that copy is deleted · ${esc(ago(c.at))}</span></div></div>`),
-  ];
+  ]);
 }
 
 // What an ask is, in one line: the machine and that it is root there, the
 // project and the verb, a container and its node. The bell's row and the
 // Notifications page's both lead with it.
+// An ask that ended: under Earlier, plain where a waiting one is
+// gold, saying how it went and when, with nothing left to press.
+function askEnded(a){
+  const how = a.state === "denied" ? "denied"
+    : a.state === "expired" ? "expired: nobody answered in time"
+    : a.state === "running" ? "approved, running"
+    : a.code ? `approved; it failed (exit ${a.code})` : "approved";
+  return `<div class="bnote asked">
+      <div class="btag">${askTag(a).replace(/: needs your answer$/, "")}</div>
+      <div class="bwhy">${esc(a.why)}</div>
+      <div class="bfoot"><span>${esc(how)}${a.ended ? ` · ${esc(ago(a.ended))}` : ""}</span></div></div>`;
+}
 function askTag(a){
   return (
           a.kind === "root" ? `root on ${esc(a.node_name)}: needs your answer`
@@ -602,18 +761,25 @@ function askTag(a){
           : a.kind === "release-remove" ? `remove files from the ${esc(a.tag || "")} release of ${esc(a.project ? projLabel(a.project) : "a project")}: needs your answer`
           : a.kind === "release-withdraw" ? `withdraw the ${esc(a.tag || "")} release of ${esc(a.project ? projLabel(a.project) : "a project")} and its tag: needs your answer`
           : a.kind === "phone-use" ? `your phone, from ${esc(a.project ? projLabel(a.project) : "a project")}: needs your answer`
+          // A session's suites on its space's test node, a job outside its view.
+          : a.kind === "tests" ? `run the tests of ${esc(a.project ? projLabel(a.project) : "a space")} on ${esc(a.node_name || "its test node")}: needs your answer`
           : a.kind === "push" ? `a push from ${esc(a.project ? projLabel(a.project) : "a project")} looks sensitive: needs your answer`
           // A tool a session asked for (aerie tool install): which one, and
           // the node Approve installs it on.
           : a.kind === "pack" ? `install ${esc(a.name || "a tool")} on ${esc(a.node_name || "its node")}: needs your answer`
+          // A schedule a session asked for (aerie schedule add): when it
+          // would run, what each run does, and where.
+          : a.kind === "schedule" ? `${esc(a.words || "a schedule")}, ${esc(a.said || "an action")} in ${esc(a.project ? projLabel(a.project) : "a space")}${
+              a.node_name ? ` on ${esc(a.node_name)}` : ""}: needs your answer`
           : "needs your answer");
 }
 
-// The command an ask would run, with the prompt it runs at: root's #, bb's
-// verbs, adb's for a phone.
+// The command an ask would run, with the prompt it runs at: root's #,
+// aerie's verbs, adb's for a phone. The companion app's askCommand says the
+// same of the same kinds.
 function askCmd(a){
-  const pre = a.kind === "root" ? "# " : a.kind === "phone-use" ? ""
-    : ["rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack"].includes(a.kind) ? "aerie " : "adb ";
+  const pre = a.kind === "root" ? "# " : a.kind === "phone-use" ? "" : a.kind === "tests" ? "$ "
+    : ["rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm", "schedule"].includes(a.kind) ? "aerie " : "adb ";
   return pre + esc((a.cmd || []).join(" "));
 }
 
@@ -640,8 +806,19 @@ function askActs(a, {deny, allow, session = "data-session"}){
     <button type="button" class="primary" ${allow}="${a.id}">Approve</button>`;
 }
 
+// An ask's long part, whole (the-dashboard/notifications): what it is, said
+// as what approving okays, the thing itself, and what it is called once
+// okayed, for the record. ["", "", ""] where an ask has none.
+function askLong(a){
+  return a.kind === "push" ? ["the flagged lines, which approving okays until they change", a.detail, "the flagged lines"]
+    : a.kind === "container" ? ["the compose file" + (a.env_keys?.length ? `, and an env file setting ${a.env_keys.join(", ")}` : ""), a.detail, "the compose file"]
+    : a.kind === "release-edit" ? ["the new notes", a.detail, "the new notes"] : ["", "", ""];
+}
+
 // An answer to an ask, from the bell or the Notifications page, and onto
-// the account's record (kind "ask"): which ask, and what was said to it.
+// the account's record (kind "ask"): which ask, and what was said to it;
+// approved, with what it okayed, to read again in History.
+// A denied ask's lines are not kept: they went nowhere.
 function askAnswer(id, allow, session = false){
   const a = (ph?.asks || []).find(x => x.id === id);
   if (allow){ phBusy = "running it"; readMoved("phone"); drawPanes(); }
@@ -649,8 +826,10 @@ function askAnswer(id, allow, session = false){
   if (a){
     const plain = document.createElement("i");
     drawHTML(plain, askTag(a).replace(/: needs your answer$/, ""));
+    const [, body, okayed] = askLong(a);
     keepNotice({text: `${allow ? (session ? "Approved for the session" : "Approved") : "Denied"}: ${plain.textContent}${
-      (a.cmd || []).length ? ` (${a.cmd.join(" ")})` : ""}`, level: allow ? "info" : "warn", kind: "ask"});
+      (a.cmd || []).length ? ` (${a.cmd.join(" ")})` : ""}`, level: allow ? "info" : "warn", kind: "ask",
+      ...(allow && body ? {what: okayed, detail: body} : {})});
   }
 }
 
@@ -664,19 +843,19 @@ function drawBell(){
   // What sessions have waiting for approval, per project (roadmap #27):
   // the server's fact like an ask, so it leaves the moment it is answered.
   const waiting = (state?.projects || []).filter(p => p.pending > 0);
-  // Claude sessions sitting on Claude Code's own permission prompt (B52),
+  // Claude sessions sitting on Claude Code's own permission prompt,
   // which only their terminal can answer: the row opens it.
   // This account's own: the owner's bare-named session on a shared project
-  // is in a member's list too, and is not asking that member (B104).
+  // is in a member's list too, and is not asking that member.
   const asking = (state?.sessions || []).filter(s => s.claude?.state === "asking"
     && (!state?.tmux_prefix || s.name.startsWith(state.tmux_prefix)));
   // What the nodes need: an agent behind, or from another window. From the
   // poll, never stored here, so a row leaves the moment it stops being true.
   const att = state?.attention || [];
-  // A project whose main branch's newest CI run failed (R117): from the
+  // A project whose main branch's newest CI run failed: from the
   // poll, so it leaves when a run passes.
   const ciRed = state?.ci_red || [];
-  // A file changed on two synced copies at once (R162): listed until the
+  // A file changed on two synced copies at once: listed until the
   // copy kept beside it is deleted.
   const syncC = state?.sync_conflicts || [];
   const unread = Math.max(0, notes.length - notesSeen);
@@ -705,6 +884,11 @@ function drawBell(){
   }
   bellRedSeen = red;
   setHidden(dot, !(pendingOn || att.length || ciRed.length || syncC.length || unread));
+  // ...and its name says as much as the dot shows, for a screen reader:
+  // a dot is a picture of a number.
+  const waitingN = pendingOn + att.length + ciRed.length + syncC.length + unread;
+  const bellName = waitingN ? `notifications, ${waitingN} waiting` : "notifications";
+  if (bell.getAttribute("aria-label") !== bellName) bell.setAttribute("aria-label", bellName);
   // An ask outranks every level of record: one is a thing that happened, the
   // other is a thing that has not happened yet because it is waiting on you.
   // A node alert sits between: red when work is stopped, amber when an
@@ -713,7 +897,7 @@ function drawBell(){
   bell.classList.toggle("has", !!(pendingOn || att.length || ciRed.length || syncC.length || unread));
   bell.classList.toggle("waiting", pendingOn > 0);
   // Its description directly, and only when it changed: a title written on
-  // every draw was taken off again by untitle() each time (R218 step 10).
+  // every draw was taken off again by untitle each time.
   setAttr(bell, "aria-description", pendingOn
     ? `${pendingOn} waiting on an answer`
     : att.length + ciRed.length + syncC.length
@@ -726,7 +910,7 @@ function drawBell(){
   const when = t => fmtTime(t, {hour: "2-digit", minute: "2-digit"});
   const answer = [
     // Above everything the page merely said: somebody is blocked on these.
-    // A root ask (roadmap R38) is the same row with the stakes said: which
+    // A root ask is the same row with the stakes said: which
     // machine, and that it is root there. `#` is the prompt root gets.
     // A removal from a release takes something away from the people
     // downloading, so it wears the destructive color, as root does.
@@ -734,27 +918,27 @@ function drawBell(){
         <div class="btag">${askTag(a)}</div>
         <div class="bwhy">${esc(a.why)}</div>
         <div class="bcmd">${askCmd(a)}</div>${
-        // A push (R219) is approved by reading the lines that look like a
+        // A push is approved by reading the lines that look like a
         // secret or something private, whole, open, each with its file and
         // line: Approve sends them and okays these exact lines.
         a.kind === "push" ? `<details class="bdetail chev" open><summary>the ${a.count || ""} flagged line${a.count === 1 ? "" : "s"}: approving okays these exact lines until they change</summary><pre class="bflag">${
             esc(a.detail || "")}</pre></details>` : ""}${
         // A container is approved by reading its compose file, the way root
-        // is approved by reading its argv (R71): the file is the request, so
+        // is approved by reading its argv: the file is the request, so
         // it is here whole, folded, with the env file's keys and never its
         // values, which is where a token would be.
         a.kind === "container" ? `<details class="bdetail chev"${sectAttr("bell:detail:" + a.id)}><summary>the compose file${
             a.env_keys?.length ? `, and an env file setting ${a.env_keys.map(esc).join(", ")}` : ""}${
             a.for ? `, for ${esc(a.for)}` : ""}</summary><pre>${esc(a.detail || "")}</pre></details>` : ""}${
-        // An edit of a release (R139) is approved by reading the notes it
+        // An edit of a release is approved by reading the notes it
         // would put on the page, whole.
         a.kind === "release-edit" && a.detail ? `<details class="bdetail chev"${sectAttr("bell:detail:" + a.id)}><summary>the new notes</summary><pre>${
             esc(a.detail)}</pre></details>` : ""}
         <div class="bfoot"><span>${a.asker || a.project ? esc(askWho(a)) + " · " : ""}${askLeft(a)}</span>
           <span class="acts"><a href="#" data-bdeny="${a.id}">Deny</a>${
             // A phone's commands come one after another: the second answer
-            // lets the rest from this session run without asking (the
-            // operator, 4 Oct), taken back on the Phone tab.
+            // lets the rest from this session run without asking,
+            // taken back on the Phone tab.
             a.kind === "phone" || a.kind === "phone-use"
               ? `<a href="#" data-ballow="${a.id}" data-bsession="1">Approve for this session</a>` : ""}
             <a href="#" data-ballow="${a.id}">Approve</a></span></div></div>`),
@@ -782,34 +966,43 @@ function drawBell(){
         <div class="bfoot"><span>on the notebook</span>
           <span class="acts"><a href="#" data-bpend="${esc(p.name)}">Review</a></span></div></div>`),
   ];
-  const needs = needsRows();
+  // Two sections: Active, what waits on an
+  // answer pinned at its top in gold and then what blocks work now, none of
+  // it put away; Earlier, the asks that ended (plain, saying how), what can
+  // be dismissed, and the latest of what the page said.
+  const needsNow = needsRows("active"), needsLater = needsRows("earlier");
+  const ended = (ph?.ended || []).map(askEnded);
   const said = notes.map(n => `<div class="bnote${n.lv === "info" ? "" : " " + n.lv}">
         <div class="bwhy">${esc(n.msg)}</div>
         <div class="bfoot"><span>${when(n.at)}</span></div></div>`);
   // Three groups, each headed with its count, so what waits on an answer is
   // never under what the page merely said; Clear heads the one it clears.
-  const hidden = state?.bell_hidden || 0;
-  const group = (title, list, extra = "", total = list.length) => list.length
-    ? `<div class="bgroup"><span>${title} · ${total}</span>${extra}</div>` + list.join("") : "";
+  const hidden = bellHidden();
+  // Earlier's head wears .later, which takes the gold off the rows under
+  // it: gold says something waits on you, and nothing there does.
+  const group = (title, list, extra = "", total = list.length, cls = "") => list.length
+    ? `<div class="bgroup${cls}"><span>${title} · ${total}</span>${extra}</div>` + list.join("") : "";
   const putAway = hidden ? `<div class="bfootbar"><span>${hidden} update${hidden === 1 ? "" : "s"} dismissed</span>
       <button type="button" id="bellRestore">Show again</button></div>` : "";
-  // A short list (R218 step 6): what waits on an answer, what needs doing,
+  // A short list: what waits on an answer, what needs doing,
   // then the latest five of what the page said, and See all for the rest
   // and the account's whole record on the Notifications page.
-  // ...headed as the doctor's and the gear's are (the operator, 22 Oct),
+  // ...headed as the doctor's and the gear's are,
   // See all at the head's right where the eye starts.
   const head = `<div class="popbar"><b>Notifications</b><button type="button" id="bellAll">See all</button></div>`;
-  // Patched, and left alone when nothing in it moved (R228 step 14): it was
+  // Patched, and left alone when nothing in it moved: it was
   // written whole on every poll, open or not, and every press bound again.
   // What is bound below is set as a property, so a row kept keeps its own.
-  if (!patch(panel, head + (answer.length + needs.length + said.length
-    ? group("Waiting on you", answer) + group("Needs attention", needs)
-      + group("Recent", said.slice(0, 5), `<button type="button" id="bellClear">Clear</button>`, said.length)
+  const active = [...answer, ...needsNow], earlier = [...ended, ...needsLater, ...said.slice(0, 5)];
+  if (!patch(panel, head + (active.length + earlier.length
+    ? group("Active", active)
+      + group("Earlier", earlier, said.length ? `<button type="button" id="bellClear" title="what this page said">Clear</button>` : "",
+              ended.length + needsLater.length + said.length, " later")
     // Before the first status read nothing is known yet, which is not
     // nothing to report.
     : !state ? `<div class="bempty">${skRows(2)}</div>` : `<div class="bempty">nothing to report</div>`) + putAway, true)) return;
   // Any press in the drawer closes it, after the press's own handler has
-  // run (the operator, 7 Oct): Approve, Deny, an invitation's answer, Clear,
+  // run: Approve, Deny, an invitation's answer, Clear,
   // a link to where a row is about. One listener on the drawer, so a row
   // added later is covered without remembering to.
   panel.onclick = e => {
@@ -858,6 +1051,7 @@ function toggleBell(open){
   const panel = $("bellPanel"), bell = $("bBell");
   bellOpen = open === undefined ? !bellOpen : open;
   bell.setAttribute("aria-expanded", bellOpen ? "true" : "false");
+  popoutFocus(bell, panel, bellOpen);
   if (bellOpen){
     notesSeen = notes.length;          // opening it is reading it
     panel.hidden = false;
@@ -867,7 +1061,7 @@ function toggleBell(open){
                      {opacity: 1, transform: "none"}], {duration: 160, easing: "ease"});
   } else if (!panel.hidden){
     // ...and it hides only a panel still meant to be shut: pressed open again
-    // inside the 120ms, the old close's end hid it (B855, as the gear's did).
+    // inside the 120ms, the old close's end hid it (as the gear's did).
     const hide = () => { if (!bellOpen) panel.hidden = true; };
     if (noMotion()) hide();
     else {
@@ -891,25 +1085,40 @@ function toggleBell(open){
 // Show again change the rows where they are; a row's link leaves for the
 // page it is about, and `after` runs as it does (the bell shuts itself).
 function wireNeeds(root, after = () => {}){
+  // A row come back (Show again) or newly due, and the line counting what was
+  // put away, unroll into a list already on screen rather than popping in.
+  arriveNew(root, ".bnote.att, .bfootbar", el => el.classList.contains("bfootbar") ? "put away"
+    : el.querySelector("[data-bdismiss]")?.dataset.bdismiss || el.querySelector(".bt")?.textContent || "");
   // Dismiss (bellseen.py): the update to that version, for this account, on
   // every browser it opens; a newer version notes again.
-  root.querySelectorAll("[data-bdismiss]").forEach(a => a.onclick = async e => {
+  // The row goes on the press, from the bell and from Home at once, and comes
+  // back saying why if the server refuses; it stays gone through the reads
+  // before the server has it, and the next read after leaves it out itself.
+  root.querySelectorAll("[data-bdismiss]").forEach(a => a.onclick = e => {
     e.preventDefault();
-    const j = await postJSON("/api/bell", {action: "dismiss", keys: a.dataset.bdismiss.split(" ")});
-    if (j.error) notify(j.error, true);
-    refresh();
+    const keys = a.dataset.bdismiss.split(" ");
+    // Every copy of the row (the bell's, Home's) leaves on the press, and the
+    // page draws without it once it has gone (goNow); a row of several keys
+    // is held under each.
+    const rows = [...document.querySelectorAll("[data-bdismiss]")]
+      .filter(x => x.dataset.bdismiss === a.dataset.bdismiss).map(x => x.closest(".bnote"));
+    return goNow(keys.map(k => "bell:" + esc(k)), {rows, redraw: () => { drawBell(); render(); },
+      send: () => postJSON("/api/bell", {action: "dismiss", keys}), after: () => refresh()});
   });
-  // Resume (R251): the session an outage held is told to pick up from its
+  // Resume: the session an outage held is told to pick up from its
   // note; the row goes once the line was sent. One send at a time: a second
-  // press while the first is out typed the line twice (B775).
+  // press while the first is out typed the line twice.
   root.querySelectorAll("[data-bheld]").forEach(a => a.onclick = async e => {
     e.preventDefault();
     if (a.getAttribute("aria-busy") === "true") return;
     a.setAttribute("aria-busy", "true");
-    const j = await postJSON("/api/bell", {action: "resume", node: a.dataset.bheld, session: a.dataset.session});
+    const j = await postJSON("/api/bell", {action: "resume", node: a.dataset.bheld, session: a.dataset.session,
+                                           project: a.dataset.project, agent: a.dataset.agent, slot: a.dataset.slot});
     a.removeAttribute("aria-busy");
-    notify(j.error || (j.sent ? `told ${a.dataset.claude} to pick up where it stopped`
-                                : `the line is in ${a.dataset.claude}'s input, not sent: it was busy (a turn or its check running) or a question was on its screen; Enter in it sends it`), !!j.error);
+    // The session as a person reads it ("Codex 2 on web"), never its tmux name.
+    const said = agentSessionWords(a.dataset.target);
+    notify(j.error || (j.sent ? `told ${said} to pick up where it stopped`
+                                : `the line is in ${said}'s input, not sent: it was busy (a turn or its check running) or a question was on its screen; Enter in it sends it`), !!j.error);
     refresh();
   });
   root.querySelectorAll("#bellRestore, [data-brestore]").forEach(restore => restore.onclick = async () => {
@@ -917,21 +1126,33 @@ function wireNeeds(root, after = () => {}){
     if (j.error) notify(j.error, true);
     refresh();
   });
+  root.querySelectorAll("[data-bkube]").forEach(a => a.onclick = e => {
+    e.preventDefault();
+    after();
+    openNotebook(a.dataset.bkube, "kubernetes");
+  });
   root.querySelectorAll("[data-bci]").forEach(a => a.onclick = e => {
     e.preventDefault();
     after();
     sectOpen["git:ci"] = true;
     openNotebook(a.dataset.bci, "git");
   });
-  // ...and a release's signing to the project's Signing view (R106).
+  // ...and a run's job (a schedule's, a failed scan's) to its row on the
+  // Jobs page, its log open.
   root.querySelectorAll("[data-bschedjob]").forEach(a => a.onclick = e => {
     e.preventDefault(); after(); openJob(a.dataset.bschedjob);
   });
   root.querySelectorAll("[data-bsettings]").forEach(a => a.onclick = e => {
     e.preventDefault(); after(); openSettingsTab();
   });
+  root.querySelectorAll("[data-bhelp]").forEach(a => a.onclick = e => {
+    e.preventDefault(); after(); location.hash = `#/help/${a.dataset.bhelp}`;
+  });
   root.querySelectorAll("[data-bsched]").forEach(a => a.onclick = e => {
     e.preventDefault(); after(); openSchedulesTab();
+  });
+  root.querySelectorAll("[data-bschedspace]").forEach(a => a.onclick = e => {
+    e.preventDefault(); after(); openNotebook(a.dataset.bschedspace, "docker");
   });
   root.querySelectorAll("[data-bprojset]").forEach(a => a.onclick = e => {
     e.preventDefault(); after(); openProjectSettings(a.dataset.bprojset);
@@ -963,7 +1184,7 @@ function wireNeeds(root, after = () => {}){
     after();
     openLibraryOn(a.dataset.btc);
   });
-  // ...and a coding agent's update to the Library on that node (R95).
+  // ...and a coding agent's update to the Library on that node.
   root.querySelectorAll("[data-b2fa]").forEach(a => a.onclick = e => {
     e.preventDefault();
     after();
@@ -995,24 +1216,19 @@ function wireNeeds(root, after = () => {}){
     after();
     openDockerOn(a.dataset.bdocker || "");
   });
-  // ...and a release's Update (R90 step 5): the own node's job, said once queued.
+  // ...and a release's Update: the press Updates has, question and all,
+  // and the row's surface put away once it is sent.
   root.querySelectorAll("[data-brelease]").forEach(a => a.onclick = async e => {
     e.preventDefault();
-    const j = await postJSON("/api/v1/nodes", {action: "controller-update", id: a.dataset.brelease});
-    notify(j.error || "updating: the installer runs on this machine's node, and the page comes back on the new release", !!j.error);
-    after();
+    if (await controllerUpdate(a)) after();
   });
   // ...and an nginx update to the nginx tab on that node.
-  root.querySelectorAll("[data-bstorage]").forEach(a => a.onclick = e => {
-    e.preventDefault();
-    openStorageTab(a.dataset.bstorage);
-  });
   root.querySelectorAll("[data-bnginx]").forEach(a => a.onclick = e => {
     e.preventDefault();
     after();
     openNginxTab(a.dataset.bnginx);
   });
-  // ...and a scan's note to the Scanners page (R145).
+  // ...and a scan's note to the Scanners page.
   root.querySelectorAll("[data-bscanners]").forEach(a => a.onclick = e => {
     e.preventDefault();
     after();

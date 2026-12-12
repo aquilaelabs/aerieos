@@ -1,10 +1,11 @@
-// Where the bell reaches you (R149): the Profile section lists nothing at
+// Where the bell reaches you: the Profile section lists nothing at
 // first, Add a webhook with its fields and the kinds it takes, Test sends
 // a line the harness's own receiver gets, the row says it was sent, the
 // Keys page lists the destination's address as sealed, and Remove takes
 // it away. The minute loop itself is unit-tested (reach.tick).
 import { URL as BASE, launch, newPage, done, ok, patience, settled } from './lib.mjs';
 import { createServer } from 'node:http';
+import { networkInterfaces } from 'node:os';
 
 const got = [];
 const hook = createServer((req, res) => {
@@ -12,16 +13,21 @@ const hook = createServer((req, res) => {
   req.on('data', c => { body += c; });
   req.on('end', () => { got.push({ path: req.url, body }); res.writeHead(200); res.end('ok'); });
 });
-await new Promise(r => hook.listen(0, '127.0.0.1', r));
-const HOOK = `http://127.0.0.1:${hook.address().port}/bell`;
+// On this machine's own LAN address, as a person's receiver would be: a
+// message is never sent to a loopback or link-local address.
+const LAN = Object.values(networkInterfaces()).flat()
+  .find(a => a && a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))?.address;
+if (!LAN) throw new Error('reach.mjs needs a LAN address of its own for the receiver');
+await new Promise(r => hook.listen(0, LAN, r));
+const HOOK = `http://${LAN}:${hook.address().port}/bell`;
 
 const browser = await launch();
 const page = await newPage(browser);
 await page.goto(BASE);
 await page.waitForFunction(() => typeof state !== 'undefined' && state && state.repos);
 await page.evaluate(() => openProfileTab());
-// The Profile is a list of its sections beside the one picked (the
-// operator, 16 Oct): the reach section is picked first, then drawn.
+// The Profile is a list of its sections beside the one picked:
+// the reach section is picked first, then drawn.
 await page.waitForSelector('.profiletab .snav [data-spick="reach"]', { timeout: patience(20000) });
 await page.click('.profiletab .snav [data-spick="reach"]');
 await page.waitForSelector('.doc details[data-sect="profile:reach"]', { timeout: patience(20000) });
@@ -35,18 +41,37 @@ await page.waitForSelector('[data-reachform="webhook"]', { timeout: patience(100
 await page.fill('#pfReachName', 'the harness');
 await page.fill('#pfReachF_url', HOOK);
 await page.evaluate(() => { document.querySelector('[data-reachk="sync"]').checked = false; });
+// A save the server refuses says why in the form and gives Save back whole.
+await page.route('**/api/profile', r => /"reach-set"/.test(r.request().postData() || '')
+  ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ error: 'the save is refused here' }) }) : r.continue());
+await page.click('[data-reachsave]');
+await page.waitForFunction(() => /the save is refused here/.test(document.querySelector('#pfReachSaid')?.textContent || ''), null, { timeout: patience(15000) }).catch(() => {});
+const saveBack = await page.$eval('[data-reachsave]', b => ({ dead: b.disabled, busy: b.getAttribute('aria-busy'), ring: b.classList.contains('working'), word: b.textContent.trim(), said: b.getAttribute('aria-label') }));
+await page.unroute('**/api/profile');
+ok(saveBack.dead === false && !saveBack.busy && !saveBack.ring && saveBack.word === 'Save' && saveBack.said !== 'Saving',
+   `a destination the server refuses to save says why in its form and gives Save back, with no ring left on it (${JSON.stringify(saveBack)})`);
 await page.click('[data-reachsave]');
 await page.waitForSelector('details[data-sect="profile:reach-webhook"] .row[data-reach]', { timeout: patience(15000) });
 const row = await page.$eval('details[data-sect="profile:reach-webhook"] .row[data-reach]', r => r.textContent.replace(/\s+/g, ' '));
 ok(/the harness/.test(row) && /session asking/.test(row) && !/two places/.test(row) && !/sent/.test(row),
    `the destination is listed with what it takes and never sent (${row.slice(0, 120)})`);
 
-// The switch (R173): off keeps the destination with its settings and says
+// The switch: off keeps the destination with its settings and says
 // so; on brings it back; more than one kind is on at once, each its own block.
+// The row reads off on the press (a press must never
+// look as if nothing happened), and the switch's answer is waited for before
+// the next press, so a Test is never sent ahead of it.
+const switched = () => page.waitForResponse(r => r.url().endsWith('/api/profile') && /"reach-on"/.test(r.request().postData() || ''), { timeout: patience(15000) });
+let answer = switched();
 await page.evaluate(() => document.querySelector('details[data-sect="profile:reach-webhook"] [data-reachon]').click());
+ok(await page.evaluate(() => /\boff\b/.test(document.querySelector('details[data-sect="profile:reach-webhook"] .row[data-reach]')?.textContent || '')),
+   'switched off, the row reads off on the press');
+await answer;
 await page.waitForFunction(() => /\boff\b/.test(document.querySelector('details[data-sect="profile:reach-webhook"] .row[data-reach]')?.textContent || ''), null, { timeout: patience(15000) });
-ok(await page.evaluate(() => (pfReach.dest || []).every(d => d.on === false) && pfReach.dest.length === 1), 'switched off, it stays with its settings and reads off');
+ok(await page.evaluate(() => (pfReach.dest || []).every(d => d.on === false) && pfReach.dest.length === 1), '...and once answered it stays with its settings and reads off');
+answer = switched();
 await page.evaluate(() => document.querySelector('details[data-sect="profile:reach-webhook"] [data-reachon]').click());
+await answer;
 await page.waitForFunction(() => (pfReach?.dest || []).some(d => d.on === true), null, { timeout: patience(15000) });
 ok(await page.$$eval('details[data-sect^="profile:reach-"]', ds => ds.length >= 8 && ds.every(d => d.querySelector('[data-reachadd]'))),
    `every kind is a block of its own with Set up or Add another, so more than one is on at once (${await page.$$eval('details[data-sect^="profile:reach-"]', ds => ds.length)} blocks)`);

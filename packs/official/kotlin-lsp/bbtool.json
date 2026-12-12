@@ -19,7 +19,7 @@
  "shipped": {
   "probe": "kotlin-lsp",
   "reports": "kotlin-lsp",
-  "rev": 2,
+  "rev": 3,
   "source": {
    "checksum": {
     "found": {
@@ -28,10 +28,10 @@
     },
     "from": "pin",
     "sha256": {
-     "linux/amd64": "e398e799027f41749ea33faa57470307d13d40f910961858c7e30adbd778ae08",
-     "linux/arm64": "877aee612a17dab48144466282a6414ec58ab428a10b97c7e13edd9b6b3dc96e"
+     "linux/amd64": "0232cf959ff59e138c7ce2e8665018ca4622cad1088d63aa727e5b4f6ce73717",
+     "linux/arm64": "a31835754904fb6286a974bb415edbde971a19fb81646fd431601f57cf33ff52"
     },
-    "version": "271.2085.0"
+    "version": "271.3588.0"
    },
    "download": {
     "bytes": 368000000,

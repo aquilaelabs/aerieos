@@ -1,4 +1,4 @@
-"""Tool packs (R77): toolchains a person adds from a git repository of their
+"""Tool packs: toolchains a person adds from a git repository of their
 own choosing, which AerieOS neither ships nor lists anywhere.
 
 A pack is a repository with a bbtool.json at its root. The manifest says how
@@ -10,7 +10,7 @@ repository at its current commit, shows the manifest, and keeps it pinned to
 that commit until somebody approves another. The record lives here, in
 /config/toolpacks.json, and never in AerieOS's repository.
 
-What a pack becomes is one catalog row (recipe()), shipped to the nodes in the
+What a pack becomes is one catalog row (recipe), shipped to the nodes in the
 bundle beside config/toolchains.json, so it installs, checks and removes the
 way every toolchain does, into the store, read-only to sessions.
 
@@ -26,8 +26,9 @@ beside config/toolpacks.json, and install it with the same pinned fetch.
     fetch(url, commit="")       the repository at a commit: {commit, manifest, guidance} or {error}
     stage(text=, archive=)      a pack made here, checked and held for Add: {staged, manifest, ...}
     add(url, commit, by) / add_staged(staged, by) / remove(name) / source(name)
-    packs() / recipes() / hosted_files()
+    packs / recipes / hosted_files
 """
+import sys
 import hashlib
 import json
 import os
@@ -41,10 +42,13 @@ import time
 from pathlib import Path
 
 import agents
+import agentwords
 import packformat
 import seams
 import services
 import statefile
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
 
 FILE = None
 write_json = None
@@ -53,10 +57,10 @@ _lock = threading.RLock()
 MANIFEST = "bbtool.json"
 NAME = re.compile(r"^[a-z][a-z0-9-]{1,39}$")
 # aerie tool's own words (scripts/aerie cmd_tool): a pack of somebody's named one
-# would never be reached, so none may be (R169 step 5 added search and
-# install); the official packs behind graphics, diagrams and office are the
+# would never be reached, so none may be (search and
+# install among them); the official packs behind graphics, diagrams and office are the
 # toolchains those words run.
-BB_TOOL_WORDS = frozenset({"graphics", "diagrams", "docs", "office", "sound", "search", "install"})
+AERIE_TOOL_WORDS = frozenset({"graphics", "diagrams", "docs", "office", "sound", "search", "install"})
 NAME_OFFICIAL = re.compile(r"^[a-z][a-z0-9:-]{1,39}$")
 # A shipped layout may name the pack's own root ("") or a place under the
 # store's root (root:android/...), which a person's pack may not.
@@ -70,10 +74,15 @@ PLATFORM = re.compile(r"^(linux|darwin)/(amd64|arm64|\*)$")
 PLACEHOLDERS = ("{dir}", "{dist}", "{project}", "{args}")
 GUIDANCE_MAX = 16 * 1024
 MANIFEST_MAX = 64 * 1024
-# A pack's own icon on its Library card (R182): a file in the pack, PNG, WebP
+# A pack's own icon on its Library card: a file in the pack, PNG, WebP
 # or SVG, kept under the state and served as an image alone (server.py's
 # /api/pack-icon), never drawn into the page as markup.
 ICON_MAX = 64 * 1024
+# A term's label is one line: a license's name, or a sentence its maker
+# asks to be shown as written (an attribution a logo is used under). Cut
+# here, never refused, so a release that reads fewer shows a longer one
+# cut short.
+TERM_MAX = 240
 ICON_TYPES = {"png": "image/png", "webp": "image/webp", "svg": "image/svg+xml"}
 # http too, for a git host on the LAN: what is installed is the commit an
 # administrator approved, and git checks every object against its hash, so a
@@ -91,7 +100,7 @@ HOSTED_MAX = 8 << 20
 HOSTED_FILES = 2000
 STAGE_TTL = 30 * 60
 STAGE_ID = re.compile(r"^[0-9a-f]{16}$")
-AUTHOR = ("-c", "user.name=AerieOS", "-c", "user.email=builderbot@localhost")
+AUTHOR = ("-c", f"user.name={product.NAME}", "-c", f"user.email={product.SLUG}@localhost")
 
 
 def configure(*, state, write_json, unpack=None):
@@ -128,14 +137,14 @@ def _words(v, what, errors, placeholders=PLACEHOLDERS):
     return [str(w) for w in v]
 
 
-# One manifest for everything (R169 step 1): a pack's tier, and the two
+# One manifest for everything: a pack's tier, and the two
 # blocks the official packs carry beyond a person's pack. `shipped` is a
 # toolchain's recipe as config/toolchains.json has it (its source, probe,
 # system packages and the rest), which the installer runs; `agent` is a
 # coding agent's adapter as agents.py's table has it. Either stands in for
 # install steps and verbs, since what they install is the tool itself.
 TIERS = ("official", "vetted", "url")
-# What a pack asks for per node (R172): each field's kind, drawn by the
+# What a pack asks for per node: each field's kind, drawn by the
 # Library as Configure on the card, the answers kept sealed on the
 # controller and handed to the node. A `list` field is rows of `fields`.
 CONFIG_KINDS = ("secret", "text", "choice", "list", "switch", "projects")
@@ -144,88 +153,13 @@ CONFIG_KINDS = ("secret", "text", "choice", "list", "switch", "projects")
 FETCH_MAX, FETCH_FORMAT = packformat.FETCH_MAX, 3
 CONFIG_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,40}$")
-# A deployed thing an official pack stands for (R172): the model router,
+# A deployed thing an official pack stands for: the model router,
 # nginx and the Scanners, the kinds services.py's table holds.
 SERVICES = services.KINDS
-AGENT_FIELDS = ("product", "command", "provider", "reported", "update_job", "login_job", "logout_job",
-                "briefing", "guards", "state", "transcripts", "latest_url", "tool")
-AGENT_BRIEFING = ("system-prompt-file", "instructions-file")
-AGENT_GUARDS = ("hooks", "plugin", "approval")
-AGENT_STATES = ("hooks", "plugin", "session-log")
-
-
-def _agent(a, errors):
-    """The agent block checked: an agent that cannot take the guards is
-    not listed (R169 step 1)."""
-    if not isinstance(a, dict):
-        errors.append("agent is an object: product, command, provider, reported, the jobs, briefing, guards, state, transcripts")
-        return None
-    out = {}
-    for k in AGENT_FIELDS:
-        v = a.get(k, "")
-        if not isinstance(v, str) or len(v) > 200:
-            errors.append(f"agent.{k} is a string")
-            return None
-        out[k] = v
-    for k in ("product", "command", "reported", "update_job", "transcripts"):
-        if not out[k]:
-            errors.append(f"agent.{k} is required")
-    if not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", out["command"] or "x"):
-        errors.append("agent.command is the program's name on PATH")
-    if out["briefing"] not in AGENT_BRIEFING:
-        errors.append(f"agent.briefing is one of {', '.join(AGENT_BRIEFING)}")
-    if out["guards"] not in AGENT_GUARDS:
-        errors.append(f"agent.guards is one of {', '.join(AGENT_GUARDS)}: an agent that cannot take AerieOS's guards is not listed")
-    if out["state"] not in AGENT_STATES:
-        errors.append(f"agent.state is one of {', '.join(AGENT_STATES)}")
-    if out["transcripts"] and not REL.fullmatch(out["transcripts"]):
-        errors.append("agent.transcripts is a path under the account's home")
-    if out["latest_url"] and not re.fullmatch(r"https://[A-Za-z0-9._~:/@+?=&%-]{3,300}", out["latest_url"]):
-        errors.append("agent.latest_url is an https address")
-    _agent_allow(a, out, errors)
-    # How it is installed (R169 step 13): a shipped agent's alone, since a
-    # pack agent is installed by its pack's own steps.
-    recipe, why = agents.install_checked(a.get("install"))
-    if why:
-        errors.append(why)
-    elif recipe:
-        out["install"] = recipe
-    # How it signs in (R234 step 6), in a pack agent's own words: the
-    # command that starts it and the flow, held by the one validator.
-    si = a.get("signin")
-    if si is not None:
-        got = signin_checked(si, out["command"], errors)
-        if got:
-            out["signin"] = got
-    return out
-
-
-def signin_checked(si, command, errors):
-    """A shipped agent's `signin` checked as a pack agent's is: {login, env,
-    flow}, or None with why in `errors`."""
-    if not isinstance(si, dict):
-        errors.append("agent.signin is an object: login, env, flow")
-        return None
-    bad = len(errors)
-    login = si.get("login") if si.get("login") is not None else []
-    if not (isinstance(login, list) and len(login) <= 6 and all(isinstance(x, str) and ARG.fullmatch(x) for x in login)):
-        errors.append("agent.signin.login lists up to 6 plain words")
-        login = []
-    if login and login[0] != command:
-        errors.append("agent.signin.login runs the agent's own command, e.g. [\"foo\", \"login\"]")
-    env = si.get("env") if si.get("env") is not None else {}
-    if not (isinstance(env, dict) and len(env) <= 8 and all(packformat.env_name_ok(k) and isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9._:,-]{0,80}", v)
-                                                          for k, v in env.items())):
-        errors.append(f"agent.signin.env maps up to 8 NAME to plain words its sign-in runs with (an updater off), each {packformat.ENV_SAID}")
-        env = {}
-    flow = _signin_flow(si.get("flow"), {"command": command, "login": list(login)}, errors) if si.get("flow") is not None else None
-    if len(errors) != bad:
-        return None
-    return {"login": list(login), **({"env": dict(env)} if env else {}), **({"flow": flow} if flow else {})}
 
 
 def _agent_allow(a, out, errors):
-    """An agent's `allow` (R231): how it is told the aerie verbs the
+    """An agent's `allow`: how it is told the aerie verbs the
     controller decides need no asking, checked by agents.allow_checked and
     kept only where it says a way."""
     spec, why = agents.allow_checked(a.get("allow"))
@@ -235,7 +169,7 @@ def _agent_allow(a, out, errors):
         out["allow"] = spec
 
 
-# A coding agent from a vetted pack (R169 step 8): an adapter of data, never
+# A coding agent from a vetted pack: an adapter of data, never
 # code. Its hooks file is one of the two shapes bb-tty writes for the shipped
 # agents (grouped: {hooks: {EVENT: [{hooks: [{type, command, timeout}]}]}} as
 # Claude's, Codex's and Grok's; flat: {version: 1, hooks: {EVENT: [{type,
@@ -245,19 +179,28 @@ def _agent_allow(a, out, errors):
 # own. Before a tool, a prompt and the stop are required: an agent that
 # cannot take the guards is not listed.
 #
-# An agent whose hooks are none of those says its own as data (R234 step 3),
+# An agent whose hooks are none of those says its own as data,
 # so a protocol nobody has met is a manifest and no release of AerieOS:
 # hooks.document lays its hooks file out, hooks.payload is the paths its
 # payload keeps each thing at, hooks.answers the JSON it reads back for a
 # refusal, a pass, words for the model and an approval. The named shapes are
 # those descriptions under a name (bb-agent-hook DOCUMENTS, PAYLOADS) and
 # stay what they are: a manifest written with them is valid for good.
+#
+# An agent's name is its manifest's `name`, and everything kept for it is
+# named from that alone: its sessions (NAME-SPACE, NAME-SPACE~2), its
+# launcher, its branches and worktrees, its conversations' folder and what a
+# session has been told. Letters and digits only, so the first dash always
+# ends it and no two agents' names can run together with a space's; one
+# install holds one agent of a name; and the words AerieOS begins its own
+# sessions with are no agent's.
 PACK_AGENT = re.compile(r"^[a-z][a-z0-9]{1,15}$")
+AGENT_RESERVED = ("shell", "ctr", "node", "owner", "aerie")
 PACK_AGENT_SHAPES = ("grouped", "flat")
 PACK_AGENT_PAYLOADS = ("snake", "camel")
 # `start` is a conversation's start, for an agent handed the briefing by its
 # hooks (briefing.how hook); the rest are AerieOS's guards.
-PACK_AGENT_EVENTS = ("pre", "prompt", "stop", "recall", "asking", "start")
+PACK_AGENT_EVENTS = packformat.AGENT_EVENTS
 PACK_AGENT_NEEDS = ("pre", "prompt", "stop")
 PACK_AGENT_BRIEFING = ("flag-text", "flag-file", "env-file", "hook", "none")
 # When its prompt event is raised: once for each thing a person sends, or
@@ -265,9 +208,10 @@ PACK_AGENT_BRIEFING = ("flag-text", "flag-file", "env-file", "hook", "none")
 # first of a turn alone.
 PACK_AGENT_PROMPT_FIRES = ("once", "each-call")
 # What a payload's paths may name, and a tool's arguments under `args`.
-PACK_AGENT_PATHS = ("session", "cwd", "tool", "input", "prompt", "stop_active", "transcript", "call")
-PACK_AGENT_ARGS = ("command", "file", "pattern")
-PACK_AGENT_ANSWERS = ("refuse", "pass", "say", "approve")
+# Each is the format's own (packformat.KEYS).
+PACK_AGENT_PATHS = tuple(k for k in packformat.keys_of("agent.hooks.payload") if k != "args")
+PACK_AGENT_ARGS = packformat.keys_of("agent.hooks.payload.args")
+PACK_AGENT_ANSWERS = packformat.AGENT_ANSWERS
 DOTTED = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,40}(\.[A-Za-z_][A-Za-z0-9_]{0,40}){0,5}$")
 # A template is JSON an agent reads, so what it may hold is narrow: keys
 # that are names, numbers, true and false, and strings that are either one
@@ -322,7 +266,7 @@ def _hooks_data(h, errors):
     payload, answers), each None where it names a shape or gives none."""
     doc = h.get("document")
     if doc is not None:
-        ok = isinstance(doc, dict) and set(doc) <= {"under", "with", "keep", "handler", "entry", "entries"}
+        ok = isinstance(doc, dict) and set(doc) <= set(packformat.keys_of("agent.hooks.document"))
         under = doc.get("under") if ok else None
         if not (ok and isinstance(under, list) and 1 <= len(under) <= 4 and all(isinstance(k, str) and TEMPLATE_KEY.fullmatch(k) for k in under)):
             errors.append("agent.hooks.document is an object: under (the keys down to its events), handler, entry, and optionally with, keep and entries")
@@ -378,7 +322,12 @@ def _hooks_data(h, errors):
 
 
 PACK_AGENT_FIRST = ("after-dashdash", "flag", "none")
-SHIPPED_AGENTS = tuple(a.id for a in agents.TABLE)
+# The pack format that lets an adapter say its launch, and the rest a
+# shipped agent's row says (agentwords.py).
+LAUNCH_FORMAT = 6
+# The pack format from which one of AerieOS's own coding agents is a whole
+# pack, installed and said as anybody's is.
+AGENT_PACK_FORMAT = packformat.AGENT_PACK_FORMAT
 FLAG = re.compile(r"^-{1,2}[A-Za-z0-9][A-Za-z0-9-]{0,40}$")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,40}$")
 ARG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._=:,/-]{0,80}$|^-{1,2}[A-Za-z0-9][A-Za-z0-9._=:,/-]{0,80}$")
@@ -386,48 +335,23 @@ EVENT_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9._]{0,40}$")
 TOOL_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,60}$")
 
 
-def _pack_agent(name, a, errors, newer=False):
-    """The adapter of a coding agent a vetted pack brings, checked and cut
-    down to what bb-tty and bb-agent-hook read, or None."""
-    if not isinstance(a, dict):
-        errors.append("agent is an object: name, product, command, briefing, hooks, signin, transcripts")
-        return None
-    bad = len(errors)
-    if not PACK_AGENT.fullmatch(name):
-        errors.append("a pack that brings a coding agent is named 2 to 16 of a-z and 0-9, starting with a letter: its sessions are named after it")
-    elif name in SHIPPED_AGENTS:
-        errors.append(f"{name} is a coding agent AerieOS ships; a pack's agent takes a name of its own")
-    out = {}
-    for k, cap in (("name", 30), ("product", 60), ("provider", 60)):
-        v = a.get(k, "")
-        if not isinstance(v, str) or len(v) > cap or (k != "provider" and not v.strip()):
-            errors.append(f"agent.{k} is a short string" + ("" if k == "provider" else ", required"))
-        out[k] = str(v or "").strip()[:cap]
-    cmd = a.get("command")
-    if not (isinstance(cmd, str) and re.fullmatch(r"[a-z][a-z0-9._-]{0,39}", cmd)):
-        errors.append("agent.command is the program's name, which the pack's layout.bin puts on PATH")
-    out["command"] = str(cmd or "")
-    b = a.get("briefing") if isinstance(a.get("briefing"), dict) else {"how": a.get("briefing") or "none"}
-    how = b.get("how")
-    if how not in PACK_AGENT_BRIEFING:
-        errors.append(f"agent.briefing.how is one of {', '.join(PACK_AGENT_BRIEFING)}")
-    out["briefing"] = {"how": how}
-    if how in ("flag-text", "flag-file"):
-        if not (isinstance(b.get("flag"), str) and FLAG.fullmatch(b["flag"])):
-            errors.append(f"agent.briefing.flag is the option {how} hands the briefing with, e.g. --rules")
-        out["briefing"]["flag"] = str(b.get("flag") or "")
-    elif how == "env-file":
-        if not (isinstance(b.get("env"), str) and packformat.env_name_ok(b["env"])):
-            errors.append("agent.briefing.env is the variable that names the briefing's file")
-        out["briefing"]["env"] = str(b.get("env") or "")
-    h = a.get("hooks")
+def hooks_checked(h, errors, official=False):
+    """An adapter's `hooks` held to its shape: (what bb-agent-hook reads of
+    it, its answers or None). One reading for a pack's agent and for one of
+    AerieOS's own, whose hooks may also ride its settings or a plugin of
+    AerieOS's (`official`: the caller's word, never the manifest's). Where
+    its file lives is agentwords.hooks_place_checked's, added by the
+    caller."""
     if not isinstance(h, dict):
         errors.append("agent.hooks is an object: file, shape, payload and events (pre, prompt and stop at least): an agent that cannot take AerieOS's guards is not listed")
         h = {}
-    if not (isinstance(h.get("file"), str) and REL.fullmatch(h["file"])):
-        errors.append("agent.hooks.file is its hooks file's path under the account's home, e.g. .foo/hooks/builderbot.json")
+    shapes = PACK_AGENT_SHAPES + (("settings", "plugin") if official else ())
+    # Hooks carried in its settings have no file of their own.
+    # {slug} in its name is the product's, found under the name a home has it by.
+    if not (official and h.get("shape") == "settings") and not (isinstance(h.get("file"), str) and REL.fullmatch(h["file"].replace("{slug}", "x"))):
+        errors.append("agent.hooks.file is its hooks file's path under the account's home, e.g. .foo/hooks/aerie.json")
     document, paths, answers = _hooks_data(h, errors)
-    if h.get("document") is None and h.get("shape") not in PACK_AGENT_SHAPES:
+    if h.get("document") is None and h.get("shape") not in shapes:
         errors.append(f"agent.hooks.shape is one of {', '.join(PACK_AGENT_SHAPES)}, or agent.hooks.document lays the file out")
     elif h.get("document") is not None and h.get("shape") not in (None, ""):
         errors.append("agent.hooks names a shape or lays its file out as document, not both")
@@ -444,25 +368,102 @@ def _pack_agent(name, a, errors, newer=False):
         errors.append(f"agent.hooks.events names no {', '.join(missing)}: an agent that cannot take AerieOS's guards is not listed")
     tools = h.get("tools") if isinstance(h.get("tools"), dict) else {}
     for k, v in tools.items():
-        if k not in ("shell", "edit", "grep") or not (isinstance(v, list) and len(v) <= 8 and all(isinstance(t, str) and TOOL_NAME.fullmatch(t) for t in v)):
+        if k not in packformat.keys_of("agent.hooks.tools") or not (isinstance(v, list) and len(v) <= 8 and all(isinstance(t, str) and TOOL_NAME.fullmatch(t) for t in v)):
             errors.append("agent.hooks.tools maps shell, edit and grep to the agent's own tool names")
+    # Its own tools that keep its list of what it is doing (7.6), which a
+    # session held while AerieOS is away may still use.
+    plan = h.get("plan")
+    if plan is not None and not (isinstance(plan, list) and len(plan) <= 8 and all(isinstance(t, str) and TOOL_NAME.fullmatch(t) for t in plan)):
+        errors.append("agent.hooks.plan lists up to 8 of the agent's own tool names that keep its list of what it is doing")
+        plan = None
     fires = h.get("prompt_fires", "once")
     if fires not in PACK_AGENT_PROMPT_FIRES:
         errors.append(f"agent.hooks.prompt_fires is one of {', '.join(PACK_AGENT_PROMPT_FIRES)}")
     elif fires == "each-call" and not answers:
         errors.append("agent.hooks.prompt_fires each-call is for an agent answered from hooks.answers")
+    out = {"file": str(h.get("file") or ""), "shape": h.get("shape") or "", "payload": paths or h.get("payload"),
+           "events": {k: v for k, v in evs.items() if k in PACK_AGENT_EVENTS},
+           "tools": {k: list(v) for k, v in tools.items() if k in packformat.keys_of("agent.hooks.tools") and isinstance(v, list)}}
+    if document:
+        out["document"] = document
+    if answers:
+        out["answers"] = answers
+    if fires == "each-call":
+        out["prompt_fires"] = fires
+    if plan:
+        out["plan"] = list(plan)
+    away = h.get("background")
+    if away is not None:
+        ok = away == "always" or (isinstance(away, dict) and set(away) in ({"arg"}, {"arg", "is"}, {"arg", "most"})
+                                  and isinstance(away.get("arg"), str) and bool(TEMPLATE_KEY.fullmatch(away["arg"]))
+                                  and ("is" not in away or (isinstance(away["is"], str) and bool(TEMPLATE_WORD.fullmatch(away["is"])) and away["is"] != ""))
+                                  and ("most" not in away or (isinstance(away["most"], int) and not isinstance(away["most"], bool) and 0 <= away["most"] <= 600000)))
+        if ok:
+            out["background"] = away if away == "always" else dict(away)
+        else:
+            errors.append("agent.hooks.background says how its shell tool runs a command in the background: always, or the argument that does "
+                          '({"arg": NAME} for one set to true, with is for a word or most for a number at or under it)')
+    return out, answers
+
+
+def _pack_agent(name, a, errors, newer=False, official=False):
+    """The adapter of a coding agent a pack brings, checked and cut down to
+    what bb-tty and bb-agent-hook read, or None: one reading for every
+    agent. `official` is the caller's word for an entry of AerieOS's own
+    tier, which may say the few words that reach AerieOS's own scripts."""
+    if not isinstance(a, dict):
+        errors.append("agent is an object: name, product, command, briefing, hooks, signin, transcripts")
+        return None
+    bad = len(errors)
+    if not PACK_AGENT.fullmatch(name):
+        errors.append("a pack that brings a coding agent is named 2 to 16 of a-z and 0-9, starting with a letter: its sessions are named after it")
+    elif name in AGENT_RESERVED:
+        errors.append(f"{name} is AerieOS's own word in a session's name; a coding agent takes another")
+    elif not official and name in agents.bundled_ids():
+        errors.append(f"{name} is a coding agent AerieOS ships; a pack's agent takes a name of its own")
+    out = {}
+    for k, cap in (("name", 30), ("product", 60), ("provider", 60)):
+        v = a.get(k, "")
+        if not isinstance(v, str) or len(v) > cap or (k != "provider" and not v.strip()):
+            errors.append(f"agent.{k} is a short string" + ("" if k == "provider" else ", required"))
+        out[k] = str(v or "").strip()[:cap]
+    cmd = a.get("command")
+    if not (isinstance(cmd, str) and re.fullmatch(r"[a-z][a-z0-9._-]{0,39}", cmd)):
+        errors.append("agent.command is the program's name, which the pack's layout.bin puts on PATH")
+    out["command"] = str(cmd or "")
+    # How it is launched, in the words a shipped agent's row says its own
+    # (agent.launch, pack format 6: agentwords.py): a manifest says that,
+    # or the older words beside it (env, briefing, model_flag, respawn,
+    # first_prompt), which are read as the launch words they are.
+    launch = a.get("launch")
+    if launch is not None:
+        older = [k for k in ("env", "briefing", "respawn", "first_prompt", "model_flag") if a.get(k) is not None]
+        if older:
+            errors.append(f"agent.launch says how it is launched, and {', '.join(older)} beside it {'is' if len(older) == 1 else 'are'} "
+                          "the older way of saying the same: a manifest says one")
+        lb = launch.get("briefing") if isinstance(launch, dict) and isinstance(launch.get("briefing"), dict) else {}
+        b = {"how": lb.get("how") if lb.get("how") in agentwords.BRIEFING else "none"}
+    else:
+        b = a.get("briefing") if isinstance(a.get("briefing"), dict) else {"how": a.get("briefing") or "none"}
+    how = b.get("how")
+    if launch is None and how not in PACK_AGENT_BRIEFING:
+        errors.append(f"agent.briefing.how is one of {', '.join(PACK_AGENT_BRIEFING)}")
+    out["briefing"] = {"how": how}
+    if launch is not None:
+        pass
+    elif how in ("flag-text", "flag-file"):
+        if not (isinstance(b.get("flag"), str) and FLAG.fullmatch(b["flag"])):
+            errors.append(f"agent.briefing.flag is the option {how} hands the briefing with, e.g. --rules")
+        out["briefing"]["flag"] = str(b.get("flag") or "")
+    elif how == "env-file":
+        if not (isinstance(b.get("env"), str) and packformat.env_name_ok(b["env"])):
+            errors.append("agent.briefing.env is the variable that names the briefing's file")
+        out["briefing"]["env"] = str(b.get("env") or "")
+    h = a.get("hooks") if isinstance(a.get("hooks"), dict) else {}
+    out["hooks"], answers = hooks_checked(a.get("hooks"), errors, official=official)
     # What only an answer can do is asked of an adapter that says the answer.
     if how == "hook" and not any((answers or {}).get(ev, {}).get("say") for ev in ("start", "prompt")):
         errors.append("agent.briefing.how hook needs hooks.answers to say how words reach the model at a start or on a prompt (a say)")
-    out["hooks"] = {"file": str(h.get("file") or ""), "shape": h.get("shape") or "", "payload": paths or h.get("payload"),
-                    "events": {k: v for k, v in evs.items() if k in PACK_AGENT_EVENTS},
-                    "tools": {k: list(v) for k, v in tools.items() if k in ("shell", "edit", "grep") and isinstance(v, list)}}
-    if document:
-        out["hooks"]["document"] = document
-    if answers:
-        out["hooks"]["answers"] = answers
-    if fires == "each-call":
-        out["hooks"]["prompt_fires"] = fires
     env = a.get("env") if a.get("env") is not None else {}
     if not (isinstance(env, dict) and len(env) <= 8 and all(isinstance(k, str) and ENV_NAME.fullmatch(k) and isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9._:,-]{0,80}", v)
                                                           for k, v in env.items())):
@@ -506,13 +507,17 @@ def _pack_agent(name, a, errors, newer=False):
             out["signin"]["flow"] = flow
         elif newer:
             # Written for a later second number of the framework than this
-            # build reads (R234 step 7): a flow said in a way it does not
+            # build reads: a flow said in a way it does not
             # know is left out, and the agent signs in in its terminal;
             # the manifest is not refused for it.
             del errors[before:]
     _agent_allow(a, out, errors)
-    if (out.get("allow") or {}).get("how") == "hook" and not ((answers or {}).get("pre") or {}).get("approve"):
-        errors.append("agent.allow.how hook needs hooks.answers.pre to say how a tool is approved (an approve)")
+    # Its hook answers for the lines that need no asking: in its own word
+    # (an approve), or as a flat-shaped agent's hook answers before a tool,
+    # with a decision, which says yes as it says no.
+    if (out.get("allow") or {}).get("how") == "hook" and not ((answers or {}).get("pre") or {}).get("approve") \
+            and not (out["hooks"].get("shape") == "flat" and not answers):
+        errors.append("agent.allow.how hook needs hooks.answers.pre to say how a tool is approved (an approve), or the flat shape, whose decision says it")
     tr = a.get("transcripts") if isinstance(a.get("transcripts"), dict) else {}
     td, tf = tr.get("dir", ""), tr.get("file", "")
     if td and not (isinstance(td, str) and REL.fullmatch(td)):
@@ -528,21 +533,42 @@ def _pack_agent(name, a, errors, newer=False):
         errors.append("agent.models lists up to 24 model names Start offers")
         models = []
     out["models"] = list(models)
-    if models and not (isinstance(a.get("model_flag"), str) and FLAG.fullmatch(a["model_flag"])):
+    if models and launch is None and not (isinstance(a.get("model_flag"), str) and FLAG.fullmatch(a["model_flag"])):
         errors.append("agent.model_flag is the option a model is picked with, e.g. --model")
-    out["model_flag"] = str(a.get("model_flag") or "") if models else ""
+    out["model_flag"] = str(a.get("model_flag") or "") if models and launch is None else ""
+    # What pack format 6 lets an adapter say, each held by agentwords.py:
+    # its launch, what stands beside it, and where its hooks file lives.
+    more = agentwords.beside_checked(a, errors, official=official)
+    if more:
+        out.update(more)
+    place = agentwords.hooks_place_checked(h, errors, official=official)
+    if place:
+        out["hooks"].update(place)
+    if launch is not None:
+        got = agentwords.launch_checked(launch, out["command"], errors, official=official, model_from=out.get("model_from") or "list")
+        if got is not None:
+            out["launch"] = got
+            if models and out.get("model_from", "list") == "list" and not got.get("model_args"):
+                errors.append('agent.launch.model_args is the words a model is picked with, {model} where it goes: ["--model", "{model}"]')
+            # A folder a view keeps for the agent is one of the agent's
+            # own: under the folder its hooks or its conversations are in,
+            # never another program's.
+            own = (got.get("view") or {}).get("own")
+            mine = {str(x).split("/")[0] for x in (out["transcripts"]["dir"], out["hooks"].get("home")) if x}
+            if own and own.split("/")[0] not in mine:
+                errors.append("agent.launch.view.own is inside the agent's own folder under the account's home: the one its hooks.home or its transcripts.dir is in")
     return out if len(errors) == bad else None
 
 
-# A sign-in's flow as its pack describes it (R233 step 6), so the page signs
+# A sign-in's flow as its pack describes it, so the page signs
 # an account in to a pack's agent as it does to a shipped one: the words a
 # screen shows are plain ones, the link is named by how it starts, and what
 # is typed back is a key or a short word. No pattern comes from a manifest.
 FLOW_WORDS = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 .,:;'()/&-]{1,79}$")
 FLOW_URL = re.compile(r"^https://[a-z0-9][a-z0-9-]{0,62}(?:\.[a-z0-9][a-z0-9-]{0,62}){1,6}(?:/[A-Za-z0-9._~/-]{0,120})?$")
 FLOW_SEND = re.compile(r"^[A-Za-z0-9]{0,8}$")
-# Every key of a flow this build reads.
-FLOW_KEYS = frozenset(("answers", "url", "prompt", "code_after", "refused", "kept", "logout", "ends", "who", "forget"))
+# Every key of a flow this build reads: the format's (packformat.KEYS).
+FLOW_KEYS = frozenset(packformat.keys_of("agent.signin.flow"))
 
 
 def _signin_flow(f, out, errors):
@@ -673,10 +699,14 @@ def _flow_forget(g, errors):
 def _agent_uses(a):
     """What a cleaned adapter uses that a second number of the framework
     brought, each (version, what it is)."""
+    # How its shell tool runs a command in the background (7.6).
+    h = (a or {}).get("hooks") or {}
+    out = [((7, 6), f"agent.hooks.{k}") for k in ("background", "plan") if h.get(k) is not None] \
+        + [((7, 6), f"agent.{k}") for k in ("title", "pasted") if (a or {}).get(k) is not None]
     flow = ((a or {}).get("signin") or {}).get("flow")
     if not flow:
-        return []
-    out = [((2, 1), "its agent's signin.flow")]
+        return out
+    out.append(((2, 1), "its agent's signin.flow"))
     if flow.get("ends") == "exit":
         out.append(((2, 2), "signin.flow.ends"))
     if isinstance(flow.get("url"), list):
@@ -689,12 +719,18 @@ def _agent_uses(a):
 
 
 def _agent_format(a):
-    """The pack format a cleaned adapter needs: 2 when it describes its own
-    protocol or uses what came with that (R234 step 3), else 1."""
+    """The pack format a cleaned adapter needs: 6 when it says its launch
+    in the words a shipped agent's row does, 2 when it describes its own
+    protocol or uses what came with that, else 1."""
     h = a.get("hooks") or {}
     two = h.get("document") or isinstance(h.get("payload"), dict) or h.get("answers") or h.get("prompt_fires") \
         or "start" in (h.get("events") or {}) or (a.get("briefing") or {}).get("how") == "hook" or (a.get("allow") or {}).get("how") == "hook"
-    return 2 if two else 1
+    # ...and 6 when it says how it is launched, or anything else that
+    # number brought (agentwords.says_more).
+    # ...and 7 when it says what a session's view keeps for it.
+    if (a.get("launch") or {}).get("view"):
+        return AGENT_PACK_FORMAT
+    return LAUNCH_FORMAT if agentwords.says_more(a) else 2 if two else 1
 
 
 def _config(c, errors, depth=0):
@@ -719,7 +755,7 @@ def _config(c, errors, depth=0):
             continue
         field = {"name": name, "kind": kind, "label": str(f.get("label") or name)[:60], "help": str(f.get("help") or "")[:200],
                  "required": f.get("required") is True}
-        # Whose the value is (R172 step 5): the node's (one for everybody
+        # Whose the value is: the node's (one for everybody
         # there), or each person's own on that node, kept under their key.
         scope = str(f.get("scope") or "node")
         if scope not in ("node", "person") or (depth and scope != "node"):
@@ -751,7 +787,7 @@ def _config(c, errors, depth=0):
 def validate(m, shipped=(), official=False):
     """A manifest checked and cut down to what AerieOS reads: (clean,
     errors). Nothing in it is run here; the errors say what to fix. An
-    official pack (tier official, R169 step 1) may carry a shipped
+    official pack (tier official) may carry a shipped
     toolchain's recipe or an agent's adapter in place of install steps and
     verbs, and may take a shipped name, being the shipped thing itself.
 
@@ -768,7 +804,7 @@ def validate(m, shipped=(), official=False):
     errors = []
     if not isinstance(m, dict):
         return None, [f"{MANIFEST} is a JSON object"]
-    # The format it needs (R234), said before anything else is read: a
+    # The format it needs, said before anything else is read: a
     # manifest of a format this build has not met is not judged by rules
     # written before it, so it is refused in one sentence, never a list.
     fmt = packformat.of(m)
@@ -790,11 +826,19 @@ def validate(m, shipped=(), official=False):
         errors.append("name is 2 to 40 of a-z, 0-9 and -, starting with a letter")
     elif name in shipped and not official:
         errors.append(f"{name} is a toolchain AerieOS ships; a pack takes a name of its own")
-    elif name in BB_TOOL_WORDS and not official:
+    elif name in AERIE_TOOL_WORDS and not official:
         errors.append(f"{name} is one of aerie tool's own words; a pack takes a name of its own")
     out: dict = {"name": name, "tier": tier, "format": fmt,
            "label": str(m.get("label") or name)[:80],
            "about": str(m.get("about") or "")[:400]}
+    # What it says at its top that this build does not read, for whoever is
+    # looking at it before adding it: passed over, and said.
+    if packformat.unread(m):
+        out["unread"] = packformat.unread(m)[:12]
+    # ...and what it says that is marked as going, with what replaces each:
+    # read as ever, and said.
+    if packformat.deprecated(m):
+        out["going"] = [{"key": k, "instead": said} for k, said in packformat.deprecated(m)[:12]]
     if official and isinstance(m.get("shipped"), dict):
         out["shipped"] = m["shipped"]
         # What its recipe says of its downloads (a pin, declared downloads,
@@ -809,8 +853,15 @@ def validate(m, shipped=(), official=False):
     elif m.get("shipped") is not None:
         errors.append("shipped (a toolchain's recipe) is an official pack's alone")
     if m.get("agent") is not None:
-        if not official:
-            a = _pack_agent(name, m["agent"], errors, newer=(packformat.framework_of(m) or (0, 0))[1] > packformat.MINOR)
+        raw = m["agent"] if isinstance(m["agent"], dict) else {}
+        if official and (fmt < AGENT_PACK_FORMAT or any(raw.get(k) is not None for k in ("install", "update_job"))):
+            # One of AerieOS's own agents as an earlier release was handed
+            # it, with a recipe and jobs of its own: no pack, so it is not
+            # judged by a pack's rules, and is refused in the one sentence.
+            return None, [f"{name or 'this entry'} is one of AerieOS's own coding agents as an earlier release read it, with install jobs of its own: "
+                          f"this AerieOS installs every coding agent as a pack, from pack format {AGENT_PACK_FORMAT}"]
+        else:
+            a = _pack_agent(name, m["agent"], errors, newer=(packformat.framework_of(m) or (0, 0))[1] > packformat.MINOR, official=official)
             if a:
                 out["pack_agent"] = a
                 # What it uses says the format it needs, and the manifest
@@ -818,18 +869,9 @@ def validate(m, shipped=(), official=False):
                 # one then knows the entry is past it without fetching it.
                 needs = _agent_format(a)
                 if needs > fmt:
-                    errors.append(f"what its agent says of its own hooks is pack format {needs}'s: the manifest says \"format\": {needs}")
-        else:
-            a = _agent(m["agent"], errors)
-            if a:
-                out["agent"] = a
-                # A recipe held to what it carries (its downloads declared,
-                # its steps run from them) is the format's as a pack's
-                # declared install is, and the manifest says that number.
-                if (a.get("install") or {}).get("steps") and fmt < packformat.HELD_FORMAT:
-                    errors.append(f"agent.install's fetch and steps are pack format {packformat.HELD_FORMAT}'s: "
-                                  f'the manifest says "format": {packformat.HELD_FORMAT}')
-    # A deployed thing (R172): the model router, deployed and configured
+                    errors.append(f"what its agent says of {'what a view keeps for it' if needs == AGENT_PACK_FORMAT else 'how it is launched' if needs == LAUNCH_FORMAT else 'its own hooks'} is pack format {needs}'s: "
+                                  f"the manifest says \"format\": {needs}")
+    # A deployed thing: the model router, deployed and configured
     # from its card; an official pack's alone, like an agent's adapter.
     if m.get("service") is not None:
         sv = m["service"] if isinstance(m["service"], dict) else {}
@@ -853,10 +895,23 @@ def validate(m, shipped=(), official=False):
             out["images"] = refs
     if m.get("config") is not None:
         out["config"] = _config(m["config"], errors)
-    stands_in = "shipped" in out or "agent" in out or "service" in out or "pack_agent" in out
+    # Where its maker's notes for a version are, for the tool that moves
+    # its pin and for the link a page gives (packformat.notes_refused).
+    if packformat.notes_of(m) is not None:
+        if packformat.notes_refused(packformat.notes_of(m)):
+            errors.append(packformat.notes_refused(packformat.notes_of(m)))
+        else:
+            n = packformat.notes_of(m)
+            out["notes"] = {k: n[k] for k in ("url", "from", "file") if isinstance(n.get(k), str)}
+    # What it is, in the one word every surface reads: its own where it
+    # says one that is what it carries, and what it carries otherwise.
+    if packformat.kind_refused(m):
+        errors.append(packformat.kind_refused(m))
+    out["kind"] = packformat.kind_of({**out, **({"kind": m["kind"]} if m.get("kind") in packformat.KINDS else {})})
+    stands_in = "shipped" in out or "service" in out or "pack_agent" in out
     plats = m.get("platforms") or []
     if not isinstance(plats, list) or not plats or not all(isinstance(p, str) and PLATFORM.fullmatch(p) for p in plats):
-        # The wildcard named too, in the form the rule takes (B111): a bare
+        # The wildcard named too, in the form the rule takes: a bare
         # "*" is refused, since a platform is matched as os/arch on a node.
         errors.append("platforms lists where it works as os/arch, e.g. [\"linux/amd64\", \"linux/arm64\"], "
                       "or linux/* or darwin/* for any architecture of that system")
@@ -865,7 +920,7 @@ def validate(m, shipped=(), official=False):
     if not isinstance(terms, list) or not all(isinstance(t, dict) and t.get("label") for t in terms):
         errors.append("terms lists what it is under, each {label, url}")
         terms = []
-    out["terms"] = [{"label": str(t["label"])[:120], "url": str(t.get("url") or "")[:300]} for t in terms]
+    out["terms"] = [{"label": str(t["label"])[:TERM_MAX], "url": str(t.get("url") or "")[:300]} for t in terms]
     # Who the tool is by, and each of them where it carries several makers'
     # (packformat.maker_of): said wrong is said, not dropped in silence.
     if m.get("maker") is not None and not packformat.maker_of(m):
@@ -877,9 +932,10 @@ def validate(m, shipped=(), official=False):
     # must be in the version it says. A coding agent's part is added to this
     # once its adapter is read, below.
     out["framework"] = packformat.said(packformat.framework_of(m) or (fmt, 0))
-    # What it touches (R169 step 4): the hosts its install fetches from and
+    # What it touches: the hosts its install fetches from and
     # whether it needs root on the node, said on Look before it is added; a
-    # pack that needs root is an administrator's to add.
+    # pack that needs root is an administrator's to add, and so is one that
+    # names system packages, whatever it says here (needs_root).
     tch = m.get("touches") if m.get("touches") is not None else {}
     if not isinstance(tch, dict):
         errors.append("touches is an object: hosts (the names its install fetches from) and root (true or false)")
@@ -891,7 +947,7 @@ def validate(m, shipped=(), official=False):
     if tch.get("root") not in (None, True, False):
         errors.append("touches.root is true or false")
     out["touches"] = {"hosts": hosts, "root": tch.get("root") is True}
-    # The AerieOS versions it works with (R169 step 6), by release line
+    # The AerieOS versions it works with, by release line
     # ("0.9", "0.10"); none named, every one. Checked before it is added and
     # said on the bell when this install moves to a line it does not name.
     ww = m.get("works_with") if m.get("works_with") is not None else []
@@ -910,14 +966,14 @@ def validate(m, shipped=(), official=False):
             steps.append(w)
     out["steps"] = steps
     out["verify"] = _words(inst["verify"], "install verify", errors, ("{dir}",)) if inst.get("verify") else None
-    # Declared downloads (R234, pack format 3; the operator, 13 Nov: what an
+    # Declared downloads (pack format 3: what an
     # install takes from somewhere else had no paper trail): each file with
     # the address it comes from, the sha256 of what that address answers,
     # and where inside the pack it is kept. AerieOS fetches and checks each
     # before the steps run, and the steps then run with no network, so what
     # is not declared cannot arrive.
     #
-    # From pack format 5 (the operator, 20 Nov: everything an install takes
+    # From pack format 5 (everything an install takes
     # from somewhere else is held to something its entry carries, by one
     # mechanism): a download may name the platform it is for, and may be
     # held by its publisher's signature in the sha256's place (signed),
@@ -961,6 +1017,12 @@ def validate(m, shipped=(), official=False):
         out["lock"], said = packformat.lock_checked(inst["lock"], "install.lock")
         errors.extend(said)
         new.append("install.lock")
+    # A tool that cannot run from a network share says so, in a sentence
+    # (packformat.local_disk_checked): a node whose store is one keeps it
+    # on its own disk. The framework's second number, so no format's.
+    if inst.get("local_disk") is not None:
+        out["local_disk"], said = packformat.local_disk_checked(inst["local_disk"], "install.local_disk")
+        errors.extend(said)
     if new and fmt < packformat.HELD_FORMAT:
         errors.append(f'{", ".join(new)} {"is" if len(new) == 1 else "are"} pack format {packformat.HELD_FORMAT}\'s: '
                       f'the manifest says "format": {packformat.HELD_FORMAT}')
@@ -995,7 +1057,7 @@ def validate(m, shipped=(), official=False):
         errors.append(f"layout.env sets variables of the tool's own, each {packformat.ENV_SAID}")
         env = {}
     out["layout"] = {"bin": bins, "env": env, "tool": tool or MANIFEST}
-    # System packages per package manager (R171), as the shipped recipes
+    # System packages per package manager, as the shipped recipes
     # carry them: the node's family script installs its own manager's list,
     # and a node whose manager the pack names none for is not offered it.
     sysd = m.get("system") if isinstance(m.get("system"), dict) else {}
@@ -1015,7 +1077,14 @@ def validate(m, shipped=(), official=False):
     if keep:
         out["system"] = keep
     verbs = m.get("verbs") or {}
-    if not isinstance(verbs, dict) or (not verbs and not stands_in):
+    # A toolchain somebody packs (a compiler, an SDK) is its programs on a
+    # session's PATH and need add no command to aerie tool: one that says
+    # kind toolchain may name no verb, from pack format 6 (an earlier
+    # AerieOS refuses a pack with none, so the manifest says that number).
+    bare = out["kind"] == "toolchain" and not stands_in and isinstance(verbs, dict) and not verbs
+    if bare and fmt < LAUNCH_FORMAT:
+        errors.append(f'a toolchain that names no verb is pack format {LAUNCH_FORMAT}\'s: the manifest says "format": {LAUNCH_FORMAT}, or names a command a session calls')
+    elif not isinstance(verbs, dict) or (not verbs and not stands_in and not bare):
         errors.append("verbs names at least one command a session calls, each {about, usage, run}")
         verbs = {}
     out["verbs"] = {}
@@ -1051,9 +1120,9 @@ def validate(m, shipped=(), official=False):
         errors.append("icon names a PNG, WebP or SVG file inside the pack")
         ic = ""
     out["icon"] = ic
-    # What it uses is in the framework version it says (R234 step 7): the
+    # What it uses is in the framework version it says: the
     # number on a manifest is what an install has to know to do all of it.
-    errors.extend(packformat.needs(m, [*packformat.uses_of(m), *_agent_uses(out.get("pack_agent")), *_agent_uses(out.get("agent"))]))
+    errors.extend(packformat.needs(m, [*packformat.uses_of(m), *_agent_uses(out.get("pack_agent"))]))
     return (out if not errors else None), errors
 
 
@@ -1071,7 +1140,7 @@ mirror_bundle = None    # catalogmirror.bundle(url, commit): the imported mirror
 
 def _source(url, commit):
     """Where a fetch reads `url` at `commit` (its head when none): the
-    imported catalog mirror's bundle when it holds that commit (R169 step 6),
+    imported catalog mirror's bundle when it holds that commit,
     nothing going to the network, else the repository itself, shallow."""
     b = mirror_bundle(url, commit) if mirror_bundle and commit else None
     if b:
@@ -1098,22 +1167,22 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False):
     """The repository at `commit` (its default branch's head when none):
     {commit, manifest, guidance} with the manifest validated, or {error}.
     Fetched into a scratch directory that is gone when this returns. With
-    `sha256` (the catalog's, of the archive at that commit, R169 step 4)
+    `sha256` (the catalog's, of the archive at that commit)
     the archive is made and compared, and a difference refuses the pack:
     git's own hashes pin the commit, this pins what the maintainers saw.
     `official` is said by a caller that read this pin from the signed
-    index as one of AerieOS's own shipped packs (agentcode.recipe), and
+    index as one of AerieOS's own packs (server._pack_from_catalog), and
     counts only beside that pin's sha256; a request never says it."""
     url = str(url or "").strip()
-    # A suite's pack is a repository on disk (the seam BB_TOOLPACKS_FILE_URLS,
+    # A suite's pack is a repository on disk (the seam AERIE_TOOLPACKS_FILE_URLS,
     # read in the source tree alone: seams.py); a controller
     # only ever fetches one over the network.
-    local = seams.get("BB_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
+    local = seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
     if not (URL.fullmatch(url) or local):
         return {"error": "a pack is a git repository's address: https://host/owner/repo"}
     if commit and not re.fullmatch(r"[0-9a-f]{40}", commit):
         return {"error": "a commit is its full 40-character hash"}
-    # A pack in a folder of the repository (R170 step 6): the archive and
+    # A pack in a folder of the repository: the archive and
     # the manifest are that folder's.
     path = str(path or "").strip("/")
     if path and (not PATH_IN.fullmatch(path) or ".." in path.split("/")):
@@ -1154,18 +1223,20 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def fetch_folder(url, commit, sha256, path, files, cap=256 << 10):
-    """A catalog entry's folder at the commit it pins (R170 step 7: an app's
+def fetch_folder(url, commit, sha256, path, files, cap=256 << 10, maybe=(), top=False):
+    """A catalog entry's folder at the commit it pins (an app's
     bbapp.json and compose.yml), its archive's sha256 checked as a pack's
-    is: {files: {name: bytes}} or {error}. Only the files named are read."""
+    is: {files: {name: bytes}} or {error}. Only the files named are read;
+    one named in `maybe` is left out where the folder has none. `top` lets
+    the folder be the repository's own top, where a pack with no path is."""
     url = str(url or "").strip()
-    local = seams.get("BB_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
+    local = seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
     if not (URL.fullmatch(url) or local):
         return {"error": "a catalog entry is a git repository's address: https://host/owner/repo"}
     if not re.fullmatch(r"[0-9a-f]{40}", str(commit or "")) or not re.fullmatch(r"[0-9a-f]{64}", str(sha256 or "")):
         return {"error": "a catalog entry pins a full commit and its archive's sha256"}
     path = str(path or "").strip("/")
-    if not path or not PATH_IN.fullmatch(path) or ".." in path.split("/"):
+    if (not path and not top) or (path and (not PATH_IN.fullmatch(path) or ".." in path.split("/"))):
         return {"error": "a catalog entry's folder is a plain relative path inside the repository"}
     tmp = tempfile.mkdtemp(prefix="catalog-")
     try:
@@ -1183,9 +1254,11 @@ def fetch_folder(url, commit, sha256, path, files, cap=256 << 10):
         if why:
             return {"error": why}
         out = {}
-        for name in files:
-            g = subprocess.run(["git", "-C", tmp, "show", f"FETCH_HEAD:{path}/{name}"], capture_output=True, timeout=30, check=False)
+        for name in (*files, *maybe):
+            g = subprocess.run(["git", "-C", tmp, "show", f"FETCH_HEAD:{f'{path}/' if path else ''}{name}"], capture_output=True, timeout=30, check=False)
             if g.returncode != 0:
+                if name in maybe:
+                    continue
                 return {"error": f"{url} has no {name} in {path}"}
             if len(g.stdout) > cap:
                 return {"error": f"{path}/{name} is over {cap // 1024} KB"}
@@ -1193,6 +1266,37 @@ def fetch_folder(url, commit, sha256, path, files, cap=256 << 10):
         return {"files": out}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+# An entry's history at a pin, kept by the commit it was read at: a pin's
+# folder never changes, so one read serves every look at that update.
+_histories = {}
+HISTORIES_KEPT = 64
+
+
+def history_at(url, commit, sha256, path=""):
+    """What each version an entry has served changed (packformat.HISTORY),
+    read from its folder at the pin the signed index names and held to that
+    pin's sha256 as everything fetched from it is: the entries as this
+    build reads them, newest first, or [] for an entry that keeps none, one
+    that reads wrong, or a pin that cannot be fetched. Never an error: an
+    update is said without its notes sooner than not at all."""
+    key = (str(url), str(commit), str(sha256), str(path or ""))
+    if key not in _histories:
+        got = fetch_folder(url, commit, sha256, path, (), cap=packformat.HISTORY_BYTES, maybe=(packformat.HISTORY,), top=True)
+        if got.get("error"):
+            return []
+        rows = []
+        if packformat.HISTORY in got["files"]:
+            try:
+                rows, errors = packformat.history_checked(json.loads(got["files"][packformat.HISTORY].decode("utf-8")))
+            except (ValueError, UnicodeDecodeError):
+                rows, errors = [], ["not JSON"]
+            rows = [] if errors else rows
+        while len(_histories) >= HISTORIES_KEPT:
+            _histories.pop(next(iter(_histories)))
+        _histories[key] = rows
+    return _histories[key]
 
 
 def _examine(read, shipped, missing, official=False):
@@ -1381,29 +1485,81 @@ def _git_here(name, *args, work=None):
     return _git([*AUTHOR, *pre, *args])
 
 
-def add_staged(staged, by, shipped=(), may_root=False):
+# The parts of a manifest as written that decide what an install puts on a
+# node: `install` (its steps, verify, fetch, keyring, online, lock and
+# local_disk, which recipe turns into the row's source and the node's
+# sdk.sh and sdkmeta.py run), `layout` (the tool, bin and env the node
+# marks executable and writes its env from), `verbs` (whose programs the
+# install marks executable), `system` (the packages the node's family
+# script installs), `platforms` and `kind` (where and as what it installs),
+# `format` (which says how the rest is read, an empty fetch among them),
+# `name`, and `shipped` (an official pack's own recipe). Everything else
+# (agent, page words, terms, maker, credits, notes, icon, guidance, config,
+# images, service) is the controller's, or reaches the node in its bundle
+# rather than by an install.
+INSTALL_KEYS = ("name", "format", "kind", "platforms", "install", "layout", "verbs", "system", "shipped")
+_same_install = {}
+
+
+def same_install(name, was, now):
+    """Whether pack `name` at commit `was` of its repository here installs
+    exactly what it does at `now`: no file but its manifest differs, and
+    the manifest's INSTALL_KEYS are the same. False wherever that cannot
+    be read (no repository, a commit gone, git failing), so a copy from
+    an earlier manifest is never hidden. Kept per (name, was, now), since
+    every read of the installed rows asks it."""
+    key = (str(name), str(was), str(now))
+    if key in _same_install:
+        return _same_install[key]
+    got = False
+    commits = all(re.fullmatch(r"[0-9a-f]{40,64}", c) for c in key[1:])
+    if HOSTED is not None and NAME_OFFICIAL.fullmatch(key[0]) and commits:
+        try:
+            diff = _git_here(key[0], "diff", "--name-only", "--no-renames", key[1], key[2])
+            if diff.returncode == 0 and all(f == MANIFEST for f in diff.stdout.splitlines() if f):
+                both = [_git_here(key[0], "show", f"{c}:{MANIFEST}") for c in key[1:]]
+                if all(r.returncode == 0 for r in both):
+                    a, b = (json.loads(r.stdout) for r in both)
+                    got = isinstance(a, dict) and isinstance(b, dict) \
+                        and all(a.get(k) == b.get(k) for k in INSTALL_KEYS)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            got = False
+    if len(_same_install) > 512:
+        _same_install.clear()
+    _same_install[key] = got
+    return got
+
+
+def add_staged(staged, by, shipped=(), may_root=False, official=False, source=""):
     """Keep a pack made here, as the version that was looked at: committed
     to its repository on this controller, its bundle written for the nodes.
-    A pack of the same name made here is updated; one from a repository is
-    not replaced by it."""
+    A pack of the same name from the same place is updated (`source`, the
+    address its record will name: none for one pasted or uploaded here);
+    one from anywhere else is not replaced by it, but for a pack this
+    release carries, which any other may take the place of. `official` is
+    validate's, the caller's word that what is staged is one of AerieOS's
+    own: the signed index's for a folder of the catalog, this release's
+    for a pack it carries (keep_bundled)."""
     if not STAGE_ID.fullmatch(str(staged or "")) or not (_staging() / staged).is_dir():
         return {"error": "that upload has gone (they are kept for thirty minutes); paste or upload it again"}
     d = _staging() / staged
     try:
-        got = _examine(_read_in(d), shipped, f"no {MANIFEST} at the top")
+        got = _examine(_read_in(d), shipped, f"no {MANIFEST} at the top", official)
         if got.get("error"):
             return got
         m = got["manifest"]
         name = m["name"]
-        if (m.get("touches") or {}).get("root") and not may_root:
-            return {"error": f"{name}: {ROOT_REFUSED}"}
+        if needs_root(m) and not may_root:
+            return {"error": f"{name}: {root_refused(m)}"}
         if not fits(m):
             return {"error": _unfit_why(m)}
         with _lock:
             data = _load()
             was = data["packs"].get(name)
-            if was and not was.get("hosted"):
-                return {"error": f"a pack called {name} is already here from {was.get('url')}; remove it first"}
+            if was and (not was.get("hosted") or (was.get("url") != (source or HERE + name) and not was.get("bundled"))):
+                return {"error": f"a pack called {name} is already here from {_from_said(was)}; remove it first"}
+            if why := agent_overlap(m, [p.get("manifest") or {} for p in data["packs"].values()]):
+                return {"error": why}
             repo = HOSTED / f"{name}.git"
             if not repo.is_dir():
                 r = _git(["init", "-q", "--bare", "-b", "main", str(repo)])
@@ -1464,7 +1620,28 @@ SYSTEM_NAMES = ("apt", "dnf", "pacman", "zypper", "apk")
 SYSTEM_WORDS = {"apt": "Debian and Ubuntu", "dnf": "Fedora and Red Hat", "pacman": "Arch", "zypper": "openSUSE", "apk": "Alpine"}
 
 
+def _from_said(rec):
+    """Where a kept pack came from, as a refusal names it."""
+    url = str(rec.get("url") or "")
+    return "a paste or an upload" if url.startswith(HERE) else url
+
+
 ROOT_REFUSED = "it needs root on the node (its touches say so): an administrator adds it"
+SYSTEM_REFUSED = "it installs system packages on the node, which is root's work: an administrator adds it"
+
+
+def needs_root(m):
+    """Whether a pack is an administrator's to add and to put on a node: it
+    says root of itself (touches.root), or it names system packages, which
+    a node installs as root whatever the manifest says of itself."""
+    m = m if isinstance(m, dict) else {}
+    system = m.get("system") if isinstance(m.get("system"), dict) else {}
+    return bool((m.get("touches") or {}).get("root")) or any(system.values())
+
+
+def root_refused(m):
+    """The refusal's words for a pack needs_root names."""
+    return ROOT_REFUSED if ((m or {}).get("touches") or {}).get("root") else SYSTEM_REFUSED
 running_version = lambda: ""    # noqa: E731 (this build's version, set by the server)
 
 
@@ -1475,7 +1652,7 @@ def line_of(version):
 
 
 def fits(manifest, version=None):
-    """Whether a pack's manifest names this build's release line (R169 step 6):
+    """Whether a pack's manifest names this build's release line:
     True for one that names none, or a build with no version."""
     ww = (manifest or {}).get("works_with") or []
     line = line_of(running_version() if version is None else version)
@@ -1500,7 +1677,7 @@ def unfit():
 
 def disabled(rec):
     """Why a pack this install holds is switched off, or "": its manifest
-    does not name the running release line (the operator, 12 Nov: a pack
+    does not name the running release line (a pack
     that does not fit this AerieOS is disabled until one that does is
     kept, as it would not have been offered at all). Switched off is not
     removed: it stays where it is installed, and is in no session's PATH,
@@ -1519,28 +1696,63 @@ def _unfit_why(m):
     return f"{m['name']} works with AerieOS {', '.join(m.get('works_with') or [])}, and this is {line}: a newer commit of it may name {line}"
 
 
-def add(url, commit, by, shipped=(), sha256="", tier="url", path="", may_root=False):
+def agent_files(m):
+    """{path under the account's home: what AerieOS writes there} for a pack
+    that brings a coding agent: the file its hooks are in and the one its
+    rules are."""
+    m = m if isinstance(m, dict) else {}
+    # A pack as it is kept has its adapter under pack_agent (validate).
+    a = next((m[k] for k in ("pack_agent", "agent") if isinstance(m.get(k), dict)), {})
+    h, allow, out = a.get("hooks") or {}, a.get("allow") or {}, {}
+    slug = product.SLUG      # what {slug} stands for in a home
+    if h.get("file"):
+        out[os.path.normpath(os.path.join(str(h.get("home") or ""), h["file"].replace("{slug}", slug)))] = "hooks"
+    if allow.get("file"):
+        out[os.path.normpath(allow["file"].replace("{slug}", slug))] = "rules"
+    return out
+
+
+def agent_overlap(m, others):
+    """Why this pack's agent may not stand beside `others` (manifests), or
+    "": two agents that name one file in a person's home would each write it
+    over the other's at every start, and the one written first would run
+    with no guard of AerieOS's."""
+    mine = agent_files(m)
+    for o in others if mine else ():
+        if o.get("name") == m.get("name"):
+            continue
+        for path, what in agent_files(o).items():
+            if path in mine:
+                return (f"{m['name']} keeps its {mine[path]} in ~/{path}, where {o['name']} keeps its {what}: "
+                        "each would write over the other's, so an agent names a file of its own")
+    return ""
+
+
+def add(url, commit, by, shipped=(), sha256="", tier="url", path="", may_root=False, official=False):
     """Keep a pack pinned to `commit`, which the person approving it saw:
     the repository is fetched again at exactly that commit, so what is kept
     is what was shown. A pack of the same name is replaced (an update).
-    From the vetted catalog (R169 step 4) it carries the index's sha256,
+    From the vetted catalog it carries the index's sha256,
     checked on the way in, and its tier. A pack in a folder of the
-    repository (`path`, R170 step 6) is kept as a pack made here: that
+    repository (`path`) is kept as a pack made here: that
     folder's files at that commit, committed to its repository on this
-    controller, so a node fetches the folder and nothing else."""
-    got = fetch(url, commit, shipped, sha256, path)
+    controller, so a node fetches the folder and nothing else. `official`
+    is the caller's word that the signed index names this pin one of
+    AerieOS's own (validate)."""
+    official = bool(official) and tier == "official" and bool(sha256)
+    got = fetch(url, commit, shipped, sha256, path, official=official)
     if got.get("error"):
         return got
-    # One that needs root is an administrator's to add (R169 step 4).
-    if (got.get("manifest") or {}).get("touches", {}).get("root") and not may_root:
-        return {"error": f"{got['manifest']['name']}: {ROOT_REFUSED}"}
+    # One that needs root is an administrator's to add.
+    if needs_root(got.get("manifest")) and not may_root:
+        return {"error": f"{got['manifest']['name']}: {root_refused(got['manifest'])}"}
     # ...and one that does not name this release line is not added (step 6).
     if got.get("manifest") and not fits(got["manifest"]):
         return {"error": _unfit_why(got["manifest"])}
     # One from the mirror is kept hosted, its folder or its whole tree, so
     # the nodes take it from the controller and need no network either.
     if path or (mirror_bundle and mirror_bundle(url, got["commit"])):
-        return _add_folder(url, got["commit"], path, by, shipped, sha256, tier)
+        return _add_folder(url, got["commit"], path, by, shipped, sha256, tier, official, may_root)
     m = got["manifest"]
     with _lock:
         d = _load()
@@ -1550,6 +1762,8 @@ def add(url, commit, by, shipped=(), sha256="", tier="url", path="", may_root=Fa
         was = d["packs"].get(m["name"])
         if was and was.get("url") != url:
             return {"error": f"a pack called {m['name']} is already here from {was.get('url')}; remove it first"}
+        if why := agent_overlap(m, [p.get("manifest") or {} for p in d["packs"].values()]):
+            return {"error": why}
         rec["icon"] = _keep_icon(m["name"], got)
         d["packs"][m["name"]] = rec
         write_json(FILE, d)
@@ -1592,9 +1806,9 @@ def _folder_into(d, url, commit, path, sha256):
     return ""
 
 
-def _add_folder(url, commit, path, by, shipped, sha256, tier):
+def _add_folder(url, commit, path, by, shipped, sha256, tier, official=False, may_root=False):
     """A folder of a repository at a commit, staged as a pack made here and
-    kept, its record naming where it came from (R170 step 6). Nothing
+    kept, its record naming where it came from. Nothing
     refused is left staged."""
     _staging().mkdir(parents=True, exist_ok=True)
     tok = secrets.token_hex(8)
@@ -1604,7 +1818,7 @@ def _add_folder(url, commit, path, by, shipped, sha256, tier):
     if why:
         shutil.rmtree(d, ignore_errors=True)
         return {"error": why}
-    out = add_staged(tok, by, shipped)
+    out = add_staged(tok, by, shipped, may_root=may_root, official=official, source=url)
     shutil.rmtree(d, ignore_errors=True)
     if out.get("error"):
         return out
@@ -1622,16 +1836,62 @@ def _add_folder(url, commit, path, by, shipped, sha256, tier):
     return out
 
 
+# A pack this release carries (a folder of the tree's packs/agents): its
+# record's address, which names no repository.
+BUNDLED = "bundled:"
+
+
+def keep_bundled(folder, by=""):
+    """Keep a pack this release carries as any pack is kept: its folder's
+    files committed to its repository on this controller and its bundle
+    written for the nodes, so it is installed, updated and removed by the
+    one job every pack is. {ok, kept} or {error}.
+
+    Kept where this install holds no pack of that name, and again when the
+    release's own copy changed (a later release). A pack of that name kept
+    from somewhere else stands: the catalog's, which a person took as an
+    update, is the newer by construction, and is never put back."""
+    folder = Path(folder)
+    name = folder.name
+    if not (FILE and HOSTED and NAME.fullmatch(name)):
+        return {"error": f"{name}: no place to keep a pack here"}
+    files = sorted(p for p in folder.rglob("*") if p.is_file())
+    if not any(p.name == MANIFEST and p.parent == folder for p in files):
+        return {"error": f"{folder} holds no {MANIFEST}"}
+    seen = hashlib.sha256()
+    for p in files:
+        seen.update(str(p.relative_to(folder)).encode() + b"\0" + p.read_bytes() + b"\0")
+    digest = seen.hexdigest()
+    with _lock:
+        was = _load()["packs"].get(name)
+    if was and (not was.get("bundled") or (was["bundled"] == digest and (HOSTED / f"{name}.bundle").is_file())):
+        return {"ok": True, "kept": False}
+    _staging().mkdir(parents=True, exist_ok=True)
+    tok = secrets.token_hex(8)
+    shutil.copytree(folder, _staging() / tok)
+    out = add_staged(tok, by or product.NAME, may_root=True, official=True, source=BUNDLED + name)
+    shutil.rmtree(_staging() / tok, ignore_errors=True)
+    if out.get("error"):
+        return out
+    with _lock:
+        data = _load()
+        rec = data["packs"].get(name)
+        if rec:
+            rec.update({"url": BUNDLED + name, "tier": "official", "bundled": digest})
+            write_json(FILE, data)
+    return {"ok": True, "kept": True}
+
+
 def configs():
     """{pack name: its config fields} for every added pack that asks for
-    any (R172), what packconfig.for_node reads the node's answers by."""
+    any, what packconfig.for_node reads the node's answers by."""
     with _lock:
         d = _load()
     return {n: r["manifest"]["config"] for n, r in d["packs"].items() if isinstance(r, dict) and (r.get("manifest") or {}).get("config")}
 
 
 def where_said(name, where):
-    """The refusal for removing a pack still installed (B84): its files
+    """The refusal for removing a pack still installed: its files
     would stay in those stores with no row left to uninstall them from, and
     a pack added back would read as installed with no install run."""
     return {"error": f"{name} is installed on {', '.join(where)}: uninstall it there first", "installed": list(where)}
@@ -1646,6 +1906,10 @@ def remove(name, where=()):
         d = _load()
         if name not in d["packs"]:
             return {"error": f"no tool pack called {name}"}
+        if d["packs"][name].get("bundled"):
+            # Kept again at the next start whatever is done here: said,
+            # rather than a removal that does not last.
+            return {"error": f"{name} comes with this {product.NAME}: it is uninstalled from a node on the Installed page, and stays in the Library"}
         rec = d["packs"].pop(name)
         write_json(FILE, d)
         _keep_icon(name, {})
@@ -1657,17 +1921,12 @@ def remove(name, where=()):
 
 def _bundle_commit(rec):
     """The commit a node fetches a pack at. One kept from a folder of a
-    repository (R170 step 6) is in its repository here under a commit of
-    its own, which is the one its bundle holds: the record's `kept_at`, or,
-    for a record from before it said so, that repository's head. Any other
-    pack's is the commit it is pinned to."""
-    if rec.get("hosted") and rec.get("path"):
-        if rec.get("kept_at"):
-            return rec["kept_at"]
-        if HOSTED and NAME.fullmatch(str(rec.get("name") or "")):
-            r = _git_here(rec["name"], "rev-parse", "-q", "--verify", "refs/heads/main")
-            if r.returncode == 0 and r.stdout.strip():
-                return r.stdout.strip()
+    repository is in its repository here under a commit of
+    its own, which is the one its bundle holds: the record's `kept_at`
+    (migration 0041 wrote it into older records). Any other pack's is the
+    commit it is pinned to."""
+    if rec.get("hosted") and rec.get("path") and rec.get("kept_at"):
+        return rec["kept_at"]
     return rec["commit"]
 
 
@@ -1696,11 +1955,15 @@ def recipe(rec):
         src["online"] = m["online"]
     elif m.get("fetch") or m.get("offline"):
         src["offline"] = True
+    # A tool that cannot run from a share, as its manifest says: where a
+    # node's store is one, the node keeps it on its own disk.
+    if m.get("local_disk"):
+        src["local_disk"] = m["local_disk"]
     if m["steps"]:
         src["then"] = [{"run": s} for s in m["steps"]]
     if m.get("verify"):
         src["verify"] = m["verify"]
-    # What the install marks executable (B83): a file committed through a
+    # What the install marks executable: a file committed through a
     # forge's web editor has no executable bit, and every run of it was
     # 'Permission denied'. The programs the verbs, the steps and verify run
     # by path, the layout's tool, and whatever is in its bin directories.
@@ -1712,10 +1975,12 @@ def recipe(rec):
     src["exec"] = sorted(set(progs))
     src["exec_dirs"] = ["{dir}/" + b for b in m["layout"].get("bin") or []]
     # about is optional in a manifest, and a catalog row without one is not
-    # drawn (B106): the label stands in for it.
+    # drawn: the label stands in for it.
     row = {"name": m["name"], "label": m["label"], "probe": m["name"], "about": m["about"] or m["label"],
            "platforms": m["platforms"], "layout": m["layout"], "source": src, "terms": m["terms"],
            "maker": m.get("maker") or "", "credits": m.get("credits") or [],
+           # Where its maker says what a version changed (the link an update gives).
+           **({"notes": m["notes"]} if m.get("notes") else {}),
            "verbs": m["verbs"],
            "pack": {"url": rec["url"], "commit": rec["commit"], "path": rec.get("path", ""), "by": rec.get("by", ""), "at": rec.get("at", 0),
                     "tier": rec.get("tier") or ("here" if rec.get("hosted") else "url"),
@@ -1726,15 +1991,21 @@ def recipe(rec):
                     # says, and a page that called it made here (every pack
                     # of the catalog, each a folder of it) was wrong.
                     "here": bool(rec.get("hosted")) and str(rec.get("url") or "").startswith(HERE),
-                    # It brings a coding agent: its card is filed with the
+                    # One this release carries, kept at its start: it has
+                    # no address to show, and is not a person's to remove.
+                    "bundled": bool(rec.get("bundled")),
+                    # What it is (packformat.kind_of), as its manifest says or carries,
+                    # and the version of its tool it serves, where it names one.
+                    "kind": packformat.kind_of(m), "version": packformat.version_of(m),
+                    # It brings a coding agent this install lists with its
                     # agents, switched off or not.
                     "agent": brings_agent(rec),
                     # Switched off for not fitting this AerieOS, and why.
                     "disabled": disabled(rec),
-                    # Whether it carries an icon of its own (R182).
+                    # Whether it carries an icon of its own.
                     "icon": bool(rec.get("icon"))}}
     # A coding agent it offers, for bb-tty and bb-agent-hook on the node,
-    # which read it from the bundle's config/toolpacks.json (R169 step 10).
+    # which read it from the bundle's config/toolpacks.json.
     if offers_agent(rec):
         row["agent"] = offers_agent(rec)
     if m.get("system"):
@@ -1761,7 +2032,7 @@ def brings_agent(rec):
 
 
 def offers_agent(rec):
-    """The coding agent an installed pack offers (R169 step 9), its adapter,
+    """The coding agent an installed pack offers, its adapter,
     or None: one this install lists (brings_agent), and never one switched
     off for not fitting this AerieOS (disabled)."""
     m = (rec or {}).get("manifest") or {}
@@ -1775,8 +2046,8 @@ def offered_agents():
     """[(name, label, adapter)] for every installed pack that offers a coding
     agent, in name order; read again only when the packs' file changes, since
     every session name is asked of it."""
-    # What the file is, looked at once a request (statefile.sig, R228 step
-    # 26): every session name asks, some two hundred times a status read.
+    # What the file is, looked at once a request (statefile.sig):
+    # every session name asks, some two hundred times a status read.
     st = statefile.sig(FILE) if FILE else None
     # ...and again when the install's setting for sideloaded agents turns.
     stamp = (str(FILE), st, bool(sideload_agents())) if st else None

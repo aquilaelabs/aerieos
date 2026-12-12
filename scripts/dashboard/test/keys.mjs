@@ -1,4 +1,4 @@
-// The Keys page (R154): an install whose key the install made shows it under
+// The Keys page: an install whose key the install made shows it under
 // Controller with where it is kept, its fingerprint and that it is not yet
 // saved; Show puts the key on the page with Copy, Download and I saved it;
 // Change makes a new key and everything kept under the old one is sealed
@@ -22,7 +22,7 @@ const AUTH = 'Basic ' + Buffer.from(`${OWNER.username}:${OWNER.password}`).toStr
 const H = { Authorization: AUTH, 'Content-Type': 'application/json' };
 
 const w = `${DIR}/keys-own`;
-rmSync(w, { recursive: true, force: true });
+rmSync(w, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 for (const d of ['config/gitcreds', 'workspace', 'home', 'secrets/install-key']) mkdirSync(`${w}/${d}`, { recursive: true });
 const KEYF = `${w}/secrets/install-key/key`;
 const FIRST = 'f'.repeat(64);
@@ -37,17 +37,16 @@ for (const [n, url] of [['web', 'https://github.com/o/web.git'], ['app', 'http:/
   execFileSync('git', ['-C', `${w}/workspace/${n}`, 'remote', 'add', 'origin', url]);
 }
 const env = { ...process.env, DASHBOARD_STATE: `${w}/config`, WORKSPACE: `${w}/workspace`,
-              BB_INSTALL_KEY_DIR: `${w}/secrets/install-key`, BB_INSTALL_KEY_IN: 'secrets',
-              BB_SIGNING_SECRET_FILE: KEYF, BB_INSTALL_KEY_PREVIOUS_FILE: `${w}/secrets/install-key/key-previous` };
+              AERIE_INSTALL_KEY_DIR: `${w}/secrets/install-key`, AERIE_INSTALL_KEY_IN: 'secrets',
+              AERIE_SIGNING_SECRET_FILE: KEYF, AERIE_INSTALL_KEY_PREVIOUS_FILE: `${w}/secrets/install-key/key-previous` };
 execFileSync('python3', [`${LIB}/users-verbs.py`, 'claim', `${DASH}/users.py`, OWNER.username],
-             { env: { ...env, BB_USERS_PW: OWNER.password } });
+             { env: { ...env, AERIE_USERS_PW: OWNER.password } });
 const port = await freePort();
 const out = openSync(`${w}/server.log`, 'a');
 const proc = spawn('python3', ['-u', `${DASH}/server.py`], { stdio: ['ignore', out, out], env: {
-  ...env, DASHBOARD_PORT: String(port), BUILDER_HOME: `${w}/home`, TC_AUTOCHECK: '0', BB_NODE_POLL: '3',
-  BB_CLAUDE_LATEST_URL: 'file:///nonexistent', BB_CLAUDE_CHECK_DELAY: '3600',
-  BB_NGINX_CHECK_DELAY: '3600', BB_APPS_RELEASES_URL: 'file:///nonexistent', BB_APPS_BOOT_DELAY: '3600',
-  BB_IMAGE_CHECK_DELAY: '3600', BUILDERBOT_ROLE: 'controller', BB_TOKEN: '', BB_COVERAGE_OUT: '' } });
+  ...env, DASHBOARD_PORT: String(port), BUILDER_HOME: `${w}/home`, TC_AUTOCHECK: '0', AERIE_NODE_POLL: '3',
+  AERIE_NGINX_CHECK_DELAY: '3600', AERIE_APPS_RELEASES_URL: 'file:///nonexistent', AERIE_APPS_BOOT_DELAY: '3600',
+  AERIE_IMAGE_CHECK_DELAY: '3600', AERIE_ROLE: 'controller', AERIE_TOKEN: '', AERIE_COVERAGE_OUT: '' } });
 const base = `http://127.0.0.1:${port}`;
 for (let i = 0; i < patience(120); i++){
   try { if ((await fetch(`${base}/login`)).status === 200) break; } catch { /* not up yet */ }
@@ -111,7 +110,7 @@ try {
   const after = await keys({ action: 'status' });
   ok(now !== FIRST && /^[0-9a-f]{64}$/.test(now), 'Change writes a new key to the key folder');
   // The one before is kept until the next start has sealed everything again
-  // with both (B550); what the change sealed opens under the new key alone.
+  // with both; what the change sealed opens under the new key alone.
   ok(!after.install.saved && after.install.previous && !(after.install.left || []).length,
      `...not saved yet, every store sealed again, and the one before kept until the next start (${JSON.stringify(after.install)})`);
   const resealed = execFileSync('python3', ['-c', `
@@ -140,16 +139,12 @@ print(gitcreds.read_line("web"))`], { env, encoding: 'utf8' }).trim();
   ok((await keys({ action: 'change-mine', key: 'zz' })).error, '...and a pasted key that is not 64 hex characters is refused');
 
   // ---- Profile: the account's key store -----------------------------------------
-  // A token kept as web's own before tokens were a person's went into its
-  // owner's store at the start (0011), web linked to it; one given in app's
-  // settings goes into the giver's (the operator, 27 Oct). Nothing is linked
-  // on Profile itself.
-  let mine1 = await keys({ action: 'mine' });
-  const webTok = (mine1.forges || []).find(f => f.host === 'github.com');
-  ok(webTok && JSON.stringify(webTok.projects) === '["web"]',
-     `the token web kept from before is in its owner's store, web using it (${JSON.stringify(mine1.forges)})`);
+  // A token given in a space's settings goes into the giver's store;
+  // one kept as the space's own stays its own
+  // (the move of those from before 0.8 at every start is gone).
+  // Nothing is linked on Profile itself.
   // The owner takes the projects on, as a fresh install's owner does on the
-  // Users page: a role on each (lib's member(), on this controller).
+  // Users page: a role on each (lib's member, on this controller).
   const rl = await (await fetch(base + '/api/roles', { headers: H })).json();
   await fetch(base + '/api/roles', { method: 'POST', headers: H,
     body: JSON.stringify({ action: 'set', name: 'keyrole', scope: 'projects', perms: { ...MEMBER, gitauth: 'write', settings: 'write' }, note: 'the suite' }) });
@@ -157,11 +152,17 @@ print(gitcreds.read_line("web"))`], { env, encoding: 'utf8' }).trim();
     project_roles: Object.fromEntries((rl.projects || []).map(p => [p, ['keyrole']])) }) });
   const gave = await (await fetch(base + '/api/rename', { method: 'POST', headers: H,
     body: JSON.stringify({ name: 'app', token: 'apptoken0123456789' }) })).json();
-  mine1 = await keys({ action: 'mine' });
+  const gaveWeb = await (await fetch(base + '/api/rename', { method: 'POST', headers: H,
+    body: JSON.stringify({ name: 'web', token: 'webtoken0123456789' }) })).json();
+  let mine1 = await keys({ action: 'mine' });
+  const webTok = (mine1.forges || []).find(f => f.host === 'github.com');
+  ok(!gaveWeb.error && webTok && JSON.stringify(webTok.projects) === '["web"]',
+     `a token given in web's settings is in its giver's store, web using it (${gaveWeb.error || JSON.stringify(mine1.forges)})`);
   const appTok = (mine1.forges || []).find(f => f.host === 'lan.example.test:3000');
   ok(!gave.error && appTok?.scheme === 'http' && JSON.stringify(appTok.projects) === '["app"]',
      `a token given in a space's settings is the giver's, with its scheme (${gave.error || JSON.stringify(appTok)})`);
-  ok(!JSON.stringify(mine1).includes('apptoken0123456789') && !JSON.stringify(mine1).includes('plaintoken123'),
+  ok(!JSON.stringify(mine1).includes('apptoken0123456789') && !JSON.stringify(mine1).includes('webtoken0123456789')
+     && !JSON.stringify(mine1).includes('plaintoken123'),
      '...and nothing the page reads carries a token');
   ok(!readFileSync(`${w}/config/account-secrets.json`, 'utf8').includes('apptoken0123456789'), '...kept sealed on disk');
   const kept2 = (await keys({ action: 'status' })).kept || [];

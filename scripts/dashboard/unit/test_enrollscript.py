@@ -1,4 +1,4 @@
-"""Enroll node as one script (R161): a router's WireGuard config read,
+"""Enroll node as one script: a router's WireGuard config read,
 narrowed to the controller, carried in a script that runs the provisioner;
 and the controller answering a tunnel address on the agent's API alone."""
 import base64
@@ -60,7 +60,7 @@ class WireGuardConfig(unittest.TestCase):
         self.assertIn("IPv4", es.parse_wg(ROUTER.replace("10.6.0.5/32, ", ""))["error"])
 
     def test_through_the_tunnel_the_controller_is_an_address_not_a_name(self):
-        self.assertIn("not a name", es.check(answers(controller="http://builderbot.lan:7680"))["error"])
+        self.assertIn("not a name", es.check(answers(controller="http://aerieos.lan:7680"))["error"])
         self.assertIn("URL", es.check(answers(controller="192.168.1.16"))["error"])
         self.assertIn("no such way", es.check(answers(reach="carrier-pigeon"))["error"])
 
@@ -105,14 +105,20 @@ class Script(unittest.TestCase):
         self.assertEqual(section(s, "WGCONF").decode(), ans["wg_conf"])
         run = next(x for x in s.splitlines() if x.startswith('bash "$dir/provision-linux.sh"'))
         self.assertIn("--controller 'http://192.168.1.16:7680'", run)
-        self.assertIn("--token 'bbe_tok'\\''en'", run)
+        # The token is handed over in a file of the script's own folder and
+        # is on no command line: not the provisioner's, and written by the
+        # shell's own printf.
+        self.assertIn('--token-file "$dir/token"', run)
+        self.assertNotIn("bbe_tok", run)
+        self.assertIn("( umask 077; printf '%s\\n' 'bbe_tok'\\''en' > \"$dir/token\" )", s.splitlines())
+        self.assertLess(s.index('dir="$(mktemp -d)"'), s.index('> "$dir/token"'))
         self.assertIn("--user 'joe'", run)
         self.assertIn("--session-user none", run)
         self.assertIn('--wg-conf "$dir/bb.conf"', run)
         self.assertIn("private key", s)
 
     def test_on_the_lan_there_is_no_tunnel_in_it(self):
-        ans = es.check({"reach": "lan", "controller": "http://builderbot.lan:7680"})
+        ans = es.check({"reach": "lan", "controller": "http://aerieos.lan:7680"})
         s = es.build(ans, name="lanbox", user="bb", token="bbe_x", expires=0, provisioner=b"x")
         self.assertNotIn("WGCONF", s)
         self.assertNotIn("--user", s)
@@ -174,7 +180,7 @@ class Script(unittest.TestCase):
 
 
 class PublicHostname(unittest.TestCase):
-    """Through a public hostname (R170): a name over https, hosting only
+    """Through a public hostname: a name over https, hosting only
     whatever was ticked, the agent told to verify by CA, and the home end
     told the rule, with cloudflared's config as the example."""
     def test_the_controller_is_an_https_hostname(self):
@@ -199,7 +205,7 @@ class PublicHostname(unittest.TestCase):
 
 
 class HostingFirewall(unittest.TestCase):
-    """A hosting-only box closed on itself (R93): the flag rides only with
+    """A hosting-only box closed on itself: the flag rides only with
     no sessions, the provisioner refuses it on a session node before it
     changes anything, and the rules it writes drop what Docker publishes
     as well as what reaches the host."""
@@ -238,15 +244,55 @@ class HostingFirewall(unittest.TestCase):
         self.assertIn("hook input priority -5; policy drop;", rules)
         self.assertIn("tcp dport { 80, 443 } accept", rules)
         self.assertIn("${ssh_rule}", rules)
+        self.assertIn("${relay_rule}", rules)
+        self.assertNotIn("7684", rules, "the relay's port comes in by the one rule, from the controller's address")
         fwd = rules[rules.index("chain forward"):]
         self.assertIn("ct original proto-dst { 80, 443 } accept", fwd)
         self.assertTrue(fwd.rstrip().rstrip("}").rstrip().rstrip("}").rstrip().endswith("ct status dnat drop"))
         # Taken away with the doors, and not left behind by an uninstall.
-        self.assertIn("nft delete table inet builderbot_hosting", text)
+        self.assertIn('nft delete table inet "${s}_hosting"', text)
+
+    def fn(self, name):
+        text = open(self.PROV, encoding="utf-8").read()
+        a = text.index(f"\n{name}() {{") + 1
+        return text[a:text.index("\n}\n", a) + 3]
+
+    def bash(self, pre, body):
+        r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + pre + body], capture_output=True, text=True, timeout=30)
+        return r.stdout, r.stderr
+
+    def test_ssh_comes_in_on_the_ports_sshd_listens_on(self):
+        ss = ('ss() { printf \'%s\\n\' \'LISTEN 0 128 0.0.0.0:2222 0.0.0.0:* users:(("sshd",pid=1,fd=3))\' '
+              '\'LISTEN 0 128 [::]:2222 [::]:* users:(("sshd",pid=1,fd=4))\' \'LISTEN 0 5 0.0.0.0:5432 0.0.0.0:* users:(("postgres",pid=2,fd=3))\'; }\n')
+        for pre, want in (("sshd() { printf 'port 2222\\nport 22\\npermitrootlogin no\\n'; }\nss() { :; }\n", "22, 2222"),
+                          ("sshd() { return 1; }\n" + ss, "2222"),
+                          ("sshd() { echo 'port 22'; }\n" + ss, "22, 2222"),
+                          ("sshd() { return 1; }\nss() { return 1; }\n", "22"),
+                          ("sshd() { echo 'port 22; drop'; }\nss() { :; }\n", "22")):
+            out, err = self.bash(pre, self.fn("sshd_ports") + "sshd_ports")
+            self.assertEqual(out, want, err)
+
+    def test_the_relay_comes_in_from_the_controllers_address_alone(self):
+        for said, host, resolved, want in (
+                ("https://bb.example.com:7680/x", "bb.example.com", "203.0.113.7 STREAM bb.example.com", "203.0.113.7"),
+                ("http://10.8.0.1:7680", "10.8.0.1", "10.8.0.1 STREAM", "10.8.0.1"),
+                ("https://[fd00::1]:7680", "fd00::1", "fd00::1 STREAM", "fd00::1"),
+                ("", "never asked", "203.0.113.7 STREAM", ""),
+                ("https://gone.example.com", "gone.example.com", "", ""),
+                ("https://bb.example.com", "bb.example.com", "accept;drop STREAM", "")):
+            # getent answers only for the host the address names, so the name is read right too.
+            pre = (f"python3() {{ echo '{said}'; }}\n"
+                   f"getent() {{ [ \"$2\" = '{host}' ] || return 2; [ -z '{resolved}' ] || echo '{resolved}'; }}\n")
+            out, err = self.bash(pre, self.fn("controller_ip") + "controller_ip")
+            self.assertEqual(out.strip(), want, said + err)
+        text = open(self.PROV, encoding="utf-8").read()
+        self.assertIn('relay_rule="tcp dport 7684 ip saddr ${ctl_ip} accept"', text)
+        self.assertIn('relay_rule="tcp dport 7684 ip6 saddr ${ctl_ip} accept"', text)
+        self.assertIn('ssh_rule="tcp dport { ${ssh_ports} } ip saddr 100.64.0.0/10 accept"', text)
 
 
 class Door(unittest.TestCase):
-    """A door in for SSH (R174): the recipe's answers checked, the secret in
+    """A door in for SSH: the recipe's answers checked, the secret in
     the script until it has run and out of it after, the flags to the
     provisioner."""
     def test_the_answers_are_checked(self):
@@ -279,7 +325,7 @@ class Door(unittest.TestCase):
                 after = fh.read()
             # Run again, the repair: the secret is out of it, and the script
             # still runs rather than dying on a chmod of a file it no longer
-            # writes (the operator, 11 Oct).
+            # writes.
             p2 = subprocess.run(["bash", f], capture_output=True, text=True, timeout=30)
         finally:
             shutil.rmtree(d, ignore_errors=True)
@@ -295,7 +341,7 @@ class Door(unittest.TestCase):
 
 
 class Again(unittest.TestCase):
-    """A node enrolling again (R177): the script bound to its machine, with
+    """A node enrolling again: the script bound to its machine, with
     no secret in it, the node's own WireGuard config and door left as they
     are."""
     def test_the_script_is_bound_and_carries_no_secret(self):
@@ -331,7 +377,7 @@ class TunnelGate(unittest.TestCase):
         self.assertEqual(nodes.tunnel_refuses("172.16.0.9", "/api/v1/agent/work", host="bb.example.com"), "")
         self.assertIn("hostname", nodes.tunnel_refuses("172.16.0.9", "/api/status", host="BB.example.com:443"))
         self.assertIn("hostname", nodes.tunnel_refuses("172.16.0.9", "/", edge=True), "an edge's own headers mark it too")
-        self.assertEqual(nodes.tunnel_refuses("172.16.0.9", "/api/status", host="builderbot.lan"), "")
+        self.assertEqual(nodes.tunnel_refuses("172.16.0.9", "/api/status", host="aerieos.lan"), "")
 
     def test_a_tunnel_address_reaches_the_agent_api_and_nothing_else(self):
         self.assertEqual(nodes.tunnel_refuses("10.6.0.5", "/api/v1/agent/work"), "")
@@ -350,7 +396,7 @@ class TunnelGate(unittest.TestCase):
 
 
 class RetiredTunnel(unittest.TestCase):
-    """A removed box's hostname and address stay refused (R92)."""
+    """A removed box's hostname and address stay refused."""
 
     def setUp(self):
         self.was = nodes.node_list
@@ -372,17 +418,17 @@ if __name__ == "__main__":
 
 
 class StoreFlags(unittest.TestCase):
-    """A node's stores ride in a script made again for it (B658), as the
+    """A node's stores ride in a script made again for it, as the
     provisioner's flags; a first enrollment names none."""
     def test_the_nodes_stores_ride_as_flags(self):
         ans = es.check({"reach": "lan", "controller": "http://192.168.1.16:7680", "name": "shed"}, again=True)
         prov = b"#!/bin/sh\necho provisioner\n"
         text = es.build(ans, name="shed", user="bb", token="bbe_x", expires=1, provisioner=prov, again=True, machine="a" * 32,
-                        stores={"toolchains": "/mnt/SDK/n_1", "data": "/var/lib/builderbot/data", "cache": "", "odd": "/x",
+                        stores={"toolchains": "/mnt/SDK/n_1", "data": "/var/lib/aerieos/data", "cache": "", "odd": "/x",
                                 "artifacts": "/srv/with space"})
         run = next(ln for ln in text.splitlines() if ln.startswith('bash "$dir/provision-linux.sh"'))
         self.assertIn("--toolchains '/mnt/SDK/n_1'", run)
-        self.assertIn("--data '/var/lib/builderbot/data'", run)
+        self.assertIn("--data '/var/lib/aerieos/data'", run)
         self.assertNotIn("--cache", run)
         self.assertNotIn("--artifacts", run)
         self.assertNotIn("odd", run)

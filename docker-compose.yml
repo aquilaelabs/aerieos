@@ -8,25 +8,27 @@
 
 services:
   aerie-workshop:
-    image: ghcr.io/aquilaelabs/aerieos:${AERIE_TAG:-${BUILDERBOT_TAG:-dev}}
+    image: ghcr.io/aquilaelabs/aerieos:${AERIE_TAG:-dev}
     # An install pulls the image; AerieOS's own dev instance on a node
     # builds this checkout instead, the way any project's dev instance is
     # built from its tree: its env file sets AERIE_PULL=build and a tag
-    # of its own (AERIE_TAG=dev; the BUILDERBOT_ names are read too, until 0.10). With the default policy compose pulls
+    # of its own (AERIE_TAG=dev). With the default policy compose pulls
     # what is missing and never builds unless asked, so `docker compose up`
     # on a fresh install is unchanged.
     build:
       context: .
       # The stamp the header and `aerie status` read, and the agents compare
       # their version against. CI passes these three; a dev instance gets
-      # them from AerieOS, which sets BB_BUILD_REV, BB_BUILD_AT and
-      # BB_BUILD_VERSION for any compose it builds (the same convention as
-      # BB_DEV_DATA). A hand-run `docker compose build` leaves them blank.
+      # them from AerieOS, which sets AERIE_BUILD_REV, AERIE_BUILD_AT and
+      # AERIE_BUILD_VERSION for any compose it builds (the same convention as
+      # AERIE_DEV_DATA). A hand-run `docker compose build` leaves them blank.
+      # The BB_ names are the ones a controller from before the variables
+      # were renamed sets: read here until none is left to build this.
       args:
-        IMAGE_REV: ${BB_BUILD_REV:-}
-        IMAGE_BUILT: ${BB_BUILD_AT:-}
-        IMAGE_VERSION: ${BB_BUILD_VERSION:-}
-    pull_policy: ${AERIE_PULL:-${BUILDERBOT_PULL:-missing}}
+        IMAGE_REV: ${AERIE_BUILD_REV:-${BB_BUILD_REV:-}}
+        IMAGE_BUILT: ${AERIE_BUILD_AT:-${BB_BUILD_AT:-}}
+        IMAGE_VERSION: ${AERIE_BUILD_VERSION:-${BB_BUILD_VERSION:-}}
+    pull_policy: ${AERIE_PULL:-missing}
     # The dashboard locks its memory from swap, where the keys it holds
     # would otherwise be written (R158 step 6): the default limit is a few
     # kilobytes, and the Doctor says when it was too low.
@@ -39,7 +41,7 @@ services:
     hostname: aerie-workshop
     # What the container prints, kept by Docker on the host: bounded, since
     # the json-file driver keeps all of it by default. The same output is in
-    # the logs directory under the Logs section's days (builderbot.log).
+    # the logs directory under the Logs section's days (the boot log).
     logging:
       driver: json-file
       options: {max-size: "20m", max-file: "3"}
@@ -91,8 +93,11 @@ services:
       # that does not hold this checkout (a dev instance on its own share,
       # 15 Sep). Outside /workspace on purpose, so it is not a project of
       # this instance's; the image's own copy at /opt/aerieos is laid out
-      # for running, not for the suite.
-      - .:/opt/aerieos/src
+      # for running, not for the suite. Read-only (R290 step 7): this folder
+      # holds this very compose file and its .env, and a controller that
+      # could write them would choose what the next `docker compose up` runs
+      # with; a suite run here keeps its timings and coverage in its own copy.
+      - .:/opt/aerieos/src:ro
 
       # --- the toolchain store --------------------------------------------
       # This controller's own toolchains (the browsers `aerie capture shot`
@@ -144,7 +149,7 @@ services:
       # is mounted read-write. Secrets provided here are shielded from Claude
       # sessions (keys are served via a root-owned ssh-agent); keys in
       # home/.ssh are not.
-      # - /mnt/user/appdata/Aerie-Workshop/secrets:/secrets
+      # - /mnt/user/system/aerie-workshop/secrets:/secrets
 
       # --- host Docker access (OFF by default) ------------------------------
 

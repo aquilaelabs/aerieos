@@ -1,5 +1,5 @@
-"""A node that pinned the release key pins its spare by itself (R267 step
-16). A release's build signs, with the release key itself, a statement that
+"""A node that pinned the release key pins its spare by itself.
+A release's build signs, with the release key itself, a statement that
 names the spare, under a line of its own: tools/sign-agent.py writes it into
 agent.sig when the key it signs with is the first one
 config/aerieos-release.pub names and the file names a spare, and --check
@@ -44,6 +44,12 @@ def pair():
     return k, k.public_key().public_bytes_raw().hex()
 
 
+# Lines no build signs with any more, kept here to show they pass as nothing:
+# the spare's word without its build (never taken), and the second signature
+# over root's tools alone.
+SPARE_V1 = b"aerieos release spare v1\n"
+TOOLS_V1 = b"aerieos root tools v1\n"
+
 class Case(unittest.TestCase):
     def setUp(self):
         self.agent = agentpkg.load("aerieos_agent_spare_statement")
@@ -67,15 +73,19 @@ class Case(unittest.TestCase):
     def unbuilt(self, by=None, names=None):
         """The words without the build, as builds before it wrote them."""
         names = names or self.spare
-        return {"key": names, "sig": (by or self.k).sign(self.release.SPARE_MESSAGE + names.encode()).hex()}
+        return {"key": names, "sig": (by or self.k).sign(SPARE_V1 + names.encode()).hex()}
 
     def write(self, state):
         with open(self.nj, "w") as f:
             json.dump(state, f)
 
     def read(self):
+        """The record without the format the agent writes into the file,
+        which is the file's own and never the record's."""
         with open(self.nj) as f:
-            return json.load(f)
+            got = json.load(f)
+        self.assertIn(got.pop("format", 1), (1,))
+        return got
 
 
 class Decided(Case):
@@ -153,11 +163,11 @@ class Decided(Case):
         # bundle's list or the words without the build, whose "digest" were
         # the spare's hex, is no statement.
         own = self.release.own_build()
-        for line in (self.release.MESSAGE, self.release.TOOLS_MESSAGE, self.release.BUNDLE_MESSAGE, self.release.SPARE_MESSAGE):
+        for line in (self.release.MESSAGE, TOOLS_V1, self.release.BUNDLE_MESSAGE, SPARE_V1):
             said = {"key": self.spare, "build": own, "build_sig": self.k.sign(line + self.spare.encode()).hex()}
             self.assertEqual(self.release.spare_pin({"release_key": self.pub}, said), "", line)
         # ...and the statement passes as none of them.
-        for line in (self.release.MESSAGE, self.release.TOOLS_MESSAGE, self.release.BUNDLE_MESSAGE):
+        for line in (self.release.MESSAGE, TOOLS_V1, self.release.BUNDLE_MESSAGE):
             self.assertTrue(self.release.verify(self.pub, "sha256:" + self.spare, self.statement()["build_sig"], line))
 
 
@@ -167,7 +177,7 @@ class Written(Case):
         self.assertTrue(self.stores.pin_spare(self.pub, self.spare))
         self.assertEqual(self.read(), dict(RECORD, release_key=self.pub, release_spare=self.spare))
         self.assertEqual(os.stat(self.nj).st_mode & 0o777, 0o600)
-        self.assertEqual([n for n in os.listdir(self.d) if n not in ("node.json", ".node.json.lock")], [], "no half-written file is left")
+        self.assertEqual([n for n in os.listdir(self.d) if n not in ("node.json", "node.json.kept", ".node.json.lock")], [], "no half-written file is left")
         # The agent's own save, from a copy made before, keeps it; and it is in what the node reports.
         self.stores.save_state(dict(RECORD, token="bbn_2"))
         self.assertEqual(self.read(), dict(RECORD, token="bbn_2", release_key=self.pub, release_spare=self.spare))
@@ -409,10 +419,10 @@ class Signer(unittest.TestCase):
             f.write("".join(f"aerieos-release-ed25519 {k}\n" for k in keys))
 
     def signer(self, *args, key=None):
-        env = {**os.environ, "AERIEOS_RELEASE_PUB": self.named}
-        env.pop("AERIEOS_RELEASE_KEY", None)
+        env = {**os.environ, "AERIE_RELEASE_PUB": self.named}
+        env.pop("AERIE_RELEASE_KEY", None)
         if key is not None:
-            env["AERIEOS_RELEASE_KEY"] = key.private_bytes_raw().hex()
+            env["AERIE_RELEASE_KEY"] = key.private_bytes_raw().hex()
         return subprocess.run([sys.executable, os.path.join(self.t, "tools", "sign-agent.py"), *args],
                               capture_output=True, text=True, env=env, timeout=120, check=False)
 
@@ -443,7 +453,7 @@ class Signer(unittest.TestCase):
         r = self.signer("--check")
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn(f"the spare: named by {self.pub[:16]}… as {self.spare[:16]}…", r.stdout)
-        for wrong in ({"build": said["build"] - 1}, {"sig": self.k.sign(self.release.SPARE_MESSAGE + self.spare.encode()).hex()}):
+        for wrong in ({"build": said["build"] - 1}, {"sig": self.k.sign(SPARE_V1 + self.spare.encode()).hex()}):
             self.put_sig({**self.read_sig(), "spare": {**said, **wrong}})
             self.assertEqual(self.signer("--check").returncode, 1, wrong)
         self.assertIn("the spare: its statement of the spare carries the word without the build", self.signer("--check").stdout)
@@ -459,7 +469,7 @@ class Signer(unittest.TestCase):
                             "its statement of the spare is not signed by the release key"),
                            ({"key": theirs, "build": b, "build_sig": self.k.sign(self.release.spare_built(theirs, b)).hex()},
                             "it names another spare than"),
-                           ({"key": self.spare, "sig": self.k.sign(self.release.SPARE_MESSAGE + self.spare.encode()).hex()},
+                           ({"key": self.spare, "sig": self.k.sign(SPARE_V1 + self.spare.encode()).hex()},
                             "its statement of the spare is not signed by the release key"),
                            ("nope", "its statement of the spare is not signed by the release key")):
             got = dict(whole)
@@ -492,7 +502,7 @@ class Signer(unittest.TestCase):
         self.assertNotIn("spare", self.read_sig())
         self.assertEqual(self.signer("--check").returncode, 0)
         # ...and a statement left in a file whose key file names none fails the check.
-        self.put_sig(dict(self.read_sig(), spare={"key": self.spare, "sig": self.k.sign(self.release.SPARE_MESSAGE + self.spare.encode()).hex()}))
+        self.put_sig(dict(self.read_sig(), spare={"key": self.spare, "sig": self.k.sign(SPARE_V1 + self.spare.encode()).hex()}))
         r = self.signer("--check")
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("the spare: it names a spare and", r.stdout)

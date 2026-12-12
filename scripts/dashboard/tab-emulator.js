@@ -35,7 +35,7 @@ function emuPick(){
 // The node registry moved (a heartbeat, every few seconds): the tab used to
 // fetch its whole listing for each one, though what it draws from a node
 // is the images the census reports. It reads the list the poll already
-// refetched and asks for the listing only when that slice changed (B216).
+// refetched and asks for the listing only when that slice changed.
 let emuCensus = null;
 async function emuOnNodes(){
   await loadNodes();
@@ -87,7 +87,7 @@ function emuAddRows(d, why){
   const job = d.job || {};
   const writing = job.running && job.action === "add" ? new Set(job.images || [job.image]) : new Set();
   // Adding images is an administrator's (the server's gate on /api/emulator):
-  // not offered without the grant (R137 step 4), the list above is everybody's.
+  // not offered without the grant, the list above is everybody's.
   if (state?.can?.admin === false) return "";
   return `<div class="imgadd emadd ctlrow"><label for="imgFlavor">Kind</label>
       <select id="imgFlavor">${
@@ -103,12 +103,14 @@ function emuAddRows(d, why){
                 : `<span class="sub data where">${[r.size, r.id].filter(Boolean).map(esc).join(" · ")}</span>`}
         </span>`;
       // Selecting: the row is its tick's label. Otherwise its Install at
-      // its right, gone while the image is on its way.
+      // its right, gone while the image is on its way. Live while another
+      // job runs: the server queues it behind that one (store_gate), and
+      // the press says so (emuAct).
       return emuSelecting
         ? `<label class="tc emnew" data-emuid="${esc(r.id)}">
             <input type="checkbox" value="${esc(r.id)}"${dead || now ? " disabled" : ""}${emuTicked.has(r.id) || now ? " checked" : ""}>${body}</label>`
         : `<div class="tc emnew" data-emuid="${esc(r.id)}">${body}${now ? "" : `<button type="button" data-emuadd="${esc(r.id)}"${
-            dead || job.running ? " disabled" : ""}${why ? ` title="${esc(why)}"` : ""}>Install</button>`}</div>`;
+            dead ? " disabled" : ""}${why ? ` title="${esc(why)}"` : ""}>Install</button>`}</div>`;
     }).join("") || `<div class="tchead">every ${esc(flavors.find(f => f.kind === chosen)?.label || "")} image is here already</div>`}</div>`;
 }
 
@@ -131,7 +133,7 @@ function emuRow(im, why){
   </div>`;
 }
 
-// The page's two lists under their heads (the operator, 18 Oct: the
+// The page's two lists under their heads (the
 // Emulator had none): the system images the node holds, and the ones to add
 // with their terms and Install selected. The page and its placeholder draw
 // them the same.
@@ -140,7 +142,7 @@ function emuSections(images, count, add){
     + docSection("emulator", "add", "Images to add", "", add);
 }
 // Install selected, and Abort while a job runs, at the foot of Images to add.
-// Each project's phones on the node (R123, the operator 23 Oct: removed on
+// Each project's phones on the node (removed on
 // the page that manages them, not on Storage), largest first: when each last
 // started, its quick-boot snapshot, and a Remove that is refused while it
 // runs. Its next aerie emu start makes it again, empty.
@@ -173,9 +175,9 @@ function emuAddBar(d, held, job){
       <span class="sp"></span>
       ${!(d.addable || []).length ? ""
         : emuSelecting ? `<button type="button" data-emu="unselect">Cancel</button>
-      <button class="primary" data-emu="install"${held || job.running || !emuTickedHere(d).length ? " disabled" : ""}>Install selected${
+      <button class="primary" data-emu="install"${held || !emuTickedHere(d).length ? " disabled" : ""}>Install selected${
         emuTickedHere(d).length > 1 ? ` (${emuTickedHere(d).length})` : ""}</button>`
-        : `<button type="button" data-emu="select"${held || job.running ? " disabled" : ""}>Select several</button>`}
+        : `<button type="button" data-emu="select"${held ? " disabled" : ""}>Select several</button>`}
     </div>`;
 }
 
@@ -187,14 +189,12 @@ function renderEmulatorInto(i){
   if (!surf) return;
   const d = emu;
   if (!d){
-    // Its template (R218 step 16): the bar and the add list's label are the
+    // Its template: the bar and the add list's label are the
     // page's own; the node's images are on their way.
     surf.setBar("");
     // In the page's order: its head, its tiles, the images it holds,
     // then the ones to add.
-    const tile = (l, sub) => `<div class="tile"><span class="tv">${skv(1.4)}</span><span class="tl">${l}</span>${sub ? `<span class="ts">${sub}</span>` : ""}</div>`;
-    drawHTML(surf.list, skTpl(`${pageHead({facts: [["System images", GHOST]]})}
-      <div class="field"><div class="tiles">${tile("images")}${tile("AVDs", "built on them")}${tile("free", "on the store")}</div></div>
+    drawHTML(surf.list, skTpl(`${pageHead({line: [{value: GHOST, label: "images"}, {value: GHOST, label: "AVDs", sub: "built on them"}, {value: GHOST, label: "free", sub: "on the store"}]})}
       ${emuSections(`<div class="tcs">${skRows(2)}</div>`, "", `<div class="tcs">${skRows(2)}</div>`)}`));
     return;
   }
@@ -214,47 +214,49 @@ function renderEmulatorInto(i){
   const held = d.wrong_platform ? `${d.name} is ${d.platform}, and the Android tools are packaged for ${d.wrong_platform}`
     : stale ? staleWhy(pnode)
     : d.sdkmanager === false ? `${d.name} needs the Android command-line tools first` : "";
-  // The node is the Build group's header's (R178).
+  // The node is the Build group's header's.
   surf.setBar("");
   patch(surf.list, `
     ${
-    // Its node as a head (the operator, 25 Oct): where the images an
-    // emulator boots are kept; its free space is the tile's (R218 step 24).
+    // Its node as a head: where the images an
+    // emulator boots are kept; its free space is the tile's.
     pageHead({
       pills: d.root && !d.wrong_platform ? "" : `<span class="pill warn">${d.wrong_platform ? "another platform" : "no store yet"}</span>`,
-      facts: [["System images", d.root && !d.wrong_platform ? d.root : ""],
-              ["Platform", d.wrong_platform ? `${d.platform}: the Android tools are packaged for ${d.wrong_platform}` : ""]]})}
+      // Another platform is its notice's to say; where the images
+      // are kept is said in their own section. The node's images at a
+      // glance on its status line, in this head as every page's is:
+      // how many, the AVDs built on them, the
+      // levels its projects need and have none of, the room left.
+      line: !d.wrong_platform && d.known !== false ? [
+        {label: (d.images || []).length === 1 ? "image" : "images", value: (d.images || []).length},
+        (n => ({label: n === 1 ? "AVD" : "AVDs", value: n, sub: (d.images || []).length === 1 ? "built on it" : "built on them"}))(
+          (d.images || []).reduce((n, im) => n + (im.avds || []).length, 0)),
+        {label: "levels needed", value: (d.needed || []).length, tone: (d.needed || []).length ? "warn" : "", omit: !(d.needed || []).length},
+        // Storage's reading of a size (sgb), TB past ten of them.
+        {label: "free", value: typeof d.free_mb === "number" ? sgb(d.free_mb) : "",
+         sub: "on the store", omit: typeof d.free_mb !== "number"},
+      ] : []})}
     ${
     // Warnings in the notice voice, an action a button beside it rather than
-    // a link in the prose (R218 step 24).
+    // a link in the prose.
     stale ? `<div class="field"><div class="notice warn">${esc(staleWhy(pnode))}. Nothing changes here until it is.</div></div>` : ""}
     ${d.wrong_platform ? `<div class="field"><div class="notice warn emneed">${esc(d.name)} is ${esc(d.platform)},
       and the Android command-line tools and the emulator are packaged for ${
       esc(d.wrong_platform)}: no system image can run there.</div></div>`
       : (d.missing || []).length ? `<div class="field"><div class="notice warn emneed">${esc(d.name)} has no ${
       esc(d.missing.join(" or "))} yet. <button type="button" id="emuToTc">Install from the Library</button></div></div>` : ""}
-    ${
-    // The node's images at a glance (R216): how many, the AVDs built on
-    // them, the levels its projects need and have none of, the room left.
-    !d.wrong_platform && d.known !== false ? statTiles([
-      {label: "images", value: (d.images || []).length},
-      {label: "AVDs", value: (d.images || []).reduce((n, im) => n + (im.avds || []).length, 0), sub: "built on them"},
-      {label: "levels needed", value: (d.needed || []).length, tone: (d.needed || []).length ? "warn" : "", omit: !(d.needed || []).length},
-      // Storage's reading of a size (sgb), TB past ten of them (B842).
-      {label: "free", value: typeof d.free_mb === "number" ? sgb(d.free_mb) : "",
-       sub: "on the store", omit: typeof d.free_mb !== "number"},
-    ]) : ""}
     ${(d.needed || []).map(nd => `<div class="field"><div class="notice warn emlevel">${esc(nd.projects.join(", "))} compile${
       nd.projects.length === 1 ? "s" : ""} against ${esc(nd.level)} and no image of that level is here${
       nd.pick ? `: ${esc(nd.pick)} below is the plain one` : ""}.</div></div>`).join("")}
     ${job.state === "failed" && job.error ? `<div class="tchead bad">${
       job.action === "remove" ? "Removing" : "Adding"} ${esc(job.image)} failed: ${esc(job.error)}.
       The Jobs page has its log.</div>` : ""}
-    ${d.wrong_platform ? "" : emuSections((d.images || []).length
+    ${d.wrong_platform ? "" : emuSections(((d.images || []).length
       ? `<div class="tcs">${d.images.map(im => emuRow(im, held)).join("")}</div>`
       : `<div class="tchead">${d.known === false
           ? `${esc(d.name)} has not reported its system images yet.`
-          : `No image yet: ${esc(d.name)}'s emulator has nothing to boot.`}</div>`,
+          : `No image yet: ${esc(d.name)}'s emulator has nothing to boot.`}</div>`)
+      + (d.root ? `<div class="hint emroot">Kept in <code>${esc(d.root)}</code>.</div>` : ""),
       (d.images || []).length ? `${d.images.length}` : "none",
       emuAddRows(d, held) + `<div class="hint tcterms">Adding an image accepts
       <a href="https://developer.android.com/studio/terms" target="_blank" rel="noreferrer">Google's
@@ -314,7 +316,7 @@ function renderEmulatorInto(i){
   // finish between two revision polls, and the tab would go from idle to
   // done without ever saying "adding". The index being read is not one: its
   // landing moves the emulator revision, which reads the tab again, and a
-  // timer beside it made an open ask twice (B757).
+  // timer beside it made an open ask twice.
   clearTimeout(emuPoll);
   if (job.running) emuPoll = setTimeout(loadEmulator, 1000);
   if ((job.running || d.loading) && !tcDotsTimer) tcDotsTimer = setInterval(tcTickDots, 400);
@@ -335,9 +337,11 @@ async function emuAct(action, image, btn){
   else {
     if (many) image.forEach(id => emuTicked.delete(id));
     if (action === "add") emuSelecting = false;
-    notify(`${action === "add" ? "adding" : "removing"} ${many && image.length > 1
-      ? `${image.length} images` : (many ? image[0] : image)} on ${
-      emu?.name || "the node"}; this can take minutes`);
+    // Behind a job already writing the store it is queued, never refused
+    // (toolchains.store_gate), and the answer's `waits` says so.
+    const what = `${action === "add" ? "adding" : "removing"} ${many && image.length > 1
+      ? `${image.length} images` : (many ? image[0] : image)} on ${emu?.name || "the node"}`;
+    notify(j.waits ? queuedSaid(what, "the job running there") : `${what}; this can take minutes`);
   }
   loadEmulator();
 }

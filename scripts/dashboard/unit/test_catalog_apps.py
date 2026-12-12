@@ -1,4 +1,4 @@
-"""Docker apps in the catalog (R170 step 7): an app entry's folder fetched at
+"""Docker apps in the catalog: an app entry's folder fetched at
 the commit the signed index pins, its archive's sha256 checked; bbapp.json
 and compose.yml read from it and the compose held to a person's own app's
 rules; kept with the entry's tier and pin, so New container offers it; and
@@ -44,7 +44,7 @@ class CatalogApps(unittest.TestCase):
         tar = git(str(repo), "archive", "--format=tar", "HEAD", "packs/apps/whoami")
         self.entry = {"name": "whoami", "kind": "app", "url": f"file://{repo}", "commit": self.commit,
                       "sha256": hashlib.sha256(tar).hexdigest(), "path": "packs/apps/whoami", "tier": "vetted", "about": "A tiny web server."}
-        self.env = mock.patch.dict(os.environ, {"BB_TOOLPACKS_FILE_URLS": "1"})
+        self.env = mock.patch.dict(os.environ, {"AERIE_TOOLPACKS_FILE_URLS": "1"})
         self.env.start()
         self.addCleanup(self.env.stop)
 
@@ -64,11 +64,11 @@ class CatalogApps(unittest.TestCase):
     def test_the_library_offers_it_until_it_is_kept(self):
         idx = {"packs": [self.entry]}
         tc = {"items": [], "platform": "linux/amd64"}
-        rows = library.rows(tc, [], [], idx, {})
+        rows = library.rows(tc, [], idx, {})
         card = next(r for r in rows if r["name"] == "whoami")
         self.assertEqual((card["kind"], card["verb"], card["tier"]), ("app", "install", "vetted"))
         self.assertEqual(card["catalog"]["commit"], self.commit)
-        kept = library.rows(tc, [], [{"id": "whoami", "name": "whoami", "what": "x", "port": 8089, "tier": "vetted"}], idx, {})
+        kept = library.rows(tc, [{"id": "whoami", "name": "whoami", "what": "x", "port": 8089, "tier": "vetted"}], idx, {})
         self.assertEqual(len([r for r in kept if r["name"] == "whoami"]), 1, "kept, it is the app's own card alone")
         self.assertNotIn("catalog", next(r for r in kept if r["name"] == "whoami"))
 

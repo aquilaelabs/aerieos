@@ -90,13 +90,13 @@ jobs:
         # log that vanishes with the container is no use for the question
         # "what broke while I was away".
         run: |
-          # Where the log is kept. On a node, BB_CI_LOG_DIR: the runner's
+          # Where the log is kept. On a node, AERIE_CI_LOG_DIR: the runner's
           # .env names the node's data store, which a session there can read
           # (the runner's own home is 0700 to it). Then /config on the
           # controller, because it survives an image update; the home is the
           # fallback. `aerie ci-log` resolves the same three in the same order,
           # and fetches across when the run was on a node.
-          dir="${BB_CI_LOG_DIR:-}"
+          dir="${AERIE_CI_LOG_DIR:-}"
           if [ -z "$dir" ]; then
             if [ -w /config ]; then dir=/config/ci-logs; else dir="$HOME/ci-logs"; fi
           fi
@@ -163,12 +163,12 @@ jobs:
 
       - name: aerie lint
         # The checkout's own, on this runner and not relayed to a controller
-        # (BB_RELAYED), with a missing tool a failure and never a skip
-        # (BB_LINT_STRICT): one set of checks, the one a session runs before
+        # (AERIE_RELAYED), with a missing tool a failure and never a skip
+        # (AERIE_LINT_STRICT): one set of checks, the one a session runs before
         # it pushes, so passing there is passing here.
         env:
-          BB_RELAYED: "1"
-          BB_LINT_STRICT: "1"
+          AERIE_RELAYED: "1"
+          AERIE_LINT_STRICT: "1"
         run: bash scripts/aerie lint 2>&1 | tee -a "$CI_LOG"
 
       - name: Close the log
@@ -201,7 +201,7 @@ jobs:
 
       - name: Open a log this container can read afterwards
         run: |
-          dir="${BB_CI_LOG_DIR:-}"
+          dir="${AERIE_CI_LOG_DIR:-}"
           if [ -z "$dir" ]; then
             if [ -w /config ]; then dir=/config/ci-logs; else dir="$HOME/ci-logs"; fi
           fi
@@ -224,7 +224,7 @@ jobs:
 
       - name: The unit tier
         env:
-          BB_RELAYED: "1"
+          AERIE_RELAYED: "1"
         run: bash scripts/aerie tests unit 2>&1 | tee -a "$CI_LOG"
 
       - name: Close the log

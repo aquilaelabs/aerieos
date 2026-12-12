@@ -24,6 +24,7 @@ operator is still looking at, not in a job they have to go and read.
 The server imports this and hands it the helpers it needs; nothing here reaches
 back into the server.
 """
+import sys
 import contextlib
 import json
 import os
@@ -40,7 +41,10 @@ import urllib.parse
 import zipfile
 from pathlib import Path
 
+import git as gitview
 import gitcreds
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product
 import membership
 
 # Which git host a remote is on, and the two things a host can be asked that
@@ -50,6 +54,7 @@ import membership
 import forges
 import registry
 import statefile
+import refusals
 
 # A personal access token belonging to ONE project.
 #
@@ -64,7 +69,7 @@ import statefile
 # shielded the way the ssh keys are. Those are served by a root-owned agent and
 # cannot be read; this is a 0600 file owned by the same user a shell runs as.
 TOKEN_RE = re.compile(r"[A-Za-z0-9_.-]{8,255}")
-# Told when a project's token is stored or forgotten (R188): the server
+# Told when a project's token is stored or forgotten: the server
 # measures the new one on the git host, or drops the old one's measure.
 token_changed = None
 
@@ -94,12 +99,12 @@ def write_token(project, token, host, scheme="https", user="", uid=""):
     # Percent-encoded, the way git's own credential-store writes a line: it
     # decodes on the way back, and a token carrying a / or an @ written raw
     # would be read as part of the host, matching nothing.
-    # Kept by gitcreds, sealed under the install key where there is one
-    # (R135), and handed to git by its helper rather than git's own store.
+    # Kept by gitcreds, sealed under the install key where there is one,
+    # and handed to git by its helper rather than git's own store.
     q = lambda x: urllib.parse.quote(x, safe="")  # noqa: E731
     line = f"{scheme}://{q(user or 'oauth2')}:{q(token)}@{host}"
     # The person who gave it keeps it, in their own key store, and the
-    # project is linked to it (the operator, 27 Oct); with nobody, or no
+    # project is linked to it; with nobody, or no
     # install key to seal their store with, it is the project's own.
     if uid:
         got = gitcreds.keep_for(project, uid, line, user or "")
@@ -108,6 +113,86 @@ def write_token(project, token, host, scheme="https", user="", uid=""):
     gitcreds.write_line(project, line)
     _changed(project)
     return gitcreds.helper(project)
+
+
+def _line_parts(line):
+    """(user, token) of a credential line as write_token writes one, each
+    decoded; ("", "") for anything else."""
+    m = re.match(r"https?://([^:@/]*):([^@/]*)@", str(line or ""))
+    return (urllib.parse.unquote(m.group(1)), urllib.parse.unquote(m.group(2))) if m else ("", "")
+
+
+# What a kept token's row says of a repository, by the host's own answer.
+_REACH_SAID = {True: "reaches this repository",
+               None: "whether it reaches this repository is seen when it is used",
+               False: ""}
+
+
+def kept_tokens(uid, url, forge_id=""):
+    """The asker's own kept tokens for the host `url` names, each with what
+    the host says of it for that repository, the ones that reach it first:
+    ({"tokens": [{id, login, at, reaches, said}], "host"}, 200). `reaches`
+    is True where the host shows the repository to the token, False where
+    it refuses the token itself, and None where it cannot be told (a
+    repository not made yet, a host with no API to ask, a store that is
+    locked). Never a token: a row is offered to be used, not read."""
+    addr = forges.parse(str(url or "").strip())
+    if not addr:
+        return {"tokens": [], "host": ""}, 200
+    host, path, scheme = addr["host"], addr["path"], addr["scheme"]
+    forge = forges.get(forge_id) or forges.forge_of(host)
+    rows = []
+    for f in gitcreds.kept(uid, host):
+        row = {"id": f["id"], "login": f.get("login") or "", "at": f.get("at") or 0, "reaches": None, "said": ""}
+        user, token = _line_parts(gitcreds.kept_line(uid, f["id"], why=f"asked which of their tokens reaches {path}"))
+        if not token:
+            row["said"] = "your key store is locked: unlock it under You to use this one"
+            row["locked"] = True
+        elif not forges.api_base(forge, host, scheme):
+            row["said"] = "not asked: this host has no way to ask from here, so the link itself is the test"
+        else:
+            got = forges.token_access(forge, host, token, path, scheme)
+            miss = got["missing"]
+            refused = next((m for m in miss if m.startswith("a token")), "")
+            unseen = next((m for m in miss if m.startswith("access to")), "")
+            # What stops a push, as against what only narrows one (a classic
+            # token without the workflow scope still pushes everything but a
+            # workflow's change).
+            short = next((m for m in miss if not m.startswith(("a token", "access to", "the workflow scope"))), "")
+            unasked = next((n for n in got["notes"] if "could not be asked" in n), "")
+            if refused:
+                row["reaches"], row["said"] = False, f"{forge['name']} no longer accepts it"
+            elif unseen:
+                row["said"] = f"{forge['name']} shows it no repository at {path}: it does not reach it, or the repository is not made yet"
+            elif short:
+                row["said"] = f"it reads this repository and cannot push to it: it lacks {short[:160]}"
+            elif unasked:
+                row["said"] = unasked[:200]
+            else:
+                row["reaches"] = True
+                narrow = next((m for m in miss if m.startswith("the workflow scope")), "")
+                if narrow:
+                    row["said"] = "reaches this repository, without the workflow scope: a change under .github/workflows is refused"
+        row["said"] = row["said"] or _REACH_SAID[row["reaches"]]
+        rows.append(row)
+    order = {True: 0, None: 1, False: 2}
+    rows.sort(key=lambda r: (order[r["reaches"]], -int(r["at"] or 0)))
+    return {"tokens": rows, "host": host}, 200
+
+
+def _kept_token(req, host, why, project=""):
+    """(token, user, error) of the kept entry a request picked (`account`, an
+    id of the asker's own key store) for `host`: the pick opened for this
+    one use. ("", "", "") where the request picked none."""
+    fid, uid = _field(req, "account").strip(), str(req.get("_uid") or "")
+    if not fid:
+        return "", "", ""
+    if not uid or not any(f["id"] == fid for f in gitcreds.kept(uid, host)):
+        return "", "", f"that is not a token you keep for {host}"
+    user, token = _line_parts(gitcreds.kept_line(uid, fid, why=why, project=project))
+    if not token:
+        return "", "", "your key store is locked, so the token kept there cannot be used: unlock it under You, or type a token here"
+    return token, user, ""
 
 
 def token_target(project):
@@ -125,7 +210,7 @@ def token_helper(project):
 
 def token_helpers(project, uid=""):
     """The helpers for git work on the project, the acting account's own
-    first (R154), then the project's."""
+    first, then the project's."""
     return gitcreds.helpers(project, uid)
 
 
@@ -143,8 +228,7 @@ def unscope(dest):
     or fails with a message about a terminal. Reset it and https simply has no
     credential, which is the truth being recorded.
     """
-    run(["git", "-C", str(dest), "config", "--local",
-         "--replace-all", "credential.helper", ""], timeout=15)
+    gitview.config_set(dest, "credential.helper", "")
 
 
 def _scope_to_token(dest, helper):
@@ -155,10 +239,7 @@ def _scope_to_token(dest, helper):
     and the repository quietly authenticates with the shared PAT instead,
     which is the arrangement this exists to get away from.
     """
-    run(["git", "-C", str(dest), "config", "--local",
-         "--replace-all", "credential.helper", ""], timeout=15)
-    run(["git", "-C", str(dest), "config", "--local",
-         "--add", "credential.helper", helper], timeout=15)
+    gitview.config_set(dest, "credential.helper", "", helper)
 
 
 def keyname_ok(req):
@@ -218,7 +299,7 @@ HOME = None
 write_json = None
 after_create = None
 # (name, value, env) -> version.init's answer: the first VERSION, committed,
-# for a project born with a starting version (the operator, 25 Sep).
+# for a project born with a starting version.
 first_version = None
 # What create_from_dialog() and the pins need from the server: the one lock
 # every read-edit-write of the server's state files takes, an account taking
@@ -230,13 +311,13 @@ set_prefs = None
 # brief.write: the brief a new project is made with, kept in its tree for the
 # first Claude session rather than written into CLAUDE.md.
 brief_writer = None
-# What a create that never took leaves elsewhere, put away (B93, B95): its
+# What a create that never took leaves elsewhere, put away: its
 # settings, its owner and the owner role (server: prefs.forget,
 # membership.forget_project).
 unmade = None
 # ...and what a project deleted for good leaves on the accounts: its owner
 # and the owner role (membership.forget_project); its settings stay under
-# the directory, which is never handed out again (R154).
+# the directory, which is never handed out again.
 purged = None
 
 
@@ -262,7 +343,7 @@ def configure(*, run, workspace, agent_keys, gh_authed, ensure_deploy_alias,
         STATE=Path(state), HOME=Path(home), write_json=write_json,
         after_create=after_create)
     # The tokens' keeper, here for a caller with no server (a bb verb):
-    # where they are; the server adds the install key's seal (R135).
+    # where they are; the server adds the install key's seal.
     gitcreds.configure(state=state)
     # The peer library takes the same runner: it shells out to `ssh -G` to
     # resolve a deploy-key alias, and to nothing else.
@@ -274,7 +355,7 @@ def rename(req):
     """Rename a project: the name it is shown under, and with it, in the same
     dialog, its remote's credential, authentication and address.
 
-    Since R154 a rename moves nothing on disk. The directory is the
+    A rename moves nothing on disk. The directory is the
     project's for good and every store, session, container and Claude Code
     path keys by it, so the registry's shown name is all that changes, and
     nothing that holds the project has to be asked to let go first.
@@ -290,16 +371,16 @@ def rename(req):
     # the same breath. The write is the intention worth honoring.
     clear = bool(req.get("clear_token")) and not token
     # The project's git access linked to the asking account's own token for
-    # its remote's host (R154); `_uid` is the server's, never the page's.
+    # its remote's host; `_uid` is the server's, never the page's.
     link_mine = bool(req.get("link_account")) and not token and not clear
-    # The asking account's own token no longer given to the project (R159);
+    # The asking account's own token no longer given to the project;
     # the others who gave theirs stay.
     unlink_mine = bool(req.get("unlink_mine")) and not token and not clear and not link_mine
     # The same repository's new address, after its owner was renamed on the
     # host (set_address); "" leaves the remote where it points.
     address = _field(req, "address").strip()
     if not old or not PROJECT_NAME.fullmatch(old):
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     if auth and auth not in ("https", "ssh", "none"):
         return {"error": "that is not an authentication mode"}, 400
     src = WORKSPACE / old
@@ -406,7 +487,7 @@ def rename(req):
 PUSH_FILE = None            # set in configure(), beside the rest
 
 
-# Read once while the same file (R228 step 1).
+# Read once while the same file.
 _push = statefile.Store(lambda: STATE / "push-rights.json", write=lambda: write_json, cached=True)
 
 
@@ -493,8 +574,18 @@ def push_how(project):
 
 def origin_url(dest):
     """The origin remote's URL, or "" if there is no origin to ask about."""
-    r = run(["git", "-C", str(dest), "remote", "get-url", "origin"], timeout=15)
-    return r["out"].strip() if r["code"] == 0 else ""
+    return gitview.config_get(dest, "remote.origin.url").strip()
+
+
+def ci_repo_name(project):
+    """The name a space's CI logs are filed under: its origin's repository,
+    without .git, read from the controller's own tree, or "". A node's view
+    binds that folder by this name and never by the one in the node's copy,
+    which a session of the space writes."""
+    path = repo_path_of(origin_url(WORKSPACE / project)) if WORKSPACE else ""
+    name = path.rsplit("/", 1)[-1] if path else ""
+    name = name[:-4] if name.endswith(".git") else name
+    return name if re.fullmatch(r"[A-Za-z0-9._-]{1,100}", name) and not name.startswith(".") else ""
 
 
 def scoped_to_token(dest, project):
@@ -507,9 +598,8 @@ def scoped_to_token(dest, project):
     """
     if not gitcreds.path(project).is_file():
         return False
-    r = run(["git", "-C", str(dest), "config", "--local",
-             "--get-all", "credential.helper"], timeout=15)
-    return r["code"] == 0 and gitcreds.names_helper(r["out"], project)
+    helpers = gitview.config_get(dest, "credential.helper", every=True)
+    return bool(helpers) and gitcreds.names_helper("\n".join(helpers), project)
 
 
 def remote_auth(dest, project=""):
@@ -576,6 +666,9 @@ def auth_options(project, dest):
             # as the alias, which is what the field will keep.
             "url": origin_url(dest),
             "token": bool(token_helper(project)),
+            # A token kept as the project's own, from before tokens were each
+            # person's: its owner may clear it.
+            "own": bool(gitcreds.own_line(project)),
             # Either it is on ssh already, or it was and we kept the URL. A
             # project that has only ever been https has no alias and no key
             # picked, and offering "deploy key" would be offering to build
@@ -585,11 +678,11 @@ def auth_options(project, dest):
             # its public half and where the host takes it.
             "deploy": deploy_key_of(project, dest),
             # ...or a person's own token, the project linked to their key
-            # store (R154): whose, and for which host.
+            # store: whose, and for which host.
             "linked": dict(zip(("uid", "host"), gitcreds.linked_to(project), strict=True))}
 
 
-# ---- a project's own deploy key (the operator, 12 Oct) -----------------------
+# ---- a project's own deploy key -----------------------
 #
 # Made or pasted in the project's settings, beside the access token, rather
 # than only dropped into /secrets/ssh by hand (which still works, and whose
@@ -632,12 +725,12 @@ def _key_helper(argv, text=None):
         return "", f"the deploy-key helper did not run: {e}"
     if p.returncode != 0:
         said = (p.stderr or p.stdout).strip().splitlines()
-        return "", re.sub(r"^\[builderbot\] ERROR: ", "", said[-1] if said else f"exit {p.returncode}")[:200]
+        return "", re.sub(r"^ERROR: ", "", product.unsaid(said[-1])[1] if said else f"exit {p.returncode}")[:200]
     return p.stdout.strip(), ""
 
 
 def deploy_keys_seal_all(again=False):
-    """The pass an install key's change runs over the deploy keys (R243),
+    """The pass an install key's change runs over the deploy keys,
     as it does over every store sealed under it (installkey.configure):
     the root helper seals again, under today's key, each one the key before
     sealed. How many it moved; an error raised, so the key before is kept
@@ -660,7 +753,7 @@ def deploy_key(project, action, text=""):
     (payload, status). A key made or kept is wired as the project's ssh
     remote to switch to (Deploy key, then Save); it does not switch."""
     if not PROJECT_NAME.fullmatch(project or "") or not (WORKSPACE / project).is_dir():
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     dest = WORKSPACE / project
     name = deploy_key_name(project)
     if action == "key-forget":
@@ -704,17 +797,19 @@ def _same_repository(dest, url):
     already has: an owner renamed on the host keeps every commit, while a
     typo or another repository has none of them. A fork shares them too,
     which is why this is the operator's control and says what it checked."""
-    r = run(["git", "-C", str(dest), *gitcreds.git_c(Path(dest).name), "ls-remote", "--heads", "--", url],
-            timeout=60, env=_git_env(), split_err=True)
-    if r["code"] != 0:
-        said = (r["err"] or r["out"]).strip().splitlines()
-        return f"could not reach {url}: " + (said[-1][:200] if said else f"git said nothing (exit {r['code']})")
-    tips = [ln.split()[0] for ln in r["out"].splitlines() if len(ln.split()) == 2]
+    r = gitview.read_run(dest, *gitcreds.git_c(Path(dest).name), "ls-remote", "--heads", "--", url,
+                         timeout=60, env={**_git_env(), "GIT_TERMINAL_PROMPT": "0"})
+    if r is None:
+        return f"could not reach {url}: {gitview.unsafe(dest) or 'this space has no repository to ask from'}"
+    if r.returncode != 0:
+        said = (r.stderr or r.stdout).strip().splitlines()
+        return f"could not reach {url}: " + (said[-1][:200] if said else f"git said nothing (exit {r.returncode})")
+    tips = [ln.split()[0] for ln in r.stdout.splitlines() if len(ln.split()) == 2]
     if not tips:
         return (f"{url} has no branches, so nothing shows it is this repository; "
                 "an empty repository is linked with Unlink and Link instead")
     for sha in tips:
-        if run(["git", "-C", str(dest), "cat-file", "-e", f"{sha}^{{commit}}"], timeout=15)["code"] == 0:
+        if gitview.read(dest, "cat-file", "-e", f"{sha}^{{commit}}", timeout=15) is not None:
             return ""
     return (f"the repository at {url} shares no commit with this space, so it is not "
             "this repository at a new address; a different repository is linked with "
@@ -762,7 +857,7 @@ def set_address(project, dest, url):
     why = _same_repository(dest, moved_to)
     if why:
         return "", why
-    r = run(["git", "-C", str(dest), "remote", "set-url", "origin", moved_to], timeout=15)
+    r = gitview.config_set(dest, "remote.origin.url", moved_to)
     if r["code"] != 0:
         return "", f"could not rewrite the remote: {r['out'].strip()[:200]}"
     d = load_push()
@@ -794,8 +889,8 @@ def set_auth(project, dest, mode):
     if mode == now:
         return "", ""                       # already there; not worth an error
     if mode == "https" and not token_helper(project):
-        return "", ("there is no access token stored for this space; "
-                    "set one in the same dialog and it can use it")
+        return "", ("nobody has given this space a token yet: "
+                    "give yours in the same section and it can use it")
     if mode == "ssh":
         url = _remembered_ssh(project)
         if not url:
@@ -820,8 +915,7 @@ def set_auth(project, dest, mode):
         # :3000 written here as https://host would authenticate with nothing.
         stored = token_target(project) or {}
         url = f"{stored.get('scheme') or 'https'}://{stored.get('host') or host}/{repo}.git"
-    r = run(["git", "-C", str(dest), "remote", "set-url", "origin", url],
-            timeout=15)
+    r = gitview.config_set(dest, "remote.origin.url", url)
     if r["code"] != 0:
         return "", f"could not rewrite the remote: {r['out'].strip()[:200]}"
     if mode == "https":
@@ -937,7 +1031,7 @@ def trash(req):
     """
     name = _field(req, "name").strip()
     if not name or not PROJECT_NAME.fullmatch(name):
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     src = WORKSPACE / name
     if not src.is_dir():
         return {"error": f"{name} is not a space under the workspace"}, 400
@@ -1020,9 +1114,9 @@ def trash_list():
                 at = 0
         # `name-2` is the second delete of `name`; the original name is what
         # somebody is looking for, and what a restore would put back.
-        # Since R154 the directory is the project's own, never reused, and
+        # The directory is the project's own, never reused, and
         # goes back where it was; the name shown is the registry's.
-        # The project it was in (R138), and whether that one is still there
+        # The project it was in, and whether that one is still there
         # to go back into, or a restore has to be told where.
         was_in = registry.last_project(restore_dir(d.name))
         out.append({"name": d.name, "was": registry.label(d.name), "at": at,
@@ -1035,7 +1129,7 @@ def trash_list():
 
 def restore_dir(name):
     """Where a directory in the bin goes back to: the directory it was.
-    One deleted before ids (R154) and numbered then (X-2) was X, and goes
+    One deleted before ids and numbered then (X-2) was X, and goes
     back to X while X is free, its notebook being X's."""
     if (registry.get(name) or {}).get("legacy"):
         base = re.sub(r"-\d+$", "", name)
@@ -1068,7 +1162,7 @@ def trash_restore(req):
 
 
 def _rmtree_share(path, tries=5):
-    """rmtree on the projects share, which is FUSE on a NAS host (B39): a file
+    """rmtree on the projects share, which is FUSE on a NAS host: a file
     deleted while something holds it open becomes a .fuse_hidden one that
     vanishes, or turns up, while the tree is being taken apart. A file
     already gone is deleted as far as this is concerned, and a directory
@@ -1112,7 +1206,7 @@ def trash_purge(req):
         _rmtree_share(src)
     except OSError as e:
         return {"error": f"could not delete it: {e}"}, 500
-    # Gone for good, its directory still never handed out again (R154).
+    # Gone for good, its directory still never handed out again.
     registry.mark(name, "purged")
     if purged:
         with contextlib.suppress(Exception):  # the files are gone already; this is tidying
@@ -1267,8 +1361,8 @@ def dropped_at_restart():
 
 
 def _start(kind, name, fn):
-    """Hand one job to a thread, or queue it behind the one running (the
-    operator, 10 Nov: a press is never refused for another job). The caller
+    """Hand one job to a thread, or queue it behind the one running
+    (a press is never refused for another job). The caller
     has already validated everything. True."""
     with _lock:
         if _job["running"]:
@@ -1320,7 +1414,7 @@ def _claim(name, shown, into=""):
     """A new repository's directory recorded, and put into the project it
     was added to in the same breath: recorded alone, a status read during
     git init or an archive's unpack gave it a project of its own (the
-    server's _place), and the one it was added to was then refused (B402).
+    server's _place), and the one it was added to was then refused.
     Which project it may go into is the server's to check first."""
     registry.claim(name, shown)
     if into:
@@ -1348,7 +1442,7 @@ def create(req, env=None):
     mode = _field(req, "mode")
     if mode not in ("init", "clone"):
         return {"error": "unknown mode"}, 400
-    # Never on a stick (the operator, 1 Nov): held until the projects have
+    # Never on a stick: held until the projects have
     # a place on the machine's disks (nodes.workspace_held).
     why = held()
     if why:
@@ -1401,6 +1495,13 @@ def create(req, env=None):
         # or a newline in it would produce a credential store git reads as
         # something else entirely.
         token = _field(req, "token").strip()
+        # ...or one the asker already keeps for this host, picked in the
+        # form: opened for this clone, and kept as theirs as a typed one is.
+        kept_user = ""
+        if not token:
+            token, kept_user, why = _kept_token(req, addr["host"], f"cloned {addr['host']}/{addr['path']} as {name}", name)
+            if why:
+                return {"error": why}, 400
         if token and not TOKEN_RE.fullmatch(token):
             return {"error": "that does not look like an access token: "
                              "letters, digits, dots, dashes and underscores, "
@@ -1454,7 +1555,7 @@ def create(req, env=None):
     if not PROJECT_NAME.fullmatch(name):
         return {"error": "a name needs at least one letter or digit in it"}, 400
     # The name as typed is the one shown; the directory is the sanitized one,
-    # numbered when any project ever had it (R154), so a new project never
+    # numbered when any project ever had it, so a new project never
     # takes over an old one's notebook or containers.
     shown = registry.clean_name(_field(req, "name")) or name
     name = registry.new_dir(name)
@@ -1493,7 +1594,7 @@ def create(req, env=None):
         return _init(dest, name, about, _field(req, "version"), env)
     cred_scheme = "http" if mode == "clone" and addr["scheme"] == "http" else "https"
     helper = (write_token(name, token, addr["host"], cred_scheme,
-                          forges.cred_user(forge, addr["host"], token, cred_scheme), uid=str(req.get("_uid") or ""))
+                          kept_user or forges.cred_user(forge, addr["host"], token, cred_scheme), uid=str(req.get("_uid") or ""))
               if mode == "clone" and token else "")
     _start("clone", name, lambda: _clone(dest, key_url or url, helper, want_push))
     if want_push:
@@ -1505,13 +1606,17 @@ _mkdir_lock = threading.Lock()
 
 
 def _init(dest, name, about, version="", env=None):
-    r = run(["git", "init", "-b", "main", str(dest)], timeout=30)
+    # Through the Git view's guarded runs: the tree may be an archive
+    # somebody uploaded, and git run in a tree obeys what its .git names. An
+    # archive that brought its own history keeps it, made plain on the way in.
+    r = ({"code": 0, "out": ""} if gitview.is_repo(dest)
+         else gitview.run(dest, "init", "-b", "main", timeout=30))
     if r["code"] != 0:
         shutil.rmtree(dest, ignore_errors=True)             # made a moment ago
         _unmade(name)
         return {"error": r["out"].strip()[-2000:] or "git init failed"}, 500
     note = brief_writer(dest, about) if brief_writer else ""
-    # A starting version (the operator, 25 Sep): the tree as made is the
+    # A starting version: the tree as made is the
     # first commit, and VERSION at that number the second, the way the
     # Artifacts tab gives a project its first version, so a new project has
     # a history to count from the moment it exists. Blank asks for neither.
@@ -1520,10 +1625,9 @@ def _init(dest, name, about, version="", env=None):
     # it with no history and no version at all.
     version = str(version or "").strip()
     if version and first_version:
-        r = run(["git", "-C", str(dest), "add", "-A"], timeout=60)
+        r = gitview.run(dest, "add", "-A", timeout=60)
         if r["code"] == 0:
-            r = run(["git", "-C", str(dest), "commit", "-q", "--allow-empty", "-m", f"Start {name}"],
-                    timeout=60, env=env)
+            r = gitview.run(dest, "commit", "-q", "--allow-empty", "-m", f"Start {name}", timeout=60, env=env)
         if r["code"] != 0:
             note = f"{note or 'ready'}; not committed: {r['out'].strip()[-300:] or 'git commit failed'}"
         else:
@@ -1542,8 +1646,8 @@ def _init(dest, name, about, version="", env=None):
 # request then quotes: the two steps keep the JSON API's body cap where it
 # is, and an upload nobody follows up on is swept on the next one. The spool
 # is container-local on purpose: it holds nothing worth keeping.
-SPOOL = Path(os.environ.get("BB_ARCHIVE_SPOOL") or
-             os.path.join(tempfile.gettempdir(), "builderbot-archives"))
+SPOOL = Path(os.environ.get("AERIE_ARCHIVE_SPOOL") or
+             os.path.join(tempfile.gettempdir(), f"{product.SLUG}-archives"))
 ARCHIVE_MAX = 512 * 1024 * 1024        # the upload, on the wire
 UNPACKED_MAX = 4 * 1024 * 1024 * 1024  # what it may become on disk
 MEMBERS_MAX = 200_000
@@ -1695,7 +1799,62 @@ def unpack_archive(aid, dest):
             (SPOOL / f"{aid}.name").unlink()
     if n == 0:
         return {"error": f"{name} holds no files"}
+    _plain_git(dest)
     return {"files": n, "name": name}
+
+
+# What of an archive's own .git/config is kept: what says how the repository
+# is stored and where it came from. Everything else in that file is something
+# its writer wanted git to obey, and git obeys a program's name by running it.
+_GIT_KEEP = re.compile(r"core\.repositoryformatversion|extensions\.objectformat|"
+                       r"remote\.[^\n]+\.(url|fetch)|branch\.[^\n]+\.(remote|merge)")
+_GIT_RUNS = re.compile(r"^\s*(ext|fd)::|^-", re.I)
+
+
+def _plain_git(dest):
+    """An unpacked archive's own .git made plain: its history kept, and
+    nothing left in it that git would run or follow.
+
+    An archive is somebody else's folder, and a zip of a repository carries
+    its .git: hooks, a config that may name a program for every status
+    (core.fsmonitor) or a driver, git dirs of submodules with configs of
+    their own, pointers to another object store. The objects, the refs, the
+    index and where it was cloned from are data and stay; the rest goes
+    before any git meets the tree, here or in a session.
+    """
+    dot = Path(dest) / ".git"
+    if not os.path.lexists(dot):
+        return
+    if dot.is_symlink() or not dot.is_dir():
+        with contextlib.suppress(OSError):
+            dot.unlink()
+        return
+    for name in ("hooks", "modules", "worktrees"):
+        sub = dot / name
+        if sub.is_symlink():
+            sub.unlink()
+        else:
+            shutil.rmtree(sub, ignore_errors=True)
+    for name in ("commondir", "gitdir", "config.worktree", "objects/info/alternates", "objects/info/http-alternates"):
+        with contextlib.suppress(OSError):
+            (dot / name).unlink()
+    cfg = dot / "config"
+    kept = []
+    if cfg.is_file() and not cfg.is_symlink():
+        got = subprocess.run(["git", "config", "--file", str(cfg), "--no-includes", "--list", "-z"],
+                             capture_output=True, text=True, timeout=10, check=False)
+        for item in (got.stdout or "").split("\0") if got.returncode == 0 else []:
+            key, _, val = item.partition("\n")
+            if _GIT_KEEP.fullmatch(key.lower()) and not _GIT_RUNS.search(val):
+                kept.append((key, val))
+    with contextlib.suppress(OSError):
+        cfg.unlink()
+    new = dot / "config.plain"
+    new.write_text("[core]\n\tbare = false\n\tfilemode = true\n", encoding="utf-8")
+    for key, val in kept:
+        subprocess.run(["git", "config", "--file", str(new), "--add", key, val],
+                       capture_output=True, timeout=10, check=False)
+    os.replace(new, cfg)
 
 
 class _Refused(Exception):
@@ -1808,12 +1967,92 @@ def _clone(dest, url, helper="", may_push_=False):
 
 # ---- linking --------------------------------------------------------------
 
-def link(req):
-    """Point an existing local repo at an *empty* repository and push.
+def allow_push(req):
+    """A space that has a remote and no push rights, as a clone made without
+    them has, given them where its remote is: (payload, status).
 
-    Empty-only is the safety property, and it is git's rather than any one
-    host's: `git ls-remote` must come back with no refs before anything is
-    pushed, so this can never write over a repository that already holds work.
+    By a token of the asker's (typed, or one they keep, picked) or by a
+    deploy key the agent holds. The credential is tried against the
+    repository for write first, a push that sends nothing (auth_test), so
+    rights are never recorded on a credential that cannot push; then the
+    rights are recorded, the read-only clone's refusing hook taken off, and
+    the remote spelled the way that credential is consulted. One space
+    pushes to a repository, as a clone and a link hold.
+    """
+    name = _field(req, "name").strip()
+    if not PROJECT_NAME.fullmatch(name or "") or not (WORKSPACE / name).is_dir():
+        return {"error": refusals.NO_SPACE}, 400
+    dest = WORKSPACE / name
+    url = origin_url(dest)
+    if not url:
+        return {"error": f"{name} has no remote: Link to a git host gives it one, with its push rights"}, 400
+    if may_push(name):
+        return {"error": f"{name} may push already"}, 400
+    host, path = forges.host_of(url), repo_path_of(url)
+    if not host or not path:
+        return {"error": "could not read the repository from this space's remote"}, 400
+    forge = forges.forge_of(host)
+    holder = push_holder(host.lower(), path.lower())
+    if holder and holder != name:
+        return {"error": f"{holder} already pushes to {host}/{path}, and one space pushes to a repository"}, 400
+    was = url
+    keyname = _field(req, "key").strip()
+    token = _field(req, "token").strip()
+    kept_user = ""
+    if not token:
+        token, kept_user, why = _kept_token(req, host, f"allowed {name} to push to {host}/{path}", name)
+        if why:
+            return {"error": why}, 400
+    if token:
+        got, code = auth_test(name, token)
+        if got.get("error"):
+            return got, code if code != 200 else 400
+        miss = got.get("missing") or []
+        # A push that sends nothing is the proof; with nothing committed to
+        # try one with, the host's own answer for the token is.
+        can = got.get("push") or (got.get("push") is None and got.get("read")
+                                  and not any(m.startswith(("write access", "a token", "access to", "the ")) for m in miss))
+        if not can:
+            return {"error": f"that token could not read {host}/{path}, so nothing was changed" if got.get("read") is False
+                    else f"{forge['name']} refused a push to {host}/{path} with that token, so nothing was changed", "missing": miss}, 400
+        scheme = "http" if url.startswith("http://") else "https"
+        user = kept_user or (forges.whoami(forge, host, token, scheme) if forges.can_create(forge) else "")
+        helper = write_token(name, token, host, scheme, user or forge["user"], uid=str(req.get("_uid") or ""))
+        if remote_auth(dest, name) == "ssh":
+            gitview.config_set(dest, "remote.origin.url", f"{scheme}://{host}/{path}.git")
+        if helper:
+            _scope_to_token(dest, helper)
+        how, said = "token", "your access token"
+    elif keyname:
+        match = next((k for k in agent_keys() if k["name"] == keyname), None)
+        if match is None:
+            return {"error": f"the agent holds no key named {keyname}"}, 400
+        alias = ensure_deploy_alias(match["name"], match["pub"], host)
+        gitview.config_set(dest, "remote.origin.url", f"git@{alias}:{path}.git")
+        got, code = auth_test(name)
+        if got.get("error") or not got.get("push"):
+            gitview.config_set(dest, "remote.origin.url", was)
+            return {"error": f"that key could not read {host}/{path}, so nothing was changed" if got.get("read") is False
+                    else f"{forge['name']} refused a push to {host}/{path} with that key, so nothing was changed",
+                    "missing": got.get("missing") or []}, 400
+        how, said = "key", "its deploy key"
+    else:
+        return {"error": "pushing needs an access token or a deploy key: a push has to authenticate somehow"}, 400
+    grant_push(name, host, path.lower(), how)
+    set_push_hook(dest, True)
+    _changed(name)
+    return {"ok": True, "name": name, "how": how, "said": f"{name} may push to {host}/{path} now, with {said}"}, 200
+
+
+def link(req):
+    """Point an existing local repo at a repository on a host and push what
+    the repository lacks.
+
+    Never over what it holds: `git ls-remote` says what is there, an empty
+    repository is pushed to as it is, and one that already holds work is
+    linked only where it holds this space's own history (_held_already),
+    with a push that is a fast-forward or no push at all. The safety is
+    git's rather than any one host's, so nothing here forces.
     The one thing it will create is a repo that does not exist at all (always
     private, and only where the host has an API to ask), because "not found"
     is the one answer that proves there is nothing there to harm.
@@ -1833,12 +2072,11 @@ def link(req):
     except OSError:
         here = set()
     if name not in here:
-        return {"error": f"unknown space: {name}"}, 400
+        return {"error": refusals.no_space(name)}, 400
     dest = str(WORKSPACE / name)
-    if run(["git", "-C", dest, "rev-parse", "--is-inside-work-tree"],
-           timeout=10)["out"].strip() != "true":
-        return {"error": f"{name} is not a git repository"}, 400
-    if run(["git", "-C", dest, "remote"], timeout=10)["out"].strip():
+    if not gitview.is_repo(dest):
+        return {"error": gitview.unsafe(dest) or f"{name} is not a git repository"}, 400
+    if gitview.remotes(dest):
         return {"error": f"{name} already has a remote; unlink it first"}, 400
     addr = forges.parse(url)
     if not addr:
@@ -1863,7 +2101,13 @@ def link(req):
     if bad:
         return {"error": bad}, 400
     pat = gh_authed() and forge["id"] == "github"
-    token = _field(req, "token").strip()
+    # A token typed wins over one picked from the asker's own key store,
+    # which is opened for this link and kept as theirs, as a typed one is.
+    token, kept_user = _field(req, "token").strip(), ""
+    if not token:
+        token, kept_user, why = _kept_token(req, host, f"linked {name} to {host}/{path}", name)
+        if why:
+            return {"error": why}, 400
     helper = ""
     user = ""
     if token:
@@ -1881,8 +2125,10 @@ def link(req):
             if not user:
                 return {"error": f"{forge['name']} does not accept that "
                                  f"token"}, 400
+        # A picked entry keeps its own user, so the line written is the one
+        # kept already and no second entry is made of it.
         helper = write_token(name, token, host, addr["scheme"],
-                             user or forge["user"], uid=str(req.get("_uid") or ""))
+                             kept_user or user or forge["user"], uid=str(req.get("_uid") or ""))
         remote = f"{addr['scheme']}://{host}/{path}.git"
     elif keyname:
         match = next((k for k in agent_keys() if k["name"] == keyname), None)
@@ -1922,23 +2168,22 @@ def unlink(req):
     """
     name = _field(req, "name").strip()
     if not name or not PROJECT_NAME.fullmatch(name):
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     dest = WORKSPACE / name
     if not dest.is_dir():
         return {"error": f"{name} is not a space under the workspace"}, 400
-    if run(["git", "-C", str(dest), "rev-parse", "--is-inside-work-tree"],
-           timeout=10)["out"].strip() != "true":
-        return {"error": f"{name} is not a git repository"}, 400
+    if not gitview.is_repo(dest):
+        return {"error": gitview.unsafe(dest) or f"{name} is not a git repository"}, 400
     # A clone or a link is writing this tree right now, and the remote it is
     # about to set is the one this would be removing.
     if busy_name() == name:
         return {"error": f"a job is working on {name}; let it finish or stop "
                          f"it first"}, 409
-    remotes = run(["git", "-C", str(dest), "remote"], timeout=10)["out"].split()
+    remotes = gitview.remotes(dest)
     if "origin" not in remotes:
         return {"error": f"{name} has no origin remote to unlink"}, 400
     was = origin_url(dest)
-    r = run(["git", "-C", str(dest), "remote", "remove", "origin"], timeout=15)
+    r = gitview.remote_remove(dest, "origin")
     if r["code"] != 0:
         return {"error": r["out"].strip()[:200] or "could not remove the "
                                                    "remote"}, 500
@@ -1971,9 +2216,106 @@ def _missing(blame):
     return any(w in low for w in _ABSENT)
 
 
+def _count(dest, a, b):
+    """How many commits `b` has that `a` has not, or 0 where git cannot say."""
+    out = gitview.read(dest, "rev-list", "--count", f"{a}..{b}", timeout=60)
+    return int(out.strip()) if out and out.strip().isdigit() else 0
+
+
+def _n(count, word="commit"):
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def _held_already(dest, remote, scope, env, listed, where):
+    """What a repository that already holds work is to this space, and what
+    a link may do with it: {kind, said, branch}. Decided by the two
+    histories and nothing else, and never by overwriting: a link sets the
+    remote and pushes only what the repository does not have, as a
+    fast-forward git itself refuses to make anything else.
+
+      same      its branch is at this space's commit: nothing to push
+      behind    every commit of its branch is one this space has: push the rest
+      beside    it has no branch of this name, and shares this space's
+                history: this branch is pushed as a new one beside its own
+      ahead     this space's commit is one it has, with more after it: nothing
+                is pushed, and the space pulls
+      apart     each has moved from a commit they share: nothing is pushed,
+                and the two are merged in the Git view first
+      other     no commit in common: refused, since anything pushed would
+                have to replace what is there
+      error     it could not be read: `said` is why
+    """
+    branch = (gitview.read(dest, "symbolic-ref", "--short", "-q", "HEAD", timeout=10) or "").strip()
+    here = (gitview.read(dest, "rev-parse", "-q", "--verify", "HEAD^{commit}", timeout=10) or "").strip()
+    tips = {}
+    for ln in listed.splitlines():
+        sha, _, ref = ln.partition("\t")
+        if ref.startswith("refs/heads/") and re.fullmatch(r"[0-9a-f]{40,64}", sha):
+            tips[ref[len("refs/heads/"):]] = sha
+    if not here:
+        return {"kind": "error", "branch": branch,
+                "said": f"{where} already holds work there and this space has no commit of its own yet: clone that repository as a new space instead"}
+    if not branch:
+        return {"kind": "error", "branch": "",
+                "said": "this space is on no branch (a detached commit): check a branch out in the Git view, then link"}
+    if not tips:
+        return {"kind": "error", "branch": branch,
+                "said": f"{where} holds tags or other refs there and no branch: nothing can be compared, so nothing is linked"}
+    # What it holds, brought here to be compared: its branches as this
+    # space's view of origin, which is where a link leaves them anyway. Read
+    # through the controller's own git dir, under the link's credential.
+    f = gitview.run(dest, *scope, "fetch", "--no-tags", "--", remote, "+refs/heads/*:refs/remotes/origin/*",
+                    env=env, timeout=1800, index=False, register=_register)
+    if f["code"] != 0:
+        return {"kind": "error", "branch": branch,
+                "said": f"what {where} holds there could not be fetched to compare: " + _why_git(f["out"])}
+    there = tips.get(branch, "")
+
+    def has(a, b):
+        r = gitview.read_run(dest, "merge-base", "--is-ancestor", a, b, timeout=60)
+        return r is not None and r.returncode == 0
+
+    def shared(a, b):
+        r = gitview.read_run(dest, "merge-base", a, b, timeout=60)
+        return r is not None and r.returncode == 0 and bool((r.stdout or "").strip())
+    if not there:
+        if any(shared(here, t) for t in tips.values()):
+            return {"kind": "beside", "branch": branch,
+                    "said": f"{where} holds this space's history and no branch called {branch}: {branch} is pushed as a new branch beside {', '.join(sorted(tips)[:3])}"}
+        return {"kind": "other", "branch": branch, "said": ""}
+    if there == here:
+        return {"kind": "same", "branch": branch, "said": f"{where}'s {branch} is at this space's commit: linked, with nothing to push"}
+    if has(there, here):
+        return {"kind": "behind", "branch": branch,
+                "said": f"{where}'s {branch} holds an earlier point of this space's history: {_n(_count(dest, there, here))} here that it lacks"}
+    if has(here, there):
+        return {"kind": "ahead", "branch": branch,
+                "said": f"linked, and nothing pushed: {where}'s {branch} has {_n(_count(dest, here, there))} this space lacks. Pull in the Git view"}
+    if shared(here, there):
+        return {"kind": "apart", "branch": branch,
+                "said": f"linked, and nothing pushed: {branch} has moved both here ({_n(_count(dest, there, here))}) and on {where} "
+                        f"({_n(_count(dest, here, there))}) since they were one. Merge origin/{branch} in the Git view, then Push"}
+    return {"kind": "other", "branch": branch, "said": ""}
+
+
+def _forget_fetched(dest):
+    """The branches a refused link fetched to compare, taken off again: the
+    space has no remote, so it keeps no view of one."""
+    listed = gitview.read(dest, "for-each-ref", "--format=%(refname)", "refs/remotes/origin", timeout=30) or ""
+    for ref in [x for x in listed.split() if x.startswith("refs/remotes/origin/")][:2000]:
+        gitview.run(dest, "update-ref", "-d", ref, timeout=30, index=False)
+
+
+def _why_git(out):
+    """git's own last line for a sentence, with no credential in it."""
+    said = [ln.strip() for ln in str(out or "").splitlines() if ln.strip()]
+    return re.sub(r"(https?://)[^@/\s]*@", r"\1", said[-1])[:240] if said else "git said nothing"
+
+
 def _link(dest, name, forge, host, path, remote, keyed, pat,
           helper="", token="", scheme="https", user=""):
-    """The worker half: prove the remote is empty, then set it and push.
+    """The worker half: read what the remote holds, then set it and push
+    what it lacks, never over anything it has.
 
     There is no lock around check-then-add: two racing links resolve at
     `git remote add`, which refuses a duplicate origin, and the loser's error
@@ -1984,7 +2326,8 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
     scope = ["-c", "credential.helper=", "-c", f"credential.helper={helper}"] if helper else []
     created = ""
     where = forge["name"]
-    _step("checking the repository is empty")
+    _step("reading what the repository holds")
+    held = None
     # split_err: emptiness is judged on stdout alone. ssh's first-contact
     # "Permanently added ..." note arrives on stderr with exit 0, and combined
     # it made a genuinely empty repository look occupied.
@@ -2023,10 +2366,24 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
         else:
             return blame[-2000:] or "cannot reach that repository", ""
     elif r["out"].strip():
-        return ("that repository is not empty: linking only targets empty "
-                "repositories, so nothing can be overwritten"), ""
+        # A repository that already holds work is linked where it holds this
+        # space's own history, and only ever added to: its stars, issues and
+        # pull requests are the repository's, and nothing here replaces it.
+        _step("comparing it with this space")
+        held = _held_already(dest, remote, scope, env, r["out"], where)
+        if _aborted():
+            _forget_fetched(dest)
+            return "stopped: nothing was changed", ""
+        if held["kind"] == "error":
+            _forget_fetched(dest)
+            return held["said"], ""
+        if held["kind"] == "other":
+            _forget_fetched(dest)
+            return (f"the repository at {host}/{path} holds work that shares no commit with this space, so nothing is "
+                    "linked: a push would have to replace what is there. Link the repository this space came from, "
+                    "or clone that one as a space of its own"), ""
 
-    a = run(["git", "-C", dest, "remote", "add", "origin", remote], timeout=10)
+    a = gitview.remote_add(dest, "origin", remote)
     if a["code"] != 0:
         return a["out"].strip() or "remote add failed", ""
     if helper:
@@ -2034,12 +2391,16 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
     # Linked is pushable: the push below is the proof, and the Git view's
     # Push and the Artifacts tab read this record.
     grant_push(name, host, path.lower(), "token" if token else "key")
-    if run(["git", "-C", dest, "rev-parse", "-q", "--verify", "HEAD"],
-           timeout=10)["code"] != 0:
+    if gitview.read(dest, "rev-parse", "-q", "--verify", "HEAD", timeout=10) is None:
         return "", created + "remote set; nothing committed yet, so nothing was pushed"
+    if held and held["kind"] in ("same", "ahead", "apart"):
+        # Nothing to push, or nothing that may be: the branch follows the
+        # repository's own from here, so Pull, Push and the Git view's
+        # ahead and behind read against it.
+        gitview.run(dest, "branch", f"--set-upstream-to=origin/{held['branch']}", held["branch"], timeout=30, index=False)
+        return "", held["said"]
     _step("pushing")
-    p = run(["git", "-C", dest, *scope, "push", "-u", "origin", "HEAD"],
-            timeout=1800, env=env, register=_register)
+    p = gitview.run(dest, *scope, "push", "-u", "origin", "HEAD", timeout=1800, env=env, register=_register, index=False)
     if _aborted():
         # The remote stays either way: it is correct configuration, and a push
         # is the retryable part, from here or from any shell.
@@ -2047,8 +2408,9 @@ def _link(dest, name, forge, host, path, remote, keyed, pat,
     if p["code"] != 0:
         return created + "the remote was set, but the push failed:\n" \
             + p["out"].strip()[-2000:], ""
-    branch = run(["git", "-C", dest, "symbolic-ref", "--short", "-q", "HEAD"],
-                 timeout=10)["out"].strip() or "HEAD"
+    branch = (gitview.read(dest, "symbolic-ref", "--short", "-q", "HEAD", timeout=10) or "").strip() or "HEAD"
+    if held:
+        return "", f"{held['said']}: pushed"
     return "", f"{created}pushed {branch}"
 
 
@@ -2065,7 +2427,7 @@ def create_from_dialog(req, *, env, account, may_node):
     if code != 200 or not body.get("name"):
         return body, code
     name = body["name"]
-    # Every repository is in a project (R138): the one named (Add a
+    # Every repository is in a project: the one named (Add a
     # repository on its card), which keeps its owner, node and dials, or
     # else one made for it under its name, which it takes them from.
     into = str(req.get("project") or "")
@@ -2082,7 +2444,7 @@ def create_from_dialog(req, *, env, account, may_node):
         pass
     elif not into:
         # One a status read placed while git init ran (the server's _place)
-        # is already in a project of its own: that one, not a second (B402).
+        # is already in a project of its own: that one, not a second.
         key = repos.project_of(name)
         if not key:
             made = repos.create(registry.label(name), folder=False)
@@ -2105,7 +2467,7 @@ def create_from_dialog(req, *, env, account, may_node):
             if r.get("error"):
                 body["note"] = f"{body.get('note') or 'ready'}; gates not set: {r['error']}"
         return body, code
-    # Taken on by whoever made it (the operator, 24 Sep), before the
+    # Taken on by whoever made it, before the
     # writes below: they ask whether this account may work on the
     # project, and an administrator's new one was not on their list, so
     # it came out read-only to them and the node the dialog picked was
@@ -2129,7 +2491,7 @@ def create_from_dialog(req, *, env, account, may_node):
     # ...and the gates (roadmap #27), the design's among them, when the dialog offered them:
     # the same write the settings dialog makes, so what a session may
     # enter into the notebook is decided where the project is made. As the
-    # project's defaults (R208 step 6): a project made around its
+    # project's defaults: a project made around its
     # repository takes what the dialog set as its own.
     gate = req.get("gate")
     if isinstance(gate, dict) and gate:
@@ -2153,11 +2515,11 @@ def create_from_dialog(req, *, env, account, may_node):
             r = set_prefs(name, scope="project", **{key: str(v)})
             if r.get("error"):
                 body["note"] = f"{body.get('note') or 'ready'}; {label} not set: {r['error']}"
-    # Not pinned: what Home shows is each person's to choose (the operator,
-    # 23 Oct), and the Projects page shows every project, pinned or not. An
+    # Not pinned: what Home shows is each person's to choose,
+    # and the Projects page shows every project, pinned or not. An
     # account that has never pinned anything still sees all of them there.
     # A clone that failed while the lines above ran was put away before its
-    # owner and settings were written: they go now too (B95).
+    # owner and settings were written: they go now too.
     if not registry.get(name) and unmade:
         with contextlib.suppress(Exception):
             unmade(name)
@@ -2179,13 +2541,9 @@ def _pins_file():
     return STATE / "pinned-projects.json"
 
 
-def _load_user_sets(path, legacy_list=False):
-    """Every account's set of names kept in `path`, {uid: [names]}, sorted.
-    `legacy_list` reads a file that is one flat list for everybody as
-    everyone's default under "*"."""
-    v = statefile.read_json(path)            # read once while the same file (R228 step 1)
-    if legacy_list and isinstance(v, list):
-        return {"*": sorted({x for x in v if isinstance(x, str)})}
+def _load_user_sets(path):
+    """Every account's set of names kept in `path`, {uid: [names]}, sorted."""
+    v = statefile.read_json(path)            # read once while the same file
     if not isinstance(v, dict):
         return {}
     return {k: sorted({x for x in names if isinstance(x, str)})
@@ -2200,31 +2558,17 @@ def _rename_in_sets(path, sets, old, new):
 
 
 def _load_pins():
-    """Every account's pinned set, {uid: [names]}. The file was one flat list
-    for everybody until 27 Sep; read as everyone's default under "*" once,
-    and written back keyed by account the first time anybody pins."""
-    return _load_user_sets(_pins_file(), legacy_list=True)
+    """Every account's pinned set, {uid: [names]}."""
+    return _load_user_sets(_pins_file())
 
 
-def load_project_pins(uid, fresh=False):
-    """This account's pinned set, or None when it has never pinned anything
-    and nobody's default stands. `fresh` is an account that starts with
-    nothing pinned (users.starts_unpinned): its no-entry is the empty set,
-    and the old everybody default under "*" is not its.
-
-    None is not the same as empty and the difference decides what a fresh
-    install looks like. No entry means this person has not had this thought
-    yet, so every project is pinned; an empty LIST means they unpinned the
-    last one on purpose, and a Home that quietly refilled itself would be
-    arguing with them. The pins are the person's, not the controller's (the
-    operator, 27 Sep): what is worth looking at from Home is a question each
-    account answers.
-    """
-    d = _load_pins()
-    if fresh and str(uid or "") not in d:
-        return []
-    v = d.get(str(uid or ""), d.get("*"))
-    return None if v is None else sorted({_key(x) for x in v})
+def load_project_pins(uid):
+    """This account's pinned set: what it pinned, nothing until it does
+    (a new user starts with nothing pinned and adds what they
+    want; migration 0040 gave each older account the set its Home showed).
+    The pins are the person's, not the controller's:
+    what is worth looking at from Home is a question each account answers."""
+    return sorted({_key(x) for x in (_load_pins().get(str(uid or "")) or [])})
 
 
 def save_project_pins(uid, names):
@@ -2233,22 +2577,17 @@ def save_project_pins(uid, names):
     write_json(_pins_file(), d)
 
 
-def pin(uid, name, on, fresh=False):
+def pin(uid, name, on):
     """Pin or unpin a project for one account, once the server has let a
     signed-in person: the pins are theirs. Unpinning something running a
     build leaves it running, and the Projects page still has every button.
-
-    The first unpin has to write the whole current set, not just remove
-    one: until then there is no entry, which means "all of them", and
-    saving a single removal would have read as "only this one is pinned".
     (payload, status)."""
     here = _projects_here()
     name = _key(name)
     if name not in here:
-        return {"error": f"unknown space: {name}"}, 400
+        return {"error": refusals.no_space(name)}, 400
     with lock:
-        pins = load_project_pins(uid, fresh)
-        names = here.copy() if pins is None else set(pins)
+        names = set(load_project_pins(uid))
         names.add(name) if on else names.discard(name)
         try:
             save_project_pins(uid, names)
@@ -2260,15 +2599,15 @@ def pin(uid, name, on, fresh=False):
 # ---------------------------------------------------------------------------
 # a person's own marks on projects: groups and colors
 
-# Labels a person puts on projects for their own view, and nothing else (the
-# operator, 18 Oct): a group keeps projects together on the Projects page,
+# Labels a person puts on projects for their own view, and nothing else:
+# a group keeps projects together on the Projects page,
 # a color is worn by a project's card, its tabs and its bar. Neither moves a
 # file or gates anything, and each account sees only its own: {uid:
 # {project: value}}, a file per kind.
 
 GROUP_MAX = 40
 MARK_FILES = {"group": "project-groups.json", "color": "project-colors.json"}
-# repos.key_of, handed over by the server (R138): pins, groups, colors,
+# repos.key_of, handed over by the server: pins, groups, colors,
 # locks and archives are a project's, kept by its key, and a repository
 # named is asked about through its project. Unset, every name is its own.
 key_of = None
@@ -2289,7 +2628,7 @@ def _keyed(d):
 
 
 def _projects_here():
-    """Every project a mark may be put on: each project's key (R138), and
+    """Every project a mark may be put on: each project's key, and
     each repository folder where there are none yet."""
     keys = set(registry.repos_keys())
     try:
@@ -2300,7 +2639,7 @@ def _projects_here():
 
 
 def _marks(kind):
-    d = statefile.read_json(STATE / MARK_FILES[kind])   # read once while the same file (R228 step 1)
+    d = statefile.read_json(STATE / MARK_FILES[kind])   # read once while the same file
     return d if isinstance(d, dict) else {}
 
 
@@ -2324,7 +2663,7 @@ def set_mark(kind, uid, name, value, start=None):
     rest are not lost. (payload, status)."""
     name = _key(name)
     if not name or name not in _projects_here():
-        return {"error": f"unknown space: {name}"}, 400
+        return {"error": refusals.no_space(name)}, 400
     with lock:
         d = _marks(kind)
         mine = _clean_marks(d.get(str(uid or ""), start))
@@ -2352,7 +2691,7 @@ def set_group(uid, name, group):
 
 
 def rename_group(uid, old, new):
-    """Rename one of this account's groups for every project in it (R273):
+    """Rename one of this account's groups for every project in it:
     a group is a person's own label, so nobody else's moves. A name already
     in use joins the two. (payload, status)."""
     old, new = " ".join(str(old or "").split()), " ".join(str(new or "").split())[:GROUP_MAX]
@@ -2374,7 +2713,7 @@ def rename_group(uid, old, new):
 
 def delete_group(uid, name):
     """Take one of this account's groups away, its projects with no group
-    again (the operator, 19 Oct): nobody else's moves. (payload, status)."""
+    again: nobody else's moves. (payload, status)."""
     name = " ".join(str(name or "").split())
     with lock:
         d = _marks("group")
@@ -2394,15 +2733,14 @@ def delete_group(uid, name):
 # the locks
 
 # Two lists on the /config volume, keyed by the project's directory, so a
-# rename (which moves only the name it is shown under) carries both (R119,
-# the operator, 23 Oct).
+# rename (which moves only the name it is shown under) carries both.
 #
 # ARCHIVED is out of sight and nothing else: the card folds into Archived at
 # the foot of the Projects page and leaves Home's pinned ones, and the project
 # keeps working for everybody on it. The project's owner or an administrator
 # archives one.
 #
-# LOCKED comes in two kinds (the operator, 23 Oct). Its owner's: nobody else
+# LOCKED comes in two kinds. Its owner's: nobody else
 # starts a session in it or writes to it, administrators included, and the
 # owner works on as before; the owner locks and unlocks it. An
 # administrator's: nobody at all, its owner included, until an administrator
@@ -2418,14 +2756,14 @@ def _archived_file():
 
 
 def _names(f):
-    v = statefile.read_json(f)               # read once while the same file (R228 step 1)
+    v = statefile.read_json(f)               # read once while the same file
     return sorted({x for x in v if isinstance(x, str)}) if isinstance(v, list) else []
 
 
 def rekey(old, new):
     """Each person's pin, group and color and the archive and lock kept
     under `old` (a repository, before it was put in a project) kept under
-    its project `new` instead (R138), as migration 0010 moves them."""
+    its project `new` instead, as migration 0010 moves them."""
     with lock:
         _rename_in_sets(_pins_file(), _load_pins(), old, new)
         for kind in MARK_FILES:
@@ -2447,7 +2785,7 @@ def rekey(old, new):
 
 def load_locks():
     """{name: {by, admin}}: every locked project and whose lock it is."""
-    v = statefile.read_json(_locks_file())   # read once while the same file (R228 step 1)
+    v = statefile.read_json(_locks_file())   # read once while the same file
     if not isinstance(v, dict):
         return {}
     return _keyed({k: {"by": str(r.get("by") or ""), "admin": bool(r.get("admin"))}
@@ -2495,8 +2833,8 @@ def _here(name):
 
 
 def app_flags(name, uid):
-    """What an app's project list says of a project's archive and lock
-    (R128): the Windows companion's device door and the VS Code extension's
+    """What an app's project list says of a project's archive and lock:
+    the Windows companion's device door and the VS Code extension's
     Files API, which carry neither otherwise. `locked_why` is the refusal
     when the lock holds this account out, "" when it does not."""
     held = locked_out(name, uid)
@@ -2509,7 +2847,7 @@ def lock_verb(name, on, by="", admin=False):
     kind: a name-checked write. The sessions it ends are the server's to
     end, which sees every node's. (payload, status)."""
     if not _here(name):
-        return {"error": f"unknown space: {name}"}, 400
+        return {"error": refusals.no_space(name)}, 400
     name = _key(name)
     with lock:
         locks = load_locks()
@@ -2529,7 +2867,7 @@ def archive_verb(uid, name, on):
     Archived on that person's Spaces page, and nothing else, for nobody
     else. (payload, status)."""
     if not _here(name):
-        return {"error": f"unknown space: {name}"}, 400
+        return {"error": refusals.no_space(name)}, 400
     name = _key(name)
     with lock:
         d = _load_archives()
@@ -2551,10 +2889,10 @@ def auth_answer(name):
     and one subprocess per dialog is nothing where one per project per poll
     is not. (payload, status)."""
     if not PROJECT_NAME.fullmatch(name or ""):
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     d = WORKSPACE / name
     if not d.is_dir():
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     return auth_options(name, d), 200
 
 
@@ -2567,17 +2905,16 @@ def _stored_token(project):
 
 
 def forge_target(name):
-    """What the git host is asked about for this project (R188): {forge,
+    """What the git host is asked about for this project: {forge,
     host, repo, scheme, token} from its remote and its stored token, or
     {error} saying what is missing. The token is the controller's to use
     and never leaves it."""
     if not PROJECT_NAME.fullmatch(name or ""):
-        return {"error": "unknown space"}
+        return {"error": refusals.NO_SPACE}
     d = WORKSPACE / name
     if not d.is_dir():
-        return {"error": "unknown space"}
-    written = run(["git", "-C", str(d), "config", "--get", "remote.origin.url"], timeout=15)
-    url = written["out"].strip() if written["code"] == 0 else ""
+        return {"error": refusals.NO_SPACE}
+    url = origin_url(d)
     if not url:
         return {"error": "this space has no remote"}
     host, repo = forges.host_of(url), repo_path_of(url)
@@ -2587,13 +2924,13 @@ def forge_target(name):
     if not forge.get("kind"):
         return {"error": f"{host or 'its host'} has no API AerieOS knows: git alone reaches it"}
     if not tok:
-        return {"error": "this space has no access token: link one under its settings, Git"}
+        return {"error": "you have not given this space a token: give yours under Repository in its notebook's Settings"}
     if not repo:
         return {"error": "could not read the repository from this space's remote"}
     # The repository the project was linked to, where it has one on record,
     # is the one asked about: the tree's origin is a session's to rewrite,
     # and pointed at another repository on the host it took the project's
-    # token there (B544). An origin that disagrees with it is refused.
+    # token there. An origin that disagrees with it is refused.
     rec = load_push().get(name) or {}
     if rec.get("repo"):
         if (str(rec.get("host") or host).lower(), str(rec["repo"]).lower()) != (str(host).lower(), str(repo).lower()):
@@ -2614,6 +2951,14 @@ _GIT_BOILERPLATE = re.compile(
     r"|Failed to add the host to the list of known hosts)", re.I)
 
 
+def _ran(r, repo):
+    """A guarded git read as this module's own runner answers one: {code,
+    out, err}; where nothing was run, why not."""
+    if r is None:
+        return {"code": 128, "out": "", "err": gitview.unsafe(repo) or "this space has no repository"}
+    return {"code": r.returncode, "out": r.stdout or "", "err": r.stderr or ""}
+
+
 def _git_said(r):
     """The line of git's that says why, for a sentence."""
     said = [ln.strip() for ln in (r.get("err", "") + "\n" + r.get("out", "")).splitlines()
@@ -2623,9 +2968,9 @@ def _git_said(r):
     return pick[:240] if pick else f"git said nothing (exit {r['code']})"
 
 
-def auth_test(name, typed=""):
+def auth_test(name, typed="", uid=None):
     """Can this project read and push with what it authenticates with now
-    (the operator, 7 Oct)? (payload, status).
+    ? (payload, status).
 
     git answers for every host and both credentials: `ls-remote` is the read
     and `push --dry-run` the write, which the host refuses at the
@@ -2635,25 +2980,36 @@ def auth_test(name, typed=""):
     asked. A token is also put to the host's API (forges.token_access) for
     what git cannot see. `typed` is a token typed in the dialog and not
     saved: it is tried in its place, over https, from a file of its own
-    that is gone when this returns.
+    that is gone when this returns. `uid`: whose token a token remote is
+    tried with, the asker's own as their pushes are.
     """
     if not PROJECT_NAME.fullmatch(name or ""):
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     d = WORKSPACE / name
     if not d.is_dir():
-        return {"error": "unknown space"}, 400
+        return {"error": refusals.NO_SPACE}, 400
     url = origin_url(d)
     if not url:
         return {"error": "this space has no remote to test"}, 400
     # As written, not as get-url rewrites it through a url.insteadOf: the
     # host and the path are the ones a token is filed and asked under.
-    written = run(["git", "-C", str(d), "config", "--get", "remote.origin.url"], timeout=15)
-    url = written["out"].strip() if written["code"] == 0 and written["out"].strip() else url
+    url = origin_url(d) or url
     host, repo = forges.host_of(url), repo_path_of(url)
     forge = forges.forge_of(host)
     mode = remote_auth(d, name)
     remote, scope, tmp = "origin", [], None
     stored = token_target(name) or {}
+    # Where a token is tried: as its stored line says, else as the remote
+    # itself is spelled, so a host reached over plain http is asked there.
+    scheme = stored.get("scheme") or ("http" if url.startswith("http://") else "https")
+    # A token remote is tried with the asker's own token, as their pushes
+    # are, never with whichever giver the repository's own helper finds.
+    if mode == "https" and not typed and uid is not None:
+        u = gitcreds.usable(name, uid)
+        if u.get("why"):
+            return {"error": "you have not given this space a token: type yours above and Test tries it"
+                    if not u.get("given") and not u.get("locked") else u["why"]}, 200
+        scope = gitcreds.git_c(name, uid, why="test")
     if typed:
         typed = typed.strip()
         bad = forges.token_ok(forge, typed)
@@ -2661,7 +3017,6 @@ def auth_test(name, typed=""):
             return {"error": bad}, 400
         if not repo or not host:
             return {"error": "could not read the repository from this space's remote"}, 400
-        scheme = stored.get("scheme") or "https"
         fd, tmp = tempfile.mkstemp(prefix="bb-authtest-")
         q = lambda x: urllib.parse.quote(x, safe="")  # noqa: E731
         with os.fdopen(fd, "w") as fh:
@@ -2669,13 +3024,12 @@ def auth_test(name, typed=""):
         scope = ["-c", "credential.helper=", "-c", f"credential.helper=store --file={tmp}"]
         remote = f"{scheme}://{stored.get('host') or host}/{repo}.git"
         mode = "typed"
-    what = {"ssh": "its deploy key", "https": "its access token", "typed": "the token typed here",
-            "none": "no credential (Authentication is Disabled)"}.get(mode, "what its remote says")
+    what = {"ssh": "its deploy key", "https": "your access token", "typed": "the token typed here",
+            "none": "no credential (Authentication is Off)"}.get(mode, "what its remote says")
     missing, notes = [], []
     env = _git_env()
     try:
-        r = run(["git", "-C", str(d), *scope, "ls-remote", "--heads", "--", remote],
-                timeout=60, env=env, split_err=True)
+        r = _ran(gitview.read_run(d, *scope, "ls-remote", "--heads", "--", remote, timeout=60, env={**env, "GIT_TERMINAL_PROMPT": "0"}), d)
         can_read = r["code"] == 0
         if not can_read:
             said = _git_said(r)
@@ -2690,14 +3044,14 @@ def auth_test(name, typed=""):
                                "under its Personal access tokens settings")
             else:
                 missing.append(f"read access: {said}")
-        has_head = run(["git", "-C", str(d), "rev-parse", "--verify", "-q", "HEAD"], timeout=15)["code"] == 0
+        has_head = gitview.read(d, "rev-parse", "--verify", "-q", "HEAD", timeout=15) is not None
         can_push = None
         if not has_head:
             notes.append("Nothing is committed yet, so a push could not be tried.")
         elif can_read:
-            r = run(["git", "-C", str(d), *scope, "push", "--dry-run", "--no-verify", "--porcelain",
-                     "--", remote, "HEAD:refs/heads/builderbot-access-check"],
-                    timeout=60, env=env, split_err=True)
+            r = _ran(gitview.read_run(d, *scope, "push", "--dry-run", "--no-verify", "--porcelain",
+                                      "--", remote, f"HEAD:refs/heads/{product.SLUG}-access-check",
+                                      timeout=60, env={**env, "GIT_TERMINAL_PROMPT": "0"}), d)
             can_push = r["code"] == 0
             if not can_push:
                 said = _git_said(r)
@@ -2708,8 +3062,7 @@ def auth_test(name, typed=""):
                     missing.append(f"write access: {said}")
         tok = typed or (_stored_token(name) if mode == "https" else "")
         if tok and repo:
-            got = forges.token_access(forge, stored.get("host") or host, tok, repo,
-                                      stored.get("scheme") or "https")
+            got = forges.token_access(forge, stored.get("host") or host, tok, repo, scheme)
             # The host's own answer says why a read was refused better than
             # git's line, so it takes that line's place; a refused push is
             # already said by git.

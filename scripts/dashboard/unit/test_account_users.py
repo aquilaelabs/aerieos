@@ -1,4 +1,4 @@
-"""Accounts as their own users on a node (R125): the sudo rule and the layout
+"""Accounts as their own users on a node: the sudo rule and the layout
 say so only once the agent is ready, tmux goes to the server a session is on,
 and bb-session holds each caller to its own account and refuses a terminal
 that is not proven."""
@@ -32,9 +32,9 @@ class Rules(unittest.TestCase):
         st = {"stores": {}}
         self.assertNotIn("ACCOUNT_USERS", agent.session_conf(st, "builder"))
         conf = agent.session_conf(st, "builder", False, {"controller": "https://c:7680", "pin": "sha256:ab",
-                                                         "bundle": "/usr/local/lib/builderbot/bundle/current"})
+                                                         "bundle": "/usr/local/lib/aerieos/bundle/current"})
         for line in ("ACCOUNT_USERS=on", "CONTROLLER=https://c:7680", "CONTROLLER_PIN=sha256:ab",
-                     "BUNDLE=/usr/local/lib/builderbot/bundle/current"):
+                     "BUNDLE=/usr/local/lib/aerieos/bundle/current"):
             self.assertIn(line, conf)
 
 
@@ -135,7 +135,7 @@ class Tty(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 bbs.tty(c, ["u:u_0000abcd:sh:2:hello", "tok:bbs_abcdefghij"])
         self.assertEqual(ran["uid"], 99)
-        self.assertNotIn("BB_TTY_GRANT", ran["env"], "bb-tty asks the controller itself, as before the switch")
+        self.assertNotIn("AERIE_TTY_GRANT", ran["env"], "bb-tty asks the controller itself, as before the switch")
 
     def test_the_controller_s_answer_names_the_account_and_nothing_else_does(self):
         c = {"ACCOUNT_USERS": "on", "HOME_ROOT": "/home/builder"}
@@ -151,7 +151,7 @@ if __name__ == "__main__":
 
 
 class ShareFolder(unittest.TestCase):
-    """An account's folder of conversations goes with its home (R125, the dev
+    """An account's folder of conversations goes with its home (the dev
     pair's walk of 24 Oct): on a node's own disk the session account's 0700
     folder was one the account's user could not write, so its conversations
     stayed in its home and the controller listed none."""

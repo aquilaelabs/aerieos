@@ -7,12 +7,14 @@
 # STATE/.server.pid, held to a process that is there and is a server.py: the
 # supervisor looked for 'dashboard/server.py' on any command line, which a
 # test harness's copy and an editor on that file both answered to. Where no
-# pid was ever left (a folder the server could not write), by that name, as
-# before.
+# pid was ever left (a folder the server could not write), by a command line
+# that is python running a dashboard/server.py: whatever path the interpreter
+# has and whatever flags it was given, and never a shell or an editor whose
+# words merely name the file.
 dashboard_pid() {
     local state="${1:-${DASHBOARD_STATE:-/config}}" pid
     if [ ! -e "$state/.server.pid" ]; then
-        pid="$(pgrep -f 'dashboard/server\.py' 2>/dev/null | head -n 1 || true)"
+        pid="$(pgrep -f '^[^ ]*python[0-9.]*( +-[^ ]+)* +[^ ]*dashboard/server\.py( |$)' 2>/dev/null | head -n 1 || true)"
         [ -n "$pid" ] || return 1
         printf '%s\n' "$pid"
         return 0

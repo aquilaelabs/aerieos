@@ -2,20 +2,20 @@
 dashboard was asked over the last SECONDS, from the ring the server keeps
 (server.py trace_since), grouped by endpoint and by who asked, with how many
 times and how long each took. The auth header is bbapi's own
-(BB_AUTH_HEADER, from api_py in aerie).
+(AERIE_AUTH_HEADER, from api_py in aerie).
 """
 import sys
 import time
 
 import bbapi
-from say import need
+from say import SAY, need
 
 
 def main():
     try:
         secs = max(1, int(sys.argv[1] if len(sys.argv) > 1 else 60))
     except ValueError:
-        sys.exit("[builderbot] ERROR: aerie dashboard trace [SECONDS]")
+        sys.exit(f"{SAY} ERROR: aerie dashboard trace [SECONDS]")
     d = bbapi.call(f"/api/trace?since={int(time.time()) - secs}")
     need(d)
     rows = d.get("rows") or []

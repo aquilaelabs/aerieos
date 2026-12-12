@@ -1,6 +1,6 @@
 // The notebook's Analysis view, the code base read out, and the preamble a
 // session is handed. One classic script beside index.html, the shape tab-*.js
-// has (docs/nodes.md §13): one file per notebook view (R60). A factory
+// has (docs/nodes.md §13): one file per notebook view. A factory
 // makeNotebook calls per notebook.
 
 "use strict";
@@ -26,7 +26,7 @@ function nbAnalysisView({$, nb, project}){
       for (const rep of findings.reports)
         for (const f of rep.findings)
           if (f.project === project) rows.push(f);
-      // The glance (R109): the findings by level, the worst first, an error
+      // The glance: the findings by level, the worst first, an error
       // in its color; a clean scan said on the line instead.
       const lv = {};
       rows.forEach(f => lv[f.level] = (lv[f.level] || 0) + 1);
@@ -37,10 +37,10 @@ function nbAnalysisView({$, nb, project}){
       // narrowing shared by both surfaces, so learning one is learning the
       // other. The bar only appears when there is something to narrow.
       const shown = fxFilter(rows, anaFx);
-      // Built a rule at a time, a page of rules (pageLimit, R228 step 13).
+      // Built a rule at a time, a page of rules (pageLimit).
       const nRules = new Set(shown.map(f => f.rule ?? "none")).size;
       const lim = pageLimit(list, "anaList", nRules);
-      // Patched (R244): the find box in the bar keeps its caret while the list
+      // Patched: the find box in the bar keeps its caret while the list
       // under it narrows, and a scan landing leaves it as it is.
       patch(list, (rows.length ? fxBarBand(rows, anaFx) : "")
         + (rows.length && !shown.length
@@ -70,7 +70,7 @@ function nbAnalysisView({$, nb, project}){
   // cached by commit on the server, so this is cheap after the first time.
   let codeData = null;
   // Asked on every show of the briefing, and by the rules load beside it:
-  // one read answers everyone who asks while it is out (B218).
+  // one read answers everyone who asks while it is out.
   function loadCodebase(){
     return reading(`${project}:codebase`, async () => {
       codeData = await getJSON("/api/codebase?project=" + encodeURIComponent(project));
@@ -137,6 +137,27 @@ function nbAnalysisView({$, nb, project}){
     });
   }
   const preSize = n => n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} bytes`;
+  // A briefing's text for reading: a paragraph's hard-wrapped lines joined
+  // into one, so it wraps once, to the box it is read in. A heading, a
+  // list item, a table row, a quote, a fence and what is inside one start
+  // a line of their own, as a blank line does; a list item's own
+  // continuation lines join it.
+  function preFlow(text){
+    const out = [];
+    let fence = false;
+    for (const raw of String(text || "").split("\n")){
+      const line = raw.replace(/\s+$/, "");
+      if (/^\s*```/.test(line)){ fence = !fence; out.push(line); continue; }
+      const prev = out[out.length - 1];
+      const starts = /^\s*(?:[-*+] |\d+[.)] |#{1,6} |\||>|<)/.test(line);
+      const joins = !fence && line.trim() && !starts && prev !== undefined && prev.trim()
+        && !/^\s*(?:#{1,6} |\||```)/.test(prev);
+      if (joins) out[out.length - 1] = `${prev} ${line.trim()}`;
+      else out.push(line);
+    }
+    return out.join("\n");
+  }
+
   function preambleSection(){
     const d = nb.preData;
     let body, status = "", cls = "";
@@ -148,7 +169,7 @@ function nbAnalysisView({$, nb, project}){
     } else if (!d.text){
       status = "none";
       body = `<div class="field"><div class="sub dim">No rules, no open roadmap `
-           + `items and no open bugs, so a session here starts on CLAUDE.md alone.`
+           + `items and no open bugs, so a session here starts on the space's own instructions alone.`
            + `</div></div>`;
     } else {
       // A part that has started saying less is seen here before a session
@@ -157,20 +178,27 @@ function nbAnalysisView({$, nb, project}){
       status = preSize(d.bytes) + (short.length ? `, ${short.map(x => x.name).join(" and ")} over ${
         short.length === 1 ? "its share" : "their shares"}` : "");
       cls = short.length ? "warn" : "";
-      // Read-only, and a textarea rather than a <pre> because the thing
-      // somebody wants to do with this is select all of it and take it
-      // somewhere. uniform.mjs exempts a read-only textarea from the control
-      // width: this is a page of text, not a field.
-      body = `<div class="field">
-        <div class="hint">Every session started here is handed this, on top of `
-        + `the space's CLAUDE.md.</div>
-        <textarea id="preText" readonly rows="16" spellcheck="false"
-          aria-label="what a session started here is sent">${esc(d.text)}</textarea>
-        <div class="sub data dim" id="preParts">${
-          (d.parts || []).map(x => `${esc(x.name)} ${preSize(x.bytes)}${
-            x.share ? ` of ${preSize(x.share)}` : ""}`).join(" · ")
-        }</div>${(d.topics || []).length ? `<div class="sub dim" id="preTopics">pointed at, not sent: ${
-          d.topics.map(t => esc(t.slug)).join(", ")} (${preSize(d.topics.reduce((n, t) => n + t.bytes, 0))}), each read with aerie help TOPIC</div>` : ""}${short.map(x => `<div class="sub warn">The ${esc(x.name)} part is over its share, so a `
+      // Read as a page of text and taken away with Copy. A briefing is
+      // written at eighty columns: in a narrower box (a phone, a column)
+      // each line broke a second time and left short tails down the box.
+      // What is read is the same text with a paragraph's lines joined
+      // (preFlow), in a read-only text box: the one thing a notebook view
+      // lets scroll its own text (a box of another kind scrolling there
+      // takes the finger the page under it wanted). What Copy takes is
+      // the string a session is sent, byte for byte, from the notebook's
+      // own copy of it. Its parts are facts (the facts rule: more than two
+      // is a grid, never a line of dots), and what explains them is a hint
+      // under them.
+      body = `<div class="field prefield">
+        <div class="actbar"><span class="state">Every session started here is handed this, on top of `
+        + `the space's own instructions.</span><span class="sp"></span><button type="button" id="preCopy">Copy</button></div>
+        <textarea class="pretext" id="preRead" readonly rows="16" spellcheck="false"
+          aria-label="what a session started here is sent">${esc(preFlow(d.text))}</textarea>
+        <div id="preParts">${factGrid((d.parts || []).map(x => [x.name,
+          `${preSize(x.bytes)}${x.share ? ` of ${preSize(x.share)}` : ""}`, x.left ? {cls: "warn"} : null]))}</div>${
+        (d.topics || []).length ? `<div class="hint" id="preTopics">Pointed at, not sent (${
+          preSize(d.topics.reduce((n, t) => n + t.bytes, 0))}): ${d.topics.map(t => esc(t.slug)).join(", ")}. A session reads each with aerie help TOPIC.</div>` : ""}${
+        short.map(x => `<div class="sub warn">The ${esc(x.name)} part is over its share, so a `
           + `session's prompt leaves out ${esc(x.left)}. Nothing is lost: the notebook keeps all of it, `
           + `and a session reads the rest when it needs it.</div>`).join("")}
       </div>`;

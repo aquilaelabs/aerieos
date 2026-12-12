@@ -51,6 +51,7 @@ import urllib.request
 # external entities (see above). The rule's full id, which is what a
 # suppression has to name to be honored.
 import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
+import product  # noqa: E402  (the product's names)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The file a node's bundle may carry beside the shipped catalog: the shipped
@@ -80,20 +81,18 @@ def catalog_file(shipped):
 _HERE = os.path.dirname(os.path.realpath(__file__))
 IN_TREE = os.path.isfile(os.path.join(_HERE, "..", "..", "Dockerfile")) and os.path.isdir(os.path.join(_HERE, "..", "..", "tools"))
 
-# BB_TOOLCHAINS_JSON points this at another catalog, in the source tree
+# AERIE_TOOLCHAINS_JSON points this at another catalog, in the source tree
 # alone. It exists so the install machinery can be exercised against a fake
 # one: five recipes fetched from file:// URLs prove the fetching, unpacking,
 # environment and verify steps without spending gigabytes or touching the
-# real toolchain store root. An installed copy reads its own catalog, or
-# the one it is handed as its first words (--catalog FILE, which
-# held-run.sh hands it for the one row it runs: main).
-CATALOG = (os.environ.get("BB_TOOLCHAINS_JSON") if IN_TREE else "") or catalog_file(os.path.join(
+# real toolchain store root. An installed copy reads its own catalog.
+CATALOG = (os.environ.get("AERIE_TOOLCHAINS_JSON") if IN_TREE else "") or catalog_file(os.path.join(
     HERE, "..", "..", "config", "toolchains.json"))
 TIMEOUT = 30
 # Some of these hosts hand a bare urllib a different answer, or none: go.dev
 # serves the plain version file happily, github's release redirect does not
 # mind, but it costs nothing to look like something that reads web pages.
-UA = {"User-Agent": "builderbot-sdk/1 (+https://github.com/aquilaelabs/aerieos)"}
+UA = {"User-Agent": f"{product.SLUG}-sdk/1 (+https://github.com/{product.REPOSITORY})"}
 
 
 def die(msg):
@@ -112,7 +111,7 @@ def _catalog():
 
 
 def packs_at(path):
-    """The tool packs a person added (R77), the rows of the toolpacks.json
+    """The tool packs a person added, the rows of the toolpacks.json
     beside the catalog at `path`: the controller writes it into the bundle,
     so a node installs a pack by name exactly as it does a shipped toolchain.
     [] when none were added."""
@@ -373,7 +372,7 @@ def declared_plan(tc):
 # read or write (cache_dir). One that is anything else, made first by
 # another account, is not used at all, and every document is fetched.
 CACHE_DIR = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"bb-sdk-cache-{os.getuid()}")
-CACHE_TTL = int(os.environ.get("BB_SDK_CACHE_TTL", "900"))
+CACHE_TTL = int(os.environ.get("AERIE_SDK_CACHE_TTL", "900"))
 
 
 def cache_dir():
@@ -649,6 +648,15 @@ def trimmed(tag, spec):
     return tag
 
 
+def release_notes(repo, tag):
+    """What a GitHub release says of itself: the body of the release of
+    `repo` (owner/name) that `tag` names, as its publisher wrote it, or ""
+    where it wrote none. For the tool that moves a pin, which keeps the
+    notes of exactly the version it pins beside the entry."""
+    rel = json.loads(get(f"https://api.github.com/repos/{repo}/releases/tags/{urllib.parse.quote(tag, safe='')}"))
+    return str(rel.get("body") or "") if isinstance(rel, dict) else ""
+
+
 def newest(tc, spec=None):
     """(version, url) as a version resolver finds them now: what upstream
     currently offers. `spec` is the row's source.version when left out (a
@@ -717,7 +725,7 @@ def newest(tc, spec=None):
     return version, url
 
 
-# ---- what a download should be (R137) ---------------------------------------
+# ---- what a download should be ---------------------------------------
 # A row's source.checksum says where its publisher states what the file is:
 #   github-asset   GitHub's own digest of a release asset (the release API)
 #   file           a checksum file beside it (url: a template; {url}, {name}, {version})
@@ -876,7 +884,11 @@ def checksum(tc, url, version, spec=None):
         for parts in lines:
             if len(parts) >= 2 and parts[-1].lstrip("*").removeprefix("./") == name:
                 return (*_algo(parts[0]), src)
-        if len(lines) == 1 and len(lines[0]) in (1, 2):
+        # A file of one bare digest is this file's; one line that names a
+        # file names another (it was taken as this file's digest
+        # whatever name it carried, and a pin learned from it was wrong).
+        if len(lines) == 1 and (len(lines[0]) == 1
+                                or (len(lines[0]) == 2 and lines[0][1].lstrip("*").removeprefix("./") in ("", "-"))):
             return (*_algo(lines[0][0]), src)
         die(f"{tc['name']}: {src} names no checksum for {name}")
     if how == "go-json":
@@ -969,7 +981,14 @@ def _source_urls(tc):
         die(f"{tc['name']}: unknown download resolver {kind!r}")
     if not spec.get("run") or not spec.get("match"):
         die(f"{tc['name']}: a command-urls download needs both run and match")
-    env = dict(os.environ, **{k: str(v) for k, v in (spec.get("env") or {}).items()})
+    env = dict(os.environ)
+    # The tool is the store's (playwright from its pack, dotnet's script under
+    # bash), found on the PATH a recipe's step is handed: aerie toolchains
+    # runs with the system's own folders and keeps the caller's as
+    # SDK_STEP_PATH (sdk.sh's sdk_entry).
+    if env.get("SDK_STEP_PATH"):
+        env["PATH"] = env["SDK_STEP_PATH"]
+    env.update({k: str(v) for k, v in (spec.get("env") or {}).items()})
     # Cached like a fetched document, and for the same reason: the .NET dry run
     # downloads and executes a vendor script, and it was being run twice per
     # check: once to learn the version, once to learn the size.
@@ -1122,6 +1141,43 @@ def size_of(tc, pkg_id=""):
 
 HOST_NAME = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
 
+# ---- a store that is a share ----------------------------------------------
+# What a network share is mounted as, by the start of its filesystem's name
+# in the mount table. A tool that cannot run from one says so in its entry
+# (source.local_disk), and where a node's toolchain store is one the node
+# keeps that tool on its own disk (the agent's toolchains.py, which holds
+# the same names; unit/test_toolchain_own_disk.py holds the two to each
+# other). A filesystem not named here is taken for a disk of the machine's.
+SHARE_FS = ("nfs", "cifs", "smb", "9p", "virtiofs", "ceph", "afs", "lustre", "beegfs",
+            "fuse.sshfs", "fuse.rclone", "fuse.glusterfs", "fuse.s3fs", "fuse.davfs")
+
+
+def fs_type(path, table=""):
+    """What the filesystem holding `path` is mounted as, from this process's
+    mount table, or "" where there is none to read (a Mac). A test names
+    the table it reads (FAKE_MOUNTINFO, which reaches this in the source
+    tree alone: sdk.sh sdk_keep)."""
+    table = table or os.environ.get("FAKE_MOUNTINFO") or "/proc/self/mountinfo"
+    real, best, kind = os.path.realpath(path), "", ""
+    try:
+        with open(table, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                left, _, right = line.partition(" - ")
+                at = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), (left.split() + [""] * 5)[4])
+                if at and (real == at or real.startswith(at.rstrip("/") + "/")) and len(at) >= len(best):
+                    best, kind = at, (right.split() + [""])[0]
+    except OSError:
+        return ""
+    return kind
+
+
+def share_of(path):
+    """The filesystem type `path` is on where that is a network share's,
+    else ""."""
+    kind = fs_type(path)
+    return kind if kind.startswith(SHARE_FS) else ""
+
+
 def source_host(tc):
     """The host an install of `tc` downloads from first, or "" where the
     catalog does not say (a command run through another tool): its
@@ -1137,7 +1193,7 @@ def source_host(tc):
 
 def unreachable(host, timeout=6):
     """Why `host` cannot be reached from here on 443 (its name not found, or
-    no answer), or "" when it can (R82): asked before an install starts, so a
+    no answer), or "" when it can: asked before an install starts, so a
     machine with no internet is told in one sentence, not a traceback."""
     import socket
     try:
@@ -1152,12 +1208,12 @@ def unreachable(host, timeout=6):
 
 
 def receipt(d, commit, name=""):
-    """An install's receipt (R234): every file that landed in DIR with its
+    """An install's receipt: every file that landed in DIR with its
     sha256, one hash over the whole list, and the commit it was installed
     from (for an entry that is no repository, the sha256 its download was
     held to, or nothing). A pack's pin covers its own files, and what its
-    install steps fetch from somewhere else left no trail (the operator,
-    13 Nov): this is it. Written to DIR/.bb-receipt, whose first line is
+    install steps fetch from somewhere else left no trail:
+    this is it. Written to DIR/.bb-receipt, whose first line is
     the summary the node's census reads (format, commit, tree, files,
     bytes, when, the tree the same commit made here before where that was
     another, and whether its steps ran with the network cut, for an entry
@@ -1227,8 +1283,20 @@ def receipt(d, commit, name=""):
         pass
     net = net if net in ("cut", "open", "online") else ""
     why = why if net == "online" else ""
+    # Whether a pack's steps ran in a view of their own (sdk.sh sdk_wall):
+    # walled, or open on a node that makes none; nothing for a shipped row.
+    wall = ""
+    try:
+        with open(os.path.join(d, ".bb-wall"), encoding="utf-8") as f:
+            wall = f.readline().strip()
+    except OSError:
+        pass
+    wall = wall if wall in ("walled", "open") else ""
     with open(os.path.join(d, ".bb-receipt"), "w", encoding="utf-8", errors="surrogateescape") as f:
-        f.write(f"1\t{commit}\t{tree}\t{len(lines)}\t{total}\t{now}\t{before}\t{net}" + (f"\t{why}" if why else "") + f"\n{body}")
+        # The wall's word is the field after the sentence, which is empty for
+        # every word of the network's but online.
+        f.write(f"1\t{commit}\t{tree}\t{len(lines)}\t{total}\t{now}\t{before}\t{net}"
+                + (f"\t{why}\t{wall}" if wall else f"\t{why}" if why else "") + f"\n{body}")
     try:
         with open(log, "a", encoding="utf-8") as f:
             f.write(f"{now}\t{name}\t{commit}\t{tree}\t{len(lines)}\t{total}\n")
@@ -1239,6 +1307,8 @@ def receipt(d, commit, name=""):
     said = f"receipt: {len(lines)} files, {total} bytes, " + (f"from {commit[:12]}, " if commit else "") + f"{tree[:12]} over them all"
     said += {"cut": "; its steps ran with no network", "open": "; its steps ran with the network, which this node cannot cut",
              "online": f"; its steps kept the network, as its entry says: {why or 'its installer downloads the rest'}"}.get(net, "")
+    said += {"walled": "; in a view of their own, its folder alone theirs to write",
+             "open": "; as this account, with its files in reach, since this node walls no step"}.get(wall, "")
     return said + (f"; the same commit made {before[:12]} here before" if before else "")
 
 
@@ -1269,11 +1339,6 @@ def layout_env(tc, root):
 
 
 def main(argv):
-    # --catalog FILE, before anything else: the catalog this run reads, said
-    # by whoever started it and by no environment.
-    if len(argv) >= 2 and argv[0] == "--catalog":
-        global CATALOG
-        CATALOG, argv = argv[1], argv[2:]
     if not argv:
         die("usage: sdkmeta.py names|flavors|images|field|argv|resolve|size ...")
     op = argv[0]
@@ -1297,13 +1362,19 @@ def main(argv):
 
     if op == "keyring":
         # keyring KEYS [NAME [DIR]]: the keyring file gpgv reads for one
-        # publisher's keys (R137), the ones the entry NAME carries where it
+        # publisher's keys, the ones the entry NAME carries where it
         # carries them, made in DIR, the caller's own directory for this
         # one check.
         print(keyring(argv[1] if len(argv) > 1 else "", toolchain(argv[2]) if len(argv) > 2 and argv[2] else None,
                       argv[3] if len(argv) > 3 else None))
         return
 
+
+    if op == "share":
+        # share DIR: what DIR's filesystem is mounted as where it is a
+        # network share's, nothing for a disk of the machine's own.
+        print(share_of(argv[1]) if len(argv) > 1 else "")
+        return
 
     if op == "images":
         for pid, api, flavor, size in available_images():

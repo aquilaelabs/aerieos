@@ -1,5 +1,5 @@
 {
- "about": "rustup, cargo and the stable toolchain. Building for Windows also needs a linker: mingw, or zig with cargo-zigbuild.",
+ "about": "rustup, cargo and one pinned stable toolchain. Building for Windows also needs a linker: mingw, or zig with cargo-zigbuild.",
  "format": 5,
  "framework": "5.1",
  "label": "Rust",
@@ -21,7 +21,7 @@
  "shipped": {
   "probe": "rust",
   "reports": "rust",
-  "rev": 2,
+  "rev": 3,
   "source": {
    "after": [
     "a Windows target also needs a linker: rustup target add x86_64-pc-windows-gnu,",
@@ -46,15 +46,33 @@
     "CARGO_HOME": "{dir}/cargo",
     "RUSTUP_HOME": "{dir}/rustup"
    },
+   "fetch": [
+    {
+     "found": {
+      "from": "file",
+      "url": "{url}.sha256"
+     },
+     "sha256": "5b7037aed7436905b9c8ebc5af92554df9e045408a294a8f08f216ff7687d273",
+     "to": "dl/channel-rust.toml",
+     "track": {
+      "match": "\\[pkg\\.rust\\]\\nversion = \"([0-9]+\\.[0-9]+\\.[0-9]+) ",
+      "resolver": "match",
+      "url": "https://static.rust-lang.org/dist/channel-rust-stable.toml"
+     },
+     "url": "https://static.rust-lang.org/dist/channel-rust-{version}.toml",
+     "version": "1.100.1"
+    }
+   ],
    "fresh_only": true,
    "kind": "script",
-   "online": "rustup downloads the stable toolchain from static.rust-lang.org and checks each file against its channel's list",
+   "online": "rustup downloads the pinned Rust toolchain (the version this row's channel list names) from static.rust-lang.org and checks each file against that version's list",
    "run": [
+    "sh",
+    "-ec",
+    "s=\"$1\"; d=\"$2\"; l=\"$d/dl/channel-rust.toml\"; v=\"$(awk '/^\\[pkg\\.rust\\]$/{f=1;next} f&&/^version = /{split($3,a,\"\\\"\");print a[2];exit}' \"$l\")\"; [ -n \"$v\" ] || { echo \"the pinned channel list names no Rust version\" >&2; exit 1; }; \"$s\" -y --no-modify-path --profile minimal --default-toolchain \"$v\"; case \"$(\"$d/cargo/bin/rustc\" --version)\" in \"rustc $v \"*) ;; *) echo \"rustup did not leave Rust $v\" >&2; exit 1;; esac; rm -rf \"$d/dl\"",
+    "--",
     "{script}",
-    "-y",
-    "--no-modify-path",
-    "--profile",
-    "minimal"
+    "{dir}"
    ],
    "url": "https://static.rust-lang.org/rustup/archive/{version}/x86_64-unknown-linux-gnu/rustup-init",
    "verify": [

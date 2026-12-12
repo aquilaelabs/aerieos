@@ -1,16 +1,16 @@
-// What runs as the page loads (R9 step 5): the listeners the page keeps on
+// What runs as the page loads: the listeners the page keeps on
 // the document and the window, the dialogs' wiring, the watches on the
 // revisions poll and the first reads, each part a function of its own and
-// called in order by boot(), which index.html runs once every script of the
+// called in order by boot, which index.html runs once every script of the
 // page is in. Every other script of the page is pure declarations.
 //
 // One classic script beside index.html (docs/design-language.md, Files):
-// pure declarations, nothing runs at load; boot() is what does.
+// pure declarations, nothing runs at load; boot is what does.
 
 "use strict";
 
 function boot(){
-  // Said for the head's watch over a page whose scripts never came (B930).
+  // Said for the head's watch over a page whose scripts never came.
   document.documentElement.dataset.booted = "1";
   bootMarkup();
   bootWaits();
@@ -44,28 +44,39 @@ function boot(){
 // ---- what a draw brings ----------------------------------------------------
 function bootMarkup(){
   // Wired by the draw that writes one (drawn, page-paint.js), with the fields
-  // a password manager leaves alone (B495), every title turned into words and
+  // a password manager leaves alone, every title turned into words and
   // every data-style applied: the markup the page loads with, here, and what a
-  // draw writes later, by that draw.
+  // draw writes later, by that draw. The space dialog's forms are part of
+  // that markup, drawn first, and so are New space's, the bug report's, the
+  // first session's and a container's three (New container, Send to Docker,
+  // Copy or move).
+  rnDrawForms();
+  pDrawForm();
+  reportDrawForm();
+  briefDrawForm();
+  dockerDrawForms();
   drawn(document.documentElement);
 }
 
 // ---- what the page waits with ----------------------------------------------
 function bootWaits(){
   // Its declarations are page-docs.js (skel); what runs at load is this: the
-  // placeholders in the markup take their shapes (R218 step 15). A view's head
+  // placeholders in the markup take their shapes. A view's head
   // keeps its element and takes a bar; a .loading line becomes the shape. The
   // first pane, until the first snapshot lands, is shaped like the page the
   // address names: Home's tiles, the Projects page's cards, rows otherwise.
   // The notebook's markup is a template, so its views' heads are found there.
   // The first pane is the page the address names in its frame (bootPage): the
-  // rail, its bar and its shape, a reload included (the operator, 17 Oct).
+  // rail, its bar and its shape, a reload included.
   // The templates' first, so the first pane can be drawn from a notebook
-  // view's own template with its shapes in it (B865).
+  // view's own template with its shapes in it.
   [...[...document.querySelectorAll("template")].map(t => t.content), document].flatMap(r => [...r.querySelectorAll("[data-skel]")]).forEach(el => {
     const shape = el.dataset.skel;
     if (shape === "page"){
-      const pg = bootPage(location.hash), rl = bootRail(pg.rail);
+      // The page it will open on: the address's, else Home after a Sign
+      // out, else this browser's front page (bootFront), so the placeholder
+      // is the page that comes.
+      const pg = bootPage(bootFront(location.hash)), rl = bootRail(pg.rail);
       const id = `skboot${Math.random().toString(36).slice(2)}`;
       // Reloaded by a restart a moment ago: the page as it was, until the
       // first read draws it again (restartKeep).
@@ -108,12 +119,18 @@ function bootTabs(){
   addEventListener("scroll", () => { if (helpAt) helpHide(); }, true);
 }
 
-// ---- the shell (R218 step 2) ---------------------------------------------
+// ---- the shell ---------------------------------------------
 function bootShell(){
   // Its declarations are page-shell.js; what runs at load is this: the
   // address bar's back and forward open what they name, the search is wired,
   // and the phone's More sheet closes on a tap elsewhere.
   addEventListener("popstate", backPressed);
+  // A refused install's End these and update, on whichever page drew the
+  // row (page-toolchains.js).
+  document.addEventListener("click", e => {
+    const b = e.target.closest?.("[data-tcend]");
+    if (b) tcEndHeld(b);
+  });
   // A link in a dialog goes the way hashGo does.
   document.addEventListener("click", e => {
     const a = e.target.closest?.('a[href^="#/"]');
@@ -121,11 +138,12 @@ function bootShell(){
     e.preventDefault();
     hashGo(a.getAttribute("href"));
   });
-  addEventListener("hashchange", () => { sectNewVisit(); shellCame(shellSeen, location.hash); shellSeen = location.hash; if (!openRoute(location.hash)) shellSync(); });
+  // A More menu left open goes with the page that is left.
+  addEventListener("hashchange", () => { closeMore(); sectNewVisit(); shellCame(shellSeen, location.hash); shellSeen = location.hash; if (!openRoute(location.hash)) shellSync(); });
   // The page the address names reads its own data now, on the read the head
   // began (preGets), so it is usually in hand when the first status read
   // draws the page, which then opens as itself rather than as a second
-  // placeholder (the operator, 18 Oct).
+  // placeholder.
   {
     const BOOT_LOADS = {"/api/home?light=1": homeOpen, "/api/users": loadUsers, "/api/roles": loadRoles, "/api/profile": loadProfile,
                         "/api/v1/nodes": loadNodes, "/api/storage": loadStorage, "/api/nginx": loadNginx, "/api/v1/jobs?n=100": loadJobs};
@@ -167,13 +185,15 @@ function bootMenuHeld(){
   }
 }
 
-// ---- a terminal in its own window (R8) ------------------------------------
+// ---- a terminal in its own window ------------------------------------
 function bootTermWindow(){
   // Its declarations are page-tabs.js.
 
   // The window closing is the tab coming back: polled, because a window on the
   // terminal's own URL runs none of this page's script to say so.
   setInterval(() => {
+    // Nothing to look at while no terminal is in a window of its own.
+    if (!popWins.size) return;
     let back = false;
     for (const [id, w] of popWins){
       if (!w.closed) continue;
@@ -213,8 +233,8 @@ function bootMotion(){
   pressHook();
   // ...and what a press or a draw dropped unheard is said (sayUnheard, page-bell.js).
   addEventListener("unhandledrejection", sayUnheard);
-  // A big chip already on is no change, so its press is none (B317, the
-  // operator 24 Oct): no list drawn again, no fade, as the rail does nothing
+  // A big chip already on is no change, so its press is none:
+  // no list drawn again, no fade, as the rail does nothing
   // for the group already on. Taken before any chip's own handler.
   document.addEventListener("click", e => {
     if (e.target.closest?.(".chip.on[aria-pressed='true']")){ e.stopPropagation(); e.preventDefault(); }
@@ -254,8 +274,12 @@ function bootMoreMenus(){
   document.addEventListener("pointerdown", chipsDown);
   document.addEventListener("pointermove", chipsMove, {passive: true});
   document.addEventListener("pointerup", chipsUp);
-  window.addEventListener("resize", () => chipsEdges());
+  // The sliding markers first: one left where a wider layout had its item
+  // would be measured as the strip running off its edge.
+  window.addEventListener("resize", () => { slideMarksFit(); chipsEdges(); });
   addEventListener("resize", floatSoon);
+  // A phone's keyboard coming and going (page-shell.js).
+  kbWire();
 }
 
 // ---- panes -----------------------------------------------------------
@@ -312,7 +336,7 @@ function bootWelcome(){
   $("bAbout").onclick = () => openAbout();
   $("aboutClose").onclick = closeAbout;
   $("aboutTours").onclick = () => pressing($("aboutTours"), () => tourReset());
-  // Escape and the backdrop mean what Close means (B229): the popup opens
+  // Escape and the backdrop mean what Close means: the popup opens
   // itself after an update, over whatever the person came to do, and every
   // other dialog on the page lets them out either way. Escape is modalKeys'.
   document.querySelectorAll(".abswitch button").forEach(b => b.onclick = () => abShow(b.dataset.ab));
@@ -343,7 +367,7 @@ function bootFindings(){
 // The log settings are the Controller page's Logs section; their functions
 // (logSection) are page-gear.js's. The gear is wired here.
 
-// One of the header's panels open at a time (the operator, 16 Oct: the
+// One of the header's panels open at a time (the
 // doctor and the gear stood open together). Each button stops its click
 // before the others' outside-click closers hear it, so each shuts the
 // other two itself.
@@ -351,6 +375,18 @@ function headerOnly(keep){
   if (keep !== "gear" && uiMenuOpen) toggleUiMenu(false);
   if (keep !== "doctor" && docShown) toggleDoctor(false);
   if (keep !== "bell" && bellOpen) toggleBell(false);
+}
+// The header's three pop-outs and the keyboard: opened from
+// the keyboard, the caret goes to the panel's first control, as a dialog's
+// does; shut with the caret inside it, the caret goes back to the button
+// that opened it, so a keyboard's place is never lost to the page's top.
+function popoutFocus(btn, panel, open){
+  if (open){
+    if (!btn.matches(":focus-visible")) return;
+    requestAnimationFrame(() => panel.querySelector('button:not([disabled]), a[href], input, select, [tabindex]:not([tabindex="-1"])')?.focus());
+  } else if (panel.contains(document.activeElement) || document.activeElement === document.body){
+    btn.focus({preventScroll: true});
+  }
 }
 function bootLogs(){
   $("bCards").onclick = e => { e.stopPropagation(); headerOnly("gear"); toggleUiMenu(); };
@@ -396,8 +432,19 @@ function bootNotebooks(){
   // A tab closed, reloaded or navigated away says so on its way out, so the
   // other windows stop naming it at once rather than for its seat's fifty
   // seconds: "your other window" about a window that is gone is the one line
-  // presence exists to avoid (roadmap #26, B144).
+  // presence exists to avoid (roadmap #26).
   addEventListener("pagehide", () => notebooks.forEach(n => n.leave()));
+  // A write still unanswered asks before the page goes (writeOut): the
+  // browser's own question, in its own words. So does work typed and not
+  // saved, unless the page is the one leaving and has asked itself.
+  typedWatch();
+  addEventListener("beforeunload", e => {
+    if (writesOut > 0 || (!leavingOnPurpose && unsavedHere())){ e.preventDefault(); e.returnValue = ""; }
+  });
+  // ...and the poll is told the page is going, before the browser cuts
+  // what it is reading.
+  addEventListener("beforeunload", pageGoes);
+  addEventListener("pagehide", pageGoes);
 }
 
 // ---- a new project's first session ----------------------------------------
@@ -416,17 +463,13 @@ function bootNewProject(){
   $("pArchive").onchange = pArchivePicked;
   $("pLocal").onclick = () => pSwitch("init");
   $("pClone").onclick = () => pSwitch("clone");
-  $("pLinkKey").onclick = () => { pLinkAuth = "key"; pDraw(); };
-  $("pLinkToken").onclick = () => { pLinkAuth = "token"; pDraw(); };
+  $("pLinkKey").onclick = () => { pLinkAuth = "key"; pKept.auth = true; pDraw(); };
+  $("pLinkToken").onclick = () => { pLinkAuth = "token"; pKept.auth = true; pDraw(); };
+  $("pKept").onchange = e => { if (e.target.name === "pKeptPick"){ pKept.pick = e.target.value; pDraw(); } };
   $("pKey").onchange = pShowKey;
   $("pForge").onchange = () => { pForgeId = $("pForge").value; pDraw(); };
   $("pCopy").onclick = async () => {
-    // clipboard API needs a secure context; plain-http access to the dashboard
-    // falls back to the selection route, which works everywhere a click does.
-    const pub = $("pPub").textContent;
-    try { await navigator.clipboard.writeText(pub); }
-    catch { getSelection().selectAllChildren($("pPub")); document.execCommand("copy"); }
-    notify("public key copied: paste it under the repo's Settings → Deploy keys");
+    await copyText($("pPub").textContent, "public key copied: paste it under the repository's Settings, Deploy keys");
   };
   $("pCancel").onclick = closeNewProject;
   $("pmodal").onclick = e => { if (e.target.id === "pmodal") closeNewProject(); };
@@ -444,7 +487,7 @@ function bootNewProject(){
   // warning has to keep up with a URL edited afterwards. So does the Host row
   // under the address, which reads it back as it is typed, in both modes.
   $("pUrl").addEventListener("input", pNameShow);
-  $("pUrl").addEventListener("input", () => { if (pMode !== "init") pDraw(); });
+  $("pUrl").addEventListener("input", () => { if (pMode !== "init"){ pKeptLater(); pDraw(); } });
 }
 
 // ---- the container dialogs: New container, and Send to Docker -----------
@@ -460,7 +503,7 @@ function bootContainerDialogs(){
   $("cImport").onclick = () => $("cImportFile").click();
   $("cImportFile").onchange = cImportPicked;
   $("cUnder").onchange = cUnderPicked;
-  // An app's panel (R238): its file left by hand, one way, and its folders
+  // An app's panel: its file left by hand, one way, and its folders
   // suggested from the node picked.
   $("cByHand").onclick = cAppByHand;
   $("cNode").onchange = cAppNodePicked;
@@ -475,9 +518,10 @@ function bootContainerDialogs(){
   // ...and so do its records, which redraw them when they move.
   // Add an address opens its form at the table's top.
   $("rnReachAdd").onclick = () => { rnReachEdit = {i: -1, form: {addr: "", nodes: []}}; rnDrawReach(true); };
+  $("rnEnvAdd").onclick = rnEnvAddOpen;
   $("cGo").onclick = cSubmit;
   // The controller restarted under unsaved work: the band's one press (page-poll.js).
-  $("newBuildGo").onclick = () => location.reload();
+  $("newBuildGo").onclick = () => { leaveOnPurpose(); location.reload(); };
   $("cCancel").onclick = () => { $("cmodal").hidden = true; };
   $("cmodal").onclick = e => { if (e.target === $("cmodal")) $("cmodal").hidden = true; };
   $("dnName").oninput = dnShow;
@@ -539,10 +583,7 @@ function bootProjectSettings(){
   };
   $("rnKeyForget").onclick = () => rnKeyAct("key-forget");
   $("rnKeyCopy").onclick = async () => {
-    const pub = $("rnKeyPub").textContent;
-    try { await navigator.clipboard.writeText(pub); }
-    catch { getSelection().selectAllChildren($("rnKeyPub")); document.execCommand("copy"); }
-    notify("public key copied: add it on the host as a deploy key with write access");
+    await copyText($("rnKeyPub").textContent, "public key copied: add it on the host as a deploy key with write access");
   };
   $("rnUnlink").onclick = () => unlinkProject(rnFor);
   $("rnDelete").onclick = () => { const n = rnFor; closeRename(); deleteProject(n); };
@@ -611,13 +652,13 @@ function bootWatches(){
     if (shown("docker")){ dmJobSettle(); dockerList = null; readMoved("docker"); loadDocker(); }
     // ...and the nginx page, whose state line is its container's: a Save's
     // rebuild ending moves this and nothing of nginx's own, and the line
-    // said "deployed, down" over a container long since up again (B65).
+    // said "deployed, down" over a container long since up again.
     if (shown("nginx")) loadNginx();
   });
   // ...and a node's containers changing outside AerieOS (one crashed, a
   // shell or a session ran docker): read again in place, the rows kept on
   // screen until the answer replaces them. This is why the page has no
-  // Refresh (the operator, 17 Oct).
+  // Refresh.
   onRev("containers", () => {
     if (shown("docker") && !readBusy("docker")) loadDocker();
   });
@@ -625,7 +666,9 @@ function bootWatches(){
   // instant: read immediately, before any timer has a chance to fire.
   document.addEventListener("visibilitychange", () => {
     reschedRevs();
-    if (!document.hidden){ pollRevs(); refresh(); }
+    // Back from hidden: whatever the page said of reads that failed while
+    // it was frozen is taken down, and the reads from here say afresh.
+    if (!document.hidden){ backAt = Date.now(); pollFails = 0; awayEnd(); pollSaidDown(); pollRevs(); refresh(); }
     else statusLater();
   });
   reschedRevs();
@@ -645,11 +688,15 @@ function bootAway(){
   onRev("prefs", () => refresh());
   // Pull to refresh on a touch screen (page-pull.js): the header's ↻ it replaced.
   wirePull();
-  // A lent phone, live (R113): a session's screenshot reaches the Phone tab.
+  // A lent phone, live: a session's screenshot reaches the Phone tab.
   onRev("phone.lease", () => { if (shown("phone")) phFetch(); });
   // Who has a session where, and whether it is working: the light fetch, so
   // the dot beside a name follows a session within seconds.
   onRev("live", () => liveRefresh());
+  // This account's sign-ins as its nodes report them: one finishing after
+  // the flow's own last look, or one a node says is gone, shows without a
+  // reload.
+  onRev("signins", () => refresh());
   // The controller's own settings, which the tab draws out of `state`: another
   // window saved, or `aerie` wrote the file. The server has published this token
   // since the store was built and nothing watched it, so the tab that owns the
@@ -658,8 +705,8 @@ function bootAway(){
   // The toolchain store: an install or an uninstall finishing, or the version
   // check. The Toolchains page used to keep a timer of its own for this (half
   // a second while a job ran, eight seconds otherwise) which is a third clock
-  // for a fact the poll already carries. The Library (R170) and the Installed
-  // page (R172) read on it.
+  // for a fact the poll already carries. The Library and the Installed
+  // page read on it.
   onRev("toolchains", () => {
     if (shown("library")) loadLibrary();
     if (shown("entry")) loadEntry();
@@ -673,12 +720,12 @@ function bootAway(){
   // views refetch; node data deliberately never rides the status poll
   // (docs/nodes.md §13).
   // The nginx record moved: a route or certificate saved here, from a
-  // container's row on the Docker tab (R209), by bb or by another browser
-  // (B714). An open nginx tab re-reads around its draft; an open Docker tab
+  // container's row on the Docker tab, by bb or by another browser.
+  // An open nginx tab re-reads around its draft; an open Docker tab
   // re-reads too, since its rows say which ports are routed.
-  // The VMs page (R91): a record written, a job ended, or a node's hello
+  // The VMs page: a record written, a job ended, or a node's hello
   // carrying what its VMs are doing now.
-  // ...and read for a console tab too, which goes when its VM does (B172).
+  // ...and read for a console tab too, which goes when its VM does.
   onRev("vms", () => { if (shown("vms") || tabs.some(vmConsoleTab)) loadVms(); });
   onRev("nginx", () => {
     if (shown("nginx")) loadNginx();
@@ -686,18 +733,19 @@ function bootAway(){
   });
   onRev("nodes", () => {
     // The list is drawn by every page with a node picker, not the Nodes page
-    // alone: re-read for the one on show, and when none is, marked stale, so
-    // the next page to read it loads a fresh one rather than a list from
-    // before a node enrolled or retired.
-    if (NODE_READERS.some(shown)) loadNodes();
+    // alone, and by a group's header on every page that wears it: re-read
+    // for the one on show, and when none is, marked stale, so the next page
+    // to read it loads a fresh one rather than a list from before a node
+    // enrolled or retired.
+    if (NODE_READERS.some(shown) || nodeHeadShown()) loadNodes();
     else nodesStale = true;
     // A node's census carries its images: refetched only when they moved.
     if (shown("emulator")) emuOnNodes();
     // ...and Storage, whose walk lands with a node's census: the numbers a
-    // Measure now asked for arrive with no Refresh (the operator, 17 Oct).
+    // Measure now asked for arrive with no Refresh.
     if (shown("storage")) loadStorage();
     // ...and the Library and the Installed page, whose agents' versions ride
-    // a node's census (R95); a page that said no node yet looks again.
+    // a node's census; a page that said no node yet looks again.
     if (shown("library")) loadLibrary();
     if (shown("entry")) loadEntry();
     if (shown("installed") || shown("thing")) loadInstalled();
@@ -709,24 +757,39 @@ function bootAway(){
     // of at the next fifteen-second poll.
     refresh();
   });
-  // A heartbeat's numbers alone (R218 step 10): the Nodes page draws them,
+  // A heartbeat's numbers alone: the Nodes page draws them,
   // its meters and its hour's charts, and no other page does, so no other page
   // re-reads anything for them.
   onRev("nodes.sample", () => { if (shown("nodes")) loadNodes(); });
-  // A message between accounts (R218 step 10): the chat open on a conversation
+  // A message between accounts: the chat open on a conversation
   // reads it, and nothing is read while it is shut.
   onRev("chat", () => { if (chatWith && tabOf(panes[1])?.kind === "chat") loadChat(); });
   // The queue moved: a job taken, a step, a result, a cancel. Same rule: an
   // open Jobs tab refetches, and nothing about jobs rides the status poll.
+  // A schedule made, changed, run or refused: a refused run is no job, so
+  // the page has a token of its own.
+  onRev("schedules", () => { if (shown("schedules")) loadSchedules(); });
   onRev("jobs", () => {
     if (shown("jobs")) loadJobs();
-    // ...and the Schedules page, whose last runs are jobs (R117).
+    // ...and the Schedules page, whose last runs are jobs.
     if (shown("schedules")) loadSchedules();
-    // Home's queue and node counts, its containers kept (R218 step 5).
+    // Home's queue and node counts, its containers kept.
     if (shown("home")) loadHome(true);
-    // ...and the jobs a toast is following (R218 step 6).
+    // ...and the jobs a toast is following.
     if (jobToasts.size) jobToastsCheck();
     if (shown("emulator")) loadEmulator();
+    // ...and a page whose rows are a node's installs while one runs (the
+    // Library, an entry's page, Installed, the node's store): each kept a
+    // three-second timer of its own, which went on reading after the page
+    // was left and stacked on the entry's page.
+    const busy = rows => (rows || []).some(r => r.running || r.queued);
+    if ((shown("library") || shown("entry")) && busy(typeof libKnown === "function" ? libKnown() : [])) loadLibrary();
+    if (shown("entry") && busy(entryLib?.rows)) loadEntry();
+    if ((shown("installed") || shown("thing")) && busy(inst?.rows)) loadInstalled();
+    if ((shown("installed") || shown("thing") || shown("library")) && busy(toolchains?.machine)) loadToolchains();
+    // ...and a sign-in to a coding agent while it runs: its URL and the
+    // answer to its code are lines its job writes (watchSignin).
+    if (watchSignin()) refresh();
   });
   // The Phone tab's data (tab-phone.js): fetched here too, because the bell
   // carries the same asks whether or not the tab is open.
@@ -744,7 +807,7 @@ function bootDocs(){
   // Crossing the phone width re-judges every group's folds (oneOpen): a desk
   // this page is widened to shows them open again, and a phone it is
   // narrowed to keeps one; nothing else redraws a surface whose data has not
-  // moved (B723's fix made the phone's one-open stick on the way back up).
+  // moved (left alone, the phone's one-open stuck on the way back up).
   matchMedia("(max-width:900px)").addEventListener("change", () =>
     document.querySelectorAll(".doctab, .nbview, [data-sects]").forEach(g => oneOpen(g)));
   // Recorded for every keyed fold from one place. `toggle` does not bubble, but
@@ -755,6 +818,10 @@ function bootDocs(){
   document.addEventListener("click", e => {
     const d = e.target.closest?.("summary")?.parentElement;
     if (!d?.dataset?.sect) return;
+    // A page's own section at a desk stands open and has nothing to press
+    // (sectFixed): a press on its head is no choice, and recorded as one it
+    // had every later draw write the section shut for oneOpen to open again.
+    if (sectFixed(d)) return;
     d.dataset.pressed = "1";
     // Recorded at the press, not only at `toggle`: a section slides shut over
     // a third of a second, and a tab that repaints on a heartbeat (Nodes, on
@@ -764,6 +831,23 @@ function bootDocs(){
     // fold can move.
     sectOpen[d.dataset.sect] = !foldOpen(d);
   }, true);
+  // Every fold slides over its height (the motion rule): a press on a
+  // summary that nothing of its own answered (a section's, a row's, a
+  // memory's do) slides its <details> here rather than letting it snap,
+  // so a fold drawn anywhere, now or later, moves as every other does
+  // (the bell's details, a finding's rule, a diff's file,
+  // a pending change whole and the rest opened with a cut). A press on a
+  // control inside the summary is that control's.
+  document.addEventListener("click", e => {
+    if (e.defaultPrevented) return;
+    const sum = e.target.closest?.("summary");
+    const d = sum?.parentElement;
+    if (!d || d.tagName !== "DETAILS" || d.querySelector(":scope > summary") !== sum) return;
+    const own = e.target.closest("a, button, input, select, textarea, label");
+    if (own && sum.contains(own) && own !== sum) return;
+    e.preventDefault();
+    slideDetails(d, !foldOpen(d));
+  });
   document.addEventListener("toggle", e => {
     fxRemember(e);                        // a finding's rule, open or shut (tab-findings.js)
     const d = e.target;
@@ -799,8 +883,8 @@ function bootLast(){
   // statusLater): fifteen seconds after the last read, none while hidden. The
   // timer calls through the binding, not the function: the harness holds the
   // poll by replacing `refresh` (lib.mjs holdPoll), and a timer that captured
-  // the original kept polling under a planted row (B265).
-    // Two presses that were inline handlers (R158 step 4: no inline script).
+  // the original kept polling under a planted row.
+    // Two presses that were inline handlers (no inline script).
 
   $("bReport").onclick = () => openReport("");
   $("devEnvCancel").onclick = () => { $("devEnvModal").hidden = true; };

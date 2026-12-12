@@ -1,7 +1,7 @@
 """bb-sandbox's gpu-driver and gpu-container verbs, run as the bash they are against stand-in
-tools (R102). The agent and server suites stub bb-sandbox whole, so nothing
+tools. The agent and server suites stub bb-sandbox whole, so nothing
 ran this script's own lines, and its `set -euo pipefail` ended a real
-install without a word on the dev node (30 Sep): the lookup of the installed
+install without a word on the dev node: the lookup of the installed
 branch asked dpkg for packages that were not there. This runs the helper
 extracted from the provisioner, with apt, dpkg, modinfo, ubuntu-drivers and
 id stood in for, and reads what it ran and what it said."""
@@ -28,7 +28,7 @@ class GpuDriver(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
         self.bin = os.path.join(self.dir, "bin")
         os.mkdir(self.bin)
-        with open(os.environ.get("BB_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
+        with open(os.environ.get("AERIE_TEST_PROVISIONER") or PROVISIONER, encoding="utf-8") as f:
             text = f.read()
         m = re.search(r"^cat > \"\$BBSANDBOX_TMP\" <<'BBSANDBOX'\n(.*?)^BBSANDBOX$", text, re.S | re.M)
         self.helper = os.path.join(self.dir, "bb-sandbox")
@@ -37,7 +37,7 @@ class GpuDriver(unittest.TestCase):
         # real ones, root's, and a removal here met them (30 Sep).
         body = m.group(1)
         for var, name in (("GPU_STATE", "gpu-state"), ("GPU_CONF", "gpu.conf"), ("GPU_LOG", "xorg.log")):
-            body, k = re.subn(rf"^{var}=.*$", f"{var}={os.path.join(self.dir, name)}", body, flags=re.M)
+            body, k = re.subn(rf"^(?:product_found \S+ \S+; )?{var}=.*$", f"{var}={os.path.join(self.dir, name)}", body, flags=re.M)
             self.assertEqual(k, 1, var)
         with open(self.helper, "w", encoding="utf-8") as f:
             f.write(body)
@@ -156,7 +156,7 @@ echo "docker-ce ii "; exit 0''')
     def test_nothing_of_the_source_is_fetched_while_installing(self):
         with open(self.helper, encoding="utf-8") as f:
             text = f.read()
-        body = text[text.index("cmd_gpu_container() {"):text.index("# --- features (R91)")]
+        body = text[text.index("cmd_gpu_container() {"):text.index("# --- features ---")]
         self.assertNotRegex(body, r"\b(?:curl|wget)\b")
 
     def test_the_toolkit_adds_nvidias_source_installs_and_reloads_docker(self):
@@ -250,8 +250,8 @@ case "$*" in *install*) echo "E: Unable to locate package nvidia-container-toolk
 
     def test_removal_takes_the_runtime_out_of_dockers_configuration_and_nothing_else(self):
         nv = {"args": [], "path": "nvidia-container-runtime"}
-        got, _ = self.removed({"labels": ["builderbot.sandbox=1"], "runtimes": {"nvidia": nv}})
-        self.assertEqual(json.loads(got), {"labels": ["builderbot.sandbox=1"]})
+        got, _ = self.removed({"labels": ["aerieos.sandbox=1"], "runtimes": {"nvidia": nv}})
+        self.assertEqual(json.loads(got), {"labels": ["aerieos.sandbox=1"]})
         got, _ = self.removed({"default-runtime": "nvidia", "runtimes": {"nvidia": nv, "kata": {"path": "kata"}}})
         self.assertEqual(json.loads(got), {"runtimes": {"kata": {"path": "kata"}}})
 
@@ -266,7 +266,7 @@ case "$*" in *install*) echo "E: Unable to locate package nvidia-container-toolk
         self.assertIn("goes on listing the nvidia runtime until it next restarts", said)
 
     def test_a_configuration_without_the_runtime_is_left_as_it_is(self):
-        text = '{"labels":   ["builderbot.sandbox=1"]}\n'
+        text = '{"labels":   ["aerieos.sandbox=1"]}\n'
         self.assertEqual(self.removed(text)[0], text)
 
     def test_a_machine_with_no_docker_configuration_gets_none(self):

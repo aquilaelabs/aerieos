@@ -1,4 +1,4 @@
-"""A project's group and its color (the operator, 18 Oct): labels of one
+"""A project's group and its color: labels of one
 account's, a group keeping projects together on the Projects page and a
 color worn by its card, its tabs and its bar, set and cleared one project at
 a time, kept apart per account, and only for a project that exists. Colors
@@ -56,7 +56,7 @@ class Groups(unittest.TestCase):
     def test_only_a_project_that_exists(self):
         got, status = projects.set_group("u1", "nope", "Work")
         self.assertEqual(status, 400)
-        self.assertIn("unknown space", got["error"])
+        self.assertIn("not a space", got["error"])
 
     def test_a_long_name_is_cut(self):
         projects.set_group("u1", "alpha", "x" * 100)

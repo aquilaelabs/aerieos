@@ -3,23 +3,28 @@ bb): what went wrong, from a run's own log. Per file, its failed
 assertions by name and, when it printed no totals line, the fact that it
 died and the line it died on. Nothing here re-runs anything.
 
-BB_VERDICT_LOG is the run log's path.
+AERIE_VERDICT_LOG is the run log's path.
 """
 import os
 import re
 import sys
+import product
+from say import SAY
 
 try:
-    with open(os.environ["BB_VERDICT_LOG"], errors="replace") as f:
+    with open(os.environ["AERIE_VERDICT_LOG"], errors="replace") as f:
         lines = f.read().splitlines()
 except OSError as e:
-    sys.exit(f"[builderbot] ERROR: no run log to read: {e}")
+    sys.exit(f"{SAY} ERROR: no run log to read: {e}")
 
-BANNER = re.compile(r"^\[(?:dashboard-test|builderbot)\] == (\S+) ==")
-# The same file run again, alone, after it failed in the whole run (run.sh,
-# B124): its result decides whether the first failure was the file's or the
+# A section's line is the command's own (under today's word or the one an
+# older log was written under) or the harness's.
+OWN = rf"(?:\[dashboard-test\]|{product.SAID_RE})"
+BANNER = re.compile(rf"^{OWN} == (\S+) ==")
+# The same file run again, alone, after it failed in the whole run (run.sh):
+# its result decides whether the first failure was the file's or the
 # run's.
-AGAIN = re.compile(r"^\[(?:dashboard-test|builderbot)\] == (\S+) again ==")
+AGAIN = re.compile(rf"^{OWN} == (\S+) again ==")
 # ` in Xs` only when the run was timed: `aerie dashboard test FILE` prints the
 # bare form, and a verdict that required the seconds read a passing file as a
 # crash, which is the one thing this tool must never do.
@@ -77,14 +82,14 @@ for f in files:
         bad.append(f)
 
 if not files:
-    sys.exit("[builderbot] ERROR: that log has no test output in it")
+    sys.exit(f"{SAY} ERROR: that log has no test output in it")
 # A file that failed in the run and passed alone, in a world of its own, is
 # flaky: named, and not a failure. One that failed alone as well is.
 passed_alone = lambda f: (again.get(f["name"]) or {}).get("totals") and not again[f["name"]]["totals"][1]
 # What each file actually ran, which for a flaky one is its RETRY's total: the
 # first attempt crashed part way and its own total is short or missing, so
 # counting that reported a run's worth of checks as having gone missing
-# against the run before it (B178).
+# against the run before it.
 counted = lambda f: (again[f["name"]]["totals"] if passed_alone(f) else f["totals"])
 checks = sum(t[0] + t[1] for t in map(counted, files) if t)
 flaky = [f for f in bad if passed_alone(f)]
@@ -98,7 +103,7 @@ if flaky:
         first = f["fails"][0] if f["fails"] else (f["why"] or "crashed")
         print(f"  {f['name']}  {first[:140]}")
         # A file that died with no check failing and no cause matched: its
-        # last words, so the next time has evidence rather than a name (B267).
+        # last words, so the next time has evidence rather than a name.
         if not f["fails"]:
             for ln in [x for x in f["tail"] if x.strip()][-3:]:
                 print(f"      | {ln.strip()[:140]}")

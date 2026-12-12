@@ -1,7 +1,7 @@
 // The welcome panel: the guide a new person reads, and the changelog that
 // says what moved since they last looked. One classic script beside
 // index.html, like a tab's (docs/nodes.md §13), and the first section to
-// leave the page's own script whole (R75, moved with aerie map sections in
+// leave the page's own script whole (moved with aerie map sections in
 // hand: seven functions, one caller from outside, all covered). Pure
 // declarations: the wiring that runs at load (the About button, the
 // modal's own close, the welcome on the first poll) is page-boot.js's,
@@ -14,7 +14,7 @@
 // administrator" section is left out for an account that is not one.
 const AB_GUIDE_DOC = "start-here";
 const AB_ADMIN_HEAD = "## As an administrator";
-let abGuideDoc = null;       // {text} | {error}, read once
+let abGuideDoc = null;       // {text}, read once; a read that failed is said and made again at the next open
 let abGuideTitles = {};      // doc name -> title, from the Help listing
 
 function abGuideText(text, admin){
@@ -35,15 +35,15 @@ async function abLoadGuide(){
   const el = $("abGuide");
   if (!abGuideDoc){
     drawHTML(el, skel("lines", 8));
-    try{
-      const [doc, index] = await Promise.all([getJSON("/api/help?doc=" + AB_GUIDE_DOC), getJSON("/api/help")]);
-      abGuideDoc = doc;
-      if (!index.error) abGuideTitles = helpTitles(index);
+    const [doc, index] = await Promise.all([getJSON("/api/help?doc=" + AB_GUIDE_DOC), getJSON("/api/help")]);
+    if (!index.error) abGuideTitles = helpTitles(index);
+    if (doc.error){
+      if (abPage === "guide") drawHTML(el, `<p class="hint bad">The guide could not be read: ${esc(doc.error)}.</p>`);
+      return;
     }
-    catch(e){ abGuideDoc = {error: "the guide could not be read: " + e}; }
+    abGuideDoc = doc;
   }
   if (abPage !== "guide") return;
-  if (abGuideDoc.error){ drawHTML(el, `<p class="hint bad">${esc(abGuideDoc.error)}</p>`); return; }
   drawHTML(el, wikiMarkdown(abGuideText(abGuideDoc.text, state?.can?.admin !== false), abGuideTitles));
   // A link to another doc opens it on the Help page.
   el.querySelectorAll("a.wklink[data-page]").forEach(a => a.onclick = e => {
@@ -70,7 +70,7 @@ function abShow(which){
 // the node provisioner, the OS image (image/mkosi.conf), the Android app
 // and the official catalog packs put there, which a change to any of those
 // updates. Nothing a person adds through the Library (a third-party pack, a
-// sideloaded app) is credited here (the operator, 28 Oct).
+// sideloaded app) is credited here.
 const AB_CREDITS = [
   ["In the controller's image", [
     ["xterm.js", "every terminal in the dock", "MIT", "https://github.com/xtermjs/xterm.js"],
@@ -94,6 +94,8 @@ const AB_CREDITS = [
   ["On a node", [
     ["Claude Code", "what a Claude session runs, by Anthropic", "Anthropic's terms", "https://www.anthropic.com/claude-code"],
     ["Codex CLI", "what a ChatGPT session runs, by OpenAI", "Apache-2.0", "https://github.com/openai/codex"],
+    ["Copilot CLI", "what a Copilot session runs, by GitHub", "GitHub's terms", "https://github.com/github/copilot-cli"],
+    ["Grok Build", "what a Grok session runs, by xAI", "xAI's terms", "https://x.ai/"],
     ["Docker Engine", "a space's containers and nginx", "Apache-2.0", "https://www.docker.com/"],
     ["QEMU, KVM and libvirt", "the VMs", "GPL-2.0, LGPL-2.1+", "https://libvirt.org/"],
     ["EDK II (OVMF)", "a VM's UEFI firmware", "BSD-2-Clause-Patent", "https://github.com/tianocore/edk2"],
@@ -111,6 +113,8 @@ const AB_CREDITS = [
     ["Debian", "the image's base, pinned to one dated snapshot", "various, free", "https://www.debian.org/"],
     ["mkosi and systemd", "how the image is built and how it boots", "LGPL-2.1+", "https://github.com/systemd/mkosi"],
     ["GRUB", "the boot menu with its two slots and the fallback", "GPL-3.0", "https://www.gnu.org/software/grub/"],
+    ["Cage, Cog and WPE WebKit", "the page on the machine's own screen, which the ISO installs from", "MIT, MIT, LGPL-2.1+ and BSD-2-Clause", "https://github.com/cage-kiosk/cage"],
+    ["Mesa and the DejaVu fonts", "what draws that screen and what it is read in", "MIT, Bitstream Vera", "https://www.mesa3d.org/"],
     ["OpenZFS", "the pools", "CDDL-1.0", "https://openzfs.org/"],
     ["mergerfs and SnapRAID", "the array of mixed disks and its parity", "ISC, GPL-3.0", "https://github.com/trapexit/mergerfs"],
     ["Samba and nfs-utils", "the SMB and NFS shares", "GPL-3.0, GPL-2.0", "https://www.samba.org/"],
@@ -141,9 +145,10 @@ function abLoadLog(){
   return reading("welcome.log", async () => {
     const el = $("abLog");
     drawHTML(el, `${skel("lines")}`);
-    let j;
-    try{ j = await getJSON("/api/welcome"); }
-    catch(e){ drawHTML(el, `<p class="dim">changelog: ${esc(String(e))}</p>`); return; }
+    const j = await getJSON("/api/welcome");
+    // A read that failed says so and is made again at the next look: kept,
+    // it read as an image with no changelog for the page's life.
+    if (j.error){ drawHTML(el, `<p class="dim">The changelog could not be read: ${esc(j.error)}.</p>`); return; }
     abLogLoaded = true;
     abDrawLog(j);
   });
@@ -157,7 +162,7 @@ function abLoadLog(){
 // asking what changed in the build in front of them, and the file behind it
 // grows for the life of the project.
 // A release the size of a book is one press away from being read, and not
-// the first thing in the way of it (B95). The first bump a project ever does
+// the first thing in the way of it. The first bump a project ever does
 // dates everything ever logged (362 lines here) and this panel opens on an
 // image update, so that was the changelog: one scroll nobody finishes.
 const AB_CAP = 25;
@@ -275,20 +280,32 @@ function drawBuild(img){
 
 // ---- the welcome panel: the guide, and the changelog ----------------------
 
-// Opened by itself, once each: on the guide for an account that has not
-// read it, else on the changelog for an image this account has not seen.
+// Said by itself, once each: the guide opened for an account that has not
+// read it, else the line for an image this account has not seen.
 // Decided on the first poll, when the account and the image are known.
 let welcomed = false;
 function welcomeOnce(){
   // Not over the setup page: its steps come first, and the guide waits for
-  // the poll after Finish (B839).
+  // the poll after Finish.
   if (welcomed || !state?.me || !state.welcome || setupNeeded()) return;
   welcomed = true;
   const w = state.welcome, rev = state.image?.rev || "";
-  // An administrator has Home's Getting started for this (R267), and a
+  // An administrator has Home's Getting started for this, and a
   // guide over it would be two at once; a person invited later has none.
-  if (!w.seen){ if (!state?.can?.admin) openAbout("guide"); }
-  else if (rev && w.image_seen !== rev) updatedShow();
+  // Closing the guide notes the build with it.
+  if (!w.seen && !state?.can?.admin){ openAbout("guide"); return; }
+  // An account that has met no build yet was not updated from one: this
+  // build is noted as the one it started on, with nothing said, so the
+  // next is the first it is told of. That is an administrator who never
+  // closed About, who is told of every update after as anybody is.
+  if (!w.seen && !w.image_seen){
+    if (rev){
+      w.image_seen = rev;
+      postJSON("/api/users", {action: "prefs", prefs: {image_seen: rev}}).catch(() => {});
+    }
+    return;
+  }
+  if (rev && w.image_seen !== rev) updatedShow();
 }
 
 // A build this account has not seen: one line under the header, Updated to
@@ -298,7 +315,9 @@ function welcomeOnce(){
 function updatedShow(){
   const band = $("updatedBand");
   if (!band) return;
-  $("updatedSay").textContent = `Updated to ${state.image?.version || "a new build"}`;
+  // The version kept whole: on a phone it broke at its hyphen, half on each line.
+  const ver = Object.assign(document.createElement("span"), {className: "ver", textContent: state.image?.version || "a new build"});
+  $("updatedSay").replaceChildren("Updated to ", ver);
   band.hidden = false;
   $("updatedLog").onclick = () => { updatedHide(); openAbout("log"); };
   addEventListener("pointerdown", updatedElsewhere, true);

@@ -1,6 +1,6 @@
 """aerie token keep, which the node agent runs to refresh an idle session's
-token (R27): kept where bb reads it, and when it cannot be, a failure that
-says why rather than an exit 0 over nothing written (B419)."""
+token: kept where bb reads it, and when it cannot be, a failure that
+says why rather than an exit 0 over nothing written."""
 import base64
 import os
 import subprocess
@@ -11,6 +11,8 @@ import unittest
 LIB = os.path.join(os.path.dirname(__file__), "..", "..", "lib")
 sys.path.insert(0, LIB)
 import bbapi  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 
 def tok(project="alpha"):
@@ -20,18 +22,18 @@ def tok(project="alpha"):
 class Keep(unittest.TestCase):
     def setUp(self):
         self.home = tempfile.mkdtemp()
-        self.env = dict(os.environ, HOME=self.home, BB_ACCOUNT_UID="u_12345678")
+        self.env = dict(os.environ, HOME=self.home, AERIE_ACCOUNT_UID="u_12345678")
         self.env.pop("XDG_CACHE_HOME", None)
 
     def run_keep(self, token):
         return subprocess.run([sys.executable, os.path.join(LIB, "token-verbs.py"), "keep"],
-                              env=dict(self.env, BB_TOKEN=token, PYTHONPATH=LIB),
+                              env=dict(self.env, AERIE_TOKEN=token, PYTHONPATH=LIB),
                               capture_output=True, text=True, check=False)
 
     def test_kept_where_bb_reads_it(self):
         r = self.run_keep(tok())
         self.assertEqual(r.returncode, 0, r.stderr)
-        f = os.path.join(self.home, ".cache", "builderbot", "u", "u_12345678", "project", "alpha", "token")
+        f = os.path.join(self.home, ".cache", product.every("{slug}")[0], "u", "u_12345678", "project", "alpha", "token")
         with open(f) as h:
             self.assertEqual(h.read().strip(), tok())
 

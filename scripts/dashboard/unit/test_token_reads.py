@@ -1,4 +1,4 @@
-"""Who reads an account's coding-agent token on a node (R125 step 6): the
+"""Who reads an account's coding-agent token on a node: the
 agent keeps the files at 600 and says a reader that is neither the account
 nor itself; the controller audits each new one once and puts the newest on
 the bell, where a dismissal holds until another."""
@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, ".."))
 import agentpkg  # noqa: E402
+import rowsfile  # noqa: E402
 import bellseen  # noqa: E402
 import nodes  # noqa: E402
 agent = agentpkg.load("token_reads")
@@ -29,7 +30,7 @@ def write_json(path, d):
 class Judge(unittest.TestCase):
     def test_the_account_and_the_agent_s_own_children_are_expected(self):
         procs = {500: (1201, 400, "claude"), 400: (0, 1, "bb-session"),
-                 600: (0, 300, "python3"), 300: (0, 1, "builderbot-agent"),
+                 600: (0, 300, "python3"), 300: (0, 1, "aerieos-agent"),
                  700: (0, 1, "cat")}
         with mock.patch.object(tw, "_proc", lambda pid: procs.get(pid)):
             self.assertIsNone(tw.judge("/h/.claude/.credentials.json", 500, 1201, 300), "its own session")
@@ -49,6 +50,8 @@ class Judge(unittest.TestCase):
 
 class Tighten(unittest.TestCase):
     def test_a_token_file_open_to_others_goes_back_to_600(self):
+        # Which files are sign-ins is the rows' to say, as a node is handed them.
+        rowsfile.handed(self, agent)
         home = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, home, True)
         os.makedirs(os.path.join(home, ".copilot"))

@@ -1,8 +1,8 @@
-// The notebook's Signing view: a project's Android keys (R106), in its Ship
-// group after VMs (R103, the operator 22 Oct: a section of Settings was not
+// The notebook's Signing view: a project's Android keys, in its Ship
+// group after VMs (a section of Settings was not
 // where somebody looking for the keys a build is signed with looked). One
 // classic script beside index.html (docs/nodes.md §13): one file per
-// notebook view (R60). A factory makeNotebook calls per notebook, drawing its
+// notebook view. A factory makeNotebook calls per notebook, drawing its
 // own markup into its own clone: nothing here is lent between two places.
 
 "use strict";
@@ -21,7 +21,7 @@ const fileB64 = f => new Promise((ok, bad) => {
   r.readAsDataURL(f);
 });
 
-// How the controller keeps a project's keys (R111 step 2), the Signing
+// How the controller keeps a project's keys, the Signing
 // view's status line: sealed under the install's key, kept open
 // for want of one, or sealed under one this controller does not have.
 const AT_REST = {
@@ -42,7 +42,7 @@ function nbSigningView({$, nb, project}){
   let nodeWhy = "";                             // what keeps the project's node from working on a key (signing.signer)
   let atRest = "";                              // sealed, open, mixed or locked (signing.at_rest)
   let draft = {}, mapDraft = {}, fresh = [], lockOpen = false, pw = {}, adding = false, gen = 0;
-  let keyPick = "";                             // the key the chips picked, "" for all (R122)
+  let keyPick = "";                             // the key the chips picked, "" for all
 
   function loadSigning(){
     return reading(`${project}:signing`, async () => {
@@ -53,7 +53,7 @@ function nbSigningView({$, nb, project}){
       }catch(e){ glanceBad($("sgHint"), "signing", e); return; }
       if (mine !== gen) return;
       if (j.error){
-        // The server's own words, where the keys would be (R255 step 4).
+        // The server's own words, where the keys would be.
         keys = null;
         viewGlance($("sgHint"), []);
         $("sgAdd").innerHTML = ""; $("sgActs").innerHTML = "";
@@ -79,17 +79,19 @@ function nbSigningView({$, nb, project}){
 
   function slot(key, route, word, about){
     const k = (keys[key] || {})[route], d = draft[`${key}:${route}`] || {};
+    // Its fields' ids, one set per key and slot.
+    const at = `sg-${key.replace(/[^a-z0-9_-]/gi, "_")}-${route}`;
     const now = d.remove ? `${word}: removed when you Save`
       : d.file ? `${word}: ${esc(d.file.name)}, kept when you Save`
       : k ? `${word}: ${esc(k.alias)} <span class="dim">${esc(signFp(k.sha256))}${k.generated ? ", generated" : ""}</span>`
       : `${word}: none`;
     const never = k && !d.remove && !d.file && route === "sideload" && !k.backed_up;
-    // Rotation (R106 step 7): what this key was rotated to or from, and the
+    // Rotation: what this key was rotated to or from, and the
     // keys it could hand an app to.
     const retired = route === "sideload" && k?.retired_for, rotated = route === "sideload" && k?.rotated_from;
     const targets = !why && route === "sideload" && k && !retired ? Object.entries(keys)
       .filter(([n, s]) => n !== key && s.sideload && !s.sideload.retired_for && !s.sideload.rotated_from).map(([n]) => n) : [];
-    // What a role does not give is not drawn (the operator, 21 Oct): an
+    // What a role does not give is not drawn: an
     // account that may not change the keys reads them.
     const acts = why ? "" : `
         ${locked || d.open ? `<button type="button" class="link" data-signopen>${d.open ? "Never mind" : k ? "Replace" : "Upload one"}</button>` : ""}
@@ -109,15 +111,15 @@ function nbSigningView({$, nb, project}){
         : "an administrator on this space downloads a copy to keep offline"}, since losing it is final.</div>` : ""}
       ${retired ? `<div class="sub">Retired: rotated to ${esc(k.retired_for)}. Kept, since the proof and every device before Android 9 still need it.</div>` : ""}
       ${rotated ? `<div class="sub">Rotated from ${esc(k.rotated_from)}: Android 9 and newer see this key, older devices still see ${esc(k.rotated_from)}.</div>` : ""}
-      ${k && !d.remove && pw[`${key}:${route}`] ? `<div class="rnsignbar actbar">
-        <input type="password" data-signbackuppass autocomplete="current-password" placeholder="the backup password" aria-label="the backup password">
-        <button type="button" class="link" data-signbackupgo>Download</button></div>` : ""}
-      ${d.open ? `<div class="rnsignform">
-        <input type="file" data-signfile accept=".jks,.p12,.pfx,.keystore" aria-label="${esc(word)} keystore">
-        <input type="password" data-signpass autocomplete="new-password" placeholder="keystore password" aria-label="keystore password">
-        <input data-signalias autocomplete="off" spellcheck="false" placeholder="alias, when it holds several" aria-label="key alias">
-        <input type="password" data-signkeypass autocomplete="new-password" placeholder="key password, if not the same" aria-label="key password">
-      </div>` : ""}
+      ${k && !d.remove && pw[`${key}:${route}`] ? formBox({fields: [
+        formField(`${at}-bpw`, "Backup password", `<input type="password" id="${at}-bpw" data-signbackuppass autocomplete="current-password">`)],
+        foot: [`<button type="button" class="primary" data-signbackupgo>Download</button>`]}) : ""}
+      ${d.open ? formBox({fields: [
+        formField(`${at}-file`, "Keystore", `<input type="file" id="${at}-file" data-signfile accept=".jks,.p12,.pfx,.keystore">`,
+          {wide: true, help: `the ${word.toLowerCase()} as a .jks, .p12 or .pfx file`}),
+        formField(`${at}-pass`, "Keystore password", `<input type="password" id="${at}-pass" data-signpass autocomplete="new-password">`),
+        formField(`${at}-kpass`, "Key password", `<input type="password" id="${at}-kpass" data-signkeypass autocomplete="new-password" placeholder="if not the same" data-ph-short="optional">`),
+        formField(`${at}-alias`, "Alias", `<input id="${at}-alias" data-signalias autocomplete="off" spellcheck="false" placeholder="when it holds several" data-ph-short="optional">`)]}) : ""}
       ${acts.trim() ? `<div class="rnsignbar actbar">${acts}</div>` : ""}
     </div>`;
   }
@@ -126,10 +128,10 @@ function nbSigningView({$, nb, project}){
     if (!keys) return;
     const names = keyNames();
     const held = Object.values(keys).filter(s => SIGN_ROUTES.some(([r]) => s[r])).length;
-    // The glance (R109): the keys held and the apps mapped to one, none
+    // The glance: the keys held and the apps mapped to one, none
     // while it holds no key, whose empty state is said where the keys are.
     const mappedN = Object.values({...map, ...mapDraft}).filter(k => k !== null).length;
-    // ...and under them how the controller keeps them (R111 step 2).
+    // ...and under them how the controller keeps them.
     // With none held, the words that say so share the control row with its
     // buttons, as the other views' status lines do (a button never on a
     // line of its own), short enough to keep the row one control high.
@@ -139,44 +141,44 @@ function nbSigningView({$, nb, project}){
       !held ? (why ? "" : "no key yet: aerie sign uses the ones kept here")
         : AT_REST[atRest] || "", "", held ? {open: "warn", locked: "bad"}[atRest] || "" : "");
     // Import a backup and New key, the view's adds, the control row's
-    // actions with New key the primary (a-notebook/views, R109), the form
+    // actions with New key the primary (a-notebook/views), the form
     // either opens unrolling under the row.
     patch($("sgActs"), why ? "" : `<button type="button" id="sgImp" data-add="import" aria-expanded="${adding === "import"}"${
         locked ? "" : ` disabled title="no key can be added until the backups have a password"`}><span class="lng">Import a backup</span><span class="shrt">Import</span></button><button type="button" class="primary" id="sgNew" data-add="key" aria-expanded="${adding === "key"}">New key</button>`);
     patch($("sgAdd"), why ? ""
-      : adding === "key" ? `<div class="field"><div class="addbar actbar ctlrow">
-          <input id="sgNewName" autocomplete="off" spellcheck="false" placeholder="name, e.g. watch" aria-label="a new key's name">
-          <button type="button" id="sgNewGo">Add it</button><button type="button" id="sgAddCancel">Cancel</button></div></div>`
-      // A backup brought back (R103, the operator 22 Oct): Download
+      : adding === "key" ? `<div class="field">${formBox({fields: [
+          formField("sgNewName", "The new key's name", `<input id="sgNewName" autocomplete="off" spellcheck="false" placeholder="watch">`)],
+          foot: [`<button type="button" id="sgAddCancel">Cancel</button>`, `<button type="button" class="primary" id="sgNewGo">Add it</button>`]})}</div>`
+      // A backup brought back: Download
       // backup's zip carries its alias, and its password unless it was
-      // wrapped under a project's backup password (R111), which is then
+      // wrapped under a project's backup password, which is then
       // typed here, as a bare keystore's is; the key and the slot default
       // to the backup's.
-      : adding === "import" ? `<div class="field"><div class="rnsignform">
-          <input type="file" id="sgImpFile" accept=".zip,.jks,.p12,.pfx,.keystore" aria-label="the backup">
-          <input id="sgImpKey" autocomplete="off" spellcheck="false" placeholder="key name, or the backup's" aria-label="the key it becomes">
-          <select id="sgImpRoute" aria-label="the slot it goes in"><option value="">the slot the backup names</option>${
-            SIGN_ROUTES.map(([r, w]) => `<option value="${r}">${w}</option>`).join("")}</select>
-          <input type="password" id="sgImpPass" autocomplete="off" placeholder="the backup password it was made under, or a keystore's own" aria-label="the backup's or the keystore's password">
-          <div class="sub dim">A backup from a space with a backup password is wrapped under that password: type it here. A keystore on its own needs the password it was made with.</div>
-          <div class="actbar"><button type="button" id="sgAddCancel">Cancel</button><button type="button" class="primary" id="sgImpGo" disabled>Import</button></div>
-        </div></div>`
+      : adding === "import" ? `<div class="field">${formBox({fields: [
+          formField("sgImpFile", "The backup", `<input type="file" id="sgImpFile" accept=".zip,.jks,.p12,.pfx,.keystore">`, {wide: true, help: "a key backup downloaded here, or a keystore on its own"}),
+          formField("sgImpKey", "The key it becomes", `<input id="sgImpKey" autocomplete="off" spellcheck="false" placeholder="the backup's" data-ph-short="the backup's">`),
+          formField("sgImpRoute", "Its slot", `<select id="sgImpRoute"><option value="">the slot the backup names</option>${
+            SIGN_ROUTES.map(([r, w]) => `<option value="${r}">${w}</option>`).join("")}</select>`),
+          formField("sgImpPass", "Its password", `<input type="password" id="sgImpPass" autocomplete="off">`,
+            {wide: true, hint: "A backup from a space with a backup password is wrapped under that password: type it here. A keystore on its own needs the password it was made with."})],
+          foot: [`<button type="button" id="sgAddCancel">Cancel</button>`, `<button type="button" class="primary" id="sgImpGo" disabled>Import</button>`]})}</div>`
       : "");
-    // The backup password (the operator, 1 Oct): the project's owner's to
+    // The backup password: the project's owner's to
     // set, and every download's to give, AerieOS's owner's included.
     const lock = `<div class="field"><div class="rnsign rnsignlock">
       <div>Backup password: ${locked ? "set" : "none"}</div>
       <div class="sub dim">${locked ? "Every key backup asks for it, whoever downloads it."
         : "Every key backup will ask for it, whoever downloads it."}${mayLock ? "" : " The space's owner sets it."}</div>
       ${locked ? "" : `<div class="notice warn">No key can be added or made until it has one${mayLock ? ": set it first" : ""}.</div>`}
-      ${mayLock && lockOpen ? `<div class="rnsignform">
-        ${locked ? `<input type="password" id="sgLockCur" autocomplete="current-password" placeholder="the backup password now" aria-label="the backup password now">` : ""}
-        <input type="password" id="sgLockNew" autocomplete="new-password" placeholder="${locked ? "a new one, or empty to remove it" : "at least ten characters"}" aria-label="the new backup password">
-        <input type="password" id="sgLockAgain" autocomplete="new-password" placeholder="the new one again" aria-label="the new backup password again">
-        <div class="rnsignbar actbar"><button type="button" class="link" id="sgLockGo" disabled>${locked ? "Change it" : "Set it"}</button></div>
-      </div>` : ""}
-      ${mayLock ? `<div class="rnsignbar actbar"><button type="button" class="link" id="sgLockOpen">${
-        lockOpen ? "Never mind" : locked ? "Change or remove" : "Set a backup password"}</button></div>` : ""}
+      ${mayLock && lockOpen ? formBox({fields: [
+        locked ? formField("sgLockCur", "The backup password now", `<input type="password" id="sgLockCur" autocomplete="current-password">`, {wide: true}) : "",
+        formField("sgLockNew", locked ? "A new one" : "The backup password", `<input type="password" id="sgLockNew" autocomplete="new-password" placeholder="${
+          locked ? "empty removes it" : "at least ten characters"}" data-ph-short="${locked ? "empty removes it" : "10 or more"}">`),
+        formField("sgLockAgain", "Again", `<input type="password" id="sgLockAgain" autocomplete="new-password">`)],
+        // Never mind at its foot, beside what it puts away.
+        foot: [`<button type="button" id="sgLockOpen">Never mind</button>`, `<button type="button" class="primary" id="sgLockGo" disabled>${locked ? "Change it" : "Set it"}</button>`]}) : ""}
+      ${mayLock && !lockOpen ? `<div class="rnsignbar actbar"><button type="button" class="link" id="sgLockOpen">${
+        locked ? "Change or remove" : "Set a backup password"}</button></div>` : ""}
     </div></div>`;
     // Each key a section with its own Save and Revert, and the apps one.
     names.forEach(key => nb.stage(`signing:key:${key}`, {
@@ -197,11 +199,11 @@ function nbSigningView({$, nb, project}){
       ${mapped.map(([pkg, k]) => `<div class="rninvite" data-pkg="${esc(pkg)}">
         <code>${esc(pkg)}</code> <span class="dim">signs with</span> <b>${esc(k)}</b>
         ${why ? "" : `<button type="button" class="link" data-unmap>Remove</button>`}</div>`).join("")}
-      ${why ? "" : `<div class="rninvitebar"><input id="sgMapPkg" autocomplete="off" spellcheck="false" placeholder="com.example.app"
-          aria-label="an app's package"><select id="sgMapKey" aria-label="the key it signs with">${
-          names.map(k => `<option>${esc(k)}</option>`).join("")}</select>
-        <button type="button" class="link" id="sgMapGo">Map it</button></div>`}</div>`;
-    // Releases (R106): a release's APK is built unsigned in CI and signed
+      ${why ? "" : formBox({fields: [
+        formField("sgMapPkg", "An app's package", `<input id="sgMapPkg" autocomplete="off" spellcheck="false" placeholder="com.example.app">`),
+        formField("sgMapKey", "Signs with", `<select id="sgMapKey">${names.map(k => `<option>${esc(k)}</option>`).join("")}</select>`)],
+        foot: [`<button type="button" id="sgMapGo">Map it</button>`]})}</div>`;
+    // Releases: a release's APK is built unsigned in CI and signed
     // on the project's node with the sideload key its app maps to; which key that is, what
     // would stop it, and how the newest went.
     const r = rel || {};
@@ -216,9 +218,7 @@ function nbSigningView({$, nb, project}){
           ${(r.signed || []).slice(0, 3).map(x => `<div class="sub">${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.tag)}</a>` : esc(x.tag)}:
             ${esc((x.files || []).join(", "))} signed with ${esc(x.key)} <span class="dim">${esc(signFp(x.cert))}, ${esc(ago(x.at))}</span></div>`).join("")}
           <div class="sub dim">The release's APK is built unsigned by its workflow and signed on ${r.node ? `the space's node, ${esc(r.node)}` : "the space's node"}, never in CI: no keystore or password is a GitHub secret.</div>
-          ${why ? "" : r.looking
-            ? `<div class="rnsignbar actbar"><button type="button" class="link" id="sgRelGo" disabled>Looking for unsigned APKs…</button></div>`
-            : `<div class="rnsignbar actbar"><button type="button" class="link" id="sgRelGo">Look for unsigned APKs now</button></div>`}
+          ${why ? "" : `<div class="rnsignbar actbar"><button type="button" class="link" id="sgRelGo"${runAttr(r.looking, "Looking for unsigned APKs")}>Look for unsigned APKs now</button></div>`}
         </div>`;
     const relStatus = !r.wanted ? "off" : r.why ? "blocked" : r.looking ? "looking" : (r.failed || []).length ? "failed"
       : (r.keys || []).map(k => k.key).filter((k, i, a) => a.indexOf(k) === i).join(", ") || "ready";
@@ -226,21 +226,20 @@ function nbSigningView({$, nb, project}){
       const s = keys[key] || {}, n = SIGN_ROUTES.filter(([r]) => s[r]).length;
       return n ? `${n} of 2` : "none";
     };
-    // Patched (R244): a key's name, a password or an alias being typed stays
+    // Patched: a key's name, a password or an alias being typed stays
     // when a release's signing moves the view.
     patch($("sgBox"),
       // The keys are the project's, as many as it has: big chips pick one,
-      // the small pills are for the view's own sections (R122). The chips
-      // come first and the view's own boxes under them (the operator, 26 Oct).
+      // the small pills are for the view's own sections. The chips
+      // come first and the view's own boxes under them.
       chipBar(names.map(key => ({key, label: key === "default" ? "Default key" : key, count: null})),
               names.includes(keyPick) ? keyPick : "", "data-sgkey")
       // What holds it back, in the notice voice; what it knows, as a head's
-      // facts (the operator, 25 Oct: no loose words at a view's top). A key is
+      // facts (no loose words at a view's top). A key is
       // checked and made on the project's node, never here: what keeps that
-      // node from it is said in its words (B232).
+      // node from it is said in its words.
       + (why ? `<div class="field"><div class="notice warn">${esc(why)}</div></div>` : "")
-      + (why ? "" : pageHead({cls: "sghead", facts: [
-          ["Node", tool ? "" : nodeWhy, {cls: "sgnode"}]]}))
+      + (why ? "" : (tool ? "" : `<div class="field"><div class="notice warn sgnode">${esc(nodeWhy)}</div></div>`))
       + docSection("signing", "lock", "Backup password", locked ? "set" : "none", lock, {cls: locked ? "" : "warn"})
       + names.filter(key => !keyPick || !names.includes(keyPick) || key === keyPick)
           .map(key => docSection("signing", `key:${key}`, key === "default" ? "Default key" : `Key: ${key}`,
@@ -329,7 +328,7 @@ function nbSigningView({$, nb, project}){
     const lo = $("sgLockOpen");
     if (lo) lo.onclick = () => { lockOpen = !lockOpen; drawSigning(); };
     const lg = $("sgLockGo");
-    // Wakes once what it sends makes sense (the operator, 18 Oct): the two
+    // Wakes once what it sends makes sense: the two
     // new ones alike and a password in them, or, with one set, both empty to
     // take it off; and the one now typed when there is one.
     const lockReady = () => {

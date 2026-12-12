@@ -1,4 +1,4 @@
-"""What an account puts away from its bell (bellseen.py, R144): an update to
+"""What an account puts away from its bell (bellseen.py): an update to
 one version, for that account alone, back when a newer version is out; what
 stops work cannot be put away."""
 import json
@@ -63,6 +63,38 @@ class BellSeen(unittest.TestCase):
         self.assertEqual(bellseen.filter_rows("u1", rows())[1], 0)
         self.assertEqual(bellseen.dismiss("", ["x"])[1], 400)
         self.assertEqual(bellseen.dismiss("u1", [])[1], 400)
+
+    def test_a_row_its_maker_keyed_goes_while_its_key_is_put_away(self):
+        # A release short of its files, a space's leftover and a
+        # node that turned the controller away were drawn with Dismiss and
+        # came back on the next read; the release's key is what is missing,
+        # so it comes back when that changes. A row with no key stays.
+        keyed = [{"kind": "release-files", "id": "web|v1", "key": "rfiles:web|v1@aaaa", "bad": True},
+                 {"kind": "project-leftover", "id": "old", "key": "leftover:old"},
+                 {"kind": "node-refused", "id": "n1", "since": 5},
+                 {"kind": "ci", "id": "web", "bad": True}]
+        bellseen.dismiss("u1", ["rfiles:web|v1@aaaa", "leftover:old", "noderefused:n1@5"])
+        out, hidden = bellseen.filter_rows("u1", keyed)
+        self.assertEqual([r["kind"] for r in out], ["ci"])
+        self.assertEqual(hidden, 3)
+        moved = [dict(keyed[0], key="rfiles:web|v1@bbbb")]
+        self.assertEqual(len(bellseen.filter_rows("u1", moved)[0]), 1, "what is missing changed, so it is said again")
+        self.assertEqual(len(bellseen.filter_rows("u2", keyed)[0]), 4, "another account still sees them")
+
+    def test_what_blocks_work_is_active_and_never_put_away(self):
+        # Active holds what blocks work now, with no Dismiss; a key put
+        # away before it became active hides nothing.
+        rows_ = [{"kind": "ci", "id": "web", "key": "ci:web@run7", "bad": True},
+                 {"kind": "disk", "id": "n1", "what": "failing", "bad": True, "key": "disk:failing:n1"},
+                 {"kind": "disk", "id": "n1", "what": "hot", "bad": False, "key": "disk:hot:n1"},
+                 {"kind": "release-files", "id": "web|v1", "key": "rfiles:web|v1@aa", "bad": True},
+                 {"kind": "agent", "id": "n2", "window": True}]
+        bellseen.dismiss("u1", ["ci:web@run7", "disk:hot:n1"])
+        out, hidden = bellseen.filter_rows("u1", rows_)
+        said = {r["kind"] + (":" + r["what"] if r.get("what") else ""): r["active"] for r in out}
+        self.assertEqual(said, {"ci": True, "disk:failing": True, "release-files": False, "agent": True})
+        self.assertEqual(hidden, 1, "the hot disk, not active, was put away")
+        self.assertFalse(bellseen.filter_rows("u1", rows())[0][0]["active"], "an update waiting is Earlier")
 
 
 if __name__ == "__main__":

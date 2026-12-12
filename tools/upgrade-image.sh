@@ -73,6 +73,10 @@ for snap in "${snaps[@]}"; do
     for _ in $(seq 1 90); do
         code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$port/login" || true)"
         [ "$code" = "200" ] && break
+        # The page a refused start serves in the dashboard's place.
+        if [ "$code" = "503" ] && curl -s -m 5 "http://127.0.0.1:$port/" | grep -q 'did not start</title>'; then
+            why="the image refused to start on it"; break
+        fi
         [ "$(docker inspect -f '{{.State.Running}}' "$ctr" 2>/dev/null)" = "true" ] || { why="the container stopped"; break; }
         sleep 2
     done

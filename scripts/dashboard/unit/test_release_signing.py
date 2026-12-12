@@ -1,4 +1,4 @@
-"""Release signing (R199): a release's SHA256SUMS, signed by a key the install
+"""Release signing: a release's SHA256SUMS, signed by a key the install
 already holds, is what a file is taken on, so whoever changes the
 repository or a release can build one, attest it and put a sha256 beside
 it, and still not hand it to an install. The namespace a signer is named
@@ -198,7 +198,7 @@ class TheOsUpdater(Table):
         for f in ("SHA256SUMS", "SHA256SUMS.sig"):
             os.unlink(os.path.join(d, f))
         case.publish(d, f"aerieos-os-{ver}.iso", digest)
-        env = dict(w.env, BB_RELEASE_SIGNERS=self.signers_file(case, w.d))
+        env = dict(w.env, AERIE_RELEASE_SIGNERS=self.signers_file(case, w.d))
         job = test_osimage.Job()
         with mock.patch.dict(os.environ, env):
             state, _ = self.A()._apply_os_update(job, {"from": d} if folder else {"release": case.tag})
@@ -213,7 +213,14 @@ class TheOsUpdater(Table):
         self.run_table()
 
     def test_a_folder_with_the_releases_files(self):
-        self.verdict = lambda case: self.update(case, True)
+        # A folder short of the list is the folder's to answer for: it says
+        # what the folder lacks, whatever the release.
+        def verdict(case):
+            taken, said = self.update(case, True)
+            if case.says == "made before releases were signed":
+                said = said.replace("does not hold the signed list of the release's files", case.says)
+            return taken, said
+        self.verdict = verdict
         self.run_table()
 
     def test_a_release_it_may_not_take_is_refused_before_the_image_is_fetched(self):
@@ -278,9 +285,9 @@ exit 22
             f.write('#!/bin/bash\n[ "$3" = --help ] && { echo "  -b, --bundle string"; exit 0; }\nexit 0\n')
         for n in ("curl", "gh"):
             os.chmod(os.path.join(bin_, n), 0o755)
-        pre = f'set -euo pipefail\nBB_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
-        env = dict(os.environ, BB_INSTALL_ROOT=d, NO_FETCH="1", PATH=bin_ + ":" + os.environ["PATH"],
-                   BB_RELEASE_SIGNERS=self.signers_file(case, d))
+        pre = f'set -euo pipefail\nAERIE_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
+        env = dict(os.environ, AERIE_INSTALL_ROOT=d, NO_FETCH="1", PATH=bin_ + ":" + os.environ["PATH"],
+                   AERIE_RELEASE_SIGNERS=self.signers_file(case, d))
         r = subprocess.run(["bash", "-c", pre + f"fetch_tree {case.tag}"], capture_output=True, text=True, timeout=120,
                            check=False, env=env)
         if r.returncode == 0:
@@ -293,9 +300,9 @@ exit 22
     def test_the_signers_are_the_running_releases_own_outside_the_tests(self):
         # The file named in the environment is read only under the unit
         # tests' prefix; a real run reads the tree the script is in.
-        r = subprocess.run(["bash", "-c", f'BB_CONTROLLER_LIB=1 . "{INSTALLER}"; printf %s "$SIGNERS"'], capture_output=True,
+        r = subprocess.run(["bash", "-c", f'AERIE_CONTROLLER_LIB=1 . "{INSTALLER}"; printf %s "$SIGNERS"'], capture_output=True,
                            text=True, timeout=30, check=False,
-                           env={k: v for k, v in dict(os.environ, BB_RELEASE_SIGNERS="/tmp/other").items() if k != "BB_INSTALL_ROOT"})
+                           env={k: v for k, v in dict(os.environ, AERIE_RELEASE_SIGNERS="/tmp/other").items() if k != "AERIE_INSTALL_ROOT"})
         self.assertEqual(r.stdout, os.path.join(ROOT, "config", "release-signers"), r.stderr)
 
 
@@ -437,7 +444,26 @@ class OneRule(unittest.TestCase):
     TAGS = {"v1.2.3": "stable", "v0.10.0": "stable",
             "v1.2.3-dev.45": "pre", "v1.2.3-rc.1": "pre", "v1.2.3-beta.2": "pre",
             "1.2.3": "", "v1.2": "", "v1.2.3.4": "", "v1.2.3-dev": "", "v1.2.3-dev.4+abc1234": "", "v1.2.3-Dev.1": "",
+            # A pre-release's name is a lowercase letter, then letters and digits: rc2 is one, 2rc and r_c are none.
+            "v1.2.3-rc2.7": "pre", "v1.2.3-preview.1": "pre", "v1.2.3-2rc.1": "", "v1.2.3-r_c.1": "", "v1.2.3-.1": "",
             "latest": "", "": ""}
+
+    def test_the_pre_release_name_is_written_one_way_wherever_a_tag_is_read(self):
+        # One grammar, in every reader of a tag: a copy that took dev, rc and
+        # beta alone, or letters alone, would refuse a release the others
+        # take. Each place a pre-release part is matched writes this fragment.
+        root = Path(HERE).resolve().parents[2]
+        files = [*root.glob("scripts/dashboard/*.py"), *root.glob("scripts/agent/aerieos_agent/*.py"), *root.glob("scripts/lib/*.py"),
+                 *root.glob("tools/*.py"), root / "nodes" / "install-controller.sh"]
+        one, other = 0, []
+        for f in files:
+            text = f.read_text(encoding="utf-8", errors="replace")
+            one += text.count("-[a-z][a-z0-9]*") + text.count("-([a-z][a-z0-9]*)")
+            for odd in ("-(dev|", "(dev|rc|beta)", "-[a-z]+\\.", "-[a-z]{1,", "-[a-zA-Z]"):
+                if odd in text and f.name != "test_release_signing.py":
+                    other.append(f"{f.relative_to(root)}: {odd}")
+        self.assertEqual(other, [], "a tag's pre-release part read another way")
+        self.assertGreaterEqual(one, 12, "the readers of a tag there are")
 
     def test_a_tags_shape_says_who_may_sign_in_every_verifier(self):
         want = {"stable": (REL,), "pre": (REL, DEV), "": ()}
@@ -445,6 +471,10 @@ class OneRule(unittest.TestCase):
             self.assertEqual(releasecheck.tag_kind(tag), kind, tag)
             self.assertEqual(osimage.tag_namespaces(tag), want[kind], tag)
             self.assertEqual(stick.tag_namespaces(tag), want[kind], tag)
+            # ...and the OS updater names an update by the same tags: a
+            # v0.9.0-rc.1 was offered and every machine refused it.
+            if tag.startswith("v"):
+                self.assertEqual(bool(osimage.VER_RE.fullmatch(tag)), bool(kind), tag)
 
     @unittest.skipUnless(shutil.which("ssh-keygen"), "no ssh-keygen here")
     def test_the_installer_reads_a_tag_the_same_way(self):
@@ -460,9 +490,9 @@ class OneRule(unittest.TestCase):
             f.write("#!/bin/sh\nexit 22\n")
         os.chmod(os.path.join(d, "bin", "curl"), 0o755)
         says = {"stable": "no stable signer is named yet", "pre": "carries no signed list of its files", "": "is not a release's tag"}
-        pre = f'set -euo pipefail\nBB_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
-        env = dict(os.environ, BB_INSTALL_ROOT=d, PATH=os.path.join(d, "bin") + ":" + os.environ["PATH"],
-                   BB_RELEASE_SIGNERS=os.path.join(d, "signers"))
+        pre = f'set -euo pipefail\nAERIE_CONTROLLER_LIB=1 . "{INSTALLER}"\n'
+        env = dict(os.environ, AERIE_INSTALL_ROOT=d, PATH=os.path.join(d, "bin") + ":" + os.environ["PATH"],
+                   AERIE_RELEASE_SIGNERS=os.path.join(d, "signers"))
         for tag, kind in self.TAGS.items():
             r = subprocess.run(["bash", "-c", pre + 'release_signed "$1" /dev/null x "$2"', "bash", tag, d], capture_output=True,
                                text=True, timeout=30, check=False, env=env)
@@ -472,7 +502,7 @@ class OneRule(unittest.TestCase):
     def test_the_three_that_ask_who_built_a_file_name_one_workflow(self):
         want = osimage.signer_identity("aquilaelabs/aerieos")
         self.assertEqual(stick.SIGNER_IDENTITY, want)
-        r = subprocess.run(["bash", "-c", f'BB_CONTROLLER_LIB=1 . "{INSTALLER}"; printf %s "$SIGNER_IDENTITY"'],
+        r = subprocess.run(["bash", "-c", f'AERIE_CONTROLLER_LIB=1 . "{INSTALLER}"; printf %s "$SIGNER_IDENTITY"'],
                            capture_output=True, text=True, timeout=30, check=False)
         self.assertEqual(r.stdout, want, r.stderr)
         self.assertIn("build-image\\.yml@refs/tags/v", want)

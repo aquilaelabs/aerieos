@@ -1,4 +1,4 @@
-"""Whether a node is quiet enough to time anything on (R108).
+"""Whether a node is quiet enough to time anything on.
 
 A session measuring speed (a decoder's latency, a build's length, a suite's
 seconds) reads its result against a machine it shares, and from inside its
@@ -26,8 +26,12 @@ import time
 import agents
 
 STALE_S = 90
-# Each coding agent's process kind is its command (the node's PROC_KINDS).
-AGENT_KINDS = {a.command for a in agents.TABLE}
+
+
+def agent_kinds():
+    """Each coding agent's process kind, which is its command (the node's
+    PROC_KINDS)."""
+    return {a.command for a in agents.rows()}
 
 
 def verdict(sample, jobs, sessions_working, now=None):
@@ -42,7 +46,7 @@ def verdict(sample, jobs, sessions_working, now=None):
     cpu = float(sample.get("cpu_pct") or 0)
     mem = (float(sample.get("mem_used_mb") or 0) / float(sample["mem_mb"]) * 100) if sample.get("mem_mb") else 0
     # A coding agent is a session, counted below as one, not load.
-    kinds = {k: v for k, v in (sample.get("kinds") or {}).items() if v and k not in AGENT_KINDS}
+    kinds = {k: v for k, v in (sample.get("kinds") or {}).items() if v and k not in agent_kinds()}
     others = [j for j in jobs if not j.get("mine")]
     why = []
     if load >= 1.0:

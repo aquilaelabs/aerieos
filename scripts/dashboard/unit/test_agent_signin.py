@@ -1,4 +1,4 @@
-"""Signing in to the other coding agents on a node (R95 step 3): what the
+"""Signing in to the other coding agents on a node: what the
 node reads back about each account (login-list.py), the record the
 controller keeps per agent (claudegrant.py), and the device flows' links
 and codes as the job's log carries them (signin.py). Against files and logs
@@ -42,14 +42,14 @@ class Listed(unittest.TestCase):
             json.dump(d, f)
 
     def listed(self):
-        p = subprocess.run([sys.executable, "-I", LIST], env={"BB_USERS_DIR": self.root, "PATH": os.environ["PATH"]},
+        p = subprocess.run([sys.executable, "-I", LIST], env={"AERIE_USERS_DIR": self.root, "PATH": os.environ["PATH"]},
                            capture_output=True, text=True, check=True)
         return json.loads(p.stdout)[0]
 
     def sign_out(self, agent):
         """The sign-out as `aerie login --out --agent` runs it: the one
         driver, from what the agent's row says."""
-        p = subprocess.run([sys.executable, FLOW, "out", agent], env={"HOME": self.home, "PATH": os.environ["PATH"], "BB_NODE": "node one"},
+        p = subprocess.run([sys.executable, FLOW, "out", agent], env={"HOME": self.home, "PATH": os.environ["PATH"], "AERIE_NODE": "node one"},
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         return p.stdout
@@ -84,22 +84,28 @@ class Listed(unittest.TestCase):
         self.put(".grok/auth.json", {"token": "opaque"})
         self.assertEqual(self.listed()["agents"]["grok"], {"email": "an xAI account", "plan": ""})
 
-    def test_claude_is_the_rows_own_address_while_its_credential_is_there(self):
+    def test_the_first_agent_is_listed_as_every_agent_is_and_its_address_stays_beside(self):
+        # Under agents like the rest, and the row's own address as well, which
+        # a controller from before it was one of them reads.
         self.put(".claude.json", {"oauthAccount": {"emailAddress": "me@example.invalid"}})
         self.assertEqual(self.listed()["email"], "", "a name left behind by a sign-out is not a sign-in")
         self.put(".claude/.credentials.json", {"claudeAiOauth": {"accessToken": "never-read"}})
         got = self.listed()
-        self.assertEqual((got["email"], got["agents"]), ("me@example.invalid", {}))
+        self.assertEqual((got["email"], got["agents"]), ("me@example.invalid", {"claude": {"email": "me@example.invalid", "plan": ""}}))
 
     def test_a_file_that_does_not_read_is_unread_never_a_sign_out(self):
-        p = os.path.join(self.home, ".codex", "auth.json")
-        os.makedirs(os.path.dirname(p))
-        with open(p, "w") as f:
-            f.write("{half a file")
-        self.assertIn("error", self.listed()["agents"]["codex"])
+        for agent, rel in (("codex", ".codex/auth.json"), ("claude", ".claude.json")):
+            p = os.path.join(self.home, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w") as f:
+                f.write("{half a file")
+            if agent == "claude":
+                self.put(".claude/.credentials.json", {"claudeAiOauth": {"accessToken": "never-read"}})
+            got = self.listed()["agents"]
+            self.assertIn("error", got.get(agent, {}), agent)
 
     def test_copilot_s_managed_header_is_read_past_and_kept(self):
-        # 1.0.103 opens its config with comment lines (B280).
+        # 1.0.103 opens its config with comment lines.
         head = "// User settings belong in settings.json.\n// This file is managed automatically.\n"
         p = os.path.join(self.home, ".copilot", "config.json")
         os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -157,7 +163,7 @@ class Record(unittest.TestCase):
         self.assertEqual(claudegrant.on(self.home, "n1")["email"], "me@anthropic.invalid")
 
     def test_every_agent_s_accounts_are_named_for_people_and_profile(self):
-        # B296: People and Profile read each agent's, not Claude's alone.
+        # People and Profile read each agent's, not Claude's alone.
         self.assertEqual(claudegrant.emails_of(self.home), {})
         claudegrant.report(self.home, "n1", "me@openai.invalid", "plus", agent="codex")
         claudegrant.report(self.home, "n2", "octo", "", agent="copilot")

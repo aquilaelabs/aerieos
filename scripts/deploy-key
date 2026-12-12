@@ -14,7 +14,7 @@
 # secrets are (lib/sealfile.py, dashboard/signing.py): NAME.sealed beside
 # NAME.pub, opened only into the agent. It was a plain key file with no
 # passphrase, guarded by its mode alone, so a copy of /config taken as root
-# carried every deploy key ready to use (R243). A plain one from before is
+# carried every deploy key ready to use. A plain one from before is
 # sealed the first time this loads the keys, at the next start. Where the
 # install has no install key, or no way to seal, a key is kept plain as it
 # was and that is said.
@@ -32,18 +32,19 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/lib/common.sh"
 
-BB_RUN_DIR="${BB_RUN_DIR:-/run/builderbot}"
+product_found /run '{slug}'
+AERIE_RUN_DIR="${AERIE_RUN_DIR:-$REPLY}"
 # Under /config so a key survives the container being recreated; root-only,
 # so the dashboard and every session reach it only through this script. A
 # store named by the caller is the caller's own: the unit tests', which are
 # nobody's root (sudo hands this script none of its caller's environment).
 STORE="$(bb_root_state)/deploy-keys"   # /config in the container (R90)
-if [ -n "${BB_DEPLOY_KEY_STORE:-}" ]; then
-    STORE="$BB_DEPLOY_KEY_STORE"
+if [ -n "${AERIE_DEPLOY_KEY_STORE:-}" ]; then
+    STORE="$AERIE_DEPLOY_KEY_STORE"
 else
     [ "$(id -u)" -eq 0 ] || die "must run as root (via sudo)"
 fi
-SOCK="$BB_RUN_DIR/ssh-agent.sock"
+SOCK="$AERIE_RUN_DIR/ssh-agent.sock"
 SEAL="$HERE/lib/sealfile.py"
 
 kind="${1:-}"
@@ -59,14 +60,25 @@ case "$kind" in
     *) die "usage: deploy-key [make|store|forget] NAME, or --list, --load, --reseal or --take DIR" ;;
 esac
 install -d -m 0700 "$STORE"
+# The store entered, and what was entered checked: the folder above it is the
+# dashboard's account's, which can rename this one aside and put a folder of
+# its own in its place, and a key written there would be that account's to
+# read. So every path below is under the folder this process stands in, not
+# under a name looked up again, and that folder is this account's alone or
+# nothing is read from it or written to it.
+STORE_AT="$STORE"
+cd -P -- "$STORE" 2>/dev/null || die "the deploy-key store ($STORE_AT) is not a folder that can be entered"
+[ "$(stat -c %u .)" = "$(id -u)" ] && [ $(( 8#$(stat -c %a .) & 8#077 )) -eq 0 ] \
+    || die "the deploy-key store ($STORE_AT) is not root's alone (owner $(stat -c %U .), mode $(stat -c %a .)): it was put there by another account, so no key is read from it or written to it. Move it aside as root and add the keys again."
+STORE="."
 file="$STORE/$name"
 
 # The install key's file and the one before it, as boot left them for root
 # (boot.sh install_key_file writes the two paths): empty where this install
 # seals nothing.
 KEY="" PREV=""
-if [ -r "$BB_RUN_DIR/install-key.where" ]; then
-    { IFS= read -r KEY; IFS= read -r PREV || true; } < "$BB_RUN_DIR/install-key.where"
+if [ -r "$AERIE_RUN_DIR/install-key.where" ]; then
+    { IFS= read -r KEY; IFS= read -r PREV || true; } < "$AERIE_RUN_DIR/install-key.where"
 fi
 [ -n "$KEY" ] && [ -s "$KEY" ] || KEY=""
 [ -n "$PREV" ] && [ -s "$PREV" ] || PREV=""
@@ -169,7 +181,7 @@ case "$kind" in
         done
         echo "$n" ;;
     --take)
-        # A move's landing (B966): the keys the old controller kept, sealed
+        # A move's landing: the keys the old controller kept, sealed
         # under its install key, which came with the move when ticked. Each
         # file a regular one of a key's name, never a link, never over one
         # kept here; loaded now where the key opens them, else at the next start.

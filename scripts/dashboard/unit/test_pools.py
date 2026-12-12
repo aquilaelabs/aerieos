@@ -1,4 +1,4 @@
-"""ZFS pools on the controller's own machine (R162 step 1): the agent reads
+"""ZFS pools on the controller's own machine: the agent reads
 zpool's list and status into the census, its storage-pool job holds every
 argument to its shape and every disk to the census before zpool runs, and
 names disks by their by-id links; the controller keeps the census's pools
@@ -58,7 +58,7 @@ class Job:
 
 
 class BackupFolder(unittest.TestCase):
-    """B937: each pool's folder for the controller's configuration copies is
+    """Each pool's folder for the controller's configuration copies is
     the controller's account's, so a copy reaches the pools at all."""
 
     def setUp(self):
@@ -69,13 +69,20 @@ class BackupFolder(unittest.TestCase):
         import tempfile
         top = tempfile.mkdtemp()
         me = (os.getuid(), os.getgid())
+        names = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".names"]
+        today, *before = (f".{s}" for s in (names.SLUG, *names.EARLIER_SLUGS))
         self.pm.give_backup_dir(top, me)
-        back = os.path.join(top, ".builderbot", "backup")
+        back = os.path.join(top, today, "backup")
         st = os.stat(back)
-        self.assertEqual(((st.st_uid, st.st_gid), oct(st.st_mode & 0o777)), (me, "0o700"))
+        self.assertEqual(((st.st_uid, st.st_gid), oct(st.st_mode & 0o777)), (me, "0o700"), "a pool with none gets today's name")
+        kept = tempfile.mkdtemp()
+        os.makedirs(os.path.join(kept, before[0]))
+        self.pm.give_backup_dir(kept, me)
+        self.assertEqual(sorted(os.listdir(kept)), [before[0]], "a pool that has one under an earlier name keeps it")
+        self.assertTrue(os.path.isdir(os.path.join(kept, before[0], "backup")))
         other = tempfile.mkdtemp()
         top2 = tempfile.mkdtemp()
-        os.symlink(other, os.path.join(top2, ".builderbot"))
+        os.symlink(other, os.path.join(top2, today))
         self.pm.give_backup_dir(top2, me)
         self.assertFalse(os.path.exists(os.path.join(other, "backup")), "a link where the folder goes is not followed")
 
@@ -85,10 +92,10 @@ class BackupFolder(unittest.TestCase):
         env = os.path.join(tempfile.mkdtemp(), "controller.env")
         me = pwd.getpwuid(os.getuid()).pw_name
         with open(env, "w") as f:
-            f.write(f'BB_ACCOUNT="{me}"\n')
-        with mock.patch.dict(os.environ, {"BB_CONTROLLER_ENV": env}):
+            f.write(f'AERIE_ACCOUNT="{me}"\n')
+        with mock.patch.dict(os.environ, {"AERIE_CONTROLLER_ENV": env}):
             self.assertEqual(self.pm.controller_account(), (os.getuid(), os.getgid()))
-        with mock.patch.dict(os.environ, {"BB_CONTROLLER_ENV": env + ".none"}):
+        with mock.patch.dict(os.environ, {"AERIE_CONTROLLER_ENV": env + ".none"}):
             self.assertIsNone(self.pm.controller_account(), "no controller here: nothing to give")
 
 
@@ -138,7 +145,7 @@ class TheAgent(unittest.TestCase):
         return state, code, job.text()
 
     def test_a_pool_another_machine_made_is_imported_as_it_is_and_again_after_a_boot(self):
-        # R163 step 1: zpool import's list read; imported with no -f and no
+        # Zpool import's list read; imported with no -f and no
         # upgrade, its datasets under /mnt, kept out of zpool.cache and
         # imported again by the minute pass; export forgets it.
         found = ("   pool: nas\n     id: 1234567890\n  state: ONLINE\n action: The pool can be imported using its name or numeric identifier.\n"
@@ -147,7 +154,7 @@ class TheAgent(unittest.TestCase):
             got = self.pm.importable_now()
         self.assertEqual(got, [{"name": "nas", "id": "1234567890", "state": "online", "said": "The pool can be imported using its name or numeric identifier.", "elsewhere": False}])
         rec = os.path.join(tempfile.mkdtemp(), "imported.json")
-        with mock.patch.dict(os.environ, {"BB_POOLS_IMPORTED": rec}):
+        with mock.patch.dict(os.environ, {"AERIE_POOLS_IMPORTED": rec}):
             state, code, text = self.run_job({"pool": "import", "name": "nas", "id": "1234567890"})
             self.assertEqual(state, "succeeded", text)
             self.assertEqual(self.ran[-1], ["/usr/sbin/zpool", "import", "-o", "altroot=/mnt", "-o", "cachefile=none", "1234567890", "nas"])
@@ -157,7 +164,17 @@ class TheAgent(unittest.TestCase):
                  mock.patch.object(self.pm.os, "geteuid", return_value=0), mock.patch.object(self.pm.subprocess, "run") as run:
                 self.A().pools_pass()
             self.assertEqual(run.call_args[0][0][-2:], ["1234567890", "nas"])
-            self.assertIn("-f", run.call_args[0][0], "this machine had it before, and each image has its own host id")
+            # Never forced: this machine's host id is pinned, and a
+            # pool another machine has now is never taken from it.
+            self.assertNotIn("-f", run.call_args[0][0])
+            # ...and only by its number: a row with none is a name another
+            # pool plugged in could carry, and is left.
+            with open(rec, "w") as f:
+                json.dump([{"name": "nas", "id": ""}], f)
+            with mock.patch.object(self.pm, "pools_now", return_value=[]), mock.patch.object(self.pm.shutil, "which", return_value="/usr/sbin/zpool"), \
+                 mock.patch.object(self.pm.os, "geteuid", return_value=0), mock.patch.object(self.pm.subprocess, "run") as run:
+                self.A().pools_pass()
+            self.assertFalse(run.called)
             state, code, text = self.run_job({"pool": "import", "name": "tank"})
             self.assertIn("is here already", text)
             with open(rec, "w") as f:
@@ -165,9 +182,43 @@ class TheAgent(unittest.TestCase):
             self.run_job({"pool": "export", "name": "tank"})
             with open(rec) as f:
                 self.assertEqual([x["name"] for x in json.load(f)], ["nas"])
+            # A pool destroyed is no longer one to import again.
+            with open(rec, "w") as f:
+                json.dump([{"name": "nas", "id": "1"}, {"name": "tank", "id": "2"}], f)
+            self.run_job({"pool": "destroy", "name": "tank", "confirm": "tank"})
+            with open(rec) as f:
+                self.assertEqual([x["name"] for x in json.load(f)], ["nas"])
+
+    def test_the_disks_are_read_for_pools_to_import_only_when_something_changed(self):
+        # zpool import spins every disk up: a census every few minutes kept
+        # them from ever spinning down.
+        found = "   pool: nas\n     id: 1234567890\n  state: ONLINE\n"
+        world = {"lsblk": "sda 100 A zfs_member nas\n", "list": "tank 1\n"}
+        scans = []
+
+        def out(argv, timeout=0):
+            if argv[0] == "lsblk":
+                return world["lsblk"]
+            if argv[1] == "list":
+                return world["list"]
+            scans.append(argv)
+            return found
+        with mock.patch.object(self.pm, "_out", side_effect=out), mock.patch.object(self.pm.shutil, "which", return_value="/usr/sbin/zpool"):
+            first = self.pm.importable_now()
+            self.assertEqual((self.pm.importable_now(), len(scans)), (first, 1))
+            self.assertEqual(first[0]["name"], "nas")
+            world["lsblk"] += "sdb 100 B  \n"
+            self.pm.importable_now()
+            self.assertEqual(len(scans), 2, "a disk came")
+            world["list"] = ""
+            self.pm.importable_now()
+            self.assertEqual(len(scans), 3, "a pool was exported")
+            with mock.patch.object(self.pm.time, "monotonic", return_value=self.pm.time.monotonic() + self.pm.IMPORTABLE_AGE + 1):
+                self.pm.importable_now()
+            self.assertEqual(len(scans), 4, "and once a day")
 
     def test_this_machines_own_pool_from_before_comes_back_as_it_was(self):
-        # B938: a stick that died leaves its pools never exported, under
+        # A stick that died leaves its pools never exported, under
         # another host id; imported anyway with the name typed, one AerieOS
         # made comes back where it was and at every boot.
         found = ("   pool: tank\n     id: 42\n  state: ONLINE\n status: The pool was last accessed by another system.\n"
@@ -181,6 +232,8 @@ class TheAgent(unittest.TestCase):
         real = self.fake_out
 
         def out(argv, timeout=60):
+            if argv[1:2] == ["list"]:
+                return "old\t/mnt/old\ton\tno\nold/x\t/etc\ton\tno\n"
             return "/mnt/old\n" if argv[1:3] == ["get", "-H"] else real(argv, timeout)
         self.fake_out = out
         with mock.patch.object(self.pm, "pools_now", return_value=[]):
@@ -189,6 +242,13 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(self.ran[0], ["/usr/sbin/zpool", "import", "-f", "-N", "-o", "cachefile=none", "42", "old"])
         self.assertIn(["/usr/sbin/zpool", "set", "cachefile=", "old"], self.ran)
         self.assertFalse([a for a in self.ran if "upgrade" in a or "altroot=/mnt" in a], "never upgraded, and back where it was")
+        # Its datasets mounted only under /mnt, never all at once.
+        mounts = [a[-1] for a in self.ran if a[1:2] == ["mount"]]
+        self.assertEqual(mounts, ["old"])
+        self.assertIn("old/x is not mounted: its mountpoint /etc is outside /mnt", text)
+        # ...and the start of the machine, which imports this pool by
+        # itself from now on, does not mount it there either.
+        self.assertIn(["/usr/sbin/zpool", "set", "canmount=noauto", "old/x"], self.ran)
 
     def test_a_mirror_is_made_of_disks_that_hold_nothing_by_their_links(self):
         state, code, text = self.run_job({"pool": "create", "name": "data", "layout": "mirror", "disks": ["sdb", "sdc"]})
@@ -215,9 +275,20 @@ class TheAgent(unittest.TestCase):
             self.assertIn(why, text)
             self.assertEqual(self.ran, [], cfg)
 
+    def test_a_disk_with_something_mounted_on_it_is_refused_wipe_or_not(self):
+        busy = [dict(d, mounted=True, parts=[{"name": "sdb1", "holds": "ext4 at /mnt/media"}], holds="") if d["name"] == "sdb" else d for d in DISKS]
+        for cfg in ({"pool": "create", "name": "x", "layout": "single", "disks": ["sdb"], "wipe": True},
+                    {"pool": "add", "name": "tank", "layout": "mirror", "disks": ["sdb", "sdc"], "wipe": True}):
+            self.ran.clear()
+            with mock.patch.object(sys.modules[__name__], "DISKS", busy):
+                state, code, text = self.run_job(cfg)
+            self.assertEqual((state, code), ("failed", 65), text)
+            self.assertIn("sdb has something mounted on it", text)
+            self.assertEqual(self.ran, [], cfg)
+
     def test_a_held_disk_goes_in_when_the_job_says_wipe_and_the_rest_run_as_named(self):
         # A single disk into a mirror pool is refused, wipe or not: it could
-        # never be taken out again (B526).
+        # never be taken out again.
         state, code, text = self.run_job({"pool": "add", "name": "tank", "layout": "single", "disks": ["sda"], "wipe": True})
         self.assertEqual((state, code), ("failed", 64), text)
         self.assertIn("could not be taken out again", text)
@@ -237,7 +308,7 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(self.ran[-1][1:], ["export", "tank"])
 
     def test_a_disk_whose_name_moved_since_the_pick_is_refused(self):
-        # B527: the job carries the serial the person saw under sdb; another
+        # The job carries the serial the person saw under sdb; another
         # disk under that name now is never written.
         state, code, text = self.run_job({"pool": "create", "name": "data", "layout": "mirror", "disks": ["sdb", "sdc"],
                                            "ids": {"sdb": {"serial": "Z"}, "sdc": {"serial": "C"}}})
@@ -323,7 +394,7 @@ class TheController(unittest.TestCase):
             r = nodes.node_storage_pool("user:t", "n1", {"pool": "import", "name": "nas"})
             self.assertTrue(r.get("ok"), r)
             self.assertEqual(add.call_args[0][3]["config"], {"pool": "import", "name": "nas", "id": "123"})
-            # B938: one another system used last is forced with its name typed.
+            # One another system used last is forced with its name typed.
             self.assertIn("name typed again", nodes.node_storage_pool("user:t", "n1", {"pool": "import", "name": "nas", "force": True, "confirm": "na"})["error"])
             r = nodes.node_storage_pool("user:t", "n1", {"pool": "import", "name": "nas", "force": True, "confirm": "nas"})
             self.assertEqual(add.call_args[0][3]["config"], {"pool": "import", "name": "nas", "id": "123", "force": True, "confirm": "nas"})

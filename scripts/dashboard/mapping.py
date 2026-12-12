@@ -1,7 +1,7 @@
 """The code map, built for a project the moment the project exists.
 
 A session's first questions about a tree it has never seen are the map's
-(`aerie map find`, `who-calls`, `sections`: roadmap R75), and the first
+(`aerie map find`, `who-calls`, `sections`), and the first
 question builds the index if nothing has, which on a large checkout is
 the first minute of the conversation spent waiting. So the build starts
 in the background the moment a project is created (a fresh repo, a clone,
@@ -65,7 +65,7 @@ def _build(name):
         # The build keeps .bb-map/ out of git itself (codemap.exclude).
         # A test-only pause, so a suite can see the gate up: the build of a
         # fixture project is over in a tenth of a second otherwise.
-        slow = float(os.environ.get("BB_MAP_SLOW") or 0)
+        slow = float(os.environ.get("AERIE_MAP_SLOW") or 0)
         if slow:
             time.sleep(slow)
         r = subprocess.run([sys.executable, str(CODEMAP), "--root", str(dest), "build"],

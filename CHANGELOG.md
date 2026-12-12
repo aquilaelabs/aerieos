@@ -1,5 +1,553 @@
 # Changelog
 
+## 0.9.0-dev.7305: 2026-12-12
+
+### Added
+
+- aerie devapp rebuild --ask waits for a person's Approve whatever the space's setting says, for a container other people are using (23f04fa)
+- A repository can ask that every change since its last release has a changelog line, a closed bug or a reason for neither before the next one goes out, and aerie changelog missing names bugs closed after their fix had shipped (c453bc4)
+- A coding agent whose pack would write over another agent's files in your home, or take one of AerieOS's own names, is refused with both named (d935157)
+
+### Changed
+
+- A coding agent no longer stops to ask about a command that only reads, such as a search, a file listing or git status, where it takes AerieOS's answer (d935157)
+- Pages and replies that meant any coding agent said Claude; they now say coding agent or the agent's own name (dc50b73)
+- A retired node's folder on the tool store is removed with its retirement, with nothing to press; the Library no longer carries an unexplained Remove, and a folder from a node never enrolled on this controller is named on the Installed page with its own Remove, since another AerieOS sharing the store may use it (c288047, cbc2a61)
+- Look names every key a pack's manifest carries that AerieOS does not read, at any depth and by its full path (agent.hooks.promt_fires), one line each, so a misspelled key no longer turns a feature off in silence while you try a pack before submitting it (df16fb9)
+
+### Fixed
+
+- A coding agent can run its tests on the space's test node: the bell shows an administrator the exact command and Approve starts it, where it used to be refused every time (e2cd181)
+- A maker's own icon in the Library is the size of the stock ones and on the same tile, where it was nearly twice as big (06e5033)
+- A new or cloned VM is refused a name whose disk file another VM is using (NAME-d1 beside a VM called NAME with a second disk), where making it could overwrite that disk (9f4927a)
+- Codex, Copilot, Grok, Any model and Gemini can run a space's tests and builds, where AerieOS refused them every time with a way round only Claude has (d935157)
+- Two coding agents on one space each hear what changed in its notebook, where the first to speak used up the news for both, and a new session is no longer told of an earlier one's start (43fc6fc)
+- The sync no longer leaves a file of its own in a coding agent's work folder (43fc6fc)
+- Any model runs under AerieOS's guards again on the OpenCode 2 its pack installs: a refused command or prompt does not run, a house rule's check that sends a turn back is heard, and its conversations are kept and can be resumed; it also starts with OpenCode 2's own options, so a picked model and a space of several repositories no longer end the session at once (e83e7a5)
+- Every coding agent's edits are held to its session's tree file by file: a patch of several files is checked for each one, a link that leads out of the tree is refused, and another account's notes and conversations cannot be edited, by the one rule Claude Code's own deny list is now written from (7e05a9a, 8b481a7)
+- A second coding agent or a second session of one keeps its conversations when it ends on a node that gives each session a view of its own, and each keeps its own briefing and first prompt, so starting Codex on a space no longer rewrites Gemini's briefing mid-conversation (3fbf542, 49c4b11, e435095)
+- A coding agent whose launcher cannot be written refuses to start rather than running with none of its guards (918f518)
+- Resume after an outage goes to the coding agent and session that were held, and the bell says which (4ecfed3)
+- Copilot asks before the aerie commands and plain reads, as its Installed page says, and a coding agent is approved for them only where its manifest says so (f0f9322)
+- While AerieOS is away, Gemini, Any model and any coding agent somebody adds may keep their own notes, as the refusal says they may (5c86ed5)
+- A house rule's check that sent a turn back is checked again at the next turn for every coding agent, not let through once after an interruption (1a4d6ee)
+- Every coding agent's sessions and worktrees are read the same way: a second session's builds are listed, another person's Codex branch is shown as theirs, the Sessions page opens every agent's sessions, a session just started is no longer shown at work or asking, and the first agent's sign-in is no longer read as signed out when its file cannot be read (8213e72)
+- A coding agent or tool pack no longer asks to be installed again after an update that changed only what AerieOS itself reads of its pack; Install again is offered where what lands on the node differs (c2813f5)
+
+### Upgrading
+
+- Any model needs OpenCode 2 on each node where you use it: where its row says 2.5.0 is out, press Software update before starting a session. (cdee361)
+
+## 0.9.0-dev.7247: 2026-12-11
+
+### Added
+
+- Library entries show their makers' own icons where the maker allows it, for Zig, the Android tools and the coding agent Any model, with any line the maker asks to be shown beside them (bc95ce1)
+- A coding agent's Library page links the terms its maker puts on it, and a service's page names the licenses of the programs it runs (bb8e8a3, 041d60c)
+- The Library says at its foot that its entries install other makers' software from each maker's own source and are not affiliated with or endorsed by them (dfccb27)
+
+### Changed
+
+- Check for updates on a node takes about a quarter of the time it did: it asks about several entries at once (ee8efea)
+- The new pool form never offers a disk that has something mounted on it, and says how many are in use (c65f916)
+- A coding agent may run pgrep -f to list processes; it is still refused where a loop waits on it or a kill is fed by it (28b4b8f)
+
+### Fixed
+
+- A removal refused because something runs from the tool offered End these and update, and pressing it installed the tool; it now offers End these and remove and removes it. A node whose agent cannot end processes says so in the job's log (7ba7f00)
+- A space's settings Save shows it is saving the moment it is pressed, and says Saved when done; on a busy controller it used to sit for seconds looking like the press did nothing (5d8e1ee)
+- A phone browser brought back from the background no longer shows a connection error or says AerieOS is restarting when it is not (f1d58e1, 4e5f4e5)
+- A Library card names its tool's maker whole at a desk, its pills moving to the line below, where it used to be cut short beside them (34cad3d)
+- The controller's Update does the same from Updates, the bell and Home: it asks first, uses the right kind of update for the machine, and installs the version it named (4764bdb)
+- An update that did not come up is said on the bell with the release and the build the machine is back on, and is not tried again by itself (7380271, 0f42fb9)
+- After a controller update an open page reloads on the new build by itself, and an administrator is told what it updated to (d719bfb, f4ca55e)
+- An AerieOS machine whose update is written and waiting says Restart, where it kept offering the update it had already taken (8ebddc8)
+- An update window that could not start its update tries again later, where one failed try used up that release (2ba1a16)
+- A machine that fell back to the build before gets its configuration as it was at the restart (4960c1c)
+- An install is only offered a release it can check, and says when a newer one needs another taken first (f990bcc, 0f42fb9)
+- A start the container edition refuses shows the reason and the way back in the browser, where it was a dead page and a restart loop, and the way back keeps the install key (3c9a81d, b4613f4)
+- A node that will refuse an agent update for its signing key says so and what to do, where every place said to press Update again (d85736f, 7380aa1)
+- A job waiting on a node no longer holds back that node's agent update, and the update no longer holds back the job (1363376)
+- The automatic configuration backup runs while nodes are online, and at least once a day while anything changes; it used to wait for a quiet that never came (ba86ec8)
+- Two saves made at the same moment no longer lose one of them (d9c3525, a2f85d2)
+- Reset, and a move or a restore cut off half way, leave a controller that starts (2a9b11f, c822743, fe6fe47)
+- A listing of the spaces folder that fails part way no longer takes the spaces it did not reach for deleted (20c25fe)
+- A snapshot's restore says how many files are missing and writes nothing, where it skipped them and said it was done (d6cc05c)
+- An upgrade of the database stopped half way leaves nothing for the next start to stop on (48dd008)
+- Moving a storage folder into one inside itself is refused, where it deleted what it held (bd56fad)
+- A container's copy or move that was cut off can be sent again (417bfb4)
+- A container removed while it was being built does not come back (bddb912)
+- In a notebook's Docker view, the buttons on a container's row answer at once and act on that container's own node, where they changed only the Containers page or another node's nginx (e6ccdca, 36194a0)
+- Destroy on a storage pool asks for the pool's name, and removing a capture, a hostname or a mount asks first as its neighbors do (ccd3834, 7d132d6)
+- Disks that have spun down stay asleep, where a check every ten minutes woke them (946e2ca)
+- A disk with anything mounted on it, and the disk the system runs from, never go into a pool (16dbe63)
+- A takeover checks that the fullest data disk fits the parity disk before it starts (5a81180)
+- Unlocking an encrypted pool mounts that pool alone (ec159c4)
+- A backup to a share deeper in /mnt sees that the share is mounted (e1ae964)
+- An NFS share on an IPv6 server mounts (244d58e)
+- A removed VM takes all of its own disks with it and none of another VM's, and a cloned VM has firmware settings of its own (87876a1, 6ba09e3)
+- A USB device given to a VM by its port is never swapped for one like it that the machine itself is using (746d49f)
+- Removing the NVIDIA driver takes out only what came with it (e6ae369)
+- The Windows companion checks which controller it is talking to before it sends a password, and on every connection after (7990bc3, 0d9b174)
+- The Windows companion takes only an update newer than it and meant for its channel, and files whose names differ only by case no longer get stuck or lost (79ff68e, 6b4bfc6)
+- The Android app signs the terminal out when a pairing is forgotten, and the VS Code extension takes its address only from a person's own settings (5cbd1d7, fd12bd5)
+- A container that mounts another space's files waits for a person's Approve before it is built (5df229f)
+- A pack that names system packages is an administrator's to add (87fe8cc)
+- Git work of a person who gave no token uses the space's own and never somebody else's (374b132)
+- Synced files, restores and uploads stay inside their own space's folder, whatever links it holds (dee6a49, 41de69a)
+- Connections that send nothing no longer use up the dashboard, and one node's bad reading no longer breaks the Nodes page for everyone (3e8c232, ef6c824)
+- A read of the controller's settings, its tunnel and its certificate is for accounts that may read the controller (1e845ea)
+- A VM's open Screen closes when the account's right to it ends (cb88be0)
+- A node's enrollment token is never on a command line, and its Enroll script can be run again on the same machine (bd2747b, 83cdce3)
+- Changing the install key a second time finishes the first change before it starts, so nothing is left sealed under a key that is gone (713f69b)
+- A search in Files with an expression that never ends is stopped when its time is up (37c0552)
+- A move or delete in Files goes to the folder it was asked in, even when the page has moved on since (6fa9350)
+- Two spaces whose names differ only in punctuation no longer share memories and conversations (f4198ae)
+- One session's revert of a batch no longer undoes another's changes (08d155d)
+- Ending a session never ends another whose name begins the same, and a session that ran somewhere else is said so (e25d94b, c895386)
+- A node's late check-in, a sync or an update no longer closes an open terminal (85b7616)
+- Buttons whose press was refused come back as they were, where some kept the working ring (a51f4fa, 226468f, c93f9b4)
+- A read that failed is tried again, where a help page or a job's message stayed wrong until the page was reloaded (a789c94, 81d1929, 96c79de)
+- A chat opened while another was loading shows its own messages (9451e07)
+- Installed says a node has not reported yet, where it listed every tool as installed (fb3c4f7)
+- A git push cut off by its time limit says whether the remote took it (d9c989b)
+- The refuse guard on commands reads past a hash inside a word (23c3292)
+
+## 0.9.0-dev.6998: 2026-12-10
+
+### Changed
+
+- The Nostromo theme is redrawn: steel plates with square corners, an amber lamp for what is chosen and a hazard stripe on the dock in its dark half; pale rounded panels and hazard orange in its light half. Its drawn backgrounds are gone (7906f8a)
+
+### Fixed
+
+- An update that a node refuses because something is running from the tool now says what holds it, and offers End these and update: one press ends those and updates. A language server kept open by a coding agent's session no longer blocks a Node.js update for as long as the session lives. A refused update also says why on the Jobs page, where it read exit 1. (db7e528)
+
+## 0.9.0-dev.6988: 2026-12-08
+
+### Changed
+
+- OpenCode moves to its pinned version 2.4.6 (cca32c2)
+- The group you are in on the rail is drawn as the page's main buttons are: the same edge and sheen over the fill (1767509)
+
+### Fixed
+
+- A node that checks releases against a pinned key refused the whole bundle on 0.9.0-dev.6975, so no coding agent could be installed or updated there; it takes the bundle again once its agent has updated itself (7edab29)
+
+## 0.9.0-dev.6975: 2026-12-08
+
+### Added
+
+- A coding agent's manifest can say what a session's view keeps for it (pack format 7, agent.launch.view): a folder of its own under /tmp that a session started again finds where it was, and a folder under its own in the home that each session has for itself. (b92a1e5)
+- aerie login --agent NAME signs in to any coding agent in a terminal on a node, where it signed in to the first one alone. (7ade7e7)
+
+### Changed
+
+- Every coding agent is installed, updated, removed and signed in the same way, whether AerieOS carries it or somebody submitted it. Each is a card under Coding agents in the Library with its downloads declared and checked, installed into the node's toolchain store by one job; Software update and Remove are the same presses for all of them, the Installed page shows the same sections for each, and a space switches an agent under its Coding agents and nowhere else. A newer version of an agent arrives as the catalog's moved pin, where Check for updates used to ask each maker for its latest. Upgrading: nothing to do. Once a node's own agent has updated, the coding agents an earlier release installed there move to the store by themselves, in a few minutes and with no session ended, and each person's sign-ins and conversations stay where they are; a coding agent that came as a pack and was left off in a space's Toolchains list is on there now, and is switched under Coding agents. (28af9f9)
+- The phone app offers on Start the coding agents the node has installed and no other, and Restart for any agent with a conversation to go on with. (28af9f9)
+- The toolchains and coding agents AerieOS installs move to newer pinned versions: JDK 21.0.13.1, uv 0.13.13, the Kotlin language server 271.3588, xcodes 2.2.1, Claude Code 2.1.332, Codex 0.174, Copilot CLI 1.0.122 and Grok 1.0.106, with newer Python and npm packages for audio, PyTorch, documents, diagrams and FTP; the model router's and nginx's images move to their tags' newest builds (44bf7d6, 99f9cdb)
+
+### Fixed
+
+- A Library card whose maker and tier did not fit one line put the tier under the maker; the maker's name now shortens instead (e0420af)
+- A compose that reads the node's docker group id as BB_DOCKER_GID, as files written before 0.9.0-dev.6940 do, is handed it again; on 6940 one that required it would not start (ed2ef57)
+- Start agent offers a coding agent installed from a Library pack, such as Gemini, on a node that has it; before, only the agents AerieOS ships were listed. (90e1dd7)
+- A pack switched off for not fitting this AerieOS says so on its Library card and its Installed row, where it used to offer Install (e49426a)
+
+## 0.9.0-dev.6940: 2026-12-04
+
+### Added
+
+- A space's agents can put a rebuild of its container or a deploy on a timetable: aerie schedule add in a session asks for one, under a new Agents may setting, Set schedules, that starts on ask and puts each schedule on your bell with when it runs and what it does; every run is held to that setting and the action's own again, and the Schedules page and the space's Docker view list them to run, pause or remove (50fd3c6)
+- A pack's manifest can say what it is in one word, kind: a compiler or SDK somebody packs says toolchain and is filed with the toolchains (catalog framework 5.5). (b57394a)
+- Software update opens one dialog for everything the Library installs, a coding agent, a toolchain or a tool pack: the version there and the version served, what it interrupts on that machine, and what changed, with the maker's notes for the versions in between where the catalog keeps them and the link to them where it does not. (bcc3b91)
+- A coding agent a pack brings can say everything AerieOS's own agents say, in the same words (pack format 6): how its model and effort are picked, how it takes the briefing, how a conversation is resumed by its id, how it is known an account is signed in, how its trust-this-folder question is answered and where its hooks file lives. The older words keep meaning what they meant. (85e492b)
+- A coding agent a pack brings has its conversations in the Sessions view and under Resume, read back as a shipped agent's are, where its manifest says the shape of log its program writes. (481b016)
+- A compiler or SDK somebody packs as a toolchain need add no command under aerie tool: its programs on a session's PATH are enough (pack format 6). (f65f0de)
+- A shipped coding agent's models, options and hooks are corrected by the vetted catalog between releases: where the catalog's copy of an agent's adapter is newer than the release's and holds the agent to no less, Start and every node use it, and the agent's page on Installed says so. (5b9491a)
+- What stays the same from one release to the next is written down and held by lint (docs/compatibility.md): what an install stores, the protocols between machines and apps, the command line, a release's files and the catalog, with what a patch, a minor and a major release may each change. From 1.0 no minor release ends a node's sessions (the agent's compatibility window becomes the major), and an install updates from any release of a major to any later one in one step. (9dcc002)
+- The Containers page's chips offer Updates while any container has one due, first after All with how many: pressed, the list is the containers with an update and no others, as the Library's Updates chip does. (a9de299)
+- A webhook the bell reaches you through is sent a body that says its format, and with the words as before each row it is about: its kind, a key that stays the same while the row stands, its title, text and address. A receiver you wrote can route by kind and tell rows apart by key (docs/people.md). (aa0d771)
+- The editor extension signs in as a device of yours: an account with two-factor sign-in gives its authenticator's code and is in, the editor is listed under your devices on your Profile where Sign out ends it, AerieOS: Sign Out ends it on the controller too, and its sign-in opens the files of your spaces and your agents' sessions and nothing else of the dashboard. An extension already signed in keeps working. Open Agent Session offers the coding agents the controller has, one a pack brings included. (d30fb9c)
+- A phone app or a session's command too old for the controller is told so in one sentence that says what to update, where it used to meet answers it could not read. The API page (docs/api.md) says who calls each route. (d30fb9c)
+- A backup and a move bundle say in their own details how they were sealed and how a backup's key is made from its password, and every release keeps one of each that every later release is tested to open: a copy made today is restored by a build years newer. (f06713e)
+- In the phone app, a space's changes waiting for your approval have a note of their own with Approve and Deny, which answer exactly the changes it names, and each space's row on Spaces says when its tests last ran, or that they are running, and its newest release. (8b37760)
+
+### Changed
+
+- A coding agent no longer asks a person about each aerie command the first time it meets it: every agent is told that the commands that only read (status, help, map, jobs, logs, the tests and the rest) need no asking, beside the ones a space's Agents may already decides; what runs a command of the session's own choosing (aerie run, gpu run, shell) is still the agent's to judge (7da1d4c)
+- Copilot CLI's page on Installed says why it still asks before each aerie command: its own rules can allow aerie only as a whole, which would let aerie run through unasked, so it is handed none; its prompt's own choice to stop asking for a space is yours to press (f5eddff)
+- A page shows what it last read at once after a reload, an update's reload included, where it used to sit on placeholders until its slowest read answered: Containers, VMs, the Library, Installed, nginx, a space's Git and Artifacts views, Jobs, Storage, Users, Roles and Schedules; the fresh answer replaces it when it comes. What is kept is the signed-in account's, in that browser tab alone, and is cleared at Sign out and on the sign-in page (666d67c)
+- Containers, a space's Git view and its version also come up at once in a browser tab that has read nothing yet, from what the controller last answered that account, and a read still unanswered after four seconds says what it is asking and of which node in place of a silent placeholder (1d3f11b)
+- The page is lit and carries color where it read flat: a glow of the scheme's two colors behind each page, a lit edge and a shadow on every card, headings and the header as bands of the scheme's colors, Home's tiles and every state's pill filled with color, the group you are in filled on the rail. A color that differs says something differs: a tile turns green, amber or red only for what it reports, and the rail's color only says where you are. In all twelve schemes, dark and light, with every word on a tinted surface measured at AA; asking the system for more contrast turns it plain (81814a9, 891ec2b)
+- Typing on a phone: the page is sized to the on-screen keyboard, so in the dock's terminal the header and the tabs stay on the screen, the terminal fits the room above the keyboard with its key row on the keyboard's edge, the bottom bar is put away while you type, and a dialog and the chat's box end at the keyboard. Chrome on Android used to lay the keyboard over the page and scroll the top of it away (51c8241)
+- Updating a coding agent that came as a pack ends its sessions on the machine first, as updating one AerieOS ships does, and a pack whose catalog pin moved is one Software update in the place of a separate Manifest update. (bcc3b91)
+- Update on a container's row, on nginx's own page and on the Scanners' opens the same dialog, saying what is pulled and what is down meanwhile. (fb82914)
+- Home's tiles stand in even rows at every width, never five across and one left over, and Reduce motion sits beside Dark, Light and System in the gear's menu. (86a5c3a)
+- Start, Resume, Restart and End work the same way for every coding agent, by the same presses, and a new space's first-session dialog names the agent it starts. (6ab39cd)
+- The coding agents AerieOS ships are rows of data, one file: a model list, a flag or a hook's name is corrected there, and the page, the server, the session's guard and its launcher name no agent. (a58fc51)
+- A space's settings can switch off any coding agent, the first included, as long as one stays on: the last one ticked is held and says so, and Start opens the first agent left on. (2586f20)
+- No coding agent starts without its guards: where an agent's hooks or settings cannot be written its session is refused with the reason in its tab, where some agents used to start with a warning. (7e75154)
+- The phone app lists the coding agents the controller has, an agent a pack brings and a model list the catalog corrected included, and keeps no list of its own. (df2f3a3)
+- A tool pack's install steps run in a view of their own on a node the provisioner set up: the pack's own folder is the one place they write, the node's other tools are read-only to them, the job account's home, the workspace and AerieOS's state are out of sight, and they see no process but their own. A node says which it does before anything is installed and Look repeats it for the node the page is on, the pack's receipt in the Library says whether its steps ran so, and the job says why where a node gives them no such view. (a000ab3)
+- The pack format says what it promises from one release to the next: a patch release changes nothing a manifest says, a minor may add keys and a new format and still reads every older one, and a key is only retired at a major release after Look and the catalog's check marked it as going for a minor. The vetted catalog serves the stable releases of the two newest minor lines and the newest dev build (docs/tool-packs.md, What is fixed, and how the format grows). (63fdab3)
+- A state file that cannot be read is never written over: a save that would have replaced it with an empty view is refused in one sentence naming the file, a copy is kept beside it, and the Doctor names it until it is mended or put back from a backup. While the second factors' file cannot be read nobody signs in on a password alone; while their records cannot be read, the machine's other mounts stay as they are and no kept build is cleared. A /config that lost its stamp is told which kept copy to put back, where it was told to install fresh. (a480479)
+- An install asks aerieos.org first for its releases, a release's files and the vetted catalog, and is sent on to where each is kept; GitHub is asked by its own name when the site does not answer. So those can move without cutting an install off. Signatures and digests are checked as before, the site is sent only the name of what is asked for and keeps no line of it (docs/privacy.md), and the catalog's Address under Controller settings shows the new default; an address you set yourself stays. (ffcbc1c)
+- An aerie verb says how it ended by its exit code: 0 done, 1 failed or refused, 10 held for a person's answer (it was 0, the same as done), 11 denied by a person and 12 nobody answered (both were 1). A script that goes on after a success now stops at an ask that waits. aerie help ends with the codes and with who each verb is for: public, a session's, or AerieOS's own. (d30fb9c)
+- Every --json a verb prints is a document that says its format and kind first. aerie settings --json prints the settings its verb names and no longer the stored record as it stands, and aerie rules --json is the rules' document as aerie roadmap --json is; the plain list is aerie rules --effective. (d30fb9c)
+- What a repository carries for AerieOS has one home, .aerie/ at its top: version-stamp, release-files, after-release, discord.yml. The places they were read from before (tools/version-stamp, .release-files, deploy/discord.yml) are still read, so nothing has to move, and aerie discord pull writes a new layout to .aerie/discord.yml. (be164f5)
+- Listing, removing and making are one word each on every aerie verb: list, remove and add (aerie vm add, aerie container add, aerie wiki remove, aerie memory remove, aerie capture list). Every spelling there was before (ls, rm, new, create, forget) still works and is no longer shown in the help. (abfbc0e)
+- More is sealed at rest under the install key: the private keys of the certificates served through a node's nginx and the ACME account's key, each account's share password, and the settings of containers taken over from another system. Upgrading: nothing to do; an install seals them at its first start on this release, and a build from before it then refuses this configuration, so going back means the copy the update took first. (f06713e)
+- What aerie says of its own starts with [aerie], where it started with [builderbot]: `[aerie] ERROR: ...` is the line that says why a verb failed. Upgrading: a script that looked for the old word looks for the new one; logs kept from before are still read. (ee1ecd8)
+- What a job and a session are handed starts with AERIE_: AERIE_NODE_ID, AERIE_JOB, AERIE_JOB_WORKSPACE, AERIE_JOB_PROJECT, AERIE_CACHE and AERIE_ROLE. Upgrading: nothing to do; the names they had (BUILDERBOT_NODE, BUILDERBOT_JOB, BUILDERBOT_WORKSPACE, BUILDERBOT_PROJECT, BUILDERBOT_CACHE, BUILDERBOT_ROLE) are still set beside them, so a build script that reads one keeps working, and one a unit file or a profile still sets is still read. (b0429bb)
+- Every setting in the environment and every variable a session, a job or a build is handed starts with AERIE_, where it started with BB_ (AERIE_SECRETS_DIR, AERIE_ACCOUNT, AERIE_TOKEN, AERIE_PROJECT, AERIE_BUILD_VERSION and the rest; docs/reference.md lists them). Upgrading: nothing to do; an env file, a unit file or a script that still sets a BB_ name is read as before, and what a build script or a pack reads (the build's stamp, the session's token and space, the library's place) is still handed under its BB_ name too. (ab3bb76)
+- aerie diag log --file boot reads the boot log; the word it had before still works. A new install names its database, its boot log, a pool's backup folder and a backup copy after AerieOS; an install made before keeps the names it has. Upgrading: nothing to do. (9481e89)
+- The metrics at /metrics are named aerie_jobs, aerie_nodes, aerie_node_running, aerie_node_cpu_pct and aerie_node_mem_used_mb. Upgrading: a dashboard or an alert that reads the metrics by their earlier names reads these. (6336c9d)
+- A runner AerieOS registers is labeled aerieos, beside self-hosted, linux, its architecture and its node's name; a runner registered before keeps the labels it was given. Upgrading: a workflow written for a newly registered runner names aerieos in runs-on, or self-hosted and the node's name. (7446127)
+- What a new space, home or node is given is named after AerieOS: a space's brief (AERIEOS-BRIEF.md), a home's first phone (aerieos-API), a coding agent's hooks file (hooks/aerieos.json for Copilot CLI and Grok Build, plugins/aerieos.js for OpenCode), and what the provisioner puts on a machine (its nftables tables, slice, units and the Docker label); a space, home or node set up before keeps the names it has, and both are read. (18ced14)
+- A release's controller bundle unpacks into a folder named aerieos-VERSION. Upgrading: nothing to do for an install; a script that unpacked one by hand and named its folder names the new one. (253c986)
+
+### Removed
+
+- docker-compose.yml reads AERIE_TAG and AERIE_PULL alone. Upgrading: an env file that still sets BUILDERBOT_TAG or BUILDERBOT_PULL sets AERIE_TAG or AERIE_PULL. (b0429bb)
+
+### Fixed
+
+- A space's Git view and the version on its Artifacts view were each read twice every time they opened, the second as soon as the first had landed, which on a large repository doubled the wait (3fef5b0)
+- A coding agent that comes as a catalog pack, such as Gemini, was counted among the toolchain updates on the bell; it is a coding agent there and on every page, and the bell counts each agent's own sessions an update ends. (b57394a)
+- A restart no longer forgets when the toolchains' versions were last checked on an install that keeps a pack or has taken a newer row from the catalog. (ade9038)
+- A coding agent the page does not sign in (Any model, or a pack's agent that signs in in its own terminal) could not be started on a node: Start said it was not signed in there and offered a sign-in that did not exist. (6ab39cd)
+- A node's line of coding agents left out one whose program is not called by its id, so Any model was never listed where it was installed. (6ab39cd)
+- aerie tidy in a ChatGPT, Copilot, Grok or Any model session found nothing a tool call had left running in the background: it knew only one agent's program. (40aef67)
+- A session refused with a reason (not signed in on the node, an agent not installed) also said its terminal had ended before it started, at an unknown line. (04eabe1)
+- On a phone, a press that opens an installed thing's page at one section (Sign in from Start, a card's Configure) left that section folded. (e4a5e7e)
+- In the phone app, Any model was said to be not signed in on a node and could not be started: nobody signs in to it. (df2f3a3)
+- The phone app's color schemes had drifted from the dashboard's themes: they are the same twelve again, both halves. (8b37760)
+- Removing the shares feature from a node now sees a share served over NFS alone and leaves its daemons running for it, where it took them away from under the share. (a520bd4)
+
+## 0.9.0-dev.6752: 2026-12-01
+
+### Added
+
+- The ISO installs AerieOS: booted on a machine with a screen, its Install entry shows one page there that asks which disk AerieOS goes on, lays it out and restarts the machine; the page is served to that screen alone, and a machine with no screen is installed from the console as before (7f02c45, a991341)
+- Link to a git host and New space's clone offer the tokens you already keep for that host: the ones the host says reach the repository are listed, the first picked, and nothing is typed again; Use another token is always there, so a token that works can still be replaced (aae0c7f)
+- Link to a git host takes a repository that already holds the space's history, so a space can go back to a repository it came from: at the same commit nothing is pushed, behind it the missing commits are pushed, ahead of it or moved apart the remote is set and you pull or merge first; a repository with no commit in common is refused, and nothing is ever forced or replaced (aae0c7f)
+- A space cloned without push rights can be given them: Allow pushes in its Repository section takes a token you keep, one typed, or a deploy key, and tries it against the repository first with a push that sends nothing (aae0c7f)
+
+### Changed
+
+- The Doctor says when the vetted catalog could not be taken (no answer, or a signature that does not hold), where the Library showed what it had kept with no word of why (ec2c21d)
+- An install's weekly check-in comes a week after the last, half a day either way, and the site keeps the day of it, not the second (fb8cad9)
+- The VMs page follows the node picked in the Containers group's header, with its state beside it, as the Containers page does, and a space's VMs view in its notebook has Cards and List and says the node its VMs are on (1f979ca)
+- The node picked in the header carries across Machines, Build and Containers and stays picked from tab to tab: every node is offered on every page, and a page whose feature the node lacks says so instead of switching to another node (86d27b6)
+- A bare-metal update that did not come up and went back is counted once, as the appliance's is, when Count this install is on (e397d05)
+- The catalog moves the pins of what Aerie packages by itself every day, so a coding agent's newer version reaches the Library in about a day and a toolchain's, a service's or a Docker app's in a few, where each waited for a maintainer to sign it. A pin moves that way only when nothing but the pin changed, it has waited, an image's new digest scans no worse than the one pinned and, where its maker attests to its builds, carries that attestation; an install still checks the catalog's signature and every pin's digest, and runs none of it (53ef548) (973710b)
+
+### Removed
+
+- The migrations and upgrade snapshots for releases before 0.9.0-dev.6645, which no install can come from now (653d7a8)
+
+### Fixed
+
+- A bare-metal install updates from one dev build to the next: every dev build of 0.9.0 said it was 0.9.0, so the update took the new one for the release already running and refused. An install made from 6645's or 6665's bundle shows 0.9.0 as its version until its next update (fcc12b0)
+- A startup hook of your own that finishes inside a second no longer stops the controller from starting when it is the last one (fcf96aa)
+- Stopping the controller after its dashboard had been restarted once saves the open sessions and asks the dashboard to finish, where it waited to be killed (f4c4192)
+- A node's Agent log tab reads the log for a person with the Debug grant, where it always said the log could not be read (2649804)
+- An AerieOS machine whose address on its network changed keeps its own node: at every boot the node is pointed at the controller's address the machine has now, where it went on dialing the old one. The first boot also waits for a network that comes up late and enrolls on a network with no gateway (0e0b8d6)
+- An image or an instance's data shipped to the controller's own machine arrives: the fetch ran as the job account into a folder only root writes, and failed (cf01e6b)
+- Software update for Claude Code is offered only when the version AerieOS installs is newer than the one on the node: it was offered whenever a newer one was out at its maker, installed the pinned version each time (stepping a newer program back), and came straight back (21c11bd) (21c11bd)
+- A compose file that reads variables its env has not set yet (one shipped with an .env.example) is no longer called a mistake on the Artifacts view, with compose's raw warning lines after it: the row says which variables it needs set before it starts (659d3d7)
+- The Artifacts view no longer names a picture kept in dist/ as the build last shipped (e51dd8c)
+
+### Upgrading
+
+- An install updates from 0.9.0-dev.6645 or later. One older than that, from a release that no longer exists, is told at start to install fresh with a new /config, and nothing of it is changed (653d7a8)
+- A signing key or a kept git token still sealed in the format from before the vetted cipher is no longer opened: its row says so. Unlock it on 0.9.0-dev.6665 or earlier first, which seals it again in today's format, or import the key again (28bae42)
+- Your own startup hooks in config/startup.d stop running after this update until each is approved once under Controller settings, Startup hooks, where the Doctor also names the ones that wait. A container that is not started as root runs its hooks as before (49d63ea)
+
+### Security
+
+- The controller no longer runs git inside a space's tree for its status poll, the Containers rows, aerie work and the notebook's lookups, where a session's own git config could name a program for it to run; where a repository cannot be read safely the dashboard says so and runs nothing (d5d2cf1)
+- A space made from an uploaded archive keeps the archive's history and drops its git hooks and every config key that names a program, which ran as the dashboard's account at the first commit (9c584e5)
+- Push in the Git view sends the branch you are on and nothing else, whatever the repository's own config says a push sends, and a session's push is held back from main and master by name (9c584e5)
+- A session's token keeps its account when it is renewed, lasts as long as it was given for, is renewed for a month at most, and stops when the account's password changes; a renewed one had come back held to nobody, which no account's roles limited and no account's removal ended (0c454b8)
+- A password change signs the account's phone app out with its browsers, shuts its key store whichever way the password was changed, and aerie users passwd drops the account's sign-ins as the page does (0c454b8)
+- The second factor asked on the Profile page counts wrong codes as the sign-in page does, and an authenticator secret the controller cannot open no longer stops a recovery code or a passkey from being tried (1bbdb0b)
+- A session sees the nodes its own space runs on, where it could read every node's record; an account holding Accounts and roles: Write through a role of its own can give and write into a role only what it holds itself (3537a12)
+- At start, the controller makes and writes its logs and its home's folders as its own account, where root did and followed any link that account had put there; on a machine of its own that made the account root (c4a572f)
+- The install key and the publishing tokens are handed to the one startup hook that needs them and kept in no file, where every hook ran with them and a file nothing read held them (32d1f23)
+- A node's agent holds every space name and file path its controller sends to the node's own workspace, so a controller that was taken over cannot have root on the node make or hand over a folder outside it (e19abf1)
+- Linking, unlinking, moving a remote's address, switching a space's credential and testing its access no longer run git in the space's own tree: a session of the space could have had the controller run a program, or send a person's check to another address, through the tree's own git config (a72735b, 69b6100)
+- A version read, a bump from the notebook, a release and a dev instance's build no longer run git in a space's own tree as the dashboard: a session of the space could have had a program run there through the tree's own git config, hooks or filters (6d2cbbf)
+- Ending a session from the page ends the token it held when it was your last session on that space, where a copy of the token went on working for its remaining hours (e7bd962)
+- The files AerieOS keeps under the shared temporary folder (a kept test fixture's address, the capture scratch, a session's folder on a machine with no home) are in a folder only your own user can write, and one somebody else put there first is refused; another user of the machine could have planted them (d2bf4b6)
+- A node's agent sends a shipped image or an instance's data from the file it opened as the account the folder belongs to, never through a link put at its name after the check, where root could be made to send one of its own files to the controller (45592c0)
+- The key of a node's relay, which carries its terminals, file requests and VM screens, is kept in a folder only root reads on the node's own disk; it was in the data store, where the job account, and on a share that maps every account to one the session account, could read or replace it. Each node makes a new certificate when its agent updates, and the controller takes its fingerprint by itself (8ed5b4e)
+- Clearing a node's build caches removes folders of the cache store only: a flag of the job that nothing sent removed folders in accounts' homes as root (6ae41f6)
+- A terminal is opened for the one space its request names: a request naming several, or one whose space read differently once its node was taken off, was checked as one space and could be given a session token for another, which the node's own check then refused; the controller refuses it now (19c297d)
+- Every startup hook in config/startup.d runs only once an administrator has read and approved it, root or not: one that was not a root hook ran unapproved as the controller's account at the next start, whoever had put it there, and could have asked for a root hook's approval itself (49d63ea)
+
+## 0.9.0-dev.6665: 2026-11-30
+
+### Added
+
+- An install is counted, unless you switch it off: once a week a controller tells aerieos.org which release it runs and its edition, once on its first start on a release, and once where an update did not come up. Nothing that names the install, its people or its spaces is sent, and no address is kept. Count this install, under Controller settings, Update checks, switches it off; first run says so and docs/privacy.md says exactly what is asked. Upgrading: an install that updates to this release is first counted a day after its first start on it; switch Count this install off within that day and nothing is ever asked (433aea7)
+
+### Changed
+
+- A first boot whose controller does not answer prints the service's last lines on the machine's console, where it had only named the command that would say why (442ab7c)
+
+### Fixed
+
+- Check for updates on This controller shows what it found at once: the Updates section stayed on its old line, with Update dead, until the page was loaded again (580107e)
+- A controller installed on its own machine knows the newest release again two minutes after a restart: it used to forget it and not ask until its weekly check, so Updates said not checked yet, the bell had no row and the update window nothing to apply (2330382)
+- On the dev channel Updates no longer says no published release beside the dev build it names (e9e5fb2)
+- aerie version follow answers from a session on a node: it ended without a word there, having asked for the space's repositories in a way only the controller could answer (2340502)
+- Log in a container's menu says Log again: on every card it was drawn as a spinning ring with no word (a314a38)
+- The nginx AerieOS runs keeps no log of requests, as the privacy page says: nginx's default had written every request, with the address it came from, to the container's log (97d7b4a)
+- The Updates head says up to date on the dev channel too, where it stayed empty (3343446)
+- An aerie verb typed on a node with no sign-in says so and ends, where it went on to wait up to ninety seconds for the controller's refusal (4dbbf71)
+- On a phone a yes or no setting's default pill sits beside its label, where it had stretched across the form on a line of its own, and the Vetted catalog's address takes the whole row (20ad232)
+- A new machine's controller starts on its first boot every time: now and then it refused to, at that start and every one after, taking its own empty state folder for an old build's, and the dashboard never answered (689c857)
+
+## 0.9.0-dev.6645: 2026-11-29
+
+### Added
+
+- Connected services in Controller settings: every credential this install holds for an outside service (a space's own git token, a model router's provider keys, the tunnel's and the mail server's), whose it is, who added it and when, when it was last used and when it expires, each opening where it is set, with Forget for an administrator (6336f51)
+- Your coding agents on Profile: each agent's sign-in on each node you may sign in on, with Sign in run right there and Sign out (6336f51)
+- A node's own room on its page, under Sessions: the disk it keeps free, its memory warning and a container's default memory, blank for the install's values in Controller settings (6336f51)
+- Your time zone on Profile: the hours of your quiet windows on the bell and the times every browser of yours shows, unless a browser picks its own in the gear's menu (6336f51)
+- Every node's page says how many updates wait for its system's own packages, the security ones among them and a restart asked for, and the bell says so for every node, where it did for the controller's own machine alone (6336f51)
+- Gradle builds into, under a repository's Build and test: the node's own disk (the default) or the repository's tree (6336f51)
+- Kubernetes tools in the Library: kubectl, Helm and kind, installed on a node as one toolchain with every download pinned to its publisher's checksum (1fba7b9)
+- Clusters, under Machines beside Nodes: a Kubernetes cluster added once from its kubeconfig, its credential sealed and never shown again, each with its version, nodes ready and namespaces, and Test, Rename and Forget; a new Clusters area on the Roles page says who may (c3d41b6)
+- A Deploy section in each space's settings once a Kubernetes cluster is kept: its environments, each a cluster, a namespace AerieOS makes ready there with a deployer that reaches that namespace alone, the registry its images go to and when it deploys (dd10fda)
+- A Deploy area on the Roles page for who sees a space's environments and who deploys to them; every space owner holds it, and Clusters can be given cluster by cluster as Nodes is node by node (dd10fda)
+- k3s in the Library: a one-node Kubernetes cluster on a node, kept out of nginx's way on 80 and 443, and added on the Clusters page with one press (ad49655)
+- A space's Deploy section says what each of its repositories deploys (a Helm chart in deploy/chart or manifests in deploy/k8s), and Draft from the compose writes a chart from a repository's compose file into its tree for you to read and commit. A deploy builds the image from the commit picked, sends it to the environment's registry, your git host's, or straight into a k3s cluster this install runs, and rolls it out with a token made for that deploy alone (91f3126)
+- A Kubernetes view in a space's notebook, under Ship: each environment's workloads with how many are ready, the version running and where it answers, their pods' state, restarts and node, Deploy, Roll back, Restart and Scale, and a pod's log in the dock; everything through the environment's own deployer, so it sees and touches that namespace alone (c66d1e0)
+- A session reaches its space's Kubernetes environments with aerie k8s (what runs, a pod's log, deploy and roll back) through the controller, which keeps every credential, under a new Deploy to Kubernetes setting that is deny until you change it; an environment marked production always asks you first. Environments that deploy on a push or on a release now do, a stuck or short environment is a row on the bell until it recovers, and Home counts your clusters ready (a4702d1)
+- The Clusters page says each cluster's CPU and memory in use where it reports them, and the Doctor warns about a cluster that does not answer or whose certificate is about to end (808d205)
+- A space can run a Discord server: connect its bot in the space's settings, and the Discord view pulls the server into deploy/discord.yml, plans what applying it changes and applies it; agents do the same with aerie discord under the new Manage Discord setting (42ca615)
+- The bell and This machine's Image say when the system's own root has shown a block that no longer verifies, until an update has written the slot again (3032fb6)
+- An approved ask's row in History opens what it okayed: a push's flagged lines, a container's compose file or a release's new notes (e457254)
+- aerie forge owed lists what a repository's git host settings owe its own workflows (a required reviewer on each environment a job is gated by, no repository-level secret standing in for an environment's, a tag ruleset, outside contributors' runs approved first), and aerie version release refuses while one is owed (913cd44)
+- aerie diag log reads the controller's own log whole: the dashboard's output, the boot log or Docker's, this start's or an earlier one, the last lines or those holding some words, redacted as the rest of the diagnostics; on a node, aerie logs reads it the same way (92cc568)
+- A tool pack can say it cannot run from a network share (install.local_disk, one sentence): a node whose toolchain store is a share keeps that tool on its own disk, and an install that times out on such a store names the field (3d9db43)
+
+### Changed
+
+- Every theme has more presence: the dark halves are lighter, the light halves darker so cards stand off the page, and accents and the status colors are more saturated, each still readable at 4.5:1 or better (f392d26)
+- Pushing and On the git host on a repository's Permissions view are that repository's own when set there, the space's settings holding the default for the rest; a change on one repository of a space no longer changes the others (19a792a)
+- The rail's Settings group is named You, holding your Profile, and the CI runner page is under Machines; its old address still opens it (f384f53)
+- A node's Repositories section lists Spaces, and Settings there opens the space's own settings at its Nodes (6336f51)
+- On an install with a machine of its own, Updates and the update window are on This controller beside the older versions kept, and Controller settings says where they went (6336f51)
+- A space's settings say which nodes' model routers it may use, each opening the router's page where it is granted (6336f51)
+- A space's color is each person's alone: the color a space's settings held becomes the own color of every account that had picked none, so no card changes (6336f51)
+- Starting an agent takes one press fewer: the model and effort sit under the agent in Start agent's menu, kept as you change them, and New and Resume start at once (2147c56)
+- New space asks for its first repository straight away, named for the space; Cancel leaves a space without one (ae01009)
+- A hosting-only node's Library offers only the services and apps it runs, and says where toolchains, coding agents and tool packs go instead (4321767)
+- The container template's secrets folder, where the first start makes the install key, defaults to the system share instead of appdata, so a backup of appdata no longer carries the key beside what it seals; an existing install keeps its folder (44f56aa)
+- The install key's name from before 0.8.0, SIGNING_SECRET, is read no more. Upgrading: an install that still sets it rather than INSTALL_KEY stops at start and says so; rename it INSTALL_KEY in the secrets folder (4e2e2e2)
+- Placeholders and the green state pills in light themes read at 4.5:1 or more in every theme (1ef1f0b)
+- The bell, the Doctor and the gear take the keyboard's caret in when opened from it and give it back to their button on Escape (a30bc53)
+- A space's own settings no longer open on a General section that held one line; the space's id is a line under the title (381ebc6)
+- A session fixes a bug it meets in a file it is already changing, in its own commit, rather than only filing it; and where a space's setting lets a change asked for interrupt a test run, a question or research no longer does (97291e6)
+- aerie roadmap step mv moves a step to a place on its own item in one move, where it was refused and took one move per place (af1c7a5)
+- Every form is laid out one way: labels over their fields, two columns at a desk and one on a phone, and its buttons under the fields, ending where the fields end (032968a)
+- On a phone, forms and rows of controls run to the screen's side margin, the same edge as the buttons beside them, so each page lines up on one right edge (47c7ee3)
+- A move pulled from the old controller's address needs both controllers on this release or later. Upgrading: update the old controller before moving from it; a bundle file kept from an earlier build still lands (d8ff7a4)
+- The warning color on every dark theme is a warmer gold (e5105b3)
+- A dialog's title is a band in the same voice as the pages' sections, no longer small capitals, and the page behind a dialog is softened in the theme's own color rather than blacked out (151147d)
+- Dialogs lay out their fields on the same grid as the pages: a new space's name beside its version, a container's name beside its space, an account beside its person's name, each label over its field (d5f6edb, c02819b)
+- aerie version release refuses a pre-release on a commit no release rehearsal passed on, in a repository that has one, and says to rehearse it first (f9d77fc)
+- A repository's git host settings are drawn in its Settings under Repository, where the chain on its card and its menu now lead, and a space whose Authentication is Disabled says over its tokens that pushes are off (bf3b7c3)
+- A page says what is news on one line in its head, a card at a desk, the same on every page and a node's, where it had a row of tiles or a block of facts, and its other facts sit beside what they describe (27a3891, b9d8698, cb225a4, 6f2809d)
+- Each person's pushes, pulls and git host work on a space run with their own token alone, at the same time as everyone else's, and the Repository section says so: Your access token, each person's row saying their own work uses it, and Authentication as Off, Deploy key or Each person's token. Upgrading: somebody who had not given a space a token of their own, whose pushes ran with another person's, gives theirs under Repository in its notebook's Settings (87f5103)
+- Where a repository links, its address, its Authentication, its deploy key, Link and Unlink are changed by the space's owner or AerieOS's owner alone; anybody else reads them under a line naming the owner and gives or takes back their own token (87f5103)
+- A picked row in a list (a settings section, a user, a role, a commit) is lifted with a bar of the theme's highlight at its left, where the default scheme washed it brown (22e730c)
+- nginx, the scanners and the model router open for Configure Read on their node, and a page read without Configure Write says so and draws no control, where every control was drawn and refused on the press (91409d8)
+- On a phone a page's placeholder opens the one section the page opens on, where it stood every section open and folded the rest away as the page came, and a space's Overview opens on its first section (8c583d2)
+- The bell and the Notifications page are two sections: Active, what waits on your answer (every ask queued, at the top in gold) and what stops work, none of which can be dismissed; and Earlier, where an ask moves once answered or expired, saying how it went, beside what can be dismissed and what the page said, with no gold, since none of it waits on you; the page's Clear history clears History and never Active (9c87cc5, 5173174)
+- Every color scheme stands its cards off the page: the dark halves have a deeper page and brighter cards, the light halves white cards on a cool gray page with firmer edges and darker text, and buttons and fields stand further off their cards in both (5d68154)
+
+### Removed
+
+- aerie emu adopt is gone. Upgrading: an emulator made before each space kept its own phones, still in the account's ~/.android/avd, is no longer picked up; aerie emu start makes the space a new one (3689ac8)
+
+### Fixed
+
+- A GitHub App's installation token, a longer token with dots in it since GitHub changed its shape in October, is taken out of diagnostics and the controller's log whole, where everything after its first dot stayed in them, and a push holding one is held (2e98d75)
+- A controller installed on its own machine updates to a dev build from the dashboard, where its node's agent refused every dev build's tag (bcb63df)
+- Just for you saved from a space's settings (model, effort, replies, questions, commit name and email) reaches every repository of the space, where it reached its first repository alone and sessions on the others started on the defaults (660d861)
+- Times on Schedules, Audit, Storage, the Keys page, nginx's certificates, the charts and several settings ignored the time zone picked in the gear's menu, and follow it now (6336f51)
+- Open on the Keys page's rows for a model router's keys and the dashboard's certificate did nothing; they open the router's page and the Network page (6336f51)
+- aerie version rehearse refuses up front for what the release would refuse, such as a Fixed line owed or what the git host owes, instead of after a green rehearsal (34b1157)
+- A release whose tag's push started no build on GitHub is said on the bell with the way out: withdraw it and release again (34b1157)
+- Withdrawing a GitHub release takes the container image its build pushed too, unless people follow it by another tag (34b1157)
+- A Library entry's page stops reading when it is left, where each visit while something installed added another read every three seconds (1dbdbee)
+- A new space's progress is read once a second, where Abort could set two reads going (1dbdbee)
+- The Windows companion takes a later dev build, where it stayed on the one it had (05cbf12)
+- A space's own git token, kept for its background work, is no longer moved into its owner's key store at a restart (84e4929)
+- A job's row on Jobs tells a screen reader the job and where it stands, then what pressing it does, instead of only that it opens a log (88e710d)
+- A space of several repositories showed its first repository's id in its settings as the space's; and on a phone a section's chip over the settings opened that section while the one open before stayed open (381ebc6)
+- A space's settings name every section in the bar over them, People, Nodes, Discord and Running sessions included, which had no chip because they show once their reads land (85b5aa5)
+- Sessions' aerie verbs: capture shot photographs a file:// page; changelog add asked from a worktree the controller cannot see is refused instead of written into the space's own directory; a push or a signing from a node waits while the node's copy is still catching up, and a refused push says to run it again rather than naming a page only a person can open; map find lists a page's variable beside a function of the same name (415d244, 3ceccb5, 929fb3e, bacefa1, fe05ed5)
+- A push policy picked on Permissions and not yet applied is asked about before the notebook is left, as the git host's picks beside it are: it was dropped without a word (548df93)
+- A space's Running sessions row lines up with its section: its End ended 16px short of the section's other controls, and its name stood in from the label over it (1c39f1f)
+- With the Library and Installed side by side on two nodes, a press on one (Install, Remove, Check for updates, system packages) goes to its own page's node: it went to whichever page had read last (b224b83)
+- A node that enrolls, is drained or stops answering while Storage, nginx, Files or another page of its group is on show is said so in the group's header there; its picker and state pill kept the old list until the Nodes page was opened (c98e872)
+- A star, group, lock or color set on a space no longer goes back for a moment, and a group's chip pressed meanwhile no longer returns to All, when the page takes on another browser's tabs or closes an ended session's tab before the save is answered (4d33761)
+- New space no longer offers a hosting-only node as the space's own node, as a space's settings never did (5231207)
+- A toolchain whose install fails on a node no longer leaves its folder behind as an install that did not finish: the node agent's version check ends everything it started when a tool does not answer, where a script-based tool such as Flutter left a process running that held the folder open (67ca12f)
+- On a phone the Containers page in list view stays inside the screen, and a container's image named by its id alone shows its first twelve characters, where a long image id made the page scroll sideways (03ad3f9)
+- aerie git policy says a space can push when the controller holds its token, where a space linked to its git host since the credential helper changed was told it held none (9ced03a)
+- A session whose coding agent ends on its own is shown as ended, with Start offered again, where its space went on showing it running until Restart was pressed a second time (2bcb03e)
+- A session's push from a space whose Authentication is Disabled is refused at once, saying where to turn it back on, where it ran for minutes saying nothing and aerie git policy said to link the space again (bf3b7c3)
+- A space's git host settings no longer list the token it uses a second time as another to use instead (bf3b7c3)
+- A list narrowed by a chip no longer draws rows over each other while it changes: what leaves goes first, then what stays slides, then what arrives fades in (f440cd4)
+- On a phone in Safari a toast over a dialog sits just above its buttons, where it floated 16px above them (26f9850)
+- On Safari a read the controller does not answer is said in those words, where it said Fetch is aborted (743a9e8)
+- A node's uninstall leaves alone an account that was there before AerieOS, and the shell running it, and keeps the port 22 rule and the hosting firewall working when they stay (3434533)
+- A session on a node can no longer bring another space's CI logs into its view by naming that space's repository in its own git settings, nor have a worktree made of another space's repository (bcef718)
+- A node makes the folders a session's view lands on through no link the session left, and a space's tree mapped to its person's own account is no way to root (fab6a16)
+- A VM is refused a device the host needs: its LAN card, the disk controller it boots from, a card in their IOMMU group, or a USB device it uses (a6b040e)
+- A backup of the controller's state is refused onto a disk that keeps no file modes (exFAT, FAT, a share that gives every file one), where its secrets would be readable by anyone there; any other backup there says so (0eff3a2)
+- The array's mover copies a share's files a folder at a time through folders it holds, so a folder swapped for a link while it moves takes nothing anywhere else (0fabf35)
+- SnapRAID keeps its catalog on each data disk in a folder only root may write, where a link planted beside it on a disk anybody could write was followed as root (a524955)
+- A CI runner's registration and removal tokens are no longer on its command line, where any account on the node could read them while it registered (1836c4c)
+- Adopting an old system's ZFS disk refuses a pool whose name reads as an option, and mounts only the pool's datasets under its own place, where one whose disk named /etc was mounted there (830692f)
+- A pool imported from another machine comes back after a restart by its own number and without force, a destroyed pool is no longer imported again, and this machine's own pool from before mounts only its datasets under /mnt (202a7de)
+- Adopting an old system reads its images and folders through no link and copies its VMs' TPM state with none, where an absolute link in them led to this machine's own files (bbd2cc0)
+- An OS update from a folder takes the version the image's own release file names, and an older version than the machine runs is refused with the boot menu named as the way back (31d94b3)
+- A verb a session on a node runs through the controller acts as the account the session works for, where the controller could not tell whose it was (faa0eb7)
+- A node holding your sealed sign-in is no longer taken for signed out, which after an update made Restart ask you to sign in again (2144681)
+- A sign-in finishing on a node shows on the page at once, where it waited for a reload (2144681)
+- The arrows at the ends of a row of chips, the dock's line and a row of sub-tabs are drawn whole, where the row's fade dimmed their ring (6fb56c9)
+- Switching between Full and Compact, or Cards and List, resizes each card smoothly into its new shape, where the boxes jumped to their new size half way through the fade (5b1789e)
+- Everything that opens, shuts or sorts anew on the page moves: a list slides its rows to their new places (the Library's On this node after an update, Jobs, Containers, Sessions), every fold and every field a choice reveals slides over its height, and a detail beside a list no longer pops to its new size half way through its fade (cccd303)
+- The Users page's roles use the account's whole pane and a long role no longer runs under the trash; an account added in another browser has its roles read, where the owner was told they were not theirs to give (07b38ad)
+- aerie forge reads --body-file FILE into a pull request's or an issue's body, and refuses an option it does not take, where it made the pull request with no description and said nothing (ba0a41a)
+- A release attaches the signed copies aerie sign made of its version, where it passed over them and attached a debug build of the same files alone, which does not update an installed release; its output names each file it attached (5811a5f)
+- A space linked to its git host before AerieOS moved to /opt/aerieos no longer reads as Authentication Off, and its pushes are no longer refused for it (df45793)
+- Dismiss on the bell holds for a release missing its files, a space left beside its repository and a space whose git access went, where those came back on the next read (7038df4)
+- The Containers and VMs pages group by space: a space of several repositories is one group and one chip, each row naming its repository beside the space, where each repository stood apart and was called a space (538b294)
+- A session in a space of several repositories runs the aerie verbs its space allows in another repository's tree too, where the coding agent's own check had refused them (a357339)
+- Trash on the Files page, pressed in a place nothing was deleted from yet, says nothing has been deleted there, where it said the files could not be read and left nothing to press; a folder deleted or moved while it is on show keeps the places and the way back up too (415214b, a3f4604)
+- A space's chat no longer shows a coding agent's own subagent report as something you asked: its hand-back was posted under your name, 800 characters of it, and became the session's task line (9bbac5d)
+- Flutter installs on a node whose toolchain store is a network share: the node keeps it on its own disk, mounted at its place in the store, where its install waited fifteen minutes and failed because the share refuses the lock Flutter takes (8f5f0c5)
+- Analysis shows a node's scanner findings on an install that still has old reports in the host's /reports folder: an old report of the same file name took the node's out with it, and the page said no report parses (1311ac3)
+- A controller moved by pulling its bundle from the old one's address says where it came from and tells the old controller it landed, where the old controller has no hostname of its own (bf34081)
+- On a phone, the Images and volumes status line is set in with its buttons, a mount's state on a node's Storage is a pill with its reason said once, and an opened line in the Containers list has room over its card (56ef0eb)
+- An install, an update or a removal pressed on the Library or on Installed goes to the node that page shows, where the two pages had been left on different nodes (5b96588)
+- aerie map find and show answer for a method named with its class, and who-calls names the right caller after a template nested inside another's (05fe7ef, 2cf0571)
+- The address #/build/entry with no entry named lands on the Library, where it left the page that was on show (e25e023)
+- Secrets still sealed in the older format (git tokens, the settings' secrets, two-factor secrets) are sealed again in the current one at the first start on this release; before, only signing keys were (a38cce1)
+- A browser that drops its connection in the middle of a request no longer writes a traceback into the dashboard's log (aa50b21)
+- A session on a node can use Flutter: it lists and runs it, and what Flutter writes as it runs lands in the session's own layer (7310225)
+
+### Security
+
+- A fresh install's first account can be made only for 15 minutes after AerieOS starts, and only from its own page, so nobody else on the network or another site's page can claim it first; restart AerieOS to open it again. A restored backup or a landed move no longer brings startup hooks back live: they are kept as startup.d.carried (a3fc1a5)
+- A root startup hook in config/startup.d runs only once an administrator has read and approved it as it is, under Controller settings, Startup hooks, and a shell on the controller itself is an administrator's: anything that could write that folder (a shell opened by anybody with Terminal Write on a space with no node, another container sharing the user id) could otherwise become root at the next restart. Upgrading: approve each *.root.sh of yours under Startup hooks once; until then it is skipped, and the start says so (59e9c37)
+- Signing in can no longer be sent on to another site or carry a header of its own, adding a second factor beside one asks for it first, and another site's page can neither sign you in nor out (8b32dc5)
+- A bare-metal controller's update never moves back to an older release (05cbf12)
+- An Android APK is signed only for a release's own tag, and, where the release's workflows ask for an approval, only from a run a person approved (52a7707)
+- The Windows companion checks an update against the release's signed list of files with keys it carries, not on the controller's word (189cb11)
+- A request to a node's terminal, files or a VM's screen is signed with a key derived from the node's token and held only in the controller's memory, so a copy of the controller's data opens nothing on a node (5e837d6)
+- A copy of a node's token is handed only what the node was given already: a fresh session token only for an account whose terminal was opened there, and a runner's registration token only to the job installing it (45fbb6f)
+- A dashboard served under a Let's Encrypt certificate sends HSTS, and the Doctor says when someone signed in over plain http from outside your network (2bb02ee)
+- The Windows companion keeps the controller's key (or its name's certificate) from sign-in and refuses another after (2bb02ee)
+- A release's container image is signed with cosign by the release's own build, and the container edition checks once a day that the registry serves the image its signed release names, saying a difference on the bell (858004a)
+- An install that ships the catalog's freshness key holds the vetted catalog's index to the catalog's weekly statement that it is current, and the Doctor says one a mirror or the network keeps answering after it was replaced (1ee8258)
+- The compose folder is mounted into the controller read-only, so the controller can never rewrite the compose file or the .env the next docker compose up reads (8831f48)
+- The Android app trades your password for a token of its own at sign-in (asking your authenticator's code where you have one) and keeps only the token, which Profile can sign out; at an https address it holds the dashboard to the key it met at sign-in, its terminal included (412aad1)
+- A node's cache of source snapshots is root's own folder, and root follows no link an account left on the way to a job's source: a space named snapshots was handed that cache, where a job could aim root's next download at any file (010e254)
+- The deploy-key helper refuses a key store that is not root's alone, so a folder another account put in its place is never read or written as root (0be8bd9)
+- A move's pull is proved with the time it was asked, good for five minutes by the old controller's clock, so a proof read off the wire cannot be sent again later. Upgrading: the two controllers' clocks have to agree to within five minutes for a pull, and the page says so when they do not (753c561)
+- On AerieOS each slot's root is read through dm-verity against a hash the slot's own initrd carries: a root changed or damaged on the disk is refused at boot in words, or read as an error, and never used; an update holds the new root to that hash before it writes the other slot and again as the slot reads back (881bc5e)
+- A move's bundle says which pack it is, and a new controller pulling one holds the old controller to the pack it made for that pull, so an older pack of the same move cannot stand in for the newest (d8ff7a4)
+- Rust installs one fixed toolchain version, the one its row pins, in place of whatever stable is that day, and the install fails if what rustup fetched is not that version's own list of files (462b32b)
+- Claude Code is installed from a pinned build that AerieOS fetches itself and holds to its release's checksum, where the vendor's install script always fetched and ran the newest build first (0e8e725)
+- Each role is asked of the space or node its action reaches: a role on one space no longer reaches nginx, the scanners or the model router on any node, every space's containers, other spaces' bins, notebooks and code, or a shell on another space or at /workspace, which reaches every space; Accounts Write no longer makes administrators, an administrator no longer changes the owner's account, a role no longer puts somebody on a space only its members may join, and a session does no more than its account, a removed account's sessions ending with it. A role that read a space's notebook and code through another of its areas there is given Spaces Read by the update, so it reads what it read before. Upgrading: on the Roles page an administrator gives Configure on its nodes to a role that ran nginx, the scanners or the model router through Containers Write on a space, and Terminal Write Everywhere to one that opened shells at /workspace (2dbd56d, 7a941b1, a15c5dd, be1ba3e)
+- Installing, updating or removing a toolchain runs AerieOS's own steps with the system's tools, never a program an earlier pack put ahead of them on the PATH (65d56cb)
+
+## 0.9.0-dev.6168: 2026-11-23
+
+### Fixed
+
+- A second container's rebuild that finds new settings in its repository's .env.example rewrites its own env, where it wrote over the main container's and lost its values (573a04c)
+- A button whose work ends as the page redraws it loses its spinning ring, where Measure now and Check for updates kept spinning until a reload, and the doctor's ↻ keeps its symbol after a run (48a51cd)
+- A build, a test run or a command on a node with 4 GB of memory or less starts once a quarter of its memory is free, where each waited five minutes, and inside a container its own memory limit is what is counted (89918bf)
+- A job's log on a Mac node no longer starts with an error about /proc (446e66f)
+- House rules written when the command was called bb say aerie, so a session is no longer told to run a command that is not there, and aerie status and the companion app say aerie too (21f6fea)
+- A copy the browser refuses says so in one sentence, where a signing key's fingerprint was printed in the toast (a62ca92)
+- On a phone a field too narrow for its hint shows a short one on every page, where it showed the first words of a long one cut off (843904d, 50c3a1f)
+- AerieOS's own container image is offered as an update only by the digest its newest signed release names, and says so in one sentence when no signed release can be read, where the tag's digest was offered as it stood (c257dfd)
+- A toolchain or pack that is checked by its publisher's signature reads pinned only where it names the version it installs, where one at an address with no version read pinned (1447036)
+- The Library's Android app, VS Code extension and Windows companion are each the file named for the release they come from, where another file with the same start could be taken (af3417c)
+- An imported catalog mirror is used only where it is newer than the catalog's own index, where after an update it could be used though older (a99a594)
+- A node takes an OS update named by any pre-release tag, -rc.1 included, where only -dev builds were taken (3cac664)
+- Dismiss on the bell and on Home's Attention card moves once: the row folds away and the line counting what was put away unrolls in after it, where the line popped in a moment later and the panel jumped (b49eac6, f0ab019)
+- Pressing a chip in the Library no longer leaves a "Show more" with the last list's count inside the first card, and on a phone a row's version and other pills wrap beside its button rather than being cut off (d35603b)
+- A node that takes only signed builds, behind a controller whose build is unsigned, says it refuses that build and why, with Update agent dead on its row, where it was told to press Update agent, which could only fail (93ca44e)
+- A VM made on a node from an ISO uploaded on the VMs page gets its installer, where the node's fetch of the upload was answered with a server error (adca9f1)
+- A node with no Android SDK shows each installed toolchain's version in the Library, where Swift read as a cut-off line of its own output, Go as its whole banner and Rust as present (3a374aa)
+- A roadmap, bug tracker or other state file that cannot be read while AerieOS runs is copied aside before the next change is saved over it, where everything it held was lost (7d74c51)
+- An ask waiting on the bell (root, a rebuild, a push) stays there however many phone commands other sessions run meanwhile, where twenty of them dropped it and its session was told there was no such request (41c47b6)
+- An item being reworded, dropped or given a step on the Roadmap keeps its box and what was typed when a session starts or ends on the space, a chip is pressed or the list pages on, where each closed it (b5fd25e)
+- A space's Running sessions names a Codex, Copilot or other agent's session by its agent, where it called it a shell and End asked about ending a shell (3e8e115)
+- A page whose read never answers gives up after a minute and a half and reads again, where one stalled read stopped the page from updating until it was reloaded (4eb820c)
+- Text typed into any form or dialog holds a controller update's reload, and the browser asks before the page is closed, where only a space's notebook, its settings and messages were held and anything else was lost (4eb820c)
+- The Nodes, nginx, Storage, Library and Installed pages say a failed read with Try again beside it, where the page stayed one red line until something on it changed (4eb820c)
+- The audit keeps a session waiting on an ask to one row for the ask and one for the answer, where its wait wrote a row every second and pushed older history out (91d9786)
+- The Library opens at once when the vetted catalog cannot be reached, where it waited up to 40 seconds every few minutes to ask it again (45436ae)
+- Keys or a message sent to a session on a node that is not answering are dropped after two minutes, where they were typed, Enter included, into whatever session had that name when the node came back (2b9a5be)
+- A member held out of a locked space can still read its roadmap's, bugs' and memories' history, where the lock refused the reads as well as the changes (341ac42)
+- aerie help TOPIC prints the briefing's topic of that name, where for map, build, tidy, capture, git and gpu it printed the verb's usage and the topic could not be read (bc5b5b7)
+- An aerie verb waits for the controller as long as the controller may take to answer, where a change that landed after about three minutes was reported as timed out and a retry could make it twice (2b18d34)
+- On a phone a Library card's Details and an Installed row's Open are a thumb's size to press, where each was a small line of text (7df06d9)
+- A toolchain check or update asked for by name through the API marks only what failed, where every installed toolchain it named read as check failed on the node (51319b9)
+- The release, nginx image and coding agent checks carry on after one fails in a way they did not expect, where every later check answered the stale result until the controller restarted (c87960f)
+- A refusal from Rename, the version check choice or the VM network box on the Nodes page is said once, where it was said twice (d8ee1cf)
+- aerie forge run dispatch takes --field NAME=VALUE as it takes -f, where it was refused (d330136)
+- aerie root run rides out a slow answer from the controller, and one it cannot ride out says whether the ask was made and its number, where it ended on a bare timeout (48f699f)
+- A root, phone or container ask that is too long names the limit, 40 arguments of 500 characters each, where it said only that it was too long (cd1b682)
+- The Library stops reading every three seconds once it is left during a long install, where it went on until the install ended (4263dc0)
+- What a role forbids on a space's Running sessions is said in the muted voice, where it was drawn in red (ef9be0a)
+- The CI runner's refusal no longer names a source file in the line a person reads (dd1a540)
+- aerie doctor warns when it cannot read the controller's key that nodes pin, where it said nothing (943508c)
+
+### Security
+
+- A session's aerie verbs and the helper that opens a node's terminals check the controller's certificate against the system's authorities where the node holds no pin, where they took any certificate (2c29486)
+- A node refuses a signed bundle of its tools that does not say which build it is from, where one from before bundles said so could be served to it again (3cac664)
+- The VS Code extension, set to accept the controller's own certificate, pins the controller's key at the first sign-in and refuses any other, where it sent your name and password to whatever answered (37b352f)
+- A node locked to its own console refuses a console password set from its page, as it refuses every other system change there (48db2e4)
+
+### Changed
+
+- aerie roadmap lists an item a line with how many of its steps are open, and --full prints each whole, where the bare listing printed every item's details and steps (4c9a739)
+
+## 0.9.0-dev.6094: 2026-11-22
+
+### Changed
+
+- Pressing something now shows its result straight away and the server catches up: a dismissed or deleted row folds away, a ticked roadmap step or closed bug moves at once, a filter chip lights and its list shows a placeholder, and a refusal puts it back with the reason. Leaving the page while a change is still saving asks first (d4422de, b85c911, ab04860, 1f1a8ba, db8e33f, 5694b7d)
+- A button whose work is running shows a spinning ring in place of its word and never grows; a press that would wait behind a running job says it is queued and behind what, and one a running job blocks is grayed out with the reason beside it (fa921ac, 2175214, 09a4ba0, 6818031, b99ccb4, 8d3466b, b172743)
+- Signing in after Sign out opens on Home, and the placeholder shown while a page loads is the page that then opens (0e6726e)
+- The Library has no Abort of its own, and on a phone its Check, Add and Remove share the search's line (09a4ba0, 2175214)
+
+### Fixed
+
+- On a phone the Library no longer scrolls sideways now that the catalog's entries carry topics: its topic and order share their line, flush to its Cards and Rows buttons (b3c703e, a96a2f6, 5e75993)
+- On a phone a group's tabs are whole: Machines' New VM and Enroll node fold into one + whose menu holds them, where they cut Installed short, and a tab whose feature the node lacks drops its word "not here" there, keeping its dimmed name; a Library row's long name wraps rather than ending in an ellipsis, the line saying what runs only on other systems ends in a link rather than a button of its own, and the Design view's new-page pickers fill their lines up to Add page (9408477)
+- A release's red signing row on the bell goes once the release is deleted, where it stayed until dismissed (23ea37b)
+- Down on a container's row says it is stopping on the click, and its Edit dialog left open turns editable once the container is down, where it stayed read-only until a reload (db8e33f)
+- A container's env no longer says it started from .env.example when its repository has none, and its empty box no longer shows PUID, PGID and a time zone as if they were set (fecc77d, e015718)
+- A node no longer runs out of memory and drops its sessions when a CI run, a build and an emulator run on it together: its GitHub runner is held to a share of the machine's memory (an installed runner takes it the next time it is idle), builds, test runs and the emulator are what the kernel takes first, ahead of the coding agents' sessions, a test run runs no more suites at once than its memory holds, and a build or aerie run started with under 2 GB free waits up to five minutes for room, saying so (d23a747, 29b2bb0)
+
 ## 0.9.0-dev.6054: 2026-11-21
 
 ### Added

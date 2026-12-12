@@ -5,25 +5,28 @@ this resolves the words and prints what the module returns.
 
 Arguments: version.py's path, the project, then the words (--code, --quad,
 --json, bump PART, init X.Y.Z, unbump, --list, --for DIR, ...).
-BB_WORKSPACE says where the projects are, DASHBOARD_STATE where the
-dashboard's files are, and BB_VERSION_TREE names a worktree when the
+AERIE_WORKSPACE says where the projects are, DASHBOARD_STATE where the
+dashboard's files are, and AERIE_VERSION_TREE names a worktree when the
 question is asked from one.
 """
 import json
 import os
 import sys
+from say import SAY
 
 import dash
 
 _here = dash.beside(sys.argv[1])
 version = dash.load("version", _here)
+# What a record stores for a change a session made (agents.py SESSION_WORD).
+SESSION = version.agents.SESSION_WORD
 write_json = dash.statefile(_here).write_json
 
 # The changelog rides with the version: a bump dates its Unreleased section
 # in the same commit, so the module that bumps needs the module that rolls.
 changelog = dash.load("changelog", _here)
 
-version.configure(workspace=os.environ.get("BB_WORKSPACE", "/workspace"),
+version.configure(workspace=os.environ.get("AERIE_WORKSPACE", "/workspace"),
                   state=os.environ.get("DASHBOARD_STATE", "/config"),
                   write_json=write_json, changelog_mod=changelog)
 
@@ -57,6 +60,9 @@ USAGE = ("aerie version [--for DIR] "
          "                                     the changelog's sections placed by version\n"
          "aerie version backport COMMIT           a fix from a later line onto this patch line, its\n"
          "                                     changelog entries under this line's Unreleased\n"
+         "aerie version follow [TAG] [--check]  do what a published release owes in each of the space's\n"
+         "                                     repositories (.aerie/after-release in each); --check says\n"
+         "                                     what is still owed\n"
          "aerie version [--for DIR] release --why \"...\"   tag this commit and publish the release, as\n"
          "                                     Release on the Artifacts view does (Agents may: Tag and\n"
          "                                     publish a release)\n"
@@ -64,6 +70,11 @@ USAGE = ("aerie version [--for DIR] "
 
 
 def fail(msg):
+    # The page says this one in a person's words; a session is told the verbs
+    # that settle it (it ran aerie changelog --help twice to find them).
+    if "no Fixed line" in str(msg):
+        msg = (f"{msg}\n{SAY} aerie changelog missing lists them; aerie changelog add \"...\" --cat Fixed "
+               "--bug N gives one its line, aerie changelog skip N \"why\" says it needs none")
     print(msg, file=sys.stderr)
     raise SystemExit(1)
 
@@ -72,7 +83,7 @@ def lands_line(prefix=""):
     """Where the number here lives against the branch builds come from,
     when they differ: version.lands, the same words the Artifacts view's
     version row shows. A bump on a branch already merged, unpushed, looked
-    like the project's version while main still had the old one (B338)."""
+    like the project's version while main still had the old one."""
     now = version.lands(proj, comp).get("now")
     if now:
         print(prefix + now)
@@ -96,7 +107,7 @@ if argv and argv[0] == "bump":
     # `by` is not a flag: this runs AS the session, so the only honest value
     # is the one the policy is about. The operator's bumps come from the
     # dashboard, which calls bump() directly.
-    r = version.bump(proj, argv[1], by="claude", comp=comp)
+    r = version.bump(proj, argv[1], by=SESSION, comp=comp)
     if r.get("error"):
         fail(r["error"])
     print(f"{proj}{'/' + comp if comp else ''} {r['was']} -> {r['target']}  "
@@ -109,7 +120,7 @@ if argv and argv[0] == "bump":
 if argv and argv[0] == "set":
     if len(argv) < 2:
         fail("aerie version set X.Y.Z: a later version, moved to in one commit")
-    r = version.jump(proj, argv[1], by="claude", comp=comp)
+    r = version.jump(proj, argv[1], by=SESSION, comp=comp)
     if r.get("error"):
         fail(r["error"])
     print(f"{proj}{'/' + comp if comp else ''} {r['was']} -> {r['target']}  "
@@ -120,7 +131,7 @@ if argv and argv[0] == "set":
     raise SystemExit(0)
 
 if argv and argv[0] == "unbump":
-    r = version.unbump(proj, by="claude", comp=comp)
+    r = version.unbump(proj, by=SESSION, comp=comp)
     if r.get("error"):
         fail(r["error"])
     print(f"{proj}{'/' + comp if comp else ''} {r['was']} -> {r['target']}  "
@@ -132,7 +143,7 @@ if argv and argv[0] == "unbump":
 if argv and argv[0] == "init":
     if len(argv) < 2:
         fail("aerie version init X.Y.Z [--for DIR]")
-    r = version.init(proj, argv[1], by="claude", comp=comp)
+    r = version.init(proj, argv[1], by=SESSION, comp=comp)
     if r.get("error"):
         fail(r["error"])
     print(f"{proj}{'/' + comp if comp else ''} is now {r['target']}  "
@@ -141,7 +152,7 @@ if argv and argv[0] == "init":
     raise SystemExit(0)
 
 if argv and argv[0] == "release":
-    # aerie version release (R138): the tag on this commit and the forge's
+    # aerie version release: the tag on this commit and the forge's
     # release, made on the controller with the project's own credentials,
     # which this session never holds. Under Agents may: Tag and publish a
     # release: auto releases at once, ask waits for the project's owner.
@@ -149,7 +160,7 @@ if argv and argv[0] == "release":
     import waits
     rest = argv[1:]
     # Help is help: `aerie version release -h` was sent on as a release with
-    # no reason (Shebang-DevBoard, 5 Oct), refused only because the tag
+    # no reason, refused only because the tag
     # already existed. Anything but --why and its sentence is refused by name.
     if "-h" in rest or "--help" in rest:
         print('aerie version [--for DIR] release --why "..."   tag this commit, push the tag and publish the\n'
@@ -163,7 +174,8 @@ if argv and argv[0] == "release":
               "    before the tag. A stable release gathers every pre-release section since the last stable\n"
               "    one into its own, leaving out fixes to what only they had. Either is refused while a bug\n"
               "    fixed since the last release, which that release carried, has no Fixed line (aerie\n"
-              "    changelog missing). From any branch but the one builds ship from, a release is a dev\n"
+              "    changelog missing), and a pre-release in a tree with a release rehearsal on a commit no\n"
+              "    rehearsal passed on (aerie version rehearse). From any branch but the one builds ship from, a release is a dev\n"
               "    one unless --stable says otherwise; the first line printed names the channel.\n"
               'aerie version [--for DIR] release --edit --why "..." [--tag TAG] [--notes FILE] [--attach FILE]...\n'
               "    change the published release: its notes replaced whole (- reads stdin), a file from\n"
@@ -183,15 +195,15 @@ if argv and argv[0] == "release":
         why = rest[i + 1]
         rest = rest[:i] + rest[i + 2:]
     # A release whose Android APK could not be signed is refused before the
-    # tag unless this says to go on (R134 step 4).
+    # tag unless this says to go on.
     unsigned = "--without-apk" in rest
-    # A dev pre-release (R179): the dev build's tag, vX.Y.Z-dev.N, on the
+    # A dev pre-release: the dev build's tag, vX.Y.Z-dev.N, on the
     # dev channel, its release page CI's.
     dev = "--dev" in rest
     # ...and a stable one from a branch other than main is said in so many
-    # words (R190 step 1): without it, it is a dev one.
+    # words: without it, it is a dev one.
     stable = "--stable" in rest
-    # A pre-release of any name (R217): rc, beta, nightly, as the tag says it.
+    # A pre-release of any name: rc, beta, nightly, as the tag says it.
     pre = ""
     if "--pre" in rest:
         i = rest.index("--pre")
@@ -205,15 +217,15 @@ if argv and argv[0] == "release":
     r = bbapi.call("/api/version", {"action": "release", "project": proj, "component": comp, "why": why, "dev": dev,
                                     "pre": pre, "stable": stable, "unsigned": unsigned}, timeout=240)
     if r.get("error"):
-        fail(f"[builderbot] ERROR: {r['error']}")
+        fail(f"{SAY} ERROR: {r['error']}")
     if r.get("channel"):
-        print(f"[builderbot] {r['channel']}", file=sys.stderr)
+        print(f"{SAY} {r['channel']}", file=sys.stderr)
     if r.get("id") and not r.get("released"):
-        print(f"[builderbot] asked {r.get('to') or 'the space owner'} (#{r['id']}) to release, waiting up "
+        print(f"{SAY} asked {r.get('to') or 'the space owner'} (#{r['id']}) to release, waiting up "
               "to 15 minutes for Approve in their bell", file=sys.stderr)
         o = waits.outcome("", r["id"], "the release was not allowed")
         if o.get("code"):
-            fail(f"[builderbot] ERROR: {o.get('out') or 'it was not released'}")
+            fail(f"{SAY} ERROR: {o.get('out') or 'it was not released'}")
         print(o.get("out") or "released")
         raise SystemExit(0)
     rel = r.get("released") or {}
@@ -222,28 +234,77 @@ if argv and argv[0] == "release":
     if rel.get("section"):
         print(f"the changelog's section for it is commit {rel['section']}, pushed to the branch: pull it "
               "(aerie git pull) before the next commit")
+    if rel.get("folded"):
+        print(f"the section of {rel['folded']}, which no tag carries, went into it: its lines go out with this release")
     forge = rel.get("forge") or {}
     if forge.get("url"):
         print(f"the release: {forge['url']}")
+        # What it carries, named (report #133: a debug build went out alone
+        # and nothing said which file had been attached).
+        if forge.get("made"):
+            got = forge.get("assets") or []
+            print("attached: " + (", ".join(str(a) for a in got) if got else
+                                  "nothing (no build of this commit in dist/)"))
+            for s in forge.get("skipped") or []:
+                print(f"not attached: {s}")
     elif forge.get("error"):
         print(f"no release on the forge: {forge['error']}")
+    # What it owes once it is out: the last line names the verb
+    # that does it, where this repository says it owes something.
+    if not comp and (version.root(proj) / ".aerie" / "after-release").is_file():
+        print("once it is published: aerie version follow does what the space's repositories owe it, "
+              "and aerie version follow --check says what is still owed")
+    raise SystemExit(0)
+
+if argv and argv[0] == "rehearse-check":
+    # Before a rehearsal is spent: the controller asks every question
+    # the release would ask of the tree and the git host (a Fixed line owed,
+    # the catalog floor, the upgrade snapshot's state, what the host owes the
+    # tag's workflows, the APK's signing) and says the first it would refuse.
+    import bbapi
+    r = bbapi.call("/api/version", {"project": proj, "action": "release", "dev": True, "dry": True}, timeout=120)
+    if not isinstance(r, dict) or r.get("error"):
+        why = r.get("error") if isinstance(r, dict) else "the controller did not answer"
+        fail(f"{SAY} ERROR: nothing is rehearsed, since the release would be refused: {why}")
+    if r.get("unsigned"):
+        print(f"{SAY} WARN: {r.get('tag') or 'the release'}'s Android APK could not be signed now ({r['unsigned']}): "
+              "put that right before the release, or release with --without-apk and sign it after", file=sys.stderr)
+    raise SystemExit(0)
+
+if argv and argv[0] == "rehearse-roll":
+    # The changelog rolled before a rehearsal, run by aerie
+    # version rehearse before it pushes and starts the run: stdout is the
+    # version rolled and its commit, or nothing where nothing was rolled.
+    r = version.rehearsal_section(proj, comp)
+    if r.get("error"):
+        fail(f"{SAY} ERROR: no rehearsal: {r['error']}")
+    if r.get("rolled"):
+        print(f"the changelog's section for {r['rolled']} is committed ({r['commit']})"
+              + (f", {r['folded']}'s, which no tag carries, folded into it" if r.get("folded") else "")
+              + ": the rehearsal and the release are of that commit", file=sys.stderr)
+        print(f"{r['rolled']} {r['commit']}")
     raise SystemExit(0)
 
 if argv and argv[0] == "rehearse":
-    # A release rehearsed (R190 step 2): the project's release-rehearsal
+    # A release rehearsed: the project's release-rehearsal
     # workflow started on this branch through the controller, which holds
     # the forge's token. It builds what a tag would and publishes nothing.
     import bbapi
     if any(x in ("-h", "--help") for x in argv[1:]):
         print("aerie version rehearse   run every build a release's tag runs on this branch, as it is pushed,\n"
               "    publishing nothing (.github/workflows/release-rehearsal.yml); tag once it is green.\n"
+              "    First the changelog's Unreleased becomes the dev build's own section in a commit of its\n"
+              "    own, pushed, so the release finds nothing to roll and tags the very commit rehearsed.\n"
               "    The run's summary lists the files the release would carry (.release-files).")
         raise SystemExit(0)
     if argv[1:]:
         fail(f"aerie version rehearse takes nothing more, not {argv[1]}")
-    wf = "release-rehearsal.yml"
-    if not (version.root(proj) / ".github/workflows" / wf).is_file():
-        fail(f"{proj} has no .github/workflows/{wf} to rehearse a release with")
+    # The workflow the repository says it rehearses with (.aerie/release.json),
+    # or the one of that name where it says none.
+    wf_at = version.release_rule(proj, "rehearsal") or ".github/workflows/release-rehearsal.yml"
+    wf = os.path.basename(wf_at)
+    if not (version.root(proj) / wf_at).is_file():
+        fail(f"{proj} has no {wf_at} to rehearse a release with")
     branch = version.branch_of(proj)
     if not branch:
         fail("HEAD is not on a branch: a rehearsal runs a pushed branch")
@@ -259,17 +320,17 @@ if argv and argv[0] == "rehearse":
         # GitHub starts a dispatch only for a workflow its default branch
         # also carries: until the rehearsal is merged there, it is said so.
         if "404" in r["error"] or "not found" in r["error"].lower() or "workflow_dispatch" in r["error"]:
-            fail(f"[builderbot] ERROR: GitHub would not start {wf} on {branch} ({r['error']}): it starts a "
+            fail(f"{SAY} ERROR: GitHub would not start {wf} on {branch} ({r['error']}): it starts a "
                  "workflow by hand only once the repository's default branch carries that file too, so the "
                  "rehearsal works from the first merge that brings it there. Meanwhile a branch push runs "
                  "the OS image's build and boot (os-image.yml)")
-        fail(f"[builderbot] ERROR: {r['error']}")
+        fail(f"{SAY} ERROR: {r['error']}")
     print(f"the release rehearsal is started on {branch} at {here.strip()[:7]}: aerie forge run list shows it, "
           "aerie ci-log reads it, and its summary lists what a release from here would carry")
     raise SystemExit(0)
 
 if argv and argv[0] == "line":
-    # The release this branch works toward (R112): read, set, or `none` back
+    # The release this branch works toward: read, set, or `none` back
     # to what the branch's name says.
     if len(argv) > 1:
         r = version.set_line(proj, "" if argv[1].lower() == "none" else argv[1])
@@ -283,8 +344,8 @@ if argv and argv[0] == "line":
     raise SystemExit(0)
 
 if argv and argv[0] == "forward":
-    # A released patch line merged into this branch's later line (R112 step
-    # 3): its fixes carried, this line's number kept, the changelog stitched.
+    # A released patch line merged into this branch's later line:
+    # its fixes carried, this line's number kept, the changelog stitched.
     r = version.forward(proj, argv[1] if len(argv) > 1 else "")
     if r.get("error"):
         fail(r["error"])
@@ -296,8 +357,8 @@ if argv and argv[0] == "forward":
     raise SystemExit(0)
 
 if argv and argv[0] == "backport":
-    # A fix made on a later line carried back onto this patch line (R112
-    # step 4), its changelog entries with it.
+    # A fix made on a later line carried back onto this patch line,
+    # its changelog entries with it.
     r = version.backport(proj, argv[1] if len(argv) > 1 else "")
     if r.get("error"):
         fail(r["error"])
@@ -332,7 +393,8 @@ v = version.render(proj, comp)
 forms = v["forms"]
 
 if argv and argv[0] == "--json":
-    print(json.dumps(v, indent=1))
+    # A document with its format number, as --json is on every verb.
+    print(json.dumps({"format": 1, "kind": "version", **v}, indent=1))
     raise SystemExit(0)
 
 # --win is an alias rather than its own form: a Windows VERSIONINFO resource
@@ -383,13 +445,19 @@ if v["ordinal"] is not None:
 if v["sha"]:
     print(f"  commit            {v['sha']}"
           + ("  (working tree dirty)" if v["dirty"] else ""))
+    if v["dirty"] and v.get("dirty_files"):
+        # Which files, and whose copy: relayed, this is the controller's copy
+        # of the space, which can hold a file the node's tree does not.
+        more = int(v.get("dirty_count") or 0) - len(v["dirty_files"])
+        print("  uncommitted       " + ", ".join(v["dirty_files"]) + (f" and {more} more" if more > 0 else "")
+              + (", in the controller's copy of this space" if os.environ.get("AERIE_RELAYED") else ""))
     lands_line("  branch            ")
 
 # What this container is running, but only where that is a comparison rather
-# than a coincidence: BB_VERSION is the image's, and the image is built from
+# than a coincidence: AERIE_VERSION is the image's, and the image is built from
 # THIS repo. Beside any other project's version it would be noise.
 own = not comp and (version.root(proj) / "config/templates/briefing.md").is_file()
-running = os.environ.get("BB_VERSION", "").strip()
+running = os.environ.get("AERIE_VERSION", "").strip()
 if own and running:
     print(f"  running here      {running}")
     if forms["semver"] and running != forms["semver"]:

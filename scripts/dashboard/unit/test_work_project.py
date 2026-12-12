@@ -1,4 +1,4 @@
-"""R208: a project with no repository is a place to run an agent that
+"""A project with no repository is a place to run an agent that
 builds containers and VMs: its folder, its briefing, its guard and its
 dials, with no git and no notebook."""
 import json
@@ -83,7 +83,7 @@ class Briefing(unittest.TestCase):
     def test_the_identity_line_says_what_there_is_and_is_not(self):
         said = preamble.identity_line("media")
         self.assertIn("shown as Media server; its id is P9", said)
-        for w in ("no repository", "no notebook", "`aerie container new`", "`aerie vm`", "/workspace/media"):
+        for w in ("no repository", "no notebook", "`aerie container add`", "`aerie vm`", "/workspace/media"):
             self.assertIn(w, said)
 
     def test_only_the_dials_that_need_no_code_are_said(self):
@@ -101,9 +101,9 @@ class Briefing(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
         t = Path(tmp) / "briefing.md"
-        t.write_text("core\n<!-- BUILDERBOT:CORE-END -->\n<!-- BUILDERBOT:TOPICS -->\n\n"
-                     "<!-- BUILDERBOT:IF code repo:any -->\n## Git\n<!-- BUILDERBOT:TOPIC git: pushing -->\n\ngit words\n"
-                     "<!-- BUILDERBOT:END -->\n\n## Containers\n<!-- BUILDERBOT:TOPIC containers: stacks -->\n\nstack words\n")
+        t.write_text("core\n<!-- BRIEFING:CORE-END -->\n<!-- BRIEFING:TOPICS -->\n\n"
+                     "<!-- BRIEFING:IF code repo:any -->\n## Git\n<!-- BRIEFING:TOPIC git: pushing -->\n\ngit words\n"
+                     "<!-- BRIEFING:END -->\n\n## Containers\n<!-- BRIEFING:TOPIC containers: stacks -->\n\nstack words\n")
         was = preamble.BRIEFING_PATHS
         preamble.BRIEFING_PATHS = [t]
         self.addCleanup(lambda: setattr(preamble, "BRIEFING_PATHS", was))
@@ -146,7 +146,7 @@ class Guard(unittest.TestCase):
         self.assertIn("no repository", hit[0]["text"])
         for cmd in ("aerie roadmap add 'x'", "aerie build", "aerie devapp rebuild", "aerie version policy"):
             self.assertIsNotNone(rules.refusing("media", cmd), cmd)
-        for cmd in ("aerie container new", "aerie devapp ls", "aerie vm ls", "aerie -p app roadmap", "aerie rules show x",
+        for cmd in ("aerie container add", "aerie devapp list", "aerie vm ls", "aerie -p app roadmap", "aerie rules show x",
                     "aerie report 'x'", "ls"):
             self.assertIsNone(rules.refusing("media", cmd), cmd)
         self.assertIsNone(rules.refusing("app", "git status"), "a repository's space keeps git")

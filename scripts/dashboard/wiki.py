@@ -1,4 +1,4 @@
-"""A project's wiki (R112): pages a person or Claude writes, kept by the
+"""A project's wiki: pages a person or Claude writes, kept by the
 controller, readable on the notebook's Wiki view and through `aerie wiki`.
 
 Kept as a git repository of the controller's own under STATE/wiki/PROJECT,
@@ -28,6 +28,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
 
 _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
@@ -117,7 +119,7 @@ def _env():
 def _git(project, *args, timeout=60, check=True, env=None):
     # A wiki pulled from a forge may hold links: checked out as plain files
     # naming their target, never as links a save would write through
-    # (/config/users.json), and no hook of its own runs (B532).
+    # (/config/users.json), and no hook of its own runs.
     r = subprocess.run(["git", "-c", "core.symlinks=false", "-c", "core.hooksPath=/dev/null",
                         "-C", str(repo(project)), *args], capture_output=True, text=True,
                        timeout=timeout, check=False, env=env or _env())
@@ -223,7 +225,7 @@ def history(project, limit=30):
 
 def _commit(project, message, who):
     name = (who or {}).get("name") or "AerieOS"
-    email = (who or {}).get("email") or "wiki@builderbot.invalid"
+    email = (who or {}).get("email") or f"wiki@{product.SLUG}.invalid"
     env = dict(_env(), GIT_AUTHOR_NAME=name, GIT_AUTHOR_EMAIL=email,
                GIT_COMMITTER_NAME=name, GIT_COMMITTER_EMAIL=email)
     _git(project, "commit", "--quiet", "--no-verify", "-m", message, env=env)
@@ -430,7 +432,7 @@ def pull(project, who=None):
             _git(project, "reset", "--quiet", "--hard", theirs)
             return {"ok": True, "took": "all", "pages": len(pages(project))}
         name = (who or {}).get("name") or "AerieOS"
-        email = (who or {}).get("email") or "wiki@builderbot.invalid"
+        email = (who or {}).get("email") or f"wiki@{product.SLUG}.invalid"
         menv = dict(_env(), GIT_AUTHOR_NAME=name, GIT_AUTHOR_EMAIL=email,
                     GIT_COMMITTER_NAME=name, GIT_COMMITTER_EMAIL=email)
         r = _git(project, "merge", "--no-edit", "--allow-unrelated-histories", theirs,

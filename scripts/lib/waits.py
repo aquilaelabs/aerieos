@@ -1,7 +1,7 @@
 """What a bb verb waits on, written once: a person's Allow, or a job's end.
 
 Six verbs put a request in front of a person and wait for the answer (aerie
-phone run, aerie root run, aerie container new, aerie devapp rebuild, new, env set,
+phone run, aerie root run, aerie container add, aerie devapp rebuild, new, env set,
 remove, start, stop, restart), and each carried the same fifteen-minute poll
 of /api/phone with its own copy of the three ways it ends. Two more (aerie run,
 aerie emu on a node) queue a job and stream its log until it stops, with the same
@@ -13,13 +13,13 @@ Polled rather than pushed: a shell command waiting on a person, and a person
 is slow in a way no callback improves.
 
 `auth` is the header to ask with, or "" for the one the verb itself was
-handed, which bbapi sends when it is given none (BB_AUTH_HEADER).
+handed, which bbapi sends when it is given none (AERIE_AUTH_HEADER).
 """
 import sys
 import time
 
 import bbapi
-from say import need
+from say import SAY, EXIT_DENIED, EXIT_UNANSWERED, ended, need
 
 
 def outcome(auth, rid, denied, unanswered=""):
@@ -27,16 +27,29 @@ def outcome(auth, rid, denied, unanswered=""):
     outcome once it is done. A refusal from the API ends the verb with its
     sentence, a No with `denied` (the verb's own words), and silence with the
     quarter hour's, and `unanswered` where the verb can say what still
-    happens (B127: a build the ask still starts once allowed)."""
+    happens (a build the ask still starts once allowed). Each of the two
+    ends with an exit code of its own (say.EXIT_DENIED, EXIT_UNANSWERED)."""
+    # A read that nothing answered (a timeout, a restart) is asked again, a
+    # minute's worth in a row, before the verb gives up saying the ask was
+    # made and its number (one slow read ended it with a bare 'The
+    # read operation timed out').
+    missed = 0
     for _ in range(900):
         time.sleep(1)
-        o = bbapi.call("/api/phone", {"action": "outcome", "id": rid}, auth=auth)
+        st, o = bbapi.request("/api/phone", {"action": "outcome", "id": rid}, auth=auth)
+        if st is None:
+            missed += 1
+            if missed >= 60:
+                sys.exit(f"{SAY} ERROR: ask #{rid} was made, and the controller stopped answering while it waited "
+                         f"({o.get('error') or 'no answer'}): the bell says whether it is still waiting")
+            continue
+        missed = 0
         need(o)
         if o["state"] == "denied":
-            sys.exit(f"[builderbot] {denied}")
+            ended(f"{SAY} {denied}", EXIT_DENIED)
         if o["state"] == "done":
             return o
-    sys.exit("[builderbot] nobody answered within fifteen minutes" + (f": {unanswered}" if unanswered else ""))
+    ended(f"{SAY} nobody answered within fifteen minutes" + (f": {unanswered}" if unanswered else ""), EXIT_UNANSWERED)
 
 
 def follow(auth, jid):

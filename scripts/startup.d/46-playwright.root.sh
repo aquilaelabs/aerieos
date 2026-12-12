@@ -27,7 +27,13 @@ BROWSERS="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}"
 STORE="$(sdk_root)/playwright"
 
 mkdir -p "$STORE" 2>/dev/null || { warn "cannot write ${STORE}; leaving browsers in the image"; exit 0; }
-chown "$PUID:$PGID" "$STORE" 2>/dev/null || true
+# The store is under a folder the account writes: a link put where the
+# store goes would have this hook, which is root, give away what it names.
+if [ -L "$STORE" ] || [ ! -d "$STORE" ]; then
+    warn "${STORE} is a link or not a folder; leaving browsers in the image"
+    exit 0
+fi
+chown -h "$PUID:$PGID" "$STORE" 2>/dev/null || true
 
 # An image that still ships browsers (or a session that installed some into
 # the real directory) is adopted rather than discarded: the bytes are
@@ -47,7 +53,7 @@ ln -sfn "$STORE" "$BROWSERS"
 relink_chromium() {
     local exe
     exe="$(find -L "$STORE" -path '*/chromium-*/chrome-linux*/chrome' -type f 2>/dev/null | head -1)"
-    # Relative (B170): this store is the nodes' too, mounted elsewhere there,
+    # Relative: this store is the nodes' too, mounted elsewhere there,
     # and an absolute /sdk/... target is a dangling link on every node.
     [ -n "$exe" ] && ln -sfn "${exe#"$STORE"/}" "$STORE/chromium"
 }
@@ -74,7 +80,7 @@ elif ! find -L "$STORE" -path '*/chrome-linux*/chrome' -type f 2>/dev/null | gre
 fi
 
 relink_chromium
-# Once, when the store's top is not the account's yet (B283: a 1.3 GB walk on
+# Once, when the store's top is not the account's yet (a 1.3 GB walk on
 # every start), and readable and runnable by everyone, never writable: the
 # browsers run as root in this hook and as the account after it.
 if [ "$(stat -c %u:%g "$STORE" 2>/dev/null)" != "$PUID:$PGID" ]; then

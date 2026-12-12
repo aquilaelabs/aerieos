@@ -1,5 +1,5 @@
-"""What each account has dismissed from its bell (R144, the operator, 10 Oct:
-the drawer was a wall of amber). Kept on the server, per account, so a note
+"""What each account has dismissed from its bell
+(the drawer was a wall of amber). Kept on the server, per account, so a note
 put away on the phone is put away on the desktop too.
 
 A dismissal is a key naming the thing AND its version: a toolchain's update
@@ -29,7 +29,7 @@ def configure(*, state, write_json):
 
 
 def _load():
-    d = statefile.read_json(FILE) if FILE else None   # read once while the same file (R228 step 1)
+    d = statefile.read_json(FILE) if FILE else None   # read once while the same file
     return d if isinstance(d, dict) else {}
 
 
@@ -70,6 +70,25 @@ def restore(uid):
     return {"ok": True, "restored": n}, 200
 
 
+def blocks_work(r):
+    """Whether a bell row is about something that blocks work now:
+    it stands in the bell's Active section, under what
+    waits on an answer, with no Dismiss, and leaves when it stops being
+    true. A failing CI run, a session an outage held, a session whose hooks
+    went quiet, a disk failing or a pool or array down, a UPS low or on
+    battery, and every row nothing could put away (an agent out of window, a
+    second factor required). An update waiting, a release missing a file and
+    the rest are Earlier, each with its Dismiss."""
+    k = r.get("kind")
+    if k in ("ci", "held", "unguarded"):
+        return True
+    if k in ("disk", "power"):
+        return bool(r.get("bad"))
+    if k in ("toolchain", "agents"):
+        return False                    # updates, put away tool by tool
+    return not r.get("key")
+
+
 def filter_rows(uid, rows):
     """The bell's node rows with this account's dismissals taken out, and how
     many were. A toolchain row loses the tools put away and goes when none is
@@ -93,65 +112,36 @@ def filter_rows(uid, rows):
         elif r.get("kind") == "relocate":
             # To when it failed: put away until another one fails.
             r["key"] = f"relocate:{r['id']}@{r.get('at') or 0}"
-            if r["key"] in gone:
-                hidden += 1
-                continue
         elif r.get("kind") == "image":
-            # To the digests it would move to (R195): put away until one moves.
+            # To the digests it would move to: put away until one moves.
             r["key"] = f"image:{r['id']}@{r.get('digest') or ''}"
-            if r["key"] in gone:
-                hidden += 1
-                continue
-        elif r.get("kind") == "release-sign":
-            # Keyed on what it says (R106): put away until it says another
-            # thing, or another signing fails.
-            if r.get("key") in gone:
-                hidden += 1
-                continue
         elif r.get("kind") == "token-read":
-            # To the newest read (R125 step 6): put away until another one.
+            # To the newest read: put away until another one.
             r["key"] = f"tokenread:{r['id']}@{r.get('at') or 0}"
-            if r["key"] in gone:
-                hidden += 1
-                continue
-        elif r.get("kind") == "ci":
-            # To the failed run: put away until another run fails.
-            if r.get("key") in gone:
-                hidden += 1
-                continue
-        elif r.get("kind") == "bundle-refused":
-            # To the bundle it refused (R267 step 6): put away until the
-            # controller serves another and the node refuses that one.
-            if r.get("key") in gone:
-                hidden += 1
-                continue
         elif r.get("kind") == "node-refused":
             # To when it began: put away until a new refusal begins.
             r["key"] = f"noderefused:{r['id']}@{r.get('since') or 0}"
-            if r["key"] in gone:
-                hidden += 1
         elif r.get("kind") == "token-reuse":
             # To when it was found: put away until it happens again.
             r["key"] = f"tokenreuse:{r['id']}@{r.get('at') or 0}"
-            if r["key"] in gone:
-                hidden += 1
-                continue
-        elif r.get("kind") == "held":
-            # To the hold (R251): put away until the session is held again.
-            if r.get("key") in gone:
-                hidden += 1
-                continue
         elif r.get("kind") == "nginx":
-            # To the digest it would move to (R192): put away until the
+            # To the digest it would move to: put away until the
             # registry moves the line again.
             r["key"] = f"nginx:{r['id']}@{r.get('digest') or ''}"
-            if r["key"] in gone:
-                hidden += 1
-                continue
         elif not r.get("window") and r.get("id") and r.get("to"):
             r["key"] = f"agent:{r['id']}@{r['to']}"
-            if r["key"] in gone:
-                hidden += 1
-                continue
+        # Every row that carries a key, whether its maker gave it one (a
+        # signing that failed, keyed on what it says; a failed CI run; a
+        # bundle a node refused; a held session; a release short of a file,
+        # keyed on what is missing; a space's git access gone) or the lines
+        # above did, goes while that key is put away, and comes back when
+        # the key moves. A row its maker keyed and no line here named was
+        # drawn with Dismiss and came back on the next read.
+        # ...and marked active or not (active above), an active row never
+        # hidden, whatever was put away before it was one.
+        r["active"] = blocks_work(r)
+        if r.get("key") and r["key"] in gone and not r["active"]:
+            hidden += 1
+            continue
         out.append(r)
     return out, hidden

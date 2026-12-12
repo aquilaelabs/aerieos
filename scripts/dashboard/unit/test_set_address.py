@@ -1,7 +1,8 @@
 """projects.set_address: the same repository at its new address, after its
 owner or organization was renamed on the host. Real git throughout: the
-"new address" is an https URL that git's url.insteadOf sends to a local bare
-repository, so ls-remote is asked for real with no network."""
+"new address" is an https URL that the machine's own git config sends to a
+local bare repository (url.insteadOf, in a file of the test's), so ls-remote
+is asked for real with no network; the tree's own config is never obeyed."""
 import json
 import os
 import re
@@ -31,11 +32,22 @@ def git(*a, cwd=None):
 
 
 class SetAddress(unittest.TestCase):
+    def machine(self, *a):
+        subprocess.run(["git", "config", "--file", str(self.gitconfig), *a], check=True, capture_output=True)
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         ws, state = self.tmp / "ws", self.tmp / "state"
         ws.mkdir()
         state.mkdir()
+        # The machine's own git config, which sends an address to a local
+        # repository here: the controller's git obeys that and never the
+        # tree's own, which a session writes.
+        self.gitconfig = self.tmp / "gitconfig"
+        self.gitconfig.write_text("")
+        was = os.environ.get("GIT_CONFIG_GLOBAL")
+        os.environ["GIT_CONFIG_GLOBAL"] = str(self.gitconfig)
+        self.addCleanup(lambda: os.environ.pop("GIT_CONFIG_GLOBAL", None) if was is None else os.environ.__setitem__("GIT_CONFIG_GLOBAL", was))
 
         def write_json(path, d):
             Path(path).write_text(json.dumps(d))
@@ -52,7 +64,7 @@ class SetAddress(unittest.TestCase):
         # The repository at its new address: this project's history.
         self.bare = self.tmp / "renamed.git"
         git("clone", "-q", "--bare", str(self.dest), str(self.bare))
-        git("config", f"url.{self.bare}.insteadOf", "https://example.test/NewOwner/app.git", cwd=self.dest)
+        self.machine(f"url.{self.bare}.insteadOf", "https://example.test/NewOwner/app.git")
         # ...and an unrelated one.
         other = self.tmp / "other"
         other.mkdir()
@@ -61,7 +73,7 @@ class SetAddress(unittest.TestCase):
         git("add", "g", cwd=other)
         git("commit", "-qm", "else", cwd=other)
         git("clone", "-q", "--bare", str(other), str(self.tmp / "other.git"))
-        git("config", f"url.{self.tmp / 'other.git'}.insteadOf", "https://example.test/Someone/else.git", cwd=self.dest)
+        self.machine(f"url.{self.tmp / 'other.git'}.insteadOf", "https://example.test/Someone/else.git")
         projects.grant_push("app", "example.test", "oldowner/app", "token")
 
     def origin(self):
@@ -82,6 +94,15 @@ class SetAddress(unittest.TestCase):
         self.assertEqual(self.origin(), "https://example.test/OldOwner/app.git")
         self.assertEqual(projects.load_push()["app"]["repo"], "oldowner/app")
 
+    def test_the_trees_own_rewrite_of_an_address_is_not_obeyed(self):
+        # A session writes its tree's config: an address sent, there, to a
+        # repository that does share this history would pass one that does
+        # not. Asked by the controller's own git, the address is the one typed.
+        git("config", f"url.{self.bare}.insteadOf", "https://example.test/Someone/else.git", cwd=self.dest)
+        msg, err = projects.set_address("app", self.dest, "https://example.test/Someone/else.git")
+        self.assertIn("shares no commit", err)
+        self.assertEqual(self.origin(), "https://example.test/OldOwner/app.git")
+
     def test_another_host_is_refused(self):
         _, err = projects.set_address("app", self.dest, "https://elsewhere.test/NewOwner/app.git")
         self.assertIn("another host", err)
@@ -93,7 +114,7 @@ class SetAddress(unittest.TestCase):
 
     def test_a_deploy_keys_alias_keeps_its_form(self):
         git("remote", "set-url", "origin", "git@bb-key-github-com:OldOwner/app.git", cwd=self.dest)
-        git("config", f"url.{self.bare}.insteadOf", "git@bb-key-github-com:NewOwner/app.git", cwd=self.dest)
+        self.machine(f"url.{self.bare}.insteadOf", "git@bb-key-github-com:NewOwner/app.git")
         was = projects.forges.host_of
         projects.forges.host_of = lambda u: "github.com"
         try:

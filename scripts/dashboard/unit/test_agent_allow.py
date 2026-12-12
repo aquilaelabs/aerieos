@@ -1,6 +1,7 @@
-"""What a coding agent need not ask about (R231): the aerie verbs the
-controller decides, said to each agent the way its manifest says it is told,
-and nothing that runs a command of the session's own."""
+"""What a coding agent need not ask about: the aerie verbs the
+controller decides and the ones that only read, said to each agent the way
+its manifest says it is told, and nothing that runs a command of the
+session's own."""
 import json
 import os
 import sys
@@ -20,8 +21,17 @@ class Allow(unittest.TestCase):
         self.assertEqual((claude["args"], claude["file"]), ([], None))
         grok = agents.allow_plan("grok")["args"]
         self.assertEqual(grok[:2], ["--allow", "Bash(aerie version:*)"])
-        copilot = agents.allow_plan("copilot")["args"]
-        self.assertEqual(copilot[:2], ["--allow-tool", "shell(aerie version:*)"])
+        # Copilot's rules name a command by its first word alone, so a rule
+        # for one aerie verb matched nothing and one for all of aerie would
+        # hand it `aerie run`: it is told nothing, and its page says why.
+        self.assertEqual(agents.allow_plan("copilot"), {"settings": [], "args": [], "file": None})
+        self.assertIn("Copilot asks before each aerie command", agents.allow_says("copilot"))
+        self.assertEqual(agents.allow_says("claude"), "")
+        # The sentence is the manifest's: no page script names an agent to say it.
+        here = os.path.join(os.path.dirname(__file__), "..")
+        for name in ("page-agents.js", "tab-installed.js"):
+            with open(os.path.join(here, name), encoding="utf-8") as f:
+                self.assertNotIn("Copilot asks", f.read(), name)
         codex = agents.allow_plan("codex")["file"]
         self.assertEqual(codex["path"], ".codex/rules/aerieos.rules")
         self.assertIn('prefix_rule(pattern=["aerie", "version"], decision="allow")', codex["text"])
@@ -30,9 +40,10 @@ class Allow(unittest.TestCase):
         for nobody in ("open", "nosuch"):
             self.assertEqual(agents.allow_plan(nobody), {"settings": [], "args": [], "file": None})
 
-    def test_only_the_verbs_the_controller_decides(self):
-        said = json.dumps([agents.allow_plan(a) for a in ("claude", "codex", "copilot", "grok")])
-        for verb in ("run", "build", "test", "emu", "gpu", "shell", "capture", "dashboard"):
+    def test_nothing_that_runs_a_command_of_the_sessions_own(self):
+        plans = [agents.allow_plan(a) for a in ("claude", "codex", "grok")]
+        said = json.dumps(plans)
+        for verb in ("run", "gpu", "shell", "browser", "login", "token", "users", "-p"):
             self.assertNotIn(f"aerie {verb}", said, verb)
             self.assertNotIn(json.dumps(["aerie", verb]), said, verb)
         # Never the whole command: that would hand `aerie run -- anything` past the agent's check.
@@ -40,12 +51,48 @@ class Allow(unittest.TestCase):
         self.assertNotIn("shell(aerie:*)", said)
         for verb in ("version", "roadmap", "bug", "git", "forge", "devapp", "sign"):
             self.assertIn(f"aerie {verb}", said)
+        # A verb one of whose sub-verbs runs the session's own script is
+        # told by its other sub-verbs, never whole.
+        claude = plans[0]["settings"]
+        for whole in ("tests", "capture", "dashboard"):
+            self.assertNotIn(f"Bash(aerie {whole} *)", claude, whole)
+        self.assertIn("Bash(aerie tests run *)", claude)
+        self.assertNotIn("Bash(aerie tests probe *)", claude)
+        self.assertIn("Bash(aerie capture shot *)", claude)
+        self.assertNotIn("Bash(aerie capture reel *)", claude)
+        self.assertIn('prefix_rule(pattern=["aerie", "tests", "unit"], decision="allow")', plans[1]["file"]["text"])
+
+    def test_what_only_reads_is_not_asked_about_either(self):
+        """An agent asked at each reading verb the first time it met it:
+        thirty questions for what nobody would refuse."""
+        claude = agents.allow_plan("claude")["settings"]
+        for verb in ("status", "help", "map", "catchup", "jobs", "logs", "ci-log", "node", "toolchains", "transcripts",
+                     "lint", "build", "test", "emu"):
+            self.assertIn(f"Bash(aerie {verb} *)", claude, verb)
+        self.assertEqual(len(claude), len(set(claude)), "each said once")
+        self.assertTrue(agents.own_command(["aerie", "map", "find", "render"]))
+        self.assertTrue(agents.own_command(["aerie", "tests", "preflight", "--dry"]))
+        for words in (["aerie", "run", "--", "rm", "-rf", "x"], ["aerie", "tests", "probe", "x.mjs"], ["aerie", "tests"],
+                      ["aerie", "-p", "other", "roadmap"], ["aeriex", "status"], ["aerie"], ["bb", "status"]):
+            self.assertFalse(agents.own_command(words), words)
+        # Every verb named is one aerie has: a verb renamed would be a rule for nothing.
+        with open(os.path.join(os.path.dirname(__file__), "..", "..", "aerie"), encoding="utf-8") as f:
+            script = f.read()
+        for _name, verb, *_sub in agents.own_patterns():
+            self.assertRegex(script, r"(?m)^\s+(?:[a-z0-9|-]+\|)?" + verb.replace("-", r"\-") + r"(?:\|[a-z0-9|-]+)?\)", verb)
 
     def test_a_manifest_s_words_are_held_to_a_shape(self):
         ok = {"how": "flag", "flag": "--allow", "rule": "Bash({cmd}:*)"}
         self.assertEqual(agents.allow_checked(ok), (ok, ""))
         self.assertEqual(agents.allow_checked(None), (None, ""))
         self.assertEqual(agents.allow_checked({"how": "none"}), (None, ""))
+        why = {"how": "none", "says": "It asks before each aerie command: its rules name a command by its first word."}
+        self.assertEqual(agents.allow_checked(why), (why, ""))
+        self.assertEqual(agents.allow_plan("zed", why), {"settings": [], "args": [], "file": None})
+        for bad in ({"how": "none", "says": "<b>x</b> " * 4}, {"how": "none", "says": "short"}, {"how": "none", "says": ["a list"]}):
+            spec, said = agents.allow_checked(bad)
+            self.assertIsNone(spec, bad)
+            self.assertTrue(said, bad)
         for bad in ({"how": "magic", "rule": "x {cmd}"}, {"how": "flag", "flag": "allow", "rule": "x({cmd})"},
                     {"how": "flag", "flag": "--allow", "rule": "no place for the command"},
                     {"how": "flag", "flag": "--allow", "rule": "x({cmd}); rm -rf $HOME"},

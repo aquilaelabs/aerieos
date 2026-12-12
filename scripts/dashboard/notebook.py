@@ -44,18 +44,19 @@ def _parts():
     return (("roadmap", roadmap), ("tracker", bugs))
 
 
-def begin(project, by="claude"):
-    """Open one across both, or open neither.
+def begin(project, by=None):
+    """Open one across both, or open neither, for a session where nobody
+    else is named (each part's own default).
 
     The roadmap goes first because its batch is what the dashboard's poll
     reads to hold the panel; if the tracker then refuses, that half is put
     straight back rather than left holding the notebook against a batch the
     session does not think it has.
     """
-    r = roadmap.begin(project, by)
+    r = roadmap.begin(project, by) if by is not None else roadmap.begin(project)
     if r.get("error"):
         return r
-    r2 = bugs.begin(project, by)
+    r2 = bugs.begin(project, by) if by is not None else bugs.begin(project)
     if r2.get("error"):
         roadmap.revert(project)
         return r2

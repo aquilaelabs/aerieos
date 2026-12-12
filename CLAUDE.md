@@ -44,13 +44,17 @@ aerie tests lab                  # the lab suites, against the lab's own stack (
 
 The browser suite runs the checkout's `server.py` on a spare port with a
 scratch state directory, fake projects and a private tmux server, from a
-copy of the tree, one run at a time. A project whose settings name a
+copy of the tree, one run at a time, and runs each suite in every engine
+the Playwright store carries (Chromium, Firefox and WebKit), each in a
+fresh world with its results named by the engine; `--engine NAME` narrows
+it, and a suite that needs Chromium's own protocol says
+`// engines: chromium` at its head and is said skipped in the others. A project whose settings name a
 **test node** (picked in its Build and test section) sends `aerie tests run`, `aerie dashboard test`
 and the gate's suites there as a job, the tree snapshotted and the lines
 streamed back. Its discipline is the house rule
 `tests`. `surface.mjs` holds the page's top-level names; a new one is
 added there. `lib.mjs` is the pattern a suite follows (real touch over
-CDP, dialogs recorded, console errors collected). `BB_TEST_TIMING=1`
+CDP, dialogs recorded, console errors collected). `AERIE_TEST_TIMING=1`
 prefixes each result with its seconds, which `aerie tests ingest` keeps on
 the Tests tab. The `dashboard tests` workflow is separate from `lint` so a
 timing-bound red run does not take the linters' verdict with it; `aerie
@@ -107,7 +111,7 @@ across compose, `.env.example`, the Unraid template and the reference,
 `docs/api.md` against the routes, `docs/layout.md` against `git ls-files`,
 the agent's version against its file, and the instruction channels (this
 file, the briefing, the shipped rules). CI runs `aerie lint` itself, with
-nothing skipped (`BB_LINT_STRICT=1`), the unit tier and the root tier, on the pull
+nothing skipped (`AERIE_LINT_STRICT=1`), the unit tier and the root tier, on the pull
 request's merge ref and on a release's tag, where it and the browser suites
 pass before anything is published; `aerie ci-log` reads a run's output.
 
@@ -119,8 +123,9 @@ pass before anything is published; `aerie ci-log` reads a run's output.
   (`nodes.agent_stale`): inside a window its sessions run on and the
   controller sends that update by itself once the node is idle; across one
   the controller ends the sessions on a project whose node's agent is from
-  the old window until a person updates it (`server.compat_holds`). BUILD never resets; the minor moves only for a
-  break, in the same change as the removal of what it supersedes.
+  the old window until a person updates it (`server.compat_holds`). BUILD never resets; the window (the minor before 1.0, the major from it:
+  `nodes.agent_window`) moves only for a break, in the same change as the
+  removal of what it supersedes.
   `test/version.mjs` holds both WINDOWs to the VERSION file.
 - **Three numbers.** `aerie version` moves per commit; a file two builds may
   read carries a format it checks (`.bb-map/map5.json`,
@@ -137,7 +142,10 @@ pass before anything is published; `aerie ci-log` reads a run's output.
 - **The dashboard is dependency-free.** `server.py` is stdlib-only and holds
   the routes, the transport and the gates; each handler checks who may ask
   and makes one call into the feature's module beside it, which answers
-  `(payload, status)` and is handed what it needs by `configure()`.
+  `(payload, status)` and is handed what it needs by `configure()`, or by
+  `give()` for a part another module supplies. All of that joining is
+  `wire()`, which `main()` calls first: importing `server.py` runs none of
+  it, and nothing at its top level has an effect (`unit/test_server_wiring.py`).
   `index.html` is the markup; `page-*.css` the stylesheet, a file a cascade
   layer (skin, components, surfaces, overrides); `tab-*.js` one per document
   tab, `nb-*.js` one per notebook view (`nb-core.js` the notebook),
@@ -159,8 +167,8 @@ pass before anything is published; `aerie ci-log` reads a run's output.
   `docs/reference.md`, and `docs/unraid.md` when it needs host-side setup.
 - **The briefing** is `config/templates/briefing.md`, assembled per session
   by `preamble.py` with the project's rules, roadmap and bugs: the core
-  before `BUILDERBOT:CORE-END` and the project's own lines are in every
-  session's block, and each `## Heading` with a `BUILDERBOT:TOPIC slug:
+  before `BRIEFING:CORE-END` and the project's own lines are in every
+  session's block, and each `## Heading` with a `BRIEFING:TOPIC slug:
   gist` marker is a topic, named in the block's index and read with `aerie
   help TOPIC`. Nothing is copied into a project.
 

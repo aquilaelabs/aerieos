@@ -1,4 +1,4 @@
-"""forgerelease.py (R123): Release's GitHub release, against a stand-in for
+"""forgerelease.py: Release's GitHub release, against a stand-in for
 GitHub's API and its upload host on a local port. The notes are the
 changelog's section for the version, the assets the released commit's
 builds (signed ones when there are any), and a second press makes nothing
@@ -90,7 +90,7 @@ class Release(unittest.TestCase):
 
     def test_the_trees_own_notes_for_the_version_come_before_the_changelog(self):
         # v0.9.0 went out with the changelog's list where its notes file
-        # with the mark and the screenshots was (B464).
+        # with the mark and the screenshots was.
         d = self.tmp / "ws" / "app" / "docs" / "release-notes"
         d.mkdir(parents=True)
         (d / "0.5.0.md").write_text("![mark](https://raw.githubusercontent.com/@REPO@/@TAG@/m.png)\nghcr.io/@REPO@:@VER@\n")
@@ -115,7 +115,7 @@ class Release(unittest.TestCase):
         self.assertEqual(fr.kept("app")["v0.5.0"]["url"], "https://github.com/o/app/releases/tag/v0.5.0")
 
     def test_a_pre_release_is_marked_one_with_its_own_section(self):
-        # Any name (R218): the page is made, marked a pre-release and never
+        # Any name: the page is made, marked a pre-release and never
         # the latest, its notes the section its cut wrote.
         app = self.tmp / "ws" / "app" / "CHANGELOG.md"
         app.write_text(app.read_text().replace("## Unreleased\n\n- not yet\n\n",
@@ -125,12 +125,12 @@ class Release(unittest.TestCase):
         made = [b for m, p, b in SEEN if m == "POST"][0]
         self.assertTrue(made["prerelease"])
         self.assertEqual(made["make_latest"], "false")
-        # Under the table of its files (R255), which every release opens with.
+        # Under the table of its files, which every release opens with.
         self.assertTrue(made["body"].startswith(fr.FILES_HEAD), made["body"])
         self.assertTrue(made["body"].endswith("### Fixed\n\n- The rc's fix"), made["body"])
 
     def test_a_version_cut_without_a_bump_releases_what_is_under_unreleased(self):
-        # v0.5.0 went out reading "builderbot-2 0.5.0" (B116): its changes
+        # v0.5.0 went out reading "myapp 0.5.0": its changes
         # were still under Unreleased, never dated by a bump.
         r = fr.publish("app", "v0.6.0", "0.6.0", "65298e0")
         self.assertTrue(r.get("made"), r)
@@ -140,8 +140,8 @@ class Release(unittest.TestCase):
 
     def test_a_tag_on_a_merge_carries_the_builds_of_the_same_files(self):
         # The builds were made and signed on the branch tip; the tag went on
-        # the merge commit, another id with the same tree (Shebang-DevBoard's
-        # v0.5.4, released with nothing attached).
+        # the merge commit, another id with the same tree (a v0.5.4
+        # released with nothing attached).
         app = self.tmp / "ws" / "app"
         env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
                "GIT_COMMITTER_EMAIL": "t@x"}
@@ -156,6 +156,33 @@ class Release(unittest.TestCase):
         (app / "x").write_text("changed"); git("add", "-A"); git("commit", "-qm", "another tree")
         self.assertEqual(fr.assets("app", git("rev-parse", "--short=7", "HEAD")), [],
                          "a build of different files is never attached")
+
+    def test_a_signed_copy_named_by_its_version_is_taken_over_the_debug_build(self):
+        # Report #133: v0.6.8 tagged on a merge went out with the debug
+        # build of the pull request's head alone, the two copies aerie sign
+        # made (named by the version, no commit id) passed over.
+        app = self.tmp / "ws" / "app"
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
+               "GIT_COMMITTER_EMAIL": "t@x"}
+        git = lambda *a: subprocess.run(["git", "-C", str(app), *a], check=True, capture_output=True,
+                                         text=True, env=env).stdout.strip()
+        git("init", "-q"); (app / ".gitignore").write_text("dist/\n"); git("add", "-A"); git("commit", "-qm", "tip")
+        tip = git("rev-parse", "--short=7", "HEAD")
+        git("commit", "-q", "--allow-empty", "-m", "Merge pull request #12")
+        merge = git("rev-parse", "--short=7", "HEAD")
+        dist = app / "dist"
+        (dist / f"app-0.6.8-dev.324-{tip}-app-debug.apk").write_bytes(b"debug")
+        for n in ("app-0.6.8-release-signed.apk", "Voice-0.6.8-release-signed.apk",
+                  "app-0.6.8-dev.3-release-signed.apk", "app-0.6.80-release-signed.apk"):
+            (dist / n).write_bytes(b"signed")
+        got = sorted(f.name for f in fr.assets("app", merge, "0.6.8"))
+        self.assertEqual(got, ["Voice-0.6.8-release-signed.apk", "app-0.6.8-release-signed.apk"],
+                         "the version's own signed copies, not a pre-release's nor another version's, and no debug build")
+        # ...made before the commit was, a copy is an older build's.
+        old = git("show", "-s", "--format=%ct", merge)
+        for n in ("app-0.6.8-release-signed.apk", "Voice-0.6.8-release-signed.apk"):
+            os.utime(dist / n, (int(old) - 3600, int(old) - 3600))
+        self.assertEqual([f.name for f in fr.assets("app", merge, "0.6.8")], [f"app-0.6.8-dev.324-{tip}-app-debug.apk"])
 
     def test_a_second_press_makes_nothing_twice(self):
         fr.publish("app", "v0.5.0", "0.5.0", "65298e0")

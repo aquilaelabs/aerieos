@@ -1,4 +1,4 @@
-// Help on the rail (R258, the operator 16 Oct): AerieOS's own docs read in
+// Help on the rail: AerieOS's own docs read in
 // the dashboard. The page lists them in docs/README.md's groups beside the
 // article, opens a long one on its contents box, follows a link between docs
 // in place with an address per doc, and searches them all as the bar's field
@@ -72,7 +72,7 @@ for (const [W, H] of [[1280, 900], [393, 852]]){
   await page.waitForFunction(() => location.hash === '#/help/install' || location.hash === '#/help', null, { timeout: 10000 });
   ok(true, `${at}: Back returns to the doc before (${await page.evaluate(() => location.hash)})`);
   // An address naming a section opens its doc there (#/help/DOC/SECTION):
-  // the doctor's install key warning links to its fix (the operator, 26 Oct).
+  // the doctor's install key warning links to its fix.
   await page.evaluate(() => { location.hash = '#/help/reference/the-install-key'; });
   const sect = await page.waitForFunction(() => {
     const h = [...document.querySelectorAll('.helptab .wkarticle[data-name="reference"] .wkpage :is(h2, h3, h4)')].find(x => /The install key/.test(x.textContent));
@@ -83,7 +83,7 @@ for (const [W, H] of [[1280, 900], [393, 852]]){
   }, null, { timeout: 10000 }).then(h => h.jsonValue()).catch(() => null);
   ok(sect !== null, `${at}: an address naming a section opens its doc at it (#/help/reference/the-install-key, ${sect}px from the top)`);
   // A table with an empty head (| | |) draws no blank first row, and its
-  // first column's words are never broken inside (B78: 'Playwrig ht').
+  // first column's words are never broken inside ('Playwrig ht').
   await page.evaluate(() => { location.hash = '#/help/how-it-works'; });
   await page.waitForFunction(() => [...document.querySelectorAll('.helptab .wkarticle[data-name="how-it-works"] .wkpage table')]
     .some(t => /Playwright/.test(t.textContent)), null, { timeout: 10000 });
@@ -95,6 +95,51 @@ for (const [W, H] of [[1280, 900], [393, 852]]){
     return { head: !!t.querySelector('thead'), split };
   });
   ok(!tbl.head && !tbl.split.length, `${at}: a table with an empty head has none, and no word of its first column breaks (${JSON.stringify(tbl)})`);
+  // A doc's read that fails is said in its place and never kept as the doc:
+  // opened again it is read again. A search that is not answered leaves what
+  // was found on show.
+  const again = await page.evaluate(async () => {
+    const real = getJSON, away = { error: 'the controller did not answer', unreached: true };
+    const out = {};
+    delete helpDocs.install;
+    getJSON = (path, o) => path === '/api/help?doc=install' || path.startsWith('/api/help?q=') ? Promise.resolve(away) : real(path, o);
+    try{
+      await helpRead('install');
+      out.said = helpDocs.install?.error || '';
+      const was = helpHits = [{ doc: 'install', title: 'Install', heading: '', anchor: '', text: 'a line found before' }];
+      helpQ = 'session token';
+      await helpSearch();
+      out.hitsKept = helpHits === was;
+    }finally{ getJSON = real; helpQ = ''; helpHits = null; }
+    await helpRead('install');
+    out.read = !!helpDocs.install?.text;
+    readMoved('help'); drawPanes();
+    return out;
+  });
+  ok(again.said === 'the controller did not answer' && again.read,
+     `${at}: a doc whose read failed says so and is read again when it is opened again (${JSON.stringify(again)})`);
+  ok(again.hitsKept, `${at}: a search that is not answered leaves what was found on show`);
+  // A More menu left open on a page that is left holds nothing: only a
+  // menu on show counts, and a change of address shuts whichever is open.
+  const menu = await page.evaluate(() => {
+    const make = into => { const d = document.createElement('div');
+      d.innerHTML = '<span class="more"><button type="button" aria-expanded="true">More</button><div class="actmenu"><button type="button">One</button></div></span>';
+      into.append(d); return d; };
+    const leftPage = document.createElement('div');
+    leftPage.className = 'doc';
+    document.querySelector('#pane0 .stack').append(leftPage);
+    make(leftPage);
+    const out = { left: !!openPopup(), holds: menuHolds(null) };
+    leftPage.remove();
+    window.__suiteMenu = make(document.body);
+    out.open = openPopup() === window.__suiteMenu.querySelector('.actmenu');
+    return out;
+  });
+  await page.evaluate(() => { location.hash = location.hash === '#/help/install' ? '#/help' : '#/help/install'; });
+  const shut = await page.waitForFunction(() => window.__suiteMenu.querySelector('.actmenu').hidden, null, { timeout: 10000 }).then(() => true, () => false);
+  await page.evaluate(() => { window.__suiteMenu.remove(); delete window.__suiteMenu; });
+  ok(!menu.left && !menu.holds && menu.open, `${at}: a More menu open on a page that was left holds no poll and no draw, while one on show does (${JSON.stringify(menu)})`);
+  ok(shut, `${at}: ...and a change of address shuts a More menu left open`);
   ok(page.errors.length === 0, `${at}: zero console errors (${page.errors.join(' | ').slice(0, 200)})`);
   await page.close();
 }

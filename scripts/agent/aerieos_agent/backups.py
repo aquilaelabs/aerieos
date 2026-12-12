@@ -1,4 +1,4 @@
-"""Backups off the machine (R162 step 5): a folder on the controller's own
+"""Backups off the machine: a folder on the controller's own
 machine (a pool's mount, the array, the controller's state) copied to
 another place (the array, a disk or a share mounted under /mnt/other) by
 rsync, each run its own dated folder hard-linked to the one before so a
@@ -21,20 +21,23 @@ from .names import VAR
 
 STATE_FILE = VAR + "/backups-state.json"
 NAME_RE = re.compile(r"[a-z][a-z0-9-]{0,30}")
-ROOTS = ("/mnt/", "/var/lib/aerieos-controller", "/srv/")
+# The controller's state: its secrets among it, so never copied where they
+# would be readable by others.
+STATE_ROOT = "/var/lib/aerieos-controller"
+ROOTS = ("/mnt/", STATE_ROOT, "/srv/")
 RUN_RE = re.compile(r"\d{8}-\d{6}")
 # Whose the runs' folder must be: root's, the account rsync copies as.
 OWNER = 0
 
 
 def _state():
-    return read_json(env_or("BB_BACKUPS_STATE", STATE_FILE), {})
+    return read_json(env_or("AERIE_BACKUPS_STATE", STATE_FILE), {})
 
 
 def _state_set(name, **kw):
     s = _state()
     s[name] = {**(s.get(name) or {}), **kw}
-    write_json(env_or("BB_BACKUPS_STATE", STATE_FILE), s, makedirs=True)
+    write_json(env_or("AERIE_BACKUPS_STATE", STATE_FILE), s, makedirs=True)
 
 
 def backups_now(state):
@@ -100,6 +103,28 @@ def _acl(fd):
     return True
 
 
+def _keeps_modes(fd, part):
+    """Whether the folder `part` in the folder `fd` is a descriptor on kept
+    the 0700 it was made with, and a file made in it the 0600 it was made
+    with: a filesystem with no modes of its own (exFAT, FAT, an SMB mount's
+    one mode for everything) shows every file as the mount says."""
+    try:
+        if stat.S_IMODE(os.stat(part, dir_fd=fd, follow_symlinks=False).st_mode) != 0o700:
+            return False
+        pfd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+        try:
+            f = os.open(".aerie-modes", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=pfd)
+            try:
+                return stat.S_IMODE(os.fstat(f).st_mode) == 0o600
+            finally:
+                os.close(f)
+                os.unlink(".aerie-modes", dir_fd=pfd)
+        finally:
+            os.close(pfd)
+    except OSError:
+        return False
+
+
 def _there(fd, name):
     try:
         os.lstat(name, dir_fd=fd)
@@ -128,6 +153,19 @@ def under_roots(path):
             return True
         if not root.endswith("/") and path.rstrip("/") == r:
             return True
+    return False
+
+
+def on_a_mount(path):
+    """Whether the folder `path` under /mnt is at or under something
+    mounted there, however many folders down the mount or the folder is:
+    by its name and by where it really is, each folder from it up to /mnt
+    asked in turn."""
+    for p in (os.path.normpath(path), os.path.realpath(path)):
+        while p.startswith("/mnt/"):
+            if os.path.ismount(p):
+                return True
+            p = os.path.dirname(p)
     return False
 
 
@@ -169,8 +207,7 @@ class BackupsMixin:
         if dest.startswith(src.rstrip("/") + "/") or src.startswith(dest.rstrip("/") + "/") or src.rstrip("/") == dest.rstrip("/"):
             say("refused: a backup goes somewhere other than inside its source\n")
             return "failed", 64
-        top = os.path.dirname(dest.rstrip("/")) if dest.count("/") > 2 else dest
-        if dest.startswith("/mnt/") and not any(os.path.ismount(m) for m in (dest, top, "/".join(dest.split("/")[:3]))):
+        if dest.startswith("/mnt/") and not on_a_mount(dest):
             say(f"refused: nothing is mounted at {dest}: the disk is not plugged in or the share is not mounted, and a copy would land on the system disk\n")
             _state_set(name, ok=False, error="the destination is not mounted", last_at=int(time.time()))
             return "failed", 65
@@ -231,6 +268,18 @@ class BackupsMixin:
             say(f"refused: something is already at {name}/{part} in {dest}\n")
             _state_set(name, ok=False, error="something is already at the run's name", last_at=int(time.time()))
             return "failed", 64
+        # A destination that keeps no modes shows what root copies to whoever
+        # can reach it there: refused for the controller's state, whose files
+        # are its secrets, and said for anything else.
+        if not _keeps_modes(runs_fd, part):
+            if real_src == STATE_ROOT or real_src.startswith(STATE_ROOT + "/"):
+                shutil.rmtree(_held(runs_fd, part), ignore_errors=True)
+                say(f"refused: {dest} keeps no file modes (exFAT, FAT or a share that gives every file one), so the "
+                    "controller's secrets would be readable there by anyone who can reach it: back its state up to "
+                    "a disk formatted ext4, XFS, Btrfs or ZFS\n")
+                _state_set(name, ok=False, error="the destination keeps no file modes", last_at=int(time.time()))
+                return "failed", 64
+            say(f"note: {dest} keeps no file modes, so what is copied there is readable by whoever can reach it\n")
         argv = [rsync, "-aHAX", "--numeric-ids", "--delete", "--delete-excluded", "--exclude", ".snapraid.content",
                 "--exclude", "lost+found", "--exclude", ".zfs", "--info=stats1,progress0"]
         # The run before, only where it is one of these runs.

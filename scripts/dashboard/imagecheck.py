@@ -1,4 +1,4 @@
-"""Registry images kept up to date (R195, the operator, 11 Oct).
+"""Registry images kept up to date.
 
 A container's services that run an image from a registry (`image:` and no
 `build:`) have no other way to move: Rebuild builds what the project's code
@@ -16,7 +16,7 @@ newer build of it is no update: such an image moves when its entry names
 another digest (containers.entry_moved: the app a container was made from,
 a service of AerieOS's), and the row's Update writes that one first.
 
-AerieOS's own image is held to more than its registry (R199): a registry's
+AerieOS's own image is held to more than its registry: a registry's
 tag is whatever was last pushed under it, and each AerieOS release names the
 image its tag pushed by digest, in the release's signed list of its files.
 So for a container that follows `:dev` or `:latest` of AerieOS's image, the
@@ -31,7 +31,7 @@ The registry is asked over its v2 API with an anonymous token
 (imageregistry.py, the one client for that protocol), which is what a
 public image answers on any host that speaks it; a private one says it
 could not be read, on the row, rather than guessing. The harness points
-BB_IMAGE_DIGESTS_FILE at {ref: digest} instead, in the source tree alone
+AERIE_IMAGE_DIGESTS_FILE at {ref: digest} instead, in the source tree alone
 (seams.py).
 """
 import hashlib
@@ -51,9 +51,9 @@ devapp = None
 _lock = threading.Lock()
 _checking = {"on": False}
 
-CHECK_DELAY = float(os.environ.get("BB_IMAGE_CHECK_DELAY") or 300)
-AUTOCHECK = os.environ.get("BB_IMAGE_AUTOCHECK", "1") != "0"
-DIGESTS_FILE = seams.get("BB_IMAGE_DIGESTS_FILE")
+CHECK_DELAY = float(os.environ.get("AERIE_IMAGE_CHECK_DELAY") or 300)
+AUTOCHECK = os.environ.get("AERIE_IMAGE_AUTOCHECK", "1") != "0"
+DIGESTS_FILE = seams.get("AERIE_IMAGE_DIGESTS_FILE")
 
 
 def configure(*, state, write_json, devapp_module):
@@ -126,11 +126,13 @@ def local_digests(image):
 def release_image(image, memo=None):
     """What the newest signed release names for `image`, when it is AerieOS's
     own followed by a tag a publication moves (:dev, :latest):
-    releasecheck.signed_image's answer, asked once a check (`memo`). {} for
-    any other image, and where the release names another repository's."""
+    releasecheck.signed_image's answer, asked once a check (`memo`), with
+    its digest; {why} where no signed release could be read to name one of
+    this repository's images, which offers nothing from the tag. None for
+    any other image."""
     parts = parse_ref(image)
     if not parts or f"{parts[0]}/{parts[1]}" != releasecheck.IMAGE or parts[2] not in releasecheck.FOLLOWED:
-        return {}
+        return None
     memo = memo if memo is not None else {}
     if parts[2] not in memo:
         try:
@@ -138,7 +140,9 @@ def release_image(image, memo=None):
         except Exception as e:   # noqa: BLE001 (what the release says is an extra; the registry's answer stands)
             memo[parts[2]] = {"why": f"{type(e).__name__}: {e}"}
     own = memo[parts[2]]
-    return own if own.get("image") == releasecheck.IMAGE else {}
+    if own.get("digest") and own.get("image") == releasecheck.IMAGE:
+        return own
+    return {"why": own.get("why") or f"{own.get('tag')} names {own.get('image')}, not {releasecheck.IMAGE}"}
 
 
 def check_instance(project, instance, memo=None):
@@ -146,7 +150,9 @@ def check_instance(project, instance, memo=None):
     for one instance, asked on its node. A behind row of AerieOS's own image
     carries `signed`, the image by the digest its release names and whose
     release it is; `said` is what a person must be told that is no update:
-    a tag that serves another image than the newest signed release names."""
+    a tag that serves another image than the newest signed release names,
+    or a newer image the tag serves while no signed release can be read to
+    name one, since the registry's word alone is nobody's."""
     behind, errors, said = [], [], []
     with devapp.on_node(devapp._instance_node(project, instance)):
         for service, image in registry_images(project, instance):
@@ -154,9 +160,14 @@ def check_instance(project, instance, memo=None):
             if not have:
                 continue
             want, err = remote_digest(image)
-            own = {} if err else release_image(image, memo)
+            own = None if err else release_image(image, memo)
             if err:
                 errors.append(f"{image}: {err}")
+            elif own is not None and "digest" not in own:
+                if want and want not in have:
+                    said.append(f"{image} serves another image than the one here, and no signed release could be read "
+                                "to vouch for it, so no update is offered from it")
+                    print(f"[dashboard] image check: {image}: {own['why']}", flush=True)
             elif own and want != own["digest"]:
                 # One sentence on the row; the digests on lines of their own
                 # in the log, for whoever compares them.
@@ -227,24 +238,12 @@ def forget(name):
             write_json(_file(), d)
 
 
-def _project_of(name, v):
-    """The project a checked container is one of: as the check recorded it,
-    or, for an answer from before it did, found by the container's name."""
-    if (v or {}).get("project"):
-        return v["project"]
-    for project, insts in devapp._load().items():
-        for inst in insts:
-            if devapp._pname(project, inst) == name:
-                return devapp.owner_of(project, inst) or project
-    return ""
-
-
 def attention(node_name, allowed=None, entries=()):
     """The bell's rows: one per node with a container behind, kind image,
     keyed by bellseen on the digests it would move to. `allowed(project)`
     keeps the containers of the projects this account may act on: a row of
     another project's updates is news about containers it cannot touch, and
-    names what it may not see (the operator, 16 Oct). `entries` are the
+    names what it may not see. `entries` are the
     containers held by a digest whose entry names another now
     (containers.entries_behind): no registry is asked about those, and
     they are on the same row, since Update on the same page moves both."""
@@ -252,7 +251,7 @@ def attention(node_name, allowed=None, entries=()):
     for name, v in _load().items():
         if name.startswith("_") or not (v or {}).get("behind"):
             continue
-        if allowed is not None and not allowed(_project_of(name, v)):
+        if allowed is not None and not allowed((v or {}).get("project") or ""):
             continue
         by.setdefault(v.get("node") or "", []).append((name, v["behind"]))
     for name, nid, project, images in entries:
@@ -271,7 +270,7 @@ def attention(node_name, allowed=None, entries=()):
     return out
 
 
-import checks  # noqa: E402 (the cadence, R176)
+import checks  # noqa: E402 (the cadence)
 
 
 def check_loop():

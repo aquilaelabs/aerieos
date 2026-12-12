@@ -1,7 +1,7 @@
 # AerieOS companion for Windows
 
 A folder on your Windows machine kept in step with an AerieOS project,
-both ways, the way a node's copy of a project is kept (R270). Open it in a
+both ways, the way a node's copy of a project is kept. Open it in a
 tool that only runs on Windows (GameMaker, Unity, Unreal, Visual Studio)
 while Claude works on the same project from its session on a node: a change
 Claude makes lands in your folder within seconds, and one you save goes up
@@ -18,6 +18,12 @@ password. The password is used once, to give this machine a token of its
 own, and is kept nowhere; the token is kept in Windows' credential store.
 The machine is then listed under your devices on the Profile page, where
 Disconnect ends its token.
+
+At an https address the app keeps what it met at sign-in and is held to it
+after: a certificate the system's authorities vouch for by its name, else
+the controller's own key, which the console prints at every start. A
+controller presenting another key later is refused; sign in again where the
+controller was moved on purpose.
 
 ## Picking a project
 
@@ -43,7 +49,7 @@ arrived first is kept and the other is saved beside it as
 
 ## From a command line
 
-    python -m bbcompanion signin https://builderbot.example YOU
+    python -m bbcompanion signin https://aerieos.example YOU
     python -m bbcompanion add MyGame C:\Games\MyGame
     python -m bbcompanion run
     python -m bbcompanion update
@@ -53,8 +59,15 @@ arrived first is kept and the other is saved beside it as
 The app is downloaded from the controller's **Devices** page, and keeps
 itself current from there: at start and once a day it asks the controller
 what it holds of the companion, and when that is newer it fetches it,
-checks it against the controller's sha256 (and, once the app is signed,
-that the new copy is signed too) and swaps it in the next time it starts.
+checks it against the controller's sha256, and against the release's signed
+list of files, whose signature it checks itself with Windows' own ssh-keygen
+and the release signers it carries (and, once the app is signed, that the new
+copy is signed by the same signer), and swaps it in the next time it starts.
+A copy the release's signed list does not hold is not kept, whatever the
+controller says. The version it compares is the one in the file's name,
+which the signed list names, so an older release's file is never taken as
+an update; and a stable version's list must be signed by the release key,
+not by the key dev builds are signed with.
 A controller newer than the app by a break in the device door answers
 "update the app", and the app looks at once. Run from a checkout, it is
 never replaced.

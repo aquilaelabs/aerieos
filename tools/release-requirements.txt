@@ -1,7 +1,7 @@
 # What a release's build installs to use the release key with: Python's
 # cryptography library and the two it needs, each pinned to a version and
 # held to the sha256 of the file PyPI published for it. The steps that hold
-# AERIEOS_RELEASE_KEY (the agent's signature, tools/sign-agent.py; a dev
+# AERIE_RELEASE_KEY (the agent's signature, tools/sign-agent.py; a dev
 # build's signed list, tools/release-sign.py seal) import nothing else, and
 # `pip install cryptography` took whatever PyPI served that day into them.
 # tools/release-lib.sh installs this file with --require-hashes, in a step

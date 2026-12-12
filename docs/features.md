@@ -1,6 +1,6 @@
 # What AerieOS does
 
-Everything AerieOS 0.5.0 offers, one area at a time, with the doc that
+Everything AerieOS offers, one area at a time, with the doc that
 explains each in full.
 
 ## The dashboard
@@ -8,7 +8,7 @@ explains each in full.
 One page in the browser, at a desk or on a phone ([dashboard.md](dashboard.md)).
 
 - **The rail** down the left edge: Home, Spaces, Build, Containers,
-  Controller, Machines, Sessions, Jobs, People, Settings and Help. On a phone it is a bar
+  Controller, Machines, Sessions, Jobs, People, You and Help. On a phone it is a bar
   at the foot.
 - **Home**: tiles for what is running and what needs you (nodes online,
   containers running, jobs and failures, sessions open, updates due, CI in
@@ -47,9 +47,13 @@ works there ([notebook.md](notebook.md)).
 - **Git**: status, commit, branches with a history graph, fetch, pull and
   push, and the CI runs of the repository's workflows.
 - **Tests**: every run recorded and timed, per suite.
-- **Analysis**: static-analysis findings from a scanner you run.
+- **Analysis**: static-analysis findings from the Scanners ([scanners.md](scanners.md)).
 - **Artifacts**: the space's builds in `dist/`, with releases.
 - **Docker**: the space's containers.
+- **VMs**: the space's virtual machines ([vms.md](vms.md)).
+- **Kubernetes**: its environments on a cluster, deployed from a chart in its tree ([kubernetes.md](kubernetes.md)).
+- **Discord**: a Discord server laid out from a file in its tree ([discord.md](discord.md)).
+- **Signing**: the keys its Android builds are signed with ([building.md](building.md#android-signing-keys)).
 - **Wiki** and **Design**: a wiki read like an encyclopedia, and the
   space's design language and pages, which sessions follow.
 
@@ -114,7 +118,8 @@ The machines that do the work ([machines.md](machines.md), [nodes.md](nodes.md))
 
 - A catalog of toolchains installed per node from the Library: JDK,
   the Android SDK, Flutter, Go, .NET, Node.js, Python, Rust, Swift, Zig,
-  Playwright, ffmpeg, language servers, lint tools, document, graphics,
+  Playwright, ffmpeg, language servers, lint tools, Kubernetes tools
+  (kubectl, Helm, kind), document, graphics,
   diagram and speech tools, LibreOffice, and PyTorch with CUDA.
 - Kept on a store outside the node's system, so a rebuilt machine keeps them.
 - Updates checked and offered; anything under an agreement (Google's Android
@@ -187,4 +192,6 @@ The machines that do the work ([machines.md](machines.md), [nodes.md](nodes.md))
 - **Upgrades** between releases carried forward automatically, with a backup
   first and a clear refusal on an unsupported jump ([install.md](install.md#upgrading)).
 - **Settings**, logs and diagnostics on the Controller group's Settings page.
-- **Nothing is sent to us**: no telemetry ([privacy.md](privacy.md)).
+- **Nothing of yours is sent to us**: no usage reporting and no account. An
+  install is counted (the release it runs, once a week, nothing that names
+  it) unless you switch that off ([privacy.md](privacy.md#the-count)).

@@ -1,4 +1,4 @@
-"""Behind `aerie capture reel` (cmd_capture in bb): eyes on change over time (R95).
+"""Behind `aerie capture reel` (cmd_capture in bb): eyes on change over time.
 
 A screenshot shows one moment; what a session cannot see is an element
 popping in or a transition. So: the frames of a recording that CHANGED,
@@ -14,11 +14,11 @@ surface meanwhile, --name NAME for the reel's directory under dist/reel/,
 counts as a change; without it a frame is kept on any small patch changing
 from the last frame kept, see PATCH: --patch N is its bar), --max N (how many frames the sheet holds) and
 --fps N (how often the recording is looked at: every frame it has unless
-this says fewer; see recorded_fps). BB_CAPTURE_OUT is dist/reel,
-BB_CAPTURE_FFMPEG the ffmpeg binary, BB_CAPTURE_NODE_PATH and BB_CAPTURE_CHROME what
-the page source needs, BB_CAPTURE_ADB the emulator's adb.
+this says fewer; see recorded_fps). AERIE_CAPTURE_OUT is dist/reel,
+AERIE_CAPTURE_FFMPEG the ffmpeg binary, AERIE_CAPTURE_NODE_PATH and AERIE_CAPTURE_CHROME what
+the page source needs, AERIE_CAPTURE_ADB the emulator's adb.
 
-Only the sheet and frames.json land in dist/reel/NAME (R96): the recording
+Only the sheet and frames.json land in dist/reel/NAME: the recording
 and the full-size frames are working files, under the capture's scratch
 directory (capture.scratch), which frames.json names in `work` and in each
 frame's `file`. frames.json also says who asked and when (capture.maker),
@@ -31,6 +31,7 @@ import re
 import shutil
 import sys
 import time
+from say import SAY
 
 COLS, WIDTH = 4, 480          # the sheet: four frames across, each 480px wide
 
@@ -42,14 +43,14 @@ from capture import die, ffmpeg, font, from_display, from_emu, from_url, maker, 
 
 # What counts as a change, by source. ffmpeg's scene score is the whole
 # frame's mean difference, so it scales with how much of the screen moved:
-# measured on a 1080x2400 keyboard screen (30 Sep), a typed letter scores
+# measured on a 1080x2400 keyboard screen, a typed letter scores
 # about 0.0004, a key's preview bubble 0.0026, a blinking text cursor 0.0001,
 # and a still frame 0.00005. At 0.02 every one of those was dropped, and a
-# reel of eight seconds of typing was one frame (Shebang-DevBoard, 30 Sep).
+# reel of eight seconds of typing was one frame.
 # The emulator's is 0.0002: every letter, not the cursor. A page and an X
 # display keep 0.02, where a change is usually a region and a browser's
 # encoder is noisier; --threshold asks for another.
-# The default since R261 (the operator, 17 Oct): a frame is kept when any
+# The default: a frame is kept when any
 # 8x8 patch of it differs from the LAST FRAME KEPT by more than `hi` (ffmpeg's
 # mpdecimate), not when the whole frame's score against the frame before it
 # passes a bar. Against the frame before, a slow scroll never counted, each
@@ -84,7 +85,7 @@ def recorded_fps(video):
     Under software rendering the emulator manages about 10; on a card,
     several times that. The reel used to look at every recording 10 times
     a second whatever it had, so a 60fps capture of a keyboard's slide was
-    cut back to the 10fps a software one had (Shebang-DevBoard, 1 Oct)."""
+    cut back to the 10fps a software one had."""
     r = run([ffmpeg(), "-hide_banner", "-nostdin", "-i", video, "-map", "0:v:0", "-c", "copy", "-f", "null", "-"])
     err = r.stderr or ""
     frames = re.findall(r"frame=\s*(\d+)", err)
@@ -311,7 +312,7 @@ def main():
         die("--patch is a pixel's mean difference across a patch: 1 to 255 (12 by default)")
     if a.max < 2:
         die("--max is how many frames the sheet holds: 2 or more")
-    base = os.environ.get("BB_CAPTURE_OUT") or os.path.join(os.getcwd(), "dist", "reel")
+    base = os.environ.get("AERIE_CAPTURE_OUT") or os.path.join(os.getcwd(), "dist", "reel")
     name = a.name or (os.path.splitext(os.path.basename(a.video))[0] if a.video
                       else time.strftime("%Y%m%d-%H%M%S"))
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-") or "reel"
@@ -330,7 +331,7 @@ def main():
     video = (a.video if a.video else from_url(a.url, a.seconds, drive, work, page) if a.url
              else from_emu(a.emu, a.seconds, drive, work, out) if a.emu is not None
              else from_display(a.display, a.seconds, drive, work))
-    # A dry run (the operator, 17 Oct): what a reel at these settings would
+    # A dry run: what a reel at these settings would
     # hold, counted and nothing drawn, so --patch and --max can be chosen
     # before the sheet is made: how many frames changed, how many runs of
     # motion, and how many the sheet would keep on how many pages.
@@ -339,7 +340,7 @@ def main():
         d = dry_run(video, work, a.threshold, a.fps, a.patch, a.max, span)
         how = f"--threshold {a.threshold:g}" if a.threshold is not None else f"--patch {a.patch:g}"
         runs = d["runs"]
-        print(f"[builderbot] dry run at {how}, --max {a.max}: {d['changed']} of {d['recorded']} frames changed"
+        print(f"{SAY} dry run at {how}, --max {a.max}: {d['changed']} of {d['recorded']} frames changed"
               + (f" (the last at {d['last']}s)" if d["last"] is not None else "")
               + f", in {len(runs)} run{'s' if len(runs) != 1 else ''} of motion; the sheet would keep {d['kept']}"
               + f" on {d['pages']} page{'s' if d['pages'] != 1 else ''}", file=sys.stderr)
@@ -348,18 +349,18 @@ def main():
         for t0, t1, n in runs:
             print(f"  {t0 if t0 is not None else '?':>7}s to {t1 if t1 is not None else '?':>7}s  {n:>4} frame{'s' if n != 1 else ''}")
         if d["kept"] < d["changed"]:
-            print(f"[builderbot] {d['changed'] - d['kept']} changed frames would be thinned out of runs of motion"
+            print(f"{SAY} {d['changed'] - d['kept']} changed frames would be thinned out of runs of motion"
                   f" (each run keeps where it starts and settles): --from S --to S reels one run whole, and"
                   f" --max higher keeps more of all of them", file=sys.stderr)
         if a.video is None:
-            print(f"[builderbot] the recording is at {video}; --video it to reel it without recording again",
+            print(f"{SAY} the recording is at {video}; --video it to reel it without recording again",
                   file=sys.stderr)
         return
     log = reel(video, out, work, a.threshold, a.fps, a.patch, a.max, span)
     with open(os.path.join(out, "frames.json"), encoding="utf-8") as f:
         rec = json.load(f)
     pages = rec.get("sheets") or ["sheet.png"]
-    print(f"[builderbot] {len(log)} frame{'s' if len(log) != 1 else ''} changed"
+    print(f"{SAY} {len(log)} frame{'s' if len(log) != 1 else ''} changed"
           + (f" over {log[-1]['t']}s" if log and log[-1]['t'] else "")
           + (f" ({rec['changed']} before runs of motion were thinned)" if rec.get("changed", len(log)) > len(log) else "")
           + f": {os.path.join(out, pages[0])}"
@@ -372,16 +373,16 @@ def main():
     # reel says so, and where the real timing is.
     had = recorded_fps(video)
     if had and had < 20:
-        print(f"[builderbot] the recording has about {had:g} frames a second, so anything shorter than "
+        print(f"{SAY} the recording has about {had:g} frames a second, so anything shorter than "
               f"{1000 / had:.0f} ms can fall between two of them"
               + (": framestats.txt beside the reel has the app's own frame timing" if a.emu is not None
                  else "") + "; a reel does not show motion finer than that", file=sys.stderr)
     # One frame is the first one alone: nothing moved enough to count, which
     # is not the same as nothing having happened, and says how to look closer.
     if len(log) == 1:
-        print(f"[builderbot] nothing changed: no patch of the screen moved past --patch {a.patch:g} from the "
+        print(f"{SAY} nothing changed: no patch of the screen moved past --patch {a.patch:g} from the "
               f"first frame; a fainter change needs --patch lower" if a.threshold is None else
-              f"[builderbot] nothing moved past a scene score of {a.threshold}: a smaller change (a typed "
+              f"{SAY} nothing moved past a scene score of {a.threshold}: a smaller change (a typed "
               f"letter is about 0.0004 on a phone screen) needs --threshold lower, or none at all, which "
               f"keeps any patch that changes", file=sys.stderr)
 

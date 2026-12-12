@@ -1,4 +1,5 @@
-// A node's projects as a synced copy instead of a mounted share (R162): two
+// engines: chromium: it opens no browser, so one run of it is every engine's
+// A node's projects as a synced copy instead of a mounted share: two
 // REAL agents, each enrolled and running against the harness server in sync
 // mode, holding one project in a directory of their own. A save on one
 // reaches the controller's copy and the other node over the agent API alone;
@@ -30,11 +31,11 @@ write(`${CTL}/.git/HEAD`, 'ref: refs/heads/main\n');
 write(`${CTL}/node_modules/x/index.js`, 'not synced\n');
 symlinkSync('src/b.py', `${CTL}/b-link`);
 // Enough files that a request a file would be minutes over a slow link: the
-// first copy is one download (R163).
+// first copy is one download.
 for (let i = 0; i < 1500; i++) write(`${CTL}/many/d${i % 30}/f${i}.txt`, `file ${i}\n`);
 const copyStart = Date.now();
 
-const RUN = `${DIR}/wssync-agent/builderbot-agent`;
+const RUN = `${DIR}/wssync-agent/aerieos-agent`;
 mkdirSync(`${DIR}/wssync-agent`, { recursive: true });
 writeFileSync(RUN, agentZip());
 const agents = [];
@@ -43,14 +44,14 @@ for (const name of ['syncone', 'synctwo']){
   const minted = await api('/api/v1/nodes', { action: 'enroll', name, user: process.env.USER || 'builder' });
   const home = `${DIR}/${name}`;
   mkdirSync(`${home}/workspace`, { recursive: true });
-  const env = { ...process.env, BUILDERBOT_NODE_JSON: `${home}/node.json`, BUILDERBOT_SHARE: `${home}/workspace`,
-    BUILDERBOT_SCREEN_PORT: String(20000 + Math.floor(Math.random() * 20000)),
-    BUILDERBOT_SESSION_BIND: '127.0.0.1', BUILDERBOT_IDLE_UNIT: '1',
+  const env = { ...process.env, AERIE_NODE_JSON: `${home}/node.json`, AERIE_SHARE: `${home}/workspace`,
+    AERIE_SCREEN_PORT: String(20000 + Math.floor(Math.random() * 20000)),
+    AERIE_SESSION_BIND: '127.0.0.1', AERIE_IDLE_UNIT: '1',
     PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin' };
   execFileSync('python3', [RUN, 'enroll', '--controller', URL, '--token', minted.token,
     '--user', process.env.USER || 'builder', '--store', `data=${home}/data`, '--store', `toolchains=${home}/tc`],
     { env, encoding: 'utf8', stdio: 'pipe' });
-  // A node enrolls holding its projects as a synced copy: the one way (R163).
+  // A node enrolls holding its projects as a synced copy: the one way.
   const conf = (await api('/api/v1/nodes')).nodes.find(n => n.id === minted.id)?.config || {};
   ok(conf.workspace === 'sync', `${name} holds its spaces as a synced copy from enrollment (${JSON.stringify(conf.workspace)})`);
   nodes[name] = { id: minted.id, ws: `${home}/workspace/${P}`, log: `${home}/agent.log` };
@@ -99,12 +100,14 @@ try {
 
   // A relayed verb, run by a session's bb on the node: what was saved here a
   // moment ago is on the controller's copy before the verb runs there, and
-  // what the verb wrote there is on this copy when bb returns (R163 step 2).
+  // what the verb wrote there is on this copy when bb returns.
   {
     const relay = args => execFileSync('python3', [`${REPO}/scripts/lib/relay.py`,
       'Basic ' + Buffer.from('test:test').toString('base64'), ...args],
       { cwd: nodes.syncone.ws, encoding: 'utf8', stdio: 'pipe', timeout: 120000,
-        env: { ...process.env, BB_CONTROLLER: URL.replace(/\/$/, ''), BB_RELAY_PROJECT: P,
+        // AERIE_REPO is the gate's own tree, never the node's copy: passed on,
+        // relay.py would ask from it, which the controller rightly refuses.
+        env: { ...process.env, AERIE_REPO: '', AERIE_CONTROLLER: URL.replace(/\/$/, ''), AERIE_RELAY_PROJECT: P,
                WORKSPACE: `${DIR}/syncone/workspace` } });
     write(`${nodes.syncone.ws}/notes.txt`, 'saved a moment ago\n');
     const t = Date.now();
@@ -120,7 +123,7 @@ try {
        '...which bb reads from the state the agent keeps in the copy, a file that never syncs');
   }
 
-  // A project the synced one reads comes down too, read-only (R163 step 3).
+  // A project the synced one reads comes down too, read-only.
   {
     const R = 'syncread';
     const made2 = await api('/api/create', { name: R, mode: 'init' });

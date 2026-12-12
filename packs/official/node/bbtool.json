@@ -1,6 +1,6 @@
 {
  "about": "Node.js and npm, for a project built with npm and for anything that drives a browser with Playwright.",
- "framework": "2.1",
+ "framework": "5.5",
  "label": "Node.js",
  "layout": {
   "bin": [
@@ -11,6 +11,10 @@
  },
  "maker": "OpenJS Foundation",
  "name": "node",
+ "notes": {
+  "from": "github-release",
+  "url": "https://github.com/nodejs/node/releases/tag/{version}"
+ },
  "platforms": [
   "linux/amd64",
   "linux/arm64",

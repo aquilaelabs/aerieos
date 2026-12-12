@@ -6,12 +6,12 @@ import shutil
 import subprocess
 import threading
 import time
-from .base import AGENT_IDS, GPU_DISPLAY_STATE, SYS_ROOT, TOOLKIT, _run
+from .base import agent_commands, GPU_DISPLAY_STATE, SYS_ROOT, TOOLKIT, _run
 
 
 def _gpu_card():
     """The NVIDIA card by its PCI id, before any driver is on it: what the
-    Nodes page offers Set up GPU display on (R20). A VM's virtual adapter is
+    Nodes page offers Set up GPU display on. A VM's virtual adapter is
     not one, and neither is a card of another make, which the verb would
     refuse."""
     for line in (_run(["lspci", "-nn"], timeout=10) if SYS_ROOT == "/sys" else "").splitlines():
@@ -39,12 +39,12 @@ _DISPLAY_CLASS = re.compile(r"\[03[0-9a-f]{2}\]")
 
 
 def _gpu_amd():
-    """An AMD card or APU by its PCI id (R207 step 4): a display-class
+    """An AMD card or APU by its PCI id: a display-class
     device of AMD's vendor id (0x1002), which the kernel's own amdgpu
     drives, so a container is given its render devices from its row. By
     the id, never by the name: 'ati' is in 'VGA compatible controller', so
     a VM's emulated adapter, an Intel one and an NVIDIA card all read as
-    AMD's while the name was what was matched (B767)."""
+    AMD's while the name was what was matched."""
     listed = _run(["lspci", "-nn"], timeout=10) if SYS_ROOT == "/sys" else ""
     for line in listed.splitlines():
         if _AMD_ID.search(line.lower()) and _DISPLAY_CLASS.search(line.lower()):
@@ -70,7 +70,7 @@ def _gpu_name():
     exited 0 is a name: nvidia-smi says why it failed on stdout, and with
     the driver installed but not yet loaded (nouveau holding the card until
     a reboot) that sentence was reported as the GPU and drawn on the node's
-    row as its name (B391)."""
+    row as its name."""
     if not shutil.which("nvidia-smi"):
         return ""
     try:
@@ -112,17 +112,18 @@ def _gpu_sample():
 
 
 # What is running on this machine by KIND, for a session judging whether it
-# is too busy to time anything on (R108). A session sees only its own
+# is too busy to time anything on. A session sees only its own
 # processes, so this is the one place the rest is visible; counted, never
 # named, so no other project's work is told to a session that is not on it.
 def _is_agent(ag, comm, args):
-    """Whether a process is coding agent `ag`'s: its name, or the base of its
-    command's first word, is the agent's own or one of its helpers'."""
+    """Whether a process is the coding agent's whose program is `ag`: its
+    name, or the base of its command's first word, is that program or one
+    of its helpers'."""
     first = (args.split(" ", 1)[0] if args else "").rsplit("/", 1)[-1]
     return any(n == ag or n.startswith(ag + "-") for n in (comm, first))
 
 
-PROC_KINDS = (
+_KINDS_BEFORE = (
     ("emulator", lambda c, a: c.startswith("qemu-system")),
     ("gradle", lambda c, a: c == "java" and ("GradleDaemon" in a or "gradle" in a.lower())),
     ("java", lambda c, a: c == "java"),
@@ -130,22 +131,28 @@ PROC_KINDS = (
     ("browser", lambda c, a: c in ("chrome", "chromium", "headless_shell", "firefox")),
     ("media", lambda c, a: c in ("ffmpeg", "ffprobe")),
     ("docker build", lambda c, a: c in ("buildkitd", "buildctl") or (c == "docker" and " build" in a)),
-    # Each coding agent by its own command, which the controller leaves out
-    # of what a busy machine is running: a session is not load (busy.py).
-    # By the name or the command's first word, and a helper of its own
-    # (codex-code-mode-host): Copilot's process is named MainThread, and
-    # ChatGPT's work runs in its helper, so the name alone counted neither.
-    *((ag, lambda c, a, ag=ag: _is_agent(ag, c, a)) for ag in AGENT_IDS),
+)
+_KINDS_AFTER = (
     ("python", lambda c, a: c.startswith("python")),
     ("display", lambda c, a: c in ("Xorg", "X", "Xvfb", "gnome-shell")),
 )
+
+
+def proc_kinds():
+    """Every kind a process is counted under, in the order they are tried.
+    Among them each coding agent by its own program, which the controller
+    leaves out of what a busy machine is running: a session is not load
+    (busy.py). By the name or the command's first word, and a helper of
+    its own (PROGRAM-...): one agent's process is named for a thread and
+    another's work runs in its helper, so the name alone counted neither."""
+    return (*_KINDS_BEFORE, *((cmd, lambda c, a, cmd=cmd: _is_agent(cmd, c, a)) for cmd in dict.fromkeys(agent_commands().values())), *_KINDS_AFTER)
 
 
 def _proc_kinds(proc_root="/proc"):
     """{kind: count} of what runs here, read from /proc: one pass, the
     command name and the first part of its arguments, the first kind that
     matches. A Gradle daemon is a java process, counted once as gradle."""
-    out = {}
+    out, kinds = {}, proc_kinds()
     try:
         pids = [p for p in os.listdir(proc_root) if p.isdigit()]
     except OSError:
@@ -158,7 +165,7 @@ def _proc_kinds(proc_root="/proc"):
                 args = f.read(4096).replace(b"\0", b" ").decode("utf-8", "replace")
         except OSError:
             continue
-        for kind, test in PROC_KINDS:
+        for kind, test in kinds:
             if test(comm, args):
                 out[kind] = out.get(kind, 0) + 1
                 break
@@ -170,7 +177,7 @@ def _gpu_mem_kinds(proc_root="/proc", smi=None):
     nvidia-smi's process table, which lists a graphics user (an emulator
     drawing on the card) as well as a computing one. By kind, like
     _proc_kinds, never by name or project. An Android 37 phone filled the
-    card while it booted and a session could not tell what had (B532)."""
+    card while it booted and a session could not tell what had."""
     if smi is None:
         if not shutil.which("nvidia-smi"):
             return {}
@@ -178,7 +185,7 @@ def _gpu_mem_kinds(proc_root="/proc", smi=None):
             smi = subprocess.run(["nvidia-smi"], capture_output=True, text=True, timeout=3, check=False).stdout or ""
         except (OSError, subprocess.SubprocessError):
             return {}
-    out = {}
+    out, kinds = {}, proc_kinds()
     for m in re.finditer(r"\s(\d+)\s+(?:C|G|C\+G)\s+\S.*?\s(\d+)MiB\s*\|", smi):
         pid, mb = m.group(1), int(m.group(2))
         kind = "other"
@@ -187,14 +194,14 @@ def _gpu_mem_kinds(proc_root="/proc", smi=None):
                 comm = f.read().strip()
             with open(os.path.join(proc_root, pid, "cmdline"), "rb") as f:
                 args = f.read(4096).replace(b"\0", b" ").decode("utf-8", "replace")
-            kind = next((k for k, test in PROC_KINDS if test(comm, args)), "other")
+            kind = next((k for k, test in kinds if test(comm, args)), "other")
         except OSError:
             pass
         out[kind] = out.get(kind, 0) + mb
     return out
 
 
-# The card read on a thread of its own and kept (B841): nvidia-smi takes a
+# The card read on a thread of its own and kept: nvidia-smi takes a
 # second or so to start, and the heartbeat asked it three times before every
 # work poll, so on a node with the driver installed a job queued after another
 # waited three seconds to be handed over, and every Containers read with it.
@@ -250,10 +257,10 @@ def _kernel_key(name):
 
 def _gpu_driver(sys_root=None, modinfo=None, modules_root="/lib/modules", running=None):
     """Where the NVIDIA driver stands on this machine, for the Toolchains
-    tab's driver row (R102): the version installed for this kernel (the
+    tab's driver row: the version installed for this kernel (the
     module modinfo finds), the version loaded now, and which driver has the
     card. {} with no NVIDIA card, unless the driver is installed for one
-    that has gone, which is said (nocard) so it can still be removed (B168).
+    that has gone, which is said (nocard) so it can still be removed.
     Read from the files, never from
     nvidia-smi, which only answers once the driver has the card, and the
     row has to tell "not installed" from "installed, waiting for a reboot"
@@ -383,14 +390,14 @@ def _gpu_driver_apt():
 
 def _gpu_container(card=None):
     """Where the NVIDIA container toolkit stands on this machine, for its
-    row on the Installed page (R102): the version installed, the version apt
+    row on the Installed page: the version installed, the version apt
     would move it to (known only while NVIDIA's package source is on the
     machine, which the row's install adds), and whether Docker lists the
     nvidia runtime, which is what a container reserving the card needs. {}
     with no Docker, or with no NVIDIA card and no toolkit: there is nothing
     to hand to a container, and the row is not drawn. A toolkit left for a
     card that has gone is said (nocard), since its refresh unit restarts
-    every second without one (B168)."""
+    every second without one."""
     if not shutil.which("docker"):
         return {}
     has_card = bool(card if card is not None else _gpu_card())

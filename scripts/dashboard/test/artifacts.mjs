@@ -1,18 +1,18 @@
 // The notebook's Artifacts view: what a project has built, from its dist/.
 // The convention IS the feature: the tab lists dist/ and nothing else, so a
 // build worth keeping has to be copied there, and an empty tab says that.
-import { launch, newPage, ok, done, ready, URL, DIR, refreshUntil, openFold, nbGo, settled, OWNER, section, REPO, pageCall } from './lib.mjs';
+import { launch, newPage, ok, done, ready, URL, DIR, refreshUntil, openFold, nbGo, settled, OWNER, section, REPO, pageCall, until } from './lib.mjs';
 import { mkdirSync, writeFileSync, symlinkSync, rmSync, renameSync, existsSync, utimesSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 // alpha ships an APK and an XPI; the XPI is a real zip with a manifest, since
 // pushing one means unpacking it and handing the directory to web-ext.
 mkdirSync(`${DIR}/ws/alpha/dist/android`, { recursive: true });
-writeFileSync(`${DIR}/ws/alpha/dist/android/streamlift-1.2.apk`, 'not-really-an-apk');
+writeFileSync(`${DIR}/ws/alpha/dist/android/stonelift-1.2.apk`, 'not-really-an-apk');
 // What built it, as a job would leave it (docs/nodes.md §6): the tab says so
 // on the row, and the record itself is never listed as an artifact.
 mkdirSync(`${DIR}/ws/alpha/dist/.provenance/android`, { recursive: true });
-writeFileSync(`${DIR}/ws/alpha/dist/.provenance/android/streamlift-1.2.apk.json`, JSON.stringify({
+writeFileSync(`${DIR}/ws/alpha/dist/.provenance/android/stonelift-1.2.apk.json`, JSON.stringify({
   job: 'j_fixture1', node: 'n_fixture', source: { digest: 'sha256:' + 'ab'.repeat(32) },
   sha256: 'cd'.repeat(32), size: 17 }));
 // ...and two shell scripts, which is a product like any other: one named
@@ -38,7 +38,7 @@ import sys, zipfile
 with zipfile.ZipFile(sys.argv[1], 'w', zipfile.ZIP_DEFLATED) as z:
     for f in sys.argv[2:]: z.write(f, f.rsplit('/', 1)[-1])`,
   `${DIR}/ws/alpha/dist/companion-0.2.0.xpi`, `${stage}/manifest.json`, `${stage}/background.js`]);
-// What a session looked with (R96): two reels and two emulator shots, each
+// What a session looked with: two reels and two emulator shots, each
 // with the record aerie capture leaves (who, when); one reel ten days old,
 // which the project's default of seven days sweeps on the tab's first read;
 // one shot with no record at all, which goes by its own time.
@@ -60,7 +60,7 @@ writeFileSync(`${DIR}/ws/alpha/dist/emu/loose.png`, Buffer.from([0x89, 0x50, 0x4
 writeFileSync(`${DIR}/ws/alpha/secret.txt`, 'not yours');
 symlinkSync(`${DIR}/ws/alpha/secret.txt`, `${DIR}/ws/alpha/dist/leak.txt`);
 
-// Five dev builds of one APK and its release (R105): the tab keeps the
+// Five dev builds of one APK and its release: the tab keeps the
 // newest three dev builds and never the release's place.
 await section("Five dev builds of one APK and its release", async () => {
   const t0 = Math.floor(Date.now() / 1000) - 5000;
@@ -71,7 +71,7 @@ await section("Five dev builds of one APK and its release", async () => {
   }
   writeFileSync(`${DIR}/ws/alpha/dist/alpha-1.2.0-debug.apk`, 'release');
   utimesSync(`${DIR}/ws/alpha/dist/alpha-1.2.0-debug.apk`, t0, t0);
-  // A build a sign job delivered (R106 step 4), with the provenance the
+  // A build a sign job delivered, with the provenance the
   // controller writes for it: what signed it and the certificate.
   writeFileSync(`${DIR}/ws/alpha/dist/alpha-1.2.0-signed.apk`, 'signed');
   mkdirSync(`${DIR}/ws/alpha/dist/.provenance`, { recursive: true });
@@ -84,24 +84,24 @@ const browser = await launch();
 const page = await newPage(browser, { viewport: { width: 1280, height: 1000 } });
 await page.goto(URL);
 await ready(page);
-const row = n => `.pgrid .pcard[data-row="${n}"]`;   // the project's card on the Projects page (R218 step 3)
+const row = n => `.pgrid .pcard[data-row="${n}"]`;   // the project's card on the Projects page
 await page.evaluate(n => openNotebook(n), 'alpha');
 await page.waitForSelector('#roadmapList, .nb', { timeout: 20000 });
 await nbGo(page, 'artifacts');
 await page.waitForSelector('.artrow', { timeout: 15000 });
 
 // The files are a section of their own, like the rest of the view, and open
-// when the view first shows (the operator, 6 Oct): they were a band under
+// when the view first shows: they were a band under
 // Version, the one part of the tab that did not fold. On a desktop the
-// view's first section is open beside them (the operator, 7 Oct).
+// view's first section is open beside them.
 await section("The files are a section of their own, like the rest of the view, and open", async () => {
   const s = await page.evaluate(() => [...document.querySelectorAll('.nb .nbview[data-view="artifacts"] details.sect')]
     .filter(d => d.checkVisibility() && !d.parentElement.closest('details.sect')).map(d => `${d.dataset.sect}:${d.open ? 'open' : 'shut'}`));
   ok(s.includes('artifacts:files:open') && s.every(x => x.endsWith(':open')),
      `the files are their own section, and every section is open when the view shows (${s.join(' ')})`);
 });
-// ...and on a phone one is open at a time, as on every folded surface
-// (R184, the operator, 11 Oct): the files, the rest shut and a tap away.
+// ...and on a phone one is open at a time, as on every folded surface:
+// the files, the rest shut and a tap away.
 await section("and on a phone one is open at a time, as on every folded surface", async () => {
   const phone = await newPage(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await phone.goto(URL);
@@ -120,7 +120,7 @@ await section("and on a phone one is open at a time, as on every folded surface"
   await phone.close();
 });
 
-// ---- a signed build (R106 step 4) --------------------------------------------
+// ---- a signed build --------------------------------------------
 await section("a signed build", async () => {
   const r = await page.$eval('.artrow:has(b:text-is("alpha-1.2.0-signed.apk"))', e => ({
     pill: !!e.querySelector('.pill.ok'), text: e.textContent.replace(/\s+/g, ' '),
@@ -129,6 +129,24 @@ await section("a signed build", async () => {
      && /SHA-256 65:57:99:0C:CC:68:E1:9D:2F:4C:E5:73:1C:8D:59:F9:84:5D:87:C9:95:2D:F0:9D:30:DF:F0:56:09:48:8C:2D/.test(r.text)
      && r.copy && !r.sign,
      `a signed build says so, with the key, what verified and the whole fingerprint to copy, and offers no Sign again (${r.text.slice(0, 120)})`);
+  // Copied where the browser lets the page, and where it does not the toast
+  // says so in one sentence, the fingerprint never in it (the operator's
+  // rule for toast words).
+  await page.evaluate(() => {
+    window.__cpSaid = []; window.__cpWas = { n: window.notify, w: navigator.clipboard?.writeText, x: document.execCommand };
+    window.notify = (m, bad) => window.__cpSaid.push([String(m), !!bad]);
+    navigator.clipboard.writeText = async () => { throw new Error('refused'); };
+    document.execCommand = () => false;
+  });
+  await page.$eval('.artrow:has(b:text-is("alpha-1.2.0-signed.apk"))', e => e.querySelector('[data-artfp]').click());
+  await page.waitForTimeout(200);
+  const cp = await page.evaluate(() => {
+    const w = window.__cpWas;
+    window.notify = w.n; navigator.clipboard.writeText = w.w; document.execCommand = w.x;
+    return window.__cpSaid;
+  });
+  ok(cp.length === 1 && cp[0][1] && !/65:?57:?99|6557990c/i.test(cp[0][0]) && !cp[0][0].includes('\n'),
+     `a copy the browser refuses says so in one sentence, and never prints the fingerprint (${JSON.stringify(cp)})`);
   // Closed, the row is its one line; a press on the line opens it to what
   // built and signed it, and again shuts it. Its buttons past two are
   // behind its More.
@@ -138,6 +156,8 @@ await section("a signed build", async () => {
   await page.click(`${ROW} .top b`);
   const opened = await page.$eval(ROW, e => ({ prov: e.querySelector('.artprov')?.hidden, open: e.classList.contains('open'), exp: e.getAttribute('aria-expanded') }));
   await page.click(`${ROW} .top b`);
+  // Shut as it opened, folding, so hidden once the fold has run.
+  await page.locator(`${ROW} .artprov`).waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
   const again = await page.$eval(ROW, e => e.querySelector('.artprov')?.hidden);
   ok(shut.prov === true && shut.top <= 34 && opened.prov === false && opened.open && opened.exp === 'true' && again === true,
      `a file row is one line shut and opens on a press to what built and signed it, a press shutting it again (${JSON.stringify({ shut, opened, again })})`);
@@ -157,10 +177,10 @@ await section("alpha-1.2.0-dev.4-abcdef4-debug.apk", async () => {
   ok(dev.join() === ['alpha-1.2.0-dev.3-abcdef3-debug.apk', 'alpha-1.2.0-dev.4-abcdef4-debug.apk', 'alpha-1.2.0-dev.5-abcdef5-debug.apk'].join()
      && names.includes('alpha-1.2.0-debug.apk') && !existsSync(`${DIR}/ws/alpha/dist/alpha-1.2.0-dev.1-abcdef1-debug.apk`),
      `of five dev builds of one APK the newest three are kept and the release beside them stays (${dev.join(', ')})`);
-  // One line, the rest behind its help mark (the operator, 3 Nov).
+  // One line, the rest behind its help mark.
   ok(/newest 3 builds/.test(note) && /a release and anything pinned stay/.test(note),
      `...and the tab says so (${note.replace(/\s+/g, ' ').slice(0, 120)})`);
-  // A pin keeps one whatever comes after it (the operator, 30 Sep): the
+  // A pin keeps one whatever comes after it: the
   // oldest kept is pinned on its row, two newer builds arrive, and it is
   // still there, marked, while the ones beside it went.
   const oldest = 'alpha-1.2.0-dev.3-abcdef3-debug.apk';
@@ -168,6 +188,10 @@ await section("alpha-1.2.0-dev.4-abcdef4-debug.apk", async () => {
     .find(r => r.querySelector('b')?.textContent === n)?.querySelector('[data-artpin]')?.click(), oldest);
   await page.waitForFunction(n => [...document.querySelectorAll('#artList .artrow')]
     .some(r => r.querySelector('b')?.textContent === n && /pinned/.test(r.textContent)), oldest, { timeout: 15000 });
+  // Drawn pinned on the press; kept once the server
+  // has it, asked until it says so.
+  await until(() => page.evaluate(async n => (await (await fetch('/api/artifacts?project=alpha')).json()).artifacts
+    .some(a => a.name === n && a.pinned), oldest), 15000, 200);
   const t1 = Math.floor(Date.now() / 1000);
   for (const n of [6, 7]){
     const f = `${DIR}/ws/alpha/dist/alpha-1.2.0-dev.${n}-abcdef${n}-debug.apk`;
@@ -205,7 +229,7 @@ await section("alpha-1.2.0-dev.4-abcdef4-debug.apk", async () => {
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: 'alpha', action: 'unpin', path: `dist/${n}` }) })).json()), oldest);
   ok(unpin.ok && unpin.pinned === false, '...and unpinned, it goes like any other build');
 });
-ok(names.includes('streamlift-1.2.apk') && names.includes('companion-0.2.0.xpi'),
+ok(names.includes('stonelift-1.2.apk') && names.includes('companion-0.2.0.xpi'),
    `dist/ is listed, subdirectories included (${names.join(', ')})`);
 ok(await page.$eval('#artBuild', e => !e.hidden && /No node/.test(e.textContent)
      && /Reading and editing the code needs no node/.test(e.textContent)),
@@ -222,7 +246,7 @@ const acts = await page.$$eval('.artrow:not(.job)', rs => rs.map(r => ({
   name: r.querySelector('b')?.textContent,
   install: !!r.querySelector('[data-artinstall]'),
   dl: !!r.querySelector('a.btn') })));
-ok(acts.find(a => a.name === 'streamlift-1.2.apk').install
+ok(acts.find(a => a.name === 'stonelift-1.2.apk').install
    && !acts.find(a => a.name === 'companion-0.2.0.xpi').install,
    'Install is offered for the APK and not for the extension');
 ok(acts.every(a => a.dl), '...and everything can be downloaded');
@@ -263,11 +287,23 @@ await section("the captures", async () => {
   ok(dl.some(h => /path=dist%2Freel%2Fwalk%2Fsheet\.png/.test(h)), 'Download hands over the sheet');
   ok(await page.$eval('#artCaptures .artrow:has(b:text-is("loose.png")) [data-artcap]', b => b.classList.contains('danger')),
      "a capture's Remove reads as destructive, as a file's does");
+  // Asked first, as a file's Remove is: a no leaves the capture where it is.
+  {
+    const asked = page.dialogs.length;
+    page.answers.push(-1);
+    await page.click('#artCaptures .artrow:has(b:text-is("loose.png")) [data-artcap]');
+    for (let i = 0; i < 100 && page.dialogs.length <= asked; i++) await new Promise(r => setTimeout(r, 100));
+    ok(/Remove loose\.png from dist\/\?/.test(page.dialogs[asked] || '') && existsSync(`${DIR}/ws/alpha/dist/emu/loose.png`)
+       && await page.$$eval('#artCaptures .artrow b', bs => bs.some(b => b.textContent === 'loose.png')),
+       `a capture's Remove asks first, and a no leaves it (${(page.dialogs[asked] || 'nothing asked').replace(/\n+/g, ' ')})`);
+  }
   await page.click('#artCaptures .artrow:has(b:text-is("loose.png")) [data-artcap]');
   await page.waitForFunction(() => !document.querySelector('#artCaptures .artrow b')
     || ![...document.querySelectorAll('#artCaptures .artrow b')].some(b => b.textContent === 'loose.png'), null, { timeout: 15000 });
+  // Gone from the list on the press; the file follows.
+  await until(() => !existsSync(`${DIR}/ws/alpha/dist/emu/loose.png`), 15000);
   ok(!existsSync(`${DIR}/ws/alpha/dist/emu/loose.png`) && await page.$eval('#artCaptures summary', e => /2, kept/.test(e.textContent)),
-     'Remove takes one away now, and the fold recounts');
+     'Remove takes one away on the press, and the fold recounts');
   // 0 keeps them: a stale one seeded again survives the read, and the fold
   // says so. A number that is not days is refused by name.
   const pref = async body => page.evaluate(async b => (await (await fetch('/api/prefs', { method: 'POST',
@@ -306,18 +342,27 @@ await section("a script is a product, and one people read before they run it", a
      `...and so is a shipped installer with no extension, by its shebang (${kind('install')})`);
   ok(kind('firmware.bin') === 'file',
      `...while a binary is left alone (${kind('firmware.bin')})`);
+  // A picture somebody kept in dist/ under a folder of their own naming is
+  // listed as one, which is what keeps it from being named the build last shipped.
+  mkdirSync(`${DIR}/ws/alpha/dist/looks`, { recursive: true });
+  writeFileSync(`${DIR}/ws/alpha/dist/looks/row-phone.png`, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+  const withPic = await page.evaluate(async () => (await (await fetch('/api/artifacts?project=alpha')).json()).artifacts);
+  rmSync(`${DIR}/ws/alpha/dist/looks`, { recursive: true, force: true });
+  const pic = withPic.find(a => a.name === 'row-phone.png'), build = withPic.find(a => a.kind !== 'picture');
+  ok(pic?.kind === 'picture' && withPic[0]?.name === 'row-phone.png' && build && build.name !== 'row-phone.png',
+     `a picture in dist/ is a picture, and the newest build is the first that is not one (${pic?.kind}, newest ${withPic[0]?.name}, build ${build?.name})`);
   const viewable = await page.$$eval('.artrow:not(.job)', rs => rs.map(r => ({
     name: r.querySelector('b')?.textContent,
     view: !!r.querySelector('[data-artview]') })));
   ok(viewable.find(a => a.name === 'setup-1.2.sh').view
      && viewable.find(a => a.name === 'install').view
-     && !viewable.find(a => a.name === 'streamlift-1.2.apk').view
+     && !viewable.find(a => a.name === 'stonelift-1.2.apk').view
      && !viewable.find(a => a.name === 'firmware.bin').view,
      `View is offered on the scripts and on nothing else (${
        viewable.filter(a => a.view).map(a => a.name).join(', ')})`);
   // Read over the panel, the way a History is, with the file's own line
   // breaks. Nothing here runs it and the tab has no way to.
-  // One section open at a time (the operator, 5 Oct): Captures was opened
+  // One section open at a time: Captures was opened
   // above, so Files is opened again before a file's View is pressed.
   await openFold(page, '.nb [data-sect="artifacts:files"]');
   await page.click('.artrow:has(b:text-is("setup-1.2.sh")) [data-artview]');
@@ -341,8 +386,8 @@ const get = p => page.evaluate(async u => {
   const r = await fetch(u);
   return { status: r.status, disp: r.headers.get('content-disposition') || '' };
 }, p);
-const dl = await get('/api/artifact?project=alpha&path=dist/android/streamlift-1.2.apk');
-ok(dl.status === 200 && dl.disp.includes('streamlift-1.2.apk'),
+const dl = await get('/api/artifact?project=alpha&path=dist/android/stonelift-1.2.apk');
+ok(dl.status === 200 && dl.disp.includes('stonelift-1.2.apk'),
    'the download hands the file over as an attachment');
 ok((await get('/api/artifact?project=alpha&path=dist/../CLAUDE.md')).status === 404,
    'a path that climbs out of dist/ is refused');
@@ -399,7 +444,7 @@ page.errors = [];
 // ---- what the POST refuses -------------------------------------------------
 const post = body => pageCall(page, '/api/artifacts', body);
 for (const [what, body] of [
-  ['pushing the APK, which is not an extension', { action: 'push', project: 'alpha', path: 'dist/android/streamlift-1.2.apk' }],
+  ['pushing the APK, which is not an extension', { action: 'push', project: 'alpha', path: 'dist/android/stonelift-1.2.apk' }],
   ['pushing a path outside dist/', { action: 'push', project: 'alpha', path: '../beta/x.xpi' }],
   ['a space that does not exist', { action: 'push', project: 'nosuch', path: 'dist/a.xpi' }],
   ['an action nobody offers', { action: 'delete', project: 'alpha' }],
@@ -420,13 +465,13 @@ await nbGo(page, 'artifacts', '.pane .stack > .doc.on .nb');
 // Scoped to the pane: alpha's notebook is parked but its own artifacts view
 // is still the active one inside that instance, so an unscoped selector finds
 // the wrong project's rows.
-// ...and by its words, since a list can carry another line (R105's note on
+// ...and by its words, since a list can carry another line (a note on
 // dev builds) before them.
 await page.waitForFunction(() => [...document.querySelectorAll('.pane .nb [data-view="artifacts"] #artList .hint')]
   .some(h => /Nothing in dist\//.test(h.textContent)), null, { timeout: 15000 });
 ok(true, 'a space with no dist/ is told the convention, not shown a blank');
 
-// ---- a build on a branch, in an account's own worktree (B237) -------------
+// ---- a build on a branch, in an account's own worktree -------------
 // A second account's session builds in its worktree and its outputs land in
 // that worktree's dist/, where the tab never looked: its first build showed
 // nothing. Listed apart from dist/, with Download and View carrying the tree.
@@ -479,9 +524,9 @@ await section("a build on a branch, in an account's own worktree", async () => {
 
 ok(page.errors.length === 0, 'zero console errors');
 if (page.errors.length) console.log(page.errors);
-// Put alpha back as it was found. fresh() between files resets state and
+// Put alpha back as it was found. fresh between files resets state and
 // removes stray projects, but it does not reach inside a fixture project, so
-// ---- a build named with no version (the operator, 6 Oct) ----------------------
+// ---- a build named with no version ----------------------
 // Nothing can tell when it is out of date, so the sweep leaves it and its row
 // says so in the warning color, with a Remove that a person presses.
 await section("Put alpha back as it was found", async () => {
@@ -498,11 +543,11 @@ await section("Put alpha back as it was found", async () => {
     .find(x => x.querySelector('b')?.textContent === 'app-debug.apk')?.querySelector('[data-artunnamed]')?.click());
   await page.waitForFunction(() => ![...document.querySelectorAll('#artList .artrow b')].some(b => b.textContent === 'app-debug.apk'),
                              null, { timeout: 15000 });
-  ok(!existsSync(`${DIR}/ws/alpha/dist/app-debug.apk`), '...and Remove takes it out of dist/');
+  ok(await until(() => !existsSync(`${DIR}/ws/alpha/dist/app-debug.apk`), 15000), '...and Remove takes it out of dist/, the row going on the press');
 });
 
 // a file that plants a dist/ tree and a symlink there has to clear them
 // itself, or every later file runs against a project this one changed.
-rmSync(`${DIR}/ws/alpha/dist`, { recursive: true, force: true });
+rmSync(`${DIR}/ws/alpha/dist`, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 rmSync(`${DIR}/ws/alpha/secret.txt`, { force: true });
 await done(browser);

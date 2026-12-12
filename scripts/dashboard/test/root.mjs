@@ -1,4 +1,4 @@
-// One command as root on a node (roadmap R38): the phone's shape applied to
+// One command as root on a node: the phone's shape applied to
 // root. A session asks with a reason and the exact command; the request
 // waits on the administrators (on the Nodes tab and in the bell, nobody
 // else's), and Allow runs that one command on the node as a system job,
@@ -8,7 +8,7 @@
 // and whose system job runs the allowed command as the suite's own user:
 // this file proves the asking, the routing and the answering; the real
 // agent's own file proves the running and the guest-node refusal.
-import { launch, newPage, ok, done, ready, until, URL, DIR, asUser, OWNER as owner, asSession, call as api, mint, section, REPO } from './lib.mjs';
+import { launch, newPage, ok, done, ready, until, URL, DIR, asUser, OWNER as owner, asSession, call as api, mint, section, REPO, SLUG, EARLIER_SLUGS } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -85,7 +85,7 @@ await page.waitForFunction(() => document.getElementById('bellPanel').hidden);
 
 // ---- Allow runs that one command on the node, and the session gets the output ------
 // The ask leaves the list the moment it is answered, not when the command
-// it allowed has finished running (B641): read in the same turn as the
+// it allowed has finished running: read in the same turn as the
 // press, before the request it sent could have come back.
 const immediate = await page.evaluate(() => {
   document.querySelector('.ndask [data-rallow]').click();
@@ -107,6 +107,49 @@ const sysjob = jobs.find(j => j.type === 'system' && j.node === sandbox.id);
 ok(sysjob && sysjob.state === 'succeeded',
    `the run is a system job on that node, finished (${sysjob?.state || 'no system job found'})`);
 
+// ---- the bell: Active over Earlier ----------------------------------------
+// What waits on an answer is pinned at the top of Active in gold, every one
+// of them; answered or expired it moves to Earlier, plain, saying how it went.
+await section("the bell: Active over Earlier", async () => {
+  const bellRows = () => page.evaluate(() => {
+    const p = document.getElementById('bellPanel');
+    const kids = [...p.querySelectorAll('.bgroup, .bnote')];
+    const at = w => kids.findIndex(k => k.matches('.bgroup') && k.textContent.trim().startsWith(w));
+    return { active: at('Active'), earlier: at('Earlier'),
+             rows: kids.map((k, i) => ({ i, cls: k.className, text: k.textContent.replace(/\s+/g, ' ').trim() })) };
+  });
+  await page.evaluate(() => phFetch());
+  await page.click('#bBell');
+  await page.waitForSelector('#bellPanel:not([hidden])', { timeout: 5000 });
+  let seen = await until(async () => { const b = await bellRows();
+    return b.rows.some(r => /\basked\b/.test(r.cls) && /root on sandbox/.test(r.text)) ? b : null; }, 15000, 500);
+  const done = seen?.rows.find(r => /\basked\b/.test(r.cls) && /root on sandbox/.test(r.text));
+  ok(done && seen.earlier >= 0 && done.i > seen.earlier && !/\bask\b/.test(done.cls) && /approved/.test(done.text) && !/needs your answer/.test(done.text),
+     `an allowed ask moves to Earlier, plain, saying it was approved (${done?.text.slice(0, 90)})`);
+  await page.keyboard.press('Escape');
+  const one = await api('/api/phone', { action: 'ask', kind: 'root', why: 'the first of two', cmd: ['true'], project: 'alpha' });
+  const two = await api('/api/phone', { action: 'ask', kind: 'root', why: 'the second of two', cmd: ['true'], project: 'alpha' });
+  await page.evaluate(() => phFetch());
+  await page.click('#bBell');
+  seen = await until(async () => { const b = await bellRows();
+    return b.rows.filter(r => /\bask\b/.test(r.cls) && /of two/.test(r.text)).length === 2 ? b : null; }, 15000, 500);
+  const asks = seen ? seen.rows.filter(r => /\bask\b/.test(r.cls)) : [];
+  ok(seen && seen.active === 0 && asks.length === 2 && asks.every(r => r.i > seen.active && (seen.earlier < 0 || r.i < seen.earlier))
+     && asks[0].i === 1,
+     `two asks queued both stand at the top of Active, in gold (${asks.map(r => r.text.slice(0, 40)).join(' | ')})`);
+  await page.click(`#bellPanel [data-bdeny="${one.body.id}"]`);
+  await page.evaluate(() => phFetch());
+  await page.click('#bBell');
+  seen = await until(async () => { const b = await bellRows();
+    return b.rows.some(r => /\basked\b/.test(r.cls) && /the first of two/.test(r.text)) ? b : null; }, 15000, 500);
+  const denied = seen?.rows.find(r => /\basked\b/.test(r.cls) && /the first of two/.test(r.text));
+  const still = seen?.rows.find(r => /\bask\b/.test(r.cls) && /the second of two/.test(r.text));
+  ok(denied && denied.i > seen.earlier && /denied/.test(denied.text) && still && still.i < seen.earlier,
+     `the one denied moves to Earlier, saying so, and the other still waits in Active (${denied?.text.slice(0, 60)})`);
+  await api('/api/phone', { action: 'deny', id: two.body.id });
+  await page.keyboard.press('Escape');
+});
+
 // ---- a node locked to its console refuses the ask itself -----------------------
 await section("a node locked to its console refuses the ask itself", async () => {
   await api('/api/v1/nodes', { action: 'lock', id: sandbox.id });
@@ -116,7 +159,7 @@ await section("a node locked to its console refuses the ask itself", async () =>
   await api('/api/v1/nodes', { action: 'unlock', id: sandbox.id });
 });
 // ---- ...and a node whose sessions may not ask for root at all ------------------
-// The switch in its Sessions section (the operator, 24 Sep): root asks alone,
+// The switch in its Sessions section: root asks alone,
 // where the lock above takes storage and network with them.
 await section("and a node whose sessions may not ask for root at all", async () => {
   const off = await api('/api/v1/nodes', { action: 'root-asks', id: sandbox.id, on: false });
@@ -231,23 +274,23 @@ await section("a machine log off the node, which is the same root job", async ()
   // The other two streams are one shape each and have nowhere to differ.
   {
     const a = await ranArgv(await readLog('agent'));
-    ok(/journalctl -u aerieos-agent -u builderbot-agent --no-pager -n 5;/.test(a) && /aerieos-agent\.log 2>\/dev\/null \| tail -n 5/.test(a),
+    ok(new RegExp(`journalctl ${[SLUG, ...EARLIER_SLUGS].map(s => `-u ${s}-agent`).join(' ')} --no-pager -n 5;`).test(a) && /aerieos-agent\.log 2>\/dev\/null \| tail -n 5/.test(a),
        `...the agent's own log is its journal, or the file its service writes where there is none (${a.slice(0, 80)})`);
   }
-  // The terminals are the agent's own (R133), in its journal: there is no
+  // The terminals are the agent's own, in its journal: there is no
   // stream of their own to ask for.
   {
     const t = await readLog('terminal');
     ok(t.status >= 400 && !(await ranArgv(t)),
        `...and the terminals have no stream of their own, which runs nothing (${t.status} ${JSON.stringify(t.body).slice(0, 80)})`);
   }
-  // The node's nginx is a stream too (R182), read with docker logs where the
+  // The node's nginx is a stream too, read with docker logs where the
   // nginx tab put one; on a node without it the refusal names the tab, and
   // never runs a thing.
   r = await readLog('nginx');
   ok(/nginx is not deployed on sandbox: the nginx page puts it there/.test(r.body.error || ''),
      `the nginx stream on a node without nginx says where it comes from (${(r.body.error || 'ran').slice(0, 60)})`);
-  // The box itself (R183): the journal of this boot, the kernel ring, and
+  // The box itself: the journal of this boot, the kernel ring, and
   // the previous boot's last lines, each one journalctl call.
   ok(/^journalctl --system --no-pager -n 5$/.test(await ranArgv(await readLog('system'))),
      "the system stream is this boot's journal, every unit");

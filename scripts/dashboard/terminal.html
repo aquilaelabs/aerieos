@@ -6,7 +6,7 @@
 <title>Terminal</title>
 <link rel="stylesheet" href="/vendor/xterm.css">
 <!--
-  One terminal on a page of its own (R133): a tab popped out of the dock
+  One terminal on a page of its own: a tab popped out of the dock
   into its own window, and the Android app's session screen. The same
   /termws socket the dock's tabs open, with the words this page was given
   (?arg=, as many as the tab had), so the server decides whose and where
@@ -35,6 +35,10 @@ body{display:flex;flex-direction:column}
 <script src="/vendor/addon-fit.js"></script>
 <script>
 "use strict";
+// Size the page to an on-screen keyboard, asked only of the engines that read
+// the key (WebKit says in its console that it does not, and lays its over).
+if (/(Chrome|Chromium|Firefox)\/\d/.test(navigator.userAgent))
+  document.querySelector('meta[name="viewport"]').content += ", interactive-widget=resizes-content";
 const words = new URLSearchParams(location.search).getAll("arg");
 const label = new URLSearchParams(location.search).get("label");
 if (label) document.title = label;
@@ -60,7 +64,10 @@ function size(){
 }
 
 function connect(){
-  try{ ws?.close(); }catch(e){ /* gone */ }
+  // One still connecting is shut as it opens: Firefox and WebKit log one
+  // closed before then as an error.
+  if (ws?.readyState === WebSocket.CONNECTING){ const was = ws; was.onopen = () => was.close(); }
+  else try{ ws?.close(); }catch(e){ /* gone */ }
   ended = ""; end.hidden = true;
   term.reset();
   try{ fit.fit(); }catch(e){ /* no size yet */ }

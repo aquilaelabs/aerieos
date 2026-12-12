@@ -38,6 +38,11 @@ on:
   # ...and for a release's tag, called by build-image.yml before anything is
   # built to publish: nothing is published that the suites have not passed.
   workflow_call:
+    inputs:
+      proven:
+        description: "the run these suites passed in already on this very commit (tools/release-rehearsed.sh), or nothing to run them"
+        type: string
+        default: ""
 
 # A superseded push's result is worthless, so cancel it rather than make the
 # (single) self-hosted runner work through the backlog serially.
@@ -66,10 +71,12 @@ jobs:
     # before approving its run. A request from a branch of this repository,
     # and a manual run, go on as before.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, bb-sandbox]
+    # Proven already, there is nothing to run and no node to wait for.
+    runs-on: ${{ fromJSON(inputs.proven && '["ubuntu-24.04"]' || '["self-hosted", "bb-sandbox"]') }}
     # A run that hangs is ended, not left holding the one runner: the whole
-    # set and its second try are under an hour on this machine.
-    timeout-minutes: 120
+    # set in all three engines and its second tries are about an hour and a
+    # half on this machine.
+    timeout-minutes: 180
     # `bash` rather than the default `bash -e`, because that one difference is
     # pipefail, and the run below is piped into tee. Without it the tee's exit
     # status is the step's, and a failing suite would report success.
@@ -77,9 +84,17 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Passed on this commit already
+        if: ${{ inputs.proven }}
+        env:
+          PROVEN: ${{ inputs.proven }}
+        run: echo "The browser suites passed on $GITHUB_SHA in $PROVEN, and are not run again." | tee -a "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1, pinned by commit (B274)
+        if: ${{ !inputs.proven }}
 
       - name: Open a log this container can read afterwards
+        if: ${{ !inputs.proven }}
         # The same archive lint.yml keeps, and for the same reason: the runner
         # streams a step's output to GitHub and keeps none of it on disk, so a
         # session in this container, which has no PAT, could see that CI was
@@ -88,13 +103,13 @@ jobs:
         # The run id is unique per workflow, so this cannot collide with the
         # lint run beside it even when both fire on the same push.
         run: |
-          # Where the log is kept. On a node, BB_CI_LOG_DIR: the runner's
+          # Where the log is kept. On a node, AERIE_CI_LOG_DIR: the runner's
           # .env names the node's data store, which a session there can read
           # (the runner's own home is 0700 to it). Then /config on the
           # controller, because it survives an image update; the home is the
           # fallback. `aerie ci-log` resolves the same three in the same order,
           # and fetches across when the run was on a node.
-          dir="${BB_CI_LOG_DIR:-}"
+          dir="${AERIE_CI_LOG_DIR:-}"
           if [ -z "$dir" ]; then
             if [ -w /config ]; then dir=/config/ci-logs; else dir="$HOME/ci-logs"; fi
           fi
@@ -120,6 +135,7 @@ jobs:
           fi
 
       - name: Dashboard browser tests
+        if: ${{ !inputs.proven }}
         # An isolated instance on a spare port with a private tmux server and a
         # scratch state dir; nothing it does can reach the live dashboard this
         # runner's container is also serving.
@@ -129,12 +145,25 @@ jobs:
         # harness itself runs a suite that failed once more by itself, which
         # is what tells a flake from a failure, and a second whole run only
         # made a real failure take twice as long to say.
+        #
+        # In every engine (R263): Chromium, Firefox and WebKit, each named,
+        # so a store that has lost one fails here by name rather than
+        # running the suites in fewer.
+        #
+        # An hour's wait for the machine's one test lock, where a run by
+        # hand waits a quarter of one: a session's whole gate on this
+        # machine holds the lock about that long, and a tag's suites that
+        # gave up behind it failed a release's run for nothing it tested.
+        # The wait and the run together stay inside the job's time.
+        env:
+          AERIE_TEST_ENGINES: chromium firefox webkit
+          AERIE_TEST_WAIT_LOCK: "3600"
         run: |
           set -o pipefail
           bash scripts/dashboard/test/run.sh 2>&1 | tee -a "$CI_LOG"
 
       - name: Close the log
-        if: always()
+        if: ${{ always() && !inputs.proven }}
         # Written whatever happened, because "it failed and said nothing" is
         # the case this exists for.
         run: |

@@ -1,4 +1,4 @@
-"""A project's files, one request at a time, for a person's own editor (R159).
+"""A project's files, one request at a time, for a person's own editor.
 
 The VS Code extension opens a project as a folder of its own and reads and
 writes it through here, with no share mounted on the person's machine. The
@@ -19,16 +19,22 @@ since a revision, for the editor's open files, step 4).
 """
 
 import base64
+import contextlib
+import json
 import os
 import re
 import shutil
 import stat as st
+import subprocess
+import sys
 import threading
 import time
 from collections import deque
 from pathlib import Path
 
-# The API's version (R79 step 8): the extension says the one it speaks in
+import beneath
+
+# The API's version: the extension says the one it speaks in
 # X-BB-Api and which release it is in X-BB-App ("vscode/0.1.0"); the
 # projects answer says API and API_MIN, and one older than API_MIN is
 # refused with the way to update. API moves with a change an older extension
@@ -68,6 +74,7 @@ EVENTS_KEPT = 5000
 SEARCH_SECONDS = 10
 SEARCH_FILE_MAX = 2 * 1024 * 1024
 SEARCH_HITS = 2000
+SEARCH_PATTERN_MAX = 1000  # characters of a query: past it, it is not a search
 
 
 def configure(*, workspace, audit):
@@ -136,26 +143,22 @@ def _flag(req, k):
     return req.get(k) is True
 
 
-def _write(p, raw):
+def _write(root, rel, raw):
     """In place of the file at once: a temporary beside it, then a rename,
-    so a session reading it never meets half a file. Its mode is kept."""
-    mode = None
+    so a session reading it never meets half a file. Its mode is kept. The
+    path was judged before the data was read (_path), and a folder of it
+    can have become a link since: the write is held inside the space as it
+    is made (beneath), and never passes through .git."""
+    name = rel.rsplit("/", 1)[-1]
     try:
-        mode = st.S_IMODE(p.stat().st_mode)
-    except FileNotFoundError:
-        pass
-    tmp = p.with_name(f".{p.name}.bbedit-{os.getpid()}-{threading.get_ident()}")
-    try:
-        with open(tmp, "wb") as f:
+        with beneath.replacing(root, rel, never=HIDDEN, keep_mode=True,
+                               tmp=f".{name}.bbedit-{os.getpid()}-{threading.get_ident()}") as f:
             f.write(raw)
-        if mode is not None:
-            os.chmod(tmp, mode)
-        os.replace(tmp, p)
-    finally:
-        tmp.unlink(missing_ok=True)
+    except beneath.Outside:
+        raise Refused(403, "that path leads outside the space") from None
 
 
-on_change = None          # (project) -> None: wssync.changed, so a synced node hears at once (R162)
+on_change = None          # (project) -> None: wssync.changed, so a synced node hears at once
 
 
 def _changed(project, by, action, rel, **more):
@@ -205,7 +208,7 @@ def _needs_rw(access):
 
 def _write_v(project, req, access, by):
     _needs_rw(access)
-    _, p, rel = _path(project, req.get("path"))
+    root, p, rel = _path(project, req.get("path"))
     raw = _b64(req)
     exists = p.exists()
     if exists and p.is_dir():
@@ -222,7 +225,7 @@ def _write_v(project, req, access, by):
     if exists and isinstance(want, int) and _stat(p)["mtime"] != want:
         return {"error": "changed on the controller since you opened it", "conflict": True,
                 **_stat(p)}, 409
-    _write(p, raw)
+    _write(root, rel, raw)
     _changed(project, by, "write", rel, bytes=len(raw))
     return {"ok": True, **_stat(p)}
 
@@ -288,6 +291,8 @@ def _search(project, req, access, by):
     q = req.get("query")
     if not isinstance(q, str) or not q:
         raise Refused(400, "what to search for")
+    if len(q) > SEARCH_PATTERN_MAX:
+        raise Refused(400, f"a search is at most {SEARCH_PATTERN_MAX} characters")
     flags = 0 if _flag(req, "case") else re.I
     pat = q if _flag(req, "regex") else re.escape(q)
     if _flag(req, "word"):
@@ -301,11 +306,27 @@ def _search(project, req, access, by):
         cap = max(1, min(int(req.get("max") or SEARCH_HITS), SEARCH_HITS))
     except (TypeError, ValueError):
         cap = SEARCH_HITS
-    hits, done, until = [], True, time.monotonic() + SEARCH_SECONDS
+    if _flag(req, "regex"):
+        # A person's own expression can take longer on one line than the
+        # sun has left (one repeat inside another, met with a line that
+        # almost matches), and a match cannot be stopped from outside
+        # while it holds every thread of this process still. So it runs in
+        # a process of its own, which is ended when the time is up.
+        hits, done = _search_apart(root, pat, flags, cap)
+    else:
+        hits, done = _search_tree(root, rx, cap, time.monotonic() + SEARCH_SECONDS)
+    return {"matches": hits, "complete": done}
+
+
+def _search_tree(root, rx, cap, until, found=None):
+    """Every line under `root` that `rx` finds, to `cap` of them or the
+    moment `until`: (hits, whether the whole tree was read). The time is
+    looked at between files and between lines, so one long file cannot
+    outlast it. Each hit is handed to `found` as it is met, where given."""
+    hits = []
     for p in _walk(root):
         if time.monotonic() > until or len(hits) >= cap:
-            done = False
-            break
+            return hits, False
         try:
             if p.is_symlink() or p.stat().st_size > SEARCH_FILE_MAX:
                 continue
@@ -316,13 +337,63 @@ def _search(project, req, access, by):
             continue
         rel = str(p.relative_to(root))
         for n, line in enumerate(raw.decode("utf-8", "replace").split("\n"), 1):
+            if not n % 512 and time.monotonic() > until:
+                return hits, False
             m = rx.search(line)
             if m:
-                hits.append({"path": rel, "line": n, "col": m.start(), "len": m.end() - m.start(),
-                             "text": line[:400]})
+                hit = {"path": rel, "line": n, "col": m.start(), "len": m.end() - m.start(), "text": line[:400]}
+                hits.append(hit)
+                if found:
+                    found(hit)
                 if len(hits) >= cap:
                     break
-    return {"matches": hits, "complete": done}
+    return hits, True
+
+
+def _search_apart(root, pat, flags, cap):
+    """_search_tree in a process of its own (this file run with `search`),
+    ended at SEARCH_SECONDS whatever it is doing: (the hits it had found,
+    whether it read the whole tree)."""
+    ask = json.dumps({"root": str(root), "pattern": pat, "flags": int(flags), "cap": cap, "seconds": SEARCH_SECONDS})
+    proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "search"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL)
+    try:
+        out, _ = proc.communicate(ask.encode(), timeout=SEARCH_SECONDS + 1)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        out, _ = proc.communicate()
+    hits, done = [], False
+    for line in out.decode("utf-8", "replace").split("\n"):
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue                  # the line it was writing when it was ended
+        if isinstance(row, dict) and "path" in row:
+            hits.append(row)
+        elif isinstance(row, dict) and "complete" in row:
+            done = bool(row["complete"])
+    return hits[:cap], done
+
+
+def _search_child():
+    """The search process: what to look for read from its input, each hit
+    written as a line the moment it is found, so what was found is kept
+    when the process is ended, and a last line saying whether the tree was
+    read whole."""
+    ask = json.loads(sys.stdin.read())
+    with contextlib.suppress(Exception):
+        # Ended by the system too, should nobody be left to end it.
+        import resource
+        most = int(ask["seconds"]) + 2
+        resource.setrlimit(resource.RLIMIT_CPU, (most, most + 1))
+
+    def found(hit):
+        sys.stdout.write(json.dumps(hit) + "\n")
+        sys.stdout.flush()
+    _hits, done = _search_tree(Path(ask["root"]), re.compile(ask["pattern"], ask["flags"]), int(ask["cap"]),
+                               time.monotonic() + float(ask["seconds"]), found)
+    sys.stdout.write(json.dumps({"complete": done}) + "\n")
+    sys.stdout.flush()
 
 
 # ---- what changed since a revision (step 4) ----------------------------------------
@@ -431,3 +502,7 @@ def verb(action, project, req, access, by=""):
     except OSError as e:
         return {"error": f"{type(e).__name__}: {e.strerror or e}"}, 500
     return out if isinstance(out, tuple) else (out, 200)
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["search"]:
+    _search_child()

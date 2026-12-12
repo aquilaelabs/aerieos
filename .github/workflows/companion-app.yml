@@ -14,7 +14,7 @@
 # build on every push kept as an artifact is what filled the account's
 # Actions storage once already (B669). Signed where the run is a tag's and
 # the windows-signing environment holds a code-signing certificate
-# (BB_WIN_CERT_PFX_B64 and BB_WIN_CERT_PASSWORD): the Windows job names that
+# (AERIE_WIN_CERT_PFX_B64 and AERIE_WIN_CERT_PASSWORD): the Windows job names that
 # environment on a tag's ref alone, and the environment admits v* tags and
 # nothing else, so a run by hand from a branch, a rehearsal, or a branch's
 # own rewrite of this file is handed no certificate. Built unsigned and said
@@ -22,8 +22,8 @@
 #
 # Each file built for a release carries a build attestation, made by the
 # job that built it (R199): the release's list of its files is signed only
-# over files whose attestation verifies (tools/release-sign.py seal
-# --attested), and these four had none. The attestation's certificate names
+# over files whose attestation verifies (tools/release-sign.py seal and
+# sign), and these four had none. The attestation's certificate names
 # this file at the ref the run is on, also where a tag's run calls it, so
 # the seal takes a companion file from this workflow run on the release's
 # tag and from nothing else. A run by hand for a release is its tag's only
@@ -92,7 +92,7 @@ jobs:
         id: name
         run: |
           set -eo pipefail
-          v="${TAG#v}"; [ -n "$v" ] || v="$(BB_RELAYED=1 bash scripts/aerie version --file)"
+          v="${TAG#v}"; [ -n "$v" ] || v="$(AERIE_RELAYED=1 bash scripts/aerie version --file)"
           [ -n "$v" ] || { echo "::error::no version to name the files for"; exit 1; }
           echo "v=$v" >> "$GITHUB_OUTPUT"
 
@@ -115,7 +115,23 @@ jobs:
 
       # For a release alone: a rehearsal's files are no release's.
       - name: Attest the .pyz and the .vsix
+        id: attest-portable
         if: env.TAG != ''
+        continue-on-error: true
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be   # v2.4.0, pinned by commit (R206)
+        with:
+          subject-path: |
+            dist/aerieos-companion-*.pyz
+            dist/aerieos-vscode-*.vsix
+      # The transparency log answers 404 for a while after an attestation
+      # is made, on and off (v0.9.0-dev.6094, twice in one run): once more,
+      # after a wait, and the run goes red only where that fails too.
+      - name: Wait for the transparency log
+        if: env.TAG != '' && steps.attest-portable.outcome == 'failure'
+        run: sleep 60
+      - name: Attest the .pyz and the .vsix, again
+        id: attest-portable-again
+        if: env.TAG != '' && steps.attest-portable.outcome == 'failure'
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be   # v2.4.0, pinned by commit (R206)
         with:
           subject-path: |
@@ -143,7 +159,7 @@ jobs:
             dist/aerieos-vscode-*.vsix
             dist/aerieos-vscode-*.vsix.sha256
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   build:
     needs: portable
@@ -177,11 +193,15 @@ jobs:
             -r tools/companion-requirements.txt
           v="$VER"
           printf '%s\n' "$v" > apps/windows/bbcompanion/VERSION
+          # Who may sign a release, carried so an update is checked against
+          # the release's signed list with keys of its own.
+          cp config/release-signers apps/windows/bbcompanion/release-signers
           printf 'from bbcompanion.__main__ import entry\nentry()\n' > "$RUNNER_TEMP/companion.py"
           python -m PyInstaller --noconfirm --onefile --windowed --name "aerieos-companion-$v" \
             --paths apps/windows --paths scripts/agent \
             --hidden-import aerieos_agent.wssync --hidden-import aerieos_agent.controller \
             --add-data "apps/windows/bbcompanion/VERSION;bbcompanion" \
+            --add-data "apps/windows/bbcompanion/release-signers;bbcompanion" \
             --distpath dist "$RUNNER_TEMP/companion.py"
           # An entry point PyInstaller could not find still builds, into an
           # .exe that stops at start (B572): its warnings file says so.
@@ -203,19 +223,35 @@ jobs:
 
       - name: Sign it where a tag's run is handed the certificate
         env:
-          BB_WIN_CERT_PFX_B64: ${{ secrets.BB_WIN_CERT_PFX_B64 }}
-          BB_WIN_CERT_PASSWORD: ${{ secrets.BB_WIN_CERT_PASSWORD }}
+          AERIE_WIN_CERT_PFX_B64: ${{ secrets.BB_WIN_CERT_PFX_B64 }}
+          AERIE_WIN_CERT_PASSWORD: ${{ secrets.BB_WIN_CERT_PASSWORD }}
         run: |
           set -eo pipefail
-          if [ -z "$BB_WIN_CERT_PFX_B64" ]; then
+          if [ -z "$AERIE_WIN_CERT_PFX_B64" ]; then
             echo "no code-signing certificate for this run (a tag's run reads it from the windows-signing environment): the .exe is unsigned, and Windows says so on first run"
             exit 0
           fi
-          printf '%s' "$BB_WIN_CERT_PFX_B64" | base64 -d > "$RUNNER_TEMP/cert.pfx"
+          printf '%s' "$AERIE_WIN_CERT_PFX_B64" | base64 -d > "$RUNNER_TEMP/cert.pfx"
           signtool="$(find "/c/Program Files (x86)/Windows Kits/10/bin" -path '*/x64/signtool.exe' | sort | tail -1)"
-          "$signtool" sign //f "$RUNNER_TEMP/cert.pfx" //p "$BB_WIN_CERT_PASSWORD" //fd sha256 \
-            //tr http://timestamp.digicert.com //td sha256 "$EXE" "$USBEXE"
+          # The signature is timestamped by a server asked as it is made, and
+          # one that does not answer fails the signing: each of three
+          # public ones in turn, twice round, a signing that passed ending
+          # it. A file signed again takes the new signature in the old
+          # one's place.
+          signed=""
+          for round in 1 2; do
+            for ts in http://timestamp.digicert.com http://timestamp.sectigo.com http://timestamp.globalsign.com/tsa/r6advanced1; do
+              if "$signtool" sign //f "$RUNNER_TEMP/cert.pfx" //p "$AERIE_WIN_CERT_PASSWORD" //fd sha256 \
+                   //tr "$ts" //td sha256 "$EXE" "$USBEXE"; then
+                signed="$ts"
+                break 2
+              fi
+              echo "::warning::signtool did not sign with the timestamp of $ts (round $round of 2): trying the next"
+              sleep 15
+            done
+          done
           rm -f "$RUNNER_TEMP/cert.pfx"
+          [ -n "$signed" ] || { echo "::error::signtool signed neither .exe: no timestamp server answered, or the certificate was refused (above)"; exit 1; }
 
       - name: Write each one's sha256 beside it
         run: |
@@ -227,7 +263,23 @@ jobs:
       # After the code signing, which changes the bytes: what is attested
       # is the file a person downloads. For a release alone.
       - name: Attest the two .exe
+        id: attest-exe
         if: env.TAG != ''
+        continue-on-error: true
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be   # v2.4.0, pinned by commit (R206)
+        with:
+          subject-path: |
+            dist/aerieos-companion-*.exe
+            dist/aerieos-usb-maker-*.exe
+      # The transparency log answers 404 for a while after an attestation
+      # is made, on and off (v0.9.0-dev.6094, twice in one run): once more,
+      # after a wait, and the run goes red only where that fails too.
+      - name: Wait for the transparency log
+        if: env.TAG != '' && steps.attest-exe.outcome == 'failure'
+        run: sleep 60
+      - name: Attest the two .exe, again
+        id: attest-exe-again
+        if: env.TAG != '' && steps.attest-exe.outcome == 'failure'
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be   # v2.4.0, pinned by commit (R206)
         with:
           subject-path: |
@@ -253,4 +305,4 @@ jobs:
             dist/aerieos-usb-maker-*.exe
             dist/aerieos-usb-maker-*.exe.sha256
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes docs/git-hosts.md from forgeaccess.ABILITIES (R188): what an agent
+"""Writes docs/git-hosts.md from forgeaccess.ABILITIES: what an agent
 can do on a project's git host, and what to enable on GitHub, GitLab and
 Gitea for each. The table is the one the controller measures a token
 against and the relay refuses by, so the page is that table, never a copy
@@ -45,8 +45,9 @@ Every session is told at its start what the token lets it do and what to
 ask for (`aerie forge whoami` prints the same), and a verb the token cannot
 do is refused with the permission it needs.
 
-The token is linked on the project's settings, Git, or when the project is
-made or linked, where *Which permissions?* opens this page.
+Each person gives their own token, as **Your access token** under Repository in
+the repository's notebook Settings, or when the space is made or linked,
+where *Which permissions?* opens this page.
 """
 
 SETS = """## Ready sets

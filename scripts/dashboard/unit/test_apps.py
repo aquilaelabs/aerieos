@@ -1,6 +1,6 @@
 """apps: the seed file read once and put aside, the release a controller's
-version picks, and the files kept only when their sha256 matches (R272
-steps 3 and 4)."""
+version picks, and the files kept only when their sha256 matches.
+"""
 import hashlib
 import json
 import os
@@ -75,6 +75,48 @@ class Apps(unittest.TestCase):
                    {"name": "SHA256SUMS.sig", "browser_download_url": f"file://{sums}.sig"}]
         return {"tag_name": tag, "assets": assets}
 
+    def test_the_container_edition_s_image_is_held_to_its_signed_release(self):
+        # The registry's image under this
+        # build's version against the one its signed list names.
+        digest = "sha256:" + "ab" * 32
+        ref = f"ghcr.io/aquilaelabs/aerieos@{digest}"
+        rel = self.tmp / "img"
+        rel.mkdir()
+        name = "aerieos-image-0.7.0-dev.12.digest"
+        (rel / name).write_text(ref + "\n")
+        sums = rel / "SHA256SUMS"
+        sums.write_text(f"{hashlib.sha256((ref + chr(10)).encode()).hexdigest()}  {name}\n")
+        subprocess.run(["ssh-keygen", "-Y", "sign", "-q", "-f", KEY["path"], "-n", REL, str(sums)], check=True,
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        release = {"tag_name": "v0.7.0-dev.12", "assets": [
+            {"name": name, "browser_download_url": f"file://{rel / name}"},
+            {"name": "SHA256SUMS", "browser_download_url": f"file://{sums}"},
+            {"name": "SHA256SUMS.sig", "browser_download_url": f"file://{sums}.sig"}]}
+        asked = []
+
+        def registry(serves):
+            return lambda r: (asked.append(r), (serves, ""))[1]
+        conf = dict(state=self.tmp, version=lambda: "0.7.0-dev.12+abc", setting=self.settings.get,
+                    write_json=lambda p, d: (Path(p).parent.mkdir(parents=True, exist_ok=True), Path(p).write_text(json.dumps(d))))
+        apps.configure(**conf, container=lambda: True, registry_digest=registry(digest))
+        got = apps.own_image([release])
+        self.assertEqual(got, {"version": "0.7.0-dev.12", "signed": ref, "registry": digest, "ok": True})
+        self.assertEqual(asked, ["ghcr.io/aquilaelabs/aerieos:0.7.0-dev.12"], "the tag a person pulls this version by")
+        apps.configure(**conf, container=lambda: True, registry_digest=registry("sha256:" + "cd" * 32))
+        self.assertIs(apps.own_image([release])["ok"], False)
+        apps.configure(**conf, container=lambda: False, registry_digest=registry(digest))
+        self.assertEqual(apps.own_image([release]), {}, "bare metal holds its bundle to the list instead")
+        apps.configure(**conf, container=lambda: True, registry_digest=registry(digest))
+        self.assertEqual(apps.own_image([{**release, "tag_name": "v0.7.0-dev.11"}]), {}, "no release for this build")
+        # The digest file changed after the list was signed: not taken.
+        (rel / name).write_text(f"ghcr.io/aquilaelabs/aerieos@sha256:{'ef' * 32}\n")
+        self.assertIn("not the file", apps.own_image([release])["said"])
+        # The bell's row where they differ, and none where they agree.
+        apps.write_json(apps.INDEX, {"image": {"version": "0.7.0-dev.12", "registry": "sha256:" + "cd" * 32, "ok": False}})
+        self.assertEqual([r["kind"] for r in apps.image_attention("n_own")], ["image-signed"])
+        apps.write_json(apps.INDEX, {"image": {"version": "0.7.0-dev.12", "ok": True}})
+        self.assertEqual(apps.image_attention("n_own"), [])
+
     def test_a_build_belongs_to_its_release(self):
         self.assertEqual(apps.base_version("0.7.0-dev.3160+43218c1"), "0.7.0")
         self.assertEqual(apps.base_version("v1.2.3"), "1.2.3")
@@ -109,11 +151,24 @@ class Apps(unittest.TestCase):
         self.assertEqual(rows["android"]["absent"], "v0.7.0")
         self.assertEqual(rows["android"]["files"], [])
         self.assertEqual(rows["vscode"]["absent"], "")
-        self.assertIn("aerieos-companion-*.pyz not in v0.7.0", v["problem"])
+        self.assertIn("aerieos-companion-0.7.0.pyz not in v0.7.0", v["problem"])
         self.assertNotIn("Android", v["problem"])
 
+    def test_the_file_named_for_the_release_is_taken_never_an_older_ones(self):
+        # An older release's file and its signed list attached to the newest
+        # were served as current (review of 22 Nov): the version in the
+        # name is the one asked for, as the OS updater and the installer ask.
+        rel = self.release("v0.7.0", ["aerieos-app-0.6.9.apk", "aerieos-vscode-0.6.9.vsix", "aerieos-vscode-0.7.0.vsix"])
+        (self.tmp / "releases.json").write_text(json.dumps([rel]))
+        apps.RELEASES_URL = f"file://{self.tmp / 'releases.json'}"
+        v = apps.check()
+        rows = {a["name"]: a for a in v["apps"]}
+        self.assertEqual([f["file"] for f in rows["vscode"]["files"]], ["aerieos-vscode-0.7.0.vsix"])
+        self.assertEqual((rows["android"]["files"], rows["android"]["absent"]), ([], "v0.7.0"))
+        self.assertIsNone(apps.path("android", "aerieos-app-0.6.9.apk"))
+
     def test_the_companion_and_the_extension_are_dev_features(self):
-        # The operator, 20 Oct: offered, fetched and served only with Offer
+        # Offered, fetched and served only with Offer
         # dev features on; the Android app is not one.
         rel = self.release("v0.7.0", ["aerieos-app-0.7.0.apk", "aerieos-vscode-0.7.0.vsix",
                                       "aerieos-companion-0.7.0.exe"])

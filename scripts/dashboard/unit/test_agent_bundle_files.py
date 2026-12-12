@@ -1,5 +1,5 @@
 """A node that pinned AerieOS's release key holds the bundle its controller
-sends to the list of files the release signed (R267 step 6).
+sends to the list of files the release signed.
 
 The bundle was the controller's word but for root's tools: aerie, its
 library, the catalog, the publishers' keys and the hooks were unpacked as
@@ -34,12 +34,16 @@ import bundleparts  # noqa: E402
 import workspace as controller  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
 
+# Every release's bundle names its build: the agent package's own
+# __init__.py, this tree's here.
+BUILD = "scripts/agent/aerieos_agent/__init__.py"
 FILES = {"scripts/aerie": b"#!/bin/bash\necho aerie\n", "scripts/lib/sdk.sh": b"sdk\n",
          "scripts/lib/login-list.py": b"print('[]')\n", "config/toolchains.json": b'{"toolchains": []}\n',
-         "config/release-keys/node.asc": b"key\n", "nodes/bb-session": b"#!/bin/sh\n"}
+         "config/release-keys/node.asc": b"key\n", "nodes/bb-session": b"#!/bin/sh\n",
+         BUILD: pathlib.Path(HERE, "..", "..", "agent", "aerieos_agent", "__init__.py").read_bytes()}
 # What a controller adds beside them, which no release's list names.
 ADDS = {"config/toolpacks.json": b'{"toolchains": []}', "config/toolpacks/hexkit.bundle": b"git bundle",
-        "config/toolchains.catalog.json": b'{"toolchains": []}', "nodes/root-tools.sig": b'{"sig": ""}'}
+        "config/toolchains.catalog.json": b'{"toolchains": []}'}
 
 
 def pair():
@@ -80,7 +84,7 @@ class MayKeep(Case):
     def keep(self, state, files=FILES, sig=None, listed=None, **more):
         text, held = self.members(files, **more)
         text = listing(listed) if listed is not None else text
-        return self.release.may_keep_bundle(state, text.encode(), self.sign(text) if sig is None else sig, held)
+        return self.release.may_keep_bundle(state, text.encode(), self.sign(text) if sig is None else sig, held, files.get(BUILD))
 
     def test_the_two_sides_make_the_same_list(self):
         text, digest = bundleparts.listing(list(FILES.items()))
@@ -104,7 +108,7 @@ class MayKeep(Case):
         self.assertFalse(ok)
         self.assertIn("scripts/lib/login-list.py is changed", said)
         self.assertIn("so this node keeps the bundle it has", said)
-        self.assertRegex(said, r"sudo (aerieos|builderbot)-agent unsigned on")
+        self.assertRegex(said, r"sudo [a-z]+-agent unsigned on")
         self.assertRegex(said, r"release-key add HEX")
         self.assertIn(f"the release key it pinned ({self.pub[:16]}…)", said)
 
@@ -128,7 +132,9 @@ class MayKeep(Case):
         self.assertTrue(ok, said)
         for name in ("config/toolpacks/../x", "config/toolpacks/../../scripts/aerie.bundle", "config/toolpacks/a/b.bundle",
                      "config/toolpacks/.bundle", "config/toolpacks/..bundle", "config/toolpacks.json.bak",
-                     "./config/toolpacks.json", "config/toolchains.catalog.json/x", "nodes/bundle.sig2", "nodes/root-tools.sh"):
+                     "./config/toolpacks.json", "config/toolchains.catalog.json/x", "nodes/bundle.sig2", "nodes/root-tools.sh",
+                     # ...and the second signature over root's tools, which rides no more.
+                     "nodes/root-tools.sig"):
             ok, said = self.keep(self.pinned, **{name: sha(b"x")})
             self.assertFalse(ok, name)
             self.assertIn(f"{name} is not one a release ships", said)
@@ -140,8 +146,9 @@ class MayKeep(Case):
         ok, said = self.keep(self.pinned, files=other, sig=self.sign(listing(FILES)))
         self.assertFalse(ok)
         self.assertIn("not the pinned release key's", said)
-        # The tools' signature, or the agent's, does not pass as the bundle's.
-        for message in (self.release.TOOLS_MESSAGE, self.release.MESSAGE):
+        # The agent's signature, or one made under the old line for root's
+        # tools alone, does not pass as the bundle's.
+        for message in (b"aerieos root tools v1\n", self.release.MESSAGE):
             self.assertFalse(self.keep(self.pinned, sig=self.sign(listing(FILES), message=message))[0])
         # No list at all.
         ok, said = self.release.may_keep_bundle(self.pinned, b"", "", {n: sha(d) for n, d in FILES.items()})
@@ -152,7 +159,7 @@ class MayKeep(Case):
         ok, said = self.keep(self.pinned, sig="")
         self.assertFalse(ok)
         self.assertIn("the controller sent no signature with it", said)
-        self.assertRegex(said, r"sudo (aerieos|builderbot)-agent unsigned on allows unsigned builds")
+        self.assertRegex(said, r"sudo [a-z]+-agent unsigned on allows unsigned builds")
         allowed = {**self.pinned, "unsigned_ok": True}
         ok, said = self.keep(allowed, sig="")
         self.assertTrue(ok)
@@ -634,11 +641,23 @@ class Floor(FetchWorld):
         self.assertTrue(self.a.bundle(None, None))
         self.assertIsNone(self.a.bundle_refused)
 
-    def test_the_same_or_a_newer_build_and_one_from_before_the_floor_are_taken(self):
+    def test_the_same_or_a_newer_build_is_taken(self):
         for files in (self.built(0), self.built(2), FILES):
             self.serve(files)
             self.assertTrue(self.a.bundle(None, None), files.get(self.release.BUNDLE_BUILD))
             self.assertIsNone(self.a.bundle_refused)
+
+    def test_one_that_names_no_build_is_refused_unless_the_console_lets_an_older_one_back(self):
+        # Only branch builds of 20 to 21 Nov signed a list with no build in
+        # it: replayed, it had no floor under it at all (review of 22 Nov).
+        bare = {n: d for n, d in FILES.items() if n != self.release.BUNDLE_BUILD}
+        self.serve(bare)
+        self.assertEqual(self.a.bundle(None, None), "")
+        self.assertEqual(self.a.bundle_refused["cause"], self.release.BUNDLE_UNDATED)
+        self.trust["older_ok"] = True
+        self.serve(bare)
+        self.assertTrue(self.a.bundle(None, None))
+        self.assertIsNone(self.a.bundle_refused)
 
     def test_the_build_is_the_one_the_list_signed(self):
         # The member changed after the signing names its file, whatever build it says.
@@ -678,7 +697,7 @@ class Hello(Case):
         a.ctl = Ctl()
         a.running_ids = lambda: []
         a.keep_session_tokens = lambda rows: None
-        a.runner_env_sync = lambda: None
+        a.runner_sync = lambda: None
         a.refresh_session_tool = lambda: None
         # The fetch that follows is the session half's: here it only notes
         # what was being said when it was reached.

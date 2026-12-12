@@ -1,5 +1,5 @@
-"""A job's timeout is a clock, and it ends what the job started (R246; the
-audit of 13 Nov): jobs.stream looked at its deadline only when a line
+"""A job's timeout is a clock, and it ends what the job started:
+jobs.stream looked at its deadline only when a line
 arrived, so a child that printed nothing was never ended, and a timed-out
 command was killed alone and then waited on, for as long as anything it had
 started held its pipe."""
@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -91,6 +92,56 @@ class End(unittest.TestCase):
         self.assertLess(time.time() - t0, 4)
         self.assertIsNotNone(p.poll())
         self.assertTrue(p.stdout.closed)
+
+
+class Cancel(unittest.TestCase):
+    """A canceled job is ended as one out of time is: TERM, then KILL for
+    one that does not go, with what it started, and nobody waits on it."""
+
+    def start(self, script):
+        p = subprocess.Popen(["sh", "-c", script], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        self.addCleanup(jobs.end, p, grace=1)
+        return p
+
+    def setUp(self):
+        was = jobs.CANCEL_GRACE_S
+        jobs.CANCEL_GRACE_S = 1
+        self.addCleanup(setattr, jobs, "CANCEL_GRACE_S", was)
+        self.run_ = jobs.Run({"id": "j_cancel", "node": "local"})
+
+    def gone(self, pid, within):
+        until = time.time() + within
+        while time.time() < until and alive(pid):
+            time.sleep(0.05)
+        return not alive(pid)
+
+    def test_a_job_that_ignores_term_is_killed_with_what_it_started(self):
+        p = self.start("trap '' TERM; sleep 60 & echo $!; wait")
+        child = int(p.stdout.readline())
+        self.addCleanup(lambda: alive(child) and os.kill(child, 9))
+        self.run_.hold(p)
+        t0 = time.time()
+        self.run_.cancel()
+        self.assertLess(time.time() - t0, 0.5, "the caller is not held while it ends")
+        self.assertTrue(self.run_.canceled)
+        self.assertTrue(self.gone(p.pid, 6), "killed once TERM went unanswered")
+        self.assertTrue(self.gone(child, 3), "and so was the sleep it started")
+        self.assertFalse(p.stdout.closed, "its pipe is the reading thread's to close")
+
+    def test_one_that_listens_ends_on_term_and_a_second_ask_starts_nothing(self):
+        p = self.start("echo up; sleep 60")
+        p.stdout.readline()
+        self.run_.hold(p)
+        before = threading.active_count()
+        self.run_.cancel()
+        self.run_.cancel()
+        self.assertLessEqual(threading.active_count(), before + 1, "one ending for one process")
+        self.assertTrue(self.gone(p.pid, 3))
+        self.assertEqual(p.wait(timeout=3), -15)
+
+    def test_with_nothing_held_it_is_only_marked(self):
+        self.run_.cancel()
+        self.assertTrue(self.run_.canceled)
 
 
 if __name__ == "__main__":

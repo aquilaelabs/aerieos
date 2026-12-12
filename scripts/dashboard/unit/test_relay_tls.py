@@ -1,5 +1,5 @@
-"""The node's relay port over TLS, and a request good once (R243; the audit
-of 13 Nov): terminals, the file explorer's requests and a VM's screen
+"""The node's relay port over TLS, and a request good once:
+terminals, the file explorer's requests and a VM's screen
 crossed the LAN as plain websockets, the opening request signed and good for
 two minutes with nothing remembering which had been used. The TLS layer on
 real sockets, the relay's own listener taking it and refusing a plain
@@ -107,6 +107,32 @@ class Relay(unittest.TestCase):
                 mock.patch.object(relaytls.subprocess, "run", side_effect=OSError("no openssl")):
             self.assertEqual(relaytls.cert(os.path.join(self.d, "elsewhere")), ("", "", ""), "neither: no certificate")
 
+    def test_the_pair_is_never_written_through_a_link_nor_read_from_one(self):
+        d = os.path.join(self.d, "planted")
+        os.mkdir(d)
+        other = os.path.join(self.d, "somebody-elses")
+        with open(other, "w") as f:
+            f.write("as it was")
+        for name in ("relay.key.new", "relay.crt.new", "relay.key"):
+            os.symlink(other, os.path.join(d, name))
+        shutil.copyfile(self.crt, os.path.join(d, "relay.crt"))
+        crt, key, pin = relaytls.cert(d)
+        self.assertTrue(pin)
+        self.assertNotEqual(pin, self.pin, "a key that is a link is no key of this node's: a new pair")
+        for path in (crt, key):
+            st = os.lstat(path)
+            self.assertEqual((os.path.islink(path), st.st_mode & 0o777), (False, 0o600), path)
+        with open(other) as f:
+            self.assertEqual(f.read(), "as it was")
+        relaytls.server_context(crt, key)
+        self.assertEqual(sorted(os.listdir(d)), ["relay.crt", "relay.key"])
+
+    def test_an_agent_that_is_not_root_keeps_the_pair_in_its_own_data_store(self):
+        me = screen.ScreenRelay.__new__(screen.ScreenRelay)
+        me.agent = mock.Mock(state={"stores": {"data": os.path.join(self.d, "data")}})
+        with mock.patch.object(os, "geteuid", lambda: 1000):
+            self.assertEqual(me.keys_folder(), os.path.join(self.d, "data", "relay"))
+
     def test_a_signed_request_is_served_over_tls_and_once(self):
         # Signed, with a value of its own: past the checks (no terminal programs here, so it says that).
         req = self.term_request(nonce="aa11")
@@ -117,6 +143,8 @@ class Relay(unittest.TestCase):
         self.assertIn("this request was used already", said)
         # Another request is its own.
         self.assertIn("this node's terminals are not up", self.ask(self.term_request(nonce="bb22")))
+        # One with no value of its own could be sent again for its time: refused.
+        self.assertIn("could be a replay", self.ask(self.term_request()))
         # Not signed by the node's controller: no, whatever value it carries.
         self.assertIn("not signed by this node's controller", self.ask(self.term_request(nonce="cc33", key=screen.screen_key("another"))))
         # The value is part of what is signed: taking it off, or changing it, is no signature.
@@ -136,8 +164,9 @@ class Relay(unittest.TestCase):
             self.assertIn("426", said.split("\r\n")[0])
             self.assertTrue(said.endswith(screen.PLAIN_REFUSED), said)
             self.assertNotIn("terminals are not up", said)
-        # ...and a request with no value is still taken over TLS, as before.
-        self.assertIn("this node's terminals are not up", self.ask(self.term_request()))
+        # ...and over TLS one with no value of its own is refused as a
+        # possible replay, where it was taken.
+        self.assertIn("could be a replay", self.ask(self.term_request()))
 
     def test_the_controller_opens_nothing_on_a_node_with_no_certificate(self):
         # A node that reported none: refused before a byte is sent, in one
@@ -308,7 +337,7 @@ class Controller(unittest.TestCase):
 
     def test_what_the_controller_is_told_of_a_nodes_relay(self):
         import nodes
-        reported = {"n_new": {"reported": {"relay": {"tls": "sha256:" + "a" * 64, "once": True}}},
+        reported = {"n_new": {"reported": {"relay": {"tls": "sha256:" + "a" * 64, "once": True, "derived": True}}},
                     "n_no_openssl": {"reported": {"relay": {"tls": "", "once": True}}},
                     "n_before": {"reported": {"session": {"screen": 7684}}}}
         with mock.patch.object(nodes, "node", lambda nid: reported.get(nid)):
@@ -325,11 +354,11 @@ class Controller(unittest.TestCase):
         # could not.
         import nodes
         pin = "sha256:" + "a" * 64
-        self.assertEqual(nodes._census({"relay": {"tls": pin, "once": True}}).get("relay"), {"tls": pin, "once": True})
-        self.assertEqual(nodes._census({"relay": {"tls": "", "once": True}}).get("relay"), {"tls": "", "once": True})
+        self.assertEqual(nodes._census({"relay": {"tls": pin, "once": True, "derived": True}}).get("relay"), {"tls": pin, "once": True, "derived": True})
+        self.assertEqual(nodes._census({"relay": {"tls": "", "once": True}}).get("relay"), {"tls": "", "once": True, "derived": False})
         # What is not a certificate's sha256 is no pin; what is not True is not once.
-        self.assertEqual(nodes._census({"relay": {"tls": "sha256:zz", "once": "yes"}}).get("relay"), {"tls": "", "once": False})
-        self.assertEqual(nodes._census({"relay": {"tls": pin + "; rm -rf /"}}).get("relay"), {"tls": "", "once": False})
+        self.assertEqual(nodes._census({"relay": {"tls": "sha256:zz", "once": "yes", "derived": 1}}).get("relay"), {"tls": "", "once": False, "derived": False})
+        self.assertEqual(nodes._census({"relay": {"tls": pin + "; rm -rf /"}}).get("relay"), {"tls": "", "once": False, "derived": False})
         self.assertNotIn("relay", nodes._census({"relay": "tls"}))
         self.assertNotIn("relay", nodes._census({}), "an agent from before says nothing, and is spoken to as before")
         # ...and through to what the callers ask.

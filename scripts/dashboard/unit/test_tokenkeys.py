@@ -1,5 +1,5 @@
-"""The controller's half of the sealed sign-ins (R126, tokenkeys.py): the
-public key a node seals with, made from the account's own key (R154), and
+"""The controller's half of the sealed sign-ins (tokenkeys.py): the
+public key a node seals with, made from the account's own key, and
 the keys a person's own terminal carries, wrapped to the agent's boot key,
 that open those seals and nothing else; the key each seal names is the one
 sent, as |prev when it is not the account's own today (a key before it, or
@@ -28,7 +28,7 @@ class TokenKeys(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.prev = os.path.join(self.d, "previous")
-        os.environ["BB_INSTALL_KEY_PREVIOUS_FILE"] = self.prev
+        os.environ["AERIE_INSTALL_KEY_PREVIOUS_FILE"] = self.prev
         tokenkeys.configure(agent_dir=AGENT)
         termws.configure(agent_dir=AGENT)
         tokenkeys._pub_cache.clear()
@@ -39,7 +39,7 @@ class TokenKeys(unittest.TestCase):
 
     def tearDown(self):
         signing.MASTER = self.was
-        os.environ.pop("BB_INSTALL_KEY_PREVIOUS_FILE", None)
+        os.environ.pop("AERIE_INSTALL_KEY_PREVIOUS_FILE", None)
 
     def node_seals(self, pub, data=b'{"claudeAiOauth": "x"}', named=True):
         blob = self.ts.seal(pub, data, {"agent": "claude"})
@@ -125,6 +125,9 @@ class TokenKeys(unittest.TestCase):
         census = {"E": "2", "sealed": {"u_00000001": {"claude": {"R": "2", "K": self.ts.rid(pub)}}}}
         self.assertEqual(tokenkeys.under_previous("n_1", census), 0)
         census["sealed"]["u_00000001"]["claude"]["K"] = self.ts.rid(self.ts.public(self.ts.secret(NEW, "n_1", "u_00000001")))
+        self.assertEqual(tokenkeys.under_previous("n_1", census), 1)
+        # A seal naming no key is from before seals named one: older too.
+        del census["sealed"]["u_00000001"]["claude"]["K"]
         self.assertEqual(tokenkeys.under_previous("n_1", census), 1)
 
     def test_the_signed_open_fits_the_agents_request(self):

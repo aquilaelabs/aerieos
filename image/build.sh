@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds the appliance image (R160 step 1): the Debian tree by mkosi, pinned
-# to image/SNAPSHOT, sealed as a read-only squashfs and laid into a disk with
+# Builds the appliance image: the Debian tree by mkosi, pinned
+# to image/SNAPSHOT, sealed as a read-only squashfs with its dm-verity tree
+# (image/seal-root) and laid into a disk with
 # two root slots, GRUB for UEFI and BIOS, and a data partition. Root, since
 # mkosi installs packages and the disk is assembled on a loop device.
 #
@@ -12,9 +13,10 @@
 #   aerieos-os-VERSION.qcow2          the same disk for Proxmox, libvirt and other QEMU hosts, which the boot test runs
 #   aerieos-os-VERSION.raw.xz         with --all-disks: the whole disk, for an installed machine or a VM
 #   aerieos-os-VERSION.ova            with --all-disks: the same disk for VMware and VirtualBox (a stream-optimized VMDK with its descriptor)
-#   aerieos-os-VERSION.root.squashfs  one root slot, what an update writes into the other slot (R160 step 4)
+#   aerieos-os-VERSION.root.squashfs  one root slot with its dm-verity tree, what an update writes into the other slot
 #   aerieos-os-VERSION.vmlinuz        the slot's kernel and initrd, kept on the ESP beside it
-#   aerieos-os-VERSION.initrd
+#   aerieos-os-VERSION.initrd         ...the initrd carrying the tree's root hash, so it mounts this root and no other
+#   aerieos-os-VERSION.verity         that root hash, which an update holds the slot it wrote to
 #   aerieos-os-VERSION.release        the stamp the image carries at /usr/lib/aerieos-os/release
 #   aerieos-os-VERSION.packages       every package in it with its version, for the weekly rebuild's diff
 # A release carries two of them, the ISO and the stick (build-image.yml's
@@ -23,7 +25,7 @@
 # --tree-only stops after mkosi (the tree under DIR/mkosi/tree, for a look);
 # --from-tree DIR assembles the disk from a tree built before; --all-disks
 # makes the raw.xz and the OVA too, which no release carries and a tag's
-# build no longer spends its time on (R228 step 21). MKOSI_PACKAGE_CACHE
+# build no longer spends its time on. MKOSI_PACKAGE_CACHE
 # names a folder for mkosi's package cache, which the image workflow keeps
 # between runs. The disk is image/lay-disk's, its numbers
 # image/partitions.sh's, and docs/image.md says why each is so.
@@ -44,9 +46,23 @@ MKOSI_PIN="${MKOSI_PIN:-25.3}"
 GH_PIN=2.102.0
 GH_SHA256=bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386
 
-usage() { sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { echo "build.sh: $*" >&2; exit 1; }
 say() { printf '\n== %s\n' "$*"; }
+# again COMMAND...: the command until it passes, five times at most with a
+# growing wait between, for what is asked of the network near the end of a
+# build of an hour: one answer that did not come would end it there.
+# BUILD_FETCH_WAIT is the first wait's seconds.
+again() {
+    local try
+    for try in 1 2 3 4 5; do
+        "$@" && return 0
+        [ "$try" -lt 5 ] || break
+        echo "build.sh: $1 failed (try $try of 5): trying again" >&2
+        sleep $(( try * ${BUILD_FETCH_WAIT:-10} ))
+    done
+    return 1
+}
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -106,12 +122,12 @@ if [ -z "$TREE" ]; then
     fi
     mkosi --directory "$HERE" --output-directory "$OUT/mkosi" --mirror "$MIRROR" \
           --include "$OUT/controller-packages.conf" "${pkgcache[@]}" \
-          --environment "BUILDERBOT_OS_VERSION=$VERSION" --environment "BUILDERBOT_OS_REV=$(git -C "$TREE_SRC" rev-parse HEAD 2>/dev/null || echo unstamped)" \
+          --environment "AERIE_OS_VERSION=$VERSION" --environment "AERIE_OS_REV=$(git -C "$TREE_SRC" rev-parse HEAD 2>/dev/null || echo unstamped)" \
           --force build
     TREE="$OUT/mkosi/tree"
 fi
 [ -d "$TREE/usr/lib/aerieos-os" ] || die "no AerieOS tree at $TREE"
-# What the installer on the ISO lays a disk out with (R160 step 2): the
+# What the installer on the ISO lays a disk out with: the
 # same layout script, numbers and menu this build uses, in the image.
 install -m 0755 "$HERE/lay-disk" "$TREE/usr/lib/aerieos-os/lay-disk"
 install -m 0644 "$HERE/partitions.sh" "$TREE/usr/lib/aerieos-os/partitions.sh"
@@ -120,27 +136,39 @@ install -m 0644 "$HERE/grub.cfg" "$TREE/usr/lib/aerieos-os/grub.cfg"
 # which an update from a folder verifies its bundle against with no network.
 say "gh ${GH_PIN}"
 need curl "curl"
-curl -fsSL -o "$OUT/gh.tar.gz" "https://github.com/cli/cli/releases/download/v${GH_PIN}/gh_${GH_PIN}_linux_amd64.tar.gz"
+again curl -fsSL --connect-timeout 30 -o "$OUT/gh.tar.gz" "https://github.com/cli/cli/releases/download/v${GH_PIN}/gh_${GH_PIN}_linux_amd64.tar.gz" \
+    || die "gh ${GH_PIN}'s archive could not be downloaded"
 echo "${GH_SHA256}  $OUT/gh.tar.gz" | sha256sum -c - >/dev/null || die "gh ${GH_PIN}'s archive does not match its pinned sha256"
 tar -xzf "$OUT/gh.tar.gz" -C "$OUT" "gh_${GH_PIN}_linux_amd64/bin/gh"
 install -m 0755 "$OUT/gh_${GH_PIN}_linux_amd64/bin/gh" "$TREE/usr/bin/gh"
 rm -rf "${OUT:?}/gh.tar.gz" "${OUT:?}/gh_${GH_PIN}_linux_amd64"
-if "$TREE/usr/bin/gh" attestation trusted-root > "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new" \
-        && [ -s "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new" ]; then
+trusted_root() {
+    "$TREE/usr/bin/gh" attestation trusted-root > "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new" \
+        && [ -s "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new" ]
+}
+if again trusted_root; then
     mv "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new" "$TREE/usr/lib/aerieos-os/trusted-root.jsonl"
 else
     rm -f "$TREE/usr/lib/aerieos-os/trusted-root.jsonl.new"
     die "gh attestation trusted-root gave nothing: an update from a folder would have nothing to verify against"
 fi
-cat > "$TREE/usr/lib/aerieos-os/release" <<REL
-BUILDERBOT_OS_VERSION=${VERSION}
-BUILDERBOT_OS_BOOTS_KEPT=1
-BUILDERBOT_VERSION=$(head -1 "$TREE_SRC/VERSION" | tr -d '[:space:]')
+# The image's own keys are written under today's prefix and under the one
+# they had before (the table's first earlier prefix): the agent or the
+# installer that reads this file may be one from before, updating to this
+# image or keeping it as an older version.
+# shellcheck source=../scripts/lib/names
+. "$TREE_SRC/scripts/lib/names"
+{
+    for p in "$PRODUCT_PREFIX" ${PRODUCT_EARLIER_PREFIXES%% *}; do
+        printf '%s_OS_VERSION=%s\n%s_OS_BOOTS_KEPT=1\n%s_VERSION=%s\n' "$p" "$VERSION" "$p" "$p" "$(head -1 "$TREE_SRC/VERSION" | tr -d '[:space:]')"
+    done
+} > "$TREE/usr/lib/aerieos-os/release"
+cat >> "$TREE/usr/lib/aerieos-os/release" <<REL
 DEBIAN_SNAPSHOT=${SNAPSHOT}
 BUILT=$(date -u -d "@$SOURCE_DATE_EPOCH" +%Y-%m-%dT%H:%M:%SZ)
 REL
 cp "$TREE/usr/lib/aerieos-os/release" "$OUT/$NAME.release"
-# Every package in the image with its version (R160 step 6): what the weekly
+# Every package in the image with its version: what the weekly
 # rebuild compares against the last release's to say what moved.
 # From mkosi's manifest, recorded before CleanPackageMetadata removes the
 # package database the tree would otherwise carry; a tree that still has
@@ -174,23 +202,41 @@ for d in dev proc sys run tmp; do
         || die "the root squashfs has no /$d, so the boot would have nowhere to mount it"
 done
 SQ_MIB=$(( ($(stat -c %s "$OUT/$NAME.root.squashfs") + 1048575) / 1048576 ))
-[ "$SQ_MIB" -lt "$BB_SIZE_SLOT_MIB" ] || die "the root squashfs is ${SQ_MIB} MiB and a slot holds ${BB_SIZE_SLOT_MIB}: fewer packages, or a bigger slot in image/partitions.sh"
+# Sealed: its dm-verity tree after it in the same file, the tree's root hash
+# into the initrd that boots it (image/seal-root), so every copy of the slot
+# made from here on, the disk's, the ISO's and an update's, is the root this
+# initrd opens and a changed one is not.
+need veritysetup "cryptsetup-bin"
+need cpio "cpio"
+say "the root's dm-verity tree"
+bash "$HERE/seal-root" "$OUT/$NAME.root.squashfs" "$OUT/$NAME.initrd" > "$OUT/$NAME.verity"
+grep -Eqx '[0-9a-f]{64}' "$OUT/$NAME.verity" || die "seal-root gave no root hash"
+echo "   root hash $(cat "$OUT/$NAME.verity")"
+SQ_MIB=$(( ($(stat -c %s "$OUT/$NAME.root.squashfs") + 1048575) / 1048576 ))
+# A slot's size is fixed on every disk already installed, so the image is
+# what fits: refused past it, and said from three quarters on, while there
+# is still time to take something out.
+[ "$SQ_MIB" -lt "$AERIE_SIZE_SLOT_MIB" ] || die "the root squashfs is ${SQ_MIB} MiB and a slot holds ${AERIE_SIZE_SLOT_MIB} on every installed disk: fewer packages"
+echo "   the root is ${SQ_MIB} MiB of the ${AERIE_SIZE_SLOT_MIB} a slot holds"
+if [ "$SQ_MIB" -ge $(( AERIE_SIZE_SLOT_MIB * 3 / 4 )) ]; then
+    echo "::warning title=The root image is past three quarters of a slot::${SQ_MIB} MiB of ${AERIE_SIZE_SLOT_MIB}: an installed disk's slots never grow, so an image that outgrows one cannot be installed as an update"
+fi
 
 # ---- the disk ---------------------------------------------------------------
 # Laid out by image/lay-disk on a loop device, the same script the installer
-# on the ISO runs on a person's disk (R160 step 2), so the two cannot differ.
+# on the ISO runs on a person's disk, so the two cannot differ.
 for t in sfdisk losetup mkfs.vfat mkfs.ext4 grub-install xz partprobe; do need "$t" "the image workflow installs it (grub-efi-amd64-bin, grub-pc-bin, dosfstools, e2fsprogs, fdisk, xz-utils)"; done
 say "the disk: ${NAME}.raw"
 RAW="$OUT/$NAME.raw"
 rm -f "$RAW" "$RAW.xz" "$OUT/$NAME.stick.raw" "$OUT/$NAME.stick.raw.xz"
-TOTAL_MIB=$(( 1 + 1 + BB_SIZE_ESP_MIB + 2 * BB_SIZE_SLOT_MIB + BB_SIZE_DATA_MIB + 2 ))
+TOTAL_MIB=$(( 1 + 1 + AERIE_SIZE_ESP_MIB + 2 * AERIE_SIZE_SLOT_MIB + AERIE_SIZE_DATA_MIB + 2 ))
 truncate -s "${TOTAL_MIB}M" "$RAW"
 LOOP="$(losetup --find --show --partscan "$RAW")"
 trap 'losetup -d "$LOOP" 2>/dev/null || true' EXIT
 bash "$HERE/lay-disk" "$LOOP" "$OUT/$NAME.root.squashfs" "$OUT/$NAME.vmlinuz" "$OUT/$NAME.initrd" "$OUT/$NAME.release" "$HERE/grub.cfg" --var "$TREE/var"
 losetup -d "$LOOP"; trap - EXIT
 
-# ---- the ISO (R160 step 2) --------------------------------------------------
+# ---- the ISO --------------------------------------------------
 # The same root, kernel and initrd on a medium a machine boots from (live-boot
 # finds live/filesystem.squashfs), its menu offering the installer, which lays
 # a disk out with the copy of lay-disk the image carries. grub-mkrescue
@@ -206,18 +252,19 @@ cp "$OUT/$NAME.root.squashfs" "$ISO/live/filesystem.squashfs"
 install -m 0644 "$OUT/$NAME.vmlinuz" "$ISO/live/vmlinuz"
 install -m 0644 "$OUT/$NAME.initrd" "$ISO/live/initrd"
 install -m 0644 "$OUT/$NAME.release" "$ISO/live/release"
+install -m 0644 "$OUT/$NAME.verity" "$ISO/live/verity"
 install -m 0644 "$HERE/iso-grub.cfg" "$ISO/boot/grub/grub.cfg"
 # Its own words kept, and said when it fails: hidden, a failure was one line
 # with no reason (seen in CI, 30 Oct). What follows -- is xorriso's own
 # commands (-volid; -follow_links is none, which was the failure), the
 # squashfs being a copy so nothing needs following.
-if ! grub-mkrescue -o "$OUT/$NAME.iso" "$ISO" -- -volid BUILDERBOT_OS > "$OUT/grub-mkrescue.log" 2>&1; then
+if ! grub-mkrescue -o "$OUT/$NAME.iso" "$ISO" -- -volid "$(printf '%s' "$PRODUCT_SLUG" | tr '[:lower:]' '[:upper:]')_OS" > "$OUT/grub-mkrescue.log" 2>&1; then
     tail -n 25 "$OUT/grub-mkrescue.log" >&2
     die "grub-mkrescue did not make the ISO"
 fi
 rm -rf "$ISO"
 
-# ---- the same disk for a hypervisor (R160 step 3) ---------------------------
+# ---- the same disk for a hypervisor ---------------------------
 # qcow2 for Proxmox, libvirt and other QEMU hosts; with --all-disks an OVA (a
 # stream-optimized VMDK with its descriptor and manifest) for VMware and
 # VirtualBox. Converted from the raw disk, never laid out again, so they
@@ -237,7 +284,7 @@ sed -e "s|@NAME@|$NAME|g" -e "s|@VMDK@|$NAME-disk1.vmdk|g" \
   && tar -cf "$OUT/$NAME.ova" --owner=0 --group=0 --mtime="@$SOURCE_DATE_EPOCH" "$NAME.ovf" "$NAME.mf" "$NAME-disk1.vmdk" )
 rm -rf "$OVA"
 }
-# The USB edition (R161 steps 1 and 5): the same disk with aerie_toram=1 in
+# The USB edition: the same disk with aerie_toram=1 in
 # GRUB's environment, so a stick written from it runs from memory; the
 # stick maker (tools/aerieos-stick.py) writes this one.
 say "the stick: ${NAME}.stick.raw"
@@ -257,7 +304,7 @@ if [ "$ALL_DISKS" = 1 ]; then xz -q -T0 -6 "$RAW"; else rm -f "$RAW"; fi
 xz -q -T0 -6 "$STICK"
 
 # ---- the stamps -------------------------------------------------------------
-( cd "$OUT" && for f in "$NAME.raw.xz" "$NAME.stick.raw.xz" "$NAME.iso" "$NAME.qcow2" "$NAME.ova" "$NAME.root.squashfs" "$NAME.vmlinuz" "$NAME.initrd" "$NAME.release" "$NAME.packages"; do
+( cd "$OUT" && for f in "$NAME.raw.xz" "$NAME.stick.raw.xz" "$NAME.iso" "$NAME.qcow2" "$NAME.ova" "$NAME.root.squashfs" "$NAME.vmlinuz" "$NAME.initrd" "$NAME.verity" "$NAME.release" "$NAME.packages"; do
     [ ! -f "$f" ] || sha256sum "$f" > "$f.sha256"; done )
 say "done"
 for f in "$OUT/$NAME".*; do printf '   %s  %s\n' "$(stat -c %s "$f")" "$(basename "$f")"; done

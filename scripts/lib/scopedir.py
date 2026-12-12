@@ -12,15 +12,30 @@ session: it loads nothing else to have it.
 """
 import os
 
+import product
+
+
+def _own_dir(path):
+    """The folder with no home to keep it under, held as this user's own
+    (owndir.own_dir), which is loaded only here: a machine with a home
+    never reaches it."""
+    import owndir                                                   # noqa: PLC0415
+    return owndir.own_dir(path)
+
 
 def scope_dir(project, *parts):
     """This account's AerieOS cache folder for `project`, or the path
-    `parts` name under it. The account is in the path on purpose (B159): on
+    `parts` name under it. The account is in the path on purpose: on
     a node every account's ~/.cache is a link to the base home's, so the id
     is all that separates one account's files from another's. With no home
-    to keep it under, a folder of this user's own in /tmp."""
+    to keep it under, a folder of this user's own in /tmp, made 0700 and
+    refused (PermissionError) where somebody else put something at its
+    name first."""
     home = os.environ.get("HOME", "")
     base = os.environ.get("XDG_CACHE_HOME") or (home and os.path.join(home, ".cache")) \
-        or f"/tmp/bb-scope-{os.getuid()}"
-    return os.path.join(base, "builderbot", "u", os.environ.get("BB_ACCOUNT_UID") or "_none",
+        or _own_dir(f"/tmp/bb-scope-{os.getuid()}")
+    # Under the slug this home keeps the accounts' folders by (today's on a
+    # new one), found by u/ itself: another of AerieOS's folders may be under
+    # today's slug in the same cache already.
+    return os.path.join(product.found(base, "{slug}/u"), os.environ.get("AERIE_ACCOUNT_UID") or "_none",
                         "project", project, *parts)

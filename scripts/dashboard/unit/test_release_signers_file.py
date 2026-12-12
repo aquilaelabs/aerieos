@@ -1,4 +1,4 @@
-"""config/release-signers (R199): who may sign a release, in every install.
+"""config/release-signers: who may sign a release, in every install.
 The audit of 20 Nov found the file held no key, no install carried it (the
 Dockerfile copied the two key files beside it and not this one, and the
 bare-metal layout and the OS image are made from those lines), and the
@@ -54,6 +54,7 @@ class Tree(unittest.TestCase):
         self.put("config/aerieos-release.pub", f"# the key and its spare\n{releasepub.NAME} {K1}\n{releasepub.NAME} {K2}\n")
         self.put("config/release-signers", HEAD)
         self.put("tools/aerieos-stick.py", 'X = 1\nRELEASE_SIGNERS = """\n"""\nY = 2\n')
+        self.put("config/release-revoked", "# Keys trusted no longer.\n")
 
     def put(self, rel, text):
         with open(os.path.join(self.d, rel), "w", encoding="utf-8") as f:
@@ -92,6 +93,33 @@ class Written(Tree):
         rc, said = self.tool("--write")
         self.assertEqual(rc, 0)
         self.assertIn("nothing to write", said)
+
+    def test_a_revoked_key_is_never_a_signer_again(self):
+        self.tool("--write")
+        stable = "33" * 32
+        line = f'aerieos-release namespaces="aerieos-release" {gen.ssh_key(stable)} aerieos-release'
+        self.put("config/release-signers", self.get("config/release-signers") + line + "\n")
+        self.tool("--write")
+        self.assertEqual(self.lint()[0], 0, "a stable key, and a spare beside it, are signers like any")
+        spare = f'aerieos-release namespaces="aerieos-release" {gen.ssh_key("44" * 32)} the spare'
+        self.put("config/release-signers", self.get("config/release-signers") + spare + "\n")
+        self.tool("--write")
+        self.assertEqual(self.lint()[0], 0)
+        # Revoked: its key is in the record, and its line still in the file fails.
+        self.put("config/release-revoked", f"# Keys trusted no longer.\n{gen.ssh_key(stable)} 2027-01-05 its holder's machine was lost\n")
+        rc, said = self.lint()
+        self.assertEqual(rc, 1)
+        self.assertIn("aerieos-release names a key config/release-revoked says is trusted no longer: a revoked key is never a signer again", said)
+        # Its line gone, the spare signs on, and the file is clean.
+        self.put("config/release-signers", self.get("config/release-signers").replace(line + "\n", ""))
+        self.tool("--write")
+        self.assertEqual(self.lint()[0], 0, self.lint()[1])
+        # ...and a dev key written there is refused the same way.
+        self.put("config/release-revoked", f"{gen.ssh_key(K2)} 2027-01-05\n")
+        self.assertIn("aerieos-dev names a key config/release-revoked says is trusted no longer", self.lint()[1])
+        # The record itself must be there.
+        os.unlink(os.path.join(self.d, "config", "release-revoked"))
+        self.assertIn("config/release-revoked is not there", self.lint()[1])
 
     def test_a_key_that_moved_is_a_red_lint_until_it_is_written_again(self):
         self.tool("--write")
@@ -165,7 +193,7 @@ class Committed(unittest.TestCase):
         p = subprocess.run([sys.executable, CHECKS, "releasesigners"], cwd=ROOT, capture_output=True, text=True, check=False)
         self.assertEqual((p.returncode, p.stdout.count("[ok]")), (0, 1), p.stdout + p.stderr)
         aerie = read("scripts", "aerie")
-        self.assertIn('python3 "$BB_LIB/lint-checks.py" releasesigners || rc=1', aerie)
+        self.assertIn('python3 "$AERIE_LIB/lint-checks.py" releasesigners || rc=1', aerie)
 
     def test_the_file_names_the_release_key_and_its_spare_for_dev_builds(self):
         keys, why = releasepub.read(os.path.join(ROOT, "config", "aerieos-release.pub"))
@@ -188,9 +216,9 @@ class Committed(unittest.TestCase):
         rel = os.path.join(d, "opt", "aerieos-releases", "1.2.3")
         os.makedirs(os.path.dirname(rel))
         installer = os.path.join(ROOT, "nodes", "install-controller.sh")
-        r = subprocess.run(["bash", "-c", f'set -euo pipefail\nBB_CONTROLLER_LIB=1 . "{installer}"\nlay_out "{ROOT}" "{rel}" 1.2.3 abc'],
+        r = subprocess.run(["bash", "-c", f'set -euo pipefail\nAERIE_CONTROLLER_LIB=1 . "{installer}"\nlay_out "{ROOT}" "{rel}" 1.2.3 abc'],
                            capture_output=True, text=True, timeout=120, check=False,
-                           env=dict(os.environ, BB_INSTALL_ROOT=d, NO_FETCH="1"))
+                           env=dict(os.environ, AERIE_INSTALL_ROOT=d, NO_FETCH="1"))
         self.assertEqual(r.returncode, 0, r.stderr)
         with open(os.path.join(rel, "config", "release-signers"), encoding="utf-8") as f:
             self.assertEqual(f.read(), read("config", "release-signers"))

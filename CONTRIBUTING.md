@@ -51,7 +51,7 @@ notebook verbs do not, since they relay to a controller.
 
 ## The house rules
 
-`aerie rules` prints them; the Briefing tab carries them; every session started
+`aerie rules` prints them; a space's Overview view carries them; every session started
 here is held to them, and the ones with a check (`aerie rules check NAME`) run
 before a change is handed back. Two you meet first: no em dash on a line the
 branch adds, and one file per feature, with `server.py` holding a route and
@@ -64,8 +64,8 @@ from their desktop: push the branch (`aerie git push` on a node, since the
 controller holds the keys), hand over the link, move on. A pull request runs
 lint and, for a dashboard change, the browser suite, on the repository's own
 runner; it does not build the image. The image is built on `main`, by a
-hosted job, on a push that touches its inputs, and `:latest` does not move
-until that build passes. What a change means for the person using the
+hosted job, on a push that touches its inputs, as `:main`; the tags people follow
+(`:latest`, `:dev`) move only when a release is published. What a change means for the person using the
 product goes in `CHANGELOG.md` through `aerie changelog add`, under Added,
 Changed, Deprecated, Removed, Fixed or Security.
 
@@ -75,7 +75,7 @@ The house rule `tests` says what to do; this is why each clause is there.
 Every run is from a copy of the tree because the page loads its scripts
 from disk on every reload while its server keeps the python it started
 with, so a run in a tree edited meanwhile was a run of neither version
-(B616, 10 Oct 2026; `BB_TEST_INPLACE=1` still runs in place). One run at a
+(10 Oct 2026; `AERIE_TEST_INPLACE=1` still runs in place). One run at a
 time because three suites side by side was the reproducer of bug 13, which
 is what the lock is for; a lock a canceled CI job left is taken over on the
 next run, since the directory is world-writable and not sticky. A run is
@@ -90,14 +90,14 @@ timed out a dozen checks a day that passed alone (27 Sep 2026). Inside tmux
 the client ignores `TMUX_TMPDIR`, so an ad-hoc harness that makes a session
 lands it on the real server. And `run.sh` called by hand once tested a
 whole day's work on the node while the container it was meant to prove sat
-untouched (R65), which is why `aerie tests run` goes through `aerie test`.
+untouched, which is why `aerie tests run` goes through `aerie test`.
 
 The `dashboard tests` workflow is separate from `lint` because the suite is
 timing-sensitive and the runner shares its box with everything else: while
 it was a step in the lint job it took the linters' verdict with it (bug 19).
 The image is built on a hosted runner because building it on the box that
 runs it is circular: a bad image would take down the runner that has to
-build the fix (R116). `aerie ci-log` exists because the runner keeps no
+build the fix. `aerie ci-log` exists because the runner keeps no
 console output, and without it the only evidence of a red run was the
 runner's `_diag` directory, which names the failing step and nothing it
 said; that cost a round trip through the operator once. The preflight

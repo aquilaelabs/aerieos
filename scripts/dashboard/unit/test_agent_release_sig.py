@@ -1,5 +1,5 @@
 """An agent update is AerieOS's own release where the node pinned the
-release key (R227 step 1): taken with a signature under that key over its
+release key: taken with a signature under that key over its
 digest, refused without one, taken unsigned only where the node's console
 said so, and taken as before by a node that pinned nothing. The console's
 choices outlive the running agent's own writes of node.json."""
@@ -46,13 +46,13 @@ class Verify(unittest.TestCase):
         _, pub = pair()
         ok, said = release.may_install({"release_key": pub}, DIGEST, "")
         self.assertFalse(ok)
-        self.assertRegex(said, r"sudo (aerieos|builderbot)-agent unsigned on")
+        self.assertRegex(said, r"sudo [a-z]+-agent unsigned on")
         ok, said = release.may_install({"release_key": pub, "unsigned_ok": True}, DIGEST, "")
         self.assertTrue(ok)
         self.assertIn("console allows unsigned", said)
 
     def test_an_update_signed_by_the_spare_is_taken_as_one_signed_by_the_key(self):
-        # R232: the key the builds sign with is lost or replaced, the spare
+        # The key the builds sign with is lost or replaced, the spare
         # signs in its place, and no node is cut off.
         k, pub = pair()
         s, spare = pair()
@@ -151,7 +151,7 @@ class Enrolling(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             cli.cmd_enroll(["--controller", "http://c", "--token", "bbe_t", "--release-key", pub])
         self.assertEqual(json.load(open(stores.NODE_JSON)).get("release_key"), pub)
-        # The Enroll script carries the spare after a comma (R232): both are
+        # The Enroll script carries the spare after a comma: both are
         # pinned, and a script that names the key alone drops the spare.
         _, spare = pair()
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -213,8 +213,8 @@ class Signer(unittest.TestCase):
         d = tempfile.mkdtemp()
         mine = os.path.join(d, "release.pub")
         open(mine, "w").write(f"# a test's key\naerieos-release-ed25519 {pub}\n")
-        env = dict(os.environ, AERIEOS_RELEASE_PUB=mine)
-        r = subprocess.run([sys.executable, tool], env=dict(env, AERIEOS_RELEASE_KEY=k.private_bytes_raw().hex()),
+        env = dict(os.environ, AERIE_RELEASE_PUB=mine)
+        r = subprocess.run([sys.executable, tool], env=dict(env, AERIE_RELEASE_KEY=k.private_bytes_raw().hex()),
                            capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         got = json.load(open(sig))
@@ -226,17 +226,17 @@ class Signer(unittest.TestCase):
         # pinned to the named one would refuse what it signed.
         os.unlink(sig)
         other, _ = pair()
-        r = subprocess.run([sys.executable, tool], env=dict(env, AERIEOS_RELEASE_KEY=other.private_bytes_raw().hex()),
+        r = subprocess.run([sys.executable, tool], env=dict(env, AERIE_RELEASE_KEY=other.private_bytes_raw().hex()),
                            capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(r.returncode, 2)
         self.assertFalse(os.path.exists(sig))
-        r = subprocess.run([sys.executable, tool], env={k2: v for k2, v in env.items() if k2 != "AERIEOS_RELEASE_KEY"},
+        r = subprocess.run([sys.executable, tool], env={k2: v for k2, v in env.items() if k2 != "AERIE_RELEASE_KEY"},
                            capture_output=True, text=True, timeout=60, check=False)
         self.assertIn("ships unsigned", r.stdout)
-        # Named on the file's second line, that other key is the spare
-        # (R232): a build may sign with it, and the check passes under it.
+        # Named on the file's second line, that other key is the spare:
+        # a build may sign with it, and the check passes under it.
         open(mine, "a").write(f"aerieos-release-ed25519 {other.public_key().public_bytes_raw().hex()}\n")
-        r = subprocess.run([sys.executable, tool], env=dict(env, AERIEOS_RELEASE_KEY=other.private_bytes_raw().hex()),
+        r = subprocess.run([sys.executable, tool], env=dict(env, AERIE_RELEASE_KEY=other.private_bytes_raw().hex()),
                            capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("with the spare release key", r.stdout)
@@ -265,7 +265,7 @@ class Signer(unittest.TestCase):
         key = enrollscript.release_key()
         self.assertEqual(release.clean_key(key), key)
         self.assertTrue(key, "the repository names AerieOS's release key")
-        # ...and its spare beside it (R232), a key of its own a node can pin too.
+        # ...and its spare beside it, a key of its own a node can pin too.
         keys = enrollscript.release_keys()
         self.assertEqual(len(keys), 2, "the repository names a spare for the release key")
         self.assertEqual(release.clean_keys(",".join(keys)), keys)
@@ -274,9 +274,9 @@ class Signer(unittest.TestCase):
 class FromTheBuildToTheNode(unittest.TestCase):
     """What the build signs is what the controller's bundle carries and what
     a pinned node then keeps: the three work the list out apart (the tool
-    from the tree, the node from the bundle it was sent), and a file the
-    bundle holds that the signature does not cover would leave every pinned
-    node on its old tools."""
+    from the tree, the controller and the node from the bundle), and root's
+    tools are kept from a bundle that list passed, under the one signature
+    over it."""
 
     def test_the_tree_signed_is_the_bundle_kept(self):
         import tarfile
@@ -293,16 +293,17 @@ class FromTheBuildToTheNode(unittest.TestCase):
         mine = os.path.join(d, "release.pub")
         with open(mine, "w") as f:
             f.write(f"aerieos-release-ed25519 {pub}\n")
-        env = dict(os.environ, AERIEOS_RELEASE_PUB=mine, AERIEOS_RELEASE_KEY=k.private_bytes_raw().hex())
+        env = dict(os.environ, AERIE_RELEASE_PUB=mine, AERIE_RELEASE_KEY=k.private_bytes_raw().hex())
         r = subprocess.run([sys.executable, tool], env=env, capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("root's tools", r.stdout)
+        self.assertIn("the bundle's files", r.stdout)
         with open(sig) as f:
             got = json.load(f)
-        self.assertEqual(release.verify(pub, got["tools"]["digest"], got["tools"]["sig"], release.TOOLS_MESSAGE), "")
+        self.assertNotIn("tools", got, "no second signature over root's tools alone")
+        self.assertEqual(release.verify(pub, got["bundle"]["digest"], got["bundle"]["sig"], release.BUNDLE_MESSAGE), "")
         r = subprocess.run([sys.executable, tool, "--check"], env=env, capture_output=True, text=True, timeout=60, check=False)
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertIn("root's tools: signed by", r.stdout)
+        self.assertIn("the bundle's files: signed by", r.stdout)
         # The controller's bundle, as a node is sent it...
         with mock.patch.object(controller_bundle, "_bundle", {}), mock.patch.object(controller_bundle, "REPO", __import__("pathlib").Path(root)):
             body = controller_bundle.bundle()["body"]
@@ -310,12 +311,16 @@ class FromTheBuildToTheNode(unittest.TestCase):
         with open(tar, "wb") as f:
             f.write(body)
         with tarfile.open(tar) as t:
-            self.assertIn(agent_base.TOOLS_SIG, t.getnames())
-        # ...and the node, pinned to that key.
+            self.assertIn(agent_base.BUNDLE_SIG, t.getnames())
+            self.assertNotIn("nodes/root-tools.sig", t.getnames())
+        # ...and the node, pinned to that key: the bundle passes its list,
+        # and root's tools are kept from it.
         tools, said = os.path.join(d, "tools"), []
         os.makedirs(tools)
+        ok, why = agent_workspace.WorkspaceMixin._bundle_checked(tar, {"release_key": pub})
+        self.assertTrue(ok, why)
         with mock.patch.object(agent_workspace, "TOOLS_DIR", tools):
-            kept = agent_workspace.WorkspaceMixin._keep_root_tools(tar, "abcd", said.append, {"release_key": pub})
+            kept = agent_workspace.WorkspaceMixin._keep_root_tools(tar, "abcd", said.append)
         self.assertTrue(kept, said)
         self.assertTrue(os.path.isfile(os.path.join(tools, "abcd", "nodes", "provision-linux.sh")))
         self.assertTrue(os.path.isdir(os.path.join(tools, "abcd", "nodes", "families")))
@@ -326,10 +331,10 @@ class FromTheBuildToTheNode(unittest.TestCase):
         with open(tar, "wb") as f:
             f.write(body)
         with tarfile.open(tar) as t:
-            self.assertNotIn(agent_base.TOOLS_SIG, t.getnames())
-        with mock.patch.object(agent_workspace, "TOOLS_DIR", tools):
-            self.assertFalse(agent_workspace.WorkspaceMixin._keep_root_tools(tar, "ef01", said.append, {"release_key": pub}))
-            self.assertEqual(os.readlink(os.path.join(tools, "current")), "abcd")
+            self.assertNotIn(agent_base.BUNDLE_SIG, t.getnames())
+        ok, why = agent_workspace.WorkspaceMixin._bundle_checked(tar, {"release_key": pub})
+        self.assertFalse(ok, "a pinned node takes nothing of it, root's tools included")
+        self.assertEqual(os.readlink(os.path.join(tools, "current")), "abcd")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""The machine's power and its own packages (R164 step 3): the agent reads
+"""The machine's power and its own packages: the agent reads
 the UPS through NUT and counts the host's package updates once an hour,
 the host-update job runs apt and restarts only when asked, and the
 controller keeps both to their shape, puts the battery and the updates on
@@ -107,6 +107,35 @@ class TheAgent(unittest.TestCase):
             self.assertIn("whole image", job.text())
 
 
+    def test_the_count_and_the_update_job_never_run_apt_at_once(self):
+        a = self.A()
+        pw = self.pw
+        counted = []
+        kept = {"host_updates": {"pending": 5, "security": 0, "checked": 1}}
+
+        def sh(job, argv, timeout=0, **kw):
+            # The hour has passed and a census is due while the job's apt runs.
+            counted.append(pw.host_updates_now(dict(kept)))
+            counted.append(pw.host_updates_now({}))
+            return 0
+        a._sh = sh
+        with mock.patch.object(pw.shutil, "which", return_value="/usr/bin/apt-get"), mock.patch.object(pw.os, "geteuid", return_value=0), \
+             mock.patch.object(pw, "os_release", return_value={}), mock.patch.object(pw, "save_state"), \
+             mock.patch.object(pw.os.path, "exists", return_value=False), mock.patch.object(pw, "_out") as apt:
+            self.assertEqual(a._apply_host_update(Job(), {}), ("succeeded", 0))
+            apt.assert_not_called()
+            self.assertEqual(counted[:2], [{"pending": 5, "security": 0, "checked": 1, "reboot": False}, {}],
+                             "what was kept is answered, and nothing where nothing was")
+            # The job over, the count runs again, and a count that raises gives apt back.
+            apt.return_value = SIM
+            self.assertEqual(pw.host_updates_now({})["pending"], 3)
+            apt.side_effect = OSError("no apt")
+            with self.assertRaises(OSError):
+                pw.host_updates_now({})
+            self.assertTrue(pw._APT.acquire(False))
+            pw._APT.release()
+
+
 class TheController(unittest.TestCase):
     def test_the_census_keeps_the_ups_and_the_updates_to_their_shape(self):
         import nodes
@@ -135,6 +164,16 @@ class TheController(unittest.TestCase):
         own["reported"]["ups"]["answers"] = True
         with mock.patch.object(nodes, "node_list", return_value=[own]):
             self.assertEqual([(r["what"], r["bad"]) for r in nodes.power_attention()], [("low", True)])
+
+    def test_any_node_s_packages_are_on_the_bell_its_ups_the_own_machine_s_alone(self):
+        # A node whose agent counts its packages is on the bell
+        # with them, where only the controller's own machine was.
+        import nodes
+        other = {"id": "n2", "name": "box", "kind": "agent", "live": True, "config": {},
+                 "reported": {"ups": {"answers": True, "status": "OB"}, "host_updates": {"pending": 2, "security": 1, "reboot": False, "checked": 1}}}
+        with mock.patch.object(nodes, "node_list", return_value=[other]):
+            got = nodes.power_attention()
+        self.assertEqual([(r["kind"], r["what"], r["key"]) for r in got], [("host", "security", "host:security:n2:1")])
 
     def test_the_verb_is_the_own_machines_and_never_the_images(self):
         import nodes

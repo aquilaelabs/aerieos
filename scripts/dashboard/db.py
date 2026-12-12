@@ -16,10 +16,13 @@ The one-way doors this module owns were paid when the store first landed
   * nothing in the schema assumes one operator: pools, token kinds and
     principals are data, not booleans (door 8).
 
-Storage is /config/builderbot.db, SQLite. The notebook's JSON files are NOT this module's business: they
+Storage is /config's database file, SQLite: today's name ({slug}.db, the
+table's slug) on a new install, the name it had where an install made it
+before (product.found). The notebook's JSON files are NOT this module's business: they
 are small, human-edited and read whole, and they stay where they are.
 """
 
+import sys
 import contextlib
 import hashlib
 import hmac
@@ -30,6 +33,9 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product
 
 HERE = Path(__file__).resolve().parent
 MIGRATIONS = HERE / "migrations"
@@ -56,7 +62,15 @@ def open_readonly(state):
     For `aerie nodes` and anything else that looks without being the boot: a
     read-only caller mutating the store on its way in would make "look at
     the list" a write, and two processes racing the boot's.
+
+    A store that is not there yet is not made by a look: opening one makes
+    its file, and a boot hook's look at a new machine's /config, landing
+    before the controller's first start read that folder, left a database
+    there for the state gate to take as an old build's, so the controller
+    never started on that machine. Raises FileNotFoundError instead.
     """
+    if not product.found(Path(state), DB_NAME).is_file():
+        raise FileNotFoundError(f"{product.found(Path(state), DB_NAME)} is not there yet: the controller makes it at its first start")
     globals()["STATE"] = Path(state)
     globals()["_audit_key"] = None
     _open()
@@ -65,9 +79,12 @@ def open_readonly(state):
 # ---------------------------------------------------------------------------
 # the engine
 
+# The database file's name, with the slug it is made under (product.found).
+DB_NAME = "{slug}.db"
+
 def _open():
     global _db
-    dbfile = STATE / "builderbot.db"
+    dbfile = product.found(STATE, DB_NAME)
     dbfile.parent.mkdir(parents=True, exist_ok=True)
     _db = sqlite3.connect(dbfile, check_same_thread=False)
     _db.row_factory = sqlite3.Row
@@ -98,8 +115,8 @@ def transaction():
     """What is read and what is then written, as one: the store's lock held
     from the first statement to the last and one commit when the outermost
     leaves, so no other thread's statement lands between a row read and the
-    write decided by it, and a stop half-way leaves none of it (R227 step
-    14). Whatever raises out of the outermost takes all of it back. One
+    write decided by it, and a stop half-way leaves none of it.
+    Whatever raises out of the outermost takes all of it back. One
     inside another is the same transaction."""
     global _held, _held_by
     with _lock:
@@ -125,8 +142,49 @@ def _rows(sql, args=()):
 # ---------------------------------------------------------------------------
 # migrations
 
+def script(text, version=None, name=""):
+    """A numbered migration's SQL (statemigrations/NNNN_*.sql, run by
+    stateversion in the one sequence): its statements in one
+    transaction, all or none. With its number it is recorded in
+    schema_migrations in that same transaction, as the first ten are, so
+    the database says by itself which schema it holds, whatever became of
+    the stamp beside it."""
+    with _lock, _whole():
+        for stmt in _statements(text):
+            _db.execute(stmt)
+        if version is not None:
+            _db.execute("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied INTEGER NOT NULL)")
+            _db.execute("INSERT OR REPLACE INTO schema_migrations (version, name, applied) VALUES (?, ?, ?)",
+                        (int(version), str(name), int(time.time())))
+
+
+@contextlib.contextmanager
+def _whole():
+    """One migration as one transaction, its CREATE and ALTER statements
+    with its rows. The connection opens a transaction by itself only before
+    a statement that changes rows, so one that changes the schema would
+    otherwise be committed as it ran and stay behind a later statement's
+    failure, for the next start to stop on as a table that already exists.
+    Begun here by name, SQLite holds the schema's changes in the transaction
+    too: whatever raises takes all of it back, and a process killed inside
+    one leaves nothing of it in the file."""
+    if _db.in_transaction:
+        _db.commit()
+    _db.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        _db.rollback()
+        raise
+    _db.commit()
+
+
 def migrate():
-    """Apply every migrations/NNNN_*.sql not yet applied, in order.
+    """Apply every migrations/NNNN_*.sql not yet applied, in order: the
+    schema every supported install has (0001 to 0010, which 0.9.0's first
+    releases carry), for a database made new. migrations/ takes no new file
+    (aerie lint): a later change to the schema is a numbered migration in
+    statemigrations/, run with /config's in one sequence.
 
     Numbered files, run inside one transaction each, recorded in a table of
     their own: the same shape at both tiers, and the discipline door 6 hangs
@@ -144,25 +202,22 @@ def migrate():
             version = int(f.name[:4])
             if version in done:
                 continue
-            try:
-                for stmt in _statements(f.read_text(encoding="utf-8")):
+            text = f.read_text(encoding="utf-8")
+            with _whole():
+                for stmt in _statements(text):
                     _db.execute(stmt)
                 _db.execute(
                     "INSERT INTO schema_migrations (version, name, applied) "
                     "VALUES (?, ?, ?)", (version, f.name, int(time.time())))
-                _db.commit()
-            except sqlite3.Error:
-                _db.rollback()
-                raise
 
 
 def checkpoint():
     """The write-ahead log folded into the database, so a copy of the file
-    alone is whole (a move's bundle, B601)."""
+    alone is whole (a move's bundle)."""
     fold()
 
 
-# How often the log is folded on its own (B654). A minute: what a hard kill
+# How often the log is folded on its own. A minute: what a hard kill
 # can lose at most, and a fold of a minute's frames is milliseconds.
 FOLD_S = 60
 
@@ -170,11 +225,11 @@ FOLD_S = 60
 def fold():
     """The write-ahead log folded into the database file and cut back to
     nothing, so the file alone is the state: every minute and on a clean
-    stop (B654). SQLite folds on its own only at a thousand pages, and on
+    stop. SQLite folds on its own only at a thousand pages, and on
     a mount where the index it keeps beside the log is not trusted across
     a restart (a /mnt/user path, FUSE: a container re-created there came
     back with the state of the last fold, 25 minutes before, and both
-    nodes' rotated tokens unknown, 3 Nov) that is 25 minutes gone. A reader
+    nodes' rotated tokens unknown) that is 25 minutes gone. A reader
     half-way through leaves the fold to the next minute: (busy, frames,
     folded) as SQLite says it, or (0, 0, 0) with no store open."""
     if _db is None:
@@ -191,7 +246,7 @@ def fold():
 
 def through():
     """What was just committed, in the database file before anybody is told
-    of it (R227 step 7): a token handed to a node, at its enrollment and at
+    of it: a token handed to a node, at its enrollment and at
     each rotation. The store commits to its log and syncs that at a fold
     (the synchronous setting is NORMAL: FULL would sync on every heartbeat,
     which on a FUSE /config is the page waiting on the disk all day), so the
@@ -205,7 +260,7 @@ def through():
 
 
 def start_folding(every=FOLD_S):
-    """The minute loop that folds (B654), a daemon thread beside the server's others."""
+    """The minute loop that folds, a daemon thread beside the server's others."""
     def loop():
         while True:
             time.sleep(every)
@@ -273,7 +328,7 @@ _audit_key = None
 def _audit_mac_key():
     """The install's own key for the audit's digests, made once beside the
     database: a plain hash of a body holding one short secret (a backup's
-    password) could be guessed offline by anyone reading the audit (B726);
+    password) could be guessed offline by anyone reading the audit;
     keyed, the same parameters still read as the same digest here."""
     global _audit_key
     if _audit_key is None:
@@ -338,7 +393,7 @@ def prune_audit():
 
 
 def audit_page(n=100, before=0, principal="", target=""):
-    """A page of the audit for the Audit page (R158 step 8), newest first:
+    """A page of the audit for the Audit page, newest first:
     the rows before `before` (a unix time, 0 for now), by one principal
     and one target where asked, with how many match in all."""
     where, args = [], []

@@ -1,8 +1,8 @@
-"""The Library (R170): everything an AerieOS installs or runs, as one
+"""The Library: everything an AerieOS installs or runs, as one
 list of one shape, for one node. The toolchains the catalog offers with
 what the node's store holds (toolchains.payload_for_node), the coding
-agents with their version against the latest (agentcode.rows), the tool
-packs a person added (among the toolchain rows, by their tier), the apps
+agents and the tool packs kept here (among the toolchain rows, each by its
+pack's own kind and tier), the apps
 kept here from the catalog or added by a person (nasapps.catalog; none is
 shipped), the vetted catalog's entries not yet added
 (catalogindex) and the companions a person downloads (apps.view), each a
@@ -20,31 +20,12 @@ import agents
 import packformat
 
 KINDS = ("toolchain", "agent", "pack", "service", "app", "companion")
-# Who stands behind a card, as a person reads it (the operator, 12 Nov):
+# Who stands behind a card, as a person reads it:
 # AerieOS's own shipped rows and the packs its maintainers wrote are both
 # Packaged by Aerie, a verified vendor's own pack is Verified, anybody's pack
 # the maintainers reviewed is Vetted, and what a person added themselves is
 # Sideloaded. The row's `tier` is the first word of each.
 TIER_WORDS = {"official": "Packaged by Aerie", "verified": "Verified", "vetted": "Vetted", "url": "Sideloaded", "here": "Sideloaded", "sideloaded": "Sideloaded"}
-
-
-# Who a shipped coding agent is by where its row names no provider: OpenCode
-# runs any provider's model and is Anomaly's.
-AGENT_MAKERS = {"open": "Anomaly"}
-
-
-def _an(w):
-    """"a" or "an" before a word, by its sound (Any model, OpenCode, xAI)."""
-    return ("an " if w[:1].upper() in "AEIOU" or (w[:1] == "x" and w[1:2].isupper()) else "a ") + w
-
-
-def _agent_about(provider):
-    """What an agent's card says it is: a Claude session's, a ChatGPT
-    session's; Any model's is a session on any model, which "an Any model
-    session" did not say."""
-    if provider.lower().startswith("any "):
-        return f"What a session on {provider.lower()} runs on the node."
-    return f"What {_an(provider)} session runs on the node."
 
 
 def service_values(fields, status):
@@ -78,7 +59,7 @@ def repo_of(catalog_url):
     return u.rsplit("/", 1)[0] if u.endswith((".json", ".sig")) else u.rstrip("/")
 
 
-# No app is shipped (R238): one is a card because the catalog's signed index
+# No app is shipped: one is a card because the catalog's signed index
 # lists it or because it is kept here. An install that has read no index
 # and keeps none says so in a line where the Apps would be.
 NO_APPS = "No app is offered: the catalog could not be read, and none is kept here."
@@ -94,9 +75,9 @@ def _tier(t):
     return "official" if t in ("official", "aerie", "") else t if t in ("verified", "vetted") else "sideloaded"
 
 
-def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(), pack_values=None, pack_mine=None):
+def rows(node_payload, apps, catalog_index, companions, services=(), pack_values=None, pack_mine=None):
     """The one list, in the page's order: agents, toolchains, packs, the
-    services (R172: a deployed thing of AerieOS's, its configuration on
+    services (a deployed thing of AerieOS's, its configuration on
     the card), apps, the catalog's offers, the companions. `services` is
     [{manifest, status, ready, all_projects}] and `pack_values` {pack name:
     its answers on this node} for the packs with a config block."""
@@ -107,13 +88,13 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
     # this build's is read at the older pin it keeps for it, and nothing
     # is said of the newer one.
     entries = packformat.taken(catalog_index)
-    # Who each tool is by (the operator, 12 Nov), for its card to name beside
+    # Who each tool is by, for its card to name beside
     # the tier: a shipped row's own word, a coding agent's provider, and for
     # what the signed catalog lists, the entry's. Never a sideloaded pack's
     # own claim: what nobody vetted does not get to say whose it is.
     said = {e["name"]: e.get("maker", "") for e in entries}
     # ...and this person's own answers, for the fields a pack scopes to a
-    # person (R172 step 5): None where it asks none of them, or they may not.
+    # person: None where it asks none of them, or they may not.
     pack_mine = pack_mine or {}
     tc = node_payload or {}
     plat = str(tc.get("platform") or "")
@@ -124,21 +105,13 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
     # ...and the job's own names it has not reached: until its agent says
     # which it is on, the first is the one it works on and the rest wait. A
     # card pressed read as not pressed until then, its Software update still
-    # offered while the Jobs page said it ran (the operator, 17 Nov).
+    # offered while the Jobs page said it ran.
     if job.get("running") and job.get("action") != "check":
         ahead = [str(x) for x in job.get("queue") or []]
         if not busy_on and ahead:
             busy_on = ahead[0]
         waiting |= set(ahead) - {busy_on}
-    for r in agent_rows or []:
-        out.append({"kind": "agent", "tier": "official", "name": r["name"], "label": r.get("label") or r["name"], "agent": r.get("agent", ""),
-                    "maker": AGENT_MAKERS.get(r.get("agent", "")) or getattr(agents.get(r.get("agent", "")), "provider", "") or "",
-                    "about": _agent_about(r.get("for") or r.get("label") or ""), "platforms": [],
-                    "installed": bool(r.get("installed")), "version": r.get("installed") or "", "latest": r.get("latest") or "",
-                    "update": r.get("state") == "update", "running": bool(r.get("running")), "doing": r.get("action") or "",
-                    "error": r.get("error") or "",
-                    "verb": "update" if r.get("state") == "update" else ("" if r.get("installed") else "install")})
-    # What is the machine's own rather than the store's (R102, step 5): the
+    # What is the machine's own rather than the store's: the
     # NVIDIA driver and the container toolkit where the node has the card,
     # as toolchain rows carrying their machine record for the card's lines
     # and the driver's version pick.
@@ -158,23 +131,42 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
                     "verb": "" if not m.get("managed") else "update" if m.get("newer") else ("" if here else "install")})
     packs_here = set()
     # The index's pin of each pack it offers: one kept from it at another
-    # commit is offered the new pin on its row (R169 step 4).
+    # commit is offered the new pin on its row.
     # A pin written in a format past this build's is no update to offer:
     # the pin compared is the one this build takes, so a pack kept from an
     # entry's older pin is offered its newer one only by a build that reads it.
     pins = {e["name"]: e for e in entries
-            if e.get("kind", "pack") == "pack" and not e.get("withdrawn") and not _too_new(e, catalog_index)}
+            if packformat.packed(e) and not e.get("withdrawn") and not _too_new(e, catalog_index)}
     for i in tc.get("items") or []:
         pack = i.get("pack")
         if pack:
             packs_here.add(i["name"])
         t = _tier(pack.get("tier", "url") if pack else "official")
-        out.append({"kind": "pack" if pack else "toolchain", "tier": t, "name": i["name"], "label": i.get("label") or i["name"],
+        # What it is, in its manifest's own word (packformat.kind_of): a
+        # coding agent that comes as a pack is a coding agent's row.
+        kind = (pack.get("kind") or ("agent" if pack.get("agent") else "pack")) if pack else "toolchain"
+        version, latest, behind = i.get("version") or "", i.get("latest") or "", i.get("state") == "update"
+        repin = _repin(pack, pins.get(i["name"])) if pack else None
+        if pack:
+            # A pack's copy on a node is known by the commit it was made
+            # from; what a person reads is its tool's version, where the
+            # pack as kept names one: the node's when its copy is the pack
+            # as kept, and what an update brings when it is behind it.
+            if pack.get("version") and i.get("installed") and not behind and not i.get("unknown"):
+                version = pack["version"]
+            if pack.get("version") and behind:
+                latest = pack["version"]
+            # The index pinning a newer commit is an update of what is
+            # installed here like any other, counted and offered as one;
+            # which version it brings is read when Update is pressed.
+            if repin and i.get("installed"):
+                behind, latest = True, "newer"
+        out.append({"kind": kind, "tier": t, "name": i["name"], "label": i.get("label") or i["name"],
                     "maker": "" if t == "sideloaded" else i.get("maker") or said.get(i["name"].replace(":", "-"), ""),
                     "credits": [] if t == "sideloaded" else i.get("credits") or [],
                     "about": i.get("about") or "", "platforms": i.get("platforms") or [], "terms": i.get("terms") or [],
-                    "installed": bool(i.get("installed")), "unknown": bool(i.get("unknown")), "version": i.get("version") or "",
-                    "latest": i.get("latest") or "", "update": i.get("state") == "update", "updatable": bool(i.get("updatable")),
+                    "installed": bool(i.get("installed")), "unknown": bool(i.get("unknown")), "version": version,
+                    "latest": latest, "update": behind, "updatable": bool(i.get("updatable")),
                     "running": busy_on == i["name"], "doing": job.get("action") or "" if busy_on == i["name"] else "",
                     "queued": i["name"] in waiting and busy_on != i["name"],
                     "size": i.get("size") or "", "wrong_platform": i.get("wrong_platform") or "", "pinned": i.get("pinned_by") or i.get("pinned") or [],
@@ -185,23 +177,28 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
                     "held": i.get("held"),
                     # ...and each download it declares, as a page reads one: {to, url, held, sha256, keys, sig, platform}.
                     "downloads": i.get("downloads") or [],
-                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "disabled")} if pack else None,
-                    # What it asks for per node, and what it has been given here (R172).
+                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "bundled", "disabled", "runs", "steps", "fetch")} if pack else None,
+                    # A coding agent that is told nothing about the aerie verbs, and why, where its manifest says so.
+                    **({"asks": agents.allow_says(i["name"])} if kind == "agent" and agents.allow_says(i["name"]) else {}),
+                    # What it asks for per node, and what it has been given here.
                     "config": i.get("config") or [], "values": pack_values.get(i["name"]) if i.get("config") else None,
                     "mine": pack_mine.get(i["name"]),
-                    "repin": _repin(pack, pins.get(i["name"])) if pack else None,
-                    # A pack that brings a coding agent is its card under Coding
-                    # agents (R169 step 9), installed and updated as a pack.
-                    **({"group": "agent"} if pack and pack.get("agent") else {}),
-                    # Its own icon's address, the pin in it so an update is a new one (R182).
-                    "icon": f"/api/pack-icon?name={i['name']}&v={str(pack.get('commit') or '')[:12]}" if pack and pack.get("icon") else "",
-                    "verb": "update" if i.get("state") == "update" else ("" if i.get("installed") else "install")})
+                    "repin": repin,
+                    # A coding agent this install does not list with its
+                    # agents, and why: one from a pack added here, where the
+                    # install's own setting does not offer those to sessions.
+                    **({"unoffered": UNOFFERED} if pack and kind == "agent" and not pack.get("agent") else {}),
+                    # Its own icon's address, the pin in it so an update is a new one;
+                    # a shipped toolchain's by the stamp of the file its row names.
+                    "icon": f"/api/pack-icon?name={i['name']}&v={str(pack.get('commit') or '')[:12]}" if pack and pack.get("icon")
+                    else f"/api/pack-icon?name={i['name']}&v={i['icon']}" if not pack and i.get("icon") else "",
+                    "verb": "update" if behind else ("" if i.get("installed") else "install")})
     for s in services or []:
         m, st = s.get("manifest") or {}, s.get("status") or {}
         deployed = bool(st.get("deployed"))
         out.append({"kind": "service", "tier": "official", "name": m.get("name", ""), "label": m.get("label") or m.get("name", ""),
                     "maker": packformat.maker_of(m) or said.get(m.get("name", ""), ""), "credits": packformat.credits_of(m),
-                    "about": m.get("about") or "", "platforms": m.get("platforms") or [], "terms": [],
+                    "about": m.get("about") or "", "platforms": m.get("platforms") or [], "terms": m.get("terms") or [],
                     "installed": deployed, "unknown": False, "version": "", "latest": "", "update": False,
                     "running": bool(st.get("job")), "doing": "deploy" if st.get("job") else "",
                     "service": (m.get("service") or {}).get("kind", ""), "config": m.get("config") or [],
@@ -218,25 +215,25 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
                     "port": a.get("port"), "media": bool(a.get("media")), "secrets": a.get("secrets") or [],
                     # Its compose file as the catalog holds it, and the blanks New container fills (step 2).
                     "compose": a.get("compose") or "", "blanks": sorted(set(re.findall(r"\$\{([A-Z_]+)\}", a.get("compose") or ""))),
-                    # ...what its panel asks for, its network and whether it is going (R238).
+                    # ...what its panel asks for, its network and whether it is going.
                     "fields": a.get("fields") or [], "own": a.get("own") or [], "network": a.get("network") or "", "going": a.get("going") or "",
                     "icon": a.get("icon") or "",
                     # What its images are held to (pack format 5): {word, why}, pinned when every one has its digest.
                     "held": a.get("held"),
                     "installed": False, "version": "", "latest": "", "update": False, "running": False, "verb": "install"})
     # The shipped rows by the names the catalog gives them (a toolchain's
-    # colon as a hyphen, an agent by its id): an official entry naming one is
-    # that row, listed once (R170 step 6).
-    shipped = {i["name"].replace(":", "-") for i in tc.get("items") or []} | {r.get("agent", "") for r in agent_rows or []}
+    # colon as a hyphen): an official entry naming one is that row, listed
+    # once.
+    shipped = {i["name"].replace(":", "-") for i in tc.get("items") or []}
     app_ids = {a["id"] for a in apps or []}
     for e in entries:
         # One added already is among the items with its pack; one the catalog
         # withdrew is not offered (the bell says so to an install that holds it).
         if e["name"] in packs_here or e.get("withdrawn") or (e.get("tier") == "official" and e["name"] in shipped):
             continue
-        # A Docker app in the catalog (R170 step 7): an Apps card until it is
+        # A Docker app in the catalog: an Apps card until it is
         # kept here, its Install keeping it and opening New container; a
-        # service is its own row (R172).
+        # service is its own row.
         if e.get("kind") == "app":
             if e["name"] not in app_ids:
                 out.append({"kind": "app", "tier": _tier(e.get("tier")), "name": e["name"], "label": e.get("label") or e["name"], "about": e.get("about") or "",
@@ -250,7 +247,7 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
             continue
         if e.get("kind") == "service":
             continue
-        out.append({"kind": "pack", **({"group": "agent"} if e.get("agent") is True else {}), "tier": _tier(e.get("tier")), "name": e["name"], "label": e.get("label") or e["name"], "about": e.get("about") or "",
+        out.append({"kind": packformat.kind_of(e), "tier": _tier(e.get("tier")), "name": e["name"], "label": e.get("label") or e["name"], "about": e.get("about") or "",
                     "maker": e.get("maker", ""), "framework": e.get("framework", ""),
                     "platforms": e.get("platforms") or [], "installed": False, "version": "", "latest": e.get("commit", "")[:12], "update": False,
                     "running": False, "catalog": {"url": e["url"], "commit": e["commit"], "sha256": e["sha256"], "path": e.get("path", "")}, "verb": "add",
@@ -266,15 +263,15 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
                     "platforms": [], "installed": False, "version": c.get("version") or "", "latest": "", "update": False, "running": False,
                     "dev": bool(c.get("dev")), "download": first, "files": c.get("files") or [], "absent": c.get("absent") or "",
                     "verb": "download" if first else ""})
-    # A card not for this node (R170 step 9, the operator, 28 Oct: Xcode on
+    # A card not for this node (Xcode on
     # a Linux node): judged here for every row with a platforms list, the
     # toolchains' own verdict kept; the page leaves it out and counts it.
-    # What each is about and when the catalog added it (R256), where its
+    # What each is about and when the catalog added it, where its
     # index entry says: a shipped toolchain's and a kept pack's as well as
     # an offer's, by name.
     told = {e["name"]: e for e in entries}
     for r in out:
-        e = told.get(r["name"]) if r["kind"] != "agent" and r["kind"] != "companion" else None
+        e = told.get(r["name"]) if r["kind"] != "companion" else None
         if e and e.get("topics"):
             r["topics"] = list(e["topics"])
         if e and e.get("added"):
@@ -285,7 +282,7 @@ def rows(node_payload, agent_rows, apps, catalog_index, companions, services=(),
         if not r["wrong_platform"] and plat and r.get("platforms") and not _supports(r["platforms"], plat):
             r["wrong_platform"] = f"not for this node ({plat}): {', '.join(r['platforms'])}"
         # The toolchains' own verdict names the platforms alone: said as
-        # the rest are, now a card for another system can be shown (R256).
+        # the rest are, now a card for another system can be shown.
         elif r["wrong_platform"] and not r["wrong_platform"].startswith("not for"):
             r["wrong_platform"] = f"not for this node{f' ({plat})' if plat else ''}: {r['wrong_platform']}"
     return out
@@ -298,10 +295,10 @@ fits = lambda manifest: True    # noqa: E731
 
 def _too_new(e, index):
     """Why this build does not take a catalog entry, or "": its format is
-    past the one this build reads (R234), named with the first AerieOS that
+    past the one this build reads, named with the first AerieOS that
     reads it where the index says; or it says the AerieOS release lines it
     works with and this build's is not one of them. Such an entry is not
-    listed on the Library at all (the operator, 12 Nov): the page counts
+    listed on the Library at all: the page counts
     them in its head, so a person knows another AerieOS would show more."""
     fmt = packformat.of(e) or 1
     why = packformat.too_new(fmt, ((index or {}).get("formats") or {}).get(str(fmt), ""))
@@ -336,7 +333,12 @@ def _supports(platforms, plat):
     return any(x == plat or x == f"{o}/*" for x in platforms)
 
 
-# ---- browsing it (R256) ----
+# Why a coding agent from a pack added here is not among the agents a
+# session may start, said on its card.
+UNOFFERED = ("Not offered to sessions: a coding agent from a pack added here is listed only where "
+             "Controller settings, Vetted catalog offers those.")
+
+# ---- browsing it ----
 
 # How many cards a shelf on the front page shows, and the most a list asks
 # for at once.
@@ -344,12 +346,8 @@ SHELF = 8
 PAGE_MOST = 60
 SORTS = ("match", "name", "added")
 STANDS = {"installed": lambda r: bool(r.get("installed")),
-          "update": lambda r: bool(r.get("update") or r.get("repin"))}
+          "update": lambda r: bool(r.get("update"))}
 TIER_ORDER = {"official": 0, "verified": 1, "vetted": 2, "sideloaded": 3}
-
-
-def _group(r):
-    return r.get("group") or r.get("kind")
 
 
 def _words(q):
@@ -393,14 +391,14 @@ def _front_order(r):
 
 
 def browse(rows, q="", kind="", topic="", tier="", here=True, sort="", offset=0, limit=30, kinds=()):
-    """One look at the Library for the page (R256): the rows narrowed by the
+    """One look at the Library for the page: the rows narrowed by the
     words, the kind (or Installed or Updates), the topic and the source,
     and, while `here`, to what runs on the node; the count for every chip
     and topic under the other narrowings; how many the node's platform hid;
     and either the front page's shelves (nothing narrowed) or one page of
     the one sorted list."""
-    # An entry this AerieOS does not take is never shown (the operator, 12
-    # Nov), counted for the page's head with the rest of what it says of
+    # An entry this AerieOS does not take is never shown,
+    # counted for the page's head with the rest of what it says of
     # the node, which is about every row whatever is narrowed.
     later = [r for r in rows if r.get("too_new")]
     rows = [r for r in rows if not r.get("too_new")]
@@ -417,7 +415,7 @@ def browse(rows, q="", kind="", topic="", tier="", here=True, sort="", offset=0,
 
     def k_ok(r, k=None):
         k = kind if k is None else k
-        return not k or (STANDS[k](r) if k in STANDS else _group(r) == k)
+        return not k or (STANDS[k](r) if k in STANDS else r.get("kind") == k)
 
     def t_ok(r, t=None):
         t = topic if t is None else t
@@ -451,7 +449,7 @@ def browse(rows, q="", kind="", topic="", tier="", here=True, sort="", offset=0,
         out["here"] = mine
         out["shelves"] = []
         for k in kinds:
-            of = sorted((r for r, _ in matched if _group(r) == k), key=_front_order)
+            of = sorted((r for r, _ in matched if r.get("kind") == k), key=_front_order)
             if of:
                 out["shelves"].append({"kind": k, "total": len(of), "rows": of[:SHELF]})
         return out

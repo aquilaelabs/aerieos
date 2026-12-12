@@ -1,6 +1,5 @@
 """A session's helpers run nothing a session wrote outside its view, and an
-account enters only the spaces the controller granted it (R240 steps 3 and
-4; the audit of 13 Nov).
+account enters only the spaces the controller granted it.
 
 bb-session worktree ran git outside every view on a repository a session
 writes, with two configuration keys switched off: laying a worktree's files
@@ -79,6 +78,28 @@ class Grants(unittest.TestCase):
         self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
         with open(path) as f:
             self.assertEqual(sorted(json.load(f)["alpha"]["reads"]), ["libs", "tools"])
+
+    def test_a_worktree_is_made_only_for_a_space_the_account_was_granted(self):
+        import collections
+        user = collections.namedtuple("P", "pw_name")(session.ACCOUNT_USER + ME[2:])
+        c = {"ACCOUNT_USERS": "on", "WORKSPACE": os.path.join(self.d, "workspace")}
+        os.makedirs(os.path.join(c["WORKSPACE"], "alpha-site"))
+
+        def ask(project):
+            with mock.patch.dict(os.environ, {"SUDO_UID": "64001"}), mock.patch.object(session.os, "geteuid", lambda: 0), \
+                    mock.patch.object(session.pwd, "getpwuid", lambda uid: user), \
+                    mock.patch.object(session, "agent_ids", lambda c: ("claude",)), \
+                    self.assertRaises(session.Refused) as e:
+                session.worktree(c, [project, "claude", "1", "claude/x"])
+            return str(e.exception)
+        self.assertIn(f"granted {ME} no terminal on alpha", ask("alpha"), "nothing granted yet")
+        session.grant_keep(ME, {"uid": ME, "project": "alpha", "works": ["alpha-site"], "reads": ["libs"]})
+        # Past the grant, to the next check: the scratch folder holds no repository.
+        self.assertIn("alpha is not a repository here", ask("alpha"))
+        self.assertIn("alpha-site is not a repository here", ask("alpha-site"), "a space it works in is granted with it")
+        self.assertIn("no terminal on libs", ask("libs"), "a space it only reads is not")
+        self.assertIn("no terminal on beta", ask("beta"))
+        self.assertFalse(os.path.exists(os.path.join(c["WORKSPACE"], ".worktrees")), "a refusal made nothing")
 
     def test_an_answer_that_names_no_space_or_no_account_keeps_nothing(self):
         for account, got in ((ME, {}), (ME, {"project": "../etc"}), ("root", {"project": "alpha"}), ("", {"project": "alpha"})):
@@ -161,7 +182,7 @@ class Launcher(unittest.TestCase):
     def test_an_accounts_terminal_server_reads_nothing_from_its_home(self):
         with open(os.path.join(ROOT, "scripts", "dashboard", "bb-tty"), encoding="utf-8") as f:
             src = f.read()
-        start = src.index('if [ -n "${BB_TTY_GRANT:-}" ]; then\n    BB_TMUX_OWN=')
+        start = src.index('if [ -n "${AERIE_TTY_GRANT:-}" ]; then\n    AERIE_TMUX_OWN=')
         block = src[start:src.index("fi\n", start) + 3].replace("${0%/*}", "/bundle/scripts/dashboard")
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
@@ -174,7 +195,7 @@ class Launcher(unittest.TestCase):
         path = d + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")
         # Started by the root helper for an account's own user: the grant is in its environment.
         p = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False,
-                           env={"PATH": path, "BB_TTY_GRANT": '{"uid": "u_0123abcd"}'})
+                           env={"PATH": path, "AERIE_TTY_GRANT": '{"uid": "u_0123abcd"}'})
         self.assertEqual(p.returncode, 0, p.stderr)
         lines = p.stdout.splitlines()
         self.assertEqual(lines[0], f"{d}/tmux -f /bundle/scripts/dashboard/../lib/tmux.conf start-server global=unset")

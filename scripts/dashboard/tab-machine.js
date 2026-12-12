@@ -1,13 +1,13 @@
 "use strict";
-// This controller (R90 step 8, split the operator, 9 Nov): on a bare-metal
+// This controller (split the operator): on a bare-metal
 // install, what is the controller's and not the node's, in the Controller
 // rail group: the head (the release this install runs, how long it has been
-// up, a held start's Start), the Updates section (Controller settings' own,
-// R90 step 5) and the older versions kept to boot. The machine as a node is
+// up, a held start's Start), the Updates section (Controller settings' own)
+// and the older versions kept to boot. The machine as a node is
 // the Nodes page's row like any node's, with the sections only it carries
 // (machineNodeSections). The container edition has no own machine and says
 // so if the page is opened.
-// Chrome from docSurface(); the hard rules are uniform.mjs's.
+// Chrome from docSurface; the hard rules are uniform.mjs's.
 
 function openMachineTab(what){
   if (what) sectOpen["nodes:" + what] = true;
@@ -19,6 +19,13 @@ function openMachineTab(what){
 function ownMachine(){
   return (nodesList || []).find(n => n.config?.own && n.state !== "retired") || null;
 }
+// ...and only where the install's own marker says the controller runs on a
+// machine of its own (the status read's bare_metal), never guessed from a
+// row: what first run waits for and what a group's header says of a
+// controller with no other node.
+function ownMachineHere(){
+  return state?.bare_metal ? ownMachine() : null;
+}
 
 // The own node's row on the Nodes page, as an address.
 function ownNodeAt(){
@@ -29,10 +36,10 @@ function machineHead(n){
   const r = n.reported || {};
   const img = state?.image || {};
     const wall = r.session?.up ? "in force" : r.session?.why ? `down: ${r.session.why}` : n.live ? "not reported yet" : "";
-  // A held start (R56 step 9): Start lifts it. Holding the next one is the
-  // checkbox beside Reboot and Shut down (R161 step 11).
+  // A held start: Start lifts it. Holding the next one is the
+  // checkbox beside Reboot and Shut down.
   const h = state?.held || {};
-  // Beside it, Check parity once the array is up (R163 step 15): the
+  // Beside it, Check parity once the array is up: the
   // check runs after the start, never holding it; an old system's array
   // adopted as it is waits until it is taken over, its parity not ours.
   const ar = r.array || {}, oldParity = (state?.firstboot?.adopt?.want?.parity || []).length;
@@ -40,12 +47,13 @@ function machineHead(n){
     ? `<label class="ndcap"><input type="checkbox" id="heldVerify"> Check parity once the array is up</label>`
     : oldParity ? `<label class="ndcap"><input type="checkbox" disabled> Check parity <span class="sub dim">waits until the array is taken over: its parity is the old system's until then</span></label>` : "";
   const actions = h.held ? `${verify}<button type="button" class="primary" data-heldstart title="${esc((h.why || []).join("; "))}">Start</button>` : "";
-  return pageHead({title: n.name, pills: `<span class="tag ndown">this machine</span> ${nodeStatePill(n)}${h.held ? ` <span class="pill bad">held</span>` : ""}`, actions, facts: [
+  return pageHead({about: true, title: n.name, pills: `<span class="tag ndown">this machine</span> ${nodeStatePill(n)}${h.held ? ` <span class="pill bad">held</span>` : ""}`, actions, facts: [
     ["System", [r.os, r.hostname && r.hostname !== n.name ? r.hostname : ""].filter(Boolean).join(" · ")],
     ["Release", `${img.version || "unstamped"}${img.rev ? ` (${img.rev.slice(0, 7)})` : ""}`],
-    // AerieOS (R160 step 4): the image, the slot this boot came from
+    // AerieOS: the image, the slot this boot came from
     // and the one that boots next when an update has been written.
-    ...(r.os_image?.version ? [["Image", `AerieOS ${r.os_image.version}, slot ${r.os_image.slot || "?"}${r.os_image.next && r.os_image.next !== r.os_image.slot ? `; slot ${r.os_image.next} boots next: restart to finish the update` : r.os_image.trial ? "; on trial until the health check marks it good" : ""}${r.os_image.fell_back ? `; ${r.os_image.fell_back}` : ""}`]] : []),
+    ...(r.os_image?.version ? [["Image", `AerieOS ${r.os_image.version}, slot ${r.os_image.slot || "?"}${r.os_image.next && r.os_image.next !== r.os_image.slot ? `; slot ${r.os_image.next} boots next: restart to finish the update` : r.os_image.trial ? "; on trial until the health check marks it good" : ""}${r.os_image.fell_back ? `; ${r.os_image.fell_back}` : ""}${
+      r.os_image.damaged ? "; a block of its root no longer verifies (a failing disk, or the slot changed)" : r.os_image.sealed ? "; its root verified as it is read" : ""}`]] : []),
     ["Up", shortUptime(state?.uptime || 0)],
     ...(r.timezone ? [["Time zone", r.timezone]] : []),
     ["Sessions kept apart", wall],
@@ -61,7 +69,7 @@ function renderMachineInto(i){
     return;
   }
   if (nodesList === null){
-    drawHTML(d.list, skTpl(pageHead({title: GHOST, facts: [["System", GHOST], ["Release", GHOST], ["Up", GHOST]]})
+    drawHTML(d.list, skTpl(pageHead({about: true, title: GHOST, facts: [["System", GHOST], ["Release", GHOST], ["Up", GHOST]]})
       + docSection("nodes", "updates", "Updates", "", skRows(2))));
     loadNodes();
     return;
@@ -71,15 +79,34 @@ function renderMachineInto(i){
     drawHTML(d.list, `<div class="empty">This install's own machine is not enrolled as a node yet: the setup page shows it being set up, and the installer's --install does it (install-controller.sh --no-node leaves it out, and then there is nothing here).</div>`);
     return;
   }
+  // Everything about updating this machine, drawn here and nowhere else:
+  // the release and its channel, the update window (from
+  // Controller settings' table, as the Network page draws its groups) and
+  // the older versions kept.
+  const groups = settingsSections().filter(g => MACHINE_GROUPS.includes(g.key));
   patch(d.list, machineHead(n)
-    + (state?.release?.running !== undefined ? docSection("nodes", "updates", "Updates", state.release.newer ? `${state.release.newer} is out` : state.release.latest ? "up to date" : "", updatesSection()) : "")
+    + (state?.release?.running !== undefined ? docSection("nodes", "updates", "Updates", updatesWord(), updatesSection()) : "")
+    + groups.map(g => docSection("nodes", g.key, g.title, g.status, withRevert(g.html, g.key).replace(/<h4>[^<]*<\/h4>\s*/, ""), {cls: g.cls})).join("")
     + olderVersionsSection(n));
+  d.el.querySelectorAll("[data-srevert]").forEach(b => b.onclick = () => {
+    b.closest("details.sect")?.querySelectorAll("input, select").forEach(i => { if (i.id) delete settingsDraft[i.id]; });
+    readMoved("settings");
+    drawPanes();
+  });
+  wireSettingsSections(d.el);
+  settingsKeep(d.el);
   wireNodesTab(d.el);
   nodesReadOnly(d.el);
   wireUpdates(d.el);
   wireOlderVersions(d.el);
   wireHeld(d.el);
 }
+
+// The settings groups about updating this machine, drawn on This controller
+// where a bare-metal install has its own machine, and in Controller settings
+// otherwise, never both.
+const MACHINE_GROUPS = ["updwin"];
+const updatesOnMachine = () => !!(state?.bare_metal && state?.own_node);
 
 // What only the controller's own machine carries, among its sections on the
 // Nodes page: where it keeps things, its screen, what its stick prepared and
@@ -88,7 +115,17 @@ function machineNodeSections(n){
   return stickSection(n) + machineConsoleSection(n) + firstbootSection() + adoptSection(n) + adoptBackSection(n) + adoptAppsPointer(n);
 }
 
-// Hold the next start (R56 step 9, R161 step 11): a checkbox beside Restart
+// A press's words once its system job on this machine is in: with another
+// at work here it is queued behind that one, never refused
+// (nodes.system_job_for), and the words say so.
+// Read when the press is made; a string, or a function of the answer.
+function machineSaid(said){
+  const ahead = ndAhead(ownMachine());
+  if (!ahead) return said;
+  return j => queuedSaid(typeof said === "function" ? said(j) : said, ahead);
+}
+
+// Hold the next start: a checkbox beside Restart
 // and Shut down, ticked for the one restart that follows and shown ticked
 // while it is armed; a bare-metal install's alone.
 function holdNextBox(){
@@ -96,23 +133,30 @@ function holdNextBox(){
   const armed = !!state?.held?.armed;
   return `<label class="ndcap holdnext" title="the restart after this one comes back with nothing running, for a look first"><input type="checkbox" data-holdnextbox${armed ? " checked" : ""}> hold the next start</label>`;
 }
+// The tick is the click's, as the browser drew it; a refusal takes it back
+// and says why (drawNow), where the poll's draw, saying what it said before,
+// would have left it standing.
 function wireHoldNext(root){
   root.querySelectorAll("[data-holdnextbox]").forEach(c => c.onchange = async () => {
     const on = c.checked;
     c.disabled = true;
-    await sayPost(null, "", "/api/v1/nodes", {action: "hold-next", on},
-      on ? "the next start is held: nothing runs after the restart until Start is pressed on This controller" : "the next start runs as usual",
-      () => { readMoved("nodes"); return refresh(); });
+    const j = await drawNow(() => () => { c.checked = !on; }, () => postJSON("/api/v1/nodes", {action: "hold-next", on}));
+    if (!j.error) notify(on ? "the next start is held: nothing runs after the restart until Start is pressed on This controller" : "the next start runs as usual");
+    c.disabled = false;
+    readMoved("nodes");
+    await refresh();
   });
 }
 
-// Older versions (R201, the operator, 1 Nov): what updates pushed out of
+// Older versions: what updates pushed out of
 // their slots, each one on the boot menu. Boot this next is one visit: the
 // boot after is the version it came from again.
 function olderVersionsSection(n){
   const k = n?.reported?.os_kept;
   if (!k?.booted && !(k?.versions || []).length) return "";
-  const admin = !!state?.can?.admin, busy = (n.jobs || []).some(j => j.apply === "os-kept"), dead = busy || !n.live;
+  // Live while one runs: another is queued behind it (nodes.system_job_for)
+  // and its press says so (machineSaid); dead only with the agent away.
+  const admin = !!state?.can?.admin, busy = (n.jobs || []).some(j => j.apply === "os-kept"), dead = !n.live;
   const rows = (k.versions || []).map(v => `<div class="row" data-oskept="${esc(v.version)}"><div class="grow"><span class="name">${esc(v.version)}</span>
       <div class="sub dim">${v.mb >= 1024 ? `${(v.mb / 1024).toFixed(1)} GB` : `${v.mb} MB`}, kept ${esc(ago(v.at))}${v.state ? ", with its configuration" : ""}</div></div>
       ${admin && k.booted !== v.version ? `<div class="acts"><button type="button" data-oskeptdo="next"${dead ? " disabled" : ""}>Boot this next</button><button type="button" class="danger" data-oskeptdo="remove"${dead ? " disabled" : ""}>Remove</button></div>` : ""}</div>`).join("");
@@ -125,17 +169,17 @@ function olderVersionsSection(n){
 function wireOlderVersions(root){
   root.querySelectorAll("[data-oskeptdo]").forEach(b => b.onclick = () => pressing(b, async () => {
     const verb = b.dataset.oskeptdo, version = b.closest("[data-oskept]")?.dataset.oskept || "";
-    // Boot it next asks nothing (R265: a press asks only where its yes costs something): it is once, at the next
+    // Boot it next asks nothing (a press asks only where its yes costs something): it is once, at the next
     // restart, and nothing restarts until the person does. Remove deletes
     // the version's files, and asks.
     if (verb !== "next" && !await askYes(`Remove ${version} from this machine?\n\nIt goes from the boot menu and its files are deleted. A release can be installed again by updating to it.`,
         {title: "Remove it?", verb: "Remove", danger: true})) return;
     await sayPost(b, verb === "next" ? "Setting" : "Removing", "/api/v1/nodes", {action: "os-kept", id: ownMachine()?.id || "", verb, version},
-      verb === "next" ? `${version} boots next, once: restart from Advanced` : `removing ${version}`, () => loadNodes());
+      machineSaid(verb === "next" ? `${version} boots next, once: Reboot under Advanced on the Nodes page starts it` : `removing ${version}`), () => loadNodes());
   }));
 }
 
-// The stick (R161 step 10, the operator, 29 Oct: read once and written
+// The stick (read once and written
 // rarely): the system runs from RAM, the stick keeps the configuration, and
 // what writes all day (docker, the VMs, the toolchains, the projects) is on
 // the system pool picked here, or waits for one. What still lives on the
@@ -143,7 +187,7 @@ function wireOlderVersions(root){
 const STICK_WORDS = {docker: "docker's images", containerd: "containers' layers", libvirt: "the VMs", toolchains: "the toolchains", projects: "the spaces", secrets: "the secrets and the install key"};
 // The system pool's picker: The stick's own, and the first-run walk's.
 function stickPoolPick(n, s, none = "No pool or array here yet: make one on the Storage page, then pick it here.", row = false){
-  // An adopted pool counts whatever its filesystem (B663): the census's
+  // An adopted pool counts whatever its filesystem: the census's
   // pools are zpools alone. A data disk does not: it carries the old parity.
   const seen = new Set((n.reported?.pools || []).map(p => p.mount));
   const adopted = (n.reported?.adopted?.mounts || []).filter(m => m.mounted && !m.ro && !/\/disk\d+$/.test(m.where) && !seen.has(m.where));
@@ -162,11 +206,9 @@ function stickPoolPick(n, s, none = "No pool or array here yet: make one on the 
   // A field of the setup walk's picks (setpicks): its label over it, the
   // control and its one verb on one line, what is said under them.
   if (row) return `<div class="setpick"><label class="pickw" for="stickPool">System pool</label><div class="setpickline">${sel}${go}</div>${under}</div>`;
-  return `<div class="actbar"><label class="pick"><span class="pickw">System pool</span>${sel}</label><span class="sp"></span>
-      ${go}</div>
-      ${under}`;
+  return formBox({fields: [formField("stickPool", "System pool", `${sel}${under}`)], foot: [go]});
 }
-// A pool holding another install's folder (the operator, 8 Nov): never taken,
+// A pool holding another install's folder: never taken,
 // set aside beside it when picked, for a person to delete once sure.
 const STICK_OTHER = "This pool holds another AerieOS install's folder, aerieos-system. Using it renames that folder to aerieos-system.old (or .old-2 and on) and leaves it as it is, to delete once nothing in it is wanted.";
 const stickPoolOther = (s, path) => !!path && (s?.others || []).includes(path);
@@ -183,17 +225,19 @@ function stickSection(n){
     ["The spaces", s.projects ? (s.projects_bound ? `in ${s.projects}` : `${s.projects}, waiting for its disks`) : s.ready ? `on ${s.pool}` : "held until a pool or a folder on the disks is named: none is made on the stick",
      {cls: s.projects ? (s.projects_bound ? "ok" : "warn") : s.ready ? "" : "warn"}],
     ["Written to the stick", [gb(s.written_kb) && `${gb(s.written_kb)} in its life`, gb(s.boot_written_kb) && `${gb(s.boot_written_kb)} since this boot`].filter(Boolean).join(", ")],
-    // The stick's own partition, which the controller stops with when it is full (the operator, 8 Nov).
+    // The stick's own partition, which the controller stops with when it is full.
     ...(typeof s.var_total_mb === "number" ? [["Room on the stick", `${gb(s.var_free_mb * 1024)} free of ${gb(s.var_total_mb * 1024)}`,
         {cls: s.var_free_mb < 1024 || s.var_free_mb * 10 < s.var_total_mb ? (s.var_free_mb < 512 ? "bad" : "warn") : ""}]] : []),
   ];
   const pick = stickPoolPick(n, s);
   return docSection("nodes", "stick", "Pool and spaces", s.ready ? "written rarely" : (s.on_stick || []).length ? "writes on the stick" : "waiting for a pool",
-    `<div class="field">${factGrid(rows, "stickfacts")}${pick}<div class="hint">They write all day, so they live on a pool and never on the stick. The secrets and the install key go there too, so the stick alone opens nothing. Until one is picked, Docker and the VMs wait and no space can be made.</div></div>${projectsFolderField(n, s, admin)}`,
+    // The facts and why a pool, then its two forms: the pool, and the
+    // folder the spaces already sit in.
+    `<div class="field">${factGrid(rows, "stickfacts")}<div class="hint">They write all day, so they live on a pool with the secrets and the install key, never on the stick; until one is picked, Docker, the VMs and new spaces wait.</div></div>${pick}${projectsFolderField(n, s, admin)}`,
     {cls: s.ready ? "" : "warn"});
 }
 
-// A projects folder of the machine's own (R163, the operator, 1 Nov): a
+// A projects folder of the machine's own: a
 // controller moved here without its repositories takes the folder its
 // projects already sit in on the adopted disks, nothing copied. Offered
 // where those disks are: the plan's shares, then the merged views.
@@ -214,11 +258,10 @@ function projectsFolderField(n, s, admin, row = false){
       <button type="button" data-projfolder="use"${why ? " disabled" : ""}>Use this folder</button>`;
   // The walk's row: the step's own words say what the folder is for.
   if (row) return `<div class="setpick"><label class="pickw" for="projFolder">Spaces folder</label><div class="setpickline">${input}${acts}</div>${why ? `<div class="sub dim">${esc(why)}</div>` : ""}</div>`;
-  return `<div class="field"><div class="fgrid"><label class="pick fwide"><span class="pickw">Spaces folder</span>${input}</label></div>
-    <div class="actbar"><span class="sp"></span>${acts}</div>
-    ${why ? `<div class="sub dim">${esc(why)}</div>` : ""}
-    <div class="hint">Only if the spaces already sit on these disks: the controller works there, and nothing is copied${
-      helpIcon("Its files become AerieOS's own, nothing in them changes, and a move here can then leave its repositories out of the bundle. The system that had it cannot read it until Let it go gives it back.")}</div></div>`;
+  return formBox({fields: [formField("projFolder", "Spaces folder", `${input}${why ? `<div class="sub dim">${esc(why)}</div>` : ""}`,
+    {wide: true, hint: `Only if the spaces already sit on these disks: the controller works there, and nothing is copied${
+      helpIcon("Its files become AerieOS's own, nothing in them changes, and a move here can then leave its repositories out of the bundle. The system that had it cannot read it until Let it go gives it back.")}`})],
+    foot: [acts]});
 }
 function wireStick(root){
   root.querySelectorAll("[data-projfolder]").forEach(pb => pb.onclick = () => pressing(pb, async () => {
@@ -229,24 +272,24 @@ function wireStick(root){
         : `Take ${path} as the spaces folder?\n\nThe controller restarts and works in it from then on, every boot. Its files are handed to AerieOS's own account, so git and the controller can write them, and the folder is closed to other accounts: the system that had it can no longer read it until it is given back. Who had it is kept in the folder, in ${path}/.aerieos-give-back.sh: Let it go runs that, and so can root on that system. Their owner changes, nothing in them does, and a share of this folder stops serving other people.`,
         {title: release ? "Let it go?" : "Use this folder?", verb: release ? "Let it go" : "Use it"})) return;
     await sayPost(pb, release ? "Letting go" : "Taking it", "/api/v1/nodes", {action: "projects-folder", id: ownMachine()?.id || "", path, release},
-      "taking the folder: the job says which spaces it found, and the controller restarts on it", () => loadNodes());
+      machineSaid("taking the folder: the job says which spaces it found, and the controller restarts on it"), () => loadNodes());
   }));
   const b = root.querySelector("[data-stickpool]"), sel = root.querySelector("#stickPool");
   if (!b || !sel) return;
   const s = (ownMachine()?.reported?.os_stick) || {};
   const note = root.querySelector("#stickPoolOther");
-  sel.onchange = () => { if (note) note.hidden = !stickPoolOther(s, sel.value); };
+  sel.onchange = () => slideShow(note, stickPoolOther(s, sel.value));
   b.onclick = () => pressing(b, async () => {
     const path = sel.value, aside = stickPoolOther(s, path);
     if (!path) return notify("pick a pool first", true);
     if (!await askYes(`${aside ? `${path} holds another AerieOS install's folder. It is renamed to ${path}/aerieos-system.old (or .old-2 and on) and nothing in it is read, taken or deleted: delete it yourself once nothing in it is wanted.\n\n` : ""}Put docker, the VMs, the toolchains, the spaces and the secrets on ${path}?\n\nDocker and the VMs stop while what the stick holds of theirs is moved there, and start again on the pool. From then on they write there, the install key and the secrets live there, and the stick keeps the configuration alone.`,
         {title: aside ? "Set it aside and use this pool?" : "Use this pool?", verb: aside ? "Set aside and move" : "Move"})) return;
     await sayPost(b, "Moving", "/api/v1/nodes", {action: "system-pool", id: ownMachine()?.id || "", path, aside},
-      "moving to the pool: the Nodes page says when it is done", () => loadNodes());
+      machineSaid("moving to the pool: the Nodes page says when it is done"), () => loadNodes());
   });
 }
 
-// A way in at the screen (R194): AerieOS's console takes a password
+// A way in at the screen: AerieOS's console takes a password
 // set here, logging in as admin with sudo for root; the boot menu's Rescue
 // entry is the way in when nothing else answers. Only on AerieOS.
 function machineConsoleSection(n){
@@ -255,14 +298,11 @@ function machineConsoleSection(n){
   return docSection("nodes", "console", "Console", c.set ? "password set" : "no password", `<div class="field">
       <div class="hint">At this machine's screen or a KVM, log in as <code>admin</code> with this password; <code>sudo</code> gives root${
         helpIcon("It is not your dashboard password, and it is kept on the machine, not here. When nothing else answers, the boot menu's Rescue entry opens a root shell at the screen.")}</div>
-      ${consolePwFields()}
-      <div class="actbar">${c.set ? `<button type="button" class="danger" data-console="clear">Take it away</button>` : ""}<button type="button" class="primary" data-console="set">${c.set ? "Change it" : "Set it"}</button></div></div>`);
-}
-
-// The two fields, here and on the first-run page's step.
-function consolePwFields(cls = ""){
-  return `<div class="fgrid${cls ? ` ${cls}` : ""}"><label class="pick"><span class="pickw">Password</span><input type="password" id="conPw" autocomplete="new-password" placeholder="ten characters at least" aria-label="the console password"></label>
-        <label class="pick"><span class="pickw">Again</span><input type="password" id="conPw2" autocomplete="new-password" aria-label="the console password again"></label></div>`;
+      ${formBox({fields: [
+        formField("conPw", "Password", `<input type="password" id="conPw" autocomplete="new-password" placeholder="ten characters at least" data-ph-short="10 or more">`),
+        formField("conPw2", "Again", `<input type="password" id="conPw2" autocomplete="new-password">`)],
+        foot: [c.set ? `<button type="button" class="danger lead" data-console="clear">Take it away</button>` : "",
+          `<button type="button" class="primary" data-console="set">${c.set ? "Change it" : "Set it"}</button>`]})}</div>`);
 }
 
 function wireMachineConsole(root){
@@ -273,12 +313,12 @@ function wireMachineConsole(root){
     if (clear && !await askYes("Take the console password away?\n\nNobody can log in at the screen as admin until one is set again; the boot menu's Rescue entry still opens a root shell there.",
         {title: "Take it away?", verb: "Take it away", danger: true})) return;
     await sayPost(b, clear ? "Taking it away" : "Setting", "/api/v1/nodes", {action: "console", id: n?.id || "", ...(clear ? {clear: true} : {password: pw})},
-      clear ? "taking the console password away" : "setting it: log in at the screen as admin", () => loadNodes());
+      machineSaid(clear ? "taking the console password away" : "setting it: log in at the screen as admin"), () => loadNodes());
   }));
 }
 
-// What a stick's prepared configuration did at the first boot (R161 step 8,
-// firstboot.py): each piece applied, waiting for disks to be adopted, or not
+// What a stick's prepared configuration did at the first boot
+// (firstboot.py): each piece applied, waiting for disks to be adopted, or not
 // applied with why, in the facts voice. Nothing on an install that had none.
 function firstbootSection(){
   const f = state?.firstboot;
@@ -290,8 +330,8 @@ function firstbootSection(){
     `<div class="field">${factGrid(rows, "fbfacts")}<div class="hint">What the stick's prepared settings did ${esc(ago(f.at))}. What waits comes once its disks are adopted.</div></div>`);
 }
 
-// The disks and pools the stick's plan names, adopted as they are (R163
-// steps 8 and 9): each found here by its serial or not, the parity disk
+// The disks and pools the stick's plan names, adopted as they are:
+// each found here by its serial or not, the parity disk
 // left alone, read only or writable said in what each costs, Check for the
 // dry run and Adopt; once adopted, what is mounted where and Release.
 let adoptWritable = false;
@@ -304,7 +344,7 @@ function adoptSection(n){
   const p = adoptParts(n);
   return p ? docSection("nodes", p.id, p.title, p.status, p.body, p.opts) : "";
 }
-// The way back to the old system (R163 step 5), for the state the disks
+// The way back to the old system, for the state the disks
 // are in: read-only, nothing to do; written to, its parity checked or
 // rebuilt there; taken over, its parity rebuilt there. What is never done
 // here, which keeps that way open, is said once.
@@ -327,7 +367,7 @@ function adoptBackSection(n){
 
 // What the section says, apart from its fold: the first-run walk draws the
 // same body in its own card.
-// The old array degraded (B940): a disk its old system marked disabled or
+// The old array degraded: a disk its old system marked disabled or
 // missing, whose files may live only in the parity, so nothing writes to
 // the array until that system has rebuilt it.
 const adoptDegraded = () => (state?.firstboot?.adopt?.degraded || []).length > 0;
@@ -341,10 +381,10 @@ function adoptParts(n, {take = true} = {}){
     const rows = [...had.mounts.map(m => [m.where, `${m.fs}, ${m.ro ? "read-only" : "writable"}${m.mounted ? "" : ", not mounted yet"}`, {cls: m.mounted ? "" : "warn"}]),
       ...Object.entries(had.merged || {}).map(([w, up]) => [w, up ? "merged" : "merged, not mounted yet", {cls: up ? "" : "warn"}]),
       ...(had.parity || []).map(p => ["parity", `${p}, left alone`])];
-    // Taking the array over (R163 step 3): SnapRAID's parity on the old
+    // Taking the array over: SnapRAID's parity on the old
     // parity disk, the data disks writable where they are; offered by an
     // agent that has it, where the old parity disk is here.
-    // The first-run walk leaves it out (the operator, 8 Nov): the parity
+    // The first-run walk leaves it out: the parity
     // is built after the walk, from here, and the bell says so until it is.
     const canTake = take && !had.taken && (had.parity || []).length && !(n.reported?.array?.data || []).length && !adoptDegraded();
     return {id: "adopted", title: "Adopted disks", status: had.taken ? "taken over" : had.writable ? "writable" : "read-only",
@@ -388,20 +428,20 @@ function adoptParts(n, {take = true} = {}){
       <div class="actbar"><button type="button" data-adopt="dry">Check</button><button type="button" class="primary" data-adopt="adopt">Adopt</button></div></div>`, opts: {open: true}};
 }
 
-// The containers and VMs the old system ran (R163 steps 10 and 11): read
+// The containers and VMs the old system ran: read
 // from its Docker and libvirt image files once the disks are adopted. The
 // containers come back as compose files in a zip, each imported from New
-// container (the operator, 10 Nov: rather than made here on a press); the
+// container (rather than made here on a press); the
 // VMs are defined in this machine's libvirt, each started with the machine
 // where it was. The containers' rows and their networks are the
 // controller's (adopt-apps plan), fetched once a read lands.
 let adoptPlan = null, adoptNets = {}, adoptPlanFor = "";
-// The VMs the person unticked, kept across redraws: "v:NAME" (the operator,
-// 1 Nov: pick which to bring back, not all of them).
+// The VMs the person unticked, kept across redraws: "v:NAME"
+// (pick which to bring back, not all of them).
 const adoptSkip = new Set();
 // Where the old system's Docker and VMs kept what ran: the stick's plan's
 // words when it was made with one, else their usual places on the adopted
-// disks (the operator, 10 Nov: a stick made with no plan had no way to bring
+// disks (a stick made with no plan had no way to bring
 // its containers back at all). A guess the read says plainly when it misses.
 function oldAppsFrom(n){
   const from = state?.firstboot?.apps_from;
@@ -411,9 +451,9 @@ function oldAppsFrom(n){
   if (!root) return null;
   return {docker: {image: `${root}/system/docker/docker.img`, autostart_file: ""}, vms: {image: `${root}/system/libvirt/libvirt.img`, vfio: []}, networks: {}, guessed: true};
 }
-// The old system's containers and VMs (R163 steps 10, 11), drawn on the
+// The old system's containers and VMs, drawn on the
 // Containers page of the controller's own machine, where they are looked
-// for (the operator, 10 Nov: it was on the Nodes page and never found).
+// for (it was on the Nodes page and never found).
 function adoptAppsSection(n){
   const had = n.reported?.adopted, from = oldAppsFrom(n);
   if (!had || !(had.mounts || []).length || !from) return "";
@@ -421,7 +461,7 @@ function adoptAppsSection(n){
   const btn = (attr, word, cls = "") => `<button type="button"${cls ? ` class="${cls}"` : ""} ${attr}>${word}</button>`;
   if (!apps){
     return docSection("docker", "oldapps", "Containers and VMs from the old system", "not read yet",
-      `<div class="field"><div class="hint">Its Docker and VMs keep what ran in two image files on the adopted disks${from.guessed ? ", read from where they usually are" : ""} (${esc(from.docker?.image || "no Docker image")}; ${esc(from.vms?.image || "no VM image")}). Reading opens each read-only: nothing in them changes, and neither is run. A VM that was one of your nodes comes back as that node once it runs here.</div>
+      `<div class="field"><div class="hint">Its Docker and VMs keep what ran in two image files on the adopted disks${from.guessed ? ", read from where they usually are" : ""} (${esc(from.docker?.image || "no Docker image")}; ${esc(from.vms?.image || "no VM image")}): reading opens each read-only and runs nothing, and a VM that was one of your nodes comes back as that node.</div>
         <div class="actbar">${btn('data-adoptapp="read"', "Read what ran", "primary")}</div></div>`);
   }
   // A new read (its time) or other disks fetch the rows again.
@@ -435,7 +475,7 @@ function adoptAppsSection(n){
       <b>${esc(label)}</b> <span class="sub">${esc(said)}</span></label>`;
   const other = Object.fromEntries((n.reported?.vms_other || []).map(v => [v.name, v]));
   // The VMs not defined here yet, each a tick, Define acting on them right
-  // under them (B750: it sat under the last defined VM's buttons, as if it
+  // under them (it sat under the last defined VM's buttons, as if it
   // were that VM's).
   const toDefine = (apps.vms || []).filter(v => !other[v.name]);
   const ticks = toDefine.map(v => pick(`v:${v.name}`, v.name, `not defined here yet${v.autostart ? " · started with the machine there" : ""}`, !adoptSkip.has(`v:${v.name}`))).join("");
@@ -449,7 +489,7 @@ function adoptAppsSection(n){
   const vmRows = (apps.vms || []).filter(v => other[v.name]).map(v => { const s = other[v.name], off = ["stopped", "shut off", "crashed"].includes(s.state);
     return `<div class="vmrow"><div class="actbar"><span class="grow"><b>${esc(v.name)}</b> <span class="sub">${esc(`${s.state}${off ? "" : " · shut it down to clone it"}`)}</span></span><span class="vmacts">${s.state === "running"
       ? btn(`data-adoptvm="shutdown" data-vmname="${esc(v.name)}"`, "Shut down") : btn(`data-adoptvm="start" data-vmname="${esc(v.name)}"`, "Start")}${
-      // Made AerieOS's own (R163 step 12): its disks copied, the original kept.
+      // Made AerieOS's own: its disks copied, the original kept.
       btn(`data-vmclone="${esc(n.id)}" data-vmfrom="${esc(v.name)}"${off ? "" : " disabled"}`, "Clone into a space…")}</span></div>
       <label class="ndcap"><input type="checkbox" data-adoptvmauto="${esc(v.name)}"${s.autostart ? " checked" : ""}> Starts with the machine</label></div>`; }).join("");
   return docSection("docker", "oldapps", "Containers and VMs from the old system",
@@ -510,19 +550,19 @@ function wireAdoptApps(root){
     if (act === "zip") return downloadOldCompose(b);
     if (act === "read"){
       await sayPost(b, "Reading", "/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: "read-apps", docker: from.docker, vms: from.vms},
-        "reading: the containers and VMs it ran are listed here when it is done");
+        machineSaid("reading: the containers and VMs it ran are listed here when it is done"));
     } else if (act === "define"){
       const other = new Set((n.reported?.vms_other || []).map(v => v.name));
       const names = (n.reported?.adopted?.apps?.vms || []).map(v => v.name).filter(x => !other.has(x) && !adoptSkip.has(`v:${x}`));
       if (!await askYes(`Define ${names.length} VM${names.length === 1 ? "" : "s"} in this machine's libvirt?\n\n${names.join(", ")}\n\nEach keeps its disks where they are; its network bridge becomes the LAN through this machine's interface, and those that started with the machine there do here.`,
           {title: "Define the VMs?", verb: "Define"})) return;
-      await sayPost(b, "Defining", "/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: "define-vms", names}, "defining: its job says each VM's changes");
+      await sayPost(b, "Defining", "/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: "define-vms", names}, machineSaid("defining: its job says each VM's changes"));
     }
     await loadNodes();
   }));
   root.querySelectorAll("[data-adoptnet]").forEach(b => b.onclick = () => pressing(b, async () => {
     await sayPost(b, "Making", "/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: "docker-network", name: b.dataset.adoptnet, subnet: b.dataset.subnet, gateway: b.dataset.gateway},
-      () => `making the ${b.dataset.adoptnet} network`, () => loadNodes());
+      machineSaid(() => `making the ${b.dataset.adoptnet} network`), () => loadNodes());
   }));
   root.querySelectorAll("[data-adoptvmauto]").forEach(c => c.onchange = async () => {
     const name = c.dataset.adoptvmauto, on = c.checked;
@@ -535,7 +575,7 @@ function wireAdoptApps(root){
   });
   root.querySelectorAll("[data-adoptvm]").forEach(b => b.onclick = () => pressing(b, async () => {
     await sayPost(b, "Asking", "/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: "vm", name: b.dataset.vmname, op: b.dataset.adoptvm},
-      () => `${b.dataset.vmname}: ${b.dataset.adoptvm.replace("-", " ")}`, () => loadNodes());
+      machineSaid(() => `${b.dataset.vmname}: ${b.dataset.adoptvm.replace("-", " ")}`), () => loadNodes());
   }));
 }
 
@@ -548,8 +588,8 @@ function adoptSharesLine(){
     (s.notes || []).map(x => ` ${esc(x.name)}: ${esc(x.said)}.`).join("")}</div>`;
 }
 
-// The folders at the top of /mnt/user the plan has no share settings for
-// (R163 step 13): made on a disk directly, so the old system served them
+// The folders at the top of /mnt/user the plan has no share settings for:
+// made on a disk directly, so the old system served them
 // with its defaults (exported, public). Each is offered to tick, unticked.
 function adoptFolders(n){
   const had = n?.reported?.adopted || {}, plan = new Set((state?.firstboot?.shares?.rows || []).map(r => r.name));
@@ -564,7 +604,7 @@ function adoptFoldersField(n){
     <div class="actbar"><button type="button" data-adoptfolders>Serve the ticked</button></div></div>`;
 }
 
-// Each share's places once the array is taken over (R163): where its new
+// Each share's places once the array is taken over: where its new
 // files land and the mover's from and to, started from the old system's
 // own settings and set before the takeover, with when the mover runs. What
 // the person changed is kept across redraws.
@@ -581,12 +621,13 @@ function adoptTakeField(){
   if (adoptMoverCron === null) adoptMoverCron = old || MOVER_TIMES[0][0];
   // Each share a group at the field's margin, then when the mover runs,
   // then the takeover's own two presses under what they act on.
-  const moves = list.length ? `${lbl("adoptMoves", "Where each share's files go", "set as the old system had them: where new files land, and what the mover does with them, from what to what. Each share's Edit on the Storage page changes it later")}
-    ${list.map((m, i) => `<div class="fgroup admove" data-admove="${esc(m.share)}"><div class="fgrouphead">${esc(m.share)}</div>
-      <div class="fgrid">${moveFields(`adMove${i}`, pools, m)}</div></div>`).join("")}
-    <div class="fgroup"><div class="fgrid"><div class="setrow col ctlrow">${lbl("adoptMoverWhen", "The mover runs")}<select id="adoptMoverWhen">${optionList(times, adoptMoverCron)}</select></div></div></div>` : "";
-  return `<div class="field" id="adoptTake">${moves}
-    <div class="actbar"><button type="button" data-adopttake="dry">Check the takeover</button><button type="button" class="danger" data-adopttake="go">Take the array over</button></div></div>`;
+  // One form: a group a share, then when the mover runs.
+  const moves = list.length ? [
+    ...list.map((m, i) => ({head: m.share, attrs: `data-admove="${esc(m.share)}"`, fields: [moveFields(`adMove${i}`, pools, m)]})),
+    {fields: [formField("adoptMoverWhen", "The mover runs", `<select id="adoptMoverWhen">${optionList(times, adoptMoverCron)}</select>`)]}] : [];
+  return `<div class="field" id="adoptTake">${list.length ? `${lbl("adoptMoves", "Where each share's files go", "set as the old system had them: where new files land, and what the mover does with them, from what to what. Each share's Edit on the Storage page changes it later")}` : ""}${
+    moves.length ? formBox({groups: moves, foot: [`<button type="button" data-adopttake="dry">Check the takeover</button>`, `<button type="button" class="danger" data-adopttake="go">Take the array over</button>`]})
+      : `<div class="actbar"><button type="button" data-adopttake="dry">Check the takeover</button><button type="button" class="danger" data-adopttake="go">Take the array over</button></div>`}</div>`;
 }
 
 function wireAdopt(root){
@@ -604,6 +645,7 @@ function wireAdopt(root){
                           "parity", {verb: "Take it over", label: "Type parity to go on", refused: "the word typed is not parity; nothing taken over"})) return;
       confirm = "parity";
     }
+    const queued = machineSaid("");
     busy(b, dry ? "Checking" : "Taking over");
     const moves = adoptMovesNow();
     const j = await postJSON("/api/v1/nodes", {action: "storage-array", id: n.id, array: "takeover", dry, confirm, ...(moves.length ? {moves} : {})});
@@ -613,7 +655,8 @@ function wireAdopt(root){
       const k = await postJSON("/api/schedules", {action: "save", name: "Array mover", cron: adoptMoverCron, node: n.id, on: true, system: {apply: "storage-array", config: {array: "mover"}}});
       sched = k.error ? `; the mover's schedule was not made (${k.error}): make it on the Storage page` : `; the mover runs ${String(k.schedule?.words || "on its schedule").toLowerCase()}`;
     }
-    notify(j.error || (dry ? "checking the takeover: its job says each step, changing nothing" : `taking the array over: the first sync builds the parity, its progress on the Storage page${sched}`), !!j.error || /not made/.test(sched));
+    notify(j.error || (dry ? "checking the takeover: its job says each step, changing nothing" : `taking the array over: the first sync builds the parity, its progress on the Storage page${sched}`)
+           + (j.error || typeof queued !== "function" ? "" : queued(j)), !!j.error || /not made/.test(sched));
     await loadNodes();
   }));
   root.querySelectorAll("[data-adoptfolders]").forEach(b => b.onclick = () => pressing(b, async () => {
@@ -623,14 +666,14 @@ function wireAdopt(root){
     const rows = names.map(name => ({name, path: `/mnt/user/${name}`,
       smb: {on: true, guest: true, ro: false, tm: false, users: [], readers: []}, nfs: {on: false, ro: false, clients: []}}));
     await sayPost(b, "Serving", "/api/v1/nodes", {action: "storage-share", id: n.id, share: "set-many", shares: rows},
-      j => `serving ${rows.length - (j.skipped || []).length} folder${rows.length === 1 ? "" : "s"}${(j.skipped || []).length ? `; not ${j.skipped.map(x => `${x.name} (${x.why})`).join(", ")}` : ""}`,
+      machineSaid(j => `serving ${rows.length - (j.skipped || []).length} folder${rows.length === 1 ? "" : "s"}${(j.skipped || []).length ? `; not ${j.skipped.map(x => `${x.name} (${x.why})`).join(", ")}` : ""}`),
       () => loadNodes());
   }));
   root.querySelectorAll("[data-adoptshares]").forEach(b => b.onclick = () => pressing(b, async () => {
     const n = ownMachine(), rows = state?.firstboot?.shares?.rows || [];
     if (!n || !rows.length) return;
     await sayPost(b, "Serving", "/api/v1/nodes", {action: "storage-share", id: n.id, share: "set-many", shares: rows},
-      j => `serving ${rows.length - (j.skipped || []).length} shares${(j.skipped || []).length ? `; not ${j.skipped.map(x => `${x.name} (${x.why})`).join(", ")}` : ""}`,
+      machineSaid(j => `serving ${rows.length - (j.skipped || []).length} shares${(j.skipped || []).length ? `; not ${j.skipped.map(x => `${x.name} (${x.why})`).join(", ")}` : ""}`),
       () => loadNodes());
   }));
   root.querySelectorAll('input[name="adoptMode"]').forEach(r => r.onchange = () => { adoptWritable = r.value === "rw"; });
@@ -642,7 +685,7 @@ function wireAdopt(root){
     if (act === "adopt" && adoptWritable && !await askYes("Adopt the data disks writable?\n\nA file written to one is a write the old system's parity did not see: going back to it then takes a parity sync, which leaves its array unprotected until it ends.",
         {title: "Writable?", verb: "Adopt writable"})) return;
     // A planned data disk not on this machine (replaced, or dead) no longer
-    // holds the rest back (B947): read only, the others adopt and its files
+    // holds the rest back: read only, the others adopt and its files
     // are missing from the merged tree until it is found; writable waits
     // for every disk, since the parity covers them all.
     const plan = state?.firstboot?.adopt?.want || {};
@@ -655,7 +698,7 @@ function wireAdopt(root){
         {title: "Adopt the rest?", verb: "Adopt the rest"})) return;
     const want = act === "release" ? undefined : {...plan, data: (plan.data || []).filter(x => !gone.includes(x)), writable: adoptWritable};
     await sayPost(b, act === "dry" ? "Checking" : act === "adopt" ? "Adopting" : "Releasing", "/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: act, ...(want ? {want} : {})},
-      act === "dry" ? "checking: its job says each mount, on the node's Jobs" : act === "adopt" ? "adopting: the Nodes page shows each mount as it lands" : "releasing", () => loadNodes());
+      machineSaid(act === "dry" ? "checking: its job says each mount, on the node's Jobs" : act === "adopt" ? "adopting: the Nodes page shows each mount as it lands" : "releasing"), () => loadNodes());
   }));
 }
 

@@ -2,7 +2,7 @@
 """What a root helper written in shell keeps, sealed under the install key
 as the controller seals its own secrets (dashboard/signing.py): the deploy
 keys, which were plain files guarded by their mode alone, so a copy of
-/config taken as root carried every one of them ready to use (R243).
+/config taken as root carried every one of them ready to use.
 
     sealfile.py seal KEYFILE [PREVIOUS]     stdin sealed to stdout under the key in KEYFILE
     sealfile.py open KEYFILE [PREVIOUS]     a seal on stdin opened to stdout, under KEYFILE's
@@ -11,8 +11,8 @@ keys, which were plain files guarded by their mode alone, so a copy of
     sealfile.py current KEYFILE [PREVIOUS]  exit 0 when the seal on stdin is under today's
                                             key and today's format, else 1
 
-KEYFILE is the install key's file as boot settled it (BB_SIGNING_SECRET_FILE)
-and PREVIOUS the key before it (BB_INSTALL_KEY_PREVIOUS_FILE). Exit 3: no
+KEYFILE is the install key's file as boot settled it (AERIE_SIGNING_SECRET_FILE)
+and PREVIOUS the key before it (AERIE_INSTALL_KEY_PREVIOUS_FILE). Exit 3: no
 install key there. Exit 4: the vetted cipher is not on this machine, and
 nothing is sealed with another. Exit 5: sealed under a key that is not
 there. Nothing is ever written but stdout.
@@ -28,7 +28,7 @@ def main(argv):
         return 2
     verb, key = argv[0], Path(argv[1])
     # Always named, so a previous key in this process's own environment is never the one read.
-    os.environ["BB_INSTALL_KEY_PREVIOUS_FILE"] = argv[2] if len(argv) == 3 else os.devnull
+    os.environ["AERIE_INSTALL_KEY_PREVIOUS_FILE"] = argv[2] if len(argv) == 3 else os.devnull
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "dashboard"))
     import signing
     if not signing.load_master(key):

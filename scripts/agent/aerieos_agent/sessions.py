@@ -6,32 +6,21 @@ import json
 import os
 import pwd
 import re
-import secrets
 import shutil
-import stat
 import subprocess
 import sys
 import tarfile
 import threading
 import time
-from .jobs import watched
+from . import legacy, names
 from .base import (
-    AGENT_INSTALLS,
     agent_prefixes,
-    AGENTS_DIR,
-    CLAUDE_INSTALL,
-    CLAUDE_DIR,
+    agent_rows,
     DOCKER_BIN,
     FIREWALL_CMD,
     FIREWALL_EVERY_S,
-    HELD_CHANGED,
-    HELD_UNFETCHED,
     IDLE_UNIT,
-    installer_stub,
-    NETCUT_BIN,
     NFT_BIN,
-    recipe_checked,
-    recipe_version,
     respawnable,
     SESSION,
     ROOT_BUNDLE_DIR,
@@ -40,7 +29,7 @@ from .base import (
     SESSION_NFT,
     SCREEN_PORT,
     SHARE,
-    _probe,
+    _AGENT_ID,
     _run,
     log,
     log_once,
@@ -146,7 +135,7 @@ def _pin_release(pin_dir, cmd, root, who=None):
     and the command and each helper beside it a link into it, so the agent
     finds its helpers where it looks, beside its own executable. Copying the
     one binary left Codex 0.163 without codex-code-mode-host, and every
-    command a session ran failed (B247). The folder is read as the account
+    command a session ran failed. The folder is read as the account
     `who` it was installed for (_tree_as)."""
     new, rel, old = (os.path.join(pin_dir, n) for n in (".release.new", "release", ".release.old"))
     shutil.rmtree(new, ignore_errors=True)
@@ -171,8 +160,8 @@ def _release_root(exe, src, home):
     ~/.local/bin/codex into ~/.codex/packages/.../bin). A binary that IS the
     file in ~/.local/bin is one binary, and its "release folder" was the
     account's whole ~/.local: Copilot's pin copied a gigabyte of it, its
-    share/ and state/ among it, root-owned and readable by every account
-    (B262)."""
+    share/ and state/ among it, root-owned and readable by every account.
+    """
     if os.path.basename(os.path.dirname(src)) != "bin" or os.path.realpath(exe) != src \
             or os.path.abspath(exe) == src:
         return ""
@@ -181,13 +170,22 @@ def _release_root(exe, src, home):
     return "" if os.path.realpath(root) in homes or root in ("/", "/usr", "/usr/local") else root
 
 
-def steady(title):
+def waiting_marks():
+    """Every agent's waiting mark, as its row says it (agent.title.waiting):
+    what a program whose state is read from its title sets at the head of it
+    while it waits, which is no frame of a working mark."""
+    return {m for r in agent_rows() for m in ((r.get("title") or {}).get("waiting") or ()) if isinstance(m, str) and len(m) == 1}
+
+
+def steady(title, keep=None):
     """A session's title with the frame of its working mark taken out: an
     agent at work turns a mark at the head of its title several times a
-    second, and which frame a look caught is not a change to send. The
-    waiting mark is left, so working and waiting still differ."""
+    second, and which frame a look caught is not a change to send. A mark
+    an agent's row says is its waiting one (`keep`, waiting_marks) is left,
+    so working and waiting still differ."""
     title = str(title or "")
-    if len(title) > 1 and title[1] == " " and title[0] != "✳" and ord(title[0]) > 127 and not title[0].isalnum():
+    keep = waiting_marks() if keep is None else keep
+    if len(title) > 1 and title[1] == " " and title[0] not in keep and ord(title[0]) > 127 and not title[0].isalnum():
         return "~" + title[1:]
     return title
 
@@ -195,8 +193,8 @@ def steady(title):
 class SessionWatch:
     """The node's sessions reported the moment one changes (a session
     starting, ending, a Claude pane turning from waiting to working), so
-    the dot beside a name on a project's row follows within seconds (the
-    operator, 25 Sep). The heartbeat carries the same rows on its own turn,
+    the dot beside a name on a project's row follows within seconds.
+    The heartbeat carries the same rows on its own turn,
     every poll; this is the edge in between."""
 
     def __init__(self, agent):
@@ -218,7 +216,8 @@ class SessionWatch:
         if not self.agent.session_up:
             return
         rows = self.agent.sessions_now() or []
-        key = sorted((r.get("name", ""), steady(r.get("title", ""))) for r in rows)
+        keep = waiting_marks()
+        key = sorted((r.get("name", ""), steady(r.get("title", ""), keep)) for r in rows)
         if key == self.last:
             return
         if self.last is not None:
@@ -251,12 +250,12 @@ class SessionsMixin:
         if not who_name:
             return
         # The copy already unpacked for this node's sessions, never a fetch:
-        # this runs on the heartbeat, and `bundle()` pulls from the controller
+        # this runs on the heartbeat, and `bundle` pulls from the controller
         # every time it is called. `.bb/current/scripts` is what a shell here
         # puts on its PATH, so it is the same bb the session itself runs. It
         # looked for `.bb/current/bb`, which no bundle has, found nothing and
         # returned, so no idle session's token was ever refreshed and each
-        # ran out twelve hours after its last call (B335).
+        # ran out twelve hours after its last call.
         store = tc_root(self.state)
         bb = os.path.join(store, ".bb", "current", "scripts", "aerie") if store else ""
         if not bb or not os.access(bb, os.X_OK):
@@ -276,11 +275,11 @@ class SessionsMixin:
             if not project or not token or "/" in project:
                 continue
             env = dict(env0)
-            env.update({"BUILDER_HOME": env.get("HOME", ""), "BB_ACCOUNT_UID": uid,
-                        "BB_PROJECT": project, "BB_TOKEN": token,
-                        "BUILDERBOT_ROLE": "node"})
-            # Kept by the account's own user where its home is that user's
-            # (R125): the session account cannot write there any more.
+            env.update({"BUILDER_HOME": env.get("HOME", ""), "AERIE_ACCOUNT_UID": uid,
+                        "AERIE_PROJECT": project, "AERIE_TOKEN": token})
+            names.hand(env, "ROLE", "node")
+            # Kept by the account's own user where its home is that user's:
+            # the session account cannot write there any more.
             run_bb, run_who = bb, who
             dropper = getattr(self, "drop_for", None)
             if dropper:
@@ -291,7 +290,7 @@ class SessionsMixin:
                         env["BUILDER_HOME"] = base
             try:
                 p = subprocess.run([run_bb, "token", "keep"],
-                                   env=env, capture_output=True, text=True, timeout=20, check=False,
+                                   env=names.mirror(env), capture_output=True, text=True, timeout=20, check=False,
                                    **({"user": run_who["user"], "group": run_who["group"],
                                        "extra_groups": run_who["extra_groups"]} if run_who else {}))
             except (OSError, subprocess.SubprocessError) as e:
@@ -307,7 +306,7 @@ class SessionsMixin:
     def keep_said(self, key, msg):
         """Log why an idle session's token was not refreshed, once an hour per
         session: this was silent, and a session's token then ran out twelve
-        hours after its last call with nothing on the node saying why (B419)."""
+        hours after its last call with nothing on the node saying why."""
         now = time.monotonic()
         seen = self.__dict__.setdefault("_keep_said", {})
         if now - seen.get(key, -1e9) < 3600:
@@ -316,7 +315,7 @@ class SessionsMixin:
         log(f"session tokens: {msg}")
         # ...and kept for the controller, which the hello carries: the log
         # above is the node's own journal, which nothing on the dashboard or
-        # in a session reads, so in practice it was still silent (B419).
+        # in a session reads, so in practice it was still silent.
         recent = self.__dict__.setdefault("_keep_recent", [])
         recent.append({"at": int(time.time()), "key": str(key)[:80], "msg": str(msg)[:300]})
         del recent[:-8]
@@ -329,7 +328,7 @@ class SessionsMixin:
         tw = self.__dict__.get("_tokenwatch")
         return {"said": said, "ok": int(self.__dict__.get("_keep_ok") or 0),
                 # Who opened an account's token here that was neither it nor
-                # the agent (R125 step 6), for the controller's audit.
+                # the agent, for the controller's audit.
                 "reads": tw.report() if tw else []}
 
     # -- the session half (roadmap #24) ---------------------------------------
@@ -379,13 +378,13 @@ class SessionsMixin:
         store = tc_root(self.state)
         link = os.path.join(store, ".bb", "current") if store else ""
         bbdir = link if link and os.path.isdir(link) else into
-        # The pinned Claude Code ahead of the account's own bin (claude_update):
-        # root-owned, so `claude update` typed in a session changes nothing
-        # that runs here, and the auto-updater is off (bb-tty).
-        pinned = [CLAUDE_DIR] if os.access(os.path.join(CLAUDE_DIR, "claude"), os.X_OK) else []
-        # ...and each other coding agent's pinned copy the same way (R95).
-        pinned += [os.path.join(AGENTS_DIR, s["id"]) for s in AGENT_INSTALLS.values()
-                   if os.access(os.path.join(AGENTS_DIR, s["id"], s["command"]), os.X_OK)]
+        # A coding agent is its pack's program, on this PATH with every
+        # toolchain the store holds (sdk_env): the store is the job
+        # account's and read-only in a session's view, so nothing typed in
+        # a session changes what runs here. Ahead of it, only what a
+        # release from before agents were packs left pinned on this node,
+        # until the store holds that agent's pack (legacy.py).
+        pinned = legacy.path_dirs()
         env["PATH"] = ":".join([os.path.join(bbdir, "scripts")] + pinned
                                + [os.path.join(home, ".local", "bin"),
                                   os.path.join(home, ".npm-global", "bin"), env["PATH"]])
@@ -393,16 +392,18 @@ class SessionsMixin:
         # which the job account owns: a session's `aerie emu create` has to be
         # able to write where its emulator keeps state.
         env.pop("ANDROID_AVD_HOME", None)
-        env.update({"BUILDER_HOME": home, "BUILDERBOT_ROLE": "node",
-                    "BB_CONTROLLER": self.ctl.url, "BB_CONTROLLER_PIN": self.state.get("pin", ""),
-                    "BB_NODE": self.state.get("name") or "", "BUILDERBOT_NODE": self.state.get("node_id", ""),
+        env.update({"BUILDER_HOME": home,
+                    "AERIE_CONTROLLER": self.ctl.url, "AERIE_CONTROLLER_PIN": self.state.get("pin", ""),
+                    "AERIE_NODE": self.state.get("name") or "",
                     "WORKSPACE": SHARE, "LANG": "C.UTF-8"})
+        names.hand(env, "ROLE", "node")
+        names.hand(env, "NODE_ID", self.state.get("node_id", ""))
         return env, who
 
     def session_bind(self):
         if SESSION_BIND:
             return SESSION_BIND
-        # A node behind a tunnel (R161) is reached at its address there,
+        # A node behind a tunnel is reached at its address there,
         # and only there: the session ports listen on nothing else.
         t = self.state.get("tunnel") if isinstance(self.state.get("tunnel"), dict) else {}
         if t.get("addr"):
@@ -415,7 +416,7 @@ class SessionsMixin:
     def session_start(self, into):
         """The session half (roadmap #24): what a terminal here runs, bb-tty
         from the bundle as the session account (or through bb-session tty as
-        the account's own user, R125), recorded for the screen relay's
+        the account's own user), recorded for the screen relay's
         terminal server (term.py), which opens one for each signed /term the
         controller sends. Nothing is started: there is no process to keep up
         and no port of its own, only the relay's."""
@@ -430,7 +431,7 @@ class SessionsMixin:
         bind = self.session_bind()
         self.session_bound = bind
         self.session_stale = ""
-        # Where accounts are their own users (R125) a terminal starts
+        # Where accounts are their own users a terminal starts
         # through bb-session tty, which asks the controller whose it is and
         # runs as that account from the root-owned bundle.
         mine = getattr(self, "account_users_ready", None)
@@ -441,10 +442,9 @@ class SessionsMixin:
             rw, ro = [bbtty], [bbtty]
         cwd = env["HOME"] if os.path.isdir(env["HOME"]) else "/"
         # The read-only kind is told so: bb-tty then says where the sign-in
-        # happens instead of prompting for a code nobody can type into it
-        # (B137).
+        # happens instead of prompting for a code nobody can type into it.
         self.term_kinds = {"rw": {"argv": rw, "env": dict(env), "who": who, "cwd": cwd},
-                           "ro": {"argv": ro, "env": dict(env, BB_TTY_RO="1"), "who": who, "cwd": cwd}}
+                           "ro": {"argv": ro, "env": dict(env, AERIE_TTY_RO="1"), "who": who, "cwd": cwd}}
         self.session_up = True
         SESSION.update(up=True, user=user, home=env["HOME"], bind=bind, bundle=self.session_bundle, why="",
                        term=True, screen=SCREEN_PORT)
@@ -452,10 +452,10 @@ class SessionsMixin:
         self.ctr_start(bbtty)
 
     def ctr_start(self, bbtty):
-        """The container terminal (R218 step 4): a shell inside a container
+        """The container terminal: a shell inside a container
         and nothing else, as the docker account, which jobs already run as
         and the session account is kept apart from (that one is in no docker
-        group: docker is root on the machine). bb-tty under BB_TTY_CTR opens
+        group: docker is root on the machine). bb-tty under AERIE_TTY_CTR opens
         only a ctr: terminal the controller's grant names, and only docker
         exec into that one running container. One that cannot be set up
         leaves ctr false with why, and the sessions as they are."""
@@ -472,9 +472,11 @@ class SessionsMixin:
         link = os.path.join(store, ".bb", "current") if store else ""
         bbdir = link if link and os.path.isdir(link) else os.path.dirname(os.path.dirname(os.path.dirname(bbtty)))
         env["PATH"] = os.path.join(bbdir, "scripts") + ":" + env["PATH"]
-        env.update({"BUILDERBOT_ROLE": "node", "BB_CONTROLLER": self.ctl.url,
-                    "BB_CONTROLLER_PIN": self.state.get("pin", ""), "BB_NODE": self.state.get("name") or "",
-                    "BUILDERBOT_NODE": self.state.get("node_id", ""), "LANG": "C.UTF-8", "BB_TTY_CTR": "1"})
+        env.update({"AERIE_CONTROLLER": self.ctl.url,
+                    "AERIE_CONTROLLER_PIN": self.state.get("pin", ""), "AERIE_NODE": self.state.get("name") or "",
+                    "LANG": "C.UTF-8", "AERIE_TTY_CTR": "1"})
+        names.hand(env, "ROLE", "node")
+        names.hand(env, "NODE_ID", self.state.get("node_id", ""))
         self.term_kinds = dict(getattr(self, "term_kinds", None) or {},
                                ctr={"argv": [bbtty], "env": dict(env), "who": who,
                                     "cwd": env["HOME"] if os.path.isdir(env["HOME"]) else "/"})
@@ -541,7 +543,7 @@ class SessionsMixin:
         while sessions run: the same digest, so nothing restarts, but every
         heartbeat task that runs bb (an idle session's token, the logins
         list, the census's versions) and every shell's PATH need it there.
-        A store emptied by hand took it (the operator, 12 Oct: "no bundle bb
+        A store emptied by hand took it ("no bundle bb
         at .../.bb/current/scripts/aerie, so no idle session's token is
         refreshed"), and only the next job or session start fetched it.
         Once a minute at most while it is missing."""
@@ -569,7 +571,7 @@ class SessionsMixin:
 
     def _tmux(self, argv, timeout=10):
         """tmux on the server a session is on. Where accounts are their own
-        users (R125) each runs its own: a command aimed at an account's
+        users each runs its own: a command aimed at an account's
         session (its u_X~ name) goes to that account's server, and to the
         session account's for one started before the switch; a listing is
         every server's, joined. Otherwise the session account's alone."""
@@ -592,10 +594,10 @@ class SessionsMixin:
 
     def _tmux_users(self):
         """Whose tmux servers there are: the session account's, and each
-        account's own user where accounts are (R125)."""
+        account's own user where accounts are."""
         users = [self.session_account()]
         # Every account user there is, the setting on or not: one turned off
-        # still has its sessions running until they end (R125).
+        # still has its sessions running until they end.
         if os.geteuid() == 0:
             # ...read once a minute, not every turn (accounts.kept_lookup).
             users += kept_lookup("bbu-users", lambda: sorted(p.pw_name for p in pwd.getpwall()
@@ -616,7 +618,7 @@ class SessionsMixin:
         if not who:
             env["HOME"] = os.path.expanduser("~")
         try:
-            p = subprocess.run(["tmux", *argv], env=env, capture_output=True, text=True,
+            p = subprocess.run(["tmux", *argv], env=names.mirror(env), capture_output=True, text=True,
                                timeout=timeout, check=False, **who)
         except (OSError, subprocess.SubprocessError, RuntimeError) as e:
             log(f"sessions: tmux {argv[0]}: {e}")
@@ -637,16 +639,25 @@ class SessionsMixin:
         # When each session started, too: a toolchain installed after that
         # is not on its PATH until it is reopened, and the Installed page says
         # so on the row. Before the title, which is free text and goes last.
+        # ...and whether its program has ended: a pane whose agent fails stays
+        # with its last words (remain-on-exit), so its session lived on and
+        # read as running until somebody pressed Restart. Said with
+        # the exit status, before the title.
         out = self._tmux(["list-panes", "-a", "-F",
                           "#{session_name}\t#{pane_active}\t#{session_attached}\t"
-                          "#{pane_current_path}\t#{session_created}\t#{pane_title}"])
+                          "#{pane_current_path}\t#{session_created}\t#{pane_dead}\t#{pane_dead_status}\t#{pane_title}"])
         rows = []
         for line in (out or "").splitlines():
-            parts = line.split("\t", 5)
-            if len(parts) == 6 and parts[1] == "1":
-                rows.append({"name": parts[0], "attached": parts[2].strip() not in ("", "0"),
-                             "cwd": parts[3], "created": int(parts[4]) if parts[4].isdigit() else 0,
-                             "title": parts[5]})
+            parts = line.split("\t", 7)
+            if len(parts) == 8 and parts[1] == "1":
+                row = {"name": parts[0], "attached": parts[2].strip() not in ("", "0"),
+                       "cwd": parts[3], "created": int(parts[4]) if parts[4].isdigit() else 0,
+                       "title": parts[7]}
+                if parts[5] == "1":
+                    row["dead"] = True
+                    if parts[6].lstrip("-").isdigit():
+                        row["exit"] = int(parts[6])
+                rows.append(row)
         return rows[:64]
 
     # What each account on this machine is signed in to Claude as, refreshed
@@ -657,7 +668,7 @@ class SessionsMixin:
 
     def logins_now(self):
         """Which Anthropic account each AerieOS account here is signed in
-        as, or None when there is nothing new to say (B104).
+        as, or None when there is nothing new to say.
 
         The controller holds no credential and learns of a login only when
         something on the machine tells it. That used to be a session's hook
@@ -688,12 +699,12 @@ class SessionsMixin:
             return None
         if not who:
             return None
-        # Where accounts own their homes (R125) the session account can read
+        # Where accounts own their homes the session account can read
         # none of them: read as root, and only from the root-owned bundle,
         # which nothing outside a view can change. On a node that pinned a
         # release key that copy is unpacked only from a bundle whose every
         # shipped file its release signed, this lister among them
-        # (release.may_keep_bundle, R267 step 6), so what root runs here is
+        # (release.may_keep_bundle), so what root runs here is
         # the release's and not the controller's word; a node with no key
         # takes its controller's, as it takes its agent.
         lister = os.path.join(ROOT_BUNDLE_DIR, "current", "scripts", "lib", "login-list.py")
@@ -701,7 +712,7 @@ class SessionsMixin:
             try:
                 p = subprocess.run([sys.executable, "-I", lister], env={
                     "PATH": env["PATH"], "LANG": "C.UTF-8",
-                    "BB_USERS_DIR": os.path.join(env.get("HOME", ""), "users")},
+                    "AERIE_USERS_DIR": os.path.join(env.get("HOME", ""), "users")},
                     capture_output=True, text=True, timeout=20, check=False)
                 rows = json.loads(p.stdout) if p.returncode == 0 else None
             except (OSError, subprocess.SubprocessError, ValueError):
@@ -734,8 +745,8 @@ class SessionsMixin:
             self._tmux(["kill-session", "-t", "=" + name])
 
     def tell(self, job, spec):
-        """One line into a Claude session here, and Enter only if it
-        visibly arrived: the notebook's Send to Claude, run where the pane
+        """One line into an agent's session here, and Enter only if it
+        visibly arrived: the notebook's Send to a session, run where the pane
         is. The controller's notify.tell does exactly this in its own tmux
         and cannot in this one, so the rule is repeated rather than
         approximated: a session waiting at its prompt echoes what is typed
@@ -751,22 +762,26 @@ class SessionsMixin:
         if sess not in names:
             job.say(f"no session called {sess} is running here\n")
             return "failed", 2
-        # A long line lands in claude's box folded into "[Pasted text #1]"
+        # A long line can land in an agent's box folded into a placeholder
         # (the TUI reads a burst of typed characters as a paste), so the
-        # placeholder counts as the echo; whitespace is collapsed because
-        # the box wraps a long line at word boundaries with an indent.
+        # placeholder counts as the echo, as the job says its agent starts
+        # it (its manifest's agent.pasted, Claude Code's "[Pasted text");
+        # whitespace is collapsed because the box wraps a long line at word
+        # boundaries with an indent.
         mark = " ".join(text[:40].split())
+        fold = str(spec.get("folded") or "")
+        fold = fold if 0 < len(fold) <= 40 and fold.isprintable() else ""
         def screen():
             return " ".join((self._tmux(["capture-pane", "-p", "-J", "-t", sess]) or "").split())
 
         def seen(flat=None):
             flat = screen() if flat is None else flat
-            return flat.count(mark) + flat.count("[Pasted text")
+            return flat.count(mark) + (flat.count(fold) if fold else 0)
         # Counted once the pane is still, as notify.tell does: a pane still
         # drawing the last send's output (a shell's "command not found"
         # repeats the line) put a copy on screen after the count, which read
-        # as this line's echo, and Enter went to a box that never took it
-        # (B389). At most a second.
+        # as this line's echo, and Enter went to a box that never took it.
+        # At most a second.
         flat = screen()
         for _ in range(4):
             time.sleep(0.25)
@@ -782,7 +797,7 @@ class SessionsMixin:
         # quarter-second looks, one more per 120 characters, since a TUI
         # re-renders as it takes input and a long line is not on screen
         # inside a short one. Two looks left the bell's Resume unsent in an
-        # idle session that took a second to draw it (B774); the first look
+        # idle session that took a second to draw it; the first look
         # that sees it sends, so a quick one waits no longer.
         for _ in range(8 + len(text) // 120):
             time.sleep(0.25)
@@ -839,8 +854,13 @@ class SessionsMixin:
             argv = [str(a) for a in (op.get("argv") or [])][:12]
             if argv[:1] not in (["send-keys"], ["copy-mode"]) or "-t" not in argv:
                 continue
-            # The target is this op's session, whatever the argv says.
-            argv[argv.index("-t") + 1] = sess
+            # The target is this op's session, whatever the argv says. An
+            # argv that ends at its `-t` names no target and is passed over,
+            # so the ops after it in this poll are still typed.
+            at = argv.index("-t") + 1
+            if at >= len(argv):
+                continue
+            argv[at] = sess
             # A key for the program leaves copy mode first, as the
             # dashboard's own tmux does (macros.py): scrolled back, an arrow
             # moved tmux's cursor and the program heard nothing.
@@ -849,368 +869,10 @@ class SessionsMixin:
                 self._tmux(["send-keys", "-t", sess, "-X", "cancel"])
             self._tmux(argv)
 
-    def agent_update(self, job, spec):
-        """Install, update or remove one of the other coding agents for the
-        SESSION account (R95 step 2). Which agent is AGENT_INSTALLS's row
-        for this job's type; how is the recipe the controller handed over
-        (R169 step 13), held to its shape."""
-        how = AGENT_INSTALLS.get(job.job.get("type") or "")
-        if not how:
-            job.say("refused: no coding agent is installed by this job\n")
-            return "failed", 78
-        how = self.agent_recipe(job, spec, how)
-        return self.agent_install(job, spec, how) if how else ("failed", 78)
-
-    def agent_recipe(self, job, spec, row):
-        """The agent's row with the install recipe the controller sent, the
-        row alone when it sent none (which is enough to take the agent off,
-        and installs nothing: agent_install), or None with the reason said
-        when what it sent is not a recipe: nothing is run then, rather than
-        some other way run in silence."""
-        if spec.get("recipe") is None:
-            return row
-        recipe, why = recipe_checked(spec["recipe"])
-        if why:
-            job.say(f"refused: the install recipe the controller sent for {row['product']} is not one: {why}\n")
-            return None
-        return {**row, **recipe, "by": "catalog" if spec.get("recipe_from") == "catalog" else ""}
-
-    def held_install(self, job, how, who, home):
-        """What runs a held recipe: (the command, the row it reads on its
-        standard input), or (None, None) with the reason said.
-
-        The command is held-run.sh from this node's bundle, root's own copy
-        where this agent is root, which the session account cannot write:
-        sdk.sh's one mechanism for every entry's declared downloads, so the
-        fetch over https, the sha256, a publisher's signature under the
-        recipe's own keys and the cut are the ones a toolchain's install
-        goes through. The row is the recipe as that mechanism reads an
-        entry: its downloads, its keys, its sentence or that its steps run
-        with no network, and the steps."""
-        into = self.bundle(job, who)
-        rooted = os.path.join(ROOT_BUNDLE_DIR, "current")
-        if into and os.geteuid() == 0 and os.path.isdir(rooted):
-            into = os.path.realpath(rooted)
-        helper = os.path.join(into, "scripts", "lib", "held-run.sh") if into else ""
-        if not helper or not os.path.isfile(helper):
-            job.say(f"refused: {how['product']}'s recipe holds what it fetches, and this node has no copy of aerie that can hold it "
-                    "(no scripts/lib/held-run.sh in its bundle): nothing was fetched and nothing run\n")
-            return None, None
-        online = how.get("online") or ""
-        row = {"name": how["product"],
-               "source": {"kind": "command", "fetch": how["fetch"], "keyring": how["keyring"], "steps": how["steps"],
-                          **({"online": online} if online else {"offline": True})}}
-        version = recipe_version(how)
-        argv = ["bash", helper, how["product"], f"home={home}"] + ([f"version={version}"] if version else [])
-        return argv, json.dumps({"toolchains": [row]}).encode()
-
-    def held_cut(self, who):
-        """The helper this agent cuts the network with for the account an
-        install is for, or "" where it does not: bb-netcut, when this agent
-        is root and drops to an account that is not.
-
-        A toolchain's install runs as the account this node's jobs run as,
-        which cuts for itself: by a network namespace of its own, or, where
-        the machine keeps those from an account, through the one sudo rule
-        this agent writes for bb-netcut. A coding agent is installed as the
-        session account, which is another account on purpose, and that
-        rule is not its: its one way to root is bb-session, and it is given
-        no second. So where the session account cannot make a namespace it
-        cut nothing, and a recipe that reads pinned ran its steps with the
-        network. This agent is root and needs no rule: it runs the steps
-        through the helper itself (agent_install), naming the account to it
-        as sudo would. The helper is root's own file or it is not used."""
-        if os.geteuid() != 0 or not who or not who.get("user"):
-            return ""
-        # Kept as root's copy of the bundle has it, as a toolchain's install keeps it.
-        refresh = getattr(self, "refresh_netcut_tool", None)
-        if refresh:
-            with contextlib.suppress(OSError):
-                refresh()
-        try:
-            st = os.lstat(NETCUT_BIN)
-        except OSError:
-            return ""
-        if not (stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022 and st.st_mode & 0o100):
-            return ""
-        # ...and it cuts here: asked for nothing, as the account, the way
-        # an install's shell asks before it relies on it (sdk.sh
-        # sdk_net_cut). A machine that lets nobody make a namespace
-        # installs all the same, with the network, and the install says so.
-        try:
-            made = subprocess.run([NETCUT_BIN, "true"], env=self.held_cut_env(who), cwd="/", timeout=20, check=False,
-                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            made = False
-        return NETCUT_BIN if made else ""
-
-    @staticmethod
-    def held_cut_env(who):
-        """What bb-netcut is started with by this agent: a plain PATH, and
-        the account to become, said where sudo says a caller. Nothing of
-        an install's environment: that is set once the helper has become
-        the account."""
-        return {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8", "SUDO_UID": str(who["user"])}
-
-    def claude_update(self, job, spec):
-        """Install the current Claude Code for the SESSION account, and pin it
-        (claudecode.py on the controller). Queued by an administrator's press
-        and by nothing else; the controller ended the Claude sessions here
-        before queueing it, since the binary is swapped under nothing."""
-        how = self.agent_recipe(job, spec, CLAUDE_INSTALL)
-        return self.agent_install(job, spec, how) if how else ("failed", 78)
-
-    def agent_install(self, job, spec, how):
-        """One coding agent installed, updated or removed for the SESSION
-        account, from its row (AGENT_INSTALLS, CLAUDE_INSTALL): one path for
-        every agent (R95 step 18).
-
-        The recipe runs as the session account, into its home. A held one
-        (held_install): what it declares is fetched and held to its sha256
-        or its publisher's signature first, and its steps then run from
-        that, with no network unless the recipe says its installer keeps it:
-        cut by this agent where it is root (held_cut), by the account
-        itself where it is not and the machine lets it.
-        One of the older form is a vendor's installer handed to a shell as
-        it arrives, run as it was and said to be held by nothing. Then,
-        where this agent is root, the binary is copied into the row's pin
-        folder, root-owned, which the session's PATH reads first: that copy
-        is what a session runs and what the account cannot write, so an
-        update typed in a session changes nothing that runs. A guest node,
-        where the agent is not root, keeps the account's own copy and says
-        so."""
-        product, cmd = how["product"], how["command"]
-        who_name = self.session_account()
-        # The store's toolchains on PATH, and none of the variables their
-        # layouts set: one a pack set would steer what an installer fetches.
-        env = dict(sdk_env(self.state, layout_env=False))
-        try:
-            who = self.as_user(env, who_name)
-        except RuntimeError as e:
-            job.say(f"refused: {e}\n")
-            return "failed", 78
-        if not who_name:
-            job.say(f"refused: this node reports no session account, so there is nowhere for {product} to go\n")
-            return "failed", 78
-        if not who:
-            env.update({"HOME": os.path.expanduser("~"), "USER": who_name, "LOGNAME": who_name})
-        home = env.get("HOME") or os.path.expanduser("~")
-        pin_dir = how.get("pin_dir") or os.path.join(AGENTS_DIR, how["id"])
-        # Taken off, from the Installed page (R145): the pinned copy a
-        # session runs and the account's own install under its home.
-        if spec.get("action") == "remove":
-            gone = []
-            path = os.path.join(pin_dir, cmd)
-            if os.path.lexists(path):
-                with contextlib.suppress(OSError):
-                    shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.unlink(path)
-                    gone.append(path)
-            # What is under the account's home goes by a process of the
-            # account: a name there is the account's to point elsewhere,
-            # and root would remove what it pointed at.
-            mine = [os.path.join(home, how["bin"]), *(os.path.join(home, a) for a in how.get("also", ()))]
-            # ...the link an install made where the agent is not root...
-            link = os.path.join(home, ".local", "bin", cmd)
-            if os.path.islink(link) and os.readlink(link) == os.path.join(home, how["bin"]):
-                mine.append(link)
-            for path in mine:
-                if os.path.lexists(path):
-                    with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
-                        if subprocess.run(["rm", "-rf", "--", path], env=env, cwd="/", timeout=120, check=False,
-                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **who).returncode == 0:
-                            gone.append(path)
-            # ...and a pinned release folder, with the links into it.
-            rel = os.path.join(pin_dir, "release")
-            if os.path.isdir(rel) and not os.path.islink(rel):
-                for f in os.listdir(pin_dir):
-                    p = os.path.join(pin_dir, f)
-                    if os.path.islink(p) and os.path.realpath(p).startswith(os.path.realpath(rel) + os.sep):
-                        with contextlib.suppress(OSError):
-                            os.unlink(p)
-                shutil.rmtree(rel, ignore_errors=True)
-                gone.append(rel)
-            job.say(("removed " + ", ".join(gone)) if gone else f"{product} was not installed here")
-            job.say("\n")
-            self.hello_again(f"{product} was removed")
-            return "succeeded", 0
-        # No recipe, no install: this agent carries no installer of its own
-        # to run in its place, which nothing would hold.
-        if not how.get("steps"):
-            job.say(f"refused: the controller sent no install recipe for {product}, and an install is run from one alone: "
-                    "what a recipe fetches is held to what the recipe carries, and this node keeps no installer of its own beside it\n")
-            return "failed", 78
-        env["PATH"] = ":".join([os.path.join(home, ".local", "bin"), env.get("PATH") or "/usr/local/bin:/usr/bin:/bin"])
-        env.setdefault("LANG", "C.UTF-8")
-        for k, v in how["env"].items():
-            env[k] = v.format(home=home)
-        # The version asked for. A held recipe whose steps run with no
-        # network installs the program it declares, at the version that
-        # says: the pin decides, whatever is newest at its vendor.
-        pins = recipe_version(how) if not how.get("online") else ""
-        want = pins or str(spec.get("to") or "")
-        if want and how["pin"] and re.fullmatch(r"\d+\.\d+\.\d+", want):
-            env[how["pin"][0]] = how["pin"][1].format(v=want)
-        stub = installer_stub(how["id"])
-        job.say(f"installing {product} for {who_name}" + (f" ({want} is the version its recipe pins)" if pins else f" ({want} is out)" if want else "")
-                + (f", by the catalog's recipe (rev {how.get('rev')})" if how.get("by") == "catalog" else "") + "\n")
-        cwd = home if os.path.isdir(home) else "/tmp"
-        held, top = not stub, ""
-        if held:
-            argv, feed = self.held_install(job, how, who, home)
-            if not argv:
-                return "failed", 69
-            # What is started, in order: (command, what it reads, its
-            # environment, the account it is started as). One run of
-            # held-run.sh as the account does it all: it fetches, holds and
-            # runs the steps, cutting the network for them itself where
-            # the account can.
-            runs = [(argv, feed, env, who)]
-            netcut = "" if how.get("online") else self.held_cut(who)
-            if netcut:
-                # The steps run with no network, and this agent is root: it
-                # makes the cut, since the session account has no rule for
-                # the helper (held_cut). Two runs of held-run.sh, both as
-                # the account: the first, with the network, fetches and
-                # holds into a directory of the account's own; the second
-                # is started by this process through bb-netcut, which makes
-                # the namespace, becomes the account for good and only then
-                # starts it. The account is the one this node's own state
-                # names for sessions (session_account), handed to the
-                # helper as sudo hands it a caller, so nothing a job says
-                # chooses whom the steps run as; the helper runs nothing as
-                # root. Its environment is a plain one, so the install's is
-                # handed over as words.
-                top = os.path.join(home, ".cache", "aerie-held." + secrets.token_hex(8))
-                runs = [(argv[:2] + ["--fetch", top] + argv[2:], feed, env, who),
-                        ([netcut, "env", *(f"{k}={v}" for k, v in env.items()), *argv[:2], "--run", top, *argv[2:]], None,
-                         self.held_cut_env(who), {})]
-        else:
-            runs = [(["bash", stub], None, env, who)]
-
-        def drop():
-            """The directory a fetch left for a run that did not end by
-            itself, taken away as the account whose it is."""
-            if top:
-                with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
-                    subprocess.run(["rm", "-rf", "--", top], env=env, cwd="/", timeout=60, check=False,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **who)
-
-        # One clock for the whole install, however many runs it is.
-        until = time.monotonic() + int(spec.get("timeout") or 900)
-        for n, (argv, feed, run_env, as_who) in enumerate(runs):
-            try:
-                # Started in the account's home where it is started as the
-                # account; the run this process starts as itself goes there
-                # once it is the account (held-run.sh --run).
-                p = subprocess.Popen(argv, stdin=subprocess.PIPE if feed is not None else None, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     cwd=cwd if n == 0 else "/", env=run_env, start_new_session=True, close_fds=True, **as_who)
-            except (OSError, ValueError) as e:
-                job.say(f"could not start the installer: {e}\n")
-                drop()
-                return "failed", 70
-            if feed is not None:
-                # The recipe's row, which held-run.sh reads whole before it
-                # fetches anything; from a thread, so a row larger than a
-                # pipe holds never waits on a reader that is not there yet.
-                def hand(p=p, feed=feed):
-                    with contextlib.suppress(OSError, ValueError):
-                        p.stdin.write(feed)
-                    with contextlib.suppress(OSError, ValueError):
-                        p.stdin.close()
-                threading.Thread(target=hand, name="agent-recipe", daemon=True).start()
-            # Seen to its end as every job's child is (jobs.watched): posted as
-            # it goes and timed by the clock. One that runs past its time is
-            # killed and has failed, in its own words: it was canceled instead,
-            # which read as a person having stopped it.
-            code, killed, stopped = watched(job, p, max(1, int(until - time.monotonic())), late="the installer did not finish in time")
-            if stopped or killed or code != 0:
-                drop()
-            if stopped:
-                job.say("stopped\n")
-                return "canceled", 130
-            if killed:
-                return "failed", 75
-            if code == HELD_CHANGED and held and n == 0:
-                # A declared download answered other bytes than the recipe
-                # holds (held-run.sh, which said each digest above): nothing
-                # of it was run, and nothing is until a newer recipe moves
-                # the pin.
-                job.say(f"refused: {product}'s {'installer' if how.get('online') else 'download'} is not the file its recipe pins: nothing was run\n")
-                return "failed", code
-            if code == HELD_UNFETCHED and held and n == 0:
-                job.say(f"nothing of {product} was run: what its recipe declares could not be fetched, so there was nothing to hold it to\n")
-                return "failed", code
-            if code != 0:
-                job.say(f"the installer exited {code}\n")
-                return "failed", code
-        # The binary the installer just put down: the version asked for in
-        # the folder it leaves, where the row names one (Claude Code's
-        # ~/.local/share/claude/versions), else whatever its launcher resolves
-        # to. Claude's launcher is not trusted alone: on a lab node it is a
-        # stand-in the installer leaves in place, and pinning that pinned the
-        # old version (23 Sep).
-        exe = os.path.join(home, how["bin"])
-        fresh = os.path.join(home, how["fresh"].format(v=want)) if want and how.get("fresh") else ""
-        src = fresh if fresh and os.access(fresh, os.X_OK) else (os.path.realpath(exe) if os.access(exe, os.X_OK) else "")
-        if not src:
-            job.say(f"installed, but no {cmd} to run at ~/{how['bin']}\n")
-            return "failed", 70
-        out, dead = _probe([src, "--version"], timeout=20)
-        if dead:
-            job.say(f"installed, but it does not run: {dead}\n")
-            return "failed", 70
-        m = re.search(r"(\d+\.\d+\.\d+)", out)
-        ver = m.group(1) if m else out.split("\n")[0].strip()[:40]
-        if os.geteuid() == 0:
-            try:
-                os.makedirs(pin_dir, mode=0o755, exist_ok=True)
-                # Read out of the account's home by a process of the
-                # account, and written here by root: a name there is the
-                # account's to point at a file only root reads.
-                root = _release_root(exe, src, home)
-                if root:
-                    _pin_release(pin_dir, cmd, root, who)
-                else:
-                    # One binary, and any release folder an earlier pin made
-                    # (B262) goes with what it held.
-                    shutil.rmtree(os.path.join(pin_dir, "release"), ignore_errors=True)
-                    tmp = os.path.join(pin_dir, cmd + ".new")
-                    _file_as(who, src, tmp)
-                    os.replace(tmp, os.path.join(pin_dir, cmd))
-                job.say(f"pinned {ver} at {pin_dir}/{cmd}, root-owned: a session runs this copy and cannot change it\n")
-            except OSError as e:
-                job.say(f"installed {ver} for {who_name}, but could not pin it: {e}\n")
-        else:
-            # No pinned copy, so a session finds the account's own on its
-            # PATH: ~/.local/bin, where an installer that keeps its program
-            # elsewhere (OpenCode's ~/.opencode/bin) is given a link.
-            link = os.path.join(home, ".local", "bin", cmd)
-            # A file already there is left alone, unless the recipe names it
-            # as the program's older place: then it is the old copy, which
-            # would run in place of the new one.
-            old_place = os.path.join(".local", "bin", cmd) in how.get("also", ())
-            if os.path.abspath(exe) != link and (os.path.islink(link) or not os.path.exists(link) or old_place):
-                with contextlib.suppress(OSError):
-                    os.makedirs(os.path.dirname(link), exist_ok=True)
-                    if os.path.lexists(link):
-                        os.unlink(link)
-                    os.symlink(exe, link)
-            job.say(f"installed {ver} for {who_name} (the agent is not root here, so the account's own copy is what runs)\n")
-        # New terminals get the PATH with the pinned copy on it, tmux
-        # sessions untouched (there are none).
-        self.session_renew()
-        job.say(f"{product} {ver} is what a session here runs now\n")
-        # ...and the controller hears it now: the version it compares rides
-        # the census, which rides hello, so without this the bell kept saying
-        # an update was out for up to ten minutes after it landed (B249).
-        self.hello_again(f"{product} was updated")
-        return "succeeded", 0
-
-
     def published_now(self):
         """The published host ports of every container here, by compose
         project, for the controller to hand other nodes' sessions of the
-        same project (R82). One docker ps a minute, cached between; None
+        same project. One docker ps a minute, cached between; None
         where there is no docker, so the heartbeat says nothing about it."""
         now = time.time()
         if now - getattr(self, "published_at", 0) < 60:
@@ -1218,7 +880,7 @@ class SessionsMixin:
         self.published_at = now
         # On the PATH, as sessnet looks: DOCKER_BIN is the bare name unless
         # the environment names a path, and os.access on a bare name looks
-        # in the working directory, so this said None on every node (B764).
+        # in the working directory, so this said None on every node.
         docker = shutil.which(DOCKER_BIN)
         if not docker:
             self.published = None
@@ -1242,7 +904,7 @@ class SessionsMixin:
         its state and its health, hashed. The controller moves the Containers
         page's token when it changes, so a container that crashed, or that a
         shell or a session started or removed, is on the page within a
-        heartbeat, with no Refresh to press (the operator, 17 Oct). Read at
+        heartbeat, with no Refresh to press. Read at
         most every ten seconds; None where there is no docker."""
         now = time.time()
         if now - getattr(self, "ctr_digest_at", 0) < 10:
@@ -1266,33 +928,41 @@ class SessionsMixin:
         return self.ctr_digest
 
     def held_now(self):
-        """The sessions here a controller outage held (R251): each account's
+        """The sessions here a controller outage held: each session's
         gate (bb-gate) leaves a mark beside its stamp while it refuses for an
-        outage and takes it off with the first call it lets through. Read
+        outage and takes it off with the first call it lets through, one
+        for each agent and slot (held, held-codex, held-codex-2). Read
         from the session account's home, where every account's cache lives on
-        a node: [{project, uid, session, since}]."""
+        a node: [{project, uid, session, since, agent, slot}], the agent ""
+        where a gate from before named none."""
         home = SESSION.get("home") or ""
         if not home:
             return []
         out = []
-        for pat in (os.path.join(home, ".cache", "builderbot", "u", "*", "project", "*", "held"),
-                    os.path.join(home, "users", "*", ".cache", "builderbot", "u", "*", "project", "*", "held")):
-            for f in glob.glob(pat)[:32]:
+        for pat in [p for slug in (names.SLUG, *names.EARLIER_SLUGS) for at in (
+                    os.path.join(home, ".cache", slug, "u", "*", "project", "*"),
+                    os.path.join(home, "users", "*", ".cache", slug, "u", "*", "project", "*"))
+                    for p in (os.path.join(at, "held"), os.path.join(at, "held-*"))]:
+            for f in sorted(glob.glob(pat))[:32]:
                 parts = f.split(os.sep)
                 try:
                     with open(f) as fh:
                         mark = json.load(fh)
+                    agent = str(mark.get("agent") or "")
+                    slot = mark.get("slot") if isinstance(mark.get("slot"), int) and not isinstance(mark.get("slot"), bool) else 1
                     out.append({"project": parts[-2], "uid": parts[-4],
                                 "session": str(mark.get("session") or "")[:120],
-                                "since": int(mark.get("since") or 0)})
+                                "since": int(mark.get("since") or 0),
+                                "agent": agent if _AGENT_ID.fullmatch(agent) else "",
+                                "slot": slot if 1 <= slot <= 9 else 1})
                 except (OSError, ValueError, TypeError, AttributeError):
                     continue
         return out[:32]
 
     def stats_now(self):
         """What each running container here uses, by name: [cpu %, memory %],
-        for the hour's ring the controller keeps (R218 step 9). One docker
-        stats a minute, read on a thread of its own (R228 step 18): it takes
+        for the hour's ring the controller keeps. One docker
+        stats a minute, read on a thread of its own: it takes
         two seconds, and on the loop's own turn a job, a cancel or a sync
         hint waited them out. Its answer rides the first heartbeat after it
         lands; None meanwhile, where there is no docker or it did not
@@ -1307,7 +977,7 @@ class SessionsMixin:
             if now - getattr(self, "stats_at", 0) < 60 or getattr(self, "stats_reading", False):
                 return None
             self.stats_at = now
-            if not shutil.which(DOCKER_BIN):        # on the PATH (B764)
+            if not shutil.which(DOCKER_BIN):        # on the PATH
                 return None
             self.stats_reading = True
 
@@ -1325,7 +995,7 @@ class SessionsMixin:
 
     def stats_read(self):
         """One docker stats, read into {name: [cpu %, memory %]}, or None."""
-        docker = shutil.which(DOCKER_BIN)       # on the PATH (B764)
+        docker = shutil.which(DOCKER_BIN)       # on the PATH
         if not docker:
             return None
         out = _run([docker, "stats", "--no-stream", "--format", "{{.Name}}\t{{.CPUPerc}}\t{{.MemPerc}}"],
@@ -1434,7 +1104,7 @@ class SessionsMixin:
                 last = float(act.strip())
             except ValueError:
                 continue
-            # The account's prefix alone off: a second slot ends in ~2 (R143).
+            # The account's prefix alone off: a second slot ends in ~2.
             base = re.sub(r"^u_[0-9a-f]{8}~", "", name)
             if base.startswith(agent_prefixes()) and time.time() - last > limit * IDLE_UNIT:
                 log(f"sessions: ending {name} (idle {limit} minute(s), the controller's rule)")

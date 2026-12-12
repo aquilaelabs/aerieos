@@ -67,7 +67,7 @@ that gives a session its own view of its space. The design record is
 
 A session runs on its space's node, in tmux, started by `bb-tty`
 from a dashboard terminal, inside its own view of the space
-(`bb-session`) and its own network (R79). It is briefed from
+(`bb-session`) and its own network. It is briefed from
 `config/templates/briefing.md`, assembled per session by `preamble.py`
 with the space's rules, roadmap and bugs. Its `aerie` verbs reach the
 controller through the relay (`bbrelay.py`, `scripts/lib/relay-verbs`),

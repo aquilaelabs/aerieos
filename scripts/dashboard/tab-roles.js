@@ -1,5 +1,5 @@
-// The Roles tab (R152, the operator, 7 Oct): a page of settings, the roles
-// a list beside the one picked (R255 step 9; the operator, 17 Oct): one
+// The Roles tab: a page of settings, the roles
+// a list beside the one picked: one
 // list, the projects' owner roles folded into one row at its end, New role
 // at the right of the page's bar in a dialog, and Remove at the foot of the
 // picked one's settings. Its kind (Everywhere, or On a project) and Read
@@ -7,12 +7,12 @@
 // read only.
 //
 // What one account holds (its Everywhere roles, the projects it is on with
-// its roles there, holding one being on the project, R155, and what that
+// its roles there, holding one being on the project, and what that
 // adds up to) is picked in its settings on the Users page, beside its name
 // and password: rolesAccessFields below draws it there. The server holds every rule (roles.py, users.assign) and this
 // file draws and asks.
 //
-// Chrome comes from docSurface() and the hard rules are held by
+// Chrome comes from docSurface and the hard rules are held by
 // uniform.mjs; this file fills slots, one fold per section.
 "use strict";
 let rolesData = null;            // GET /api/roles, or null before the first load
@@ -21,23 +21,30 @@ let rolesWho = "";               // the account the People section is on
 let rolesPeopleDraft = null;     // {roles, project_roles} being edited
 let rolesPick = "";              // the role the Roles section is on
 let rolesDraft = null;           // {name, scope, perms, note, fresh, only} being edited
-const rolesExp = new Set();      // the areas opened on their instances (R260)
+const rolesExp = new Set();      // the areas opened on their instances
 
 function openRolesTab(){
   openTab({kind: "roles", arg: "__roles", label: "Roles"});
 }
 
+// A read of the roles on its way: an account it does not know yet waits
+// for it rather than reading as one whose roles are not the asker's.
+let rolesReading = false;
 function loadRoles(){
-  return readKept("roles", "/api/roles", {
+  rolesReading = true;
+  return Promise.resolve(readKept("roles", "/api/roles", {
     err: said => { rolesErr = said; },
     keep: () => { rolesData = rolesData || {roles: {}, areas: [], people: [], projects: [], admin: false}; },
     land: j => { rolesData = j.error ? {roles: {}, areas: [], people: [], projects: [], admin: false} : j; },
-  });
+  })).finally(() => { rolesReading = false; });
 }
 
-async function rolesAct(body, said){
-  const j = await postJSON("/api/roles", body);
-  if (j.error){ notify(j.error, true); return false; }
+// `now`, where the page knows the result before the answer, draws it on the
+// press and gives back how to take it away (drawNow), which a refusal does
+// before it is said.
+async function rolesAct(body, said, now = () => null){
+  const j = await drawNow(now, () => postJSON("/api/roles", body));
+  if (j.error) return false;
   notify(said);
   await loadRoles();
   return true;
@@ -62,7 +69,7 @@ let rolesOwnersOpen = false;     // the projects' owner roles shown on the list
 function rolesSplit(which, list, detail){ return {which, list, detail}; }
 
 // The roles a project offers: every role on a project, and its own owner
-// role there and nowhere else (B726).
+// role there and nowhere else.
 const rolesOnProject = pn => Object.values(rolesData.roles || {}).filter(r => r.scope === "projects" && (!r.project || r.project === pn));
 
 // Its fields, for the account `name` (the Edit dialog's): the owner's say it
@@ -71,19 +78,22 @@ function rolesAccessFields(name){
   const d = rolesData;
   if (rolesWho !== name){ rolesWho = name; rolesPeopleDraft = null; }
   const p = rolesPerson();
+  // Still being read, or read before this account was made: its shape
+  // while the read lands, never a refusal it has not had.
+  if (!d || (!p && rolesReading)) return skRows(2);
   if (!p) return `<div class="sub dim">${esc(name)}'s roles are not yours to give.</div>`;
   if (p.role === "owner")
     return `<div class="sub">AerieOS's owner: every area, everywhere, and not changed here.</div>`;
   if (!rolesPeopleDraft) rolesPeopleDraft = rolesPeopleFrom(p);
   const dr = rolesPeopleDraft;
-  // Accounts and roles Read alone: the same fields, to read (B34).
+  // Accounts and roles Read alone: the same fields, to read.
   const ro = !d.admin && !!d.readonly, dead = ro ? " disabled" : "";
   const everywhere = Object.values(d.roles || {}).filter(r => r.scope === "global" && r.name !== "owner");
   const global = d.admin || ro ? `<div class="setrow col ctlrow">${lbl("", "Everywhere roles", "hold on every space and on AerieOS itself, as far as each one's areas say")}
       <div class="upick" id="rolesGlobal">${everywhere.map(r => `<label class="pick"><input type="checkbox" data-rglobal="${esc(r.name)}"${
         dr.roles.includes(r.name) ? " checked" : ""}${dead}> ${esc(r.label || r.name)}</label>`).join("")}</div></div>` : "";
   // The projects it is on, and only those: holding a role on a project is
-  // being on it (R155), and a row of every project it is not on said
+  // being on it, and a row of every project it is not on said
   // nothing a picker does not.
   const all = d.projects || [];
   const on = all.filter(pn => (dr.project_roles[pn] || []).length);
@@ -97,7 +107,7 @@ function rolesAccessFields(name){
     </div>`;
   }).join("");
   // The projects it is not on that offer a role (another project's owner
-  // role is not one this project offers, B35).
+  // role is not one this project offers).
   const notOn = all.filter(pn => !on.includes(pn));
   const off = notOn.filter(pn => rolesOnProject(pn).length);
   const addPn = off.includes(rolesAddProj) ? rolesAddProj : off[0] || "";
@@ -105,12 +115,12 @@ function rolesAccessFields(name){
   // project with, and the place that makes one is named instead of an
   // empty picker.
   const add = ro ? "" : notOn.length && !off.length ? `<div class="sub dim raddon">No role on a space yet: one made on the ${pageLink("roles", "Roles page")} puts ${esc(p.name)} on a space.</div>`
-    : off.length ? `<div class="raddon">
-      <select id="rolesAddProj" aria-label="the space">${optionList(off.map(pn => [pn, projLabel(pn)]), addPn)}</select>
-      <select id="rolesAddRole" aria-label="the role there">${optionList(rolesOnProject(addPn).map(r => [r.name, r.label || r.name]))}</select>
-      <button type="button" id="rolesAddOn"${rolesOnProject(addPn).length ? "" : " disabled"}>Add to space</button></div>` : "";
+    : off.length ? formBox({cls: "raddon", fields: [
+      formField("rolesAddProj", "Space", `<select id="rolesAddProj">${optionList(off.map(pn => [pn, projLabel(pn)]), addPn)}</select>`),
+      formField("rolesAddRole", "Role there", `<select id="rolesAddRole">${optionList(rolesOnProject(addPn).map(r => [r.name, r.label || r.name]))}</select>`)],
+      foot: [`<button type="button" id="rolesAddOn"${rolesOnProject(addPn).length ? "" : " disabled"}>Add to space</button>`]}) : "";
   return `${global}
-    <div class="setrow col ctlrow">${lbl("", d.admin || ro ? "Spaces" : "Your spaces", "a role on a space puts the account on it; taken off, it is not on it")}
+    <div class="setrow col">${lbl("", d.admin || ro ? "Spaces" : "Your spaces", "a role on a space puts the account on it; taken off, it is not on it")}
       <div class="rprojects">${rows || `<div class="empty">on no space yet</div>`}</div>${add}</div>
     ${rolesCanDo(p.name, dr)}`;
 }
@@ -118,18 +128,23 @@ function rolesAccessFields(name){
 // Its controls, wired in `el`; `redraw` draws the fields again from the draft.
 function wireRolesAccess(el, redraw){
   // Off a project: every role it held there goes, which is being off it.
-  el.querySelectorAll("[data-rprojoff]").forEach(b => b.onclick = () => {
+  // ...the row leaving as a row does, faded as its height folds.
+  el.querySelectorAll("[data-rprojoff]").forEach(b => b.onclick = () => leaveBox(b.closest(".rproj"), () => {
     delete rolesPeopleDraft.project_roles[b.dataset.rprojoff];
     redraw();
-  });
+  }));
   // On a project: the one picked, with the role picked for it there.
   const ap = el.querySelector("#rolesAddProj"), ar = el.querySelector("#rolesAddRole"), ao = el.querySelector("#rolesAddOn");
   if (ap) ap.onchange = () => { rolesAddProj = ap.value; redraw(); };
+  // ...the space's row arriving as a row does, unrolled from nothing.
   if (ao) ao.onclick = () => {
     if (!ap?.value || !ar?.value) return;
-    rolesPeopleDraft.project_roles[ap.value] = [ar.value];
+    const pn = ap.value;
+    rolesPeopleDraft.project_roles[pn] = [ar.value];
     rolesAddProj = "";
     redraw();
+    const row = el.querySelector(`.rproj[data-rproject="${CSS.escape(pn)}"]`);
+    if (row) arriveBox(row);
   };
   el.querySelectorAll("[data-rglobal]").forEach(cb => cb.onchange = () => {
     const dr = rolesPeopleDraft, n = cb.dataset.rglobal;
@@ -159,7 +174,7 @@ async function rolesAccessSave(){
 let rolesAddProj = "";
 
 // What an account's roles add up to, worked out from the draft so it moves
-// as boxes are ticked (R155, the operator: "why can't they..." at a glance):
+// as boxes are ticked (the operator: "why can't they..." at a glance):
 // a grid of the project areas it holds, a column for what its Everywhere
 // roles give on every project and one per project it is on, then the areas
 // that are not about a project in a line. An administrator's answer is
@@ -240,9 +255,9 @@ function rolesFrom(r){
               builtin: !!r.builtin, only: JSON.parse(JSON.stringify(r.only || {}))} : null;
 }
 
-// ---- an area instance by instance (R260) ----
+// ---- an area instance by instance ----
 // An Everywhere role's node areas open on the nodes, the CI runner's on each
-// runner, Read and Write on each (the operator, 16 Oct). The draft keeps an
+// runner, Read and Write on each. The draft keeps an
 // area held on every instance as its level alone, and one held on some as
 // `only[area]`, {instance: level}: every instance at one level folds back to
 // the level alone, which holds on instances added later too.
@@ -250,7 +265,7 @@ function rolesInsts(key){
   const d = rolesData;
   if (!(d.instance_areas || []).includes(key)) return [];
   return key === "runner" ? (d.runners || []).map(r => ({id: r.id, name: `${r.name} on ${r.node}`}))
-                          : (d.nodes || []);
+    : key === "clusters" ? (d.clusters || []) : (d.nodes || []);
 }
 function rolesLvlAt(key, id){
   const m = rolesDraft.only?.[key];
@@ -286,7 +301,7 @@ function rolesRoleBody(){
     return `<button type="button" class="rrow${cls}${on ? " on" : ""}" data-rpick="${esc(n)}"${on ? ' aria-current="true"' : ""}>
       <span class="rline"><span class="name">${esc(name)}</span>${tag ? `<span class="pill">${esc(tag)}</span>` : ""}</span>
       <span class="rfacts">${esc(people(n))}</span></button>`; };
-  // One list (the operator, 17 Oct: no heading or field halfway down it):
+  // One list (no heading or field halfway down it):
   // built in first, then the ones made here, each with its kind, and the
   // projects' owner roles, one per project and each the same shape, folded
   // into one row at the end that opens on them.
@@ -305,7 +320,7 @@ function rolesRoleBody(){
   const pick = `<div class="rhead" data-rback><span class="shback" role="img" aria-label="Back to Roles">\u2039</span><b>${esc(r.fresh ? r.name : (d.roles[r.name]?.label || r.name))}</b>${
     r.fresh ? "" : ` <span class="dim">${who.length ? `held by ${esc(who.join(", "))}` : "held by nobody yet"}</span>`}</div>`;
   const ro = r.builtin || !d.admin;
-  // A table (R218 step 8): the area, with what Read and Write let one do
+  // A table: the area, with what Read and Write let one do
   // under its name, then its two boxes in their columns.
   const offOf = group => ro || (group === "global" && r.scope !== "global");
   const box = (attr, key, label, on, part, dead) => `<input type="checkbox" ${attr}="${esc(key)}" aria-label="${esc(label)}"${
@@ -319,7 +334,7 @@ function rolesRoleBody(){
     const rAll = lv.every(Boolean), rSome = lv.some(Boolean);
     const wAll = lv.every(x => x === "write"), wSome = lv.some(x => x === "write");
     const open = insts.length && rolesExp.has(key);
-    const what = key === "runner" ? "runner" : "node";
+    const what = {runner: "runner", clusters: "cluster"}[key] || "node";
     const exp = insts.length ? `<button type="button" class="rexp" data-rexp="${esc(key)}" aria-expanded="${open ? "true" : "false"}"
       aria-label="${esc(label)} on each ${what}">${rSome && !rAll ? `${lv.filter(Boolean).length} of ${insts.length} ${what}s` : `each ${what}`}</button>` : "";
     const head = tblLine(ROLE_AREA_COLS, [
@@ -336,25 +351,25 @@ function rolesRoleBody(){
         "div", "rarea rinst", `data-rinst="${esc(k)}"`); }).join("") : "");
   }).join("");
   // Why some rows are gray, said once above the table: how the form works,
-  // not a fault, so in the hint's voice (the operator, 21 Oct).
+  // not a fault, so in the hint's voice.
   const why = !ro && (d.areas || []).some(([, , group]) => offOf(group))
     ? `<div class="sub" id="rolesWhyOff">The gray areas are not about one space: only an Everywhere role holds them.</div>` : "";
   const areas = why + tblWrap(ROLE_AREA_COLS, rows, "rareas");
+  // One form: its kind and what it is for on the grid, its areas
+  // and its two-factor tick across it, Save and Revert at the foot.
+  const scopes = `<option value="projects"${r.scope !== "global" ? " selected" : ""}>On a space</option><option value="global"${r.scope === "global" ? " selected" : ""}>Everywhere</option>`;
   return rolesSplit("roles", list, `${pick}
-    <div class="setrow col ctlrow">${lbl("rolesScope", "Kind", "On a space: given per space under People, and holds there. Everywhere: given to the account, holds on every space and is the only kind that reaches the nodes, toolchains and the controller")}
-      <select id="rolesScope"${ro ? " disabled" : ""}>
-        <option value="projects"${r.scope !== "global" ? " selected" : ""}>On a space</option>
-        <option value="global"${r.scope === "global" ? " selected" : ""}>Everywhere</option>
-      </select></div>
-    ${ro ? "" : `<div class="setrow col ctlrow">${lbl("rolesNote", "What this role is for")}<input id="rolesNote" value="${esc(r.note)}" autocomplete="off"></div>`}
-    ${areas}
-    ${r.builtin ? `<div class="sub">${esc(r.note)}. Built in, every area to write, and not changed here.</div>`
-      : ""}
-    ${r.fresh ? "" : `<label class="ndcap rtwofactor"><input type="checkbox" id="rolesTf"${
-      d.roles[r.name]?.two_factor ? " checked" : ""}${d.admin ? "" : " disabled"}> Require two-factor sign-in of everybody holding it${
-      helpIcon("each holder without an authenticator app or a passkey is sent to set one up at their next sign-in, and reaches nothing else until they have")}</label>`}
-    ${ro ? "" : `${saveBar({save: 'id="rolesSave"', revert: 'id="rolesRevert"', state: rolesRoleDirty() ? "unsaved" : "", dead: !rolesRoleDirty()})}
-      ${r.fresh ? "" : `<div class="rfoot"><button type="button" class="danger" id="rolesRemove">Remove ${esc(d.roles[r.name]?.label || r.name)}</button></div>`}`}`);
+    ${formBox({fields: [
+      formField("rolesScope", "Kind", `<select id="rolesScope"${ro ? " disabled" : ""}>${scopes}</select>`,
+        {help: "On a space: given per space under People, and holds there. Everywhere: given to the account, holds on every space and is the only kind that reaches the nodes, toolchains and the controller"}),
+      ro ? "" : formField("rolesNote", "What this role is for", `<input id="rolesNote" value="${esc(r.note)}" autocomplete="off">`),
+      `<div class="fcell fwide">${areas}${r.builtin ? `<div class="sub rbuiltin">${esc(r.note)}. Built in, every area to write, and not changed here.</div>` : ""}</div>`,
+      r.fresh ? "" : `<div class="fcell fwide"><label class="ndcap rtwofactor"><input type="checkbox" id="rolesTf"${
+        d.roles[r.name]?.two_factor ? " checked" : ""}${d.admin ? "" : " disabled"}> Require two-factor sign-in of everybody holding it${
+        helpIcon("each holder without an authenticator app or a passkey is sent to set one up at their next sign-in, and reaches nothing else until they have")}</label></div>`],
+      state: ro ? "" : `<span class="state">${rolesRoleDirty() ? "unsaved" : ""}</span>`,
+      foot: ro ? [] : saveVerbs({save: 'id="rolesSave"', revert: 'id="rolesRevert"', dead: !rolesRoleDirty()})})}
+    ${ro || r.fresh ? "" : `<div class="rfoot"><button type="button" class="danger" id="rolesRemove">Remove ${esc(d.roles[r.name]?.label || r.name)}</button></div>`}`);
 }
 
 function rolesRoleDirty(){
@@ -376,9 +391,10 @@ function rolesNewOpen(){
     armModal(m);
   }
   drawHTML(m, `<div class="box"><h3>New role</h3>
-    <div class="field">${lbl("rolesNewName", "Its name")}<input id="rolesNewName" autocomplete="off"></div>
-    <div class="field">${lbl("rolesNewScope", "Kind", "On a space: given per space, and holds there. Everywhere: holds on every space and is the only kind that reaches the nodes, toolchains and the controller")}
-      <select id="rolesNewScope"><option value="projects">On a space</option><option value="global">Everywhere</option></select></div>
+    <div class="field">${formBox({fields: [
+      formField("rolesNewName", "Its name", `<input id="rolesNewName" autocomplete="off">`),
+      formField("rolesNewScope", "Kind", `<select id="rolesNewScope"><option value="projects">On a space</option><option value="global">Everywhere</option></select>`,
+        {help: "On a space: given per space, and holds there. Everywhere: holds on every space and is the only kind that reaches the nodes, toolchains and the controller"})]})}</div>
     ${dlgFoot(`<button type="button" id="rolesNewCancel">Cancel</button>`, `<button type="button" id="rolesAdd" class="primary" disabled>Make it</button>`)}</div>`);
   // Make it wakes once a name is typed that no role has (the operator, 18
   // Oct).
@@ -402,23 +418,23 @@ function rolesNewOpen(){
 function renderRolesInto(i){
   const d = docSurface(i, "roles");
   if (!d) return;
-  // A count, as Users and Jobs keep (the operator, 18 Oct), not a sentence.
+  // A count, as Users and Jobs keep, not a sentence.
   const nRoles = Object.keys(rolesData?.roles || {}).length;
-  // Refused outright (a plain account by link): the refusal is the page (B38).
+  // Refused outright (a plain account by link): the refusal is the page.
   const refused = rolesErr && !nRoles;
-  // No count beside the button (the operator, 25 Oct): the list says it.
-  // New role on the head (the operator, 29 Oct: not a row of its own).
+  // No count beside the button: the list says it.
+  // New role on the head (not a row of its own).
   // Waiting, who may add a role is the status read's to say, and the
   // button is there and dead, as it will land.
   d.setBar("");
   const newRole = (rolesData ? rolesData.admin : state?.can?.admin) ? `<button type="button" class="primary"${
       rolesData ? ` id="rolesNewOpen"` : " disabled"}>New role</button>` : "";
   if (rolesData === null){
-    // Its template (R218 step 16): the two sections and their fields' labels
+    // Its template: the two sections and their fields' labels
     // are the page's own; who holds what is on its way.
     const split = detail => `<div class="rsplit"><div class="rlist">${skRows(4)}</div><div class="rdetail">${detail}</div></div>`;
     const field = skField;
-    drawHTML(d.list, skTpl(pageHead({facts: [["Roles", GHOST], ["For spaces", GHOST]], actions: newRole}) + split(field("Kind", 12) + skTable(ROLE_AREA_COLS, 4, "rareas"))));
+    drawHTML(d.list, skTpl(pageHead({line: [{value: GHOST, label: "roles"}], actions: newRole}) + split(field("Kind", 12) + skTable(ROLE_AREA_COLS, 4, "rareas"))));
     loadRoles();
     return;
   }
@@ -427,12 +443,13 @@ function renderRolesInto(i){
     return;
   }
   const ro = rolesRoleBody();
-  // The page's head (the operator, 29 Oct): how many roles, and how many
+  // The page's head: how many roles, and how many
   // of them are a project's.
   const all = Object.values(rolesData.roles || {});
   patch(d.list, `
     ${rolesErr ? `<div class="row bad"><div class="grow">${esc(rolesErr)}</div></div>` : ""}
-    ${pageHead({facts: [["Roles", String(all.length)], ["For spaces", String(all.filter(r => r.scope === "projects").length)]], actions: newRole})}
+    ${pageHead({line: [{value: all.length, label: all.length === 1 ? "role" : "roles"},
+                     {value: all.filter(r => r.scope === "projects").length, label: "for spaces"}], actions: newRole})}
     <div class="rsplit${rolesPhoneOpen ? " open" : ""}">
       <div class="rlist">${ro.list}</div>
       <div class="rdetail">${ro.detail}</div>
@@ -471,20 +488,31 @@ function wireRoles(el){
       for (const [key, , group] of rolesData.areas) if (group === "global") delete rolesDraft.perms[key];
     rolesRedraw();
   };
-  // A box ticked on one row in three, partly (R260).
+  // A box ticked on one row in three, partly.
   el.querySelectorAll("input[data-part]").forEach(cb => { cb.indeterminate = true; });
   el.querySelectorAll("[data-rexp]").forEach(b => b.onclick = () => {
     const k = b.dataset.rexp;
     if (rolesExp.has(k)) rolesExp.delete(k); else rolesExp.add(k);
     rolesRedraw();
   });
+  // The box is the role's on the press, held there
+  // through any draw until the answer, and put back saying why on a refusal.
   const tf = el.querySelector("#rolesTf");
-  if (tf) tf.onchange = () => rolesAct({action: "two-factor", name: rolesDraft.name, on: tf.checked},
-    tf.checked ? `${rolesDraft.name}: two-factor sign-in required` : `${rolesDraft.name}: two-factor sign-in no longer required`);
+  if (tf) tf.onchange = () => {
+    const name = rolesDraft.name, on = tf.checked, role = rolesData.roles[name];
+    return rolesAct({action: "two-factor", name, on},
+      on ? `${name}: two-factor sign-in required` : `${name}: two-factor sign-in no longer required`,
+      () => {
+        const was = role?.two_factor;
+        if (role) role.two_factor = on;
+        rolesRedraw();
+        return () => { if (role) role.two_factor = was; rolesRedraw(); };
+      });
+  };
   const note = el.querySelector("#rolesNote");
   if (note) note.oninput = () => {
     rolesDraft.note = note.value;
-    // Save and Revert awake only while the role is unsaved (the operator, 26 Oct).
+    // Save and Revert awake only while the role is unsaved.
     const dirty = rolesRoleDirty(), st = el.querySelector("#rolesSave")?.closest(".actbar")?.querySelector(".state");
     if (st) st.textContent = dirty ? "unsaved" : "";
     for (const b of el.querySelectorAll("#rolesSave, #rolesRevert")) if (!b.dataset.busy) b.disabled = !dirty;
@@ -528,11 +556,20 @@ function wireRoles(el){
     rolesRedraw();
   };
   const rm = el.querySelector("#rolesRemove");
+  // The role leaves the list on the press, and comes
+  // back saying why on a refusal.
   if (rm) rm.onclick = async () => {
-    if (!await askYes(`Remove the role ${rolesDraft.name}? Accounts that hold it lose what it gave.`)) return;
-    if (await rolesAct({action: "remove", name: rolesDraft.name}, `${rolesDraft.name} removed`)){
+    const name = rolesDraft.name;
+    if (!await askYes(`Remove the role ${name}? Accounts that hold it lose what it gave.`)) return;
+    await rolesAct({action: "remove", name}, `${name} removed`, () => {
+      const was = {roles: rolesData.roles, pick: rolesPick, draft: rolesDraft};
+      const left = {...rolesData.roles};
+      delete left[name];
+      rolesData.roles = left;
       rolesPick = ""; rolesDraft = null;
-    }
+      rolesRedraw();
+      return () => { rolesData.roles = was.roles; rolesPick = was.pick; rolesDraft = was.draft; rolesRedraw(); };
+    });
     rolesRedraw();
   };
 }

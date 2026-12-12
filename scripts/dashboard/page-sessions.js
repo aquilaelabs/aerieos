@@ -23,10 +23,11 @@ function argForSession(name){
   // Matched through tmuxName (a session's name is the project's with `.` and
   // `:` rewritten), and by exact project first, so a project genuinely called
   // "web-2" is not read as terminal 2 of a project called "web".
-  for (const [prefix, arg] of [...agentsLive().map(a => [a.id + "-", a.id + ":"]), ["shell-", "shell:"]]){
-    const p = name.startsWith(prefix) ? projFor(name.slice(prefix.length)) : null;
-    if (p) return arg + p;
-  }
+  // An agent's, whichever it is and whichever of its slots.
+  const at = agentOfSession(name), on = at ? projFor(at.stem) : null;
+  if (on) return agentArg(at.agent.id, on) + slotArg(at.slot);
+  const sp = name.startsWith("shell-") ? projFor(name.slice("shell-".length)) : null;
+  if (sp) return "shell:" + sp;
   // shell-<project>-<n> and shell-<n>, the numbered terminals.
   const m = /^shell-(?:(.+)-)?(\d+)$/.exec(name);
   if (m){
@@ -43,11 +44,11 @@ function openSessionsTab(){
 // The project a session belongs to, read the way its tab's argument is:
 // "" for a terminal at the workspace.
 function sessionProject(name){
-  const m = /^(?:claude|shell):(.+)$/.exec(argForSession(name)) || /^sh:\d+:(.*)$/.exec(argForSession(name));
-  return m ? m[1] : "";
+  const arg = argForSession(name), m = /^shell:(.+)$/.exec(arg) || /^sh:\d+:(.*)$/.exec(arg);
+  return agentOfArg(arg)?.project ?? (m ? m[1] : "");
 }
 
-// The Sessions page (R250 step 1, the design's tables rule): every terminal
+// The Sessions page (the design's tables rule): every terminal
 // and Claude session of this account, here and on the nodes, one row each.
 // The name opens its tab; Open puts a tab back, Minimize takes a shell's off
 // the strip (it keeps running), and End stops one, which closing a tab never
@@ -59,18 +60,21 @@ const SESS_COLS = [{label: "Session"}, {label: "Space", w: "minmax(0,.7fr)"}, {l
 function renderSessionsInto(i){
   const d = docSurface(i, "sessions");
   if (!d) return;
-  const ss = state?.sessions;
+  const ss = sessShown();
   if (!ss){
     d.setBar("");
-    patch(d.list, skTpl(skTable(SESS_COLS, 3, "sesstbl", "row sessrow")));
+    // In the page's shape, its head's line among it, so nothing moves down
+    // when the sessions land.
+    patch(d.list, skTpl(pageHead({line: [{value: GHOST, label: "sessions"}]}) + skTable(SESS_COLS, 3, "sesstbl", "row sessrow")));
     return;
   }
   const agentSs = ss.filter(s => agentOfSession(tmuxBase(s.name))), claudes = agentSs.length;
-  // Its counts as tiles (the operator, 25 Oct: no loose words at a page's
-  // top), not a line in its bar.
+  // Its counts on its status line, in the page's head as every page's is
+  // (a line drawn bare on some pages and in a
+  // card on others was all over the place).
   d.setBar("");
-  const glance = statTiles([{label: ss.length === 1 ? "session" : "sessions", value: ss.length},
-                            {label: agentsWord(agentSs.map(s => s.name)), value: claudes, omit: !claudes}]);
+  const glance = pageHead({line: [{label: ss.length === 1 ? "session" : "sessions", value: ss.length},
+                                  {label: agentsWord(agentSs.map(s => s.name)), value: claudes, omit: !claudes}]});
   // Named exactly as its tab is: the tmux name and the full path are in the
   // name's description, where the detail belongs.
   const names = sessionLabels();
@@ -100,7 +104,9 @@ function renderSessionsInto(i){
   }).join("");
   const html = ss.length ? glance + tblWrap(SESS_COLS, rows, "sesstbl")
     : `<div class="empty">nothing is running: a terminal or an agent's session you open is listed here</div>`;
-  if (!patch(d.list, html)) return;
+  // Rows the redraw puts elsewhere (one arriving on top, one whose state
+  // sorts it anew) slide there, and a new one fades in (reflow).
+  if (!reflow(d.list, ".sessrow[data-sess]", e => e.dataset.sess, () => patch(d.list, html))) return;
   // Kept from the pane under the page: its click makes the page's pane the
   // active one, and the terminal just opened in the dock would lose the
   // keys and the commands to a page that cannot take them.
@@ -109,7 +115,7 @@ function renderSessionsInto(i){
   d.list.querySelectorAll("[data-go]").forEach(n => n.onclick = e => goTo(e, n.dataset.go));
   // The session's tab as it is at the press: one drawn into the row before
   // the tab was made again named an id nothing held, and the press did
-  // nothing (B825).
+  // nothing.
   d.list.querySelectorAll("[data-min]").forEach(b => b.onclick = () => {
     const t = tabs.find(x => sessionOf(x.arg) === b.dataset.min);
     if (t) hideTab(t.id);
@@ -122,7 +128,7 @@ function renderSessionsInto(i){
 // while a session was still open on it, and the row knows which it meant.
 async function killSession(name, node = ""){
   const ag = agentOfSession(tmuxBase(name)), claude = !!ag;
-  // Named as its row and its tab are, never by its tmux name (B58).
+  // Named as its row and its tab are, never by its tmux name.
   const proj = sessionProject(name);
   const said = claude ? `the ${ag.agent.name} session on ${proj ? projLabel(proj) : name}`
     : `the session "${sessionLabels().get(name) || name}"`;
@@ -130,19 +136,58 @@ async function killSession(name, node = ""){
         ? `End ${said}?\n\nThe transcript is kept and can be `
           + `resumed later, but the conversation stops now.`
         : `End ${said}?\n\nAnything running in it is terminated.`)) return;
-  try{
-    const j = await endSession(name, node);
-    if (j.error){ notify(j.error, true); return; }
-    // Its tab, if one is open, is now pointing at nothing.
-    const t = tabs.find(x => x.kind === "term" && sessionOf(x.arg) === name);
-    if (t) dropTab(t.id);
-    notify(`ended ${said}`);
-  }catch(e){ notify("could not end it: " + failWords(e), true); }
+  // Its row and its tab go on the press (sessEndNow); a refusal brings them
+  // back and says why.
+  const t = tabs.find(x => x.kind === "term" && sessionOf(x.arg) === name);
+  const j = await drawNow(() => sessEndNow(name, t), () => endSession(name, node));
+  if (j.error) return;
+  notify(`ended ${said}`);
   await refresh();
-  // Nowhere near another End (B54): with focus left on the list, a keyboard
+  sessEndRead(name);
+  // Nowhere near another End: with focus left on the list, a keyboard
   // Enter after the redraw could end a second session.
   const a = document.activeElement;
   if (a?.matches?.("[data-k], .consend")) a.blur();
+}
+
+// A session ended by a press is gone from the page on the press
+// (a press must never look as if nothing happened): its
+// tab closed and its row on the Sessions page held out of every read until
+// a read no longer lists it, or half a minute has passed, since a node's
+// census of its sessions can come a while after the answer. drawNow's first
+// half: what it gives back puts the row and the tab back as they were.
+const sessEnding = new Map();         // session name -> when its End was pressed
+const SESS_END_HOLD_MS = 30000;
+function sessEndNow(name, t){
+  const at = Date.now(), place = t ? tabs.indexOf(t) : -1, panesWas = [...panes], activeWas = active;
+  sessEnding.set(name, at);
+  if (t) dropTab(t.id); else drawPanes();
+  return () => {
+    if (sessEnding.get(name) === at) sessEnding.delete(name);
+    if (t && !tabs.includes(t)){
+      tabs.splice(Math.min(place, tabs.length), 0, t);
+      panesWas.forEach((id, i) => { if (id === t.id) panes[i] = id; });
+      if (panesWas[activeWas] === t.id) active = activeWas;
+      render();
+    } else drawPanes();
+  };
+}
+// ...and let go once a read has it gone, its time is up, or the one a read
+// lists under that name was started after the press: a session started
+// again is never hidden.
+function sessEndRead(name){
+  const at = sessEnding.get(name);
+  if (at === undefined) return;
+  const s = (state?.sessions || []).find(x => x.name === name);
+  if (!s || Date.now() - at > SESS_END_HOLD_MS || (s.created || 0) * 1000 > at) sessEnding.delete(name);
+}
+// The status poll's sessions as the page draws them: less any ended on a
+// press and still listed.
+function sessShown(){
+  const ss = state?.sessions;
+  if (!ss || !sessEnding.size) return ss;
+  for (const n of [...sessEnding.keys()]) sessEndRead(n);
+  return ss.filter(s => !sessEnding.has(s.name));
 }
 
 // End a session, no questions asked. killSession is this with the dialog in
@@ -164,8 +209,8 @@ const withMe = p => (state?.claude_with || {})[tmuxName(p)] || (state?.claude_wi
 // The others, for the places that are about somebody else being here.
 const othersOn = p => withMe(p).filter(n => n !== state?.me);
 // Who has a conversation open here, one line each with a dot in front:
-// bright while that session is working on a prompt, dim while it waits (the
-// operator, 24 Sep, in place of one sentence naming them all). AerieOS
+// bright while that session is working on a prompt, dim while it waits
+// (in place of one sentence naming them all). AerieOS
 // account names, not the Anthropic logins behind them: whose session it is
 // on this box is the question somebody looking at the row is asking. Your
 // own is last and says so, so the other people, the part that is news, come
@@ -173,16 +218,15 @@ const othersOn = p => withMe(p).filter(n => n !== state?.me);
 // The two maps behind those rows, fetched on their own when the revs token
 // `live` moves: a session starting, ending or turning to work shows within
 // a few seconds, where the status poll runs git for every project and
-// stays at fifteen (the operator, 25 Sep).
+// stays at fifteen.
 function liveRefresh(){
   return reading("live", async () => {
-    let j;
-    try{ j = await getJSON("/api/live"); }catch(e){ return; }
+    const j = await getJSON("/api/live");
     if (!state || !j || j.error) return;
     // Your own sessions starting or ending are what the cards' Manage agent,
     // a project's header and its settings read off the status read's session
     // list, which this light read does not carry and keeps putting off: so a
-    // change in yours reads it at once (the operator, 17 Oct: Start agent
+    // change in yours reads it at once (Start agent
     // stayed until a reload).
     const yours = w => Object.entries(w || {}).filter(([, ns]) => (ns || []).includes(state.me)).map(([k]) => k).sort().join(",");
     const moved = yours(j.claude_with) !== yours(state.claude_with);
@@ -204,10 +248,10 @@ function sessionRows(proj){
   // tab and the Sessions card wear (stateDot's rule): working pulses in
   // the note color, waiting is the warn color. The row had a dot of its
   // own in other colors, and the same state read differently in each
-  // place (the operator, 29 Sep).
+  // place.
   // One line per account per node, the node in brackets, so a person with
   // a session on two machines is two lines and each says whether it is
-  // working there (the operator, 30 Sep). Where the payload has no node
+  // working there. Where the payload has no node
   // rows (a session on this container), one line per account, as before.
   const where = (state?.claude_where || {})[tmuxName(proj)] || (state?.claude_where || {})[proj] || [];
   // ...and only while it names the same people as the map beside it, which
@@ -218,9 +262,9 @@ function sessionRows(proj){
     ? [...where].sort((a, b) => (a.who === state?.me) - (b.who === state?.me) || a.node.localeCompare(b.node))
     : names.map(n => ({who: n, node: "", working: busy.has(n), asking: asks.has(n)}));
   // What changed since a session started that it does not see until it is
-  // started again, said under it with what for (the operator, 12 Oct): a
+  // started again, said under it with what for: a
   // toolchain put on its node's PATH, AerieOS updated.
-  // On Claude Code's permission prompt it is asking, whoever's it is (B104).
+  // On Claude Code's permission prompt it is asking, whoever's it is.
   return rows.map(r => `<div class="sessone"><span class="st ${r.asking ? "asking" : r.working ? "working" : "waiting"}" title="${
     r.asking ? "asking to approve something in its terminal" : r.working ? "working on a prompt" : "waiting for a prompt"}"></span>${esc(r.who)}${
     r.who === state?.me ? " (you)" : ""}${r.node ? ` <span class="dim">(${esc(r.node)})</span>` : ""}</div>${

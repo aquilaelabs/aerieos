@@ -10,7 +10,6 @@ import io
 import json
 import os
 import sys
-import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -51,8 +50,12 @@ class Case(unittest.TestCase):
             json.dump(state, f)
 
     def read(self):
+        """The record without the format the agent writes into the file,
+        which is the file's own and never the record's."""
         with open(self.nj) as f:
-            return json.load(f)
+            got = json.load(f)
+        self.assertIn(got.pop("format", 1), (1,))
+        return got
 
     def console(self, *args, at_console=True):
         """A console verb as a person at the machine runs it; what it printed."""
@@ -111,52 +114,29 @@ class Trusted(Case):
         self.assertFalse(ok)
         self.assertIn(f"the release key it pinned ({self.pub[:16]}…) or its spare ({self.spare[:16]}…) or one of the keys added "
                       f"at its console ({self.mine[:16]}…, {second[:16]}…)", said)
-        # What is so, and the two things a person at the console can do.
+        # The three things a person at the console can do, in one sentence:
+        # pin the release key (the Enroll script again, or the verb), trust
+        # a builder's own key, allow unsigned builds.
         self.assertNotIn("built from a branch", said)
-        self.assertIn("unsigned unless its builder signs it with a key of their own", said)
-        self.assertRegex(said, r"sudo (aerieos|builderbot)-agent release-key add HEX trusts that builder's key")
-        self.assertRegex(said, r"sudo (aerieos|builderbot)-agent unsigned on allows unsigned builds")
-        # A node with the release key alone is told the same two.
+        can = said.split(". At this machine's own console: ", 1)[1]
+        self.assertRegex(can, r"^its controller's Enroll script run again, or sudo [a-z]+-agent release-key HEX, pins the release key "
+                              r"that controller's builds are signed under; ")
+        self.assertIn("signed with a key of their own", can)
+        self.assertRegex(can, r"sudo [a-z]+-agent release-key add HEX trusts that builder's key")
+        self.assertRegex(can, r"sudo [a-z]+-agent unsigned on allows unsigned builds$")
+        self.assertNotIn(". ", can, "one sentence")
+        self.assertNotIn("—", can)
+        # A node that trusts only a key added at its console is told the
+        # same three: the release key is the one it never pinned.
+        ok, only = self.release.may_install({"release_also": [self.mine]}, DIGEST, self.sign(other))
+        self.assertFalse(ok)
+        self.assertRegex(only, r"Enroll script run again, or sudo [a-z]+-agent release-key HEX, pins the release key")
+        # A node with the release key alone is told the same.
         ok, said = self.release.may_install({"release_key": self.pub}, DIGEST, "")
         self.assertFalse(ok)
         self.assertNotIn("built from a branch", said)
         self.assertRegex(said, r"release-key add HEX")
         self.assertIn(f"only updates signed by the release key it pinned ({self.pub[:16]}…). ", said)
-
-
-class RootTools(Case):
-    def bundle(self, sig):
-        tar = os.path.join(self.d, "bundle.tar")
-        held = dict(FILES)
-        if sig is not None:
-            held[self.agent.TOOLS_SIG] = json.dumps({"sig": sig}).encode()
-        with tarfile.open(tar, "w") as t:
-            for name, data in held.items():
-                ti = tarfile.TarInfo(name)
-                ti.size = len(data)
-                t.addfile(ti, io.BytesIO(data))
-        return tar
-
-    def test_roots_tools_signed_by_an_added_key_are_kept_and_said_as_such(self):
-        workspace = self.agent.module("workspace")
-        tools, said = os.path.join(self.d, "tools"), []
-        os.makedirs(tools)
-        sig = self.sign(self.m, self.release.tools_digest(FILES), self.release.TOOLS_MESSAGE)
-        with mock.patch.object(workspace, "TOOLS_DIR", tools):
-            keep = workspace.WorkspaceMixin._keep_root_tools
-            # A node that pinned the release key alone keeps the copy it has...
-            self.assertFalse(keep(self.bundle(sig), "aaaa", said.append, {"release_key": self.pub}))
-            self.assertIn("root keeps the copy it has", said[0])
-            self.assertRegex(said[0], r"release-key add HEX")
-            self.assertNotIn("built from a branch", said[0])
-            del said[:]
-            # ...and one whose console added the builder's key keeps these.
-            self.assertTrue(keep(self.bundle(sig), "aaaa", said.append, {"release_key": self.pub, "release_also": [self.mine]}))
-            self.assertEqual(said, [f"root's tools are signed by a key added at this node's console ({self.mine[:16]}…)\n"])
-            self.assertEqual(os.readlink(os.path.join(tools, "current")), "aaaa")
-            # The agent's signature under the same key is not the tools'.
-            self.assertFalse(keep(self.bundle(self.sign(self.m, self.release.tools_digest(FILES))), "bbbb", said.append,
-                                  {"release_also": [self.mine]}))
 
 
 class Console(Case):

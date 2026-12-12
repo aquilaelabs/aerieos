@@ -2,7 +2,7 @@
 
 Per project, the operator says how much they want to be in the loop on what
 a session ENTERS into each of the three tabs, meaning a roadmap item, a bug
-report or a house rule (roadmap #27, decided 7 Sep):
+report or a house rule (roadmap #27):
 
     auto   it lands as it always has, marked as the session's
     ask    it is held here; the operator approves or denies it on the notebook
@@ -31,7 +31,7 @@ denied add leaves a gap in the numbering, which the roadmap already documents
 as normal. Rules are keyed by name and reserve nothing.
 
 WHERE THE GATE SITS: in roadmap.add, bugs.add and rules.add, keyed on
-by == "claude", not in bb and not in the server. bb imports those modules
+by == the session's word, not in bb and not in the server. bb imports those modules
 directly on the controller, and a node's verbs relay through the server into
 the same bb, so the module is the one chokepoint that covers both. The
 dashboard's own writes (by="you") never come here. The dependents are the
@@ -102,6 +102,36 @@ def applier(kind, fn):
     _apply[kind] = fn
 
 
+# A held record's version: the shape its arguments were written in. A
+# record waits for a person, sometimes across an update, and what it holds
+# is the arguments of a call. So that a later build still lands one, a
+# view's replay hands them to today's function through fit(): a name that
+# has moved since is looked up under the one it has now, and one the
+# function no longer takes is said in a sentence, never a TypeError.
+RECORD_V = 1
+
+
+def fit(fn, args, renames=None):
+    """(arguments, why): a held call's stored arguments as today's `fn`
+    takes them. `renames` is {the name it was held under: the name it has
+    now}. `why` says which stored names the function no longer takes, and
+    then nothing is called."""
+    import inspect
+    params = inspect.signature(fn).parameters
+    any_name = any(p.kind == p.VAR_KEYWORD for p in params.values())
+    out, gone = {}, []
+    for k, v in (args or {}).items():
+        k = (renames or {}).get(k, k)
+        if any_name or k in params:
+            out[k] = v
+        else:
+            gone.append(str(k))
+    if gone:
+        return {}, (f"this change was held by an earlier AerieOS in a shape this one no longer takes ({', '.join(sorted(gone))}): "
+                    "it is not applied, so ask for it again")
+    return out, ""
+
+
 _tl = threading.local()
 
 
@@ -143,9 +173,7 @@ def mode(project, kind):
 def refusal(kind):
     """The sentence a session gets under deny: quotable, and it says what
     to do instead."""
-    label = {"roadmap": "Add to roadmap", "bugs": "File bugs", "rules": "Add rules",
-             "settings": "Fill in build and test", "design": "Add to the design",
-             "wiki": "Write the wiki"}.get(kind, kind)
+    label = prefs.dial_label(f"gate.{kind}") if kind in prefs.GATE_KINDS else kind
     return (f"this space's setting Agents may: {label} is deny, so this "
             f"was not filed: say it in your reply instead, and the operator adds it "
             "if they agree")
@@ -157,7 +185,7 @@ def _log(d, project, ev):
     del h[:-MAX_HISTORY]
 
 
-def hold(project, kind, verb, args, summary, number=None, after=None, by="claude"):
+def hold(project, kind, verb, args, summary, number=None, after=None, by=agents.SESSION_WORD):
     """Keep one call for the operator. Returns {"held": record}."""
     if kind not in KINDS:
         return {"error": f"not a tab: {kind}"}
@@ -167,11 +195,11 @@ def hold(project, kind, verb, args, summary, number=None, after=None, by="claude
         if len(rs) >= MAX_PENDING:
             return {"error": f"{MAX_PENDING} changes are already waiting for the "
                              "operator here; say the rest in your reply"}
-        rec = {"id": d["next"], "kind": kind, "verb": verb,
+        rec = {"id": d["next"], "v": RECORD_V, "kind": kind, "verb": verb,
                "args": args if isinstance(args, dict) else {},
                "summary": " ".join(str(summary or "").split())[:MAX_SUMMARY],
                "number": number, "after": after,
-               "by": "claude" if by == "claude" else "you", **agents.asker(by),
+               "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
                "at": int(time.time())}
         d["next"] += 1
         rs.append(rec)
@@ -379,8 +407,8 @@ def payload(project):
         gate = {}
     rs = listing(project)
     by_kind = {k: sum(1 for r in rs if r.get("kind") == k) for k in KINDS}
-    # The revision of this answer, as revisions() counts it, so the band
-    # records what it read and not the page's later token (B201).
+    # The revision of this answer, as revisions counts it, so the band
+    # records what it read and not the page's later token.
     with _lock:
         d = load()
     rev = (sum(r.get("id", 0) for r in d["projects"].get(project) or []) * 1000

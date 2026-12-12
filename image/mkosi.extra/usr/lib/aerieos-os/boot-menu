@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# GRUB's menu on the ESP put in step with the image running (R201): an update
+# GRUB's menu on the ESP put in step with the image running: an update
 # writes a slot and its kernel, never the menu, so a disk laid by an older
 # image kept its menu for good. Never on a visit to a kept older version, whose
 # older menu would take Older versions away. Written whole, then moved over.
 set -euo pipefail
-ESP="${BB_ESP:-/boot/efi}"
-NEW="${BB_OS_GRUBCFG:-/usr/lib/aerieos-os/grub.cfg}"
-CMDLINE="${BB_CMDLINE:-/proc/cmdline}"
+ESP="${AERIE_ESP:-/boot/efi}"
+NEW="${AERIE_OS_GRUBCFG:-/usr/lib/aerieos-os/grub.cfg}"
+CMDLINE="${AERIE_CMDLINE:-/proc/cmdline}"
 grep -q 'aeriekept=' "$CMDLINE" 2>/dev/null && exit 0
 # ...nor while this slot is on trial: the counting that brings a failed
 # update back to the slot before lives in the menu itself, so a new image's
 # menu goes on only once the health check has marked it good (health runs
 # this again then).
-SLOT="${BB_OS_SLOT:-/usr/lib/aerieos-os/slot}"
+SLOT="${AERIE_OS_SLOT:-/usr/lib/aerieos-os/slot}"
 if bash "$SLOT" status 2>/dev/null | grep -q '^trial:'; then
     echo "boot-menu: this slot is on trial: the boot menu follows it once it is marked good"
     exit 0

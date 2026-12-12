@@ -1,6 +1,6 @@
 """aerie jobs names each job by what it did: a line told to a Claude session
 says which session and what it said, where it read as `exec` with an empty
-command and a failed one could not be explained (B775)."""
+command and a failed one could not be explained."""
 import http.server
 import json
 import os
@@ -41,9 +41,9 @@ class JobsList(unittest.TestCase):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
-        env = {k: v for k, v in os.environ.items() if k != "BB_CONTROLLER_PIN"}
-        env.update(BB_CONTROLLER=f"http://127.0.0.1:{port}", BB_AUTH_HEADER="Bearer x", PYTHONPATH=LIB,
-                   BB_CONTROLLER_WAIT="0", BB_PROJECT="")
+        env = {k: v for k, v in os.environ.items() if k != "AERIE_CONTROLLER_PIN"}
+        env.update(AERIE_CONTROLLER=f"http://127.0.0.1:{port}", AERIE_AUTH_HEADER="Bearer x", PYTHONPATH=LIB,
+                   AERIE_CONTROLLER_WAIT="0", AERIE_PROJECT="")
         out = subprocess.run([sys.executable, SCRIPT, "5"], env=env, capture_output=True, text=True, check=False).stdout
         self.assertIn('tell u_1~claude-alpha: "AerieOS is back after an update. Pick up"', out)
         self.assertNotIn("exec", out)

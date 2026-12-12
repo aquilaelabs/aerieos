@@ -19,8 +19,9 @@ name: build image
 on:
   push:
     branches: ["main"]
-    # A release's tag (v0.5.0) publishes that release's own image, :0.5.0 and
-    # :0.5, so an install can pin a release and roll back to the one before
+    # A release's tag (v0.5.0) builds that release's own image, which its
+    # publication names :0.5.0 and :0.5 (publish-release.yml), so an install
+    # can pin a release and roll back to the one before
     # (docs/install.md#upgrading). Path filters do not apply to a tag push.
     tags: ["v*"]
     paths:
@@ -78,6 +79,10 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      # The rehearsal of this commit looked up, below.
+      actions: read
+    outputs:
+      rehearsed: ${{ steps.rehearsed.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1, pinned by commit (B274)
         with:
@@ -89,14 +94,26 @@ jobs:
         run: |
           git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
           bash tools/release-place.sh "$GITHUB_REF_NAME" "$GITHUB_SHA" origin/main
+      - name: Whether a rehearsal's suites passed on this very commit
+        id: rehearsed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "run=$(bash tools/release-rehearsed.sh "$GITHUB_REF_NAME" "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
 
   lint:
     if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/lint.yml
 
+  # A dev build's commit has passed them in its rehearsal, which the tag is
+  # refused without: the job then says which run proved it and passes, and
+  # what waits for it waits a minute and not two hours. Any other tag, and
+  # one whose rehearsal cannot be read, runs them.
   suites:
+    needs: [place]
     if: startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/dashboard.yml
+    with:
+      proven: ${{ needs.place.outputs.rehearsed }}
 
   # The agent's signature (R227), made once a run, here, by the one job of
   # this workflow that reads the release key. A node that pinned AerieOS's
@@ -104,7 +121,12 @@ jobs:
   # (scripts/agent/aerieos_agent/release.py); the key is this repository's
   # secret and no controller's.
   #
-  # On a release's tag alone, once its three checks have passed. Every
+  # On a release's tag alone, once the tag's place is checked, and no longer
+  # after lint and the suites as well (R190 step 6, the operator 23 Nov):
+  # its approval was asked twenty minutes after the tag, while the person
+  # who cut it waited. Nothing it makes is published before those checks
+  # pass, since everything that publishes (build, bundle, release) waits
+  # for them itself, so signing first costs nothing and asks at once. Every
   # build used to sign: a push to main, the weekly rebuild and a run by hand
   # from any branch each read the key, in the job that also builds the
   # image, and the OS image's build read it on a branch push (the audit of
@@ -125,7 +147,7 @@ jobs:
   # is read here all the same, by any workflow of any branch: it belongs
   # in the environment alone.
   signature:
-    needs: [place, lint, suites]
+    needs: [place]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -174,7 +196,7 @@ jobs:
         run: bash tools/release-lib.sh "$RUNNER_TEMP/release-lib"
       - name: Sign the agent with the release key
         env:
-          AERIEOS_RELEASE_KEY: ${{ secrets.AERIEOS_RELEASE_KEY }}
+          AERIE_RELEASE_KEY: ${{ secrets.AERIEOS_RELEASE_KEY }}
           PYTHONPATH: ${{ runner.temp }}/release-lib
         run: python3 tools/sign-agent.py
       # With no key set the tool says the agent ships unsigned and exits 0,
@@ -186,17 +208,18 @@ jobs:
           PYTHONPATH: ${{ runner.temp }}/release-lib
         run: |
           python3 tools/sign-agent.py --check || {
-            echo "::error::a release's agent must carry the release key's signature and this one does not: AERIEOS_RELEASE_KEY is not set where this job reads it (the release environment's secrets), or it is not a key config/aerieos-release.pub names"
+            echo "::error::a release's agent must carry the release key's signature and this one does not: AERIE_RELEASE_KEY is not set where this job reads it (the release environment's secrets), or it is not a key config/aerieos-release.pub names"
             exit 1
           }
-      # A day, the shortest there is: read by the jobs of this run that pack
-      # the agent, and by nothing afterwards.
+      # Seven days, as every artifact of a tag's run is kept: read by the
+      # jobs of this run that pack the agent, one run again days later
+      # among them, and by nothing afterwards.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2, pinned by commit (R206)
         with:
           name: agent-signature
           path: scripts/agent/agent.sig
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   build:
     # After the tag's three checks and the agent's signature, or at once
@@ -295,9 +318,16 @@ jobs:
           tags: |
             # What people follow (:latest, :dev, :X.Y) moves only when a
             # release is published (publish-release.yml), never here: a
-            # release is a draft until its owner has read it (the operator,
-            # 1 Nov). A tag pushes its exact version alone, and main its own
-            # :main, which the next build's cache seeds from.
+            # release is a draft until its owner has read it. Main pushes
+            # its own :main, which the next build's cache seeds from.
+            #
+            # A tag's build pushes under its commit's short hash alone and
+            # never under its version: the version's tag (:X.Y.Z) is
+            # written by the publication too, onto the digest the release's
+            # signed list names. Pushed here, a job of a tag's run that was
+            # run again after its release was made put another image under
+            # the version than the one the release names, and the registry
+            # served that to whoever pulled the version.
             # A build from any other branch (a run by hand) is named for
             # its branch under a prefix no release's tag has: a branch
             # called dev, latest or 0.9 would have pushed over the tag
@@ -307,7 +337,6 @@ jobs:
             type=ref,event=pr
             type=sha,format=short
             type=schedule,pattern={{date 'YYYYMMDD'}}
-            type=semver,pattern={{version}}
 
       # What the image will say it is when someone asks it from the inside.
       # The commit is the one being built; the time is this build's, not the
@@ -329,7 +358,7 @@ jobs:
         run: |
           tag=""
           [ "$GITHUB_REF_TYPE" = tag ] && tag="$GITHUB_REF_NAME"
-          v="$(BB_RELAYED=1 BB_VERSION_TAG="$tag" bash scripts/aerie version --semver)" \
+          v="$(AERIE_RELAYED=1 AERIE_VERSION_TAG="$tag" bash scripts/aerie version --semver)" \
             || { echo "::error::aerie version did not say what this checkout is"; exit 1; }
           if [ -n "$tag" ] && [ "$v" != "${tag#v}" ]; then
             echo "::error::the tag is $tag and aerie version says $v of its commit: the tag's version and the VERSION file disagree, or the tree changed after the checkout"
@@ -368,11 +397,19 @@ jobs:
             IMAGE_BUILT=${{ steps.stamp.outputs.at }}
             IMAGE_VERSION=${{ steps.ver.outputs.v }}
           # Every trigger left pushes: a merge to main (:main), the weekly
-          # refresh, a dispatch and a tag (its version alone); what people
-          # follow moves only when a release is published.
+          # refresh, a dispatch and a tag (under its commit's hash); what
+          # people follow, and a version's own tag, are written only when
+          # a release is published.
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          # The version the image says of itself is aerie version's, as the
+          # build argument beside it is, after the labels derived from the
+          # tags, whose own version would be the first tag's name. A
+          # published release's is what the tags people follow are held to
+          # (publish-release.yml moves one forward only).
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            org.opencontainers.image.version=${{ steps.ver.outputs.v }}
           # NO PROVENANCE ATTESTATION, so that this image is published as a
           # plain manifest rather than an OCI image index.
           #
@@ -418,7 +455,10 @@ jobs:
           # died, run it again" arrive through the same button and want
           # opposite answers. `inputs.no_cache` is null on a push, and
           # `null == true` is false, so every other trigger stays cached.
-          no-cache: ${{ github.event_name == 'schedule' || inputs.no_cache == true }}
+          # A release's tag never is (B1169): :main's layers are any
+          # branch's merge's to write, and what a release ships, attests and
+          # lists is built from nothing but its own commit.
+          no-cache: ${{ github.event_name == 'schedule' || inputs.no_cache == true || startsWith(github.ref, 'refs/tags/') }}
 
       - name: Stop the clock
         id: elapsed
@@ -479,7 +519,7 @@ jobs:
     # Every job of the run, not the image's alone: a run whose OS image failed
     # was recorded a success (B455). A skipped job (no tag, no box ticked)
     # counts as nothing either way.
-    needs: [place, lint, suites, signature, build, upgrade, bundle, apps, android, appliance, release]
+    needs: [place, lint, suites, signature, build, upgrade, sign-image, bundle, apps, android, appliance, release]
     # Failed, canceled and skipped are exactly the outcomes worth recording.
     if: always()
     # The image is pushed by the time this runs, so nothing waits on it: with
@@ -506,17 +546,17 @@ jobs:
         # the dashboard follows for anything the web can reach, and it keeps
         # a workflow input out of a command line.
         env:
-          JOB_RESULTS: "place=${{ needs.place.result }} lint=${{ needs.lint.result }} suites=${{ needs.suites.result }} signature=${{ needs.signature.result }} build=${{ needs.build.result }} upgrade=${{ needs.upgrade.result }} bundle=${{ needs.bundle.result }} apps=${{ needs.apps.result }} android=${{ needs.android.result }} appliance=${{ needs.appliance.result }} release=${{ needs.release.result }}"
+          JOB_RESULTS: "place=${{ needs.place.result }} lint=${{ needs.lint.result }} suites=${{ needs.suites.result }} signature=${{ needs.signature.result }} build=${{ needs.build.result }} upgrade=${{ needs.upgrade.result }} sign-image=${{ needs.sign-image.result }} bundle=${{ needs.bundle.result }} apps=${{ needs.apps.result }} android=${{ needs.android.result }} appliance=${{ needs.appliance.result }} release=${{ needs.release.result }}"
           BUILD_VERSION: ${{ needs.build.outputs.version }}
           BUILD_DIGEST: ${{ needs.build.outputs.digest }}
           BUILD_ELAPSED: ${{ needs.build.outputs.elapsed }}
           NO_CACHE: ${{ inputs.no_cache }}
         run: |
           # The same path the other workflows and `aerie ci-log` resolve:
-          # BB_CI_LOG_DIR from the runner's .env on a node (its data store,
+          # AERIE_CI_LOG_DIR from the runner's .env on a node (its data store,
           # readable by a session there), /config on a controller, the home
           # as the fallback.
-          dir="${BB_CI_LOG_DIR:-}"
+          dir="${AERIE_CI_LOG_DIR:-}"
           if [ -z "$dir" ]; then
             if [ -w /config ]; then dir=/config/ci-logs; else dir="$HOME/ci-logs"; fi
           fi
@@ -618,29 +658,33 @@ jobs:
         run: |
           bash tools/release-lib.sh "$RUNNER_TEMP/release-lib"
           PYTHONPATH="$RUNNER_TEMP/release-lib" python3 tools/sign-agent.py --check
+      # The tree as the release carries it, with its commit's hash and the
+      # agent's signature: the one packing the rehearsal runs too
+      # (tools/release-pack.sh).
       - name: Pack the tag's tree
         id: pack
         shell: bash
         run: |
+          set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          ver="${tag#v}"
-          name="aerieos-controller-${ver}.tar.gz"
-          # The tree as the release carries it, with the commit's hash where
-          # the installer reads it (tree_stamp's .release-rev).
-          git archive --format=tar --prefix="builderbot-${ver}/" "$tag" > tree.tar
-          mkdir -p stamp/"builderbot-${ver}" && git rev-parse "$tag^{commit}" > stamp/"builderbot-${ver}"/.release-rev
-          tar -rf tree.tar -C stamp "builderbot-${ver}/.release-rev"
-          # ...and the agent's signature, which is made by this build and is
-          # in no commit: beside the agent's sources, where the controller reads it.
-          if [ -s scripts/agent/agent.sig ]; then
-            mkdir -p stamp/"builderbot-${ver}"/scripts/agent && cp scripts/agent/agent.sig stamp/"builderbot-${ver}"/scripts/agent/
-            tar -rf tree.tar -C stamp "builderbot-${ver}/scripts/agent/agent.sig"
-          fi
-          gzip -n -9 < tree.tar > "$name"
-          sha256sum "$name" > "$name.sha256"
+          name="$(bash tools/release-pack.sh "$tag" "${tag#v}")"
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Attest the bundle
+        id: attest-bundle
+        continue-on-error: true
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be   # v2.4.0, pinned by commit (R206)
+        with:
+          subject-path: ${{ steps.pack.outputs.name }}
+      # The transparency log answers 404 for a while after an attestation
+      # is made, on and off (v0.9.0-dev.6094, twice in one run): once more,
+      # after a wait, and the run goes red only where that fails too.
+      - name: Wait for the transparency log
+        if: steps.attest-bundle.outcome == 'failure'
+        run: sleep 60
+      - name: Attest the bundle, again
+        id: attest-bundle-again
+        if: steps.attest-bundle.outcome == 'failure'
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be   # v2.4.0, pinned by commit (R206)
         with:
           subject-path: ${{ steps.pack.outputs.name }}
@@ -648,32 +692,12 @@ jobs:
         shell: bash
         env:
           TAG: ${{ steps.pack.outputs.tag }}
-        run: |
-          # The notes are the tree's when it has them for this version
-          # (docs/release-notes/X.Y.Z.md, or X.Y.Z-dev.md for a dev build),
-          # @TAG@, @VER@ and @REPO@ filled in, so the release is made with
-          # them rather than edited after. Otherwise they are the changelog's
-          # own: the version's section for a release, and for a dev build only
-          # what Unreleased gained since the tag before (tools/release-notes.py).
-          ver="${TAG#v}"; base="${ver%%-*}"
-          notes="docs/release-notes/$base.md"; case "$TAG" in v*-*) notes="docs/release-notes/$base-dev.md";; esac
-          head="## $base:"
-          if [ -f "$notes" ]; then
-            sed -e "s|@TAG@|$TAG|g" -e "s|@VER@|$ver|g" -e "s|@REPO@|$GITHUB_REPOSITORY|g" "$notes" > notes.md
-          elif [ "$ver" != "$base" ]; then
-            python3 tools/release-notes.py "$TAG" > notes.md
-          else
-            awk -v h="$head" 'index($0, h) == 1 {on = 1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
-            grep -q '[^[:space:]]' notes.md || echo "AerieOS $ver: see CHANGELOG.md." > notes.md
-          fi
-          # Which download is for what, at the top of every release (the
-          # operator, 6 Nov: the files alone did not say).
-          if [ -f docs/release-notes/downloads.md ]; then
-            { sed -e "s|@TAG@|$TAG|g" -e "s|@VER@|$ver|g" -e "s|@REPO@|$GITHUB_REPOSITORY|g" docs/release-notes/downloads.md; cat notes.md; } > notes.all
-            mv notes.all notes.md
-          fi
-      # A day, the shortest there is: this is how the bundle and the notes
-      # reach the last job of the same run, and nothing reads them afterwards.
+        # The tree's own notes for the version, or the changelog's: the one
+        # way the rehearsal writes them too (tools/release-notes.sh).
+        run: bash tools/release-notes.sh "$TAG" "$GITHUB_REPOSITORY" > notes.md
+      # Seven days, as every artifact of a tag's run is kept: this is how
+      # the bundle and the notes reach the last job of the same run, run
+      # again days later or not, and nothing reads them afterwards.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2, pinned by commit (R206)
         with:
           name: release-bundle
@@ -682,7 +706,7 @@ jobs:
             ${{ steps.pack.outputs.name }}.sha256
             notes.md
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   # The apps a person installs (companion-app.yml) and the Android app
   # (android-app.yml), as jobs of this run (R206 step 1): the bundle's job
@@ -752,8 +776,60 @@ jobs:
   # landed and which publishes a dev build then. This job used to wait a
   # quarter of an hour for the app and publish; a release without its
   # signed list is not whole, so there is nothing here to wait for.
+  # The image signed (R290 step 3; the operator, 26 Nov): cosign's keyless
+  # signature, made with this run's own GitHub identity and logged in the
+  # public transparency log, so `cosign verify` holds the image to this
+  # repository's build-image.yml on the tag (docs/install.md, Checking a
+  # download yourself). After the upgrade test, on a release's tag alone,
+  # by the digest the push handed on; the release waits for it.
+  sign-image:
+    needs: [build, upgrade]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532   # v4.1.3, pinned by commit (R206)
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550   # v4.8.0, pinned by commit (R206)
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Sign the image by its digest, and verify it as a downloader would
+        shell: bash
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$DIGEST" | grep -Eqx 'sha256:[0-9a-f]{64}' \
+            || { echo "::error::the image's build handed on no digest (\"$DIGEST\"), so there is nothing to sign"; exit 1; }
+          img="$(printf '%s/%s' "$REGISTRY" "$IMAGE_NAME" | tr '[:upper:]' '[:lower:]')"
+          # Each tried again after a wait, as the attestations beside it
+          # are: the signing asks three services in turn (the identity's
+          # certificate, the transparency log, the registry), and the log
+          # answers 404 for a while after an entry is made. A second
+          # signature of the same digest by the same identity is one more
+          # the verify takes.
+          again() {   # again TRIES WAIT COMMAND...
+            local n="$1" wait="$2" try; shift 2
+            for try in $(seq 1 "$n"); do
+              "$@" && return 0
+              [ "$try" -lt "$n" ] || break
+              echo "::warning::$1 $2 failed (try $try of $n): trying again in ${wait}s"
+              sleep "$wait"
+            done
+            return 1
+          }
+          again 3 60 cosign sign --yes "$img@$DIGEST"
+          again 5 30 cosign verify "$img@$DIGEST" \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/build-image.yml@${GITHUB_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          echo "$img@$DIGEST signed by this run's identity" | tee -a "$GITHUB_STEP_SUMMARY"
+
   release:
-    needs: [place, lint, suites, signature, build, upgrade, bundle, apps, android, appliance]
+    needs: [place, lint, suites, signature, build, upgrade, sign-image, bundle, apps, android, appliance]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
@@ -823,6 +899,22 @@ jobs:
           held "the stick's image" "$STICK" "$(find out -maxdepth 1 -name 'aerieos-os-*.stick.raw.xz' | head -1)"
       - name: Attest the ISO, the stick and the image's digest
         id: attest
+        continue-on-error: true
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be   # v2.4.0, pinned by commit (R206)
+        with:
+          subject-path: |
+            out/aerieos-os-*.iso
+            out/aerieos-os-*.stick.raw.xz
+            out/aerieos-image-*.digest
+      # The transparency log answers 404 for a while after an attestation
+      # is made, on and off (v0.9.0-dev.6094, twice in one run): once more,
+      # after a wait, and the run goes red only where that fails too.
+      - name: Wait for the transparency log
+        if: steps.attest.outcome == 'failure'
+        run: sleep 60
+      - name: Attest the ISO, the stick and the image's digest, again
+        id: attest-again
+        if: steps.attest.outcome == 'failure'
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be   # v2.4.0, pinned by commit (R206)
         with:
           subject-path: |
@@ -833,7 +925,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          BUNDLE: ${{ steps.attest-again.outputs.bundle-path || steps.attest.outputs.bundle-path }}
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"

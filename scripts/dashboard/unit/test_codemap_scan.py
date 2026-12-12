@@ -2,8 +2,8 @@
 words are JavaScript's own, an expression arrow is a function that ends
 where its expression does and holds its calls, a shell function ends at
 its own `}` and calls what the files around it define, quoted shell text
-calls nothing, a selector is read part by part (B576), a file of closures
-lists them (B577), and Astro, Vue and Svelte files are read (B578)."""
+calls nothing, a selector is read part by part, a file of closures
+lists them, and Astro, Vue and Svelte files are read."""
 import os
 import sys
 import tempfile
@@ -37,7 +37,7 @@ class JavaScript(unittest.TestCase):
         self.assertIn(("select", 1, "open"), calls(s))
 
     def test_an_arrow_in_a_conditionals_else_branch_is_no_key(self):
-        # B922: `? null : e => {` is no key `null` holding an arrow; the
+        # `? null: e => {` is no key `null` holding an arrow; the
         # arrow's calls are the enclosing function's.
         s = scan("function wire(grid){\n  grid.forEach(c => c.onclick = !c.x ? null : e => {\n"
                  "    openCard(e);\n  });\n}\nconst t = {\n  open: () => {\n    load();\n  },\n};\n")
@@ -187,14 +187,14 @@ class OtherProjects(unittest.TestCase):
             self.assertIn(want, got)
 
     def test_a_kotlin_expression_body_holds_its_own_calls(self):
-        # B810: `fun a(v) = quote(v)` gave the call to the class around it
+        # `fun a(v) = quote(v)` gave the call to the class around it
         s = scan("class K {\n fun a(v: String) = quote(v)\n fun quote(v: String) = v\n}\n"
                  "fun b(v: String): String = quote(v)\nfun c() { b(\"x\") }\n", "K.kt")
         self.assertTrue({("a", 2, 2), ("quote", 3, 3), ("b", 5, 5)} <= defs(s), defs(s))
         self.assertTrue({("quote", 2, "a"), ("quote", 5, "b"), ("b", 6, "c")} <= calls(s), calls(s))
 
     def test_a_typed_function_is_a_definition_and_a_control_word_is_not_a_type(self):
-        # B809: Dart's `String quote(v) => v;` and Java's typed methods were calls
+        # Dart's `String quote(v) => v;` and Java's typed methods were calls
         d = scan("String a(v) => 'x';\nString quote(v) => v;\nclass A {\n  @override\n"
                  "  Future<List<int>> load(int n) async { return await quote(n); }\n}\n"
                  "void main() { a(quote(1)); }\n", "a.dart")
@@ -238,7 +238,7 @@ class OtherProjects(unittest.TestCase):
 
 class Caution(unittest.TestCase):
     """The answers a session deletes by say to grep first, and a plan says
-    how much of it the map guessed (the operator, 8 Oct)."""
+    how much of it the map guessed."""
 
     def test_nothing_calls_and_unused_say_grep_first(self):
         with tempfile.TemporaryDirectory() as d:
@@ -260,7 +260,7 @@ class Caution(unittest.TestCase):
 
 class Shadowing(unittest.TestCase):
     """A parameter, a local or a named argument that takes a function's name
-    is not that function passed by name (B590, report #95)."""
+    is not that function passed by name (report #95)."""
 
     def test_parameters_locals_and_named_arguments_do_not_pass_the_function(self):
         src = ("object G {\n    fun reach(s: FloatArray?): Float = 1f\n"
@@ -338,7 +338,7 @@ class FourthPass(unittest.TestCase):
     """The fourth pass (9 Oct)."""
 
     def test_a_call_in_an_arrows_default_parameter_is_the_arrows(self):
-        # B871: `const asset = (n, sum = createHash(...).digest()) => {...}`
+        # `const asset = (n, sum = createHash(...).digest) => {...}`
         # gave its default's calls to the top level, babel to asset; a
         # parenthesized expression before another arrow keeps its own.
         s = scan("const asset = (name, sum = hash(name).hex()) => {\n  write(name);\n  return sum;\n};\n"
@@ -353,7 +353,7 @@ class FourthPass(unittest.TestCase):
         self.assertEqual({d[0] for d in defs(s)} - {"(anonymous)"}, {"pick", "mock", "f"})
 
     def test_a_call_in_a_template_in_a_default_is_the_functions(self):
-        # B761: `${Math.round(v)}` in a default parameter's arrow was read as
+        # `${Math.round(v)}` in a default parameter's arrow was read as
         # called from the scope around the function, at file scope and inside
         # another function alike; a call outside a template there already was f's.
         s = scan("function chart(id, fmt = v => `${Math.round(v)}%`){\n  return fmt(id);\n}\n"
@@ -362,6 +362,21 @@ class FourthPass(unittest.TestCase):
         self.assertIn(("round", "chart"), got)
         self.assertIn(("String", "inner"), got)
         self.assertNotIn(("round", "(top level)"), got)
+
+    def test_a_template_in_a_template_s_expression_is_taken_whole(self):
+        # A ${} holding a template whose own ${} holds templates was
+        # skipped to the next backtick, a deeper template's; the braces after
+        # it were miscounted and the calls below given the function outside.
+        s = scan("function outer(){\n  function rows(xs){\n"
+                 "    return `<ul>${xs.map(x => `<li${x.on ? ` class=\"${pick(x)}\"` : \"\"}>\n"
+                 "      ${x.edit ? box({f: [\n"
+                 "        field(`<i v=\"${esc(x.n)}\">`, {h: 1}),\n"
+                 "        field(`<t>${esc(x.t)}</t>`, {w: 1})]}) : `<b>${esc(x.v)}</b>`}</li>`).join(\"\")}</ul>`;\n"
+                 "  }\n  return rows([]);\n}\n", "a.js")
+        got = calls(s)
+        for name, line in (("pick", 3), ("box", 4), ("field", 5), ("field", 6), ("esc", 6), ("join", 6)):
+            self.assertIn((name, line, "rows"), got)
+        self.assertIn(("rows", 8, "outer"), got)
 
     def test_a_suite_naming_a_directory_reaches_the_files_in_it(self):
         with tempfile.TemporaryDirectory() as d:
@@ -372,6 +387,38 @@ class FourthPass(unittest.TestCase):
             Path(d, "test/b.mjs").write_text("const Q = 'scripts/innerness';\n")
             idx = codemap.build(d)
             self.assertEqual(codemap.q_suites(idx, ["scripts/inner/mod.py"]), ["test/a.mjs  (1: scripts/inner/)"])
+
+    def test_a_suite_reaches_a_script_it_names_by_the_parts_of_its_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "scripts/dash/test").mkdir(parents=True)
+            Path(d, "scripts/dash/run-tty").write_text("#!/usr/bin/env bash\nstart() {\n  echo hi\n}\n")
+            Path(d, "scripts/dash/test/a.mjs").write_text(
+                "const T = join(import.meta.dirname, '..', 'run-tty');\n")
+            Path(d, "scripts/dash/test/b.mjs").write_text(
+                "const T = join(dirname(fileURLToPath(import.meta.url)), '..', 'run-tty');\n")
+            Path(d, "scripts/dash/test/c.mjs").write_text(
+                "execFileSync('bash', [join(root, 'scripts', 'dash', 'run-tty'), `u:${x}`]);\n")
+            Path(d, "scripts/dash/test/d.mjs").write_text(
+                "// join(here, '..', 'run-tty') is how another suite finds it\nok(said('run-tty'), 'its name');\n")
+            Path(d, "README.md").write_text("hello\n")
+            Path(d, "scripts/dash/test/e.mjs").write_text(
+                "writeFileSync(join(src, 'README.md'), 'x');\n")
+            idx = codemap.build(d)
+            got = codemap.q_suites(idx, ["scripts/dash/run-tty"], names_only=True)
+            self.assertEqual(sorted(got), ["a", "b", "c"])
+            # A file a suite made in a scratch folder is not the tree's of that name.
+            self.assertNotIn("e", codemap.q_suites(idx, ["README.md"], names_only=True))
+
+    def test_a_folder_of_hundreds_of_files_is_a_place_and_reaches_none_by_its_name(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "scripts/big").mkdir(parents=True)
+            for i in range(codemap.DIR_THING + 1):
+                Path(d, f"scripts/big/m{i}.py").write_text("def work():\n    return 1\n")
+            Path(d, "test").mkdir()
+            Path(d, "test/a.mjs").write_text("const P = 'scripts/big';\n")
+            Path(d, "test/b.mjs").write_text("const P = 'scripts/big/m3.py';\n")
+            idx = codemap.build(d)
+            self.assertEqual(codemap.q_suites(idx, ["scripts/big/m3.py"]), ["test/b.mjs  (1: scripts/big/m3.py)"])
 
     def test_a_section_under_a_bare_rule_is_read(self):
         s = scan("# " + "-" * 40 + "\n# the connection\n\nX = 1\n# " + "-" * 40 + "\n# jobs\n", "a.py")
@@ -427,8 +474,8 @@ class Markup(unittest.TestCase):
         self.assertEqual(codemap.strings_draw("index.html"), [])
 
     def test_an_extension_in_python_is_no_class_and_a_file_named_whole_is_named(self):
-        s = scan('EXT = ".c"\nPATH = "builderbot-agent.py"\n', "m.py")
-        self.assertEqual({(d["what"], d["kind"]) for d in s.draws}, {("builderbot-agent.py", "file")})
+        s = scan('EXT = ".c"\nPATH = "main.py"\n', "m.py")
+        self.assertEqual({(d["what"], d["kind"]) for d in s.draws}, {("main.py", "file")})
 
     def test_an_astro_component_is_read_with_its_frontmatter(self):
         s = scan("---\nconst t = title();\n---\n<a class=\"al-skip\" href=\"#main\">x</a>\n"
@@ -445,15 +492,15 @@ class Markup(unittest.TestCase):
 
 
 class Interpolation(unittest.TestCase):
-    """B808: a call inside a Kotlin string template or a Swift interpolation
-    was blanked with the string, so who-calls said nothing called FreshBoot's
+    """A call inside a Kotlin string template or a Swift interpolation
+    was blanked with the string, so who-calls said nothing called an app's
     quote, which three lines use."""
 
     def test_kotlin_templates_one_line_and_raw(self):
         s = scan('class K {\n  fun a(v: String) = "t=${quote(v)} n=$v"\n'
                  '  fun b() = """raw\n ${quote("}")}"""\n  fun c() { d() }\n'
                  '  private fun quote(v: String) = v\n}\n', "K.kt")
-        # (the caller of a call in an expression body is the class's, B810)
+        # (the caller of a call in an expression body is the class's)
         self.assertEqual({(n, ln) for n, ln, _ in calls(s)}, {("quote", 2), ("quote", 4), ("d", 5)})
 
     def test_swift_interpolation(self):

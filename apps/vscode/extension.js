@@ -1,5 +1,5 @@
 'use strict';
-// AerieOS for VS Code (R159): a project's files opened as a folder of
+// AerieOS for VS Code: a project's files opened as a folder of
 // their own, aerieos:/PROJECT/..., read and saved through the
 // controller's Files API, with no share mounted here; the changes a coding
 // agent's session makes appear in open editors as it saves them; and any
@@ -13,24 +13,43 @@ const { Term } = require('./lib/term');
 
 const SCHEME = 'aerieos';
 const SECRET = 'aerieos.cookie';
+// The controller's key, pinned when this editor first signed in to an
+// address under the controller's own certificate, kept beside the cookie.
+const PIN = 'aerieos.pin';
 
 let client = null;
 let fsp = null;
 
-function base() {
-  return (vscode.workspace.getConfiguration('aerieos').get('url') || '').replace(/\/+$/, '');
+// A setting of this extension as the person set it for themselves: the
+// two say where the sign-in is sent and what is trusted there, so they are
+// the person's alone (application scope in package.json), and what a folder's
+// own settings file says of them is never read.
+function mine(name) {
+  const got = vscode.workspace.getConfiguration('aerieos').inspect(name) || {};
+  return got.globalValue !== undefined ? got.globalValue : got.defaultValue;
 }
 
-function tls() {
-  return { rejectUnauthorized: !vscode.workspace.getConfiguration('aerieos').get('allowSelfSignedCertificate') };
+function base() {
+  return (mine('url') || '').replace(/\/+$/, '');
+}
+
+// How this editor trusts the controller at `url`: by the authorities, or,
+// with the controller's own certificate allowed, by the key it pinned there.
+// A key is pinned by a sign-in (`signingIn`) and at no other moment: with
+// none kept, a call that would carry the editor's token is refused.
+async function tls(context, url, signingIn = false) {
+  if (!mine('allowSelfSignedCertificate')) return { rejectUnauthorized: true };
+  const pin = (await context.secrets.get(`${PIN}:${url}`)) || '';
+  if (!pin && !signingIn) throw new Refused(401, 'No key is kept for AerieOS at this address: run AerieOS: Sign In.');
+  return { rejectUnauthorized: false, pin, ...(signingIn ? { onPin: p => context.secrets.store(`${PIN}:${url}`, p) } : {}) };
 }
 
 async function connect(context) {
   if (client) return client;
   const url = base();
-  const cookie = url ? await context.secrets.get(`${SECRET}:${url}`) : '';
-  if (!url || !cookie) throw new Refused(401, 'Not signed in to AerieOS: run AerieOS: Sign In.');
-  client = new Client(url, cookie, tls());
+  const kept = url ? await context.secrets.get(`${SECRET}:${url}`) : '';
+  if (!url || !kept) throw new Refused(401, 'Not signed in to AerieOS: run AerieOS: Sign In.');
+  client = new Client(url, kept, await tls(context, url));
   return client;
 }
 
@@ -176,7 +195,7 @@ async function pickProject(context, why) {
     throw new Error('no space here is open to you in an editor. Its settings (File access) say who may, '
       + 'and whether opening it in an editor is on.');
   }
-  // An archived project is out of sight (R119): last, and said so. A lock
+  // An archived project is out of sight: last, and said so. A lock
   // that holds this account out says why, and leaves it read only.
   const shown = [...projects.filter(p => !p.archived), ...projects.filter(p => p.archived)];
   const pick = await vscode.window.showQuickPick(shown.map(p => ({
@@ -189,9 +208,13 @@ async function pickProject(context, why) {
   return pick && pick.project;
 }
 
-// The coding agents a session may run (R95), the live rows of the
-// dashboard's table (scripts/dashboard/agents.py, held to it by
-// unit/test_agents.py): a session's terminal is `ID:PROJECT`, whichever it is.
+// The coding agents a session may run are the controller's to say: its
+// status carries the table (the shipped ones, and any an installed pack
+// brings), and Open Agent Session offers those. These rows are what is
+// offered when the status does not answer: the live rows of the
+// dashboard's table as this release has them (scripts/dashboard/agents.py,
+// held to it by unit/test_agents.py). A session's terminal is `ID:PROJECT`,
+// whichever agent it is.
 const AGENTS = [
   { id: 'claude', name: 'Claude', product: 'Claude Code' },
   { id: 'codex', name: 'ChatGPT', product: 'Codex CLI' },
@@ -205,38 +228,49 @@ const AGENTS = [
 // for last (page-tabs.js bootFor): bb-tty attaches to a running session
 // whatever the boot, and starts one only for the boot it is running now.
 function sessionArg(agent, project, boot = '') {
-  return `${(AGENTS.find(a => a.id === agent) || AGENTS[0]).id}:${project}${boot ? `:b:${boot}` : ''}`;
+  return `${agent || AGENTS[0].id}:${project}${boot ? `:b:${boot}` : ''}`;
+}
+
+// The agents a status offers, as { id, name, product }, or this release's
+// own rows where it names none.
+function agentsOf(st) {
+  const rows = (((st || {}).agents_table || {}).agents || []).filter(a => a && a.id && a.live !== false)
+    .map(a => ({ id: String(a.id), name: String(a.name || a.id), product: String(a.product || '') }));
+  return rows.length ? rows : AGENTS;
 }
 
 // What the status says of one project for this account: the boot a new
-// session there needs, and which agents' sessions of its own run. A
-// status that does not answer leaves both empty: an open then attaches to
-// a running session and says so in the terminal when there is none.
+// session there needs, which agents' sessions of its own run, and the
+// agents there are. A status that does not answer leaves the first two
+// empty: an open then attaches to a running session and says so in the
+// terminal when there is none.
 async function sessionFacts(c, project) {
   let st = {};
   try { st = await c.status(); } catch { st = {}; }
   const row = (st.projects || []).find(p => p.name === project) || {};
   const names = new Set((st.sessions || []).map(s => s.name));
   const tmux = s => s.replace(/[.:]/g, '_');
-  const running = new Set(AGENTS.filter(a => names.has((st.tmux_prefix || '') + tmux(`${a.id}-${project}`))).map(a => a.id));
-  return { boot: row.session_boot || st.boot || '', running };
+  const agents = agentsOf(st);
+  const running = new Set(agents.filter(a => names.has((st.tmux_prefix || '') + tmux(`${a.id}-${project}`))).map(a => a.id));
+  return { boot: row.session_boot || st.boot || '', running, agents };
 }
 
-async function pickAgent(project, running) {
-  const pick = await vscode.window.showQuickPick(AGENTS.map(a => ({
+async function pickAgent(project, running, agents = AGENTS) {
+  const pick = await vscode.window.showQuickPick(agents.map(a => ({
     label: a.name, description: running.has(a.id) ? `${a.product}, running` : a.product, agent: a.id,
   })), { placeHolder: `Which agent's session on ${project}: opened if it runs, started if not` });
   return pick && pick.agent;
 }
 
-// Signed in with a name and password, through the same /login as a browser:
-// the command's work, and what the extension exports for a script or a test
-// to sign in without the input boxes.
-async function signInWith(context, url, name, password) {
+// Signed in with a name and password, and the authenticator's code where
+// the account has a second factor, as a device of that person's: the
+// command's work, and what the extension exports for a script or a test to
+// sign in without the input boxes. The editor's token is what is kept.
+async function signInWith(context, url, name, password, code = '') {
   const clean = url.replace(/\/+$/, '');
-  const cookie = await signIn(clean, name, password, tls());
+  const token = await signIn(clean, name, password, { ...(await tls(context, clean, true)), code, device: `${vscode.env.appName || 'Editor'} on ${require('os').hostname()}` });
   await vscode.workspace.getConfiguration('aerieos').update('url', clean, vscode.ConfigurationTarget.Global);
-  await context.secrets.store(`${SECRET}:${clean}`, cookie);
+  await context.secrets.store(`${SECRET}:${clean}`, token);
   client = null;
 }
 
@@ -250,8 +284,17 @@ async function cmdSignIn(context) {
   const password = await vscode.window.showInputBox({ prompt: `${name}'s AerieOS password`, password: true, ignoreFocusOut: true });
   if (!password) return;
   try {
-    await signInWith(context, url, name, password);
-    vscode.window.showInformationMessage(`Signed in to AerieOS as ${name}.`);
+    try {
+      await signInWith(context, url, name, password);
+    } catch (e) {
+      // An account with a second factor: the code its authenticator shows
+      // (or a recovery code), asked for once the password was right.
+      if (!(e instanceof Refused) || !e.body.second_factor) throw e;
+      const code = await vscode.window.showInputBox({ prompt: `The code ${name}'s authenticator app shows, or a recovery code`, ignoreFocusOut: true });
+      if (!code) return;
+      await signInWith(context, url, name, password, code.trim());
+    }
+    vscode.window.showInformationMessage(`Signed in to AerieOS as ${name}. This editor is listed under your devices on your Profile.`);
   } catch (e) {
     say(e);
   }
@@ -259,7 +302,13 @@ async function cmdSignIn(context) {
 
 async function cmdSignOut(context) {
   const url = base();
+  // The controller ends the editor's sign-in too, where it can be reached;
+  // where it cannot, what is kept here goes all the same.
+  try { if (url) await (await connect(context)).signOut(); } catch { /* signed out here either way */ }
   if (url) await context.secrets.delete(`${SECRET}:${url}`);
+  // ...and the key it pinned there: a controller set up anew is trusted
+  // again at the next sign-in, and at no other moment.
+  if (url) await context.secrets.delete(`${PIN}:${url}`);
   client = null;
   vscode.window.showInformationMessage('Signed out of AerieOS here.');
 }
@@ -275,7 +324,7 @@ async function cmdOpenProject(context) {
   }
 }
 
-// Any coding agent's session on a project (R128): the project, then which
+// Any coding agent's session on a project: the project, then which
 // agent, unless the caller named them (`aerieos.openSession` with a
 // project, and an agent's id after it).
 async function cmdOpenSession(context, project, agent) {
@@ -284,9 +333,9 @@ async function cmdOpenSession(context, project, agent) {
     if (!project) return;
     const c = await connect(context);
     const facts = await sessionFacts(c, project);
-    agent = typeof agent === 'string' ? agent : await pickAgent(project, facts.running);
+    agent = typeof agent === 'string' ? agent : await pickAgent(project, facts.running, facts.agents);
     if (!agent) return;
-    const a = AGENTS.find(x => x.id === agent) || AGENTS[0];
+    const a = facts.agents.find(x => x.id === agent) || { id: agent, name: agent };
     const t = new Term(c, sessionArg(a.id, project, facts.boot));
     const write = new vscode.EventEmitter();
     const closed = new vscode.EventEmitter();
@@ -351,11 +400,11 @@ function activate(context) {
     vscode.commands.registerCommand('aerieos.search', () => cmdSearch(context)),
     vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('aerieos')) client = null; }),
   );
-  return { signIn: (url, name, password) => signInWith(context, url, name, password) };
+  return { signIn: (url, name, password, code) => signInWith(context, url, name, password, code) };
 }
 
 function deactivate() {
   if (fsp) for (const w of fsp.watchers.values()) w.stopped = true;
 }
 
-module.exports = { activate, deactivate, AerieFS, AGENTS, sessionArg, sessionFacts };
+module.exports = { activate, deactivate, AerieFS, AGENTS, agentsOf, sessionArg, sessionFacts };

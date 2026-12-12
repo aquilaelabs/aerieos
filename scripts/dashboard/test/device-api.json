@@ -17,7 +17,7 @@
       "contract": "apps/android/api-surface.json",
       "suite": "appapi.mjs",
       "says": {"User-Agent": "AerieOS-app/VERSION api/TARGET_API"},
-      "handshake": "GET /api/meta answers api (server.py APP_API); the app says plainly when that is older or newer than its TARGET_API"
+      "handshake": "GET /api/meta answers api (server.py APP_API) and api_min (APP_API_MIN); the app says plainly when the controller's is older or newer than its TARGET_API, and the controller refuses an app older than api_min with 426 and the way to update, on every route but /api/meta"
     },
     "companion": {
       "source": "apps/windows/bbcompanion, with the agent's sync (scripts/agent/aerieos_agent/wssync.py) on the device door",
@@ -47,21 +47,32 @@
         {"method": "GET", "path": "/api/v1/device/sync-tar?project=", "binary": true},
         {"method": "POST", "path": "/api/v1/device/sync-put?project=&path=&base=", "sends": "the file's bytes; gone=1, link= or mode= in the query",
          "reads": {"error?": "string", "conflict?": "boolean", "kept_as?": "string", "sha?": "string", "link?": "string|null"}},
+        {"method": "POST", "path": "/api/v1/device/sync", "sends": {"action": "gone", "project": "string", "paths": "array"},
+         "reads": {"results": "array", "results[].code": "number"}},
         {"method": "POST", "path": "/api/v1/device/pc-work", "sends": {"projects": "object", "wait": "number"},
          "reads": {"work": "array", "work[].id": "string", "work[].project": "string", "work[].verb": "string",
                    "work[].mode": "string", "work[].args": "object", "work[].why": "string"}},
         {"method": "POST", "path": "/api/v1/device/pc-result", "sends": {"id": "string", "ok": "boolean", "text": "string", "picture?": "string"},
-         "reads": {}}
+         "reads": {}},
+        {"method": "POST", "path": "/api/v1/device/asks", "sends": {},
+         "reads": {"asks": "array", "asks[].id": "number", "asks[].kind": "string", "asks[].why": "string",
+                   "asks[].project": "string|null", "asks[].node_name": "string|null", "asks[].left": "number"}},
+        {"method": "POST", "path": "/api/v1/device/ask", "sends": {"id": "number", "allow": "boolean"},
+         "reads": {"ok?": "boolean", "error?": "string"}}
       ]
     },
     "vscode": {
       "source": "apps/vscode/extension.js and apps/vscode/lib/client.js",
-      "says": {"Cookie": "bb_session from /login", "X-BB-Api": "the Files API it speaks (files.API)",
-               "X-BB-App": "vscode/VERSION"},
+      "says": {"Authorization": "Bearer bbd_..., the editor's own token from the device door's signin (an extension from before the editor signed in as a device says Cookie: bb_session from /login, and is answered as it was)",
+               "X-BB-Api": "the Files API it speaks (files.API)", "X-BB-App": "vscode/VERSION"},
       "handshake": "the controller refuses a Files API older than files.API_MIN with 426 and the way to update; its projects answer says api and api_min, and the extension says plainly when the controller's api is older than its own",
       "endpoints": [
         {"method": "POST", "path": "/login", "form": {"username": "string", "password": "string", "next": "string"},
          "answer": "303 with Set-Cookie bb_session"},
+        {"method": "POST", "path": "/api/v1/device/signin",
+         "sends": {"username": "string", "password": "string", "code": "string", "name": "string", "kind": "editor"},
+         "reads": {"token": "string", "device": "object", "account": "string"}},
+        {"method": "POST", "path": "/api/v1/device/signout", "sends": {}, "reads": {"ok": "boolean"}},
         {"method": "POST", "path": "/api/v1/files", "sends": {"action": "projects"},
          "reads": {"api": "number", "api_min": "number", "projects": "array",
                    "projects[].name": "string", "projects[].access": "string",

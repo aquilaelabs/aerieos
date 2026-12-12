@@ -10,13 +10,20 @@ async function openTrash(){
   await drawTrash();
 }
 
+// What the bin holds, as last read: a purge takes its row out of it on the
+// press and draws the list again from it (trashList).
+let trashItems = [];
 async function drawTrash(){
   const el = $("tList");
   drawHTML(el, `${skel("rows", 3)}`);
   const j = await getJSON("/api/trash");
-  // A refusal is said, never read as an empty bin (B87).
+  // A refusal is said, never read as an empty bin.
   if (j?.error){ drawHTML(el, `<div class="hint bad">${esc(j.error)}</div>`); return; }
-  const items = j?.items || [];
+  trashItems = j?.items || [];
+  trashList();
+}
+function trashList(){
+  const el = $("tList"), items = trashItems;
   if (!items.length){
     drawHTML(el, `<div class="empty">nothing deleted</div>`);
     return;
@@ -37,7 +44,7 @@ async function drawTrash(){
   el.querySelectorAll("[data-trestore]").forEach(b => b.onclick = async () => {
     b.disabled = true;
     let r = await postJSON("/api/trash-restore", {name: b.dataset.trestore});
-    // Its project is gone (R138): which one it goes back into is asked.
+    // Its project is gone: which one it goes back into is asked.
     if (r?.pick){
       const to = projectList().filter(c => c.may);
       const got = to.length ? await askInline(b.closest(".trow"), {label: `Put ${b.dataset.trestore} back into`, ok: "Put back",
@@ -77,10 +84,16 @@ function askPurge(name){
   input.oninput = () => { go.disabled = input.value.trim() !== name; };
   input.focus();
   box.querySelector(".stop").onclick = () => box.remove();
+  // The row goes on the press and comes back saying why on a refusal; the
+  // bin is read again once the server has it.
   go.onclick = async () => {
-    go.disabled = true;
-    const r = await postJSON("/api/trash-purge", {name, confirm: input.value.trim()});
-    if (r?.error){ notify(r.error, true); go.disabled = false; return; }
+    const confirm = input.value.trim(), was = trashItems;
+    const r = await drawNow(() => {
+      trashItems = trashItems.filter(t => t.name !== name);
+      trashList();
+      return () => { trashItems = was; trashList(); };
+    }, () => postJSON("/api/trash-purge", {name, confirm}));
+    if (r?.error) return;
     notify(`${name} is gone`);
     await drawTrash();
   };
@@ -114,7 +127,7 @@ function projectMatches(p, q){
 }
 
 // A project's id as it is written (P3), as a roadmap item is R12 and a bug
-// B7: the registry's number, never reused, so it names one project for good.
+// The registry's number, never reused, so it names one project for good.
 const projId = p => p?.pid ? `P${p.pid}` : "";
 // A space's id as every facts line carries it (P3, as written), with what it
 // is for under a pointer.
@@ -122,15 +135,19 @@ const pidMark = pid => pid ? `<span class="pid" title="this space's id, which ne
 // A repository's branch and that it may push, or that it has no git: the
 // same words on a space's card, its notebook's header and Home's glance.
 const repoFacts = p => p.git ? `<span class="pbr">${esc(p.git)}</span>${p.push ? ` · <span class="ok">push</span>` : ""}` : "no git";
-// A project (R138, the operator, 25 Oct) is made first, with a name alone,
+// A space or a repository deleted by a press goes on the press
+// (a press must never look as if nothing happened): left out
+// of the list every card is drawn from ("space:" and its key, "repo:" and its
+// name) while it is going (goNow), and put back on a refusal.
+// A project is made first, with a name alone,
 // and its repositories are added to it; every repository is in one. The
 // page reads the projects off the status read's `repos` and each one's
 // repositories off its rows, so a project with nothing in it yet has a card.
 function projectList(){
-  const rows = state?.projects || [];
-  return Object.entries(state?.repos || {}).map(([key, r]) => {
+  const rows = (state?.projects || []).filter(p => !going("repo:" + p.name));
+  return Object.entries(state?.repos || {}).filter(([key]) => !going("space:" + key)).map(([key, r]) => {
     const reps = r.members.map(m => rows.find(p => p.name === m)).filter(Boolean);
-    // A project with no repository (R208) has a row of its own in the
+    // A project with no repository has a row of its own in the
     // list (work: true), which its card's Start agent, notes and Settings
     // read; it is never listed as a repository.
     const work = reps.length ? null : rows.find(p => p.work && p.name === key) || null;
@@ -158,7 +175,7 @@ let pjOpen = "";
 // the one open and one turned over to its controls.
 const pjFolded = c => pjView === "list" && c.key !== pjOpen && !pjEditing.has(c.key);
 
-// One project's card (R138): the front is what is in it and who is working
+// One project's card: the front is what is in it and who is working
 // there, the back the controls that change it. Edit turns it over in place,
 // the two faces sharing one grid cell so the card keeps its size; Back
 // turns it back, saving nothing: each control on the back saves its own. A press on the card itself does nothing: its names open
@@ -231,7 +248,7 @@ function projNotes(p, band = false){
 // The back: the project's name with its pencil, each repository with the
 // icons that change it (a shell in it, its git host, rename, move to another
 // project, delete), and the project's own controls along the foot. No menu:
-// everything is a press away (the operator, 25 Oct).
+// everything is a press away.
 function cardBack(c){
   const first = c.first, may = c.may && !state?.session;
   const ic = (attr, val, label, icon, extra = "") => `<button type="button" class="eye bare" ${attr}="${esc(val)}" aria-label="${esc(label)}" title="${esc(label)}"${extra}>${icon}</button>`;
@@ -246,7 +263,7 @@ function cardBack(c){
       ${may ? ic("data-rmove", p.name, `Move ${n} to another space`, MOVE) : ""}
       ${mine && !p.trash_why ? ic("data-del", p.name, `Delete ${n}: to the trash`, BIN, ' data-danger="1"') : ""}</div>`;
   }).join("");
-  // The foot is one line of icons at every width (the operator, 25 Oct: one
+  // The foot is one line of icons at every width (one
   // line on either side), each named for a screen reader and a pointer's
   // hover; Favorite and Archive are by the name on the front, a press away.
   const fb = (attr, val, label, icon, extra = "") => `<button type="button" class="ic" ${attr}="${esc(val)}" aria-label="${esc(label)}" title="${esc(label)}"${extra}>${icon}</button>`;
@@ -255,12 +272,12 @@ function cardBack(c){
     fb("data-pcolor", c.key, c.color ? `Color: ${c.color}` : "Color", SWATCH, tone ? ` data-sw data-style="--sw:${tone}"` : ""),
     fb("data-pgroup", c.key, c.group ? `Group: ${c.group}` : "Group", TAG),
     c.may_lock ? fb("data-lock", c.key, lockLabel(c), c.locked ? LOCK : LOCK_OPEN, ` data-on="${c.locked ? "0" : "1"}" aria-pressed="${!!c.locked}"`) : "",
-    // No bug tracker on a project with no repository (R208).
+    // No bug tracker on a project with no repository.
     first && first.mine !== false && !first.work ? fb("data-bug", first.name, "Report bug", BUG) : "",
     may && !c.rows.length ? fb("data-pdel", c.key, "Delete space", BIN, ' data-danger="1"') : "",
     // Back to the front, the last of the row's icons; Settings is the gear
-    // at the top right, where the front's Edit stands (the operator, 18 Nov:
-    // the gear and Back trade places).
+    // at the top right, where the front's Edit stands
+    // (the gear and Back trade places).
     fb("data-pedit", c.key, "Back to the front", ICON_BACK, ' aria-expanded="true"'),
   ].filter(Boolean).join("");
   return `<div class="pcname"><span class="name">${esc(c.name)}</span>${may ? ic("data-prn", c.key, `Rename ${c.name}`, PENCIL) : ""}
@@ -288,7 +305,7 @@ function projectsShown(){
 const PJ_ELSEWHERE = "[data-pedit],[data-open],[data-c],[data-s],[data-rn],[data-bug],[data-l],[data-ph],[data-tcinst],[data-repadd],[data-pmark],[data-pjopen]";
 let pjFade = null;               // {key, was: the card's markup at the press}
 // ...and the card a person last pressed on is the one the page follows when
-// it moves (the operator, 26 Oct), for a few seconds after the press: what
+// it moves, for a few seconds after the press: what
 // moves it is that press's answer, never somebody else's change on a poll.
 let pjFollow = null;            // {key, until}
 function pjFadeArm(e){
@@ -304,7 +321,7 @@ function pjFadeArm(e){
 // which one a press and a screen reader reach; the next paint draws it so.
 function flipCard(key){
   const on = !pjEditing.has(key);
-  // One card on its back at a time (the operator, 26 Oct): another turned
+  // One card on its back at a time: another turned
   // over goes back to its front, a box open on it canceled, as Back does.
   if (on) [...pjEditing].filter(k => k !== key).forEach(k => {
     document.querySelectorAll(`.pcard[data-pkey="${CSS.escape(k)}"] :is(.askline, .pcpop)`).forEach(x => x.__done?.(null));
@@ -320,26 +337,28 @@ function flipCard(key){
   card.querySelectorAll("[data-pedit]").forEach(b => b.setAttribute("aria-expanded", String(on)));
   // The grid is drawn again once the turn is over, which patches the card
   // to what was done to it here and finds nothing else to change: the card,
-  // and a box open on its back (Group, a rename, a move), stay as they are
-  // (R244). Replacing the card as the turn ended flashed it in Firefox (the
-  // operator, 29 Oct).
+  // and a box open on its back (Group, a rename, a move), stay as they are.
+  // Replacing the card as the turn ended flashed it in Firefox.
   clearTimeout(flipCard.t);
   flipCard.t = setTimeout(() => drawProjects(state?.projects || []), 450);
 }
 
-// New project (R138): its name, and nothing else; its repositories are
-// added on its card.
+// New project: its name, and nothing else; then its first
+// repository is asked at once, named for the space, since a space is a
+// coding one far more often than not and asking on its card took a second
+// trip and the name typed twice. Cancel there leaves a space
+// with no repository, which builds containers and VMs.
 async function newProjectByName(){
   const said = await ask({title: "New space", field: {label: "Name"}, choices: [{label: "Create", value: true}],
-                         text: "Spaces and punctuation are fine in its name. Its repositories are added on its card."});
+                         text: "Spaces and punctuation are fine in its name. Its first repository is asked next."});
   const got = said?.text?.trim();
   if (!got) return;
   const j = await postJSON("/api/repos", {action: "create", name: got});
   if (j.error){ notify(j.error, true); return; }
   pjEditing.delete(j.key);
-  notify(`${j.name} made: Add repository on its card makes or clones its first one`);
   await refresh();
   showNewCard(j.key);
+  openAddRepository(j.key, j.name);
 }
 
 // A project just made: the page scrolls to its card wherever the order put
@@ -358,7 +377,7 @@ function showNewCard(key){
 // The cards after a change that moves them (a project renamed sorts
 // elsewhere): each slides from where it was to where it lands, and the page
 // scrolls with the one that changed so it stays in sight, a phone's single
-// column above all (the operator, 26 Oct).
+// column above all.
 function slideCards(key, change){
   change();                     // the grid's draw slides every card that moved
   document.querySelector(`.pane .doc.on .projtab .pcard[data-pkey="${CSS.escape(key)}"]`)
@@ -367,28 +386,34 @@ function slideCards(key, change){
 
 // The project's name, asked in a box under it: taken at once from the
 // answer, where the card sorts by it, without waiting for the next read.
+// The card wears the new name, and sorts by it, on the press (projMarkNow).
 async function renameProjectCard(btn){
   const key = btn.dataset.prn, was = projectName(key);
   const got = await askInline(btn.closest(".pcname"), {label: `Rename ${was} to`, value: was, ok: "Rename"});
   if (got === null || got === was) return;
-  const j = await postJSON("/api/repos", {action: "rename", key, to: got});
-  if (j.error){ notify(j.error, true); return; }
-  slideCards(key, () => applyNow((x, k) => { if (k === key && "members" in x) x.name = j.name || got; }));
+  const named = to => (x, k) => { if (k === key && "members" in x) x.name = to; };
+  const j = await projMarkNow({lay: named(got), back: named(was), draw: f => slideCards(key, f),
+    send: () => postJSON("/api/repos", {action: "rename", key, to: got}),
+    landed: j => applyNow(named(j.name || got))});
+  if (j.error) return;
   notify(`${was} is now ${j.name || got}`);
-  await refresh();
 }
 
 // A repository's shown name, asked in a box under its row (the folder stays).
 async function renameRepository(btn){
   const name = btn.dataset.rrn, was = projLabel(name);
   // Under the card's name, in the repositories' place, as every box on a
-  // card's back opens (the operator, 26 Oct): the label names the repository.
+  // card's back opens: the label names the repository.
   const got = await askInline(btn.closest(".pcback")?.querySelector(".pcname") || btn.closest(".pcrepo"), {label: `Rename ${was} to`, value: was, ok: "Rename"});
   if (got === null || got === was) return;
-  const j = await postJSON("/api/rename", {name, to: got});
-  if (j.error){ notify(j.error, true); return; }
+  // Its row wears the new name on the press (projMarkNow).
+  const label = (state?.projects || []).find(x => x.name === name)?.label;
+  const named = to => x => { if (!("members" in x) && x.name === name) x.label = to; };
+  const j = await projMarkNow({lay: named(got), back: named(label),
+    send: () => postJSON("/api/rename", {name, to: got}),
+    landed: j => applyNow(named(j.label || got))});
+  if (j.error) return;
   notify(`${was} is now ${j.label || got}`);
-  await refresh();
 }
 
 // A repository into another project, picked from the ones this account may
@@ -406,18 +431,26 @@ async function moveRepository(btn){
   if (plan.error){ notify(plan.error, true); return; }
   const picked = await moveConfirm(plan);
   if (picked === null) return;
-  const j = await postJSON("/api/repos", {action: "move", name, to: c.key, add_nodes: picked.nodes, give: picked.give});
-  if (j.error){ notify(j.error, true); return; }
+  // On the Move, the repository's row leaves its card for the other one
+  // (projMarkNow); what else the move did is the answer's to say.
+  const had = [...(state?.repos?.[from]?.members || [])];
+  const into = (to, left) => (x, k) => {
+    if (!("members" in x)){ if (x.name === name) x.project = to; return; }
+    if (k === left && x.members.includes(name)) x.members = x.members.filter(m => m !== name);
+    if (k === to && !x.members.includes(name)) x.members = to === from ? [...had] : [...x.members, name];
+  };
+  const j = await projMarkNow({lay: into(c.key, from), back: into(from, c.key),
+    send: () => postJSON("/api/repos", {action: "move", name, to: c.key, add_nodes: picked.nodes, give: picked.give})});
+  if (j.error) return;
   const nn = id => plan.nodes.find(n => n.id === id)?.name || id;
   notify(`${projLabel(name)} is in ${j.project}${
     j.added?.length ? `, which now has ${j.added.map(nn).join(" and ")} too` : ""}${
     j.readers?.length ? `; ${j.readers.join(", ")} now read${j.readers.length === 1 ? "s" : ""} it too` : ""}${
     j.kept?.length ? `; ${plan.from} keeps ${j.kept.join(", ")}` : ""}`);
   if (j.owner_errors?.length) notify(j.owner_errors.join("; "), true);
-  await refresh();
 }
 
-// Are you sure, with what the move changes (the operator, 26 Oct): the
+// Are you sure, with what the move changes: the
 // repository takes its new project's node, people and settings, so every node
 // the project it leaves has is said, dev and hosting, those the new one has
 // not got offered to bring along, ticked; then its containers and VMs, each
@@ -455,7 +488,7 @@ function moveConfirm(plan){
       ${vms_.length ? `<div class="field"><div class="lbl">VMs, which go with ${esc(plan.label)}</div>
         ${vms_.map(t => `<div class="ndcap" data-mvvm="${esc(t.node)}" data-reach="${t.reach ? 1 : 0}">${esc(t.name)}<span class="dim"> (on ${esc(t.node_name)})</span><span class="sub warn" data-mvvmwhy hidden> ${esc(plan.to)} will not have ${esc(t.node_name)}: its sessions cannot reach it</span></div>`).join("")}</div>` : ""}
       ${plan.lose.length ? `<div class="field"><div class="sub warn">${esc(plan.lose.join(", "))} ${plan.lose.length === 1 ? "reaches" : "reach"} it through ${esc(plan.from)} alone and ${plan.lose.length === 1 ? "loses" : "lose"} it: a role on ${esc(plan.to)} keeps it.</div></div>` : ""}
-      ${busy ? `<div class="field"><div class="sub warn">${esc(plan.busy.join(", "))} running on ${esc(plan.from)} or ${esc(plan.to)}: end ${plan.busy.length === 1 ? "it" : "them"} first, then move it.</div></div>` : ""}
+      ${busy ? `<div class="field"><div class="sub dim">${esc(plan.busy.join(", "))} running on ${esc(plan.from)} or ${esc(plan.to)}: end ${plan.busy.length === 1 ? "it" : "them"} first, then move it.</div></div>` : ""}
       ${dlgFoot(`<button type="button" id="mvCancel">Cancel</button>`, `<button type="button" class="primary" id="mvGo"${busy ? " disabled" : ""}>Move</button>`)}</div>`);
     // A container or VM is in reach when the new project has its node, or
     // that node is ticked to bring along; out of reach, a container's box is
@@ -488,21 +521,23 @@ function moveConfirm(plan){
   });
 }
 
-// A project with nothing left in it, gone (R138: one with a repository in it
+// A project with nothing left in it, gone (one with a repository in it
 // is refused, and says so).
 async function deleteProjectCard(key){
   const n = projectName(key);
-  // What was given to it keeps running with no project (the operator, 26 Oct).
+  // What was given to it keeps running with no project.
   const own = await postJSON("/api/repos", {action: "owned", name: key});
   const left = own.containers?.length ? `\n\nThe container${own.containers.length === 1 ? "" : "s"} given to it, ${own.containers.join(", ")}, keep${
     own.containers.length === 1 ? "s" : ""} running, given to no space.` : "";
   if (!await askYes(`Delete the space ${n}?\n\nIt has no repository in it, so nothing on disk goes.${left}`)) return;
-  const j = await postJSON("/api/repos", {action: "delete", key});
-  if (j.error){ notify(j.error, true); return; }
-  pjEditing.delete(key);
-  notify(`${n} is gone`);
-  await refresh();
+  // Its card leaves on the press (goNow), and comes back saying why on a refusal.
+  await goNow("space:" + key, {rows: [document.querySelector(`.pcard[data-pkey="${CSS.escape(key)}"]`)], redraw: pjRedraw,
+    send: () => postJSON("/api/repos", {action: "delete", key}),
+    after: async () => { pjEditing.delete(key); notify(`${n} is gone`); await refresh(); }});
 }
+// The cards drawn again from what the page holds, as a press that takes one
+// away needs (goNow).
+function pjRedraw(){ drawProjects(state?.projects || []); drawPanes(); }
 
 // The card's own presses, beside wireProjectRows' shared ones.
 function wireProjectCards(grid){
@@ -516,8 +551,8 @@ function wireProjectCards(grid){
   // In the compact view a card's name opens it and folds the one open, or
   // folds it again; a press anywhere on a folded card opens it too. The one
   // opened grows from its name to its whole height and the one folded
-  // shrinks back, as a row on the Containers page slides open (the
-  // operator, 18 Nov): each measured before the draw and after it.
+  // shrinks back, as a row on the Containers page slides open:
+  // each measured before the draw and after it.
   const openCard = key => {
     const moving = [...new Set([pjOpen, key])].filter(Boolean);
     const cardOf = k => document.querySelector(`.pane .doc.on .projtab .pcard[data-pkey="${CSS.escape(k)}"]`);
@@ -576,15 +611,16 @@ function renderProjectsInto(i){
       try{ localStorage.setItem("bb.pjview", pjView); }catch(e){ /* private mode */ }
       el.querySelectorAll("[data-pjview]").forEach(x => {
         x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
-      // ...the cards faded through the change, as the Containers page's
-      // Full and Compact are (the operator, 18 Nov).
-      fadeThrough(".pane .doc.on .projtab #pjGrid .pcard[data-pkey]", () => renderProjectsInto(i));
+      // ...each card tweening to its new size as its drawing fades through,
+      // as the Containers page's Full and Compact do
+      // (the boxes popped to their size half way through the fade).
+      morphThrough(".pane .doc.on .projtab #pjGrid .pcard[data-pkey]", () => renderProjectsInto(i), e => e.dataset.pkey);
     });
   }
   const grid = el.querySelector("#pjGrid");
   // New project and the trash are not drawn for an account whose roles do
-  // not give them (the operator, 21 Oct: what a role does not give is not
-  // advertised); the server refuses them the same (B87).
+  // not give them (what a role does not give is not
+  // advertised); the server refuses them the same.
   setHidden(el.querySelector("#bNewProjTab"), state?.can?.create === false);
   setHidden(el.querySelector("#bTrashTab"), state?.can?.trash === false);
   // The project job (a clone, a first push) running or failed, its own
@@ -605,7 +641,7 @@ function renderProjectsInto(i){
   // ungrouped, keeps the order.
   const shown = ps.filter(p => projectMatches(p, pjQuery)).sort(byProjectName);
   // The ones in no group first, then each of this account's groups under
-  // its name, by name (the operator, 18 Oct); and the archived ones apart,
+  // its name, by name; and the archived ones apart,
   // folded at the foot, their own fold whatever group they were in.
   // The chips count every space, whatever the search says, so what the
   // search hides is still counted (the chips rule): your favorites first,
@@ -631,14 +667,14 @@ function renderProjectsInto(i){
   const html = byProjectGroup(live).map(({group: g, list}) => {
         if (!g) return grid_(list);
         // The pencil renames the group for this account alone: a group is a
-        // person's own label, so it is never anybody else's to move (R273).
+        // person's own label, so it is never anybody else's to move.
         return `<section class="pjgroup" data-group="${esc(g)}" data-key="group:${esc(g)}"><h3 class="pjgname">${esc(g)} <span class="dim">${list.length}</span>${
           state.session ? "" : `<button type="button" class="eye bare" data-pjgrename="${esc(g)}" aria-label="Rename the group ${esc(g)}" title="Rename">${PENCIL}</button>`
         }</h3>${grid_(list)}</section>`;
       }).join("")
     + (gone.length ? docSection("projects", "archived", "Archived", `${gone.length} space${gone.length === 1 ? "" : "s"}`,
                                 grid_(gone), {open: false, cls: "dim", fold: true}) : "");
-  // Any rearrangement slides (the operator, 26 Oct): a rename, a favorite, an
+  // Any rearrangement slides: a rename, a favorite, an
   // archive, a group, a project made or gone, another person's change on
   // the poll. Each card's place is read before the grid is drawn again, and
   // each that lands elsewhere slides there from it while the rest close up.
@@ -684,21 +720,23 @@ function renderProjectsInto(i){
   syncResumeMenu();
 }
 
-// A group renamed in a box under its heading, for every project in it
-// (R273); Enter saves, Escape leaves it as it was. Delete group, last on
-// the box, takes the group away and its projects back to no group (the
-// operator, 19 Oct).
+// A group renamed in a box under its heading, for every project in it;
+// Enter saves, Escape leaves it as it was. Delete group, last on
+// the box, takes the group away and its projects back to no group.
 async function renameProjectGroup(btn){
   const was = btn.dataset.pjgrename, head = btn.closest(".pjgname");
   const got = await askInline(head, {label: `Rename ${was} to`, value: was, ok: "Rename",
                                      also: {key: "delete", label: "Delete group"}});
   if (got === null || got === was) return;
   const gone = got?.also === "delete";
-  const j = await postJSON("/api/project-group", gone ? {delete: was} : {rename: was, to: got});
-  if (j.error){ notify(j.error, true); return; }
-  applyNow((x, k) => { x.group = (j.groups || {})[k] || ""; });
+  // Its spaces wear the new name, or none, on the press (projMarkNow).
+  const had = new Set(Object.entries(state?.repos || {}).filter(([, r]) => r.group === was).map(([k]) => k));
+  const named = to => (x, k) => { if (had.has(k)) x.group = to; };
+  const j = await projMarkNow({lay: named(gone ? "" : got), back: named(was),
+    send: () => postJSON("/api/project-group", gone ? {delete: was} : {rename: was, to: got}),
+    landed: j => applyNow((x, k) => { x.group = (j.groups || {})[k] || ""; })});
+  if (j.error) return;
   notify(gone ? `${was} is gone: its spaces are in no group` : `${was} is now ${got}`);
-  refresh();
 }
 
 // Whether a session in this project may rebuild its dev instance: the
@@ -745,7 +783,63 @@ let pLinkAuth = "key";                   // how a link authenticates: key or tok
 
 let pLink = null;                        // the project being linked, if any
 
-let pInto = "";                          // the project a repository is added to (R138)
+// The asker's own kept tokens for the address typed, as the server last
+// answered (which of them the host says reach that repository, never a
+// token): the address asked about, the rows, the entry picked ("" for a
+// token typed here), and whether the person chose how a link authenticates,
+// after which an offer no longer switches it for them.
+let pKept = {url: "", host: "", rows: [], pick: "", seq: 0, timer: 0, auth: false};
+
+// An address whole enough to ask about: a host and a repository under an owner.
+const pKeptWhole = url => !!pUrlHost(url) && /[/:][^/:\s]+\/[^/:\s]+?\/?$/.test(url.trim());
+
+// The address changed: what was offered for the last one is put away at
+// once, and the new one is asked about when the typing rests.
+function pKeptLater(){
+  const url = $("pUrl").value.trim();
+  if (url === pKept.url) return;
+  clearTimeout(pKept.timer);
+  pKept = {...pKept, url: "", host: "", rows: [], pick: "", seq: pKept.seq + 1};
+  if (pMode !== "init" && pKeptWhole(url)) pKept.timer = setTimeout(pKeptAsk, 500);
+}
+
+// Which of my kept tokens reach this repository (POST /api/link, action
+// kept). The first that does is picked; for a link, where the repository
+// may not be made yet, the first the host still accepts is. A link then
+// authenticates by token unless the person already chose a deploy key.
+async function pKeptAsk(){
+  const url = $("pUrl").value.trim(), seq = ++pKept.seq, gen = pGen;
+  if (pMode === "init" || !pKeptWhole(url)) return;
+  let j = null;
+  try{ j = await postJSON("/api/link", {action: "kept", url, forge: pForgeOf(pUrlHost(url)) ? "" : pForgeId}); }catch(e){ return; }
+  if (seq !== pKept.seq || gen !== pGen || !j || j.error) return;
+  const rows = j.tokens || [];
+  const first = rows.find(r => r.reaches === true)
+    || (pMode === "link" ? rows.find(r => r.reaches === null && !r.locked) : null);
+  pKept = {...pKept, url, host: j.host || "", rows, pick: first ? first.id : ""};
+  if (pMode === "link" && first && !pKept.auth) pLinkAuth = "token";
+  pDraw();
+}
+
+// The offer, above the token field: a row a kept token, with what the host
+// said of it for this repository, and typing another as the last row. The
+// field itself shows only while that last row is the pick.
+function pKeptDraw(){
+  const box = $("pKept"), rows = $("pTokenField").hidden ? [] : pKept.rows;
+  box.hidden = !rows.length;
+  const typing = !rows.length || !pKept.pick;
+  $("pToken").hidden = !typing;
+  $("pTokenField").querySelector(".whichperms").hidden = !typing;
+  if (!rows.length){ if (box.innerHTML) box.innerHTML = ""; return; }
+  const dead = r => r.reaches === false || r.locked;
+  drawHTML(box, rows.map(r =>
+    `<label class="ndcap"><input type="radio" name="pKeptPick" value="${esc(r.id)}"${r.id === pKept.pick ? " checked" : ""}${dead(r) ? " disabled" : ""}> `
+    + `<span>Your ${esc(pKept.host)} token${r.login ? `, as ${esc(r.login)}` : ""}: <span class="dim">${esc(r.said)}</span></span></label>`).join("")
+    + `<label class="ndcap"><input type="radio" name="pKeptPick" value=""${pKept.pick ? "" : " checked"}> <span>${
+        pMode === "clone" ? "Another token, or none" : "Use another token"}</span></label>`);
+}
+
+let pInto = "";                          // the project a repository is added to
 
 let pKeys = [];                          // the agent's public keys, per open
 
@@ -799,10 +893,11 @@ function pDraw(){
     $("pKeyField").hidden = pLinkAuth !== "key" || !pKeys.length;
     $("pTokenField").hidden = pLinkAuth !== "token";
   }
+  pKeptDraw();
   // What the token field is about: the address's own host, in both modes.
   const fg = pFg();
   $("pUrlHint").textContent = pMode === "link"
-    ? `An empty repository to push ${pLink} to.`
+    ? `The repository to push ${projLabel(pLink)} to: an empty one, or one that already holds this space's history, which is added to and never replaced.`
       + ((fg.creates && pLinkAuth === "token") || (pPat && fg.id === "github" && pLinkAuth === "key")
          ? " One that does not exist yet is created, private." : "")
     : "A private repository needs a deploy key or token that already reaches it.";
@@ -853,7 +948,7 @@ function pDrawForge(){
     sel.dataset.built = String(pForges.length);
   }
   // One row under the address in both modes, always there, so nothing pops
-  // up as the address is typed (the operator, 13 Oct). The address is the
+  // up as the address is typed. The address is the
   // subject and the host is in it, so this is not a second place to type
   // one: the row reads the address back (GitHub names itself, a server
   // answered for once is remembered) and becomes a question only for a
@@ -929,14 +1024,66 @@ let pGen = 0;
 
 let pFetch = null;                       // this open's /api/pubkeys, parsed
 
-// The four gates on the dialog (roadmap #27), the same table the settings
-// dialog draws from, and auto on every open: what a session may enter is
-// asked once here so it is a choice made rather than a default found later.
-const P_GATE_IDS = {roadmap: "pGateRoadmap", bugs: "pGateBugs", rules: "pGateRules", settings: "pGateSettings",
-                    design: "pGateDesign", wiki: "pGateWiki"};
-const pGateNow = () => Object.fromEntries(
-  Object.entries(P_GATE_IDS).map(([k, id]) => [k, $(id).value || "auto"]));
-// What a new project starts on (the operator, 1 Oct). Auto where what a
+// ---- its form ----
+// New space is one form over the dialog's own foot: where it comes
+// from; its name beside the version a fresh tree starts at (the first commit,
+// then VERSION at this number, as the Artifacts tab gives a first version;
+// blank means neither); its node beside an archive to start
+// from (unpacked before git init, uploaded on Create so a change of mind costs
+// nothing, picked with a button of ours since the browser's own wears its
+// skin); what Agents may starts on, said in a line; a clone's address, its
+// host (a hostname does not say what runs on it, so the row reads the address
+// back and asks only for a server nobody has answered for), whether to push
+// (granted once and never revoked: one space per repository, since two copies
+// pushing to one remote is how a branch races itself), how a link
+// authenticates, a token for this repository alone (written in git's
+// credential-store format under /config, named for the space and referenced
+// from its .git/config alone) or a deploy key the agent holds (its public
+// half shown to add on the host, the private half unreadable); and the brief
+// a space started from nothing hands its first session (brief.py), hidden once
+// an archive is picked, an archive being the start. Each cell keeps the id a
+// mode shows or hides it by (pDraw).
+function pDrawForm(){
+  const at = document.querySelector('#pmodal [data-dlgform="space"]');
+  if (!at) return;
+  at.innerHTML = formBox({fields: [
+    `<div class="fcell fwide" id="pSrcField"><span class="lbl" id="pSrcLabel">Source</span>
+      <div class="pseg" role="group" aria-labelledby="pSrcLabel">
+        <button id="pLocal" class="on" type="button">New repository</button>
+        <button id="pClone" type="button">Clone a repository</button></div></div>`,
+    `<div class="fcell fwide"><div class="fgrid pair">${
+      formField("pName", "Name", `<input id="pName" maxlength="100" autocomplete="off" spellcheck="false" placeholder="e.g. my-app">
+        <div class="hint" id="pNameHint"></div><div class="hint" id="pNamePreview" hidden></div>`, {attrs: `id="pNameField"`})}${
+      formField("pVersion", "Starting version", `<input id="pVersion" value="0.1.0" maxlength="40" autocomplete="off" spellcheck="false" placeholder="0.1.0" inputmode="decimal">`,
+        {attrs: `id="pVersionField"`, hint: "Committed as the space's first version. Leave it blank to commit nothing yet."})}</div></div>`,
+    `<div class="fcell fwide"><div class="fgrid pair">${
+      formField("pNode", "Node", `<select id="pNode"></select>`, {hidden: true, attrs: `id="pNodeField"`, hint: "Builds, tests, CI and agent sessions run there."})}${
+      formField("pArchive", "Start from an archive", `<input id="pArchive" type="file" hidden accept=".zip,.tar,.tgz,.tar.gz,.tbz2,.tar.bz2,.txz,.tar.xz,application/zip,application/gzip,application/x-tar">
+        <div class="filepick ctlline"><button type="button" id="pArchivePick">Choose an archive</button><span class="dim" id="pArchiveName">none picked</span></div>`,
+        {help: "optional: zip or tar, unpacked into the new repository; a single top-level folder is dropped", attrs: `id="pArchiveField"`,
+         hint: "zip or tar; a single top-level folder is dropped."})}</div></div>`,
+    `<div class="fcell fwide" id="pGateField" hidden><span class="lbl">Agents may</span>
+      <div class="sub dim">The defaults: auto for its notebook, its build and test fields and reports to AerieOS; ask for its container, a signed build, a release and its keys. Each is changed on the space's Settings.</div></div>`,
+    formField("pUrl", "Repository", `<input id="pUrl" autocomplete="off" spellcheck="false" placeholder="git@github.com:owner/repo.git" data-ph-short="repository URL"><div class="hint" id="pUrlHint"></div>`,
+      {wide: true, hidden: true, attrs: `id="pUrlField"`}),
+    formField("pForge", "Host", `<select id="pForge"></select><div class="hint" id="pForgeHint"></div>`, {help: "what the server runs", hidden: true, attrs: `id="pForgeField"`}),
+    `<div class="fcell fwide" id="pPushField" hidden><label class="ndcap"><input type="checkbox" id="pPush"> I want to push to this repository</label>
+      <div class="hint" id="pPushHint"></div></div>`,
+    `<div class="fcell fwide" id="pLinkAuthField" hidden><span class="lbl" id="pLinkAuthLabel">Authentication</span>
+      <div class="pseg" role="group" aria-labelledby="pLinkAuthLabel">
+        <button id="pLinkKey" type="button" class="on">Deploy key</button>
+        <button id="pLinkToken" type="button">Access token</button></div></div>`,
+    formField("pToken", "Access token", `<div id="pKept" class="keptrows" role="radiogroup" aria-label="which token" hidden></div><input id="pToken" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_… or github_pat_…">
+      <a class="link whichperms" href="/#/help/git-hosts" target="_blank" rel="noopener">Which permissions?</a><div class="hint" id="pTokenHint"></div>`,
+      {help: "optional: a token for this repository alone, kept on the controller; a session can push with it but not read it", wide: true, hidden: true, attrs: `id="pTokenField"`}),
+    formField("pKey", "Deploy key", `<select id="pKey"></select><div class="hint" id="pKeyHint"></div>
+      <div id="pPubWrap" hidden><div id="pPub" tabindex="0" aria-label="the deploy key's public half"></div><button id="pCopy" type="button">Copy public key</button></div>`,
+      {wide: true, hidden: true, attrs: `id="pKeyField"`}),
+    formField("pAbout", "Brief", `<textarea id="pAbout" spellcheck="false" placeholder="What you want built, and anything the first session should know."></textarea>`,
+      {wide: true, attrs: `id="pAboutField"`, hint: "The first session starts on this, and you can change it then."})]});
+}
+
+// What a new space starts on. Auto where what a
 // session does lands in the notebook or the settings with its history and
 // is undone in a press: the roadmap, bugs, rules, build and test, the
 // design, the wiki (each page's history is kept), and a report to
@@ -945,25 +1092,18 @@ const pGateNow = () => Object.fromEntries(
 // machine and publishes ports (ask rather than the deny a project has
 // without a choice, so a session can propose a rebuild at all, having no
 // docker of its own), a signed build, which leaves, and a signing key,
-// which is an app's identity for good.
-const P_GATE_DEFAULT = {pGateDocker: "ask", pGateSign: "ask", pGateKeys: "ask", pGateRelease: "ask", pGateReport: "auto"};
-function pFillGates(){
-  for (const id of [...Object.values(P_GATE_IDS), "pGateDocker", "pGateSign", "pGateKeys", "pGateRelease", "pGateReport"]){
-    const el = $(id);
-    if (el.dataset.built !== "1"){
-      // A report has nothing to hold for approval: auto or deny.
-      drawHTML(el, optionList((id === "pGateWiki" ? gateChoices("wiki") : GATE_MODES).filter(([v]) => id !== "pGateReport" || v !== "ask")));
-      el.dataset.built = "1";
-    }
-    el.value = P_GATE_DEFAULT[id] || "auto";
-  }
-}
+// which is an app's identity for good. Not asked in the dialog: sent
+// with the space, said in its one line, and changed on its Settings.
+const P_GATE_START = {gate: {roadmap: "auto", bugs: "auto", rules: "auto", settings: "auto", design: "auto", wiki: "auto"},
+                      devbuild: "ask", sign: "ask", keys: "ask", release: "ask", report: "auto"};
 
 function pOpen(mode){
   const gen = ++pGen;
-  pMode = mode; pKeys = []; pPat = false; pFillGates(); pDraw();
+  pMode = mode; pKeys = []; pPat = false; pDraw();
   $("pName").value = $("pUrl").value = $("pAbout").value = "";
   $("pToken").value = "";
+  clearTimeout(pKept.timer);
+  pKept = {url: "", host: "", rows: [], pick: "", seq: pKept.seq + 1, timer: 0, auth: false};
   pAskedHost = "";
   // Every open starts on the entry that promises nothing rather than on
   // whatever the last one picked: the pick is only ever an answer about a
@@ -1013,7 +1153,7 @@ function pFillNode(){
     const gen = pGen;
     loadNodes().then(() => { if (gen === pGen && !$("pmodal").hidden) pFillNode(); });
   }
-  const pick = (nodesList || []).filter(n => n.kind !== "local" && n.state !== "retired" && n.state !== "disabled");
+  const pick = primaryNodes();
   const shown = !pInto && PMODES[pMode]?.fields.includes("pNodeField") && pick.length > 0;
   wrap.hidden = !shown;
   if (!shown){ sel.innerHTML = ""; return; }
@@ -1023,7 +1163,7 @@ function pFillNode(){
     + `<option value="">none: no builds, tests or sessions until one is picked</option>`);
   // Several: the node most projects are bound to, not none. A project born
   // with no node had nowhere to send its container and used to land on the
-  // newest enrolled node instead (the operator, 25 Sep).
+  // newest enrolled node instead.
   sel.value = pick.some(n => n.id === was) ? was
     : pick.length === 1 ? pick[0].id
     : pick.some(n => n.id === nodesDefault) ? nodesDefault : "";
@@ -1031,10 +1171,15 @@ function pFillNode(){
 
 // From first run and Getting started: the server makes a project of the
 // same name around it. On a project's card it is Add repository, into that
-// project (R138), which keeps the project's node and dials and asks neither.
+// project, which keeps the project's node and dials and asks neither.
 function openNewProject(){ pLink = null; pInto = ""; pOpen("init"); }
 
-function openAddRepository(key){ pLink = null; pInto = key; pOpen("init"); }
+function openAddRepository(key, name = ""){
+  pLink = null; pInto = key; pOpen("init");
+  // Named for the space it was made for, as a person would have typed it;
+  // the preview under the field says what a git host makes of it.
+  if (name){ $("pName").value = name; pNameShow(); }
+}
 
 function openLinkProject(name){ pLink = name; pOpen("link"); }
 
@@ -1058,22 +1203,23 @@ function pNameShow(){
   // name shown follows GitHub's rule (ghName, registry.clean_name).
   const typed = raw || (pMode === "clone" ? repoOfUrl($("pUrl").value) : "");
   const eff = ghName(typed);
-  // Since R154 a name in use is no refusal: the new project gets a
+  // A name in use is no refusal: the new project gets a
   // directory of its own and is shown as Name-2 beside the first.
-  // Repositories' names: a project with no repository (R208) has a row
+  // Repositories' names: a project with no repository has a row
   // too, and the server numbers a repository against repositories.
   const shown = new Set((state?.projects || []).filter(p => !p.work).map(p => String(p.label || p.name).toLowerCase()));
   let as = eff, n = 2;
   while (as && shown.has(as.toLowerCase())) as = `${eff}-${n++}`;
   // ...and the folder it gets, numbered when any project ever had it,
   // deleted for good included, so a new one never inherits an old one's
-  // notebook or containers (R154). Said here, before Create, rather than
-  // found afterwards (B63). The list rides on this open's /api/pubkeys.
+  // notebook or containers. Said here, before Create, rather than
+  // found afterwards. The list rides on this open's /api/pubkeys.
   const base = pDirOf(typed);
   let dir = base, k = 2;
-  while (dir && pTakenDirs.has(dir.toLowerCase())) dir = `${base}-${k++}`;
+  const alike = new Set([...pTakenDirs].map(pAlike));
+  while (dir && alike.has(pAlike(dir))) dir = `${base}-${k++}`;
   const numbered = !!dir && dir !== base && as === eff;
-  const heldBy = numbered ? (state?.projects || []).find(p => p.name.toLowerCase() === base.toLowerCase())?.name || "" : "";
+  const heldBy = numbered ? (state?.projects || []).find(p => pAlike(p.name) === pAlike(base))?.name || "" : "";
   const empty = !!raw && !eff;
   $("pName").classList.toggle("bad", empty);
   $("pNamePreview").classList.toggle("bad", empty);
@@ -1082,7 +1228,7 @@ function pNameShow(){
     : as !== eff ? `${eff} is already a space's name, so this one is shown as ${as}`
     : numbered ? `Shown as ${as}, in the folder ${dir}: ${heldBy
         // A live project holding the folder is named, not called deleted
-        // (B93: rcclone-2 typed said a deleted project had it while it was
+        // (rcclone-2 typed said a deleted project had it while it was
         // a live project's folder).
         ? `${projLabel(heldBy)} is in the folder ${base}`
         : `a deleted space had ${base}, and its notebook and containers stay its own`}`
@@ -1100,6 +1246,9 @@ function pDirOf(raw){
 // The folders a new project may not have (registry.taken_dirs), lowercased,
 // from this open's /api/pubkeys.
 let pTakenDirs = new Set();
+// What two folders share when their memories and conversations would
+// (registry.alike): every character but a letter or a digit read as a dash.
+const pAlike = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, "-");
 
 // The repository's own name out of a clone URL: the same rule the server
 // falls back to when the name field is empty.
@@ -1137,12 +1286,15 @@ async function createProject() {
     // pubkeys answer itself: awaited, so an early Create is not judged on
     // the pre-fetch defaults. (The server refuses it too; this is just the
     // earlier of the two answers.)
-    const linkToken = mode === "link" && pLinkAuth === "token" ? $("pToken").value.trim() : "";
+    // A kept token picked is sent as its entry, never as a token; one typed
+    // (the last row of the offer) is sent as itself.
+    const account = !$("pTokenField").hidden && pKept.url === url ? pKept.pick : "";
+    const linkToken = mode === "link" && pLinkAuth === "token" && !account ? $("pToken").value.trim() : "";
     const fg = pFg();
     // The pick is sent only when it was asked: for a server the address
     // names or one answered for before, the server reads the address.
     const forge = pForgeOf(pUrlHost(url)) ? "" : pForgeId;
-    if (mode === "link" && pLinkAuth === "token" && !linkToken)
+    if (mode === "link" && pLinkAuth === "token" && !linkToken && !account)
       return fail("an access token for this space: a push has to authenticate somehow");
     if (mode === "link" && pLinkAuth === "key" && !key){
       const auth = await pFetch;
@@ -1167,21 +1319,18 @@ async function createProject() {
     const j = mode === "link"
       ? await postJSON("/api/link", {name: linkName, url, forge,
                                 key: pLinkAuth === "key" ? key : "",
-                                token: linkToken})
+                                token: linkToken, account})
       : await postJSON("/api/create", {name, mode, url, project: into, about: $("pAboutField").hidden ? "" : $("pAbout").value, archive,
                                 node: $("pNodeField").hidden ? "" : $("pNode").value,
                                 // A starting version, for a fresh tree only: a
                                 // clone keeps the history it came with.
                                 version: mode === "init" ? $("pVersion").value.trim() : "",
-                                gate: $("pGateField").hidden ? null : pGateNow(),
-                                devbuild: $("pGateField").hidden ? null : ($("pGateDocker").value || "deny"),
-                                sign: $("pGateField").hidden ? null : ($("pGateSign").value || "ask"),
-                                keys: $("pGateField").hidden ? null : ($("pGateKeys").value || "ask"),
-                                release: $("pGateField").hidden ? null : ($("pGateRelease").value || "ask"),
-                                report: $("pGateField").hidden ? null : ($("pGateReport").value || "auto"),
+                                // A repository added to a space takes the space's.
+                                ...($("pGateField").hidden ? {gate: null, devbuild: null, sign: null, keys: null, release: null, report: null} : P_GATE_START),
                                 key: mode === "clone" ? key : "",
                                 forge: mode === "clone" ? forge : "",
-                                token: mode === "clone" ? $("pToken").value.trim() : "",
+                                token: mode === "clone" && !account ? $("pToken").value.trim() : "",
+                                account: mode === "clone" ? account : "",
                                 push: mode === "clone" && $("pPush").checked});
     if (j.error) return fail(j.error);
     if (gen === pGen) closeNewProject();
@@ -1189,9 +1338,13 @@ async function createProject() {
     // accepted, not finished. The dialog gets out of the way and the Projects
     // card carries it from here, which is also what happens if this page is
     // closed a second later.
+    // One pressed while another runs is queued behind it, never refused
+    // (projects._start): said on the answer, and the running job's row
+    // names it after that one.
     if (j.started){
-      pJobSeen({running: true, kind: mode === "link" ? "link" : "clone",
-                name: j.name || linkName, step: "starting", for: 0});
+      const named = j.name || linkName, ahead = state?.project_job?.running ? state.project_job.name || "" : "";
+      if (ahead) notify(queuedSaid(named, ahead));
+      else pJobSeen({running: true, kind: mode === "link" ? "link" : "clone", name: named, step: "starting", for: 0});
       pJobPoll();
     } else {
       notify(`${mode === "link" ? projLabel(linkName) : j.label || name || j.name} ${mode === "link" ? "linked" : "created"}: ${j.note || "ready"}`);

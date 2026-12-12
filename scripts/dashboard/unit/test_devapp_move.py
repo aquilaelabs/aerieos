@@ -1,5 +1,5 @@
-"""Moving a project's own container to another project (devapp.move_instance,
-the operator, 8 Oct): rekeyed under the new project with the compose name it
+"""Moving a project's own container to another project (devapp.move_instance):
+rekeyed under the new project with the compose name it
 already had, so its containers, env file and data directory are untouched,
 pinned to the node it is on, its owner and branch said for the new home."""
 import json
@@ -24,8 +24,8 @@ class Scripts(unittest.TestCase):
     """The pack and unpack scripts ride the plan's argv, where the agent
     rewrites the {cdir} placeholder wherever it stands: a variable of that
     name in the python pointed the helper's mount at the compose directory
-    while the tar had gone into in/ (B659). And a failed stage's row says
-    what the job last wrote, not where to look (B658)."""
+    while the tar had gone into in/. And a failed stage's row says
+    what the job last wrote, not where to look."""
 
     def test_the_scripts_never_spell_the_placeholder(self):
         for text in (relocate.PACK_PY, relocate.UNPACK_PY):
@@ -38,7 +38,7 @@ class Scripts(unittest.TestCase):
 
     def test_a_failed_step_says_its_last_telling_line(self):
         """A compose step's row carries the last line that says something
-        (B658: the whole tail, newlines flattened, read as a wall)."""
+        (the whole tail, newlines flattened, read as a wall)."""
         out = (" Network x_default Creating \n Network x_default Created \n Container x-db-1 Creating \n"
                " service:db:1 Error response from daemon: No such image: mariadb:11 \n Container x-web-1 Creating \n"
                "Error response from daemon: No such image: mariadb:11\n")
@@ -46,7 +46,7 @@ class Scripts(unittest.TestCase):
         self.assertEqual(devactions.last_line("$ docker compose up\n Container x Creating \n"), "Container x Creating",
                          "with nothing telling, the last line there is")
         self.assertEqual(devactions.last_line(""), "")
-        # B424: Docker's port refusal said whole, and a long line its end.
+        # Docker's port refusal said whole, and a long line its end.
         self.assertEqual(devactions.last_line(
             "Error response from daemon: driver failed programming external connectivity on endpoint site-web-1 "
             "(3f1c2a9b8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b): Bind for 0.0.0.0:8381 failed: port is already allocated"),
@@ -71,46 +71,46 @@ class Move(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp, True)
         ws = Path(self.tmp) / "ws"
-        for p in ("MediaReducer-Dev", "MediaReducer", "Bare"):
+        for p in ("MeadowPress-Dev", "MeadowPress", "Bare"):
             (ws / p).mkdir(parents=True)
-        for p in ("MediaReducer-Dev", "MediaReducer"):
+        for p in ("MeadowPress-Dev", "MeadowPress"):
             (ws / p / "docker-compose.yml").write_text("services: {}\n")
-        self.nodes = {"MediaReducer-Dev": ["n1"], "MediaReducer": ["n1"], "Bare": ["n1"], "Far": ["n2"]}
+        self.nodes = {"MeadowPress-Dev": ["n1"], "MeadowPress": ["n1"], "Bare": ["n1"], "Far": ["n2"]}
         devapp.configure(workspace=ws, state=self.tmp, write_json=write_json,
                          project_nodes=lambda p: self.nodes.get(p, []),
                          project_node=lambda p: (self.nodes.get(p) or [""])[0])
         write_json(devapp.FILE, {
-            "MediaReducer-Dev": {"main": {"ref": "claude/aquilaelabs-links", "built_ref": "abc"}},
-            "mediareducer-test-plex": {"main": {"source": "file", "for": "MediaReducer-Dev"}}})
+            "MeadowPress-Dev": {"main": {"ref": "claude/aquilaelabs-links", "built_ref": "abc"}},
+            "meadowpress-test-plex": {"main": {"source": "file", "for": "MeadowPress-Dev"}}})
 
     def test_it_keeps_its_name_env_and_data(self):
-        was = (devapp._pname("MediaReducer-Dev"), devapp.env_path("MediaReducer-Dev"))
-        r = devapp.move_instance("MediaReducer-Dev", "main", "MediaReducer")
+        was = (devapp._pname("MeadowPress-Dev"), devapp.env_path("MeadowPress-Dev"))
+        r = devapp.move_instance("MeadowPress-Dev", "main", "MeadowPress")
         self.assertTrue(r.get("ok"), r)
         self.assertEqual((r["instance"], r["name"], r["dropped_ref"]),
-                         ("mediareducer-dev", "mediareducer-dev", "claude/aquilaelabs-links"))
-        self.assertEqual((devapp._pname("MediaReducer", "mediareducer-dev"),
-                          devapp.env_path("MediaReducer", "mediareducer-dev")), was)
+                         ("meadowpress-dev", "meadowpress-dev", "claude/aquilaelabs-links"))
+        self.assertEqual((devapp._pname("MeadowPress", "meadowpress-dev"),
+                          devapp.env_path("MeadowPress", "meadowpress-dev")), was)
         d = devapp._load()
-        self.assertNotIn("MediaReducer-Dev", d)
-        rec = d["MediaReducer"]["mediareducer-dev"]
+        self.assertNotIn("MeadowPress-Dev", d)
+        rec = d["MeadowPress"]["meadowpress-dev"]
         self.assertEqual(rec.get("node"), "n1", "pinned where its data is")
         self.assertNotIn("ref", rec)
-        self.assertEqual(devapp.owner_of("MediaReducer", "mediareducer-dev"), "MediaReducer")
-        self.assertEqual(devapp.compose_file("MediaReducer", "mediareducer-dev").parent.name, "MediaReducer")
+        self.assertEqual(devapp.owner_of("MeadowPress", "meadowpress-dev"), "MeadowPress")
+        self.assertEqual(devapp.compose_file("MeadowPress", "meadowpress-dev").parent.name, "MeadowPress")
 
     def test_what_it_refuses(self):
-        self.assertIn("space picker", devapp.move_instance("mediareducer-test-plex", "main", "MediaReducer")["error"])
-        self.assertIn("no compose file", devapp.move_instance("MediaReducer-Dev", "main", "Bare")["error"])
-        self.assertIn("another space", devapp.move_instance("MediaReducer-Dev", "main", "MediaReducer-Dev")["error"])
-        self.assertIn("no instance", devapp.move_instance("MediaReducer-Dev", "nope", "MediaReducer")["error"])
+        self.assertIn("space picker", devapp.move_instance("meadowpress-test-plex", "main", "MeadowPress")["error"])
+        self.assertIn("no compose file", devapp.move_instance("MeadowPress-Dev", "main", "Bare")["error"])
+        self.assertIn("another space", devapp.move_instance("MeadowPress-Dev", "main", "MeadowPress-Dev")["error"])
+        self.assertIn("no instance", devapp.move_instance("MeadowPress-Dev", "nope", "MeadowPress")["error"])
         (Path(self.tmp) / "ws" / "Far").mkdir()
         (Path(self.tmp) / "ws" / "Far" / "compose.yml").write_text("services: {}\n")
-        self.assertIn("out of reach", devapp.move_instance("MediaReducer-Dev", "main", "Far")["error"])
+        self.assertIn("out of reach", devapp.move_instance("MeadowPress-Dev", "main", "Far")["error"])
         d = devapp._load()
-        d["MediaReducer"] = {"mediareducer-dev": {}}
+        d["MeadowPress"] = {"meadowpress-dev": {}}
         write_json(devapp.FILE, d)
-        self.assertIn("already has", devapp.move_instance("MediaReducer-Dev", "main", "MediaReducer")["error"])
+        self.assertIn("already has", devapp.move_instance("MeadowPress-Dev", "main", "MeadowPress")["error"])
 
 
 if __name__ == "__main__":

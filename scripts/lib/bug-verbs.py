@@ -5,21 +5,26 @@ the dashboard writes it with.
 Arguments: bugs.py's path, the project, then the words of the verb
 (list, show N, add TEXT, note, fix, close, reopen, rm, begin, commit,
 revert, pending, history, ...). DASHBOARD_STATE says where the notebook's
-files are, BB_WORKSPACE where the projects are, and BB_ACCOUNT_UID which
+files are, AERIE_WORKSPACE where the projects are, and AERIE_ACCOUNT_UID which
 seat this session sits in.
 """
 import os
+import re
 import sys
 import time
 
 import dash
-from say import need
+from say import SAY, EXIT_HELD, held as end_held, need
 
 _here = dash.beside(sys.argv[1])
 bugs = dash.load("bugs", _here)
+# What a record stores for a change a session made (agents.py SESSION_WORD).
+SESSION = bugs.agents.SESSION_WORD
 write_json = dash.statefile(_here).write_json
 _state = os.environ.get("DASHBOARD_STATE", "/config")
-bugs.configure(write_json=write_json, state=_state)
+# The account behind a change, as the roadmap's verbs name it: a batch is
+# one seat's, and the two verbs are the same seat.
+bugs.configure(write_json=write_json, state=_state, actor=lambda: dash.account_name(_state))
 
 # The roadmap's half of a notebook batch, and the coordinator over the two.
 # `aerie bug begin` and `aerie roadmap begin` are the same command reached from
@@ -31,7 +36,7 @@ _nb = dash.load("notebook", _here)
 _nb.configure(roadmap_mod=_roadmap, bugs_mod=bugs)
 
 proj, argv = sys.argv[2], sys.argv[3:]
-# `--format json|yaml|markdown` or `--json` on a list or a show (R167).
+# `--format json|yaml|markdown` or `--json` on a list or a show.
 fmt, argv = dash.format_flag(argv)
 op = argv[0] if argv else "list"
 rest = argv[1:]
@@ -42,7 +47,15 @@ def dump_records(rs):
     sys.stdout.write(records.dump(records.document("bugs", rs, proj), fmt))
 
 import ids  # noqa: E402 (bugs.py put its directory on sys.path)
+import product  # noqa: E402
 import pending  # noqa: E402 (the approval queue, roadmap #27)
+
+# A title that names the product: any name it has or had, a camel-cased one
+# also as two words, or bb, the first command.
+NAMES_PRODUCT = re.compile(r"\b(?:" + "|".join(
+    r" ?".join(re.escape(part) for part in re.split(r"(?<=[a-z])(?=[A-Z])", w))
+    for w in dict.fromkeys((product.NAME, product.SHORT, product.COMMAND, product.SLUG, *product.EARLIER_NAMES,
+                            *product.EARLIER_SLUGS, *product.EARLIER_COMMANDS, "bb")) if w) + r")\b", re.I)
 
 
 def B(n):
@@ -57,15 +70,14 @@ def behind(n, verb, args, summary):
     if rec is None:
         return False
     if verb is None:
-        print(f"[builderbot] ERROR: {B(n)} is still waiting for the operator's "
+        print(f"{SAY} ERROR: {B(n)} is still waiting for the operator's "
               "approval; there is nothing to close or drop yet. `aerie bug pending`",
               file=sys.stderr)
         sys.exit(1)
     r = pending.hold(proj, "bugs", verb, args, summary, number=n, after=rec["id"])
     need(r)
-    print(f"held behind {B(n)}: it lands with that report when the operator "
-          "approves it, and goes if they deny it")
-    return True
+    end_held(f"held behind {B(n)}: it lands with that report when the operator "
+             "approves it, and goes if they deny it")
 
 
 def ident(word):
@@ -73,10 +85,10 @@ def ident(word):
     stops here saying R12 is a roadmap item. See cmd_roadmap's twin."""
     n, err = ids.parse("bugs", word)
     if err:
-        print(f"[builderbot] ERROR: {err}", file=sys.stderr)
+        print(f"{SAY} ERROR: {err}", file=sys.stderr)
         sys.exit(1)
     if n is None:
-        print(f"[builderbot] ERROR: not a bug number: {word!r}; they are "
+        print(f"{SAY} ERROR: not a bug number: {word!r}; they are "
               "B1, B2, ...", file=sys.stderr)
         sys.exit(1)
     return n
@@ -96,7 +108,7 @@ def show(b):
             body = b[k].replace("\n", "\n" + " " * 12)
             print(f"  {k:>8}: {body}")
         if k == "repro":
-            # Beside how, whether it does (R124).
+            # Beside how, whether it does.
             print(f"  {'happens':>8}: {bugs.REPRODUCES_WORDS.get(b.get('reproduces') or 'untried', '?')}")
     when = time.strftime("%d %b %H:%M", time.localtime(b.get("at", 0)))
     print(f"  {'by':>8}: {b.get('by', '?')} · {when}"
@@ -115,8 +127,8 @@ def rows():
     return bugs.payload(proj)["bugs"]
 
 
-def builderbot_tree(root):
-    """Whether a project's tree is AerieOS's own source (B743): there, a
+def own_tree(root):
+    """Whether a project's tree is AerieOS's own source: there, a
     bug that names AerieOS or aerie is this tracker's, since its readers are
     AerieOS's maintainers, and sending it to aerie report sent it to them by
     the long way round."""
@@ -145,14 +157,14 @@ def pull_flags(args):
                   "(aerie diag reports): its words, area, repro and whether it reproduces, unless given here")
             sys.exit(0)
         if args[i].startswith("--") and args[i] not in names:
-            print(f"[builderbot] ERROR: aerie bug add does not take {args[i]} (it takes --sev, --area, --repro, "
+            print(f"{SAY} ERROR: aerie bug add does not take {args[i]} (it takes --sev, --area, --repro, "
                   "--reproduces, --expected, --actual, --notes, --report and --here; -- before a title word "
                   "that starts with --)",
                   file=sys.stderr)
             sys.exit(1)
         if args[i] in names:
             if i + 1 >= len(args):
-                print(f"[builderbot] ERROR: {args[i]} needs a value after it",
+                print(f"{SAY} ERROR: {args[i]} needs a value after it",
                       file=sys.stderr)
                 sys.exit(1)
             out[names[args[i]]] = args[i + 1]; i += 2
@@ -221,49 +233,53 @@ elif op == "show":
     n = ident(rest[0])
     b = next((x for x in rows() if x.get("id") == n), None)
     if b is None:
-        print(f"[builderbot] ERROR: no bug {B(n)} here", file=sys.stderr)
+        print(f"{SAY} ERROR: no bug {B(n)} here", file=sys.stderr)
         sys.exit(1)
     if fmt != "text":
         dump_records([b]); sys.exit(0)
     show(b)
 elif op == "add" and "--from" in rest:
-    # Reports from a file (R167): `aerie bug add --from FILE` files each
+    # Reports from a file: `aerie bug add --from FILE` files each
     # record as one, with its severity, area, repro and the rest; a
     # record's id and status are ignored, since a new report takes the
     # next number and opens.
     src = rest[rest.index("--from") + 1] if rest.index("--from") + 1 < len(rest) else ""
     if not src:
-        print("[builderbot] ERROR: --from needs the file after it, or - for stdin", file=sys.stderr); sys.exit(1)
+        print(f"{SAY} ERROR: --from needs the file after it, or - for stdin", file=sys.stderr); sys.exit(1)
     try:
         doc = records.load(sys.stdin.read() if src == "-" else open(src, encoding="utf-8").read())
     except (OSError, ValueError) as e:
-        print(f"[builderbot] ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
+        print(f"{SAY} ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("kind") not in (None, "bugs"):
-        print(f"[builderbot] ERROR: {src} holds {doc['kind']} records, not bug reports", file=sys.stderr); sys.exit(1)
+        print(f"{SAY} ERROR: {src} holds {doc['kind']} records, not bug reports", file=sys.stderr); sys.exit(1)
+    any_held = False
     for rec in doc.get("records") or []:
         fields = {k: str(rec[k]) for k in ("area", "repro", "expected", "actual", "reproduces") if rec.get(k)}
-        r = bugs.add(proj, str(rec.get("title") or ""), by="claude",
+        r = bugs.add(proj, str(rec.get("title") or ""), by=SESSION,
                      severity=str(rec.get("severity") or "medium"), **fields); need(r)
         if r.get("held"):
-            print(f"held for approval as {B(r['held'].get('number'))}: it lands when the operator approves it on the notebook"); continue
+            print(f"held for approval as {B(r['held'].get('number'))}: it lands when the operator approves it on the notebook"); any_held = True; continue
         print(f"filed {B(r['bug']['id'])}: {r['bug']['title']}")
+    if any_held:
+        # Some of them wait for a person: the code says so, the lines which.
+        sys.exit(EXIT_HELD)
 elif op == "add":
     here = "--here" in rest
     title, flags = pull_flags([a for a in rest if a != "--here"])
-    # A diagnostics report taken into this tracker (R124 step 4): its words,
+    # A diagnostics report taken into this tracker: its words,
     # area, repro and whether it reproduces come across unless given here,
     # and the note says where it came from. bb read it through aerie diag, the
-    # diagnostics' own gate, into BB_BUG_REPORTS.
+    # diagnostics' own gate, into AERIE_BUG_REPORTS.
     if flags.get("report"):
         import json
         want = str(flags.pop("report")).lstrip("#")
         try:
-            got = json.loads(os.environ.get("BB_BUG_REPORTS") or "{}").get("reports") or []
+            got = json.loads(os.environ.get("AERIE_BUG_REPORTS") or "{}").get("reports") or []
         except ValueError:
             got = []
         rep = next((x for x in got if str(x.get("id")) == want), None)
         if rep is None:
-            print(f"[builderbot] ERROR: no diagnostics report #{want} (aerie diag reports lists them)", file=sys.stderr)
+            print(f"{SAY} ERROR: no diagnostics report #{want} (aerie diag reports lists them)", file=sys.stderr)
             sys.exit(1)
         text = " ".join(str(rep.get("text") or "").split())
         title = title or text
@@ -279,43 +295,41 @@ elif op == "add":
             flags.get("notes") or "") if x)
         here = True
     # The title and the area, not the repro: a project's own bug is often
-    # reproduced with bb (aerie capture reel ...), and two of MediaReducer's
-    # were sent to aerie report for it (7 Oct).
+    # reproduced with bb (aerie capture reel ...), and two of one space's
+    # were sent to aerie report for it.
     said = " ".join([title, str(flags.get("area") or "")])
     # A bug that names AerieOS, filed in another project's tracker, is
     # usually AerieOS's, which is what aerie report is for. Asked before it is
     # filed rather than said after: said after, a session filed AerieOS's
-    # bug in its own tracker anyway and the operator had to tell it (24 Sep).
+    # bug in its own tracker anyway and the operator had to tell it.
     # --here is the answer "it is this project's own". Not where the project
     # has reporting AerieOS bugs off, nor on AerieOS's own tree, whose
-    # tracker it is (B743).
+    # tracker it is.
     #
     #
     # What to do comes first in the line, and both ways on are commands to
     # copy: a session that read the first 200 bytes of the old one met
     # neither, filed nothing and reported nothing, and its containers
-    # being out of reach went unsaid (29 Sep).
-    import re
+    # being out of reach went unsaid.
     import prefs
     if not here and prefs.get(proj).get("report") != "deny" \
-            and not builderbot_tree(os.path.join(os.environ.get("BB_WORKSPACE", "/workspace"), proj)) \
-            and re.search(r"\bbuilder ?bot\b|\baerie(?: ?os)?\b|\bbb\b", said, re.I):
-        print("[builderbot] not filed yet. Send it with aerie report \"what happened\" [--area A] "
+            and not own_tree(os.path.join(os.environ.get("AERIE_WORKSPACE", "/workspace"), proj)) \
+            and re.search(NAMES_PRODUCT, said):
+        print(f"{SAY} not filed yet. Send it with aerie report \"what happened\" [--area A] "
               f"[--repro \"...\"] if it is a problem with AerieOS itself, or add --here if it is "
               f"{proj}'s own bug. It names AerieOS or aerie, and AerieOS's problems go to its "
               f"maintainers, not into {proj}'s tracker, while {proj}'s setting Agents may: Report "
               "AerieOS bugs is on (off makes aerie bug add file here)",
               file=sys.stderr)
         sys.exit(1)
-    r = bugs.add(proj, title, by="claude",
+    r = bugs.add(proj, title, by=SESSION,
                  severity=flags.pop("severity", "medium"), **flags)
     need(r)
     if r.get("held"):
         h = r["held"]
-        print(f"held for approval as {B(h['number'])}: it lands in the tracker "
-              "when the operator approves it on the notebook. `aerie bug pending` "
-              "lists what is waiting; you are told on a later turn what they decided")
-        sys.exit(0)
+        end_held(f"held for approval as {B(h['number'])}: it lands in the tracker "
+                 "when the operator approves it on the notebook. `aerie bug pending` "
+                 "lists what is waiting; you are told on a later turn what they decided")
     print(f"filed {B(r['bug']['id'])}: {r['bug']['title']}")
 elif op == "note":
     # The everyday update: what a session learned about a bug it did not fix.
@@ -335,10 +349,10 @@ elif op == "note":
         if behind(n, "edit", {"bug_id": n, "act": "noted", "notes": body},
                   f"note on {B(n)}: {' '.join(rest[1:])}"):
             sys.exit(0)
-        print(f"[builderbot] ERROR: no bug {B(n)} here", file=sys.stderr)
+        print(f"{SAY} ERROR: no bug {B(n)} here", file=sys.stderr)
         sys.exit(1)
     body = (b.get("notes", "") + f"\n\n[{stamp}] " + " ".join(rest[1:])).strip()
-    r = bugs.edit(proj, n, by="claude", act="noted", notes=body); need(r)
+    r = bugs.edit(proj, n, by=SESSION, act="noted", notes=body); need(r)
     print(f"noted on {B(n)}")
 elif op == "edit":
     if len(rest) < 3 or rest[1] not in ("title", "sev", "severity", "area",
@@ -351,7 +365,7 @@ elif op == "edit":
     if behind(n, "edit", {"bug_id": n, k: " ".join(rest[2:])},
               f"{k} on {B(n)}: {' '.join(rest[2:])}"):
         sys.exit(0)
-    r = bugs.edit(proj, n, by="claude", **{k: " ".join(rest[2:])})
+    r = bugs.edit(proj, n, by=SESSION, **{k: " ".join(rest[2:])})
     need(r)
     print(f"updated {k} on {B(n)}")
 elif op in ("rm", "remove"):
@@ -359,11 +373,11 @@ elif op in ("rm", "remove"):
     # project. A bug that was real and is dealt with gets `fix` or `wontfix`,
     # which keeps it; this does not, and says why in the log.
     if not rest:
-        print("usage: aerie bug rm <n> [\"why it should not have been filed\"]",
+        print("usage: aerie bug remove <n> [\"why it should not have been filed\"]",
               file=sys.stderr)
         sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None)
-    r = bugs.remove(proj, n, why=" ".join(rest[1:]), by="claude"); need(r)
+    r = bugs.remove(proj, n, why=" ".join(rest[1:]), by=SESSION); need(r)
     print(f"removed {B(n)}; closing keeps a bug, this does not")
 elif op in ("fix", "wontfix", "na", "reopen"):
     if not rest:
@@ -371,7 +385,7 @@ elif op in ("fix", "wontfix", "na", "reopen"):
               + (" [--commit SHA]..." if op == "fix" else ""), file=sys.stderr); sys.exit(1)
     status = {"fix": "fixed", "wontfix": "wontfix", "na": "na",
               "reopen": "open"}[op]
-    # The commits that fixed it (R255), when it is not the one the space is
+    # The commits that fixed it, when it is not the one the space is
     # on: --commit SHA, repeated or comma-separated for several.
     commits, words = [], []
     i = 0
@@ -391,17 +405,18 @@ elif op in ("fix", "wontfix", "na", "reopen"):
         ns = [ident(words.pop(0))]
     for n in ns:
         behind(n, None, None, None)
-        r = bugs.set_status(proj, n, status, note=" ".join(words), by="claude", commits=commits or None)
+        r = bugs.set_status(proj, n, status, note=" ".join(words), by=SESSION, commits=commits or None)
         need(r)
-        # A sentence, not "B7 na" (B58): what the bug is now, in words.
+        # A sentence, not "B7 na": what the bug is now, in words.
         said = {"fixed": "marked fixed", "wontfix": "closed as won't fix",
                 "na": "closed as not applicable", "open": "reopened"}[status]
         fixes = (r.get("bug") or {}).get("commits") or []
         print(f"{B(n)} {said}" + (f", fixed in {', '.join(fixes)}" if fixes else
-                                   ("; no commit recorded: the fix was not committed yet, so name it with "
-                                    f"aerie bug fixed-in {B(n)} SHA" if status == "fixed" else "")))
+                                   ("; no commit recorded: the space's tree holds changes not committed yet, "
+                                    f"so name the fix's commit with aerie bug fixed-in {B(n)} SHA"
+                                    if status == "fixed" else "")))
 elif op == "fixed-in":
-    # A bug's fix commits (R255): listed, added, or taken off with --drop.
+    # A bug's fix commits: listed, added, or taken off with --drop.
     if not rest:
         print("usage: aerie bug fixed-in <n> [SHA...] [--drop SHA...]", file=sys.stderr); sys.exit(1)
     n = ident(rest[0])
@@ -413,7 +428,7 @@ elif op == "fixed-in":
         (into if into is not None else add).extend(c for c in w.split(",") if c.strip())
     if add or drop:
         behind(n, None, None, None)
-        r = bugs.fixed_by(proj, n, add=add, drop=drop, by="claude")
+        r = bugs.fixed_by(proj, n, add=add, drop=drop, by=SESSION)
         need(r)
         b = r.get("bug") or {}
     else:
@@ -450,7 +465,7 @@ elif op in ("history", "log"):
                 try:
                     since = int(time.mktime(time.strptime(v, "%Y-%m-%d")))
                 except ValueError:
-                    print(f"[builderbot] ERROR: not a date or a day count: {v}",
+                    print(f"{SAY} ERROR: not a date or a day count: {v}",
                           file=sys.stderr)
                     sys.exit(1)
             i += 2

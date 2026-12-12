@@ -20,7 +20,6 @@ Cached per project for a minute and by commit: a walk of a few thousand
 files is a second, which is fine once and wrong on every poll.
 """
 import os
-import subprocess
 import threading
 import time
 
@@ -91,16 +90,16 @@ def classify(rel, head):
 
 
 def _head(repo):
-    p = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True,
-                       timeout=10, check=False)
-    return p.stdout.strip() if p.returncode == 0 else ""
+    import git as gitview                                   # noqa: PLC0415
+    return (gitview.read(repo, "rev-parse", "HEAD", timeout=10) or "").strip()
 
 
 def count(repo):
     """{files, lines, code_lines, languages: [...], skipped: {...}} for one
     repository, or {"error"} where git has nothing to list."""
-    p = subprocess.run(["git", "-C", repo, "ls-files", "-z"], capture_output=True, timeout=60, check=False)
-    if p.returncode != 0:
+    import git as gitview                                   # noqa: PLC0415
+    p = gitview.read_run(repo, "ls-files", "-z", timeout=60, text=False)
+    if p is None or p.returncode != 0:
         return {"error": "not a git repository, so there is nothing tracked to count"}
     files = [f for f in p.stdout.decode("utf-8", "replace").split("\0") if f]
     langs = {}

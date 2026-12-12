@@ -1,4 +1,4 @@
-"""What an agent may do on a project's git host (R188), and the doing of it.
+"""What an agent may do on a project's git host, and the doing of it.
 
 Three things, each built on the one before:
 
@@ -22,6 +22,8 @@ speak with a few differences, and GitLab's own words for the same things
 (a merge request, a pipeline, a note).
 """
 
+import os
+import sys
 import base64
 import json
 import re
@@ -33,6 +35,8 @@ import urllib.request
 from pathlib import Path
 
 import forges
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
 
 STATE = None
 write_json = None
@@ -41,6 +45,9 @@ write_json = None
 target_of = None
 # prefs.get, for the project's override.
 prefs_of = None
+# Told a measure's expiry (project, expires), for Connected services;
+# set by the server.
+on_measured = None
 
 
 def configure(*, state, write_json, target, prefs_get):     # noqa: A002 - injected
@@ -149,7 +156,7 @@ def _call(t, method, path, data=None, raw=False):
         with forges._OPENER.open(req, timeout=30) as r:
             if raw:
                 # A log's end is where it says why: the last 4 MB of it kept,
-                # where the first 4 MB's end was taken for the tail (B563).
+                # where the first 4 MB's end was taken for the tail.
                 got, cut = b"", False
                 while (chunk := r.read(1_000_000)):
                     got = (got + chunk)[-4_000_000:]
@@ -177,7 +184,7 @@ def _receive_pack_probe(t, r):
     a push (GET REPO.git/info/refs?service=git-receive-pack, nothing
     written): a fine-grained token an organization has not approved passes
     the API's write probes (a 422 for a missing field) and is refused here,
-    as the push itself is (B462). True, False, or None where the host did
+    as the push itself is. True, False, or None where the host did
     not say either way."""
     url = f"{t['scheme']}://{t['host']}/{r}.git/info/refs?service=git-receive-pack"
     cred = base64.b64encode(f"x-access-token:{t['token']}".encode()).decode()
@@ -208,10 +215,43 @@ def _keep_path(project):
     return STATE / "forge-access" / f"{project}.json"
 
 
+# What a host says about itself that a measure repeats, held to the shape
+# of the thing: an account's name and a date. A session's briefing carries
+# both, so neither is ever a sentence of the host's own.
+LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,99}")
+EXPIRES = re.compile(r"[0-9][0-9A-Za-z :.+-]{0,39}")
+REFUSED = re.compile(r"(.{1,400}? to this token) \((\d{1,3})\b", re.S)
+
+
+def _shaped(pat, v):
+    v = str(v or "").strip()
+    return v if pat.fullmatch(v) else ""
+
+
+def _refused(t, code):
+    """Why a measure stopped at the repository, in this module's words
+    with the status and nothing of the host's answer."""
+    return f"{t['forge']['name']} will not show {t['repo']} to this token ({code})"
+
+
+def _plain(rec):
+    """A measure with what the host said about itself held to its shape:
+    the account, the expiry, and a refusal cut back to its status."""
+    if not isinstance(rec, dict):
+        return None
+    for k, pat in (("login", LOGIN), ("expires", EXPIRES)):
+        if rec.get(k):
+            rec[k] = _shaped(pat, rec[k])
+    if rec.get("error"):
+        m = REFUSED.match(str(rec["error"]))
+        rec["error"] = f"{m.group(1)} ({m.group(2)})" if m else "the git host will not show the repository to this token"
+    return rec
+
+
 def kept(project):
     """The last measure for this project, or None."""
     try:
-        return json.loads(_keep_path(project).read_text())
+        return _plain(json.loads(_keep_path(project).read_text()))
     except (OSError, ValueError):
         return None
 
@@ -236,18 +276,17 @@ def measure(project, t=None):
                         else "app or other")
         code, me, h = _call(t, "GET", "/user")
         if code == 200 and isinstance(me, dict):
-            out["login"] = str(me.get("login") or "")
-        out["expires"] = _h(h, "github-authentication-token-expiration") or ""
+            out["login"] = _shaped(LOGIN, me.get("login"))
+        out["expires"] = _shaped(EXPIRES, _h(h, "github-authentication-token-expiration"))
         code, repo, h = _call(t, "GET", f"/repos/{r}")
         if code != 200:
-            out["error"] = (f"{t['forge']['name']} will not show {r} to this token ({code}: "
-                            f"{(repo or {}).get('message') or 'no answer'})")
+            out["error"] = _refused(t, code)
             for k in has:
                 has[k] = False
             _keep(project, out)
             return out
         has["code_read"] = True
-        out["expires"] = out["expires"] or _h(h, "github-authentication-token-expiration") or ""
+        out["expires"] = out["expires"] or _shaped(EXPIRES, _h(h, "github-authentication-token-expiration"))
         role = (repo or {}).get("permissions") or {}
         scopes = _h(h, "x-oauth-scopes")
         if scopes is not None:
@@ -281,12 +320,12 @@ def measure(project, t=None):
             # Each refused for its content when allowed: a ref with no sha,
             # a pull request and an issue with no title, a release with no
             # tag, a run of a workflow that is not there.
-            write("push", "POST", f"/repos/{r}/git/refs", {"ref": "refs/heads/builderbot-access-probe"})
+            write("push", "POST", f"/repos/{r}/git/refs", {"ref": f"refs/heads/{product.SLUG}-access-probe"})
             write("pr_write", "POST", f"/repos/{r}/pulls", {})
             write("issues_write", "POST", f"/repos/{r}/issues", {})
             write("releases_write", "POST", f"/repos/{r}/releases", {})
-            write("actions_write", "POST", f"/repos/{r}/actions/workflows/builderbot-access-probe.yml/dispatches", {})
-            # ...and the push asked of the git door itself (B462): a token
+            write("actions_write", "POST", f"/repos/{r}/actions/workflows/{product.SLUG}-access-probe.yml/dispatches", {})
+            # ...and the push asked of the git door itself: a token
             # the organization has not approved reads as allowed above.
             if has["push"] and _receive_pack_probe(t, r) is False:
                 has["push"] = False
@@ -296,7 +335,7 @@ def measure(project, t=None):
     elif kind == "gitlab":
         code, proj, _h2 = _call(t, "GET", f"/projects/{rq}")
         if code != 200:
-            out["error"] = f"{t['forge']['name']} will not show {r} to this token ({code})"
+            out["error"] = _refused(t, code)
             _keep(project, out)
             return out
         perms = (proj or {}).get("permissions") or {}
@@ -304,7 +343,7 @@ def measure(project, t=None):
         code, me, _h2 = _call(t, "GET", "/personal_access_tokens/self")
         scopes = set((me or {}).get("scopes") or []) if code == 200 else None
         out["token"] = "personal"
-        out["expires"] = str((me or {}).get("expires_at") or "") if code == 200 else ""
+        out["expires"] = _shaped(EXPIRES, (me or {}).get("expires_at")) if code == 200 else ""
         if scopes is None:
             notes.append("GitLab did not say this token's scopes: what it may do is read off its role alone.")
             scopes = {"api"}
@@ -320,7 +359,7 @@ def measure(project, t=None):
     else:
         code, repo, _h2 = _call(t, "GET", f"/repos/{r}")
         if code != 200:
-            out["error"] = f"{t['forge']['name']} will not show {r} to this token ({code})"
+            out["error"] = _refused(t, code)
             _keep(project, out)
             return out
         role = (repo or {}).get("permissions") or {}
@@ -337,6 +376,8 @@ def measure(project, t=None):
 
 
 def _keep(project, rec):
+    if on_measured and not rec.get("error"):
+        on_measured(project, rec.get("expires") or "")
     p = _keep_path(project)
     p.parent.mkdir(parents=True, exist_ok=True)
     write_json(p, rec)
@@ -371,7 +412,7 @@ def override(project):
     """{ability: allow|deny}: what the project lets an agent do, over what
     the token allows."""
     pol = ((prefs_of(project) or {}).get("forgepol") if prefs_of else None) or {}
-    # An ability another setting governs has no switch here (B559): a deny
+    # An ability another setting governs has no switch here: a deny
     # kept from before it was taken away changed nothing, and said it did.
     return {k: (pol.get(k) if pol.get(k) in ("allow", "deny") and not BY_ID[k].get("fixed") else v)
             for k, v in defaults().items()}
@@ -572,7 +613,7 @@ def v_issue_list(t, a):
         c, b, _h = _call(t, "GET", f"/repos/{t['repo']}/issues?state={st}&type=issues&limit=30")
         return _ok(c, b, lambda x: [_row_issue(i) for i in x])
     # GitHub lists pull requests among its issues, so thirty asked for could
-    # be thirty pull requests and no issue said (B562): pages of a hundred,
+    # be thirty pull requests and no issue said: pages of a hundred,
     # up to five, until thirty issues are in hand.
     got = []
     for page in range(1, 6):
@@ -655,7 +696,7 @@ def v_run_log(t, a):
         want = [n]
     else:
         # Every page of a big matrix, so a failure past the first fifty jobs
-        # is found rather than the first jobs' passing logs shown (B563).
+        # is found rather than the first jobs' passing logs shown.
         jobs = []
         for page in range(1, 4):
             c, j, _h = _call(t, "GET", f"/repos/{t['repo']}/actions/runs/{n}/jobs?per_page=100&page={page}")
@@ -686,12 +727,19 @@ def v_run_rerun(t, a):
     return _ok(c, b, lambda _x: {"rerun": n})
 
 
+def _fields(a):
+    """A dispatch's NAME=VALUE fields: a list, or one given as a plain
+    string, never read a character at a time."""
+    f = (a.get("flags") or {}).get("field") or []
+    return [f] if isinstance(f, str) else list(f)
+
+
 def v_run_dispatch(t, a):
     wf = str((a.get("pos") or [""])[0])
     if not WORKFLOW.fullmatch(wf):
         raise ValueError("name the workflow by its file (build.yml) or its id")
     data = {"ref": _ref(a, "ref", True), "inputs": {}}
-    for kv in (a.get("flags") or {}).get("field") or []:
+    for kv in _fields(a):
         k, _, v = str(kv).partition("=")
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", k):
             raise ValueError(f"-f {kv}: name=value")
@@ -889,7 +937,7 @@ def gl_run_log(t, a):
     if (a.get("flags") or {}).get("job"):
         want = [n]
     else:
-        # As on GitHub (B563): every page until a failure is found.
+        # As on GitHub: every page until a failure is found.
         jobs = []
         for page in range(1, 4):
             c, j, _h = _call(t, "GET", f"{_gl(t)}/pipelines/{n}/jobs?per_page=100&page={page}")
@@ -916,7 +964,7 @@ def gl_run_rerun(t, a):
 
 def gl_run_dispatch(t, a):
     data = {"ref": _ref(a, "ref", True), "variables": []}
-    for kv in (a.get("flags") or {}).get("field") or []:
+    for kv in _fields(a):
         k, _, v = str(kv).partition("=")
         if not re.fullmatch(r"[A-Za-z0-9_]{1,60}", k):
             raise ValueError(f"-f {kv}: NAME=value")
@@ -976,8 +1024,109 @@ def dispatch(project, workflow, ref, inputs=None):
         return {"error": str(e)}, 400
 
 
+def rehearsed(project, sha, workflow="release-rehearsal.yml"):
+    """Whether a run of `workflow` passed on the commit `sha`:
+    True, False, or a sentence why it cannot be told. The controller's own
+    question, asked with the space's token as dispatch is, never under
+    the space's override. GitHub alone lists a workflow's runs by commit;
+    another host says so."""
+    t = target_of(project)
+    if t.get("error"):
+        return t["error"]
+    if t["forge"]["kind"] != "github":
+        return f"{t['forge']['kind']} does not list a workflow's runs by the commit they ran on"
+    q = "head_sha=" + urllib.parse.quote(sha, safe="") + "&per_page=20"
+    c, b, _h = _call(t, "GET", f"/repos/{t['repo']}/actions/workflows/{urllib.parse.quote(workflow, safe='')}/runs?{q}")
+    if not 200 <= c < 300:
+        return f"the host answered {c} to the rehearsal's runs"
+    return any(r.get("conclusion") == "success" for r in (b or {}).get("workflow_runs") or [])
+
+
+# version.host_wants, handed over by the server: what the project's own
+# workflows ask of its host's settings (owed).
+wants_of = None
+
+
+def owed(project, wants):
+    """What the person owes on the git host for what this repository's own
+    workflows ask of it: [{"what", "state", "why"}], state
+    ok, owed or unknown. Worked out from `wants` (version.host_wants), never
+    from a list of names: each environment a job is gated by has a required
+    reviewer, no repository-level secret stands in for one an environment
+    holds (a repository's secret is read by any workflow, with nobody's
+    approval), a tag is made only under a ruleset where a workflow runs on
+    one, and an outside contributor's pull request runs only once approved
+    where a workflow runs on pull requests. The controller's own question,
+    asked with the space's token as rehearsed is; what the token may not
+    read is said as unknown, with the permission it lacks."""
+    t = target_of(project)
+    if t.get("error"):
+        return [{"what": "the git host's settings", "state": "unknown", "why": t["error"]}]
+    if t["forge"]["kind"] != "github":
+        return [{"what": "the git host's settings", "state": "unknown",
+                 "why": f"{t['forge']['kind']}'s settings are not asked here: these are GitHub's"}]
+    repo, rows = t["repo"], []
+
+    def get(path):
+        c, b, _h = _call(t, "GET", f"/repos/{repo}{path}")
+        return c, b
+
+    def unknown(what, c, perm):
+        why = (f"the token may not read it (it needs {perm}: read)" if c in (401, 403, 404) and perm
+               else f"the host answered {c}")
+        rows.append({"what": what, "state": "unknown", "why": why})
+    envs = (wants or {}).get("environments") or {}
+    for env in sorted(envs):
+        what = f"the environment {env} waits for a required reviewer"
+        c, b = get(f"/environments/{urllib.parse.quote(env, safe='')}")
+        if c == 404:
+            rows.append({"what": what, "state": "owed",
+                         "why": f"{repo} has no environment {env}: make it under Settings, Environments, with a required reviewer"})
+        elif 200 <= c < 300:
+            ok = any(r.get("type") == "required_reviewers" and r.get("reviewers")
+                     for r in (b or {}).get("protection_rules") or [])
+            rows.append({"what": what, "state": "ok" if ok else "owed",
+                         "why": "" if ok else f"add a required reviewer under Settings, Environments, {env}"})
+        else:
+            unknown(what, c, "Environments")
+    named = {s for v in envs.values() for s in v}
+    if named:
+        what = "no repository-level secret stands in for one an environment holds"
+        c, b = get("/actions/secrets?per_page=100")
+        if 200 <= c < 300:
+            have = {str(s.get("name") or "") for s in (b or {}).get("secrets") or []}
+            both = sorted(have & named)
+            rows.append({"what": what, "state": "owed" if both else "ok",
+                         "why": (f"delete the repository's own secret {', '.join(both)} under Settings, Secrets and "
+                                 "variables, Actions: its environment holds it, and a repository's secret is read by "
+                                 "any workflow with nobody's approval") if both else ""})
+        else:
+            unknown(what, c, "Secrets")
+    if (wants or {}).get("tags"):
+        what = "a tag is made only under a ruleset"
+        c, b = get("/rulesets?includes_parents=true&per_page=100")
+        if 200 <= c < 300:
+            ok = any(r.get("target") == "tag" and r.get("enforcement") == "active" for r in b or [])
+            rows.append({"what": what, "state": "ok" if ok else "owed",
+                         "why": "" if ok else "add an active tag ruleset under Settings, Rules, so only who may release makes a tag"})
+        else:
+            unknown(what, c, "Administration")
+    if (wants or {}).get("pull_requests"):
+        what = "an outside contributor's pull request runs only once approved"
+        c, b = get("/actions/permissions/fork-pr-contributor-approval")
+        if 200 <= c < 300:
+            ok = (b or {}).get("approval_policy") == "all_external_contributors"
+            rows.append({"what": what, "state": "ok" if ok else "owed",
+                         "why": "" if ok else "require approval for all outside contributors under Settings, Actions, General"})
+        else:
+            unknown(what, c, "Administration")
+    return rows
+
+
 def run(project, verb, args):
     """One aerie forge verb for this project: (payload, status)."""
+    if verb == "owed":
+        return owed(project, wants_of(project) if wants_of else {}), 200
     if verb == "whoami":
         m = fresh(project)
         return {"measure": m, "override": override(project), "briefing": briefing(project)}, 200
@@ -985,7 +1134,7 @@ def run(project, verb, args):
         return measure(project), 200
     fn = VERBS.get(verb)
     if fn is None:
-        return {"error": f"aerie forge has no {verb}: {', '.join(['whoami', 'measure', *VERBS])}"}, 400
+        return {"error": f"aerie forge has no {verb}: {', '.join(['whoami', 'measure', 'owed', *VERBS])}"}, 400
     t = target_of(project)
     if t.get("error"):
         return {"error": t["error"]}, 400

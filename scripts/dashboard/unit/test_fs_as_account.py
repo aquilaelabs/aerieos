@@ -1,12 +1,12 @@
 """The root agent does file work in an account's folder as that account
-(R240; the audit of 13 Nov: root opened, chmod'ed, chowned and uploaded by
+(root opened, chmod'ed, chowned and uploaded by
 path inside folders a job or session account owns, so a link left at the
 name was followed with root's reach).
 
-base.acting_as() gives the calling thread the account's file identity
-(setfsuid, setfsgid and the thread's own groups), base.as_root() takes
+base.acting_as gives the calling thread the account's file identity
+(setfsuid, setfsgid and the thread's own groups), base.as_root takes
 root's back for a file of the agent's own in the middle of it, and
-base.fs_probe() tries it for real before anything relies on it. Most of
+base.fs_probe tries it for real before anything relies on it. Most of
 this needs root to see for real, which a suite is not: the calls are held
 here with a stand-in for libc, and the last class runs only as root."""
 import os
@@ -304,6 +304,7 @@ class Sites(unittest.TestCase):
                 f.write("x")
         os.symlink(outside, os.path.join(top, "way-out"))
         sync = object.__new__(ws.WorkspaceSync)
+        sync.root = self.d
         sync.owner = lambda: (1001, 1002)
         roots = {"build", "made-by-a-container", "roots", "way-out"}
         real_stat, took = os.stat, []
@@ -384,21 +385,21 @@ class Sites(unittest.TestCase):
 
 class Neighbors(unittest.TestCase):
     """What this change nearly broke: its helper was first called _who, the
-    name of the function that reads who a pack's coding agent is signed in
-    as, and replaced it without a word. Lint's twice-defined check caught
+    name of the function that reads who a coding agent is signed in as,
+    and replaced it without a word. Lint's twice-defined check caught
     it; no test did, so this one holds that function to its work."""
 
-    def test_a_pack_agents_who_is_still_read(self):
+    def test_an_agent_s_who_is_still_read(self):
         import json
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         os.makedirs(os.path.join(d, "config"))
         who = {"file": ".gemini/account.json", "email": ["account", "email"], "named": "Google account"}
-        with open(os.path.join(d, "config", "toolpacks.json"), "w") as f:
-            json.dump({"toolchains": [{"name": "gemini", "agent": {"provider": "Google", "signin": {"flow": {
-                "kept": ".gemini/oauth.json", "who": who}}}}]}, f)
-        with mock.patch.dict(base._pack_kept, {"stamp": None, "rows": {}}):
-            got = base.pack_signins(d)
+        with open(os.path.join(d, "config", "agents.json"), "w") as f:
+            json.dump({"agents": [{"id": "gemini", "provider": "Google", "signin": {"flow": {
+                "kept": ".gemini/oauth.json", "who": who}}}]}, f)
+        with mock.patch.dict(base._rows_kept, {"stamp": None, "rows": ()}):
+            got = base.agent_signins(d)
         self.assertEqual(got["gemini"], {"kept": ".gemini/oauth.json", "provider": "Google", "who": who})
         # ...and what it is handed is still held to plain words and a plain path.
         self.assertIsNone(base._who({"file": "/etc/passwd", "email": ["a b"], "named": "x"}))

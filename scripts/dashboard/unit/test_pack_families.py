@@ -1,4 +1,4 @@
-"""A tool pack across distributions (R171): its system block names packages
+"""A tool pack across distributions: its system block names packages
 per package manager as the shipped recipes do, each list held to its
 manager's names; a node whose manager the pack names none for is told so
 on the pack's row and refused at Install, and a pack with no system
@@ -32,7 +32,7 @@ KEPT = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "IFS", "ENV", "BAS
         "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "DYLD_INSERT_LIBRARIES",
         "PYTHONSTARTUP", "PYTHONPATH", "PERL5OPT", "RUBYOPT", "NODE_OPTIONS",
         "GIT_SSH", "GIT_SSH_COMMAND", "GIT_EXEC_PATH", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_COUNT", "SSH_AUTH_SOCK", "SSH_ASKPASS",
-        "BB_TOKEN", "BUILDERBOT_URL", "AERIEOS_HOME",
+        "AERIE_TOKEN", "AERIE_URL", "AERIE_HOME",
         # Each loads code into, or redirects, a tool another entry's install
         # is checked with: python, OpenSSL, the C library, tar, git, curl, java.
         "PYTHONHOME", "PYTHONUSERBASE", "OPENSSL_CONF", "GCONV_PATH", "TAR_OPTIONS", "GIT_TEMPLATE_DIR", "GIT_ASKPASS",
@@ -125,7 +125,7 @@ class Variables(unittest.TestCase):
 
     def test_a_catalog_s_row_and_an_installer_s_environment_are_held_to_it_too(self):
         row = next(r for r in SHIPPED if (r.get("layout") or {}).get("env") and (r.get("source") or {}).get("env"))
-        for name in ("LD_PRELOAD", "BASH_ENV", "BB_TOKEN", "PYTHONPATH"):
+        for name in ("LD_PRELOAD", "BASH_ENV", "AERIE_TOKEN", "PYTHONPATH"):
             newer = dict(copy.deepcopy(row), rev=catalogrows.rev_of(row) + 1)
             newer["layout"] = dict(newer["layout"], env=dict(newer["layout"]["env"], **{name: "=/tmp/x"}))
             got, why = catalogrows.checked(newer, row)
@@ -135,12 +135,15 @@ class Variables(unittest.TestCase):
             got, why = catalogrows.checked(newer, row)
             self.assertEqual((got, why.startswith("source.env maps the installer's own variables")), (None, True), name)
 
-    def test_an_agent_s_recipe_its_sessions_and_its_sign_in_are_held_to_it_too(self):
-        good = agents.get("codex").install
-        self.assertEqual(agents.install_checked(good), (good, ""))
+    def test_what_an_agent_s_launch_sets_is_held_to_it_too(self):
+        # A coding agent's pack is a pack: what its launcher exports is held
+        # to the one rule, for one of AerieOS's own as for anybody's.
+        good = agents.bundled_manifest(agents.bundled_ids()[0])
+        self.assertEqual(toolpacks.validate(good, official=True)[1], [])
         for name in KEPT:
-            self.assertTrue(agents.install_checked(good | {"env": {name: "{home}/x"}})[1], name)
-            self.assertTrue(agents.install_checked(good | {"pin": [name, "{v}"]})[1], name)
+            m = json.loads(json.dumps(good))
+            m["agent"]["launch"]["env"] = {name: "x"}
+            self.assertTrue(any("agent.launch.env" in e for e in toolpacks.validate(m, official=True)[1]), name)
 
     def test_a_node_of_another_manager_is_told_and_one_it_names_is_not(self):
         apt_only = {"system": {"apt": ["libssl-dev"]}}

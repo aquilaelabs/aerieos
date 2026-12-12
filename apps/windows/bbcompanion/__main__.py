@@ -1,4 +1,4 @@
-"""The AerieOS companion app (R270): a folder on this machine kept in step
+"""The AerieOS companion app: a folder on this machine kept in step
 with an AerieOS project, as a node's synced copy is.
 
     python -m bbcompanion                      the window (sign in, pick projects, watch them)
@@ -7,8 +7,9 @@ with an AerieOS project, as a node's synced copy is.
     python -m bbcompanion remove PROJECT       stop keeping it (its folder stays)
     python -m bbcompanion run [--once]         keep them in step; --once stops when each is copied
     python -m bbcompanion update               fetch a newer app from the controller, for the next start
-    python -m bbcompanion lend PROJECT VERB [-- COMMAND LINE | FILE | PORT]
-                                               lend a verb to a project's sessions ({folder} is its folder);
+    python -m bbcompanion lend PROJECT VERB [-- COMMAND LINE | FILE | PORT | yes]
+                                               lend a verb to a project's sessions ({folder} is its folder;
+                                               shot, a picture of the whole screen, takes yes);
                                                no value takes it back
     python -m bbcompanion signout              forget this machine's token here
 """
@@ -35,8 +36,9 @@ def signin(url, user, password=None, name=None):
     creds.save({"url": url.rstrip("/"), "token": r["token"], "device": r["device"]["id"], "account": r["account"]})
     s = settings.load()
     s["url"] = url.rstrip("/")
+    s["pin"] = r.get("pin", "")
     settings.save(s)
-    _say(f"signed in as {r['account']} on {r['device']['name']}")
+    _say(f"signed in as {r['account']} on {r['device']['name']}" + (f", held to {r['pin'][:23]}" if r.get("pin") else ""))
     return 0
 
 
@@ -48,8 +50,7 @@ def companion():
     if not s["picked"]:
         _say("no space picked: python -m bbcompanion add PROJECT FOLDER")
         return None
-    return core.Companion(c["url"], c["token"], s["picked"], settings.data_dir(), pin=s.get("pin", ""),
-                          lend=s.get("lend"))
+    return core.companion_of(c, s, settings.data_dir())
 
 
 def run(once=False, timeout=600):
@@ -77,7 +78,7 @@ def main(argv):
         return app.main()
     cmd, rest = argv[0], argv[1:]
     if cmd == "signin" and len(rest) >= 2:
-        return signin(rest[0], rest[1], os.environ.get("BB_COMPANION_PASSWORD"))
+        return signin(rest[0], rest[1], os.environ.get("AERIE_COMPANION_PASSWORD"))
     if cmd == "add" and len(rest) == 2:
         s = settings.load()
         s["picked"][rest[0]] = os.path.abspath(rest[1])
@@ -95,7 +96,7 @@ def main(argv):
         from . import pc
         project, verb, value = rest[0], rest[1], [a for a in rest[2:] if a != "--"]
         if verb not in pc.VERBS or not pc.VERBS[verb]:
-            _say(f"lend one of {', '.join(v for v, k in pc.VERBS.items() if k)} (the stops and a picture come with them)")
+            _say(f"lend one of {', '.join(v for v, k in pc.VERBS.items() if k)} (the stops come with the starts)")
             return 2
         s = settings.load()
         conf = s["lend"].setdefault(project, {})
@@ -103,7 +104,10 @@ def main(argv):
         if not value:
             conf.pop(verb, None)
         else:
-            conf[verb] = value if kind == "argv" else int(value[0]) if kind == "port" else value[0]
+            conf[verb] = (value if kind == "argv" else int(value[0]) if kind == "port"
+                          else value[0].lower() in ("yes", "on", "true", "1") if kind == "yes" else value[0])
+            if not conf[verb]:
+                conf.pop(verb)
         if not conf:
             s["lend"].pop(project, None)
         settings.save(s)
@@ -114,7 +118,7 @@ def main(argv):
         if not c.get("token"):
             _say("not signed in: python -m bbcompanion signin URL USER")
             return 1
-        got = update.check(core.DeviceDoor(c["url"], c["token"], settings.load().get("pin", "")).ctl)
+        got = update.check(core.door_of(c, settings.load()).ctl)
         _say(f"{got['pending']} is fetched and starts next time" if got.get("pending")
              else f"{got['current']} is the newest this controller holds" if got.get("current") else got.get("said", ""))
         return 0

@@ -1,5 +1,5 @@
-"""Nothing is published that the checks have not passed (R206; the audit of
-13 Nov, the operator's choices of 14 Nov): a release's tag runs the place
+"""Nothing is published that the checks have not passed:
+a release's tag runs the place
 check, aerie lint with the unit tier, and every browser suite, and each job
 that pushes an image or makes or fills a release waits for all three. A tag
 ran none of them, CI's lint was its own copy of seven of aerie lint's
@@ -9,8 +9,13 @@ import hashlib
 import os
 import shutil
 import subprocess
+import sys
+import tarfile
 import tempfile
 import unittest
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lib"))
+import product  # noqa: E402  (the product's names)
 
 try:
     import yaml
@@ -68,13 +73,66 @@ class Gate(unittest.TestCase):
         # ...and the run's record names each check's result.
         self.assertTrue(GATE <= needs(jobs["record"]))
 
+    def test_a_dev_build_s_suites_are_its_rehearsal_s_on_the_same_commit_or_they_run(self):
+        # Left out only on the tool's word, by a job that still runs and
+        # passes, so nothing that waits for the suites reads them as skipped.
+        jobs = load("build-image.yml")["jobs"]
+        self.assertEqual(jobs["suites"]["with"], {"proven": "${{ needs.place.outputs.rehearsed }}"})
+        self.assertEqual(needs(jobs["suites"]), {"place"})
+        self.assertEqual(jobs["place"]["outputs"], {"rehearsed": "${{ steps.rehearsed.outputs.run }}"})
+        self.assertIn('tools/release-rehearsed.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"', runs(jobs["place"]))
+        job = load("dashboard.yml")["jobs"]["dashboard"]
+        self.assertNotIn("proven", job["if"])
+        said, rest = job["steps"][0], job["steps"][1:]
+        self.assertEqual(said["if"], "${{ inputs.proven }}")
+        for s in rest:
+            self.assertIn("!inputs.proven", s["if"], s.get("name"))
+        # A rehearsal, a pull request and a run by hand always run them.
+        reh = load("release-rehearsal.yml")["jobs"]
+        self.assertNotIn("with", reh["suites"])
+        self.assertIn("tools/release-rehearsed.sh", runs(reh["place"]), "a tag is not the first to run the tool")
+
+    def rehearsed(self, tag, runs_of, jobs_of, sha="a" * 40, code=0):
+        """tools/release-rehearsed.sh against a stand-in gh that answers with
+        these runs and jobs through the real jq: (what it printed, its exit)."""
+        import json
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            for name, body in (("runs", {"workflow_runs": runs_of}), ("jobs", {"jobs": jobs_of})):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    json.dump(body, f)
+            gh = os.path.join(d, "gh")
+            with open(gh, "w", encoding="utf-8") as f:
+                f.write(f'#!/bin/sh\n[ {code} = 0 ] || exit {code}\ncase "$2" in */jobs*) f=jobs ;; *) f=runs ;; esac\njq -r "$4" "{d}/$f"\n')
+            os.chmod(gh, 0o755)
+            r = subprocess.run(["bash", os.path.join(HERE, "..", "..", "..", "tools", "release-rehearsed.sh"), tag, sha], capture_output=True,
+                               text=True, env={**os.environ, "PATH": d + ":" + os.environ["PATH"], "GITHUB_REPOSITORY": "o/r"}, timeout=30)
+        return r.stdout.strip(), r.returncode
+
+    @unittest.skipUnless(__import__("shutil").which("jq"), "jq reads the stand-in's answers")
+    def test_only_a_passed_rehearsal_of_this_commit_whose_suites_passed_is_proof(self):
+        run = {"id": 7, "event": "workflow_dispatch", "conclusion": "success", "head_sha": "a" * 40}
+        ran = [{"name": "lint / lint", "conclusion": "success"}, {"name": "suites / dashboard", "conclusion": "success"}]
+        dev = "v0.9.0-dev.12"
+        self.assertEqual(self.rehearsed(dev, [run], ran), ("https://github.com/o/r/actions/runs/7", 0))
+        for tag in ("v0.9.0", "v0.9.0-rc.1", "v0.9.0-dev.1x", ""):
+            self.assertEqual(self.rehearsed(tag, [run], ran), ("", 0), tag)
+        for bad in ({"event": "push"}, {"conclusion": "failure"}, {"head_sha": "b" * 40}):
+            self.assertEqual(self.rehearsed(dev, [{**run, **bad}], ran), ("", 0), bad)
+        for jobs in ([], ran[:1], [{"name": "suites / dashboard", "conclusion": "skipped"}], [{"name": "suites", "conclusion": "success"}]):
+            self.assertEqual(self.rehearsed(dev, [run], jobs), ("", 0), jobs)
+        self.assertEqual(self.rehearsed(dev, [], ran), ("", 0))
+        self.assertEqual(self.rehearsed(dev, [run], ran, code=1), ("", 0), "what cannot be read is no proof")
+        self.assertEqual(self.rehearsed(dev, [run], ran, sha="main"), ("", 0))
+
     def test_one_run_builds_everything_and_its_last_job_makes_the_release_once(self):
         # Step 1: four jobs in three workflows each made or looked for the
         # tag's release (two drafts for one tag, 2 Nov), and the bundle's job
         # started the apps' workflows by name.
         jobs = load("build-image.yml")["jobs"]
         last = jobs["release"]
-        self.assertEqual(needs(last), GATE | {"signature", "build", "upgrade", "bundle", "apps", "android", "appliance"},
+        self.assertEqual(needs(last), GATE | {"signature", "build", "upgrade", "sign-image", "bundle", "apps", "android", "appliance"},
                          "the release waits for everything it carries, the image started on every release's /config among it")
         self.assertEqual(jobs["apps"]["uses"], "./.github/workflows/companion-app.yml")
         self.assertEqual(jobs["apps"]["with"], {"tag": "${{ github.ref_name }}", "hand-on": True})
@@ -97,7 +155,9 @@ class Gate(unittest.TestCase):
         ups = [s["with"] for s in jobs["bundle"]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
         self.assertEqual([u["name"] for u in ups], ["release-bundle"])
         self.assertIn("notes.md", ups[0]["path"])
-        self.assertEqual(ups[0]["retention-days"], 1)
+        # A week: a release's last job can wait on its approval past a day,
+        # and a re-run of it needs what was handed on.
+        self.assertEqual(ups[0]["retention-days"], 7)
         downs = [s["with"] for s in last["steps"] if str(s.get("uses", "")).startswith("actions/download-artifact@")]
         self.assertIn({"name": "aerieos-os", "path": "out"}, downs)
         self.assertIn({"pattern": "release-*", "path": "rel", "merge-multiple": True}, downs)
@@ -144,12 +204,14 @@ class Gate(unittest.TestCase):
             self.assertNotIn("secrets: inherit", text, f"{name}: a called workflow is handed the secrets it reads, by name")
         sig = load("build-image.yml")["jobs"]["signature"]
         self.assertEqual(sig["if"], TAG_ONLY)
-        self.assertTrue(GATE <= needs(sig))
+        # Asked as soon as the tag's place is checked: what
+        # publishes waits for lint and the suites itself.
+        self.assertEqual(needs(sig), {"place"})
         text = runs(sig)
         self.assertIn("python3 tools/sign-agent.py --check ||", text, "a tag whose agent is not signed fails")
         self.assertIn("exit 1", text)
         up = next(s["with"] for s in sig["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@"))
-        self.assertEqual((up["name"], up["path"], up["retention-days"]), ("agent-signature", "scripts/agent/agent.sig", 1))
+        self.assertEqual((up["name"], up["path"], up["retention-days"]), ("agent-signature", "scripts/agent/agent.sig", 7))
         # What packs the agent takes that signature and checks it, on a tag alone.
         jobs = load("build-image.yml")["jobs"]
         for name in ("build", "bundle"):
@@ -286,9 +348,80 @@ class Gate(unittest.TestCase):
         tags = [ln.strip() for ln in meta["tags"].splitlines() if ln.strip() and not ln.strip().startswith("#")]
         self.assertEqual(tags, ["type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}",
                                 "type=ref,event=branch,prefix=branch-,enable=${{ github.ref != 'refs/heads/main' }}",
-                                "type=ref,event=pr", "type=sha,format=short", "type=schedule,pattern={{date 'YYYYMMDD'}}",
-                                "type=semver,pattern={{version}}"])
+                                "type=ref,event=pr", "type=sha,format=short", "type=schedule,pattern={{date 'YYYYMMDD'}}"])
         self.assertEqual(meta["flavor"], "latest=false")
+
+    def test_a_tag_s_build_pushes_no_version_tag_and_the_publication_writes_it_from_the_signed_list(self):
+        # A job of a tag's run, run again after its release was made,
+        # rebuilt the image and pushed it over the version's tag: the
+        # registry served another image under the version than the
+        # release's signed list names.
+        build = load("build-image.yml")["jobs"]["build"]
+        meta = next(s for s in build["steps"] if s.get("id") == "meta")["with"]
+        self.assertNotIn("semver", meta["tags"].replace("# ", ""), "nothing derives a tag from the version")
+        self.assertNotRegex("\n".join(ln for ln in meta["tags"].splitlines() if not ln.strip().startswith("#")), r"type=(semver|pep440|match|ref,event=tag)")
+        # The version the image says of itself is still the release's: what a followed tag is moved forward by.
+        push = next(s for s in build["steps"] if s.get("id") == "push")["with"]
+        self.assertEqual(push["labels"].split(), ["${{", "steps.meta.outputs.labels", "}}", "org.opencontainers.image.version=${{", "steps.ver.outputs.v", "}}"])
+        steps = [s.get("id") for s in build["steps"]]
+        self.assertLess(steps.index("ver"), steps.index("push"))
+        # Nothing in the tag's run names the image by its version's tag: by digest alone.
+        with open(os.path.join(WF, "build-image.yml"), encoding="utf-8") as f:
+            live = "\n".join(ln for ln in f.read().splitlines() if not ln.strip().startswith("#"))
+        self.assertNotRegex(live, r'\$img:\$|\$\{img\}:|IMAGE_NAME \}\}:\$')
+        run = next(s for s in load("publish-release.yml")["jobs"]["follow"]["steps"] if s.get("name") == "Move the tags people follow")["run"]
+        self.assertIn('point "$ver"', run)
+        self.assertIn('docker buildx imagetools create --prefer-index=false -t "$img:$1" "$ref"', run)
+        self.assertEqual(run.count("imagetools create"), 1, "every tag is written one way, as the signed manifest itself")
+
+    def test_the_tags_people_follow_move_forward_only_on_the_default_branch_s_signers(self):
+        # Publishing an older release late never moves :dev back, and
+        # a tag cut from a branch that added a key does not vouch for itself.
+        follow = load("publish-release.yml")["jobs"]["follow"]
+        co = next(s for s in follow["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))["with"]
+        self.assertEqual(co["ref"], "${{ github.event.repository.default_branch }}")
+        run = next(s for s in follow["steps"] if s.get("name") == "Move the tags people follow")["run"]
+        self.assertIn('newer "$cur" "$ver"', run)
+        self.assertIn("left there", run)
+
+    def test_no_job_on_a_self_hosted_runner_holds_key_material(self):
+        # A machine of the operator's runs some jobs; none of
+        # them reads a secret, an environment's or the repository's, or may
+        # mint an identity token, so a runner taken over gives nothing that
+        # signs a release.
+        import glob
+        import json
+        import re as re_
+        for path in sorted(glob.glob(os.path.join(WF, "*.yml"))):
+            for name, job in (load(os.path.basename(path)).get("jobs") or {}).items():
+                ro = str(job.get("runs-on"))
+                if "self-hosted" not in ro and "${{" not in ro:
+                    continue
+                text = json.dumps(job)
+                self.assertEqual(re_.findall(r"secrets\.(?!GITHUB_TOKEN)[A-Za-z_]+", text), [], f"{os.path.basename(path)} {name}")
+                self.assertNotIn("environment", job, f"{os.path.basename(path)} {name}")
+                self.assertNotEqual((job.get("permissions") or {}).get("id-token"), "write", f"{os.path.basename(path)} {name}")
+
+    def test_a_release_s_image_is_signed_keyless_by_the_tag_s_identity_and_rehearsed(self):
+        jobs = load("build-image.yml")["jobs"]
+        sign = jobs["sign-image"]
+        self.assertEqual(set(sign["needs"]), {"build", "upgrade"})
+        self.assertEqual(sign["if"], "startsWith(github.ref, 'refs/tags/v')")
+        self.assertEqual(sign["permissions"].get("id-token"), "write")
+        run = next(s for s in sign["steps"] if s.get("run"))["run"]
+        self.assertIn('cosign sign --yes "$img@$DIGEST"', run)
+        self.assertIn(".github/workflows/build-image.yml@${GITHUB_REF}", run)
+        pin = next(s["uses"] for s in sign["steps"] if str(s.get("uses", "")).startswith("sigstore/cosign-installer@"))
+        rehearsal = load("release-rehearsal.yml")["jobs"]["cosign"]
+        self.assertIn(pin, [s.get("uses") for s in rehearsal["steps"]], "the rehearsal installs the tag's very cosign")
+        self.assertIn("cosign verify-blob", next(s for s in rehearsal["steps"] if s.get("run"))["run"])
+
+    def test_a_release_tag_s_image_is_built_with_no_cache(self):
+        # :main's cache is any merge's to write, and a release's image
+        # is built from its own commit alone.
+        build = load("build-image.yml")["jobs"]["build"]
+        push = next(s for s in build["steps"] if "no-cache" in (s.get("with") or {}))["with"]
+        self.assertIn("startsWith(github.ref, 'refs/tags/')", push["no-cache"])
 
     def test_the_iso_and_the_stick_are_held_to_what_their_build_put_out_before_they_are_attested(self):
         osi = load("os-image.yml")
@@ -394,8 +527,33 @@ case "$1 $2" in
     cp "{d}"/served/* "$dir"/ 2>/dev/null; exit 0 ;;
 esac
 """)
+        # A registry: a digest it holds, and for each tag people follow a
+        # file with the version its image says (tags/NAME), none where the
+        # tag is not there, and no answer at all while `down` exists.
+        os.makedirs(os.path.join(d, "tags"))
         with open(os.path.join(d, "bin", "docker"), "w") as f:
-            f.write(f'#!/bin/bash\necho "$*" >> "{d}/docker.log"\n')
+            f.write(f"""#!/bin/bash
+echo "$*" >> "{d}/docker.log"
+if [ "$2 $3 $4 $5" = "imagetools create --prefer-index=false -t" ]; then
+  # A tag written: the manifest's own digest under it, or, where the tool
+  # wraps it in a list of its own, another.
+  mkdir -p "{d}/points"
+  if [ -f "{d}/wraps" ]; then echo "sha256:{'9' * 64}" > "{d}/points/${{6##*:}}"; else echo "${{7##*@}}" > "{d}/points/${{6##*:}}"; fi
+  exit 0
+fi
+[ "$2 $3" = "imagetools inspect" ] || exit 0
+case "$4" in
+  *@sha256:*) exit 0 ;;
+esac
+if [ "$6" = "{{{{json .Manifest}}}}" ]; then
+  printf '{{"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": "%s"}}\\n' "$(cat "{d}/points/${{4##*:}}")"
+  exit 0
+fi
+if [ -f "{d}/down" ]; then echo "ERROR: failed to do request: dial tcp: i/o timeout" >&2; exit 1; fi
+t="{d}/tags/${{4##*:}}"
+if [ ! -f "$t" ]; then echo "ERROR: $4: not found" >&2; exit 1; fi
+printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}\\n' "$(cat "$t")"
+""")
         for n in ("gh", "docker"):
             os.chmod(os.path.join(d, "bin", n), 0o755)
 
@@ -418,19 +576,29 @@ esac
             if os.path.exists(log):
                 os.unlink(log)
             env = dict(os.environ, TAG=tag, GH_TOKEN="t", REGISTRY="ghcr.io", IMAGE_NAME="aquilaelabs/AerieOS", GITHUB_REPOSITORY="aquilaelabs/aerieos",
+                       INSPECT_WAIT_S="0",
                        GITHUB_STEP_SUMMARY=os.path.join(d, "summary"), PATH=os.path.join(d, "bin") + ":" + os.environ["PATH"])
             r = subprocess.run(["bash", "-c", step["run"]], cwd=d, env=env, capture_output=True, text=True, check=False)
             shutil.rmtree(os.path.join(d, "rel"), ignore_errors=True)
             made = [ln for ln in (open(log).read().splitlines() if os.path.exists(log) else []) if "imagetools create" in ln]
             return r.returncode, r.stdout + r.stderr, made
-        # A dev build, sealed by the dev key: :dev moves onto the digest its list names.
+        # A dev build, sealed by the dev key: its version's own tag is
+        # written and :dev moves, each onto the digest its list names, as
+        # the manifest itself.
+        to = "buildx imagetools create --prefer-index=false -t"
         seal("0.9.1-dev.7", dev, "aerieos-dev")
         rc, said, made = move("v0.9.1-dev.7")
-        self.assertEqual((rc, made), (0, [f"buildx imagetools create -t {img}:dev {img}@{digest}"]), said)
-        # A stable release, sealed by its own key: :dev, :latest and :0.9.
+        self.assertEqual((rc, made), (0, [f"{to} {img}:0.9.1-dev.7 {img}@{digest}", f"{to} {img}:dev {img}@{digest}"]), said)
+        # A stable release, sealed by its own key: its version, :dev, :latest and :0.9.
         seal("0.9.1", rel, "aerieos-release")
         rc, said, made = move("v0.9.1")
-        self.assertEqual((rc, [m.split(" -t ")[1] for m in made]), (0, [f"{img}:{t} {img}@{digest}" for t in ("dev", "latest", "0.9")]), said)
+        self.assertEqual((rc, [m.split(" -t ")[1] for m in made]), (0, [f"{img}:{t} {img}@{digest}" for t in ("0.9.1", "dev", "latest", "0.9")]), said)
+        # A tag that serves anything but the signed digest once written is a failure, said.
+        open(os.path.join(d, "wraps"), "w").close()
+        rc, said, made = move("v0.9.1")
+        self.assertEqual(rc, 1, said)
+        self.assertIn(f"{img}:0.9.1 serves sha256:{'9' * 64} after it was pointed at {digest}: it is not the signed image by its own digest", said)
+        os.unlink(os.path.join(d, "wraps"))
         # What moves nothing, each said: a draft; a stable release sealed by
         # the dev key; a stranger's signature; a list that does not name the
         # digest file; a digest file naming another image or a tag; no list.
@@ -447,7 +615,38 @@ esac
             rc, said, made = move("v0.9.1")
             self.assertEqual((rc, made), (1, []), said)
             self.assertIn(why, said)
-        # Nothing follows the version's own tag in the registry any more.
+        # Forward only, on the registry's own answer: a tag that names a
+        # newer release stays, one that names an older or the same moves,
+        # and a registry that did not answer moves nothing, where it read
+        # as "no tag yet" and moved :dev back for a release published late.
+        def names(tag, ver):
+            with open(os.path.join(d, "tags", tag), "w") as f:
+                f.write(ver)
+        seal("0.9.1-dev.7", dev, "aerieos-dev")
+        names("dev", "0.9.1-dev.9")
+        rc, said, made = move("v0.9.1-dev.7")
+        self.assertEqual((rc, made), (0, [f"{to} {img}:0.9.1-dev.7 {img}@{digest}"]), said)
+        self.assertIn(f"{img}:dev is 0.9.1-dev.9, newer than 0.9.1-dev.7: left there", said)
+        names("dev", "0.9.1-dev.6")
+        rc, said, made = move("v0.9.1-dev.7")
+        self.assertEqual((rc, made), (0, [f"{to} {img}:0.9.1-dev.7 {img}@{digest}", f"{to} {img}:dev {img}@{digest}"]), said)
+        open(os.path.join(d, "down"), "w").close()
+        log = os.path.join(d, "docker.log")
+        r = subprocess.run(["bash", "-c", step["run"]], cwd=d, capture_output=True, text=True, check=False,
+                           env=dict(os.environ, TAG="v0.9.1-dev.7", GH_TOKEN="t", REGISTRY="ghcr.io", IMAGE_NAME="aquilaelabs/AerieOS",
+                                    GITHUB_REPOSITORY="aquilaelabs/aerieos", INSPECT_WAIT_S="0", GITHUB_STEP_SUMMARY=os.path.join(d, "summary"),
+                                    PATH=os.path.join(d, "bin") + ":" + os.environ["PATH"]))
+        shutil.rmtree(os.path.join(d, "rel"), ignore_errors=True)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn(f"what {img}:dev names now could not be read from the registry, so it is not moved", r.stdout + r.stderr)
+        with open(log) as f:
+            asked = f.read().splitlines()
+        self.assertEqual(len([ln for ln in asked if f"inspect {img}:dev --format {{{{json .Image}}}}" in ln]), 4,
+                         "asked three times, after the once it answered")
+        self.assertEqual(len([ln for ln in asked if f"-t {img}:dev " in ln]), 1, "and :dev did not move since")
+        os.unlink(os.path.join(d, "down"))
+        # The version's own tag is written from the signed list and never
+        # read: nothing follows what the registry serves under it.
         self.assertNotIn('"$img:$ver"', step["run"])
 
     def test_every_file_a_release_builds_is_attested_by_the_job_named_for_it(self):
@@ -461,12 +660,24 @@ esac
         def attests(name):
             out = {}
             for job, body in load(name)["jobs"].items():
-                for s in body.get("steps") or []:
-                    if str(s.get("uses", "")).startswith("actions/attest-build-provenance@"):
-                        self.assertRegex(s["uses"], r"@[0-9a-f]{40}$", "pinned by commit")
-                        perms = body["permissions"]
-                        self.assertEqual((perms.get("id-token"), perms.get("attestations")), ("write", "write"), f"{name} {job}")
-                        out[job] = (s["with"]["subject-path"].split(), s.get("if"))
+                steps = body.get("steps") or []
+                for i, s in enumerate(steps):
+                    if not str(s.get("uses", "")).startswith("actions/attest-build-provenance@") or s["id"].endswith("-again"):
+                        continue
+                    self.assertRegex(s["uses"], r"@[0-9a-f]{40}$", "pinned by commit")
+                    perms = body["permissions"]
+                    self.assertEqual((perms.get("id-token"), perms.get("attestations")), ("write", "write"), f"{name} {job}")
+                    # Asked once more after a wait where the transparency
+                    # log did not answer (v0.9.0-dev.6094): the same files,
+                    # by the same action, only where the first failed.
+                    self.assertIs(s["continue-on-error"], True, f"{name} {job}")
+                    wait, again = steps[i + 1], steps[i + 2]
+                    first = f"steps.{s['id']}.outcome == 'failure'"
+                    self.assertEqual(wait["run"], "sleep 60")
+                    self.assertEqual((again["id"], again["uses"], again["with"]), (s["id"] + "-again", s["uses"], s["with"]))
+                    for later in (wait, again):
+                        self.assertEqual(later["if"], f"{s['if']} && {first}" if s.get("if") else first, f"{name} {job}")
+                    out[job] = (s["with"]["subject-path"].split(), s.get("if"))
             return out
         got = {name: attests(name) for name in tool.WORKFLOWS}
         self.assertEqual(sorted(got["companion-app.yml"]), ["build", "portable"])
@@ -484,7 +695,11 @@ esac
                 self.assertTrue(any(fnmatch.fnmatchcase(pat.replace("*", "1.2.3"), s) for s in subjects), f"{name} attests no {pat}")
             for s in subjects:
                 self.assertTrue(any(fnmatch.fnmatchcase(s.replace("*", "1.2.3"), p) for p in pats), f"{name} attests {s}, which the seal's table does not name")
-        self.assertEqual(load("build-image.yml")["jobs"]["bundle"]["steps"][-3]["with"], {"subject-path": "${{ steps.pack.outputs.name }}"})
+        bundle = {s.get("id"): s for s in load("build-image.yml")["jobs"]["bundle"]["steps"]}
+        self.assertEqual(bundle["attest-bundle"]["with"], {"subject-path": "${{ steps.pack.outputs.name }}"})
+        # The release is made with the bundle of whichever asking answered.
+        made = next(s for s in load("build-image.yml")["jobs"]["release"]["steps"] if s.get("name") == "Make the release, with every file and the notes")
+        self.assertEqual(made["env"]["BUNDLE"], "${{ steps.attest-again.outputs.bundle-path || steps.attest.outputs.bundle-path }}")
         # Both callers grant what the called jobs name.
         for name in ("build-image.yml", "release-rehearsal.yml"):
             self.assertEqual(load(name)["jobs"]["apps"]["permissions"],
@@ -515,12 +730,23 @@ esac
         for s in steps[1:]:
             self.assertIn("steps.tag.outputs.seal == 'true'", s["if"])
         text = runs(job)
-        self.assertIn('python3 tools/release-sign.py seal "$TAG" --commit "$GITHUB_SHA" --attested --wait 600 --out "$RUNNER_TEMP/sealed"', text)
+        self.assertIn('python3 tools/release-sign.py seal "$TAG" --commit "$GITHUB_SHA" --wait 600 --out "$RUNNER_TEMP/sealed"', text)
         self.assertIn('bash tools/release-attach.sh "$TAG" "$RUNNER_TEMP/sealed/SHA256SUMS" "$RUNNER_TEMP/sealed/SHA256SUMS.sig"', text)
         last = steps[-1]
         self.assertIn("contains(inputs.tag, '-dev.')", last["if"])
-        self.assertIn('bash tools/release-attach.sh "$TAG" --publish-when-whole .release-files', last["run"])
+        self.assertIn('bash tools/release-attach.sh "$TAG" --publish-when-whole .release-files --as-sealed "$RUNNER_TEMP/sealed/sealed-assets"',
+                      last["run"], "held to the files the list was signed over, the moment before it goes out")
         self.assertIn("gh workflow run publish-release.yml", last["run"])
+        # ...started for a release just published and for one published
+        # already, in the words release-attach.sh says each with: the seal
+        # run again is the way back where the first start failed.
+        import re
+        said = re.search(r"grep -qE \"([^\"]+)\" whole\.log", last["run"]).group(1).split("|")
+        with open(os.path.join(WF, "..", "..", "tools", "release-attach.sh"), encoding="utf-8") as f:
+            attach = f.read()
+        self.assertEqual(len(said), 2)
+        for words in said:
+            self.assertIn(words.strip(), attach)
         # The tag is never written into a script: it reaches each step by its environment.
         for s in steps:
             self.assertNotIn("${{ inputs.tag }}", str(s.get("run") or ""))
@@ -546,7 +772,7 @@ esac
             self.assertEqual([s["if"] for s in attach], ["env.TAG != '' && !inputs.hand-on"])
             self.assertEqual([s["if"] for s in hand], ["inputs.hand-on"])
             names.append(hand[0]["with"]["name"])
-            self.assertEqual(hand[0]["with"]["retention-days"], 1)
+            self.assertEqual(hand[0]["with"]["retention-days"], 7)
             self.assertIn(".sha256", hand[0]["with"]["path"])
         self.assertEqual(sorted(names), ["release-apps-portable", "release-apps-windows"])
         # The Windows job is handed its version by the Linux one: aerie
@@ -570,6 +796,104 @@ esac
         for name, job in jobs.items():
             self.assertNotIn("release-attach.sh", runs(job), name)
 
+    def test_the_rehearsal_runs_what_a_tag_runs_with_the_same_tools(self):
+        # The rehearsal built no
+        # container image, so the image's start on each release's /config,
+        # its root tier and the agent's signature ran first on a tag.
+        tag, reh = load("build-image.yml")["jobs"], load("release-rehearsal.yml")["jobs"]
+        # The image: the tag's own build step, loaded here and pushed nowhere.
+        built = next(s for s in tag["build"]["steps"] if s.get("id") == "push")
+        here = next(s for s in reh["image"]["steps"] if s.get("id") == "build")
+        same = ("context", "platforms", "build-args", "provenance", "cache-from")
+        self.assertEqual(here["uses"], built["uses"])
+        self.assertEqual({k: here["with"][k] for k in same}, {k: built["with"][k] for k in same})
+        self.assertEqual((here["with"]["push"], here["with"]["load"]), (False, True))
+        self.assertEqual(set(here["with"]) - set(same), {"push", "load", "tags"})
+        for sid in ("cache", "stamp"):
+            self.assertEqual(next(s for s in reh["image"]["steps"] if s.get("id") == sid)["run"],
+                             next(s for s in tag["build"]["steps"] if s.get("id") == sid)["run"], sid)
+        self.assertEqual(reh["image"]["permissions"], {"contents": "read", "packages": "read"})
+        # ...then put through what the tag's run puts it through after its push.
+        for tool in ("tools/upgrade-image.sh", "tools/root-tier.sh"):
+            self.assertIn(tool, runs(tag["upgrade"]))
+            self.assertIn(f'{tool} "aerieos-rehearsal:$GITHUB_SHA"', runs(reh["image"]))
+        # The bundle and the notes: one script each, run by both.
+        self.assertIn('bash tools/release-pack.sh "$tag" "${tag#v}"', runs(tag["bundle"]))
+        self.assertIn('bash tools/release-pack.sh HEAD "$ver"', runs(reh["bundle"]))
+        self.assertIn('bash tools/release-notes.sh "$TAG" "$GITHUB_REPOSITORY" > notes.md', runs(tag["bundle"]))
+        self.assertIn('bash tools/release-notes.sh "$tag" "$GITHUB_REPOSITORY" > notes.md', runs(reh["bundle"]))
+        self.assertIn('git tag -f "$tag" HEAD', runs(reh["bundle"]))
+        self.assertNotIn("git push", runs(reh["bundle"]))
+        # The agent: signed by the tag's own tool with a key made in the job,
+        # checked against it and refused by the committed one, and handed to
+        # every job that packs it, the OS image's among them.
+        sig = runs(reh["signature"])
+        for part in ('AERIE_RELEASE_PUB="$keys/aerieos-release.pub" python3 tools/sign-agent.py\n', 'rm -f "$keys/seed"',
+                     'AERIE_RELEASE_PUB="$keys/aerieos-release.pub" python3 tools/sign-agent.py --check',
+                     'if python3 tools/sign-agent.py --check > /dev/null; then'):
+            self.assertIn(part, sig)
+        self.assertLess(sig.index('rm -f "$keys/seed"'), sig.index("--check"), "the private half is gone before anything else runs")
+        for name in ("image", "bundle", "appliance"):
+            self.assertEqual(needs(reh[name]), {"signature"}, name)
+        for name in ("image", "bundle"):
+            self.assertIn('AERIE_RELEASE_PUB="$RUNNER_TEMP/rehearsal-key/aerieos-release.pub"', runs(reh[name]), name)
+        self.assertEqual(reh["appliance"]["with"], {"agent-signature": True, "rehearsal-key": True})
+        osi = load("os-image.yml")
+        self.assertEqual(osi["on"]["workflow_call"]["inputs"]["rehearsal-key"], {"type": "boolean", "default": False})
+        self.assertIn('if [ "$REHEARSAL" = true ]; then export AERIE_RELEASE_PUB=', runs(osi["jobs"]["appliance"]))
+        # ...and its image trusts that key in the release key's place, so the
+        # boot enrolls on the signed agent; only under both inputs, before the build.
+        steps = osi["jobs"]["appliance"]["steps"]
+        put = next(s for s in steps if "config/aerieos-release.pub" in str(s.get("run") or ""))
+        self.assertEqual(put["if"], "inputs.agent-signature && inputs.rehearsal-key")
+        self.assertLess(steps.index(put), steps.index(next(s for s in steps if s.get("name") == "Build the image")))
+        self.assertNotIn("rehearsal-key", str(tag), "a tag's own run never names a rehearsal's key")
+        # Each result is a row of the summary and fails the run, and the
+        # header says what only a tag proves.
+        say = reh["manifest"]["steps"][-1]
+        for k in ("SIGNATURE", "IMAGE"):
+            self.assertIn(f'"${k}"', say["run"], k)
+        self.assertTrue({"signature", "image"} <= needs(reh["manifest"]))
+        with open(os.path.join(WF, "release-rehearsal.yml"), encoding="utf-8") as f:
+            self.assertIn("What only a tag can prove stays unproved here", f.read())
+
+    def test_the_bundle_is_packed_with_its_commit_and_the_agent_s_signature(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x"}
+
+        def sh(*a):
+            return subprocess.run(a, cwd=d, env=env, capture_output=True, text=True, check=False)
+        os.makedirs(os.path.join(d, "scripts", "dashboard"))
+        os.makedirs(os.path.join(d, "scripts", "agent"))
+        with open(os.path.join(d, "scripts", "dashboard", "server.py"), "w") as f:
+            f.write("# the dashboard\n")
+        sh("git", "init", "-q")
+        sh("git", "add", "-A")
+        sh("git", "commit", "-q", "-m", "one")
+        pack = os.path.join(WF, "..", "..", "tools", "release-pack.sh")
+        with open(os.path.join(d, "scripts", "agent", "agent.sig"), "w") as f:
+            f.write('{"sig": "made by this run"}\n')
+        r = sh("bash", pack, "HEAD", "1.2.3-dev.4")
+        self.assertEqual((r.returncode, r.stdout), (0, "aerieos-controller-1.2.3-dev.4.tar.gz\n"), r.stderr)
+        with tarfile.open(os.path.join(d, "aerieos-controller-1.2.3-dev.4.tar.gz")) as t:
+            names = t.getnames()
+            rev = t.extractfile(f"{product.SLUG}-1.2.3-dev.4/.release-rev").read().decode().strip()
+            said = t.extractfile(f"{product.SLUG}-1.2.3-dev.4/.release-version").read().decode()
+            signed = t.extractfile(f"{product.SLUG}-1.2.3-dev.4/scripts/agent/agent.sig").read()
+        self.assertIn(f"{product.SLUG}-1.2.3-dev.4/scripts/dashboard/server.py", names)
+        self.assertEqual(rev, sh("git", "rev-parse", "HEAD").stdout.strip())
+        self.assertEqual(said, "1.2.3-dev.4\n", "the bundle says which build it is, which its VERSION file cannot")
+        self.assertEqual(signed, b'{"sig": "made by this run"}\n', "a signature in no commit rides in the bundle")
+        with open(os.path.join(d, "aerieos-controller-1.2.3-dev.4.tar.gz.sha256")) as f:
+            self.assertTrue(f.read().endswith("  aerieos-controller-1.2.3-dev.4.tar.gz\n"))
+        # A tree with no dashboard is no bundle.
+        sh("git", "rm", "-q", "scripts/dashboard/server.py")
+        sh("git", "commit", "-q", "-m", "gone")
+        r = sh("bash", pack, "HEAD", "1.2.3-dev.5")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("the bundle has no scripts/dashboard/server.py", r.stderr)
+
     def test_every_workflow_says_what_its_token_may_do(self):
         # With none said, a job takes the repository's own default, which
         # may be to write: three workflows said nothing.
@@ -586,7 +910,7 @@ esac
         step = next(s for s in build["steps"] if s.get("id") == "ver")
         run = step["run"]
         self.assertIn("bash scripts/aerie version --semver", run)
-        self.assertIn('BB_VERSION_TAG="$tag"', run)
+        self.assertIn('AERIE_VERSION_TAG="$tag"', run)
         self.assertNotIn("rev-list", run)
         self.assertNotIn("describe", run)
         self.assertIn('[ "$v" != "${tag#v}" ]', run)
@@ -632,7 +956,7 @@ esac
         self.assertIn("pull_request", wf["on"])
         lint, unit = wf["jobs"]["lint"], wf["jobs"]["unit"]
         step = next(s for s in lint["steps"] if "scripts/aerie lint" in str(s.get("run") or ""))
-        self.assertEqual(step["env"], {"BB_RELAYED": "1", "BB_LINT_STRICT": "1"})
+        self.assertEqual(step["env"], {"AERIE_RELAYED": "1", "AERIE_LINT_STRICT": "1"})
         # No copy of a check kept beside it: the one list is aerie lint's.
         for own in ("shellcheck -x", "hadolint Dockerfile", "ruff check", "actionlint -color", "docker compose --env-file"):
             self.assertNotIn(own, runs(lint))
@@ -648,7 +972,7 @@ esac
             text = f.read()
         need = text[text.index("    need() { # need TOOL"):]
         need = need[:need.index("\n    }\n")]
-        strict = need[need.index("BB_LINT_STRICT"):]
+        strict = need[need.index("AERIE_LINT_STRICT"):]
         self.assertIn("rc=1", strict[:strict.index("on_node")], "said as a failure before any skip is")
 
     def test_the_suites_run_for_everything_they_test_and_cannot_hold_the_runner(self):
@@ -660,6 +984,47 @@ esac
         job = wf["jobs"]["dashboard"]
         self.assertLessEqual(int(job["timeout-minutes"]), 180)
         self.assertIn("scripts/dashboard/test/run.sh", runs(job))
+        # ...and they wait out a session's gate for the machine's test lock:
+        # longer than run.sh's own wait, which is about what one gate takes,
+        # and with the run itself inside the job's time.
+        step = next(s for s in job["steps"] if "scripts/dashboard/test/run.sh" in str(s.get("run") or ""))
+        wait = int(step["env"]["AERIE_TEST_WAIT_LOCK"])
+        with open(os.path.join(HERE, "..", "test", "run.sh"), encoding="utf-8") as f:
+            own = [int(n) for n in __import__("re").findall(r"\$\{AERIE_TEST_WAIT_LOCK:-(\d+)\}", f.read())]
+        self.assertTrue(own, "run.sh waits for the lock by AERIE_TEST_WAIT_LOCK")
+        self.assertGreaterEqual(wait, 2 * max(own))
+        self.assertLessEqual(wait // 60 + 100, int(job["timeout-minutes"]))
+
+    def test_the_os_image_s_package_cache_is_taken_from_another_snapshot_s_where_its_own_is_missing(self):
+        # A tag reads its own ref's caches and the default branch's, whose
+        # weekly run keys its cache by another snapshot: the exact key alone
+        # was never there for a tag.
+        steps = load("os-image.yml")["jobs"]["appliance"]["steps"]
+        cache = next(s for s in steps if str(s.get("uses", "")).startswith("actions/cache@"))["with"]
+        self.assertEqual(cache["path"], ".mkosi-packages")
+        self.assertTrue(cache["key"].startswith("mkosi-packages-${{ hashFiles("))
+        self.assertEqual(cache["restore-keys"].split(), ["mkosi-packages-"])
+
+    def test_every_artifact_a_tag_s_last_job_reads_is_kept_as_long_as_the_others(self):
+        # The OS image was kept a day and the rest seven, so a failed job
+        # run again the day after found no image to put on the release.
+        def kept(wf, name):
+            for job in load(wf)["jobs"].values():
+                for s in job.get("steps") or []:
+                    if str(s.get("uses", "")).startswith("actions/upload-artifact@") and s["with"]["name"] == name:
+                        return str(s["with"]["retention-days"])
+            self.fail(f"{wf} uploads no {name}")
+        self.assertEqual(kept("build-image.yml", "agent-signature"), "7")
+        self.assertEqual(kept("build-image.yml", "release-bundle"), "7")
+        # A tag's run alone: a branch's push and the weekly rebuild keep theirs a day.
+        self.assertEqual(kept("os-image.yml", "aerieos-os"), "${{ startsWith(github.ref, 'refs/tags/v') && 7 || 1 }}")
+        for wf in ("build-image.yml", "os-image.yml"):
+            with open(os.path.join(WF, wf), encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            for i, ln in enumerate(lines):
+                if ln.strip() == "retention-days: 7":
+                    said = " ".join(x.strip() for x in lines[max(0, i - 12):i] if x.strip().startswith("#"))
+                    self.assertNotIn("A day, the shortest there is", said, f"{wf}:{i + 1} says a day beside seven")
 
 
 if __name__ == "__main__":

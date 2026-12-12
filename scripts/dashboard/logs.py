@@ -5,7 +5,9 @@ Four streams, one file each per container start, because one file per session
 means "what happened on that boot" is answerable by opening a file rather than
 by hunting for a boundary in an appended stream:
 
-    builderbot.log   the boot, and every warning or error after it
+    the boot log     the boot, and every warning or error after it, under the
+                     product's slug ({slug}.log: the name it was first made
+                     under on this install, product.found)
     dashboard.log    the dashboard server's own output, in full
     docker.log       every compose call the Docker manager made
 
@@ -20,6 +22,7 @@ unit for the question anybody actually has ("was that this week?") and a
 crash loop can burn five generations in a minute. The count survives as a
 ceiling for exactly that case, not as the policy.
 """
+import sys
 import io
 import json
 import os
@@ -30,6 +33,9 @@ import threading
 import time
 import zipfile
 from pathlib import Path
+
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product
 
 # What download() needs for the diagnostics, set by server.py: the report
 # aerie diag prints (diag.report), and the audit row a read of it writes.
@@ -45,7 +51,20 @@ _lock = threading.Lock()
 # The streams this container writes. Anything else there is somebody else's and is
 # listed but never pruned or cleared: /logs may be a share the operator put
 # other things in.
-STREAMS = ("builderbot.log", "dashboard.log", "docker.log")
+BOOT = "{slug}.log"
+OTHERS = ("dashboard.log", "docker.log")
+# ...every name a stream of ours has had, for what is ours to prune.
+OURS = (*product.every(BOOT), *OTHERS)
+
+
+def boot_name():
+    """The boot log's file name on this install."""
+    return product.found(log_dir(), BOOT).name
+
+
+def streams():
+    """The streams this install writes, the boot log first."""
+    return (boot_name(), *OTHERS)
 
 DEFAULT_DAYS = 30
 # A ceiling on generations, whatever the day count says. Rotation is per start,
@@ -72,12 +91,12 @@ def log_dir():
     """Where the logs are: the same three-step answer bb_log_dir gives.
 
     Kept in step with lib/common.sh by having the same priority in the same
-    order: an explicit BB_LOG_DIR, then a mounted /logs share, then inside
+    order: an explicit AERIE_LOG_DIR, then a mounted /logs share, then inside
     /config. Two readers of one path have to agree, and the shell half is the
     one that creates it.
     """
-    if os.environ.get("BB_LOG_DIR"):
-        return Path(os.environ["BB_LOG_DIR"])
+    if os.environ.get("AERIE_LOG_DIR"):
+        return Path(os.environ["AERIE_LOG_DIR"])
     if Path("/logs").is_dir():
         return Path("/logs")
     return paths.of("logs") if paths else STATE / "logs"
@@ -114,7 +133,7 @@ def set_days(n):
 
 # --- what is there ---------------------------------------------------------
 
-# builderbot.log, and builderbot.log.3; the generation is the boot count back.
+# dashboard.log, and dashboard.log.3; the generation is the boot count back.
 _GEN = re.compile(r"^(?P<stem>[A-Za-z0-9._-]+?\.log)(?:\.(?P<gen>\d+))?$")
 
 
@@ -141,7 +160,7 @@ def _entries():
             "generation": int(m.group("gen") or 0),
             "bytes": st.st_size,
             "mtime": int(st.st_mtime),
-            "ours": m.group("stem") in STREAMS,
+            "ours": m.group("stem") in OURS,
         })
     out.sort(key=lambda e: (-e["mtime"], e["name"]))
     return out
@@ -228,7 +247,7 @@ def cap_live():
     """Copy-truncate a live stream past LIVE_MAX_BYTES into its next
     generation, shifting the older ones up. How many were cut."""
     d, cut = log_dir(), 0
-    for name in STREAMS:
+    for name in streams():
         live = d / name
         try:
             if live.stat().st_size <= LIVE_MAX_BYTES:
@@ -254,7 +273,8 @@ def sweep():
 # --- taking a copy ---------------------------------------------------------
 
 # What a session's bundle carries: every stream.
-SESSION_STREAMS = STREAMS
+def session_streams():
+    return streams()
 
 
 def session_bytes():
@@ -264,7 +284,7 @@ def session_bytes():
     is "what happened in this session" and the answer is spread across them.
     """
     out = []
-    for name in SESSION_STREAMS:
+    for name in session_streams():
         p = log_dir() / name
         try:
             body = p.read_text(errors="replace")
@@ -295,13 +315,13 @@ def archive_bytes():
         with tarfile.open(fileobj=buf, mode="w:gz") as tar:
             for e in es:
                 with open(d / e["name"], "rb") as f:
-                    info = tarfile.TarInfo(f"builderbot-logs/{e['name']}")
+                    info = tarfile.TarInfo(f"{product.SLUG}-logs/{e['name']}")
                     info.size = e["bytes"]
                     info.mtime = e["mtime"]
                     tar.addfile(info, f)
             for e in ci:
                 with open(e["path"], "rb") as f:
-                    info = tarfile.TarInfo(f"builderbot-logs/{e['arc']}")
+                    info = tarfile.TarInfo(f"{product.SLUG}-logs/{e['arc']}")
                     info.size = e["bytes"]
                     info.mtime = e["mtime"]
                     tar.addfile(info, f)
@@ -321,7 +341,7 @@ def archive_bytes():
 # they were not in the archive and no retention reached them. Both now do.
 
 def ci_dir():
-    return Path(os.environ.get("BB_CI_LOG_DIR") or f"{os.environ.get('DASHBOARD_STATE') or '/config'}/ci-logs")
+    return Path(os.environ.get("AERIE_CI_LOG_DIR") or f"{os.environ.get('DASHBOARD_STATE') or '/config'}/ci-logs")
 
 
 def _ci_entries():
@@ -348,6 +368,12 @@ def _ci_entries():
 
 # ---- the Controller settings' log controls, one call each from the dashboard ----
 
+# The format of diagnostics.json in the download: what whoever is handed
+# the file, or a tool that reads one, checks first. A key added keeps the
+# number; a key that changed its meaning would be the next.
+DIAG_FORMAT = 1
+
+
 def download(what, principal):
     """A download for an administrator: the diagnostics whole (`diag`), the
     whole log archive (`archive`), or the container's own session log.
@@ -355,31 +381,31 @@ def download(what, principal):
     if what == "diag":
         # The controller's diagnostics whole, the report aerie diag prints
         # with what sessions have reported about AerieOS among it, as
-        # one file to keep or hand over (the operator, 24 Sep). Redacted
+        # one file to keep or hand over. Redacted
         # as they always are, and on the audit trail as a read of them
         # through the API is.
         audit(principal, "diag-download", "diagnostics", {})
         # A zip: the report as diagnostics.json, and each conversation a
         # report carries as its own file under conversations/, named on the
         # report, so one with a long conversation does not make the JSON a
-        # file nobody can open (the operator, 2 Oct).
+        # file nobody can open.
         rep = diag_report()
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("diagnostics.json", json.dumps(rep, indent=2) + "\n")
+            z.writestr("diagnostics.json", json.dumps({"format": DIAG_FORMAT, **rep}, indent=2) + "\n")
             for r in rep.get("reports") or [] if isinstance(rep.get("reports"), list) else []:
                 f = (r.get("conversation") or {}).get("file") if isinstance(r, dict) else None
                 if f and conversation_text:
                     text = conversation_text(r.get("id"))
                     if text:
                         z.writestr(f, text)
-        return (time.strftime("builderbot-diagnostics-%Y%m%d-%H%M.zip"), buf.getvalue(), "application/zip"), 200
+        return (time.strftime(f"{product.SLUG}-diagnostics-%Y%m%d-%H%M.zip"), buf.getvalue(), "application/zip"), 200
     if what == "archive":
         data, err = archive_bytes()
         if data is None:
             return {"error": err}, 500
-        return ("builderbot-logs.tar.gz", data, "application/gzip"), 200
-    return ("builderbot-session.log", session_bytes(), "text/plain; charset=utf-8"), 200
+        return (f"{product.SLUG}-logs.tar.gz", data, "application/gzip"), 200
+    return (f"{product.SLUG}-session.log", session_bytes(), "text/plain; charset=utf-8"), 200
 
 
 def verb(act, req):

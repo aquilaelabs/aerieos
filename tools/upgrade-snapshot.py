@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A lived-in /config as this tree's controller writes it, kept as the
-upgrade suite's fixture for this release (R79): every later build is started
+upgrade suite's fixture for this release: every later build is started
 on it by scripts/dashboard/test/upgrade.mjs, which checks the build migrates
 it and keeps everything in it. A release runs this once, commits what it
 writes, and `aerie version release` refuses a version that has none.
@@ -13,8 +13,13 @@ reach (bb, docker, adb, the release and registry checks), and filled through
 its own API, as a person at the dashboard fills it: the owner made on the
 first-run form, accounts with roles everywhere and on projects, three
 projects with a roadmap, bugs, house rules and a wiki each, settings, a
-project's settings, a tool pack made here and a device signed in. The
-passwords are this file's and the addresses example.com. Then it is
+project's settings, a tool pack made here and a device signed in; and, under
+an install key of its own as every real install has one, what is sealed at
+rest and what only a lived-in install holds: a notification's address, a
+git host's token in its person's key store, an account with two-factor
+sign-in, a signing key and its backup password, a design, a change a
+session asked for that waits, and a schedule. The passwords and the key are
+this file's and the addresses example.com. Then it is
 stopped, and its /config and workspace are packed as config.tar.gz beside
 manifest.json, which lists what a later build must still hold and the
 owner's password to sign in with.
@@ -28,12 +33,15 @@ build on both.
 """
 import argparse
 import base64
+import hashlib
+import hmac
 import json
 import os
 import shutil
 import signal
 import socket
 import sqlite3
+import struct
 import subprocess
 import sys
 import tarfile
@@ -46,6 +54,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DASH = ROOT / "scripts" / "dashboard"
+sys.path.append(str(ROOT / "scripts" / "lib"))
+import product  # noqa: E402  (the product's names: the database's file)
 OUT = DASH / "test" / "upgrade"
 
 OWNER = ("owner", "owner-pass-0.5")
@@ -60,6 +70,65 @@ PACK = {"name": "wordy", "label": "Wordy", "about": "Counts words.",
         "install": {"steps": [["sh", "-c", 'mkdir -p "$1/bin"', "x", "{dir}"]]},
         "verbs": {"count": {"about": "Words in a file.", "usage": "FILE",
                             "run": ["{dir}/bin/wordy", "{args}"]}}}
+
+
+# The install key of the snapshot's world: a fixture's, like its passwords.
+INSTALL_KEY = hashlib.sha256(b"the upgrade snapshot's own install key").hexdigest()
+# The account with two-factor sign-in. Its password alone opens nothing, so
+# it is not among PEOPLE, whose passwords a later build is signed in with.
+TWO_FACTOR = ("dee", "dee-pass-0.9")
+# What only a lived-in install holds, as lived_in() makes it and a later
+# build must still hold (the upgrade suite's lived()).
+LIVED = {
+    "webhook": {"name": "hook", "fields": {"url": "https://hooks.example.com/aerie", "header": "X-Token: fixture-0123"}},
+    "forge": {"project": "alpha", "remote": "https://git.example.test/o/alpha.git", "host": "git.example.test",
+              "token": "tok_fixture0123456789"},
+    "design": {"project": "alpha", "theme": "Night", "page": "the settings page"},
+    "held": {"project": "beta", "text": "beta: a plan a session asked for"},
+    "schedule": {"name": "weekly tidy", "cron": "0 4 * * 0"},
+    "signing": {"project": "alpha", "key": "default", "route": "sideload", "backup_password": "a-backup-password",
+                "package": "com.example.app"},
+}
+# The stores a controller keeps under /config that this snapshot does not
+# hold, each with why: what it would take that a scratch controller has not
+# got. A store a module names is in the snapshot, among the kept answers
+# (statefile.CACHES), or here (unit/test_snapshot_stores.py): one added to
+# the code and to none of the three fails, so a new store is either proven
+# to survive an update or said not to be.
+NOT_IN_SNAPSHOT = {
+    **dict.fromkeys(("vms.json",), "a node that hosts VMs"),
+    **dict.fromkeys(("clusters.json", "environments.json", "k3s.json"), "a Kubernetes cluster"),
+    **dict.fromkeys(("discord.json",), "a Discord server"),
+    **dict.fromkeys(("poolkeys.json", "extmounts.json"), "the machine's own disks, on an installed system"),
+    **dict.fromkeys(("firstboot.json", "firstboot-people.json"), "a stick's first boot"),
+    **dict.fromkeys(("move.json", "backup.json", "held.json"), "a move or a backup under way, which no bundle carries"),
+    **dict.fromkeys(("devapps.json", "docker-lan.json", "docker-owners.json", "app.json", "sideapps.json", "old-apps.json",
+                     "nginx.json", "nginx-hostnames.json", "scanners.json"), "Docker, and containers made on it"),
+    **dict.fromkeys(("forge-releases.json", "release-files.json", "release-signing.json"), "a git host's releases"),
+    # Owed: each could be made through the API on a scratch controller and
+    # is not yet. The list only shrinks.
+    **dict.fromkeys(("archived-projects.json", "pinned-projects.json", "project-groups.json", "locked-projects.json",
+                     "custom-commands.json", "pinned-commands.json", "chat.json", "briefs.json", "invites.json", "ftp.json",
+                     "log-prefs.json", "memory-log.json", "reports.json", "findings-log.json", "versions.json",
+                     "forge-hosts.json", "connections.json", "push-rights.json", "pushok.json", "gitcreds-gone.json",
+                     "artifact-pins.json", "tests.json", "transcripts-shared.json", "conversations.json",
+                     "sessions-asked.json", "phone.json", "idle.json", "count.json", "router.json", "packconfig.json",
+                     "packconfig-people.json", "storebackups.json", "paths.json"), "not yet made by the snapshot"),
+}
+# Names the dashboard's code spells that are no store of /config: the
+# tree's own tables, a pack's or an app's manifest, a document it writes
+# for a person, another program's file.
+NOT_STATE = ("agent-words.json", "bbapp.json", "bbtool.json", "bundle.json", "diagnostics.json",
+             "fresh.json", "history.json", "index.json", "manifest.json", "package-lock.json", "seed.json",
+             "toolchains.json", "vm-images.json", "service-images.json", "lab-record.json", "runner-pins.json")
+
+
+def totp(secret, at=None):
+    """The six digits an authenticator shows for `secret` (base32) now."""
+    key = base64.b32decode(secret.replace(" ", "") + "=" * (-len(secret.replace(" ", "")) % 8))
+    h = hmac.new(key, struct.pack(">Q", int((at or time.time()) // 30)), hashlib.sha1).digest()
+    o = h[-1] & 15
+    return str((struct.unpack(">I", h[o:o + 4])[0] & 0x7fffffff) % 10**6).zfill(6)
 
 
 # What fill() sets and a later build must read back unchanged (the upgrade
@@ -85,6 +154,14 @@ class Controller:
 
     def __init__(self, world, version):
         self.world, self.port = world, free_port()
+        # The install's own key, kept beside the state as an install with no
+        # secrets folder keeps it (lib/boot.sh): what seals every value at
+        # rest. It travels in the snapshot, so a later build is started on
+        # the same one (test/upgrade.mjs).
+        keys = world / "config" / ".install-key"
+        keys.mkdir(parents=True)
+        (keys / "key").write_text(INSTALL_KEY + "\n")
+        (keys / "key").chmod(0o600)
         stub = world / "stub"
         stub.mkdir()
         for name in ("aerie", "docker", "adb", "web-ext"):
@@ -101,21 +178,28 @@ class Controller:
             BUILDER_HOME=str(world / "home"), HOME=str(world / "home"),
             TMUX_TMPDIR=str(world / "tmux"), GIT_CONFIG_NOSYSTEM="1",
             GIT_CONFIG_GLOBAL=str(world / "gitconfig"), PATH=f"{stub}:{os.environ.get('PATH', '')}",
-            BB_BIN=str(stub / "bb"), BB_DOCKER_BIN=str(stub / "docker"), BB_ADB_BIN=str(stub / "adb"),
-            BB_WEBEXT_BIN=str(stub / "web-ext"), BB_DOCTOR_FIXTURE=str(world / "doctor.txt"),
-            BB_DEV_DATA_DIR=str(world / "devdata"), BB_ARCHIVE_SPOOL=str(world / "spool"),
-            BB_AGENT_DIR=str(DASH.parent / "agent"), BB_VERSION=version,
-            TC_AUTOCHECK="0", BB_NODE_POLL="3",
-            BB_CLAUDE_LATEST_URL="file:///nonexistent", BB_CLAUDE_CHECK_DELAY="3600",
-            BB_NGINX_CHECK_DELAY="3600",
-            BB_APPS_RELEASES_URL="file:///nonexistent", BB_APPS_BOOT_DELAY="3600",
-            BB_IMAGE_DIGESTS_FILE=str(world / "image-digests.json"), BB_IMAGE_CHECK_DELAY="3600",
-            BUILDERBOT_ROLE="controller", BB_TOKEN="")
+            AERIE_BIN=str(stub / "bb"), AERIE_DOCKER_BIN=str(stub / "docker"), AERIE_ADB_BIN=str(stub / "adb"),
+            AERIE_WEBEXT_BIN=str(stub / "web-ext"), AERIE_DOCTOR_FIXTURE=str(world / "doctor.txt"),
+            AERIE_DEV_DATA_DIR=str(world / "devdata"), AERIE_ARCHIVE_SPOOL=str(world / "spool"),
+            AERIE_AGENT_DIR=str(DASH.parent / "agent"), AERIE_VERSION=version,
+            TC_AUTOCHECK="0", AERIE_NODE_POLL="3",
+            AERIE_NGINX_CHECK_DELAY="3600",
+            AERIE_APPS_RELEASES_URL="file:///nonexistent", AERIE_APPS_BOOT_DELAY="3600",
+            AERIE_IMAGE_DIGESTS_FILE=str(world / "image-digests.json"), AERIE_IMAGE_CHECK_DELAY="3600",
+            AERIE_SIGNING_SECRET_FILE=str(keys / "key"), AERIE_INSTALL_KEY_DIR=str(keys), AERIE_INSTALL_KEY_IN="state",
+            AERIE_INSTALL_KEY_PREVIOUS_FILE=str(keys / "key-previous"),
+            AERIE_ROLE="controller", AERIE_TOKEN="")
         (world / "workspace").mkdir()
-        self.log = open(world / "server.log", "w")
-        self.proc = subprocess.Popen([sys.executable, "-u", str(DASH / "server.py")], env=env,
-                                     stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
+        self.env = env
         self.auth = None
+        self.start()
+
+    def start(self):
+        """The controller started on the world, and answering."""
+        world = self.world
+        self.log = open(world / "server.log", "a")
+        self.proc = subprocess.Popen([sys.executable, "-u", str(DASH / "server.py")], env=self.env,
+                                     stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
         for _ in range(120):
             if self.proc.poll() is not None:
                 raise SystemExit(f"the controller exited:\n{(world / 'server.log').read_text()}")
@@ -148,9 +232,10 @@ class Controller:
         except urllib.error.HTTPError as e:
             return e.code
 
-    def call(self, path, body=None, auth=None, ok=True):
+    def call(self, path, body=None, auth=None, ok=True, bearer=""):
         auth = auth or self.auth
-        headers = {"Authorization": "Basic " + base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode()}
+        headers = {"Authorization": f"Bearer {bearer}" if bearer else
+                   "Basic " + base64.b64encode(f"{auth[0]}:{auth[1]}".encode()).decode()}
         data = None
         if body is not None:
             headers["Content-Type"] = "application/json"
@@ -232,8 +317,11 @@ def fill(c):
         c.call("/api/wiki", {"project": p, "action": "save", "name": "Home", "text": f"# {p}\n\nSee [[Build]].\n"})
         c.call("/api/wiki", {"project": p, "action": "save", "name": "Build", "text": "Run make.\n"})
     # A project's settings, each one off its default so it is stored.
+    # Its color is the person's own, given on the space's card, not a setting.
     for p, want in VALUES["prefs"].items():
-        c.call("/api/prefs", {"project": p, **want})
+        c.call("/api/prefs", {"project": p, **{k: v for k, v in want.items() if k != "color"}})
+        if want.get("color"):
+            c.call("/api/project-color", {"name": p, "color": want["color"]})
     # A tool pack made here, from a pasted bbtool.json.
     staged = c.call("/api/toolpacks", {"action": "preview", "text": json.dumps(PACK)})
     c.call("/api/toolpacks", {"action": "add", "staged": staged.get("staged") or staged.get("id")})
@@ -242,6 +330,65 @@ def fill(c):
                                            "name": "BEA-LAPTOP", "kind": "pc"})
     if not dev.get("token"):
         raise SystemExit(f"the device did not sign in: {dev}")
+
+
+def lived_in(c):
+    """What only a lived-in install holds, made as a person or a session
+    makes it: {what a later build is asked for it by}."""
+    out = {}
+    world = Path(c.world)
+    # A notification's address, the owner's: both fields are sealed at rest.
+    hook = LIVED["webhook"]
+    c.call("/api/profile", {"action": "reach-set", "kind": "webhook", "name": hook["name"], "fields": hook["fields"],
+                            "kinds": [], "on": False})
+    # The owner's own key, and in its store the token of a git host given to
+    # a space (a host of no known kind, so nothing is asked of it).
+    c.call("/api/keys", {"action": "change-mine"})
+    forge = LIVED["forge"]
+    subprocess.run(["git", "-C", str(world / "workspace" / forge["project"]), "remote", "add", "origin", forge["remote"]], check=True)
+    c.call("/api/rename", {"name": forge["project"], "token": forge["token"]})
+    # A design.
+    d = LIVED["design"]
+    c.call("/api/design", {"project": d["project"], "action": "save",
+                           "language": {"themes": [{"name": d["theme"], "mode": "dark", "colors": [
+                               {"name": "bg", "hex": "#101418", "means": "background"},
+                               {"name": "accent", "hex": "#3aa0ff", "means": "links"}]}], "scope": "the app"},
+                           "pages": [{"name": d["page"], "platform": "web", "key": "settings", "blocks": []}]})
+    # A change a session asked for, on a space whose roadmap asks first: it waits.
+    h = LIVED["held"]
+    r = c.call("/api/v1/bb", {"argv": ["roadmap", "add", h["text"]], "project": h["project"]}, ok=False)
+    if r.get("code") != 10:
+        raise SystemExit(f"the session's add was not held: {r}")
+    # A schedule of the administrator's, off, so nothing is queued.
+    sc = LIVED["schedule"]
+    c.call("/api/schedules", {"action": "save", "name": sc["name"], "cron": sc["cron"], "script": "#!/bin/sh\necho tidy\n",
+                              "as": "job", "on": False})
+    # A signing key: its backup password through the API, and the key's
+    # files as the node's keytool leaves them (no node here to make one),
+    # which the next start seals with everything else kept open.
+    sg = LIVED["signing"]
+    c.call("/api/signing", {"action": "backup-password", "project": sg["project"], "new": sg["backup_password"]})
+    kd = world / "config" / "signing" / sg["project"] / sg["key"]
+    kd.mkdir(parents=True, exist_ok=True)
+    (kd / f"{sg['route']}.ks").write_bytes(b"a keystore's bytes, as the fixture has them\n")
+    (kd / f"{sg['route']}.json").write_text(json.dumps({"route": sg["route"], "key": sg["key"], "alias": sg["key"], "backed_up": 1,
+                                                        "sha256": "AB:" * 31 + "AB", "store_pass": "store-pass-fixture"}))
+    # ...and an app's package signed with it.
+    c.call("/api/signing", {"action": "map", "project": sg["project"], "package": sg["package"], "key": sg["key"]})
+    # An account with two-factor sign-in. Its phone is signed in first, since
+    # its password alone opens nothing once the factor is on; a recovery
+    # code is what a later build signs a device in with. No token of the
+    # phone's is written down: the snapshot is in a public repository.
+    name, pw = TWO_FACTOR
+    c.call("/api/users", {"action": "add", "name": name, "password": pw, "role": "user",
+                          "profile": {"full_name": "Dee Example", "email": f"{name}@example.com"}})
+    c.call("/api/v1/device/signin", {"username": name, "password": pw, "name": "DEE-PHONE", "kind": "phone"})
+    begun = c.call("/api/profile", {"action": "2fa-totp-begin"}, auth=TWO_FACTOR)
+    on = c.call("/api/profile", {"action": "2fa-totp-confirm", "code": totp(begun["secret"])}, auth=TWO_FACTOR)
+    if not (on.get("ok") and on.get("recovery")):
+        raise SystemExit(f"two-factor was not turned on: {on}")
+    out["two_factor"] = {"name": name, "password": pw, "recovery": on["recovery"][:2]}
+    return out
 
 
 def manifest(c, version):
@@ -270,13 +417,19 @@ def manifest(c, version):
     for u in users:
         if u.get("devices"):
             m["devices"][u["name"]] = sorted(d["name"] for d in u["devices"])
+    # What is kept sealed, by kind and name and never by value: the list the
+    # Keys page draws. Every row is sealed under the install key.
+    kept = c.call("/api/keys", {"action": "status"})
+    m["install_key"] = {"where": (kept.get("install") or {}).get("where"), "fingerprint": (kept.get("install") or {}).get("fingerprint")}
+    m["kept"] = sorted([r.get("kind"), r.get("name"), bool(r.get("sealed"))] for r in kept.get("kept") or [])
+    m["lived"] = dict(LIVED)
     return m
 
 
 def pack(world, dest):
     """config/ and workspace/ as one tarball, owned by nobody in particular,
     with what a running controller leaves that is not state left out."""
-    db = world / "config" / "builderbot.db"
+    db = product.found(world / "config", "{slug}.db")
     if db.exists():
         con = sqlite3.connect(db)
         con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -338,8 +491,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--version", default=(ROOT / "VERSION").read_text().strip())
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--out", help="write the snapshot's folder under this one, not under the tree's (a trial)")
     a = ap.parse_args()
-    out = OUT / a.version
+    out = (Path(a.out) if a.out else OUT) / a.version
     sys.path.insert(0, str(DASH))
     had = older_state(out, a.version)
     if had is None and (out / "manifest.json").exists() and not a.force:
@@ -350,7 +504,14 @@ def main():
     try:
         c = Controller(world, a.version)
         fill(c)
+        lived = lived_in(c)
+        # Started once more, as an install is between any two days: what a
+        # start does to what it finds (a key laid open is sealed, every
+        # account has its own key) is done before the snapshot is taken.
+        c.stop()
+        c.start()
         m = manifest(c, a.version)
+        m["lived"].update(lived)
         c.stop()
         c = None
         # Only now, with the new one in hand: a run that failed moved nothing.
@@ -360,9 +521,10 @@ def main():
         out.mkdir(parents=True, exist_ok=True)
         pack(world, out / "config.tar.gz")
         (out / "manifest.json").write_text(json.dumps(m, indent=1, sort_keys=True) + "\n")
-        print(f"wrote {out.relative_to(ROOT)}: {len(m['accounts'])} accounts, {len(m['projects'])} projects, "
+        print(f"wrote {out.relative_to(ROOT) if out.is_relative_to(ROOT) else out}: {len(m['accounts'])} accounts, {len(m['projects'])} projects, "
               f"{sum(map(len, m['roadmap'].values()))} roadmap items, {sum(map(len, m['bugs'].values()))} bugs, "
-              f"{len(m['toolpacks'])} tool pack(s), {sum(map(len, m['devices'].values()))} device(s)")
+              f"{len(m['toolpacks'])} tool pack(s), {sum(map(len, m['devices'].values()))} device(s), "
+              f"{len(m['kept'])} sealed value(s) under its install key")
     finally:
         if c:
             c.stop()

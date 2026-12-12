@@ -1,5 +1,6 @@
-"""Three files that two writers can reach at once (the update checks' stamps,
-a space's compose file saved from the Containers page, the move token kept
+"""Four files that two writers can reach at once (the update checks' stamps,
+a space's compose file saved from the Containers page, an instance's env file,
+which is its account's alone to read, the move token kept
 from the first page) are written through statefile's atomic writers: a
 reader always meets one writer's whole content, both writers succeed, and
 no temporary file is left beside the file."""
@@ -135,6 +136,28 @@ class AtomicWrites(unittest.TestCase):
                 self.assertEqual(cf.stat().st_mode & 0o7777, 0o640, "the file keeps its mode")
                 self.only("docker-compose.yml")
         self.assertEqual(seen.bad, [])
+
+    def test_an_instance_s_env_file_is_its_account_s_alone(self):
+        envdir = self.tmp / "devenv"
+        f = envdir / "alpha.env"
+        texts = ["TOKEN=" + "a" * 60000 + "\n", "TOKEN=" + "b" * 60000 + "\n"]
+        old = os.umask(0o022)
+        self.addCleanup(os.umask, old)
+        with mock.patch.object(devapp, "ENVDIR", envdir), \
+                mock.patch.object(devapp, "env_path", lambda p, i=devapp.MAIN: f), \
+                mock.patch.object(devapp, "_bump", lambda: None):
+            with Watcher(f, texts) as seen:
+                for _ in range(ROUNDS):
+                    got = both(lambda: devapp.write_env("alpha", texts[0]), lambda: devapp.write_env("alpha", texts[1]))
+                    self.assertEqual(got, [{"ok": True}, {"ok": True}])
+                    self.assertIn(f.read_text(encoding="utf-8"), texts)
+                    self.assertEqual(f.stat().st_mode & 0o7777, 0o600)
+                    self.assertEqual(sorted(p.name for p in envdir.iterdir()), ["alpha.env"], "nothing is left beside the file")
+            self.assertEqual(seen.bad, [])
+            # One written open before is closed by the next save.
+            os.chmod(f, 0o644)
+            self.assertEqual(devapp.write_env("alpha", "A=1\n"), {"ok": True})
+            self.assertEqual(f.stat().st_mode & 0o7777, 0o600)
 
     def test_the_move_token_kept_from_the_first_page(self):
         tokens = ["A" * 43, "B" * 43]

@@ -1,7 +1,7 @@
-"""Where a session's word on a container is looked for (B649): on every node
+"""Where a session's word on a container is looked for: on every node
 its project names now, the node set and the hosting nodes under Hosts its
 containers on, and on no other, so one left on a node taken off the project
-is the project's still and the session's no longer (the operator, 11 Oct).
+is the project's still and the session's no longer.
 Drives containers.session_verb with devapp's node hooks stood in for."""
 import contextlib
 import os
@@ -48,7 +48,7 @@ class Reach(unittest.TestCase):
         self.assertEqual(self.visited[:2], ["n_own", "n_host"], "its own nodes first, then the hosting node")
 
     def test_the_node_an_instance_was_put_on_is_looked_on(self):
-        # aerie devapp new --node: a node the project neither works on nor
+        # aerie devapp add --node: a node the project neither works on nor
         # names as a host, which the session that made it could not reach.
         self.lives = "n_vps"
         devapp._load = lambda: {"alpha": {"site": {"owner": "alpha", "node": "n_vps"}}}

@@ -1,4 +1,4 @@
-"""The room keeper's prune of build caches by age (R110 step 7): a job's
+"""The room keeper's prune of build caches by age: a job's
 use stamps its project's cache, and cache-clear with older_days drops only
 the ones no job has used for that long."""
 import os
@@ -56,6 +56,17 @@ class CacheAge(unittest.TestCase):
             self.assertEqual(self.clear({"project": bad}), ("failed", 64), bad)
         self.assertTrue(os.path.isdir(beside))
         self.assertEqual(sorted(os.listdir(self.root)), ["fresh", "stale", "unstamped"])
+
+    def test_nothing_in_an_accounts_home_is_removed_whatever_the_job_says(self):
+        from unittest import mock
+        home = tempfile.mkdtemp(prefix="home-")
+        self.addCleanup(shutil.rmtree, home, True)
+        kept = os.path.join(home, ".cache", "aerieos", "u", "x", "project", "stale")
+        os.makedirs(kept)
+        with mock.patch.dict(agent.module("storage").SESSION, {"home": home}):
+            self.assertEqual(self.clear({"project": "stale", "builds": True, "measure": True}), ("succeeded", 0))
+        self.assertTrue(os.path.isdir(kept))
+        self.assertEqual(sorted(os.listdir(self.root)), ["fresh", "unstamped"])
 
     def test_a_link_in_the_store_is_not_followed(self):
         out = tempfile.mkdtemp(prefix="outside-")

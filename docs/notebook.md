@@ -4,8 +4,8 @@ Every space has a page of its own, opened from its card on the Spaces
 page or at `#/spaces/NAME`, and the page is the space's **notebook**: the
 one surface here that both you and a session write. This doc covers the
 page's header and its views, grouped on the view strip as **Overview**
-(Overview, Settings), **Plan** (Roadmap, Bugs), **Code** (Git, Tests,
-Analysis), **Ship** (Artifacts, Docker) and **Docs** (Wiki, Design), and what
+(Overview, Sessions, Permissions, Settings), **Plan** (Roadmap, Bugs), **Code** (Git, Tests,
+Analysis), **Ship** (Artifacts, Docker, VMs, Kubernetes, Discord, Signing) and **Docs** (Wiki, Design), and what
 each one keeps.
 
 ## The page and its views
@@ -14,7 +14,7 @@ each one keeps.
 branch and the node, the session's state as a dot and a word, and its
 actions: **Start agent** (**Open** and the agent's name, in green, while your session
 runs) with the chooser under it, **Shell**, and the rest behind one menu,
-the same menu its card has ([projects.md](projects.md#a-projects-card-and-its-menu)).
+the same menu its card has ([projects.md](projects.md#a-space-s-card)).
 
 **The view strip** under it is two rows: the five groups, and the views of
 the group picked, each group coming back to the view last picked in it.
@@ -23,17 +23,17 @@ bug list lands on it.
 
 | Group | Views | What they keep |
 |---|---|---|
-| Overview | Overview, Settings | The code base, the brief, the rules, what Claude remembers and what a session is sent; the space's settings |
+| Overview | Overview, Sessions, Permissions, Settings | The code base, the brief, the rules, what Claude remembers and what a session is sent; your sessions here ([sessions.md](sessions.md)); what a session may do ([projects.md](projects.md#push-rights), [git-hosts.md](git-hosts.md)); the space's settings |
 | Plan | Roadmap, Bugs | The shared list of work and the bug tracker |
 | Code | Git, Tests, Analysis | The repository, the test registry, the scanner's findings |
-| Ship | Artifacts, Docker | What the space built, and its containers |
+| Ship | Artifacts, Docker, VMs, Kubernetes, Discord, Signing | What the space built and its containers; its VMs ([vms.md](vms.md)), its environments on a cluster ([kubernetes.md](kubernetes.md)), its Discord server ([discord.md](discord.md)) and its signing keys ([building.md](building.md#android-signing-keys)) |
 | Docs | Wiki, Design | The space's wiki, and what it looks like |
 
 ## Overview: what Claude remembers here
 
 **Overview** is the page's first view: the code base, the brief the space
 started from, the rules, what a session is sent (described in
-[sessions.md](sessions.md#telling-a-projects-sessions-about-this-environment)),
+[sessions.md](sessions.md#telling-a-space-s-sessions-about-this-environment)),
 and the **Memories**, what Claude remembers here.
 
 Claude Code keeps memories in `~/.claude/projects/<slug>/memory/`:
@@ -69,7 +69,7 @@ running session is holding what it read then, which is what Save tells it,
 in the one line it spends.
 
 **Settings**, beside Overview in its group, is the space's settings,
-described in [projects.md](projects.md#a-projects-settings).
+described in [projects.md](projects.md#a-space-s-settings).
 
 ## Working in the notebook
 
@@ -279,7 +279,7 @@ split N --into "TITLE" 3 4 --into "TITLE" 7` moves those steps to new items
 in one change, each pointing back at N's details, and `aerie roadmap fold N
 INTO M` makes N a step of M with N's steps following (`INTO M.K` adds N's
 words to step K's details instead); `restore` undoes a fold. A step keeps the
-number it was first given, so `aerie roadmap show R56.9` finds R56's old step 9
+number it was first given, so `aerie roadmap show R4.9` finds R4's old step 9
 wherever it is now, and `aerie roadmap refs` lists every R number or step the
 list's own words name that finds nothing. On the view a step's open row has
 Move to, an item's has Split and Fold into, and in Reorder a step drags onto
@@ -405,9 +405,9 @@ around it moved, and by the time anything can be sent there is nothing unsaved
 left to keep quiet about, which is the next rule.
 
 The view opens the way every view does, the way the Containers page does
-(R109): one row with the search and **History** at the left and **Reorder**
+: one row with the search and **History** at the left and **Reorder**
 and **Add to roadmap** at the right, the box Add unrolls opening under it;
-then what is left to send, shelved and finished as tiles; then a status line
+then what is left to send, shelved and finished, counted on a line; then a status line
 saying whether a session is running and when one last read the list, with
 **Save** and **Revert** at its right while something is staged; then the
 chips that narrow the list, by state and by release, in one band. Reorder and
@@ -558,9 +558,9 @@ run under your author and the space's own credentials: **Fetch**, **Pull**
 (fast-forward only, refused with uncommitted changes) and **Push** (through
 the same path `aerie git push` takes, offered only to a space with push
 rights) at the right of the view's control row, the branch picker at its
-left, what is to push or pull counted in the tiles under it; **Commit all** with a message at the
-top of Changes and **Discard** on each file; **New branch** at the top of
-Branches, **Merge into main** on a branch (from any branch, the way a pull
+left, what is to push or pull counted on the line under it; **Commit all** with a message at the
+top of Changes and **Discard** on each file; a new branch from the branch picker (type a name it does not have) or
+**Branch here** on a commit in History, **Merge into main** on a branch (from any branch, the way a pull
 request's button merges: it lands in a temporary worktree on `main`, so the
 tree does not move and the owner's session need not end; a clash is
 abandoned whole and Send to Claude is what finishes it; nothing touches the
@@ -573,8 +573,8 @@ no other branch has until you say so twice, and says which of the two kinds
 it is: a branch whose commits change nothing `main` lacks is history going,
 not work. Merge into main waits while the copy of `main` here is behind the
 host, and names the pull, because merging into it is how that copy ends up
-both ahead and behind. **A push is read before it goes** (`pushscan.py`,
-R219): the added lines of what it would send are looked at for a token, a
+both ahead and behind. **A push is read before it goes** (`pushscan.py`):
+the added lines of what it would send are looked at for a token, a
 key, a password, a private key block, an address with a password in it, an
 email address or an IP address, in the relay's own repository and never in
 the tree. A session's `aerie git push` with such lines is held: the bell shows
@@ -663,7 +663,7 @@ its size and age, newest first. Everything can be **downloaded**.
 What a session looked with lands in `dist/` too: a reel's sheet under
 `dist/reel/NAME`, a page's shot under `dist/shot` and an emulator's under
 `dist/emu`, each with a record
-of who asked and when (`aerie capture`, R96). Those are not what ships, so the
+of who asked and when (`aerie capture`). Those are not what ships, so the
 list leaves them out and the view draws them as one **Captures** fold, shut,
 saying how many and how long they are kept; open, each row says whose it is
 and offers Download and Remove. The recording and the full-size frames never

@@ -25,6 +25,7 @@ flow of its own with. So a sign-in is asked for on one node, from that
 node's row, and signing out is asked of the same node: `claude auth logout`
 there, as a job.
 """
+import os
 import re
 import sqlite3
 import sys
@@ -32,12 +33,14 @@ import threading
 import time
 
 import agents
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
+import product  # noqa: E402
 
 # The words the card waits for where a flow wants a code pasted back.
 PROMPT = "Paste code"
 
-# Every coding agent's flow reads the same in its job's log (R233 step 6,
-# R234 step 6): its own screens are driven on the node by
+# Every coding agent's flow reads the same in its job's log:
+# its own screens are driven on the node by
 # scripts/lib/login-flow.py from what its row in the agents' table or its
 # pack's manifest says of them (signin.flow), and what comes up the log is
 # that driver's lines, the link on one, a one-time code on another (the
@@ -52,7 +55,7 @@ def flow_of(agent):
     """How an agent's flow reads in its job's log, or None for one that
     signs in nowhere the page can run."""
     a = agents.get(agent)
-    return FLOW if a is not None and a.login_job and agents.flow_of(agent) else None
+    return FLOW if a is not None and a.signs_in else None
 
 
 def pastes(agent):
@@ -110,9 +113,9 @@ CODE_JUNK = re.compile(r"[^!-~]+")
 
 
 class NodeFlow:
-    """The same flow, run on a NODE (roadmap R47).
+    """The same flow, run on a NODE.
 
-    Claude Code is installed where sessions run, and after R47 this container
+    Claude Code is installed where sessions run, and this container
     carries none, so the flow has to happen over there. It is a job of its
     own on the node, under a pty, as that machine's session account; what it
     prints comes back as the job's log and the code goes down on the reply to
@@ -124,11 +127,11 @@ class NodeFlow:
     the card does not know or care which of the two it is talking to.
     """
 
-    def __init__(self, nodes, node_id, job_id, name="", uid="", agent="claude"):
+    def __init__(self, nodes, node_id, job_id, name="", uid="", agent=""):
         self._nodes, self.node, self.job = nodes, node_id, job_id
         self.node_name = name
         self.uid = str(uid or "")          # whose sign-in it is: theirs to type into
-        self.agent = agent if flow_of(agent) else "claude"
+        self.agent = agent if flow_of(agent) else agents.default().id
         self.sent = False
 
     def _log(self):
@@ -167,7 +170,7 @@ class NodeFlow:
                 line = line.strip()
                 if line and not line.startswith("http") and line not in url and not (url and url in line) and (not prompt or prompt not in line):
                     # Without the mark a driver's or a check's line opens with.
-                    why = re.sub(r"^\[(?:aerieos|builderbot)\]\s*", "", line)[-300:]
+                    why = re.sub(rf"^(?:\[{re.escape(product.SLUG)}\]|{product.SAID_RE})\s*", "", line)[-300:]
                     break
             why = why or "the sign-in did not finish"
         return {"running": not done, "url": url,
@@ -186,7 +189,7 @@ class NodeFlow:
                 "on": self.node_name, "job": self.job, "error": why}
 
 
-def start_on_node(nodes, node_id, uid, name="", token="", agent="claude"):
+def start_on_node(nodes, node_id, uid, name="", token="", agent=""):
     """Begin a flow on a node for account `uid`: it replaces that account's
     own, if one was running, and waits a moment for the URL, so the button
     that is already waiting gets the link in its own answer."""
@@ -199,8 +202,8 @@ def start_on_node(nodes, node_id, uid, name="", token="", agent="claude"):
     # aerie login --flow speaks to the controller with. Without one the flow
     # ended and nobody was told, and the next check signed the node out
     # again as stale (16 Sep).
-    a = agents.get(agent) or agents.get("claude")
-    r = nodes.job_add("user:signin", {"node": node_id}, a.login_job,
+    a = agents.get(agent) or agents.default()
+    r = nodes.job_add("user:signin", {"node": node_id}, agents.LOGIN_JOB,
                       {"uid": str(uid), "timeout": 900, "token": str(token or ""), "agent": a.id})
     if r.get("error"):
         return r
@@ -217,7 +220,7 @@ def start_on_node(nodes, node_id, uid, name="", token="", agent="claude"):
 
 
 def resume():
-    """The flows found again after the controller restarted (R227 step 13):
+    """The flows found again after the controller restarted:
     a sign-in is a job on a node, which the restart did not end, and what
     its page draws is read from that job's log, so each one still going is
     its account's flow again, its link shown and its code taken. They were
@@ -231,7 +234,7 @@ def resume():
         if not uid or not j["node"]:
             continue
         n = nodes.node(j["node"]) or {}
-        f = NodeFlow(nodes, j["node"], j["id"], n.get("name") or "", uid=uid, agent=str(j["spec"].get("agent") or "claude"))
+        f = NodeFlow(nodes, j["node"], j["id"], n.get("name") or "", uid=uid, agent=str(j["spec"].get("agent") or agents.default().id))
         with _lock:
             # The newest of an account's, as a new sign-in replaces its own.
             _flows[uid] = f
@@ -272,12 +275,12 @@ def running(uid):
 
 # ---- the row's verbs, one call each from the dashboard -------------------------
 
-def cannot(n, agent="claude"):
+def cannot(n, agent=""):
     """Why a sign-in or a sign-out cannot run on this node now, or "". A
     node that runs SESSIONS, which is the same test session_target makes:
     the agent is installed for the session account and the login lands in
     a home a session reads, and a node with no session half has neither."""
-    a = agents.get(agent) or agents.get("claude")
+    a = agents.get(agent) or agents.default()
     if not n or n.get("kind") != "agent":
         return f"which node? A {a.name} sign-in is made on one node, from its row on the Installed page"
     if n.get("state") != "online":
@@ -289,7 +292,7 @@ def cannot(n, agent="claude"):
     return ""
 
 
-def verb(action, node_id, uid, agent="claude"):
+def verb(action, node_id, uid, agent=""):
     """Start a sign-in for account `uid` to `agent` on the node named, or
     stop the one that is running, once server.py has said this person may
     and that the node is theirs to see. (payload, status)."""
@@ -303,7 +306,7 @@ def verb(action, node_id, uid, agent="claude"):
     return start_on_node(nodes, n["id"], uid, n["name"], token=tok, agent=agent) | {"signin": state(uid)}, 200
 
 
-def sign_out(node_id, uid, agent="claude"):
+def sign_out(node_id, uid, agent=""):
     """Sign account `uid` out of a coding agent on one node: `claude auth
     logout` there for Claude, `codex logout` for Codex, in that account's
     home, as a job. The credential is that machine's, so that machine is the
@@ -313,8 +316,8 @@ def sign_out(node_id, uid, agent="claude"):
     why = cannot(n, agent)
     if why:
         return {"error": why}, 400
-    a = agents.get(agent) or agents.get("claude")
-    r = nodes.job_add("user:signin", {"node": n["id"]}, a.logout_job,
+    a = agents.get(agent) or agents.default()
+    r = nodes.job_add("user:signin", {"node": n["id"]}, agents.LOGOUT_JOB,
                       {"uid": str(uid), "timeout": 120, "agent": a.id})
     if r.get("error"):
         return r, 400

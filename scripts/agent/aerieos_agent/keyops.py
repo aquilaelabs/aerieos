@@ -1,5 +1,5 @@
 """What the controller's signing keys need a jdk or build-tools for, done on
-the project's node (R106, the operator 22 Oct: the controller runs nothing).
+the project's node (the controller runs nothing).
 
 The sign-key job (work.py's sign_key) runs one of these with this node's own
 toolchain store: a keystore checked (inspect), a key made (generate), a key
@@ -95,10 +95,10 @@ def inspect(kt, blob, store_pass, alias, *, work, env, who=None, name="check"):
     An empty alias picks the store's only entry; a store holding several
     asks for one by name rather than guessing which key to sign with."""
     ks = private(work, name, blob, who)
-    argv = [kt, "-list", "-v", "-keystore", ks, "-storepass:env", "BB_SIGN_PASS"]
+    argv = [kt, "-list", "-v", "-keystore", ks, "-storepass:env", "AERIE_SIGN_PASS"]
     if alias:
         argv += ["-alias", alias]
-    code, out = _run(argv, dict(env, BB_SIGN_PASS=store_pass), work, who, 60)
+    code, out = _run(argv, dict(env, AERIE_SIGN_PASS=store_pass), work, who, 60)
     os.unlink(ks)
     if code is None:
         return "", "", "", f"keytool did not run: {out}"
@@ -126,9 +126,9 @@ def generate(kt, alias, cn, password, *, work, env, who=None):
     under `password` as its store and key password both."""
     ks = os.path.join(work, "new.p12")
     code, out = _run([kt, "-genkeypair", "-keystore", ks, "-storetype", "PKCS12",
-                      "-storepass:env", "BB_SIGN_PASS", "-alias", alias, "-keyalg", "RSA",
+                      "-storepass:env", "AERIE_SIGN_PASS", "-alias", alias, "-keyalg", "RSA",
                       "-keysize", "4096", "-validity", "10000", "-dname", f"CN={cn}"],
-                     dict(env, BB_SIGN_PASS=password), work, who, 120)
+                     dict(env, AERIE_SIGN_PASS=password), work, who, 120)
     if code is None:
         return b"", f"keytool did not run: {out}"
     if code != 0 or not os.path.isfile(ks):
@@ -138,12 +138,12 @@ def generate(kt, alias, cn, password, *, work, env, who=None):
 
 def wrap(kt, blob, store_pass, key_pass, alias, new_pass, *, work, env, who=None):
     """(PKCS12 bytes, error): the keystore's key under `new_pass` as its
-    store and key password both, by keytool -importkeystore (R111)."""
+    store and key password both, by keytool -importkeystore."""
     src, dst = private(work, "src", blob, who), os.path.join(work, "dst.p12")
-    code, out = _run([kt, "-importkeystore", "-noprompt", "-srckeystore", src, "-srcstorepass:env", "BB_SRC_PASS",
-                      "-srckeypass:env", "BB_SRC_KEY", "-srcalias", alias, "-destkeystore", dst,
-                      "-deststoretype", "PKCS12", "-deststorepass:env", "BB_NEW_PASS", "-destkeypass:env", "BB_NEW_PASS"],
-                     dict(env, BB_SRC_PASS=store_pass, BB_SRC_KEY=key_pass or store_pass, BB_NEW_PASS=new_pass),
+    code, out = _run([kt, "-importkeystore", "-noprompt", "-srckeystore", src, "-srcstorepass:env", "AERIE_SRC_PASS",
+                      "-srckeypass:env", "AERIE_SRC_KEY", "-srcalias", alias, "-destkeystore", dst,
+                      "-deststoretype", "PKCS12", "-deststorepass:env", "AERIE_NEW_PASS", "-destkeypass:env", "AERIE_NEW_PASS"],
+                     dict(env, AERIE_SRC_PASS=store_pass, AERIE_SRC_KEY=key_pass or store_pass, AERIE_NEW_PASS=new_pass),
                      work, who, 60)
     if code is None:
         return b"", f"keytool did not run: {out}"
@@ -159,11 +159,11 @@ def rotate(apksigner, old, new, *, work, env, who=None):
     out = os.path.join(work, "lineage")
     code, said = _run([apksigner, "rotate", "--out", out,
                        "--old-signer", "--ks", o, "--ks-key-alias", old["alias"],
-                       "--ks-pass", "env:BB_OLD_KS", "--key-pass", "env:BB_OLD_KEY",
+                       "--ks-pass", "env:AERIE_OLD_KS", "--key-pass", "env:AERIE_OLD_KEY",
                        "--new-signer", "--ks", n, "--ks-key-alias", new["alias"],
-                       "--ks-pass", "env:BB_NEW_KS", "--key-pass", "env:BB_NEW_KEY"],
-                      dict(env, BB_OLD_KS=old["store_pass"], BB_OLD_KEY=old.get("key_pass") or old["store_pass"],
-                           BB_NEW_KS=new["store_pass"], BB_NEW_KEY=new.get("key_pass") or new["store_pass"]),
+                       "--ks-pass", "env:AERIE_NEW_KS", "--key-pass", "env:AERIE_NEW_KEY"],
+                      dict(env, AERIE_OLD_KS=old["store_pass"], AERIE_OLD_KEY=old.get("key_pass") or old["store_pass"],
+                           AERIE_NEW_KS=new["store_pass"], AERIE_NEW_KEY=new.get("key_pass") or new["store_pass"]),
                       work, who, 120)
     if code is None:
         return b"", f"apksigner did not run: {said}"
@@ -185,20 +185,20 @@ def sign_apk(tl, src, out, key, prev=None, lineage=b"", *, work, env, who=None):
     key, the key it replaced first with the proof, verified, and its
     certificate checked against the one kept, into `out`."""
     ks = private(work, "key", key["keystore"], who)
-    env = dict(env, BB_KS_PASS=str(key.get("store_pass") or ""),
-               BB_KEY_PASS=str(key.get("key_pass") or key.get("store_pass") or ""))
+    env = dict(env, AERIE_KS_PASS=str(key.get("store_pass") or ""),
+               AERIE_KEY_PASS=str(key.get("key_pass") or key.get("store_pass") or ""))
     first, tail = [], []
     if prev and lineage:
         pks, lin = private(work, "previous", prev["keystore"], who), private(work, "lineage", lineage, who)
-        env.update(BB_PREV_KS=str(prev.get("store_pass") or ""),
-                   BB_PREV_KEY=str(prev.get("key_pass") or prev.get("store_pass") or ""))
+        env.update(AERIE_PREV_KS=str(prev.get("store_pass") or ""),
+                   AERIE_PREV_KEY=str(prev.get("key_pass") or prev.get("store_pass") or ""))
         first = ["--ks", pks, "--ks-key-alias", str(prev.get("alias") or ""),
-                 "--ks-pass", "env:BB_PREV_KS", "--key-pass", "env:BB_PREV_KEY", "--next-signer"]
+                 "--ks-pass", "env:AERIE_PREV_KS", "--key-pass", "env:AERIE_PREV_KEY", "--next-signer"]
         tail = ["--lineage", lin, "--rotation-min-sdk-version", "28"]
     aligned = os.path.join(work, "aligned.apk")
     for argv, what in (([tl["zipalign"], "-p", "-f", "4", src, aligned], "zipalign"),
                        ([tl["apksigner"], "sign", *first, "--ks", ks, "--ks-key-alias", str(key.get("alias") or ""),
-                         "--ks-pass", "env:BB_KS_PASS", "--key-pass", "env:BB_KEY_PASS", *tail,
+                         "--ks-pass", "env:AERIE_KS_PASS", "--key-pass", "env:AERIE_KEY_PASS", *tail,
                          "--out", out, aligned], "apksigner sign")):
         code, said = _run(argv, env, work, who, 600)
         if code is None:

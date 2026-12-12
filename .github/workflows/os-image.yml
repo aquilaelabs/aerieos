@@ -20,6 +20,12 @@ on:
       agent-signature:
         type: boolean
         default: false
+      # A rehearsal's signature (release-rehearsal.yml), made with a key of
+      # its run's own: checked against that key's public half, which the
+      # run hands over as an artifact of its own, never the committed one.
+      rehearsal-key:
+        type: boolean
+        default: false
     # What the build made, by its bytes, for the caller's job that attests
     # the two files a release carries: it takes them as the run's artifact
     # and holds each to these before it attests anything.
@@ -38,6 +44,7 @@ on:
       - "nodes/install-controller.sh"
       - "config/controller-packages.tsv"
       - "scripts/lib/controller-packages.sh"
+      - "tools/iso-screen-walk.py"
       - ".github/workflows/os-image.yml"
 
 permissions:
@@ -94,7 +101,7 @@ jobs:
             done
             return 1
           }
-          apt_tools squashfs-tools dosfstools e2fsprogs fdisk grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools xz-utils qemu-utils python3-pip apt-utils \
+          apt_tools squashfs-tools cryptsetup-bin cpio dosfstools e2fsprogs fdisk grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools xz-utils qemu-utils python3-pip apt-utils \
             python3-setuptools python3-setuptools-scm
           # Debian 13's archive keys, newer than the runner's own keyring
           # package, from the same snapshot the image is pinned to.
@@ -130,10 +137,20 @@ jobs:
       # pinned to a snapshot, so a run on the same snapshot and package set
       # fetches the same packages again. The weekly rebuild's new snapshot,
       # set above, is a new key.
+      #
+      # A run reads its own ref's caches and the default branch's, and no
+      # other's. A tag's ref has none, and the default branch's weekly run
+      # keys its own by the snapshot it set, never the committed one, so the
+      # exact key alone left a tag to fetch every package cold. The newest
+      # cache of any snapshot is taken where the exact one is missing: apt
+      # holds each package in it to the snapshot's signed index, uses the
+      # ones that are still the pinned version and fetches the rest.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0, pinned by commit (R206)
         with:
           path: .mkosi-packages
           key: mkosi-packages-${{ hashFiles('image/SNAPSHOT', 'image/mkosi.conf', 'config/controller-packages.tsv') }}
+          restore-keys: |
+            mkosi-packages-
       # The agent's signature (R227): a node that pinned AerieOS's release key
       # takes an agent update only with it. A release's image takes the one
       # its run made and checks it against the committed key, with the
@@ -145,17 +162,34 @@ jobs:
         with:
           name: agent-signature
           path: scripts/agent
+      - name: The rehearsal's key, where this is a rehearsal's
+        if: inputs.agent-signature && inputs.rehearsal-key
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0, pinned by commit (R206)
+        with:
+          name: rehearsal-release-key
+          path: ${{ runner.temp }}/rehearsal-key
       - name: The agent's signature, checked on a release
         shell: bash
         env:
           SIGNED: ${{ inputs.agent-signature }}
+          REHEARSAL: ${{ inputs.rehearsal-key }}
         run: |
           if [ "$SIGNED" = true ]; then
             bash tools/release-lib.sh "$RUNNER_TEMP/release-lib"
+            if [ "$REHEARSAL" = true ]; then export AERIE_RELEASE_PUB="$RUNNER_TEMP/rehearsal-key/aerieos-release.pub"; fi
             PYTHONPATH="$RUNNER_TEMP/release-lib" python3 tools/sign-agent.py --check
           else
             echo "not a release's build: the agent ships unsigned, as a branch's does (the release key is read on a v* tag alone)"
           fi
+      # ...and a rehearsal's image trusts the key its agent was signed with,
+      # in the release key's place, as a tag's image trusts the release key:
+      # the boot below enrolls the machine as its own node, which pins the
+      # key the controller names, and an agent the rehearsal signed was
+      # refused under the committed one. Never on a tag: the input is the
+      # rehearsal's alone, and this image is published nowhere.
+      - name: The rehearsal's key in the release key's place, in this image alone
+        if: inputs.agent-signature && inputs.rehearsal-key
+        run: cp "$RUNNER_TEMP/rehearsal-key/aerieos-release.pub" config/aerieos-release.pub
       - name: Build the image
         shell: bash
         # For gh's trusted root, which build.sh bakes into the image.
@@ -163,16 +197,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          # The snapshot the image is pinned to has outages apt's own retries
-          # do not outlast. Another try picks up from the packages already in
-          # mkosi's package cache, which --force keeps, so it costs only what
-          # is still missing.
+          # The sources the image is built from have outages apt's own
+          # retries do not outlast: the snapshot it is pinned to, and the
+          # vendors' archives beside it. Another try picks up from the
+          # packages already in mkosi's package cache, which --force keeps,
+          # so it costs only what is still missing. Tried again for any
+          # fetch apt gave up on, whatever the source and whatever the
+          # failure (a 5xx, a timeout, a name that did not resolve), and
+          # for a download of build.sh's own; a build that failed on
+          # anything else ends here, since another try would end the same.
           export MKOSI_PACKAGE_CACHE="$PWD/.mkosi-packages"
           for try in 1 2 3; do
             sudo -E image/build.sh --out out 2>&1 | tee build.log && exit 0
             [ "$try" -lt 3 ] || break
-            grep -qE '^E: Failed to fetch https://snapshot\.debian\.org/.* 50[234] ' build.log || break
-            echo "::warning title=Build the image::snapshot.debian.org is failing: try $try of 3 ended, trying again in ten minutes"
+            grep -qE 'E: Failed to fetch |Temporary failure resolving|Could not resolve|Could not connect to|Connection timed out|Connection failed|^build\.sh: .* (could not be downloaded|gave nothing)' build.log || break
+            echo "::warning title=Build the image::a download the build needs is failing: try $try of 3 ended, trying again in ten minutes"
             sleep 600
           done
           # A failure's last lines as the job's error annotation (its end, under
@@ -220,13 +259,15 @@ jobs:
             out/aerieos-os-*
             out/packages-moved.diff
           if-no-files-found: error
-          # A day, the shortest there is: this is how the image reaches the
-          # boot test and the release job of the same run, and nothing reads
-          # it afterwards (a release's files are on the release). Left at the
-          # default it sat for ninety days, several gigabytes from every tag,
-          # every branch push that touched the image and every weekly
-          # rebuild, and that is what used up the account's Actions storage.
-          retention-days: 1
+          # A day, the shortest there is, wherever no release is made: this
+          # is how the image reaches the boot test of the same run, and
+          # nothing reads it afterwards. Left at the default it sat for
+          # ninety days, several gigabytes from every branch push that
+          # touched the image and every weekly rebuild, and that is what
+          # used up the account's Actions storage. A tag's run keeps it the
+          # seven days its other artifacts are kept, since its release job
+          # reads it, and a job run again days later still finds it.
+          retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 7 || 1 }}
 
   # The image booted before anything of it is published (R160 step 5): the
   # VM disk under QEMU with KVM, the dashboard's port forwarded, and a run
@@ -237,7 +278,7 @@ jobs:
   appliance-boot:
     needs: appliance
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1, pinned by commit (R206)
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0, pinned by commit (R206)
@@ -294,7 +335,15 @@ jobs:
           said="the dashboard did not answer within ten minutes"
           for i in $(seq 1 120); do
             code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://127.0.0.1:7680/ || true)"
-            case "$code" in 200|302|303) echo "the dashboard answered $code after $((i * 5)) s"; kill "$(cat qemu.pid)" || true; exit 0 ;; esac
+            case "$code" in
+              200|302|303)
+                echo "the dashboard answered $code after $((i * 5)) s"; kill "$(cat qemu.pid)" || true
+                # ...from a root read through its dm-verity tree, which the
+                # initramfs says once it has opened the slot.
+                grep -aq "AerieOS: the root is verified, dm-verity over" serial.log || {
+                  echo "the dashboard answered, but the root was not opened through its dm-verity tree"; tail -c 3000 serial.log; exit 1; }
+                exit 0 ;;
+            esac
             # A panic is the answer: stop there rather than wait out the ten
             # minutes while the machine reboots into the same one.
             if grep -aq "end Kernel panic" serial.log 2>/dev/null; then said="the kernel panicked after $((i * 5)) s"; break; fi
@@ -354,6 +403,10 @@ jobs:
                     tail -c 3000 "$2"
                     exit 1
                   }
+                  # The copy in memory is the slot's file whole, so it is
+                  # opened through the same tree.
+                  grep -aq "AerieOS: the root is verified, dm-verity over /dev/loop0" "$2" || {
+                    echo "$3: the root in memory was not opened through its dm-verity tree"; tail -c 3000 "$2"; exit 1; }
                   echo "$3: the dashboard answered $code after $((i * 5)) s"; return 0 ;;
               esac
               if grep -aq "end Kernel panic" "$2" 2>/dev/null; then break; fi
@@ -392,7 +445,7 @@ jobs:
           sudo cp "out/$name.vmlinuz" "$k/vmlinuz"
           sudo cp "out/$name.initrd" "$k/initrd"
           sudo cp "out/$name.release" "$k/release"
-          sudo env BB_OS_WORK=/mnt/bbdata/lib/aerieos-os BB_OS_ESP=/mnt/bbesp PYTHONPATH=scripts/agent \
+          sudo env AERIE_OS_WORK=/mnt/bbdata/lib/aerieos-os AERIE_OS_ESP=/mnt/bbesp PYTHONPATH=scripts/agent \
             python3 -c 'from aerieos_agent.osimage import write_kept_menu, kept_list; assert [r["version"] for r in kept_list()] == ["kept-test"]; write_kept_menu()'
           sudo cat /mnt/bbesp/grub/kept.cfg
           sudo umount /mnt/bbdata /mnt/bbesp
@@ -400,6 +453,53 @@ jobs:
           env_set kept.raw aerie_kept_next=kept-test
           boot kept.raw serial-kept.log "aeriekept=kept-test"
           echo "kept and stick booted ($ver)" | tee -a "$GITHUB_STEP_SUMMARY"
+      # A slot changed after it was sealed does not boot: one byte of the
+      # squashfs's first block, and on another copy one byte of the tree's
+      # top level, each a root the initrd's hash no longer answers for. The
+      # boot must stop saying so and never reach a dashboard.
+      - name: A slot changed by one byte is refused
+        shell: bash
+        run: |
+          set -euo pipefail
+          qcow="$(find out -maxdepth 1 -name 'aerieos-os-*.qcow2' | head -1)"
+          sq="$(find out -maxdepth 1 -name 'aerieos-os-*.root.squashfs' | head -1)"
+          kvm=""; [ -w /dev/kvm ] && kvm="-enable-kvm -cpu host"
+          used="$(od -An -t u8 -j 40 -N 8 "$sq" | tr -d ' ')"
+          tree=$(( (used + 4095) / 4096 * 4096 ))
+          refused() {  # what was changed, the byte's place in the slot, the log
+            local disk="changed.raw" start at
+            qemu-img convert -O raw "$qcow" "$disk"
+            start="$(sfdisk -J "$disk" | jq -r '.partitiontable.partitions[] | select(.name == "bbroot-a") | .start')"
+            at=$(( start * 512 + $2 ))
+            # One bit of one byte, whatever it held.
+            python3 -c 'import sys; d = open(sys.argv[1], "r+b"); d.seek(int(sys.argv[2])); b = d.read(1); d.seek(int(sys.argv[2])); d.write(bytes([b[0] ^ 1])); d.close()' "$disk" "$at"
+            esp="$disk@@$(( $(sfdisk -J "$disk" | jq -r '.partitiontable.partitions[] | select(.name == "esp") | .start') * 512 ))"
+            mcopy -n -i "$esp" ::/grub/grubenv grubenv
+            grub-editenv grubenv set aerie_args="console=ttyS0,115200 loglevel=6"
+            mcopy -o -i "$esp" grubenv ::/grub/grubenv
+            # shellcheck disable=SC2086
+            qemu-system-x86_64 $kvm -m 4096 -smp 2 -machine q35 \
+              -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+              -drive file="$disk",format=raw,if=virtio \
+              -netdev user,id=n0,hostfwd=tcp:127.0.0.1:7680-:7680 -device virtio-net-pci,netdev=n0 \
+              -display none -serial file:"$3" -daemonize -pidfile qemu.pid
+            local said=""
+            for _ in $(seq 1 60); do
+              code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://127.0.0.1:7680/ || true)"
+              case "$code" in 200|302|303) said="booted"; break ;; esac
+              if grep -aq "is not the one this version was built with" "$3" 2>/dev/null; then said="refused"; break; fi
+              sleep 5
+            done
+            kill "$(cat qemu.pid)" || true; sleep 2
+            rm -f "$disk"
+            if [ "$said" != refused ]; then
+              tr -d '\r' < "$3" | sed 's/\x1b\[[0-9;=?]*[A-Za-z]//g' | grep -av '^[[:space:]]*$' | tail -n 80
+              echo "$1 changed by one byte: ${said:-neither a dashboard nor a refusal in five minutes}"; exit 1
+            fi
+            echo "$1 changed by one byte: the boot refused the slot" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          refused "the root's first block" 100 serial-changed-root.log
+          refused "the tree's top level" $(( tree + 4096 + 10 )) serial-changed-tree.log
       # The ISO installs (B766): started as a machine with one blank disk
       # starts it, the installer told its disk on the kernel's line
       # (aerie_install_to, which asks nothing), and the disk it laid out
@@ -453,6 +553,9 @@ jobs:
             case "$code" in
               200|302|303)
                 kill "$(cat qemu.pid)" || true
+                # The disk the installer laid out carries the root whole, its tree with it.
+                grep -aq "AerieOS: the root is verified, dm-verity over" serial-iso-installed.log || {
+                  echo "the installed disk's root was not opened through its dm-verity tree"; tail -c 3000 serial-iso-installed.log; exit 1; }
                 echo "installed from the ISO: the dashboard answered $code after $((i * 5)) s" | tee -a "$GITHUB_STEP_SUMMARY"
                 exit 0 ;;
             esac
@@ -463,6 +566,54 @@ jobs:
           tr -d '\r' < serial-iso-installed.log | sed 's/\x1b\[[0-9;=?]*[A-Za-z]//g' | grep -av '^[[:space:]]*$' | tail -n 200
           echo "the disk the ISO laid out did not reach its dashboard"
           exit 1
+      # The same install as a person at the machine does it: the medium's
+      # Install entry with a screen, a keyboard and a blank disk, the page
+      # that asks for the disk photographed off the VM's screen, the loss
+      # ticked and Install pressed with the keyboard, Restart pressed, and
+      # the disk that made started by the firmware (tools/iso-screen-walk.py).
+      - name: Install from the ISO at the machine's own screen and boot it
+        shell: bash
+        run: |
+          set -euo pipefail
+          iso="$(find out -maxdepth 1 -name 'aerieos-os-*.iso' | head -1)"
+          kvm=""; qkvm=""; [ -w /dev/kvm ] && { kvm="--kvm"; qkvm="-enable-kvm -cpu host"; }
+          truncate -s 24G screen.raw
+          # shellcheck disable=SC2086
+          python3 tools/iso-screen-walk.py "$iso" screen.raw screen-walk $kvm
+          cp screen-walk/serial.log serial-iso-screen.log
+          at="screen.raw@@$(( $(sfdisk -J screen.raw | jq -r '.partitiontable.partitions[] | select(.name == "esp") | .start') * 512 ))"
+          mcopy -n -i "$at" ::/grub/grubenv grubenv-screen
+          grub-editenv grubenv-screen set aerie_args="console=ttyS0,115200 loglevel=6"
+          mcopy -o -i "$at" grubenv-screen ::/grub/grubenv
+          # shellcheck disable=SC2086
+          qemu-system-x86_64 $qkvm -m 6144 -smp 2 -machine q35 \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            -drive file=screen.raw,format=raw,if=virtio \
+            -netdev user,id=n0,hostfwd=tcp:127.0.0.1:7682-:7680 -device virtio-net-pci,netdev=n0 \
+            -display none -serial file:serial-iso-screen-installed.log -daemonize -pidfile qemu-screen.pid
+          for i in $(seq 1 120); do
+            body="$(curl -s -m 5 http://127.0.0.1:7682/ || true)"
+            # The installed machine's first page, which makes the owner: no
+            # longer the installer's, which was the medium's alone.
+            if printf '%s' "$body" | grep -q "Make the first account"; then
+              kill "$(cat qemu-screen.pid)" || true
+              echo "installed from the ISO at the machine's own screen: its first page answered after $((i * 5)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if grep -aq "end Kernel panic" serial-iso-screen-installed.log 2>/dev/null; then break; fi
+            sleep 5
+          done
+          kill "$(cat qemu-screen.pid)" || true
+          tr -d '\r' < serial-iso-screen-installed.log | sed 's/\x1b\[[0-9;=?]*[A-Za-z]//g' | grep -av '^[[:space:]]*$' | tail -n 200
+          echo "the disk installed from the screen did not reach its first page"
+          exit 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2, pinned by commit (R206)
+        if: always()
+        with:
+          name: aerieos-os-screen
+          path: screen-walk/*.png
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2, pinned by commit (R206)
         if: always()
         with:

@@ -1,0 +1,25 @@
+# One word each for listing, removing and making, on every verb: list,
+# remove, add. A verb written with another word still takes it (that word
+# is its own, and scripts that use it keep working); this is the list of
+# where the word people are shown is turned into the verb's own before the
+# verb, or the controller it is relayed to, reads it. A line is the verb
+# (and its subcommand, where the word comes after one), the word shown, and
+# the verb's own; a dash where the verb lists when nothing is said.
+# unit/test_cli_verbs.py holds the help to the words shown.
+capture list ls
+devapp list ls
+devapp add new
+container add new
+emu add create
+sign key add new
+vm add new
+vm snapshot-remove snapshot-rm
+wiki remove rm
+memory remove forget
+changelog remove rm
+rules remove rm
+schedule remove rm
+jobs list -
+nodes list -
+projects list -
+findings list -

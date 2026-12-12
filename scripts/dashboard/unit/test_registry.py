@@ -1,4 +1,4 @@
-"""Projects by id (registry.py, R154): every directory has a number and a
+"""Projects by id (registry.py): every directory has a number and a
 shown name, a directory is never handed out twice, shown names are unique
 among live projects with -2 after a second, a name follows GitHub's rules
 for a repository's, and the trash keeps a project's directory for it."""
@@ -38,8 +38,127 @@ class Registry(unittest.TestCase):
         self.assertTrue(registry.is_project("alpha"))
         self.assertEqual(registry.new_dir("byhand"), "byhand-2", "...and its name is not handed out")
 
+    def test_a_file_that_was_here_and_is_gone_is_no_first_run(self):
+        # A reset moves the state aside while requests are still served: a
+        # listing in that moment records nothing into the emptied folder.
+        registry.sync()
+        for seen in ("written by this process", "read by it"):
+            if seen == "read by it":
+                registry.configure(state=self.tmp, workspace=self.ws, write_json=write_json)
+                self.assertIn("alpha", registry.sync()["projects"])
+            aside = Path(self.tmp) / "aside.json"
+            os.rename(registry.FILE, aside)
+            self.assertEqual(registry.sync()["projects"], {}, seen)
+            self.assertFalse(registry.FILE.exists(), f"{seen}: nothing is written back")
+            os.rename(aside, registry.FILE)
+        # A new process on a folder with no file is the first run.
+        os.unlink(registry.FILE)
+        registry.configure(state=self.tmp, workspace=self.ws, write_json=write_json)
+        self.assertIn("alpha", registry.sync()["projects"])
+        self.assertTrue(registry.FILE.exists())
+
+    def test_a_listing_cut_short_is_no_answer_and_purges_nothing(self):
+        # A share that drops half-way through the listing (ESTALE, ENOTCONN):
+        # the spaces not reached yet are not gone, and a purge has no way back.
+        for name in ("beta", "gamma"):
+            (self.ws / name).mkdir()
+        registry.sync()
+        real = os.scandir
+
+        class Entry:
+            def __init__(self, e):
+                self.name, self._e = e.name, e
+
+            def is_dir(self):
+                if self.name == "beta":
+                    raise OSError(116, "Stale file handle")
+                return self._e.is_dir()
+
+        class Cut:
+            def __init__(self, top):
+                self._it = real(top)
+
+            def __enter__(self):
+                return (Entry(e) for e in sorted(self._it, key=lambda e: e.name))
+
+            def __exit__(self, *a):
+                self._it.close()
+        registry.os.scandir = Cut
+        self.addCleanup(setattr, registry.os, "scandir", real)
+        before = registry.FILE.read_text()
+        ps = registry.sync()["projects"]
+        self.assertEqual({k: r["state"] for k, r in ps.items() if k != "old-2"}, {"alpha": "live", "beta": "live", "gamma": "live"})
+        self.assertEqual(registry.FILE.read_text(), before, "nothing was written")
+        self.assertIn("gamma", registry.taken_dirs(), "a name on record is still taken")
+        # The listing that fails outright, the same.
+
+        def gone(top):
+            raise OSError(107, "Transport endpoint is not connected")
+        registry.os.scandir = gone
+        self.assertEqual(registry.sync()["projects"]["gamma"]["state"], "live")
+        # ...and on a first run nothing is recorded from it, so the folders are taken in once it reads.
+        os.unlink(registry.FILE)
+        registry.configure(state=self.tmp, workspace=self.ws, write_json=write_json)
+        self.assertEqual(registry.sync()["projects"], {})
+        self.assertFalse(registry.FILE.exists())
+        registry.os.scandir = real
+        self.assertEqual(sorted(k for k, r in registry.sync()["projects"].items() if r["state"] == "live"), ["alpha", "beta", "gamma"])
+
+    def test_a_change_holds_the_file_against_other_processes_and_a_look_does_not(self):
+        # A verb adopting a folder from a shell writes the same file: every
+        # read, change and save here is under the file's own lock, and a
+        # listing that changes nothing asks for no lock at all.
+        statefile = registry.statefile
+        held, asked, real_flock = [], [], statefile._flock
+
+        def writing(p, d, mode=0o644):
+            ent = statefile._locks.get(os.fspath(registry.FILE))
+            held.append(bool(ent and ent[2] is not None))
+            write_json(p, d)
+
+        def flock(key):
+            asked.append(key)
+            return real_flock(key)
+        statefile._flock = flock
+        self.addCleanup(setattr, statefile, "_flock", real_flock)
+        registry.configure(state=self.tmp, workspace=self.ws, write_json=writing)
+        registry.sync()
+        self.assertEqual(held, [True], "the first run's save")
+        (self.ws / "beta").mkdir()
+        registry.claim("beta", "Beta")
+        registry.set_name("beta", "Beta Two")
+        registry.mark("beta", "trashed")
+        registry.note_project("alpha", "p1")
+        self.assertEqual(held, [True] * 5)
+        registry.sync()                      # beta's folder is still there: live again, and saved
+        self.assertEqual(held, [True] * 6)
+        del asked[:]
+        for _ in range(3):
+            registry.sync()
+            registry.taken_dirs()
+            registry.get("alpha")
+        self.assertEqual(asked, [], "a look that changes nothing takes no lock on the file")
+
+    def test_a_save_starts_from_what_another_process_wrote_since_the_request_looked(self):
+        statefile = registry.statefile
+        self.addCleanup(statefile.end_request)
+        registry.sync()
+        statefile.begin_request()
+        self.assertIn("alpha", registry.sync()["projects"])
+        # The shell's verb, meanwhile: a folder adopted, written by another process.
+        d = json.loads(registry.FILE.read_text())
+        d["projects"]["theirs"] = {"id": d["next"], "name": "theirs", "state": "live", "at": 1}
+        d["next"] += 1
+        registry.FILE.write_text(json.dumps(d))
+        (self.ws / "theirs").mkdir()
+        (self.ws / "mine").mkdir()
+        r = registry.claim("mine", "mine")
+        on_disk = json.loads(registry.FILE.read_text())["projects"]
+        self.assertEqual({k for k, v in on_disk.items() if v["state"] == "live"}, {"alpha", "theirs", "mine"})
+        self.assertNotEqual(r["id"], on_disk["theirs"]["id"], "and no id is handed out twice")
+
     def test_an_empty_workspace_is_a_disk_not_there_not_every_project_gone(self):
-        # B595: a purge has no way back, and the disk may only be late.
+        # A purge has no way back, and the disk may only be late.
         (self.ws / "beta").mkdir()
         registry.sync()
         shutil.rmtree(self.ws)
@@ -61,11 +180,28 @@ class Registry(unittest.TestCase):
         registry.mark("gone", "purged")
         self.assertEqual(registry.new_dir("gone"), "gone-2", "deleted for good still counts")
         self.assertEqual(registry.new_dir("fresh"), "fresh")
-        # What the New project dialog reads to say so before Create (B63).
+        # What the New project dialog reads to say so before Create.
         taken = registry.taken_dirs()
         self.assertIn("gone", taken, "a purged directory is listed as taken")
         self.assertIn("alpha", taken)
         self.assertNotIn("fresh", taken)
+
+    def test_two_directories_that_would_share_memories_are_never_both_handed_out(self):
+        # A memory and a conversation are kept under the directory's path
+        # with every character but a letter or a digit read as a dash, so
+        # web.app and web-app are one there: the second is numbered.
+        registry.sync()
+        registry.claim("web.app", "web.app")
+        self.assertEqual(registry.new_dir("web-app"), "web-app-2")
+        self.assertEqual(registry.new_dir("web_app"), "web_app-2")
+        self.assertEqual(registry.new_dir("WEB.APP"), "WEB.APP-2")
+        self.assertEqual(registry.new_dir("webapp"), "webapp", "a name that reads apart is its own")
+        registry.claim("web-app-2", "web-app")
+        self.assertEqual(registry.new_dir("web_app"), "web_app-3", "and the number passes one alike it too")
+        self.assertEqual(registry.new_dir("web.app.2"), "web.app.2-2")
+        # A space's own key is made the same way.
+        self.assertEqual(registry.claim_repos("web_app")["key"], "web_app-3")
+        self.assertEqual((registry.alike("a.b/c_d"), registry.alike("A-B-C-D")), ("a-b-c-d", "a-b-c-d"))
 
     def test_shown_names_are_unique_among_live_repositories(self):
         registry.sync()
@@ -110,10 +246,10 @@ class Registry(unittest.TestCase):
         self.assertEqual(registry.sync()["projects"]["alpha"]["state"], "live", "moved back: it")
 
     def test_names_follow_githubs_rules_for_a_repository(self):
-        # the operator, 9 Oct: a rename to "Turing Lens" kept the space
-        self.assertEqual(registry.clean_name("Turing Lens"), "Turing-Lens")
+        # a rename to "Tundra Lens" kept the space
+        self.assertEqual(registry.clean_name("Tundra Lens"), "Tundra-Lens")
         self.assertEqual(registry.clean_name("  My   App\n\x07 "), "My-App")
-        self.assertEqual(registry.clean_name("Clanker-Detector"), "Clanker-Detector")
+        self.assertEqual(registry.clean_name("Clatter-Detector"), "Clatter-Detector")
         self.assertEqual(registry.clean_name("a__b.c"), "a__b.c")
         self.assertEqual(registry.clean_name("café crème!"), "caf-cr-me")
         self.assertEqual(registry.clean_name(".."), "")
@@ -121,17 +257,17 @@ class Registry(unittest.TestCase):
         self.assertEqual(len(registry.clean_name("x" * 200)), registry.NAME_MAX)
         self.assertEqual(registry.NAME_MAX, 100)
         registry.sync()
-        self.assertEqual(registry.set_name("alpha", "Turing Lens")["name"], "Turing-Lens")
+        self.assertEqual(registry.set_name("alpha", "Tundra Lens")["name"], "Tundra-Lens")
 
     def test_a_name_stored_before_the_rule_is_brought_to_it(self):
         registry.sync()
         d = json.loads(registry.FILE.read_text())
-        d["projects"]["alpha"]["name"] = "Turing Lens"
+        d["projects"]["alpha"]["name"] = "Tundra Lens"
         registry.FILE.write_text(json.dumps(d))
         registry._cache.update(mtime=None, data=None)
         registry.sync()
-        self.assertEqual(registry.label("alpha"), "Turing-Lens")
-        self.assertEqual(registry.resolve("Turing-Lens"), "alpha")
+        self.assertEqual(registry.label("alpha"), "Tundra-Lens")
+        self.assertEqual(registry.resolve("Tundra-Lens"), "alpha")
 
 
 if __name__ == "__main__":

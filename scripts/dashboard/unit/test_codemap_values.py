@@ -1,5 +1,5 @@
 """aerie map find names a value declared in a file of the index when no
-function or type has the name (report #66, B527): a Kotlin table in a
+function or type has the name (report #66): a Kotlin table in a
 companion object, a python module's constant, a shell variable."""
 import importlib.util
 import os
@@ -48,9 +48,9 @@ class ValueDecls(unittest.TestCase):
 
 
 class ABundleIsNotRead(unittest.TestCase):
-    """B804: a name nothing defines was looked for as a page-level let in
+    """A name nothing defines was looked for as a page-level let in
     every page script, a one-line bundle the index skips among them, and
-    code_only over Shebang-DevBoard's 290 kB xterm.js took fifty seconds."""
+    code_only over a space's 290 kB xterm.js took fifty seconds."""
 
     def test_a_minified_page_script_is_skipped_at_once(self):
         root = Path(tempfile.mkdtemp())
@@ -64,8 +64,25 @@ class ABundleIsNotRead(unittest.TestCase):
         self.assertEqual(codemap.page_bindings(idx, root, "lost"), [])
 
 
+class ADefAndALetOfOneName(unittest.TestCase):
+    """A python def and a page script's let of the same name, and find
+    answered the def alone, leaving out where the page variable lives."""
+
+    def test_both_are_listed(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        (root / "web").mkdir()
+        (root / "web" / "page-state.js").write_text('"use strict";\nlet active = null;\n')
+        (root / "bell.py").write_text("def active(r):\n    return r\n")
+        idx = {"defs": [{"name": "active", "file": "bell.py", "line": 1, "end": 2, "kind": "def", "parent": ""}],
+               "files": {"web/page-state.js": {"lang": "js"}, "bell.py": {"lang": "py"}}}
+        got = codemap.q_find(idx, "active", root=root)
+        self.assertEqual([g.split("  ")[0] for g in got if not g.startswith("    ")], ["bell.py:1 to 2", "web/page-state.js:2"], got)
+        self.assertIn("page-level let", got[-1])
+
+
 class TheSummary(unittest.TestCase):
-    """B806: the summary counted every file the brace scanner reads as js,
+    """The summary counted every file the brace scanner reads as js,
     so a Kotlin tree read as 44 js, and named a file it could not write."""
 
     def test_counted_by_extension_and_said_unkept_when_it_was_not_written(self):

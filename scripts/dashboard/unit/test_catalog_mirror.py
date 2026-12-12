@@ -1,4 +1,4 @@
-"""A mirror of the vetted catalog (R169 step 6): tools/catalog-mirror.py
+"""A mirror of the vetted catalog: tools/catalog-mirror.py
 makes one from a signed index, the controller imports it only when the
 signature is the maintainers' and every pinned repository is in it, refuses
 an older one, answers its index when the catalog does not, and fetches a
@@ -48,15 +48,17 @@ class Mirror(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
+        # A catalog asked behind a read lands before the folder goes.
+        self.addCleanup(catalogindex.settle)
         self.priv = ed25519.Ed25519PrivateKey.generate()
         pub = self.priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         pubfile = os.path.join(self.d, "catalog.pub")
         with open(pubfile, "w") as f:
-            f.write("builderbot-catalog-ed25519 " + pub.hex() + "\n")
+            f.write(f"{catalogindex.product.ORIGIN}-catalog-ed25519 " + pub.hex() + "\n")
         was = catalogindex.PUB_FILE
         catalogindex.PUB_FILE = pubfile
         self.addCleanup(setattr, catalogindex, "PUB_FILE", was)
-        for seam in ("BB_TOOLPACKS_FILE_URLS",):
+        for seam in ("AERIE_TOOLPACKS_FILE_URLS",):
             os.environ[seam] = "1"
             self.addCleanup(os.environ.pop, seam, None)
         self.state = os.path.join(self.d, "state")
@@ -100,7 +102,7 @@ class Mirror(unittest.TestCase):
         with open(os.path.join(c, "index.json"), "wb") as f:
             f.write(data)
         with open(os.path.join(c, "index.sig"), "w") as f:
-            f.write("builderbot-catalog-ed25519-signature " + (sign_with or self.priv).sign(data).hex() + "\n")
+            f.write(f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + (sign_with or self.priv).sign(data).hex() + "\n")
         return c
 
     def make(self, catalog_dir):
@@ -133,6 +135,12 @@ class Mirror(unittest.TestCase):
         # The catalog not answering: the mirror's index answers.
         def down(u):
             raise OSError("no route")
+        # The mirror answers at once while the catalog is asked behind it,
+        # and the read after says it did not answer.
+        first = catalogindex.index("https://catalog.example/", opener=down)
+        self.assertTrue(first["index"]["mirror"])
+        self.assertEqual(first["error"], "")
+        catalogindex.settle()
         r = catalogindex.index("https://catalog.example/", opener=down)
         self.assertIn("did not answer", r["error"])
         self.assertTrue(r["index"]["mirror"])
@@ -215,7 +223,7 @@ class Mirror(unittest.TestCase):
         with tarfile.open(good) as src, tarfile.open(bad, "w:gz") as dst:
             for m in src.getmembers():
                 if m.name.endswith("index.json") or m.name.endswith("index.sig"):
-                    body = data if m.name.endswith("index.json") else ("builderbot-catalog-ed25519-signature " + key.sign(data).hex() + "\n").encode()
+                    body = data if m.name.endswith("index.json") else (f"{catalogindex.product.ORIGIN}-catalog-ed25519-signature " + key.sign(data).hex() + "\n").encode()
                     m.size = len(body)
                     import io
                     dst.addfile(m, io.BytesIO(body))

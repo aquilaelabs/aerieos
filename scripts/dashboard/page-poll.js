@@ -12,6 +12,10 @@
 // ---- the status poll ----------------------------------------------------
 
 let bootSeen = null;                      // which run of the container this page saw
+let buildSeen = null;                     // which build of the controller this page was served by
+// The build a status read names, as the revs poll names it (server.build_id):
+// its commit, or its version where it carries no commit; "" for an unstamped one.
+const buildOf = s => s?.image?.rev || s?.image?.version || "";
 let preStatusUsed = false;                // the head's early fetch: once only
 
 // A read the head began for the page the address names (preGets), shared
@@ -24,7 +28,7 @@ let preStatusUsed = false;                // the head's early fetch: once only
 let bootDrawn = false;
 function bootFetch(url){
   const p = preGets[url];
-  if (!p) return fetch(url);
+  if (!p) return readFetch(url);
   if (bootDrawn) p.finally(() => { if (preGets[url] === p) delete preGets[url]; });
   return p.then(r => r.clone());
 }
@@ -33,16 +37,16 @@ function bootReadsDone(){
   setTimeout(() => { for (const k of Object.keys(preGets)) delete preGets[k]; }, 5000);
 }
 
-// ---- what a page reads (R9 step 2) ----------------------------------------
+// ---- what a page reads ----------------------------------------
 // Every read a page or a notebook view makes for what it draws goes through
-// reading(), so each has the same sequence guard: one read of a kind at a
+// reading, so each has the same sequence guard: one read of a kind at a
 // time, and a read asked for while one is out made once more when it lands
 // (the newest ask's), never stacked beside it: a token can move several
 // times a second while a job runs, and every move asked again. Each answer
 // lands and is drawn in the order asked, so a page whose reads are asked for
-// faster than they answer still draws each (B154). Landing moves the kind's
-// revision, which a page's live key reads with readRev() in place of a
-// counter of its own; readMoved() moves it for a change the page draws
+// faster than they answer still draws each. Landing moves the kind's
+// revision, which a page's live key reads with readRev in place of a
+// counter of its own; readMoved moves it for a change the page draws
 // that no read brought (a pick, a draft, a fold).
 const readings = new Map();
 function readingOf(key){
@@ -71,10 +75,10 @@ function reading(key, fn, {join = 0, about = ""} = {}){
   // A read that throws still lets the one asked meanwhile be made, and its
   // failure is its own asker's, said where nobody catches it (sayUnheard).
   // A read may leave its answer unlanded when a newer ask is already
-  // waiting (overtaken(): its answer is about an earlier moment, and a page
+  // waiting (overtaken: its answer is about an earlier moment, and a page
   // that builds a draft from what it reads would build it from that), but
   // never two in a row, so a page asked faster than it answers still lands
-  // one answer in two (B154). It says so by returning false, and whoever it
+  // one answer in two. It says so by returning false, and whoever it
   // was for is answered by the read after it.
   r.busy = (async () => {
     try{
@@ -121,7 +125,7 @@ function readMoved(key){ readingOf(key).rev++; }
 function readKept(key, url, {land, keep, err, after}){
   return reading(key, async () => {
     try{
-      const j = await getJSON(url);
+      const j = await getLast(url, () => readKept(key, url, {land, keep, err, after}));
       if (j.unreached) throw new Error(j.error);
       err(j.error || "");
       await land(j);
@@ -131,6 +135,17 @@ function readKept(key, url, {land, keep, err, after}){
     }
     after?.();
   });
+}
+
+// A page whose read failed: what went wrong in one line, with Try again
+// beside it, which makes the read again. The page was one red line
+// until its revision token moved, which on nginx and Storage is rare, and a
+// proxy's 502 for a moment was enough to leave it there.
+function readFailed(said){
+  return `<div class="field"><div class="notice bad readfail">${esc(said)} <button type="button" class="link" data-readagain>Try again</button></div></div>`;
+}
+function wireReadAgain(root, again){
+  root.querySelectorAll("[data-readagain]").forEach(b => b.onclick = () => again());
 }
 
 // Terminal tabs whose session we have actually watched running.
@@ -169,15 +184,15 @@ function reapDeadTerminals(){
 
 let refreshBusy = false;     // a poll is out
 let refreshAgain = false;    // ...and somebody asked for another while it was
-// ...and who is waiting on that other one: an `await refresh()` asked while a
+// ...and who is waiting on that other one: an `await refresh` asked while a
 // poll was out resolved at once, on the state from before, so a project's
 // settings Save read "what is saved now" from a poll sent before somebody
-// else's save and wrote over it unseen (B100). It resolves when the read
+// else's save and wrote over it unseen. It resolves when the read
 // asked for has landed.
 let refreshWaiters = [];
 // How many action answers applyNow has adopted: a poll sent before the last
 // of them was read before that action, so its reply is older than the rows
-// on screen (B294).
+// on screen.
 let adoptSeq = 0;
 
 async function refresh(){
@@ -201,25 +216,34 @@ async function refresh(){
   let fetched = false;     // the container answered; what failed is this page
   let answered = false;    // the controller itself answered, if only with an error
   try{
-    const r = preStatusUsed ? await fetch("/api/status")
+    const r = preStatusUsed ? await readFetch("/api/status")
                             : (preStatusUsed = true, await preStatus);
     // A proxy in front answers for a controller that is not there.
     answered = ![502, 503, 504].includes(r.status);
     // Signed out (the cookie expired, or the secret rotated): go to the
     // login page rather than showing a dead dashboard with a red dot.
     if (r.status === 401){ location.href = "/login?next=%2F"; return; }
-    // A role of this account requires a second factor it has not set up
-    // (R127): the setup page before anything else.
+    // A role of this account requires a second factor it has not set up:
+    // the setup page before anything else.
     if (r.status === 403 && (await r.clone().json().catch(() => ({}))).two_factor_setup){ location.href = "/login/setup"; return; }
     if (!r.ok) throw new Error("HTTP " + r.status);
     const got = await r.json();
     // An action's own answer was adopted while this poll was out: this
     // reply was read before that action, and drawing it put the row back
-    // the way it was until the next poll, a locked padlock after an unlock
-    // (B294). Dropped, and a fresh one asked for.
+    // the way it was until the next poll, a locked padlock after an unlock.
+    // Dropped, and a fresh one asked for.
     if (adoptSeq !== adoptedBefore){ refreshAgain = true; return; }
     state = got;
-    agentsAdopt(state.pack_agents);
+    // Who is signed in is known from here: what the tab keeps is theirs (lastCheck).
+    lastCheck();
+    // The marks a press holds until its save is answered, laid on this
+    // answer before anything draws from it. The cards' own draw lays them
+    // too, but a layout taken on from another browser and a dead terminal's
+    // tab closed both draw the panes ahead of it, and drew the Spaces page
+    // from what the server still had: a group gone for that one draw, which
+    // put a chip pressed on it back to All.
+    projHeldLay();
+    agentsAdopt(state.agents_table);
     // A new run of the container under this page, noticed here or by the
     // revs poll, whichever answers first: its code is what that run serves,
     // so the page starts again rather than carrying on with the old code.
@@ -229,6 +253,11 @@ async function refresh(){
     // The reloaded page opens the changelog itself, and its tabs come from
     // the layout the server pruned of this container's dead sessions at boot.
     if (state.boot && bootSeen && state.boot !== bootSeen){ restartSeen(); return; }
+    // ...and another build under the same run: a bare-metal update restarts
+    // the controller's service alone, the machine and its first process as
+    // they were, so the run reads the same and the code served does not. The
+    // same build started again is no news, and the page carries on.
+    if (buildOf(state) && buildSeen && buildOf(state) !== buildSeen){ restartSeen(); return; }
     welcomeOnce();
     fetched = true;
     dropGoneNotebooks();
@@ -259,18 +288,19 @@ async function refresh(){
       if (shells.length) shells.forEach(t => dropTab(t.id));
     }
     if (state.boot) bootSeen = state.boot;
+    if (buildOf(state)) buildSeen = buildOf(state);
     // After the boot check above, which drops every Claude tab on a restart:
     // this would otherwise be reaping tabs that have already gone.
     reapDeadTerminals();
     if ($("dot").classList.contains("off")) $("dot").classList.remove("off");
     setAttr($("dot"), "aria-label", null);
     // The container's hostname, which answers "which AerieOS am I looking
-    // at", and on the ordinary box, where the container is called builderbot,
+    // at", and on a box whose container is called by the product's own name
     // answers it with the word already three inches to its left. Two of the
     // same word reads as a rendering fault rather than as information, so it
-    // is shown only when it says something the title does not.
-    const host = state.host || "";
-    setText($("host"), host.toLowerCase() === "builderbot" ? "" : host);
+    // is shown only when it says something the title does not (the server
+    // says which, host_is_name).
+    setText($("host"), state.host_is_name ? "" : state.host || "");
     // The word that tells two dashboards apart: on when dev features, the
     // ones not yet vetted, are offered here, which production never has.
     setHidden($("devtag"), !state.settings?.settings?.offer_unvetted?.value);
@@ -321,6 +351,16 @@ async function refresh(){
     awayEnd();
     lastOkAt = Date.now();
   }catch(e){
+    // A read cut short as the page goes (a reload, a new address) is no
+    // failure of the poll: every engine runs this catch on the way out
+    // (pageGoes). A read held past its limit comes as a TimeoutError, and
+    // counts.
+    if (e?.name === "AbortError" || pageGoing) return;
+    // A read that did not land while the page was hidden, or in the first
+    // seconds after it came back, is the browser's doing and not AerieOS's:
+    // a phone freezes a hidden page's reads and takes a moment to have its
+    // network again. It counts for nothing and is asked again soon.
+    if (!answered && backGrace()){ backAgain = true; return; }
     pollFails++;
     // Away for a restart: said calmly, and asked again soon (awayCalm).
     if (!answered && awayCalm()) return;
@@ -339,15 +379,17 @@ async function refresh(){
     // Two different failures end up here, and they want different words: a
     // fetch that never landed is the box or the network, a payload that
     // arrived and then broke this page is a bug in this file. Calling the
-    // second "not reaching the container" sends whoever reads it to check
-    // the wrong machine.
+    // second "not reaching AerieOS" sends whoever reads it to check the
+    // wrong machine. The first carries no reason: a browser's word for a
+    // fetch that did not land says nothing a person can act on, and the
+    // console has it. The words name AerieOS, which every edition is.
     const n = `${pollFails} poll${pollFails === 1 ? "" : "s"} failed in a row`;
     const why = `Last reason: ${e && e.message ? e.message : e}`;
     // Said under the header from the second failure on (the light alone was
     // a tooltip, 11 Oct): one failed poll is a blip, two is a state.
     const said = fetched
-      ? `the container answers, but this page fails on its answer: ${n}. ${why}`
-      : `not talking to the container: ${n}. ${why}`;
+      ? `AerieOS answers, but this page fails on its answer: ${n}. ${why}`
+      : `AerieOS is not answering: ${n}.`;
     $("dot").setAttribute("aria-label", said);
     const pw = $("pollWhy");
     if (pw && pollFails > 1){ pw.textContent = said; pw.hidden = false; }
@@ -356,7 +398,7 @@ async function refresh(){
       document.querySelectorAll("main .loading").forEach(el => {
         el.textContent = fetched
           ? "not drawn: the page could not read the server's answer (the line under the header says why)"
-          : "not loaded: the page is not reaching the container";
+          : "not loaded: the page is not reaching AerieOS";
         el.classList.add("warn");
       });
   }finally{
@@ -371,7 +413,7 @@ async function refresh(){
   }
 }
 
-// The status poll's own clock (R218 step 10): the next read is due fifteen
+// The status poll's own clock: the next read is due fifteen
 // seconds after the last one, whoever asked for that one, so an action's
 // read is not followed a moment later by the timer's; none is due while the
 // page is hidden, where a git walk per project buys nothing nobody sees; and
@@ -383,8 +425,21 @@ let statusTimer = null;
 function statusLater(){
   clearTimeout(statusTimer);
   // Every two seconds while away for what reads as a restart.
-  const soon = awaySince && Date.now() - awaySince <= AWAY_GRACE_MS;
+  const soon = backAgain || (awaySince && Date.now() - awaySince <= AWAY_GRACE_MS);
+  backAgain = false;
   statusTimer = document.hidden ? null : setTimeout(() => refresh(), soon ? AWAY_POLL_MS : STATUS_MS);
+}
+
+// When the page last came back from hidden, and whether a read that failed
+// in the grace after it waits to be asked again.
+const BACK_GRACE_MS = 10000;
+let backAt = 0, backAgain = false;
+const backGrace = () => document.hidden || Date.now() - backAt < BACK_GRACE_MS;
+// The red light and its line taken down, as a read that lands takes them.
+function pollSaidDown(){
+  $("dot")?.classList.remove("off");
+  const pw = $("pollWhy");
+  if (pw && !pw.hidden){ pw.hidden = true; pw.textContent = ""; }
 }
 
 // Consecutive failed polls. Zero is healthy; the header's light carries the
@@ -400,11 +455,11 @@ let pollFails = 0;
 // out from under somebody mid-read, because a report went stale while they
 // were looking at it, would be worse than the empty state it would leave.
 // A notebook on a project that is no longer there (deleted, or never this
-// account's) is put away once the project list has said so (B40): restored
+// account's) is put away once the project list has said so: restored
 // from the saved layout, it opened on red "not a project" lines and seven
 // refused requests on every load.
 // One that was on show gives way to Projects, where the project was, not to
-// whichever page the fallback found (B94: deleted from its Settings, the page
+// whichever page the fallback found (deleted from its Settings, the page
 // landed on the Profile).
 function dropGoneNotebooks(){
   const have = new Set((state?.projects || []).map(p => p.name));
@@ -443,7 +498,37 @@ function onRev(key, fn){
   return () => { const i = revWatch.indexOf(w); if (i >= 0) revWatch.splice(i, 1); };
 }
 
-// One out at a time, as refresh() is (R88): the timer, a tab coming back
+// A wait on a revision rather than a clock: `check` is asked
+// at once, again each time `key` moves, and every `slow` ms besides in case
+// the token stays still (the controller away); its first truthy answer is
+// what this resolves to, or null once `max` ms have gone. One check at a
+// time, a move during one asked once more after it. A press that follows
+// what it started (a job, a session ending) waits here, where it used to ask
+// every two seconds whether the page was seen or not.
+function revUntil(key, check, {max = 60000, slow = 10000} = {}){
+  return new Promise(resolve => {
+    let done = false, busy = false, again = false;
+    const t0 = Date.now();
+    let stop = () => {}, tick = 0;
+    const finish = v => { if (done) return; done = true; stop(); clearInterval(tick); resolve(v); };
+    const look = async () => {
+      if (done) return;
+      if (busy){ again = true; return; }
+      busy = true;
+      let v = null;
+      try{ v = await check(); }catch{ v = null; }
+      busy = false;
+      if (v) return finish(v);
+      if (Date.now() - t0 > max) return finish(null);
+      if (again){ again = false; look(); }
+    };
+    stop = onRev(key, look);
+    tick = setInterval(look, slow);
+    look();
+  });
+}
+
+// One out at a time, as refresh is: the timer, a tab coming back
 // into view and a menu let go all start one, and with no guard an older
 // reply landing second set revs back to the past, every watch fired again
 // and every view's fetch doubled. Asked while one is out, it is remembered
@@ -451,8 +536,8 @@ function onRev(key, fn){
 let revsBusy = false, revsAgain = false;
 // ---- the controller restarted under this page ------------------------------
 // The page starts again, since what it holds is from a server that is gone.
-// With work on it that is not saved it waits for a press instead (the
-// operator, 13 Nov): a band under the header says the controller was updated
+// With work on it that is not saved it waits for a press instead:
+// a band under the header says the controller was updated
 // and what would be lost, with Reload, and the page stays as it was left so
 // the work can be saved or copied first. Until this it reloaded at once, and
 // a staged roadmap edit, a wiki page being written or a half-typed message
@@ -460,6 +545,67 @@ let revsBusy = false, revsAgain = false;
 let restartHeld = false;
 
 // What this page holds that is not saved, in words, or "".
+// What a person typed into a field of any page or dialog that nothing has
+// taken yet: a controller update reloaded the page over a compose
+// file half typed into New container, a node's settings or a schedule, since
+// only the notebooks, the space settings dialog and the messages were
+// counted. Asked of the fields themselves, so a new form is counted without
+// a line of its own: a field a person typed into that is on show, still holds
+// what they typed (one the page has filled again since is the page's, not
+// theirs), and holds neither what was there before they typed nor what the
+// page last drew into it (a save the page drew back is no longer unsaved). A
+// search or a filter is not work; the messages are said as messages.
+const typedFields = new Map();
+const TYPED_KINDS = new Set(["", "text", "email", "password", "number", "url", "tel"]);
+function typedField(el){
+  if (!(el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && TYPED_KINDS.has(el.type)))) return false;
+  return !el.readOnly && !el.disabled && !/^(search|find|jump)\b/i.test(el.placeholder || "")
+    && !el.closest(".xterm, .consbar, .chatbar, [data-nowork]") && el.id !== "reportText";
+}
+function typedWatch(){
+  // The value before the first keystroke, taken again where the page has
+  // put another value there since the last one.
+  document.addEventListener("beforeinput", e => {
+    const el = e.target;
+    if (!typedField(el)) return;
+    const was = typedFields.get(el);
+    if (!was || was.typed !== el.value) typedFields.set(el, {base: el.value, typed: el.value});
+  }, true);
+  document.addEventListener("input", e => {
+    const was = typedFields.get(e.target);
+    if (was) was.typed = e.target.value;
+  }, true);
+}
+function formTyped(){
+  for (const [el, t] of typedFields){
+    if (!el.isConnected){ typedFields.delete(el); continue; }
+    // On show: a dialog on its way out (closed, its fold still running) is not.
+    if (el.value === t.typed && el.value !== t.base && el.value !== el.defaultValue
+        && el.getClientRects().length && !el.closest(".leaving")) return true;
+  }
+  return false;
+}
+// The page itself going somewhere (a reload it asked for, signing out): the
+// browser's own question is not asked as well (the band asked already).
+let leavingOnPurpose = false;
+function leaveOnPurpose(){
+  leavingOnPurpose = true;
+  setTimeout(() => { leavingOnPurpose = false; }, 3000);
+}
+// The page on its way out, by any road (a reload, another address, the tab
+// shut): the browser cuts what it was still reading, and each read is
+// rejected after beforeunload in every engine, before pagehide in two of
+// them ("Failed to fetch", "NetworkError when attempting to fetch
+// resource.", "Load failed": none of them an AbortError). That is no
+// failure of the poll, and a page whose first read it was said one in the
+// console as it went. Taken back a moment later, for a person the browser
+// asked and who stayed.
+let pageGoing = false;
+function pageGoes(){
+  pageGoing = true;
+  setTimeout(() => { pageGoing = false; }, 3000);
+}
+
 function unsavedHere(){
   const said = [];
   notebooks.forEach((nb, name) => {
@@ -475,13 +621,14 @@ function unsavedHere(){
   const typed = [...Object.values(consDraft), ...Object.values(chatDraft), $("reportText")?.value]
     .some(v => String(v || "").trim());
   if (typed) said.push("a message being typed");
+  if (formTyped()) said.push("a form being filled in");
   return said.join(", ");
 }
 
 function restartSeen(){
   awayEnd();
   const what = unsavedHere();
-  if (!what){ restartKeep(); location.reload(); return; }
+  if (!what){ restartKeep(); leaveOnPurpose(); location.reload(); return; }
   restartHeld = true;
   const band = $("newBuild");
   if (!band){ return; }
@@ -545,8 +692,9 @@ function restartScrollBack(){
 // landing after the page had been reading are a restart until they have
 // been away longer than one takes. Meanwhile the page stays drawn as it
 // was, one band in the note voice says AerieOS is restarting and for how
-// long, the brand and the doctor's dot go quiet, the presses that would fail
-// are dead, and the status is asked for every two seconds. The red line
+// long (or that this device is offline, where the browser says so), the
+// brand and the doctor's dot go quiet, the presses that would fail are dead,
+// and the status is asked for every two seconds. The red line
 // with its reason is kept for a controller away past the grace, for one
 // that never answered this page, and for a page failing on an answer.
 const AWAY_GRACE_MS = 90000, AWAY_POLL_MS = 2000;
@@ -566,7 +714,9 @@ function awaySay(){
   const band = $("awayBand");
   if (!band) return;
   const s = Math.max(0, Math.round((Date.now() - awaySince) / 1000));
-  band.textContent = `AerieOS is restarting, ${s} second${s === 1 ? "" : "s"} so far: this page carries on where it is when it is back.`;
+  // A device the browser says has no network is offline, and says so: the
+  // controller did not go anywhere.
+  band.textContent = `${navigator.onLine === false ? "This device is offline" : "AerieOS is restarting"}, ${s} second${s === 1 ? "" : "s"} so far: this page carries on where it is when it is back.`;
   band.hidden = false;
 }
 // The calm look on or off: the band, the body's class the dead presses and
@@ -611,17 +761,17 @@ async function pollRevsOnce(){
     // half for panes nobody has open. Always sent, empty included: an absent
     // `p` means "all of them", which is what `aerie` and the tests want.
     // ...and of those, the one on show and any holding work a person has not
-    // saved, whose moved-under-you note still has to be said (R228 steps 10
-    // and 11): every notebook visited stayed on this list, and each re-read
+    // saved, whose moved-under-you note still has to be said:
+    // every notebook visited stayed on this list, and each re-read
     // on every write to its space while another page was on show. One
-    // shown again is asked for at once (its shown()), and a token that
+    // shown again is asked for at once (its shown), and a token that
     // appears is news.
     const front = tabOf(panes[0]);
     const ps = [...new Set(tabs.filter(t => t.kind === "notebook"
                                           && (t.id === front?.id || notebooks.get(t.arg)?.held?.()
                                               || notebooks.get(t.arg)?.unsaved?.()))
                                .map(t => t.arg))];
-    const r = await fetch("/api/revs?p=" + encodeURIComponent(ps.join(",")));
+    const r = await readFetch("/api/revs?p=" + encodeURIComponent(ps.join(",")), REVS_WAIT_MS);
     if (!r.ok) return;
     now = await r.json();
   }catch(e){ return; }
@@ -629,6 +779,8 @@ async function pollRevsOnce(){
   // a server that no longer exists, so the cheapest correct answer is to
   // start again rather than reconcile.
   if (revs.boot && now.boot && revs.boot !== now.boot){ restartSeen(); return; }
+  // ...or its service started again on another build, the run the same.
+  if (revs.build && now.build && revs.build !== now.build){ restartSeen(); return; }
   const was = revs;
   revs = now;
   // The first poll of a page has nothing to compare against, so nothing is
@@ -645,14 +797,16 @@ async function pollRevsOnce(){
   // Anything moved: what the back-off below reads. A token only one page
   // draws counts only while that page is on show: a node's heartbeat moves
   // its numbers every poll, and counted everywhere it kept every page at a
-  // second and a half for good (R218 step 10).
+  // second and a half for good.
   if (first || Object.keys(now).some(k => was[k] !== now[k] && (!REVS_PAGE_ONLY[k] || REVS_PAGE_ONLY[k]())))
     revsMovedAt = Date.now();
   for (const w of revWatch){
     const k = typeof w.key === "function" ? w.key() : w.key;
     if (!k) continue;
     if (!first && now[k] !== undefined && was[k] !== now[k]){
-      try { w.fn(k); } catch(e){}
+      // One watcher's failure stops neither the others nor the poll, and is
+      // said: an empty catch here hid a view that could no longer re-read.
+      try { w.fn(k); } catch(e){ console.error(`the ${k} revision's watcher failed:`, e); }
     }
   }
 }
@@ -662,7 +816,7 @@ async function pollRevsOnce(){
 // of the phone view. A hidden tab is exactly where a request lands while
 // nobody is watching, and a browser throttles background timers hard anyway;
 // what matters is that whenever the page does get to run, it catches up.
-// ...and slow while nothing moves (R218 step 2, the pages rule): a second
+// ...and slow while nothing moves (the pages rule): a second
 // and a half while something changed in the last minute, five seconds
 // after, thirty while hidden. A chain of timeouts rather than an interval,
 // so the next wait is decided after each poll.

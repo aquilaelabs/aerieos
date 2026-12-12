@@ -37,6 +37,8 @@ import urllib.request
 # entities, so XXE is not reachable; the remaining risk needs the mirror
 # itself to serve a hostile index, and a dependency to defend against that
 # is not worth it in a stdlib-only tool.
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "lib"))
+import product  # noqa: E402  (the product's names: the cache folder)
 import xml.etree.ElementTree as ET  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 from pathlib import Path
 
@@ -46,7 +48,7 @@ except ImportError:                          # older: the zstd indexes are skipp
     zstd = None
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "builderbot" / "sysdeps-index"
+CACHE = product.found(Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"), "{slug}/sysdeps-index")
 MAX_AGE = 7 * 86400
 
 UBU = "http://archive.ubuntu.com/ubuntu/dists/{}/{}/binary-amd64/Packages.gz"
@@ -88,7 +90,7 @@ def fetch(url, fresh):
     if fresh or not f.exists() or time.time() - f.stat().st_mtime > MAX_AGE:
         if not url.startswith(("https://", "http://")):    # the mirrors above, only
             raise ValueError(f"not a web address: {url[:60]}")
-        req = urllib.request.Request(url, headers={"User-Agent": "builderbot-check-sysdeps"})
+        req = urllib.request.Request(url, headers={"User-Agent": "aerie-check-sysdeps"})
         with urllib.request.urlopen(req, timeout=120) as r:  # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             f.write_bytes(r.read())
     return f.read_bytes()
@@ -163,7 +165,7 @@ def index(manager, urls, fresh):
 
 
 # The provisioner family each package manager is the column of, in the
-# controller's own package list (config/controller-packages.tsv, R90).
+# controller's own package list (config/controller-packages.tsv).
 FAMILY_OF = {"apt": "deb", "dnf": "rhel", "pacman": "arch", "zypper": "suse", "apk": "alpine"}
 
 
@@ -232,7 +234,7 @@ def main(argv):
 
 def main_controller(fresh):
     """`--controller`: the controller's own list, per family column, against
-    the same indexes (R90 step 2)."""
+    the same indexes."""
     lists, bad = controller_lists(), 0
     for manager, releases in RELEASES.items():
         entries = lists.get(manager) or []

@@ -1,5 +1,5 @@
 """The network cut for a declared pack's install steps where the job account
-cannot make a network namespace itself (R234): a distribution that keeps
+cannot make a network namespace itself: a distribution that keeps
 user namespaces from unprivileged accounts refused the cut on the dev node
 and on the session node on 13 Nov, and such a pack's steps ran with the
 network. A managed node's root agent installs a helper (nodes/bb-netcut) and
@@ -46,7 +46,8 @@ class Helper(unittest.TestCase):
         me = str(ME.pw_uid) if ME.pw_uid else "1"
         got = netcut.plan(["--", "sh", "-c", "true"], {"SUDO_UID": me, "LD_PRELOAD": "/tmp/x.so", "PATH": "/tmp/evil"}, 0)
         self.assertNotIsInstance(got, str, got)
-        who, cmd, env = got
+        who, cmd, env, walled = got
+        self.assertIsNone(walled, "no wall unless one is asked for")
         self.assertEqual((str(who.pw_uid), cmd), (me, ["sh", "-c", "true"]))
         # A plain environment of the caller's, whatever sudo kept.
         self.assertEqual(set(env), {"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG"})
@@ -60,17 +61,34 @@ class Helper(unittest.TestCase):
         # account, the plain environment, and root still nobody's to name.
         me = str(ME.pw_uid) if ME.pw_uid else "1"
         started = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C.UTF-8", "SUDO_UID": me}
-        cmd = ["env", "HOME=/somewhere/else", "SUDO_UID=0", "bash", "held-run.sh", "--run", "/home/x/.cache/aerie-held.1", "X CLI"]
+        cmd = ["env", "HOME=/somewhere/else", "SUDO_UID=0", "sh", "/store/kit/install.sh"]
         got = netcut.plan(cmd, started, 0)
         self.assertNotIsInstance(got, str, got)
-        who, argv, env = got
+        who, argv, env, _walled = got
         self.assertEqual((str(who.pw_uid), argv, env["HOME"], env["USER"]), (me, cmd, who.pw_dir, who.pw_name))
         self.assertEqual(got[1:], netcut.plan(cmd, {**started, "SUDO_USER": who.pw_name, "SUDO_GID": str(who.pw_gid), "SUDO_COMMAND": "x"}, 0)[1:])
         self.assertIn("never root", netcut.plan(cmd, {**started, "SUDO_UID": "0"}, 0))
         self.assertIn("it is run through sudo", netcut.plan(cmd, started, int(me)), "and an account that starts it itself gets nothing")
-        # What the agent starts it with is those three words and no more.
-        with open(os.path.join(ROOT, "scripts", "agent", "aerieos_agent", "sessions.py"), encoding="utf-8") as f:
-            self.assertIn('"SUDO_UID": str(who["user"])', f.read())
+
+    def test_a_walled_view_is_asked_for_by_real_paths_and_whole(self):
+        me = str(ME.pw_uid) if ME.pw_uid else "1"
+        d = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        got = netcut.plan(["--own", d, "--hide", os.path.dirname(d), "--keep-net", "--", "sh", "-c", "true"], {"SUDO_UID": me}, 0)
+        self.assertNotIsInstance(got, str, got)
+        self.assertEqual((got[1], got[3]), (["sh", "-c", "true"], {"own": d, "hide": [os.path.dirname(d)], "keep_net": True}))
+        link = d + "-link"
+        os.symlink(d, link)
+        self.addCleanup(os.unlink, link)
+        for bad in (["--own", link, "true"], ["--own", d + "/../x", "true"], ["--own", "relative", "true"], ["--own", "/", "true"],
+                    ["--own", d, "--hide", link, "true"], ["--hide", d, "true"], ["--keep-net", "true"], ["--own"], ["--own", d],
+                    ["--own", d, *["--hide", d] * 17, "true"]):
+            self.assertIsInstance(netcut.plan(bad, {"SUDO_UID": me}, 0), str, bad)
+
+    def test_the_mounts_it_reads_are_every_one_with_what_a_remount_says_again(self):
+        got = netcut.mounts()
+        self.assertIn("/", [w for w, _f in got])
+        self.assertTrue(all(isinstance(f, int) for _w, f in got))
 
     def test_what_it_refuses(self):
         for argv, environ, euid, said in (
@@ -121,7 +139,7 @@ class Helper(unittest.TestCase):
             now["groups"] = [gid, 999]          # the account's groups, docker's among them
 
         def execvpe(path, argv, env):
-            ran.append(("exec", argv, list(now["groups"]), now["uid"], env.get("BB_NETCUT_RUN")))
+            ran.append(("exec", argv, list(now["groups"]), now["uid"], env.get("AERIE_NETCUT_RUN")))
 
         def run():
             del ran[:]
@@ -200,7 +218,7 @@ class Installed(unittest.TestCase):
         a = object.__new__(agent.Agent)
         a.state = {"user": user}
         a.tool_lock = threading.Lock()
-        tool, rule = os.path.join(root, "sbin", "bb-netcut"), os.path.join(root, "sudoers.d", "builderbot-netcut")
+        tool, rule = os.path.join(root, "sbin", "bb-netcut"), os.path.join(root, "sudoers.d", "aerieos-netcut")
         for name, value in (("TOOLS_DIR", tools), ("SANDBOX_BIN", stampf), ("NETCUT_BIN", tool), ("NETCUT_SUDOERS", rule)):
             p = mock.patch.object(cp, name, value)
             p.start()
@@ -269,7 +287,7 @@ if __name__ == "__main__":
 
 class VirtiofsdWrap(unittest.TestCase):
     """The VM host feature's virtiofsd wrapper kept as the bundle's
-    provisioner writes it (R247 step 5): it checks a shared folder at every
+    provisioner writes it: it checks a shared folder at every
     start, and a node that had the feature kept the old one otherwise."""
 
     def test_a_node_with_the_wrapper_takes_the_bundles_and_one_without_gets_none(self):
@@ -278,7 +296,7 @@ class VirtiofsdWrap(unittest.TestCase):
         tools = os.path.join(root, "tools", "current", "nodes")
         os.makedirs(tools)
         shutil.copy(os.path.join(os.path.dirname(TOOL), "provision-linux.sh"), tools)
-        wrap = os.path.join(root, "builderbot-virtiofsd")
+        wrap = os.path.join(root, "aerieos-virtiofsd")
         cp, hw = agent.module("configplane"), agent.module("vmhw")
         a = object.__new__(agent.Agent)
         a.tool_lock = threading.Lock()

@@ -58,7 +58,7 @@ class Scratch(unittest.TestCase):
         self.put("packs/apps/whoami/bbapp.json", APP)
         self.put("packs/apps/whoami/compose.yml", COMPOSE)
         self.first = self.commit("the catalog")
-        env = mock.patch.dict(os.environ, {"BB_TOOLPACKS_FILE_URLS": "1"})
+        env = mock.patch.dict(os.environ, {"AERIE_TOOLPACKS_FILE_URLS": "1"})
         env.start()
         self.addCleanup(env.stop)
         self.tool = tool()
@@ -230,6 +230,51 @@ class Scratch(unittest.TestCase):
         self.assertEqual(got, [{k: v for k, v in e.items() if k != "older"} for e in before["packs"]], "the pin of that format, and nothing else")
         self.assertIsNone(packformat.pin_for(got[0], reads=2), "a build that reads only format 2 is no longer served")
 
+    def test_an_entry_s_history_is_read_at_the_pin_its_index_names(self):
+        self.run_tool("--entry", "packs/aerie/hexkit", "--tier", "aerie")
+        first = self.entry("hexkit")
+        self.assertEqual(toolpacks.history_at(self.url, first["commit"], first["sha256"], first["path"]), [], "an entry that keeps none has none")
+        rows = [{"on": "2026-12-02", "version": "1.5.0", "was": "1.4.0", "notes": "Faster.", "after": first["commit"]}]
+        self.put("packs/aerie/hexkit/history.json", {"history": rows})
+        self.commit("a move, with what it changed")
+        self.run_tool("--entry", "packs/aerie/hexkit")
+        e = self.entry("hexkit")
+        self.assertNotEqual((e["commit"], e["sha256"]), (first["commit"], first["sha256"]), "the folder's sha256 signs its history")
+        self.assertEqual(toolpacks.history_at(self.url, e["commit"], e["sha256"], e["path"]), rows)
+        self.assertEqual(catalogentry.differs(e, self.url), [], "a file beside the manifest changes nothing an entry says")
+        # One that is not what the index vetted, or reads wrong, shows nothing.
+        self.assertEqual(toolpacks.history_at(self.url, e["commit"], "0" * 64, e["path"]), [])
+        self.put("packs/aerie/hexkit/history.json", {"history": [{"version": "1.6.0"}]})
+        self.commit("a history that says no day")
+        self.run_tool("--entry", "packs/aerie/hexkit")
+        bad = self.entry("hexkit")
+        self.assertEqual(toolpacks.history_at(self.url, bad["commit"], bad["sha256"], bad["path"]), [])
+
+    def test_what_an_entry_is_is_written_in_one_word_once_asked(self):
+        # A pack whose manifest says it is a toolchain (framework 5.5).
+        self.put("packs/aerie/zigzag/bbtool.json", {**PACK, "name": "zigzag", "label": "Zigzag", "kind": "toolchain", "framework": "2.5",
+                                                    "layout": {"bin": ["bin"], "tool": "bin/zigzag"}})
+        self.commit("a toolchain of somebody's")
+        code, said = self.run_tool("--entry", "packs/aerie/zigzag", "packs/aerie/hexkit", "--tier", "aerie")
+        self.assertEqual(code, 0, said)
+        # Until asked, an entry is written as a release from before reads it.
+        self.assertNotIn("kind", self.entry("zigzag"))
+        self.assertEqual(catalogentry.differs(self.entry("zigzag"), self.url), [])
+        code, said = self.run_tool("--entry", "packs/aerie/zigzag", "packs/aerie/hexkit", "--kinds")
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.entry("zigzag")["kind"], "toolchain")
+        self.assertNotIn("kind", self.entry("hexkit"), "a tool pack says none")
+        for name in ("zigzag", "hexkit"):
+            self.assertEqual(catalogentry.differs(self.entry(name), self.url), [], name)
+        idx, _ = catalogindex.parse(Path(self.cat, "index.json").read_bytes())
+        self.assertEqual({e["name"]: e["kind"] for e in idx["packs"]}, {"zigzag": "toolchain", "hexkit": "pack"})
+        self.assertIsNotNone(catalogindex.named(idx, "zigzag"), "found as what comes as a pack, whatever it is")
+        # ...and every later write of the entry keeps the word.
+        self.run_tool("--entry", "packs/aerie/zigzag")
+        self.assertEqual(self.entry("zigzag")["kind"], "toolchain")
+        self.assertEqual(catalogentry.differs({**self.entry("zigzag"), "kind": "agent"}, self.url),
+                         ["the entry says kind agent and its manifest toolchain"])
+
     def test_an_entry_that_says_another_word_than_its_folder_is_said(self):
         self.run_tool("--entry", "packs/aerie/hexkit", "packs/apps/whoami", "--tier", "aerie")
         e = self.entry("hexkit")
@@ -280,9 +325,14 @@ class Scratch(unittest.TestCase):
             e = next(e for e in got if e["name"] == name)
             self.assertEqual(catalogentry.differs(packformat.pin_for(e), self.url), [], name)
         agent = next(e for e in got if e["name"] == "claude")
+        there = json.loads(Path(self.cat, "packs/agents/claude/bbtool.json").read_text())
         self.assertEqual((agent["held"], agent.get("online")),
-                         tuple(packformat.held_entry(packformat.agent_held(json.loads(Path(self.cat, "packs/agents/claude/bbtool.json").read_text())["agent"]["install"])).get(k)
-                               for k in ("held", "online")))
+                         tuple(packformat.held_entry(packformat.held_of(toolpacks.validate(there, official=True)[0])).get(k) for k in ("held", "online")))
+        # An agent's pack is its whole folder: its scripts beside its manifest, as this tree has them.
+        for name in ("install.sh", "verify.sh"):
+            self.assertEqual(Path(self.cat, "packs/agents/claude", name).read_bytes(), Path(__file__).resolve().parents[3].joinpath("packs/agents/claude", name).read_bytes(), name)
+            self.assertTrue(os.access(Path(self.cat, "packs/agents/claude", name), os.X_OK), name)
+        self.assertEqual((agent["kind"] if "kind" in agent else "agent", agent["format"]), ("agent", there["format"]))
         self.assertEqual(next(e for e in got if e["name"] == "model-router")["kind"], "service")
         # Written again with nothing changed, it is the same index but for its date.
         self.assertEqual(self.run_tool("--index", "--drop-older", "1")[0], 0)
@@ -296,8 +346,9 @@ if __name__ == "__main__":
 
 class NeverBack(unittest.TestCase):
     """A pin moved in the catalog between releases raises a recipe's rev
-    there. Written over from a tree that has not taken the move, the catalog
-    would go back to the older recipe: the export refuses, naming the pack."""
+    there, or the version a coding agent's pack pins. Written over from a
+    tree that has not taken the move, the catalog would go back to the older
+    one: the export refuses, naming the pack."""
 
     def setUp(self):
         self.d = tempfile.mkdtemp()
@@ -307,7 +358,7 @@ class NeverBack(unittest.TestCase):
     def test_a_revision_is_read_wherever_a_pack_carries_it(self):
         rev = self.t._rev
         self.assertEqual(rev({"shipped": {"rev": 3}}), 3)
-        self.assertEqual(rev({"agent": {"install": {"rev": 4}}}), 4)
+        self.assertEqual(rev({"agent": {"command": "kite"}, "install": {"fetch": []}}), 0, "an agent's pack carries none: its version says where it is")
         self.assertEqual(rev({"service": {"kind": "router"}}), 0)
         self.assertEqual(rev({"shipped": {"rev": True}}), 0)
         self.assertEqual(rev(None), 0)
@@ -318,16 +369,84 @@ class NeverBack(unittest.TestCase):
         path, mine, name = next(x for x in self.t.catalog_dir_paths(self.d) if self.t._rev(x[1]))
         with open(path, encoding="utf-8") as f:
             there = json.load(f)
-        if isinstance(there.get("shipped"), dict) and there["shipped"].get("rev"):
-            there["shipped"]["rev"] += 1
-        else:
-            there["agent"]["install"]["rev"] += 1
+        there["shipped"]["rev"] += 1
         with open(path, "w", encoding="utf-8") as f:
             json.dump(there, f)
-        self.assertEqual(self.t.catalog_ahead(self.d), [(name, self.t._rev(mine) + 1, self.t._rev(mine))])
+        self.assertEqual(self.t.catalog_ahead(self.d), [(name, f"rev {self.t._rev(mine) + 1}", f"rev {self.t._rev(mine)}")])
         with self.assertRaises(SystemExit) as e:
             self.t.catalog_write(self.d)
         self.assertIn(name, str(e.exception))
         self.assertIn("tools/pins.py move", str(e.exception))
+        # Named alone, another folder is written and the one ahead is left as it is.
+        other = next(x for x in self.t.catalog_dir_paths(self.d) if x[2] != name)
+        os.remove(other[0])
+        self.t.catalog_write(self.d, only=(other[2],))
+        self.assertTrue(os.path.isfile(other[0]))
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["shipped"]["rev"], self.t._rev(mine) + 1)
+        with self.assertRaises(SystemExit):
+            self.t.catalog_write(self.d, only=(name,))
         with open(path, encoding="utf-8") as f:
             self.assertEqual(json.load(f), there, "nothing was written")
+
+    def test_a_later_image_of_a_service_s_pack_in_the_catalog_is_not_written_over(self):
+        self.t.catalog_write(self.d)
+        path, mine, name = next(x for x in self.t.catalog_dir_paths(self.d) if x[1].get("service") and x[1].get("images"))
+        self.assertEqual(self.t._rev(mine), 0, "a service's pack carries no rev")
+        key = sorted(mine["images"])[0]
+        was = self.t._image_said(mine["images"][key])
+        self.assertTrue(was, name)
+        with open(path, encoding="utf-8") as f:
+            there = json.load(f)
+        there["images"][key] = mine["images"][key].split("@")[0] + "@sha256:" + "ab" * 32
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(there, f)
+        # Another image alone is not later: the catalog's history there says which way it moved.
+        self.assertEqual(self.t.catalog_ahead(self.d), [])
+        hist = os.path.join(os.path.dirname(path), packformat.HISTORY)
+        now = self.t._image_said(there["images"][key])
+        with open(hist, "w", encoding="utf-8") as f:
+            json.dump({"history": [{"on": "2026-12-01", "moved": [{"what": "its image", "from": was, "to": now}]}]}, f)
+        self.assertEqual(self.t.catalog_ahead(self.d), [(name, f"image {now}", f"image {was}")])
+        with self.assertRaises(SystemExit) as e:
+            self.t.catalog_write(self.d)
+        self.assertIn(f"{name} (image {now} there, image {was} here)", str(e.exception))
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), there, "nothing was written")
+        # A history that moved on from another image is no word about this tree's: written over.
+        with open(hist, "w", encoding="utf-8") as f:
+            json.dump({"history": [{"on": "2026-12-01", "moved": [{"what": "its image", "from": "1.0 000000000000", "to": now}]}]}, f)
+        self.assertEqual(self.t.catalog_ahead(self.d), [])
+        self.t.catalog_write(self.d, only=(name,))
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["images"], mine["images"])
+
+    def test_a_later_version_of_an_agent_s_pack_in_the_catalog_is_not_written_over(self):
+        self.t.catalog_write(self.d)
+        path, mine, name = next(x for x in self.t.catalog_dir_paths(self.d) if self.t._is_agent(x[0]))
+        was = packformat.version_of(mine)
+        self.assertTrue(was, name)
+        with open(path, encoding="utf-8") as f:
+            there = json.load(f)
+        for f in there["install"]["fetch"]:
+            f["version"] = "99.0.0"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(there, f)
+        # Another version alone is not later: the catalog's history there says which way it moved.
+        self.assertEqual(self.t.catalog_ahead(self.d), [])
+        hist = os.path.join(os.path.dirname(path), packformat.HISTORY)
+        with open(hist, "w", encoding="utf-8") as f:
+            json.dump({"history": [{"on": "2026-12-01", "version": "99.0.0", "was": was}]}, f)
+        self.assertEqual(self.t.catalog_ahead(self.d), [(name, "version 99.0.0", f"version {was}")])
+        with self.assertRaises(SystemExit) as e:
+            self.t.catalog_write(self.d)
+        self.assertIn(f"{name} (version 99.0.0 there, version {was} here)", str(e.exception))
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), there, "nothing was written")
+        # A history that moved on from another version is no word about this tree's: written, and its history left.
+        with open(hist, "w", encoding="utf-8") as f:
+            json.dump({"history": [{"on": "2026-12-01", "version": "99.0.0", "was": "0.0.1"}]}, f)
+        self.t.catalog_write(self.d)
+        with open(path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), mine)
+        self.assertTrue(os.path.isfile(hist), "the catalog's own history is never this tool's to write over")

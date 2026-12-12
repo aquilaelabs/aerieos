@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`aerie gpu`: this node's NVIDIA card, from where a session stands (R102).
+"""`aerie gpu`: this node's NVIDIA card, from where a session stands.
 
     gpu.py                  what the card is, how much of its memory is free,
                             who is computing on it, whether this session may
@@ -16,7 +16,7 @@ each fit alone fail together with "out of memory" halfway through; `run`
 takes a lease first (one heavy job at a time per node), waits for its turn
 and for the memory it says it needs, then runs the command and lets go.
 
-Whether this session may compute on the card is BB_GPU, which bb-tty sets
+Whether this session may compute on the card is AERIE_GPU, which bb-tty sets
 from the node's switch and the project's setting: "on", or "node" or
 "project" for who said no. Off, CUDA_VISIBLE_DEVICES is empty and the
 session's view covers the device CUDA needs, so a program finds no card
@@ -26,18 +26,21 @@ import fcntl
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import time
 
-from say import die
+from say import SAY, die
+import product  # noqa: E402  (the product's names)
 
-SYS_ROOT = os.environ.get("BB_SYS_ROOT", "/sys")
+SYS_ROOT = os.environ.get("AERIE_SYS_ROOT", "/sys")
 # The lease: a lock every session on the node can reach. /run/lock is the
 # machine's own, world-writable and sticky, and the same in every view.
-LOCK_DIR = os.environ.get("BB_GPU_LOCK_DIR") or ("/run/lock" if os.access("/run/lock", os.W_OK) else "/tmp")
-LOCK = os.path.join(LOCK_DIR, "builderbot-gpu.lock")
-NOTE = os.path.join(LOCK_DIR, "builderbot-gpu.holder")
+LOCK_DIR = os.environ.get("AERIE_GPU_LOCK_DIR") or ("/run/lock" if os.access("/run/lock", os.W_OK) else "/tmp")
+# Under the slug a lock was first made with in that folder (product.found).
+LOCK = str(product.found(LOCK_DIR, "{slug}-gpu.lock"))
+NOTE = str(product.found(LOCK_DIR, "{slug}-gpu.holder"))
 
 
 def card():
@@ -73,7 +76,7 @@ def smi(*query):
 
 def may():
     """("" when this session may compute on the card, else why not)."""
-    who = os.environ.get("BB_GPU", "on")
+    who = os.environ.get("AERIE_GPU", "on")
     if who == "project":
         return "this space's settings say the node's GPU is not for it (The node's GPU)"
     if who == "node":
@@ -99,10 +102,41 @@ def gb(mb):
     return f"{mb / 1024:.1f} GB"
 
 
+def _shared_file(path):
+    """A file every account's sessions share, opened as itself: it sits in
+    a folder all of them write, so a link put at its name is refused
+    (O_NOFOLLOW) rather than followed to somebody's file, and so is
+    anything that is not a plain file with one name. Open to all by the
+    file itself, never by its name."""
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o666)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise OSError(f"{path} is not a plain file of its own")
+        if st.st_uid == os.geteuid():
+            os.fchmod(fd, 0o666)  # another account's session opens it too
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _open_lock():
+    return _shared_file(LOCK)
+
+
+def _write_note(note):
+    """Who holds the card, for another session to read."""
+    fd = _shared_file(NOTE)
+    os.ftruncate(fd, 0)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(note, f)
+
+
 def holder():
     """Who holds the lease now, in words, or "" when nobody does."""
     try:
-        fd = os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o666)
+        fd = _open_lock()
     except OSError:
         return ""
     try:
@@ -183,13 +217,9 @@ def run(argv):
     if mem and mem > s["total"]:
         die(f"{mem} MB is more than the card has ({s['total']} MB)")
     try:
-        fd = os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o666)
+        fd = _open_lock()
     except OSError as e:
         die(f"could not open the card's lock at {LOCK}: {e}")
-    try:
-        os.chmod(LOCK, 0o666)     # another account's session opens it too
-    except OSError:
-        pass                      # somebody else's file, already open to all
     until = time.time() + wait
     said = False
     while True:
@@ -200,7 +230,7 @@ def run(argv):
             if time.time() > until:
                 die(f"the card's turn did not come free in {wait} s: held by {holder() or 'another session'}")
             if not said:
-                sys.stderr.write(f"[builderbot] waiting for the card's turn: held by {holder() or 'another session'}\n")
+                sys.stderr.write(f"{SAY} waiting for the card's turn: held by {holder() or 'another session'}\n")
                 said = True
             time.sleep(1)
     try:
@@ -209,18 +239,16 @@ def run(argv):
             if time.time() > until:
                 die(f"{mem} MB of the card's memory did not come free in {wait} s ({state()['free']} MB free)")
             if not said:
-                sys.stderr.write(f"[builderbot] waiting for {mem} MB of the card's memory ({state()['free']} MB free now)\n")
+                sys.stderr.write(f"{SAY} waiting for {mem} MB of the card's memory ({state()['free']} MB free now)\n")
                 said = True
             time.sleep(5)
         try:
-            with open(NOTE, "w", encoding="utf-8") as f:
-                json.dump({"project": os.environ.get("BB_PROJECT") or os.path.basename(os.getcwd()),
-                           "since": int(time.time()), "cmd": " ".join(cmd)[:200]}, f)
-            os.chmod(NOTE, 0o666)
+            _write_note({"project": os.environ.get("AERIE_PROJECT") or os.path.basename(os.getcwd()),
+                         "since": int(time.time()), "cmd": " ".join(cmd)[:200]})
         except OSError:
             pass
         try:
-            return subprocess.run(cmd, env=dict(os.environ, BB_GPU_TURN="1"), check=False).returncode
+            return subprocess.run(cmd, env=dict(os.environ, AERIE_GPU_TURN="1"), check=False).returncode
         except FileNotFoundError:
             die(f"no such command: {cmd[0]}")
         except KeyboardInterrupt:

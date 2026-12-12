@@ -9,6 +9,8 @@ import sys
 import unittest
 
 SRC = os.path.join(os.path.dirname(__file__), "..", "..", "lib", "bug-verbs.py")
+sys.path.append(os.path.dirname(SRC))
+from say import SAY  # noqa: E402  (what the lifted function's lines start with)
 
 
 def lift(name):
@@ -16,7 +18,7 @@ def lift(name):
     with open(SRC) as f:
         tree = ast.parse(f.read())
     fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
-    ns = {"sys": sys, "os": os}
+    ns = {"sys": sys, "os": os, "SAY": SAY}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), SRC, "exec"), ns)  # noqa: S102 (our own source)  # nosemgrep: python.lang.security.audit.exec-detected.exec-detected
     return ns[name]
 
@@ -60,15 +62,15 @@ class Flags(unittest.TestCase):
 
 
 class OwnTree(unittest.TestCase):
-    """B743: on AerieOS's own tree a bug naming bb is this tracker's."""
+    """On AerieOS's own tree a bug naming bb is this tracker's."""
 
-    def test_builderbot_source_is_its_own(self):
-        bt = lift("builderbot_tree")
+    def test_aerieos_source_is_its_own(self):
+        bt = lift("own_tree")
         self.assertTrue(bt(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
 
     def test_another_tree_is_not(self):
         import tempfile
-        bt = lift("builderbot_tree")
+        bt = lift("own_tree")
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, "scripts"))
             with open(os.path.join(d, "scripts", "bb"), "w") as f:

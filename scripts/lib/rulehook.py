@@ -1,4 +1,4 @@
-"""What a session's hooks keep between calls about the house rules (R200).
+"""What a session's hooks keep between calls about the house rules.
 
 Two small records, on the machine the session runs on, in the account's
 own folder for the space (scopedir.scope_dir) beside bb-check-relay's stamp:
@@ -27,6 +27,9 @@ import os
 import re
 import time
 
+import agentids
+import product
+
 from scopedir import scope_dir
 
 # cmdmatch, the shell reader, is loaded by the two functions that read a
@@ -42,29 +45,39 @@ def on_node():
     """True on a node, as common.sh's on_node answers the shell. There the
     notebook, the rules and the feed are the controller's and a hook asks
     for them with post_hook; on the controller it reads the store itself."""
-    return os.environ.get("BUILDERBOT_ROLE", "").lower() in ("node", "worker", "agent")
+    return product.env("ROLE").lower() in ("node", "worker", "agent")
 
 
 def post_hook(body, timeout=10):
     """One word to the controller's hook endpoint, with the session's own
     token: how a session on a node reaches the store it cannot read or write
     (roadmap #24). The answer, or {} for anything that is not one. Every
-    word names which coding agent's session speaks (R95 step 7) and its slot
-    on the space (R143), which the launcher sets, because the controller
+    word names which coding agent's session speaks and its slot
+    on the space, which the launcher sets, because the controller
     counts each one as heard from that session (hooks.verb)."""
     # A hook runs under a timeout of its own: a call here never waits out a
-    # restarting controller (bbapi.request, R251), it says so at once.
-    os.environ["BB_CONTROLLER_WAIT"] = "0"
+    # restarting controller (bbapi.request), it says so at once.
+    os.environ["AERIE_CONTROLLER_WAIT"] = "0"
     import bbapi
-    body = {**body, "agent": os.environ.get("BB_AGENT") or "claude", "slot": os.environ.get("BB_SLOT") or "1"}
-    r = bbapi.call("/api/v1/hook", body, auth="Bearer " + os.environ.get("BB_TOKEN", ""), timeout=timeout)
+    body = {**body, "agent": os.environ.get("AERIE_AGENT") or "", "slot": os.environ.get("AERIE_SLOT") or "1",
+            "began": os.environ.get("AERIE_BEGAN") or ""}
+    r = bbapi.call("/api/v1/hook", body, auth="Bearer " + os.environ.get("AERIE_TOKEN", ""), timeout=timeout)
     return r if isinstance(r, dict) else {}
 
 
 def write_json(p, d):
     """A store's file written beside itself and moved into place: what a
     hook hands the dashboard's modules (rules, roadmap, bugs, overlap, chat,
-    users) as their writer when it runs them on the controller."""
+    users) as their writer when it runs them on the controller. The
+    dashboard's own writer where a hook runs beside it, which it does on
+    the controller: a temporary of its own name, and never over a file
+    that could not be read."""
+    try:
+        import statefile
+    except ImportError:
+        statefile = None
+    if statefile is not None:
+        return statefile.write_json(p, d)
     tmp = f"{p}.new"
     with open(tmp, "w") as f:
         json.dump(d, f, indent=2)
@@ -157,16 +170,21 @@ def refused(guards, command, background=False):
 
 
 def refusal(g, command):
-    """What a refused Bash call is told, in place of running."""
-    whose = {"builderbot": "AerieOS's briefing", "claude": "a note a session left"}.get(
-        g.get("by"), "the operator's house rule")
-    return (f"Refused by {whose} [{g.get('name', '')}]: `{command[:160]}` is a command it does not "
-            f"let run.\n{g.get('text', '')}\n"
+    """What a refused Bash call is told, in place of running. `command` is
+    the line as the session wrote it: the part refused hands back is
+    cmdmatch's words joined again, which read `2>&1` as `2 >` and dropped
+    quotes, so a session could not see what to change."""
+    # A rule kept from a release before says the product's first word as its author.
+    whose = {agentids.SHIPPED_WORD: "AerieOS's briefing", product.ORIGIN: "AerieOS's briefing",
+             agentids.SESSION_WORD: "a note a session left"}.get(g.get("by"), "the operator's house rule")
+    line = " ".join(str(command).split())
+    return (f"Refused by {whose} [{g.get('name', '')}], and nothing in this call ran: `{line[:200]}"
+            f"{'…' if len(line) > 200 else ''}` is a line it does not let run.\n{g.get('text', '')}\n"
             "Do it the way the rule says. If the rule is wrong for what you are doing, say so in "
             "your reply and leave it to the person; do not run it another way.")
 
 
-# ---- the map first (the operator, 12 Oct) -----------------------------------
+# ---- the map first -----------------------------------
 # A grep for where something is defined, or where it is called, is a
 # question the code map answers in one call with the function's own
 # comment (`aerie map find`). A session that greps for it anyway is handed
@@ -174,7 +192,10 @@ def refusal(g, command):
 # saved are not spent. The search still runs: this adds, never refuses.
 
 _DEF_WORDS = r"(?:async\s+function|function|def|class|fn|func|fun|interface|struct|enum|const|let|var|type)"
-_DEF = re.compile(_DEF_WORDS + r"\s+([A-Za-z_][A-Za-z0-9_]{2,})")
+# At the pattern's start, after its modifiers: "does not let run" and "the
+# type field" are text, never a lookup of run or field.
+_DEF = re.compile(r"^\^?\s*(?:(?:export|pub|public|private|static|async|default)\s+)*" + _DEF_WORDS
+                  + r"\s+([A-Za-z_][A-Za-z0-9_]{2,})")
 _CALL = re.compile(r"^([A-Za-z_][A-Za-z0-9_]{3,})\($")
 MAP_NAMES = 2
 MAP_LINES = 6
@@ -214,7 +235,7 @@ def symbols(pattern):
     out = []
     for alt in re.split(r"\\?\|", str(pattern or "")):
         p = _plain(alt)
-        m = _DEF.search(p) or _CALL.match(p.replace(" ", ""))
+        m = _DEF.match(p) or _CALL.match(p.replace(" ", ""))
         if m and m.group(1) not in out:
             out.append(m.group(1))
     return out[:MAP_NAMES]
@@ -239,7 +260,7 @@ def search_patterns(command):
     return out
 
 
-# ---- the rule checks run in the background (B824) ----------------------------
+# ---- the rule checks run in the background ----------------------------
 # bb-check-relay starts `aerie rules check` detached for a project whose new
 # asks cut a test run, so the person's next message is not held behind the
 # suite. Its run is one record beside the stamp: the tree it measured, its

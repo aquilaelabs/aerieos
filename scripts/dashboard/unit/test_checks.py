@@ -1,4 +1,4 @@
-"""Update checks on one clock (R176): each check's cadence a setting, weekly
+"""Update checks on one clock: each check's cadence a setting, weekly
 unless set, off meaning only Check now; the release's last run stamped so a
 restart does not ask again; a node's own version check its config's."""
 import json
@@ -24,7 +24,7 @@ class Checks(unittest.TestCase):
         settings.configure(write_json=lambda p, d: Path(p).write_text(json.dumps(d)), state=self.tmp)
         self.ran = []
         # ...and checks' own, which a later module in this process read with
-        # this test's directory long gone (B468).
+        # this test's directory long gone.
         kept = (checks.STATE, checks.settings)
         self.addCleanup(lambda: (setattr(checks, "STATE", kept[0]), setattr(checks, "settings", kept[1])))
         checks.configure(state=self.tmp, settings_mod=settings, last={"images": lambda: 1000},
@@ -65,6 +65,35 @@ class Checks(unittest.TestCase):
         self.assertEqual(toolchains.node_check_every({"config": {"check_versions": "daily"}}), 86400)
         self.assertIsNone(toolchains.node_check_every({"config": {"check_versions": "off"}}))
 
+
+
+class Guarded(unittest.TestCase):
+    """A fetch that raises what its own except does not name leaves no check
+    in flight for good: the next ask fetches again."""
+
+    def test_a_raising_fetch_is_its_error_and_the_next_ask_fetches(self):
+        import threading
+        lock, rec, asked = threading.Lock(), {"checking": False}, []
+
+        def bad():
+            asked.append(1)
+            raise TypeError("'NoneType' object is not subscriptable")
+        got = checks.guarded(lock, lambda: rec, bad)
+        self.assertIn("the check failed: 'NoneType'", got["error"])
+        self.assertFalse(rec["checking"])
+        checks.guarded(lock, lambda: rec, lambda: (asked.append(2) or ({"latest": "1.0"}, "")))
+        self.assertEqual(asked, [1, 2])
+        self.assertEqual((rec["latest"], rec["error"]), ("1.0", ""))
+
+    def test_a_keep_that_fails_still_brings_the_flag_down(self):
+        import threading
+        lock, flag = threading.Lock(), {"checking": False}
+
+        def keep(_r):
+            raise OSError("disk full")
+        with self.assertRaises(OSError):
+            checks.guarded(lock, dict, lambda: ({}, ""), keep=keep, flag=flag)
+        self.assertFalse(flag["checking"])
 
 if __name__ == "__main__":
     unittest.main()

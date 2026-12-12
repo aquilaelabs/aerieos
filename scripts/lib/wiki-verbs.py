@@ -4,7 +4,7 @@ controller's API as the caller (wiki.py on the dashboard's side).
     aerie wiki                       the pages: name, size, who changed it last
     aerie wiki show NAME             one page's Markdown, as it is kept
     aerie wiki save NAME FILE|-      write a page whole (new or a rewrite)
-    aerie wiki rm NAME               take a page out
+    aerie wiki remove NAME               take a page out
     aerie wiki mv OLD NEW            rename one
     aerie wiki history               the last changes, newest first
 
@@ -12,8 +12,8 @@ A save or a removal is the project's dial, Agents may: Write the wiki:
 auto lands it, ask holds it for the operator, deny refuses it. A rewrite is
 checked against the page as it was when the save began, so a person's edit
 in between is refused rather than overwritten; --base REV checks against
-the one `aerie wiki show --rev` printed instead. BB_PROJECT is the project.
-The auth header is bbapi's own (BB_AUTH_HEADER, from api_py in aerie).
+the one `aerie wiki show --rev` printed instead. AERIE_PROJECT is the project.
+The auth header is bbapi's own (AERIE_AUTH_HEADER, from api_py in aerie).
 """
 import os
 import sys
@@ -21,18 +21,18 @@ import time
 import urllib.parse
 
 import bbapi
-from say import die
+from say import die, held as end_held
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dashboard"))
 import records  # noqa: E402
 import dash  # noqa: E402
 
-# `--format json|yaml|markdown` or `--json` on list or show (R167).
+# `--format json|yaml|markdown` or `--json` on list or show.
 fmt, argv = dash.format_flag(sys.argv[1:])
 verb = argv[0] if argv else "list"
-proj = os.environ["BB_PROJECT"]
+proj = os.environ["AERIE_PROJECT"]
 USAGE = ("usage: aerie wiki [list | show NAME [--rev] | save NAME FILE|- [--why \"...\"] [--base REV] | "
-         "rm NAME [--why \"...\"] | mv OLD NEW | history]")
+         "remove NAME [--why \"...\"] | mv OLD NEW | history]")
 
 
 def opt(name):
@@ -105,16 +105,17 @@ elif verb == "save" and len(argv) >= 3:
         base = "" if cur.get("error") else cur.get("rev", "")
     r = post({"action": "save", "name": name, "text": text, "base": base, "why": why})
     if r.get("held"):
-        print(f"held for the operator's approval on {proj}'s notebook (Agents may: Write the wiki is ask): "
-              f"{r['held'].get('summary', '')}")
+        end_held(f"held for the operator's approval on {proj}'s notebook (Agents may: Write the wiki is ask): "
+                 f"{r['held'].get('summary', '')}")
     elif r.get("unchanged"):
         print(f"{r['name']}: unchanged")
     else:
         print(f"saved {r['name']} in {proj}'s wiki")
 elif verb == "rm" and len(argv) >= 2:
     r = post({"action": "remove", "name": argv[1], "why": why})
-    print(f"held for the operator's approval: {r['held'].get('summary', '')}" if r.get("held")
-          else f"removed {argv[1]} from {proj}'s wiki")
+    if r.get("held"):
+        end_held(f"held for the operator's approval: {r['held'].get('summary', '')}")
+    print(f"removed {argv[1]} from {proj}'s wiki")
 elif verb == "mv" and len(argv) >= 3:
     r = post({"action": "rename", "name": argv[1], "to": argv[2]})
     print(f"renamed {argv[1]} to {r.get('name')}")

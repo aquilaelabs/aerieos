@@ -1,10 +1,10 @@
-"""Another NAS's array and its pools taken as they are (R163 step 8, the
+"""Another NAS's array and its pools taken as they are (the
 agent's adopt.py): each data disk found by the serial the plan names and mounted
 with the filesystem it holds, read-only unless writable was picked, the
 parity disk left alone, the pools writable, its paths kept, and the
 merged trees with a read-only disk marked so; anything that does not match
 is refused and nothing mounted. The module never formats, wipes,
-partitions or upgrades a disk (R163 step 5's hard rules), which is read off
+partitions or upgrades a disk (its hard rules), which is read off
 its own text."""
 import os
 import re
@@ -42,7 +42,7 @@ def plan(want=WANT, disks=DISKS, blk=BLK):
 
 class Plan(unittest.TestCase):
     def test_a_pool_with_no_uuid_is_found_by_its_disk(self):
-        # B625: a cache disk the old system kept in its array's cache slot
+        # A cache disk the old system kept in its array's cache slot
         # has no pool record to name its UUID; its disk id finds it.
         p = plan({"data": [], "pools": [{"name": "cache", "fs": "btrfs", "uuid": "", "disk_id": "Samsung_970_CCC333"}]})
         self.assertEqual([m["where"] for m in p["mounts"]], ["/mnt/cache"], p)
@@ -61,6 +61,21 @@ class Plan(unittest.TestCase):
         self.assertEqual(p["merged"]["/mnt/user0"], ["/mnt/disk1=RO", "/mnt/disk2=RO"])
         self.assertEqual(p["parity"], [{"slot": "parity", "dev": "sdc", "id": "ST10000_PPP999"}], "kept by its id, which a takeover finds it by")
         self.assertTrue(any("left alone" in s for s in p["said"]))
+
+    def test_a_data_disk_whose_parity_is_its_copy_is_mounted_by_its_own_partition(self):
+        # One data disk under single parity: the parity partition is the
+        # data disk's bytes, filesystem UUID and all.
+        want = {"data": [{"slot": "disk1", "id": "WDC_WD80EFAX_AAA111", "fs": "xfs"}], "parity": [{"slot": "parity", "id": "ST10000_PPP999"}]}
+        blk = {**BLK, "sda1": {"TYPE": "xfs", "UUID": "u-a", "PARTUUID": "p-a"}, "sdc1": {"TYPE": "xfs", "UUID": "u-a", "PARTUUID": "p-c"}}
+        p = plan(want, blk=blk)
+        self.assertEqual(p["refused"], [])
+        self.assertEqual([(m["what"], m["dev"]) for m in p["mounts"]], [("PARTUUID=p-a", "sda1")])
+        self.assertIn("PARTUUID=p-a /mnt/disk1 xfs", adopt.render_fstab(p))
+        # No partition id to tell them apart by: neither is mounted.
+        blk["sda1"] = {"TYPE": "xfs", "UUID": "u-a"}
+        p = plan(want, blk=blk)
+        self.assertEqual(p["mounts"], [])
+        self.assertTrue(any("sdc1 carries the same filesystem" in r for r in p["refused"]), p["refused"])
 
     def test_writable_says_what_it_costs(self):
         p = plan({**WANT, "writable": True})
@@ -94,6 +109,38 @@ class Plan(unittest.TestCase):
         p = plan({"data": [{"slot": "disk1", "id": "WDC_WD80EFAX_AAA111", "fs": "zfs"}]}, blk=blk)
         self.assertEqual(p["zfs"], [{"pool": "disk1", "where": "/mnt/disk1", "readonly": True, "slot": "disk1"}])
 
+    def test_a_pool_named_like_an_option_is_left_alone(self):
+        # The name is the disk's to say, and "-a" imported every pool.
+        blk = {**BLK, "sda1": {"TYPE": "zfs_member", "LABEL": "-a"}}
+        p = plan({"data": [{"slot": "disk1", "id": "WDC_WD80EFAX_AAA111", "fs": "zfs"}]}, blk=blk)
+        self.assertEqual(p["zfs"], [])
+        self.assertTrue(p["refused"])
+
+    def test_only_datasets_under_the_pools_place_are_mounted(self):
+        # Imported with nothing mounted; a dataset whose mountpoint is
+        # elsewhere (/etc here) is said and left unmounted.
+        from unittest import mock
+        ran = []
+
+        def sub(argv, **kw):
+            ran.append(argv)
+            out = ""
+            if argv[:2] == ["zfs", "list"]:
+                out = ("disk1\t/mnt/disk1\ton\tno\ndisk1/media\t/mnt/disk1/media\ton\tno\n"
+                       "disk1/evil\t/etc\ton\tno\ndisk1/off\t/mnt/disk1/off\toff\tno\ndisk1/old\tlegacy\ton\tno\n")
+            return mock.Mock(returncode=0, stdout=out)
+        said = []
+        job = type("J", (), {"say": lambda s_, t: said.append(t)})()
+        a = object.__new__(agent.Agent)
+        with mock.patch.object(adopt.subprocess, "run", side_effect=sub), \
+                mock.patch.object(agent.Agent, "_sh", lambda self_, j, argv, timeout=0: sub(argv).returncode, create=True):
+            rc = a._zfs_import(job, {"pool": "disk1", "where": "/mnt/disk1", "readonly": True})
+            self.assertEqual(rc, 0)
+            self.assertEqual(ran[0], ["zpool", "import", "-N", "-o", "cachefile=none", "-o", "readonly=on", "disk1"])
+            self.assertEqual([x[2] for x in ran if x[:2] == ["zfs", "mount"]], ["disk1", "disk1/media"])
+            self.assertTrue(any("disk1/evil is not mounted" in t and "/etc" in t for t in said), said)
+            self.assertEqual(a._zfs_import(job, {"pool": "-a", "where": "/mnt/disk1"}), 64)
+
 
 class Fstab(unittest.TestCase):
     def test_lines_are_marked_nofail_and_the_merged_tree_waits_for_its_branches(self):
@@ -113,8 +160,8 @@ class Fstab(unittest.TestCase):
         path = os.path.join(d, "fstab")
         with open(path, "w") as f:
             f.write("UUID=root / ext4 defaults 0 1\n")
-        os.environ["BB_ADOPT_FSTAB"] = path
-        self.addCleanup(os.environ.pop, "BB_ADOPT_FSTAB", None)
+        os.environ["AERIE_ADOPT_FSTAB"] = path
+        self.addCleanup(os.environ.pop, "AERIE_ADOPT_FSTAB", None)
         adopt.write_fstab(plan())
         with open(path) as f:
             self.assertIn("/mnt/disk1", f.read())
@@ -134,7 +181,7 @@ class HardRules(unittest.TestCase):
         self.assertFalse(re.search(r'\["zpool", "import"[^\]]*"-f"', body))
 
     def test_the_way_back_stays_open(self):
-        # R163 step 5: no btrfs feature the old kernel may not read, no ZFS
+        # No btrfs feature the old kernel may not read, no ZFS
         # upgrade, in the adoption or the takeover; the takeover formats the
         # parity partition alone (test_array.Takeover holds that by running it).
         here = os.path.dirname(adopt.__file__)
@@ -145,6 +192,49 @@ class HardRules(unittest.TestCase):
             code = re.sub(r'"""(?:.|\n)*?"""', "", code)
             for word in ("btrfstune", '"balance"', '"convert"', "zpool upgrade", '"upgrade"', '"-O"', "zfs set feature"):
                 self.assertNotIn(word, code, f"{word} has no place in {name}")
+
+
+class Release(unittest.TestCase):
+    """Release forgets the adoption only once every disk is unmounted and
+    every pool exported."""
+
+    def setUp(self):
+        from unittest import mock
+        self.d = tempfile.mkdtemp()
+        self.env = {"AERIE_ADOPT_RECORD": os.path.join(self.d, "adopt.json"), "AERIE_ADOPT_FSTAB": os.path.join(self.d, "fstab")}
+        with open(self.env["AERIE_ADOPT_FSTAB"], "w") as f:
+            f.write("UUID=root / ext4 defaults 0 1\n")
+        self.rec = {"plan": {"zfs": [{"pool": "tank"}], "mounts": [], "merged": {}}}
+        for p in (mock.patch.dict(os.environ, self.env), mock.patch.object(adopt.os, "geteuid", return_value=0)):
+            p.start()
+            self.addCleanup(p.stop)
+        adopt.write_record(self.rec)
+
+    def release(self, rcs):
+        ran, said = [], []
+
+        class A(adopt.AdoptMixin):
+            def _sh(self, job, argv, timeout=0, **kw):
+                ran.append(argv)
+                return rcs.get(argv[1], 0)
+
+        class Job:
+            def say(self, s):
+                said.append(s)
+        return A()._apply_storage_adopt(Job(), {"adopt": "release"}), ran, "".join(said)
+
+    def test_a_pool_that_would_not_export_is_not_forgotten(self):
+        (state, _code), ran, text = self.release({"export": 1, "list": 0})
+        self.assertEqual(state, "failed", text)
+        self.assertIn("the pool tank", text)
+        self.assertEqual(adopt.read_record(), self.rec)
+
+    def test_a_pool_already_gone_or_exported_is_forgotten(self):
+        for rcs in ({"export": 1, "list": 1}, {"export": 0}):
+            adopt.write_record(self.rec)
+            (state, _code), ran, text = self.release(rcs)
+            self.assertEqual(state, "succeeded", text)
+            self.assertEqual(adopt.read_record(), {})
 
 
 if __name__ == "__main__":
@@ -188,8 +278,8 @@ class Request(unittest.TestCase):
 
 
 class FromTheStick(unittest.TestCase):
-    """What the stick's plan names to adopt (firstboot.adopt_want, R163
-    step 9): data disks by slot and serial, parity left alone, pools by
+    """What the stick's plan names to adopt (firstboot.adopt_want):
+    data disks by slot and serial, parity left alone, pools by
     UUID, an encrypted disk set apart with why."""
 
     def setUp(self):
@@ -214,20 +304,20 @@ class FromTheStick(unittest.TestCase):
         self.assertEqual(why, "")
 
     def test_a_cache_in_the_arrays_slot_is_offered_as_a_pool_by_its_disk(self):
-        # B625: an old system with no pool records kept its cache in the
+        # An old system with no pool records kept its cache in the
         # array's cache slot; the plan offers it as the pool cache.
         cfg = {"array": {"disks": [{"slot": "disk1", "id": "WDC_A1", "fs": "xfs"}],
                          "cache": [{"slot": "cache", "id": "Samsung_X", "fs": "btrfs"}, {"slot": "cache2", "id": "Crucial_Y", "fs": "LUKS:btrfs"}]}}
         got = self.want(cfg)
         self.assertEqual(got["want"]["pools"], [{"name": "cache", "fs": "btrfs", "uuid": "", "disk_id": "Samsung_X"}])
-        # cache2 is that pool's second member, never a pool of its own (B941).
+        # cache2 is that pool's second member, never a pool of its own.
         self.assertEqual(got["skipped"], [])
         # ...and not twice when a pool record names it already.
         cfg["pools"] = [{"name": "cache", "fs": "btrfs", "uuid": "u-1"}]
         self.assertEqual([p["name"] for p in self.want(cfg)["want"]["pools"]], ["cache"])
 
     def test_with_pool_records_the_cache_slots_are_their_members(self):
-        # B941: a ZFS pool's second member offered as the pool cache2 never
+        # A ZFS pool's second member offered as the pool cache2 never
         # imported, and the merged tree waited on it for good.
         cfg = {"array": {"disks": [{"slot": "disk1", "id": "WDC_A1", "fs": "xfs"}],
                          "cache": [{"slot": "cache", "id": "Samsung_X", "fs": "zfs"}, {"slot": "cache2", "id": "Samsung_Y", "fs": "zfs"},
@@ -236,7 +326,7 @@ class FromTheStick(unittest.TestCase):
         self.assertEqual([p["name"] for p in self.want(cfg)["want"]["pools"]], ["cache", "vms"])
 
     def test_a_degraded_array_is_said_and_its_disabled_disk_set_apart(self):
-        # B940: a disk the old system disabled, or one missing and emulated
+        # A disk the old system disabled, or one missing and emulated
         # from the parity, holds files the parity alone has.
         cfg = {"array": {"disks": [{"slot": "disk1", "id": "WDC_A1", "fs": "xfs", "status": "DISK_OK"},
                                    {"slot": "disk2", "id": "WDC_B2", "fs": "xfs", "status": "DISK_DSBL"},
@@ -259,7 +349,7 @@ class FromTheStick(unittest.TestCase):
         self.assertIn("degraded: disk2 (DISK_DSBL), disk3 (DISK_NP_DSBL)", why)
         with mock.patch.object(firstboot, "kept_config", return_value={}):
             self.assertEqual(nodes._degraded_why("x"), "")
-        # B948: the takeover waits while a planned data disk is not adopted.
+        # The takeover waits while a planned data disk is not adopted.
         plan = {"array": {"disks": [{"slot": "disk1", "id": "A", "fs": "xfs"}, {"slot": "disk2", "id": "B", "fs": "xfs"},
                                     {"slot": "disk3", "id": "C", "fs": "luks:xfs"}]}}
         with mock.patch.object(firstboot, "kept_config", return_value=plan):
@@ -269,7 +359,7 @@ class FromTheStick(unittest.TestCase):
             self.assertEqual(nodes._takeover_gaps_why({"mounts": [{"where": "/mnt/disk1"}, {"where": "/mnt/disk2"}]}), "")
 
     def test_a_pool_the_adopt_cannot_take_is_set_apart_not_the_whole_request(self):
-        # B612: an encrypted pool, one with no filesystem the adopt takes, or
+        # An encrypted pool, one with no filesystem the adopt takes, or
         # one named as no pool can be here, left in the request failed its
         # shape check whole, and nothing of the stick's adopted.
         cfg = {"array": {"disks": [{"slot": "disk1", "id": "WDC_A1", "fs": "xfs"}]},
@@ -294,7 +384,7 @@ class FromTheStick(unittest.TestCase):
 
 class SharesFromTheStick(unittest.TestCase):
     """The plan's shares as storage-share's set-many takes them
-    (firstboot.share_requests, R163 step 9)."""
+    (firstboot.share_requests)."""
 
     def setUp(self):
         import sys
@@ -329,7 +419,7 @@ class SharesFromTheStick(unittest.TestCase):
 
 class Vetted(unittest.TestCase):
     """An adopted domain or network, from a backup anybody could have
-    written, as it may be defined here (R247 step 5, B843)."""
+    written, as it may be defined here."""
     ad = agent.module("adopt")
     PLAIN = ("<domain type='kvm' xmlns:qemu='http://libvirt.org/schemas/domain/qemu/1.0'><name>w</name>"
              "<metadata><vmtemplate xmlns='unraid' name='Windows 11' icon='w.png'/></metadata>"

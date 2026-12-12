@@ -1,6 +1,6 @@
 """An approved aerie root run prints what the command said, from who allowed it
 on, without the agent's own lines about the job before it ("system: root", a
-sandbox tool refreshed from the bundle), which the Jobs page keeps (B58)."""
+sandbox tool refreshed from the bundle), which the Jobs page keeps."""
 import os
 import sys
 import unittest
@@ -26,7 +26,7 @@ class RootSaid(unittest.TestCase):
 
 class RootTmpRefused(unittest.TestCase):
     """A file under the session's own /tmp is refused before anybody is
-    asked, since root runs outside that view (B159): no dashboard call is
+    asked, since root runs outside that view: no dashboard call is
     made, so none is configured here."""
     def test_nobody_is_asked(self):
         import subprocess
@@ -34,11 +34,22 @@ class RootTmpRefused(unittest.TestCase):
         verbs = os.path.join(os.path.dirname(__file__), "..", "..", "lib", "root-verbs.py")
         with tempfile.NamedTemporaryFile(dir="/tmp") as f:
             r = subprocess.run([sys.executable, verbs, "run", "cat", f.name], capture_output=True, text=True, timeout=30,
-                               env=os.environ | {"BB_AUTH_HEADER": "x", "BB_PHONE_WHY": "x", "BB_DASHBOARD": "http://127.0.0.1:9"})
+                               env=os.environ | {"AERIE_AUTH_HEADER": "x", "AERIE_PHONE_WHY": "x", "AERIE_DASHBOARD": "http://127.0.0.1:9"})
         self.assertEqual(r.returncode, 1)
         self.assertIn("nobody was asked", r.stderr)
         self.assertNotIn("asked ", r.stderr.replace("nobody was asked", ""))
 
+
+
+class TooLong(unittest.TestCase):
+    """A command too long to put in front of somebody says which limit it
+    passed, so a session shortens it knowing by how much."""
+
+    def test_the_refusal_names_the_limit(self):
+        import phone
+        self.assertEqual(phone._too_long(["true"] * 40), "")
+        self.assertIn("41 arguments, where 40 is the most", phone._too_long(["true"] * 41))
+        self.assertIn("an argument of 501 characters, where 500 is the most", phone._too_long(["echo", "x" * 501]))
 
 if __name__ == "__main__":
     unittest.main()

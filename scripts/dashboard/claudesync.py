@@ -1,10 +1,10 @@
 """Each account's Claude conversations and memories, kept in step between a
-synced node and the controller (B613).
+synced node and the controller.
 
 Claude Code writes a conversation under ~/.claude/projects/<slug>/, which
 every machine links to /workspace/.claude/<uid>/projects (common.sh's
 claude_projects_link). On the projects share that was one directory for
-all of them. A node holding its projects as a synced copy (R162, R163) has
+all of them. A node holding its projects as a synced copy has
 no share, so it keeps its own directory at the same path and its agent
 mirrors it here: the controller's copy stays the one the Profile page, the
 Memory tab, aerie transcripts and the resume offer read.
@@ -20,8 +20,16 @@ import contextlib
 import hashlib
 import os
 import re
+import sys
 import threading
 from pathlib import Path
+import refusals
+
+# The names an agent's id is taken back out of (scripts/lib/agentids.py).
+_lib = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib")
+if _lib not in sys.path:
+    sys.path.append(_lib)
+import agentids  # noqa: E402
 
 WORKSPACE = Path("/workspace")
 UID = re.compile(r"u_[0-9a-f]{8}")
@@ -52,7 +60,7 @@ def project_of(entry, projects):
     starts another's never claims it."""
     for p in projects:
         if entry == slug(WORKSPACE / p) or re.fullmatch(
-                re.escape(slug(WORKSPACE / ".worktrees" / p) + "-") + r"u-[0-9a-f]{8}(?:-[a-z]+)?(?:-[2-9])?", entry):
+                re.escape(slug(WORKSPACE / ".worktrees" / p) + "-") + agentids.TREE.replace("u_", "u-"), entry):
             return p
     return ""
 
@@ -74,7 +82,7 @@ def tail_sha(path, end):
 def _may(nid, uid, rel):
     """The file's path here, or the refusal."""
     if not UID.fullmatch(uid or ""):
-        return None, ({"error": "not an account"}, 400)
+        return None, ({"error": refusals.NO_ACCOUNT}, 400)
     if not rel_ok(rel):
         return None, ({"error": "not a transcripts path"}, 400)
     if not project_of(rel.split("/")[0], _held(nid)):

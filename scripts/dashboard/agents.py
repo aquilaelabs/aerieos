@@ -1,58 +1,91 @@
-"""The coding agents a session may run, as one table (R95).
+"""The coding agents a session may run, each a row made from its pack.
 
-A session used to be Claude's by construction: bb-tty's `claude:` argument,
-the `claude-` session name, the `claude` census key, the claude-login job,
-the ~/.claude/projects transcripts. Each of those is a fact about one agent,
-and this table is where each agent's facts are written, so a place that
-used to say claude asks here which agent a name or an argument is, and
-what that agent's command, job, sign-in or transcript folder is called.
+A coding agent is a pack: a manifest that says how its program is installed
+into a node's toolchain store and, under `agent`, how it is launched, signed
+in, handed the briefing, held by the guards and read back (docs/tool-packs.md).
+The ones a release carries are folders of packs/agents, the same manifests the
+catalog serves; one somebody adds is a pack of theirs. Either way its
+manifest is checked by one reading (toolpacks.validate) and turned into a row
+by one function (row_of), and every place that used to say an agent's name
+asks here what that agent's command, sign-in or transcript folder is. This
+module names no agent.
 
-Each row is an adapter: how the agent installs and reports its version
-(`command`, `reported`, `version`, `update_job`, and where its newest is
-asked, `latest_url` or `latest_file`), signs in and out
-(`provider`, `login_job`, `logout_job`), is launched (`arg`, `session`),
-takes the briefing (`briefing`), is guarded (`guards`), reports its state
-(`state`) and keeps its transcripts (`transcripts`). A row with `live`
-False is planned and not wired: nothing parses a session name or an
-argument as one of its, and no Start offers it, so the table can carry
-the agents a later step wires without anything behaving differently now.
-
-No imports from the rest of the dashboard, like names.py, so bb-tty, the
-node's bundle and the doctor can read it standalone. The page's copy is
-page-agents.js, held to this one by unit/test_agents.py; the node agent's
-prefixes (aerieos_agent/sessions.py AGENT_PREFIXES) by the same test.
+No row is kept here: rows() reads the manifests this place has, and the page
+is sent page_rows() with the page and with each status read (page-agents.js).
+A node is handed the rows in its bundle (config/agents.json), which
+lib/agentids.py reads for the programs there.
 """
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass, field
+
+# lib/agentids.py, which a bundle carries beside this folder. The library
+# goes after what is on the path already, never before it: the two folders
+# share a module's name (diag.py), and the library's put first gave a
+# process that imported this module the command where it asked for the
+# dashboard's own.
+_lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
+if _lib not in sys.path:
+    sys.path.append(_lib)
+
+
+def _own_agentids():
+    """lib/agentids.py of this tree, whatever else of that name the path
+    reaches first: a copy elsewhere (an installed bundle's, when a tool of
+    its library started this process) says where ITS rows are, and a
+    controller reading those would take a node's handed rows for its own."""
+    import importlib.util  # noqa: PLC0415
+    path = os.path.realpath(os.path.join(_lib, "agentids.py"))
+    got = sys.modules.get("agentids")
+    if got is not None and os.path.realpath(getattr(got, "__file__", "") or "") == path:
+        return got
+    spec = importlib.util.spec_from_file_location("agentids", path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["agentids"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+agentids = _own_agentids()
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# The agents this release carries, a pack's folder each.
+BUNDLED = os.path.normpath(os.path.join(HERE, "..", "..", "packs", "agents"))
+MANIFEST = "bbtool.json"
 
 
 @dataclass(frozen=True)
 class Agent:
-    id: str                 # the table's key, and the stem of its names
+    id: str                 # its pack's name, and the stem of its sessions' names
     name: str               # what a person reads: on Start, the dock, a section
     product: str            # the program, as its makers call it
-    command: str            # the binary a session runs, on the session account's PATH
+    command: str            # the binary a session runs, which its pack's layout puts on PATH
     provider: str           # whose account signs it in, "" when it has none of its own
-    reported: str           # the census key a node reports its version under
-    update_job: str         # the node job that installs, updates or removes it
-    login_job: str          # the node job that signs an account in, "" for none
-    logout_job: str         # ...and out
-    briefing: str           # how it is handed the briefing (BRIEFING below)
-    guards: str             # what holds its guards (GUARDS below)
-    state: str              # where working, waiting and asking are read from
-    transcripts: str        # its conversations, under the account's home
-    live: bool = False      # wired end to end: parsed, offered, started
-    tool: str = ""          # its row's name in the Library and on the Installed page, "" when it has none yet
-    latest_url: str = ""    # where the newest release is asked (an npm registry `latest`, or a plain version)
-    latest_file: str = ""   # ...or, for a row with no registry, the installer's own `latest` file on its maker's download service; no pack's field
-    census_suffix: str = ""  # what its --version prints after the number, kept on the census value a finished job writes
-    says: dict = field(default=None, compare=False, hash=False)  # its own wording of a sentence agentcode.py says of every agent (agentcode.SAYS, by key), None for none
-    pack: dict = field(default=None, compare=False, hash=False)  # a pack agent's adapter (R169 step 9), None for the shipped
+    transcripts: str        # the folder its conversations are kept in, under the account's home
+    row: dict = field(default=None, compare=False, hash=False)  # its row whole (row_of), as a node is handed it
     allow: dict = field(default=None, compare=False, hash=False)  # how it is told a command needs no asking (ALLOW_HOW), None for no way
-    install: dict = field(default=None, compare=False, hash=False)  # its install recipe (install_checked), None for one a pack installs
-    signin: dict = field(default=None, compare=False, hash=False)  # how it signs in, as a pack's manifest says its own (agent.signin), None for none
+    signin: dict = field(default=None, compare=False, hash=False)  # how it signs in: the words that start it (login) and how it goes (flow)
+    hooks: dict = field(default=None, compare=False, hash=False)  # how AerieOS's guards reach it: its events' names, its payload's shape, its hooks file's shape, and where its conversation's log is
+    launch: dict = field(default=None, compare=False, hash=False)  # how its launcher's lines are written (bb-agent-hook --launch-lines): model_args and effort_args, env, pass_env, steps, briefing, respawn, first_prompt
+    models: tuple = ()      # the models Start offers for it, () where they are read elsewhere (the space's router, the space's own dialog)
+    efforts: tuple = ()     # ...and the reasoning efforts
+    model_from: str = "list"  # where Start's models are read (MODEL_FROM below)
+    log: str = "events"     # the shape of the conversation log its program writes (transcripts.py reads by it): messages, rollout, events, acp, export
+    state_from: str = "hooks"  # where working and waiting are read: what its hooks last said (hooks), or the title its program sets on its pane (title)
+    page: dict = field(default=None, compare=False, hash=False)  # what the page says of it in its own words: `guards`, which of AerieOS's guards hold for it and through what; `plugins`, that it has plugins of its own an account adds, listed with its MCP servers; `extras`, how those are changed
+    mcp: dict = field(default=None, compare=False, hash=False)  # where it keeps the MCP servers an account set it up with (scripts/lib/login-list.py reads their names): a JSON file and key, or a TOML file and table
+    plugins: dict = field(default=None, compare=False, hash=False)  # where it keeps the plugins an account installed, and the setting that says which are on (login-list.py)
+    title: dict = field(default=None, compare=False, hash=False)  # the marks its program sets at the head of its pane's title (state_from title): working, waiting, and fresh, the words of a title with no task
+    pasted: str = ""        # how its input box starts the placeholder for a long line typed in, which counts as that line's echo (notify.tell)
+
+    @property
+    def signs_in(self):
+        """Whether the page signs an account in to it: its manifest says how
+        its sign-in goes (signin.flow). One that says none signs in in its
+        own session's terminal."""
+        return bool(self.signin.get("flow"))
 
     @property
     def arg(self):
@@ -65,189 +98,201 @@ class Agent:
         return self.id + "-"
 
 
-# What each was checked against when R95 began (22 Oct): Codex CLI 0.163.0,
-# Copilot CLI 1.0.102 and OpenCode 1.19.4, their help and docs read. Codex
-# and Copilot both carry hooks now (Codex's SessionStart, PreToolUse,
-# PermissionRequest, UserPromptSubmit and Stop; Copilot's sessionStart,
-# preToolUse, permissionRequest, userPromptSubmitted and agentStop), so
-# their guards and their state are hooks as Claude's are; OpenCode's are a
-# plugin's.
-#
-# How each takes the briefing: a system prompt file on its command line
-# (Claude's --append-system-prompt-file), or an instructions file in the
-# session's view that the agent reads the way it reads a project's own.
-BRIEFING = {"system-prompt-file", "instructions-file"}
-
-
-def _recipes():
-    """Each shipped agent's install recipe (install_checked, below), by its
-    id: kept as data beside this file (agent-recipes.json), since a recipe
-    carries pins that move. The tool that proposes a newer pin
-    (tools/pins.py) writes it there, the packs are written from it
-    (tools/packs-export.py), and nothing holds a second copy. A reader
-    with no such file beside it (the node's bundle carries this table
-    alone, and is handed each recipe with its job) has none."""
+def _json(path):
+    """A JSON object a file holds, {} where it does not read as one."""
     try:
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent-recipes.json"), encoding="utf-8") as f:
-            got = json.load(f).get("recipes")
-    except (OSError, ValueError, AttributeError):
+        with open(path, encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
         return {}
     return got if isinstance(got, dict) else {}
 
 
-RECIPES = _recipes()
-# What holds the guards: the agent's own hooks (Claude's seven), or its
-# approval policy and sandbox with the bb-session view and the bb wrapper
-# holding what it has no hook for.
-GUARDS = {"hooks", "plugin", "approval"}
-STATES = {"hooks", "plugin", "session-log"}
+# Two words a released install's records hold, which are no agent's own
+# facts (agent-words.json beside this file): what a record stores for a
+# change a session made, whichever agent ran it, which is on disk in every
+# notebook and so is the file's to say and never a module's to spell; and
+# the agent a record, an argument or a job that names none is read as.
+_WORDS = _json(os.path.join(HERE, "agent-words.json"))
+SESSION_WORD = str(_WORDS.get("session_word") or "")
+UNNAMED = str(_WORDS.get("unnamed") or "")
 
-TABLE = (
-    Agent(id="claude", name="Claude", product="Claude Code", command="claude",
-          provider="Anthropic", reported="claude", update_job="claude-update",
-          login_job="claude-login", logout_job="claude-logout",
-          briefing="system-prompt-file", guards="hooks", state="hooks",
-          transcripts=".claude/projects", live=True, tool="claude-code",
-          latest_file="https://downloads.claude.ai/claude-code-releases/latest",
-          census_suffix=" (Claude Code)",
-          says={"no_account": "{node} runs no session account, so there is no {product} there to update",
-                "hold": "{product} is updating on {node}: press {name} on {project} again when its row comes back"},
-          allow={"how": "settings", "rule": "Bash({cmd} *)"},
-          # Its sign-in as a pack's agent says its own (R234 step 6): a link
-          # at one of three hosts, a code pasted back, the program ending
-          # itself once signed in; who is signed in is the address its own
-          # record names, while the credential beside it is there.
-          signin={"login": ["claude", "auth", "login"],
-                  "flow": {"url": ["https://claude.com/", "https://console.anthropic.com/", "https://platform.claude.com/"],
-                           "prompt": "Paste code", "refused": "Invalid code", "ends": "exit", "kept": ".claude/.credentials.json",
-                           "logout": ["claude", "auth", "logout"],
-                           "who": {"file": ".claude.json", "email": ["oauthAccount", "emailAddress"]}}},
-          # Its vendor's installer, held to its sha256 and run from the file:
-          # it has no version in its address, so the day its vendor edits
-          # it an install is refused until the pin moves. It is handed no
-          # version: the one asked for is read from the versions folder it
-          # leaves (fresh).
-          install=RECIPES.get("claude")),
-    Agent(id="codex", name="ChatGPT", product="Codex CLI", command="codex",
-          provider="OpenAI", reported="codex", update_job="codex-update",
-          login_job="codex-login", logout_job="codex-logout",
-          briefing="instructions-file", guards="hooks", state="hooks",
-          transcripts=".codex/sessions", tool="codex-cli", live=True,
-          latest_url="https://registry.npmjs.org/@openai/codex/latest",
-          allow={"how": "rules-file", "file": ".codex/rules/aerieos.rules",
-                 "rule": 'prefix_rule(pattern={argv}, decision="allow")'},
-          # A device login (0.164.0): a link, a one-time code under it,
-          # the program ending itself once the person has entered the code
-          # on OpenAI's page; who is signed in is the address its id token
-          # names, or that it is an API key.
-          signin={"login": ["codex", "login", "--device-auth"],
-                  "flow": {"url": "https://auth.openai.com/", "code_after": "Enter this one-time code", "ends": "exit",
-                           "kept": ".codex/auth.json", "logout": ["codex", "logout"],
-                           "who": {"email": ["tokens", "id_token", "email"],
-                                   "plan": ["tokens", "id_token", "https://api.openai.com/auth", "chatgpt_plan_type"],
-                                   "key": ["OPENAI_API_KEY"], "key_named": "an OpenAI API key"}}},
-          # Its vendor's installer as each release carries it, held to the
-          # sha256 GitHub states for it: it lays a package out under
-          # ~/.codex with links into it, which no step here could stand in
-          # for, and downloads that package by itself.
-          install=RECIPES.get("codex")),
-    Agent(id="copilot", name="Copilot", product="Copilot CLI", command="copilot",
-          provider="GitHub", reported="copilot", update_job="copilot-update",
-          login_job="copilot-login", logout_job="copilot-logout",
-          briefing="instructions-file", guards="hooks", state="hooks",
-          transcripts=".copilot/session-state", tool="copilot-cli", live=True,
-          latest_url="https://registry.npmjs.org/@github/copilot/latest",
-          allow={"how": "flag", "flag": "--allow-tool", "rule": "shell({cmd}:*)"},
-          # A device login (1.0.102). With no keyring on the machine it
-          # asks, once GitHub has the code, whether to keep its token in
-          # its config file: answered yes, the file being the account's
-          # own. It has no sign-out of its own outside a session, so the
-          # logins its config remembers are forgotten from it, and the
-          # token with them where it was kept there.
-          signin={"login": ["copilot", "login", "--device-code"], "env": {"COPILOT_AUTO_UPDATE": "false"},
-                  "flow": {"url": "https://github.com/login/device", "code_after": "enter code", "ends": "exit",
-                           "answers": [{"when": "plaintext config file", "send": "y"}],
-                           "kept": ".copilot/config.json",
-                           "forget": {"keys": ["lastLoggedInUser", "loggedInUsers"], "like": "token"},
-                           "who": {"email": ["lastLoggedInUser", "login"]}}},
-          # The program itself, pinned: its release's tarball for each
-          # platform, held to the sha256 GitHub states and unpacked into
-          # ~/.local/bin, which is all its vendor's installer does with it.
-          install=RECIPES.get("copilot")),
-    # Grok Build (R95 step 21): xAI's coding agent, checked against its user
-    # guide on 25 Oct (xai-org/grok-build, Apache-2.0). Its hooks are
-    # Claude's events (PreToolUse, UserPromptSubmit, Stop), its sign-in a
-    # device code into ~/.grok/auth.json, its sessions under ~/.grok/sessions.
-    Agent(id="grok", name="Grok", product="Grok Build", command="grok",
-          provider="xAI", reported="grok", update_job="grok-update",
-          login_job="grok-login", logout_job="grok-logout",
-          briefing="system-prompt-file", guards="hooks", state="hooks",
-          transcripts=".grok/sessions", tool="grok-build", live=True,
-          latest_url="https://x.ai/cli/stable",
-          allow={"how": "flag", "flag": "--allow", "rule": "Bash({cmd}:*)"},
-          # A device code: a link at one of its hosts, the code under it,
-          # the program ending itself once confirmed; who is signed in is
-          # the address a token of its session names, where one does.
-          signin={"login": ["grok", "login", "--device-auth"], "env": {"GROK_DISABLE_AUTOUPDATER": "1"},
-                  "flow": {"url": ["https://accounts.x.ai/", "https://auth.x.ai/", "https://x.ai/", "https://grok.com/"],
-                           "code_after": "Confirm this code in your browser", "ends": "exit", "kept": ".grok/auth.json",
-                           "logout": ["grok", "logout"], "who": {"named": "an xAI account"}}},
-          # The program itself, pinned: its vendor publishes one binary a
-          # platform at each version and states no digest for it, and its
-          # installer checks none, so the pin is the sha256 of the file as
-          # it was when the pin was made. Put where the installer keeps it
-          # (~/.grok/downloads) with the command a link to it.
-          install=RECIPES.get("grok")),
-    # Any model (R144 step 2): OpenCode, the open agent, pointed at a node's
-    # model router (router.py) rather than signed in to anybody: its keys
-    # are the router's, handed to a session at its start with the models
-    # the router offers; its briefing an instructions file in its config,
-    # its guards and its state a plugin of AerieOS's (bb-tty writes it)
-    # calling bb-agent-hook as the others' hooks do, its conversations
-    # exported by that plugin at each turn's end. Checked against OpenCode
-    # 1.x's docs on 28 Oct.
-    Agent(id="open", name="Any model", product="OpenCode", command="opencode",
-          provider="", reported="opencode", update_job="opencode-update",
-          login_job="", logout_job="",
-          briefing="instructions-file", guards="plugin", state="plugin",
-          transcripts=".local/share/opencode", tool="opencode", live=True,
-          latest_url="https://registry.npmjs.org/opencode-ai/latest",
-          # Its vendor's installer as its repository has it at each release's
-          # tag, held to its sha256. It picks the build for the machine (one
-          # for a processor without AVX2, which a platform's name cannot
-          # say), puts the program in ~/.opencode/bin whatever it is told
-          # (read off the script on 11 Nov), and is asked not to write the
-          # account's shell files; the old place goes with a removal.
-          install=RECIPES.get("open")),
-)
 
-_BY_ID = {a.id: a for a in TABLE}
+def row_of(name, adapter):
+    """A coding agent's row from its pack's name and its manifest's `agent`
+    as toolpacks.validate keeps it: the one shape every reader takes, here
+    and on a node. A manifest from before one could say `launch` says less,
+    in words beside it (env, briefing, model_flag, respawn, first_prompt,
+    and a variable or a file beside its sign-in): those are the launch words
+    they always were, and are written as them here, once, so nothing that
+    reads a row knows which way its manifest said it."""
+    a = adapter if isinstance(adapter, dict) else {}
+    si = a.get("signin") if isinstance(a.get("signin"), dict) else {}
+    if isinstance(a.get("launch"), dict):
+        launch = dict(a["launch"])
+    else:
+        launch = {"env": dict(a.get("env") or {}), "briefing": dict(a.get("briefing") or {"how": "none"}),
+                  "respawn": list(a.get("respawn") or []), "first_prompt": dict(a.get("first_prompt") or {"how": "none"})}
+        if a.get("models") and a.get("model_flag"):
+            launch["model_args"] = [a["model_flag"], "{model}"]
+    if "signed_in" not in launch and (si.get("env") or si.get("file")):
+        launch["signed_in"] = {**({"env": [si["env"]]} if si.get("env") else {}), **({"file": si["file"]} if si.get("file") else {})}
+    tr = a.get("transcripts") if isinstance(a.get("transcripts"), dict) else {}
+    row = {"id": str(name), "name": str(a.get("name") or name), "product": str(a.get("product") or name),
+           "command": str(a.get("command") or name), "provider": str(a.get("provider") or ""),
+           "hooks": a.get("hooks") if isinstance(a.get("hooks"), dict) else {}, "launch": launch,
+           "signin": {"login": list(a.get("login") or []), **({"flow": si["flow"]} if isinstance(si.get("flow"), dict) and si["flow"] else {})},
+           "transcripts": {k: str(tr.get(k) or "") for k in ("dir", "file", "session_key")},
+           "models": list(a.get("models") or [])}
+    for k in ("allow", "efforts", "model_from", "state_from", "title", "pasted", "log", "page", "mcp", "plugins"):
+        if a.get(k) not in (None, "", [], {}):
+            row[k] = a[k]
+    return row
 
-# ---- what an agent need not ask about (R231) ----------------------------------
+
+def agent_of(row, **more):
+    """The row as this module's readers hold it."""
+    return Agent(id=row["id"], name=row["name"], product=row["product"], command=row["command"], provider=row["provider"],
+                 transcripts=row["transcripts"]["dir"], row=row, allow=allow_checked(row.get("allow"))[0], signin=row["signin"],
+                 hooks=row["hooks"], launch=row["launch"], models=tuple(row["models"]), efforts=tuple(row.get("efforts") or ()),
+                 model_from=row.get("model_from") or "list", log=row.get("log") or "events", state_from=row.get("state_from") or "hooks",
+                 page=row.get("page"), mcp=row.get("mcp"), plugins=row.get("plugins"),
+                 title=row.get("title") or {}, pasted=str(row.get("pasted") or ""), **more)
+
+
+def ordered(agents):
+    """Agents in the order every list of them is in: the one an unnamed
+    record is read as first, then by id."""
+    return tuple(sorted(agents, key=lambda a: (a.id != UNNAMED, a.id)))
+
+
+_ids = None
+
+
+def bundled_ids():
+    """The ids of the agents this release carries: the folders of
+    packs/agents that hold a manifest. () for a reader with no such folder
+    beside it (a node, which is handed its rows)."""
+    global _ids
+    if _ids is None:
+        try:
+            _ids = tuple(sorted(d for d in os.listdir(BUNDLED) if os.path.isfile(os.path.join(BUNDLED, d, MANIFEST))))
+        except OSError:
+            _ids = ()
+    return _ids
+
+
+def bundled_manifest(agent_id):
+    """One of those manifests as its file has it, {} for none."""
+    return _json(os.path.join(BUNDLED, str(agent_id), MANIFEST)) if agent_id in bundled_ids() else {}
+
+
+_bundled_kept = None
+
+
+def _bundled():
+    """The agents this release carries, each from its manifest in the tree
+    by the one reading of a pack's (toolpacks.validate, asked for here and
+    not at the top since that module reads this one). What a reader with
+    no kept packs has of them (a tool, a test, the doctor), and what stands
+    in on the controller for one whose pack is not kept yet. One that does
+    not check is left out: unit/test_agents.py holds every folder to the
+    reading."""
+    global _bundled_kept
+    if _bundled_kept is None:
+        import toolpacks  # noqa: PLC0415
+        out = []
+        for i in bundled_ids():
+            clean, _errors = toolpacks.validate(bundled_manifest(i), official=True)
+            if clean and clean.get("pack_agent"):
+                out.append(agent_of(row_of(i, clean["pack_agent"])))
+        _bundled_kept = tuple(out)
+    return _bundled_kept
+
+
+def __getattr__(name):
+    """The lists other modules read as this module's own, each worked out
+    from the rows when it is asked for: the ids, the models and efforts
+    Start offers by an agent's id (the rows that list any of their own),
+    and the ones the space's own dialog offers (the agent's whose pick is
+    the space's, kept under the bare keys)."""
+    if name == "IDS":
+        return tuple(a.id for a in rows())
+    if name in ("MODELS", "EFFORTS"):
+        return {a.id: getattr(a, name.lower()) for a in rows() if getattr(a, name.lower()) and a.model_from == "list"}
+    if name in ("SPACE_MODELS", "SPACE_EFFORTS"):
+        return next((getattr(a, name[6:].lower()) for a in rows() if a.model_from == "space"), ())
+    raise AttributeError(name)
+
+
+# ---- what an agent need not ask about ----------------------------------
 # Every coding agent has a permission check of its own (Claude Code's rules
 # and its classifier, Codex's execpolicy, Copilot's and Grok's allow lists),
 # and none of them knows the space's Agents may. Left alone, each judges an
 # `aerie` command by itself: the same release that ran one day was refused
-# the next, with the space's dial on auto both times (the operator, 11 Nov).
+# the next, with the space's dial on auto both times.
 # AerieOS is what decides these verbs: each is checked on the controller
 # against the space's dials, its pushing rules and its git host's permit, or
 # waits for a person's answer on the bell. So an agent is told, in its own
 # words, that these need no asking, and the answer is the controller's alone.
 #
-# Only the verbs the controller decides. What runs a command of the
-# session's own (`aerie run`, `build`, `test`, `emu`, `gpu run`) is left to
-# the agent's check, as that command would be if it were typed bare.
+# The verbs the controller decides by a dial, a rule or a person's answer.
 OWN_VERBS = ("version", "changelog", "roadmap", "bug", "rules", "design", "wiki", "memory", "report",
-             "git", "forge", "devapp", "container", "vm", "tool", "sign", "pc", "root", "phone",
+             "git", "forge", "devapp", "container", "vm", "k8s", "discord", "schedule", "tool", "sign", "pc", "root", "phone",
              "settings", "tidy")
+# Beside them, what only reads, and what runs a program AerieOS or the space
+# names rather than one the session does (the space's build and test
+# commands, the linters, the emulator, a picture of a page): an agent that
+# asked at each of these the first time it met it asked a person thirty
+# times for what nobody would refuse. A verb, or a verb with its sub-verb
+# where one of its sub-verbs is left out.
+READ_VERBS = (("status",), ("help",), ("catchup",), ("preamble",), ("brief",), ("history",), ("projects",), ("work",),
+              ("map",), ("drift",), ("jobs",), ("logs",), ("ci-log",), ("ci-labels",), ("diag",), ("doctor",),
+              ("node",), ("nodes",), ("toolchains",), ("transcripts",), ("findings",), ("router-key",), ("proc",),
+              ("lint",), ("build",), ("test",), ("emu",),
+              ("capture", "shot"), ("capture", "browsers"), ("capture", "devices"), ("capture", "list"), ("capture", "ls"), ("capture", "prune"),
+              ("dashboard", "test"), ("dashboard", "status"), ("dashboard", "trace"),
+              *(("tests", sub) for sub in ("run", "unit", "preflight", "keep", "coverage", "last", "log", "bisect", "flakes",
+                                           "root", "lab", "projection", "accept", "show", "note", "describe", "ingest",
+                                           "drift", "flagged")))
+# Left to the agent's own check, as the command would be if it were typed
+# bare: what runs a command or a script of the session's own choosing
+# (`aerie run`, `gpu run`, `shell`, `tests probe`, `capture reel` with its
+# drive script, `browser`), an account's own doors (`login`, `token`,
+# `users`), and `-p`, which can stand in front of any of them.
 OWN_NAMES = ("aerie",)
+
+
+def allow_says(agent_id):
+    """Why this agent is told nothing about the aerie verbs, in its
+    manifest's own sentence, or ""."""
+    a = get(agent_id)
+    spec = a.allow if a else None
+    return (spec or {}).get("says", "") if (spec or {}).get("how") == "none" else ""
+
+
+def own_patterns():
+    """Every command an agent need not ask about, as its first words: a
+    pattern each, ("aerie", "roadmap") or ("aerie", "tests", "run")."""
+    return [(name, *words) for name in OWN_NAMES
+            for words in (*((v,) for v in OWN_VERBS), *READ_VERBS)]
+
+
+def own_command(words):
+    """Whether a command's words begin with one of those patterns."""
+    words = tuple(words)
+    return any(words[:len(p)] == p for p in own_patterns())
 # How an agent takes the list, which its row here or its pack's manifest
 # says (agent.allow): a rule in the settings file its session starts with
-# (Claude Code), an option repeated on its command line (Grok, Copilot), a
+# (Claude Code), an option repeated on its command line (Grok), a
 # rules file under its home (Codex), its own hook's answer before a tool
-# (Antigravity CLI, whose rules are in the person's own settings file: R233),
-# or no way at all.
+# (Antigravity CLI, whose rules are in the person's own settings file),
+# or no way at all, with a sentence where there is a reason a person should
+# read (`says`, shown on the agent's Installed page: an agent left asking
+# with no word reads as broken). Nothing here or on the page names an
+# agent: what one agent cannot do is its manifest's to say.
 ALLOW_HOW = ("none", "settings", "flag", "rules-file", "hook")
+_ALLOW_SAYS = re.compile(r"[A-Za-z0-9 ,.:;'()/-]{10,400}")
 _ALLOW_FLAG = re.compile(r"--[a-z][a-z0-9-]{1,30}")
 _ALLOW_RULE = re.compile(r"[A-Za-z0-9_ ()\[\]{}=,:.*\"'-]{3,120}")
 _ALLOW_FILE = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._-]{1,60}){0,5}")
@@ -264,7 +309,12 @@ def allow_checked(spec):
         return None, f"agent.allow.how is one of {', '.join(ALLOW_HOW)}"
     how = spec["how"]
     if how == "none":
-        return None, ""
+        says = spec.get("says")
+        if says is None:
+            return None, ""
+        if not (isinstance(says, str) and _ALLOW_SAYS.fullmatch(says)):
+            return None, "agent.allow.says is one plain sentence a person reads on the agent's page: why it is told nothing"
+        return {"how": "none", "says": says}, ""
     if how == "hook":
         # No rule of its own: bb-agent-hook answers for each verb (own_verb).
         return {"how": "hook"}, ""
@@ -292,281 +342,168 @@ def allow_plan(agent_id, spec=None):
     nothing toward. `spec` is a pack agent's own, where the caller holds its
     adapter (a node's bb-tty, which has no table of packs)."""
     a = get(agent_id)
-    spec, _why = allow_checked(spec or (a.allow if a else None) or ((a.pack or {}).get("allow") if a else None))
+    spec, _why = allow_checked(spec or (a.allow if a else None))
     plan = {"settings": [], "args": [], "file": None}
-    if not spec or spec["how"] == "hook":
+    if not spec or spec["how"] in ("hook", "none"):
         return plan
-    rules = []
-    for name in OWN_NAMES:
-        for verb in OWN_VERBS:
-            rules.append(spec["rule"].replace("{cmd}", f"{name} {verb}").replace("{argv}", json.dumps([name, verb])))
+    rules = [spec["rule"].replace("{cmd}", " ".join(p)).replace("{argv}", json.dumps(list(p))) for p in own_patterns()]
     if spec["how"] == "settings":
         plan["settings"] = rules
     elif spec["how"] == "flag":
         plan["args"] = [x for r in rules for x in (spec["flag"], r)]
     elif spec["how"] == "rules-file":
-        head = "# Written by AerieOS at each session's start: the aerie verbs its controller decides need no asking here.\n"
+        head = "# Written by AerieOS at each session's start: the aerie verbs that need no asking here.\n"
         plan["file"] = {"path": spec["file"], "text": head + "\n".join(rules) + "\n"}
     return plan
 
-# ---- how an agent is installed (R169 step 13) ---------------------------------
-# A shipped agent's install recipe is its row's `install`, which its pack's
-# manifest in the catalog carries as agent.install. The controller hands the
-# recipe to the node with each install, update and removal, the catalog's
-# where the signed index pins a pack whose `rev` is higher than this table's
-# (agentcode.recipe), so a pin that moves is answered by a catalog commit and
-# a maintainer's signature, with no release of AerieOS. `rev` moves by one
-# with any change to a recipe here, or a catalog still holding the old one
-# wins.
-#
-# A recipe is held like any entry's install (pack format 5): what it fetches
-# is declared (`fetch`, each download with its sha256 or its publisher's
-# signature under a key in `keyring`), the node fetches and holds each before
-# anything runs, and `steps` then run from what was fetched, each a list of
-# words and never a line a shell reads. Without `online` the steps run with
-# no network; with it the recipe says in one sentence what its pinned
-# installer downloads by itself. Beside them, what is the agent's own: the
-# variable a version is handed to an installer through (`pin`), the
-# installer's environment (`env`), where the program lands under the
-# account's home (`bin`), older places a removal clears (`also`), and the
-# folder a named version is read from (`fresh`).
-#
-# A vendor's installer fetched over https and handed to a shell as it
-# arrives (`script`, in the place of fetch and steps) is no recipe: nothing
-# in it holds what arrives, so it is refused as a shape, whoever signed the
-# index that names it.
-_INSTALL_NAME = re.compile(r"[A-Z][A-Z0-9_]{1,40}")
-_INSTALL_VALUE = re.compile(r"[A-Za-z0-9._/{}:=-]{0,200}")
-_INSTALL_PATH = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._{}-]{1,60}){1,5}")
-# What an installer's environment never sets is the format's one rule for
-# a variable an entry may set (packformat.env_name_ok).
-# A step of a held recipe: a few plain words. What it runs is a file the
-# recipe fetched ({dir}/...), sh or bash on one, or one of the tools that
-# only put files in place; so a step is never a line of shell, and nothing
-# reaches a shell from the network but a file held to its entry.
-INSTALL_STEPS_MOST, INSTALL_WORDS_MOST = 8, 16
-INSTALL_HOLES = ("{dir}", "{home}", "{version}")
-INSTALL_TOOLS = ("mkdir", "tar", "unzip", "install", "ln", "chmod")
-INSTALL_SHELLS = ("sh", "bash")
-_INSTALL_WORD = re.compile(r"[A-Za-z0-9_@%+=:,./{}-]{1,200}")
-INSTALL_KEYS = frozenset(("rev", "fetch", "keyring", "online", "steps", "pin", "env", "bin", "also", "fresh"))
-
-
-def _install_path(v, braces=""):
-    """Whether `v` is a path of two or more parts under the account's home,
-    with no braces but `braces` ({v} for the versions folder)."""
-    if not (isinstance(v, str) and _INSTALL_PATH.fullmatch(v)) or ".." in v.split("/"):
-        return False
-    rest = v.replace(braces, "") if braces else v
-    return "{" not in rest and "}" not in rest
-
-
-def install_version(spec):
-    """The version a held recipe's downloads say they are, or "": the one
-    version every download that says one says. It fills {version} in the
-    recipe's steps, and is what an install brings where the program itself
-    is among the downloads and the steps run with no network."""
-    fetch = spec.get("fetch") if isinstance(spec, dict) else None
-    said = {f.get("version") for f in fetch if isinstance(f, dict) and f.get("version")} if isinstance(fetch, list) else set()
-    return said.pop() if len(said) == 1 else ""
-
-
-def install_pins(spec):
-    """The version an install of this recipe brings whatever its vendor's
-    newest is, or "": a held recipe whose steps run with no network installs
-    the program it declares, at the version that says (install_version). An
-    installer that keeps the network brings whichever version it is asked
-    for."""
-    return install_version(spec) if isinstance(spec, dict) and spec.get("steps") and not spec.get("online") else ""
-
-
-def _install_steps(steps, fetch):
-    """Why a held recipe's steps are not ones, or ""."""
-    said = (f"agent.install.steps lists up to {INSTALL_STEPS_MOST} commands, each a list of plain words: a file the recipe fetched "
-            f"({{dir}}/...), sh or bash on one, or one of {', '.join(INSTALL_TOOLS)}, with {', '.join(INSTALL_HOLES)} where a path goes")
-    if not (isinstance(steps, list) and 1 <= len(steps) <= INSTALL_STEPS_MOST):
-        return said
-    kept = {"{dir}/" + f["to"] for f in fetch}
-    for step in steps:
-        if not (isinstance(step, list) and 1 <= len(step) <= INSTALL_WORDS_MOST
-                and all(isinstance(w, str) and _INSTALL_WORD.fullmatch(w) and ".." not in w.split("/") for w in step)):
-            return said
-        for w in step:
-            rest = w
-            for hole in INSTALL_HOLES:
-                rest = rest.replace(hole, "")
-            if "{" in rest or "}" in rest:
-                return said
-            # A fetched file is named as its download is kept.
-            if w.startswith("{dir}/") and w not in kept:
-                return (f"agent.install.steps names {w}, which is no download agent.install.fetch keeps: "
-                        "a step runs and reads what the recipe declares")
-        run = step[1] if step[0] in INSTALL_SHELLS and len(step) > 1 else step[0]
-        if step[0] in INSTALL_SHELLS and not run.startswith("{dir}/"):
-            return said
-        if not (run.startswith("{dir}/") or step[0] in INSTALL_TOOLS):
-            return said
-    if any("{version}" in w for step in steps for w in step) and not install_version({"fetch": fetch}):
-        return "agent.install.steps names {version}, and its downloads do not say one version to fill it with"
-    return ""
-
-
-def install_checked(spec):
-    """(spec, why): an agent's install recipe as it is kept, or why it is
-    refused. The node's agent holds the same shape to what it is handed
-    (aerieos_agent/base.py recipe_checked; unit/test_agentcode.py holds the two
-    to each other). A held recipe's downloads, keys and sentence are the
-    format's own shapes (packformat), read here only where a recipe says
-    them: a standalone reader of this table checks no recipe."""
-    if spec in (None, "", {}):
-        return None, ""
-    if not isinstance(spec, dict):
-        return None, "agent.install is an object: rev, fetch and steps, pin, env, bin, also, fresh"
-    rev = spec.get("rev")
-    if not (isinstance(rev, int) and not isinstance(rev, bool) and 1 <= rev <= 9999):
-        return None, "agent.install.rev is a whole number from 1, one more with each change to the recipe"
-    import packformat  # noqa: PLC0415 (the format's shapes, where a recipe is checked)
-    if "script" in spec:
-        return None, "agent.install.script is no recipe: an installer is a download the recipe declares and holds, run from the file (fetch and steps)"
-    # A key the form does not have is said, not dropped: a recipe that
-    # says `run` for steps would otherwise install nothing in silence.
-    if set(spec) - INSTALL_KEYS:
-        return None, (f"agent.install names {', '.join(sorted(str(k) for k in set(spec) - INSTALL_KEYS))}: "
-                      "it is rev, fetch, keyring, online, steps, pin, env, bin, also and fresh")
-    fetch, errors, _new = packformat.fetch_checked(spec.get("fetch"), "agent.install.fetch")
-    if not errors and not fetch:
-        errors = ["agent.install.fetch lists what its steps install from: a recipe declares at least one download"]
-    keyring, online = {}, ""
-    if not errors and spec.get("keyring") is not None:
-        keyring, errors = packformat.keyring_checked(spec["keyring"], "agent.install.keyring")
-    if not errors and spec.get("online") is not None:
-        online, errors = packformat.online_checked(spec["online"], "agent.install.online")
-    if not errors:
-        errors = [f"agent.install.fetch's {f['to']} is signed under {f['signed']['keys']}, which agent.install.keyring does not carry"
-                  for f in fetch if f.get("signed") and f["signed"]["keys"] not in keyring][:1]
-    if errors:
-        return None, errors[0]
-    why = _install_steps(spec.get("steps"), fetch)
-    if why:
-        return None, why
-    how = {"fetch": fetch, **({"keyring": keyring} if keyring else {}), **({"online": online} if online else {}),
-           "steps": [list(s) for s in spec["steps"]]}
-    pin = spec.get("pin")
-    if pin is not None:
-        if not (isinstance(pin, (list, tuple)) and len(pin) == 2 and all(isinstance(x, str) for x in pin)
-                and _INSTALL_NAME.fullmatch(pin[0]) and packformat.env_name_ok(pin[0])
-                and re.fullmatch(r"[A-Za-z0-9._-]{0,12}\{v\}[A-Za-z0-9._-]{0,12}", pin[1])):
-            return None, "agent.install.pin is the variable a version is handed through and how it is written, e.g. [\"VERSION\", \"v{v}\"], or null"
-        pin = [pin[0], pin[1]]
-    env = spec.get("env") or {}
-    if not (isinstance(env, dict) and len(env) <= 8 and all(
-            isinstance(k, str) and _INSTALL_NAME.fullmatch(k) and packformat.env_name_ok(k)
-            and isinstance(v, str) and _INSTALL_VALUE.fullmatch(v) and ".." not in v
-            and "{" not in v.replace("{home}", "") and "}" not in v.replace("{home}", "") for k, v in env.items())):
-        return None, "agent.install.env is the installer's own variables, each a plain value with {home} for the account's home"
-    if not _install_path(spec.get("bin")):
-        return None, "agent.install.bin is where the installer leaves the program, under the account's home, e.g. .local/bin/codex"
-    also = spec.get("also") or []
-    if not (isinstance(also, (list, tuple)) and len(also) <= 6 and all(_install_path(x) for x in also)):
-        return None, "agent.install.also is the older places a removal clears, each under the account's home"
-    fresh = spec.get("fresh") or ""
-    if fresh and not (_install_path(fresh, "{v}") and "{v}" in fresh):
-        return None, "agent.install.fresh is the folder a named version is read from, with {v} for the version"
-    return {"rev": rev, **how, "pin": pin, "env": dict(sorted(env.items())), "bin": spec["bin"],
-            "also": list(also), "fresh": fresh}, ""
-
-
-# The coding agents installed packs bring (R169 step 9): the server sets this
-# to toolpacks.offered_agents, [(name, label, adapter)]; a standalone reader
-# (bb-tty, the doctor) has none. Each is an ordinary row, live, installed and
-# updated as its pack is, so it has no update or sign-in job of its own.
+# The coding agents this install's kept packs offer: the server sets this
+# to toolpacks.offered_agents, [(name, label, adapter)], which on a
+# controller is every agent (the ones a release carries are kept as packs at
+# its start); a standalone reader (a tool, the doctor) has none kept.
 pack_source = lambda: ()    # noqa: E731
-# The node jobs that sign an account in to a pack's agent and out of it: one
-# pair for all of them, the job's spec naming which (the agent's jobs.py).
-PACK_LOGIN, PACK_LOGOUT = "agent-login", "agent-logout"
+# The node jobs that sign an account in to a coding agent and out of it:
+# one pair for every agent, the job's spec naming which (the node agent's
+# jobs.py).
+LOGIN_JOB, LOGOUT_JOB = "agent-login", "agent-logout"
 _packs = {"key": None, "rows": ()}
+
+
+def on_node(reported, agent):
+    """Whether a node has this agent to run, from what it reported: its pack
+    among what the node's toolchain store holds, which is where a node says
+    a pack is there. Until a node set up by an earlier release has moved,
+    also the copy that release installed there its own way: said by its id
+    (agents_legacy) once the node's agent is this release's, and before
+    that, while the node's agent is still the earlier one and takes its
+    sessions on, by its program's name among the session facts it reports."""
+    rep = reported or {}
+    held = rep.get("toolchain_versions") if isinstance(rep.get("toolchain_versions"), dict) else {}
+    if held.get(agent.id) or agent.id in (rep.get("agents_legacy") or ()):
+        return True
+    se = rep.get("session") if isinstance(rep.get("session"), dict) else {}
+    return bool(se.get(agent.command)) and isinstance(se.get(agent.command), str)
+
+
+def installed_on(reported):
+    """The ids of the coding agents a node has (on_node), in the one order."""
+    return [a.id for a in rows() if on_node(reported, a)]
 
 
 def _pack_rows():
     got = tuple(pack_source() or ())
     if got != _packs["key"]:
-        rows = []
-        for name, _label, a in got:
-            if name in _BY_ID:
-                continue
-            signs_in = bool((a.get("signin") or {}).get("flow"))
-            rows.append(Agent(id=name, name=a.get("name") or name, product=a.get("product") or name, command=a.get("command") or name,
-                              provider=a.get("provider") or "", reported=name, update_job="",
-                              # One that describes its sign-in's flow is signed in
-                              # from the page as a shipped one is (R233 step 6),
-                              # by one job for every pack's agent, told which.
-                              login_job=PACK_LOGIN if signs_in else "", logout_job=PACK_LOGOUT if signs_in else "",
-                              briefing="instructions-file" if (a.get("briefing") or {}).get("how") == "env-file" else "system-prompt-file",
-                              guards="hooks", state="hooks", transcripts=(a.get("transcripts") or {}).get("dir") or "",
-                              live=True, tool=name, pack=a, allow=allow_checked(a.get("allow"))[0]))
-        _packs.update(key=got, rows=tuple(rows))
+        _packs.update(key=got, rows=tuple(agent_of(row_of(name, a)) for name, _label, a in got))
     return _packs["rows"]
 
 
-def signs_in():
-    """{id: adapter} for the shipped agents that say how they sign in, each
-    in the shape a pack agent's cleaned adapter has (name, product, command,
-    provider, env, login, signin.flow), so one driver on the node runs
-    every agent's sign-in and one reader says who is signed in
-    (scripts/lib/login-flow.py, login-list.py)."""
-    out = {}
-    for a in TABLE:
-        if a.signin and a.signin.get("flow"):
-            out[a.id] = {"name": a.name, "product": a.product, "command": a.command, "provider": a.provider,
-                         "env": dict(a.signin.get("env") or {}), "login": list(a.signin.get("login") or []),
-                         "signin": {"flow": dict(a.signin["flow"])}}
-    return out
-
-
 def flow_of(agent_id):
-    """How this agent's sign-in goes, as its row or its pack's manifest
-    says (signin.flow), or None for one that describes none."""
+    """How this agent's sign-in goes, as its manifest says (signin.flow),
+    or None for one that describes none."""
     a = get(agent_id)
-    if a is None:
-        return None
-    return ((a.signin or {}).get("flow") if not a.pack else ((a.pack.get("signin") or {}).get("flow"))) or None
+    return (a.signin.get("flow") or None) if a else None
+
+
+def computed():
+    """Every agent, made here from the manifests this place holds: the
+    ones its kept packs offer, and the ones this release carries where no
+    pack of that name is kept (a place with no kept packs; a controller
+    before its start has kept them)."""
+    kept = _pack_rows()
+    # Asked a thousand times a status read: the order is worked out again
+    # only when the kept packs' rows are other ones.
+    carried = _bundled()
+    if _computed["of"] is not kept or _computed["with"] is not carried:
+        mine = {a.id for a in kept}
+        _computed.update({"of": kept, "with": carried, "rows": ordered(kept + tuple(a for a in carried if a.id not in mine))})
+    return _computed["rows"]
+
+
+_computed = {"of": None, "with": None, "rows": ()}
+_handed = {}
+
+
+def _is_handed():
+    """Whether this place is handed its rows as a file. A file a test or a
+    node names (AERIE_AGENTS_JSON) is looked for at each use; the bundle's
+    own place is looked at once, since a controller is never handed one
+    while it runs."""
+    path = agentids.rows_file()
+    if os.environ.get("AERIE_AGENTS_JSON"):
+        return os.path.isfile(path)
+    if path not in _handed:
+        _handed[path] = os.path.isfile(path)
+    return _handed[path]
 
 
 def rows():
-    """Every agent: the table's, then the ones installed packs bring."""
-    return TABLE + _pack_rows()
+    """Every agent, in the one order (ordered). A place that is handed its
+    rows (a node, in its bundle: agentids.rows_file) reads those; the
+    controller makes them from the manifests it holds."""
+    filed = agentids.file_rows() if _is_handed() else None
+    return ordered(agent_of(r) for r in filed) if filed is not None else computed()
+
+
+def rows_json():
+    """What the bundle carries as config/agents.json, for the nodes: every
+    agent's row as this controller made it."""
+    return json.dumps({"agents": [a.row for a in computed()]}, indent=1, sort_keys=True)
 
 
 def page_rows():
-    """The pack agents as the page's table holds an agent (page-agents.js
-    AGENTS), with the models Start offers and what holds its guards."""
+    """Every agent a session may run, as the page's table holds one
+    (page-agents.js AGENTS), in the one order (ordered), each with the models and efforts Start
+    offers and what holds its guards. The page keeps no row of its own: it
+    is sent these with the page and again with each status read."""
     out = []
-    for a in _pack_rows():
-        evs = (a.pack.get("hooks") or {}).get("events") or {}
-        lacks = [w for k, w in (("recall", "the house rules' recall after a summary"), ("asking", "the asking mark")) if k not in evs]
-        out.append({"id": a.id, "name": a.name, "product": a.product, "command": a.command, "provider": a.provider, "live": True, "pack": True,
-                    # Signed in from the page where its pack says how; else in its session's terminal.
-                    "signin": bool(a.login_job),
-                    "models": list(a.pack.get("models") or []),
-                    "guards": "the same guards through its own hooks, from its pack's adapter" + (f", but for {' and '.join(lacks)}, which it names no hook for" if lacks else "")})
+    for a in live():
+        row = {"id": a.id, "name": a.name, "product": a.product, "command": a.command, "provider": a.provider, "live": True,
+               # Signed in from the page where its manifest says how; else in its session's terminal.
+               "signin": a.signs_in,
+               # Whether a session of it is refused while its account is signed out: its
+               # manifest says how that is known (launch.signed_in). One that
+               # does not say starts and asks in its own terminal.
+               "held_signed_out": bool((a.launch or {}).get("signed_in")),
+               # Where Start's models are read, and the keys this account's kept pick is under.
+               "model_from": a.model_from if a.model_from in MODEL_FROM else "list", "kept": list(kept_keys(a))}
+        says = a.page or {}
+        guards = str(says.get("guards") or "")
+        if not guards:
+            # One that does not say it in its own words: what its hooks' events hold.
+            evs = a.hooks.get("events") or {}
+            lacks = [w for k, w in (("recall", "the house rules' recall after a summary"), ("asking", "the asking mark")) if k not in evs]
+            guards = "the same guards through its own hooks" + (f", but for {' and '.join(lacks)}, which it names no hook for" if lacks else "")
+        row.update(models=list(a.models), efforts=list(a.efforts), guards=guards,
+                   plugins=bool(says.get("plugins")), extras=str(says.get("extras") or ""))
+        out.append(row)
     return out
 
 
 # Each agent's own models and reasoning efforts, what Start's model and
-# effort step offers for it (R95 step 9) and the only words bb-tty passes on
-# (a table lookup, never a word from the URL): read off Codex CLI 0.163.0's
-# `codex debug models` and Copilot CLI 1.0.102's `copilot help config` on
-# 22 Oct. Claude's are the project dialog's (MODELS, EFFORTS) as before.
-# page-agents.js and bb-tty carry the same lists, held to these by
-# unit/test_agents.py.
-MODELS = {
-    "codex": ('gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-astra', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'),
-    "copilot": ('auto', 'claude-sonnet-5.5', 'claude-opus-5.5', 'claude-haiku-5.5', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-5.6-sol', 'gpt-5-mini', 'gemini-4-argon', 'gemini-3.8-flash', 'grok-4.7'),
-}
-EFFORTS = {
-    "codex": ('low', 'medium', 'high', 'xhigh', 'max'),
-    "copilot": ('low', 'medium', 'high', 'xhigh', 'max'),
-}
+# effort step offers for it and the only words bb-tty passes on (a table
+# lookup, never a word from the URL): its row's `models` and `efforts`, by
+# its id, for the rows that list any of their own. bb-tty is handed them
+# with the agent's other facts (bb-agent-hook --agent-facts).
+# Where the models Start offers for an agent are read: its own `models`
+# (list); the space's model router (router); or the space's own dialog
+# (space), whose pick is each account's kept one for the space under the
+# bare keys and is read by the launcher, so it never rides an argument.
+MODEL_FROM = {"list", "router", "space"}
+
+
+def kept_keys(agent):
+    """The two keys an account's kept model and effort for a space are
+    stored under for this agent: the bare ones for the one whose pick is the
+    space's own dialog's, its id before them for every other. Stored names."""
+    return ("model", "effort") if agent.model_from == "space" else (f"{agent.id}_model", f"{agent.id}_effort")
+
+
+def page_table():
+    """What the page is sent of the agents, with the page and with each
+    status read: the rows (page_rows) and the word a record stores for a
+    session's change, which the page reads a record's `by` against."""
+    return {"agents": page_rows(), "session_word": SESSION_WORD}
+
+
 # Any model's models are the router's (router.models_for), read per project
 # rather than kept here; a pick is held to that list by prefs and bb-tty.
 OPEN_MODEL = re.compile(r"^[A-Za-z0-9._:/-]{1,120}$")
@@ -575,19 +512,22 @@ OPEN_MODEL = re.compile(r"^[A-Za-z0-9._:/-]{1,120}$")
 def get(agent_id):
     """The adapter called this, or None."""
     k = str(agent_id or "")
-    return _BY_ID.get(k) or next((a for a in _pack_rows() if a.id == k), None)
+    return next((a for a in rows() if a.id == k), None)
 
 
 def live():
-    """The agents a session may run today, Claude first."""
-    return tuple(a for a in rows() if a.live)
+    """The agents a session may run, in the one order."""
+    return rows()
 
 
 def default():
-    return TABLE[0]
+    """The agent a record or an argument that names none is read as
+    (agent-words.json), the first of them where that one is not here."""
+    got = rows()
+    return next((a for a in got if a.id == UNNAMED), got[0] if got else None)
 
 
-# A second session of one agent on one project is a slot of its own (R143):
+# A second session of one agent on one project is a slot of its own:
 # `claude-alpha` is the first, as every session was named before, and
 # `claude-alpha~2` the second. tmux keeps `~` as it is (names.tmux_name
 # rewrites `.` and `:` alone), and no project's name carries one.
@@ -615,7 +555,7 @@ def of_session(base):
 
 
 def slot_of(base):
-    """Which slot an agent's session name is (R143): 1 for `claude-alpha`,
+    """Which slot an agent's session name is: 1 for `claude-alpha`,
     2 for `claude-alpha~2`; 0 for a name that is no agent's."""
     a, _stem = of_session(base)
     return _split_slot(str(base)[len(a.session):])[1] if a else 0
@@ -637,7 +577,7 @@ def of_arg(arg):
 
 
 def slot_of_arg(arg):
-    """The slot a terminal argument opens (R143): its `:s:N`, 1 when it
+    """The slot a terminal argument opens: its `:s:N`, 1 when it
     names none, as every argument from before slots does."""
     a, rest = of_arg(arg)
     m = re.search(r":s:([0-9]{1,2})(?::|$)", rest) if a else None
@@ -652,7 +592,7 @@ def project_of_arg(arg):
 
 
 # The most slots of one agent a person may have on one project, whatever a
-# project's own cap says (R143): what the names can carry.
+# project's own cap says: what the names can carry.
 MAX_SLOTS = 9
 
 
@@ -660,41 +600,32 @@ def session_name(agent_id, project, slot=1):
     """The tmux session an agent's conversation on a project runs in,
     before the account prefix a node puts in front of it. tmux rewrites
     `.` and `:` to `_` (names.tmux_name). A slot past the first carries its
-    number (R143)."""
-    a = get(agent_id) or default()
+    number."""
+    a = get(agent_id) if agent_id else default()
+    # One named and not here (its pack taken off while its session ran on)
+    # keeps its own name: read as the first agent's, its hooks' words were
+    # written over that agent's session.
+    front = a.session if a else f"{agent_id}-"
     n = int(slot or 1) if str(slot or 1).isdigit() else 1
-    return re.sub(r"[.:]", "_", a.session + str(project)) + (f"{SLOT_SEP}{n}" if 1 < n <= MAX_SLOTS else "")
-
-
-def installable():
-    """The agents the Library installs on a node, Claude first: every
-    row with a toolchain row of its own, live or not yet, since an agent
-    is installed before a session can start it. A pack's agent is not
-    among them: it is installed and updated as its pack is."""
-    return tuple(a for a in TABLE if a.tool)
+    return re.sub(r"[.:]", "_", front + str(project)) + (f"{SLOT_SEP}{n}" if 1 < n <= MAX_SLOTS else "")
 
 
 def asked_by():
-    """The agent whose session is asking, from BB_AGENT, which bb-tty's
+    """The agent whose session is asking, from AERIE_AGENT, which bb-tty's
     launcher sets for every agent and the relay carries from a node: its
     id, or "" when it is none of the table's. For what a record names as
     its asker, never for whether it may: every gate holds for every agent's
     session alike."""
-    a = get(os.environ.get("BB_AGENT", ""))
+    a = get(os.environ.get("AERIE_AGENT", ""))
     return a.id if a else ""
 
 
 def asker(by):
-    """{"agent": id} for a record made by a session ("claude", the stored
-    word for any session's), {} otherwise: added beside `by`, which keeps
-    its stored values."""
-    a = asked_by() if by == "claude" else ""
+    """{"agent": id} for a record made by a session (SESSION_WORD, the
+    stored word for any session's), {} otherwise: added beside `by`, which
+    keeps its stored values."""
+    a = asked_by() if SESSION_WORD and by == SESSION_WORD else ""
     return {"agent": a} if a else {}
-
-
-def by_tool(name):
-    """The agent whose row in the Library is called this, or None."""
-    return next((a for a in TABLE if a.tool and a.tool == str(name)), None)
 
 
 def prefixes():

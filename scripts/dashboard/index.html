@@ -19,7 +19,13 @@
   // this page re-fetches /api/status every fifteen seconds: one poll
   // eventually inherited the page-load-era snapshot of the shared layout and
   // saved it over the real one. Found by the suite, kept as a warning.
-  const preStatus = fetch("/api/status");
+  // ...with the limit every read of the page has (READ_WAIT_MS, 90 s): one
+  // that hangs fails and is asked again, rather than holding the page (B1002).
+  // Its limit's own reason thrown when the limit ended it, as limitedFetch
+  // does (B1125): a TimeoutError in every engine.
+  const preLimited = u => { const s = AbortSignal.timeout?.(90000);
+    return fetch(u, {signal: s}).catch(e => { throw s?.aborted && s.reason ? s.reason : e; }); };
+  const preStatus = preLimited("/api/status");
   // ...and the page the address names asks for its own data beside it (the
   // operator, 18 Oct: a reload showed the boot's placeholder, then the
   // page's own while it only then asked for what it draws). Shared by its
@@ -30,7 +36,9 @@
     // #/group/tool, a group alone naming its first tool (RAIL's order).
     // The spaces' group is projects to the code: #/spaces is its address.
     const [g0, t] = location.hash.replace(/^#\/?/, "").split("/"), g = g0 === "spaces" ? "projects" : g0;
-    const FIRST = {home: "home", machines: "settings", jobs: "jobs", people: "users", containers: "docker"};
+    // Held to the rail's order by hand (page-shell.js PAGE_KINDS): this runs
+    // before that exists. The Machines group opens on Nodes (B1031).
+    const FIRST = {home: "home", machines: "nodes", jobs: "jobs", people: "users", containers: "docker"};
     // Containers reads a node's list, the node this browser last listed
     // (tab-docker.js keeps it): known here, so its read starts with the
     // status read instead of after it, which on a busy controller took
@@ -46,11 +54,14 @@
     // Its Overview, the view it opens on, reads its rules, code base,
     // preamble and brief as well.
     const [, , view] = location.hash.replace(/^#\/?/, "").split("/");
-    const proj = g === "projects" && t && t !== "findings" ? decodeURIComponent(t) : "";
+    // A malformed escape in the address (#/spaces/%zz) names no space, and
+    // must not end this script before the scheme is set and the watch armed.
+    let proj = "";
+    try{ proj = g === "projects" && t && t !== "findings" ? decodeURIComponent(t) : ""; }catch(e){ /* names nothing */ }
     const reads = proj ? ["roadmap", "memory", ...(!view || view === "overview" ? ["rules", "codebase", "preamble", "brief"] : [])]
         .map(k => `/api/${k}?project=${encodeURIComponent(proj)}`)
       : BOOT_READS[`${g}/${t || FIRST[g] || ""}`] || [];
-    for (const u of reads) preGets[u] = fetch(u);
+    for (const u of reads) preGets[u] = preLimited(u);
   }
 
   // The color scheme, before anything is painted. It has to be here rather
@@ -90,7 +101,7 @@
 <!-- The ground while the stylesheets are on their way, so the wait below
      is not white: the default theme's, dark or light; a theme's own comes
      with its stylesheet. -->
-<style>html{background:#0b1322}html[data-mode="light"]{background:#eef3fb}</style>
+<style>html{background:#0f192e}html[data-mode="light"]{background:#dee3ea}</style>
 <link rel="stylesheet" href="page-skin.css">
 <link rel="stylesheet" href="page-components.css">
 <link rel="stylesheet" href="page-surfaces.css">
@@ -100,7 +111,7 @@
      the parser waits for the script. Without it a browser that paints
      before slow stylesheets (Firefox, after an update, on a phone) showed
      the page bare for a moment, the header's mark with no size of its own
-     filling the screen (the operator, 19 Nov). -->
+     filling the screen. -->
 <script>document.documentElement.dataset.styled = "1";</script>
 </head>
 <body class="booting">
@@ -126,15 +137,15 @@
          #27). Above the strip like the batch note, because it is about the
          notebook and not one tab of it: the modal it opens lists every tab's. -->
     <div class="field mdrift" id="nbPending" hidden></div>
-    <!-- Five groups in the order a project is worked (the operator, 16 Oct:
-         eleven tabs were too many): what to know (Overview), what to do
+    <!-- Five groups in the order a project is worked
+         (eleven tabs were too many): what to know (Overview), what to do
          (Plan: Roadmap, Bugs), the code and whether it holds (Code: Git,
          Tests, Analysis), what it produced and where it runs (Ship:
          Artifacts, Docker, VMs, Signing), and what is written about it (Docs: Wiki,
          Design). A group's views are the row under it, the way a rail
          group's page carries its tools, one button where the group is one
          view, so every view's head sits at one height. Settings is beside
-         Overview in its group (the operator, 16 Oct), and the header's ...
+         Overview in its group, and the header's ...
          menu opens it too. Every view keeps its data-v and its address.
          The list of them is NB_VIEWS (nb-core.js): this markup is held to
          it by test/surface.mjs, so a view added here is added there. -->
@@ -156,6 +167,8 @@
         <button type="button" data-v="artifacts" data-in="ship">Artifacts</button>
         <button type="button" data-v="docker" data-in="ship">Docker</button>
         <button type="button" data-v="vms" data-in="ship">VMs</button>
+        <button type="button" data-v="kubernetes" data-in="ship">Kubernetes</button>
+        <button type="button" data-v="discord" data-in="ship">Discord</button>
         <button type="button" data-v="signing" data-in="ship">Signing</button>
         <button type="button" data-v="wiki" data-in="docs">Wiki</button>
         <button type="button" data-v="design" data-in="docs">Design</button>
@@ -173,7 +186,7 @@
          panel: everything else here is one-way. Its open items are appended
          to every Claude session the dashboard starts, so an item added on
          Tuesday is read on Thursday without anybody remembering to say so. -->
-    <!-- Every view's top is the Containers page's (R109, a-notebook/views):
+    <!-- Every view's top is the Containers page's (a-notebook/views):
          the control row (a search over the items, their steps and their
          details at the left, which reaches the Finished section too; then
          History, Reorder and Add to roadmap, the primary, at the right), the
@@ -207,7 +220,7 @@
     <!-- The glance: to send, shelved and finished as tiles (viewGlance)... -->
     <div class="nbglance" id="roadmapHint" data-tiles="3"></div>
     <!-- ...and the status line, which is the list's own Save and Revert
-         (the operator, 5 Oct: each section saves its own changes, and the
+         (each section saves its own changes, and the
          list's are the reorders, edits and steps staged on its rows): what
          is staged first, then the session's state and when one last read the
          list, Save and Revert at the right while something is staged. -->
@@ -216,7 +229,7 @@
       <button id="roadmapSaveQuiet" type="button" data-ssave="roadmap" disabled hidden>Save</button>
       <button id="roadmapRevert" class="caution" type="button" data-srevert="roadmap" disabled hidden>Revert</button>
     </div></div>
-    <!-- Narrowing the list (R254 step 1): chips for All, Open and Shelved and
+    <!-- Narrowing the list: chips for All, Open and Shelved and
          the release an item is meant for, every group in this one band. A
          view, never a setting. -->
     <div class="field lfilter" id="roadmapFilter" hidden>
@@ -224,7 +237,7 @@
       <div class="chips relchips" id="roadmapVers"></div>
     </div>
     <div class="field" id="roadmapEmpty" hidden>
-      <div class="hint nbempty">What goes here is read at the start of every Claude session in this space.</div>
+      <div class="hint nbempty">What goes here is read at the start of every session in this space.</div>
     </div>
     <!-- Somebody else wrote this item while it was being edited here. Above
          the list rather than in a toast: the typing it is about is still on
@@ -234,7 +247,7 @@
          a different feature answering a different question. -->
     <div class="field histbar ctlrow" id="histBar" hidden>
       <input id="histFind" maxlength="80" autocomplete="off"
-             placeholder="search the log, and the reasons things went">
+             placeholder="search the log, and the reasons things went" data-ph-short="search">
       <select id="histWhen" aria-label="how far back">
         <option value="0">all time</option>
         <option value="1">today</option>
@@ -247,13 +260,13 @@
          are on screen at once now, one of them in the sheet. -->
     <div class="field" id="roadmapHist" hidden></div>
     <div class="field" id="roadmapField"><div id="roadmapList" data-skel="rows"></div>
-      <!-- The finished ones (R78), a section of their own under the list
-           (R254 step 1), shut until opened and fetched when it is. -->
+      <!-- The finished ones, a section of their own under the list,
+           shut until opened and fetched when it is. -->
       <details class="sect" data-sect="roadmap:finished" id="roadmapDoneSect" data-fold hidden>
         <summary><span class="t">Finished</span><span class="sst" id="roadmapDoneN"></span></summary>
         <div class="body"><div id="roadmapDoneList"></div></div>
       </details></div>
-    <!-- A project of several repositories' other ones (R136, reposAlso). -->
+    <!-- A project of several repositories' other ones (reposAlso). -->
     <div class="field" id="roadmapRepos" hidden></div>
     </div>
     <!-- What Claude remembers, on its own tab: a handful of files nobody
@@ -274,7 +287,7 @@
         <span class="actbar"><button type="button" id="memLog"
           title="every change to this notebook, with when">History</button></span>
       </div>
-      <!-- The glance (R109): the rules and the memories, counted. -->
+      <!-- The glance: the rules and the memories, counted. -->
       <div class="nbglance" id="memWhere" data-tiles="2"></div>
       <div id="rulesBox" data-skel="briefing"></div>
       <div class="field histbar ctlrow" id="memHistBar" hidden>
@@ -292,7 +305,7 @@
     <!-- Above the list, and outside it: the list is hidden when there is
          nothing in it, and a project with no memories is exactly where
          writing the first one by hand is worth offering. -->
-    <!-- The memories, folded (the operator, 29 Sep): what a session
+    <!-- The memories, folded: what a session
          happened to notice is read rarely and pushes the rules and the
          code base off the first screen. The count is on the heading. -->
     <details class="sect" id="memSect" data-sect="briefing:memories">
@@ -302,7 +315,7 @@
         <div class="field" id="memListField">
           <div id="memList" data-skel="rows"></div>
         </div>
-        <!-- The memories' own Save and Revert (the operator, 5 Oct). -->
+        <!-- The memories' own Save and Revert. -->
         <div class="field"><div class="actbar sectbar" data-bar="briefing:memories">
           <span class="state"></span><span class="sp"></span>
           <button type="button" data-ssave="briefing:memories" disabled>Save</button>
@@ -315,7 +328,7 @@
          a bug report is a form submitted once, not a list curated in place,
          so staging it behind Save would only delay the record. -->
     <div class="nbview" data-view="bugs" hidden>
-      <!-- The control row (R109): a search over a report's words at the
+      <!-- The control row: a search over a report's words at the
            left, then History and Report a bug, the primary, at the right; its
            form unrolls under the row. -->
       <div class="field nbhead vbar docbarrow">
@@ -328,7 +341,7 @@
       <div class="field nbaddf" id="bugAdd" hidden></div>
       <!-- The glance: open by severity, and closed, as tiles. -->
       <div class="nbglance" id="bugHint" data-tiles="3"></div>
-      <!-- The band that narrows the list (R254 step 1): chips for All, Open
+      <!-- The band that narrows the list: chips for All, Open
            and Closed and the release a report was seen in, and the order.
            Open before closed is not one of the orders: a tracker is read to
            find what is outstanding, so that stays the primary key and this
@@ -348,7 +361,7 @@
         </select></span>
       </div>
       <div class="field histbar ctlrow" id="bugHistBar" hidden>
-        <input maxlength="80" autocomplete="off" placeholder="search the tracker's log">
+        <input maxlength="80" autocomplete="off" placeholder="search the tracker's log" data-ph-short="search">
         <select class="hwhen" aria-label="how far back">
           <option value="0">all time</option><option value="1">today</option>
           <option value="7" selected>7 days</option><option value="30">30 days</option>
@@ -356,7 +369,7 @@
       </div>
       <div class="field" id="bugHist" hidden></div>
       <div class="field" id="bugList" data-skel="rows"></div>
-      <!-- A project of several repositories' other ones (R136, reposAlso). -->
+      <!-- A project of several repositories' other ones (reposAlso). -->
       <div class="field" id="bugRepos" hidden></div>
     </div>
     <!-- The scanner's findings for this project, read-only: the scan runs on
@@ -379,7 +392,7 @@
     <div class="nbview" data-view="tests" hidden>
       <div class="field nbhead vbar docbarrow"><span class="nbsaidslot"></span><span class="sp"></span>
         <span class="actbar"><button type="button" id="tstOut" hidden title="the last run's output in this space's shell, following it while it runs">Open the run's output</button></span></div>
-      <!-- The glance (R109): passing, failing, the time in tests, what is
+      <!-- The glance: passing, failing, the time in tests, what is
            flagged and undescribed, and a run going on the line under them. -->
       <div class="nbglance" id="tstHint" data-tiles="3"></div>
       <div class="field" id="tstStats" hidden></div>
@@ -395,7 +408,7 @@
     <div class="nbview" data-view="artifacts" hidden>
       <div class="field nbhead vbar docbarrow"><span class="nbsaidslot"></span><span class="sp"></span>
         <span class="actbar"><button type="button" id="artSource" title="the code base as a zip, without build output">Download source</button></span></div>
-      <!-- The glance (R109): what is in dist/ and its size, what was built
+      <!-- The glance: what is in dist/ and its size, what was built
            on a branch, the captures kept. -->
       <div class="nbglance" id="artHint" data-tiles="3" data-said></div>
       <!-- Where this project's compiling happens, or that it has nowhere.
@@ -409,57 +422,83 @@
       <div id="verBox" data-skel="version"></div>
       <div id="verDrafts"></div>
       <div id="artList" data-skel="artifacts"></div>
-      <!-- What a session looked with (R96): reels and emulator shots, in one
+      <!-- What a session looked with: reels and emulator shots, in one
            fold apart from what ships, each saying whose it is, and swept
            after the project's "captures kept" days. -->
       <div id="artCaptures" hidden></div>
-      <!-- Builds made on a branch, in each account's own worktree (B237):
+      <!-- Builds made on a branch, in each account's own worktree:
            listed apart from dist/, which is what the project ships. -->
       <div id="artBranches" hidden></div>
     </div>
     <!-- This project's containers as the Containers page draws them, scoped
-         to it (the operator, 19 Oct): its tiles, when the images were
+         to it: its tiles, when the images were
          checked, and its card, read from the project's node, which is where
          its work runs. -->
-    <!-- This project's VMs as the VMs page draws them, scoped to it (R96, the
-         operator, 21 Oct): its card, with New VM and the VMs page in its head. -->
+    <!-- This project's VMs as the VMs page draws them, scoped to it:
+         its card, with New VM and the VMs page in its head. -->
     <div class="nbview vmtab" data-view="vms" hidden>
-      <div class="field nbhead vbar docbarrow"><span class="nbsaidslot"></span><span class="sp"></span>
+      <div class="field nbhead vbar docbarrow"><span id="nvSeg"></span><span class="nbsaidslot"></span><span class="sp"></span>
         <span class="actbar"><button type="button" id="nvOpen">VMs<span class="lng"> page</span></button><button type="button" id="nvNew" class="primary" hidden>New VM</button></span></div>
-      <!-- The glance (R109): what runs of the project's VMs. -->
+      <!-- The glance: what runs of the project's VMs; their node is said
+           in the control row's slot above (viewGlance), as the Docker
+           view says its containers'. -->
       <div class="nbglance" id="nvHint" data-tiles="1" data-said></div>
       <!-- Narrowing it to one node, where its VMs are on more than one. -->
       <div class="field lfilter" hidden><div class="chips" id="nvChips"></div></div>
       <div id="nvList" data-skel="rows"></div>
     </div>
-    <!-- This project's Android signing keys (R106), a view of their own in
-         Ship (R103, the operator, 22 Oct), drawn by nb-signing.js: a section
+    <!-- What runs in the space's Kubernetes environments,
+         drawn by nb-kubernetes.js: an environment a section, Deploy and Roll
+         back on its bar, its workloads as rows with Restart and Scale, each
+         workload's pods under it with their Logs in the dock, and its last
+         deploys. Read and pressed with the environment's own deployer. -->
+    <div class="nbview kubetab" data-view="kubernetes" hidden>
+      <div class="field nbhead vbar docbarrow"><span class="nbsaidslot"></span><span class="sp"></span>
+        <span class="actbar"><button type="button" id="kbSettings"><span class="lng">Deploy settings</span><span class="shrt">Settings</span></button></span></div>
+      <!-- The glance: the workloads ready of all. -->
+      <div class="nbglance" id="kbHint" data-tiles="1" data-said></div>
+      <div id="kbList" data-skel="rows"></div>
+    </div>
+    <!-- The space's Discord server, drawn by nb-discord.js: the
+         server it is connected to, what applying deploy/discord.yml would
+         change (each change a person allows marked), Pull, Plan and Apply on
+         its bar, and its last plans. -->
+    <div class="nbview dcview" data-view="discord" hidden>
+      <div class="field nbhead vbar docbarrow"><span class="nbsaidslot"></span><span class="sp"></span>
+        <span class="actbar" id="dcActs"><button type="button" id="dcPull">Pull</button><button type="button" id="dcPlan">Plan</button><button type="button" class="primary" id="dcApply">Apply</button></span></div>
+      <div class="nbglance" id="dcHint" data-tiles="1" data-said></div>
+      <div id="dcList" data-skel="rows"></div>
+    </div>
+    <!-- This project's Android signing keys, a view of their own in
+         Ship, drawn by nb-signing.js: a section
          per key and the apps mapped to them, Import a backup and New key the
          control row's actions, the form either opens unrolling under it. -->
     <div class="nbview sgview" data-view="signing" hidden>
       <div class="field nbhead vbar docbarrow"><span class="nbsaidslot"></span><span class="sp"></span><span class="actbar" id="sgActs"><button type="button" id="sgImp" data-add="import" aria-expanded="false"><span class="lng">Import a backup</span><span class="shrt">Import</span></button><button type="button" class="primary" id="sgNew" data-add="key" aria-expanded="false">New key</button></span></div>
       <div id="sgAdd"></div>
-      <!-- The glance (R109): the keys held and the apps mapped to them. -->
+      <!-- The glance: the keys held and the apps mapped to them. -->
       <div class="nbglance" id="sgHint" data-tiles="0" data-said></div>
       <div id="sgBox" data-skel="signing"></div>
     </div>
     <div class="nbview dkview" data-view="docker" hidden>
       <div class="field nbhead vbar docbarrow"><span id="dkSeg"></span><span class="nbsaidslot"></span><span class="sp"></span>
         <span class="actbar"><button type="button" id="dkCheck" hidden>Check<span class="lng"> for updates</span></button><button type="button" id="dkOpen">Containers<span class="lng"> page</span></button></span></div>
-      <!-- The glance (R109): the Containers page's tiles for the project; its
+      <!-- The glance: the Containers page's tiles for the project; its
            node and when the images were checked are said in the control
            row's slot above (viewGlance). -->
       <div class="nbglance" id="dkHint" data-tiles="2" data-said></div>
       <!-- Narrowing it to one node, where its containers are on more than one. -->
       <div class="field lfilter" hidden><div class="chips" id="dkChips"></div></div>
       <div id="dkList" data-skel="rows"></div>
+      <!-- The space's own schedules (nb-schedules.js), where it has any. -->
+      <div id="dkSched"></div>
     </div>
     <div class="nbview" data-view="git" hidden>
-      <!-- The repository, read out (roadmap R36): what is changed and not
+      <!-- The repository, read out: what is changed and not
            committed, the history as a graph, and the branches with whose
            worktree sits on which. Reads only in this step; every action a
            later one adds is a fixed git command on the controller. -->
-      <!-- The control row (R109): the branch the tree is on at the left, a
+      <!-- The control row: the branch the tree is on at the left, a
            picker where the search would be, and the network half at the
            right: fetch and pull bring the remote's commits down, push sends
            this branch up through the controller's own credentials, the same
@@ -477,7 +516,7 @@
            pull as tiles, and the remote's state under them. -->
       <div class="nbglance" id="gitHint" data-tiles="4" data-said></div>
       <div id="gitBody" data-skel="git"></div>
-      <!-- A branch against main, its own page (R269 step 2): drawn in
+      <!-- A branch against main, its own page: drawn in
            place of the sections above while the address names it. -->
       <div id="gitCmp"></div>
     </div>
@@ -491,10 +530,10 @@
       <div class="field nbhead vbar docbarrow"><span class="nbsaidslot"></span><span class="sp"></span>
         <span class="actbar"><button type="button" id="dsWrite"
           title="write docs/design-language.md into the space from what is saved here; a session commits it with the work">Write the file</button></span></div>
-      <!-- The glance (R109): its pages and themes, and the file's state. -->
+      <!-- The glance: its pages and themes, and the file's state. -->
       <div class="nbglance" id="dsHint" data-tiles="2" data-said></div>
-      <!-- Why Write the file and every control below are dead (B101). -->
-      <!-- Add page is the Pages section's own (the operator, 29 Sep):
+      <!-- Why Write the file and every control below are dead. -->
+      <!-- Add page is the Pages section's own:
            nb-design.js draws it at the top of that section. -->
       <div id="dsBody" data-skel="design"></div>
     </div>
@@ -503,10 +542,10 @@
            to be read, written through like Bugs, kept by the controller as a
            forge-shaped repository so Export is a zip of Markdown and Push is
            the repository's own wiki. -->
-      <!-- The control row (R109), one row as every view's: where the wiki
+      <!-- The control row, one row as every view's: where the wiki
            goes at its left, then Export for every project, Pull and Push
            where there is a forge, History, and New page, the primary, whose
-           form unrolls under the row, as every view adds (B457). It was two
+           form unrolls under the row, as every view adds. It was two
            rows, History and New page alone on the first. Why Push is dead
            when it is, said under the row rather than in a tooltip. -->
       <div class="field nbhead vbar docbarrow">
@@ -525,10 +564,10 @@
         <span class="actbar"><button type="button" id="anaLog"
           title="what changed between the last two scans">History</button></span>
       </div>
-      <!-- The glance (R109): the findings by level. -->
+      <!-- The glance: the findings by level. -->
       <div class="nbglance" id="anaHint" data-tiles="3"></div>
       <div class="field histbar ctlrow" id="anaHistBar" hidden>
-        <input maxlength="80" autocomplete="off" placeholder="search the findings log">
+        <input maxlength="80" autocomplete="off" placeholder="search the findings log" data-ph-short="search">
         <select class="hwhen" aria-label="how far back">
           <option value="0">all time</option><option value="1">today</option>
           <option value="7" selected>7 days</option><option value="30">30 days</option>
@@ -537,7 +576,7 @@
       <div class="field" id="anaHist" hidden></div>
       <div id="anaList" data-skel="rows"></div>
     </div>
-    <!-- The project's settings (R119 step 3, the operator 4 Oct): the same
+    <!-- The project's settings: the same
          form the settings dialog shows, moved into this view while it is the
          one on screen (page-projsettings.js settingsInto), so there is one
          form and one set of handlers. .modal.inline lets every dialog rule
@@ -545,14 +584,14 @@
     <div class="nbview" data-view="settings" hidden>
       <div class="modal inline nbsettings"></div>
     </div>
-    <!-- Your own conversations on this project (the operator, 22 Oct: out
+    <!-- Your own conversations on this project (out
          of Profile), each to resume, read or download (nb-sessions.js). -->
     <div class="nbview" data-view="sessions" hidden>
       <div class="field nbhead vbar docbarrow"><span class="nbsaidslot"></span><span class="sp"></span></div>
       <div class="nbglance" id="sessHint" data-tiles="2" data-said></div>
       <div class="sesslist"></div>
     </div>
-    <!-- What a session may do here, in one place (the operator, 22 Oct):
+    <!-- What a session may do here, in one place:
          the settings form's Agents may section, lent while this view is on
          screen (nb-permissions.js), and what it may push. -->
     <div class="nbview" data-view="permissions" hidden>
@@ -612,7 +651,7 @@
     </div>
   </div>
 </div>
-<!-- Sign out, asked first (the operator, 16 Oct): a press on the header's
+<!-- Sign out, asked first: a press on the header's
      button or the gear's is not a sign-out by itself, and the sessions an
      account has running go on without it unless this ends them too. -->
 <div id="outModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="outTitle">
@@ -626,7 +665,7 @@
       <button type="button" id="outCancel">Cancel</button></div>
   </div>
 </div>
-<!-- A conversation with Claude, read here rather than downloaded (R83): its
+<!-- A conversation with Claude, read here rather than downloaded: its
      turns, and under each of Claude's the commands it ran, folded, with what
      each answered. -->
 <!-- The agent chooser: Start agent and Manage agent open it; each of its
@@ -685,428 +724,59 @@
 <div id="rnmodal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="rnTitle">
   <div class="box" data-sects>
     <h3 id="rnTitle">Space settings</h3>
+    <!-- A card's door: the space's id under its name, and a work
+         space's folder. A line of the door's own, not a section: General
+         held nothing else there, its name being the card's back's to change. -->
+    <div class="field" id="rnProjectHead" hidden><div class="hint"></div></div>
     <!-- In sections, each titled and each hiding itself when none of its
          fields is shown (the chain's door shows the remote alone): what
          the project is and who it belongs to, where it runs, what a
          session sees, how it builds, what an agent may
-         do, what is yours, and who is in it now (the operator, 1 Oct). -->
-    <details class="sect rngroup" data-sect="rn:project"><summary><span class="t">General</span></summary><div class="body">
-    <!-- A card's door (R208): the project's id and folder, its name the
-         card's back's to change. -->
-    <div class="field" id="rnProjectHead" hidden><div class="hint"></div></div>
-    <div class="field" id="rnNameField">
-      <label for="rnName">Name</label>
-      <input id="rnName" maxlength="100" autocomplete="off" spellcheck="false">
-      <div class="hint" id="rnHint"></div>
-      <div class="hint" id="rnPreview" hidden></div>
-    </div>
-    </div></details>
-    <!-- People, a section of its own (R255 step 7): who the project is for
+         do, what is yours, and who is in it now. -->
+    <!-- General, Just for you, Repository, Nodes, Build and test and Releases are forms,
+         each drawn into its body at load by rnDrawForms (page-projsettings.js)
+         so its Save is the form's foot. -->
+    <details class="sect rngroup" data-sect="rn:project"><summary><span class="t">General</span></summary><div class="body" data-rnform="project"></div></details>
+    <!-- People, a section of its own: who the project is for
          is not what it is called, and the dialog reads People (who) apart
          from Agents may (what its sessions do). -->
-    <details class="sect rngroup" data-sect="rn:people" hidden><summary><span class="t">People</span></summary><div class="body">
-    <!-- Who the project belongs to and who joins it (membership.py): the
-         owner and Invite only are staged until Save; Invite and Withdraw are
-         actions and act on the press. -->
-    <div class="field" id="rnPeopleField" hidden>
-      <label id="rnPeopleLabel">People<span class="help" data-help="its owner, who is on it, and who is invited. Any administrator can add people, themselves included; invite only means people join by accepting an invitation, and its owner decides that. A role on this space puts somebody on it; the Roles page sets who holds which." tabindex="0">?</span></label>
-      <div id="rnPeople" role="group" aria-labelledby="rnPeopleLabel"></div>
-    </div>
-    </div></details>
-    <details class="sect rngroup" data-sect="rn:claude"><summary><span class="t">Agents may</span></summary><div class="body">
-    <!-- How much the operator wants to be in the loop on what a session
-         ENTERS into the notebook (roadmap #27). Creation only: what is
-         already on a list a session may still tick, note and reword. -->
-    <!-- Everything Agents may or may not do on this project, in one place
-         (the operator, 25 Sep): what a session enters, what it runs, and
-         what a change asked for does while a test run is going. -->
-    <div class="field" id="rnGateField">
-      <label id="rnGateLabel" class="rncode">While a test runs</label>
-      <div class="prefrow ctlrow rncode" role="group" aria-labelledby="rnGateLabel">
-        <label class="pick wide">A change asked for <select id="rnTestChange"
-          aria-label="what a change asked for during a test run does">
-          <option value="wait">waits: the ask in hand is finished and tested first</option>
-          <option value="restart">interrupts any test run for the new ask</option>
-        </select></label>
-      </div>
-      <!-- What a session may do on its own, ask first, or not at all, in
-           the groups a person looks for it under (the operator, 22 Oct: one
-           grid of fifteen read as a heap). -->
-      <div class="hint" id="rnGateMayLabel">Auto lands it, Ask holds it for your approval, Deny refuses it.</div>
-      <label id="rnGateNbLabel" class="rnsub rncode">The notebook</label>
-      <div class="prefrow ctlrow rncode" role="group" aria-labelledby="rnGateNbLabel">
-        <label class="pick">Add to roadmap <select id="rnGateRoadmap"
-          aria-label="new roadmap items from a session"></select></label>
-        <label class="pick">File bugs <select id="rnGateBugs"
-          aria-label="new bug reports from a session"></select></label>
-        <label class="pick">Add rules <select id="rnGateRules"
-          aria-label="new house rules from a session"></select></label>
-        <label class="pick">Add to the design <select id="rnGateDesign"
-          aria-label="the design language and pages saved from a session"></select></label>
-        <label class="pick">Write the wiki <select id="rnGateWiki"
-          aria-label="wiki pages written or removed by a session"></select></label>
-      </div>
-      <label id="rnGateRunLabel" class="rnsub">Building and running</label>
-      <div class="prefrow ctlrow" role="group" aria-labelledby="rnGateRunLabel">
-        <label class="pick rncode">Fill in build and test <select id="rnGateSettings"
-          aria-label="the build, test and outputs fields from a session"></select></label>
-        <!-- The project's container: rebuild it, change its env, create it
-             when there is none, remove it (devbuild; the Docker row says
-             what it is set to). Deny by default. -->
-        <label class="pick">Run its container <select id="rnGateDocker"
-          aria-label="rebuilding, changing the env of, creating or removing this space's container, from a session"></select></label>
-        <!-- Its VMs (R91): aerie vm new, start, stop, snapshot, rm from a
-             session, read as Run its container is. Deny by default. -->
-        <label class="pick">Make VMs <select id="rnGateVms"
-          aria-label="making, starting, stopping, snapshotting and removing this space's VMs, from a session"></select></label>
-        <!-- A tool on a session's node (R169 step 5): aerie tool install
-             from a session, a toolchain AerieOS ships or a pack from the
-             vetted catalog. Ask by default: a toolchain goes into a node's
-             store and a pack joins every node's catalog, so a person who
-             may curate it answers, and their Allow installs it. -->
-        <label class="pick">Install a tool pack <select id="rnGatePacks"
-          aria-label="installing a toolchain, or a tool pack from the vetted catalog, on a session's node, from a session"></select></label>
-        <!-- aerie pc (R270 step 6): the verbs a person's Windows companion
-             lends this project (its editor, its game, its build, a picture,
-             a log). Deny by default: it is somebody's own machine; Ask puts
-             each use in front of the person at that PC. -->
-        <label class="pick">Use a lent PC <select id="rnGatePc"
-          aria-label="asking a person's Windows PC to run its lent verbs, from a session"></select></label>
-      </div>
-      <!-- What its VMs may hold in all, whoever makes them (R91 step 7):
-           each number with its unit, two to a line on a phone. -->
-      <div id="rnVmCapsRow">
-      <label class="rnsub" for="rnVmCount">Its VMs may hold<span class="help" data-help="in all, whoever makes them: a VM that would pass one of these is refused with the limit named. Each node also keeps 2 GB of memory and 10 GB of disk for itself" tabindex="0">?</span></label>
-      <div class="vmcaps ctlrow">
-        <label class="vmcap"><input id="rnVmCount" type="number" min="0" max="64" step="1" inputmode="numeric" aria-label="VMs at most"><span class="dim">VMs</span></label>
-        <label class="vmcap"><input id="rnVmCpus" type="number" min="0" max="256" step="1" inputmode="numeric" aria-label="vCPUs in all"><span class="dim">vCPUs</span></label>
-        <label class="vmcap"><input id="rnVmMem" type="number" min="0" max="1024" step="1" inputmode="numeric" aria-label="GB of memory in all"><span class="dim">GB memory</span></label>
-        <label class="vmcap"><input id="rnVmDisk" type="number" min="0" max="16384" step="1" inputmode="numeric" aria-label="GB of disk in all"><span class="dim">GB disk</span></label>
-      </div></div>
-      <label id="rnGateShipLabel" class="rnsub rncode">Shipping</label>
-      <div class="prefrow ctlrow rncode" role="group" aria-labelledby="rnGateShipLabel">
-        <!-- aerie sign (R106): a build signed with one of the project's keys,
-             which the session never receives. Ask by default; Ask waits for
-             the project's owner. -->
-        <label class="pick">Sign a build <select id="rnGateSign"
-          aria-label="signing an APK or bundle with this space's keys, from a session"></select></label>
-        <!-- A new generated key, or an app's package mapped to a key, from a
-             session (R106 step 6). Ask by default: a new sideload key is an
-             app's identity for good. -->
-        <label class="pick">Manage signing keys <select id="rnGateKeys"
-          aria-label="making a signing key or mapping an app to one, from a session"></select></label>
-        <!-- aerie version release (R138): the tag on this commit and the
-             forge's release, made on the controller with the project's
-             credentials. Ask by default; Ask waits for the project's owner.
-             Named apart from signing, which is a build, not a release. -->
-        <label class="pick">Tag and publish a release <select id="rnGateRelease"
-          aria-label="tagging this commit and publishing the release, from a session"></select></label>
-        <!-- Who may move the version: version.py's policy, the same setting
-             the Artifacts tab's version row writes. Here too, because an
-             owner who set every dial on this panel to auto still found the
-             version locked (report #48, 3 Oct). Its own words, not
-             Auto/Ask/Deny: a policy says how far, not whether to ask. -->
-        <label class="pick">Move the version <select id="rnGateVersion"
-          aria-label="moving the space's version, from a session"></select></label>
-      </div>
-      <label id="rnGateBbLabel" class="rnsub">AerieOS itself</label>
-      <div class="prefrow ctlrow" role="group" aria-labelledby="rnGateBbLabel">
-        <!-- aerie report, which sends AerieOS's own problems to its
-             maintainers rather than this project's tracker. Off for the
-             project that IS AerieOS, whose tracker they belong in. -->
-        <label class="pick">Report AerieOS bugs <select id="rnGateReport"
-          aria-label="reporting problems with AerieOS itself, from a session"></select></label>
-      </div>
-    </div>
-    <!-- The coding agents beside Claude its sessions may run (R95): each
-         installed and signed in on a node, ticked here to be offered. -->
-    <div class="field" id="rnAgentsField">
-      <!-- What each part is for, said where it is (the operator, 31 Oct:
-           "confused what any of this is for"). -->
-      <label id="rnAgentsLabel">Coding agents <span class="sub">besides Claude, which always may: one left unticked does not start here</span></label>
-      <div class="lbox" id="rnAgents" role="group" aria-labelledby="rnAgentsLabel"></div>
-      <div class="prefrow ctlrow"><label class="pick wide">Start opens <select id="rnAgentDefault"
-        aria-label="the coding agent the space's Start opens"></select></label></div>
-      <div class="hint">the agent the space's Start agent button opens</div>
-      <!-- How many sessions of one agent each person may run here at once
-           (R143): each its own tree and branch. -->
-      <div class="prefrow ctlrow"><label class="pick wide">Sessions of one agent, each person <select id="rnAgentSlots"
-        aria-label="how many sessions of one coding agent each person may run on this space at once">
-        <option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option>
-        <option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option>
-        <option value="9">9</option></select></label></div>
-      <div class="hint">how many sessions of one agent a person may run here at once, each in a worktree of its own</div>
-      <!-- Reference, not a setting: folded, opened by whoever wants it. -->
-      <details class="guards chev" data-sect="rn:guards"><summary>How each agent is guarded</summary><div class="hint" id="rnAgentGuards"></div></details>
-    </div>
-</div></details>
-    <details class="sect rngroup" data-sect="rn:yours"><summary><span class="t">Just for you</span></summary><div class="body">
-    <!-- YOURS, not the project's, and last so that is legible from the
-         shape of the dialog rather than only from the words. Everything
-         above changes what the project does for everybody; nothing here
-         reaches anybody else's sessions or anybody else's commits. Kept per
-         uid in claude-prefs.json, applied as launch flags by bb-tty for the
-         model and as git's environment for the author. -->
-    <div class="field" id="rnMineField">
-      <label id="rnMineLabel">Your sessions and commits<span class="help" data-help="yours alone: your sessions and your commits here" tabindex="0">?</span></label>
-      <div class="hint">Yours alone; the other sections are the space's, for everybody on it.</div>
-      <div class="prefrow ctlrow" role="group" aria-labelledby="rnMineLabel">
-        <label class="pick">Replies <select id="rnReply"
-          aria-label="how wordy Claude's replies to you are here">
-          <option value="">Claude's default</option>
-          <option value="minimal">minimal: the answer and what is left</option>
-        </select></label>
-        <label class="pick">Questions <select id="rnAsks"
-          aria-label="how often Claude asks you questions here">
-          <option value="more">more: checked with you before a judgment call</option>
-          <option value="">Claude's default</option>
-          <option value="fewer">fewer: routine calls made, not asked</option>
-          <option value="rarely">rarely: only when going on would be unsafe or useless</option>
-        </select></label>
-      </div>
-      <div class="hint" id="rnPrefHint"></div>
-      <div class="prefrow ctlrow rncode" role="group" aria-labelledby="rnMineLabel">
-        <label class="pick">Commit name <input id="rnGitName" type="text"
-          autocomplete="off" spellcheck="false" maxlength="120"
-          aria-label="name your commits here carry"></label>
-        <label class="pick">Commit email <input id="rnGitEmail" type="text"
-          autocomplete="off" spellcheck="false" maxlength="120"
-          aria-label="email your commits here carry"></label>
-      </div>
-      <div class="hint rncode" id="rnGitHint"></div>
-    </div>
-    </div></details>
-    <details class="sect rngroup" data-sect="rn:repo"><summary><span class="t">Repository</span></summary><div class="body">
-    <!-- What this project pushes with. Reached by the chain on its row, which
-         is where the remote lives for a project that has one and for a
-         project that has not: the gear is the project's own settings, and a
-         credential is the remote's. -->
-    <!-- In the Settings view, where the credential fields are not: what its
-         remote is and how it pushes, and the door to the rest (B813). -->
-    <div class="field" id="rnRepoSum" hidden><div class="setrow ctlrow"><span class="hint grow" id="rnRepoSay"></span>
-      <button type="button" id="rnRepoGo"></button></div></div>
-    <div class="field" id="rnGitNone" hidden><div class="hint"></div></div>
-    <div class="field" id="rnTokenField" hidden>
-      <label for="rnToken">Access token<span class="help" data-help="leave empty to keep the current one" tabindex="0">?</span></label>
-      <input id="rnToken" type="password" autocomplete="off" spellcheck="false"
-             placeholder="ghp_… or github_pat_…">
-      <!-- What to give the token for what an agent should do there (R188):
-           the git hosts page, in a tab of its own so this dialog stays. -->
-      <a class="link whichperms" href="/#/help/git-hosts" target="_blank" rel="noopener">Which permissions?</a>
-      <!-- A stored token is not shown and not typed over: the field is closed
-           and this is the way in. Clearing is staged like everything else in
-           this dialog: pressing it changes what the dialog says, and Rename
-           is what changes the project. -->
-      <button type="button" id="rnTokenClear" class="link" hidden></button>
-      <div class="hint" id="rnTokenHint"></div>
-      <!-- What the person's own key store keeps for this remote's host
-           (R154), each with Use for this project, which acts at the press as
-           the deploy key's buttons do; and whose account it is linked to. -->
-      <div id="rnStore" hidden></div>
-    </div>
-    <!-- Its own deploy key, made or pasted here rather than only dropped into
-         /secrets/ssh by hand (the operator, 12 Oct). Acts at the press, like
-         Test: the private half goes to the root-only helper and is never
-         shown again; the public half is shown to add on the host. -->
-    <div class="field" id="rnKeyField" hidden>
-      <label id="rnKeyLabel">Deploy key<span class="help" data-help="made or pasted here, kept where sessions can push with it and never read it" tabindex="0">?</span></label>
-      <div id="rnKeyPub" tabindex="0" aria-label="the deploy key's public half" hidden></div>
-      <textarea id="rnKeyPaste" rows="4" autocomplete="off" spellcheck="false" data-bwignore hidden
-                placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
-      <div class="logdays setrow ctlrow"><span class="hint grow" id="rnKeyHint"></span>
-        <button type="button" id="rnKeyMake">Make a key</button>
-        <button type="button" id="rnKeyPasteBtn">Paste a key</button>
-        <button type="button" id="rnKeyCopy" hidden>Copy public key</button>
-        <button type="button" id="rnKeyForget" class="danger" hidden>Forget</button></div>
-      <div class="hint" id="rnKeyOut" hidden></div>
-    </div>
-    <!-- Which of the two credentials git actually reaches for. A project can
-         hold both (a deploy key in the agent and a token in /config) and
-         until this existed, storing the token was all you could do: git never
-         asks a credential helper about an ssh remote, so the key went on
-         winning and the only way to change that was `git remote set-url` by
-         hand. Switching here removes neither, so it is a switch and not a
-         migration. -->
-    <div class="field" id="rnAuthField" hidden>
-      <label id="rnAuthLabel">Authentication</label>
-      <div class="pseg" role="group" aria-labelledby="rnAuthLabel">
-        <button id="rnAuthNone" type="button">Disabled</button>
-        <button id="rnAuthKey" type="button">Deploy key</button>
-        <button id="rnAuthToken" type="button">Access token</button>
-      </div>
-      <div class="hint" id="rnAuthHint"></div>
-    </div>
-    <!-- Test (the operator, 7 Oct): whether what it authenticates with can
-         read and push, and what it is missing when it cannot, said under the
-         button in red, never only in a tooltip (projects.auth_test). A token
-         typed and not saved is what is tested, so it can be checked first. -->
-    <div class="field" id="rnTestField" hidden>
-      <div class="logdays setrow ctlrow"><span class="hint grow" id="rnTestHint">Test tries a read and a dry-run push with this, which sends nothing.</span>
-        <button type="button" id="rnTest">Test</button></div>
-      <div class="hint" id="rnTestOut" hidden></div>
-    </div>
-    <!-- Where the remote points, for the same repository at a new address:
-         an owner or an organization renamed on the host. Before this the
-         way to move was Unlink, which takes the token and the push rights
-         with it (projects.set_address). -->
-    <div class="field" id="rnAddrField" hidden>
-      <label for="rnAddr">Repository address<span class="help" data-help="the same repository's new address after its owner was renamed on the host; its token, key and push rights move with it" tabindex="0">?</span></label>
-      <input id="rnAddr" type="text" autocomplete="off" spellcheck="false" inputmode="url">
-      <div class="hint" id="rnAddrHint">Change it after renaming your account or organization on the host. Saving checks it is this repository: another one is refused.</div>
-    </div>
-    </div></details>
-    <details class="sect rngroup" data-sect="rn:runs"><summary><span class="t">Nodes</span></summary><div class="body">
-    <!-- The project's node: where everything it does on a node goes:
-         containers, builds, tests, CI, emulation. One setting, by decision
-         (docs/nodes.md §13): per-role pickers were more control than anybody
-         wanted. Send-to-Docker preselects it, and an instance still remembers
-         the node it was actually created on. -->
-    <div class="field" id="rnNodeField" hidden>
-      <div id="rnNodeSpace">
-      <label for="rnNode">Node<span class="help" data-help="where this space's work runs: builds, tests, CI, the emulator" tabindex="0">?</span></label>
-      <select id="rnNode"></select>
-      <div class="hint" id="rnNodeHint">Builds, tests, CI, containers and the emulator run here.</div>
-      <!-- One list for the rest of the set and the hosting-only nodes (the
-           operator, 13 Oct): a node marked Hosting only is prefs.hosts (its
-           containers alone, built on the project's node and shipped there),
-           the rest prefs.nodes. Drawn by rnFillNodesMore. -->
-      <label id="rnNodesLabel" hidden>Also works on</label>
-      <div class="rnmorebox" id="rnNodesMore" role="group" aria-labelledby="rnNodesLabel" hidden></div>
-      <div class="hint" id="rnNodesMoreHint" hidden>A session can start on any of these, and its containers may live on any of them. One marked Hosting only takes containers alone, built on the space's node and sent there; its sessions may make, rebuild and remove them there under Agents may: Run its container. A hosting node not listed here is yours to copy to and rebuild on from the Containers page.</div>
-      <!-- What the project may use there (R102): the card, and where its
-           tests run when it has a dev instance. -->
-      <div class="prefrow ctlrow">
-        <label class="pick wide">The node's GPU <select id="rnGpu"
-          aria-label="whether this space's sessions, builds and tests may compute on its node's NVIDIA card">
-          <option value="on">may be computed on, where the node has one and allows it</option>
-          <option value="off">is not for this space: it runs as if the machine had none</option>
-        </select></label>
-      </div>
-      </div>
-      <!-- A repository's narrowing of its space's hosting nodes (R223). -->
-      <div id="rnHostsOwn" hidden>
-        <label id="rnHostsOwnLabel">Its containers may go to</label>
-        <div class="lbox" id="rnHostsOwnBox" role="group" aria-labelledby="rnHostsOwnLabel"></div>
-        <div class="hint">The space's hosting nodes: untick one to keep this repository's containers off it.</div>
-      </div>
-      <!-- Where the tests run, which is this project's business and used to
-           be set on the Docker tab, a machine surface it has no other reason
-           to visit (R68 step 6). Only for a project that HAS a container to
-           run in: rnFill hides it otherwise. -->
-      <div id="rnTestWhere" hidden data-holder="1">
-        <label for="rnDevTest">Tests run<span class="help" data-help="inside the dev instance only when its image carries the tests" tabindex="0">?</span></label>
-        <select id="rnDevTest">
-          <option value="node">on the node, never in its dev instance</option>
-          <option value="up">in its dev instance when it is up, else on the node</option>
-          <option value="only">only in its dev instance, never on the node</option>
-        </select>
-      </div>
-      <!-- The node its suites run on (R151): one of the project's, or the
-           session's own, which is the default and was the only way. -->
-      <div id="rnTestNodeF" data-holder="1">
-        <label for="rnTestNode">Test node<span class="help" data-help="where aerie tests run, aerie dashboard test and the gate run the suites: this session's own node unless one of the space's is picked here; the tree goes there as a job's snapshot and the lines stream back; it needs the playwright toolchain" tabindex="0">?</span></label>
-        <select id="rnTestNode"><option value="">the session's own node</option></select>
-      </div>
-    </div>
-    </div></details>
-    <details class="sect rngroup" data-sect="rn:build"><summary><span class="t">Build and test</span></summary><div class="body">
-    <div class="field" id="rnBuildField">
-      <label for="rnBuildCmd">Commands<span class="help" data-help="what aerie build and aerie test run, and the outputs a build leaves. A test run finds BB_TEST_WORKERS in its environment: how many workers this node lets it use" tabindex="0">?</span></label>
-      <input id="rnBuildCmd" autocomplete="off" spellcheck="false"
-             placeholder="build, e.g. ./gradlew assembleDebug">
-      <input id="rnTestCmd" autocomplete="off" spellcheck="false"
-             placeholder="test, e.g. ./gradlew test">
-      <input id="rnOutputs" autocomplete="off" spellcheck="false"
-             placeholder="outputs, globs from the tree root: app/build/outputs/apk/**/*.apk">
-      <div class="hint">Run from the tree's root on the node; files matching the outputs land in dist/.</div>
-      <!-- Where its tests run, one choice (R223, the operator, 7 Nov): the
-           node and the dev instance were two pickers in another section. -->
-      <div class="setrow col ctlrow" id="rnTestsF"><label for="rnTests">Tests run<span class="help" data-help="where aerie tests run, aerie dashboard test and the gate run its suites: a node of the space's, or its dev instance where its image carries the tests" tabindex="0">?</span></label>
-        <select id="rnTests"></select></div>
-      <!-- What a session looks with lands in dist/ too (a reel's sheet, an
-           emulator shot), under the Artifacts tab's Captures fold, and goes
-           by age rather than by need: nothing can tell whether another
-           session is still reading one (R96). -->
-      <div class="logdays setrow ctlrow"><label class="ndcap" for="rnCaptureDays">Captures kept for<span class="help" data-help="a session's reels and emulator shots are removed from dist/ this many days after they were taken; 0 keeps them until somebody removes them" tabindex="0">?</span></label>
-        <input id="rnCaptureDays" type="number" min="0" max="365" step="1" inputmode="numeric" aria-label="days a capture is kept"> <span class="dim">days</span></div>
-      <!-- The project's daily snapshots (R165): what a node gone wrong, or
-           compromised, through its synced copy is undone from. -->
-      <div class="logdays setrow ctlrow"><label class="ndcap" for="rnSnapDays">Snapshots kept for<span class="help" data-help="the space's tree is snapshotted once a day on the controller, where no node reaches, and each day is kept this long; 0 takes none, and the ones already kept stay. Restored from Snapshots below" tabindex="0">?</span></label>
-        <input id="rnSnapDays" type="number" min="0" max="3650" step="1" inputmode="numeric" aria-label="days a snapshot is kept"> <span class="dim">days</span></div>
-      <div class="logdays setrow ctlrow"><label class="ndcap" for="rnDevKeep">Dev builds kept<span class="help" data-help="of each product in dist/, every file of its newest this many builds stays and older builds are removed, a signed build keeping its signed copy alone; a release and anything pinned always stay; 0 keeps everything" tabindex="0">?</span></label>
-        <input id="rnDevKeep" type="number" min="0" max="99" step="1" inputmode="numeric" aria-label="dev builds kept of each product"> <span class="dim">builds</span></div>
-    </div>
-    </div></details>
-    <!-- Releases (R255): what a release waits for, and what each of its
+    <details class="sect rngroup" data-sect="rn:people" hidden><summary><span class="t">People</span></summary><div class="body" data-rnform="people"></div></details>
+    <details class="sect rngroup" data-sect="rn:agents"><summary><span class="t">Agents may</span></summary><div class="body" data-rnform="agents"></div></details>
+    <details class="sect rngroup" data-sect="rn:yours"><summary><span class="t">Just for you</span></summary><div class="body" data-rnform="yours"></div></details>
+    <details class="sect rngroup" data-sect="rn:repo"><summary><span class="t">Repository</span></summary><div class="body" data-rnform="repo"></div></details>
+    <details class="sect rngroup" data-sect="rn:runs"><summary><span class="t">Nodes</span></summary><div class="body" data-rnform="runs"></div></details>
+    <details class="sect rngroup" data-sect="rn:build"><summary><span class="t">Build and test</span></summary><div class="body" data-rnform="build"></div></details>
+    <!-- Releases: what a release waits for, and what each of its
          files is for, put over its notes. The repository's own. -->
-    <details class="sect rngroup" data-sect="rn:releases"><summary><span class="t">Releases</span></summary><div class="body">
-    <div class="field" id="rnRelGateF">
-      <div class="setrow col ctlrow"><label for="rnRelGate">A fixed bug with no changelog line<span class="help" data-help="a bug fixed since the last release that it had, with no line tied to it and no reason it needs none: the release check lists them on the changelog editor and on each bug's row, and the release waits until each has a line or a reason, or goes ahead saying which it lacked" tabindex="0">?</span></label>
-        <select id="rnRelGate"><option value="refuse">Holds the release</option><option value="warn">Is said; the release goes ahead</option></select></div>
+    <details class="sect rngroup" data-sect="rn:releases"><summary><span class="t">Releases</span></summary><div class="body" data-rnform="releases"></div></details>
+    <!-- Where the space's software goes (page-deploy.js): its
+         Kubernetes environments as records, each saved on its own press,
+         its namespace made ready on its cluster first. The space's; drawn
+         once a cluster is kept or the space has an environment. -->
+    <details class="sect rngroup" data-sect="rn:deploy" hidden><summary><span class="t">Deploy</span></summary><div class="body">
+    <div class="field" id="rnEnvField">
+      <label id="rnEnvLabel">Environments<span class="help" data-help="where this space's software goes: each a cluster from the Clusters page, a namespace on it this space alone deploys to, the registry its images are pushed to (left empty, its git host's own, with the deploying person's own token for it; none at all on a k3s cluster this install runs on a node the repository builds on), and when it deploys. Saving one makes its namespace ready, with a deployer that reaches that namespace and nothing else; removing one leaves the namespace on the cluster" tabindex="0">?</span></label>
+      <div id="rnEnvRows" role="group" aria-labelledby="rnEnvLabel"></div>
+      <div class="addbar ctlrow rnreachadd"><button type="button" id="rnEnvAdd">Add environment</button></div>
+      <div class="hint" id="rnEnvHint"></div>
     </div>
-    <div class="field" id="rnRelTableF">
-      <div class="setrow col ctlrow"><label for="rnRelTable">The notes start with what each file is for<span class="help" data-help="a table over a release's notes: each file the release holds, with what it is for from the list below; checksums and attestations fold into one row, and a file nobody described is listed by its name" tabindex="0">?</span></label>
-        <select id="rnRelTable"><option value="on">Yes</option><option value="off">No</option></select></div>
-    </div>
-    <div class="field" id="rnRelFilesF">
-      <label>What each file is for</label>
-      <div id="rnRelFiles"></div>
-      <div class="hint">A name may hold @VER@ for the version and * for anything. A repository holding docs/release-notes/downloads.md uses that file in place of this list.</div>
-    </div>
-    </div></details>
-    <details class="sect rngroup" data-sect="rn:sees"><summary><span class="t">What sessions reach</span></summary><div class="body">
-    <!-- The projects a session here may read (prefs.reads): their trees
-         bound read-only into its view on a node, their notebooks answering
-         to bb from inside them, every write refused. The operator's to
-         name, never a session's. -->
-    <div class="field" id="rnReadsField" hidden>
-      <label id="rnReadsLabel">Reads<span class="help" data-help="other spaces a session here may read, code and notebook alike, and never change" tabindex="0">?</span></label>
-      <div class="lbox" id="rnReads" role="group" aria-labelledby="rnReadsLabel"></div>
-      <div class="hint">A session here reads these spaces, code and notebook, read-only; only a session on that space changes them.</div>
-      <div class="hint" id="rnReadsWhy" hidden>Only AerieOS's owner chooses which other spaces a space's sessions may read.</div>
-    </div>
-    <!-- The places on its node a session here is shown (prefs.sees). A
-         session's view is built from what it is given, so a share mounted
-         on the node is out of it unless it is named here. Whoever may set
-         the project's node may name one. -->
-    <div class="field" id="rnSeesField" hidden>
-      <label for="rnSees">Also sees<span class="help" data-help="a share or a disk mounted on the node that a session here works with, by its path there. A session sees no other; one started after the save sees these" tabindex="0">?</span></label>
-      <input id="rnSees" autocomplete="off" spellcheck="false" placeholder="/mnt/media, /mnt/samples">
-    </div>
-    <!-- Addresses a session here may still reach where its node keeps each
-         session to its own project's network (prefs.reaches, the operator,
-         7 Oct): a machine, or one port on it, without making the project
-         read another. An administrator's; applied without a restart. -->
-    <div class="field" id="rnReachField" hidden>
-      <label id="rnReachLabel">Also reaches<span class="help" data-help="other machines a session here may still reach outside its space's network: an address for the whole machine, or address:port for one service, on the nodes you tick. Running sessions get it at once" tabindex="0">?</span></label>
-      <div id="rnReachRows" role="group" aria-labelledby="rnReachLabel"></div>
-      <div class="rnreachadd"><button type="button" id="rnReachAdd">Add an address</button></div>
-      <div class="hint" id="rnReachHint"></div>
+    <div class="field" id="rnShipField" hidden>
+      <label id="rnShipLabel">What deploys<span class="help" data-help="what each repository of the space sends to an environment: a Helm chart in deploy/chart, or manifests in deploy/k8s, as committed at the branch, tag or commit a deploy picks, with the image built from the Dockerfile at its root. Draft from the compose writes a chart from the repository's compose file into its tree, uncommitted, to read and commit" tabindex="0">?</span></label>
+      <div id="rnShipRows" role="group" aria-labelledby="rnShipLabel"></div>
     </div>
     </div></details>
-    <!-- Which toolchains a session here may use (R77): every one installed
-         on the project's node, shipped ones on and tool packs off until
-         ticked. A toolchain left off is not on a session's PATH or in its
-         view of the store, and bb refuses it by this setting's name. -->
-    <details class="sect rngroup" data-sect="rn:tools"><summary><span class="t">Toolchains</span></summary><div class="body">
-    <div class="field" id="rnToolsField">
-      <label id="rnToolsLabel">Its sessions use<span class="help" data-help="what a session here has on its PATH and in its view of the toolchain store; one left off is not there for it, and aerie says this setting is why. A session started after the save takes it" tabindex="0">?</span></label>
-      <div class="lbox" id="rnTools" role="group" aria-labelledby="rnToolsLabel"></div>
-      <div class="hint" id="rnToolsHint">Shipped toolchains start on and tool packs off: a pack an administrator adds reaches no space until it is ticked here.</div>
-    </div>
+    <!-- The space's Discord server (nb-discord.js): its bot's token
+         given once and sealed, never shown again; the server built out from
+         the repository's deploy/discord.yml in the Discord view. The
+         space's; drawn for a space with a repository. -->
+    <details class="sect rngroup" data-sect="rn:discord" hidden><summary><span class="t">Discord</span></summary><div class="body">
+    <div class="field" id="rnDcField"></div>
     </div></details>
-    <details class="sect rngroup" data-sect="rn:files"><summary><span class="t">File access</span></summary><div class="body">
-    <!-- The project's tree over FTPS from outside AerieOS (R151, ftp.py):
-         on, the port, and each account's access. Set by an account with the
-         ftp grant (the owner, until a role names it); anybody else sees
-         whether it is on and where. Staged until Save, like the rest. -->
-    <div class="field" id="rnFtpField" hidden>
-      <label id="rnFtpLabel">Over FTP<span class="help" data-help="its tree over FTPS from the space's node, and in VS Code or the Windows companion through this controller; each account signs in with its own AerieOS name and password and gets the access picked below" tabindex="0">?</span></label>
-      <div id="rnFtp" role="group" aria-labelledby="rnFtpLabel"></div>
-    </div>
-    </div></details>
+    <details class="sect rngroup" data-sect="rn:sees"><summary><span class="t">What sessions reach</span></summary><div class="body" data-rnform="sees"></div></details>
+    <details class="sect rngroup" data-sect="rn:tools"><summary><span class="t">Toolchains</span></summary><div class="body" data-rnform="tools"></div></details>
+    <details class="sect rngroup" data-sect="rn:files"><summary><span class="t">File access</span></summary><div class="body" data-rnform="files"></div></details>
     <details class="sect rngroup" data-sect="rn:snapshots"><summary><span class="t">Snapshots</span></summary><div class="body">
-    <!-- The days kept of the project's tree (R165), an administrator's:
+    <!-- The days kept of the project's tree, an administrator's:
          restoring the whole tree or one file acts on the press, after a
          confirmation, and snapshots the tree first so it can be undone. -->
     <div class="field" id="rnSnapField" hidden>
@@ -1120,11 +790,11 @@
          asked for it there, and apart from the settings: End acts at once. -->
     <div class="field" id="rnSessField" hidden>
       <label>Running now</label>
-      <div id="rnSessList"></div>
+      <div id="rnSessList" class="rowlist"></div>
     </div>
     </div></details>
     <div class="field" id="rnErrWrap" hidden><div class="hint bad" id="rnErr"></div></div>
-    <!-- A card's door (R208): where the rest of the settings are. -->
+    <!-- A card's door: where the rest of the settings are. -->
     <div class="field" id="rnProjectNote" hidden><div class="hint"></div></div>
     <div class="foot">
       <!-- Each section saves itself (page-projsettings.js rnBars); the foot
@@ -1135,13 +805,12 @@
       <button id="rnCancel">Close</button>
       <!-- ...and the gear's own: the bin. It is also on the All projects
            tab's rows, behind the fold on a phone, which is where it was
-           not being found (the operator, 15 Sep). Same confirm, same
+           not being found. Same confirm, same
            /api/trash: every file kept under /workspace/.trash. -->
       <button id="rnDelete" class="danger" hidden
         title="move it to .trash; everything is kept">Delete space…</button>
-      <button id="rnUnlink" class="danger" hidden>Unlink</button>
     </div>
-    <!-- Why Delete project is dead for this account (B86), under it. -->
+    <!-- Why Delete project is dead for this account, under it. -->
   </div>
 </div>
 
@@ -1156,14 +825,14 @@
 <div id="cmodal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
   <div class="box wide">
     <h3 id="cTitle">New container</h3>
-    <!-- Apps a NAS runs (R164 step 2, R238): an app's New container on the
+    <!-- Apps a NAS runs: an app's New container on the
          Library opens this on it, as Configure on a container made from one
          does. The app's part is a panel of its own (the design's app-panel
          rule): its head as its Library card's, then the fields its manifest
          declares and AerieOS's own its compose reads, drawn by cAppDraw.
          The panel owns those values: the Compose tab is the app's file,
          read-only, and the Environment tab holds only the other variables.
-         Apps are picked on the Library alone (the operator, 10 Nov): opened
+         Apps are picked on the Library alone: opened
          anywhere else, this part is hidden and the dialog is the
          image-or-compose one. -->
     <div class="field" id="cAppField" hidden>
@@ -1178,76 +847,8 @@
       <!-- ...folded to a line once the definition is edited by hand. -->
       <div class="notice note" id="cAppLeft" hidden></div>
     </div>
-    <div class="field">
-      <label for="cName">Name</label>
-      <input id="cName" maxlength="60" autocomplete="off" spellcheck="false"
-             placeholder="e.g. radarr">
-      <div class="hint" id="cNameHint"></div>
-    </div>
-    <div class="field" id="cNodeField" hidden>
-      <label for="cNode">Node<span class="help" data-help="which docker host it runs on" tabindex="0">?</span></label>
-      <select id="cNode"></select>
-      <div class="hint" id="cNodeHint" hidden></div>
-    </div>
-    <!-- Which project it belongs to: a dev radarr for a media project is
-         that project's, listed in its notebook and reachable by its
-         sessions. Changed later on the row, so not shown when editing. -->
-    <div class="field" id="cUnderField">
-      <label for="cUnder">Space<span class="help" data-help="the space it belongs to: its sessions can see it and work on it. No space keeps it from every session" tabindex="0">?</span></label>
-      <select id="cUnder"></select>
-    </div>
-    <div class="field">
-      <label id="cSegLabel">Definition</label>
-      <div class="pseg" role="group" aria-labelledby="cSegLabel">
-        <button id="cTabForm" class="on" type="button">From an image</button>
-        <button id="cTabYml" type="button">Compose</button>
-        <button id="cTabEnv" type="button">Environment</button>
-      </div>
-    </div>
-    <!-- The form that writes the compose file for you, for the ordinary case:
-         an image, some ports, some volumes. What it produces is the Compose
-         tab beside it, so nothing is hidden and anything the form cannot say
-         is said by editing that (R68 step 3). -->
-    <div class="field" id="cFormField">
-      <label for="cImage">Image</label>
-      <input id="cImage" autocomplete="off" spellcheck="false"
-             placeholder="lscr.io/linuxserver/radarr:latest">
-      <label for="cPorts">Ports<span class="help" data-help="host:container, one per line" tabindex="0">?</span></label>
-      <textarea id="cPorts" class="csmall" spellcheck="false" placeholder="7878:7878"></textarea>
-      <label for="cVols">Volumes<span class="help" data-help="host:container, one per line; a relative host path is inside this container's data directory" tabindex="0">?</span></label>
-      <textarea id="cVols" class="csmall" spellcheck="false" placeholder="./config:/config&#10;/mnt/user/media:/media"></textarea>
-      <label for="cEnvLines">Environment<span class="help" data-help="KEY=VALUE, one per line, written into the compose file" tabindex="0">?</span></label>
-      <textarea id="cEnvLines" class="csmall" spellcheck="false" placeholder="PUID=99&#10;PGID=100&#10;TZ=Etc/UTC"></textarea>
-      <label for="cRestart">Restart</label>
-      <select id="cRestart">
-        <option value="unless-stopped">unless stopped: back after a reboot, unless you stopped it</option>
-        <option value="always">always: back even if you stopped it</option>
-        <option value="on-failure">on failure: only when it exits badly</option>
-        <option value="no">no: never on its own</option>
-      </select>
-      <div class="hint">Writes the Compose tab as you type; edit that directly, or import a compose file there, for anything more.</div>
-    </div>
-    <div class="field" id="cYmlField">
-      <label for="cYml">docker-compose.yml</label>
-      <textarea id="cYml" spellcheck="false"
-                placeholder="services:&#10;  app:&#10;    image: lscr.io/linuxserver/radarr:latest&#10;    restart: unless-stopped&#10;    environment:&#10;      - PUID=${PUID}&#10;      - PGID=${PGID}&#10;      - TZ=${TZ}&#10;    ports:&#10;      - &quot;7878:7878&quot;&#10;    volumes:&#10;      - ./config:/config"></textarea>
-      <!-- A compose file from the person's disk (the operator, 10 Nov: the
-           old system's containers come as a zip of them, one each). -->
-      <div class="actbar cimport"><span class="grow hint">Checked by compose before it is saved; relative bind sources are inside this container's data directory.</span>
-        <button type="button" id="cImport">Import a compose file…</button></div>
-      <!-- An app's file as the catalog wrote it (R238 step 3): read-only,
-           and left by one press that asks first. -->
-      <div class="actbar" id="cByHandBar" hidden><span class="grow hint" id="cByHandSaid"></span>
-        <button type="button" id="cByHand">Edit the definition by hand…</button></div>
-      <input id="cImportFile" type="file" hidden accept=".yml,.yaml,.json,.txt">
-    </div>
-    <div class="field" id="cEnvField" hidden>
-      <label for="cEnv">.env</label>
-      <textarea id="cEnv" spellcheck="false"
-                placeholder="PUID=99&#10;PGID=100&#10;TZ=America/New_York"></textarea>
-      <div class="hint">The .env file the compose file reads as ${VAR}.</div>
-      <div class="hint" id="cEnvHint" hidden></div>
-    </div>
+    <!-- Its fields are one form, drawn by dockerDrawForms (tab-docker.js). -->
+    <div class="field" data-dlgform="container"></div>
     <div class="field" id="cErrWrap" hidden><div class="hint bad" id="cErr"></div></div>
     <div class="foot">
       <span class="sp"></span>
@@ -1260,38 +861,8 @@
 <div id="dnmodal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="dnTitle">
   <div class="box wide">
     <h3 id="dnTitle">Send to Docker manager</h3>
-    <div class="field">
-      <label for="dnName">Container name</label>
-      <input id="dnName" maxlength="60" autocomplete="off" spellcheck="false"
-             placeholder="e.g. staging">
-      <div class="hint" id="dnHint"></div>
-      <div class="hint" id="dnPreview" hidden></div>
-    </div>
-    <div class="field">
-      <label for="dnUnder">Space<span class="help" data-help="the space it belongs to, its own by default: its sessions can see it and work on it. No space keeps it from every session" tabindex="0">?</span></label>
-      <select id="dnUnder"></select>
-    </div>
-    <div class="field" id="dnNodeField" hidden>
-      <label for="dnNode">Node<span class="help" data-help="which docker host it runs on" tabindex="0">?</span></label>
-      <select id="dnNode"></select>
-      <div class="hint" id="dnNodeHint">The space's node unless picked; an instance stays where it was made.</div>
-    </div>
-    <!-- Which branch it builds from. Offered here as well as on the row
-         because this is the gesture that makes a SECOND instance, and a
-         second instance is usually a second branch: a pull request beside
-         the one that is up. -->
-    <div class="field" id="dnRefField" hidden>
-      <label for="dnRef">Build from<span class="help" data-help="built from a worktree of that branch" tabindex="0">?</span></label>
-      <select id="dnRef"></select>
-    </div>
-    <!-- The env, seeded from the project's .env.example. Here rather than
-         after the first build: without it the build runs, stops at the gate
-         for want of a value, and asks for the same thing one screen later. -->
-    <div class="field" id="dnEnvField" hidden>
-      <label for="dnEnv">Environment</label>
-      <textarea id="dnEnv" spellcheck="false"></textarea>
-      <div class="hint" id="dnEnvHint"></div>
-    </div>
+    <!-- Its fields are one form, drawn by dockerDrawForms (tab-docker.js). -->
+    <div class="field" data-dlgform="send"></div>
     <div class="field" id="dnErrWrap" hidden><div class="hint bad" id="dnErr"></div></div>
     <div class="foot">
       <span class="sp"></span>
@@ -1301,38 +872,14 @@
   </div>
 </div>
 
-<!-- Copy or move a container to another node, its data with it (the
-     operator, 10 Oct): Send makes a fresh one, this carries what the old one
+<!-- Copy or move a container to another node, its data with it:
+     Send makes a fresh one, this carries what the old one
      had. Its env is shown on the way, to change for the new node. -->
 <div id="rlmodal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="rlTitle">
   <div class="box wide">
     <h3 id="rlTitle">Copy or move</h3>
-    <div class="field">
-      <label class="ndcap"><input type="radio" name="rlMode" value="copy" checked> Copy: a new container beside this one, its data copied</label>
-      <label class="ndcap"><input type="radio" name="rlMode" value="move"> Move: this container, its data with it</label>
-      <div class="hint" id="rlModeHint"></div>
-    </div>
-    <div class="field" id="rlNameField">
-      <label for="rlName">Name of the copy</label>
-      <input id="rlName" maxlength="60" autocomplete="off" spellcheck="false">
-    </div>
-    <div class="field" id="rlNodeField">
-      <label for="rlNode">Node<span class="help" data-help="where it goes: the space's own nodes first; any other gets its image shipped, never the codebase" tabindex="0">?</span></label>
-      <select id="rlNode"></select>
-      <div class="hint" id="rlNodeHint"></div>
-    </div>
-    <div class="field" id="rlDataField">
-      <label>Its data<span class="help" data-help="its named volumes and data directory: unpacked into its volumes there, carried as an archive, or left here" tabindex="0">?</span></label>
-      <label class="ndcap"><input type="radio" name="rlData" value="unpack" checked> Unpack it into its volumes there</label>
-      <label class="ndcap"><input type="radio" name="rlData" value="archive"> Carry it as an archive, not unpacked</label>
-      <label class="ndcap"><input type="radio" name="rlData" value="none"> Leave it here: the container alone goes</label>
-      <div class="hint" id="rlDataHint"></div>
-    </div>
-    <div class="field">
-      <label for="rlEnv">Environment</label>
-      <textarea id="rlEnv" spellcheck="false"></textarea>
-      <div class="hint" id="rlEnvHint">Its env as it is now: change what the new node needs (a port, an address) before it starts there.</div>
-    </div>
+    <!-- Its fields are one form, drawn by dockerDrawForms (tab-docker.js). -->
+    <div class="field" data-dlgform="relocate"></div>
     <div class="field" id="rlErrWrap" hidden><div class="hint bad" id="rlErr"></div></div>
     <div class="foot">
       <span class="sp"></span>
@@ -1363,7 +910,7 @@
     </div>
     <div class="field" id="pendListF"><div id="pendList"></div></div>
     <div class="field"><div id="pendEmpty" hidden>Nothing is waiting here.</div></div>
-    <!-- Why Approve and Deny are dead for this account (B101). -->
+    <!-- Why Approve and Deny are dead for this account. -->
     <div class="foot">
       <span class="sp"></span>
       <button id="pendApprove" class="primary">Approve</button>
@@ -1406,9 +953,9 @@
      anybody chose, and its fields shared the group's Apply, so ticking one
      saved the group. -->
 <!-- One container's log, read on demand: the thing a person opens a docker
-     list to do (R68 step 2). A dialog because it is a detour you read and
+     list to do. A dialog because it is a detour you read and
      dismiss, and because a tail belongs nowhere near a row that repaints. -->
-<!-- Reset AerieOS (the operator, 12 Oct): which nodes to un-enroll first,
+<!-- Reset AerieOS: which nodes to un-enroll first,
      so each can be enrolled again afterwards, then the word that confirms.
      tab-settings.js draws it and follows the un-enrolling to the reset. -->
 <div id="resetmodal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="resetTitle">
@@ -1420,7 +967,7 @@
 <!-- Report a bug in AerieOS, from a project's row (page-report.js): a
      category, what happened and how to make it happen, sent to the
      diagnostics with the project and the build attached. -->
-<!-- Lending your phone to a project, from its row's Phone button (R120):
+<!-- Lending your phone to a project, from its row's Phone button:
      how long, and Lend. Only the phone's owner is offered it. -->
 <div id="phoneLendModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="phoneLendTitle">
   <div class="box">
@@ -1441,30 +988,8 @@
 <div id="reportModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="reportTitle">
   <div class="box">
     <h3 id="reportTitle">Report a bug</h3>
-    <div class="field" id="reportRepoField" hidden>
-      <label for="reportRepo">Repository</label>
-      <select id="reportRepo"></select>
-    </div>
-    <div class="field">
-      <label for="reportCat">Category</label>
-      <select id="reportCat"></select>
-    </div>
-    <div class="field">
-      <label for="reportText">What happened</label>
-      <textarea id="reportText" maxlength="2000" placeholder="what you did, what you expected, and what happened instead"></textarea>
-    </div>
-    <div class="field">
-      <label for="reportRepro">How to make it happen <span class="dim">(optional)</span></label>
-      <textarea id="reportRepro" maxlength="2000" placeholder="the steps, if you know them"></textarea>
-      <div class="hint" id="reportHint">It goes to the diagnostics with this space, its node and the build it was seen on, where whoever maintains AerieOS reads it.</div>
-    </div>
-    <!-- A project's report can carry the reporter's latest conversation on
-         it (the operator, 2 Oct): what Claude was doing is usually the
-         bug. Off unless ticked; the line under says which one it is. -->
-    <div class="field" id="reportConvField" hidden>
-      <label class="ndcap"><input type="checkbox" id="reportConv"> Include my latest conversation on this space</label>
-      <div class="sub" id="reportConvWhich"></div>
-    </div>
+    <!-- Its fields are one form, drawn by reportDrawForm (page-report.js). -->
+    <div class="field" data-dlgform="report"></div>
     <div class="field" id="reportErrWrap" hidden><div class="hint bad" id="reportErr"></div></div>
     <div class="foot"><span class="sp"></span>
       <button id="reportSend" class="primary">Send</button>
@@ -1478,20 +1003,8 @@
 <div id="briefModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="briefTitle">
   <div class="box">
     <h3 id="briefTitle">First session</h3>
-    <div class="field">
-      <label for="briefText">Brief</label>
-      <textarea id="briefText" spellcheck="false" aria-describedby="briefHint"></textarea>
-      <div class="hint" id="briefHint">Build it starts the session on this. The brief then leaves the space, and its notebook keeps it.</div>
-    </div>
-    <div class="field">
-      <label id="briefMineLabel">Yours on this space</label>
-      <div class="prefrow ctlrow" role="group" aria-labelledby="briefMineLabel">
-        <label class="pick">Model <select id="briefModel"
-          aria-label="model your sessions here start on"></select></label>
-        <label class="pick">Effort <select id="briefEffort"
-          aria-label="effort your sessions here start on"></select></label>
-      </div>
-    </div>
+    <!-- Its fields are one form, drawn by briefDrawForm (page-claude.js). -->
+    <div class="field" data-dlgform="brief"></div>
     <div class="field" id="briefErrWrap" hidden><div class="hint bad" id="briefErr"></div></div>
     <div class="foot">
       <span class="sp"></span>
@@ -1504,173 +1017,8 @@
 <div id="pmodal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="pTitle">
   <div class="box">
     <h3 id="pTitle">New space</h3>
-    <div class="field" id="pSrcField">
-      <label id="pSrcLabel">Source</label>
-      <div class="pseg" role="group" aria-labelledby="pSrcLabel">
-        <button id="pLocal" class="on" type="button">New local repo</button>
-        <button id="pClone" type="button">Clone a repository</button>
-      </div>
-    </div>
-    <!-- A clone is not asked for a description: it brings its own notes or
-         none (nothing is drafted for it, 23 Sep), but it IS asked for a
-         name, prefilled from the address. Deriving it and
-         nothing else made two checkouts of one repository impossible, which
-         is the ordinary case for deploying an app rather than developing it. -->
-    <div class="field" id="pNameField">
-      <label for="pName">Name</label>
-      <input id="pName" maxlength="100" autocomplete="off" spellcheck="false"
-             placeholder="e.g. my-app">
-      <div class="hint" id="pNameHint"></div>
-      <div class="hint" id="pNamePreview" hidden></div>
-    </div>
-    <!-- A starting version for a fresh tree: what is made is the first
-         commit and VERSION at this number the second, the way the Artifacts
-         tab gives a first version (the operator, 25 Sep). Blank means neither. -->
-    <div class="field" id="pVersionField">
-      <label for="pVersion">Starting version</label>
-      <input id="pVersion" value="0.1.0" maxlength="40" autocomplete="off" spellcheck="false"
-             placeholder="0.1.0" inputmode="decimal">
-      <div class="hint">Committed as the space's first version. Leave it blank to commit nothing yet.</div>
-    </div>
-    <!-- Where it runs. A project born with no node has no builds, no
-         tests and no Claude session until its settings are opened, which
-         every new project on the dev pair went through (16 Sep); when
-         nodes exist the pick belongs here, defaulting to the one there is. -->
-    <div class="field" id="pNodeField" hidden>
-      <label for="pNode">Node</label>
-      <select id="pNode"></select>
-      <div class="hint">Builds, tests, CI and Claude sessions run there.</div>
-    </div>
-    <!-- What a session may enter into the notebook (roadmap #27), asked
-         here as well as in the settings dialog so the choice is in front of
-         whoever makes the project rather than found later. Auto by default;
-         the settings dialog changes it afterwards. -->
-    <div class="field" id="pGateField" hidden>
-      <label id="pGateLabel">Agents may</label>
-      <!-- The dials start at their defaults and live on the project's
-           Settings view (R245): a dialog is for what cannot wait. The
-           selects stay, hidden, since the submit reads them. -->
-      <div class="sub dim">The defaults: auto for its notebook, its build and test fields and reports to AerieOS; ask for its container, a signed build, a release and its keys. Each is changed on the space's Settings.</div>
-      <div class="prefrow ctlrow" role="group" aria-labelledby="pGateLabel" hidden>
-        <label class="pick">Add to roadmap <select id="pGateRoadmap"
-          aria-label="new roadmap items from a session"></select></label>
-        <label class="pick">File bugs <select id="pGateBugs"
-          aria-label="new bug reports from a session"></select></label>
-        <label class="pick">Add rules <select id="pGateRules"
-          aria-label="new house rules from a session"></select></label>
-        <label class="pick">Add to the design <select id="pGateDesign"
-          aria-label="the design language and pages saved from a session"></select></label>
-        <label class="pick">Write the wiki <select id="pGateWiki"
-          aria-label="wiki pages written or removed by a session"></select></label>
-        <label class="pick">Fill in build and test <select id="pGateSettings"
-          aria-label="the build, test and outputs fields from a session"></select></label>
-        <label class="pick">Run its container <select id="pGateDocker"
-          aria-label="rebuilding, changing the env of or creating this space's container, from a session"></select></label>
-        <!-- The rest of the project settings' Agents may, so a project is
-             born with every one of them chosen rather than found later. -->
-        <label class="pick">Sign a build <select id="pGateSign"
-          aria-label="signing an APK or bundle with this space's keys, from a session"></select></label>
-        <label class="pick">Tag and publish a release <select id="pGateRelease"
-          aria-label="tagging a commit and publishing the release, from a session"></select></label>
-        <label class="pick">Manage signing keys <select id="pGateKeys"
-          aria-label="making a signing key or mapping an app to one, from a session"></select></label>
-        <label class="pick">Report AerieOS bugs <select id="pGateReport"
-          aria-label="reporting problems with AerieOS itself, from a session"></select></label>
-      </div>
-    </div>
-    <!-- A code base somebody already has, for a fresh local repo: unpacked
-         into the new directory before git init. Uploaded on Create rather
-         than on choosing, so a change of mind costs nothing. -->
-    <div class="field" id="pArchiveField">
-      <label for="pArchive">Start from an archive<span class="help" data-help="optional: zip or tar, unpacked into the new repository; a single top-level folder is dropped" tabindex="0">?</span></label>
-      <!-- The browser's own chooser is hidden: its button wears the browser's
-           skin, not the page's. A button of ours opens it, and the name of
-           what was picked stands beside the button. -->
-      <input id="pArchive" type="file" hidden
-             accept=".zip,.tar,.tgz,.tar.gz,.tbz2,.tar.bz2,.txz,.tar.xz,application/zip,application/gzip,application/x-tar">
-      <div class="filepick ctlline"><button type="button" id="pArchivePick">Choose an archive</button>
-        <span class="dim" id="pArchiveName">none picked</span></div>
-      <div class="hint">zip or tar; a single top-level folder is dropped.</div>
-    </div>
-    <div class="field" id="pUrlField" hidden>
-      <label for="pUrl">Repository</label>
-      <input id="pUrl" autocomplete="off" spellcheck="false"
-             placeholder="git@github.com:owner/repo.git">
-      <div class="hint" id="pUrlHint"></div>
-    </div>
-    <!-- Which host, under the address it is read from, in both modes: a
-         hostname does not say what software runs on it, and a Gitea at
-         git.example.com looks exactly like a Forgejo or a bare git daemon
-         until somebody says which, and only the person who set it up knows.
-         The row is always there so nothing appears as the address is typed:
-         it reads the address back (a public host names itself, a server
-         answered for before is remembered against its host) and is a
-         question only for a server nobody has answered for. -->
-    <div class="field" id="pForgeField" hidden>
-      <label for="pForge">Host<span class="help" data-help="what the server runs" tabindex="0">?</span></label>
-      <select id="pForge" aria-label="which git host this is"></select>
-      <div class="hint" id="pForgeHint"></div>
-    </div>
-    <!-- Deploy keys: the shielded agent's public halves, straight from
-         ssh-add -L. Picking one makes the server write the .pub selector and
-         the per-repo ssh alias itself (the by-hand step this replaces) and
-         shows the public key so it can be added on the repository's own
-         deploy-key page.
-         The private halves stay where they are: unreadable. -->
-    <!-- A token for THIS project, which is the only kind there is. The
-         container-wide one this replaced was shared by every repo and every
-         session, so a token minted to reach one private repo reached all of
-         them from anywhere.
-         This is written into git's credential-store format under /config,
-         named for the project, and referenced from that repository's
-         .git/config and nowhere else. -->
-    <!-- Push rights. Granted once and never revoked: a working copy that
-         could push yesterday and cannot today explains nothing to whoever is
-         standing in it, so deleting the project is the way out. One project
-         per repository, because two copies pushing to one remote is how a
-         branch ends up racing itself. -->
-    <div class="field" id="pPushField" hidden>
-      <label class="row-label"><input type="checkbox" id="pPush">
-        <span>I want to push to this repository</span></label>
-      <div class="hint" id="pPushHint"></div>
-    </div>
-    <!-- How the push to the empty repository authenticates: a deploy key the
-         agent holds, or a token for this project alone: the same two the
-         settings dialog switches between. -->
-    <div class="field" id="pLinkAuthField" hidden>
-      <label id="pLinkAuthLabel">Authentication</label>
-      <div class="pseg" role="group" aria-labelledby="pLinkAuthLabel">
-        <button id="pLinkKey" type="button" class="on">Deploy key</button>
-        <button id="pLinkToken" type="button">Access token</button>
-      </div>
-    </div>
-    <div class="field" id="pTokenField" hidden>
-      <label for="pToken">Access token<span class="help" data-help="optional: a token for this repository alone, kept on the controller; a session can push with it but not read it" tabindex="0">?</span></label>
-      <input id="pToken" type="password" autocomplete="off" spellcheck="false"
-             placeholder="ghp_… or github_pat_…">
-      <a class="link whichperms" href="/#/help/git-hosts" target="_blank" rel="noopener">Which permissions?</a>
-      <div class="hint" id="pTokenHint"></div>
-    </div>
-    <div class="field" id="pKeyField" hidden>
-      <label for="pKey">Deploy key</label>
-      <select id="pKey"></select>
-      <div class="hint" id="pKeyHint"></div>
-      <div id="pPubWrap" hidden>
-        <div id="pPub" tabindex="0" aria-label="the deploy key's public half"></div>
-        <button id="pCopy" type="button">Copy public key</button>
-      </div>
-    </div>
-    <!-- The brief: what is wanted, for a project started from nothing. Not
-         CLAUDE.md, which every session reads as standing instructions: it is
-         handed to the first session through a dialog, and kept outside the
-         tree after that (brief.py). Hidden once an archive is picked: an
-         archive is the start. -->
-    <div class="field" id="pAboutField">
-      <label for="pAbout">Brief</label>
-      <textarea id="pAbout" spellcheck="false"
-                placeholder="What you want built, and anything the first session should know."></textarea>
-      <div class="hint">The first Claude session starts on this, and you can change it then.</div>
-    </div>
+    <!-- Its fields are one form, drawn by pDrawForm (tab-projects.js). -->
+    <div class="field" data-dlgform="space"></div>
     <div class="field" id="pErrWrap" hidden><div class="hint bad" id="pErr"></div></div>
     <div class="foot">
       <span class="sp"></span>
@@ -1694,11 +1042,11 @@
   <h1>AerieOS</h1>
   <span class="meta host" id="host"></span>
   <span class="pill" id="devtag" title="unvetted features are offered here" hidden>dev</span>
-  <!-- Search (R218 step 2, the top-bar rule): a field that jumps to a page,
+  <!-- Search (the top-bar rule): a field that jumps to a page,
        a project, a container or a node; the rows under it as you type, the
        first on Enter. It does not search inside notebooks. -->
   <div class="jump" role="search">
-    <input id="jump" type="search" placeholder="jump to a page, space, container or node"
+    <input id="jump" type="search" placeholder="jump to a page, space, container or node" data-ph-short="jump to a page, space or node|jump to…"
            aria-label="jump to a page, space, container or node" autocomplete="off" spellcheck="false">
     <div id="jumpList" class="jumplist" role="listbox" hidden></div>
   </div>
@@ -1726,7 +1074,7 @@
   </button>
   <div id="bellPanel" class="bellpanel" hidden role="dialog"
        aria-label="notifications"></div>
-  <!-- aerie doctor's verdict (R218 step 3): a dot in the bell's manners, its
+  <!-- aerie doctor's verdict: a dot in the bell's manners, its
        color the worst check's, and its panel the checks; page-doctor.js. -->
   <button id="bDocDot" aria-haspopup="dialog" aria-expanded="false"
           aria-label="aerie doctor: the controller's own checks"><span class="st" id="docDot"></span></button>
@@ -1736,8 +1084,8 @@
     <div id="doctor"><div class="empty">first run pending…</div></div>
     <div class="docfoot"><button type="button" id="docSettings" hidden>Controller settings</button></div>
   </div>
-  <!-- Report a bug in AerieOS about no project in particular (the
-       operator, 2 Oct); a project's own is on its row. The same dialog,
+  <!-- Report a bug in AerieOS about no project in particular;
+       a project's own is on its row. The same dialog,
        page-report.js, with no project. -->
   <button id="bReport" aria-label="report a bug"
           title="report a bug in AerieOS: it goes to the diagnostics">
@@ -1781,7 +1129,7 @@
     </svg>
   </button>
 </header>
-<!-- The install's banner (R88), when its environment sets one: the server
+<!-- The install's banner, when its environment sets one: the server
      writes it here, a band in the page's column under the header. -->
 <!--BANNER-->
 <div id="pollWhy" class="pollwhy" role="status" hidden></div>
@@ -1797,12 +1145,12 @@
 <div id="newBuild" class="newbuild" role="status" hidden><span class="grow" id="newBuildSay"></span><button type="button" id="newBuildGo">Reload</button></div>
 
 <main>
-  <!-- The rail (R218 step 2): one column of groups down the left edge, each
+  <!-- The rail: one column of groups down the left edge, each
        a page with an address; page-shell.js draws it. On a phone it is the
        bar at the foot of the page, and this column is not drawn. -->
   <nav id="rail" class="rail" aria-label="pages"></nav>
   <div class="col term">
-    <!-- First run (R199, R267): the setup page, in the panes' place, until
+    <!-- First run: the setup page, in the panes' place, until
          Finish. page-setup.js draws it. -->
     <div class="setup" id="setupPanel" hidden></div>
     <div class="panes" id="panes">
@@ -1814,8 +1162,8 @@
       <div class="pane" id="pane0"><div class="loading" data-skel="page">loading…</div></div>
       <div class="pane hidden" id="pane1"></div>
     </div>
-    <!-- The band at a terminal's foot, a phone's alone: its hot bar (the
-         operator, 12 Nov), the keys of the terminal in front in a line that
+    <!-- The band at a terminal's foot, a phone's alone: its hot bar,
+         the keys of the terminal in front in a line that
          scrolls as the dock's line does, then Links standing still at its
          end. At a desk the keys float over the terminal (page-term.js) and
          there is no band. -->
@@ -1826,7 +1174,7 @@
     </div>
   </div>
 </main>
-<!-- The rail on a phone (R218 step 2): five across the foot, More a sheet
+<!-- The rail on a phone: five across the foot, More a sheet
      of the rest; drawn by page-shell.js. -->
 <div id="railmore" class="railmore" role="menu" aria-label="more pages" hidden></div>
 <nav id="railbar" class="railbar" aria-label="pages"></nav>
@@ -1841,6 +1189,7 @@
      first. They are pure declarations and run nothing at load, so nothing
      here depends on the order the other way. -->
 <script src="tab-nodes.js"></script>
+<script src="tab-clusters.js"></script>
 <script src="tab-settings.js"></script>
 <script src="tab-jobs.js"></script>
 <script src="tab-schedules.js"></script>
@@ -1869,7 +1218,8 @@
 <script src="page-welcome.js"></script>  <!-- a part of the page that is no tab: same rule -->
 <script src="page-chat.js"></script>
 <script src="page-motion.js"></script>
-<script src="page-ask.js"></script>     <!-- the page's questions as modals (R121) -->
+<script src="page-ask.js"></script>     <!-- the page's questions as modals -->
+<script src="page-update.js"></script>  <!-- the one dialog every Update press opens -->
 <script src="page-pull.js"></script>
 <script src="page-report.js"></script>
 <script src="page-lists.js"></script>
@@ -1883,6 +1233,9 @@
 <script src="nb-sessions.js"></script>
 <script src="nb-artifacts.js"></script>
 <script src="nb-signing.js"></script>
+<script src="nb-kubernetes.js"></script>
+<script src="nb-discord.js"></script>
+<script src="nb-schedules.js"></script>
 <script src="nb-analysis.js"></script>
 <script src="nb-design.js"></script>
 <script src="nb-wiki.js"></script>
@@ -1893,6 +1246,7 @@
 <script src="nb-roadmap.js"></script>
 <script src="nb-memory.js"></script>
 <script src="nb-history.js"></script>
+<!--AGENTS-->
 <script src="page-agents.js"></script>
 <script src="page-state.js"></script>
 <script src="page-prose.js"></script>
@@ -1906,6 +1260,7 @@
 <script src="page-panes.js"></script>
 <script src="page-term.js"></script>
 <script src="page-projsettings.js"></script>
+<script src="page-deploy.js"></script>
 <script src="page-keys.js"></script>
 <script src="page-sidebar.js"></script>
 <script src="page-signin.js"></script>

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the companion app's color schemes from the design record, both
 halves, so the app's twelve are the dashboard's by construction rather than
-a copy kept by hand (R50 step 16).
+a copy kept by hand.
 
     aerie design json | python3 tools/app-schemes.py
 
@@ -14,10 +14,12 @@ import os
 import sys
 
 # A scheme that fills what is pressed apart from its second color (index.html's --lit).
-LIT = {"Default": (", lit = 0xFFFF8F4A", ", lit = 0xFFB8470F")}
+LIT = {"Default": (", lit = 0xFFFF8F4A", ", lit = 0xFFB8470F"),
+       # Nostromo fills what is pressed with its accent: one color means chosen there.
+       "Nostromo": (", lit = 0xFFF2A516", ", lit = 0xFFA83612")}
 KEYS = ["bg", "panel", "ink", "dim", "line", "accent", "warn", "bad", "note"]
 THEME_KT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps", "android", "app", "src", "main",
-                        "java", "dev", "builderbot", "app", "ui", "Theme.kt")
+                        "java", "org", "aerieos", "app", "ui", "Theme.kt")
 
 
 def half(cols, name, which):

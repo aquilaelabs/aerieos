@@ -36,7 +36,7 @@ const read = (name) => {
 // ---- nothing at all --------------------------------------------------------
 // A project with no rules, no open items and no open bugs still gets the
 // briefing: how this machine works is true of every project, and it is the
-// thing a new project's first session most needs (R63). What it does NOT get
+// thing a new project's first session most needs. What it does NOT get
 // is an empty rules, roadmap or bugs piece.
 put('rules.json', { projects: {} });
 put('roadmap.json', { projects: {}, unsaved: {} });
@@ -46,7 +46,7 @@ ok((p.parts || []).map(x => x.name).join(',') === 'core,rules,briefing,live'
    && /## What holds every time/.test(p.text) && /\(global\)/.test(p.text) && (p.notes || []).length === 0,
    `a space with nothing set still gets the briefing's core and the shipped global rules (${
      (p.parts || []).map(x => x.name).join(',') || 'none'}, ${p.bytes} bytes)`);
-// The rest of the briefing is topics (R202): the block carries the index
+// The rest of the briefing is topics: the block carries the index
 // and aerie help TOPIC the text, so a session pays for the manual only where
 // the work reaches it. A topic the tree gates out (Android, here) is not
 // in the index and still answers when asked for.
@@ -77,6 +77,8 @@ const setChange = mode => page.evaluate(async m => (await (await fetch('/api/pre
 await setChange('restart');
 ok(/cuts into whatever test run is going, a suite run in the middle of the work or the gate at its end.*end that run by the pid you started it with.*still yours to fix before the run that lands/s.test((await pre()).text),
    '...and, set the other way, that any run is cut for the new ask and what it had found is still fixed');
+ok(/A question, research or something for the notebook changes nothing a run tests, so the run finishes/.test((await pre()).text),
+   '...a change asked for, and not a question, being what cuts it (the operator, 27 Nov)');
 // The asker's own reply style rides the block (a per-account setting on
 // the project, 25 Sep), and the project's briefing style drops the filler
 // words of every part but the live line: fewer bytes, code and names kept.
@@ -98,13 +100,13 @@ ok(/Questions to the person: more/.test(more.text) && /before a judgment call/.t
 await setPref({ asks: '' });
 await setChange('wait');
 // Answering while a run goes is the briefing's (While tests run): what nobody
-// would switch off is not a global rule (the operator, 2 Oct), so it is said
+// would switch off is not a global rule, so it is said
 // there once and nowhere else.
 ok(p.text.split('answer while it runs').length === 2 && !/never holds a reply/.test(p.text)
    && p.text.split('unshelve N WHY').length <= 2,
    'an obligation reaches a session once, from the briefing and not again as a rule; the shelf is said by the roadmap\'s own note');
 
-// ---- the order, and the lists as counts (R202) ------------------------------
+// ---- the order, and the lists as counts ------------------------------
 // How they want this worked on comes before what there is to work on, and
 // what there is to work on is a count and the verbs: the items a prompt
 // names arrive on that prompt, below.
@@ -137,7 +139,7 @@ ok((p.parts || []).map(x => x.name).join(',') === 'core,rules,briefing,live,road
 const hook = input => execFileSync('python3', [`${REPO}/scripts/dashboard/bb-prompt-relay`, 'alpha', 'u_pre'],
   { input: JSON.stringify(input), encoding: 'utf8',
     env: { ...process.env, DASHBOARD_STATE: `${DIR}/state`, WORKSPACE: `${DIR}/ws`,
-           XDG_CACHE_HOME: `${DIR}/cache-pre`, BB_ACCOUNT_UID: 'u_pre', BUILDERBOT_ROLE: '' } });
+           XDG_CACHE_HOME: `${DIR}/cache-pre`, AERIE_ACCOUNT_UID: 'u_pre', AERIE_ROLE: '' } });
 const named = hook({ prompt: 'the picker is wrong: look at the ROADMAPMARK thing to do', session_id: 'pre-1' });
 ok(/R1 ROADMAPMARK a thing to do with the picker \(1 step open\): `aerie roadmap show R1`/.test(named)
    && /B1 \[high\] BUGMARK something is wrong with the picker: `aerie bug show B1`/.test(named),
@@ -166,14 +168,40 @@ await page.evaluate(() => openNotebook('alpha', 'briefing'));
 await page.waitForSelector('.nb [data-view="briefing"]:not([hidden])', { timeout: 20000 });
 // Attached, not visible: the section is shut by default, which is the point
 // of the last assertion in this block.
-await page.waitForSelector('#preText', { state: 'attached', timeout: 20000 });
-const shown = await page.$eval('#preText', el => el.value);
+await page.waitForSelector('#preRead', { state: 'attached', timeout: 20000 });
 const live = await pre();
-ok(shown === live.text,
-   `the Briefing section holds the string the endpoint returns, byte for byte (${
-     shown.length} vs ${live.text.length})`);
-ok(await page.$eval('#preText', el => el.readOnly),
-   '...read-only: it is what a session is sent, not somewhere to write');
+// What Copy takes is the string itself, from the notebook's own copy of what
+// the endpoint returned: the clipboard stood in for, and read back.
+const took = await page.evaluate(async () => {
+  let got = null;
+  try { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { got = t; } } }); } catch (e) { return null; }
+  document.querySelector('#preCopy').click();
+  await new Promise(r => setTimeout(r, 200));
+  return got;
+});
+ok(took === live.text,
+   `the Briefing section holds the string the endpoint returns, and Copy takes it byte for byte (${
+     String(took).length} vs ${live.text.length})`);
+ok(await page.$eval('#preRead', el => el.tagName === 'TEXTAREA' && el.readOnly),
+   '...read in a read-only text box: it is what a session is sent, not somewhere to write');
+// What is read is that string with each paragraph's lines joined, so it
+// wraps once, to its box (written at eighty columns, it broke twice in a
+// narrower one), and its parts are a facts grid, where they were a line of
+// dots.
+const preRead = await page.evaluate(text => {
+  const r = document.querySelector('#preRead');
+  const flat = v => v.replace(/\s+/g, ' ').trim();
+  const lines = v => v.split('\n');
+  return { same: flat(r.value) === flat(text), fewer: lines(r.value).length < lines(text).length,
+           one: document.querySelectorAll('.prefield textarea').length,
+           head: lines(r.value).filter(l => /^#{1,6} /.test(l)).length === lines(text).filter(l => /^#{1,6} /.test(l)).length,
+           items: lines(r.value).filter(l => /^\s*[-*] /.test(l)).length === lines(text).filter(l => /^\s*[-*] /.test(l)).length,
+           facts: document.querySelectorAll('#preParts dl.facts .fact').length, dots: /·/.test(document.querySelector('#preParts')?.textContent || '') };
+}, live.text);
+ok(preRead.same && preRead.fewer && preRead.one === 1 && preRead.head && preRead.items,
+   `...as the same words with a paragraph's lines joined, every heading and list item still on a line of its own (${JSON.stringify(preRead)})`);
+ok(preRead.facts === (live.parts || []).length && preRead.facts > 2 && !preRead.dots,
+   `...its parts a facts grid, one fact a part (${preRead.facts} of ${(live.parts || []).length})`);
 const head = await page.$eval('[data-sect="briefing:preamble"] summary',
                               el => el.textContent.replace(/\s+/g, ' ').trim());
 ok(/What a session is sent/.test(head) && /KB|bytes/.test(head),
@@ -207,7 +235,7 @@ await section("the briefing has to be where the IMAGE puts it", async () => {
      '...and the file it ships is in the tree');
 });
 
-// ---- aerie status tells a refusal from a silence (R62) --------------------------
+// ---- aerie status tells a refusal from a silence --------------------------
 // The first version reported an expired token as "the controller did not
 // answer", which is the mistake bbapi.request exists to prevent and that
 // bb-gate had already made once. A session sent chasing a network problem
@@ -221,12 +249,12 @@ await section("aerie status tells a refusal from a silence", async () => {
     } catch (e) { return `${e.stdout || ''}${e.stderr || ''}` || `THREW ${e}`; }
   };
   const line = out => (out.split('\n').find(l => /^\s*controller /.test(l)) || out.split('\n').slice(0, 2).join(' | ')).trim();
-  const refused = line(run({ BUILDERBOT_ROLE: 'node', BB_CONTROLLER: URL.replace(/\/$/, ''),
-                             BB_TOKEN: 'bbs_nonsense', BB_PROJECT: 'alpha' }));
+  const refused = line(run({ AERIE_ROLE: 'node', AERIE_CONTROLLER: URL.replace(/\/$/, ''),
+                             AERIE_TOKEN: 'bbs_nonsense', AERIE_PROJECT: 'alpha' }));
   ok(/refused this session/.test(refused) && !/did not answer/.test(refused),
      `a credential the controller rejects reads as a refusal, not as silence (${refused})`);
-  const away = line(run({ BUILDERBOT_ROLE: 'node', BB_CONTROLLER: 'https://127.0.0.1:59999',
-                          BB_TOKEN: 'bbs_nonsense', BB_PROJECT: 'alpha' }));
+  const away = line(run({ AERIE_ROLE: 'node', AERIE_CONTROLLER: 'https://127.0.0.1:59999',
+                          AERIE_TOKEN: 'bbs_nonsense', AERIE_PROJECT: 'alpha' }));
   ok(/did not answer/.test(away),
      `...and a controller that is really not there reads as silence (${away})`);
 });

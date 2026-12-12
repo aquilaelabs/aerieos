@@ -18,6 +18,8 @@ What this module owns:
     (owner and mode normalized, mtimes kept), so the node's by-digest cache
     means an unchanged tree transfers nothing. The last few per project are
     kept; a snapshot is a job's input and not a backup.
+  - snapshot_at(project, ref): the tree as committed at a branch, tag or
+    commit, by git archive, kept the same way: what a deploy ships.
   - path_for(digest): what the agent's `source` verb serves.
   - artifact_put(job, name, body): a file a job uploaded, into dist/ under a
     name the node chose and this side sanitized, plus dist/.provenance/ with
@@ -40,6 +42,7 @@ import time
 from pathlib import Path
 
 import artifacts  # noqa: E402
+import beneath  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -47,7 +50,7 @@ REPO = HERE.parent.parent
 # (which the image carries beside this directory): the build's signer reads
 # the same module.
 if str(HERE.parent / "lib") not in sys.path:
-    sys.path.insert(0, str(HERE.parent / "lib"))
+    sys.path.append(str(HERE.parent / "lib"))
 import bundleparts  # noqa: E402
 WORKSPACE = None
 SNAPS = None
@@ -56,17 +59,27 @@ KEEP_PER_PROJECT = 5
 ARTIFACT_MAX = 1024 * 1024 * 1024        # a gigabyte: an APK is 30MB, an installer 300
 _lock = threading.Lock()
 _bundle = {}
-# The tool packs' catalog rows (toolpacks.catalog_json, R77), handed over by
+# The tool packs' catalog rows (toolpacks.catalog_json), handed over by
 # the server: the bundle carries them as config/toolpacks.json beside the
 # shipped catalog, which is how a node installs a pack by name.
 packs_json = None
 # The shipped catalog with a row's newer recipe from the vetted catalog in
-# its place (catalogrows.text, R234 step 4), "" when there is none: the
+# its place (catalogrows.text), "" when there is none: the
 # bundle carries it beside config/toolchains.json, as CATALOG_ROWS.
 toolchains_json = None
+# ...and every coding agent's row as this controller made it from its
+# pack's manifest (agents.rows_json): the bundle carries it as AGENT_ROWS,
+# which is where the launcher, the hook and the sign-in's readers on a node
+# read an agent from (lib/agentids.py).
+agents_json = None
 # ...and the packs made on the controller, each a git bundle carried as
 # config/toolpacks/NAME.bundle (toolpacks.hosted_files): [(arcname, path)].
 packs_files = None
+# The controller's own git dir for reading a tree (git._own), set by
+# the server: a deploy's tree is read through it, so a filter driver or a
+# hook the tree's config names is never this process's to run. None in a
+# module test, where the tree is read as it is.
+own_git = None
 
 
 def configure(*, workspace, state):
@@ -93,10 +106,10 @@ def _files(root):
     names = None
     if (root / ".git").exists():
         try:
-            p = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached",
-                                "--others", "--exclude-standard"],
-                               capture_output=True, timeout=120, check=False)
-            if p.returncode == 0:
+            import git as gitview                           # noqa: PLC0415
+            p = gitview.read_run(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+                                 timeout=120, text=False)
+            if p is not None and p.returncode == 0:
                 names = [n for n in p.stdout.decode("utf-8", "surrogateescape").split("\0") if n]
         except (OSError, subprocess.SubprocessError):
             names = None
@@ -125,7 +138,7 @@ def snapshot(project):
             try:
                 if p.is_symlink():
                     # A link that stays inside the tree travels as a link
-                    # (B281: the node built a different tree without them);
+                    # (the node built a different tree without them);
                     # one that points out of it is left behind, since the
                     # node's extraction refuses it and would refuse the lot.
                     target = os.readlink(p)
@@ -164,6 +177,79 @@ def snapshot(project):
     with _lock:
         os.replace(tmp, final)
         meta = {"project": project, "at": int(time.time()), "files": n,
+                "bytes": size, "tar": final.stat().st_size}
+        (snaps / f"{hexd}.json").write_text(json.dumps(meta))
+        _prune(project)
+    return {"digest": "sha256:" + hexd} | meta
+
+
+def snapshot_at(project, ref):
+    """The tree as committed at `ref` (a branch, a tag or a commit), as one
+    tar kept as snapshot keeps one: what a deploy ships is
+    what was committed, never a working tree's edits. Read through the
+    controller's own git dir (own_git). git archive's own tar,
+    whose bytes are the commit's alone (its time on every file, root its
+    owner), so the same commit is the same digest and the node's cache
+    holds it. dist/ is left out as snapshot leaves it.
+    {digest, commit, tag, files, bytes, tar} or {error}, `tag` the ref
+    where it is a tag of that commit."""
+    root = WORKSPACE / project
+    ref = str(ref or "").strip()
+    if not (root / ".git").exists():
+        return {"error": f"{project} is not a git repository"}
+    if not ref or ref.startswith("-") or not re.fullmatch(r"[\w./@^~+-]{1,200}", ref):
+        return {"error": "pick a branch, a tag or a commit"}
+    # Never git in the tree itself: with no git dir of the controller's own
+    # for it, nothing is read.
+    own = own_git(root) if own_git else None
+    if not own:
+        return {"error": f"{project}'s repository could not be read safely"}
+    git = ["git", f"--git-dir={own}"]
+
+    def commit_of(name):
+        try:
+            got = subprocess.run([*git, "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}"],
+                                 capture_output=True, text=True, timeout=30, check=False)
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        out = got.stdout.strip()
+        return out if got.returncode == 0 and re.fullmatch(r"[0-9a-f]{40,64}", out) else ""
+    commit = commit_of(ref)
+    if not commit:
+        return {"error": f"{ref} is no commit in {project}"}
+    # A release's tag names its image: the ref itself where it is a tag of
+    # this commit.
+    tag = ref if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}", ref) and commit_of(f"refs/tags/{ref}") == commit else ""
+    snaps = _snaps()
+    snaps.mkdir(parents=True, exist_ok=True)
+    tmp = snaps / f".{project}.{os.getpid()}.{threading.get_ident()}.tar"
+    try:
+        with open(tmp, "wb") as fh:
+            p = subprocess.run([*git, "-c", "tar.umask=022", "archive", "--format=tar", commit,
+                                "--", ".", ":(exclude)dist"], stdout=fh, stderr=subprocess.PIPE, timeout=300, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        tmp.unlink(missing_ok=True)
+        return {"error": f"git archive: {e}"}
+    if p.returncode:
+        tmp.unlink(missing_ok=True)
+        return {"error": "git archive: " + (p.stderr.decode(errors="replace").strip().splitlines() or ["failed"])[-1]}
+    n = size = 0
+    with tarfile.open(tmp) as tar:
+        for ti in tar:
+            if ti.isfile():
+                n += 1
+                size += ti.size
+            elif ti.issym():
+                n += 1
+    h = hashlib.sha256()
+    with open(tmp, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    hexd = h.hexdigest()
+    final = snaps / f"{hexd}.tar"
+    with _lock:
+        os.replace(tmp, final)
+        meta = {"project": project, "at": int(time.time()), "commit": commit, "tag": tag, "files": n,
                 "bytes": size, "tar": final.stat().st_size}
         (snaps / f"{hexd}.json").write_text(json.dumps(meta))
         _prune(project)
@@ -217,10 +303,15 @@ def _safe_name(name):
     return "/".join(parts)
 
 
+class _Short(Exception):
+    """An upload that ended before its length: what was written is dropped."""
+
+
 def artifact_put(job, name, stream, length, extra=None):
     """A file a job uploaded, into the project's dist/. {path, size, sha256}
     or {error}. Streamed to a temp file beside the target and renamed, so
-    the tab never lists a half-written APK."""
+    the tab never lists a half-written APK, and held inside the space's
+    tree (beneath): a dist that is a link out of it takes nothing."""
     rel = _safe_name(name)
     if rel is None:
         return {"error": f"not a name an artifact may have: {name!r}"}
@@ -230,13 +321,10 @@ def artifact_put(job, name, stream, length, extra=None):
         return {"error": "the job has no space directory to land in"}
     if not 0 < length <= ARTIFACT_MAX:
         return {"error": f"an artifact is between 1 byte and {ARTIFACT_MAX >> 20}MB"}
-    dest = root / "dist" / rel
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(f".{dest.name}.{job['id']}.part")
     h = hashlib.sha256()
     got = 0
     try:
-        with open(tmp, "wb") as f:
+        with beneath.replacing(root, "dist/" + rel, make=True, tmp=f".{rel.rsplit('/', 1)[-1]}.{job['id']}.part") as f:
             while got < length:
                 chunk = stream.read(min(1 << 20, length - got))
                 if not chunk:
@@ -244,19 +332,20 @@ def artifact_put(job, name, stream, length, extra=None):
                 f.write(chunk)
                 h.update(chunk)
                 got += len(chunk)
-        if got != length:
-            tmp.unlink(missing_ok=True)
-            return {"error": f"short upload: {got} of {length} bytes"}
-        os.replace(tmp, dest)
+            if got != length:
+                raise _Short()
+    except _Short:
+        return {"error": f"short upload: {got} of {length} bytes"}
+    except beneath.Outside:
+        return {"error": "the space's dist leads outside the space, so nothing was written"}
     except OSError as e:
-        tmp.unlink(missing_ok=True)
         return {"error": f"could not write {rel}: {e.strerror}"}
     spec = job.get("spec") or {}
     prov = {"job": job["id"], "node": job.get("node", ""), "type": job.get("type", ""),
             "source": job.get("source") or {}, "argv": spec.get("argv") or [],
             "requested_by": job.get("requested_by", ""), "at": int(time.time()),
             "sha256": h.hexdigest(), "size": got, "path": "dist/" + rel}
-    # What the job adds about it: a sign job, what signed it (R106).
+    # What the job adds about it: a sign job, what signed it.
     prov.update(extra or {})
     pdir = root / "dist" / ".provenance"
     try:
@@ -265,7 +354,7 @@ def artifact_put(job, name, stream, length, extra=None):
     except OSError:
         pass                                 # the artifact landed; the chain is best effort
     # A build landing is when the older ones are superseded, not when the
-    # tab is next opened (the operator, 6 Oct).
+    # tab is next opened.
     if "/" not in rel:
         try:
             artifacts.sweep_dev_builds(project, artifacts.dev_keep(project) if artifacts.dev_keep else artifacts.DEV_KEEP)
@@ -322,9 +411,6 @@ BUNDLE_PARTS = bundleparts.PARTS
 _bundle_missing = set()
 
 
-# The member a node reads the release's signature over root's tools from
-# (the agent's base.TOOLS_SIG).
-TOOLS_SIG = "nodes/root-tools.sig"
 # The list of the files a release ships in this bundle, each with its
 # sha256, made from the very bytes the tar carries (bundleparts.listing), and
 # the release's signature over that list's digest, where the build made one
@@ -337,13 +423,14 @@ BUNDLE_SIG = "nodes/bundle.sig"
 # readers on a node take this one where it is beside it (sdk.sh, sdkmeta.py,
 # the agent's toolchains.read_catalog).
 CATALOG_ROWS = "config/toolchains.catalog.json"
+AGENT_ROWS = "config/agents.json"
 
 
 def _signed(part):
-    """One part of scripts/agent/agent.sig as (digest, sig): the tools root
-    installs ("tools") or the list of the bundle's files ("bundle"), which
-    a release's build writes and a build from a branch does not. ("", "")
-    where there is none, or its signature is not one."""
+    """One part of scripts/agent/agent.sig as (digest, sig): the list of the
+    bundle's files ("bundle"), which a release's build writes and a build
+    from a branch does not. ("", "") where there is none, or its signature
+    is not one."""
     try:
         d = json.loads((REPO / "scripts" / "agent" / "agent.sig").read_text())
         t = d.get(part) if isinstance(d, dict) else None
@@ -354,12 +441,12 @@ def _signed(part):
     return "", ""
 
 
-def _tools_sig():
-    """The bundle's root-tools.sig as text, or "": {"digest", "sig"} from
-    the tools half of scripts/agent/agent.sig, which a release's build
-    writes and a build from a branch does not."""
-    digest, sig = _signed("tools")
-    return json.dumps({"digest": digest, "sig": sig}) if sig else ""
+def release_signed():
+    """Whether this build is a release's: it carries the release's signature
+    over the list of the bundle's files, which a release's build writes and
+    a build from a branch does not. What only a build from a branch may do
+    (read a test catalog) asks here."""
+    return bool(_signed("bundle")[1])
 
 
 def _bundle_sig():
@@ -385,12 +472,13 @@ def bundle():
     stamp.extend(int(p.stat().st_mtime_ns) for _, p in hosted)
     shipped = REPO / "config" / "toolchains.json"
     newer = toolchains_json(shipped.read_text()) if toolchains_json and shipped.is_file() else ""
+    rows = agents_json() if agents_json else ""
     # The release's signatures over the tools root installs from this bundle
-    # (R227 step 1) and over the list of every file it ships (R267 step 6),
+    # and over the list of every file it ships,
     # where the build made them: beside the agent's, in the file
     # tools/sign-agent.py writes, and each carried as a member of its own.
-    tools_sig, bundle_sig = _tools_sig(), _bundle_sig()
-    key = hash((tuple(stamp), packs, newer, tools_sig, bundle_sig))
+    bundle_sig = _bundle_sig()
+    key = hash((tuple(stamp), packs, newer, rows, bundle_sig))
     if _bundle.get("key") != key:
         import io
         for part in bundleparts.missing(REPO, BUNDLE_PARTS):
@@ -420,10 +508,10 @@ def bundle():
             # the newest of those files' times, not this moment's: the same
             # files make the same tar at every start, so a controller that
             # restarts sends no node a new bundle for it.
-            for name, data in ((BUNDLE_LIST, text), (BUNDLE_SIG, bundle_sig), (TOOLS_SIG, tools_sig),
+            for name, data in ((BUNDLE_LIST, text), (BUNDLE_SIG, bundle_sig),
                                # The catalog's newer rows, beside the shipped
                                # file and never in its place.
-                               (CATALOG_ROWS, newer), ("config/toolpacks.json", packs)):
+                               (CATALOG_ROWS, newer), ("config/toolpacks.json", packs), (AGENT_ROWS, rows)):
                 if data:
                     data = data.encode("utf-8")
                     ti = tarfile.TarInfo(name)

@@ -1,4 +1,4 @@
-"""Encrypted pools (R162 step 3): the key record (kept sealed, or asked
+"""Encrypted pools: the key record (kept sealed, or asked
 after every boot and offered once), what the hello hands the agent and
 nothing in Safe mode, the agent making a pool with the passphrase on
 zpool's stdin and unlocking a locked pool from the hello, the census's
@@ -15,15 +15,32 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import agentpkg  # noqa: E402
 import poolkeys  # noqa: E402
+import statefile  # noqa: E402
 
 
 class TheRecord(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.d, True)
-        poolkeys.configure(state=self.d, write_json=lambda p, v: open(p, "w").write(json.dumps(v)),
+        poolkeys.configure(state=self.d, write_json=statefile.write_json,
                            seal=lambda b: b"S" + b[::-1], unseal=lambda b: b[1:][::-1], sealing=lambda: True)
         poolkeys._pending.clear()
+
+    def test_the_file_is_its_owners_alone_to_read(self):
+        path = os.path.join(self.d, "poolkeys.json")
+        poolkeys.set_key("tank", "correct horse battery", True)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        # One written under an open mode is closed when the store is next set up.
+        os.chmod(path, 0o644)
+        poolkeys.configure(state=self.d)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        # With no writer handed over, its own write is the same.
+        was = poolkeys.write_json
+        poolkeys.write_json = None
+        self.addCleanup(setattr, poolkeys, "write_json", was)
+        os.unlink(path)
+        poolkeys.set_key("fast", "another passphrase", True)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
 
     def test_kept_sealed_or_asked_and_offered_once(self):
         self.assertIn("8 to 512", poolkeys.set_key("tank", "short", True)["error"])
@@ -108,12 +125,16 @@ class TheAgent(unittest.TestCase):
         locked = [{"name": "tank", "encrypted": True, "locked": True}, {"name": "open", "encrypted": True, "locked": False}]
         with mock.patch.object(self.pm, "pools_now", return_value=locked), mock.patch.object(self.pm.shutil, "which", return_value="/usr/sbin/zfs"), \
              mock.patch.object(self.pm.os, "geteuid", return_value=0), mock.patch.object(self.pm, "safe_mode", return_value=False), \
-             mock.patch.object(self.pm, "log"), \
+             mock.patch.object(self.pm, "log") as logged, \
+             mock.patch.object(self.pm, "_out", return_value="tank\t/mnt/tank\ton\tno\ntank/x\t/etc\ton\tno\ntank/y\t/mnt/tank/y\ton\tno\n") as listed, \
              mock.patch.object(self.pm.subprocess, "run", side_effect=lambda argv, **kw: runs.append((argv, kw.get("input"))) or mock.Mock(returncode=0, stdout="", stderr="")):
             a.pool_keys_want([{"pool": "tank", "passphrase": "correct horse battery"}, {"pool": "open", "passphrase": "x" * 8}])
         self.assertEqual(runs[0], (["/usr/sbin/zfs", "load-key", "-L", "prompt", "tank"], "correct horse battery\n"))
-        self.assertEqual(runs[1][0], ["/usr/sbin/zfs", "mount", "-a"])
-        self.assertEqual(len(runs), 2, "the open pool is left alone")
+        # Its own datasets under /mnt, one by one: never every dataset of
+        # every pool, which mounted one an import had left for saying /etc.
+        self.assertEqual([r[0][1:] for r in runs[1:]], [["mount", "tank"], ["set", "canmount=noauto", "tank/x"], ["mount", "tank/y"]])
+        self.assertEqual(listed.call_args[0][0][-1], "tank", "the open pool is left alone")
+        self.assertIn("tank/x is not mounted: its mountpoint /etc is outside /mnt", " ".join(str(c) for c in logged.call_args_list))
         runs.clear()
         with mock.patch.object(self.pm, "pools_now", return_value=locked), mock.patch.object(self.pm.shutil, "which", return_value="/usr/sbin/zfs"), \
              mock.patch.object(self.pm.os, "geteuid", return_value=0), mock.patch.object(self.pm, "safe_mode", return_value=True), \
