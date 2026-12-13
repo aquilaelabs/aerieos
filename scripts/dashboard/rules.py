@@ -571,7 +571,11 @@ def replace(project, rules, rev=None, force=False):
         # answered as a conflict rather than an error so the page can show
         # both sides: nothing typed is thrown away by a refusal.
         cur = _rev_of(_project(d, project).get("rules") or [])
-        if rev is not None and not force and int(rev) != cur:
+        try:
+            asked = None if rev is None else int(rev)
+        except (TypeError, ValueError):
+            return {"error": "rev is the number the list was read at"}
+        if asked is not None and not force and asked != cur:
             return {"conflict": True, "rev": cur,
                     "error": "these rules changed while you had them open: a session or "
                              "another person wrote to them"}
@@ -1151,8 +1155,13 @@ def verb(name, act, req):
     pressing Save, and replaying that as five operations is five chances to
     land half of it. (payload, status)."""
     if act != "save":
-        return {"error": "unknown action"}, 400
-    r = replace(name, req.get("rules") or [], rev=req.get("rev"),
+        return {"error": f"unknown action: {act}"}, 400
+    # The list is the whole list: a save that sends none is refused, where
+    # it replaced the space's rules with nothing. An empty list sent is the
+    # person's own word that there are none.
+    if not isinstance(req.get("rules"), list):
+        return {"error": "a save sends the whole list of rules, an empty one included"}, 400
+    r = replace(name, req.get("rules"), rev=req.get("rev"),
                 force=bool(req.get("force")))
     if r.get("conflict"):
         # 200, with what is there now: the roadmap's shape for the same
