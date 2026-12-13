@@ -6,6 +6,10 @@
 
 - Any change to a space's notebook can be taken back: aerie history and the Roadmap, Bugs and Memory views' History show each change with an id and an Undo, and aerie undo ID does the same from a session, putting back what it changed as it stood (a removed step returns in its place with its marks); it refuses over a later change and names it, and an undo can itself be undone (668c76b, 8926bca, f1bb5dd, f8225ce)
 
+### Changed
+
+- Removing a bug report, a memory, a wiki page or a roadmap item no longer asks first: it goes at once, and its toast offers Undo, as does a section's Save; the Design view and the Briefing's rules have a History with Undo, as the Roadmap, Bugs and Memory do (5e610e1)
+
 ### Fixed
 
 - A space's memory history shows each person the changes to their own memories alone, where anyone who could read the space saw every person's memory names and descriptions (d05fc2b)
@@ -26,6 +30,7 @@
 - A session is told when somebody changes its space's wiki, as it is for the bugs, rules, memories, settings and design (588511f)
 - aerie bug add --from and aerie roadmap add --from keep everything their records hold: a bug's notes, and an item's details and step targets while it waits for approval (16c465b)
 - A session's change you approve is shown in History as that session's and that person's, with you as the one who approved it, where it read as yours; and an approved wiki removal no longer takes an edit made after it was asked (595e6ab)
+- A Gemini session can be resumed: its conversations are listed under Resume and read back in the Sessions view, once its pack at format 7 reaches the catalog, where they were never listed (96d89fa)
 
 ### Security
 
