@@ -114,5 +114,50 @@ class Batch(unittest.TestCase):
         self.assertEqual(roadmap.revert("alpha"), {"ok": True, "dropped": 1})
 
 
+class Coalesce(unittest.TestCase):
+    """A batch's commit folds its events into what happened and loses none
+    of it: a reword and details on one item are two events, an add then its
+    details logs the add with its own words, and steps are told apart by
+    the number they were first given, so a step edited after the one above
+    it was removed is not folded into that removal."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        roadmap.configure(write_json=write_json, state=self.tmp, actor=lambda: "ann")
+        was = os.environ.get("AERIE_SLOT")
+        self.addCleanup(lambda: os.environ.pop("AERIE_SLOT", None) if was is None else os.environ.__setitem__("AERIE_SLOT", was))
+        os.environ["AERIE_SLOT"] = "1"
+
+    def committed(self):
+        roadmap.commit("alpha")
+        return [(e["act"], e.get("text")) for e in reversed(roadmap.history("alpha"))]
+
+    def test_a_reword_and_details_are_both_kept(self):
+        n = roadmap.add("alpha", "a goal", by=S)["item"]["id"]
+        roadmap.begin("alpha")
+        roadmap.edit("alpha", n, "a better goal", by=S)
+        roadmap.set_info("alpha", n, "the why", by=S)
+        got = self.committed()
+        self.assertIn(("edit", "a better goal"), got)
+        self.assertIn(("info", "the why"), got)
+
+    def test_an_add_then_its_details_keeps_the_adds_words(self):
+        roadmap.begin("alpha")
+        n = roadmap.add("alpha", "a goal", by=S)["item"]["id"]
+        roadmap.set_info("alpha", n, "the details paragraph", by=S)
+        got = self.committed()
+        self.assertIn(("add", "a goal"), got)
+        self.assertIn(("info", "the details paragraph"), got)
+
+    def test_a_step_removed_then_the_next_edited_are_both_kept(self):
+        n = roadmap.add("alpha", "a goal", steps=["one", "two", "three"], by=S)["item"]["id"]
+        roadmap.begin("alpha")
+        roadmap.remove("alpha", n, step=0, by=S)
+        roadmap.edit("alpha", n, "two, reworded", step=0, by=S)
+        got = self.committed()
+        self.assertIn("remove-step", [a for a, _ in got])
+        self.assertIn(("edit-step", "two, reworded"), got)
+
+
 if __name__ == "__main__":
     unittest.main()

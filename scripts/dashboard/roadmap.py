@@ -309,7 +309,18 @@ def _log(d, project, by, ev):
     describes, so the record and the change land together or neither does.
     While a batch is open its owner's events wait in it, and commit folds
     them into what actually happened (tracker.Tracker.log).
+
+    A step's event carries the step's sid, the number it was first given,
+    beside its position: a position moves when a step above it goes, so a
+    log that named steps by position alone told two steps apart wrongly
+    once one was removed (a batch's commit folded an edit of the step that
+    moved up into the removal of the one before it).
     """
+    if isinstance(ev.get("step"), int) and not ev.get("sid"):
+        row = next((r for r in (d.get("projects") or {}).get(project) or []
+                    if _int(r.get("id")) == _int(ev.get("id"))), None)
+        if row and 0 <= ev["step"] < len(row.get("steps") or []):
+            ev = {**ev, "sid": _sid_of(row, ev["step"])}
     _tracker.log(d, project, by, ev)
 
 
@@ -368,7 +379,8 @@ def batch(project):
 def _coalesce(events):
     out, seen = [], {}
     for e in events:
-        key = (e.get("id"), e.get("step"))
+        sid = e.get("sid")
+        key = (e.get("id"), tuple(sid) if isinstance(sid, list) else e.get("step"))
         act = e.get("act", "")
         prev = seen.get(key)
         if prev is None:
@@ -376,11 +388,14 @@ def _coalesce(events):
             out.append(e)
             continue
         pact = prev.get("act", "")
+        # Written and dropped again: nothing at all.
         if act.startswith("remove") and pact.startswith("add"):
-            out.remove(prev)                    # written and dropped again
+            out.remove(prev)
             del seen[key]
             continue
-        if act.startswith("remove") or act in ("done",):
+        # Reworded or given details, then dropped: the drop, which carries
+        # the line as it stood.
+        if act.startswith("remove") and pact.split("-")[0] in ("edit", "info"):
             out.remove(prev)
             seen[key] = e
             out.append(e)
@@ -389,15 +404,22 @@ def _coalesce(events):
             out.remove(prev)
             del seen[key]
             continue
-        if pact.startswith("add"):
-            prev["text"] = e.get("text", prev.get("text"))   # written, then reworded
+        # Written, then reworded: written with the last words. Only a
+        # rewording folds into an add; details, a target or a shelve are
+        # events of their own, where they were taken for the add's words.
+        if pact.startswith("add") and act.split("-")[0] == "edit" and act.split("-")[1:] == pact.split("-")[1:]:
+            prev["text"] = e.get("text", prev.get("text"))
             prev["at"] = e["at"]
             continue
-        if act.startswith("edit") and pact.startswith("edit"):
-            prev["text"] = e.get("text", "")                 # one rewording
+        # The same kind of change twice is one, from the first wording to
+        # the last: two rewordings, two sets of details, two targets.
+        if act == pact and act.split("-")[0] in ("edit", "info", "target"):
+            prev["text"] = e.get("text", "")
+            if "target" in e:
+                prev["target"] = e["target"]
             prev["at"] = e["at"]
             continue
-        out.remove(prev)
+        # Anything else is its own event, kept beside the one before.
         seen[key] = e
         out.append(e)
     return out
