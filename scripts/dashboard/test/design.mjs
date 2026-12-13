@@ -977,6 +977,13 @@ await section("the dial: Agents may", async () => {
   ok(!ok2.error && (await api(`/api/design?project=${P}`)).pages[0].notes === 'saved under ask',
      `...and Approve lands it as the session's save (${ok2.error || 'ok'})`);
   await gate('auto');
+  // The tab read the record before the session's save landed: shown again,
+  // it reads the record as it now stands, and its own next save is made
+  // over that (a save over a record that moved since is refused).
+  const rev = (await api(`/api/design?project=${P}`)).rev;
+  await page.evaluate(n => getNotebook(n).view('design'), P);
+  await page.waitForFunction(r => [...notebooks.values()].some(h => h.nb?.dsData?.rev === r), rev, { timeout: 15000 });
+  await settled(page);
 });
 
 // ---- a page removed, and the record put back ------------------------------------------

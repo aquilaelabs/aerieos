@@ -1060,9 +1060,17 @@ async function nbDsCommitStaged(ds, part){
   const keepLang = part === "pages" && nbDsLangDirty(ds), keepPages = part === "themes" && nbDsPagesDirty(ds);
   let j;
   try{
-    j = await postJSON("/api/design", {project, action: "save", language: lang,
+    j = await postJSON("/api/design", {project, action: "save", language: lang, rev: nb.dsData.rev,
                                                 pages: pages.map(p => ({...p, id: p.id > 0 ? p.id : undefined}))});
   }catch(e){ notify("design: " + failWords(e), true); return null; }
+  // Saved by somebody else since it was read: nothing is written and the
+  // staged edits stay. Revert reads theirs; a second Save puts these over
+  // it, knowingly, as the bugs' Save again does.
+  if (j.conflict){
+    nb.dsData = {...nb.dsData, rev: j.conflict.rev};
+    notify("design: " + j.error + ". Revert reads theirs; Save again puts yours over it", true);
+    return null;
+  }
   if (j.error){ notify("design: " + j.error, true); return null; }
   // The saved pages come back with their ids, and a board keyed by a
   // temporary number is keyed by its id from here.
@@ -1074,7 +1082,7 @@ async function nbDsCommitStaged(ds, part){
     });
     nb.dsSel = sel;
   }
-  nb.dsData = {...nb.dsData, language: j.language, pages: j.pages};
+  nb.dsData = {...nb.dsData, language: j.language, pages: j.pages, rev: j.rev};
   if (!keepLang) nb.dsLang = nbDsClone(j.language);
   if (!keepPages) nb.dsPages = nbDsClone(j.pages);
   nb.dsDirty = nbDsLangDirty(ds) || nbDsPagesDirty(ds);

@@ -26,6 +26,7 @@ Store: designs.json, {project: {"language": {...}, "next": n, "pages":
 are staged in the notebook and land as one save of the whole record.
 """
 import json
+import os
 import re
 import threading
 import time
@@ -349,6 +350,9 @@ def replay(project, verb, args):
     if verb != "save":
         return {"error": f"nothing to replay for design {verb}"}
     r, st = save(project, args if isinstance(args, dict) else {}, agents.SESSION_WORD)
+    if r.get("conflict"):
+        return {"error": "the design was saved by somebody else after this was asked: "
+                         "the session saves it again over what is there now"}
     return r if st == 200 else {"error": r.get("error") or "the save failed"}
 
 
@@ -359,6 +363,17 @@ def _load():
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError, TypeError):
         return {}
+
+
+def _rev(d, project):
+    """The stored record's revision: a digest of it as stored, so any save
+    moves it and nothing else does. A save that names the revision it read
+    is refused once another has landed since, which is how the design joins
+    the other parts of the notebook: before it, a tab's save, or a session's
+    held save approved later, replaced everything saved since unasked."""
+    import hashlib
+    raw = json.dumps(d.get(project) or {}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 def _record(d, project):
@@ -866,7 +881,8 @@ def view(project):
     state. Whether a session is running to send to is the page's poll."""
     rec = _record(_load(), project)
     return {"language": rec["language"], "pages": rec["pages"], "presets": presets(),
-            "file": _file_state(project, rec), "by": rec["by"], "at": rec["at"]}
+            "file": _file_state(project, rec), "by": rec["by"], "at": rec["at"],
+            "rev": _rev(_load(), project)}
 
 
 # ---- the words ------------------------------------------------------------------
@@ -1293,6 +1309,12 @@ def save(project, req, who=""):
     lang = _clean_language(req.get("language") or {})
     with statefile.locked(FILE):
         d = _load()
+        cur = _rev(d, project)
+        if req.get("rev") not in (None, "") and str(req.get("rev")) != cur:
+            now = _record(d, project)
+            return {"conflict": {"rev": cur, "by": now["by"], "at": now["at"],
+                                 "current": {"language": now["language"], "pages": now["pages"]}},
+                    "error": "the design changed while you had it open: somebody else saved it"}, 200
         rec = _record(d, project)
         # A new page's id is past every id on the list as well as the
         # counter: a page saved with an id of its own, past the
@@ -1312,7 +1334,8 @@ def save(project, req, who=""):
         d[project] = {"language": lang, "pages": pages, "next": nxt,
                       "by": str(who or ""), "at": int(time.time())}
         write_json(FILE, d)
-    return {"ok": True, "language": lang, "pages": pages}, 200
+        rev = _rev(d, project)
+    return {"ok": True, "language": lang, "pages": pages, "rev": rev}, 200
 
 
 def write_file(project, who=""):
@@ -1320,10 +1343,22 @@ def write_file(project, who=""):
     the session applying the design commits it with the work, and the Git
     view shows it changed until then. (payload, status)."""
     rec = _record(_load(), project)
-    p = WORKSPACE / project / FILE_PATH
+    top = WORKSPACE / project
+    p = top / FILE_PATH
+    # The tree is the repository's, and a pulled one may carry links: the
+    # file, or a folder on its way, that is a link is refused rather than
+    # written through, where it overwrote whatever the link named as the
+    # dashboard's own account. Written beside and renamed over, so a link
+    # made in between is replaced, never followed.
+    for part in [p, *[top / q for q in Path(FILE_PATH).parents if str(q) != "."]]:
+        if part.is_symlink():
+            return {"error": f"{part.relative_to(top)} is a link in this space's tree: "
+                             f"{FILE_PATH} is written as a file of its own"}, 409
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(file_text(rec), encoding="utf-8")
+        if not os.path.realpath(p.parent).startswith(os.path.realpath(top) + os.sep):
+            return {"error": f"{FILE_PATH} is outside this space's tree"}, 409
+        statefile.write_text(p, file_text(rec))
     except OSError as e:
         return {"error": f"could not write {FILE_PATH}: {e}"}, 500
     return {"ok": True, "path": FILE_PATH, "file": _file_state(project, rec)}, 200
@@ -1375,8 +1410,11 @@ def verb(project, req, who, session):
                     return {"error": str(e)}, 400
                 names = ", ".join(t["name"] for t in lang["themes"])
                 nrules = sum(len(t.get("rules") or []) for t in lang["themes"]) + sum(len(p.get("rules") or []) for p in pages)
+                # With the revision it was asked over: approved after a
+                # person's save, it is refused rather than put over theirs.
                 r = pending.hold(project, "design", "save",
-                                 {"language": req.get("language") or {}, "pages": req.get("pages") or []},
+                                 {"language": req.get("language") or {}, "pages": req.get("pages") or [],
+                                  "rev": str(req.get("rev") or "") or _rev(_load(), project)},
                                  summary=f"the design: {len(lang['themes'])} theme{'' if len(lang['themes']) == 1 else 's'} ({names}), "
                                          f"{nrules} rule{'' if nrules == 1 else 's'}, {len(pages)} page{'' if len(pages) == 1 else 's'}")
                 if r.get("error"):
@@ -1398,8 +1436,8 @@ def text_for(project, which=""):
     if which == "list":
         return listing(project), ""
     if which == "json":
-        return json.dumps({"format": RECORD_FORMAT, "language": rec["language"], "pages": rec["pages"],
-                           "presets": presets()}, indent=1), ""
+        return json.dumps({"format": RECORD_FORMAT, "rev": _rev(_load(), project), "language": rec["language"],
+                           "pages": rec["pages"], "presets": presets()}, indent=1), ""
     if which == "file":
         return file_text(rec), ""
     if which == "schema":
