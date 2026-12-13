@@ -145,5 +145,19 @@ class WhoMayUndo(unittest.TestCase):
         self.assertEqual(roadmap.load()["projects"]["p"][0]["text"], "x")
 
 
+    def test_a_saves_toast_takes_back_every_change_it_wrote(self):
+        import time as _t
+        a = roadmap.add("p", "one", by="you")["item"]["id"]
+        b = roadmap.add("p", "two", by="you")["item"]["id"]
+        _t.sleep(1.1)                                # the press, a second after the adds
+        since = int(_t.time())
+        roadmap.edit("p", a, "one, reworded", by="you")
+        roadmap.edit("p", b, "two, reworded", by="you")
+        got, st = self.undo.verb("p", {"part": "roadmap", "since": since, "all": True}, session=False,
+                                 who="ann", agent="", home=None, author={})
+        self.assertEqual(st, 200, got)
+        self.assertEqual(sorted(r["text"] for r in roadmap.load()["projects"]["p"]), ["one", "two"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -65,9 +65,12 @@ def latest_own(project, who, agent, *, session=True, only=None, since=None):
     for part in (only or ("roadmap", "bugs", "rules", "design", "memory")):
         if parts.get(part) is None or part == "wiki":
             continue
-        for e in _events(part, project, who):
+        evs = _events(part, project, who)
+        undone = {e.get("undoes") for e in evs if e.get("act") == "undo"}   # taken back already
+        for e in evs:
             mine = _own(e, who, agent) if session else (e.get("by") == "you" and (e.get("who") or "") == (who or ""))
-            if e.get("eid") and e.get("act") != "undo" and mine and (since is None or e.get("at", 0) >= since):
+            if e.get("eid") and e.get("act") != "undo" and (e.get("op") or e["eid"]) not in undone and e["eid"] not in undone \
+                    and mine and (since is None or e.get("at", 0) >= since):
                 if best is None or e.get("at", 0) > best.get("at", 0):
                     best = e
                 break
@@ -92,10 +95,34 @@ def verb(project, req, *, session, who, agent, home, author):
         only = [field(req, "part")] if field(req, "part") in LETTERS.values() else None
         try:
             since = int(req.get("since")) if req.get("since") not in (None, "") else None
+            # The press was timed by the browser's clock and the changes by
+            # this one's: the browser says its now, and the difference is
+            # taken off, so a clock running ahead does not miss the change.
+            if since is not None and req.get("now") not in (None, ""):
+                import time
+                since += int(time.time()) - int(float(req.get("now")))
         except (TypeError, ValueError):
             since = None
         if not session and (only is None or since is None):
             return {"error": "name the change to undo: History lists each with its id"}, 400
+        if req.get("all") and since is not None:
+            # A Save's toast: every change of this writer's in those parts
+            # since the press, newest first, each its own undo (a Save of
+            # three changes is three, taken back together).
+            undid = []
+            for part in (only or ["roadmap", "bugs", "rules", "design", "memory"]):
+                while True:
+                    e = latest_own(project, who, agent, session=session, only=[part], since=since)
+                    if e is None or e.get("eid") in undid:
+                        break
+                    got, st = verb(project, {"event": e["eid"]}, session=session, who=who, agent=agent,
+                                   home=home, author=author)
+                    if st != 200:
+                        return {**got, "undid_first": undid}, st
+                    undid.append(e["eid"])
+            if not undid:
+                return {"error": "no change of yours here since then can be undone: History lists them"}, 400
+            return {"ok": True, "undid": ", ".join(undid), "all": undid}, 200
         e = latest_own(project, who, agent, session=session, only=only, since=since)
         if e is None:
             return {"error": "no change of yours here since then can be undone: History lists them"}, 400

@@ -689,19 +689,19 @@ function nbCoreSyncSave(nb){
 function nbUndoLast(project, part, since, after){
   return async () => {
     let j;
-    try{ j = await postJSON("/api/undo", {project, part, since}); }
+    try{ j = await postJSON("/api/undo", {project, part, since, now: Date.now() / 1000}); }
     catch(e){ j = {error: "could not reach the server: " + failWords(e)}; }
     if (j?.error){ notify(j.error, true); return; }
     notify(`undid ${j.undid}`);
     after?.();
   };
 }
-const nbPressedAt = () => Math.floor(Date.now() / 1000) - 1;
+const nbPressedAt = () => Math.floor(Date.now() / 1000);
 
 async function nbCoreSaveSection(nb, key, b){
   const st = nb.stagers[key];
   if (!st) return;
-  const was = b.textContent;
+  const was = b.textContent, pressed = nbPressedAt();
   busy(b, "Saving");
   const msg = await st.save();
   // A refused roadmap change stops the replay with the op still queued and
@@ -710,7 +710,20 @@ async function nbCoreSaveSection(nb, key, b){
   const j = await nb.postRoadmap({action: "save"});
   unbusy(b, was);
   nbCoreSyncSave(nb);
-  if (j) notify([msg, "saved: the session reads it on its next prompt"].filter(Boolean).join(" · "));
+  // Undo on the Save's toast takes back every change this Save wrote, each
+  // its own event in History (the operator: a Save of three is three undos,
+  // taken back together here).
+  const part = key === "roadmap" ? "roadmap" : key === "briefing:rules" ? "rules"
+    : key === "briefing:memories" ? "memory" : key.startsWith("design") ? "design" : "";
+  const undo = part ? async () => {
+    let u;
+    try{ u = await postJSON("/api/undo", {project: nb.memProj, part, since: pressed, now: Date.now() / 1000, all: true}); }
+    catch(e){ u = {error: "could not reach the server: " + failWords(e)}; }
+    if (u?.error){ notify(u.error, true); return; }
+    notify(`undid ${u.undid}`);
+    nb.loadRoadmap?.(nb.memGen); nb.loadRules?.(); nb.loadMemory?.(nb.memGen); nb.loadDesign?.();
+  } : null;
+  if (j) notify([msg, "saved: the session reads it on its next prompt"].filter(Boolean).join(" · "), false, undo ? {undo} : {});
 }
 async function nbCoreRevertSection(nb, key){
   const st = nb.stagers[key];
