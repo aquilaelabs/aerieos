@@ -19,6 +19,9 @@
 - A change staged on the Roadmap view stays on screen when something else is saved or approved meanwhile, where it vanished while the view still counted it unsaved (1b893d8)
 - A wiki page somebody else saved while you were editing it can be saved again over theirs once Read has shown theirs, where every Save after the first was refused; and Cancel asks before dropping what you typed (4c458f4)
 - A roadmap step sent to a session is marked sent even when a step above it was removed while it was being typed, where the mark went on the wrong step; and a session's batch, reverted, now updates an open Bugs tab (8d9dc08, c8f612b, 6ac7ea7, 8258079)
+- A session is told when somebody changes its space's wiki, as it is for the bugs, rules, memories, settings and design (588511f)
+- aerie bug add --from and aerie roadmap add --from keep everything their records hold: a bug's notes, and an item's details and step targets while it waits for approval (16c465b)
+- A session's change you approve is shown in History as that session's and that person's, with you as the one who approved it, where it read as yours; and an approved wiki removal no longer takes an edit made after it was asked (595e6ab)
 
 ### Security
 
