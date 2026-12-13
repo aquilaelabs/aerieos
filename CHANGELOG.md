@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- An empty History says what narrowed it (the window, a search, or both) rather than always asking to clear a search nobody typed (d7f5d02)
+
 ## 0.9.0-dev.7360: 2026-12-13
 
 ### Added
