@@ -431,6 +431,15 @@ Report every way AerieOS does not work as this briefing says, even when
 you found a way round it: the way round is what the report should say. Where
 the space's setting Report AerieOS bugs is deny (AerieOS's own
 tree), the verb refuses and `aerie bug add --here` files it here.
+
+A change to the notebook you made wrongly is undone, not written over: `aerie
+history` prints each change with its id (R- the roadmap, B- the bugs, U- the
+rules, D- the design, M- your memories, W- the wiki), and `aerie undo ID` puts
+back what it changed as it stood, the steps of an item included, in their
+places; `aerie undo` alone takes back this session's own newest change. It is
+refused over a later change to the same thing, which is undone first; an undo
+is a change of its own, undone the same way. Somebody else's change is undone
+only where the space's Agents may dial for that part is auto.
 <!-- BRIEFING:END -->
 
 <!-- BRIEFING:IF code repo:any -->

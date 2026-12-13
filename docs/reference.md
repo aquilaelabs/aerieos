@@ -710,7 +710,12 @@ aerie tests ingest [LOG]  record a run's real durations (AERIE_TEST_TIMING=1 out
 aerie tests drift     what the runner reported that this list does not, and back
 aerie tests flagged   the ones sitting on a round timeout rather than working
 aerie history         one search over the notebook's logs: roadmap, bugs, memory
-                   (`--find X`, `--since 7d`, `-n N`)
+                   (`--find X`, `--since 7d`, `-n N`), each change with its id
+aerie undo [EVENT]    take back one change to the notebook by that id (R- roadmap,
+                   B- bugs, U- rules, D- design, M- memories, W- wiki), put back
+                   as it stood; refused over a later change to the same thing.
+                   With none, this session's own newest change. An undo is a
+                   change with its own id, so it is undone the same way
 aerie roadmap history [-n N] [--since 7d] [--find TEXT]   what changed, narrowed
 aerie phone           what phone is connected, and what is waiting on you
 aerie phone run --why "..." -- adb args...
@@ -1063,10 +1068,10 @@ How a verb ends, by its exit code, so a script tells them apart unread:
   could not be read
 
   public     status, version, changelog, projects, work, catchup, history, roadmap, bug,
-             rules, design, wiki, memory, brief, transcripts, settings, build, test, run,
-             tests, jobs, node, nodes, logs, ci-log, diag, doctor, lint, git, forge, devapp,
-             vm, k8s, discord, schedule, emu, browser, capture, tool, toolchains, sign, gpu,
-             proc, tidy, map, users, findings
+             rules, design, wiki, memory, undo, brief, transcripts, settings, build, test,
+             run, tests, jobs, node, nodes, logs, ci-log, diag, doctor, lint, git, forge,
+             devapp, vm, k8s, discord, schedule, emu, browser, capture, tool, toolchains,
+             sign, gpu, proc, tidy, map, users, findings
   session    container, phone, tool install, report, root, pc, preamble
   internal   tests unit, tests root, tests lab, tests keep, tests probe, tests coverage,
              tests preflight, tests bisect, login, token, router-key, shell, ci-labels,

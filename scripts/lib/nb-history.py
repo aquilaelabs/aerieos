@@ -11,7 +11,6 @@ import os
 import sys
 import time
 import histflags
-from say import SAY
 
 import dash
 
@@ -39,8 +38,46 @@ rows = []
 # the operator decided: the one place "denied" is written down.
 pending = dash.load("pending", dirname)
 pending.configure(write_json=write_json, state=state)
-for tag, mod in (("roadmap", roadmap), ("bugs", bugs), ("memory", memory),
-                 ("scanner", findings), ("waiting", pending)):
+# ...and the rules, the design and the wiki, so all six parts of the notebook
+# are one search, each change with the id aerie undo takes.
+rules = dash.load("rules", dirname)
+rules.configure(write_json=write_json, state=state, actor=lambda: dash.account_name(state))
+design = dash.load("design", dirname)
+design.configure(workspace=os.environ.get("AERIE_WORKSPACE", "/workspace"), state=state, write_json=write_json)
+wiki = dash.load("wiki", dirname)
+wiki.configure(state=state, workspace=os.environ.get("AERIE_WORKSPACE", "/workspace"), write_json=write_json,
+               push_record_fn=lambda p: None, token_helper_fn=lambda p: "", parse_fn=None, config_fn=None, env_fn=None)
+
+
+class _Wiki:
+    """The wiki's commits as the other logs' events: its subject the words."""
+    @staticmethod
+    def history(p, since=None, find=None):
+        try:
+            got = wiki.history(p, 100)
+        except Exception:                                   # noqa: BLE001 (a space with no wiki)
+            return []
+        out = [{**e, "text": e.get("what", ""), "act": "commit"} for e in got]
+        if since:
+            out = [e for e in out if e.get("at", 0) >= since]
+        if find:
+            out = [e for e in out if find.lower() in e["text"].lower()]
+        return out
+
+
+class _Design:
+    @staticmethod
+    def history(p, since=None, find=None):
+        out = design.history(p)
+        if since:
+            out = [e for e in out if e.get("at", 0) >= since]
+        if find:
+            out = [e for e in out if find.lower() in str(e.get("text", "")).lower()]
+        return out
+
+
+for tag, mod in (("roadmap", roadmap), ("bugs", bugs), ("memory", memory), ("rules", rules),
+                 ("design", _Design), ("wiki", _Wiki), ("scanner", findings), ("waiting", pending)):
     # The memory log is read as the memories are: the asker's own alone.
     mine = (dash.account_name(state),) if mod is memory else ()
     for e in mod.history(proj, *mine, since=since, find=find):
@@ -65,8 +102,10 @@ for tag, e in rows:
     else:
         ident = (f" {ids.label(kind, e['id'])}" if e.get("id") is not None
                  and kind in ids.LETTERS else "")
+    if tag == "rules" and e.get("name"):
+        ident = f" {e['name']}"
     print(f"  {when}  {tag:>7}  {dash.wrote(e):>6}  {e.get('act', ''):<11}"
-          f"{where}{ident}  {e.get('text', '')}")
+          f"{where}{ident}  {e.get('text', '')}" + (f"  [{e['eid']}]" if e.get("eid") else ""))
     if e.get("was"):
         print(f"{'':>41}was: {e['was']}")
     for k in ("why", "note"):

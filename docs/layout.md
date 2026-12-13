@@ -141,6 +141,7 @@ scripts/
   lib/wiki-verbs.py              `aerie wiki`: a project's wiki pages, listed, shown, saved and removed under Agents may: Write the wiki
   lib/transcripts-verbs.py       `aerie transcripts`: the account's own conversations with each agent on a project, listed and printed
   lib/memory-verbs.py            `aerie memory`: the account's memories on a repository, kept for every coding agent, listed, read, added and forgotten
+  lib/undo-verbs.py              `aerie undo`: one change to the notebook taken back by its id
   lib/nb-history.py              `aerie history`: the notebook's logs merged
   lib/histflags.py               the flags every notebook history verb takes (-n, --all, --since, --find), read one way
   lib/rules-verbs.py             `aerie rules`, except check
@@ -270,7 +271,9 @@ scripts/
     records.py                   the notebook's records whole as JSON, YAML or Markdown, and read back in
     bugs.py                      the bug tracker; `aerie bug` drives the same file
     notebook.py                  one batch over both of those, so half of one cannot exist
-    tracker.py                   what the roadmap and the bug tracker keep the same way: the file read, the log and its trim, a batch begun, committed or reverted, and the numbers handed out
+    tracker.py                   what the roadmap and the bug tracker keep the same way: the file read, the log and its trim, a batch begun, committed or reverted, the numbers handed out, and the undo of one change by its id
+    nbundo.py                    the one undo for a notebook part whose records are named (the rules, the design): an event's id, op and record as it stood, and putting it back
+    undo.py                      one undo across the notebook: a change found by its id (R-, B-, U-, D-, M-, W-) and taken back by its part, a session's under the space's dial
     pending.py                   what a session wants to add to the notebook, held for the operator
     ids.py                       one letter per notebook tab, so a number says which list it came from
     presence.py                  who else has a notebook open, in memory only

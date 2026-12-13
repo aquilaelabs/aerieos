@@ -4682,6 +4682,7 @@ import design                                                    # noqa: E402
 # The notebook's wiki: a repository of the controller's own per
 # project, pushed with the project's granted rights and nothing the tree says.
 import wiki                                                      # noqa: E402
+import undo                                                      # noqa: E402
 
 # A project's CI on GitHub's own runners: its runs and a failed job's
 # log, read with the controller's credential for a session that has none.
@@ -6654,6 +6655,7 @@ ROUTES = (
     Route("POST", "prefix", "/api/design", "_design", ("handler", "space", "unlocked"), session=True, max_body=4 * 1024 * 1024,
           own_write=True, needs_repo=True),
     Route("POST", "exact", "/api/wiki", "_wiki", ("handler", "space", "unlocked"), session=True, max_body=1024 * 1024, needs_repo=True, own_write=True),
+    Route("POST", "exact", "/api/undo", "_undo", ("handler", "space", "unlocked"), session=True, own_write=True, needs_repo=True),
     Route("POST", "exact", "/api/ci-watch", "_ci_watch", ("handler", "space")),
     Route("POST", "prefix", "/api/devapp", "_devapp", ("handler", "space", "admin", "read", "docker-write", "node:configure", "docker-read", "work", "docker-any", "unlocked", "node"), session=True),
     Route("POST", "prefix", "/api/changelog", "_changelog",
@@ -10455,6 +10457,23 @@ class Handler(BaseHTTPRequestHandler):
         ident = users.git_identity(who, name) or {}
         author = {"name": ident.get("name") or who.get("name") or "somebody", "email": ident.get("email") or ""}
         return self._json(*wiki.verb(name, req, author, bool(who.get("session"))))
+
+    def _undo(self, req):
+        """POST /api/undo: one change to the notebook taken back by its id
+        (undo.verb), for an account that works on the space; a session's
+        through the space's Agents may dial for that part, its own always."""
+        if not (name := self._project_asked(req, write=True)):
+            return
+        who = self._who() or {}
+        acct = users.account_of(who) or {}
+        ident = users.git_identity(who, name) or {}
+        author = {"name": ident.get("name") or who.get("name") or "somebody", "email": ident.get("email") or ""}
+        # The asking session's agent, as aerie undo sends it, picks which of
+        # the account's sessions "its newest change" means; what it may undo
+        # is the account's either way.
+        return self._json(*undo.verb(name, req, session=bool(who.get("session")),
+                                     who=str(acct.get("name") or ""), agent=field(req, "agent"),
+                                     home=home_for(users.whose(who)), author=author))
 
     def _get_codebase(self):
         """GET /api/codebase."""
@@ -16064,6 +16083,8 @@ def wire():
                    push_record_fn=lambda p: projects.load_push().get(p),
                    token_helper_fn=projects.token_helper, parse_fn=forges.parse,
                    config_fn=lambda d: gitrelay.config(d), env_fn=projects._git_env)
+    undo.configure(roadmap=roadmap, bugs=bugs, rules=rules, design=design, memory=memory, wiki=wiki,
+                   pending_mod=pending)
     cilogs.configure(state=STATE, workspace=WORKSPACE, push_record_fn=lambda p: projects.load_push().get(p),
                      config_fn=lambda d: gitrelay.config(d), parse_fn=forges.parse)
     ciwatch.configure(state=STATE, workspace=WORKSPACE, write_json_fn=write_json,

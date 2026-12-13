@@ -98,5 +98,52 @@ class Undo(unittest.TestCase):
         self.assertEqual([(x["title"], x.get("area")) for x in bugs.payload("p")["bugs"]], [("it breaks", "x.py")])
 
 
+class WhoMayUndo(unittest.TestCase):
+    """undo.verb: a person undoes anyone's change; a
+    session its own, and somebody else's only where the space's Agents may
+    dial for that part is auto; with no id, a session's newest own change."""
+    def setUp(self):
+        import agents
+        import pending
+        import prefs
+        import undo
+        self.S, self.undo = agents.SESSION_WORD, undo
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        prefs.configure(write_json=write_json, state=self.tmp)
+        roadmap.configure(write_json=write_json, state=self.tmp, actor=lambda: "ann")
+        undo.configure(roadmap=roadmap, bugs=bugs, rules=None, design=None, memory=None, wiki=None, pending_mod=pending)
+        Path(self.tmp, "claude-prefs.json").write_text(json.dumps({"projects": {"p": {"gate": {"roadmap": "ask"}}}}))
+
+    def call(self, event, session):
+        return self.undo.verb("p", {"event": event}, session=session, who="ann", agent="", home=None, author={})
+
+    def test_a_session_undoes_its_own_and_not_a_persons_under_ask(self):
+        n = roadmap.add("p", "the person's", by="you")["item"]["id"]
+        roadmap.edit("p", n, "reworded by the person", by="you")
+        theirs = next(e for e in reversed(roadmap.load()["history"]["p"]) if e["act"] == "edit")["eid"]
+        got, st = self.call(theirs, True)
+        self.assertEqual(st, 403, got)
+        self.assertIn("ask", got["error"])
+        m = roadmap.add("p", "the session's", by=self.S)
+        self.assertIn("held", m)                             # under ask a session's add waits
+        Path(self.tmp, "claude-prefs.json").write_text(json.dumps({"projects": {"p": {"gate": {"roadmap": "auto"}}}}))
+        k = roadmap.add("p", "the session's", by=self.S)["item"]["id"]
+        roadmap.edit("p", k, "reworded by the session", by=self.S)
+        Path(self.tmp, "claude-prefs.json").write_text(json.dumps({"projects": {"p": {"gate": {"roadmap": "ask"}}}}))
+        got, st = self.call("", True)                         # its newest own change
+        self.assertEqual(st, 200, got)
+        self.assertIn("the session's", [r["text"] for r in roadmap.load()["projects"]["p"]])
+
+    def test_a_person_undoes_anyones(self):
+        k = roadmap.add("p", "x", by="you")["item"]["id"]
+        Path(self.tmp, "claude-prefs.json").write_text(json.dumps({"projects": {"p": {"gate": {"roadmap": "auto"}}}}))
+        roadmap.edit("p", k, "by a session", by=self.S)
+        e = next(e for e in reversed(roadmap.load()["history"]["p"]) if e["act"] == "edit")["eid"]
+        got, st = self.call(e, False)
+        self.assertEqual(st, 200, got)
+        self.assertEqual(roadmap.load()["projects"]["p"][0]["text"], "x")
+
+
 if __name__ == "__main__":
     unittest.main()

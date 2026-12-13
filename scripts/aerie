@@ -688,7 +688,12 @@ aerie tests ingest [LOG]  record a run's real durations (AERIE_TEST_TIMING=1 out
 aerie tests drift     what the runner reported that this list does not, and back
 aerie tests flagged   the ones sitting on a round timeout rather than working
 aerie history         one search over the notebook's logs: roadmap, bugs, memory
-                   (`--find X`, `--since 7d`, `-n N`)
+                   (`--find X`, `--since 7d`, `-n N`), each change with its id
+aerie undo [EVENT]    take back one change to the notebook by that id (R- roadmap,
+                   B- bugs, U- rules, D- design, M- memories, W- wiki), put back
+                   as it stood; refused over a later change to the same thing.
+                   With none, this session's own newest change. An undo is a
+                   change with its own id, so it is undone the same way
 aerie roadmap history [-n N] [--since 7d] [--find TEXT]   what changed, narrowed
 aerie phone           what phone is connected, and what is waiting on you
 aerie phone run --why "..." -- adb args...
@@ -2795,6 +2800,13 @@ cmd_memory() {
         *) die "$use" ;; esac
     proj="$(need_project)" || exit
     api_py --project "$proj" memory-verbs.py "$@"
+}
+
+cmd_undo() {
+    case "${1:-}" in -h|--help) python3 "$AERIE_LIB/undo-verbs.py" --help; return ;; esac
+    local proj
+    proj="$(need_project)" || exit
+    api_py --project "$proj" undo-verbs.py "$@"
 }
 
 cmd_brief() {
@@ -7076,6 +7088,7 @@ case "${1:-help}" in
     brief) shift; cmd_brief "$@" ;;
     transcripts) shift; cmd_transcripts "$@" ;;
     memory) shift; cmd_memory "$@" ;;
+    undo) shift; cmd_undo "$@" ;;
     design) shift; cmd_design "$@" ;;
     wiki) shift; cmd_wiki "$@" ;;
     rules)    shift; cmd_rules "$@" ;;

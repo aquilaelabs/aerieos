@@ -1,0 +1,122 @@
+"""One undo across the notebook: a change to the roadmap, the bug
+tracker, the rules, the design, the memories or the wiki is taken back by
+its event id, the same way from the page, aerie undo and the API.
+
+An id says its part by its letter: R- the roadmap, B- the bug tracker, U-
+the rules, D- the design, M- the memories, W- the wiki (its commit). Each
+part keeps its own log and its own undo (tracker.py for the two numbered
+lists, nbundo.py for the rules, the design's, memory's and the wiki's own);
+this module only finds the part, finds the change and asks whether this
+writer may take it back.
+
+Who may: anyone who may change a space's notebook
+may undo anyone's change, as they could change it back by hand. A session
+undoes its own changes, and anyone's where the space's Agents may dial for
+that part is auto; under ask or deny it says in its reply which change it
+would undo. Memories have no dial: they are an account's own notes, which a
+session reads and writes as that account, and its own are the only ones it
+can name.
+"""
+import agents
+from fields import field
+
+LETTERS = {"R": "roadmap", "B": "bugs", "U": "rules", "D": "design", "M": "memory", "W": "wiki"}
+# The part's dial on the space's settings (pending.KINDS); memory has none.
+DIALS = {"roadmap": "roadmap", "bugs": "bugs", "rules": "rules", "design": "design", "wiki": "wiki"}
+
+parts = {}
+pending = None   # pending.py, handed over by configure()
+
+
+def configure(*, roadmap, bugs, rules, design, memory, wiki, pending_mod):
+    parts.update(roadmap=roadmap, bugs=bugs, rules=rules, design=design, memory=memory, wiki=wiki)
+    globals()["pending"] = pending_mod
+
+
+def part_of(eid):
+    eid = str(eid or "")
+    return LETTERS.get(eid[:1]) if len(eid) > 2 and eid[1] == "-" else None
+
+
+def _events(part, project, who):
+    """A part's events as its history reads them, newest first."""
+    m = parts[part]
+    if part == "memory":
+        return m.history(project, who)
+    if part == "wiki":
+        return m.history(project, 100)
+    return m.history(project)
+
+
+def find(project, eid, who=""):
+    """The event with this id, or None."""
+    part = part_of(eid)
+    if part is None:
+        return None
+    return next((e for e in _events(part, project, who) if e.get("eid") == eid), None)
+
+
+def latest_own(project, who, agent):
+    """The newest change this session made across the parts: what aerie undo
+    takes back with no id given."""
+    best = None
+    for part in ("roadmap", "bugs", "rules", "design", "memory"):
+        if parts.get(part) is None:
+            continue
+        for e in _events(part, project, who):
+            if e.get("eid") and e.get("act") != "undo" and _own(e, who, agent):
+                if best is None or e.get("at", 0) > best.get("at", 0):
+                    best = e
+                break
+    return best
+
+
+def _own(e, who, agent=""):
+    """A session's own change: made by a session of this account, and of
+    this agent where the agent is known."""
+    return (e.get("by") == agents.SESSION_WORD and (e.get("who") or "") == (who or "")
+            and (not agent or (e.get("agent") or agent) == agent))
+
+
+def verb(project, req, *, session, who, agent, home, author):
+    """POST /api/undo: {event} taken back, once server.py has let this account
+    write to the space; a session's event may be left out, for its newest
+    own change. (payload, status)."""
+    eid = field(req, "event").strip()
+    if not eid:
+        if not session:
+            return {"error": "name the change to undo: History lists each with its id"}, 400
+        e = latest_own(project, who, agent)
+        if e is None:
+            return {"error": "this session has made no change here that can be undone"}, 400
+        eid = e["eid"]
+    part = part_of(eid)
+    if part is None:
+        return {"error": f"{eid} is not a change's id: History lists them (R-, B-, U-, D-, M-, W-)"}, 400
+    if session and part != "memory":
+        e = find(project, eid, who)
+        if e is None:
+            return {"error": f"no change {eid} here: History lists them with their ids"}, 400
+        dial = pending.mode(project, DIALS[part])
+        if not _own(e, who) and dial != "auto":
+            return {"error": f"{eid} is not this session's own change, and this space's Agents may "
+                             f"setting for its {part} is {dial}: say in your reply which change to undo and why"}, 403
+    by = agents.SESSION_WORD if session else "you"
+    m = parts[part]
+    try:
+        if part == "design":
+            return m.undo(project, eid, who if not session else agents.SESSION_WORD)
+        if part == "memory":
+            r = m.undo(project, eid, home=home, by=by)
+        elif part == "wiki":
+            r = m.undo(project, eid, who=author)
+        else:
+            r = m.undo(project, eid, by=by)
+    except Exception as e:                          # noqa: BLE001 (a part's refusal, raised its way)
+        if type(e).__name__ != "Refused":
+            raise
+        return {"error": str(e)}, 409
+    if r.get("error"):
+        later = "changed after" in r["error"] or "not what" in r["error"]
+        return r, 409 if later else 400
+    return {**r, "part": part}, 200
