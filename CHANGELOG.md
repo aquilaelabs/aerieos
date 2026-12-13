@@ -12,6 +12,13 @@
 - With two people on a space, each one's own memory edits no longer read as somebody else's change, and a session's memory edits show as the session's in History (c8027bd)
 - A design saved from the Design view, by aerie design edit, or by a session's save approved later is refused when somebody else saved the design since, where it replaced their save unasked; and Write the file refuses to write through a link in the tree (3eac223)
 - A session's batch of roadmap changes, once committed, shows every change in History: a reword and new details on one item are both kept, and a step changed after the one above it was removed is no longer lost (922af8e)
+- A step moved within its item or put in another place now shows in the roadmap's History, and a session's batch can no longer be reverted over such a move made meanwhile (5a3d548)
+- aerie memory add --type space works as its help says, where only the word project was taken (285ebd8)
+- aerie rules add and edit refuse a flag they do not know, or one with nothing after it, where it was saved as part of the rule's words (ae08bdc)
+- aerie bug history and aerie history say what is wrong with a count that is not a number, where they stopped with a traceback, and aerie roadmap history no longer shows every line for one (7e57f58)
+- A change staged on the Roadmap view stays on screen when something else is saved or approved meanwhile, where it vanished while the view still counted it unsaved (1b893d8)
+- A wiki page somebody else saved while you were editing it can be saved again over theirs once Read has shown theirs, where every Save after the first was refused; and Cancel asks before dropping what you typed (4c458f4)
+- A roadmap step sent to a session is marked sent even when a step above it was removed while it was being typed, where the mark went on the wrong step; and a session's batch, reverted, now updates an open Bugs tab (8d9dc08, c8f612b, 6ac7ea7, 8258079)
 
 ### Security
 
