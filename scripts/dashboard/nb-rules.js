@@ -242,7 +242,7 @@ function nbRulesView({$, nb, project}){
     nb.stage("briefing:rules", {
       count: () => (ruleDirty() ? 1 : 0),
       what: () => "the edited rules",
-      save: async () => { await saveRules(); return ""; },
+      save: async () => (await saveRules()) ? "" : null,
       revert: () => { nb.rulePending = null; nb.globalOffPending = null; nb.globalEditing = null;
                       nb.ruleEditing.clear(); nb.ruleOpen.clear(); nb.ruleWas.clear(); drawRules(); }});
     drawHTML(box, nb.codebaseSection()
@@ -410,8 +410,11 @@ function nbRulesView({$, nb, project}){
   }
 
   // `force` is the person's answer to the clash band, never a default.
+  // True when the rules are written (or nothing was left to write), false
+  // when the server refused or could not be reached: the section's Save
+  // says saved on true alone.
   async function saveRules(force){
-    if (!ruleDirty()) return;
+    if (!ruleDirty()) return true;
     const body = nb.rulePending || (nb.ruleData?.rules || []);
     try{
       const j = await postJSON("/api/rules", {project, action: "save", rules: body,
@@ -420,8 +423,8 @@ function nbRulesView({$, nb, project}){
       // Somebody else wrote these rules while they were open here.
       // Nothing is written and nothing typed is dropped: the staged copy
       // stays, and the band puts the choice where the rules are.
-      if (j.conflict){ nb.ruleClash = j.current; drawRules(); return; }
-      if (j.error){ notify(j.error, true); return; }
+      if (j.conflict){ nb.ruleClash = j.current; drawRules(); return false; }
+      if (j.error){ notify(j.error, true); return false; }
       nb.ruleClash = null;
       nb.ruleData = j;
       nb.rulePending = null;
@@ -429,7 +432,8 @@ function nbRulesView({$, nb, project}){
       nb.ruleEditing.clear();                   // written: back to reading them
       nb.ruleOpen.clear(); nb.ruleWas.clear();
       drawRules();
-    }catch(e){ notify("could not reach the server: " + failWords(e), true); }
+      return true;
+    }catch(e){ notify("could not reach the server: " + failWords(e), true); return false; }
   }
 
   return {loadRules, drawRules, saveRules, ruleDirty};

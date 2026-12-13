@@ -730,7 +730,11 @@ function nbCoreWireSections(nb){
   nbCoreStage(nb, "briefing:memories", {
     count: () => nb.memDirty() ? 1 : 0,
     what: () => "the edited memories",
-    save: async () => { if (nb.memDirty()) await nb.saveMemory(true); await nb.loadMemory(nb.memGen); return ""; },
+    save: async () => {
+      const ok = !nb.memDirty() || await nb.saveMemory(true);
+      await nb.loadMemory(nb.memGen);
+      return ok ? "" : null;
+    },
     revert: async () => { nb.memEditing.clear(); await nb.loadMemory(nb.memGen); }});
   // The space's settings, while their form is in this notebook's Settings
   // view: another view picked, the form went back to the dialog and was

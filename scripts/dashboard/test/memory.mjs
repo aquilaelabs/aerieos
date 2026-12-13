@@ -430,6 +430,8 @@ writeFileSync(`${MEM}/clash.md`,
 // refusal's band the patient wait: a flat one ran out under load with the
 // save still in flight.
 await page.waitForFunction(() => !document.querySelector('[data-ssave="briefing:memories"]').disabled, null, { timeout: patience(10000) });
+const savedToasts = () => page.$$eval('#toast .tst .tmsg', ts => ts.filter(t => /saved: the session reads it/.test(t.textContent)).length);
+const savedBefore = await savedToasts();
 await page.click('[data-ssave="briefing:memories"]');
 await page.waitForFunction(() => !document.getElementById('memClash').hidden,
                            { timeout: patience(30000) });
@@ -439,6 +441,10 @@ ok(/changed on disk while you had it open/.test(await memBand()),
 ok(/what the session wrote/.test(await memBand()),
    '...showing what is there now, to read and copy from');
 ok(read('clash.md').includes('what the session wrote'), '...with nothing written');
+// The section's Save gives its button back in the same tick it would toast.
+await page.waitForFunction(() => !/Saving/.test(document.querySelector('[data-ssave="briefing:memories"]').textContent),
+                           null, { timeout: patience(10000) });
+ok(await savedToasts() <= savedBefore, '...and no toast says saved over the refusal');
 ok((await page.$eval(`#memList .mem:has(.mname:text-is("clash")) textarea[data-file]`, t => t.value))
      .includes('what the operator typed'),
    '...and the typing still in the editor, which is why there is no Keep theirs');
