@@ -253,5 +253,29 @@ class SendBySid(unittest.TestCase):
         self.assertEqual([(st["text"], bool(st.get("sent"))) for st in steps], [("two", True), ("three", False)])
 
 
+class NotebookRevert(unittest.TestCase):
+    """One revert across the roadmap and the tracker, under both locks at
+    once: it lands whole, and a lock taken again inside it does not stall."""
+    def test_both_halves_go_back_together(self):
+        import bugs
+        import notebook
+        from pathlib import Path
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        was = os.environ.get("AERIE_SLOT")
+        self.addCleanup(lambda: os.environ.pop("AERIE_SLOT", None) if was is None else os.environ.__setitem__("AERIE_SLOT", was))
+        os.environ["AERIE_SLOT"] = "1"
+        (Path(tmp) / "ws" / "alpha").mkdir(parents=True)
+        roadmap.configure(write_json=write_json, state=tmp, actor=lambda: "ann")
+        bugs.configure(write_json=write_json, state=tmp, workspace=str(Path(tmp) / "ws"))
+        notebook.configure(roadmap_mod=roadmap, bugs_mod=bugs)
+        self.assertTrue(notebook.begin("alpha", by=S).get("ok"))
+        roadmap.add("alpha", "the session's item", by=S)
+        bugs.add("alpha", "the session's bug", by=S)
+        got = notebook.revert("alpha")
+        self.assertTrue(got.get("ok"), got)
+        self.assertEqual((roadmap.load()["projects"].get("alpha"), bugs.payload("alpha")["bugs"]), ([], []))
+
+
 if __name__ == "__main__":
     unittest.main()
