@@ -1058,11 +1058,11 @@ async function nbDsCommitStaged(ds, part){
   // server answers with the record normalized, and an untouched half
   // compared against that read as edited (5 Oct).
   const keepLang = part === "pages" && nbDsLangDirty(ds), keepPages = part === "themes" && nbDsPagesDirty(ds);
-  let j;
-  try{
-    j = await postJSON("/api/design", {project, action: "save", language: lang, rev: nb.dsData.rev,
-                                                pages: pages.map(p => ({...p, id: p.id > 0 ? p.id : undefined}))});
-  }catch(e){ notify("design: " + failWords(e), true); return null; }
+  // Through the notebook's one poster (nbPoster): a refusal and an
+  // unreachable server said, this view's own write not read back as news.
+  const j = await nbPoster(nb, "/api/design", {proj: () => project, hold: false, conflict: x => x})(
+    {action: "save", language: lang, rev: nb.dsData.rev, pages: pages.map(p => ({...p, id: p.id > 0 ? p.id : undefined}))});
+  if (!j) return null;
   // Saved by somebody else since it was read: nothing is written and the
   // staged edits stay. Revert reads theirs; a second Save puts these over
   // it, knowingly, as the bugs' Save again does.
@@ -1078,7 +1078,6 @@ async function nbDsCommitStaged(ds, part){
       mine: rev => { nb.dsData = {...nb.dsData, rev}; nbDsCommitStaged(ds, part).then(() => nbCoreSyncSave(nb)); }});
     return null;
   }
-  if (j.error){ notify("design: " + j.error, true); return null; }
   // The saved pages come back with their ids, and a board keyed by a
   // temporary number is keyed by its id from here.
   if (part !== "themes"){

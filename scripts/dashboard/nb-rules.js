@@ -423,25 +423,26 @@ function nbRulesView({$, nb, project}){
   async function saveRules(force){
     if (!ruleDirty()) return true;
     const body = nb.rulePending || (nb.ruleData?.rules || []);
-    try{
-      const j = await postJSON("/api/rules", {project, action: "save", rules: body,
-                                              ...(nb.globalOffPending ? {globals_off: [...nb.globalOffPending]} : {}),
-                                              rev: nb.ruleData?.rev, ...(force === true ? {force: true} : {})});
-      // Somebody else wrote these rules while they were open here.
-      // Nothing is written and nothing typed is dropped: the staged copy
-      // stays, and the band puts the choice where the rules are.
-      if (j.conflict){ nb.ruleClash = j.conflict.current; drawRules(); return false; }
-      if (j.error){ notify(j.error, true); return false; }
-      nb.ruleClash = null;
-      nb.ruleData = j;
-      nb.rulePending = null;
-      nb.globalOffPending = null;
-      nb.ruleEditing.clear();                   // written: back to reading them
-      nb.ruleOpen.clear(); nb.ruleWas.clear();
-      drawRules();
-      return true;
-    }catch(e){ notify("could not reach the server: " + failWords(e), true); return false; }
+    // Through the notebook's one poster (nbPoster): a refusal said, an
+    // unreachable server said, this view's own write not read back as news.
+    const j = await postRules({action: "save", rules: body,
+                               ...(nb.globalOffPending ? {globals_off: [...nb.globalOffPending]} : {}),
+                               rev: nb.ruleData?.rev, ...(force === true ? {force: true} : {})});
+    if (!j || j.conflict) return false;
+    nb.ruleClash = null;
+    nb.ruleData = j;
+    nb.rulePending = null;
+    nb.globalOffPending = null;
+    nb.ruleEditing.clear();                   // written: back to reading them
+    nb.ruleOpen.clear(); nb.ruleWas.clear();
+    drawRules();
+    return true;
   }
+  // Somebody else wrote these rules while they were open here. Nothing is
+  // written and nothing typed is dropped: the staged copy stays, and the
+  // band puts the choice where the rules are.
+  const postRules = nbPoster(nb, "/api/rules", {proj: () => project, hold: false,
+    conflict: j => { nb.ruleClash = j.conflict.current; drawRules(); return j; }});
 
   return {loadRules, drawRules, saveRules, ruleDirty};
 }

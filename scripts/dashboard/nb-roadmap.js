@@ -770,13 +770,16 @@ async function nbRmReallySend($, nb){
 // the staged changes on it. Drawn from the answer instead, a staged add or
 // reword vanished while the bar still counted it unsaved, and Revert put
 // back an item ticked off since. True when it took the answer this way.
-function nbRmRebase($, nb, j){
+function nbRmRebase($, nb, j, force){
   if (!nb.roadmapPending.length || j.error) return false;
   if (j.rev !== undefined) nb.roadmapRev = j.rev;
   if (j.finished_n !== undefined) nb.roadmapFinishedN = j.finished_n;
   if (Array.isArray(j.items)) nb.roadmapWas = structuredClone(j.items);
   if (j.batch !== undefined) nb.noteBatch(j.batch);
-  nbRmRedraw($, nb); nbRmDrawFinished($, nb);
+  // Drawn again for this view's own write; a read the poll made leaves a
+  // box open in the list alone (a reword half typed, a box on its way in),
+  // as nbRmDraw does.
+  if (force || !nbRmBoxHolding($)){ nbRmRedraw($, nb); nbRmDrawFinished($, nb); }
   return true;
 }
 
@@ -796,7 +799,7 @@ function nbRmPost($, nb, body, quiet, now){
       // becomes what Revert puts back, and the list stays the page's own
       // copy with the staged changes on it. Drawn from the answer, a staged
       // add or reword vanished while the bar still counted it unsaved.
-      if (nbRmRebase($, nb, j)){ refresh(); return; }
+      if (nbRmRebase($, nb, j, true)){ refresh(); return; }
       nbRmDraw($, nb, j, true); refresh();
     },
   })(body, {now});
