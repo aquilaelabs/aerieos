@@ -61,6 +61,15 @@ class PackAgent(unittest.TestCase):
         self.assertIn("hello from a pack's agent", said)
         self.assertIn("hello back", said)
 
+    def test_an_agent_whose_conversation_was_not_found_is_said(self):
+        self.packs[:] = [("dunlin", "Dunlin", DUNLIN)]
+        self.assertEqual(transcripts.unfound("u_00000001", "web"), {})
+        tree = transcripts.WORKTREES / "web" / "u_00000001-dunlin"
+        d = self.tmp / "home" / transcripts._slug(tree) / "dunlin"
+        (d / "unfound.json").write_text(json.dumps({"expected": "~/.dunlin/x.jsonl", "at": 5}))
+        self.assertEqual(transcripts.unfound("u_00000001", "web"), {"dunlin": {"expected": "~/.dunlin/x.jsonl", "at": 5}})
+        self.assertEqual([r["id"] for r in transcripts.mine("u_00000001", ["web"])], ["conv-1"], "the note is no conversation")
+
     def test_a_conversation_whose_id_has_an_underscore_is_found_and_a_path_never(self):
         self.packs[:] = [("dunlin", "Dunlin", DUNLIN)]
         tree = transcripts.WORKTREES / "web" / "u_00000001-dunlin"

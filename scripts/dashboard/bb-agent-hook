@@ -275,11 +275,27 @@ def keep(agent, raw):
                 if os.path.isfile(cand):
                     src = cand
                     break
-    if not SID.fullmatch(sid) or not os.path.isfile(src):
-        return
     # Named as Claude Code names a tree's folder (every character not a
     # letter or a digit a dash), which claudesync knows a project's by.
     dest_dir = os.path.join(home, ".claude", "projects", re.sub(r"[^A-Za-z0-9]", "-", tree), agent)
+    # A conversation the pack says is at a place where there is none: said,
+    # beside the kept copies, where the controller reads them
+    # (transcripts.unfound), so a pack that names the wrong folder is seen
+    # at its first turn rather than as a Resume list quietly short; gone
+    # again once the copy is found. Every agent the same.
+    unfound = os.path.join(dest_dir, "unfound.json")
+    if SID.fullmatch(sid) and src and not os.path.isfile(src):
+        with contextlib.suppress(OSError):
+            os.makedirs(dest_dir, mode=0o700, exist_ok=True)
+            shown = "~" + src[len(home):] if src.startswith(home + os.sep) else src
+            with open(unfound + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump({"expected": shown, "at": int(time.time())}, fh)
+            os.replace(unfound + ".tmp", unfound)
+        return
+    if not SID.fullmatch(sid) or not os.path.isfile(src):
+        return
+    with contextlib.suppress(OSError):
+        os.unlink(unfound)
     try:
         os.makedirs(dest_dir, mode=0o700, exist_ok=True)
         tmp = os.path.join(dest_dir, f".bbsync-{sid}")  # claudesync passes these over

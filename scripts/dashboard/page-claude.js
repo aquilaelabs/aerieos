@@ -95,7 +95,7 @@ function loadRmConvs(name){
     try{
       const j = await getJSON("/api/transcripts?project=" + encodeURIComponent(name));
       if (rmConvs.project !== name) return;
-      rmConvs = j.error ? {project: name, rows: [], error: j.error} : {project: name, rows: j.rows || [], error: ""};
+      rmConvs = j.error ? {project: name, rows: [], error: j.error} : {project: name, rows: j.rows || [], error: "", unfound: j.unfound || {}};
     }catch(e){ if (rmConvs.project === name) rmConvs = {project: name, rows: [], error: "could not read your conversations: " + failWords(e)}; }
     if (resumeFor === name && !resumePick) placeResumeMenu();
   });
@@ -719,6 +719,11 @@ function placeResumeMenu(){
   // it has none, its agent and when; one press beside it, the picked one's
   // note under it (its first words where it has a label, or where they
   // were cut), and the way to all of them, in the notebook's Sessions view.
+  // A coding agent whose last turn here found no conversation where its
+  // pack says it keeps them: said under Resume, so its missing rows have a
+  // reason rather than the list being quietly short.
+  const unfoundLines = () => Object.entries(rmConvs.unfound || {}).map(([id, u]) =>
+    `<div class="rmfirst rmnote">${esc(agentOr(id).name)}'s conversations are not where its pack says (${esc(u.expected)}), so they cannot be listed or resumed here: its pack needs correcting.</div>`).join("");
   const convs = () => {
     if (rmConvs.project !== p.name || rmConvs.rows === null)
       return `<div class="rmstate">${rmConvs.error ? esc(rmConvs.error) : "Reading your conversations here…"}</div>`;
@@ -768,7 +773,7 @@ function placeResumeMenu(){
         mine.length ? `<div class="field rmgroup"><label class="rmtitle">Yours here</label>${mine.map(runningLine).join("")}</div>` : ""}${
         n.where !== "node" ? `<div class="field"><div class="rmstate bad">${esc(n.why)}</div></div>`
           : `<div class="field rmgroup"><label class="rmtitle">Start</label>${startBand()}</div>
-             <div class="field rmgroup"><label class="rmtitle">Resume</label>${convs()}</div>`}`)
+             <div class="field rmgroup"><label class="rmtitle">Resume</label>${convs()}${unfoundLines()}</div>`}`)
     + `<div class="foot"><span class="sp"></span><button type="button" data-rmclose>Close</button></div>`;
   // The same menu as the one up already is left where it is:
   // drawn again on every poll, its buttons were replaced under the

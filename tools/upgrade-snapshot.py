@@ -121,7 +121,8 @@ NOT_IN_SNAPSHOT = {
 # for a person, another program's file.
 NOT_STATE = ("agent-words.json", "bbapp.json", "bbtool.json", "bundle.json", "diagnostics.json",
              "fresh.json", "history.json", "index.json", "manifest.json", "package-lock.json", "seed.json",
-             "toolchains.json", "vm-images.json", "service-images.json", "lab-record.json", "runner-pins.json")
+             "toolchains.json", "vm-images.json", "service-images.json", "lab-record.json", "runner-pins.json",
+             "unfound.json")
 
 
 def totp(secret, at=None):

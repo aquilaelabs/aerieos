@@ -374,6 +374,25 @@ def _files(uid, project):
                 yield f, agent
 
 
+def unfound(uid, project):
+    """{agent: {expected, at}} for each coding agent whose last turn here
+    found no conversation where its pack says it keeps one: the note the
+    agent hook leaves beside its kept copies (bb-agent-hook keep), and takes
+    away once one is found. What the Start dialog says under Resume, so a
+    pack naming the wrong folder is seen rather than a list quietly short."""
+    out = {}
+    for d in _dirs(uid, project):
+        for agent in others():
+            f = d / agent / "unfound.json"
+            try:
+                got = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(got, dict) and int(got.get("at") or 0) > int((out.get(agent) or {}).get("at") or 0):
+                out[agent] = {"expected": str(got.get("expected") or "")[:300], "at": int(got.get("at") or 0)}
+    return out
+
+
 def agent_of(f):
     """The coding agent a conversation's file is with: its folder says."""
     return f.parent.name if f.parent.name in others() else OWN_AGENT

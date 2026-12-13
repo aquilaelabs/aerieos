@@ -12723,7 +12723,8 @@ class Handler(BaseHTTPRequestHandler):
         # the project, each with whose it is (the Sessions view's Make visible).
         names = {u["uid"]: u["name"] for u in users.all_users()}
         return self._json({"project": name, "rows": transcripts.mine(uid, [name]),
-                           "visible": transcripts.visible(uid, name, lambda u: names.get(u, u))})
+                           "visible": transcripts.visible(uid, name, lambda u: names.get(u, u)),
+                           "unfound": transcripts.unfound(uid, name)})
 
     def _transcripts(self, req):
         """POST /api/transcripts {project, id, action}: one of the signed-in
