@@ -36,7 +36,8 @@ class Target(unittest.TestCase):
         self.assertIn("already for 0.5.4", roadmap.set_target("alpha", rid, "0.5.4")["error"])
         self.assertTrue(roadmap.set_target("alpha", rid, "").get("ok"))
         self.assertNotIn("target", self.row(rid))
-        ev = [e for e in roadmap.history("alpha") if e.get("act") == "target"]
+        # Oldest first, as they were made: history() is newest first.
+        ev = [e for e in reversed(roadmap.history("alpha")) if e.get("act") == "target"]
         self.assertEqual([(e["target"], e.get("was", "")) for e in ev][-3:],
                          [("0.6.0", ""), ("0.5.4", "0.6.0"), ("", "0.5.4")], ev)
 

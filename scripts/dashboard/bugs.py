@@ -140,7 +140,9 @@ _tracker = tracker.Tracker(
     find_keys=("text", "note", "act"),
     # Every logged change moves `revn` too: see revisions() for why the
     # history's length is not enough.
-    counts_revn=True)
+    counts_revn=True,
+    # The undo's ids start B-, and a report is named as everywhere: B7.
+    letter="B", label=lambda n: f"B{n}")
 
 SEVERITIES = ("low", "medium", "high", "critical")
 # Whether it reproduces, beside how: every time, now and then, the
@@ -173,6 +175,12 @@ FIELDS = ("area", "repro", "expected", "actual", "notes")
 
 def load():
     return _tracker.load()
+
+
+def undo(project, eid, by="you"):
+    """Take back one change to the tracker by its event id (B-...):
+    tracker.Tracker.undo."""
+    return _tracker.undo(project, eid, by=by)
 
 
 def save(d):

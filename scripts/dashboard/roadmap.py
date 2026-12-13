@@ -145,7 +145,9 @@ _tracker = tracker.Tracker(
     sections=("unsaved",),
     # The rows going back is a change to the list like any other.
     on_revert=lambda d, project: _touch(d, project),
-    view=lambda b: _batch_view(b))
+    view=lambda b: _batch_view(b),
+    # The undo's ids start R-, and a row is named as everywhere: R12.
+    letter="R", label=lambda n: ids.label("roadmap", n))
 
 # What is kept and what a session is sent are two things (the operator, 29
 # Sep): the list keeps what there is to do, and a session's prompt carries
@@ -189,6 +191,12 @@ def _clean(text, multiline=True, max_lines=None):
 
 def load():
     return _tracker.load()
+
+
+def undo(project, eid, by="you"):
+    """Take back one change to the list by its event id (R-...), and every
+    other event written with it: tracker.Tracker.undo."""
+    return _tracker.undo(project, eid, by=by)
 
 
 def save(d):

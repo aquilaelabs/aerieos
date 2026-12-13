@@ -23,6 +23,7 @@ module later (its file, its writer, who is asking) is handed over as a call
 that looks the module's name up when it runs.
 """
 import json
+import secrets
 import os
 import sys
 import time
@@ -41,6 +42,10 @@ def _view(b):
     """An open batch as the status poll reads it."""
     return {"at": b.get("at", 0), "by": b.get("by", ""),
             "changes": len(b.get("events") or [])}
+
+
+# How many of a list's newest events keep the row an undo puts back.
+KEEP_BEFORE = 100
 
 
 class Tracker:
@@ -68,7 +73,8 @@ class Tracker:
 
     def __init__(self, *, file, lock, save, number, actor, limit, keep,
                  coalesce, noun, already_open, find_keys, sections=(),
-                 counts_revn=False, on_revert=None, view=None):
+                 counts_revn=False, on_revert=None, view=None, letter="",
+                 label=None):
         self.file, self.lock, self.save = file, lock, save
         self.number, self.actor = number, actor
         self.limit, self.keep, self.coalesce = limit, keep, coalesce
@@ -76,6 +82,11 @@ class Tracker:
         self.find_keys, self.sections = tuple(find_keys), tuple(sections)
         self.counts_revn, self.on_revert = counts_revn, on_revert
         self.view = view or _view
+        # The undo: an event's id starts with the list's letter (R, B), and
+        # `label(n)` names a row in a refusal (R12, B7).
+        self.letter = letter
+        self.label = label or (lambda n: f"{letter}{n}")
+
 
     # ---- the file ----------------------------------------------------------
 
@@ -88,6 +99,7 @@ class Tracker:
             if isinstance(d, dict) and isinstance(d.get("projects"), dict):
                 for k in self.sections:
                     d.setdefault(k, {})
+                d.pop("_op", None)             # the last change's op, written with it
                 return d
             # There and not what this wrote: kept, as one that is not JSON
             # is, before the next save writes the empty one over it.
@@ -124,12 +136,15 @@ class Tracker:
 
     def trim(self, h):
         """A project's log cut to its last limit() events, in place, less the
-        older ones keep() holds on to."""
+        older ones keep() holds on to; and the rows an undo puts back kept on
+        the newest KEEP_BEFORE alone, since a row can be long and the log is
+        read whole with the list."""
         limit = self.limit()
-        if len(h) <= limit:
-            return
-        cut = len(h) - limit
-        h[:cut] = [e for e in h[:cut] if self.keep(e)]
+        if len(h) > limit:
+            cut = len(h) - limit
+            h[:cut] = [e for e in h[:cut] if self.keep(e)]
+        for e in h[:-KEEP_BEFORE]:
+            e.pop("before", None)
 
     def log(self, d, project, by, ev):
         """Record one event, in the history or in an open batch.
@@ -157,6 +172,7 @@ class Tracker:
               # ...credited to the agent and account that asked, not to the
               # dashboard's own agent and the person approving.
               **pending.replay_as(), **ev}
+        ev.update(self._undoable(d, project, ev))
         b = d.get("batch", {}).get(project)
         if b is not None and ev["by"] == b.get("by", agents.SESSION_WORD) and b.get("seat") in (None, self.seat(by, ev)):
             b.setdefault("events", []).append(ev)
@@ -170,6 +186,84 @@ class Tracker:
         h.append(ev)
         self.trim(h)
 
+    # ---- the undo ----------------------------------------------------------
+    # Every event carries its own id (eid), the op it was written in (the
+    # events of one change share it: a step moved between items is two
+    # events and one op), and the row it changed as it stood before (the
+    # row and its place, or None for a row it made). The file on disk still
+    # holds that state while the change is being logged, since the save
+    # comes after the log, so the row is read from there.
+
+    def _undoable(self, d, project, ev):
+        if not self.letter or ev.get("id") is None:
+            return {}
+        taken = {e.get("eid") for e in self._events(d, project)}
+        eid = ""
+        while not eid or eid in taken:
+            eid = f"{self.letter}-{secrets.token_hex(3)}"
+        # The op rides on the loaded file itself, which is one object for
+        # one locked change; load() drops it, so the next change starts its own.
+        op = d.setdefault("_op", eid)
+        rid = self.number(ev.get("id"))
+        rows = self.load()["projects"].get(project) or []
+        at = next((i for i, r in enumerate(rows) if self.number(r.get("id")) == rid), None)
+        return {"eid": eid, "op": op,
+                "before": {"row": json.loads(json.dumps(rows[at])) if at is not None else None,
+                           "at": at if at is not None else len(rows)}}
+
+    @staticmethod
+    def _events(d, project):
+        return [*(d.get("history", {}).get(project) or []),
+                *((d.get("batch", {}).get(project) or {}).get("events") or [])]
+
+    def undo(self, project, eid, by="you"):
+        """Take back one change: every event of the op the event `eid` was
+        written in, each row put back as it stood before it. Refused, with
+        the change named, where a later change touched one of those rows
+        (putting the row back would take that change with it), and where the
+        log no longer keeps the row as it was. The undo is itself logged, so
+        it can be undone. {ok, undid, eid} or {error}."""
+        with self.lock:
+            d = self.load()
+            evs = self._events(d, project)
+            hit = next((e for e in evs if e.get("eid") == eid), None)
+            if hit is None:
+                return {"error": f"no change {eid} in {self.noun}'s log: aerie history lists them with their ids"}
+            op = [e for e in evs if e.get("op") == hit.get("op")]
+            if any(not isinstance(e.get("before"), dict) for e in op):
+                return {"error": f"{eid} is older than the log keeps rows for: change it back by hand"}
+            last = max(evs.index(e) for e in op)
+            rows_of = {self.number(e.get("id")) for e in op}
+            later = next((e for e in evs[last + 1:] if self.number(e.get("id")) in rows_of), None)
+            if later is not None:
+                return {"error": f"{self.label(self.number(later.get('id')))} was changed after {eid}, by "
+                                 f"{later.get('who') or later.get('by', '')} ({later.get('eid') or later.get('act', '')}): "
+                                 "undo that first, or change it back by hand"}
+            first = {}
+            for e in op:                       # each row as it stood before the op's first event on it
+                first.setdefault(self.number(e.get("id")), e["before"])
+            rows = d["projects"].setdefault(project, [])
+            for rid, before in first.items():
+                rows[:] = [r for r in rows if self.number(r.get("id")) != rid]
+            d.pop("_op", None)             # the undo is an op of its own
+            for rid, before in sorted(first.items(), key=lambda kv: kv[1].get("at", 0)):
+                if before.get("row") is not None:
+                    rows.insert(min(int(before.get("at") or 0), len(rows)), before["row"])
+            d["projects"][project] = rows
+            # Logged per row, the rows as they stood before the undo read
+            # from the file as every event's are, so the undo is undone the
+            # same way.
+            undone = None
+            for rid, before in first.items():
+                text = ((before.get("row") or {}).get("text") or (before.get("row") or {}).get("title")
+                        or next((e.get("text") for e in op if self.number(e.get("id")) == rid), ""))
+                self.log(d, project, by, {"act": "undo", "id": rid, "text": text, "undoes": hit.get("op") or eid})
+                undone = undone or self._events(d, project)[-1].get("eid")
+            if self.on_revert:
+                self.on_revert(d, project)
+            self.save(d)
+        return {"ok": True, "undid": eid, "eid": undone}
+
     def history(self, project, limit=None, since=None, find=None):
         """What has happened here, newest first, optionally narrowed: to the
         events at or after `since`, to those with `find` in one of
@@ -178,7 +272,9 @@ class Tracker:
             h = self.load().get("history", {}).get(project) or []
         # Sorted, not merely reversed: a batch's events are written at commit,
         # so the order they sit in the file is not the order they happened in.
-        out = sorted(h, key=lambda e: -e.get("at", 0))
+        # Ties newest first, as the log was written: two changes in one
+        # second listed oldest first, under the newer.
+        out = sorted(reversed(h), key=lambda e: -e.get("at", 0))
         if since is not None:
             cut = self.number(since)
             if cut is not None:
