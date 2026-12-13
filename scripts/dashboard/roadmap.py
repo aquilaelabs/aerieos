@@ -1124,7 +1124,7 @@ def reopen(project, item_id, by="you", who=""):
         # version shipped stays in that version's record, and more work on it
         # is a new item.
         rel = last_release(project)
-        when = max((e.get("at", 0) for e in d.get("history", {}).get(project) or []
+        when = max((e.get("at", 0) for e in _events(d, project)
                     if _int(e.get("id")) == item_id and e.get("act") == "done" and e.get("step") is None), default=0)
         if rel and when and when < rel[1]:
             return {"error": f"R{item_id} was finished before {rel[0]} was released and shipped with it: "
@@ -1825,7 +1825,7 @@ def restore(project, item_id, at=None, by="you", who=""):
             return {"error": f"{MAX_OPEN} open items is the limit: finish, "
                              "park or drop some first"}
         want = _int(at)
-        evs = [e for e in (d.get("history", {}).get(project) or [])
+        evs = [e for e in _events(d, project)
                if e.get("act") == "remove" and e.get("step") is None
                and _int(e.get("id")) == item_id and isinstance(e.get("row"), dict)
                and (want is None or e.get("at") == want)]

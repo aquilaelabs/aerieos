@@ -301,6 +301,10 @@ class Tracker:
             b = d["batch"][project]
             d["projects"][project] = b.get("rows") or []
             del d["batch"][project]
+            # The rows went back, which is a change an open tab must hear
+            # about: the count it is told by moves, as every write moves it.
+            if self.counts_revn:
+                d.setdefault("revn", {})[project] = int(d.get("revn", {}).get(project) or 0) + 1
             if self.on_revert:
                 self.on_revert(d, project)
             self.save(d)

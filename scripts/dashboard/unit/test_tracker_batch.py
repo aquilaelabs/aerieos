@@ -198,5 +198,37 @@ class Unlogged(unittest.TestCase):
         self.assertEqual(len([e for e in roadmap.history("alpha") if e["act"] == "moved"]), 2)
 
 
+class InsideABatch(unittest.TestCase):
+    """What a batch did is read with the history: an item dropped inside an
+    open batch is put back by restore before the batch commits; and a bugs
+    revert moves the count an open tab is told by."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        roadmap.configure(write_json=write_json, state=self.tmp, actor=lambda: "ann")
+        was = os.environ.get("AERIE_SLOT")
+        self.addCleanup(lambda: os.environ.pop("AERIE_SLOT", None) if was is None else os.environ.__setitem__("AERIE_SLOT", was))
+        os.environ["AERIE_SLOT"] = "1"
+
+    def test_an_item_dropped_inside_a_batch_is_restored(self):
+        n = roadmap.add("alpha", "a goal", by=S)["item"]["id"]
+        roadmap.begin("alpha")
+        roadmap.remove("alpha", n, by=S)
+        got = roadmap.restore("alpha", n, by=S)
+        self.assertTrue(got.get("ok"), got)
+        self.assertIn("a goal", [r["text"] for r in roadmap.load()["projects"]["alpha"]])
+
+    def test_a_bugs_revert_moves_the_count(self):
+        import bugs
+        from pathlib import Path
+        (Path(self.tmp) / "ws" / "alpha").mkdir(parents=True)
+        bugs.configure(write_json=write_json, state=self.tmp, workspace=str(Path(self.tmp) / "ws"))
+        bugs.begin("alpha")
+        bugs.add("alpha", "a slip", by=S)
+        before = bugs.revisions().get("alpha")
+        self.assertTrue(bugs.revert("alpha").get("ok"))
+        self.assertNotEqual(bugs.revisions().get("alpha"), before)
+
+
 if __name__ == "__main__":
     unittest.main()
