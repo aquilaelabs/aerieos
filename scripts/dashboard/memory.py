@@ -102,8 +102,10 @@ def _log(project, by, ev):
         h = d["projects"].setdefault(project, [])
         h.append({"at": int(time.time()),
                   "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
-                  **_by_whom(), **ev})
+                  **_by_whom(), **ev, **_undo_fields(ev)})
         del h[:-MAX_HISTORY]
+        for e in h[:-KEEP_BEFORE]:
+            e.pop("before", None)
         try:
             write_json(LOG_FILE, d)
         except OSError:
@@ -126,7 +128,9 @@ def history(project, who, limit=None, since=None, find=None):
             h = (d.get("projects") or {}).get(project) or []
         except (OSError, ValueError):
             h = []
-    out = sorted((e for e in h if isinstance(e, dict) and e.get("who") == who),
+    # Without the texts an undo puts back: those stay in the log.
+    out = sorted(({k: v for k, v in e.items() if k != "before"}
+                  for e in reversed(h) if isinstance(e, dict) and e.get("who") == who),
                  key=lambda e: -e.get("at", 0))
     if since is not None:
         try:
@@ -500,8 +504,105 @@ def _serialized(fn):
         lockdir.mkdir(parents=True, exist_ok=True)
         key = hashlib.sha256(str(d).encode()).hexdigest()[:16]
         with statefile.locked(lockdir / key):
-            return fn(project, *a, **kw)
+            # The folder as it stood, for the undo: the write's log line
+            # carries what it changed from (_log), read inside the lock.
+            _undo_tl.pre = (d, _snapshot(d))
+            try:
+                return fn(project, *a, **kw)
+            finally:
+                _undo_tl.pre = None
     return held
+
+
+# ---- the undo -------------------------------------------------------------------
+# A memory write is logged with every file it changed as it stood before and
+# a digest of it after (the memory and the index both, where it touched
+# both), so it is taken back by its id: the files put back, refused where a
+# later notebook change touched one of them, or where the file is no longer
+# what the write left (a coding agent writes its memories to the files
+# directly, with no event here). Read as the memories are: an account undoes
+# the changes to its own.
+_undo_tl = threading.local()
+KEEP_BEFORE = 50
+
+
+def _snapshot(d):
+    out = {}
+    try:
+        for p in sorted(d.glob("*.md"))[:MAX_FILES + 1]:
+            if p.is_file() and not p.is_symlink() and p.stat().st_size <= MAX_BYTES:
+                out[p.name] = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        pass
+    return out
+
+
+def _digest(text):
+    return None if text is None else hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _undo_fields(ev):
+    """The id and the files changed, for an event logged inside a write."""
+    import secrets
+    pre = getattr(_undo_tl, "pre", None)
+    if not pre or pre[0] is None:
+        return {}
+    d, before = pre
+    after = _snapshot(d)
+    changed = sorted(n for n in set(before) | set(after) if before.get(n) != after.get(n))
+    if not changed:
+        return {}
+    eid = f"M-{secrets.token_hex(3)}"
+    return {"eid": eid, "op": eid, "files": changed,
+            "before": {n: before.get(n) for n in changed},
+            "after": {n: _digest(after.get(n)) for n in changed}}
+
+
+@_serialized
+def undo(project, eid, home=None, by="you"):
+    """Take back one memory change by its id (M-...), to the asking
+    account's own memories: each file it changed put back as it was."""
+    d = memory_dir(project, home)
+    who = _by_whom().get("who", "")
+    if d is None:
+        return {"error": f"not a space: {project}"}
+    if LOG_FILE is None or not who:
+        return {"error": "no log to undo from"}
+    with _log_lock:
+        try:
+            h = (json.loads(LOG_FILE.read_text()).get("projects") or {}).get(project) or []
+        except (OSError, ValueError):
+            h = []
+    mine = [e for e in h if isinstance(e, dict) and e.get("who") == who]
+    hit = next((i for i, e in enumerate(mine) if e.get("eid") == eid), None)
+    if hit is None:
+        return {"error": f"no change {eid} to your memories here: aerie history lists them with their ids"}
+    ev = mine[hit]
+    if not isinstance(ev.get("before"), dict):
+        return {"error": f"{eid} is older than the log keeps memories for: change it back by hand"}
+    files = set(ev.get("files") or [])
+    later = next((e for e in mine[hit + 1:] if files & set(e.get("files") or [])), None)
+    if later is not None:
+        return {"error": f"{', '.join(sorted(files & set(later.get('files') or [])))} changed after {eid} "
+                         f"({later.get('eid') or later.get('act', '')}): undo that first"}
+    now = _snapshot(d)
+    for n in sorted(files):
+        if _digest(now.get(n)) != (ev.get("after") or {}).get(n):
+            return {"error": f"{n} is not what {eid} left: it was written since, outside the notebook "
+                             "(a session's own memory tool writes the files directly); change it by hand"}
+    try:
+        for n, text in ev["before"].items():
+            p = _target(d, n) if n != INDEX else d / INDEX
+            if p is None:
+                continue
+            if text is None:
+                p.unlink(missing_ok=True)
+            else:
+                _write(p, text)
+    except OSError as e:
+        return {"error": f"could not put {eid} back: {e}"}
+    _log(project, by, {"act": "undo", "text": ", ".join(sorted(files)), "undoes": eid})
+    return {"ok": True, "undid": eid}
 
 
 def _conflict(p, rev, what):

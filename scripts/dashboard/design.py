@@ -43,6 +43,7 @@ from records import design_slug as _slug  # noqa: E402
 
 WORKSPACE = None
 FILE = None
+LOG_FILE = None   # design-log.json beside it, from configure()
 write_json = None
 git_env = None
 
@@ -338,6 +339,7 @@ _HEX = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 
 def configure(*, workspace, state, write_json, git_env=None):
     globals().update(WORKSPACE=Path(workspace), FILE=Path(state) / "designs.json",
+                     LOG_FILE=Path(state) / "design-log.json",
                      write_json=write_json, git_env=git_env)
     # The approval queue (roadmap #27): a session's save under ask waits
     # for the operator, who approves it on the notebook, and it lands then.
@@ -1331,11 +1333,96 @@ def save(project, req, who=""):
             if p["id"] in seen:
                 return {"error": "two pages carry one id"}, 400
             seen.add(p["id"])
+        prev = d.get(project)
         d[project] = {"language": lang, "pages": pages, "next": nxt,
                       "by": str(who or ""), "at": int(time.time())}
         write_json(FILE, d)
         rev = _rev(d, project)
+        _log(project, who, {"act": "save", "text": _summary(lang, pages)}, prev)
     return {"ok": True, "language": lang, "pages": pages, "rev": rev}, 200
+
+
+# ---- its log and its undo ------------------------------------------------------
+# The design had no log: a save replaced the whole record and nothing said
+# who, when or what was there before. Kept beside it in a file of its own
+# (the record file is keyed by space), each save an event with its id (D-...)
+# and the record as it stood, so the last save is taken back by its id like
+# any change to the notebook.
+MAX_LOG = 100
+KEEP_BEFORE = 20
+
+
+def _summary(lang, pages):
+    themes = lang.get("themes") or []
+    return (f"{len(themes)} theme{'' if len(themes) == 1 else 's'}, "
+            f"{len(pages)} page{'' if len(pages) == 1 else 's'}")
+
+
+def _log_load():
+    try:
+        with open(LOG_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _log(project, who, ev, before):
+    """One event, with the record as it stood before: called inside the
+    design's lock, after its write."""
+    import secrets
+    d = _log_load()
+    h = d.setdefault(project, [])
+    taken = {e.get("eid") for e in h}
+    eid = ""
+    while not eid or eid in taken:
+        eid = f"D-{secrets.token_hex(3)}"
+    h.append({"at": int(time.time()), "by": agents.SESSION_WORD if who == agents.SESSION_WORD else "you",
+              "who": str(who or "") if who != agents.SESSION_WORD else "", **pending.replay_as(),
+              "eid": eid, "op": eid, "key": "design", **ev,
+              "before": {"rec": json.loads(json.dumps(before)) if isinstance(before, dict) else None}})
+    del h[:-MAX_LOG]
+    for e in h[:-KEEP_BEFORE]:
+        e.pop("before", None)
+    write_json(LOG_FILE, d)
+    return eid
+
+
+def history(project, limit=None):
+    """The design's saves, newest first, without the records they carry."""
+    with statefile.locked(FILE):
+        h = list(_log_load().get(project) or [])
+    out = [{k: v for k, v in e.items() if k != "before"} for e in reversed(h)]
+    return out[:limit] if limit else out
+
+
+def undo(project, eid, who="you"):
+    """Take back one save by its id: the record put back as it stood before
+    it, refused once another save landed since (putting it back would take
+    that one with it). The undo is a save of its own, logged, so it is
+    undone the same way. (payload, status)."""
+    with statefile.locked(FILE):
+        h = _log_load().get(project) or []
+        hit = next((i for i, e in enumerate(h) if e.get("eid") == eid), None)
+        if hit is None:
+            return {"error": f"no change {eid} in the design's log: aerie history lists them with their ids"}, 400
+        if not isinstance(h[hit].get("before"), dict):
+            return {"error": f"{eid} is older than the log keeps the design for: change it back by hand"}, 400
+        if hit != len(h) - 1:
+            later = h[-1]
+            return {"error": f"the design was saved after {eid}, by {later.get('who') or later.get('by', '')} "
+                             f"({later.get('eid', '')}): undo that first"}, 409
+        d = _load()
+        prev = d.get(project)
+        rec = h[hit]["before"]["rec"]
+        if rec is None:
+            d.pop(project, None)
+        else:
+            d[project] = rec
+        write_json(FILE, d)
+        now = _record(d, project)
+        new = _log(project, who, {"act": "undo", "text": _summary(now["language"], now["pages"]), "undoes": eid}, prev)
+    return {"ok": True, "undid": eid, "eid": new, "rev": _rev(_load(), project)}, 200
 
 
 def write_file(project, who=""):

@@ -75,6 +75,7 @@ if _here not in sys.path:
     sys.path.insert(0, _here)
 import statefile  # noqa: E402
 import agents  # noqa: E402
+import nbundo  # noqa: E402
 import pending  # noqa: E402
 import share  # noqa: E402
 # The shell reader the guard on a node uses too (scripts/lib, which a node
@@ -302,6 +303,7 @@ def load():
         with open(FILE) as f:
             d = json.load(f)
         if isinstance(d, dict) and isinstance(d.get("projects"), dict):
+            d.pop("_op", None)             # the last change's op, written with it
             return d
     except (OSError, ValueError):
         pass
@@ -579,15 +581,23 @@ def replace(project, rules, rev=None, force=False):
             return {"conflict": True, "rev": cur,
                     "error": "these rules changed while you had them open: a session or "
                              "another person wrote to them"}
-        before = {x.get("name") for x in (_project(d, project).get("rules") or [])}
-        now = {x["name"] for x in keep}
+        was = {x.get("name"): x for x in (_project(d, project).get("rules") or [])}
+        before, now = set(was), {x["name"] for x in keep}
+        # One event a rule the save changed, each undone by itself:
+        # a reword from the tab logged nothing about what it changed, only
+        # that so many were kept. Each its own op: a Save of three
+        # changes is three undos.
+        def one(ev):
+            d.pop("_op", None)
+            _log(d, project, "you", ev)
         for n in sorted(now - before):
-            _log(d, project, "you", {"act": "add", "name": n})
+            one({"act": "add", "name": n, "text": next(x["text"] for x in keep if x["name"] == n)[:200]})
         for n in sorted(before - now):
-            _log(d, project, "you", {"act": "remove", "name": n})
-        if now & before:
-            _log(d, project, "you", {"act": "save", "name": "",
-                                     "text": f"{len(now & before)} kept"})
+            one({"act": "remove", "name": n, "text": str(was[n].get("text") or "")[:200]})
+        for x in keep:
+            if x["name"] in before and x != was[x["name"]]:
+                one({"act": "edit", "name": x["name"], "text": x["text"][:200],
+                     "was": str(was[x["name"]].get("text") or "")[:200]})
         _project(d, project)["rules"] = keep
         save(d)
     return {"ok": True, "n": len(keep)}
@@ -601,11 +611,22 @@ def _log(d, project, by, ev):
     the record and the change land together or neither does. Same shape as
     roadmap.py's, since one merged history is what `aerie history` reads."""
     h = d.setdefault("history", {}).setdefault(project, [])
+    # The undo (nbundo.py): an event naming a rule carries its id, its op
+    # and the rule as the file still holds it before the save.
+    # Only a change to one of this list's own rules: switching a global
+    # rule off here names a rule kept elsewhere.
+    if ev.get("name") and "key" not in ev and ev.get("act") in ("add", "edit", "remove"):
+        ev = {**ev, "key": ev["name"]}
+    ev = {**ev, **nbundo.stamp(d, project, ev, letter="U", events=h,
+                               disk_records=list(((load().get("projects") or {}).get(project) or {}).get("rules") or []),
+                               key_of=lambda r: r.get("name"))}
     h.append({"at": int(time.time()),
               "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
               **_by_whom(),
               **({"approved": True} if pending.replaying() else {}), **pending.replay_as(), **ev})
     del h[:-MAX_HISTORY]
+    nbundo.trim(h)
+    return h[-1].get("eid")
 
 
 def history(project, limit=None, since=None, find=None):
@@ -621,6 +642,20 @@ def history(project, limit=None, since=None, find=None):
                        for k in ("name", "text", "why", "act"))]
     rows.sort(key=lambda r: -r.get("at", 0))
     return rows[:limit] if limit else rows
+
+
+def undo(project, eid, by="you"):
+    """Take back one change to a space's rules by its event id (U-...), and
+    every other event written with it (nbundo.py)."""
+    with _lock:
+        d = load()
+        h = (d.get("history") or {}).get(project) or []
+        r = nbundo.undo(d, project, eid, events=h, records=_project(d, project).setdefault("rules", []),
+                        key_of=lambda x: x.get("name"), label=lambda k: f"the rule {k}",
+                        log=lambda ev: _log(d, project, by, ev), noun="the rules")
+        if r.get("ok"):
+            save(d)
+    return r
 
 
 def add(project, name, text, paths="", words="", by=agents.SESSION_WORD, doc="", check="", refuse="", replaces="", why=""):

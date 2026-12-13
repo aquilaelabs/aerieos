@@ -217,8 +217,44 @@ def history(project, limit=30):
     out = []
     for line in r.stdout.splitlines():
         h, by, at, subject = (line.split("\0") + ["", "", "", ""])[:4]
-        out.append({"commit": h, "by": by, "at": int(at or 0), "what": subject})
+        out.append({"commit": h, "eid": f"W-{h}", "by": by, "at": int(at or 0), "what": subject})
     return out
+
+
+def undo(project, commit, who=None):
+    """Take back one change to the wiki, named by its commit (the wiki's
+    History lists them; aerie history names them W-HASH): each page it
+    changed put back as it stood before it, through save and remove, so the
+    undo is a commit of its own and is undone the same way. Refused where a
+    page was changed since (putting it back would take that change with it).
+    The notebook's one undo, on git's own record."""
+    c = str(commit or "").removeprefix("W-")
+    if not re.fullmatch(r"[0-9a-f]{4,40}", c):
+        raise Refused(f"{commit} is not one of the wiki's changes: its History lists them")
+    with _locked(project):
+        r = _git(project, "rev-parse", "-q", "--verify", f"{c}^{{commit}}", check=False)
+        if r.returncode != 0:
+            raise Refused(f"no change {commit} in the wiki's history")
+        full = r.stdout.strip()
+        files = [f for f in _git(project, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", full).stdout.split()
+                 if f.endswith(".md")]
+        if not files:
+            raise Refused(f"{commit} changed no page")
+        plan = []
+        for f in files:
+            after = _git(project, "rev-parse", "-q", "--verify", f"{full}:{f}", check=False)
+            after = after.stdout.strip() if after.returncode == 0 else ""
+            if _blob(project, f) != after:
+                raise Refused(f"{title_of(f)!r} was changed after {commit}: undo that first, or change it by hand")
+            before = _git(project, "show", f"{full}^:{f}", check=False)
+            plan.append((f, before.stdout if before.returncode == 0 else None, after))
+    out = []
+    for f, text, now in plan:
+        if text is None:
+            out.append(remove(project, f[:-3], now, who, f"undo {c[:7]}"))
+        else:
+            out.append(save(project, f[:-3], text, now, who, f"undo {c[:7]}"))
+    return {"ok": True, "undid": f"W-{c[:7]}", "pages": [title_of(f) for f, _, _ in plan]}
 
 
 # ---- writing -------------------------------------------------------------------
