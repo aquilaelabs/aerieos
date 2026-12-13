@@ -113,7 +113,7 @@
  "scripts/dashboard/unit/test_version_forward.py": 1,
  "scripts/deploy-key": 1,
  "scripts/lib/boot.sh": 1,
- "scripts/lib/bug-verbs.py": 6,
+ "scripts/lib/bug-verbs.py": 5,
  "scripts/lib/codemap.py": 3,
  "scripts/lib/gradle-local-build.gradle": 3,
  "scripts/lib/lint-checks.py": 16,

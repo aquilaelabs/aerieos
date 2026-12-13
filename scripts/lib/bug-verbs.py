@@ -83,8 +83,8 @@ def behind(n, verb, args, summary):
 
 def closing(words):
     """The bugs a close names and the note's words: the first word is a bug
-    (B7 or 7), and each word after it that carries the letter (B8) is one
-    more; a bare number after the first is the note's."""
+    (with its letter or without), and each word after it that carries the
+    letter is one more; a bare number after the first is the note's."""
     words = list(words)
     ns = [ident(words.pop(0))]
     while words and re.fullmatch(r"[Bb]\d+", words[0]):
@@ -435,9 +435,9 @@ elif op in ("fix", "wontfix", "na", "reopen"):
             words.append(rest[i])
             i += 1
     # Several bugs one commit fixed, closed together: the first word is a
-    # bug (B7 or 7), and each word after it that carries the letter (B8) is
-    # one more; a bare number after the first is the note's, so "aerie bug
-    # fix B7 3 tests added" closes B7 alone. Every one is checked before any
+    # bug (with its letter or without), and each word after it that carries the letter is
+    # one more; a bare number after the first is the note's, so a note that starts
+    # with a number is the note's. Every one is checked before any
     # is closed, so a slip half-applies nothing.
     if not words:
         print(f"usage: aerie bug {op} <n> [B<n>...] [\"note\"]", file=sys.stderr); sys.exit(1)

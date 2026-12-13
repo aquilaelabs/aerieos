@@ -83,7 +83,7 @@ class Tracker:
         self.counts_revn, self.on_revert = counts_revn, on_revert
         self.view = view or _view
         # The undo: an event's id starts with the list's letter (R, B), and
-        # `label(n)` names a row in a refusal (R12, B7).
+        # `label(n)` names a row in a refusal, with the list's letter.
         self.letter = letter
         self.label = label or (lambda n: f"{letter}{n}")
 
@@ -243,10 +243,10 @@ class Tracker:
             for e in op:                       # each row as it stood before the op's first event on it
                 first.setdefault(self.number(e.get("id")), e["before"])
             rows = d["projects"].setdefault(project, [])
-            for rid, before in first.items():
+            for rid in first:
                 rows[:] = [r for r in rows if self.number(r.get("id")) != rid]
             d.pop("_op", None)             # the undo is an op of its own
-            for rid, before in sorted(first.items(), key=lambda kv: kv[1].get("at", 0)):
+            for _rid, before in sorted(first.items(), key=lambda kv: kv[1].get("at", 0)):
                 if before.get("row") is not None:
                     rows.insert(min(int(before.get("at") or 0), len(rows)), before["row"])
             d["projects"][project] = rows

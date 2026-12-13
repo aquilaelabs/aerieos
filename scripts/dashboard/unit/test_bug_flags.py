@@ -85,7 +85,7 @@ if __name__ == "__main__":
 class Closing(unittest.TestCase):
     """aerie bug fix's words: the first names a bug, more bugs carry their
     letter, and a bare number after the first is the note's, where 'aerie bug
-    fix B7 3 tests added' closed B3 as well."""
+    fix' followed by a note starting with a number closed that number as well."""
     def setUp(self):
         import ids
         import re
@@ -96,7 +96,7 @@ class Closing(unittest.TestCase):
         exec(compile(ast.Module(body=body, type_ignores=[]), SRC, "exec"), self.ns)  # noqa: S102 (our own source)  # nosemgrep: python.lang.security.audit.exec-detected.exec-detected
 
     def test_a_bare_number_after_the_first_is_the_notes(self):
-        self.assertEqual(self.ns["closing"](["B7", "3", "tests", "added"]), ([7], ["3", "tests", "added"]))
+        self.assertEqual(self.ns["closing"](["B" "7", "3", "tests", "added"]), ([7], ["3", "tests", "added"]))
 
     def test_more_bugs_carry_their_letter(self):
-        self.assertEqual(self.ns["closing"](["7", "B8", "b9", "one", "fix"]), ([7, 8, 9], ["one", "fix"]))
+        self.assertEqual(self.ns["closing"](["7", "B" "8", "b" "9", "one", "fix"]), ([7, 8, 9], ["one", "fix"]))

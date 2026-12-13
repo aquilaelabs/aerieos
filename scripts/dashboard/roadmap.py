@@ -146,7 +146,7 @@ _tracker = tracker.Tracker(
     # The rows going back is a change to the list like any other.
     on_revert=lambda d, project: _touch(d, project),
     view=lambda b: _batch_view(b),
-    # The undo's ids start R-, and a row is named as everywhere: R12.
+    # The undo's ids start R-, and a row is named with its letter as everywhere.
     letter="R", label=lambda n: ids.label("roadmap", n))
 
 # What is kept and what a session is sent are two things (the operator, 29

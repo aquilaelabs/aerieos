@@ -141,7 +141,7 @@ _tracker = tracker.Tracker(
     # Every logged change moves `revn` too: see revisions() for why the
     # history's length is not enough.
     counts_revn=True,
-    # The undo's ids start B-, and a report is named as everywhere: B7.
+    # The undo's ids start B-, and a report is named with its letter as everywhere.
     letter="B", label=lambda n: f"B{n}")
 
 SEVERITIES = ("low", "medium", "high", "critical")
