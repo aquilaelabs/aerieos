@@ -552,11 +552,19 @@ await section("a box on its way in is clipped, never scrolled", async () => {
     box.scrollTop = 40;
     const top = box.scrollTop;
     box.getAnimations().forEach(a => a.finish());
-    return new Promise(done => setTimeout(() => {
-      const after = getComputedStyle(box).overflowY;
-      box.remove();
-      done({ folding, clip, top, after });
-    }, 50));
+    // The fold lets go on its finish event, which a browser sends with its
+    // next frame rather than at once: waited for, up to two seconds, rather
+    // than read a fixed moment later, which a busy WebKit page outran.
+    return new Promise(done => {
+      const t0 = performance.now();
+      const look = () => {
+        const after = getComputedStyle(box).overflowY;
+        if (after === 'clip' && performance.now() - t0 < 2000) return void setTimeout(look, 20);
+        box.remove();
+        done({ folding, clip, top, after });
+      };
+      look();
+    });
   });
   ok(got.folding && got.clip === 'clip' && got.top === 0 && got.after === 'visible',
      `a box on its way in is clipped and cannot be scrolled, and lets go once in (${JSON.stringify(got)})`);
