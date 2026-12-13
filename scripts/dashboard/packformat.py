@@ -60,7 +60,7 @@ import re
 FORMAT = 7
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 6
+MINOR = 7
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -82,6 +82,9 @@ ADDED = {
             "and its own tools that keep its list of what it is doing (agent.hooks.plan), which a session held while AerieOS "
             "is away may still use; and what its pane's title and its input box show (agent.title: the marks of working and "
             "waiting and the words of a title with no task; agent.pasted: the placeholder for a long line typed in)",
+    (7, 7): "a coding agent whose conversation log is written one row a step (agent.log steps: a person's input, the "
+            "model's reply with its tool calls, and each call's result after it, as Gemini's Antigravity writes them), "
+            "so its conversations are listed and resumed",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {

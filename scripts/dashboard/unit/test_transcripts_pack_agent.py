@@ -112,5 +112,34 @@ class OpenCodeExport(unittest.TestCase):
         self.assertEqual(got[1][1:], ("hi back", [("bash: $ ls", "a\n")]))
 
 
+class StepsLog(unittest.TestCase):
+    """A log written one row a step (agent.log steps, Gemini's Antigravity):
+    the person's words out of <USER_REQUEST>, the model's reply with its tool
+    calls, and each result after it matched to its call in order."""
+
+    def test_read_as_turns(self):
+        was = agents.pack_source
+        self.addCleanup(lambda: setattr(agents, "pack_source", was))
+        agents.pack_source = lambda: (("gemini", "Gemini", {**DUNLIN, "log": "steps"}),)
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        f = d / "transcript.jsonl"
+        rows = [
+            {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "created_at": "2026-12-12T18:58:52Z",
+             "content": "<USER_REQUEST>\ncan you fix the bugs\n</USER_REQUEST>\n<ADDITIONAL_METADATA>x</ADDITIONAL_METADATA>"},
+            {"step_index": 1, "source": "SYSTEM_SDK", "type": "SYSTEM_MESSAGE", "content": "the briefing"},
+            {"step_index": 2, "source": "MODEL", "type": "PLANNER_RESPONSE", "content": "Looking at them.",
+             "tool_calls": [{"name": "run_command", "args": {"CommandLine": "aerie bug"}},
+                            {"name": "run_command", "args": {"CommandLine": "aerie status"}}]},
+            {"step_index": 3, "source": "MODEL", "type": "GENERIC", "content": "one bug open"},
+            {"step_index": 4, "source": "MODEL", "type": "GENERIC", "content": "a node"},
+        ]
+        f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        got, _partial = transcripts._agent_turns(f, "gemini", None, 0)
+        said = [(t["who"], t["text"], [c["result"] for c in t["tools"]]) for t in got]
+        self.assertEqual(said[0][:2], ("you", "can you fix the bugs"))
+        self.assertEqual(said[1], ("claude", "Looking at them.", ["one bug open", "a node"]))
+
+
 if __name__ == "__main__":
     unittest.main()

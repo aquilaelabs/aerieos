@@ -246,13 +246,14 @@ class Framework(unittest.TestCase):
         self.assertTrue(any("signin.flow is catalog framework 2.1's" in e for e in toolpacks.validate(heron)[1]))
 
     def test_an_entry_written_for_a_later_second_number_is_taken_and_says_what_is_left_out(self):
+        LATER = f"2.{packformat.MINOR + 1}"          # a second number this build has not reached
         idx, why = catalogindex.parse(json.dumps({"version": 1, "formats": {"2": "0.9.0", "2.1": "0.9.0-dev.5300", "x": "y"},
-                                                  "packs": [{**ENTRY, "format": 2, "framework": "2.7"}, {**ENTRY, "name": "plain"}]}).encode())
+                                                  "packs": [{**ENTRY, "format": 2, "framework": LATER}, {**ENTRY, "name": "plain"}]}).encode())
         self.assertEqual(why, "")
-        self.assertEqual((idx["packs"][0]["framework"], "framework" in idx["packs"][1]), ("2.7", False))
+        self.assertEqual((idx["packs"][0]["framework"], "framework" in idx["packs"][1]), (LATER, False))
         self.assertEqual(idx["formats"], {"2": "0.9.0", "2.1": "0.9.0-dev.5300"}, "the index says the first AerieOS that reads each version")
         self.assertEqual(catalogindex.too_new(idx["packs"][0], idx), "", "its format is one this build reads: it is taken")
-        self.assertIn("written for catalog framework 2.7", packformat.ahead(idx["packs"][0]))
+        self.assertIn(f"written for catalog framework {LATER}", packformat.ahead(idx["packs"][0]))
         self.assertEqual(packformat.ahead({"framework": packformat.VERSION}), "")
 
     def test_a_tool_that_cannot_run_from_a_share_says_so_in_one_sentence(self):

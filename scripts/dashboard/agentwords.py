@@ -54,7 +54,7 @@ BRIEFING = ("none", "flag-file", "flag-text", "arg-json", "dir-env", "env-file",
 FIRST = ("after-dashdash", "flag", "none")
 MODEL_FROM = ("list", "router", "space")
 STATE_FROM = ("hooks", "title")
-LOGS = ("messages", "rollout", "events", "acp", "export")
+LOGS = ("messages", "rollout", "events", "acp", "export", "steps")
 # The keys of agent.launch and of each object in it are the format's
 # (packformat.KEYS), which _only holds each to.
 # A folder's name under /tmp, {uid} where the account's number goes.

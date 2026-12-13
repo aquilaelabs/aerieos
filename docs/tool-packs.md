@@ -736,7 +736,8 @@ words its title says before it has a task, which are no task: Claude Code's
 for a long line typed into it, which counts as that line's echo when AerieOS
 types one in, Claude Code's `[Pasted text`), `log` (the shape of the conversation log its
 program writes, which is how its conversations are read back: `messages`,
-`rollout`, `events`, `acp` or `export`), `page` (`guards` and `extras`, a
+`rollout`, `events`, `acp`, `export` or `steps`, one row a step with each
+tool call's result after it, from catalog framework 7.7), `page` (`guards` and `extras`, a
 sentence each for its page on Installed) and `mcp` (where it keeps an
 account's MCP servers, read by name only). In `hooks`: `home_env` and
 `home` (its own home, which `file`, `signed_in.file`, `resume.store` and

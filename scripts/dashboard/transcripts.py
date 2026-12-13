@@ -771,6 +771,7 @@ def _agent_turns(f, agent, tz, tail, first=False):
     """([turn], partial) for another agent's conversation, in turns()'s
     shape: who you, claude (the agent, whichever it is) or system."""
     out, calls, partial, total = [], {}, False, 0
+    steps_waiting = []           # a step log's calls, awaiting their results in order
 
     def say(who, text, stamp):
         out.append({"who": who, "at": stamp, "text": text, "tools": []})
@@ -877,6 +878,32 @@ def _agent_turns(f, agent, tz, tail, first=False):
                                 tool(f"{part.get('tool') or 'tool'}: {_args(st.get('input'))}", str(part.get("callID") or part.get("id") or ""), stamp)
                                 if st.get("output") is not None:
                                     result(str(part.get("callID") or part.get("id") or ""), st.get("output"))
+                elif _log(agent) == "steps":
+                    # One row a step (Gemini's Antigravity): the person's
+                    # input inside <USER_REQUEST>, the model's reply with its
+                    # tool calls, then each call's result as a row of its own
+                    # in the order the calls were made (they carry no id).
+                    t, src = str(d.get("type") or ""), str(d.get("source") or "")
+                    at = _when({"timestamp": d.get("created_at")}, tz) or stamp
+                    if t == "USER_INPUT":
+                        text = str(d.get("content") or "")
+                        m = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", text, re.S)
+                        text = m.group(1) if m else text
+                        if text.strip():
+                            say("you", text, at)
+                            total += len(text)
+                    elif src == "MODEL" and t == "PLANNER_RESPONSE":
+                        text = str(d.get("content") or "")
+                        if text.strip():
+                            say(AGENT, text, at)
+                            total += len(text)
+                        for n, c in enumerate(d.get("tool_calls") or []):
+                            if isinstance(c, dict):
+                                key = f"{d.get('step_index')}:{n}"
+                                tool(f"{c.get('name') or 'tool'}: {_args(c.get('args'))}", key, at)
+                                steps_waiting.append(key)
+                    elif src == "MODEL" and t == "GENERIC" and steps_waiting:
+                        result(steps_waiting.pop(0), d.get("content") or d.get("error") or "")
                 elif _log(agent) == "rollout":
                     p = d.get("payload") if isinstance(d.get("payload"), dict) else {}
                     if d.get("type") != "response_item":
