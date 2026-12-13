@@ -375,7 +375,12 @@ function nbWikiView({$, nb, project}){
     on("wkEditTab", () => { nb.wkEdit = {name, text: nb.wkPages[name]?.text || ""}; drawWiki(); box.querySelector("#wkText")?.focus(); });
     const ta = box.querySelector("#wkText");
     if (ta) ta.oninput = () => { nb.wkEdit.text = ta.value; };
-    on("wkCancel", () => { nb.wkEdit = null; drawWiki(); });
+    // Cancel asks before it drops typing, as the Read tab does.
+    on("wkCancel", async () => {
+      if (nb.wkEdit && nb.wkEdit.text !== (nb.wkPages[name]?.text || "")
+          && !await askYes("Stop editing? What you typed is not saved.")) return;
+      nb.wkEdit = null; drawWiki();
+    });
     // Save reads the page as typed on the press, its editor put away;
     // a refusal (somebody saved over it first) brings the
     // editor back holding the typing, and says why.
@@ -385,8 +390,21 @@ function nbWikiView({$, nb, project}){
       return drawNow(() => {
         nb.wkPages[name] = {...(was || {}), text}; nb.wkEdit = null; drawWiki();
         return () => { back(); nb.wkEdit = {name, text}; drawWiki(); };
-      }, () => postJSON("/api/wiki", {project, action: "save", name, text, base: was?.rev || ""})).then(j => {
-        if (j.error) return;
+      }, () => postJSON("/api/wiki", {project, action: "save", name, text, base: was?.rev || ""})).then(async j => {
+        // Refused because somebody saved the page since it was read: the
+        // page as it now stands is read, so Read shows theirs and the next
+        // Save is made over it, knowingly; the editor keeps the typing. Left
+        // at the old revision, every Save after was refused the same way.
+        if (j.error){
+          try{
+            const r = await getJSON("/api/wiki" + q + "&page=" + encodeURIComponent(name));
+            if (!r.error && r.rev && r.rev !== was?.rev){
+              nb.wkPages[name] = r;
+              notify("Read shows the page as it is now; Save again puts yours over it", true);
+            }
+          }catch(e){ /* the refusal is said already */ }
+          return;
+        }
         // The page drawn is the page written: it keeps its text under the
         // revision the answer gives, so the read after leaves it be.
         if (nb.wkPages[name] && j.rev) nb.wkPages[name].rev = j.rev; else delete nb.wkPages[name];

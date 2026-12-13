@@ -88,6 +88,18 @@ ok(await until(async () => /Welcome back/.test((await api(`/api/wiki?project=${P
    'the Edit tab swaps the editor in, Save reads the page as typed on the press and writes it');
 const stale = await api('/api/wiki', { project: P, action: 'save', name: 'Home', text: 'old', base: home.rev });
 ok(stale.status === 409 && /changed since/.test(stale.error), `a save against an old read is refused (${stale.status} ${stale.error})`);
+// ...and on the page: somebody saves while the editor is open, the Save is
+// refused with the typing kept, and Save again puts it over theirs.
+await page.click(`${NB} #wkEditTab`);
+await page.fill(`${NB} #wkText`, '# Mine, typed while they saved');
+const now = await api(`/api/wiki?project=${P}&page=Home`);
+await api('/api/wiki', { project: P, action: 'save', name: 'Home', text: '# Theirs', base: now.rev });
+await page.click(`${NB} #wkSave`);
+await page.waitForFunction(() => /Mine, typed/.test(document.querySelector('.nb #wkText')?.value || ''), null, { timeout: 15000 });
+await page.waitForFunction(() => [...document.querySelectorAll('#toast .tst .tmsg')].some(t => /Save again puts yours over it/.test(t.textContent)), null, { timeout: 15000 });
+await page.click(`${NB} #wkSave`);
+ok(await until(async () => /Mine, typed/.test((await api(`/api/wiki?project=${P}&page=Home`)).text || ''), 15000),
+   'a page saved by somebody else while it was being edited refuses the Save, keeps the typing, and Save again puts it over theirs');
 
 // ---- Export --------------------------------------------------------------------
 const zip = await page.evaluate(async p => {
