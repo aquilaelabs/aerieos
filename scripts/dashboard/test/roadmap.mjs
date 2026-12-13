@@ -312,6 +312,13 @@ await page.dispatchEvent(`#roadmapList .roadmap[data-id="${mine.id}"] .go`, 'cli
 await quietFor(200);
 ok(await page.$('.sendbox') === null,
    '...and no box opens, because there is nothing it could honestly send');
+// An approval on the notebook reloads every view: the staged row stays on
+// screen, and what was read becomes what Revert puts back.
+await page.evaluate(() => notebooks.get('alpha').reload());
+await quietFor(300);
+ok(await page.$$eval('#roadmapList .txt', ts => ts.some(t => t.textContent.includes('staged, deliberately')))
+   && /unsaved/.test(await page.$eval('#roadmapMoved', h => h.textContent)),
+   '...and a reload of the list while it is staged keeps the staged row on screen');
 
 const nd = page.dialogs.length;
 await nbGo(page, 'briefing');
@@ -1330,6 +1337,9 @@ await rewordSave(rw);
 await page.waitForFunction(id => document.querySelector(
   `#roadmapList .roadmap[data-id="${id}"][data-step="0"] .txt`)?.textContent
   === 'first, widen it a lot', plainId, { timeout: patience(20000) });
+// Saved: a staged rewording stays staged until Save or Revert, a reload of
+// the list included (it was left staged here, and a reload used to drop it).
+await saveList();
 
 // ...and the step field has a way out that is not the Escape key a phone
 // keyboard does not have.

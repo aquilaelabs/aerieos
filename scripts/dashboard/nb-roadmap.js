@@ -124,16 +124,12 @@ function nbRmLoad($, nb, gen){
     // above catches a reply meant for a different project; this catches one for
     // this project that left before the operator typed and came back after.
     //
-    // Every path that reloads does ask first: rereadRoadmap confirms, noteBatch
-    // checks that nothing is staged, but they ask BEFORE the fetch, and the
-    // answer stops being true while it is in flight. The list then came back
-    // from the server and quietly took what had been typed since.
-    //
-    // The test is "did anything stage since we asked", not "is anything staged
-    // now": an explicit re-read with work already staged is a request to
-    // replace it, and rereadRoadmap has confirmed that. Only the typing that
-    // happened DURING the round trip is unanswerable, because nobody was asked
-    // about it.
+    // A path that reloads asks BEFORE the fetch, and the answer stops being
+    // true while it is in flight: the list then came back from the server
+    // and quietly took what had been typed since. Staged before the read
+    // too (an approval on the notebook reloads every view), the answer is
+    // taken as what is on disk and the staged list stays (nbRmRebase);
+    // Revert is the one way to put staged work down, and it clears it first.
     //
     // Measured rather than reasoned: three concurrent runs of roadmap.mjs, two of
     // them with #roadmapList empty and the hint back to "Nothing yet" a moment
@@ -147,6 +143,7 @@ function nbRmLoad($, nb, gen){
       if (j.batch !== undefined) nb.noteBatch(j.batch);
       return;
     }
+    if (nbRmRebase($, nb, j)) return;
     nbRmDraw($, nb, j);
     reposAlso($("roadmapRepos"), nb.memProj, "roadmap");
   });
@@ -768,6 +765,21 @@ async function nbRmReallySend($, nb){
 // Save (nbCoreBarSays), and a send or a step marked done goes through.
 // `now` draws what the write will do on the press, and gives back how to
 // put it back (nbPoster's opts.now).
+// An answer read while changes are staged: it is what is on disk now, so it
+// becomes what Revert puts back, and the list stays the page's own copy with
+// the staged changes on it. Drawn from the answer instead, a staged add or
+// reword vanished while the bar still counted it unsaved, and Revert put
+// back an item ticked off since. True when it took the answer this way.
+function nbRmRebase($, nb, j){
+  if (!nb.roadmapPending.length || j.error) return false;
+  if (j.rev !== undefined) nb.roadmapRev = j.rev;
+  if (j.finished_n !== undefined) nb.roadmapFinishedN = j.finished_n;
+  if (Array.isArray(j.items)) nb.roadmapWas = structuredClone(j.items);
+  if (j.batch !== undefined) nb.noteBatch(j.batch);
+  nbRmRedraw($, nb); nbRmDrawFinished($, nb);
+  return true;
+}
+
 function nbRmPost($, nb, body, quiet, now){
   return nbPoster(nb, "/api/roadmap", {
     proj: () => nb.memProj, hold: false,
@@ -778,7 +790,15 @@ function nbRmPost($, nb, body, quiet, now){
     conflict: j => { nbRmShowClash($, nb, body, j); return null; },
     // quiet: one of a run of moves being flushed, where redrawing between
     // each would flicker the list through every intermediate arrangement.
-    ok: j => { if (!quiet){ nbRmDraw($, nb, j, true); refresh(); } },
+    ok: j => {
+      if (quiet) return;
+      // Staged changes on screen: the answer is what is on disk now, so it
+      // becomes what Revert puts back, and the list stays the page's own
+      // copy with the staged changes on it. Drawn from the answer, a staged
+      // add or reword vanished while the bar still counted it unsaved.
+      if (nbRmRebase($, nb, j)){ refresh(); return; }
+      nbRmDraw($, nb, j, true); refresh();
+    },
   })(body, {now});
 }
 
