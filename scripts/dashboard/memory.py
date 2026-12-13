@@ -838,6 +838,11 @@ def verb(proj, act, req, home, by="you"):
     this module is the thing that checks them against what is on disk.
     (payload, status)."""
     file = field(req, "file")
+    # No Agents may dial, where every other part of the notebook has one:
+    # memories are a coding agent's own notes, which it writes to the files
+    # directly with its own memory tool whatever a dial says, so a dial here
+    # would gate only this door. Every change through it is logged as the
+    # session's and can be undone (undo below).
     # `by` is who wrote: a person, or the session's word for a session's
     # write, which the log says as the other parts' logs do (it said every
     # session's write was the person's).

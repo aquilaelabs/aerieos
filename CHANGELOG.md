@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Any change to a space's notebook can be taken back: aerie history and the Roadmap, Bugs and Memory views' History show each change with an id and an Undo, and aerie undo ID does the same from a session, putting back what it changed as it stood (a removed step returns in its place with its marks); it refuses over a later change and names it, and an undo can itself be undone (668c76b, 8926bca, f1bb5dd, f8225ce)
+
 ### Fixed
 
 - A space's memory history shows each person the changes to their own memories alone, where anyone who could read the space saw every person's memory names and descriptions (d05fc2b)
