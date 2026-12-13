@@ -493,6 +493,12 @@ elif op == "target":
         if not step.isdigit() or len(rest) < (2 if dot else 3):
             print(usage, file=sys.stderr); sys.exit(1)
         n = ident(head)
+        if dot:
+            # By the number it was first given, as the step verbs read N.M.
+            where = roadmap.resolve(proj, n, dot)
+            if where.get("error") or where.get("where") != "open" or where.get("index", -1) < 0:
+                sys.exit(f"{SAY} ERROR: {where.get('error') or f'{rest[0]} is not a step on an open item'}")
+            n, step = where["item"]["id"], str(where["index"] + 1)
         v = "" if rest[-1].lower() == "none" else rest[-1]
         if behind(n, None, None, None):
             sys.exit(0)
@@ -614,9 +620,24 @@ elif op == "step":
                   file=sys.stderr)
             sys.exit(1)
         return n - 1
-    # `N.M` names a step by its old number, parsed by the verb that
-    # takes it; everything else names the item first.
-    item = ident(srest[0]) if srest and not ("." in srest[0] and sub in ("mv", "move")) else None
+    # `N.M` names a step by the number it was first given, found
+    # where it is now (roadmap.resolve), so a run of step verbs on one item
+    # cannot drift when a removal shifts the positions after it; the words
+    # become the item and the step's place as it stands, and the verb reads
+    # them as it reads any. A plain `N M` is the place as shown now.
+    if srest and "." in srest[0] and sub != "add":
+        head, _, dot = srest[0].partition(".")
+        where = roadmap.resolve(proj, ident(head), dot)
+        if where.get("error"):
+            sys.exit(f"{SAY} ERROR: {where['error']}")
+        if where.get("where") != "open" or where.get("index", -1) < 0:
+            sys.exit(f"{SAY} ERROR: {srest[0]} is on a finished item, or names an item rather than a step: "
+                     f"aerie roadmap show {srest[0]} says where")
+        now_item, now_step = where["item"]["id"], where["index"] + 1
+        if where.get("moved") or str(now_step) != dot:
+            print(f"{srest[0]} is step {now_step} of {R(now_item)} now", file=sys.stderr)
+        srest = [str(now_item), str(now_step), *srest[1:]]
+    item = ident(srest[0]) if srest else None
     if sub == "add" and len(srest) >= 2:
         if behind(item, "step-add", {"item_id": item, "text": " ".join(srest[1:]), "who": _who},
                   f"a step on {R(item)}: {' '.join(srest[1:])}"):
@@ -682,14 +703,6 @@ elif op == "step":
             r = roadmap.step_mv(proj, item, step_index(srest[1]), to, position=pos, by=SESSION, who=_who); need(r)
             print(f"moved step {srest[1]} of {R(item)} to {R(to)}, its step {r['step'] + 1}; "
                   f"aerie roadmap show {R(item)}.{srest[1]} still finds it")
-    elif sub in ("mv", "move") and len(srest) >= 2 and "." in srest[0]:
-        head, _, dot = srest[0].partition(".")
-        item, to = ident(head), ident(srest[1])
-        pos = srest[2] if len(srest) > 2 and srest[2].isdigit() else None
-        behind(item, None, None, None); behind(to, None, None, None); fresh()
-        r = roadmap.step_mv(proj, item, step_index(dot), to, position=pos, by=SESSION, who=_who); need(r)
-        print(f"moved step {dot} of {R(item)} to {R(to)}, its step {r['step'] + 1}; "
-              f"aerie roadmap show {R(item)}.{dot} still finds it")
     elif sub in ("mv", "move") and len(srest) >= 3 and srest[2] in ("up", "down"):
         # The other half of restructuring a plan. Without it a session that
         # finds two steps in the wrong order can only delete and retype them,
@@ -746,6 +759,12 @@ elif op == "fold":
     if len(rest) < 3 or rest[1].upper() != "INTO":
         print("usage: aerie roadmap fold <n> INTO <m>[.<step>] [\"why\"]", file=sys.stderr); sys.exit(1)
     n = ident(rest[0]); head, _, dot = rest[2].partition("."); m = ident(head)
+    if dot.isdigit() and int(dot) >= 1:
+        # Step K by the number it was first given, as every N.M is read.
+        where = roadmap.resolve(proj, m, dot)
+        if where.get("error") or where.get("where") != "open" or where.get("index", -1) < 0:
+            sys.exit(f"{SAY} ERROR: {where.get('error') or f'{rest[2]} is not a step on an open item'}")
+        m, dot = where["item"]["id"], str(where["index"] + 1)
     behind(n, None, None, None); behind(m, None, None, None); fresh()
     r = roadmap.fold(proj, n, m, into_step=(int(dot) - 1 if dot.isdigit() and int(dot) >= 1 else None),
                      by=SESSION, who=_who, why=" ".join(rest[3:])); need(r)
@@ -785,7 +804,8 @@ elif op in ("history", "log"):
         print(f"nothing on {proj}'s list matches that")
     for e in h:
         when = time.strftime("%d %b %H:%M", time.localtime(e.get("at", 0)))
-        where = f" step {e['step'] + 1} of" if e.get("step") is not None else ""
+        where = (f" step {e['step'] + 1}" + (f" (R{e['sid'][0]}.{e['sid'][1]})" if isinstance(e.get("sid"), list) and len(e["sid"]) == 2 else "")
+             + " of") if e.get("step") is not None else ""
         print(f"  {when}  {dash.wrote(e):>6}  {e.get('act', ''):<11}"
               f"{where} {R(e.get('id'))}  {e.get('text', '')}")
         if e.get("was"):

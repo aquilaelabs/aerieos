@@ -89,7 +89,8 @@ if not rows:
     print(f"nothing in {proj}'s notebook matches that")
 for tag, e in rows:
     when = time.strftime("%d %b %H:%M", time.localtime(e.get("at", 0)))
-    where = f" step {e['step'] + 1} of" if e.get("step") is not None else ""
+    where = (f" step {e['step'] + 1}" + (f" (R{e['sid'][0]}.{e['sid'][1]})" if isinstance(e.get("sid"), list) and len(e["sid"]) == 2 else "")
+             + " of") if e.get("step") is not None else ""
     # The tab's own letter on the number, because a merged log is
     # exactly where a bare number could be read against the wrong list.
     kind = tag

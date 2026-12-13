@@ -78,5 +78,24 @@ class RoadmapFrom(BugsFrom):
         self.assertEqual(sorted(x["verb"] for x in rows), ["add", "info", "info", "target-step"])
 
 
+class StepsByFirstNumber(RoadmapFrom):
+    """A step named by the number it was first given is found where it
+    is now, so a run of step verbs on one item does not drift when a removal
+    shifts the places after it."""
+    test_a_held_items_details_ride_behind_it = None
+
+    def test_a_removal_then_the_next_by_its_first_number(self):
+        f = Path(self.tmp) / "r.json"
+        f.write_text(json.dumps({"format": 1, "kind": "roadmap", "records": [{"text": "a goal", "steps": [
+            {"text": "one"}, {"text": "two"}, {"text": "three"}, {"text": "four"}]}]}))
+        self.assertEqual(self.run_verb("add", "--from", str(f)).returncode, 0)
+        n = json.loads((Path(self.tmp) / "roadmap.json").read_text())["projects"]["p"][0]["id"]
+        for args in (("step", "rm", f"R{n}.2"), ("step", "rm", f"R{n}.3"), ("step", "done", f"R{n}.4")):
+            r = self.run_verb(*args)
+            self.assertEqual(r.returncode, 0, r.stderr)
+        steps = json.loads((Path(self.tmp) / "roadmap.json").read_text())["projects"]["p"][0]["steps"]
+        self.assertEqual([(st["text"], bool(st.get("done"))) for st in steps], [("one", False), ("four", True)])
+
+
 if __name__ == "__main__":
     unittest.main()

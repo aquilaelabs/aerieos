@@ -541,7 +541,9 @@ aerie roadmap reopen N   put back one finished since the last release, for the s
 aerie roadmap shelve N   park one without dropping it; `mv N up|down` moves it
 aerie roadmap unshelve N [WHY]   ask for one back: held for a person on the space to approve
 aerie roadmap add "..." --step "..." --step "..."   an ordered group of steps
-aerie roadmap edit N "..."               reword one; `step add|edit|remove|done` for one step
+aerie roadmap edit N "..."               reword one; `step add|edit|remove|done|undone|info|mv` for one step,
+                                      named N M by its place now or N.M by the number it
+                                      was first given, which a removal before it does not shift
 aerie roadmap info N [M] "..."           add the technical details to one, or step M,
                                       under what is there (--replace sets them)
 aerie roadmap target N X.Y.Z             the release one is meant for (`none` clears); --target

@@ -1897,7 +1897,7 @@ ok(drawn.find(d => d.step === '1').can && /finished this/.test(drawn.find(d => d
    '...and the done step stays sendable, worded as the override it would be');
 ok(/2\. fit the widget  \(done\)/.test(bbRoadmapEarly('show', widget.id)) && !/fit the widget/.test(bbRoadmapEarly('--prompt')),
    'show marks it done rather than sent, and the session prompt carries no step');
-ok(/done-step.*step 2 of R\d+  fit the widget/.test(bbRoadmapEarly('history', '-n', '3'))
+ok(/done-step.*step 2 (?:\(R\d+\.\d+\) )?of R\d+  fit the widget/.test(bbRoadmapEarly('history', '-n', '3'))
    && /why: told in chat/.test(bbRoadmapEarly('history', '-n', '3')),
    '...and the log records who finished what, with the note');
 // Send step 1, then mark it done: done wins over sent for the frontier.
@@ -1925,7 +1925,7 @@ ok(!(await open()).some(i => i.text === 'ship the widget'),
    '...and the item is off the list');
 await section("into the history as done, beside the step that finished it", async () => {
   const log = bbRoadmapEarly('history', '-n', '3');
-  ok(/done-step.*step 3 of R\d+  paint it/.test(log) && new RegExp(`done +R${widget.id}  ship the widget`).test(log),
+  ok(/done-step.*step 3 (?:\(R\d+\.\d+\) )?of R\d+  paint it/.test(log) && new RegExp(`done +R${widget.id}  ship the widget`).test(log),
      '...into the history as done, beside the step that finished it');
 });
 ok(/nothing dropped as R\d+ is in the history/.test(refusedBy('restore', widget.id)),
