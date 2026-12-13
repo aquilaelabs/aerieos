@@ -73,7 +73,9 @@ class Read(unittest.TestCase):
                     self.assertEqual(records.read(inside)["kind"], "bugs")
                     with self.assertRaises(ValueError):
                         records.read(outside)
-                self.assertEqual(records.read(outside)["kind"], "bugs", "a person's own shell reads any file")
+                env = {k: v for k, v in os.environ.items() if k != "AERIE_RELAYED"}
+                with mock.patch.dict(os.environ, env, clear=True):
+                    self.assertEqual(records.read(outside)["kind"], "bugs", "a person's own shell reads any file")
             finally:
                 os.chdir(here)
 
