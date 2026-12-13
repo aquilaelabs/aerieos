@@ -1,2 +1,7 @@
 # Commits that need no changelog line and why, until the next release (aerie changelog skip).
 dd8d924 the catalog floor follows a release by itself; nothing a person sees changes
+8d64d49 internal: comments, the one gate a session's write already passed, a JSON form of a listing, and a fix to a change no release carried
+6da4fb7 internal: comments, the one gate a session's write already passed, a JSON form of a listing, and a fix to a change no release carried
+0f42b71 internal: comments, the one gate a session's write already passed, a JSON form of a listing, and a fix to a change no release carried
+faf9fa6 internal: comments, the one gate a session's write already passed, a JSON form of a listing, and a fix to a change no release carried
+2534070 the API's conflict answer and a locked space's refusal made one shape; the page reads both as before

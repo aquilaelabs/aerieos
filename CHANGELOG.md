@@ -5,10 +5,11 @@
 ### Added
 
 - Any change to a space's notebook can be taken back: aerie history and the Roadmap, Bugs and Memory views' History show each change with an id and an Undo, and aerie undo ID does the same from a session, putting back what it changed as it stood (a removed step returns in its place with its marks); it refuses over a later change and names it, and an undo can itself be undone (668c76b, 8926bca, f1bb5dd, f8225ce)
+- Step verbs name a step by the number it was first given (aerie roadmap step done R4.3), wherever it is now, so a run of them on one item cannot land on the wrong step after a removal (deacadc)
 
 ### Changed
 
-- Removing a bug report, a memory, a wiki page or a roadmap item no longer asks first: it goes at once, and its toast offers Undo, as does a section's Save; the Design view and the Briefing's rules have a History with Undo, as the Roadmap, Bugs and Memory do (5e610e1)
+- Removing a bug report, a memory, a wiki page or a roadmap item no longer asks first: it goes at once, and its toast offers Undo, as does a section's Save; the Design view and the Briefing's rules have a History with Undo, as the Roadmap, Bugs and Memory do; a change that met a newer copy shows what is there now with Keep theirs and Use mine in every view (56d8d3e, d9312e4, e6c7fa3, 5e610e1)
 
 ### Fixed
 
