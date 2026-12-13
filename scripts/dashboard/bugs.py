@@ -944,8 +944,13 @@ def verb(name, act, req, *, sessions, prefix):
         r = add(name, parts.pop("title"),
                 severity=field(req, "severity", "medium"), **parts)
     elif act == "edit":
-        r = edit(name, req.get("id"), rev=req.get("rev"),
-                 severity=field(req, "severity", "medium"), **parts)
+        # Only the fields sent: an edit that names the title alone changes
+        # the title alone, where every field it left out was emptied and
+        # the severity put back to medium. The page's form sends them all.
+        sent = {k: v for k, v in parts.items() if k in req}
+        if "severity" in req:
+            sent["severity"] = field(req, "severity")
+        r = edit(name, req.get("id"), rev=req.get("rev"), **sent)
     elif act == "status":
         r = set_status(name, req.get("id"), field(req, "status"),
                        note=field(req, "note"))
