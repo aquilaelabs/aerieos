@@ -233,8 +233,14 @@ function nbBugsView({$, nb, project}){
         drawHTML(box, bugForm(null));
         reprPick(box);
         box.querySelector(".bfCancel").onclick = shut;
-        box.querySelector(".bfGo").onclick = async () => {
+        // Busy while it files, as Create on a memory is: a second tap filed
+        // the report twice.
+        box.querySelector(".bfGo").onclick = async ev => {
+          const go = ev.currentTarget, was = go.textContent;
+          if (go.disabled) return;
+          busy(go, "Reporting");
           const j = await postBug({action: "add", ...readBugForm(box)});
+          unbusy(go, was);
           if (j) shut();
         };
       });
@@ -262,7 +268,14 @@ function nbBugsView({$, nb, project}){
       drawBugAdd();
       return;
     }
-    if (nb.bugs.error){ glanceBad(hint, "bugs", nb.bugs.error); return; }
+    // A read that failed says so in the list too, where the skeleton stood
+    // on, and Report a bug stays: filing needs no list.
+    if (nb.bugs.error){
+      glanceBad(hint, "bugs", nb.bugs.error);
+      drawHTML(list, `<div class="hint bad">${esc(nb.bugs.error)}</div>`);
+      drawBugAdd();
+      return;
+    }
     if (!force && list.querySelector(".dropbox, .bugform")) return;
     if (nb.bugs.releases !== undefined) nb.bugReleases = nb.bugs.releases;
     const rows = sortedBugs();
@@ -522,7 +535,15 @@ function nbBugsView({$, nb, project}){
         // Forced: this IS the deliberate close, and the form it is putting
         // away is the thing that would otherwise hold the redraw off.
         body.querySelector(".bfCancel").onclick = () => drawBugs(true);
-        body.querySelector(".bfGo").onclick = async () => {
+        body.querySelector(".bfGo").onclick = async ev => {
+          // Busy while it writes: a second tap posted again over the
+          // report's own new revision and read as somebody else's edit.
+          const go = ev.currentTarget, was = go.textContent;
+          if (go.disabled) return;
+          busy(go, "Saving");
+          try{ await saveBugEdit(); }finally{ unbusy(go, was); }
+        };
+        const saveBugEdit = async () => {
           // Fixed in: the commits added and taken off, written first
           // so a refused hash leaves the form open to put right.
           const field = body.querySelector(".bfCommits");

@@ -178,7 +178,8 @@ function nbHistoryView({$, nb, project}){
   // ...each as a word: the tracker's states as the page says
   // them elsewhere, not their stored names.
   const LOG_WORDS = {wontfix: "won't fix", na: "not applicable", reopened: "reopened", filed: "filed",
-                     fixed: "fixed", edited: "edited", noted: "noted", sent: "sent", deleted: "deleted"};
+                     fixed: "fixed", edited: "edited", noted: "noted", sent: "sent", deleted: "deleted",
+                     linked: "tied to the changelog"};
   const LOG_ACTS = {
     filed: "new", fixed: "", wontfix: "gone", reopened: "",
     wrote: "new", forgot: "gone", edited: "", noted: "", deleted: "gone",
@@ -191,7 +192,7 @@ function nbHistoryView({$, nb, project}){
   // and nothing for logs whose entries are named rather than numbered.
   function logPane({btnId, barId, paneId, title, fetchLog, emptyText, letter = "", releases = () => null}){
     const btn = $(btnId), bar = $(barId), pane = $(paneId);
-    let on = false, timer = null;
+    let on = false, timer = null, asked = 0;
     const draw = rows => {
       drawHTML(pane, rows === null
         ? `${skel("rows")}`
@@ -214,13 +215,17 @@ function nbHistoryView({$, nb, project}){
       paginate(pane, ":scope > .hist", rows ? {key: paneId, noun: "entries", total: rows.length, more: () => draw(rows)}
                                             : {key: paneId, noun: "entries"});
     };
+    // The newest ask's answer alone is drawn: typing, then Enter or a new
+    // window, sent two reads, and the older one landing last showed what
+    // an old search found under the new one.
     const load = async () => {
+      const mine = ++asked;
       draw(null);
       const days = Number(bar.querySelector(".hwhen").value) || 0;
       const j = await fetchLog({
         since: days ? Math.floor(Date.now() / 1000) - days * 86400 : 0,
         find: bar.querySelector("input").value.trim()});
-      draw(j?.history || []);
+      if (mine === asked) draw(j?.history || []);
     };
     const toggle = () => {
       if (on){ nb.closeSheet(); return; }

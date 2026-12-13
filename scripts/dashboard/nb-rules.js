@@ -258,7 +258,14 @@ function nbRulesView({$, nb, project}){
       // before the thing.
       + nb.preambleSection());
     const keep = box.querySelector("#rlKeepTheirs"), mine = box.querySelector("#rlUseMine");
-    if (keep) keep.onclick = () => loadRules();          // their list, my edits dropped
+    // Their list, my edits dropped: the staged copy and the band go first,
+    // or the read drew nothing over a dirty list, the band stayed, and the
+    // next Save went over theirs as Use mine.
+    if (keep) keep.onclick = () => {
+      nb.rulePending = null; nb.globalOffPending = null; nb.globalEditing = null;
+      nb.ruleEditing.clear(); nb.ruleOpen.clear(); nb.ruleWas.clear(); nb.ruleClash = null;
+      return loadRules();
+    };
     if (mine) mine.onclick = () => saveRules(true);
     // What a session is sent, taken whole: the string as it is sent, not
     // the reading view's joined lines.
