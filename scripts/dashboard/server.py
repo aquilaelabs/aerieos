@@ -10624,6 +10624,12 @@ class Handler(BaseHTTPRequestHandler):
                 own = (any(path.startswith(r) for r in OWN_WRITE_ROUTES)
                        and not (path.startswith("/api/design") and req.get("action") == "render"))
                 self._held = [] if own else None
+                # What stood before a session's write, so only what moved
+                # across it is marked seen, as the relay does: marked whole,
+                # a history read or a refused save also marked a rule the
+                # operator had just rewritten, and the session was never told.
+                pre = (self._who() or {}) if own else {}
+                before = _seen_now(pre["session"], pre) if pre.get("session") else None
                 try:
                     out = getattr(self, name)(req)
                     if own:
@@ -10634,7 +10640,7 @@ class Handler(BaseHTTPRequestHandler):
                         # stores' rule, not this one's.
                         who = self._who() or {}
                         if who.get("session"):
-                            session_mark_own(who["session"], users.seat_of(who), who)
+                            session_mark_own(who["session"], users.seat_of(who), who, since=before)
                         elif path.startswith("/api/memory") and _memory_written(req, self._held):
                             _mem_edited(field(req, "project"))
                 finally:

@@ -197,6 +197,14 @@ await section("A session told the controller moved", async () => {
   const histRead = await sess({ node: 'nodeA' });
   ok(!/memories/.test(histRead.line || ''),
      `...nor a person reading the memory history (${(histRead.line || 'no line').slice(0, 90)})`);
+  // A session's own read or write through the notebook's routes marks only
+  // what moved across it: a bug the operator files, then the session's memory
+  // history read, is still the operator's news on the next prompt.
+  await call('/api/bugs', { project: 'alpha', action: 'add', title: 'filed before a session read its memory log', severity: 'low' });
+  await call('/api/memory', { project: 'alpha', action: 'history', limit: 5 }, bearer(toks[1]));
+  const afterMemRead = await sess({ node: 'nodeA' });
+  ok(/somebody else changed this space's bugs/.test(afterMemRead.line || ''),
+     `...and a session's own memory read does not swallow the operator's bug as seen (${(afterMemRead.line || 'no line').slice(0, 90)})`);
   // New diagnostics reports, for a project whose house rule asks its
   // sessions to watch them (watch-diagnostics): named
   // once, on the next prompt, only to a project that carries the rule, and
