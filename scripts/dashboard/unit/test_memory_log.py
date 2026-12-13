@@ -49,5 +49,14 @@ class MemoryLog(unittest.TestCase):
         self.assertEqual([e["text"] for e in got["history"]], ["a.md"])
 
 
+    def test_a_sessions_write_is_logged_as_the_sessions(self):
+        import agents
+        self.actor = "alice"
+        memory._log("alpha", agents.SESSION_WORD, {"act": "forgot", "text": "x.md"})
+        memory._log("alpha", "you", {"act": "wrote", "text": "y.md"})
+        got = {e["text"]: e["by"] for e in memory.history("alpha", "alice")}
+        self.assertEqual(got, {"x.md": agents.SESSION_WORD, "y.md": "you"})
+
+
 if __name__ == "__main__":
     unittest.main()

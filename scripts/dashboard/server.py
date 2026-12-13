@@ -10464,7 +10464,7 @@ class Handler(BaseHTTPRequestHandler):
         if not (name := self._project_asked()):
             return
         got = memory.payload(name, sessions_anywhere(),
-                             home=home_for(users.whose(self._who())))
+                             home=home_for(users.whose(self._who())), prefix=users.tmux_prefix(self._who()))
         return self._json(got if got is not None
                           else {"error": refusals.NO_SPACE}, 400 if got is None else 200)
 
@@ -12561,7 +12561,9 @@ class Handler(BaseHTTPRequestHandler):
             return None
         # Whose memories: the reader's own home, never the owner's.
         # A session's are the account's that started it.
-        return self._json(*memory.verb(proj, act, req, home_for(users.whose(self._who()))))
+        me = self._who() or {}
+        return self._json(*memory.verb(proj, act, req, home_for(users.whose(me)),
+                                       by=agents.SESSION_WORD if me.get("session") else "you"))
 
     def _create(self, req):
         """New project: a fresh local repo, a clone or a link, and what the
