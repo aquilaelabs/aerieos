@@ -69,7 +69,7 @@ def undo(d, project, eid, *, events, records, key_of, label, log, noun):
         first.setdefault(e.get("key"), e["before"])
     records[:] = [r for r in records if key_of(r) not in first]
     d.pop("_op", None)
-    for k, before in sorted(first.items(), key=lambda kv: kv[1].get("at", 0)):
+    for _k, before in sorted(first.items(), key=lambda kv: kv[1].get("at", 0)):
         if before.get("rec") is not None:
             records.insert(min(int(before.get("at") or 0), len(records)), before["rec"])
     undone = None

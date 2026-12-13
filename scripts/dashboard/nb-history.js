@@ -198,6 +198,7 @@ function nbHistoryView({$, nb, project}){
   // thing, or a dial a session is held to) is said in its own row, never a
   // toast over a list it does not point at.
   function undoButton(e, unsaved){
+    if (projWriteWhy(project)) return "";            // a space read and not changed here
     const label = e.act === "undo" ? "Undo the undo" : "Undo";
     return `<button type="button" class="hundo" data-eid="${esc(e.eid)}"${
       unsaved ? ` disabled title="${esc(`save or revert first: ${unsaved} not on disk yet`)}"` : ""}>${label}</button>`;
@@ -230,7 +231,8 @@ function nbHistoryView({$, nb, project}){
         : rows.slice(0, pageLimit(pane, paneId, rows.length)).map((e, k) => `<div class="hist">${dayHead(e, rows[k - 1], releases())}
             <span class="when">${esc(stamp(e.at || 0))}</span>
             <span class="tag act ${LOG_ACTS[e.act] || ""}">${esc(LOG_WORDS[e.act] || e.act || "changed")}</span>
-            <span class="what">${e.id != null ? `${letter ? idLink(letter + e.id) : esc(String(e.id))} · ` : ""}${esc(e.text || "")}
+            <span class="what">${e.id != null ? `${letter ? idLink(letter + e.id) : esc(String(e.id))} · `
+              : e.part === "rules" && e.name ? `rule ${esc(e.name)} · ` : ""}${esc(e.text || "")}
               <span class="who${e.by === "you" ? " you" : ""}">${esc(whoSays(e))}${
               e.approved ? ", approved by you" : ""}</span>${
               e.note ? `<span class="note">${esc(e.note)}</span>` : ""}${
@@ -275,9 +277,17 @@ function nbHistoryView({$, nb, project}){
     bar.querySelector(".hwhen").onchange = load;
   }
 
+  // The Briefing view's History: its memories and its rules, both, as the
+  // button says (every change to this notebook view), each with its Undo.
+  const readLog = (parts, q) => getJSON(`/api/notebook-history?project=${encodeURIComponent(project)}&parts=${parts}`
+    + `&since=${q.since || ""}&find=${encodeURIComponent(q.find || "")}`).catch(e => ({history: [], error: String(e)}));
   logPane({btnId: "memLog", barId: "memHistBar", paneId: "memHist",
-           title: "Memory: history", reloaded: () => nb.loadMemory?.(nb.memGen),
-           fetchLog: q => nb.postMemory({action: "history", ...q})});
+           title: "Briefing: history", reloaded: () => { nb.loadMemory?.(nb.memGen); nb.loadRules?.(); },
+           fetchLog: q => readLog("memory,rules", q)});
+  logPane({btnId: "dsLog", barId: "dsHistBar", paneId: "dsHist",
+           title: "Design: history", reloaded: () => nb.loadDesign?.(),
+           emptyText: "No save of the design has been logged yet.",
+           fetchLog: q => readLog("design", q)});
   logPane({btnId: "bugLog", barId: "bugHistBar", paneId: "bugHist", letter: "B", releases: () => nb.bugReleases,
            title: "Bugs: history", reloaded: () => nb.loadBugs?.(),
            fetchLog: q => nb.postBug({action: "history", ...q})});

@@ -1024,7 +1024,8 @@ await section("A project read-only to you reads its design with nothing to press
   };
   const drawn = await drawAs('a role that reads this space and does not write it');
   const ro = await page.$eval(`${NB} .nbview[data-view="design"]`, v => ({
-    shown: [...v.querySelectorAll('button')].filter(b => b.checkVisibility() && !b.closest('summary') && !b.hasAttribute('aria-expanded')).map(b => b.textContent.trim()),
+    // History reads the log and changes nothing; its Undo is not drawn read-only.
+    shown: [...v.querySelectorAll('button')].filter(b => b.checkVisibility() && !b.closest('summary') && !b.hasAttribute('aria-expanded') && b.id !== 'dsLog').map(b => b.textContent.trim()),
     fields: v.querySelectorAll('input:disabled, textarea:disabled').length,
     hint: [...v.querySelectorAll('#dsHint, .nbsaidslot')].map(e => e.textContent).join(' ') }));
   await drawAs('');

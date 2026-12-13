@@ -336,7 +336,10 @@ function nbWikiView({$, nb, project}){
         foot: [`<button type="button" class="stop" id="wkNewCancel">Cancel</button>`, `<button type="button" class="primary" id="wkNewSave">Create</button>`]})}</div>`
       : "";
     const log = !nb.wkLog ? "" : `<div class="field wklog">${(d.history || []).length
-        ? (d.history || []).map(h => `<div class="wklogrow"><span class="mono">${esc(h.commit)}</span> ${esc(h.what)} <span class="dim">· ${esc(h.by)} · ${esc(ago(h.at))}</span></div>`).join("")
+        ? (d.history || []).map(h => `<div class="wklogrow"><span class="mono">${esc(h.commit)}</span> ${esc(h.what)} <span class="dim">· ${esc(h.by)} · ${esc(ago(h.at))}</span>${
+            // The one undo, on git's own record: the change put back as a
+            // commit of its own, refused in this row over a later one.
+            projWriteWhy(project) ? "" : `<button type="button" class="hundo" data-eid="${esc(h.eid || `W-${h.commit}`)}">Undo</button>`}</div>`).join("")
         : `<span class="dim">nothing yet</span>`}</div>`;
     // The add band is the first band under the head, above where the wiki
     // goes; the rest is the body.
@@ -364,6 +367,17 @@ function nbWikiView({$, nb, project}){
     // A [[link]], the nav's and the sidebar's: that page, in place.
     // A link to a page the wiki does not have is drawn as one, the way an
     // encyclopedia draws a red link: pressed, it says New page makes it.
+    box.querySelectorAll(".wklog .hundo").forEach(b => b.onclick = async () => {
+      const row = b.closest(".wklogrow");
+      row.querySelector(".hnote")?.remove();
+      busy(b, "Undoing");
+      let j;
+      try{ j = await postJSON("/api/undo", {project, event: b.dataset.eid}); }
+      catch(e){ j = {error: "could not reach the server: " + failWords(e)}; }
+      if (j && !j.error){ notify(`undid ${j.undid}`); nb.wkPages = {}; loadWiki(); return; }
+      unbusy(b, "Undo");
+      row.insertAdjacentHTML("beforeend", `<span class="note hnote bad">${esc(j?.error || "the undo failed")}</span>`);
+    });
     box.querySelectorAll(".wklink").forEach(a => {
       a.classList.toggle("wkmissing", !!nb.wkData && !byName(a.dataset.page));
       a.onclick = ev => { ev.preventDefault(); go(a.dataset.page); };

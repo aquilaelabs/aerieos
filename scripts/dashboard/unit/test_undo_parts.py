@@ -1,4 +1,4 @@
-"""The one undo in the parts that are not numbered lists (R334): a rule
+"""The one undo in the parts that are not numbered lists: a rule
 reworded from the tab is taken back by itself, a design save is put back
 as the record stood, and a memory write puts back every file it changed,
 refused where the file was written since outside the notebook."""
@@ -64,6 +64,20 @@ class Parts(unittest.TestCase):
         e = memory.history("p", "ann")[0]
         (d / "b-note.md").write_text("written by the agent directly\n")
         self.assertIn("outside the notebook", memory.undo("p", e["eid"]).get("error", ""))
+
+
+    def test_one_history_merges_the_asked_parts_without_what_an_undo_puts_back(self):
+        import pending
+        import undo
+        rules.configure(write_json=write_json, state=self.tmp, actor=lambda: "ann")
+        design.configure(workspace=str(self.ws), state=self.tmp, write_json=write_json)
+        undo.configure(roadmap=None, bugs=None, rules=rules, design=design, memory=None, wiki=None, pending_mod=pending)
+        rules.replace("p", [{"name": "tests", "text": "run them"}])
+        design.save("p", {"language": {"themes": []}, "pages": []}, "ann")
+        got = undo.history("p", ["rules", "design"], "ann")
+        self.assertEqual(sorted(e["part"] for e in got), ["design", "rules"])
+        self.assertTrue(all(e.get("eid") and "before" not in e for e in got))
+        self.assertEqual([e["part"] for e in undo.history("p", ["rules"], "ann", find="run them")], ["rules"])
 
 
 if __name__ == "__main__":

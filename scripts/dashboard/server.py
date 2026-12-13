@@ -6514,6 +6514,7 @@ ROUTES = (
     Route("GET", "prefix", "/api/design", "_get_design", ("handler", "space"), session=True, needs_repo=True),
     Route("GET", "prefix", "/api/wiki-export", "_get_wiki_export", ("handler", "space")),
     Route("GET", "prefix", "/api/wiki", "_get_wiki", ("handler", "space"), session=True, needs_repo=True),
+    Route("GET", "exact", "/api/notebook-history", "_get_notebook_history", ("handler", "space"), needs_repo=True),
     Route("GET", "prefix", "/api/ci-runs", "_get_ci_runs", ("handler", "space"), session=True),
     Route("GET", "prefix", "/api/ci-watch", "_get_ci_watch", ("handler", "space")),
     Route("GET", "prefix", "/api/codebase", "_get_codebase", ("handler", "space")),
@@ -10457,6 +10458,20 @@ class Handler(BaseHTTPRequestHandler):
         ident = users.git_identity(who, name) or {}
         author = {"name": ident.get("name") or who.get("name") or "somebody", "email": ident.get("email") or ""}
         return self._json(*wiki.verb(name, req, author, bool(who.get("session"))))
+
+    def _get_notebook_history(self):
+        """GET /api/notebook-history?project=&parts=rules,design,memory,wiki: the
+        changes to those parts of the notebook, merged newest first with
+        their ids (undo.history), for an account that sees the space."""
+        if not (name := self._project_asked()):
+            return
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        one = lambda k: (q.get(k) or [""])[0]                                     # noqa: E731
+        want = [p for p in one("parts").split(",") if p in ("roadmap", "bugs", "rules", "design", "memory", "wiki")]
+        who = self._who() or {}
+        acct = users.account_of(who) or {}
+        return self._json({"history": undo.history(name, want, str(acct.get("name") or ""),
+                                                   since=one("since"), find=one("find"), limit=one("limit"))})
 
     def _undo(self, req):
         """POST /api/undo: one change to the notebook taken back by its id

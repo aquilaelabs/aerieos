@@ -120,3 +120,36 @@ def verb(project, req, *, session, who, agent, home, author):
         later = "changed after" in r["error"] or "not what" in r["error"]
         return r, 409 if later else 400
     return {**r, "part": part}, 200
+
+
+def history(project, part_names, who, *, since=None, find=None, limit=None):
+    """GET /api/notebook-history: the asked parts' changes merged, newest first, each
+    marked with its part and without what an undo puts back: one reader for
+    every part's log over HTTP, its filters read the one way (a time from
+    `since`, words in `find`, the first `limit`). Memories are the asking
+    account's own, as they are read."""
+    def num(v):
+        try:
+            return int(v) if v not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+    out = []
+    for part in part_names:
+        if parts.get(part) is None:
+            continue
+        for e in _events(part, project, who):
+            ev = {k: v for k, v in e.items() if k != "before"}
+            if part == "wiki":
+                ev.setdefault("text", ev.get("what", ""))
+                ev.setdefault("act", "commit")
+            out.append({**ev, "part": part})
+    cut = num(since)
+    if cut:
+        out = [e for e in out if e.get("at", 0) >= cut]
+    if find:
+        f = str(find).lower()
+        out = [e for e in out if any(f in str(e.get(k, "")).lower() for k in ("text", "name", "act", "why", "was"))]
+    out.sort(key=lambda e: -e.get("at", 0))
+    n = num(limit)
+    return out[:n] if n and n > 0 else out
+
