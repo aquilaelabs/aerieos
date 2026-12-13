@@ -626,7 +626,7 @@ def _conflict(p, rev, what):
     if _rev(now) == rev:
         return None
     return {"error": f"this {what} changed while you had it open",
-            "conflict": {"rev": _rev(now), "current": now, "at": at}}
+            "conflict": {"rev": _rev(now), "current": now, "by": "", "at": at}}
 
 
 @_serialized
@@ -685,7 +685,7 @@ def save_index(project, entries, rev=None, home=None, by="you"):
         return {"error": f"could not read the index: {e}"}
     if rev and _rev(before) != rev:
         return {"error": "the index changed while you had it open",
-                "conflict": {"rev": _rev(before), "current": before,
+                "conflict": {"rev": _rev(before), "current": before, "by": "",
                              "at": int(p.stat().st_mtime) if p.is_file() else 0}}
     try:
         present = {q.name for q in d.glob("*.md") if q.is_file() and q.name != INDEX}

@@ -547,7 +547,7 @@ def _edit(project, bug_id, change, by="you", rev=None):
         if want is not None and want != int(bug.get("rev", 0)):
             return {"error": "this report changed while you had it open",
                     "conflict": {"id": bug_id, "rev": int(bug.get("rev", 0)),
-                                 "bug": json.loads(json.dumps(bug)),
+                                 "bug": json.loads(json.dumps(bug)), "current": json.loads(json.dumps(bug)),
                                  **_moved_by(d, project, bug_id)}}
         out = change(bug)
         ev = out.pop("log", None) if isinstance(out, dict) else None

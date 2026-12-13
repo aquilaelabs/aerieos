@@ -17,7 +17,7 @@ from fields import field  # noqa: E402
 import test_project_asked as base  # noqa: E402
 
 SERVER = base.SERVER
-LIFTED = base.LIFTED + ("_roadmap", "_bugs", "_memory")
+LIFTED = base.LIFTED + ("_notebook_write", "_roadmap", "_bugs", "_memory")
 
 
 class _Verb:

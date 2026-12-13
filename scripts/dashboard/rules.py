@@ -1205,8 +1205,12 @@ def verb(name, act, req):
         # 200, with what is there now: the roadmap's shape for the same
         # moment, so the page can put both versions in front of the
         # person instead of a toast over a form it then has to guess at.
-        return {"conflict": True, "error": r["error"],
-                "current": payload(name) | {"rev": rev(name)}}, 200
+        # The notebook's one conflict answer: {conflict: {rev, current, by,
+        # at}}, what each part answers when a write met a newer copy.
+        last = next(iter(history(name, limit=1)), {})
+        return {"error": r["error"],
+                "conflict": {"rev": rev(name), "current": payload(name) | {"rev": rev(name)},
+                             "by": last.get("who") or last.get("by", ""), "at": last.get("at", 0)}}, 200
     if r.get("error"):
         return r, 400
     # Which global rules are off here, saved with the list: one Save.

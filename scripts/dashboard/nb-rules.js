@@ -430,7 +430,7 @@ function nbRulesView({$, nb, project}){
       // Somebody else wrote these rules while they were open here.
       // Nothing is written and nothing typed is dropped: the staged copy
       // stays, and the band puts the choice where the rules are.
-      if (j.conflict){ nb.ruleClash = j.current; drawRules(); return false; }
+      if (j.conflict){ nb.ruleClash = j.conflict.current; drawRules(); return false; }
       if (j.error){ notify(j.error, true); return false; }
       nb.ruleClash = null;
       nb.ruleData = j;

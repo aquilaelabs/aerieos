@@ -584,5 +584,15 @@ def verb(project, req, who, session):
                 return {"error": f"a {act} reaches the forge, which is a person's: the Wiki view's {act.title()}"}, 403
             return (push(project, replace=bool(req.get("replace"))) if act == "push" else pull(project, who)), 200
     except Refused as e:
+        # A page that moved under the save is the notebook's one conflict
+        # answer, 200 with the page as it now stands, so the editor can show
+        # both and Save again goes over it knowingly.
+        if act in ("save", "remove") and ("changed since" in str(e) or "already a page" in str(e)) and name:
+            try:
+                now = page(project, str(name))
+            except Refused:
+                now = {}
+            return {"error": str(e), "conflict": {"rev": now.get("rev", ""), "current": now,
+                                                  "by": now.get("by", ""), "at": now.get("at", 0)}}, 200
         return {"error": str(e)}, 409 if "changed since" in str(e) or "already a page" in str(e) else 400
     return {"error": f"unknown action: {act}"}, 400

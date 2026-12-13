@@ -87,7 +87,8 @@ await page.waitForFunction(() => /Welcome back/.test(document.querySelector('.nb
 ok(await until(async () => /Welcome back/.test((await api(`/api/wiki?project=${P}&page=Home`)).text || ''), 15000),
    'the Edit tab swaps the editor in, Save reads the page as typed on the press and writes it');
 const stale = await api('/api/wiki', { project: P, action: 'save', name: 'Home', text: 'old', base: home.rev });
-ok(stale.status === 409 && /changed since/.test(stale.error), `a save against an old read is refused (${stale.status} ${stale.error})`);
+ok(stale.status === 200 && /changed since/.test(stale.error) && stale.conflict?.rev && /Welcome back/.test(stale.conflict?.current?.text || ''),
+   `a save against an old read is refused, handed the page as it now stands (${stale.status} ${stale.error})`);
 // ...and on the page: somebody saves while the editor is open, the Save is
 // refused with the typing kept, and Save again puts it over theirs.
 await page.click(`${NB} #wkEditTab`);

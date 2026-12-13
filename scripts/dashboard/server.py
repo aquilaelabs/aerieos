@@ -7168,6 +7168,20 @@ class Handler(BaseHTTPRequestHandler):
             return ""
         return name
 
+    def _notebook_write(self, req, reads=()):
+        """The space a notebook route's call names, once this account may
+        make it, or "" with the refusal written: any account that sees the
+        space for the actions named in `reads`, and for every other action
+        one that has taken it on and is not locked out of it (_readonly,
+        403). One door for the notebook's routes, where each hand-rolled its
+        own and a locked space answered 409 on some and 403 on others."""
+        name = self._project_asked(req)
+        if not name:
+            return ""
+        if field(req, "action") in reads:
+            return name
+        return "" if self._readonly(name) else name
+
     def _readonly(self, name):
         """True, with the 403 already written, when this account may see the
         project but has not taken it on.
@@ -11506,21 +11520,15 @@ class Handler(BaseHTTPRequestHandler):
         other endpoint here does it: a name that came back off the filesystem
         cannot name something that was never there.
         """
-        if not (name := self._project_asked(req)):
+        # One door for the notebook's routes (_notebook_write): the reads
+        # are named, so an action added later is a write until somebody says
+        # otherwise.
+        if not (name := self._notebook_write(req, reads=("history", "finished"))):
             return
-        # Seeing a project and being able to change it are different
-        # questions now (users.may_work): an administrator is shown every
-        # project and works on the ones they took on. The reads are named,
-        # so an action added later is a write until somebody says otherwise.
-        if field(req, "action") not in ("history", "finished") and self._readonly(name):
-            return None
         act = field(req, "action")
         # "send" is a write to the roadmap (it marks a step sent) and starts a
-        # session's turn, so it goes with the rest. The lock refuses writes
-        # alone: the history and the finished items are read through it
-        # (a member held out of a locked space could not read them).
-        if act not in ("history", "finished") and (bad := projects.locked_out(name, users.whose(self._who()))):
-            return self._json(bad, 409)
+        # session's turn, so it goes with the rest; the lock is _readonly's,
+        # asked above for every write and never for the two reads.
         # Closing a batch its session will never close is an
         # administrator's, like the other decisions about other people's work.
         if act == "batch-close" and self._refused("settings", name):
@@ -12573,18 +12581,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _bugs(self, req):
         """Report, edit, or close one bug: bugs.verb, behind the gates here."""
-        if not (name := self._project_asked(req)):
+        if not (name := self._notebook_write(req, reads=("history", "finished"))):
             return
-        # Seeing a project and being able to change it are different
-        # questions now (users.may_work): an administrator is shown every
-        # project and works on the ones they took on. The reads are named,
-        # so an action added later is a write until somebody says otherwise.
-        if field(req, "action") not in ("history", "finished") and self._readonly(name):
-            return None
-        # The lock refuses writes alone, as the roadmap's does.
-        if field(req, "action") not in ("history", "finished") \
-                and (bad := projects.locked_out(name, users.whose(self._who()))):
-            return self._json(bad, 409)
         return self._json(*bugs.verb(name, field(req, "action"), req, sessions=sessions_anywhere,
                                      prefix=users.tmux_prefix(self._who())))
 
@@ -12593,18 +12591,7 @@ class Handler(BaseHTTPRequestHandler):
         their index, or read the history: memory.verb, behind the gates
         here."""
         act = field(req, "action")
-        # A project this account sees, whatever the action: the history
-        # read had no project check at all (the audit of 26 Sep).
-        if not (proj := self._project_asked(req)):
-            return None
-        # The lock refuses writes alone: the history is read through it.
-        if act != "history" and (bad := projects.locked_out(proj, users.whose(self._who()))):
-            return self._json(bad, 409)
-        # Seeing a project and being able to change it are different
-        # questions now (users.may_work): an administrator is shown every
-        # project and works on the ones they took on. The reads are named,
-        # so an action added later is a write until somebody says otherwise.
-        if act != "history" and self._readonly(proj):
+        if not (proj := self._notebook_write(req, reads=("history",))):
             return None
         # Whose memories: the reader's own home, never the owner's.
         # A session's are the account's that started it.

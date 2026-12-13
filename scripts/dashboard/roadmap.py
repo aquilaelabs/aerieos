@@ -800,7 +800,7 @@ def clash(what, stored, was):
     if was is None or str(was) == str(stored):
         return None
     return {"error": f"this {what} changed while you had it open",
-            "conflict": {"current": stored}}
+            "conflict": {"rev": stored, "current": stored}}
 
 
 def _finished_row(d, project, item_id):
