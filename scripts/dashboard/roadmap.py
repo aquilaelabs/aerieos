@@ -292,8 +292,14 @@ def _moved(d, project, by, row, i, j):
     to where it ended."""
     h = d.setdefault("history", {}).setdefault(project, [])
     last = h[-1] if h else None
+    # Folded only by the same person and with no batch open: a fold edits
+    # an event already logged, which an open batch's count of other
+    # people's changes never sees, so its revert undid the second move.
+    me = _tracker.by_whom().get("who", "")
     if (last and last.get("act") == "moved" and _int(last.get("id")) == _int(row.get("id"))
-            and last.get("by") == by and time.time() - last.get("at", 0) < MOVE_FOLD_S):
+            and last.get("by") == (agents.SESSION_WORD if by == agents.SESSION_WORD else "you")
+            and last.get("who", "") == me and not (d.get("batch") or {}).get(project)
+            and time.time() - last.get("at", 0) < MOVE_FOLD_S):
         last.update(to=j + 1, at=int(time.time()))
         if last.get("from") == last.get("to"):
             h.pop()
@@ -1272,7 +1278,14 @@ def move(project, item_id, step=None, dir=0, by="you", who=""):
         j = i + dir
         if gone(steps[i]) or (0 <= j < len(steps) and gone(steps[j])):
             return {"error": "a step that has gone stays where it is"}
-        return swap(steps, i)
+        sid = _sid_of(row, i)
+        out = swap(steps, i)
+        # Logged like every other change: unlogged, it was missing from the
+        # History, and a batch's revert could not see it had happened.
+        if out.get("ok"):
+            out["log"] = {"act": "moved-step", "id": item_id, "step": j, "sid": sid,
+                          "text": steps[j].get("text", ""), "from": i + 1, "to": j + 1}
+        return out
     return _edit(project, item_id, change, by, who=who)
 
 
@@ -1293,8 +1306,11 @@ def step_to(project, item_id, step, position, by="you", who=""):
         j = min(p - 1, len(steps) - 1)
         if any(gone(s) for s in steps[min(i, j):max(i, j) + 1]):
             return {"error": "a step that has gone stays where it is, and nothing moves past one"}
+        sid = _sid_of(row, i)
         steps.insert(j, steps.pop(i))
-        return {"ok": True, "step": j}
+        return {"ok": True, "step": j,
+                "log": {"act": "moved-step", "id": _int(row.get("id")), "step": j, "sid": sid,
+                        "text": steps[j].get("text", ""), "from": i + 1, "to": j + 1}}
     return _edit(project, item_id, change, by, who=who)
 
 

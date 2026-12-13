@@ -159,5 +159,44 @@ class Coalesce(unittest.TestCase):
         self.assertIn(("edit-step", "two, reworded"), got)
 
 
+class Unlogged(unittest.TestCase):
+    """Every write is logged and counted: a step reordered by a person while
+    a session's batch is open is in the History and refuses the batch's
+    revert; a repeated move by somebody else, or during a batch, is a line
+    of its own rather than folded into the last."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.who = "ann"
+        roadmap.configure(write_json=write_json, state=self.tmp, actor=lambda: self.who)
+        was = os.environ.get("AERIE_SLOT")
+        self.addCleanup(lambda: os.environ.pop("AERIE_SLOT", None) if was is None else os.environ.__setitem__("AERIE_SLOT", was))
+        os.environ["AERIE_SLOT"] = "1"
+
+    def test_a_step_reorder_is_logged_and_blocks_a_revert(self):
+        n = roadmap.add("alpha", "a goal", steps=["one", "two"], by=S)["item"]["id"]
+        roadmap.begin("alpha")
+        roadmap.add("alpha", "the session's", by=S)
+        roadmap.move("alpha", n, step=0, dir=1, by="you")
+        self.assertIn("moved-step", [e["act"] for e in roadmap.history("alpha")])
+        self.assertTrue(roadmap.revert_blocked("alpha"))
+
+    def test_step_to_is_logged(self):
+        n = roadmap.add("alpha", "a goal", steps=["one", "two", "three"], by="you")["item"]["id"]
+        roadmap.step_to("alpha", n, 0, 3, by="you")
+        e = next(e for e in roadmap.history("alpha") if e["act"] == "moved-step")
+        self.assertEqual((e["from"], e["to"], e["text"]), (1, 3, "one"))
+
+    def test_a_move_by_somebody_else_is_its_own_line(self):
+        roadmap.add("alpha", "a", by="you")
+        roadmap.add("alpha", "b", by="you")
+        roadmap.add("alpha", "c", by="you")
+        first = roadmap.load()["projects"]["alpha"][0]["id"]
+        roadmap.move("alpha", first, dir=1, by="you")
+        self.who = "bob"
+        roadmap.move("alpha", first, dir=1, by="you")
+        self.assertEqual(len([e for e in roadmap.history("alpha") if e["act"] == "moved"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

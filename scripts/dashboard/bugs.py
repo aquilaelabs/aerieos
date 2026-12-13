@@ -694,6 +694,10 @@ def relink_changelog(project, olds, new):
             b["changelog"] = now
             b["rev"] = int(b.get("rev", 0)) + 1
             moved += 1
+            # Logged like every write: an open Bugs tab is told by the log's
+            # count, and a batch's revert by its count of other changes.
+            _log(d, project, "you", {"act": "linked", "id": b.get("id"), "text": b.get("title", ""),
+                                     "note": "changelog", "line": new, "was": sorted(olds & set(have))})
         if moved:
             save(d)
     return moved
