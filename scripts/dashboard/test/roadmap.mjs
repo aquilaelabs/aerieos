@@ -804,6 +804,23 @@ ok(log.some(e => e.act === 'dropped' || e.act === 'dropped a step'),
 ok(log.some(e => e.act === 'added' && /make the picker wrap properly/.test(e.what)
                  && e.by.startsWith('you')),
    'the operator\'s own additions are in it too, marked as theirs');
+// ...and every line with an id has Undo (the one undo): a reword
+// taken back from its line, and the undo itself undone from its own.
+await page.keyboard.press('Escape');                       // the sheet shut, to read it again
+await page.waitForFunction(() => !document.querySelector('.modal.nbsheet:not([hidden])'), null, { timeout: 10000 });
+const und = await post({ action: 'add', project: 'alpha', text: 'a line to take back' });
+const undId = und.body.item.id;
+await post({ action: 'edit', project: 'alpha', id: undId, text: 'a line reworded' });
+await page.click('#roadmapLog');
+await page.waitForSelector('#roadmapHist .hist .hundo', { timeout: 10000 });
+await page.click('#roadmapHist .hist:has(.hundo) .hundo');
+ok(await until(async () => read().projects.alpha.find(r => r.id === undId)?.text === 'a line to take back', 15000),
+   'Undo on a History line takes the change back');
+await page.waitForFunction(() => /Undo the undo/.test(document.querySelector('#roadmapHist .hist .hundo')?.textContent || ''),
+                           null, { timeout: 15000 });
+await page.click('#roadmapHist .hist .hundo');
+ok(await until(async () => read().projects.alpha.find(r => r.id === undId)?.text === 'a line reworded', 15000),
+   '...and the undo, a line of its own, is undone the same way');
 ok(log.some(e => e.act === 'sent'),
    '...and so is every handover, which is the record of what a session was asked');
 
@@ -1943,16 +1960,18 @@ bbRoadmapEarly('rm', dropped.id, 'dropped again, for the pane');
 await page.evaluate(() => notebooks.get('alpha').reload());
 await page.waitForFunction(id => !document.querySelector(`#roadmapList .roadmap[data-id="${id}"]`), dropped.id);
 if (!(await page.$eval('#roadmapLog', b => b.classList.contains('on')))) await page.click('#roadmapLog');
-await page.waitForFunction(id => document.querySelector(`#roadmapHist .hput[data-id="${id}"]`), dropped.id,
-                           { timeout: 20000 });
-ok(true, 'the history pane offers Put back on the dropped row');
-await page.click(`#roadmapHist .hput[data-id="${dropped.id}"]`);
+// The drop is a change with an id like any other, so its line has the one
+// Undo, which puts the row back as Put back did.
+const dropLine = `#roadmapHist .hist:has(.act:text-is("dropped")):has-text("a line dropped by mistake") .hundo`;
+await page.waitForSelector(dropLine, { timeout: 20000 });
+ok(true, 'the history pane offers Undo on the dropped row');
+await page.click(dropLine);
 await page.waitForFunction(id => document.querySelector(`#roadmapList .roadmap[data-id="${id}"]`), dropped.id,
                            { timeout: 20000 });
-await page.waitForFunction(id => !document.querySelector(`#roadmapHist .hput[data-id="${id}"]`), dropped.id,
-                           { timeout: 20000 });
+await page.waitForFunction(() => /Undo the undo/.test(document.querySelector('#roadmapHist .hist .hundo')?.textContent || ''),
+                           null, { timeout: 20000 });
 ok((await open()).filter(i => i.id === String(dropped.id)).length === 3,
-   '...and one press brings the plan back, both steps under it, and the button goes with it');
+   '...and one press brings the plan back, both steps under it, and the undo is a line of its own');
 await page.click('#sheetClose');
 await page.waitForFunction(() => document.querySelector('.nbsheet').hidden, { timeout: 10000 });
 

@@ -103,9 +103,11 @@ function nbHistoryView({$, nb, project}){
         <span class="who${e.by === "you" ? " you" : ""}">${esc(whoSays(e))}${
           e.approved ? ", approved by you" : ""}</span>${
           e.why ? `<span class="note">why: ${esc(e.why)}</span>` : ""}${
-          // A dropped item comes back from here, as it was: the log carries
-          // the row (roadmap.remove). Only a drop: done is a session's word.
-          e.act === "remove" && e.step == null && e.row && !onList(e.id)
+          // Any change with an id is taken back from here (the one undo):
+          // a dropped item, a reword, a step moved. A drop from before ids
+          // were kept still comes back by Put back, from the row it carries.
+          e.eid ? undoButton(e, nb.nbUnsaved())
+          : e.act === "remove" && e.step == null && e.row && !onList(e.id)
             ? `<button type="button" class="hput" data-id="${esc(String(e.id))}" data-at="${esc(String(e.at || 0))}"${
                 nb.nbUnsaved() ? ` disabled title="${esc(`save or revert first: ${nb.nbUnsaved()} not on disk yet`)}"` : ""
               }>Put back</button>` : ""}</span>
@@ -116,6 +118,7 @@ function nbHistoryView({$, nb, project}){
       const j = await nb.postRoadmap({action: "restore", id: Number(b.dataset.id), at: Number(b.dataset.at)});
       if (j) loadHistory(); else unbusy(b, "Put back");
     });
+    wireUndo($("roadmapHist"), () => { loadHistory(); nb.loadRoadmap?.(nb.memGen); });
     wireIds($("roadmapHist"));
     // Paged like the other three, now that it has a pane to page.
     paginate($("roadmapHist"), ":scope > .hist", {key: "roadmapHist", noun: "entries", total: logAll.length,
@@ -190,7 +193,30 @@ function nbHistoryView({$, nb, project}){
 
   // `letter` is the tab's own on a numbered entry, B for the tracker,
   // and nothing for logs whose entries are named rather than numbered.
-  function logPane({btnId, barId, paneId, title, fetchLog, emptyText, letter = "", releases = () => null}){
+  // ---- the one undo on every History line ----------------------------------
+  // Each change with an id has Undo; a refusal (a later change to the same
+  // thing, or a dial a session is held to) is said in its own row, never a
+  // toast over a list it does not point at.
+  function undoButton(e, unsaved){
+    const label = e.act === "undo" ? "Undo the undo" : "Undo";
+    return `<button type="button" class="hundo" data-eid="${esc(e.eid)}"${
+      unsaved ? ` disabled title="${esc(`save or revert first: ${unsaved} not on disk yet`)}"` : ""}>${label}</button>`;
+  }
+  function wireUndo(pane, after){
+    pane.querySelectorAll(".hundo").forEach(b => b.onclick = async () => {
+      const was = b.textContent, row = b.closest(".hist");
+      row.querySelector(".hnote")?.remove();
+      busy(b, "Undoing");
+      let j;
+      try{ j = await postJSON("/api/undo", {project: nb.memProj, event: b.dataset.eid}); }
+      catch(e){ j = {error: "could not reach the server: " + failWords(e)}; }
+      if (j && !j.error){ notify(`undid ${j.undid}`); after(); return; }
+      unbusy(b, was);
+      row.insertAdjacentHTML("beforeend", `<span class="note hnote bad">${esc(j?.error || "the undo failed")}</span>`);
+    });
+  }
+
+  function logPane({btnId, barId, paneId, title, fetchLog, emptyText, letter = "", releases = () => null, reloaded = null}){
     const btn = $(btnId), bar = $(barId), pane = $(paneId);
     let on = false, timer = null, asked = 0;
     const draw = rows => {
@@ -207,9 +233,10 @@ function nbHistoryView({$, nb, project}){
             <span class="what">${e.id != null ? `${letter ? idLink(letter + e.id) : esc(String(e.id))} · ` : ""}${esc(e.text || "")}
               <span class="who${e.by === "you" ? " you" : ""}">${esc(whoSays(e))}${
               e.approved ? ", approved by you" : ""}</span>${
-              e.note ? `<span class="note">${esc(e.note)}</span>` : ""}</span>
+              e.note ? `<span class="note">${esc(e.note)}</span>` : ""}${
+              e.eid ? undoButton(e, "") : ""}</span>
           </div>`).join(""));
-      if (rows) wireIds(pane);
+      if (rows){ wireIds(pane); wireUndo(pane, () => { load(); reloaded?.(); }); }
       // Every history through one pane means one place to page them, built
       // a page at a time.
       paginate(pane, ":scope > .hist", rows ? {key: paneId, noun: "entries", total: rows.length, more: () => draw(rows)}
@@ -249,10 +276,10 @@ function nbHistoryView({$, nb, project}){
   }
 
   logPane({btnId: "memLog", barId: "memHistBar", paneId: "memHist",
-           title: "Memory: history",
+           title: "Memory: history", reloaded: () => nb.loadMemory?.(nb.memGen),
            fetchLog: q => nb.postMemory({action: "history", ...q})});
   logPane({btnId: "bugLog", barId: "bugHistBar", paneId: "bugHist", letter: "B", releases: () => nb.bugReleases,
-           title: "Bugs: history",
+           title: "Bugs: history", reloaded: () => nb.loadBugs?.(),
            fetchLog: q => nb.postBug({action: "history", ...q})});
 
   // The fourth, so all four answer "what happened here" the same way.
