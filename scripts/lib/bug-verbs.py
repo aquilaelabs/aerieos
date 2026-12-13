@@ -139,6 +139,27 @@ def rows():
     return bugs.payload(proj)["bugs"]
 
 
+def stop_if_aerieos(said, here):
+    """Exit before filing when `said` (a title and its area) names AerieOS in
+    another project's tracker, whose bug is usually AerieOS's (aerie report
+    is for it): asked before it is filed rather than said after. --here is
+    the answer "it is this project's own". Not where the project has
+    reporting AerieOS bugs off, nor on AerieOS's own tree, whose tracker it
+    is. What to do comes first in the line, and both ways on are commands
+    to copy."""
+    import prefs
+    if not here and prefs.get(proj).get("report") != "deny" \
+            and not own_tree(os.path.join(os.environ.get("AERIE_WORKSPACE", "/workspace"), proj)) \
+            and re.search(NAMES_PRODUCT, said):
+        print(f"{SAY} not filed yet. Send it with aerie report \"what happened\" [--area A] "
+              f"[--repro \"...\"] if it is a problem with AerieOS itself, or add --here if it is "
+              f"{proj}'s own bug. It names AerieOS or aerie, and AerieOS's problems go to its "
+              f"maintainers, not into {proj}'s tracker, while {proj}'s setting Agents may: Report "
+              "AerieOS bugs is on (off makes aerie bug add file here)",
+              file=sys.stderr)
+        sys.exit(1)
+
+
 def own_tree(root):
     """Whether a project's tree is AerieOS's own source: there, a
     bug that names AerieOS or aerie is this tracker's, since its readers are
@@ -264,9 +285,15 @@ elif op == "add" and "--from" in rest:
         print(f"{SAY} ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("kind") not in (None, "bugs"):
         print(f"{SAY} ERROR: {src} holds {doc['kind']} records, not bug reports", file=sys.stderr); sys.exit(1)
+    # Every record asked the question one report is asked, before any is
+    # filed, so a file is filed whole or not at all; --here answers it for
+    # all of them. Its notes come across with the rest: a round trip of
+    # aerie bug show --format yaml lost them.
+    for rec in doc.get("records") or []:
+        stop_if_aerieos(" ".join([str(rec.get("title") or ""), str(rec.get("area") or "")]), "--here" in rest)
     any_held = False
     for rec in doc.get("records") or []:
-        fields = {k: str(rec[k]) for k in ("area", "repro", "expected", "actual", "reproduces") if rec.get(k)}
+        fields = {k: str(rec[k]) for k in ("area", "repro", "expected", "actual", "reproduces", "notes") if rec.get(k)}
         r = bugs.add(proj, str(rec.get("title") or ""), by=SESSION,
                      severity=str(rec.get("severity") or "medium"), **fields); need(r)
         if r.get("held"):
@@ -323,17 +350,7 @@ elif op == "add":
     # copy: a session that read the first 200 bytes of the old one met
     # neither, filed nothing and reported nothing, and its containers
     # being out of reach went unsaid.
-    import prefs
-    if not here and prefs.get(proj).get("report") != "deny" \
-            and not own_tree(os.path.join(os.environ.get("AERIE_WORKSPACE", "/workspace"), proj)) \
-            and re.search(NAMES_PRODUCT, said):
-        print(f"{SAY} not filed yet. Send it with aerie report \"what happened\" [--area A] "
-              f"[--repro \"...\"] if it is a problem with AerieOS itself, or add --here if it is "
-              f"{proj}'s own bug. It names AerieOS or aerie, and AerieOS's problems go to its "
-              f"maintainers, not into {proj}'s tracker, while {proj}'s setting Agents may: Report "
-              "AerieOS bugs is on (off makes aerie bug add file here)",
-              file=sys.stderr)
-        sys.exit(1)
+    stop_if_aerieos(said, here)
     r = bugs.add(proj, title, by=SESSION,
                  severity=flags.pop("severity", "medium"), **flags)
     need(r)

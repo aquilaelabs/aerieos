@@ -292,18 +292,36 @@ elif op == "add" and "--from" in rest:
         print(f"{SAY} ERROR: {src} holds {doc['kind']} records, not roadmap items", file=sys.stderr); sys.exit(1)
     any_held = False
     for rec in doc.get("records") or []:
-        steps = [str(st.get("text") or "") for st in (rec.get("steps") or []) if isinstance(st, dict)]
+        # The steps that are steps, counted the one way for their words,
+        # details and targets: a step that was not a record shifted every
+        # detail after it onto the wrong step.
+        recs = [st for st in (rec.get("steps") or []) if isinstance(st, dict)]
+        steps = [str(st.get("text") or "") for st in recs]
         r = roadmap.add(proj, str(rec.get("text") or ""), by=SESSION, steps=steps, who=_who,
                         target=str(rec.get("target") or "")); need(r)
         if r.get("held"):
+            # Held: its details and step targets ride behind it, as aerie
+            # roadmap info on a held item does, where they were dropped.
+            h = r["held"]
+            ride = ([("info", {"item_id": h["number"], "text": str(rec["info"]), "who": _who},
+                      f"details on {R(h['number'])}")] if rec.get("info") else [])
+            for i, st in enumerate(recs):
+                if st.get("info"):
+                    ride.append(("info", {"item_id": h["number"], "text": str(st["info"]), "step": i, "who": _who},
+                                 f"details on step {i + 1} of {R(h['number'])}"))
+                if st.get("target"):
+                    ride.append(("target-step", {"item_id": h["number"], "step": i, "version": str(st["target"]), "who": _who},
+                                 f"step {i + 1} of {R(h['number'])} for {st['target']}"))
+            for verb, args, summary in ride:
+                need(pending.hold(proj, "roadmap", verb, args, summary, number=h["number"], after=h["id"]))
             print(held_line(r)); any_held = True; continue
         nid = r["item"]["id"]
         if rec.get("info"):
             need(roadmap.set_info(proj, nid, str(rec["info"]), by=SESSION, who=_who))
-        for i, st in enumerate(rec.get("steps") or []):
-            if isinstance(st, dict) and st.get("info"):
+        for i, st in enumerate(recs):
+            if st.get("info"):
                 need(roadmap.set_info(proj, nid, str(st["info"]), step=i, by=SESSION, who=_who))
-            if isinstance(st, dict) and st.get("target"):
+            if st.get("target"):
                 need(roadmap.set_step_target(proj, nid, i, str(st["target"]), by=SESSION, who=_who))
         print(f"added {R(nid)}: {r['item']['text']}" + (f" ({len(steps)} steps)" if steps else ""))
     if any_held:
