@@ -89,7 +89,7 @@ def configure(*, write_json, state, tell=None, tmux_name=None, workspace=None,
                                     or os.environ.get("WORKSPACE") or "/workspace"))
     globals()["FILE"] = Path(state) / "bugs.json"
     # The approval queue (roadmap #27): see roadmap.configure.
-    pending.configure(write_json=write_json, state=state)
+    pending.configure(write_json=write_json, state=state, actor=actor)
     pending.applier("bugs", replay)
 
 def _by_whom():

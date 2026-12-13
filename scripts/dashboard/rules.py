@@ -96,7 +96,7 @@ def configure(*, write_json, state, actor=None):
     globals().update(write_json=write_json, STATE=Path(state), actor=actor)
     globals()["FILE"] = Path(state) / "rules.json"
     # The approval queue (roadmap #27): see roadmap.configure.
-    pending.configure(write_json=write_json, state=state)
+    pending.configure(write_json=write_json, state=state, actor=actor)
     pending.applier("rules", replay)
 
 def _by_whom():
@@ -604,7 +604,7 @@ def _log(d, project, by, ev):
     h.append({"at": int(time.time()),
               "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
               **_by_whom(),
-              **({"approved": True} if pending.replaying() else {}), **ev})
+              **({"approved": True} if pending.replaying() else {}), **pending.replay_as(), **ev})
     del h[:-MAX_HISTORY]
 
 
@@ -665,6 +665,12 @@ def add(project, name, text, paths="", words="", by=agents.SESSION_WORD, doc="",
         taken = {x.get("name") for x in rs}
         if project != GLOBAL:
             taken |= {str(x.get("name") or "") for x in globals_now()}
+        # Approved after a rule of that name was made meanwhile, it fails
+        # with the reason: renamed NAME-2, the session that was told NAME
+        # aimed its next edit at the other rule.
+        if pending.replaying() and r["name"] in taken:
+            return {"error": f"a rule called {r['name']} was made while this one waited; "
+                             "the session adds it again under another name"}
         base, n = r["name"], 2
         while r["name"] in taken:
             r["name"] = f"{base}-{n}"

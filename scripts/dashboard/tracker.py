@@ -153,7 +153,10 @@ class Tracker:
               **self.by_whom(),
               # A replay of something the operator approved: said on the event,
               # so the log reads "claude, approved" rather than the session's word.
-              **({"approved": True} if pending.replaying() else {}), **ev}
+              **({"approved": True} if pending.replaying() else {}),
+              # ...credited to the agent and account that asked, not to the
+              # dashboard's own agent and the person approving.
+              **pending.replay_as(), **ev}
         b = d.get("batch", {}).get(project)
         if b is not None and ev["by"] == b.get("by", agents.SESSION_WORD) and b.get("seat") in (None, self.seat(by, ev)):
             b.setdefault("events", []).append(ev)

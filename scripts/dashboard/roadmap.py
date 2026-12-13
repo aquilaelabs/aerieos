@@ -82,7 +82,7 @@ def configure(*, write_json, state, tell=None, tmux_name=None, settle=None,
     globals()["FILE"] = Path(state) / "roadmap.json"
     # The approval queue (roadmap #27): the gate in add() reads it, and the
     # replay of an approved record comes back through `replay` below.
-    pending.configure(write_json=write_json, state=state)
+    pending.configure(write_json=write_json, state=state, actor=actor)
     pending.applier("roadmap", replay)
 
 

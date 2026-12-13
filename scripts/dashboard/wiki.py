@@ -494,7 +494,7 @@ def replay(project, verb, args):
         if verb == "save":
             return save(project, a.get("name"), a.get("text"), a.get("base") or "", a.get("who"), a.get("why") or "")
         if verb == "remove":
-            return remove(project, a.get("name"), "", a.get("who"), a.get("why") or "")
+            return remove(project, a.get("name"), a.get("base") or "", a.get("who"), a.get("why") or "")
     except Refused as e:
         return {"error": str(e)}
     return {"error": f"nothing to replay for wiki {verb}"}
@@ -524,7 +524,11 @@ def verb(project, req, who, session):
                     args = {"name": file[:-3], "text": text, "base": str(req.get("base") or ""), "who": who, "why": why}
                 else:
                     summary = f"wiki: remove {title_of(file)}" + (f" ({why})" if why else "")
-                    args = {"name": file[:-3], "who": who, "why": why}
+                    # With the page as it stood when asked: approved after a
+                    # person edited it, the removal is refused rather than
+                    # taking their edit with it.
+                    args = {"name": file[:-3], "who": who, "why": why,
+                            "base": str(req.get("base") or "") or _blob(project, file)}
                 r = pending.hold(project, "wiki", act, args, summary=summary)
                 if r.get("error"):
                     return r, 400
