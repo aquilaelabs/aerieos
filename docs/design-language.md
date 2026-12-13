@@ -1153,7 +1153,7 @@ Applies to: bar, tiles, head, header
 
 ### record-lists
 
-Applies to: scripts/dashboard/tab-nginx.js, scripts/dashboard/tab-nodes.js, scripts/dashboard/tab-runner.js, scripts/dashboard/page-projsettings.js, scripts/dashboard/index.html; record, records, edit a row, add record, list of settings, routes, hostnames, mounts
+Applies to: scripts/dashboard/tab-nginx.js, scripts/dashboard/tab-nodes.js, scripts/dashboard/page-projsettings.js, scripts/dashboard/index.html; record, records, edit a row, add record, list of settings, routes, hostnames, mounts
 
 A list of things a person keeps (nginx's routes, hostnames and certificates, a node's mounts and path mapping, a CI runner's runners, a space's reaches and extra nodes, and any list like them) is a list of records, the way Cloudflare's DNS page lists its records (the operator, 19 Oct): a table, a row a record, each row read-only in the table's columns with Edit at its right end. Edit opens that one row in place into its form under it, the fields the row's columns are, Delete at the form's left and Cancel and Save at its right; Save writes that record and folds the row back, Cancel folds it back unchanged, and one row is open at a time. Add (named for what it adds: Add route, Add hostname) is the band over the table and opens the same form at the table's top. A record list has no Save at its foot: each record is saved on its own. On a phone the row's columns stack under its first and Edit stays at the right of the first line. Not pills with Edit behind a menu, and not a column of always-editable fields.
 
