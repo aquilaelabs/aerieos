@@ -258,7 +258,7 @@ elif op == "add" and "--from" in rest:
     if not src:
         print(f"{SAY} ERROR: --from needs the file after it, or - for stdin", file=sys.stderr); sys.exit(1)
     try:
-        doc = records.load(sys.stdin.read() if src == "-" else open(src, encoding="utf-8").read())
+        doc = records.read(src)
     except (OSError, ValueError) as e:
         print(f"{SAY} ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("kind") not in (None, "bugs"):

@@ -47,6 +47,22 @@ def dump(doc, fmt):
     raise ValueError(f"not a format: {fmt}; json, yaml or markdown")
 
 
+def read(src, stdin=None):
+    """The records of `src` (a file, or - for stdin), as load reads them.
+    Relayed from a node, a verb runs on the controller, so a file is the
+    space's own and never one of the controller's: a path outside the
+    directory it runs in is refused before it is opened (a parse error
+    would show what it held). ValueError with the words to say."""
+    if src == "-":
+        return load((stdin or sys.stdin).read())
+    if os.environ.get("AERIE_RELAYED"):
+        real, top = os.path.realpath(src), os.path.realpath(os.getcwd())
+        if not real.startswith(top + os.sep):
+            raise ValueError("not a file in this space: give one inside it, or - for stdin")
+    with open(src, encoding="utf-8") as f:
+        return load(f.read())
+
+
 def load(text, fmt=None):
     """A document back from text, its format told or guessed; a bare list of
     records or one record alone is taken as a document of them."""

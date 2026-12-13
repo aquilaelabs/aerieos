@@ -284,7 +284,7 @@ elif op == "add" and "--from" in rest:
     if not src:
         print(f"{SAY} ERROR: --from needs the file after it, or - for stdin", file=sys.stderr); sys.exit(1)
     try:
-        doc = records.load(sys.stdin.read() if src == "-" else open(src, encoding="utf-8").read())
+        doc = records.read(src)
     except (OSError, ValueError) as e:
         print(f"{SAY} ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("kind") not in (None, "roadmap"):
@@ -317,15 +317,10 @@ elif op == "apply":
     # on words it did not see.
     if not rest:
         print("usage: aerie roadmap apply FILE|-", file=sys.stderr); sys.exit(1)
-    # Relayed, it runs on the controller: a file is the project's own, never
-    # one of the controller's (its parse error would show what it held).
-    if rest[0] != "-" and os.environ.get("AERIE_RELAYED"):
-        real, top = os.path.realpath(rest[0]), os.path.realpath(os.getcwd())
-        if not real.startswith(top + os.sep):
-            print(f"{SAY} ERROR: {rest[0]} is not a file in this space: give one inside it, or - for stdin",
-                  file=sys.stderr); sys.exit(1)
+    # Relayed, it runs on the controller: records.read takes the space's own
+    # files alone, as add --from does.
     try:
-        doc = records.load(sys.stdin.read() if rest[0] == "-" else open(rest[0], encoding="utf-8").read())
+        doc = records.read(rest[0])
     except (OSError, ValueError) as e:
         print(f"{SAY} ERROR: {rest[0]}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("as_of") is not None and int(doc["as_of"]) != int(as_of_now()):

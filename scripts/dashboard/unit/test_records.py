@@ -54,5 +54,29 @@ class Records(unittest.TestCase):
             records.apply_plan({"records": [{"id": 99, "text": "x"}]}, rows)
 
 
+class Read(unittest.TestCase):
+    """records.read: relayed from a node, a file is the space's own; a path
+    outside the directory the verb runs in is refused before it is opened,
+    as add --from and apply both read through it."""
+    def test_a_relayed_read_of_a_file_outside_the_space_is_refused(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as space, tempfile.TemporaryDirectory() as other:
+            inside, outside = os.path.join(space, "r.json"), os.path.join(other, "r.json")
+            for p in (inside, outside):
+                with open(p, "w") as f:
+                    f.write(records.dump(records.document("bugs", [BUG], "alpha"), "json"))
+            here = os.getcwd()
+            os.chdir(space)
+            try:
+                with mock.patch.dict(os.environ, {"AERIE_RELAYED": "1"}):
+                    self.assertEqual(records.read(inside)["kind"], "bugs")
+                    with self.assertRaises(ValueError):
+                        records.read(outside)
+                self.assertEqual(records.read(outside)["kind"], "bugs", "a person's own shell reads any file")
+            finally:
+                os.chdir(here)
+
+
 if __name__ == "__main__":
     unittest.main()
