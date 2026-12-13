@@ -230,5 +230,28 @@ class InsideABatch(unittest.TestCase):
         self.assertNotEqual(bugs.revisions().get("alpha"), before)
 
 
+class SendBySid(unittest.TestCase):
+    """A send marks the step it typed, found by the number it was first
+    given after the line went: a step removed above it meanwhile no longer
+    puts the mark on the step that moved into its place."""
+    def test_a_step_removed_while_the_line_is_typed(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        def tell(session, line, sessions):
+            roadmap.remove("alpha", n, step=0, by="you")    # step one goes while step two is typed
+            return {"sent": True}
+        roadmap.configure(write_json=write_json, state=tmp, actor=lambda: "ann", tell=tell, tmux_name=lambda *a: "claude-alpha")
+        n = roadmap.add("alpha", "a goal", steps=["one", "two", "three"], by="you")["item"]["id"]
+        roadmap.load()
+        import time as _t
+        rows = roadmap.load()["projects"]["alpha"]
+        rows[0]["steps"][0]["sent"] = int(_t.time())             # step one went already
+        write_json(os.path.join(tmp, "roadmap.json"), {**roadmap.load(), "projects": {"alpha": rows}})
+        got = roadmap.send("alpha", n, step=1, sessions={"claude-alpha"})
+        self.assertTrue(got.get("ok"), got)
+        steps = roadmap.load()["projects"]["alpha"][0]["steps"]
+        self.assertEqual([(st["text"], bool(st.get("sent"))) for st in steps], [("two", True), ("three", False)])
+
+
 if __name__ == "__main__":
     unittest.main()

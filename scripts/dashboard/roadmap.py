@@ -1936,6 +1936,10 @@ def send(project, item_id, step=None, sessions=(), also_told=False, note="", pre
     # step was typed into the owner's window, or refused as "no session is
     # running here" while their own sat there running.
     session = running_session(prefix, project, set(sessions), want)
+    # The step by the number it was first given: the lock is let go while
+    # the line is typed, and a step removed or moved meanwhile shifted the
+    # position, so the mark went on another step (or past the end, a 500).
+    sid = _sid_of(row, step) if step >= 0 else None
     r = tell(session, line, sessions)
     if r.get("error") or not r.get("sent"):
         return r
@@ -1943,8 +1947,12 @@ def send(project, item_id, step=None, sessions=(), also_told=False, note="", pre
         d = load()
         rows = d["projects"].get(project) or []
         row = _find(rows, item_id)
-        if row is not None:
-            target = row["steps"][step] if row.get("steps") else row
+        if row is not None and sid is not None:
+            _, step = _by_sid([row], sid)
+        elif row is not None and row.get("steps"):
+            step = None                       # it gained steps meanwhile: the item was sent, no step
+        if row is not None and step is not None:
+            target = row["steps"][step] if sid is not None else row
             target["sent"] = int(time.time())
             target.pop("by_hand", None)
             # Sending a step a session called done is the operator saying it
@@ -1952,7 +1960,7 @@ def send(project, item_id, step=None, sessions=(), also_told=False, note="", pre
             # the finish, which is the whole story.
             target.pop("done", None)
             ev = {"act": "sent", "id": row["id"], "text": target.get("text", "")}
-            if row.get("steps"):
+            if sid is not None:
                 ev.update(step=step, of=row["text"])
             _log(d, project, "you", ev)
             d["projects"][project] = rows
