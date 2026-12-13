@@ -77,8 +77,11 @@ elif verb == "add":
             i += 1
     if not name or not body:
         die('aerie memory add NAME --type user|feedback|space|reference --about "one line" "what to remember"')
+    # The word a person reads is space; the memory stores Claude Code's
+    # own word for it, project, which is the file's format and stays.
+    mtype = {"space": "project"}.get(mtype, mtype)
     if mtype not in TYPES:
-        die(f"--type is one of: {', '.join(TYPES)}")
+        die("--type is one of: user, feedback, space, reference")
     if not about:
         die('--about "one line": what recall matches it against, and its line in the index')
     title = name.replace("-", " ").capitalize()
