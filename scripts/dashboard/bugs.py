@@ -544,9 +544,12 @@ def _edit(project, bug_id, change, by="you", rev=None):
                                  **_moved_by(d, project, bug_id)}}
         out = change(bug)
         ev = out.pop("log", None) if isinstance(out, dict) else None
-        if not out.get("error"):
-            if ev:
-                _log(d, project, by, ev)
+        # A change that changed nothing (an edit sending what was there, a
+        # commit or a line already tied) logs nothing and moves nothing: its
+        # revision moved, another editor holding the report was told it had
+        # changed under them when it had not.
+        if not out.get("error") and ev:
+            _log(d, project, by, ev)
             bug["updated"] = int(time.time())
             bug["rev"] = int(bug.get("rev", 0)) + 1
             save(d)

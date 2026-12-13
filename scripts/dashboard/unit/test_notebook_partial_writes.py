@@ -50,5 +50,12 @@ class Partial(unittest.TestCase):
         self.assertIn("rev", str(got["error"]))
 
 
+    def test_an_edit_that_changes_nothing_moves_no_revision(self):
+        b = bugs.add("p", "it crashes")["bug"]
+        rev = next(x for x in bugs.payload("p")["bugs"] if x["id"] == b["id"])["rev"]
+        bugs.edit("p", b["id"], title="it crashes")
+        self.assertEqual(next(x for x in bugs.payload("p")["bugs"] if x["id"] == b["id"])["rev"], rev)
+
+
 if __name__ == "__main__":
     unittest.main()
