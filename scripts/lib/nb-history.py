@@ -24,7 +24,7 @@ import ids  # noqa: E402  (roadmap.py put its directory on sys.path)
 bugs = dash.load("bugs", dirname)
 bugs.configure(write_json=write_json, state=state, actor=lambda: dash.account_name(state))
 memory = dash.load("memory", dirname)
-memory.configure_log(write_json=write_json, state=state)
+memory.configure_log(write_json=write_json, state=state, actor=lambda: dash.account_name(state))
 findings = dash.load("findings", dirname)
 findings.configure(write_json=write_json, state=state)
 
@@ -64,7 +64,9 @@ pending = dash.load("pending", dirname)
 pending.configure(write_json=write_json, state=state)
 for tag, mod in (("roadmap", roadmap), ("bugs", bugs), ("memory", memory),
                  ("scanner", findings), ("waiting", pending)):
-    for e in mod.history(proj, since=since, find=find):
+    # The memory log is read as the memories are: the asker's own alone.
+    mine = (dash.account_name(state),) if mod is memory else ()
+    for e in mod.history(proj, *mine, since=since, find=find):
         rows.append((tag, e))
 rows.sort(key=lambda te: -te[1].get("at", 0))
 if limit:

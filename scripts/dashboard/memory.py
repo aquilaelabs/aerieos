@@ -110,10 +110,15 @@ def _log(project, by, ev):
             pass
 
 
-def history(project, limit=None, since=None, find=None):
-    """The notebook's memory changes, newest first, same filters as the other
-    two logs."""
-    if LOG_FILE is None:
+def history(project, who, limit=None, since=None, find=None):
+    """The notebook's memory changes made to `who`'s own memories, newest
+    first, same filters as the other two logs. Memories are a person's own
+    (each reads and writes the ones in their home), and an event names the
+    file and its one-line description, so the log is read as the memories
+    are: an account sees the events of its own, and no account named sees
+    none. `who` on an event is the account the change was made for, its
+    session's included, which is whose home it wrote."""
+    if LOG_FILE is None or not who:
         return []
     with _log_lock:
         try:
@@ -121,7 +126,8 @@ def history(project, limit=None, since=None, find=None):
             h = (d.get("projects") or {}).get(project) or []
         except (OSError, ValueError):
             h = []
-    out = sorted(h, key=lambda e: -e.get("at", 0))
+    out = sorted((e for e in h if isinstance(e, dict) and e.get("who") == who),
+                 key=lambda e: -e.get("at", 0))
     if since is not None:
         try:
             cut = int(since)
@@ -739,7 +745,7 @@ def verb(proj, act, req, home):
         r = delete(proj, file, home=home)
     elif act == "history":
         return {"history": history(
-            proj, limit=req.get("limit"), since=req.get("since"),
+            proj, _by_whom().get("who", ""), limit=req.get("limit"), since=req.get("since"),
             find=field(req, "find"))}, 200
     else:
         return {"error": f"unknown action: {act}"}, 400
