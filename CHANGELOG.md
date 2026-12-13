@@ -1,22 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### Fixed
-
-- An empty History says what narrowed it (the window, a search, or both) rather than always asking to clear a search nobody typed (d7f5d02)
-
-## 0.9.0-dev.7360: 2026-12-13
-
-### Added
-
-- Any change to a space's notebook can be taken back: aerie history and the Roadmap, Bugs and Memory views' History show each change with an id and an Undo, and aerie undo ID does the same from a session, putting back what it changed as it stood (a removed step returns in its place with its marks); it refuses over a later change and names it, and an undo can itself be undone (668c76b, 8926bca, f1bb5dd, f8225ce)
-- Step verbs name a step by the number it was first given (aerie roadmap step done R4.3), wherever it is now, so a run of them on one item cannot land on the wrong step after a removal (deacadc)
-- Under Resume, the Start dialog says when a coding agent's conversations are not where its pack says, naming the path, for every agent, where the list was quietly short (87790da)
-
-### Changed
-
-- Removing a bug report, a memory, a wiki page or a roadmap item no longer asks first: it goes at once, and its toast offers Undo, as does a section's Save; the Design view and the Briefing's rules have a History with Undo, as the Roadmap, Bugs and Memory do; a change that met a newer copy shows what is there now with Keep theirs and Use mine in every view (56d8d3e, d9312e4, e6c7fa3, 5e610e1)
+## 0.9.0-dev.7366: 2026-12-13
 
 ### Fixed
 
@@ -39,6 +23,17 @@
 - aerie bug add --from and aerie roadmap add --from keep everything their records hold: a bug's notes, and an item's details and step targets while it waits for approval (16c465b)
 - A session's change you approve is shown in History as that session's and that person's, with you as the one who approved it, where it read as yours; and an approved wiki removal no longer takes an edit made after it was asked (595e6ab)
 - A Gemini session can be resumed: its conversations are listed under Resume and read back in the Sessions view, once its pack at format 7 reaches the catalog, where they were never listed (96d89fa)
+- An empty History says what narrowed it (the window, a search, or both) rather than always asking to clear a search nobody typed (d7f5d02)
+
+### Added
+
+- Any change to a space's notebook can be taken back: aerie history and the Roadmap, Bugs and Memory views' History show each change with an id and an Undo, and aerie undo ID does the same from a session, putting back what it changed as it stood (a removed step returns in its place with its marks); it refuses over a later change and names it, and an undo can itself be undone (668c76b, 8926bca, f1bb5dd, f8225ce)
+- Step verbs name a step by the number it was first given (aerie roadmap step done R4.3), wherever it is now, so a run of them on one item cannot land on the wrong step after a removal (deacadc)
+- Under Resume, the Start dialog says when a coding agent's conversations are not where its pack says, naming the path, for every agent, where the list was quietly short (87790da)
+
+### Changed
+
+- Removing a bug report, a memory, a wiki page or a roadmap item no longer asks first: it goes at once, and its toast offers Undo, as does a section's Save; the Design view and the Briefing's rules have a History with Undo, as the Roadmap, Bugs and Memory do; a change that met a newer copy shows what is there now with Keep theirs and Use mine in every view (56d8d3e, d9312e4, e6c7fa3, 5e610e1)
 
 ### Security
 
