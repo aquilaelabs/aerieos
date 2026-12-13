@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A space's memory history shows each person the changes to their own memories alone, where anyone who could read the space saw every person's memory names and descriptions (d05fc2b)
+- aerie bug fix closes only the bugs it names: a note that starts with a number, such as 3 tests added, no longer closes B3 as well (95a2ac3)
+- Over the API, a bug edit changes only the fields it sends, and a rules save that sends no list is refused, where each could empty what it never named (19fb372, 615603a)
+- A session is told about a change somebody else made to its space's notebook even when it read or wrote its memories or design just after, where that read marked the change as already seen (823e723)
+- A Rules or Memories save that was refused, because somebody else changed them first or the server could not be reached, no longer says saved (cadc104)
+
+### Security
+
+- A session's aerie roadmap add --from and aerie bug add --from read only files inside its space, where a request made by hand could name any file on the controller (191cfe3)
+
 ## 0.9.0-dev.7305: 2026-12-12
 
 ### Added
