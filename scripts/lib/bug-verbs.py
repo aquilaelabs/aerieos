@@ -363,8 +363,17 @@ elif op == "note":
             sys.exit(0)
         print(f"{SAY} ERROR: no bug {B(n)} here", file=sys.stderr)
         sys.exit(1)
-    body = (b.get("notes", "") + f"\n\n[{stamp}] " + " ".join(rest[1:])).strip()
-    r = bugs.edit(proj, n, by=SESSION, act="noted", notes=body); need(r)
+    # Written over the revision it was read at: a note added on the page in
+    # between was overwritten by the whole field written back. Refused, the
+    # notes are read again and the line appended to them, since a note only
+    # ever adds.
+    for _ in range(3):
+        body = (b.get("notes", "") + f"\n\n[{stamp}] " + " ".join(rest[1:])).strip()
+        r = bugs.edit(proj, n, by=SESSION, act="noted", notes=body, rev=b.get("rev"))
+        if not r.get("conflict"):
+            break
+        b = next((x for x in rows() if x.get("id") == n), b)
+    need(r)
     print(f"noted on {B(n)}")
 elif op == "edit":
     if len(rest) < 3 or rest[1] not in ("title", "sev", "severity", "area",
