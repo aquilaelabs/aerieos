@@ -512,13 +512,13 @@ function nbBugsView({$, nb, project}){
         closeMore();
         const body = d.querySelector(".body");
         if (body.querySelector(".dropbox")) return;
-        // Removed first, then redrawn: the box is what defers the redraw,
-        // so anything that arrived while it was open lands now. The report
-        // leaves the list on the press, and comes back if the server refuses.
-        dropBox(body, {q: "Delete this report?", sub: ": it is gone for good; to keep a record, close it instead",
-                       placeholder: "why it should not have been filed (optional, kept in the log)",
-                       verb: "Remove it", tone: "danger", cancel: () => drawBugs(true),
-                       go: why => postBug({action: "remove", id, why}, {now: bugNow(id, {gone: true})})});
+        // Removed at once, with Undo on the toast (the one undo takes it
+        // back, and History keeps it undoable after): the report leaves the
+        // list on the press, and comes back if the server refuses.
+        const since = nbPressedAt();
+        postBug({action: "remove", id}, {now: bugNow(id, {gone: true})}).then(j => {
+          if (j && !j.error) notify(`removed B${id}`, false, {undo: nbUndoLast(project, "bugs", since, () => nb.loadBugs())});
+        });
       });
       onPress(d, ".bEdit", () => {
         const body = d.querySelector(".body");

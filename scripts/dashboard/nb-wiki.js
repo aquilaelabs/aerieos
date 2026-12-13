@@ -425,10 +425,10 @@ function nbWikiView({$, nb, project}){
         loadWiki();
       });
     });
-    // Remove takes the page off the list once it is asked, and puts it back
-    // saying why if the server refuses.
+    // Remove takes the page off the list at once, with Undo on the toast
+    // (the one undo, a commit of its own), and puts it back saying why if
+    // the server refuses.
     on("wkRm", async () => {
-      if (!await askYes(`Remove ${byName(name)?.title || name} from the wiki? Its history keeps it, and a push takes it off the forge's wiki too.`)) return;
       const j = await drawNow(() => {
         const d = nb.wkData, was = d?.pages;
         if (!was) return null;
@@ -439,7 +439,19 @@ function nbWikiView({$, nb, project}){
         if (nb.wkCur && !nb.wkPages[nb.wkCur]) readPage(nb.wkCur);
         return () => { if (nb.wkData === d) d.pages = was; nb.wkCur = name; drawWiki(); };
       }, () => postJSON("/api/wiki", {project, action: "remove", name, base: nb.wkPages[name]?.rev || ""}));
-      if (!j.error) loadWiki();
+      if (j.error) return;
+      const title = byName(name)?.title || name;
+      await loadWiki();
+      // The commit the removal made is the log's newest: the toast's Undo
+      // takes back that one, a commit of its own.
+      const eid = nb.wkData?.history?.[0]?.eid;
+      notify(`removed ${title} from the wiki`, false, eid ? {undo: async () => {
+        let u;
+        try{ u = await postJSON("/api/undo", {project, event: eid}); }
+        catch(e){ u = {error: "could not reach the server: " + failWords(e)}; }
+        if (u?.error){ notify(u.error, true); return; }
+        notify(`undid ${u.undid}`); nb.wkPages = {}; loadWiki();
+      }} : {});
     });
     on("wkRename", async () => {
       const at = $("wkBody")?.querySelector(".wktabs");

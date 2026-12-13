@@ -683,6 +683,21 @@ function nbCoreSyncSave(nb){
 
 // One section's Save: its own changes written, then the marker settled, so
 // a session running here hears about it on its next prompt (roadmap #27).
+// A toast's Undo for a change just written: this account's own newest
+// change in `part` since `since` (the press, in seconds), taken back by the
+// one undo, and `after` to read the view again.
+function nbUndoLast(project, part, since, after){
+  return async () => {
+    let j;
+    try{ j = await postJSON("/api/undo", {project, part, since}); }
+    catch(e){ j = {error: "could not reach the server: " + failWords(e)}; }
+    if (j?.error){ notify(j.error, true); return; }
+    notify(`undid ${j.undid}`);
+    after?.();
+  };
+}
+const nbPressedAt = () => Math.floor(Date.now() / 1000) - 1;
+
 async function nbCoreSaveSection(nb, key, b){
   const st = nb.stagers[key];
   if (!st) return;

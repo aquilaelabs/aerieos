@@ -563,54 +563,27 @@ await section("a box on its way in is clipped, never scrolled", async () => {
 });
 
 // ---- dropping one step out of a plan -----------------------------------
-// With the reason it went. Nothing here can be undone, so the note is the
-// only thing standing between a dropped line and somebody adding it back,
-// and it is optional, because a reason demanded is a reason typed as "x".
+// At once, with Undo on the toast: the drop is staged like any change, the
+// toast's Undo takes it back off the stage, and once saved History's Undo
+// puts it back.
+const stepRows = () => page.evaluate(() => [...document.querySelectorAll('#roadmapList .roadmap[data-step]')].length);
+await rowOpen(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"]`);
+const rowsBefore = await stepRows(), dialogsBefore = page.dialogs.length;
+await page.click(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"] .rm`);
+ok(!(await page.$(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"] + .dropbox`)) && page.dialogs.length === dialogsBefore,
+   'the bin asks nothing first');
+await page.waitForFunction(n => document.querySelectorAll('#roadmapList .roadmap[data-step]').length === n - 1, rowsBefore, { timeout: 10000 });
+ok(read().projects.alpha.find(r => String(r.id) === c1.id).steps.length === 2,
+   '...and the step is off the screen before it is off the disk, like every other change the panel makes');
+await page.waitForSelector('#toast .tst .tundo', { timeout: 10000 });
+await page.click('#toast .tst:has-text("dropped step 1") .tundo');
+await page.waitForFunction(n => document.querySelectorAll('#roadmapList .roadmap[data-step]').length === n, rowsBefore, { timeout: 10000 });
+ok(!/unsaved/.test(await page.$eval('#roadmapMoved', h => h.textContent)), 'the toast\'s Undo takes the drop back off the stage');
 await rowOpen(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"]`);
 await page.click(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"] .rm`);
-// The row's own box, the one right under it (as the reword's).
-const dropBox = `#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"] + .dropbox`;
-await page.waitForSelector(dropBox, { timeout: 10000 });
-ok(await page.$$eval('#roadmapList .roadmap', ts => ts.length) > 0
-   && read().projects.alpha.find(r => String(r.id) === c1.id).steps.length === 2,
-   'the bin asks in place, and nothing has gone while it is asking');
-ok(await page.evaluate(() => document.activeElement?.tagName !== 'INPUT'),
-   '...without the cursor in the field, like every other box in this window');
-await page.click(`${dropBox} .stop`);
-// Waited for rather than read in the same breath as the click, which a
-// loaded box lost once; a Cancel that never closes the box still
-// fails here, and the line says which half it was. Still open, what the
-// page holds is said and Cancel is pressed once more.
-await section("Waited for rather than read in the same breath as the click, which a", async () => {
-  const gone = () => page.waitForSelector(dropBox, { state: 'detached', timeout: 5000 }).then(() => true, () => false);
-  let shut = await gone();
-  if (!shut){
-    console.log(`[B415] the drop box was still open after Cancel was pressed, pressed again: ${JSON.stringify(await page.evaluate(b => {
-      const mine = document.querySelector(b), btn = mine?.querySelector('.stop'), r = btn?.getBoundingClientRect();
-      const at = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
-      return { boxes: document.querySelectorAll('.dropbox').length, wired: !!btn?.onclick,
-               folding: !!mine?.getAnimations().some(a => a.playState === 'running'), hit: at ? `${at.tagName}.${at.className}` : null };
-    }, dropBox))}`);
-    await page.click(`${dropBox} .stop`);
-    shut = await gone();
-  }
-  const steps = read().projects.alpha.find(r => String(r.id) === c1.id).steps.length;
-  ok(shut && steps === 2,
-     `Cancel closes it and drops nothing (the box ${shut ? 'closed' : 'is still open'}, ${steps} steps on disk)`);
-});
-
-await rowOpen(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"]`);
-
-await page.click(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"] .rm`);
-await page.waitForSelector('.dropbox textarea', { timeout: 10000 });
-await page.fill('.dropbox textarea', 'the select is gone, nothing to widen');
-await page.click('.dropbox .danger');
 await page.waitForFunction(() => document.querySelectorAll('#roadmapList .roadmap[data-step="0"]').length === 1
   && document.querySelectorAll('#roadmapList .roadmap[data-step="1"]').length === 0,
   { timeout: 10000 });
-ok(read().projects.alpha.find(r => String(r.id) === c1.id).steps.length === 2,
-   '...and it is off the screen before it is off the disk, like every other '
-   + 'change the panel makes');
 await saveList();
 items = await open();
 ok(!items.some(i => i.text === 'widen the select')
@@ -620,9 +593,7 @@ ok(items.find(i => i.text === 'then re-measure it').can,
    '...and what was behind it becomes the next in line');
 ok(read().projects.alpha.find(r => String(r.id) === c1.id).steps.length === 1,
    '...leaving the rest of the plan intact');
-ok(bbRoadmapEarly('history', '--find', 'nothing to widen')
-     .includes('why: the select is gone, nothing to widen'),
-   '...and the reason it went is in the log, findable by its own words');
+ok(/remove-step/.test(bbRoadmapEarly('history', '-n', '4')), '...and the drop is in the log, undoable from History');
 
 // ---- a session correcting a plan ---------------------------------------
 // A plan written last week can describe a design that has since moved.
@@ -827,6 +798,9 @@ ok(log.some(e => e.act === 'sent'),
 // Narrowing it, because a session reading this pays for every line of it and
 // the operator scrolling a phone pays too. The search reads the words, what a
 // line used to say, and the reason it went.
+// A drop with its reason, as a session's aerie roadmap step rm gives one.
+bbRoadmapEarly('step', 'add', c1.id, 'a line to drop again');
+bbRoadmapEarly('step', 'rm', c1.id, String(read().projects.alpha.find(r => String(r.id) === c1.id).steps.length), 'nothing to widen');
 await page.fill('#histFind', 'nothing to widen');
 await page.waitForFunction(() => document.querySelectorAll('#roadmapHist .hist').length === 1,
                            { timeout: 10000 });
@@ -1055,17 +1029,15 @@ execFileSync('tmux', ['send-keys', '-t', 'claude-alpha', 'Enter']);
 // ---- dropping ----------------------------------------------------------
 await rowOpen(`#roadmapList .roadmap[data-id="${mine.id}"][data-step="-1"]`);
 await page.click(`#roadmapList .roadmap[data-id="${mine.id}"][data-step="-1"] .rm`);
-await page.waitForSelector('.dropbox', { timeout: 10000 });
-ok(read().projects.alpha.some(r => String(r.id) === mine.id),
-   'the bin asks first; it is one of the two ways anything leaves');
-await page.click('.dropbox .danger');
 await page.waitForFunction(id => !document.querySelector(`#roadmapList .roadmap[data-id="${id}"]`),
                            mine.id, { timeout: 10000 });
+ok(read().projects.alpha.some(r => String(r.id) === mine.id),
+   'the bin takes it off the screen at once, staged: it is one of the two ways anything leaves');
 await saveList();
 ok(!read().projects.alpha.some(r => String(r.id) === mine.id),
    '...and takes it off for good');
 ok(/remove\s+R\d+\s+delete a space/.test(bbRoadmapEarly('history', '-n', '4')),
-   '...into the log, with or without a reason typed into the box');
+   '...into the log, undoable from History');
 
 // ---- finishing one -------------------------------------------------------
 // A session says a thing is done through bb; a person, with Done on its row
@@ -1478,8 +1450,6 @@ await page.waitForFunction(id => document.querySelector(
   === 'a wording nobody asked for', plainId, { timeout: patience(20000) });   // late under load
 await rowOpen(`#roadmapList .roadmap[data-id="${plainId}"][data-step="0"]`);
 await page.click(`#roadmapList .roadmap[data-id="${plainId}"][data-step="0"] .rm`);
-await page.waitForSelector('.dropbox .danger', { timeout: 10000 });
-await page.click('.dropbox .danger');
 await page.waitForFunction(id => document.querySelectorAll(
   `#roadmapList .grp:has(.roadmap[data-id="${id}"]) .roadmap.step`).length === 1,
   plainId, { timeout: 10000 });

@@ -185,8 +185,9 @@ ok(await page.waitForFunction(() => {
 page.dialogs = [];
 await page.click(`#memList .mem:has(.mname:text-is("tabs")) [data-del]`);
 await page.waitForFunction(() => document.querySelectorAll('#memList .mem').length === 1);
-ok(page.dialogs.some(d => d.includes('Forget tabs.md')),
-   'forgetting asks first');
+ok(!page.dialogs.length, 'forgetting asks nothing first, as every removal in the notebook');
+ok(await page.waitForSelector('#toast .tst:has-text("tabs.md forgotten") .tundo', { timeout: 10000 }).then(() => true, () => false),
+   '...and its toast offers Undo');
 // Off the list once it is asked; the file follows.
 ok(await until(() => !existsSync(`${MEM}/tabs.md`) && !read('MEMORY.md').includes('tabs.md'), 10000),
    'the file is gone, the row having gone on the press');

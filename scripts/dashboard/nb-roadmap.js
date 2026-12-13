@@ -960,22 +960,20 @@ function nbRmDrawClash($, nb){
   $("clashMine").onclick = () => nbRmSettleClash($, nb, true);
 }
 
-// Dropping something, with the reason it went. Inline rather than a await askYes()
-// box, because a confirm cannot hold a field, and the field is the point:
-// nothing here can be undone, so the only thing standing between a deleted
-// line and somebody adding it straight back is a note saying why it went.
-// Optional, deliberately. A reason demanded is a reason typed as "x".
+// Dropping something: at once, with Undo on the toast, as every removal in
+// the notebook goes. The drop is staged like any change, the toast's Undo
+// takes it back off the stage, and once saved History's Undo puts it back.
 function nbRmOpenDrop($, nb, row, id, step){
-  if (row.nextElementSibling?.classList.contains("dropbox")) return;
   row.parentElement.querySelectorAll(".editbox,.dropbox").forEach(b => b.remove());
-  const what = row.querySelector(".txt").textContent;
-  const r = (nb.roadmapItems || []).find(x => String(x.id) === String(id));
-  const also = step >= 0
-    ? "the one behind it takes its place"
-    : (r?.steps || []).length ? `its ${r.steps.length} steps go too` : "";
-  dropBox(row, {q: "Drop this?", sub: also ? ` · ${also}` : "", max: 4000, place: "after",
-                placeholder: "why it is going (optional, kept in the history)", verb: "Drop it", tone: "danger",
-                go: why => nbRmStageRemove($, nb, id, step, why)});
+  const before = structuredClone(nb.roadmapItems), n = nb.roadmapPending.length;
+  if (!nbRmStageRemove($, nb, id, step, "")) return;
+  notify(`dropped ${step >= 0 ? `step ${step + 1} of R${id}` : `R${id}`} (not saved yet)`, false, {undo: async () => {
+    if (nb.roadmapPending.length !== n + 1) return notify("something else was staged since: Revert takes everything back", true);
+    nb.roadmapPending.pop(); nb.roadmapStaged--;
+    nb.roadmapItems = before;
+    if (!nb.roadmapPending.length) nb.roadmapWas = null;
+    nbRmRedraw($, nb);
+  }});
 }
 
 // Which other item: a pick list of every open item but this one,

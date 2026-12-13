@@ -56,15 +56,18 @@ def find(project, eid, who=""):
     return next((e for e in _events(part, project, who) if e.get("eid") == eid), None)
 
 
-def latest_own(project, who, agent):
-    """The newest change this session made across the parts: what aerie undo
-    takes back with no id given."""
+def latest_own(project, who, agent, *, session=True, only=None, since=None):
+    """The newest change this writer made: a session's across the parts
+    (aerie undo with no id), or a person's in the part a toast's Undo names,
+    made at or after the press it answers (`since`), so another tab's later
+    change is never the one taken back."""
     best = None
-    for part in ("roadmap", "bugs", "rules", "design", "memory"):
-        if parts.get(part) is None:
+    for part in (only or ("roadmap", "bugs", "rules", "design", "memory")):
+        if parts.get(part) is None or part == "wiki":
             continue
         for e in _events(part, project, who):
-            if e.get("eid") and e.get("act") != "undo" and _own(e, who, agent):
+            mine = _own(e, who, agent) if session else (e.get("by") == "you" and (e.get("who") or "") == (who or ""))
+            if e.get("eid") and e.get("act") != "undo" and mine and (since is None or e.get("at", 0) >= since):
                 if best is None or e.get("at", 0) > best.get("at", 0):
                     best = e
                 break
@@ -84,11 +87,18 @@ def verb(project, req, *, session, who, agent, home, author):
     own change. (payload, status)."""
     eid = field(req, "event").strip()
     if not eid:
-        if not session:
+        # A toast's Undo names its part and the time of the press it
+        # answers; a session's aerie undo names nothing.
+        only = [field(req, "part")] if field(req, "part") in LETTERS.values() else None
+        try:
+            since = int(req.get("since")) if req.get("since") not in (None, "") else None
+        except (TypeError, ValueError):
+            since = None
+        if not session and (only is None or since is None):
             return {"error": "name the change to undo: History lists each with its id"}, 400
-        e = latest_own(project, who, agent)
+        e = latest_own(project, who, agent, session=session, only=only, since=since)
         if e is None:
-            return {"error": "this session has made no change here that can be undone"}, 400
+            return {"error": "no change of yours here since then can be undone: History lists them"}, 400
         eid = e["eid"]
     part = part_of(eid)
     if part is None:

@@ -406,10 +406,9 @@ function nbMemoryView({$, nb}){
   }
 
   async function forgetMemory(file){
-    if (!await askYes(`Forget ${file}?
-
-The file goes, and its line comes out of the`
-      + ` index. A running session keeps what it already read.`)) return;
+    // At once, with Undo on the toast: the file and its index line come
+    // back by the one undo, and History keeps it undoable after.
+    const since = nbPressedAt();
     // Off the list once it is asked, from the page's
     // own copy of the book, and back saying why if the server refuses.
     const now = () => {
@@ -424,7 +423,7 @@ The file goes, and its line comes out of the`
     };
     if (await postMemory({action:"delete", file}, {now})){
       nb.memEditing.delete(file);
-      notify(`${file} forgotten`);
+      notify(`${file} forgotten`, false, {undo: nbUndoLast(nb.memProj, "memory", since, () => { loadMemory(nb.memGen); refresh(); })});
       await loadMemory(nb.memGen);
       refresh();
     }

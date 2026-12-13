@@ -342,39 +342,21 @@ await section("An open report's bar on a phone", async () => {
 // closed bug stops the same report being chased twice. This is for the report
 // that should never have been filed, and it says so in the log.
 await openFold(page, '#bugList .bug[data-id="3"]');
+// Removed at once, with Undo on the toast (every removal in the notebook
+// goes this way, since any change can be undone): no question first.
 await page.click('#bugList .bug[data-id="3"] .macts .more > button');   // an open report's Remove is under More
 await page.click('#bugList .bug[data-id="3"] .bRm');
-await page.waitForSelector('.bug .dropbox textarea', { timeout: 10000 });
-ok(read().some(b => b.id === 3),
-   'the bin asks in place, and nothing has gone while it is asking');
-// Bug #42: the box is imperative DOM appended after the render, so a repaint
-// used to take it and whatever was typed into it. Type something, force the
-// redraw the poll would have done, and both must survive.
-await page.fill('.bug .dropbox textarea', 'half a reason, still being written');
-await page.evaluate(p => notebooks.get(p).reloadBugs(), 'alpha');
-const kept = await page.$eval('.bug .dropbox textarea', e => e.value).catch(() => null);
-ok(kept === 'half a reason, still being written',
-   `a repaint under an open delete box leaves it, and what was typed (${JSON.stringify(kept)})`);
-await page.click('.bug .dropbox .stop');
-// Waited for, not asserted on the next line: the row repaints whenever the
-// tracker's revision moves, and a click that lands as the row is replaced
-// leaves the box on screen for another frame. Nothing is wrong with the page
-// when that happens; what must be true is that it closes and that nothing
-// was deleted, and both survive a repaint (bug #13).
-await page.waitForFunction(() => !document.querySelector('.bug .dropbox'),
-                           null, { timeout: 10000 });
-ok(read().some(b => b.id === 3), 'Cancel closes it and deletes nothing');
-await page.click('#bugList .bug[data-id="3"] .macts .more > button');   // an open report's Remove is under More
+ok(page.dialogs.length === 0 && !(await page.$('.bug .dropbox')), 'Remove asks nothing first');
+ok(await until(() => !read().some(b => b.id === 3), 10000), '...and takes the report on the press');
+await page.waitForSelector('#toast .tst .tundo', { timeout: 10000 });
+await page.click('#toast .tst:has-text("removed B") .tundo');
+ok(await until(() => read().some(b => b.id === 3), 10000), 'the toast\'s Undo puts it back');
+await page.waitForSelector('#bugList .bug[data-id="3"]', { timeout: 10000 });
+await openFold(page, '#bugList .bug[data-id="3"]');
+await page.click('#bugList .bug[data-id="3"] .macts .more > button');
 await page.click('#bugList .bug[data-id="3"] .bRm');
-await page.waitForSelector('.bug .dropbox textarea', { timeout: 10000 });
-await page.fill('.bug .dropbox textarea', 'filed against the wrong space');
-await page.click('.bug .dropbox .danger');
-await page.waitForFunction(() => document.querySelectorAll('#bugList .bug').length === 2,
-                           { timeout: 10000 });
-// The row goes on the press; the tracker follows.
-ok(await until(() => !read().some(b => b.id === 3), 10000), 'Delete it takes the row on the press, and for good');
-ok(/wrong space/.test(bbBug('history', '--find', 'wrong space')),
-   '...leaving the reason in the log, which is all that is left of it');
+ok(await until(() => !read().some(b => b.id === 3), 10000), '...and Remove again takes it for good');
+ok(/deleted/.test(bbBug('history', '-n', '3')), '...the log saying it went, undoable from History after');
 
 // A session can do the same, for the case that prompted it: a mis-filed report.
 bbBug('add', 'filed by a session in error');

@@ -57,7 +57,7 @@
  "scripts/dashboard/test/projsessions.mjs": 1,
  "scripts/dashboard/test/releases.mjs": 12,
  "scripts/dashboard/test/reports.mjs": 1,
- "scripts/dashboard/test/roadmap.mjs": 19,
+ "scripts/dashboard/test/roadmap.mjs": 18,
  "scripts/dashboard/test/roles.mjs": 1,
  "scripts/dashboard/test/rules.mjs": 3,
  "scripts/dashboard/test/run.sh": 1,
