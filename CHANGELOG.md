@@ -9,6 +9,9 @@
 - Over the API, a bug edit changes only the fields it sends, and a rules save that sends no list is refused, where each could empty what it never named (19fb372, 615603a)
 - A session is told about a change somebody else made to its space's notebook even when it read or wrote its memories or design just after, where that read marked the change as already seen (823e723)
 - A Rules or Memories save that was refused, because somebody else changed them first or the server could not be reached, no longer says saved (cadc104)
+- With two people on a space, each one's own memory edits no longer read as somebody else's change, and a session's memory edits show as the session's in History (c8027bd)
+- A design saved from the Design view, by aerie design edit, or by a session's save approved later is refused when somebody else saved the design since, where it replaced their save unasked; and Write the file refuses to write through a link in the tree (3eac223)
+- A session's batch of roadmap changes, once committed, shows every change in History: a reword and new details on one item are both kept, and a step changed after the one above it was removed is no longer lost (922af8e)
 
 ### Security
 
