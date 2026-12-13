@@ -172,6 +172,12 @@ await section("A session told the controller moved", async () => {
   const dz = await sess({ node: 'nodeA' });
   ok(/somebody else changed this space's design: read `aerie design show`, and write docs\/design-language.md again with `aerie design file`/.test(dz.line || ''),
      `...and a design saved in the Design view is told the same way, with the file to write again (${(dz.line || 'no line').slice(0, 140)})`);
+  // ...and the wiki: a page a person saves is news to the sessions.
+  const wpage = await call('/api/wiki?project=alpha&page=Turns');
+  await call('/api/wiki', { project: 'alpha', action: 'save', name: 'Turns', text: '# Turns\n\nsaved by the operator', base: wpage.rev || '' });
+  const wk = await sess({ node: 'nodeA' });
+  ok(/somebody else changed this space's wiki: read `aerie wiki`/.test(wk.line || ''),
+     `...and a wiki page a person saved is told the same way (${(wk.line || 'no line').slice(0, 120)})`);
   // A setting a session takes when it starts says so, once (report #81).
   await call('/api/prefs', { project: 'alpha', reads: ['beta'] });
   const rd = await sess({ node: 'nodeA' });

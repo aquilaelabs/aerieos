@@ -4002,7 +4002,10 @@ SEEN_HALVES = (("bug", "bugs", "`aerie bug`"), ("rules", "rules", "`aerie rules`
                # not cover: a session styling a page went on with the
                # old one, and docs/design-language.md was never written again.
                ("design", "design", "`aerie design show`, and write docs/design-language.md again with "
-                                    "`aerie design file` before committing it"))
+                                    "`aerie design file` before committing it"),
+               # ...and the wiki: a person's page saved or pulled reached no
+               # session, which went on with the page as it last read it.
+               ("wiki", "wiki", "`aerie wiki`"))
 _seen_lock = threading.Lock()
 
 
@@ -4048,7 +4051,17 @@ def _seen_now(project, who):
     return {"bug": str(r.get(f"bug:{project}") or ""), "rules": str(r.get(f"rules:{project}") or ""),
             "mem": str(edits.get(project) or 0),
             "prefs": hashlib.sha256(pf.encode()).hexdigest()[:12] if pf else "",
-            "design": hashlib.sha256(dz.encode()).hexdigest()[:12] if dz not in ("", "{}") else ""}
+            "design": hashlib.sha256(dz.encode()).hexdigest()[:12] if dz not in ("", "{}") else "",
+            "wiki": _wiki_rev(project)}
+
+
+def _wiki_rev(project):
+    """The wiki's revision for the seen tokens, "" where it has none or it
+    cannot be read: a token that failed to read must not read as a change."""
+    try:
+        return str(wiki.rev(project) or "")
+    except Exception:                                                     # noqa: BLE001
+        return ""
 
 
 def _memory_written(req, held):
@@ -6640,7 +6653,7 @@ ROUTES = (
     # its limit.
     Route("POST", "prefix", "/api/design", "_design", ("handler", "space", "unlocked"), session=True, max_body=4 * 1024 * 1024,
           own_write=True, needs_repo=True),
-    Route("POST", "exact", "/api/wiki", "_wiki", ("handler", "space", "unlocked"), session=True, max_body=1024 * 1024, needs_repo=True),
+    Route("POST", "exact", "/api/wiki", "_wiki", ("handler", "space", "unlocked"), session=True, max_body=1024 * 1024, needs_repo=True, own_write=True),
     Route("POST", "exact", "/api/ci-watch", "_ci_watch", ("handler", "space")),
     Route("POST", "prefix", "/api/devapp", "_devapp", ("handler", "space", "admin", "read", "docker-write", "node:configure", "docker-read", "work", "docker-any", "unlocked", "node"), session=True),
     Route("POST", "prefix", "/api/changelog", "_changelog",
