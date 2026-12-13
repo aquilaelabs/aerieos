@@ -17,6 +17,10 @@ import bbapi
 from say import die
 
 argv = sys.argv[1:]
+# `--format json` (or `--json`) on list and show, as every part of the
+# notebook prints its records.
+as_json = "--json" in argv or ("--format" in argv and argv[argv.index("--format") + 1:argv.index("--format") + 2] == ["json"])
+argv = [a for i, a in enumerate(argv) if a != "--json" and a != "--format" and not (i and argv[i - 1] == "--format")]
 verb = argv[0] if argv else "list"
 proj = os.environ["AERIE_PROJECT"]
 TYPES = ("user", "feedback", "project", "reference")
@@ -46,6 +50,10 @@ def named(r, name):
 if verb == "list":
     r = read()
     ms = r.get("memories") or []
+    if as_json:
+        import json
+        print(json.dumps({"format": 1, "kind": "memories", "project": proj, "records": ms}, indent=1))
+        raise SystemExit(0)
     if not ms:
         print(f"no memories of yours on {proj} yet: aerie memory add saves one")
         raise SystemExit(0)
@@ -60,6 +68,10 @@ elif verb == "show":
     m = named(read(), argv[1])
     if not m:
         die(f"no memory called {argv[1]} on {proj}: aerie memory list names them")
+    if as_json:
+        import json
+        print(json.dumps({"format": 1, "kind": "memories", "project": proj, "records": [m]}, indent=1))
+        raise SystemExit(0)
     print(m.get("text") or "", end="" if (m.get("text") or "").endswith("\n") else "\n")
 elif verb == "add":
     args, name, mtype, about, body = argv[1:], "", "", "", []
