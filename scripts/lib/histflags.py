@@ -1,4 +1,4 @@
-"""The flags every notebook history verb takes, read one way: `-n N` (or
+"""The flags the notebook's verbs share, read one way. Every history verb's: `-n N` (or
 --last N), `--all`, `--since 7d` or `--since YYYY-MM-DD`, `--find TEXT`.
 Shared by aerie roadmap history, aerie bug history and aerie history, which
 each carried their own copy: a count that was not a number was a traceback
@@ -48,3 +48,14 @@ def read(words, verb, limit=20):
             find = v
         i += 2
     return limit, since, find
+
+
+def reason(words):
+    """A removal's reason out of the words after its name: --why "..." or
+    the words as they are, the same in every part (aerie roadmap rm, bug rm,
+    rules remove, wiki remove), where some took one and dropped the other."""
+    words = list(words)
+    if "--why" in words:
+        i = words.index("--why")
+        return " ".join(words[i + 1:i + 2] + words[:i] + words[i + 2:]).strip()
+    return " ".join(words).strip()

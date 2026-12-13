@@ -643,7 +643,7 @@ aerie rules add NAME "..." [--files ...] [--words ...] [--doc PATH] [--check CMD
                    [--why "..."]: the reason behind it, kept for show and the tab, never sent
 aerie rules edit NAME "..." | remove NAME ["why"]            change or drop yours
 aerie rules check [NAME|--all]   run the checks of the rules whose files you changed
-aerie rules history   what has changed them, by either of you
+aerie rules history [-n N] [--since 7d] [--find TEXT]   what has changed them, by either of you, each with its id
 aerie rules pending   rules a session added that are waiting for your approval
 aerie rules audit [DAYS]   your conversations here over DAYS (7): the commands a rule
                    refuses, run or tried, and the code map asked against grep
@@ -679,7 +679,7 @@ aerie wiki save NAME FILE|- [--why "..."]   write a page whole, new or rewritten
                    wiki from a session, reading included. A page changed since the
                    save began is refused rather than overwritten
 aerie wiki remove NAME [--why "..."]   take a page out, under the same setting
-aerie wiki mv OLD NEW   rename one; aerie wiki history: the last changes
+aerie wiki mv OLD NEW   rename one; aerie wiki history [-n N] [--since 7d] [--find TEXT]: its changes, each with its id
 aerie transcripts     your own conversations on this space, from every coding agent
                    you use, each marked with its agent, newest first, as the
                    Profile page lists them (aerie -p NAME for one it reads)
@@ -704,6 +704,7 @@ aerie memory add NAME --type user|feedback|space|reference --about "one line" "w
                    save one, with its line in the index: a fact about one
                    repository on that repository
 aerie memory remove NAME   take one out
+aerie memory history [-n N] [--since 7d] [--find TEXT]   your memories' changes, each with its id
 aerie tests           the test registry: where the suite's time goes, slowest first
 aerie tests show KEY  one test: what it protects, what it exercises, its history
 aerie tests note KEY "..." [--how "..."]   what it protects, and what it really runs

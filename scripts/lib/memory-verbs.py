@@ -95,5 +95,18 @@ elif verb == "forget":
         die(f"no memory called {argv[1]} on {proj}")
     post({"action": "delete", "file": m["file"]})
     print(f"forgot {m['file']} on {proj}")
+elif verb == "history":
+    # This account's own memories' changes, with the flags every notebook
+    # history takes, each with the id aerie undo takes.
+    import time
+    import histflags
+    limit, since, find = histflags.read(argv[1:], "memory history")
+    r = post({"action": "history", "limit": limit, "since": since, "find": find or ""})
+    rows = r.get("history") or []
+    if not rows:
+        print(f"nothing in your memories on {proj} matches that" if since or find else f"no change to your memories on {proj} yet")
+    for e in rows:
+        when = time.strftime("%d %b %H:%M", time.localtime(e.get("at", 0)))
+        print(f"  {when}  {e.get('act', ''):<8} {e.get('text', '')}" + (f"  [{e['eid']}]" if e.get("eid") else ""))
 else:
-    die("aerie memory [list | show NAME | add NAME --type T --about \"...\" BODY | remove NAME]")
+    die("aerie memory [list | show NAME | add NAME --type T --about \"...\" BODY | remove NAME | history]")

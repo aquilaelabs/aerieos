@@ -341,7 +341,7 @@ ok(/add, do not change/.test(bb('show', 'agent-compat')),
 let refused = '';
 try { execFileSync(BB, ['rules', 'replace'], { env: ENV }); }
 catch (e) { refused = String(e.stdout || '') + String(e.stderr || ''); }
-ok(/unknown/.test(refused),
+ok(/has no replace/.test(refused),
    'there is no verb that rewrites the whole list: that one is the tab\'s');
 
 // ---- a session's own rules -------------------------------------------------

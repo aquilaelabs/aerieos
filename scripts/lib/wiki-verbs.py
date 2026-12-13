@@ -21,6 +21,7 @@ import time
 import urllib.parse
 
 import bbapi
+import histflags
 from say import die, held as end_held
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dashboard"))
@@ -112,7 +113,7 @@ elif verb == "save" and len(argv) >= 3:
     else:
         print(f"saved {r['name']} in {proj}'s wiki")
 elif verb == "rm" and len(argv) >= 2:
-    r = post({"action": "remove", "name": argv[1], "why": why})
+    r = post({"action": "remove", "name": argv[1], "why": why or histflags.reason([w for w in argv[2:] if w != "--base"])})
     if r.get("held"):
         end_held(f"held for the operator's approval: {r['held'].get('summary', '')}")
     print(f"removed {argv[1]} from {proj}'s wiki")
@@ -120,10 +121,13 @@ elif verb == "mv" and len(argv) >= 3:
     r = post({"action": "rename", "name": argv[1], "to": argv[2]})
     print(f"renamed {argv[1]} to {r.get('name')}")
 elif verb == "history":
+    limit, since, find = histflags.read(argv[1:], "wiki history")
     r = get()
     if r.get("error"):
         die(r["error"])
-    for h in r.get("history") or []:
-        print(f"  {h['commit']}  {when(h['at'])}  {h['by']:<16} {h['what']}")
+    rows = [h for h in r.get("history") or []
+            if (not since or h.get("at", 0) >= since) and (not find or find.lower() in str(h.get("what", "")).lower())]
+    for h in rows[:limit] if limit else rows:
+        print(f"  {h['commit']}  {when(h['at'])}  {h['by']:<16} {h['what']}  [{h.get('eid') or 'W-' + h['commit']}]")
 else:
     die(USAGE)

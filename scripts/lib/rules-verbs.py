@@ -15,6 +15,7 @@ import sys
 import time
 
 import dash
+import histflags
 from say import SAY, held as end_held, need
 
 reg = dash.load("rules", dash.beside(sys.argv[1]))
@@ -115,7 +116,7 @@ elif op == "show":
                 break
         else:
             names = ", ".join(r["name"] for r in reg.effective(proj)) or "none"
-            sys.exit(f"no rule called {want} here; this space has: {names}")
+            sys.exit(f"{SAY} ERROR: no rule called {want} here; this space has: {names}")
 elif op == "add":
     if len(rest) < 2:
         sys.exit('usage: aerie rules add <name> "the rule" [--files GLOB,...] [--words W,...] '
@@ -169,7 +170,7 @@ elif op == "rm":
     if pending.held(proj, "rules", rest[0].strip().lower()) is not None:
         sys.exit(f"{SAY} ERROR: the rule {rest[0]} is still waiting for the "
                  "operator's approval; there is nothing to drop yet. `aerie rules pending`")
-    r = reg.remove(proj, rest[0], why=" ".join(rest[1:]), by=SESSION)
+    r = reg.remove(proj, rest[0], why=histflags.reason(rest[1:]), by=SESSION)
     need(r)
     print(f"dropped {r['removed']}")
 elif op == "pending":
@@ -184,13 +185,14 @@ elif op == "pending":
     print(f"  (this space's setting for new rules from a session: "
           f"{pending.mode(proj, 'rules')})")
 elif op == "history":
-    rows = reg.history(proj, limit=20)
+    limit, since, find = histflags.read(rest, "rules history")
+    rows = reg.history(proj, limit=limit, since=since, find=find)
     if not rows:
-        print("nothing has changed the rules here yet")
+        print("nothing has changed the rules here yet" if not (since or find) else "nothing in the rules' log matches that")
     for e in rows:
         when = time.strftime("%d %b %H:%M", time.localtime(e.get("at", 0)))
         print(f"  {when}  {dash.wrote(e):>6}  {e.get('act', ''):<7} "
-              f"{e.get('name', '')}  {e.get('text', '')[:60]}")
+              f"{e.get('name', '')}  {e.get('text', '')[:60]}" + (f"  [{e['eid']}]" if e.get("eid") else ""))
         for k in ("was", "why"):
             if e.get(k):
                 print(f"{'':>32}{k}: {e[k][:60]}")
@@ -227,5 +229,5 @@ elif op == "list":
           "wrote: yours to `edit` or `rm`. The rest are the operator's: read "
           "them, and say in your reply if one looks wrong.")
 else:
-    print(f"{SAY} ERROR: unknown: aerie rules {op}", file=sys.stderr)
+    print(f"{SAY} ERROR: aerie rules has no {op}: it takes list, show, add, edit, remove, pending, history", file=sys.stderr)
     sys.exit(1)

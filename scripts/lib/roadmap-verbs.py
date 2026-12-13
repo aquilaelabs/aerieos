@@ -426,7 +426,7 @@ elif op in ("rm", "remove"):
     if not rest:
         print("usage: aerie roadmap remove <n> [\"why it is going\"]", file=sys.stderr); sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None); fresh()
-    r = roadmap.remove(proj, n, by=SESSION, why=" ".join(rest[1:]),
+    r = roadmap.remove(proj, n, by=SESSION, why=histflags.reason(rest[1:]),
                     who=_who); need(r)
     print(f"removed {R(n)}; aerie roadmap restore {R(n)} puts it back")
 elif op == "restore":
@@ -657,7 +657,7 @@ elif op == "step":
         behind(item, None, None, None); fresh()
         r = roadmap.remove(proj, item,
                         step=step_index(srest[1]),
-                        by=SESSION, why=" ".join(srest[2:]), who=_who); need(r)
+                        by=SESSION, why=histflags.reason(srest[2:]), who=_who); need(r)
         # The steps after it move up a number, said so: a fold that
         # removed one then named the old numbers in nine reasons.
         left = len(next((x.get("steps") or [] for x in roadmap.items(proj) if x.get("id") == item), []))

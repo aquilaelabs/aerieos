@@ -415,7 +415,7 @@ elif op in ("rm", "remove"):
               file=sys.stderr)
         sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None)
-    r = bugs.remove(proj, n, why=" ".join(rest[1:]), by=SESSION); need(r)
+    r = bugs.remove(proj, n, why=histflags.reason(rest[1:]), by=SESSION); need(r)
     print(f"removed {B(n)}; closing keeps a bug, this does not")
 elif op in ("fix", "wontfix", "na", "reopen"):
     if not rest:

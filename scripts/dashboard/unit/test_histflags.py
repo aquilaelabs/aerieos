@@ -41,5 +41,13 @@ class Flags(unittest.TestCase):
         self.assertEqual(self.read([])[0], (20, None, None))
 
 
+class Reason(unittest.TestCase):
+    """A removal's reason the same way in every part: --why or the words."""
+    def test_either_form(self):
+        self.assertEqual(histflags.reason(["filed", "twice"]), "filed twice")
+        self.assertEqual(histflags.reason(["--why", "filed twice"]), "filed twice")
+        self.assertEqual(histflags.reason([]), "")
+
+
 if __name__ == "__main__":
     unittest.main()
