@@ -570,7 +570,7 @@ aerie bug add "..."   report one (--sev, --area, --repro, ...); `note N`, `fix N
                    --repro, --reproduces always|sometimes|once|untried says how
                    often those steps showed it; --report N files diagnostics
                    report N with its words, area, repro and that answer
-aerie bug fix N [N...] "what fixed it" [--commit SHA]
+aerie bug fix N [BN...] "what fixed it" [--commit SHA]
                    close the bugs one commit fixed, after committing it: each
                    records the commit the space is on (or the ones --commit
                    names) as its Fixed in, which ties it to the changelog

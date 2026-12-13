@@ -80,6 +80,17 @@ def behind(n, verb, args, summary):
              "approves it, and goes if they deny it")
 
 
+def closing(words):
+    """The bugs a close names and the note's words: the first word is a bug
+    (B7 or 7), and each word after it that carries the letter (B8) is one
+    more; a bare number after the first is the note's."""
+    words = list(words)
+    ns = [ident(words.pop(0))]
+    while words and re.fullmatch(r"[Bb]\d+", words[0]):
+        ns.append(ident(words.pop(0)))
+    return ns, words
+
+
 def ident(word):
     """The bug a verb names, with the letter checked first: `aerie bug fix R12`
     stops here saying R12 is a roadmap item. See cmd_roadmap's twin."""
@@ -381,7 +392,7 @@ elif op in ("rm", "remove"):
     print(f"removed {B(n)}; closing keeps a bug, this does not")
 elif op in ("fix", "wontfix", "na", "reopen"):
     if not rest:
-        print(f"usage: aerie bug {op} <n> [<n>...] [\"note\"]"
+        print(f"usage: aerie bug {op} <n> [B<n>...] [\"note\"]"
               + (" [--commit SHA]..." if op == "fix" else ""), file=sys.stderr); sys.exit(1)
     status = {"fix": "fixed", "wontfix": "wontfix", "na": "na",
               "reopen": "open"}[op]
@@ -396,13 +407,18 @@ elif op in ("fix", "wontfix", "na", "reopen"):
         else:
             words.append(rest[i])
             i += 1
-    # Several bugs one commit fixed, closed together: every leading word that
-    # is a bug's number (B7 or 7), the rest the note.
-    ns = []
-    while words and ids.parse("bugs", words[0])[0] is not None and not ids.parse("bugs", words[0])[1]:
-        ns.append(ident(words.pop(0)))
-    if not ns:
-        ns = [ident(words.pop(0))]
+    # Several bugs one commit fixed, closed together: the first word is a
+    # bug (B7 or 7), and each word after it that carries the letter (B8) is
+    # one more; a bare number after the first is the note's, so "aerie bug
+    # fix B7 3 tests added" closes B7 alone. Every one is checked before any
+    # is closed, so a slip half-applies nothing.
+    if not words:
+        print(f"usage: aerie bug {op} <n> [B<n>...] [\"note\"]", file=sys.stderr); sys.exit(1)
+    ns, words = closing(words)
+    have = {b.get("id") for b in bugs.payload(proj)["bugs"]}
+    for n in ns:
+        if n not in have and pending.held(proj, "bugs", n) is None:
+            print(f"{SAY} ERROR: no bug {B(n)} here; nothing was closed", file=sys.stderr); sys.exit(1)
     for n in ns:
         behind(n, None, None, None)
         r = bugs.set_status(proj, n, status, note=" ".join(words), by=SESSION, commits=commits or None)
