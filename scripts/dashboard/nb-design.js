@@ -1066,9 +1066,16 @@ async function nbDsCommitStaged(ds, part){
   // Saved by somebody else since it was read: nothing is written and the
   // staged edits stay. Revert reads theirs; a second Save puts these over
   // it, knowingly, as the bugs' Save again does.
+  // The one clash band, at the head of the view: what is saved now, Keep
+  // theirs (the staged edits go, the design read again) or Use mine (saved
+  // over it against the revision just read).
   if (j.conflict){
-    nb.dsData = {...nb.dsData, rev: j.conflict.rev};
-    notify("design: " + j.error + ". Revert reads theirs; Save again puts yours over it", true);
+    const c = j.conflict, view = ds.root.querySelector('.nbview[data-view="design"]');
+    nbClashBand(view, {what: "The design", c,
+      show: rec => rec ? `${(rec.language?.themes || []).length} themes (${(rec.language?.themes || []).map(t => t.name).join(", ")}), `
+        + `${(rec.pages || []).length} pages` : "",
+      keep: () => { nbDsClearStaged(ds); nb.loadDesign?.(); },
+      mine: rev => { nb.dsData = {...nb.dsData, rev}; nbDsCommitStaged(ds, part).then(() => nbCoreSyncSave(nb)); }});
     return null;
   }
   if (j.error){ notify("design: " + j.error, true); return null; }

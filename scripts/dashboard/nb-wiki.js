@@ -410,13 +410,12 @@ function nbWikiView({$, nb, project}){
         // Save is made over it, knowingly; the editor keeps the typing. Left
         // at the old revision, every Save after was refused the same way.
         if (j.error){
-          try{
-            const r = await getJSON("/api/wiki" + q + "&page=" + encodeURIComponent(name));
-            if (!r.error && r.rev && r.rev !== was?.rev){
-              nb.wkPages[name] = r;
-              notify("Read shows the page as it is now; Save again puts yours over it", true);
-            }
-          }catch(e){ /* the refusal is said already */ }
+          // The one clash band: the page as it now stands, Keep theirs or
+          // Use mine (written over it against the revision just read).
+          const c = j.conflict;
+          if (c) nbClashBand($("wkBody") || box, {what: byName(name)?.title || name, c, show: pg => pg?.text || "",
+            keep: () => { nb.wkEdit = null; if (c.current?.rev) nb.wkPages[name] = c.current; else delete nb.wkPages[name]; drawWiki(); },
+            mine: rev => { nb.wkPages[name] = {...(nb.wkPages[name] || {}), rev}; ($("wkBody") || box).querySelector("#wkSave")?.click(); }});
           return;
         }
         // The page drawn is the page written: it keeps its text under the

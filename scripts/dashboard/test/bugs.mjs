@@ -730,23 +730,22 @@ bbBug('note', String(twoId), 'a session got here first');
 // The form stays on screen either way, so what says the write was refused is
 // the revision it now carries. It is waited for, or the second press below
 // goes out while the first is still in flight and they both carry the old one.
-const formRev = () => page.$eval('.bugform', f => f.dataset.rev);
-const opened = await formRev();
 await page.click('.bugform .bfGo');
-await page.waitForFunction(r => document.querySelector('.bugform')?.dataset.rev !== r,
-                           opened, { timeout: 15000 });
+await page.waitForSelector('.bugform .nbclash .cmine', { timeout: 15000 });
+ok(/two people will edit this one/.test(await page.$eval('.bugform .nbclash .clashtext', e => e.textContent)),
+   'the clash band shows the report as it now stands');
 ok(read().find(b => b.id === twoId).repro === undefined,
    'a form saved over a report somebody else edited is refused, not applied');
 ok(await page.$eval('.bugform .bfRepro', t => t.value)
      === "the operator's repro, typed at length",
    '...with what was typed still in the form, which is the only copy of it');
-await page.click('.bugform .bfGo');
+await page.click('.bugform .nbclash .cmine');
 await page.waitForFunction(() => !document.querySelector('.bugform .bfTitle'),
                            { timeout: 15000 });
 const settledBug = read().find(b => b.id === twoId);
 ok(settledBug.repro === "the operator's repro, typed at length"
    && !/a session got here first/.test(settledBug.notes || ''),
-   '...and pressing Save again writes it over theirs, note and all, which is '
+   '...and Use mine writes it over theirs, note and all, which is '
    + 'what a whole-form edit means, and why the first press had to stop');
 
 ok(page.errors.length === 0, 'zero console errors');

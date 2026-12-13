@@ -683,6 +683,31 @@ function nbCoreSyncSave(nb){
 
 // One section's Save: its own changes written, then the marker settled, so
 // a session running here hears about it on its next prompt (roadmap #27).
+// The one clash band (every notebook view the same way): a write that met
+// a newer copy wrote nothing, says so where the work is, shows what is there
+// now, and offers Keep theirs (what you typed goes) and Use mine (written
+// over it, knowingly, against the revision just read). `at` is where it goes
+// (put first in it); `c` is the answer's conflict {rev, current, by, at};
+// `show(current)` the copy there now in words.
+function nbClashBand(at, {what, c, show, keep, mine}){
+  at.querySelector(":scope > .clash.nbclash")?.remove();
+  const band = document.createElement("div");
+  band.className = "field clash nbclash";
+  const who = c?.by ? ` by ${c.by}` : "", when = c?.at ? ` ${ago(c.at)}` : "";
+  drawHTML(band, `<div class="hint bad">${esc(what)} changed while you had it open${esc(who)}${esc(when)}.
+      Nothing has been written; yours is still here.</div>
+    <div class="clashwho">What is there now</div>
+    <div class="clashtext big">${esc(show(c?.current)) || "<em>empty</em>"}</div>
+    <div class="actbar">
+      <button type="button" class="ckeep" title="take what is there now; what you typed here is dropped">Keep theirs</button>
+      <button type="button" class="cmine primary" title="write yours over what is there now">Use mine</button>
+    </div>`);
+  at.prepend(band);
+  band.querySelector(".ckeep").onclick = () => { band.remove(); keep(); };
+  band.querySelector(".cmine").onclick = () => { band.remove(); mine(c?.rev); };
+  return band;
+}
+
 // A toast's Undo for a change just written: this account's own newest
 // change in `part` since `since` (the press, in seconds), taken back by the
 // one undo, and `after` to read the view again.

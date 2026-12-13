@@ -80,9 +80,8 @@ function nbBugsView({$, nb, project}){
     // says, but the FORM is left alone, holding what was typed, and the
     // caller keeps the new revision so pressing Save again writes over
     // theirs deliberately rather than by accident.
+    // The form draws the clash band (nbClashBand) where the typing is.
     conflict: j => {
-      notify(j.error + ": what was typed is still in the form; "
-             + "Save again to write it over theirs", true);
       if (j.bugs){ nb.bugs = j; if (nb.bugRev !== null) nb.bugRev += 1; }
       return j;
     },
@@ -560,7 +559,12 @@ function nbBugsView({$, nb, project}){
           }
           const j = await postBug({action: "edit", id, rev: form.dataset.rev || undefined,
                                    ...readBugForm(body)});
-          if (j?.conflict) form.dataset.rev = j.conflict.rev;
+          if (j?.conflict){
+            const c = j.conflict;
+            nbClashBand(form, {what: `B${id}`, c, show: b => b ? [b.title, b.area, b.repro].filter(Boolean).join(" · ") : "",
+              keep: () => drawBugs(true),
+              mine: rev => { form.dataset.rev = rev; form.closest(".bug")?.querySelector(".bfGo")?.click(); }});
+          }
         };
       });
     });
