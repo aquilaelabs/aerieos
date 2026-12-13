@@ -5,6 +5,28 @@
 
 "use strict";
 
+// What an empty History says when its bar narrowed it, naming what did: a
+// search, a window, or both; "" when neither did, and the log is simply empty.
+function histNarrowed(find, when){
+  const q = (find && find.value || "").trim();
+  const w = when && when.value !== "0" ? when : null;
+  const span = w ? (w.value === "1" ? "today" : "in the last " + w.selectedOptions[0].textContent.trim()) : "";
+  if (q && w) return `Nothing ${span} matches that search. Widen the window, or clear the search.`;
+  if (q) return "Nothing in the log matches that search. Clear it to see every change.";
+  if (w) return `Nothing changed ${span}. Widen the window to see older changes.`;
+  return "";
+}
+
+// The toast an Undo in History leaves: what the pressed row said it was
+// (what it did, to which line, and its words), never the event's id alone.
+function undoneWords(row, eid){
+  const act = (row.querySelector(".tag.act")?.textContent || "").trim().toLowerCase();
+  const what = row.querySelector(".what")?.cloneNode(true);
+  what?.querySelectorAll(".who, .note, .was, button").forEach(x => x.remove());
+  const said = `${act} ${(what?.textContent || "").replace(/\s+/g, " ").trim()}`.trim();
+  return said ? "Undone: " + (said.length > 80 ? said.slice(0, 79).trimEnd() + "\u2026" : said) : `Undone: ${eid}`;
+}
+
 function nbHistoryView({$, nb, project}){
   // ---- what happened to this list ----------------------------------------
   // The list shows the present tense and two people write it, so until this
@@ -73,9 +95,9 @@ function nbHistoryView({$, nb, project}){
       return;
     }
     if (!nb.roadmapLog.length){
-      const narrowed = $("histFind").value.trim() || $("histWhen").value !== "0";
+      const narrowed = histNarrowed($("histFind"), $("histWhen"));
       drawHTML($("roadmapHist"), `<div class="hint">${narrowed
-        ? "Nothing in the log matches that. Widen the window, or clear the search."
+        ? esc(narrowed)
         : `Nothing has happened to this list yet. Every add, reword, send, shelve
          and drop lands here from now on.`}</div>`);
       return;
@@ -211,7 +233,7 @@ function nbHistoryView({$, nb, project}){
       let j;
       try{ j = await postJSON("/api/undo", {project: nb.memProj, event: b.dataset.eid}); }
       catch(e){ j = {error: "could not reach the server: " + failWords(e)}; }
-      if (j && !j.error){ notify(`undid ${j.undid}`); after(); return; }
+      if (j && !j.error){ notify(undoneWords(row, j.undid)); after(); return; }
       unbusy(b, was);
       row.insertAdjacentHTML("beforeend", `<span class="note hnote bad">${esc(j?.error || "the undo failed")}</span>`);
     });
@@ -224,10 +246,8 @@ function nbHistoryView({$, nb, project}){
       drawHTML(pane, rows === null
         ? `${skel("rows")}`
         : !rows.length
-        ? `<div class="hint">${bar.querySelector("input").value.trim()
-             || bar.querySelector(".hwhen").value !== "0"
-             ? "Nothing in the log matches that. Widen the window, or clear the search."
-             : emptyText || "Nothing has happened here through the notebook yet."}</div>`
+        ? `<div class="hint">${esc(histNarrowed(bar.querySelector("input"), bar.querySelector(".hwhen"))
+             || emptyText || "Nothing has happened here through the notebook yet.")}</div>`
         : rows.slice(0, pageLimit(pane, paneId, rows.length)).map((e, k) => `<div class="hist">${dayHead(e, rows[k - 1], releases())}
             <span class="when">${esc(stamp(e.at || 0))}</span>
             <span class="tag act ${LOG_ACTS[e.act] || ""}">${esc(LOG_WORDS[e.act] || e.act || "changed")}</span>

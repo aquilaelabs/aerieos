@@ -787,6 +787,10 @@ await page.waitForSelector('#roadmapHist .hist .hundo', { timeout: 10000 });
 await page.click('#roadmapHist .hist:has(.hundo) .hundo');
 ok(await until(async () => read().projects.alpha.find(r => r.id === undId)?.text === 'a line to take back', 15000),
    'Undo on a History line takes the change back');
+const undoneSaid = await page.waitForFunction(() => [...document.querySelectorAll('#toast .tmsg')].map(t => t.textContent)
+  .find(t => /^Undone: /.test(t)), null, { timeout: 10000 }).then(h => h.jsonValue(), () => '');
+ok(/^Undone: reworded R\d+ · a line/.test(undoneSaid) && !/R-[0-9a-f]/.test(undoneSaid),
+   `...and its toast says what the row said, not the event's id (${undoneSaid})`);
 await page.waitForFunction(() => /Undo the undo/.test(document.querySelector('#roadmapHist .hist .hundo')?.textContent || ''),
                            null, { timeout: 15000 });
 await page.click('#roadmapHist .hist .hundo');
@@ -834,6 +838,20 @@ await answered;
 const widened = await page.waitForFunction(n => document.querySelectorAll('#roadmapHist .hist').length >= n,
                                            before, { timeout: 10000 }).then(() => true, () => false);
 ok(widened, '...and widening it to all time brings back at least as much');
+// An empty History names what narrowed it: a search, a window, or both,
+// never "clear the search" when nothing was searched.
+const narrowedSaid = await page.evaluate(() => {
+  const when = v => { const s = document.createElement('select');
+    s.innerHTML = '<option value="0">all time</option><option value="1">today</option><option value="7">7 days</option>';
+    s.value = v; return s; };
+  const find = v => ({ value: v });
+  return [histNarrowed(find(''), when('7')), histNarrowed(find('x'), when('0')),
+          histNarrowed(find('x'), when('1')), histNarrowed(find(''), when('0'))];
+});
+ok(narrowedSaid[0] === 'Nothing changed in the last 7 days. Widen the window to see older changes.'
+   && /^Nothing in the log matches that search\. Clear it/.test(narrowedSaid[1])
+   && /^Nothing today matches that search\. Widen the window, or clear the search\.$/.test(narrowedSaid[2])
+   && narrowedSaid[3] === '', `an empty History names what narrowed it (${JSON.stringify(narrowedSaid)})`);
 
 // It opens OVER the list rather than in place of it: the line you wanted to
 // read the log against is still there behind, and the send box is put away

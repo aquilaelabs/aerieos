@@ -1453,6 +1453,9 @@ body.firstrun #panes{display:none}
 /* The reason a line went, under the line it went with: indented, because it
    is a note about the event above it and not an event of its own. */
 .hist .note{display:block;color:var(--gold);font:var(--f-note);margin-top:2px}
+/* A row's Undo or Put back sits on a line of its own under what the row
+   says, whether or not a note comes before it. */
+.hist .hundo,.hist .hput{display:block;margin-top:6px}
 .hist{font:var(--f-ui);color:var(--ink);padding:7px 0;
   border-top:var(--hair) dashed var(--btn);display:flex;gap:8px;align-items:baseline}
 .hist:first-child{border-top:0}
