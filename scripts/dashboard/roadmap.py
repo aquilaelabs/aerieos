@@ -692,20 +692,19 @@ def add(project, text, by="you", steps=(), who="", number=None, target=""):
     # or refused, per project. After the checks above, so a held record is
     # one that would have landed, and the number it is told is reserved
     # here, where the next id is minted, so nothing else takes it meanwhile.
-    if by == agents.SESSION_WORD and not pending.replaying():
-        g = pending.mode(project, "roadmap")
-        if g == "deny":
-            return {"error": pending.refusal("roadmap")}
-        if g == "ask":
-            with _lock:
-                d = load()
-                n = _next_id(d["projects"].get(project) or [], d, project)
-                d.setdefault("reserved", {})[project] = n
-                save(d)
-            return pending.hold(project, "roadmap", "add",
-                                {"text": text, "steps": steps, "who": who, "number": n,
-                                 **({"target": target} if target else {})},
-                                summary=text, number=n)
+    def reserve():
+        with _lock:
+            d = load()
+            n = _next_id(d["projects"].get(project) or [], d, project)
+            _took(d, project, n)
+            save(d)
+        return n
+    held = pending.gate(project, "roadmap", by, "add",
+                        lambda n: {"text": text, "steps": steps, "who": who, "number": n,
+                                   **({"target": target} if target else {})},
+                        text, reserve=reserve)
+    if held is not None:
+        return held
     with _lock:
         d = load()
         rows = d["projects"].get(project) or []
@@ -1511,13 +1510,10 @@ def split(project, item_id, groups, by="you", who=""):
     taken = [n for g in want for n in g["steps"]]
     if len(set(taken)) != len(taken):
         return {"error": "a step can go into one new item only"}
-    if by == agents.SESSION_WORD and not pending.replaying():
-        g = pending.mode(project, "roadmap")
-        if g == "deny":
-            return {"error": pending.refusal("roadmap")}
-        if g == "ask":
-            return pending.hold(project, "roadmap", "split", {"item_id": item_id, "groups": want, "who": who},
-                                summary=f"split R{item_id} into {', '.join(x['text'] for x in want)}", number=item_id)
+    held = pending.gate(project, "roadmap", by, "split", {"item_id": item_id, "groups": want, "who": who},
+                        f"split R{item_id} into {', '.join(x['text'] for x in want)}", number=item_id)
+    if held is not None:
+        return held
     with _lock:
         d = load()
         rows = d["projects"].get(project) or []

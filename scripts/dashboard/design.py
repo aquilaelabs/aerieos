@@ -1485,28 +1485,28 @@ def verb(project, req, who, session):
         # A session's save is the project's dial, Agents may: Add to the
         # design (auto lands it, ask holds it for the operator, deny refuses
         # it by name); a person's from the tab always lands.
-        if session and not pending.replaying():
-            g = pending.mode(project, "design")
-            if g == "deny":
-                return {"error": pending.refusal("design")}, 403
-            if g == "ask":
-                try:
-                    lang = _clean_language(req.get("language") or {})
-                    pages = [_clean_page(p, 0) for p in (req.get("pages") if isinstance(req.get("pages"), list) else [])]
-                except _Refused as e:
-                    return {"error": str(e)}, 400
-                names = ", ".join(t["name"] for t in lang["themes"])
-                nrules = sum(len(t.get("rules") or []) for t in lang["themes"]) + sum(len(p.get("rules") or []) for p in pages)
-                # With the revision it was asked over: approved after a
-                # person's save, it is refused rather than put over theirs.
-                r = pending.hold(project, "design", "save",
-                                 {"language": req.get("language") or {}, "pages": req.get("pages") or [],
-                                  "rev": str(req.get("rev") or "") or _rev(_load(), project)},
-                                 summary=f"the design: {len(lang['themes'])} theme{'' if len(lang['themes']) == 1 else 's'} ({names}), "
-                                         f"{nrules} rule{'' if nrules == 1 else 's'}, {len(pages)} page{'' if len(pages) == 1 else 's'}")
-                if r.get("error"):
-                    return r, 400
-                return {"ok": True, "held": r["held"]}, 202
+        if session and pending.mode(project, "design") == "ask" and not pending.replaying():
+            try:
+                lang = _clean_language(req.get("language") or {})
+                pages = [_clean_page(p, 0) for p in (req.get("pages") if isinstance(req.get("pages"), list) else [])]
+            except _Refused as e:
+                return {"error": str(e)}, 400
+            names = ", ".join(t["name"] for t in lang["themes"])
+            nrules = sum(len(t.get("rules") or []) for t in lang["themes"]) + sum(len(p.get("rules") or []) for p in pages)
+            summary = (f"the design: {len(lang['themes'])} theme{'' if len(lang['themes']) == 1 else 's'} ({names}), "
+                       f"{nrules} rule{'' if nrules == 1 else 's'}, {len(pages)} page{'' if len(pages) == 1 else 's'}")
+        else:
+            summary = "the design"
+        # The one gate (pending.gate): deny refuses, ask holds the save with
+        # the revision it was asked over, so approved after a person's save
+        # it is refused rather than put over theirs.
+        held = pending.gate(project, "design", agents.SESSION_WORD if session else "you", "save",
+                            {"language": req.get("language") or {}, "pages": req.get("pages") or [],
+                             "rev": str(req.get("rev") or "") or _rev(_load(), project)}, summary)
+        if held is not None:
+            if held.get("held"):
+                return {"ok": True, "held": held["held"]}, 202
+            return held, 403 if pending.mode(project, "design") == "deny" else 400
         return save(project, req, who)
     if act == "write":
         return write_file(project, who)

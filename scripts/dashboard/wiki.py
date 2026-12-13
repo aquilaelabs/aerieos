@@ -34,6 +34,7 @@ import product  # noqa: E402
 _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
     sys.path.insert(0, _here)
+import agents  # noqa: E402
 import pending  # noqa: E402
 
 STATE = None
@@ -546,7 +547,7 @@ def verb(project, req, who, session):
             if g == "hidden":
                 return {"error": HIDDEN}, 403
             if g == "deny":
-                return {"error": pending.refusal("wiki")}, 403
+                return pending.gate(project, "wiki", agents.SESSION_WORD, act, {}, ""), 403
             if g == "ask":
                 if act == "rename":
                     return {"error": "a rename is a person's while Agents may: Write the wiki is ask"}, 403
@@ -565,7 +566,7 @@ def verb(project, req, who, session):
                     # taking their edit with it.
                     args = {"name": file[:-3], "who": who, "why": why,
                             "base": str(req.get("base") or "") or _blob(project, file)}
-                r = pending.hold(project, "wiki", act, args, summary=summary)
+                r = pending.gate(project, "wiki", agents.SESSION_WORD, act, args, summary)
                 if r.get("error"):
                     return r, 400
                 return {"ok": True, "held": r["held"]}, 202

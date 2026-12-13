@@ -421,22 +421,21 @@ def add(project, title, by="you", severity="medium", **fields):
     seen_on = fields.pop("seen_on", None) or _image()
     # The gate (roadmap #27), the same shape as roadmap.add's: a session's report
     # may be held or refused per project, and a held one keeps its number.
-    if by == agents.SESSION_WORD and not pending.replaying():
-        g = pending.mode(project, "bugs")
-        if g == "deny":
-            return {"error": pending.refusal("bugs")}
-        if g == "ask":
-            with _lock:
-                d = load()
-                n = _next_id(d, project)
-                d.setdefault("reserved", {})[project] = n
-                save(d)
-            return pending.hold(project, "bugs", "add",
-                                {"title": title, "severity": severity, "number": n, "reproduces": reproduces,
-                                 **({"seen_in": seen_in} if seen_in else {}),
-                                 **({"seen_on": seen_on} if seen_on else {}),
-                                 **{k: v for k, v in fields.items() if k in FIELDS}},
-                                summary=f"[{severity}] {title}", number=n)
+    def reserve():
+        with _lock:
+            d = load()
+            n = _next_id(d, project)
+            _took(d, project, n)
+            save(d)
+        return n
+    held = pending.gate(project, "bugs", by, "add",
+                        lambda n: {"title": title, "severity": severity, "number": n, "reproduces": reproduces,
+                                   **({"seen_in": seen_in} if seen_in else {}),
+                                   **({"seen_on": seen_on} if seen_on else {}),
+                                   **{k: v for k, v in fields.items() if k in FIELDS}},
+                        f"[{severity}] {title}", reserve=reserve)
+    if held is not None:
+        return held
     with _lock:
         d = load()
         rows = d["projects"].setdefault(project, [])

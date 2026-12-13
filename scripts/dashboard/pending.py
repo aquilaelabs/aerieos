@@ -67,10 +67,6 @@ FILE = None
 STATE = None
 
 KINDS = ("roadmap", "bugs", "rules", "settings", "design", "wiki")
-MODES = ("auto", "ask", "deny")
-# What each tab calls an entry, for the refusal and the held line.
-NOUN = {"roadmap": "roadmap items", "bugs": "bug reports", "rules": "rules",
-        "settings": "build and test settings", "wiki": "wiki pages"}
 # Held records per project. A session that files sixty things nobody has
 # looked at is a session talking to itself; the limit says so.
 MAX_PENDING = 60
@@ -229,6 +225,26 @@ def hold(project, kind, verb, args, summary, number=None, after=None, by=agents.
                           "number": number, "text": rec["summary"], "by": rec["by"]})
         save(d)
     return {"held": rec}
+
+
+def gate(project, kind, by, verb, args, summary, number=None, reserve=None):
+    """The one gate every part's session write passes: None to go on (a
+    person's write, an approved one replaying, or the space's dial at auto
+    for this part), else the answer to give, the refusal under deny or the
+    held record under ask. `args` is the call to replay, or a callable
+    handed the number when it is reserved; `reserve()` hands out the number
+    a held record keeps, so nothing else takes it meanwhile."""
+    if by != agents.SESSION_WORD or replaying():
+        return None
+    g = mode(project, kind)
+    if g == "deny":
+        return {"error": refusal(kind)}
+    if g != "ask":
+        return None
+    if reserve is not None:
+        number = reserve()
+    got = args(number) if callable(args) else args
+    return hold(project, kind, verb, got, summary, number=number)
 
 
 def held(project, kind, number):

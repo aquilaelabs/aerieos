@@ -674,19 +674,16 @@ def add(project, name, text, paths="", words="", by=agents.SESSION_WORD, doc="",
         return {"error": bad}
     # The gate (roadmap #27): a session's rule may be held or refused per
     # project. Keyed by the name it would get, which the replay re-derives.
-    if by == agents.SESSION_WORD and not pending.replaying():
-        g = pending.mode(project, "rules")
-        if g == "deny":
-            return {"error": pending.refusal("rules")}
-        if g == "ask":
-            r = _clean({"name": name, "text": text, "paths": paths,
-                        "words": words, "by": by, "doc": doc, "check": check,
-                        "refuse": refuse, "replaces": replaces, "why": why}, 0)
-            return pending.hold(project, "rules", "add",
-                                {"name": r["name"], "text": text,
-                                 "paths": paths, "words": words, "doc": doc, "check": check,
-                                 "refuse": r["refuse"], "replaces": r["replaces"], "why": r["why"]},
-                                summary=f"{r['name']}: {r['text']}", number=r["name"])
+    r = _clean({"name": name, "text": text, "paths": paths,
+                "words": words, "by": by, "doc": doc, "check": check,
+                "refuse": refuse, "replaces": replaces, "why": why}, 0)
+    held = pending.gate(project, "rules", by, "add",
+                        {"name": r["name"], "text": text,
+                         "paths": paths, "words": words, "doc": doc, "check": check,
+                         "refuse": r["refuse"], "replaces": r["replaces"], "why": r["why"]},
+                        f"{r['name']}: {r['text']}", number=r["name"])
+    if held is not None:
+        return held
     with _lock:
         d = load()
         p = _project(d, project)
