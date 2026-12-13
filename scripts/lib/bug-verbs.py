@@ -14,6 +14,7 @@ import sys
 import time
 
 import dash
+import histflags
 from say import SAY, EXIT_HELD, held as end_held, need
 
 _here = dash.beside(sys.argv[1])
@@ -466,31 +467,7 @@ elif op == "pending":
 elif op in ("history", "log"):
     # The same filters `aerie roadmap history` takes, because whoever learned one
     # should not have to learn the other. `aerie history` merges all four.
-    limit, since, find, i = 20, None, None, 0
-    while i < len(rest):
-        a = rest[i]
-        if a in ("-n", "--last") and i + 1 < len(rest):
-            limit = int(rest[i + 1]); i += 2
-        elif a == "--all":
-            limit = None; i += 1
-        elif a == "--since" and i + 1 < len(rest):
-            v = rest[i + 1]
-            if v.rstrip("d").isdigit():
-                since = int(time.time()) - int(v.rstrip("d")) * 86400
-            else:
-                try:
-                    since = int(time.mktime(time.strptime(v, "%Y-%m-%d")))
-                except ValueError:
-                    print(f"{SAY} ERROR: not a date or a day count: {v}",
-                          file=sys.stderr)
-                    sys.exit(1)
-            i += 2
-        elif a in ("--find", "-f") and i + 1 < len(rest):
-            find = rest[i + 1]; i += 2
-        else:
-            print("usage: aerie bug history [-n N|--all] [--since 7d|YYYY-MM-DD] "
-                  "[--find TEXT]", file=sys.stderr)
-            sys.exit(1)
+    limit, since, find = histflags.read(rest, "bug history")
     h = bugs.history(proj, limit=limit, since=since, find=find)
     if not h:
         print(f"nothing in {proj}'s tracker matches that")

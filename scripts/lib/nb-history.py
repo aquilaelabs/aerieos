@@ -10,6 +10,7 @@ files are.
 import os
 import sys
 import time
+import histflags
 from say import SAY
 
 import dash
@@ -28,31 +29,7 @@ memory.configure_log(write_json=write_json, state=state, actor=lambda: dash.acco
 findings = dash.load("findings", dirname)
 findings.configure(write_json=write_json, state=state)
 
-limit, since, find, i = 20, None, None, 0
-while i < len(argv):
-    a = argv[i]
-    if a in ("-n", "--last") and i + 1 < len(argv):
-        limit = int(argv[i + 1]); i += 2
-    elif a == "--all":
-        limit = None; i += 1
-    elif a == "--since" and i + 1 < len(argv):
-        v = argv[i + 1]
-        if v.rstrip("d").isdigit():
-            since = int(time.time()) - int(v.rstrip("d")) * 86400
-        else:
-            try:
-                since = int(time.mktime(time.strptime(v, "%Y-%m-%d")))
-            except ValueError:
-                print(f"{SAY} ERROR: not a date or a day count: {v}",
-                      file=sys.stderr)
-                sys.exit(1)
-        i += 2
-    elif a in ("--find", "-f") and i + 1 < len(argv):
-        find = argv[i + 1]; i += 2
-    else:
-        print("usage: aerie history [-n N|--all] [--since 7d|YYYY-MM-DD] "
-              "[--find TEXT]", file=sys.stderr)
-        sys.exit(1)
+limit, since, find = histflags.read(argv, "history")
 
 rows = []
 # All four views, so "when did anything here mention X" means all of it. The

@@ -142,6 +142,7 @@ scripts/
   lib/transcripts-verbs.py       `aerie transcripts`: the account's own conversations with each agent on a project, listed and printed
   lib/memory-verbs.py            `aerie memory`: the account's memories on a repository, kept for every coding agent, listed, read, added and forgotten
   lib/nb-history.py              `aerie history`: the notebook's logs merged
+  lib/histflags.py               the flags every notebook history verb takes (-n, --all, --since, --find), read one way
   lib/rules-verbs.py             `aerie rules`, except check
   lib/rules-check.py             `aerie rules check`: a rule's check command, run in this tree
   lib/tests-verbs.py             `aerie tests`: the registry verbs
