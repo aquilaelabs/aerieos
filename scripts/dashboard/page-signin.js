@@ -86,7 +86,7 @@ function signinWaitWords(lg, word, timed = true){
     timed ? ` <span class="dim"><span class="siwaited">${esc(signinWaited(lg))}</span> so far</span>` : ""}</span>`;
 }
 const signinSlow = (lg, a, n) => `<div class="hint warn sislow"${lg.since && Date.now() / 1000 - lg.since >= SIGNIN_SLOW_S ? "" : " hidden"}>${
-  esc(a.product || a.name)} on ${esc(n.name)} has not shown its sign-in link yet, which usually takes a few seconds. Start over tries again; if it waits again, Software update on this page brings ${esc(a.product || a.name)} up to a version whose link is read.</div>`;
+  esc(a.product || a.name)} on ${esc(n.name)} has not shown its sign-in link yet. Start over tries again; if it waits again, update ${esc(a.product || a.name)} here first.</div>`;
 
 function signinBlock(n, id = ""){
   const a = agentOr(id);
