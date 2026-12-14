@@ -60,7 +60,7 @@ import re
 FORMAT = 7
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 7
+MINOR = 8
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -85,6 +85,9 @@ ADDED = {
     (7, 7): "a coding agent whose conversation log is written one row a step (agent.log steps: a person's input, the "
             "model's reply with its tool calls, and each call's result after it, as Gemini's Antigravity writes them), "
             "so its conversations are listed and resumed",
+    (7, 8): "a coding agent whose resume words name the session's tree ({tree} in agent.launch.resume.args), for a "
+            "program that otherwise asks at the keyboard which directory a conversation recorded in another goes on "
+            "in, as Codex CLI does when a conversation moves between a person's sessions",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {

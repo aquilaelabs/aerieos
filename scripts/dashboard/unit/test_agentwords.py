@@ -71,6 +71,19 @@ class Refused(unittest.TestCase):
         m["agent"]["launch"].update(launch)
         return [e for e in toolpacks.validate(m)[1] if e.startswith("agent.")]
 
+    def test_resume_words_may_name_the_session_s_tree_once(self):
+        store = {"find": "sessions", "name": "rollout-*-{id}.jsonl", "put": "sessions/{date}/rollout-{stamp}-{id}.jsonl"}
+        self.assertEqual(self.errors(resume={"args": ["resume", "{id}", "-C", "{tree}"], "store": store}), [])
+        for bad in (["resume", "{tree}"], ["resume", "{id}", "-C", "{tree}", "{tree}"], ["{id}", "--cd={tree}", "{tree}"]):
+            self.assertTrue(any("resume.args" in e for e in self.errors(resume={"args": bad, "store": store})), bad)
+        # ...and a manifest that uses it says a framework that has it.
+        m = json.loads(json.dumps(DUNLIN))
+        m["agent"]["launch"]["resume"] = {"args": ["resume", "{id}", "-C", "{tree}"], "store": store}
+        m["framework"] = "7.5"
+        self.assertTrue(any("7.8" in e and "{tree}" in e for e in toolpacks.validate(m)[1]), toolpacks.validate(m)[1])
+        m["framework"] = "7.8"
+        self.assertEqual([e for e in toolpacks.validate(m)[1] if "7.8" in e], [])
+
     def test_the_kept_manifest_is_taken_at_format_6_and_refused_at_5(self):
         got, errors = toolpacks.validate(DUNLIN)
         self.assertEqual(errors, [])
@@ -185,6 +198,14 @@ class Launched(unittest.TestCase):
             f.write("{}\n")
         words, why = self.h.resume_args("dunlin", "abc123", kept)
         self.assertEqual((words, why), (["--resume", "abc123"], ""))
+        # {tree} in the words is the session's tree (framework 7.8): a
+        # program that asks which directory a conversation recorded
+        # elsewhere goes on in is told, and asks nobody.
+        from unittest import mock
+        row, L = self.h._launch("dunlin")[:2]
+        L2 = {**L, "resume": {"args": ["resume", "{id}", "-C", "{tree}"], "store": {"at": "kept/{id}.jsonl"}}}
+        with mock.patch.object(self.h, "_launch", lambda a: (row, L2)), mock.patch.dict(os.environ, {"AERIE_TREE": "/w/tree-2"}):
+            self.assertEqual(self.h.resume_args("dunlin", "abc123", kept), (["resume", "abc123", "-C", "/w/tree-2"], ""))
         import glob
         self.assertEqual(len(glob.glob(os.path.join(self.d, ".dunlin", "sessions", "*", "*", "*", "abc123", "log.jsonl"))), 1)
 

@@ -991,7 +991,10 @@ def resume_args(agent, sid, kept):
     if not SID.fullmatch(str(sid or "")) or not r.get("args"):
         return None, f"Not a session id: {sid}"
     own = _own_home(row.get("hooks") or {}, os.environ.get("HOME", ""))
-    at = lambda t: str(t).replace("{id}", sid)  # noqa: E731
+    # {tree} is the session's tree, for a program that otherwise asks which
+    # directory a conversation recorded elsewhere goes on in (Codex's -C).
+    tree = os.environ.get("AERIE_TREE", "") or os.getcwd()
+    at = lambda t: str(t).replace("{id}", sid).replace("{tree}", tree)  # noqa: E731
     cannot = f"Could not put {sid} back where {product} keeps its conversations."
     try:
         if st.get("at"):

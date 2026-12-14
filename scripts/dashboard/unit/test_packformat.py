@@ -310,6 +310,10 @@ class Framework(unittest.TestCase):
             # which is 7.6's.
             if any(((m.get("agent") or {}).get("hooks") or {}).get(k) is not None for k in ("background", "plan")):
                 want = f"{max(packformat.of(m), 7)}.6"
+            # ...and one whose resume words name the session's tree says
+            # so, which is 7.8's.
+            if any("{tree}" in str(w) for w in (((m.get("agent") or {}).get("launch") or {}).get("resume") or {}).get("args") or []):
+                want = f"{max(packformat.of(m), 7)}.8"
             self.assertEqual(m.get("framework"), want, f"{f.parent.name} names its maker, which is framework 2.1's")
             if want == "2.2":
                 self.assertTrue(toolpacks.validate(dict(m, framework="2.1"))[1], f"{f.parent.name}: what it uses is held to the version it says")

@@ -703,6 +703,12 @@ def _agent_uses(a):
     h = (a or {}).get("hooks") or {}
     out = [((7, 6), f"agent.hooks.{k}") for k in ("background", "plan") if h.get(k) is not None] \
         + [((7, 6), f"agent.{k}") for k in ("title", "pasted") if (a or {}).get(k) is not None]
+    # A log written one row a step (7.7), and resume words that name the
+    # session's tree (7.8).
+    if (a or {}).get("log") == "steps":
+        out.append(((7, 7), "agent.log steps"))
+    if any("{tree}" in str(w) for w in (((a or {}).get("launch") or {}).get("resume") or {}).get("args") or []):
+        out.append(((7, 8), "{tree} in agent.launch.resume.args"))
     flow = ((a or {}).get("signin") or {}).get("flow")
     if not flow:
         return out

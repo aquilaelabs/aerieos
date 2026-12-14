@@ -224,9 +224,11 @@ def _resume(r, errors, official):
     what = "agent.launch.resume"
     if not _only(r, what, errors):
         return None
-    args = _words(r.get("args"), f"{what}.args", errors, most=4, placeholders=("{id}",))
-    if not args or sum("{id}" in w for w in args) != 1:
-        errors.append(f"{what}.args are the words that resume a conversation, {{id}} where its id goes")
+    # {tree} is the session's tree (framework 7.8): a program that asks which
+    # directory a conversation recorded elsewhere goes on in is told.
+    args = _words(r.get("args"), f"{what}.args", errors, most=4, placeholders=("{id}", "{tree}"))
+    if not args or sum("{id}" in w for w in args) != 1 or sum("{tree}" in w for w in args) > 1:
+        errors.append(f"{what}.args are the words that resume a conversation, {{id}} where its id goes and {{tree}} where the session's tree may")
         return None
     out = {"args": args}
     st = r.get("store")
