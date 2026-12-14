@@ -532,15 +532,6 @@ function agentOffers(a, p){
   if (a.model_from === "router") return routerModels(p);
   return AGENT_MODELS[a.id] || {models: [], efforts: []};
 }
-// What a conversation goes on with, where the boxes above are another
-// agent's: its own agent, on that agent's kept model and effort, which the
-// dialog otherwise shows nowhere.
-function rmGoesOn(p, a){
-  const t = agentOffers(a, p), [mk, ek] = agentKept(a.id), cur = p.yours || {};
-  const said = (rows, v) => { const r = rows.find(x => (Array.isArray(x) ? x[0] : x) === v); return r ? (Array.isArray(r) ? r[1] : r) : ""; };
-  const model = said(t.models, cur[mk] || ""), effort = said(t.efforts, cur[ek] || "");
-  return `Goes on with ${a.name}${t.models.length ? ` on ${model || "its default model"}` : ""}${effort ? `, ${effort} effort` : ""}.`;
-}
 function rmStartOn(p, a){
   const t = agentOffers(a, p);
   if (!t.models.length && !t.efforts.length) return "";
@@ -713,9 +704,10 @@ function placeResumeMenu(){
     return startLine(a, list.length > 1 ? `<select id="rmAgentSel" aria-label="the coding agent to start">${optionList(list.map(x => [x.id, x.name]), a.id)}</select>` : "")
       + (can ? rmStartOn(p, a) : "");
   };
-  // Resume: your conversations here as one pulldown
-  // (a list of rows with a button each was the longest thing on the
-  // card), newest first, each said by its label, or its first words where
+  // Resume: your conversations here with the agent Start has picked, as
+  // one pulldown (a list of rows with a button each was the longest thing
+  // on the card), so the boxes above are the ones it goes on with; newest
+  // first, each said by its label, or its first words where
   // it has none, its agent and when; one press beside it, the picked one's
   // note under it (its first words where it has a label, or where they
   // were cut), and the way to all of them, in the notebook's Sessions view.
@@ -727,11 +719,14 @@ function placeResumeMenu(){
   const convs = () => {
     if (rmConvs.project !== p.name || rmConvs.rows === null)
       return `<div class="rmstate">${rmConvs.error ? esc(rmConvs.error) : "Reading your conversations here…"}</div>`;
-    const ok = new Set(here().map(a => a.id));
+    const picked = here().find(a => a.id === rmAgent.agent);
     // One with nothing said in it and no label is not one to go on with (an
     // agent started and ended before a word): the Sessions view lists it.
-    const rows = rmConvs.rows.filter(r => ok.has(agentOr(r.agent).id) && (r.first || r.label));
-    if (!rows.length) return `<div class="rmstate">None yet: a conversation started here is kept to go on with.</div>`;
+    const rows = rmConvs.rows.filter(r => picked && agentOr(r.agent).id === picked.id && (r.first || r.label));
+    const allLink = () => `<button type="button" class="link rmall" data-rmall title="every conversation of yours on this space: read, label, keep or delete one">${
+        rmConvs.rows.length === 1 ? "Your conversation here" : `All ${rmConvs.rows.length} conversations`}</button>`;
+    if (!rows.length) return `<div class="rmstate">${picked ? `No ${esc(picked.name)} conversation here yet` : "None yet"}: one started here is kept to go on with.</div>${
+        rmConvs.rows.length ? allLink() : ""}`;
     if (rmConv.project !== p.name || !rows.some(r => r.id === rmConv.id)) rmConv = {project: p.name, id: rows[0].id};
     const r = rows.find(x => x.id === rmConv.id);
     const a = agentOr(r.agent), live = mine.find(x => x.row.claude?.conv === r.id);
@@ -749,10 +744,8 @@ function placeResumeMenu(){
         live ? `<span class="rmsays rmin">running in ${esc(agentSlotName(live.agent, live.slot))}</span>`
         : full ? `<span class="rmsays rmin">every ${esc(a.name)} session you may run here is running</span>`
              : `<div class="actbar rmacts"><button data-cv="${esc(r.id)}" data-cvagent="${esc(a.id)}" data-cvat="${esc(String(r.at))}" data-node="${esc(at(n))}" title="go on with this conversation">Resume</button></div>`}${
-        under ? `<div class="rmfirst${r.note ? " rmnote" : ""}">${esc(under)}</div>` : ""}${
-        !live && !full && a.id !== rmAgent.agent ? `<div class="rmfirst rmgoes">${esc(rmGoesOn(p, a))}</div>` : ""}</div>
-      <button type="button" class="link rmall" data-rmall title="every conversation of yours on this space: read, label, keep or delete one">${
-        rmConvs.rows.length === 1 ? "Your conversation here" : `All ${rmConvs.rows.length} conversations`}</button>`;
+        under ? `<div class="rmfirst${r.note ? " rmnote" : ""}">${esc(under)}</div>` : ""}</div>
+      ${allLink()}`;
   };
   const facts = n && claudeNodeFacts(n);
   // Each line a dialog's field band, a group of them headed by a label as

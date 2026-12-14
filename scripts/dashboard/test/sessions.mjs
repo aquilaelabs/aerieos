@@ -587,6 +587,36 @@ if (named){
   ok(/^The phone walk · Claude · /.test(pick.picked) && /left off at the dock/.test(pick.note) && pick.cv === named && /^(All \d+ conversations|Your conversation here)$/.test(pick.all) && pick.wide === false,
      `phone: a labeled conversation is picked by its label with its agent and when, its note under it, Resume pointed at it, and a link to all of them (${JSON.stringify(pick)})`);
 }
+// Resume lists the agent Start has picked: another agent picked never
+// offers Claude's conversations, only its own, or says it has none yet
+// with the way to all of them.
+{
+  const other = await phone.evaluate(async () => {
+    const m = () => document.querySelector('.resumemenu');
+    const opts = () => [...(m()?.querySelectorAll('#rmConvSel option') || [])].map(o => o.textContent);
+    // The fixture's node carries Claude alone: a second agent on it, as
+    // a node with two installed has, picked in Start's pulldown.
+    const p = state.projects.find(x => x.name === 'alpha'), n = (p?.session_nodes || []).find(x => x.where === 'node');
+    const had = n?.agents, add = agentsLive().find(a => a.id !== 'claude');
+    if (!n || !add) return { same: opts(), other: '', node: !!n };
+    n.agents = ['claude', add.id];
+    placeResumeMenu();
+    await new Promise(r => setTimeout(r, 200));
+    const same = opts(), sel = m()?.querySelector('#rmAgentSel');
+    sel.value = add.id; sel.dispatchEvent(new Event('change'));
+    await new Promise(r => setTimeout(r, 200));
+    const said = { other: add.name, opts: opts(), state: [...(m()?.querySelectorAll('.rmgroup .rmstate') || [])].map(e => e.textContent).join(' | '), all: !!m()?.querySelector('[data-rmall]') };
+    const back = m()?.querySelector('#rmAgentSel'); if (back){ back.value = 'claude'; back.dispatchEvent(new Event('change')); }
+    await new Promise(r => setTimeout(r, 200));
+    const backOpts = opts().length;
+    n.agents = had; placeResumeMenu();
+    await new Promise(r => setTimeout(r, 200));
+    return { same, ...said, back: backOpts };
+  });
+  ok(other.other && other.same.length && other.same.every(o => / · Claude · /.test(o)) && other.opts.every(o => o.includes(` · ${other.other} · `))
+     && (other.opts.length || (other.state.includes(`No ${other.other} conversation here yet: one started here is kept to go on with.`) && other.all)) && other.back === other.same.length,
+     `phone: Resume lists only the agent Start has picked: another agent shows its own or says it has none yet, never Claude's (${JSON.stringify(other)})`);
+}
 // ...where it can be seen. Pressing Claude on a project whose session has
 // ended opens this and NOTHING ELSE, so one drawn out of sight is a press
 // with no visible result, which is what bug #65 was reported as. It is a
