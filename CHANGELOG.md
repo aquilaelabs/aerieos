@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Under Resume, the Start dialog lists the conversations of the coding agent picked in Start, and says when that agent has none on the space yet, where it listed every agent's and offered a Claude conversation to go on with when Gemini was picked (322898b)
+
 ## 0.9.0-dev.7369: 2026-12-13
 
 ### Fixed
