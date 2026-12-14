@@ -1075,6 +1075,8 @@ A tag that says who or what (a memory's type, a bug's severity and state, who wr
 
 **A pill that says a state is filled.** `.pill.ok`, `.bad`, `.warn`, `.note`, `.devmark` and a state that is off are filled with their own hue at the pill's fixed lightness (darker than the panel in a dark half, paler than the page in a light one, so the word reads better on its fill than beside it) with a firmer edge of the same color. A pill that only labels (a count, a name) stays an outline.
 
+**An entry nobody has proven says so.** A Library entry listed at a pin the catalog keeps no proof for (an install shows one only while dev features are on) wears one `unproven` pill, `.pill.warn`, after its version on its card and its list line, and its Details open with one warn line saying what is not proven and what an install without dev features gets. It is a state, so it is filled; it stands beside the `dev` pill where an entry has both, and a proven entry carries neither word nor line.
+
 ### project-color
 
 Applies to: scripts/dashboard/index.html, scripts/dashboard/page-panes.js, scripts/dashboard/page-projsettings.js, scripts/dashboard/tab-docker.js; project color, stripe, swatch, tone

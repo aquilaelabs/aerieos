@@ -153,7 +153,7 @@ aerie version bump major|minor|patch    move the target, if the policy allows it
                    must carry), after-release, discord.yml, and release.json,
                    where it asks to be held to a release rule by naming the
                    path the rule reads (upgrade_snapshots, catalog_floor,
-                   rehearsal). The places some of these were read from
+                   rehearsal, accounted, proofs). The places some of these were read from
                    before (tools/version-stamp, .release-files,
                    deploy/discord.yml) are still read
 aerie version init X.Y.Z  give this space (or --for DIR) its first VERSION

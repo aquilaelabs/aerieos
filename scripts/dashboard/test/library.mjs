@@ -282,6 +282,26 @@ if (HERE.some(r => r.update || r.repin)){
   await page.waitForFunction(() => libKind === '' && !document.querySelector('.doc .librarytab .libone'), null, { timeout: 15000 });
 } else ok(!(await page.$('.doc .librarytab [data-libkind="update"]')), 'no update due here, so no Updates chip');
 
+// ---- an entry nobody has proven ---------------------------------------
+// The server lists one only where dev features are on (packformat.taken,
+// unit/test_catalog_proofs.py holds the choice); the page marks it on its
+// card and says what is not proven in its Details. One that is proven
+// carries neither.
+await section("an unproven entry says so on its card and in its Details", async () => {
+  const said = await page.evaluate(() => {
+    const r = (lib.rows || lib.shelves?.flatMap(sh => sh.rows || []) || []).find(x => x.kind === 'toolchain') || { kind: 'toolchain', name: 'walked', label: 'Walked', tier: 'official', maker: 'Somebody' };
+    const read = html => { const d = document.createElement('div'); d.innerHTML = html; return d; };
+    const pills = x => [...read(libPills(x)).querySelectorAll('.pill')].map(p => ({ text: p.textContent.trim(), warn: p.classList.contains('warn'), title: p.title }));
+    const lines = x => [...read(libDetail(x)).querySelectorAll('.sub.warn')].map(e => e.textContent.trim());
+    return { marked: pills({ ...r, unproven: true }).filter(p => p.text === 'unproven'), plain: pills({ ...r, unproven: false }).filter(p => p.text === 'unproven').length,
+             detail: lines({ ...r, unproven: true }).filter(t => /No proof is recorded/.test(t)), none: lines({ ...r, unproven: false }).filter(t => /No proof is recorded/.test(t)).length };
+  });
+  ok(said.marked.length === 1 && said.marked[0].warn && /only an install with dev features on lists it/.test(said.marked[0].title) && said.plain === 0,
+     `the card of an entry with no proof carries one warn pill, unproven, that says who is shown it, and a proven one's carries none (${JSON.stringify(said.marked)}; ${said.plain})`);
+  ok(said.detail.length === 1 && /dev features on/.test(said.detail[0]) && /stays on the last proven version, or does not list it/.test(said.detail[0]) && said.none === 0,
+     `...and its Details say what is not proven and what an install without dev features gets (${said.detail[0] || ''}; ${said.none})`);
+});
+
 // ---- Details opens the entry's own page ------------------------------
 // A card stays a card; Details opens that entry's page, a page a press opens
 // with the small top header's Back to the Library, its body what Details

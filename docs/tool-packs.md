@@ -1362,6 +1362,39 @@ on the Installed page. A pack is kept at the
 index's tier only at a commit and sha256 the signed index pins; anything
 else is a pack by address, Sideloaded.
 
+### Proven before it is served
+
+Nothing reaches an ordinary install until somebody has watched it work. A
+pin of the catalog is proven when a scripted walk of it on a running
+AerieOS passed and the catalog keeps the walk's result beside its index;
+the pin then says `proof`, and the entry keeps its last proven pin under
+`proven`
+([Its proof](https://github.com/aquilaelabs/aerieos-catalog/blob/main/docs/entries.md#its-proof)).
+Once the index records proofs, the Library lists an entry at its newest
+pin only where that pin is proven. A newer pin nobody has walked is passed
+over for the proven one, so Software update does not offer it, and an
+entry that was never proven is not listed. An install started with dev
+features on lists them too, each with an `unproven` pill and a line in its
+Details that says what is not proven. A pack a person added themselves is
+untouched: it is theirs to judge.
+
+For a coding agent the walk is `tools/proof/agent-walk.sh URL AGENT SPACE`:
+on a running install a session starts, a hook of it is heard during a
+turn, the turn is let end, the conversation is resumed beside a running
+session and the resumed agent is asked which directory it is in, and each
+session ends. Every step reads the outcome back, never the absence of a
+symptom, and the result file names the pack that was walked (its commit,
+or the digest of the folder a release carries) and the program's version.
+
+The coding agents a release carries itself (`packs/agents`) are held the
+same way. `config/proofs/NAME.json` is the walk's result for the folder as
+it stands, by its digest, so a manifest edited after its walk is unproven
+again; `tools/proof/carried.py` lists each one's standing and `stamp NAME
+RESULT.json` keeps a result. One nobody can walk yet is named in
+`config/proofs/carried.json` with the reason, and an install keeps it only
+with dev features on. A release is refused while a carried agent is
+neither proven nor named (the release rule `proofs`).
+
 ### What is not for this AerieOS
 
 The Library shows what this install can take, and nothing else. A catalog
