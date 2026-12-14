@@ -206,6 +206,13 @@ class Launched(unittest.TestCase):
         L2 = {**L, "resume": {"args": ["resume", "{id}", "-C", "{tree}"], "store": {"at": "kept/{id}.jsonl"}}}
         with mock.patch.object(self.h, "_launch", lambda a: (row, L2)), mock.patch.dict(os.environ, {"AERIE_TREE": "/w/tree-2"}):
             self.assertEqual(self.h.resume_args("dunlin", "abc123", kept), (["resume", "abc123", "-C", "/w/tree-2"], ""))
+        # ...and the launcher says which tree when it asks: the variable is
+        # exported only as the session starts, and without it the words
+        # named the launcher's own directory, the account's home (a Codex
+        # resumed on dev sat in ~, 14 Dec).
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bb-tty"), encoding="utf-8") as f:
+            asks = [line for line in f if "--resume-args" in line and "python3" in line]
+        self.assertTrue(asks and all('AERIE_TREE="$dir" python3' in line for line in asks), asks)
         import glob
         self.assertEqual(len(glob.glob(os.path.join(self.d, ".dunlin", "sessions", "*", "*", "*", "abc123", "log.jsonl"))), 1)
 

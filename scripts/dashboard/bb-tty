@@ -1962,7 +1962,11 @@ agent_resume_other() {
         # own home where this node has not got it, or asked of its own
         # program, or resumed only where it ran (bb-agent-hook --resume-args).
         local words why
-        if words="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --resume-args "$agent" "$resume" "$kd/$resume.jsonl" 2>"$kd/.resume-why")"; then
+        # The session's tree is said with the ask: AERIE_TREE is exported
+        # only once the session starts, and without it {tree} in the words
+        # was this launcher's own directory, the account's home, where a
+        # resumed Codex then sat with none of the tree's files.
+        if words="$(AERIE_TREE="$dir" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --resume-args "$agent" "$resume" "$kd/$resume.jsonl" 2>"$kd/.resume-why")"; then
             rm -f "$kd/.resume-why"
             while IFS= read -r why; do [ -z "$why" ] || cmd+=("$why"); done <<<"$words"
         else
