@@ -217,7 +217,12 @@ class SessionWatch:
             return
         rows = self.agent.sessions_now() or []
         keep = waiting_marks()
-        key = sorted((r.get("name", ""), steady(r.get("title", ""), keep)) for r in rows)
+        # ...and whether its program has ended, and when it was made: a pane
+        # kept with its agent's last words has the name and the title it had,
+        # and so has a session started again under its name, and either went
+        # unsaid until the heartbeat's turn, a slot read as running (or as
+        # free) for that long.
+        key = sorted((r.get("name", ""), steady(r.get("title", ""), keep), bool(r.get("dead")), r.get("created") or 0) for r in rows)
         if key == self.last:
             return
         if self.last is not None:
