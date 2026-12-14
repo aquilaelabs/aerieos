@@ -60,6 +60,34 @@ function signinBusy(n, id = ""){
 // The sign-in's part of a node's Claude Code section. Every state is one
 // action bar: what is so on its `.state` line, the press after it, and the
 // reason a press is dead on a line of its own under it.
+// The words of a sign-in still waiting for its link, with what shows it is
+// going: the moving ellipsis and how long it has been (the progress rule: a
+// word and its time, never a bar), and past SIGNIN_SLOW_S one plain line of
+// what to do, since a program that never prints its link waits for good.
+const SIGNIN_SLOW_S = 45;
+let signinClock = null;
+function signinWaited(lg){
+  const s = lg.since ? Math.max(0, Math.floor(Date.now() / 1000 - lg.since)) : 0;
+  return s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`;
+}
+function signinWaitWords(lg, word, timed = true){
+  // The dots and the clock tick while one is on the page, and stop with it.
+  if (!signinClock) signinClock = setInterval(() => {
+    const es = document.querySelectorAll("[data-siwait]");
+    if (!es.length){ clearInterval(signinClock); signinClock = null; return; }
+    es.forEach(e => { const lg = state?.signin || {}, clock = e.querySelector(".siwaited");
+      if (clock) clock.textContent = signinWaited(lg);
+      // ...every ellipsis of its card, the line above it included.
+      (e.closest(".ndsignin") || e).querySelectorAll(".dots").forEach(d => { d.textContent = ".".repeat(Math.floor(Date.now() / 400) % 4); });
+      const late = e.closest(".ndsignin")?.querySelector(".sislow");
+      if (late) late.hidden = !(lg.since && Date.now() / 1000 - lg.since >= SIGNIN_SLOW_S); });
+  }, 400);
+  return `<span class="state" data-siwait>${esc(word)}<span class="dots"></span>${
+    timed ? ` <span class="dim"><span class="siwaited">${esc(signinWaited(lg))}</span> so far</span>` : ""}</span>`;
+}
+const signinSlow = (lg, a, n) => `<div class="hint warn sislow"${lg.since && Date.now() / 1000 - lg.since >= SIGNIN_SLOW_S ? "" : " hidden"}>${
+  esc(a.product || a.name)} on ${esc(n.name)} has not shown its sign-in link yet, which usually takes a few seconds. Start over tries again; if it waits again, Software update on this page brings ${esc(a.product || a.name)} up to a version whose link is read.</div>`;
+
 function signinBlock(n, id = ""){
   const a = agentOr(id);
   id = a.id;
@@ -81,10 +109,10 @@ function signinBlock(n, id = ""){
         ? `<a href="${esc(lg.url)}" target="_blank" rel="noopener">Open the sign-in page ↗</a>, sign in to ${esc(a.provider)}, and enter this code there.`
         : `Starting the sign-in on ${esc(n.name)}<span class="dots"></span>`}</div>
       ${lg.code ? `<div class="field"><code class="sicode">${esc(lg.code)}</code></div>` : ""}
-      <div class="actbar"><span class="state">${lg.code ? "waiting for you to enter the code" : "waiting for the link"}</span>
+      <div class="actbar">${lg.code ? `<span class="state">waiting for you to enter the code</span>` : signinWaitWords(lg, "waiting for the link")}
         <button type="button" class="stop" data-si="cancel">Cancel</button>
         <button type="button" data-si="in" title="start the sign-in again with a new code">Start over</button>
-      </div>`;
+      </div>${lg.url ? "" : signinSlow(lg, a, n)}`;
   } else if (mine && lg.running && !me){
     inner = `
       <div class="sub">${lg.url
@@ -93,11 +121,12 @@ function signinBlock(n, id = ""){
       <div class="setrow col ctlrow">${lbl("authCode", "Code", "the code the sign-in page shows once you approve")}
         <input id="authCode" autocomplete="off" spellcheck="false" autocapitalize="none"
           placeholder="paste the code here" aria-label="sign-in code"${lg.waiting ? "" : " disabled"}></div>
-      <div class="actbar"><span class="state">${lg.sent ? "checking the code" : lg.waiting ? "waiting for the code" : "waiting for the link"}</span>
+      <div class="actbar">${lg.sent ? signinWaitWords(lg, "checking the code", false)
+          : lg.waiting ? `<span class="state">waiting for the code</span>` : signinWaitWords(lg, "waiting for the link")}
         <button type="button" class="stop" data-si="cancel">Cancel</button>
         <button type="button" data-si="in" title="start the sign-in again: the code from the one before it will not be accepted">Start over</button>
         <button type="button" class="primary" id="bAuthCode" data-si="code"${lg.waiting ? "" : " disabled"}>${lg.sent ? "Signing in" : "Send"}</button>
-      </div>`;
+      </div>${lg.url || lg.waiting || lg.sent ? "" : signinSlow(lg, a, n)}`;
   } else if (me){
     const busy = signinBusy(n, id);
     const dead = busy.length || cannot;

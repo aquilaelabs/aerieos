@@ -186,7 +186,10 @@ class NodeFlow:
                 "done": done, "ok": j.get("state") == "succeeded",
                 # Which node's row draws it: the flow is that machine's.
                 "node": self.node,
-                "on": self.node_name, "job": self.job, "error": why}
+                "on": self.node_name, "job": self.job, "error": why,
+                # When its job started on the node, for the seconds a card
+                # still waiting for the link says it has waited.
+                "since": int(j.get("started") or j.get("queued") or 0)}
 
 
 def start_on_node(nodes, node_id, uid, name="", token="", agent=""):

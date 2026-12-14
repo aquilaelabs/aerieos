@@ -133,6 +133,7 @@
     "refused": "Invalid code",
     "url": [
      "https://claude.com/",
+     "https://claude.ai/",
      "https://console.anthropic.com/",
      "https://platform.claude.com/"
     ],
