@@ -16,14 +16,15 @@
 //
 // What it is told, all by environment: WALK_NAME, WALK_SPACE, WALK_USER,
 // WALK_PASS, WALK_OUT (the result file), WALK_USE, WALK_FRESH (1 to remove
-// it first), WALK_INSTALL_S (seconds an install may take, 1800), WALK_USE_S
+// it first), WALK_UPDATE (1 to take the Library's Update of a copy that is
+// behind), WALK_INSTALL_S (seconds an install may take, 1800), WALK_USE_S
 // (seconds the use may take, 300).
 import fs from 'node:fs';
 
 export default async function drive(page, { url }) {
   const base = new URL(url).origin;
   const name = process.env.WALK_NAME, space = process.env.WALK_SPACE, use = process.env.WALK_USE || '';
-  const fresh = process.env.WALK_FRESH === '1';
+  const fresh = process.env.WALK_FRESH === '1', update = process.env.WALK_UPDATE === '1';
   const installS = Number(process.env.WALK_INSTALL_S || 1800) * 1000, useS = Number(process.env.WALK_USE_S || 300) * 1000;
   const out = { walk: 'pack-walk', rev: 1, agent: name, space, at: new Date().toISOString(), fresh, steps: [], ok: false };
   const step = (n, ok, saw) => { out.steps.push({ name: n, ok: !!ok, saw }); return !!ok; };
@@ -77,9 +78,16 @@ export default async function drive(page, { url }) {
     if (!r.installed) {
       sent = await job('install');
       r = await settled(x => x.installed && !x.running && !x.queued, installS);
+    } else if (update && r.update) {
+      // The copy there is behind what the Library offers: its Update is
+      // taken first, so what is walked is the pin being served.
+      sent = await job('install');
+      await page.waitForTimeout(8000);
+      r = await settled(x => x.installed && !x.running && !x.queued && !x.update, installS);
+      if (!step('updated', r && !r.update, { said: sent.error || '', version: r?.version || '', still: !!r?.update })) return;
     }
     out.pack = r ? pin(r) : null;
-    if (!step('installed', r && r.installed && !r.running, { said: sent?.error || '', accepted: sent?.accepted || [], walked: sent ? 'the install' : 'the copy already there', version: r?.version || '' })) return;
+    if (!step('installed', r && r.installed && !r.running, { said: sent?.error || '', accepted: sent?.accepted || [], walked: sent ? (update && !fresh ? 'the update or the install' : 'the install') : 'the copy already there', version: r?.version || '' })) return;
     // How its download was checked when it was installed, in the row's own words.
     // ...or, for one its maker's own installer fetches (held installer, the
     // entry's sentence), that the entry says so.
