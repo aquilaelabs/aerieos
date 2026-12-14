@@ -97,7 +97,9 @@ export default async function drive(page, { url }) {
     m = await until(x => x.some(r => r.slot === 1 && r.heard > before), 20000);
     const h = m.find(r => r.slot === 1) || {};
     step('guard', h.heard > before, { said: h.heard > before ? 'a hook of the session was heard during its turn' : '', answered: g.hit, tail: g.tail });
-    m = await until(x => x.some(r => r.slot === 1 && r.conv), 30000);
+    // Its conversation is known once a hook has named it, for some agents
+    // only as the turn ends: the turn is given its time.
+    m = await until(x => x.some(r => r.slot === 1 && r.conv), turn);
     const conv = (m.find(r => r.slot === 1) || {}).conv;
     if (!step('conversation', !!conv, { rows: m })) return;
     // The first session ended, a second takes slot 1, and the first one's
