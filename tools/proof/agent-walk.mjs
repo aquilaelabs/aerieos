@@ -11,7 +11,7 @@
 //   guard    after one turn the controller has heard a hook of the session:
 //            its hooks are run, not only written
 //   turn over  the first turn is let end before its session is: a turn
-//            cut short is cancelled, and nothing of it is kept
+//            cut short is canceled, and nothing of it is kept
 //   resume   the conversation resumed while slot 1 is taken lands in slot 2
 //   tree     asked where it is, the resumed agent names slot 2's own tree
 //   held     (an agent bound to the tree a conversation was recorded in)
