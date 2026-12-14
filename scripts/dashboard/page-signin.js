@@ -135,6 +135,12 @@ function signinBlock(n, id = ""){
         <button type="button" data-si="out"${dead ? " disabled" : ""}>Sign out</button></div>
       ${busy.length ? `<div class="hint warn">End your ${esc(a.name)} session${busy.length === 1 ? "" : "s"} on ${esc(busy.join(", "))} before signing out here.</div>`
         : cannot ? `<div class="hint warn">${esc(cannot)}.</div>` : ""}`;
+  } else if (mine && lg.done && lg.ok){
+    // The flow ended signed in and the node has not said as whom yet: a
+    // second or two in which the card fell back to Sign in, as if it had
+    // not taken. It says it is signed in and what it is waiting for.
+    inner = `
+      <div class="actbar">${signinWaitWords(lg, `Signed in to ${a.name} on ${n.name}: reading the account`, false)}</div>`;
   } else {
     const failed = mine && lg.done && !lg.ok;
     inner = `

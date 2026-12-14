@@ -47,7 +47,9 @@
    "resume": {
     "args": [
      "--resume",
-     "{id}"
+     "{id}",
+     "--cwd",
+     "{tree}"
     ],
     "store": {
      "find": "sessions",
@@ -99,7 +101,7 @@
   }
  },
  "format": 7,
- "framework": "7.5",
+ "framework": "7.8",
  "install": {
   "fetch": [
    {
