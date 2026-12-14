@@ -2857,7 +2857,9 @@ def _session_visible(name, mine, seen, all_of_them):
     # the project in its name, which is what the account was or was not given.
     for pre in (*agents.prefixes(), "shell-"):
         if base.startswith(pre):
-            stem = base[len(pre):]
+            # ...less the slot its name ends in (claude-app~2): the owner's
+            # second session of an agent was on nobody's list.
+            stem = agents._SLOT.sub("", base[len(pre):])
             return any(tmux_name(p) == stem or stem.startswith(tmux_name(p) + "-")
                        for p in seen)
     return False
@@ -3636,7 +3638,10 @@ def cut_tokens_of(session, node_id):
     (each slot, each shell, and each repository of the space), so it is cut
     when the session ended was the account's last on that space, here and
     on every node, and left for the ones still running otherwise."""
-    uid, project = tmux_owner(session), session_space(session)
+    # A bare name is the owner's (their sessions carry no account in front),
+    # and their token is cut as anybody's is.
+    whose = lambda name: tmux_owner(name) or users.owner_uid()      # noqa: E731
+    uid, project = whose(session), session_space(session)
     if not uid or not project:
         return
     key = repos.project_of(project)
@@ -3644,7 +3649,7 @@ def cut_tokens_of(session, node_id):
     for s in tmux_sessions() + node_tmux_sessions():
         if s["name"] == session and (s.get("node_id") or "") == node_id:
             continue                    # the one ended, where a listing still holds it
-        if tmux_owner(s["name"]) == uid and session_space(s["name"]) in members:
+        if whose(s["name"]) == uid and session_space(s["name"]) in members:
             return
     users.cut_session_tokens([(m, uid) for m in sorted(members)])
 
@@ -15736,7 +15741,7 @@ class Handler(BaseHTTPRequestHandler):
         ok = bool(mine) and owner == mine
         if ok and who.get("session"):
             base = tmux_base(session)
-            stem = base.split("-", 1)[1] if "-" in base else ""
+            stem = agents._SLOT.sub("", base.split("-", 1)[1] if "-" in base else "")
             proj = tmux_name(who["session"])
             ok = stem == proj or stem.startswith(proj + "-")
         if not ok:
