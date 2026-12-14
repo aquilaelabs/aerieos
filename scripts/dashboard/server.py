@@ -16057,6 +16057,10 @@ def wire():
     # What may be offered: the catalogs gate their unvetted entries on this
     # one switch, read live so a save takes at once.
     give(forges, unvetted_ok=lambda: bool(settings.get("offer_unvetted")))
+    # ...and the same switch says whether a catalog entry with no proof is
+    # listed here at all (packformat.taken): a tool reads a whole index, a
+    # controller lists what is proven unless its dev features are on.
+    give(packformat, unproven_ok=lambda: bool(settings.get("offer_unvetted")))
     bugs.configure(write_json=write_json, state=STATE, tell=notify.tell,
                    tmux_name=tmux_name, workspace=WORKSPACE, actor=writer_name,
                    releases=lambda p: roadmap.releases(p),

@@ -1584,7 +1584,49 @@ def pin_for(entry, reads=None):
 def _at(entry, pin):
     """An entry at one of its older pins: the entry's own fields with the
     pin's in the place of its newest pin's, none of those carried over."""
-    return {**{k: v for k, v in entry.items() if k not in ENTRY_PIN and k != "older"}, **{k: pin[k] for k in ENTRY_PIN if k in pin}}
+    return {**{k: v for k, v in entry.items() if k not in ENTRY_PIN and k not in ("older", "proof", "proven")},
+            **{k: pin[k] for k in (*ENTRY_PIN, "proof") if k in pin}}
+
+
+# PROVEN. A pin is proven when the catalog keeps a walk's result for it: the
+# entry (its newest pin) or an older pin says `proof`, {walk, aerieos, at}
+# with the result file beside the index. An entry whose newest pin is not
+# proven yet may keep the last one that was under `proven`, a pin as an
+# older one is written. An index that says `proofs` is one whose
+# maintainers record them: from such an index an install lists a pin with
+# no proof only where its dev features are on (unproven_ok, the
+# controller's own word, joined at its start), marked unproven; every
+# other install takes the entry at its last proven pin, and an entry with
+# none is not listed. An index that says nothing of proofs is read as
+# before. (The operator, 14 Dec: nothing reaches an ordinary install from
+# the catalog until it is proven.)
+PROOF_KEYS = ("walk", "aerieos", "at")
+
+
+def unproven_ok():
+    """Whether this build lists what is not proven: yes until a controller
+    says otherwise at its start (a tool that reads an index reads all of it)."""
+    return True
+
+
+def is_proven(pin):
+    """Whether a pin carries a proof as the catalog writes one."""
+    proof = pin.get("proof") if isinstance(pin, dict) else None
+    return isinstance(proof, dict) and all(isinstance(proof.get(k), str) and proof[k] for k in PROOF_KEYS)
+
+
+def proven_pin(entry, reads=None):
+    """An entry at the newest of its pins that is proven and that a build
+    reading pack format `reads` takes: the one it keeps under `proven`,
+    else one of its older pins; None where it has none."""
+    reads = FORMAT if reads is None else reads
+    pins = [entry.get("proven"), *((entry.get("older") or []) if not older_refused(entry) else [])]
+    for pin in pins:
+        if isinstance(pin, dict) and isinstance(pin.get("format"), int) and pin["format"] <= reads and is_proven(pin):
+            got = _at(entry, pin)
+            if reads_pin(got, reads):
+                return got
+    return None
 
 
 def taken(index, reads=None):
@@ -1594,6 +1636,7 @@ def taken(index, reads=None):
     is past the build's, so every reader leaves it as it leaves any entry
     too new, and what its card says it needs is the least that would do."""
     out = []
+    proofs = isinstance(index, dict) and bool(index.get("proofs"))
     for e in (index.get("packs") if isinstance(index, dict) else None) or []:
         if not isinstance(e, dict) or of(e) is None:
             continue
@@ -1606,7 +1649,14 @@ def taken(index, reads=None):
                 continue
             last = e["older"][-1] if e.get("older") and not older_refused(e) else None
             got = _at(e, last) if last else {k: v for k, v in e.items() if k != "older"} if "older" in e else e
-        out.append(got)
+        elif proofs and not is_proven(got):
+            if unproven_ok():
+                got = {**got, "unproven": True}
+            else:
+                got = proven_pin(e, reads)
+                if got is None:
+                    continue
+        out.append({k: v for k, v in got.items() if k != "proven"} if "proven" in got else got)
     return out
 
 

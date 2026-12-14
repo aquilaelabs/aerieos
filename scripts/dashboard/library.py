@@ -315,7 +315,9 @@ def _past(e, index):
     why = _too_new(e, index)
     if why:
         return {"too_new": why, "verb": ""}
-    return {"ahead": packformat.ahead(e)} if packformat.ahead(e) else {}
+    # ...and one listed here only because dev features are on: its pin has
+    # no proof the catalog keeps (packformat.taken), said on the card.
+    return {**({"ahead": packformat.ahead(e)} if packformat.ahead(e) else {}), **({"unproven": True} if e.get("unproven") else {})}
 
 
 def _repin(pack, e):

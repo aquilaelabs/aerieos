@@ -199,7 +199,10 @@ function libPills(r){
   const tier = `${by}<span class="pill${r.tier === "vetted" || r.tier === "verified" ? " ok" : ""}">${esc(libTierWord(r.tier).toLowerCase())}</span>`;
   const pill = packVersionPill(r), ver = pill && ` ${pill}`;
   const dev = r.dev ? devMark() : "";
-  return `${tier}${ver}${packOutPill(r)}${dev}`;
+  // One the catalog keeps no proof for yet, listed because this install
+  // has dev features on: no other install is offered it.
+  const unproven = r.unproven ? ` <span class="pill warn" title="No proof is recorded for this version yet: only an install with dev features on lists it">unproven</span>` : "";
+  return `${tier}${ver}${packOutPill(r)}${unproven}${dev}`;
 }
 
 // Where the row stands on the node, in a few words at its right.
@@ -329,6 +332,7 @@ function libDetail(r){
     if (r.wrong_platform) lines.push(`<span class="sub warn">${esc(r.wrong_platform)}</span>`);
     if (r.pack?.disabled) lines.push(`<span class="sub warn">It is ${esc(r.pack.disabled)}. No session uses it, and it offers no agent, until a version that names this AerieOS is kept; where it is installed it stays.</span>`);
     if (r.too_new) lines.push(`<span class="sub">This one ${esc(r.too_new)}. Nothing is fetched or added until then.</span>`);
+    if (r.unproven) lines.push(`<span class="sub warn">No proof is recorded for this version yet: a walk that installs it, uses it and reads the result back has not been kept for it in the catalog. It is listed here because this install has dev features on; an install without them stays on the last proven version, or does not list it.</span>`);
     if (r.pack && !r.pack.here || r.catalog){
       const seen = libSeen[key];
       lines.push(seen === "looking" ? `<span class="sub">Looking at the repository<span class="dots"></span></span>`
