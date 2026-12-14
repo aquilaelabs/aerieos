@@ -30,6 +30,9 @@ function agentsAdopt(table){
     // Whether a session of it is refused while its account is signed out,
     // or starts and asks in its own terminal.
     heldSignedOut: !!r.held_signed_out,
+    // Whether its program goes on with a conversation only in the tree it
+    // was recorded in: Resume then picks that tree's slot (resumeSlot).
+    resumeSameTree: !!r.resume_same_tree,
     // Whether it has plugins of its own an account adds, and how what an
     // account added to it is changed, in its row's words.
     plugins: !!r.plugins, extras: r.extras || "",

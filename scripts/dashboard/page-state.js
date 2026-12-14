@@ -470,10 +470,10 @@ function freeSlot(proj, id){
 }
 // The slot a conversation is resumed in, {slot, held}: the lowest free, or,
 // for an agent whose program goes on with a conversation only in the tree
-// it was recorded in (its row's resume_same_tree), the slot it was recorded
+// it was recorded in (its row's resumeSameTree), the slot it was recorded
 // in. That one running, slot is 0 and held names it.
 function resumeSlot(proj, id, conv){
-  const was = agentById(id)?.resume_same_tree ? (conv?.slot || 0) : 0;
+  const was = agentById(id)?.resumeSameTree ? (conv?.slot || 0) : 0;
   if (!was) return {slot: freeSlot(proj, id), held: 0};
   const taken = mySlots(proj).some(x => x.agent.id === id && x.slot === was);
   return {slot: taken ? 0 : was, held: taken ? was : 0};

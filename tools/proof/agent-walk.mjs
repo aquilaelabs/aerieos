@@ -41,7 +41,8 @@ export default async function drive(page, { url }) {
   for (let i = 0; i < 3; i++) { const c = await page.$('.modal:not([hidden]) button:has-text("Close")'); if (!c) break; await c.click(); await page.waitForTimeout(300); }
   await page.goto(base + '/#/spaces');
   await page.waitForTimeout(1500);
-  out.aerieos = await page.evaluate(() => state?.version || document.querySelector('#ver, .ver')?.textContent || '');
+  // The build walked: its version, with its commit where the image says one.
+  out.aerieos = await page.evaluate(() => [state?.image?.version, (state?.image?.rev || '').slice(0, 12)].filter(Boolean).join('+'));
 
   // What is walked: the pack as this install keeps it (the commit it is
   // pinned to, or the digest of the folder a release carries) and the
@@ -51,7 +52,7 @@ export default async function drive(page, { url }) {
     const n = (state.projects.find(p => p.name === a.space)?.session_nodes || []).find(k => k.where === 'node');
     const j = await (await fetch(`/api/library?node=${encodeURIComponent(n?.id || '')}&view=browse&kind=agent&limit=60`)).json();
     const r = (j.rows || []).find(x => x.kind === 'agent' && x.name === a.agent);
-    return r ? { node: n?.name || '', program: r.version || '', installed: !!r.installed, url: r.pack?.url || '', commit: r.pack?.commit || '', path: r.pack?.path || '', bundled: r.pack?.bundled || '' } : null;
+    return r ? { node: n?.name || '', program: r.version || '', installed: !!r.installed, url: r.pack?.url || '', commit: r.pack?.commit || '', path: r.pack?.path || '', bundled: r.pack?.digest || '' } : null;
   }, { space, agent });
   const mine = () => page.evaluate((a) => mySlots(a.space).filter(x => x.agent.id === a.agent)
     .map(x => ({ slot: x.slot, conv: x.row.claude?.conv || '', name: x.row.name, cwd: x.row.cwd || '', heard: x.row.claude?.heard || 0, state: x.row.claude?.state || '', made: x.row.created || 0 })), { space, agent });
@@ -142,7 +143,7 @@ export default async function drive(page, { url }) {
     // it was recorded in (its row says so) is offered no Resume while that
     // tree's session runs, and says which to end; that one ended, the
     // conversation resumes there, in slot 1.
-    const bound = await page.evaluate((a) => !!agentById(a)?.resume_same_tree, agent);
+    const bound = await page.evaluate((a) => !!agentById(a)?.resumeSameTree, agent);
     const into = bound ? 1 : 2;
     await page.evaluate((a) => { resumeConversation(a.space, a.conv, 0, null, a.agent); }, { space, conv, agent });
     if (bound) {

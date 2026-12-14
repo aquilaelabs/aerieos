@@ -2084,6 +2084,9 @@ def recipe(rec):
                     # One this release carries, kept at its start: it has
                     # no address to show, and is not a person's to remove.
                     "bundled": bool(rec.get("bundled")),
+                    # ...and the digest of the folder it was kept from, which a
+                    # proof of it is held to (the catalog's tools/prove.py).
+                    **({"digest": rec["bundled"]} if isinstance(rec.get("bundled"), str) and rec.get("bundled") else {}),
                     # What it is (packformat.kind_of), as its manifest says or carries,
                     # and the version of its tool it serves, where it names one.
                     "kind": packformat.kind_of(m), "version": packformat.version_of(m),
