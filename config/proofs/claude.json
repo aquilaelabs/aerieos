@@ -1,0 +1,54 @@
+{
+ "walk": "agent-walk",
+ "rev": 2,
+ "agent": "claude",
+ "at": "2026-12-14T22:28:05.129Z",
+ "aerieos": "0.9.0-dev.7414+8fd59c7",
+ "ok": true,
+ "steps": [
+  {
+   "name": "start",
+   "ok": true
+  },
+  {
+   "name": "guard",
+   "ok": true
+  },
+  {
+   "name": "conversation",
+   "ok": true
+  },
+  {
+   "name": "turn over",
+   "ok": true
+  },
+  {
+   "name": "end",
+   "ok": true
+  },
+  {
+   "name": "second start",
+   "ok": true
+  },
+  {
+   "name": "resume",
+   "ok": true
+  },
+  {
+   "name": "tree",
+   "ok": true
+  },
+  {
+   "name": "ended",
+   "ok": true
+  }
+ ],
+ "pack": {
+  "program": "9df3c52d",
+  "installed": true,
+  "url": "bundled:claude",
+  "commit": "b7c373eb8ed068d73abc79d4cd929acd3a5eac87",
+  "path": "",
+  "bundled": "8d9968cf8a41e8d991ee7c82135aa475a86dfa6caea172d88e40837213006951"
+ }
+}

@@ -504,6 +504,10 @@ config/catalog.pub               the catalog maintainers' Ed25519 public key: wh
 config/github-known-hosts        GitHub's SSH host keys as GitHub publishes them: in the image, and what a start writes into the account's known_hosts in place of a scan of whatever answered
 config/catalog-floor             the oldest catalog index this release takes, one moment as an index says its own: an install that holds none yet refuses an index made before it; moved forward at a release, never back
 config/proofs/carried.json       the folder the carried coding agents are in and the ones nobody has proven, each with its reason: an install keeps those only with its dev features on; a walk's result for each proven one is kept beside it as NAME.json (tools/proof/carried.py stamp)
+config/proofs/uses.json          one real use of each toolchain and tool pack (a hello world compiled and run, a file converted), which the pack walk runs in a session on the node after the install: what proves an entry beyond its own verify
+config/proofs/claude.json        Claude's proof as this tree carries it: the walk, the build it ran on, the pack's digest and each step's verdict, written by tools/proof/carried.py stamp
+config/proofs/codex.json         Codex's proof, the same
+config/proofs/copilot.json       Copilot's proof, the same
 config/aerieos-release.pub       AerieOS's release key, public half: what the Enroll script hands a node to pin, and what tools/sign-agent.py holds a build's key to; a second line names its spare; read by scripts/lib/releasepub.py alone, and aerie lint fails when it does not parse to one key or two
 config/release-keys/README.md    where each publisher release key came from, and how one is refreshed
 config/release-keys/node.asc     the Node.js release team keys that sign each release SHASUMS256.txt
