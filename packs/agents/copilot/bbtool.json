@@ -76,7 +76,9 @@
    "resume": {
     "args": [
      "--resume",
-     "{id}"
+     "{id}",
+     "-C",
+     "{tree}"
     ],
     "store": {
      "at": "session-state/{id}/events.jsonl"
@@ -163,7 +165,7 @@
   }
  },
  "format": 7,
- "framework": "7.5",
+ "framework": "7.8",
  "install": {
   "fetch": [
    {
