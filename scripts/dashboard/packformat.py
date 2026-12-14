@@ -1598,8 +1598,8 @@ def _at(entry, pin):
 # controller's own word, joined at its start), marked unproven; every
 # other install takes the entry at its last proven pin, and an entry with
 # none is not listed. An index that says nothing of proofs is read as
-# before. (The operator, 14 Dec: nothing reaches an ordinary install from
-# the catalog until it is proven.)
+# before. Nothing reaches an ordinary install from the catalog until it is
+# proven.
 PROOF_KEYS = ("walk", "aerieos", "at")
 
 
