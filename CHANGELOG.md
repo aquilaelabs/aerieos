@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A pack whose manifest wrote a path under the agent's own home with that home in front (its sign-in file as .foo/auth.json beside a home of .foo) installed clean, and every session start was then refused as not signed in; the install now refuses it and says how to write the path (3f47f73)
+
 ## 0.9.0-dev.7385: 2026-12-14
 
 ### Fixed
