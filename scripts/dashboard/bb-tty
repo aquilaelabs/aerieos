@@ -1722,6 +1722,11 @@ agent_signin() {
                 "session's tab, or a shell on this space, and it starts."
         fi
         if on_node; then
+            # Its own program said no with the sign-in open: said to the
+            # controller, whose record is read from the files and still
+            # names the account, so the page stops offering a session that
+            # is refused here every time (and offers Sign in).
+            AERIE_LOGIN_REFUSED="$agent" aerie login --check >/dev/null 2>&1 || true
             bad "This account is not signed in to ${agent_name} on ${AERIE_NODE:-this node}." \
                 "Open the Library, pick ${AERIE_NODE:-this node}, open ${agent_name}'s card and press Sign in" \
                 "under Details; then open this again. A login on another node does not travel."

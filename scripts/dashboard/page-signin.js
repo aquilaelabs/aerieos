@@ -15,7 +15,10 @@
 // Who this account is signed in to a coding agent as on a node, {email,
 // plan}, or null. A report, from that node, kept per agent (claudegrant.py):
 // the login itself is the machine's, and no other node's counts for it.
-const agentOn = (id, nid) => state?.agent_auth?.[id]?.nodes?.[nid] || null;
+const agentOn = (id, nid) => { const v = state?.agent_auth?.[id]?.nodes?.[nid]; return v && !v.refused ? v : null; };
+// ...and the account a node's files still name though the agent's own
+// program refused it there, {email, plan, refused}: a sign-in to make again.
+const agentRefused = (id, nid) => { const v = state?.agent_auth?.[id]?.nodes?.[nid]; return v?.refused ? v : null; };
 
 // What the sign-in has to say that the node list does not carry, as one
 // string: the Nodes tab repaints when this moves as well as on its own
@@ -106,11 +109,14 @@ function signinBlock(n, id = ""){
   } else {
     const failed = mine && lg.done && !lg.ok;
     inner = `
-      <div class="actbar"><span class="state warn">You are not signed in to ${esc(a.name)} on ${esc(n.name)}: ${a.heldSignedOut
+      <div class="actbar"><span class="state warn">${agentRefused(id, n.id)
+        // The files still name the account, and its own program says no.
+        ? `${esc(a.provider || a.name)} no longer accepts the sign-in kept here for ${esc(agentRefused(id, n.id).email)}: sign in again`
+        : `You are not signed in to ${esc(a.name)} on ${esc(n.name)}: ${a.heldSignedOut
         ? `your ${esc(a.name)} sessions will not start here`
         // One that starts signed out asks in its own terminal; here is
         // the other way in, which a phone can use.
-        : `sign in here, or in the terminal of a ${esc(a.name)} session there`}</span>
+        : `sign in here, or in the terminal of a ${esc(a.name)} session there`}`}</span>
         <button type="button" class="primary" data-si="in"${cannot ? " disabled" : ""}>${failed ? "Try again" : "Sign in"}</button></div>
       ${cannot ? `<div class="hint warn">${esc(cannot)}.</div>`
         : failed ? `<div class="sub bad">${esc(lg.error || "the sign-in did not finish")}</div>` : ""}`;

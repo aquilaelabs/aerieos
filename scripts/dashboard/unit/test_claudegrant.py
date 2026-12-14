@@ -37,6 +37,25 @@ class Record(unittest.TestCase):
         self.assertEqual({k: (v["email"], v["plan"]) for k, v in got.items()},
                          {"n1": ("me@example.com", "max"), "n2": ("someone@else.com", "pro")})
 
+    def test_a_sign_in_its_own_program_refuses_is_marked_until_it_says_yes_or_is_made_again(self):
+        claudegrant.report(self.home, "n_1", "sam@example.org", "max")
+        self.assertNotIn("refused", claudegrant.on(self.home, "n_1"))
+        # The launcher asked the program with the sign-in open, and it said no.
+        r = claudegrant.report(self.home, "n_1", "sam@example.org", program="no", kept_at=1000)
+        self.assertTrue(r["refused"] and claudegrant.on(self.home, "n_1")["refused"])
+        self.assertEqual(claudegrant.on(self.home, "n_1")["plan"], "max")
+        # A read of the same files changes nothing of it...
+        self.assertTrue(claudegrant.report(self.home, "n_1", "sam@example.org", kept_at=1000)["refused"])
+        self.assertTrue(claudegrant.report(self.home, "n_1", "sam@example.org")["refused"])
+        # ...a file written since (a new sign-in) takes the mark off, and so does the program's yes.
+        self.assertNotIn("refused", claudegrant.report(self.home, "n_1", "sam@example.org", kept_at=1001))
+        claudegrant.report(self.home, "n_1", "sam@example.org", program="no", kept_at=1001)
+        self.assertNotIn("refused", claudegrant.report(self.home, "n_1", "sam@example.org", program="yes", kept_at=1001))
+        self.assertNotIn("refused", claudegrant.on(self.home, "n_1"))
+        # Another account signed in there is another sign-in.
+        claudegrant.report(self.home, "n_1", "sam@example.org", program="no", kept_at=1001)
+        self.assertNotIn("refused", claudegrant.report(self.home, "n_1", "kim@example.org"))
+
     def test_signing_out_on_one_node_leaves_the_other(self):
         claudegrant.report(self.home, "n1", "me@example.com")
         claudegrant.report(self.home, "n2", "me@example.com")

@@ -4418,7 +4418,7 @@ def agent_auth(home=""):
     with a sign-in of its own: what each node reported this account is
     signed in to it as, from the record kept per agent. The page reads
     every agent's here, the first's among them."""
-    return {a.id: {"nodes": {nid: {"email": v["email"], "plan": v["plan"]}
+    return {a.id: {"nodes": {nid: {"email": v["email"], "plan": v["plan"], **({"refused": True} if v.get("refused") else {})}
                              for nid, v in claudegrant.nodes_of(home, a.id).items()}}
             for a in agents.rows() if a.signs_in}
 
@@ -11156,8 +11156,13 @@ class Handler(BaseHTTPRequestHandler):
             # session's check took a login away is not on the page.
             print(f"[dashboard] {nid} reports {agent} signed out for {uid}, "
                   f"from a check in {proj or 'no space'}", flush=True)
+        program = req.get("program") if req.get("program") in ("yes", "no") else ""
+        kept_at = req.get("kept_at") if isinstance(req.get("kept_at"), int) else 0
+        if program == "no" and signed_in:
+            print(f"[dashboard] {nid}: {agent}'s own program refuses the sign-in kept for {uid}, "
+                  f"asked in {proj or 'no space'}", flush=True)
         r = claudegrant.report(home_for(uid), nid, req.get("email") or "", req.get("plan") or "",
-                               signed_in=signed_in, agent=agent)
+                               signed_in=signed_in, agent=agent, program=program, kept_at=kept_at)
         return self._result(r)
 
     def _tty_grant(self, req):
