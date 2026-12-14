@@ -81,8 +81,11 @@ export default async function drive(page, { url }) {
     out.pack = r ? pin(r) : null;
     if (!step('installed', r && r.installed && !r.running, { said: sent?.error || '', accepted: sent?.accepted || [], walked: sent ? 'the install' : 'the copy already there', version: r?.version || '' })) return;
     // How its download was checked when it was installed, in the row's own words.
-    const v = r.verified;
-    step('checked', !!v && v.algo !== 'none', { algo: v?.algo || '', where: String(v?.where || v?.why || '').slice(0, 160) });
+    // ...or, for one its maker's own installer fetches (held installer, the
+    // entry's sentence), that the entry says so.
+    const v = r.verified, held = r.held || {};
+    step('checked', (!!v && !!v.algo && v.algo !== 'none') || held.word === 'installer',
+      { algo: v?.algo || '', where: String(v?.where || v?.why || '').slice(0, 160), held: held.word || '', said: held.word === 'installer' ? String(held.why || '').slice(0, 200) : '' });
     if (!use) { step('use', false, { said: 'no use is named for it (config/proofs/uses.json)' }); return; }
     // One real use, in an empty folder of a shell of the space on the node.
     await page.evaluate((s) => newShell(s), space);
