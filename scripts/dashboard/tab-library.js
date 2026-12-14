@@ -27,7 +27,7 @@ let libQ = "", libKind = "", libTier = "";
 // The rest of what narrows it: a topic, the order, and whether what
 // runs on other systems is shown too; all in the address, none saved.
 let libTopic = "", libSort = "", libAll = false;
-// Cards or rows, this browser's (the Spaces page's Full and Compact): a list
+// Cards or a list, this browser's (the Spaces page's Cards and List): a list
 // on a phone opens in rows until somebody picks.
 let libView = (() => { try{ return localStorage.getItem("bb.libview") || ""; }catch(e){ return ""; } })();
 // How many a list asks for at a time.
@@ -456,7 +456,7 @@ function libFilterBand(acts = ""){
       <option value="">Any topic</option>${topics.map(([k, l]) => `<option value="${esc(k)}"${k === libTopic ? " selected" : ""}>${esc(l)}${c.topic[k] ? ` (${c.topic[k]})` : ""}</option>`).join("")}</select></label>` : "";
   const sortSel = `<label class="pick libsort"><select id="libSort" aria-label="order">${[["", libQ.trim() ? "Best match" : "By name"], ...(libQ.trim() ? [["name", "By name"]] : []), ["added", "Recently added"]]
       .map(([k, l]) => `<option value="${k}"${k === libSort ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
-  const view = viewSeg("libview", libViewNow(), "each a card with what it is", "each a row, more to a screen", "", ["Cards", "Rows"]);
+  const view = viewSeg("libview", libViewNow(), "each a card with what it is", "one line each, more to a screen");
   return `<div class="field lfilter libfilter">
     <div class="libsearchrow"><input id="libFind" type="search" maxlength="80" autocomplete="off" spellcheck="false" aria-label="search the library"
       placeholder="search by name, maker or what it does" data-ph-short="search" value="${esc(libQ)}"><span class="libnarrow pickshare">${topicSel}${sortSel}${view}</span>${acts ? `<span class="actbar">${acts}</span>` : ""}</div>

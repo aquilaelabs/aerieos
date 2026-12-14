@@ -1201,6 +1201,10 @@ Where a setting lives (the operator, 25 Nov: what is controller scoped, node sco
 
 A list of a scope's things on another page (a node's Spaces, a space's model router, Connected services) reads them and opens where each is set, and never sets it there. A setting moved to its place leaves a line where it was for one release saying where it went, and the changelog's Upgrading note says the same; a stored value whose scope changes is carried by a numbered migration. unit/test_one_place.py holds an install setting to one page and a space's settings apart from a repository's own.
 
+### cards-or-list
+
+The switch between cards and a list (viewSeg: the grid icon and the lines icon) means the same on every page that has it (the operator, 14 Dec: the icons imply cards and a list, so every tab works that way). It says Cards and List, never a page's own words. Cards is a grid of cards, each whole. List is one thing to a line across the page's width, never folded cards left in a grid: its name first, its facts along the line, its marks or its one action at the end, and a press opens it in place into what its card shows. On a phone a line may wrap to a second, the name and marks first. The choice is the browser's, kept per page. The pages: the Library, Containers, VMs and Spaces. A new page of things a person browses takes the same switch and the same two shapes.
+
 ## Pages
 
 Each page is a layout of labeled blocks on a frame, named for what it is for, on the platform it is built for.

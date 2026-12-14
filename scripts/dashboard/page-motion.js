@@ -514,7 +514,7 @@ function ghostOut(w, home){
   g.animate([{opacity: 1}, {opacity: 0}], {duration: 90, easing: "ease-in", fill: "forwards"}).finished.then(gone, gone);
   setTimeout(gone, 400);
 }
-// A view switched over the same things (Full and Compact, Cards and Rows) as
+// A view switched over the same things (Cards and List) as
 // one motion (half way through the fade the boxes
 // popped to their new size, everywhere a view switches). Each thing drawn
 // in both views keeps its box: it tweens from the size and place it had to

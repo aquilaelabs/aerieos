@@ -1959,6 +1959,27 @@ body.firstrun #panes{display:none}
 .pcard.pflip.compact{cursor:pointer;align-self:start}
 .pcard.pflip.compact>.pcfront>:not(.pcname),.pcard.pflip.compact>.pcback{display:none}
 .pgrid:has(>.pcard.compact)>.pcard{align-self:start}
+/* ...and the list is a list, as the Library's and the Containers page's
+   are: one space to a line across the page, its name, where it is and
+   whether a session runs, its repositories with their branches, and its
+   marks at the end; the one opened is its whole card on that line. */
+.pgrid.plist{grid-template-columns:1fr;gap:6px}
+.pgrid.plist>.pcard.pflip.compact>.pcfront{display:flex;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:4px 14px;min-width:0}
+.pgrid.plist>.pcard.pflip.compact>.pcfront>.pcname{display:contents}
+.pgrid.plist>.pcard.pflip.compact>.pcfront>.pcname>.name{flex:0 0 clamp(9rem,22%,18rem);padding-top:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pgrid.plist>.pcard.pflip.compact>.pcfront>.pcname>.sp{display:none}
+.pgrid.plist>.pcard.pflip.compact>.pcfront>.pcname>:not(.name):not(.sp):not(.lockmark){order:4}
+.pgrid.plist>.pcard.pflip.compact>.pcfront>.pcmeta{display:flex;order:1;flex:0 0 clamp(12rem,26%,20rem);flex-wrap:nowrap;overflow:hidden}
+.pgrid.plist>.pcard.pflip.compact>.pcfront>.pcrepos{display:flex;order:2;flex:1 1 0;flex-direction:row;flex-wrap:nowrap;gap:14px;margin:0;min-width:0;overflow:hidden}
+.pgrid.plist>.pcard.pflip.compact>.pcfront>.pcrepos>.pnote{display:none}
+.pgrid.plist>.pcard.pflip.compact>.pcfront>.pcrepos>.pcrepo{flex:none;min-height:0}
+.pgrid.plist>.pcard.pflip.compact>.pcfront>.pcrepos>.pcrepo>.pcfacts{flex:none}
+@media (max-width:700px){
+  .pgrid.plist>.pcard.pflip.compact>.pcfront{flex-wrap:wrap}
+  .pgrid.plist>.pcard.pflip.compact>.pcfront>.pcname>.name{flex:1 1 0}
+  .pgrid.plist>.pcard.pflip.compact>.pcfront>.pcmeta{order:5;flex:1 1 100%}
+  .pgrid.plist>.pcard.pflip.compact>.pcfront>.pcrepos{display:none}
+}
 /* A project just made: a ring in the accent that fades (showNewCard). */
 .pcard.pjnew{animation:pjNew 2.4s cubic-bezier(.33,1,.68,1)}
 .pcard .pcname .lockmark svg{width:14px;height:14px}

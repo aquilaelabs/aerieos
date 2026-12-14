@@ -196,7 +196,7 @@ const DM_SLOW_MS = 600;
 // What a chip or Cards and List redraws: the groups' cards, or the list.
 const DM_PARTS = ".pane .doc.on .dmtab .dmcard, .pane .doc.on .dmtab > .tbl";
 // ...and each container's own row, a card or a line, the same one in either
-// view: what Full and Compact move between (morphThrough).
+// view: what Cards and List move between (morphThrough).
 const DM_ROWS = ".pane .doc.on .dmtab .row[data-inst]";
 let dmSlowTimer = null, dmSlow = false;
 function loadDocker(){
