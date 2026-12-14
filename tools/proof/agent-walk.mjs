@@ -127,6 +127,10 @@ export default async function drive(page, { url }) {
     const dir = (t.hit.match(new RegExp(`${mark}=\\s*(/\\S+)`)) || [])[1] || '';
     const one = (m.find(r => r.slot === 1) || {}).cwd, two = (m.find(r => r.slot === 2) || {}).cwd;
     step('tree', !!dir && (two ? dir === two : true) && dir !== one && !/^\/(home|root)\b/.test(dir) && /-2$/.test(dir), { said: dir, slot1: one, slot2: two, tail: t.tail });
+    // One more thing asked of the resumed agent where the walk is told to
+    // (WALK_ASK), its terminal kept in the result: for finding out why a
+    // step missed, never part of the verdict.
+    if (process.env.WALK_ASK) { await say(process.env.WALK_ASK); await page.waitForTimeout(Math.min(turn, 45000)); out.asked = (await rows()).slice(-30); }
     out.ok = out.steps.every(s => s.ok);
   } catch (e) {
     step('walk', false, { error: String(e).slice(0, 400), tail: (await rows().catch(() => [])).slice(-8) });
