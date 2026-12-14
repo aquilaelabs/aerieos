@@ -49,6 +49,7 @@
      "--resume",
      "{id}"
     ],
+    "same_tree": true,
     "store": {
      "find": "sessions",
      "only_here": true,
@@ -99,7 +100,7 @@
   }
  },
  "format": 7,
- "framework": "7.5",
+ "framework": "7.9",
  "install": {
   "fetch": [
    {

@@ -334,6 +334,13 @@ def _dirs(uid, project):
     of the account's, each also under the name Claude Code itself
     gives a tree's folder (every character not a letter or a digit a dash),
     which is the one another agent's log is kept under."""
+    return list(_trees(uid, project))
+
+
+def _trees(uid, project):
+    """{folder: slot} for the same: each folder this account's sessions on
+    the project wrote under, with the slot of the session whose tree it is
+    named for (1 for the space's own tree and the account's first)."""
     base = Path(root_for(uid))
     # Worked out once an account, space and root: a status
     # read asked it a dozen times, and the list's own membership test
@@ -342,20 +349,18 @@ def _dirs(uid, project):
     key = (str(base), str(WORKSPACE), uid, project, mine)
     got = _dirs_kept.get(key)
     if got is not None:
-        return list(got)
-    out, seen = [], set()
+        return got
+    out = {}
     # ...and each slot's past the first: u_x-2, u_x-codex-2.
-    trees = [f"{uid}-{a}" for a in mine]
-    trees += [f"{t}-{n}" for t in [uid, *trees] for n in range(2, agents.MAX_SLOTS + 1)]
-    for p in (WORKSPACE / project, WORKTREES / project / uid,
-              *(WORKTREES / project / t for t in trees)):
+    firsts = [uid, *(f"{uid}-{a}" for a in mine)]
+    trees = [(WORKSPACE / project, 1), *((WORKTREES / project / t, 1) for t in firsts)]
+    trees += [(WORKTREES / project / f"{t}-{n}", n) for t in firsts for n in range(2, agents.MAX_SLOTS + 1)]
+    for p, slot in trees:
         for name in (_slug(p), re.sub(r"[^A-Za-z0-9]", "-", str(p))):
-            if name not in seen:
-                seen.add(name)
-                out.append(base / name)
+            out.setdefault(base / name, slot)
     if len(_dirs_kept) > 4096:
         _dirs_kept.clear()
-    _dirs_kept[key] = tuple(out)
+    _dirs_kept[key] = out
     return out
 
 
@@ -372,6 +377,18 @@ def _files(uid, project):
                 continue
             for f in found:
                 yield f, agent
+
+
+def _slot(uid, project, f, agent):
+    """The slot of the session whose tree this conversation's file is kept
+    under: its folder's, an agent's own folder being one below it."""
+    return _trees(uid, project).get(f.parent if agent == OWN_AGENT else f.parent.parent, 1)
+
+
+def slot_of(uid, project, sid, agent):
+    """The slot a conversation of this account's was recorded in, 0 when
+    it is not among them."""
+    return next((r.get("slot") or 1 for r in mine(uid, [project]) if r["id"] == sid and r["agent"] == agent), 0)
 
 
 def unfound(uid, project):
@@ -472,6 +489,7 @@ def mine(uid, projects):
             # folder, another agent's in its own folder beside them. Only
             # ever this account's own, whichever agent it used.
             rows.append({"project": project, "id": f.stem, "at": int(st.st_mtime),
+                         "slot": _slot(uid, project, f, agent),
                          "bytes": st.st_size, "first": _first_prompt(f),
                          "shared": f.stem in on, "agent": agent, "agent_name": _name(agent),
                          "label": mark.get("label", ""), "note": mark.get("note", ""), "kept": mark.get("kept") is True})
@@ -493,11 +511,19 @@ def mine(uid, projects):
     # One conversation is one row: its file can stand in two of the account's
     # folders (a resume in another tree copies it there), and it was listed
     # once for each. The newest written is the one.
-    one = {}
+    # ...and the slot it was recorded in is the one of the copy left
+    # behind first: an agent that goes on with a conversation only in the
+    # tree it was recorded in is resumed there (launch.resume.same_tree).
+    one, began = {}, {}
     for r in rows:
         k = (r["project"], r["agent"], r["id"])
+        if r.get("slot") and (k not in began or r["at"] < began[k][0]):
+            began[k] = (r["at"], r["slot"])
         if k not in one or r["at"] > one[k]["at"]:
             one[k] = r
+    for k, r in one.items():
+        if k in began:
+            r["slot"] = began[k][1]
     rows = sorted(one.values(), key=lambda r: r["at"], reverse=True)
     return rows[:MAX_LIST]
 

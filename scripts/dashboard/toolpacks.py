@@ -790,6 +790,9 @@ def _agent_uses(a):
         out.append(((7, 7), "agent.log steps"))
     if any("{tree}" in str(w) for w in (((a or {}).get("launch") or {}).get("resume") or {}).get("args") or []):
         out.append(((7, 8), "{tree} in agent.launch.resume.args"))
+    # ...and a conversation that goes on only in the tree it was recorded in (7.9).
+    if (((a or {}).get("launch") or {}).get("resume") or {}).get("same_tree"):
+        out.append(((7, 9), "agent.launch.resume.same_tree"))
     flow = ((a or {}).get("signin") or {}).get("flow")
     if not flow:
         return out

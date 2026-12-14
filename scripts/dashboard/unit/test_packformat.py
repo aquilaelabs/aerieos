@@ -314,6 +314,10 @@ class Framework(unittest.TestCase):
             # so, which is 7.8's.
             if any("{tree}" in str(w) for w in (((m.get("agent") or {}).get("launch") or {}).get("resume") or {}).get("args") or []):
                 want = f"{max(packformat.of(m), 7)}.8"
+            # ...and one whose program goes on with a conversation only in
+            # the tree it was recorded in says so, which is 7.9's.
+            if (((m.get("agent") or {}).get("launch") or {}).get("resume") or {}).get("same_tree"):
+                want = f"{max(packformat.of(m), 7)}.9"
             self.assertEqual(m.get("framework"), want, f"{f.parent.name} names its maker, which is framework 2.1's")
             if want == "2.2":
                 self.assertTrue(toolpacks.validate(dict(m, framework="2.1"))[1], f"{f.parent.name}: what it uses is held to the version it says")

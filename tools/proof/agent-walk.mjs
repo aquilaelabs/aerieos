@@ -10,8 +10,13 @@
 //   start    New in slot 1: the session's row is listed for this account
 //   guard    after one turn the controller has heard a hook of the session:
 //            its hooks are run, not only written
+//   turn over  the first turn is let end before its session is: a turn
+//            cut short is cancelled, and nothing of it is kept
 //   resume   the conversation resumed while slot 1 is taken lands in slot 2
 //   tree     asked where it is, the resumed agent names slot 2's own tree
+//   held     (an agent bound to the tree a conversation was recorded in)
+//            no Resume while that tree's session runs; resumed after its
+//            end, it is in slot 1 and names slot 1's tree
 //   end      each session ended leaves the rows
 //
 // What it is told, all by environment (nothing of an install is written
@@ -25,7 +30,7 @@ export default async function drive(page, { url }) {
   const base = new URL(url).origin;
   const agent = process.env.WALK_AGENT, space = process.env.WALK_SPACE;
   const turn = Number(process.env.WALK_TURN_S || 120) * 1000;
-  const out = { walk: 'agent-walk', rev: 1, agent, space, at: new Date().toISOString(), steps: [], ok: false };
+  const out = { walk: 'agent-walk', rev: 2, agent, space, at: new Date().toISOString(), steps: [], ok: false };
   const step = (name, ok, saw) => { out.steps.push({ name, ok: !!ok, saw }); return !!ok; };
   const write = () => fs.writeFileSync(process.env.WALK_OUT, JSON.stringify(out, null, 1) + '\n');
 
@@ -38,9 +43,27 @@ export default async function drive(page, { url }) {
   await page.waitForTimeout(1500);
   out.aerieos = await page.evaluate(() => state?.version || document.querySelector('#ver, .ver')?.textContent || '');
 
+  // What is walked: the pack as this install keeps it (the commit it is
+  // pinned to, or the digest of the folder a release carries) and the
+  // program's version on the space's node, as the Library says them. A
+  // proof is held to these, so a walk of one manifest never stamps another.
+  out.pack = await page.evaluate(async (a) => {
+    const n = (state.projects.find(p => p.name === a.space)?.session_nodes || []).find(k => k.where === 'node');
+    const j = await (await fetch(`/api/library?node=${encodeURIComponent(n?.id || '')}&view=browse&kind=agent&limit=60`)).json();
+    const r = (j.rows || []).find(x => x.kind === 'agent' && x.name === a.agent);
+    return r ? { node: n?.name || '', program: r.version || '', installed: !!r.installed, url: r.pack?.url || '', commit: r.pack?.commit || '', path: r.pack?.path || '', bundled: r.pack?.bundled || '' } : null;
+  }, { space, agent });
   const mine = () => page.evaluate((a) => mySlots(a.space).filter(x => x.agent.id === a.agent)
-    .map(x => ({ slot: x.slot, conv: x.row.claude?.conv || '', name: x.row.name, cwd: x.row.cwd || '', heard: x.row.claude?.heard || 0, made: x.row.created || 0 })), { space, agent });
+    .map(x => ({ slot: x.slot, conv: x.row.claude?.conv || '', name: x.row.name, cwd: x.row.cwd || '', heard: x.row.claude?.heard || 0, state: x.row.claude?.state || '', made: x.row.created || 0 })), { space, agent });
   const until = async (test, ms) => { const t0 = Date.now(); let m = await mine(); while (!test(m) && Date.now() - t0 < ms) { await page.waitForTimeout(1000); m = await mine(); } return m; };
+  // A turn given its time to end: the slot's row no longer says working,
+  // twice running. A session ended while its agent still writes its answer
+  // cancels the turn, and an agent that keeps its conversation at a turn's
+  // end has then kept none.
+  const rested = async (slot, ms) => { const t0 = Date.now(); let calm = 0;
+    while (Date.now() - t0 < ms && calm < 2) { await page.waitForTimeout(3000);
+      const r = (await mine()).find(x => x.slot === slot); calm = r && r.state !== 'working' ? calm + 1 : 0; }
+    return calm >= 2; };
   const rows = () => page.evaluate(() => { const all = [...document.querySelectorAll('.xterm-rows')]; const r = all[all.length - 1];
     return r ? [...r.children].map(d => d.textContent.replace(/\s+$/, '')).filter(Boolean) : []; });
   const focus = () => page.evaluate(() => { const all = [...document.querySelectorAll('.xterm-helper-textarea')]; all[all.length - 1]?.focus(); });
@@ -102,6 +125,7 @@ export default async function drive(page, { url }) {
     m = await until(x => x.some(r => r.slot === 1 && r.conv), turn);
     const conv = (m.find(r => r.slot === 1) || {}).conv;
     if (!step('conversation', !!conv, { rows: m })) return;
+    if (!step('turn over', await rested(1, turn), { rows: await mine(), tail: (await rows()).slice(-8) })) return;
     // The first session ended, a second takes slot 1, and the first one's
     // conversation is resumed: slot 1 is taken, so it lands in slot 2.
     await end();
@@ -114,11 +138,28 @@ export default async function drive(page, { url }) {
     m = await until(x => x.some(r => r.slot === 1), 90000);
     if (!step('second start', m.some(r => r.slot === 1), { rows: m })) return;
     await page.waitForTimeout(8000);
+    // An agent whose program goes on with a conversation only in the tree
+    // it was recorded in (its row says so) is offered no Resume while that
+    // tree's session runs, and says which to end; that one ended, the
+    // conversation resumes there, in slot 1.
+    const bound = await page.evaluate((a) => !!agentById(a)?.resume_same_tree, agent);
+    const into = bound ? 1 : 2;
     await page.evaluate((a) => { resumeConversation(a.space, a.conv, 0, null, a.agent); }, { space, conv, agent });
+    if (bound) {
+      await page.waitForTimeout(4000);
+      const band = await page.evaluate(() => ({ says: document.querySelector('.resumemenu .rmconv .rmin')?.textContent || '', press: !!document.querySelector('.resumemenu [data-cv]') }));
+      if (!step('held', !band.press && /goes on only in/.test(band.says), band)) return;
+      await end();
+      m = await until(x => !x.length, 30000);
+      await page.reload();
+      await page.waitForFunction(() => typeof state !== 'undefined' && state && !document.body.classList.contains('booting'), null, { timeout: 30000 });
+      await page.waitForTimeout(2500);
+      await page.evaluate((a) => { resumeConversation(a.space, a.conv, 0, null, a.agent); }, { space, conv, agent });
+    }
     await page.waitForSelector('.resumemenu [data-cv]', { timeout: 10000 });
     await page.click('.resumemenu [data-cv]');
-    m = await until(x => x.some(r => r.slot === 2 && r.conv === conv), 90000);
-    if (!step('resume', m.some(r => r.slot === 2 && r.conv === conv), { rows: m, tail: (await rows()).slice(-8) })) return;
+    m = await until(x => x.some(r => r.slot === into && r.conv === conv), 90000);
+    if (!step('resume', m.some(r => r.slot === into && r.conv === conv), { rows: m, tail: (await rows()).slice(-8) })) return;
     await page.waitForTimeout(15000);
     // tree: where the resumed agent says it is, against where slot 1 is.
     const mark = 'WALKDIR';
@@ -126,7 +167,9 @@ export default async function drive(page, { url }) {
     const t = await seen(new RegExp(`^[^›>]*${mark}=\\s*/\\S+`), turn);
     const dir = (t.hit.match(new RegExp(`${mark}=\\s*(/\\S+)`)) || [])[1] || '';
     const one = (m.find(r => r.slot === 1) || {}).cwd, two = (m.find(r => r.slot === 2) || {}).cwd;
-    step('tree', !!dir && (two ? dir === two : true) && dir !== one && !/^\/(home|root)\b/.test(dir) && /-2$/.test(dir), { said: dir, slot1: one, slot2: two, tail: t.tail });
+    step('tree', bound ? !!dir && (one ? dir === one : !/-[2-9]$/.test(dir)) && !/^\/(home|root)\b/.test(dir)
+      : !!dir && (two ? dir === two : true) && dir !== one && !/^\/(home|root)\b/.test(dir) && /-2$/.test(dir), { said: dir, slot1: one, slot2: two, tail: t.tail });
+    await rested(into, turn);
     // One more thing asked of the resumed agent where the walk is told to
     // (WALK_ASK), its terminal kept in the result: for finding out why a
     // step missed, never part of the verdict.

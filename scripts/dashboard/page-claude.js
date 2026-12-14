@@ -284,7 +284,9 @@ function resumeConversation(name, id, when, ev, agent = ""){
     const nid = (claudeNodes(p).length > 1 && live.row.node_id) || "";
     return launchAgent(agent, name, nid, "", "", "", live.slot);
   }
-  const slot = freeSlot(name, agent);
+  const {slot, held} = resumeSlot(name, agent, rmConvs.project === name ? (rmConvs.rows || []).find(r => r.id === id) : null);
+  if (held)
+    return notify(`${a.name} goes on with that conversation only where it was recorded, in your ${agentSlotName(a, held)} session, which is running: end it to resume this`, true);
   if (!slot)
     return notify(`every ${agentById(agent).name} session you may run on ${projLabel(name)} is running: end one to resume this`, true);
   // A conversation resumes in the agent it is with, and in no other:
@@ -743,7 +745,7 @@ function placeResumeMenu(){
     const a = agentOr(r.agent), live = mine.find(x => x.row.claude?.conv === r.id);
     // Every slot of its agent taken: said in the press's place, not offered
     // and then refused on the press.
-    const full = !live && !freeSlot(p.name, a.id);
+    const to = live ? {slot: 0, held: 0} : resumeSlot(p.name, a.id, r), full = !live && !to.slot && !to.held;
     // Cut short enough that its agent and when still show in the closed
     // pulldown; the whole of the picked one's first words is under it.
     const CUT = 26;
@@ -754,7 +756,9 @@ function placeResumeMenu(){
     return `<div class="rmline rmconv"><span class="rmwho rmpick"><select id="rmConvSel" aria-label="the conversation to go on with">${rows.map(opt).join("")}</select></span>${
         live ? `<span class="rmsays rmin">running in ${esc(agentSlotName(live.agent, live.slot))}</span>`
         : full ? `<span class="rmsays rmin">every ${esc(a.name)} session you may run here is running</span>`
-             : `<div class="actbar rmacts"><button data-cv="${esc(r.id)}" data-cvagent="${esc(a.id)}" data-cvat="${esc(String(r.at))}" data-node="${esc(at(n))}" title="go on with this conversation">Resume</button></div>`}${
+        : to.held ? `<span class="rmsays rmin">goes on only in ${esc(agentSlotName(a, to.held))}, where it was recorded: end that session to resume this</span>`
+             : `<div class="actbar rmacts"><button data-cv="${esc(r.id)}" data-cvagent="${esc(a.id)}" data-cvat="${esc(String(r.at))}" data-node="${esc(at(n))}" data-slot="${to.slot}" title="go on with this conversation${
+                 to.slot > 1 ? esc(`, as ${agentSlotName(a, to.slot)}`) : ""}">Resume</button></div>`}${
         under ? `<div class="rmfirst${r.note ? " rmnote" : ""}">${esc(under)}</div>` : ""}</div>
       ${allLink()}`;
   };
@@ -832,7 +836,9 @@ function placeResumeMenu(){
   // A conversation picked to go on with, at once, in the lowest slot of its
   // agent free, on that agent's kept model and effort.
   m.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => {
-    const ag = agentOr(b.dataset.cvagent).id, slot = freeSlot(p.name, ag);
+    // Read again on the press: a session started since the band was drawn has taken a slot.
+    const ag = agentOr(b.dataset.cvagent).id, {slot, held} = resumeSlot(p.name, ag, (rmConvs.rows || []).find(r => r.id === b.dataset.cv));
+    if (held) return notify(`end your ${agentSlotName(agentById(ag), held)} session to resume this: it goes on only where it was recorded`, true);
     if (!slot) return notify(`every ${agentById(ag).name} session you may run here is running: end one to resume this`, true);
     startAgent(ag, p.name, b.dataset.cv, b.dataset.node, slot, ...kept(ag));
   });

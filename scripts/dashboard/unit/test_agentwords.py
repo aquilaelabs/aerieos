@@ -84,6 +84,18 @@ class Refused(unittest.TestCase):
         m["framework"] = "7.8"
         self.assertEqual([e for e in toolpacks.validate(m)[1] if "7.8" in e], [])
 
+    def test_resume_words_may_say_a_conversation_stays_in_its_tree(self):
+        store = {"find": "sessions", "path": "*/{id}/updates.jsonl", "only_here": True}
+        m = json.loads(json.dumps(DUNLIN))
+        m["agent"]["launch"]["resume"] = {"args": ["--resume", "{id}"], "same_tree": True, "store": store}
+        m["framework"] = "7.8"
+        self.assertTrue(any("7.9" in e and "same_tree" in e for e in toolpacks.validate(m)[1]), toolpacks.validate(m)[1])
+        m["framework"] = "7.9"
+        got, errors = toolpacks.validate(m)
+        self.assertEqual(errors, [])
+        self.assertIs(got["pack_agent"]["launch"]["resume"]["same_tree"], True)
+        self.assertTrue(any("same_tree" in e for e in self.errors(resume={"args": ["--resume", "{id}"], "same_tree": "yes", "store": store})))
+
     def test_the_kept_manifest_is_taken_at_format_6_and_refused_at_5(self):
         got, errors = toolpacks.validate(DUNLIN)
         self.assertEqual(errors, [])

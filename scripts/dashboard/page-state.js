@@ -468,6 +468,16 @@ function freeSlot(proj, id){
   for (let n = 1; n <= cap; n++) if (!used.has(n)) return n;
   return 0;
 }
+// The slot a conversation is resumed in, {slot, held}: the lowest free, or,
+// for an agent whose program goes on with a conversation only in the tree
+// it was recorded in (its row's resume_same_tree), the slot it was recorded
+// in. That one running, slot is 0 and held names it.
+function resumeSlot(proj, id, conv){
+  const was = agentById(id)?.resume_same_tree ? (conv?.slot || 0) : 0;
+  if (!was) return {slot: freeSlot(proj, id), held: 0};
+  const taken = mySlots(proj).some(x => x.agent.id === id && x.slot === was);
+  return {slot: taken ? 0 : was, held: taken ? was : 0};
+}
 // THIS account's running session on a project, whichever agent's (the
 // header's dot, Manage agent, a Send to session and a restart notice ask it
 // of every agent alike), the project's default agent's first; or null.

@@ -3,6 +3,7 @@ where it resumes one, kept across a controller restart, and dropped when
 the session ends: so a conversation live in one slot is never started a
 second time in another in the window before its first prompt, or after
 an update."""
+import dataclasses
 import os
 import shutil
 import sys
@@ -90,6 +91,18 @@ class Known(unittest.TestCase):
             why = server.slot_held("app", "u_1", "claude:app:r:0123abcd-aaaa-bbbb-cccc-0123456789ab:s:2")
         self.assertIn("running in your Claude session", why)
 
+
+    def test_a_conversation_that_stays_in_its_tree_is_resumed_in_its_slot_alone(self):
+        conv = "0123abcd-aaaa-bbbb-cccc-0123456789ab"
+        a = server.agents.get("claude")
+        bound = dataclasses.replace(a, launch={**(a.launch or {}), "resume": {"args": ["--resume", "{id}"], "same_tree": True}})
+        with mock.patch.object(server.agents, "of_arg", lambda arg: (bound, str(arg)[len(bound.arg):])), \
+                mock.patch.object(server.transcripts, "slot_of", lambda uid, project, sid, agent: 1 if sid == conv else 0):
+            self.assertIn("only where it was recorded", server.slot_held("app", "u_1", f"claude:app:r:{conv}:s:2"))
+            self.assertEqual(server.slot_held("app", "u_1", f"claude:app:r:{conv}:s:1"), "")
+        # ...and an agent that says no such thing resumes in any slot.
+        with mock.patch.object(server.transcripts, "slot_of", lambda *a: 1):
+            self.assertEqual(server.slot_held("app", "u_1", f"claude:app:r:{conv}:s:2"), "")
 
 if __name__ == "__main__":
     unittest.main()

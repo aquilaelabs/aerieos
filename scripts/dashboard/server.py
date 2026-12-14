@@ -3003,6 +3003,14 @@ def slot_held(project, uid, arg):
                 return (f"That conversation is running in your {said} session"
                         f"{' on ' + s['node'] if s.get('node') else ''}: open that one, "
                         "or end it first to resume it here")
+        # One whose program goes on with a conversation only in the tree it
+        # was recorded in: resumed in another slot it would open there and
+        # work in the first one's tree, two sessions in one.
+        if ((a.launch or {}).get("resume") or {}).get("same_tree"):
+            was = transcripts.slot_of(uid, project, m.group(1), a.id)
+            if was and was != slot:
+                return (f"{a.name} goes on with that conversation only where it was recorded, "
+                        f"in your {a.name + (f' {was}' if was > 1 else '')} session: resume it there")
     return ""
 
 

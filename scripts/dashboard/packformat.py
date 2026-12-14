@@ -60,7 +60,7 @@ import re
 FORMAT = 7
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 8
+MINOR = 9
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -88,6 +88,10 @@ ADDED = {
     (7, 8): "a coding agent whose resume words name the session's tree ({tree} in agent.launch.resume.args), for a "
             "program that otherwise asks at the keyboard which directory a conversation recorded in another goes on "
             "in, as Codex CLI does when a conversation moves between a person's sessions",
+    (7, 9): "a coding agent whose program goes on with a conversation only in the tree it was recorded in "
+            "(agent.launch.resume.same_tree), which Resume then opens in that tree's session and in no other; and an "
+            "index whose pins carry their proofs (proofs, a pin's proof, an entry's proven pin), read so that a pin "
+            "nobody has proven reaches only an install started with the dev switch",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -957,7 +961,7 @@ KEYS = {
             "first_prompt": {"how": None, "flag": None},
             "signed_in": {"status": None, "out_squeezed": None, "out_starts": None, "here": None, "plan": None, "env": None,
                           "file": None, "field": None, "comments": None},
-            "resume": {"args": None, "store": {"own": None, "at": None, "find": None, "name": None, "path": None, "put": None,
+            "resume": {"args": None, "same_tree": None, "store": {"own": None, "at": None, "find": None, "name": None, "path": None, "put": None,
                                                "only_here": None, "has": None, "bring": None}},
             "trust": {"how": None, "file": None, "table": None, "line": None, "key": None, "comments": None},
             "more_dirs": None,

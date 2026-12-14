@@ -231,6 +231,14 @@ def _resume(r, errors, official):
         errors.append(f"{what}.args are the words that resume a conversation, {{id}} where its id goes and {{tree}} where the session's tree may")
         return None
     out = {"args": args}
+    # A program that goes on with a conversation only in the tree it was
+    # recorded in, whatever directory it is started in (framework 7.9): it
+    # is resumed in that tree's session and in no other.
+    if r.get("same_tree") is not None:
+        if r["same_tree"] is not True:
+            errors.append(f"{what}.same_tree is true, for a program that goes on with a conversation only in the tree it was recorded in, or is left out")
+            return None
+        out["same_tree"] = True
     st = r.get("store")
     if st is None:
         return out

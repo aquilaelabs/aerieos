@@ -463,6 +463,9 @@ def page_rows():
                # manifest says how that is known (launch.signed_in). One that
                # does not say starts and asks in its own terminal.
                "held_signed_out": bool((a.launch or {}).get("signed_in")),
+               # Whether a conversation of it goes on only in the session whose tree
+               # it was recorded in (launch.resume.same_tree): Resume picks that slot.
+               "resume_same_tree": bool(((a.launch or {}).get("resume") or {}).get("same_tree")),
                # Where Start's models are read, and the keys this account's kept pick is under.
                "model_from": a.model_from if a.model_from in MODEL_FROM else "list", "kept": list(kept_keys(a))}
         says = a.page or {}

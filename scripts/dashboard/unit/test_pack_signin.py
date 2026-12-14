@@ -176,7 +176,7 @@ class TheFlowAsData(unittest.TestCase):
     def test_a_flow_written_for_a_later_framework_in_a_way_this_build_does_not_read_is_left_out(self):
         # The second number's promise: an install from before it takes the
         # entry and leaves the new part out, never refuses the manifest.
-        m = dict(with_flow(url={"any-of": ["https://a.heron.example/"]}, ends="when-told"), framework="2.9")
+        m = dict(with_flow(url={"any-of": ["https://a.heron.example/"]}, ends="when-told"), framework=f"2.{packformat.MINOR + 1}")
         got, errors = toolpacks.validate(m)
         self.assertEqual(errors, [])
         self.assertNotIn("flow", got["pack_agent"]["signin"], "the agent signs in in its terminal here")
@@ -186,7 +186,7 @@ class TheFlowAsData(unittest.TestCase):
     def test_a_later_frameworks_flow_with_a_key_this_build_does_not_know_is_left_out_whole(self):
         # Half a flow read is worse than none: a way to sign out that this
         # build would not know of must not be read as "remove the file".
-        m = dict(with_flow(unlearn={"keys": ["user"]}), framework="2.9")
+        m = dict(with_flow(unlearn={"keys": ["user"]}), framework=f"2.{packformat.MINOR + 1}")
         got, errors = toolpacks.validate(m)
         self.assertEqual(errors, [])
         self.assertNotIn("flow", got["pack_agent"]["signin"])
