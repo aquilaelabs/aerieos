@@ -152,6 +152,24 @@ class Reads(unittest.TestCase):
             self.assertFalse(cmdreads.reads_only(line), line)
 
 
+class OwnHome(unittest.TestCase):
+    def test_a_path_read_under_the_agents_own_home_never_names_that_home_again(self):
+        for a in CARRIED:
+            errors = []
+            self.assertIsNotNone(toolpacks._pack_agent(a, copy.deepcopy(CARRIED[a]["agent"]), errors, official=True), (a, errors))
+        row = copy.deepcopy(CARRIED["codex"]["agent"])
+        home = row["hooks"]["home"]
+        row["hooks"]["file"] = home + "/hooks.json"
+        row["launch"]["trust"]["file"] = home + "/config.toml"
+        row["launch"]["resume"]["store"]["find"] = home + "/sessions"
+        errors = []
+        self.assertIsNone(toolpacks._pack_agent("codex", row, errors, official=True))
+        said = " ".join(errors)
+        for name in ("agent.hooks.file", "agent.launch.trust.file", "agent.launch.resume.store.find"):
+            self.assertIn(name + " is read under the agent's own home", said)
+        self.assertEqual(len(errors), 3, errors)
+
+
 class Names(unittest.TestCase):
     def test_no_two_agents_names_run_together_whatever_the_space_is_called(self):
         for bad in ("claude-2", "foo-bar", "Foo", "1ab", "a", "a" * 17, "foo.bar", "foo~2", "shell", "ctr", "node", "owner", "aerie"):

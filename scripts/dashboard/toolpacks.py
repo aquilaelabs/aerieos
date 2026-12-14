@@ -557,6 +557,20 @@ def _pack_agent(name, a, errors, newer=False, official=False):
             mine = {str(x).split("/")[0] for x in (out["transcripts"]["dir"], out["hooks"].get("home")) if x}
             if own and own.split("/")[0] not in mine:
                 errors.append("agent.launch.view.own is inside the agent's own folder under the account's home: the one its hooks.home or its transcripts.dir is in")
+    # A path read under the agent's own home (hooks.home) is written from
+    # that folder, not from the account's home: one that names the folder
+    # again would be looked for at ~/.foo/.foo/..., where nothing is, and
+    # every start would be refused as not signed in with no word of why.
+    own_home = str(out["hooks"].get("home") or "").strip("/")
+    if own_home:
+        la, lg = out.get("launch") or {}, out["hooks"].get("log") or {}
+        st = ((la.get("resume") or {}).get("store") or {}) if isinstance(la.get("resume"), dict) else {}
+        under = [("agent.hooks.file", out["hooks"].get("file")), ("agent.hooks.log.else", lg.get("else")), ("agent.hooks.log.under", lg.get("under")),
+                 ("agent.launch.signed_in.file", (la.get("signed_in") or {}).get("file")), ("agent.launch.trust.file", (la.get("trust") or {}).get("file"))]
+        under += [(f"agent.launch.resume.store.{k}", st.get(k)) for k in ("at", "find", "put")]
+        for name, v in under:
+            if isinstance(v, str) and (v == own_home or v.startswith(own_home + "/")):
+                errors.append(f"{name} is read under the agent's own home ({own_home}) already: write it from that folder, without {own_home}/ in front")
     return out if len(errors) == bad else None
 
 
