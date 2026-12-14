@@ -174,12 +174,15 @@ function agentTab(id, name, node, slot = 1){
 function agentRestart(name, n, several, agent, slot = 1){
   const p = (state?.projects || []).find(x => x.name === name);
   agent = agentOr(agent).id;
-  const last = p?.last_agents?.[agent], [mk, ek] = agentKept(agent);
-  // The conversation that slot is in, where its hooks have said;
-  // else the project's last, as before slots.
+  const [mk, ek] = agentKept(agent);
+  // The conversation that slot is in, as the server knows it (said at its
+  // start where it resumed one, and by its hooks with each prompt); one in
+  // none yet starts fresh. It fell back to the space's last conversation,
+  // which with two slots was the other slot's: a Restart joined it, or was
+  // refused as running there and the session was gone.
   const conv = mySlots(name).find(x => x.agent.id === agent && x.slot === slot)?.row?.claude?.conv;
   resumeFor = name;
-  resumePick = {project: name, sessionId: conv || last?.id || null, node: several ? n.id : "", slot,
+  resumePick = {project: name, sessionId: conv || null, node: several ? n.id : "", slot,
                 model: p?.yours?.[mk] || "", effort: p?.yours?.[ek] || "", agent,
                 restart: {id: n.id || "", name: n.name || "", several: !!several}};
   if (state) drawProjects(state.projects);
@@ -291,14 +294,22 @@ function resumeConversation(name, id, when, ev, agent = ""){
   resumeFor = name;
   resumePick = null;
   rmConv = {project: name, id};
+  // ...and Start turned to that agent, since Resume lists the picked
+  // agent's conversations alone: left on another, the band would pick
+  // that one's newest in this one's place.
+  rmAgent = {project: name, agent};
   loadRmConvs(name);
   drawProjects(state.projects);
   syncResumeMenu();
-  // Nowhere to start it (placeResumeMenu found no Start agent on show):
-  // said, rather than a press that does nothing.
-  if (resumeFor !== name)
+  // Nowhere to start it (placeResumeMenu found no Start agent on show, or
+  // not this conversation's agent on the node picked, and turned Start to
+  // another): said, rather than a press that does nothing or starts
+  // another agent's conversation.
+  if (resumeFor !== name || rmAgent.agent !== agent){
+    if (resumeFor === name) closeResumeMenu();
     notify(agentInstall(p, a) ? `${a.product} is not installed on ${p.node_name || "this space's node"}: install it from the Library, then resume`
-      : "a session cannot start on this space now: its Start agent says why", true);
+      : `${a.name} is not on ${p.node_name || "this space's node"}, so its conversation cannot be resumed there`, true);
+  }
 }
 
 // The agent a send on a project reaches: the running session the server

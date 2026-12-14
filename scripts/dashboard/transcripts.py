@@ -419,7 +419,7 @@ def _first_prompt(path):
                     d = json.loads(line)
                 except ValueError:
                     continue
-                if d.get("type") != "user" or d.get("isSidechain"):
+                if not isinstance(d, dict) or d.get("type") != "user" or d.get("isSidechain"):
                     continue
                 for text in _texts((d.get("message") or {}).get("content")):
                     if text.strip():
@@ -503,16 +503,23 @@ def mine(uid, projects):
 
 
 def _find(uid, project, sid):
+    """The conversation's file: the newest written of its copies, since one
+    resumed in another tree was copied there and carried on in the copy
+    (mine() lists that one), or its kept copy where the conversation itself
+    has gone: read, downloaded and fetched for a resume from there."""
     if not re.fullmatch(agents.agentids.CONV, str(sid or "")):
         return None
+    best, when = None, -1.0
     for d in _dirs(uid, project):
         for sub in (d, *(d / a for a in others())):
             f = sub / f"{sid}.jsonl"
-            if f.is_file():
-                return f
-    # ...or its kept copy, where the conversation itself has gone: read,
-    # downloaded and fetched for a resume from there.
-    return _kept_find(uid, project, sid)
+            try:
+                m = f.stat().st_mtime if f.is_file() else None
+            except OSError:
+                m = None
+            if m is not None and m > when:
+                best, when = f, m
+    return best if best is not None else _kept_find(uid, project, sid)
 
 
 def raw(uid, project, sid):
@@ -609,7 +616,7 @@ def render(uid, project, sid, tz=None, tail=0):
                     d = json.loads(line)
                 except ValueError:
                     continue
-                if d.get("isSidechain"):
+                if not isinstance(d, dict) or d.get("isSidechain"):
                     continue
                 kind, msg = d.get("type"), d.get("message") or {}
                 stamp = _when(d, tz)
@@ -680,7 +687,7 @@ def turns(uid, project, sid, tz=None, tail=0):
                     d = json.loads(line)
                 except ValueError:
                     continue
-                if d.get("isSidechain"):
+                if not isinstance(d, dict) or d.get("isSidechain"):
                     continue
                 kind, msg = d.get("type"), d.get("message") or {}
                 content = msg.get("content")

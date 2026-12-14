@@ -2,7 +2,7 @@
 // newest first with the first thing typed, and each downloadable as a text
 // that carries the words, every command Claude ran and what came back, and
 // never Claude's private reasoning nor another account's file.
-import { URL, launch, newPage, ok, done, ready, DIR, splitPick, section, REPO, aerie, until } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, DIR, splitPick, section, REPO, aerie, until, member, asUser } from './lib.mjs';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -269,6 +269,23 @@ const convRows = () => page.evaluate(async () => (await (await fetch('/api/trans
 const shared = await until(async () => (await convRows()).find(r => r.id === 'conv-two-2025')?.shared, 10000);
 ok(shared === true && /visible to every session/.test(await page.$eval(rowOf('conv-two-2025'), e => e.textContent)),
    `Make visible marks it visible to every session on the space, on the press (${shared})`);
+// Visible is read and downloaded by another account on the space, never
+// carried on as theirs: the raw file a node fetches before a resume is
+// the asker's own alone, so a crafted resume of another's conversation
+// finds nothing to resume.
+await section("another account reads a visible conversation and cannot resume it", async () => {
+  aerie(['users', 'add', 'peer', '--role', 'user'], { input: 'peerpass11\npeerpass11\n', env: { DASHBOARD_STATE: `${DIR}/state` } });
+  await member('peer');
+  const peer = asUser('peer', 'peerpass11');
+  await fetch(URL.replace(/\/$/, '') + '/api/users', { method: 'POST', headers: peer.Authorization ? { ...peer } : peer,
+    body: JSON.stringify({ action: 'edit', name: 'peer', projects: ['alpha'] }) }).catch(() => {});
+  await fetch(URL.replace(/\/$/, '') + '/api/users', { method: 'POST', headers: { Authorization: 'Basic ' + Buffer.from('test:test').toString('base64'), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'edit', name: 'peer', projects: ['alpha'] }) });
+  const as = async q => { const r = await fetch(URL.replace(/\/$/, '') + `/api/transcript?project=alpha&id=conv-two-2025&${q}`, { headers: peer }); return r.status; };
+  const turns = await as('as=turns'), raw = await as('as=raw'), mineRaw = await page.evaluate(async () => (await fetch('/api/transcript?project=alpha&id=conv-two-2025&as=raw')).status);
+  ok(turns === 200 && raw === 404 && mineRaw === 200,
+     `another account reads a visible conversation (${turns}) and its raw file for a resume is not found for them (${raw}), while its owner's is (${mineRaw})`);
+});
 await pressInMenu('conv-two-2025', '[data-cvdel]');
 await page.waitForFunction(id => !document.querySelector(`[data-cvresume="${id}"]`), 'conv-two-2025', { timeout: 10000 }).catch(() => {});
 await until(async () => !(await convRows()).some(r => r.id === 'conv-two-2025'), 10000);

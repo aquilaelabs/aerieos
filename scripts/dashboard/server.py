@@ -2334,16 +2334,55 @@ def agent_state_set(project, uid, agent, state, slot=1):
     AGENT_STATE[key] = {"state": state, "at": time.time()}
 
 
-# Which conversation each agent session is in, as its hooks said with
-# the prompt that began a turn: so one live in one slot is not resumed into
+# Which conversation each agent session is in: said at its start where it
+# resumes one (the terminal's argument names it), and by its hooks with the
+# prompt that begins each turn: so one live in one slot is not resumed into
 # another, and the chooser shows it as running rather than offering it.
+# Kept in a file as well, since a controller restart (every update) forgot
+# every session's, and until its next prompt an idle session's conversation
+# was offered under Resume and could be started a second time.
 AGENT_CONV = {}
 _CONV_ID = re.compile(agents.agentids.CONV)
+AGENT_CONV_FILE = "agent-conv.json"
+
+
+def _agent_conv_save():
+    with contextlib.suppress(OSError):
+        write_json(STATE / AGENT_CONV_FILE, [[u, n, c] for (u, n), c in AGENT_CONV.items()])
+
+
+def agent_conv_load():
+    """What the last run knew of each session's conversation, read once at
+    start (wire); a session that has ended meanwhile is not in the rows,
+    so a stale entry is never a running one."""
+    try:
+        rows = json.loads((STATE / AGENT_CONV_FILE).read_text())
+    except (OSError, ValueError):
+        return
+    for r in rows if isinstance(rows, list) else []:
+        if isinstance(r, list) and len(r) == 3 and all(isinstance(x, str) for x in r) and _CONV_ID.fullmatch(r[2]):
+            AGENT_CONV[(r[0], r[1])] = r[2]
 
 
 def agent_conv_set(project, uid, agent, slot, conv):
     if _CONV_ID.fullmatch(str(conv or "")):
-        AGENT_CONV[(uid, tmux_name(agents.session_name(agent, project, slot)))] = str(conv)
+        key = (uid, tmux_name(agents.session_name(agent, project, slot)))
+        if AGENT_CONV.get(key) != str(conv):
+            AGENT_CONV[key] = str(conv)
+            _agent_conv_save()
+
+
+def agent_conv_clear(project, uid, agent, slot):
+    """A session started fresh under this name is in no conversation the
+    one before it was."""
+    if AGENT_CONV.pop((uid, tmux_name(agents.session_name(agent, project, slot))), None) is not None:
+        _agent_conv_save()
+
+
+def agent_conv_drop(session):
+    """A session ended by its name, whoever's: its conversation runs nowhere."""
+    if AGENT_CONV.pop((tmux_owner(session) or "", tmux_base(session)), None) is not None:
+        _agent_conv_save()
 
 
 def session_state(uid, name, title):
@@ -3557,8 +3596,10 @@ def end_session(session, node="", wait=False):
             r = nodes.session_kill(on_node["node_id"], on_node["node_name"])
         if not r.get("error"):
             cut_tokens_of(session, on_node["node_id"])
+            agent_conv_drop(session)
         return r
     if session not in here:
+        agent_conv_drop(session)
         return {"code": 0, "out": "", "err": "", "gone": True}
     # By its exact name: a bare target also matches the sessions the name
     # begins, another space's among them.
@@ -3566,6 +3607,7 @@ def end_session(session, node="", wait=False):
     tmux_forget()
     if r["code"] == 0:
         cut_tokens_of(session, "")
+        agent_conv_drop(session)
     return r
 
 
@@ -8323,6 +8365,15 @@ class Handler(BaseHTTPRequestHandler):
         why = slot_held(project, uid, arg)
         if why:
             return why
+        # The conversation this start resumes is this session's from here,
+        # before its first prompt says so: so Resume shows it running and a
+        # second start of it is refused meanwhile; a fresh start is in none.
+        ag0 = agents.of_arg(arg)[0]
+        m = _ARG_RESUME.search(arg)
+        if m:
+            agent_conv_set(project, uid, ag0.id, agents.slot_of_arg(arg), m.group(1))
+        else:
+            agent_conv_clear(project, uid, ag0.id, agents.slot_of_arg(arg))
         t = session_target(project, claude=True, node=_arg_node(arg), uid=uid)
         if t["where"] != "node":
             return ""
@@ -12775,13 +12826,12 @@ class Handler(BaseHTTPRequestHandler):
         q = self._q()
         if not (name := self._project_asked(query=q)):
             return
-        # Another account's, made visible to every session on the project,
-        # is read as its owner's; anything else of theirs is not found.
-        uid = transcripts.owner_of(uid, name, q.get("id", [""])[0]) or uid
         if q.get("as", [""])[0] == "raw":
             # The file as Claude Code wrote it, for aerie transcripts fetch: a
             # synced node resuming a conversation it does not have.
-            # Nothing when it is no longer than the copy the node has.
+            # Nothing when it is no longer than the copy the node has. The
+            # account's own alone: one another account made visible is read
+            # and downloaded, never carried on as this account's.
             f = transcripts.raw(uid, name, q.get("id", [""])[0])
             if f is None:
                 return self._json({"error": "no such conversation of yours"}, 404)
@@ -12794,6 +12844,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"size": st.st_size}, 200)
             return self._send_file({"path": f, "ctype": "application/octet-stream",
                                     "headers": {"X-Mtime-Ms": str(st.st_mtime_ns // 1_000_000)}})
+        # Another account's, made visible to every session on the project,
+        # is read as its owner's; anything else of theirs is not found.
+        uid = transcripts.owner_of(uid, name, q.get("id", [""])[0]) or uid
         try:
             tail = max(0, int(q.get("tail", ["0"])[0])) * 1024 * 1024
         except ValueError:
@@ -15903,6 +15956,7 @@ def wire():
     stateversion.gate(STATE)
     SECRET = _session_secret()
     layout.configure(state=STATE, write_json=write_json, lock=_state_lock)
+    agent_conv_load()
     bellseen.configure(state=STATE, write_json=write_json)
     notices.configure(state=STATE, write_json=write_json)
     schedules.configure(state=STATE, write_json=write_json)

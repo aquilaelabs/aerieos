@@ -115,6 +115,8 @@ NOT_IN_SNAPSHOT = {
                      "artifact-pins.json", "tests.json", "transcripts-shared.json", "conversations.json",
                      "sessions-asked.json", "phone.json", "idle.json", "count.json", "router.json", "packconfig.json",
                      "packconfig-people.json", "storebackups.json", "paths.json"), "not yet made by the snapshot"),
+    "agent-conv.json": "written when an agent session starts on a conversation or reports a turn, and the "
+                       "snapshot's install runs no session; a missing file reads as no session in any",
 }
 # Names the dashboard's code spells that are no store of /config: the
 # tree's own tables, a pack's or an app's manifest, a document it writes
