@@ -659,7 +659,8 @@ await section("A Resume press from the Sessions view turns Start to the row's ag
 // edge before the press, and the press has to be dispatched rather than
 // clicked, because Playwright scrolls a target into view for you and would
 // undo the very thing being reproduced.
-await phone.click('.resumemenu [data-rmclose]');          // put it away again
+// Put it away again, where the check above has not already closed it.
+if (await phone.$('.resumemenu [data-rmclose]')) await phone.click('.resumemenu [data-rmclose]');
 await phone.waitForFunction(() => !document.querySelector('.resumemenu'));
 // A window short enough that the row is at the bottom edge, which is the
 // only shape in which the chooser has nowhere to be drawn; on a tall one it
