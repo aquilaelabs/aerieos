@@ -578,6 +578,15 @@ def args(argv):
             out["no_cuda"] = argv[i + 1] == "off"
             i += 2
             continue
+        # The agent's slot past the first: its view folders (launch.view)
+        # are kept under the agent's name with the slot, since every view
+        # is its own pid namespace and two slots would share one file.
+        if a == "--slot" and i + 1 < len(argv):
+            if not re.fullmatch(r"[2-9]", argv[i + 1]):
+                raise Refused("bb-session: --slot takes a slot past the first, 2 to 9")
+            out["slot"] = int(argv[i + 1])
+            i += 2
+            continue
         raise Refused(f"bb-session: '{a}' is not an option it takes")
     return out, rest
 
@@ -980,7 +989,7 @@ def plan(c, a, uid, wall=None):
             if not target:
                 continue
             for i, (cache, _keep) in enumerate(caches):
-                kept = f"u/{account}/project/{project}/view/{agent}/{part}"
+                kept = f"u/{account}/project/{project}/view/{agent}{'-' + str(a['slot']) if a.get('slot') else ''}/{part}"
                 try:
                     st = os.lstat(f"{cache}/{kept}")
                 except OSError:
