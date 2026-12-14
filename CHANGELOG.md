@@ -5,6 +5,10 @@
 ### Fixed
 
 - Under Resume, the Start dialog lists the conversations of the coding agent picked in Start, and says when that agent has none on the space yet, where it listed every agent's and offered a Claude conversation to go on with when Gemini was picked (322898b)
+- Resuming a conversation that was carried on in another session of yours continues from its newest copy, in the Start dialog, the Sessions view's Read and Download, and on a node, where an older copy left in the first tree was resumed and the newer turns were dropped; a conversation another account made visible is read and downloaded, never resumed as yours; and one conversation file with an odd line no longer empties every conversation on the space (3c858f4)
+- A conversation a session resumes is known to be running from the moment it starts, and stays known across a controller update, so Resume shows it as running and a second start of it is refused rather than two sessions writing one conversation; and Restart on a session not yet in a conversation starts fresh, where it took the space's newest conversation, which with two sessions was the other one's (3c858f4)
+- Two sessions of one coding agent on a space each keep their own guard file and their own folders in the session's view, where a second session's start rewrote the first's walls with its worktree's and both wrote one record under one process id; and a conversation of a Codex, Copilot, Grok, OpenCode or Gemini session resumed in a second session is found in the account's other trees rather than refused as deleted when the controller cannot be reached (66fe69e)
+- A session on a node runs each coding agent from its pack in the toolchain store even when a copy was installed by hand into the account's own bin folder, which ran in its place in every session on the node while the Library described the pack's (5b4b6e4)
 
 ## 0.9.0-dev.7369: 2026-12-13
 
