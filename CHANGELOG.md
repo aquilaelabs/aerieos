@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Cards and List beside a page's search mean the same everywhere: on the Spaces page the switch (it said Full and Compact) now draws a list, one space to a line with its node, its session and its repositories, as the Library, Containers and VMs pages do (f5ac96d)
+
 ### Fixed
 
 - A pack whose manifest wrote a path under the agent's own home with that home in front (its sign-in file as .foo/auth.json beside a home of .foo) installed clean, and every session start was then refused as not signed in; the install now refuses it and says how to write the path (3f47f73)
