@@ -147,9 +147,13 @@ export default async function drive(page, { url }) {
     const into = bound ? 1 : 2;
     await page.evaluate((a) => { resumeConversation(a.space, a.conv, 0, null, a.agent); }, { space, conv, agent });
     if (bound) {
-      await page.waitForTimeout(4000);
-      const band = await page.evaluate(() => ({ says: document.querySelector('.resumemenu .rmconv .rmin')?.textContent || '', press: !!document.querySelector('.resumemenu [data-cv]') }));
-      if (!step('held', !band.press && /goes on only in/.test(band.says), band)) return;
+      await page.waitForTimeout(1500);
+      // Said on the Resume band where the chooser is open, or as the
+      // notice the press gave in its place: either way no Resume is offered.
+      const band = await page.evaluate(() => ({ says: document.querySelector('.resumemenu .rmconv .rmin')?.textContent || '',
+        told: [...document.querySelectorAll('.tst .tmsg')].map(e => e.textContent).filter(t => /only where it was recorded/.test(t)).pop() || '',
+        press: !!document.querySelector('.resumemenu [data-cv]') }));
+      if (!step('held', !band.press && (/goes on only in/.test(band.says) || !!band.told), band)) return;
       await end();
       m = await until(x => !x.length, 30000);
       await page.reload();

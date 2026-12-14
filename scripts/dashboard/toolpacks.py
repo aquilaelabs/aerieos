@@ -44,6 +44,7 @@ from pathlib import Path
 import agents
 import agentwords
 import packformat
+import proofs
 import seams
 import services
 import statefile
@@ -1948,10 +1949,7 @@ def keep_bundled(folder, by=""):
     files = sorted(p for p in folder.rglob("*") if p.is_file())
     if not any(p.name == MANIFEST and p.parent == folder for p in files):
         return {"error": f"{folder} holds no {MANIFEST}"}
-    seen = hashlib.sha256()
-    for p in files:
-        seen.update(str(p.relative_to(folder)).encode() + b"\0" + p.read_bytes() + b"\0")
-    digest = seen.hexdigest()
+    digest = proofs.folder_digest(folder)
     with _lock:
         was = _load()["packs"].get(name)
     if was and (not was.get("bundled") or (was["bundled"] == digest and (HOSTED / f"{name}.bundle").is_file())):

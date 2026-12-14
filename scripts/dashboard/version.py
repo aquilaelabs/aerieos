@@ -100,6 +100,7 @@ _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
     sys.path.insert(0, _here)
 import agents  # noqa: E402
+import proofs  # noqa: E402
 import statefile  # noqa: E402
 # What a repository carries for AerieOS, the one list (lib/repofiles.py):
 # after this folder, never before it, since the two share a module's name.
@@ -1417,6 +1418,9 @@ def _plan_in_tree(project, comp, dev, stable, label):
     # stable release keeps.
     if why := no_upgrade_snapshot(project, comp, base):
         return {"error": why}
+    # ...and every pack it carries proven as it stands, or named as not.
+    if why := unproven_carried(project, comp):
+        return {"error": why}
     # ...and what the git host owes the tag's workflows, which release
     # meets last: asked here, a rehearsal and a person's Allow are never
     # spent on a release the host would refuse.
@@ -1464,6 +1468,31 @@ def no_upgrade_snapshot(project, comp, tgt):
         return (f"{tgt}'s /config snapshot in {UPGRADE_SNAPSHOTS}/{tgt}/ was taken at state {had} and this tree is at "
                 f"{now}: run tools/upgrade-snapshot.py again (it keeps the older one beside the new), commit, then release")
     return ""
+
+
+# A tree that carries packs with their proofs (the rule proofs, naming the
+# folder a walk's results are kept in) releases only when each carried pack
+# is proven as its folder stands, or is named there as one nobody has
+# proven, which an install then keeps only with its dev features on: a
+# manifest edited after its walk went out unwalked otherwise.
+def unproven_carried(project, comp):
+    """Why this tree may not be released for a carried pack nobody has
+    proven, or ""."""
+    if comp:
+        return ""
+    PROOFS = release_rule(project, "proofs")
+    d = root(project) / PROOFS
+    if not PROOFS or not d.is_dir():
+        return ""
+    folder = proofs.said(d).get("folder")
+    if not folder:
+        return f"{PROOFS}/{proofs.SAID} does not name the folder the carried packs are in"
+    owed = [(name, words) for name, state, words in proofs.carried(root(project) / folder, d) if state == "unproven"]
+    if not owed:
+        return ""
+    return ("a carried pack is not proven as it stands: " + "; ".join(f"{name} ({words})" for name, words in owed)
+            + f". Walk each on the dev pair and keep its result (tools/proof/carried.py stamp NAME RESULT.json), or name it "
+              f"under unproven in {PROOFS}/{proofs.SAID} with the reason, which keeps it to installs with dev features on")
 
 
 # A tree that ships a catalog floor (the rule catalog_floor, naming the
@@ -1740,6 +1769,8 @@ def _release_in_tree(project, comp, env, may_push, push, label):
     # A dev build's too: every install is a released one. Its
     # snapshot is its version's, the one its stable release keeps.
     if why := no_upgrade_snapshot(project, comp, base):
+        return {"error": why}
+    if why := unproven_carried(project, comp):
         return {"error": why}
     # The commit that SHIPS is not always the commit you are standing on.
     #

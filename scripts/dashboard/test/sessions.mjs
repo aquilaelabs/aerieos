@@ -586,6 +586,28 @@ if (named){
              all: m?.querySelector('[data-rmall]')?.textContent.trim() || '', wide: m ? m.scrollWidth > m.clientWidth + 1 : null }; });
   ok(/^The phone walk · Claude · /.test(pick.picked) && /left off at the dock/.test(pick.note) && pick.cv === named && /^(All \d+ conversations|Your conversation here)$/.test(pick.all) && pick.wide === false,
      `phone: a labeled conversation is picked by its label with its agent and when, its note under it, Resume pointed at it, and a link to all of them (${JSON.stringify(pick)})`);
+  // An agent whose program goes on with a conversation only in the tree
+  // it was recorded in (its row says so): Resume opens it in the slot it
+  // was recorded in, never the lowest free, and while that slot's
+  // session runs the band says which to end in the press's place.
+  const bound = await phone.evaluate(async (id) => {
+    const a = agentById(rmAgent.agent), was = a.resumeSameTree, row = rmConvs.rows.find(r => r.id === id), slotWas = row.slot;
+    const settle = () => new Promise(r => setTimeout(r, 200));
+    a.resumeSameTree = true; row.slot = 2;
+    placeResumeMenu(); await settle();
+    const free = { said: slotWas, slot: document.querySelector('.resumemenu [data-cv]')?.dataset.slot || '', to: resumeSlot(rmConvs.project, a.id, row) };
+    const real = mySlots;
+    mySlots = p => [...real(p), { agent: a, slot: 2, row: { name: 'held', claude: {} } }];
+    placeResumeMenu(); await settle();
+    const held = { press: !!document.querySelector('.resumemenu [data-cv]'), says: document.querySelector('.resumemenu .rmconv .rmin')?.textContent || '', to: resumeSlot(rmConvs.project, a.id, row) };
+    mySlots = real; a.resumeSameTree = was; row.slot = slotWas;
+    const loose = resumeSlot(rmConvs.project, a.id, { ...row, slot: 2 });
+    placeResumeMenu(); await settle();
+    return { free, held, loose, lowest: freeSlot(rmConvs.project, a.id), back: document.querySelector('.resumemenu [data-cv]')?.dataset.slot || '' };
+  }, named);
+  ok(bound.free.said >= 1 && bound.free.slot === '2' && bound.free.to.slot === 2 && !bound.held.press && /^goes on only in \S+ 2, where it was recorded: end that session to resume this$/.test(bound.held.says)
+     && bound.held.to.slot === 0 && bound.held.to.held === 2 && bound.loose.slot === bound.lowest && bound.back === String(bound.lowest),
+     `a conversation of an agent bound to its tree resumes in the slot it was recorded in, and says which session to end while that one runs; any other agent's takes the lowest free (${JSON.stringify(bound)})`);
 }
 // Resume lists the agent Start has picked: another agent picked never
 // offers Claude's conversations, only its own, or says it has none yet

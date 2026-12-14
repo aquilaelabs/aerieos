@@ -4760,6 +4760,7 @@ import logs                                                      # noqa: E402
 import idle                                                      # noqa: E402
 
 import prefs                                                     # noqa: E402
+import proofs                                                    # noqa: E402
 
 
 def _project_node_gpu(project):
@@ -5048,7 +5049,13 @@ def _keep_bundled_agents():
     log where one could not be, and the toolchains' catalog and the lists
     read off the agents made again when any was."""
     kept = False
+    # One nobody has proven (config/proofs/carried.json names it) is kept
+    # only where dev features are on: every other install stays on the copy
+    # it holds, and a new one lists none of it.
+    held = () if settings.get("offer_unvetted") else proofs.dev_only()
     for agent_id in agents.bundled_ids():
+        if agent_id in held:
+            continue
         try:
             r = toolpacks.keep_bundled(Path(agents.BUNDLED) / agent_id)
         except Exception as e:                                         # noqa: BLE001 (one agent's pack never keeps the dashboard from starting)

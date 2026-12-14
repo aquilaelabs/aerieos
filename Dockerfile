@@ -341,6 +341,10 @@ COPY config/github-known-hosts /opt/aerieos/config/github-known-hosts
 # ...and the oldest index this release takes, so an install that holds none
 # yet is not handed one from before it (catalogindex.floor).
 COPY config/catalog-floor /opt/aerieos/config/catalog-floor
+# ...and the proofs of the coding agents it carries: the walks' results,
+# and the ones nobody has proven, which an install keeps only with its dev
+# features on (scripts/dashboard/proofs.py).
+COPY config/proofs/ /opt/aerieos/config/proofs/
 # ...and AerieOS's own release key, public half, which the Enroll script hands
 # a node to pin (R227): without it here no script carried one.
 COPY config/aerieos-release.pub /opt/aerieos/config/aerieos-release.pub

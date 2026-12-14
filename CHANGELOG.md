@@ -2,15 +2,24 @@
 
 ## Unreleased
 
+### Added
+
+- The Library lists a catalog entry only at a pin that was proven by a walk on a running AerieOS, once the catalog records proofs: a newer pin nobody has walked is left for the proven one, and an entry never proven is not listed. An install started with the dev switch lists them too, marked unproven (03b5314)
+
 ### Changed
 
 - Cards and List beside a page's search mean the same everywhere: on the Spaces page the switch (it said Full and Compact) now draws a list, one space to a line with its node, its session and its repositories, as the Library, Containers and VMs pages do (f5ac96d)
+- A sign-in from the page shows that it is going: a clock beside what it waits for, what to press when a link is slow to come, and Signed in, reading the account once it took, where the card went quiet and then showed Sign in again for a moment (08a5d3a)
 
 ### Fixed
 
 - A pack whose manifest wrote a path under the agent's own home with that home in front (its sign-in file as .foo/auth.json beside a home of .foo) installed clean, and every session start was then refused as not signed in; the install now refuses it and says how to write the path (3f47f73)
 - A session whose agent ended by itself stayed listed as running for up to twenty seconds, and a conversation resumed in that time opened in the next slot, in another worktree; its node now says so within two seconds (fec32c1)
 - A Codex conversation resumed from the chooser went on in the account's home folder, with none of the space's files, where 0.9.0-dev.7385 meant it to go on in the session's tree; it goes on in the tree (4d7cbf3)
+- A Copilot conversation resumed beside a running Copilot session opened in its own slot and worked in the first session's worktree; its pack's resume words now name the session's tree and it goes on there (3804d36)
+- A Grok conversation resumed beside a running Grok session went on in the first session's worktree, two sessions in one folder: Grok goes on with a conversation only where it was recorded, so Resume opens it in that session's slot, says which session to end while that one runs, and a resume asked for in another slot is refused (2aa8709)
+- A coding agent whose own program no longer accepts the sign-in kept on a node was still shown as signed in, and every session start there was refused with no way offered; its card now says the sign-in is no longer accepted and offers Sign in (c9959c9)
+- Signing in to Claude from the page waited on a link Claude had already printed, when the link started at claude.ai; the page reads it (08a5d3a)
 
 ### Security
 

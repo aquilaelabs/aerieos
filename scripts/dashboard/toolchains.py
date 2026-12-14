@@ -236,6 +236,8 @@ def load_toolchains(packs=()):
                            # it has no address to show and is not a
                            # person's to remove.
                            "bundled": bool(pk.get("bundled")),
+                           # ...and its folder's digest, which a proof of it is held to.
+                           "digest": str(pk.get("digest") or "")[:64],
                            # Why it is switched off for not fitting this
                            # AerieOS, "" where it fits.
                            "disabled": str(pk.get("disabled") or "")[:300],
