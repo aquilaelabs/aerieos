@@ -7,6 +7,10 @@
 - A pack whose manifest wrote a path under the agent's own home with that home in front (its sign-in file as .foo/auth.json beside a home of .foo) installed clean, and every session start was then refused as not signed in; the install now refuses it and says how to write the path (3f47f73)
 - A session whose agent ended by itself stayed listed as running for up to twenty seconds, and a conversation resumed in that time opened in the next slot, in another worktree; its node now says so within two seconds (fec32c1)
 
+### Security
+
+- A pack's coding agent could name a person's own files as its own (a rules file at .ssh/config, hooks in .bashrc, a key as what its sign-out removes) and each was written at every start; every path an agent names is now held inside its own folder, and a pack that names one elsewhere is refused at install (a5ee8ea)
+
 ## 0.9.0-dev.7385: 2026-12-14
 
 ### Fixed
