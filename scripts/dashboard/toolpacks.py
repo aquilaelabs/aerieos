@@ -406,6 +406,67 @@ def hooks_checked(h, errors, official=False):
     return out, answers
 
 
+# Folders of the account's home many programs share: an agent's own folder is
+# the first one under these, never one of them.
+_SHARED_DIRS = (".config", ".local", ".cache", "share", "state")
+# ...and ones that are another program's whatever a pack says: a person's
+# keys, their sign-ins elsewhere, AerieOS's own.
+_NEVER_OWN = (".ssh", ".gnupg", ".aws", ".kube", ".docker", ".git", ".pki", ".mozilla", ".password-store", ".aerie", ".bb")
+
+
+def _own_folder(path):
+    """The agent's own folder a path under the account's home is in: up to
+    the first part that is not a folder programs share (.codex of
+    .codex/sessions, .config/opencode of .config/opencode/x), or "" for a
+    path that names no such folder or one that is never an agent's."""
+    parts = [x for x in str(path or "").split("/") if x]
+    for i, part in enumerate(parts):
+        if part in _SHARED_DIRS:
+            continue
+        if part in _NEVER_OWN or (i == 0 and not part.startswith(".")):
+            return ""
+        return "/".join(parts[:i + 1])
+    return ""
+
+
+def _own_folder_errors(out):
+    """What a checked agent names outside its own folders, a sentence each."""
+    hooks, launch, signin = out.get("hooks") or {}, out.get("launch") or {}, out.get("signin") or {}
+    flow, plugins = signin.get("flow") or {}, out.get("plugins") or {}
+    folders = [("agent.hooks.home", hooks.get("home")), ("agent.transcripts.dir", (out.get("transcripts") or {}).get("dir"))]
+    own, errors = set(), []
+    for name, v in folders:
+        if v:
+            if _own_folder(v):
+                own.add(_own_folder(v))
+            else:
+                errors.append(f"{name} ({v}) is the agent's own folder under the account's home, e.g. .foo or .config/foo: "
+                              "not a folder programs share, and never a person's keys or another program's")
+    # An agent with no home of its own says its folder by where its hooks
+    # file is: the folder that file is inside.
+    hf = hooks.get("file") if not hooks.get("home") else ""
+    if isinstance(hf, str) and _own_folder(hf) and hf.startswith(_own_folder(hf) + "/"):
+        own.add(_own_folder(hf))
+    files = [("agent.allow.file", (out.get("allow") or {}).get("file")), ("agent.signin.file", signin.get("file")),
+             ("agent.signin.flow.kept", flow.get("kept")), ("agent.mcp.file", (out.get("mcp") or {}).get("file")),
+             ("agent.plugins.installed", plugins.get("installed")), ("agent.plugins.enabled.file", (plugins.get("enabled") or {}).get("file")),
+             ("agent.launch.view.own", (launch.get("view") or {}).get("own")), ("agent.launch.hook_trust.home", (launch.get("hook_trust") or {}).get("home"))]
+    if not hooks.get("home"):
+        files.append(("agent.hooks.file", hooks.get("file")))
+    for name, v in files:
+        if not v or not isinstance(v, str):
+            continue
+        inside = any(v.startswith(o + "/") or (name.endswith((".own", ".home")) and v == o) for o in own)
+        # ...or the one file a program keeps beside its folder, named for it
+        # (.foo.json beside .foo).
+        beside = any("/" not in o and v in (o + ".json", o + ".toml") for o in own)
+        if not (inside or beside):
+            errors.append(f"{name} ({v}) is outside the agent's own folder under the account's home"
+                          + (f" ({', '.join(sorted(own))})" if own else ": its hooks.home or its transcripts.dir says which that is")
+                          + ": an agent names files of its own and nobody else's")
+    return errors
+
+
 def _pack_agent(name, a, errors, newer=False, official=False):
     """The adapter of a coding agent a pack brings, checked and cut down to
     what bb-tty and bb-agent-hook read, or None: one reading for every
@@ -571,6 +632,12 @@ def _pack_agent(name, a, errors, newer=False, official=False):
         for name, v in under:
             if isinstance(v, str) and (v == own_home or v.startswith(own_home + "/")):
                 errors.append(f"{name} is read under the agent's own home ({own_home}) already: write it from that folder, without {own_home}/ in front")
+    # Every path a manifest names under the account's home is inside the
+    # agent's own folder there: the one its hooks or its conversations are
+    # in. A pack that named .ssh/config as its rules file, .bashrc as its
+    # hooks, or a key as the file its sign-out removes passed every check,
+    # and the file was written whole at each start.
+    errors.extend(_own_folder_errors(out))
     return out if len(errors) == bad else None
 
 

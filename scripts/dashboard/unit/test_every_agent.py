@@ -170,6 +170,31 @@ class OwnHome(unittest.TestCase):
         self.assertEqual(len(errors), 3, errors)
 
 
+class OwnFolder(unittest.TestCase):
+    def test_every_path_an_agent_names_is_inside_its_own_folder(self):
+        def said(change):
+            row = copy.deepcopy(CARRIED["codex"]["agent"])
+            change(row)
+            errors = []
+            self.assertIsNone(toolpacks._pack_agent("codex", row, errors, official=True), errors)
+            return " ".join(errors)
+        self.assertIn("agent.allow.file (.ssh/config) is outside", said(lambda r: r["allow"].update(file=".ssh/config")))
+        self.assertIn("agent.signin.flow.kept (.ssh/id_ed25519) is outside", said(lambda r: r["signin"]["flow"].update(kept=".ssh/id_ed25519")))
+        self.assertIn("agent.mcp.file (.claude.json) is outside", said(lambda r: r["mcp"].update(file=".claude.json")))
+        self.assertIn("agent.hooks.home (.ssh) is the agent's own folder", said(lambda r: r["hooks"].update(home=".ssh")))
+        self.assertIn("agent.hooks.home (.config) is the agent's own folder", said(lambda r: r["hooks"].update(home=".config")))
+        self.assertIn("agent.transcripts.dir (Documents/x) is the agent's own folder", said(lambda r: r["transcripts"].update(dir="Documents/x")))
+        for path, own in ((".codex/sessions", ".codex"), (".config/opencode", ".config/opencode"), (".local/share/opencode/x", ".local/share/opencode"),
+                          (".bashrc", ".bashrc"), (".ssh/config", ""), (".config", ""), ("bin/x", ""), (".aerie/x", "")):
+            self.assertEqual(toolpacks._own_folder(path), own, path)
+        # A file is inside the folder, never the folder's own name: .bashrc as
+        # both an agent's "folder" and its hooks file is refused.
+        out = {"hooks": {"file": ".bashrc"}, "transcripts": {"dir": ".bashrc"}}
+        self.assertTrue(any("agent.hooks.file (.bashrc) is outside" in e for e in toolpacks._own_folder_errors(out)))
+        # ...and the one file a program keeps beside its folder is its own.
+        self.assertEqual(toolpacks._own_folder_errors({"transcripts": {"dir": ".claude/projects"}, "mcp": {"file": ".claude.json"}}), [])
+
+
 class Names(unittest.TestCase):
     def test_no_two_agents_names_run_together_whatever_the_space_is_called(self):
         for bad in ("claude-2", "foo-bar", "Foo", "1ab", "a", "a" * 17, "foo.bar", "foo~2", "shell", "ctr", "node", "owner", "aerie"):

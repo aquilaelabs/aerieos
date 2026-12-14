@@ -619,6 +619,17 @@ pack's is ([Declared downloads](#declared-downloads)).
 }
 ```
 
+**Every path an agent names under the account's home is inside its own
+folder there.** The folder is the one its `hooks.home` or its
+`transcripts.dir` is in (`.kite` of `.kite/sessions`, `.config/kite` under a
+folder programs share), or the one its hooks file is inside. Its rules
+file, its sign-in, its MCP file, its plugins and a view's own folder are
+each in it; the one exception is a file a program keeps beside its folder
+under its name (`.kite.json` beside `.kite`). A manifest that names a file
+anywhere else (`.ssh/config`, `.bashrc`, another program's folder), or
+writes a path read under `hooks.home` with that home in front, is refused
+at install with the path named.
+
 | Key | What it says |
 |---|---|
 | `name`, `product`, `provider` | What the page calls it (Start, the dock, the Library card). |
