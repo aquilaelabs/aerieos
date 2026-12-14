@@ -128,9 +128,9 @@ def said_at(url, commit, sha256, folder, kind="pack", official=False):
 
 def _older(pin):
     """A pin as one of an entry's older pins is written: what moves with a
-    pin, its format said first and always. `pin` is a pin, or an entry
-    whose newest pin is meant."""
-    return {"format": packformat.of(pin), **{k: pin[k] for k in packformat.ENTRY_PIN if k in pin and k != "format"}}
+    pin, its format said first and always, and the proof of it where it
+    was walked. `pin` is a pin, or an entry whose newest pin is meant."""
+    return {"format": packformat.of(pin), **{k: pin[k] for k in (*packformat.ENTRY_PIN, "proof") if k in pin and k != "format"}}
 
 
 def entry_with(was, pin, own, tier, url, folder, topics=None, kinds=False):
@@ -167,7 +167,12 @@ def entry_with(was, pin, own, tier, url, folder, topics=None, kinds=False):
     elif had is not None and fmt > had:
         older = [_older(was), *older]
         said = f"pack format {had} to {fmt}: its format {had} pin is kept as an older one"
-    entry = {**{k: v for k, v in was.items() if k != "older" and (not newest or k not in (*packformat.ENTRY_PIN, "kind", "agent"))},
+    # A proof is of the pin that was walked: a newest pin at another commit
+    # is unproven until it is walked itself, and the entry's proven pin
+    # (`proven`, the one an install without the dev switch stays on) stands.
+    moved = newest and was.get("commit") != pin.get("commit")
+    entry = {**{k: v for k, v in was.items() if k != "older" and not (moved and k == "proof")
+                and (not newest or k not in (*packformat.ENTRY_PIN, "kind", "agent"))},
              # What the manifest gives an entry that it says once is its newest pin's manifest's.
              **({**pin, **own} if newest else {}),
              "name": own["name"], "url": was.get("url") or url, "path": folder, "tier": tier, "withdrawn": was.get("withdrawn") is True,

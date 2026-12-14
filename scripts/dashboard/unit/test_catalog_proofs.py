@@ -67,5 +67,34 @@ class Proofs(unittest.TestCase):
         self.assertTrue(packformat.unproven_ok())
 
 
+class Moved(unittest.TestCase):
+    """A proof is of the pin that was walked: the entry writer takes it off
+    a pin that moves and leaves the proven pin."""
+
+    def write(self, was, commit, fmt=None):
+        import catalogentry                                     # noqa: PLC0415
+        new = {"format": packformat.FORMAT if fmt is None else fmt, "commit": commit, "sha256": "c" * 64}
+        return catalogentry.entry_with(was, new, {"name": was["name"]}, "official", was["url"], was["path"])[0]
+
+    def test_a_moved_pin_says_no_proof_and_the_proven_pin_stands(self):
+        was = entry("x", commit=WAS, proof=PROOF, proven=pin(WAS, proof=PROOF))
+        got = self.write(was, NEW)
+        self.assertNotIn("proof", got)
+        self.assertEqual(got["proven"], pin(WAS, proof=PROOF))
+        self.assertEqual(got["commit"], NEW)
+
+    def test_an_entry_written_again_at_its_own_pin_keeps_its_proof(self):
+        was = entry("x", commit=WAS, proof=PROOF, proven=pin(WAS, proof=PROOF))
+        self.assertEqual(self.write(was, WAS)["proof"], PROOF)
+
+    def test_a_pin_kept_as_an_older_one_keeps_its_proof(self):
+        was = entry("x", commit=WAS, proof=PROOF)
+        was["format"] = packformat.FORMAT - 1
+        got = self.write(was, NEW)
+        self.assertNotIn("proof", got)
+        self.assertEqual(got["older"][0]["proof"], PROOF)
+        self.assertTrue(packformat.is_proven(got["older"][0]))
+
+
 if __name__ == "__main__":
     unittest.main()
