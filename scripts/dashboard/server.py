@@ -2954,7 +2954,8 @@ def tmux_sessions(kept=False):
             if agents.is_session(tmux_base(name)):
                 uid = tmux_owner(name) or (users.uid_of(users.get(users.owner_name() or "")) if users.owner_name() else "")
                 state, task = session_state(uid, name, info.get("title", ""))
-                row["claude"] = {"state": state, "task": task, "conv": AGENT_CONV.get((uid, tmux_base(name)), "")}
+                row["claude"] = {"state": state, "task": task, "conv": AGENT_CONV.get((uid, tmux_base(name)), ""),
+                                 "heard": turns.heard_at(f"{uid}~{tmux_base(name)}")}
             rows.append(row)
     return rows
 
@@ -3117,7 +3118,8 @@ def node_tmux_sessions():
                 # from the first turn and keeps.
                 task = projsessions.latest_task(who, stem, row["created"], agent.id,
                                                 agents.slot_of(tmux_base(real))) or task
-                row["claude"] = {"state": state, "task": task, "conv": AGENT_CONV.get((who, tmux_base(real)), "")}
+                row["claude"] = {"state": state, "task": task, "conv": AGENT_CONV.get((who, tmux_base(real)), ""),
+                                 "heard": turns.heard_at(f"{who}~{tmux_base(real)}")}
             rows.append(row)
     return rows
 

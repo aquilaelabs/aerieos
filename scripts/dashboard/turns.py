@@ -152,6 +152,14 @@ def heard(key):
                 w["quiet"] = 0
 
 
+def heard_at(key):
+    """When a hook of the session `key` last spoke to the controller, or 0:
+    what a session's row says of its guards, and what a walk reads to know
+    the hooks are run and not only written."""
+    with _lock:
+        return int(_heard.get(key, 0))
+
+
 def watch(node, present, heart, now=None):
     """A heartbeat of `node`: `present` the coding agents' sessions there (by
     tmux name), `heart` the ones working.
