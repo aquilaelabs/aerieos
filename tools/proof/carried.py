@@ -16,7 +16,6 @@ reason, and an install then keeps it only with its dev features on.
 """
 import json
 import os
-import shutil
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -47,7 +46,9 @@ def main(argv):
             print(f"carried: {name} is not proven by {path}: {why}", file=sys.stderr)
             return 1
         os.makedirs(DIR, exist_ok=True)
-        shutil.copyfile(path, os.path.join(DIR, f"{name}.json"))
+        # What the walk saw on the way stays with the walker (proofs.kept_form).
+        with open(os.path.join(DIR, f"{name}.json"), "w", encoding="utf-8") as f:
+            f.write(json.dumps(proofs.kept_form(result), indent=1) + "\n")
         print(f"carried: {name} is proven by {result['walk']}/{result['rev']} on {result['aerieos']}; kept as config/proofs/{name}.json")
         return 0
     if argv:

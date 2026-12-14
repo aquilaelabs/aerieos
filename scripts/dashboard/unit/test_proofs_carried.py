@@ -77,6 +77,18 @@ class Carried(Tree):
         self.keep("linnet")
         self.assertEqual(self.standing()["linnet"][0], "proven")
 
+    def test_a_kept_proof_holds_the_verdicts_and_nothing_the_walk_saw(self):
+        d = proofs.folder_digest(self.packs / "harrier")
+        raw = result("harrier", d, space="hello", ended=[[1, {"ok": True}]])
+        raw["steps"][1]["saw"] = {"said": "/workspace/.worktrees/hello/u_0a1b2c3d-harrier-2", "tail": ["ann@example.org"]}
+        raw["pack"]["node"] = "somebody's-machine"
+        kept = proofs.kept_form(raw)
+        self.assertEqual(proofs.refused(kept, "harrier", d), "", "it proves what the whole result proved")
+        text = json.dumps(kept)
+        for private in ("u_0a1b2c3d", "ann@example.org", "somebody's-machine", "hello"):
+            self.assertNotIn(private, text)
+        self.assertEqual(kept["steps"], [{"name": "start", "ok": True}, {"name": "tree", "ok": True}])
+
     def test_the_digest_is_the_one_a_carried_pack_is_kept_under(self):
         import hashlib                                          # noqa: PLC0415
         seen = hashlib.sha256()

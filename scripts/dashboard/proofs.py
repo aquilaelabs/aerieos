@@ -82,6 +82,19 @@ def refused(result, name, digest):
     return ""
 
 
+def kept_form(result):
+    """A walk's result as a proof keeps it: the walk, the build, when, the
+    pack walked and each step's verdict. What the walk saw on the way (a
+    terminal's rows, a session's rows, the node's and the account's names)
+    is the walker's own evidence and stays with them: a kept proof is read
+    by everybody who reads the tree."""
+    pack = result.get("pack") if isinstance(result.get("pack"), dict) else {}
+    return {"walk": result.get("walk"), "rev": result.get("rev"), "agent": result.get("agent"), "at": result.get("at"),
+            "aerieos": result.get("aerieos"), "ok": result.get("ok"),
+            "steps": [{"name": s.get("name"), "ok": s.get("ok")} for s in result.get("steps") or [] if isinstance(s, dict)],
+            "pack": {k: pack.get(k) for k in ("program", "installed", "url", "commit", "path", "bundled") if k in pack}}
+
+
 def carried(folder, proofs=DIR):
     """Each carried agent's standing, [(name, state, words)]: `proven` with
     the build its walk ran on, `dev-only` with the reason carried.json

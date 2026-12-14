@@ -42,7 +42,7 @@ export default async function drive(page, { url }) {
   await page.goto(base + '/#/spaces');
   await page.waitForTimeout(1500);
   // The build walked: its version, with its commit where the image says one.
-  out.aerieos = await page.evaluate(() => [state?.image?.version, (state?.image?.rev || '').slice(0, 12)].filter(Boolean).join('+'));
+  out.aerieos = await page.evaluate(() => { const v = state?.image?.version || '', r = (state?.image?.rev || '').slice(0, 12); return v.includes('+') || !r ? v || r : `${v}+${r}`; });
 
   // What is walked: the pack as this install keeps it (the commit it is
   // pinned to, or the digest of the folder a release carries) and the
