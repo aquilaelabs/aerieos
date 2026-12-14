@@ -69,10 +69,16 @@ class Known(unittest.TestCase):
         self.assertEqual(server.AGENT_CONV, {("u_2", "codex-app"): "ok-1"})
 
     def test_a_session_ended_drops_its_conversation(self):
-        server.agent_conv_set("app", "u_1", "codex", 1, "abc-123")
+        # Another account's session carries its prefix, the owner's none:
+        # a bare name ended is the owner's record gone, as the rows read
+        # it, where it outlived every session the owner ended.
+        server.agent_conv_set("app", "u_0a1b2c3d", "codex", 1, "abc-123")
+        server.agent_conv_set("app", "u_owner", "codex", 2, "abc-456")
         name = server.tmux_name(server.agents.session_name("codex", "app", 1))
-        with mock.patch.object(server, "tmux_owner", lambda s: "u_1"):
-            server.agent_conv_drop(name)
+        with mock.patch.object(server.users, "owner_uid", lambda: "u_owner"):
+            server.agent_conv_drop("u_0a1b2c3d~" + name)
+            self.assertEqual(server.AGENT_CONV, {("u_owner", name + "~2"): "abc-456"})
+            server.agent_conv_drop(name + "~2")
         self.assertEqual(server.AGENT_CONV, {})
         self.assertEqual(Path(self.tmp / server.AGENT_CONV_FILE).read_text().strip(), "[]")
 

@@ -2380,8 +2380,13 @@ def agent_conv_clear(project, uid, agent, slot):
 
 
 def agent_conv_drop(session):
-    """A session ended by its name, whoever's: its conversation runs nowhere."""
-    if AGENT_CONV.pop((tmux_owner(session) or "", tmux_base(session)), None) is not None:
+    """A session ended by its name, whoever's: its conversation runs nowhere.
+    The owner's sessions carry no account prefix, so a bare name is the
+    owner's, as the rows read it; keyed on the prefix alone, the owner's
+    record outlived every session they ended, and its conversation was
+    refused as running until a fresh start in that slot."""
+    owner = tmux_owner(session) or users.owner_uid()
+    if AGENT_CONV.pop((owner, tmux_base(session)), None) is not None:
         _agent_conv_save()
 
 
