@@ -590,7 +590,7 @@ if (named){
 // Resume lists the agent Start has picked: another agent picked never
 // offers Claude's conversations, only its own, or says it has none yet
 // with the way to all of them.
-{
+await section("Resume lists the agent Start has picked", async () => {
   const other = await phone.evaluate(async () => {
     const m = () => document.querySelector('.resumemenu');
     const opts = () => [...(m()?.querySelectorAll('#rmConvSel option') || [])].map(o => o.textContent);
@@ -616,12 +616,12 @@ if (named){
   ok(other.other && other.same.length && other.same.every(o => / · Claude · /.test(o)) && other.opts.every(o => o.includes(` · ${other.other} · `))
      && (other.opts.length || (other.state.includes(`No ${other.other} conversation here yet: one started here is kept to go on with.`) && other.all)) && other.back === other.same.length,
      `phone: Resume lists only the agent Start has picked: another agent shows its own or says it has none yet, never Claude's (${JSON.stringify(other)})`);
-}
+});
 // A Resume press from the Sessions view on another agent's row turns
 // Start to that agent, so the band is its own and never another agent's
 // newest picked in its place; an agent not on the node is said and the
 // chooser is not left open on another.
-{
+await section("A Resume press from the Sessions view turns Start to the row's agent", async () => {
   const r = await phone.evaluate(async () => {
     const m = () => document.querySelector('.resumemenu');
     const p = state.projects.find(x => x.name === 'alpha'), n = (p?.session_nodes || []).find(x => x.where === 'node');
@@ -648,7 +648,7 @@ if (named){
   ok(r.skip || (r.on.agent !== 'claude' && r.on.open && r.on.opts.length === 0 && r.on.state.startsWith(`No ${r.other} conversation here yet`)
      && !r.off.open && r.off.said.some(([t, bad]) => bad && /is not installed on|is not on/.test(t))),
      `phone: Resume from the Sessions view on another agent's row turns Start to that agent and shows its own band, and one not on the node is said, not another agent's conversation (${JSON.stringify(r)})`);
-}
+});
 // ...where it can be seen. Pressing Claude on a project whose session has
 // ended opens this and NOTHING ELSE, so one drawn out of sight is a press
 // with no visible result, which is what bug #65 was reported as. It is a
