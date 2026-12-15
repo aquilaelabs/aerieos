@@ -5,6 +5,7 @@
 ### Added
 
 - The Library lists a catalog entry only at a pin that was proven by a walk on a running AerieOS, once the catalog records proofs: a newer pin nobody has walked is left for the proven one, and an entry never proven is not listed. An install started with the dev switch lists them too, marked unproven (03b5314)
+- Pack framework 7.10, for whoever writes a pack: a toolchain or a tool pack can show itself working with `use` in its bbtool.json (one to four real uses, each the files it starts from, the words it runs and what it prints, run in a session after the install by the walk that proves an entry), and a Docker app can say how to tell it is working with `check` in its bbapp.json (a path and the statuses that mean it answers, a port that takes a connection, or a sentence for an app that answers nothing); both are optional, and an AerieOS from before them takes the entry and leaves them out (HASHHASH)
 
 ### Changed
 

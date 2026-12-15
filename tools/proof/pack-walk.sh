@@ -7,8 +7,10 @@
 #
 #   WALK_USER=NAME WALK_PASS=WORD tools/proof/pack-walk.sh [--fresh|--update] URL NAME SPACE [OUT.json]
 #
-# NAME is the entry's name (jdk, android:emulator). Its use is read from
-# config/proofs/uses.json; --fresh removes the copy on the node first, so
+# NAME is the entry's name (jdk, android:emulator). Its uses are its own
+# manifest's (`use`, which the Library's row carries), and for an entry
+# whose manifest carries none the one config/proofs/uses.json names;
+# --fresh removes the copy on the node first, so
 # the install itself is walked and not the copy already there, and --update
 # takes the Library's Update of a copy that is behind. The result
 # file is what a proof keeps; the exit status is its verdict.
@@ -19,7 +21,7 @@ while [ "${1:-}" = "--fresh" ] || [ "${1:-}" = "--update" ]; do
     [ "$1" = "--fresh" ] && fresh=1 || update=1
     shift
 done
-[ $# -ge 3 ] || { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[ $# -ge 3 ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 : "${WALK_USER:?the account that walks (WALK_USER)}" "${WALK_PASS:?its password (WALK_PASS)}"
 url="$1" name="$2" space="$3"
 out="${4:-$(mktemp -d)/pack-walk-${name//:/-}.json}"

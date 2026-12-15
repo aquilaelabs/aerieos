@@ -130,8 +130,13 @@ answers, and the platform the file is for:
 ```
 
 A download that names a `platform` is fetched on that platform alone:
-`linux/amd64`, `linux/arm64`, `darwin/arm64`, or `linux/*` for any
-architecture of a system. One that names none is for every platform. Two
+`linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, or `linux/*`
+or `darwin/*` for any architecture of a system. A download built against
+musl and not glibc says `linux-musl/amd64`, `linux-musl/arm64` or
+`linux-musl/*`, which a download's `platform` takes and a manifest's
+`platforms` does not: a pack says where it works by system and
+architecture, and each of its downloads may say which build it is. One
+that names none is for every platform. Two
 whose platforms can never be the same machine may be kept under one name,
 as above, so the install script reads one path. A download with a `sha256`
 and no `platform` is all pack format 3 asks for; `platform` is format 5's.
@@ -944,6 +949,7 @@ on its Details what that install leaves out.
 | 7.7 | A coding agent whose conversation log is written one row a step (`agent.log` `steps`: a person's input, the model's reply with its tool calls, and each call's result after it, as Gemini's Antigravity writes them), so its conversations are listed and resumed. | Takes the entry and leaves the log out: that agent's conversations are not listed or resumed there. | 0.9.0-dev.7369 |
 | 7.8 | A coding agent whose resume words name the session's tree (`{tree}` in `agent.launch.resume.args`), for a program that otherwise asks at the keyboard which directory a conversation recorded in another goes on in, as Codex CLI does when a conversation moves between a person's sessions (`-C`). | Refuses that agent's manifest where `{tree}` stands, so the entry's earlier pin is the one it installs. | the release after 0.9.0-dev.7369 |
 | 7.9 | A coding agent whose program goes on with a conversation only in the tree it was recorded in (`agent.launch.resume.same_tree`), as Grok's does: Resume opens such a conversation in the session whose tree it was recorded in, and a resume asked for in another is refused in a sentence. And an index whose pins carry their proofs (`proofs`, a pin's `proof`, an entry's `proven` pin): a pin nobody has proven is listed only on an install started with the dev switch, marked unproven, and every other install stays on the entry's proven pin. | Refuses that agent's manifest where `same_tree` stands, so the entry's earlier pin is the one it installs; reads every pin as it did, proven or not. | the release after 0.9.0-dev.7385 |
+| 7.10 | A toolchain or a tool pack that shows itself working (`use`: up to four real uses of it, each the files it starts from, the words it runs and what it prints, [Showing that it works](#showing-that-it-works)), run in an empty folder of a session after the install by the walk that proves an entry, where its `verify` says only that the tool is there. And a Docker app that says how to tell it is working (`check`: the port, the path and the statuses that mean it answers, a port that takes a connection, or a sentence for an app that answers nothing, [Docker apps in the catalog](#docker-apps-in-the-catalog)). | Takes the entry and leaves both out: nothing of an install reads either. | the release after 0.9.0-dev.7385 |
 
 ### What an entry is
 
@@ -1482,9 +1488,10 @@ it as it starts (docs/image.md).
 ### Docker apps in the catalog
 
 An entry of `"kind": "app"` is a Docker app: its folder holds `bbapp.json`
-(`name`, `label`, `about`, `port`, `maker`, `platforms`, `license`, an
-optional `icon`, a PNG, WebP or SVG file in the folder held to a pack's
-rules, and from pack format 4 its own `fields`, `network` and `going`,
+(`name`, `label`, `about`, `port`, `maker`, `platforms`, `license`,
+`compose`, an optional `icon`, a PNG, WebP or SVG file in the folder held
+to a pack's rules, from pack format 4 its own `fields`, `network` and
+`going`, and from framework 7.10 its `check`,
 [A Docker app](submitting.md#a-docker-app)) and `compose.yml` beside it,
 the compose held to what an app of your own is held to (every image held
 by its digest or pinned to a tag that is not latest, never built, only the
@@ -1498,6 +1505,48 @@ app and opens New container on its panel, on the Library's node when that
 node runs Docker (the card says when it does not); from then on New
 container offers it to everyone, and each Create makes another container
 of it, which keeps beside its compose file which app it was made from.
+
+`license` is what the app is under, `{"label", "url"}`: its license's name
+and an `https` link to its text. `compose` names the compose file,
+`"compose.yml"`: the file is read by that name from the app's folder
+whatever the key says, so it says that name.
+
+**How to tell it is working.** A container that started says nothing of
+whether the app in it answers. From framework 7.10 an app says how to
+tell, in `check`, which the walk that proves an entry asks once its
+container runs:
+
+```json
+"framework": "7.10",
+"port": 8096,
+"check": {"how": "http", "port": 8096, "path": "/health", "status": [200], "within": 180}
+```
+
+| `how` | What is asked | Its keys |
+|---|---|---|
+| `http` | A GET of `path` on `port` answers one of the statuses in `status`. | `port`; `status`, 1 to 8 whole numbers from 100 to 599, each once; `path`, starting with `/`, with no spaces, up to 200 characters (`/` when left out); `within` |
+| `tcp` | `port` takes a connection: for an app that speaks no HTTP, a database or a broker. | `port`; `within` |
+| `none` | Nothing: the app answers on no port. | `says`, one sentence of up to 200 characters saying so |
+
+`port` is the app's own `port`, or one its compose publishes: a number
+written there, or the default of the `port` field that fills it. The app's
+own `port` stands for whichever port New container gives the container, so
+a check written against 8096 is asked on the port a person picked. An app
+on the machine's own network (`"network": "host"`) is asked on its own
+`port` alone. `within` is the seconds the app may take to answer once its
+container runs, 1 to 600, and 120 when left out; say more for an app that
+builds a database on its first start. A status of 401 or 302 belongs in
+`status` where that is what a working app answers a stranger with:
+
+```json
+"check": {"how": "http", "port": 8080, "path": "/", "status": [200, 302, 401]}
+```
+
+A key of another `how` is refused (a `path` beside `tcp`), and so is a
+`check` in a manifest that says an earlier framework than 7.10. `check` is
+optional, and no install reads it: an app with none is installed as ever,
+and the walk asks it for `/` on its ports and takes any answer but a
+server's own error.
 
 Every Docker app comes this way: AerieOS ships none of its own. An install
 that has read no index of the catalog (it cannot reach it and holds no
@@ -1591,18 +1640,19 @@ the scripts it runs:
 
 | Field | What it is |
 |---|---|
-| `name` | The pack's name, 2 to 40 of `a-z`, `0-9` and `-`. It is the toolchain's name and the word after `aerie tool`, and it cannot be a shipped toolchain's. |
+| `name` | The pack's name, 2 to 40 of `a-z`, `0-9` and `-`, starting with a letter. It is the toolchain's name and the word after `aerie tool`, so it cannot be a shipped toolchain's, nor one of the words `aerie tool` keeps for itself: `graphics`, `diagrams`, `docs`, `office`, `sound`, `search` and `install`. |
 | `label`, `about` | What the Library and the Installed page show. |
 | `notes` | Optional, framework 5.5. Where your tool's maker publishes its notes for a version, so an update can show what changed ([What an update changed](#what-an-update-changed)). |
 | `kind` | Optional, framework 5.5. What the entry is, in one word every page reads: `toolchain` (a compiler, an SDK or a runtime that sessions build with) or `pack` (tools and verbs for sessions), your choice between the two; left out, it is `pack`. A manifest with an `agent` block is `agent`, a Docker app's `bbapp.json` is `app`, and a word that is not what the manifest carries is refused ([What an entry is](#what-an-entry-is)). |
 | `format` | The pack format the manifest needs, a whole number; left out, it is 1. Say the number of the newest thing you use that an older AerieOS could not run ([The format, and what it promises](#the-format-and-what-it-promises)). |
 | `framework` | The framework's version the manifest is written for, as `"2.1"`: the newest thing it uses, whichever number brought it ([The framework's version](#the-frameworks-version)). |
-| `platforms` | Where it works, as `linux/amd64`, `linux/arm64`, `darwin/arm64` and so on; `linux/*` or `darwin/*` for any architecture of that system. A bare `*` is refused. |
+| `platforms` | Where it works, each one of `linux/amd64`, `linux/arm64`, `darwin/amd64` and `darwin/arm64`, or `linux/*` or `darwin/*` for any architecture of that system. A bare `*` is refused, and so is `linux-musl/...`, which only a download's own `platform` says ([Declared downloads](#declared-downloads)). |
 | `terms` | The licenses or agreements it is under, each a label of up to 240 characters and a link, shown on its page in the Library. A label that is a sentence of its own, ending in its period (an attribution its maker asks to be shown as written, as for a logo), is said whole after the others. A longer label is cut, never refused. |
 | `install.fetch` | Pack format 3. The downloads the install takes from somewhere else, up to 256, each `{"url", "sha256", "to"}`: an `https` address, the sha256 of what it answers, and the file inside the pack it is kept as. AerieOS fetches each and holds it to its sha256 before any step runs, and a download that answers anything else installs nothing ([Declared downloads](#declared-downloads)). |
 | `install.lock` | Pack format 5. What the install asks a package manager for, up to four, each `{"kind", "to", "requirements"}`: `pip` or `npm`, the directory inside the pack the manager's files are kept in, and what it is asked for; pip adds `python` and `for`. The files themselves are rows of `install.fetch` under that directory, and no install reads the lock ([Declared downloads](#declared-downloads)). |
 | `install.steps` | What runs after the repository is fetched into the store, each a list of words; `{dir}` is the pack's directory. A pack that declares no downloads fetches its binaries here; one that declares them (`install.fetch`) unpacks and builds here, with no network. |
-| `install.verify` | One command that must succeed for the install to count. |
+| `install.verify` | One command that must succeed for the install to count, a list of words like a step; `{dir}` is the pack's directory. It says the tool is there, which is not that it can be used: that is `use`'s to show. |
+| `use` | Optional, framework 7.10, a toolchain's or a tool pack's. One to four real uses of the tool, each `{"about", "files", "run", "expect"}`, run in an empty folder of a session after the install by the walk that proves an entry ([Showing that it works](#showing-that-it-works)). |
 | `install.local_disk` | Optional, framework 5.3. One sentence saying why the tool cannot run from a network share (a lock a share refuses, a database it keeps in its own folder). Most tools never need it. Where a node's toolchain store is a share, a tool that says this is kept on the node's own disk instead, mounted at its place in the store, so nothing else about the pack changes; where the store is a disk of the node's own it goes in the store like any other. An install that ran out its time on a store that is a share says so, and names this field. |
 | `layout` | `bin`: directories inside the pack to put on `PATH`. `env`: variables to set, each a path inside the pack or `=VALUE`, each name held to [the one rule for a variable an entry sets](#a-variable-an-entry-sets). `tool`: a file whose presence means it is installed. |
 | `system.apt`, `system.dnf`, `system.pacman`, `system.zypper`, `system.apk` | The system packages the node needs, in each package manager's own names, installed first where the node lets AerieOS administer it. A name is a package's name and nothing a package manager reads as more: letters, digits and `.` `+` `:` `_` `-`, starting with a letter or a digit and never ending in `-`, which to apt asks to remove it (`g++` and `gcc-c++` are names); alternatives are written `NAME|NAME`, and the node installs the first its release carries. A node's family installs its own manager's list; a pack that names lists, but none for a node's manager, is not offered on that node, its card and an Install there saying which managers it names. A pack with no system packages fits every family. |
@@ -1612,6 +1662,58 @@ the scripts it runs:
 | `config` | What it asks for on each node: a list of fields, each `{name, label, kind, help, required, env, scope}`, the kind one of `secret`, `text`, `choice` (with `choices`), `list` (with `fields`, rows of them), `switch` or `projects`. The Installed page draws them as Configure on the pack's row for the node picked; the answers are kept on the controller, a secret sealed and never shown again, and handed to the node, where a field with `env` reaches the pack's verbs as that environment variable (a switch as `1` or empty, a list as JSON). `scope` is `node` (the default: one answer for everybody on that node, set by whoever may Configure there) or `person`: each person's own, set under **Yours** on the same row by anyone who works on that node's spaces, a secret sealed under their own key, written into their home on the node and read by their sessions' verbs over the node's answer. |
 | `guidance` | A Markdown file in the repository telling a session, whichever coding agent runs it, when and how to use the pack. It reads it with `aerie help tool-NAME`. |
 | `icon` | Optional: a PNG, WebP or SVG file in the repository, at most 64 KB, which its Library card shows in place of its kind's glyph. It is read at the commit the pack is kept at, and refused with the pack when it is not the image its name says. It is shown as an image and nothing else, so an SVG's scripts never run. A pack without one keeps its kind's glyph. |
+
+### Showing that it works
+
+`install.verify` passes when the tool is there. A compiler can answer
+`--version` and still build nothing, for want of a linker or a standard
+library the install never unpacked. So a toolchain or a tool pack says how
+it is used, in `use` at the top of its manifest (framework 7.10), and the
+walk that proves an entry on a real node runs each use after the install:
+
+```json
+"framework": "7.10",
+"use": [
+  {"about": "Compiles a program and runs it.",
+   "files": {"main.go": "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(6 * 7) }\n"},
+   "run": ["go", "run", "main.go"],
+   "expect": {"stdout": "42"}},
+  {"about": "Builds a module that has a test, and runs the test.",
+   "files": {"go.mod": "module example.com/use\n\ngo 1.22\n",
+             "twice.go": "package use\n\nfunc Twice(n int) int { return n * 2 }\n",
+             "twice_test.go": "package use\n\nimport \"testing\"\n\nfunc TestTwice(t *testing.T) {\n\tif Twice(21) != 42 {\n\t\tt.Fatal(Twice(21))\n\t}\n}\n"},
+   "run": ["go", "test", "./..."]}
+]
+```
+
+| Key | What it is |
+|---|---|
+| `about` | One sentence saying what the use shows, up to 200 characters. |
+| `files` | Optional. The files the use starts from, up to 8, each a name inside the use's folder and its text. A name is a path of letters, digits, `.`, `_`, `-` and `/`, with no `/` in front and no `..`; the files of all a manifest's uses are 16 KB together at most. |
+| `run` | The words of one command, up to 32, never a line a shell reads. `{dir}` is the pack's directory, as in `install.verify`, and the one name its words take. |
+| `expect` | Optional: `{"stdout": text}`. What the command prints on its standard output has to equal it, once the blank space around both is taken off, so `text` is written with none around it. |
+
+Each use is run in an empty folder of its own, in a session on the node
+the tool was installed on, with that session's `PATH` and the variables
+the pack's `layout.env` sets: a use finds the tool the way a session does,
+which is the point. It has to exit 0, and where it says `expect`, print
+what it expects. Nothing is kept between one use and the next.
+
+A use is a real use, so one whose `run` is the manifest's `install.verify`
+again is refused. A use that takes more than one command carries a script
+among its `files` and runs that, the words still handed over one by one:
+
+```json
+{"about": "Converts a page to PDF.",
+ "files": {"page.html": "<h1>Title</h1>\n",
+           "use.sh": "hexkit-pdf page.html -o page.pdf\ntest -s page.pdf\n"},
+ "run": ["sh", "-e", "use.sh"]}
+```
+
+`use` is optional in a manifest, and no install reads it: a pack that says
+it is installed exactly as one that does not. A coding agent's manifest
+and a service's carry none, each being proven by a walk of its own. A
+manifest that says `use` says `"framework": "7.10"` or later.
 
 ### Verbs
 

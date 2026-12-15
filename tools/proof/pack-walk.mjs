@@ -11,15 +11,56 @@
 //              the node's row says it is there; with WALK_FRESH it is
 //              removed first, so the install itself is what is walked
 //   checked    the row says how its download was checked when installed
-//   use        one real use of it (WALK_USE, a shell line) run in an empty
-//              folder of a shell of the space on that node exits 0
+//   use        it is used for real, in a shell of the space on that node:
+//              each use its own manifest carries (the row's `use`,
+//              framework 7.10) in an empty folder of its own, its files
+//              written, its words run as they stand, exit 0 and what it
+//              prints held to what it expects; or, for an entry whose
+//              manifest carries none, WALK_USE, a shell line, in an empty
+//              folder
 //
 // What it is told, all by environment: WALK_NAME, WALK_SPACE, WALK_USER,
-// WALK_PASS, WALK_OUT (the result file), WALK_USE, WALK_FRESH (1 to remove
+// WALK_PASS, WALK_OUT (the result file), WALK_USE (the use of an entry whose
+// manifest carries none), WALK_FRESH (1 to remove
 // it first), WALK_UPDATE (1 to take the Library's Update of a copy that is
 // behind), WALK_INSTALL_S (seconds an install may take, 1800), WALK_USE_S
 // (seconds the use may take, 300).
 import fs from 'node:fs';
+
+// What runs a manifest's uses on the node: handed the uses as a file of
+// JSON and the seconds each may take, it gives each an empty folder, writes
+// its files there, runs its words as the list they are (no shell reads
+// them) and holds what it prints to what it expects. It stops at the first
+// that misses, and its last line is the walk's mark with that use's exit.
+const RUNNER = `import base64, json, os, subprocess, sys, tempfile
+uses = json.loads(base64.b64decode(open(sys.argv[1]).read()))
+code = 0
+for n, u in enumerate(uses, 1):
+    d = os.path.realpath(tempfile.mkdtemp(prefix="walkuse-"))
+    out = err = ""
+    try:
+        for name, text in (u.get("files") or {}).items():
+            p = os.path.realpath(os.path.join(d, name))
+            if not p.startswith(d + os.sep):
+                raise OSError(name + " is outside the folder")
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(text)
+        r = subprocess.run(u["run"], cwd=d, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=float(sys.argv[2]))
+        code, out, err = r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+    except subprocess.TimeoutExpired:
+        code, err = 124, "it ran out its time"
+    except OSError as e:
+        code, err = 127, str(e)
+    want = (u.get("expect") or {}).get("stdout")
+    if code == 0 and want is not None and out.strip() != want.strip():
+        code, err = 90, "it printed " + repr(out.strip()[:120]) + " where " + repr(want.strip()[:120]) + " is expected"
+    print("use %d of %d (%s): exit %d" % (n, len(uses), u.get("about", ""), code))
+    if code:
+        print("\\n".join((err or out).strip().splitlines()[-4:]))
+        break
+print("WALK" + "USE=%d=" % code)
+`;
 
 export default async function drive(page, { url }) {
   const base = new URL(url).origin;
@@ -101,19 +142,38 @@ export default async function drive(page, { url }) {
     const v = r.verified, held = r.held || {};
     step('checked', (!!v && !!v.algo && v.algo !== 'none') || held.word === 'installer',
       { algo: v?.algo || '', where: String(v?.where || v?.why || '').slice(0, 160), held: held.word || '', said: held.word === 'installer' ? String(held.why || '').slice(0, 200) : '' });
-    if (!use) { step('use', false, { said: 'no use is named for it (config/proofs/uses.json)' }); return; }
-    // One real use, in an empty folder of a shell of the space on the node.
+    // Its own uses, as the row carries them from its manifest, with the
+    // pack's directory on the node in {dir}'s place; an entry whose
+    // manifest carries none is used as config/proofs/uses.json says.
+    const own = Array.isArray(r.use) && r.use.length ? r.use : null;
+    out.use_from = own ? 'manifest' : 'config/proofs/uses.json';
+    if (!own && !use) { step('use', false, { said: 'its manifest carries no use, and none is named for it (config/proofs/uses.json)' }); return; }
+    if (own && !r.path && own.some(u => u.run.some(w => w.includes('{dir}')))) { step('use', false, { said: 'a use names {dir}, and the row says no path for the pack on the node' }); return; }
     await page.evaluate((s) => newShell(s), space);
     await page.waitForSelector('.xterm', { state: 'attached', timeout: 20000 });
     await page.waitForTimeout(8000);
     await page.evaluate(() => { const all = [...document.querySelectorAll('.xterm-helper-textarea')]; all[all.length - 1]?.focus(); });
-    const b64 = Buffer.from(use + '\n').toString('base64');
-    await page.keyboard.type(`clear; d=$(mktemp -d) && cd "$d" && echo ${b64} | base64 -d > use.sh && { bash -e use.sh > out 2>&1; echo WALKUSE=$?=; tail -n 4 out; }`, { delay: 3 });
-    await page.keyboard.press('Enter');
-    const t0 = Date.now(); let seen = await rows();
-    while (!seen.some(l => /WALKUSE=\d+=/.test(l)) && Date.now() - t0 < useS) { await page.waitForTimeout(2000); seen = await rows(); }
+    const line = async (text) => { await page.keyboard.type(text, { delay: 1 }); await page.keyboard.press('Enter'); await page.waitForTimeout(150); };
+    if (own) {
+      // Nothing of the manifest is a word of a line the shell reads: the
+      // uses and the runner go over as base64 (letters, digits, + / =), in
+      // pieces short enough for a terminal's line, and the runner is
+      // handed the file.
+      const put = async (file, text) => { const b = Buffer.from(text).toString('base64');
+        for (let i = 0; i < b.length; i += 900) await line(`printf %s ${b.slice(i, i + 900)} >> ${file}`); };
+      const sent = own.map(u => ({ about: u.about, files: u.files || {}, run: u.run.map(w => w.split('{dir}').join(r.path || '')), ...(u.expect ? { expect: u.expect } : {}) }));
+      await line('d=$(mktemp -d) && cd "$d"');
+      await put('run.b64', RUNNER);
+      await put('uses.b64', JSON.stringify(sent));
+      await line(`clear; base64 -d run.b64 > run.py && python3 run.py uses.b64 ${Math.round(useS / 1000)}`);
+    } else {
+      const b64 = Buffer.from(use + '\n').toString('base64');
+      await line(`clear; d=$(mktemp -d) && cd "$d" && echo ${b64} | base64 -d > use.sh && { bash -e use.sh > out 2>&1; echo WALKUSE=$?=; tail -n 4 out; }`);
+    }
+    const t0 = Date.now(), most = useS * (own ? own.length : 1); let seen = await rows();
+    while (!seen.some(l => /WALKUSE=\d+=/.test(l)) && Date.now() - t0 < most) { await page.waitForTimeout(2000); seen = await rows(); }
     const hit = seen.find(l => /WALKUSE=\d+=/.test(l)) || '';
-    step('use', /WALKUSE=0=/.test(hit), { said: hit, tail: seen.slice(-6).map(l => l.slice(0, 200)) });
+    step('use', /WALKUSE=0=/.test(hit), { said: hit, from: out.use_from, uses: own ? own.map(u => u.about) : [], tail: seen.slice(-8).map(l => l.slice(0, 200)) });
     await page.keyboard.type('exit', { delay: 3 }); await page.keyboard.press('Enter');
     await page.waitForTimeout(1500);
     out.ok = out.steps.every(s => s.ok);

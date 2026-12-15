@@ -60,7 +60,7 @@ import re
 FORMAT = 7
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 9
+MINOR = 10
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -92,6 +92,11 @@ ADDED = {
             "(agent.launch.resume.same_tree), which Resume then opens in that tree's session and in no other; and an "
             "index whose pins carry their proofs (proofs, a pin's proof, an entry's proven pin), read so that a pin "
             "nobody has proven reaches only an install started with the dev switch",
+    (7, 10): "a toolchain or a tool pack that shows itself working (use: up to four real uses of it, each the files it "
+             "starts from, the words it runs and what it prints, run in an empty folder of a session after the install), "
+             "where its verify says only that it is there; and a Docker app that says how to tell it is working (check: "
+             "the port, the path and the statuses that mean it answers, a port that takes a connection, or a sentence "
+             "for one that answers nothing)",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -950,6 +955,7 @@ KEYS = {
     "guidance": None, "icon": None,
     "config": [_CONFIG_FIELD],
     "notes": {"url": None, "from": None, "file": None},
+    "use": [{"about": None, "files": OWN, "run": None, "expect": {"stdout": None}}],
     "agent": {
         "name": None, "product": None, "provider": None, "command": None,
         # How it is launched (pack format 6, agentwords.launch_checked)...
@@ -1031,6 +1037,214 @@ def files_checked(raw, what="source.files"):
     if sum(len(t.encode()) for t in raw.values()) > FILES_MAX:
         return {}, [said]
     return dict(raw), []
+
+
+# ---- an entry shown working -----------------------------------------------------
+# An install's verify says the tool is there (rustc --version), which is not
+# that it can be used (a linker missing, and nothing builds). So a toolchain
+# or a tool pack carries its own proof of use, and a Docker app says how to
+# tell it is working: both read by the walk that proves an entry on a real
+# node (tools/proof), and by no install.
+#
+# `use`, at the top of a bbtool.json (framework 7.10): up to USE_MOST uses,
+# each
+#
+#   {"about": "Compiles and runs a program.",
+#    "files": {"main.go": "package main\n..."},
+#    "run": ["go", "run", "main.go"],
+#    "expect": {"stdout": "42"}}
+#
+# `about` is one sentence saying what the use shows. `files` (optional) are
+# the files it starts from, each a name inside the folder and its text.
+# `run` is the words of one command, never a line a shell reads, {dir} the
+# pack's own directory as install.verify takes it. `expect` (optional)
+# holds what it prints: `stdout`, which the command's standard output must
+# equal once the blank space around both is taken off. Each use is run in
+# an empty folder of its own, in a session on the node, with that session's
+# PATH and the pack's layout.env, and must exit 0.
+USE_MOST = 4
+USE_ABOUT_MAX = 200
+USE_WORDS, USE_WORD_MAX = 32, 400
+USE_FILES_MOST, USE_FILES_MAX = 8, 16 * 1024
+USE_STDOUT_MAX = 2000
+USE_KEYS = ("about", "files", "run", "expect")
+USE_PLACEHOLDERS = ("{dir}",)
+
+
+def _text_ok(v, most):
+    """Text a use carries: printable, with its newlines and tabs."""
+    return isinstance(v, str) and len(v) <= most and all(c.isprintable() or c in "\n\t" for c in v)
+
+
+def use_checked(raw, verify=None, what="use"):
+    """A manifest's `use` held to its shape: (clean, errors). `verify` is
+    the manifest's install.verify as written, which no use may repeat: a
+    use shows the tool working, which its verify does not."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= USE_MOST or not all(isinstance(u, dict) for u in raw):
+        return [], [f"{what} lists 1 to {USE_MOST} uses of the tool, each {{about, files, run, expect}}: about and run in every one"]
+    out, errors, size = [], [], 0
+    for i, u in enumerate(raw, 1):
+        at = f"{what} {i}"
+        about = " ".join(u["about"].split()) if isinstance(u.get("about"), str) else ""
+        if not 1 <= len(about) <= USE_ABOUT_MAX or not about.isprintable():
+            errors.append(f"{at}: about says what the use shows, one sentence of up to {USE_ABOUT_MAX} characters")
+        run = u.get("run")
+        if not isinstance(run, list) or not 1 <= len(run) <= USE_WORDS \
+                or not all(isinstance(w, str) and w and _text_ok(w, USE_WORD_MAX) for w in run):
+            errors.append(f'{at}: run is the words of one command, never a line a shell reads, as ["go", "run", "main.go"]: '
+                          f"up to {USE_WORDS} words of up to {USE_WORD_MAX} characters each")
+            run = []
+        odd = sorted({m for w in run for m in re.findall(r"\{[a-z]+\}", w) if m not in USE_PLACEHOLDERS})
+        if odd:
+            errors.append(f"{at}: run names {odd[0]}, and {{dir}} (the pack's own directory) is the one name its words take")
+        if run and isinstance(verify, list) and run == verify:
+            errors.append(f"{at}: run is the install's verify again: a use shows the tool working, which its verify does not")
+        files = u.get("files") if u.get("files") is not None else {}
+        if not isinstance(files, dict) or len(files) > USE_FILES_MOST \
+                or not all(isinstance(k, str) and REL.fullmatch(k) and _text_ok(t, USE_FILES_MAX) for k, t in files.items()):
+            errors.append(f"{at}: files maps up to {USE_FILES_MOST} names inside the use's folder (letters, digits, . _ - and /, never .. and no / in front) to their text")
+            files = {}
+        elif any(a != b and (a + "/").startswith(b + "/") for a in files for b in files):
+            errors.append(f"{at}: files names one file inside another")
+            files = {}
+        size += sum(len(t.encode()) for t in files.values())
+        clean = {"about": about, "files": dict(files), "run": [str(w) for w in run]}
+        exp = u.get("expect")
+        if exp is not None:
+            said = exp.get("stdout") if isinstance(exp, dict) else None
+            if not (isinstance(said, str) and said and said == said.strip() and _text_ok(said, USE_STDOUT_MAX)):
+                errors.append(f'{at}: expect is {{"stdout": text}}: what the command prints, with no blank space around it, '
+                              f"up to {USE_STDOUT_MAX} characters")
+            else:
+                clean["expect"] = {"stdout": said}
+        out.append(clean)
+    if size > USE_FILES_MAX:
+        errors.append(f"{what}: the files of its uses are {USE_FILES_MAX // 1024} KB together at most")
+    return ([] if errors else out), errors
+
+
+# `check`, in a Docker app's bbapp.json (framework 7.10), one of
+#
+#   {"how": "http", "port": 8096, "path": "/health", "status": [200], "within": 120}
+#   {"how": "tcp", "port": 5432}
+#   {"how": "none", "says": "It answers nothing: it only writes backups."}
+#
+# http: a GET of `path` ("/" when none is said) on `port` answers one of
+# `status`. tcp: `port` takes a connection. Either within `within` seconds
+# of the container starting (CHECK_WITHIN when none is said). none: the app
+# answers on no port, and `says` is the sentence that says so. A port is
+# the app's own `port` or one its compose publishes, which the caller
+# names (`ports`): what New container fills ${PORT} with stands for the
+# app's own.
+CHECK_HOWS = ("http", "tcp", "none")
+CHECK_KEYS = {"http": ("how", "port", "path", "status", "within"), "tcp": ("how", "port", "within"), "none": ("how", "says")}
+CHECK_WITHIN, CHECK_WITHIN_MOST = 120, 600
+CHECK_PATH_MAX = 200
+CHECK_STATUS_MOST = 8
+CHECK_SAYS_MAX = 200
+
+
+def _whole(v, low, high):
+    return isinstance(v, int) and not isinstance(v, bool) and low <= v <= high
+
+
+def check_checked(raw, ports=(), what="check"):
+    """A Docker app's `check` held to its shape: (clean, errors). `ports`
+    are the ports the app answers on, its own and the ones its compose
+    publishes."""
+    how = raw.get("how") if isinstance(raw, dict) else None
+    if how not in CHECK_HOWS:
+        return None, [f'{what} says how to tell the app is working: {{"how": "http", "port", "path", "status"}}, '
+                      '{"how": "tcp", "port"} or {"how": "none", "says"}']
+    errors = []
+    for k in sorted(k for keys in CHECK_KEYS.values() for k in keys):
+        if k in raw and k not in CHECK_KEYS[how]:
+            errors.append(f"{what}.{k} is not a key of a check whose how is {how}: it takes {', '.join(CHECK_KEYS[how][1:])}")
+    errors = list(dict.fromkeys(errors))
+    if how == "none":
+        says = " ".join(raw["says"].split()) if isinstance(raw.get("says"), str) else ""
+        if not 1 <= len(says) <= CHECK_SAYS_MAX or not says.isprintable():
+            errors.append(f"{what}.says is one sentence of up to {CHECK_SAYS_MAX} characters: why nothing of the app can be asked")
+        return (None if errors else {"how": how, "says": says}), errors
+    port = raw.get("port")
+    if not _whole(port, 1, 65535):
+        errors.append(f"{what}.port is the port asked, a number from 1 to 65535")
+    elif port not in ports:
+        errors.append(f"{what}.port {port} is not a port the app answers on: its own port or one its compose publishes"
+                      + (f" ({', '.join(str(p) for p in sorted(set(ports)))})" if ports else ""))
+    within = raw.get("within", CHECK_WITHIN)
+    if not _whole(within, 1, CHECK_WITHIN_MOST):
+        errors.append(f"{what}.within is the seconds the app may take to answer once started, 1 to {CHECK_WITHIN_MOST} ({CHECK_WITHIN} when left out)")
+    clean = {"how": how, "port": port, "within": within}
+    if how == "http":
+        path = raw.get("path", "/")
+        if not (isinstance(path, str) and path.startswith("/") and len(path) <= CHECK_PATH_MAX and path.isprintable()
+                and not any(c.isspace() for c in path)):
+            errors.append(f"{what}.path is what is asked for, starting with / and holding no spaces, as /health (/ when left out)")
+        status = raw.get("status")
+        if not (isinstance(status, list) and 1 <= len(status) <= CHECK_STATUS_MOST and all(_whole(x, 100, 599) for x in status)
+                and len(set(status)) == len(status)):
+            errors.append(f"{what}.status lists the HTTP statuses that mean it is working, 1 to {CHECK_STATUS_MOST} of 100 to 599, as [200, 401]")
+        clean.update(path=path, status=status)
+    return (None if errors else clean), errors
+
+
+# ---- what a new entry of somebody else's carries ---------------------------------
+# What a validator takes is what every manifest already in the catalog is:
+# a pack with no `use`, an app with no `check`, a list of terms that is
+# empty. What the catalog asks of an entry that is new and not AerieOS's own
+# is more, and is said here, for the catalog's check to refuse one on:
+# nothing in an install reads it.
+def terms_of(doc):
+    """What an entry says it is under, as rows of {label, url}: a pack's
+    `terms`, a Docker app's `license` (one row, or a list of them)."""
+    rows = []
+    if isinstance(doc, dict):
+        for v in (doc.get("terms"), doc.get("license")):
+            rows += [t for t in (v if isinstance(v, list) else [v]) if isinstance(t, dict)]
+    return rows
+
+
+def terms_short(doc, tier="", app=False):
+    """Why what an entry says it is under is not enough, in a sentence, or
+    "": an entry that is not one of AerieOS's own (`tier` official) names
+    at least one license or agreement by its label and an https link to
+    its text. `app` says the document is a Docker app's bbapp.json, whose
+    key is `license`."""
+    if tier == "official":
+        return ""
+    if any(isinstance(t.get("label"), str) and t["label"].strip() and isinstance(t.get("url"), str)
+           and HTTPS.fullmatch(t["url"] if "/" in t["url"][8:] else t["url"] + "/") for t in terms_of(doc)):
+        return ""
+    key = "license" if app else "terms"
+    return (f"{key} names nothing with an https link: an entry that carries somebody else's program says what that program is under, "
+            + ('{"label", "url"}' if app else 'each {"label", "url"}') + ", the url an https address of the license or the agreement itself")
+
+
+def submission_gaps(doc, kind, tier=""):
+    """What a new entry of somebody else's lacks beyond what its validator
+    refuses, a sentence each, [] when nothing. `doc` is its manifest, as
+    written or as toolpacks.validate keeps it, or a Docker app's
+    bbapp.json; `kind` what it is (KINDS). A toolchain or a tool pack
+    carries `use` and `install.verify`, a Docker app `check`, and every
+    kind what it is under with an https link (terms_short)."""
+    doc = doc if isinstance(doc, dict) else {}
+    out = []
+    if kind in ("toolchain", "pack"):
+        inst = doc.get("install") if isinstance(doc.get("install"), dict) else {}
+        if not (inst.get("verify") or doc.get("verify")):
+            out.append("install.verify is missing: one command that must succeed for the install to count")
+        if not doc.get("use"):
+            out.append("use is missing: at least one real use of the tool, run in an empty folder of a session after the install "
+                       "(framework 7.10), since a verify that passes does not say the tool can be used")
+    elif kind == "app":
+        if not isinstance(doc.get("check"), dict):
+            out.append("check is missing: how to tell the app is working once its container runs (framework 7.10), "
+                       "the port, the path and the statuses that mean it answers")
+    short = terms_short(doc, tier, app=kind == "app")
+    if short:
+        out.append(short)
+    return out
 
 
 # ---- a variable an entry may set, and a system package it may name ------------
@@ -1444,6 +1658,8 @@ def uses_of(doc):
             out.append(((5, 5), "kind"))
         if notes_of(doc) is not None:
             out.append(((5, 5), "notes"))
+        if doc.get("use") is not None:
+            out.append(((7, 10), "use"))
         # A pack says it in its install, a shipped row in its source, and
         # that row's pack under `shipped`.
         inst, row = doc.get("install"), doc.get("shipped")

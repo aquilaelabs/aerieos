@@ -11,13 +11,20 @@
 //            container from the panel as it stands (a folder or a word the
 //            panel leaves empty and asks for is given one of the walk's own)
 //   built    its Build brings it up: the row says running
-//   answers  it answers HTTP on its port, asked from a shell of the space
-//            on that node (any status but a server's own error)
+//   answers  it is working as its own manifest says to tell (its `check`,
+//            framework 7.10), asked on the node by the Containers page's
+//            probe: the path asked on the port named answers one of the
+//            statuses named, or the port takes a connection, within the
+//            seconds it gives itself; an app that says nothing can be
+//            asked is recorded with its sentence. An app whose manifest
+//            carries no check is asked for / on its ports, and any status
+//            but a server's own error is taken
 //   removed  Remove takes the container off the node again
 //
 // What it is told, all by environment: WALK_NAME, WALK_SPACE, WALK_USER,
 // WALK_PASS, WALK_OUT (the result file), WALK_BUILD_S (seconds a build may
-// take, 1800), WALK_ANSWER_S (seconds it may take to answer, 600),
+// take, 1800), WALK_ANSWER_S (seconds an app that carries no check may
+// take to answer, 600),
 // WALK_KEEP (1 to leave the container there).
 import fs from 'node:fs';
 
@@ -100,15 +107,28 @@ export default async function drive(page, { url }) {
     const ports = [...new Set([gave.network === 'host' ? gave.appPort : gave.port, ...((it?.open_ports || it?.ports || []).map(p => Number(p.host || p.port || p) || 0))].filter(Boolean))];
     if (!step('built', !!it?.running, { said: went.error || '', asked, ports, failed: out.failed || null, seconds: Math.round((Date.now() - t0) / 1000) })) return;
 
-    // It answers, asked on the node by the Containers page's own probe.
-    const t1 = Date.now(), good = p => p.open && p.http && p.http < 500; let got = [], said = '';
-    while (Date.now() - t1 < answerS * 1000 && !got.some(good)) {
-      const r = await post('/api/devapp', { ...made, action: 'probe', path: '/' });
-      said = r.error || ''; got = r.ports || r.probe || r.rows || [];
-      if (!got.some(good)) await page.waitForTimeout(5000);
+    // It is working, as its own manifest says to tell (the kept app's
+    // check), asked on the node by the Containers page's own probe. The
+    // app's own port in a check stands for the port New container gave it.
+    const check = app.check && app.check.how ? app.check : null;
+    out.check_from = check ? 'manifest' : 'guess';
+    if (check && check.how === 'none') {
+      step('answers', true, { said: `nothing of it is asked: ${check.says}`, check });
+    } else {
+      const port = check ? (check.port === gave.appPort && gave.network !== 'host' ? gave.port : check.port) : 0;
+      const good = check ? (check.how === 'tcp' ? p => p.port === port && p.open : p => p.port === port && p.open && check.status.includes(p.http))
+        : p => p.open && p.http && p.http < 500;
+      const t1 = Date.now(), within = (check ? check.within || 120 : answerS) * 1000; let got = [], said = '';
+      do {
+        const r = await post('/api/devapp', { ...made, action: 'probe', path: check && check.how === 'http' ? check.path : '/', ...(check ? { port } : {}) });
+        said = r.error || ''; got = r.ports || r.probe || r.rows || [];
+        if (!got.some(good)) await page.waitForTimeout(5000);
+      } while (Date.now() - t1 < within && !got.some(good));
+      const hit = got.find(good);
+      step('answers', !!hit, { said: hit ? (check && check.how === 'tcp' ? `port ${hit.port} took a connection` : `port ${hit.port} answered ${hit.http}`) : said || (check ? `port ${port} did not answer as its check says within ${within / 1000} seconds` : 'no port of it answered'),
+        check, asked: check ? { port, path: check.path || '', status: check.status || [] } : { path: '/' },
+        ports: got.map(p => ({ port: p.port, open: !!p.open, http: p.http || 0 })), seconds: Math.round((Date.now() - t1) / 1000) });
     }
-    const hit = got.find(good);
-    step('answers', !!hit, { said: hit ? `port ${hit.port} answered ${hit.http}` : said || 'no port of it answered', ports: got.map(p => ({ port: p.port, open: !!p.open, http: p.http || 0 })), seconds: Math.round((Date.now() - t1) / 1000) });
     out.pack.installed = out.steps.every(s => s.ok);
   } catch (e) {
     step('walk', false, { error: String(e).slice(0, 400) });

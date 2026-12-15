@@ -1,0 +1,94 @@
+{
+ "about": "The Wagtail compiler, packed as a toolchain that shows itself working: a program compiled and run, and a library built, in a session after the install.",
+ "format": 7,
+ "framework": "7.10",
+ "install": {
+  "fetch": [
+   {
+    "sha256": "2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae",
+    "to": "dl/wagtail.tar.gz",
+    "url": "https://releases.wagtail.example.org/2.4.1/wagtail-linux.tar.gz"
+   }
+  ],
+  "steps": [
+   [
+    "tar",
+    "-xzf",
+    "{dir}/dl/wagtail.tar.gz",
+    "-C",
+    "{dir}"
+   ]
+  ],
+  "verify": [
+   "{dir}/bin/wagtail",
+   "--version"
+  ]
+ },
+ "kind": "toolchain",
+ "label": "Wagtail",
+ "layout": {
+  "bin": [
+   "bin"
+  ],
+  "env": {
+   "WAGTAIL_HOME": ""
+  },
+  "tool": "bin/wagtail"
+ },
+ "maker": "Wagtail Project",
+ "name": "wagtail",
+ "platforms": [
+  "linux/amd64",
+  "linux/arm64"
+ ],
+ "terms": [
+  {
+   "label": "Apache-2.0",
+   "url": "https://www.apache.org/licenses/LICENSE-2.0"
+  }
+ ],
+ "touches": {
+  "hosts": [
+   "releases.wagtail.example.org"
+  ]
+ },
+ "use": [
+  {
+   "about": "Compiles a program and runs it.",
+   "expect": {
+    "stdout": "42"
+   },
+   "files": {
+    "main.wt": "print(6 * 7)\n"
+   },
+   "run": [
+    "wagtail",
+    "run",
+    "main.wt"
+   ]
+  },
+  {
+   "about": "Builds a library with the standard library the install unpacked.",
+   "files": {
+    "build.sh": "wagtail build --lib src/lib.wt -o out/lib.wo\ntest -s out/lib.wo\n",
+    "src/lib.wt": "export fn twice(n) { n * 2 }\n"
+   },
+   "run": [
+    "sh",
+    "-e",
+    "build.sh"
+   ]
+  },
+  {
+   "about": "Its formatter, run from the pack's own directory, leaves a formatted file alone.",
+   "files": {
+    "main.wt": "print(6 * 7)\n"
+   },
+   "run": [
+    "{dir}/bin/wagtail-fmt",
+    "--check",
+    "main.wt"
+   ]
+  }
+ ]
+}
