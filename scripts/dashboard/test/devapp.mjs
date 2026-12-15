@@ -3656,6 +3656,64 @@ await section("a registry image that moved", async () => {
   await page.evaluate(() => { dockerList = null; readMoved('docker'); loadDocker(); });
   await page.waitForFunction(() => (dockerList?.instances || []).some(d => d.project === 'radarr' && !d.running), null, { timeout: 20000 });
 });
+// ---- an app's image that its registry moved ------------------------
+// A container made from a Library app holds its image by the digest its
+// app named, with the tag beside it. Check for updates asks the registry
+// what that tag serves now: another digest is a newer image, the row says
+// so and where it comes from, and Update writes that digest into the
+// compose file and keeps it on the container's own record.
+await section("an app's image that its registry moved", async () => {
+  const A = `sha256:${'a'.repeat(64)}`, C = `sha256:${'c'.repeat(64)}`;
+  const dir = `${DIR}/state/containers/radarr`, yml = `${dir}/docker-compose.yml`, app = `${dir}/app.json`;
+  const ROW = '.dmtab .row[data-inst="radarr|main"]';
+  const was = readFileSync(yml, 'utf8');
+  const reread = () => page.evaluate(() => { dockerList = null; readMoved('docker'); loadDocker(); });
+  // Check for updates, and the list read after its answer.
+  const check = async () => {
+    const answered = page.waitForResponse(r => r.url().includes('/api/images') && r.request().method() === 'POST', { timeout: 30000 });
+    await page.click('#bDockerCheck');
+    await answered;
+    await reread();
+    await page.waitForFunction(() => (dockerList?.instances || []).some(d => d.project === 'radarr'), null, { timeout: 20000 });
+    await page.waitForSelector(ROW, { timeout: 20000 });
+  };
+  writeFileSync(yml, `services:\n  app:\n    image: ex/web:2@${A}   # the app's\n`);
+  writeFileSync(app, JSON.stringify({ id: 'site', name: 'Site', fields: [], own: [] }));
+  writeFileSync(`${DIR}/image-digests.json`, JSON.stringify({ 'ex/web:2': A }));
+  await reread();
+  await page.waitForSelector('#bDockerCheck', { timeout: 15000 });
+  await check();
+  ok(!(await page.$(`${ROW} .dmimages`)) && !(await page.$(`${ROW} [data-dm="update"]`)),
+     'while the tag serves the digest it runs, the row offers nothing');
+  writeFileSync(`${DIR}/image-digests.json`, JSON.stringify({ 'ex/web:2': C }));
+  await check();
+  await page.waitForSelector(`${ROW} .dmimages`, { timeout: 20000 });
+  const line = await page.$eval(`${ROW} .dmimages`, e => e.textContent.replace(/\s+/g, ' ').trim());
+  ok(/a newer ex\/web:2 \(from its registry\) is out/.test(line) && !/sha256/.test(line) && !!(await page.$(`${ROW} [data-dm="update"]`)),
+     `once the tag serves another digest the row says the image is behind and that its registry has the newer one, with Update (${line.slice(0, 90)})`);
+  const before = dockerLog().length, asked = page.dialogs.length;
+  await page.click(`${ROW} [data-dm="update"]`);
+  await page.waitForFunction(sel => !document.querySelector(sel), `${ROW} .dmimages`, { timeout: 30000 });
+  const dlg = page.dialogs.slice(asked).join(' | ');
+  ok(/^To ex\/web:2 \(from its registry\)/.test(dlg), `Update's dialog says the same of what it takes (${dlg.slice(0, 120)})`);
+  const wrote = readFileSync(yml, 'utf8');
+  ok(wrote === `services:\n  app:\n    image: ex/web:2@${C}   # the app's\n`,
+     `Update writes the digest the registry serves into the image line, its tag and the rest of the file as they were (${wrote.split('\n')[2]?.trim().slice(0, 60)})`);
+  const kept = JSON.parse(readFileSync(app, 'utf8'));
+  ok(kept.id === 'site' && kept.taken?.['ex/web']?.tag === '2' && kept.taken['ex/web'].digest === C,
+     `...and the container's own record keeps which it took (${JSON.stringify(kept.taken)})`);
+  await until(async () => !(await composeBusy()), 30000);
+  const said = dockerLog().slice(before);
+  ok(/compose .*pull --ignore-buildable/.test(said) && /compose .* up -d/.test(said), '...then pulls it and starts the container again');
+  await check();
+  ok(!(await page.$(`${ROW} .dmimages`)), 'the next check finds nothing behind: it runs what the tag serves');
+  // As it was, and down, for the checks below.
+  writeFileSync(yml, was);
+  rmSync(app, { force: true });
+  rmSync(`${DIR}/dockerstate/radarr.up`, { force: true });
+  await reread();
+  await page.waitForFunction(() => (dockerList?.instances || []).some(d => d.project === 'radarr' && !d.running), null, { timeout: 20000 });
+});
 // ---- a row on a phone ---------------------------------------
 // What a row carries is on the row at every width, never behind a fold
 // (too much was hidden; the Project picker was not found).

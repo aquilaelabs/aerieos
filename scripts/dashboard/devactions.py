@@ -1693,10 +1693,11 @@ def act(project, instance, action, req, *, test_cmd="", gate=True):
     elif action == "down":
         r = down(project, instance)
     elif action == "update":
-        # One whose entry names another image than its file runs has its
-        # image lines moved to the entry's first (containers.repin): the
-        # pull is then of that digest. A service of AerieOS's writes and
-        # rebuilds its own.
+        # One whose entry names another image than its file runs, or
+        # whose app's image the registry serves a newer digest of, has its
+        # image lines moved to that first (containers.repin): the pull is
+        # then of that digest. A service of AerieOS's writes and rebuilds
+        # its own.
         import containers
         pinned = containers.repin(project) if instance == devapp.MAIN and devapp.is_file_source(project) else {}
         r = pinned if pinned.get("error") else pinned["done"] if "done" in pinned else update(project, instance)

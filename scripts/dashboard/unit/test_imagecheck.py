@@ -100,6 +100,38 @@ class ImageCheck(unittest.TestCase):
         self.assertEqual(imagecheck.of("radarr")["behind"], [], "Update pulled it")
         self.assertEqual(imagecheck.attention(lambda nid: nid), [])
 
+    def test_an_app_s_container_is_asked_what_the_tag_beside_its_digest_serves(self):
+        from unittest import mock
+        import containers
+        C = "sha256:" + "c" * 64
+        made = f"services:\n  app:\n    image: lscr.io/linuxserver/radarr:5@{self.A}\n  db:\n    image: mariadb:11\n  kv:\n    image: redis@{self.A}\n"
+        apps = {"radarr"}
+        with mock.patch.object(containers, "made_from_app", lambda name: name in apps), mock.patch.object(containers, "_compose_of", lambda name: made):
+            ref = f"lscr.io/linuxserver/radarr:5@{self.A}"
+            self.assertEqual(imagecheck.pinned_images("radarr", "main"), [ref], "the one with a tag and a digest")
+            self.assertEqual(imagecheck.pinned_images("radarr", "second"), [])
+            self.assertEqual(imagecheck.pinned_images("site", "main"), [], "a container that came from no app")
+            served = {"lscr.io/linuxserver/radarr:latest": self.A, "mariadb:11": self.A}
+            self.dv.pulled.update({"lscr.io/linuxserver/radarr:latest": self.A, "mariadb:11": self.A})
+            write_json(imagecheck.DIGESTS_FILE, served | {"lscr.io/linuxserver/radarr:5": C})
+            self.assertEqual(imagecheck.check()["behind"], 1, "counted with the ones behind by their tag")
+            self.assertEqual(imagecheck.of("radarr")["pinned"], [{"image": ref, "to": C}])
+            self.assertEqual(imagecheck.of("radarr")["behind"], [])
+            self.assertEqual(imagecheck.of("site")["pinned"], [])
+            self.assertNotIn("radarr", [c["name"] for r in imagecheck.attention(lambda nid: nid) for c in r["containers"]],
+                             "the bell's row of it is read with the entries' (containers.entries_behind)")
+            imagecheck.forget("radarr")
+            self.assertEqual(imagecheck.of("radarr")["pinned"], [], "Update pulled it")
+            # The tag serves the digest it runs: nothing to take.
+            write_json(imagecheck.DIGESTS_FILE, {"lscr.io/linuxserver/radarr:latest": self.A, "mariadb:11": self.A, "lscr.io/linuxserver/radarr:5": self.A})
+            imagecheck.check()
+            self.assertEqual(imagecheck.of("radarr")["pinned"], [])
+            # A registry that will not say is said, and nothing is offered.
+            write_json(imagecheck.DIGESTS_FILE, {"lscr.io/linuxserver/radarr:latest": self.A, "mariadb:11": self.A})
+            imagecheck.check()
+            self.assertEqual(imagecheck.of("radarr")["pinned"], [])
+            self.assertIn("lscr.io/linuxserver/radarr:5", imagecheck.of("radarr")["error"])
+
     def test_the_bell_row_holds_only_the_projects_the_account_may_act_on(self):
         imagecheck.check()
         self.assertEqual(imagecheck.of("radarr")["project"], "radarr", "the check records whose it is")
