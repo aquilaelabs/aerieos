@@ -30,7 +30,7 @@ dashboard's rail.
 
 - [install.md](install.md): the complete checklist, with the decisions each step needs
 - [unraid.md](unraid.md): the same on Unraid, step by step
-- [sandbox-vm.md](sandbox-vm.md): the Docker sandbox VM a node usually is: why, how, and enrolling it
+- [sandbox-vm.md](sandbox-vm.md): the sandbox VM a node usually is: why a separate machine, making it, enrolling it, and what the provisioner leaves on it
 
 ## Work on a space
 

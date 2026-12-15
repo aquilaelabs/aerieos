@@ -26,7 +26,7 @@
 # enrolls the machine as a node: the agent is fetched from the controller and
 # left running under systemd, dialing out.
 #
-# It makes two accounts. `aerie` runs Docker and answers ssh (the one jobs
+# It makes two accounts. `bb` (--user) runs Docker (the one jobs
 # run as) with no sudo and no bb-sandbox, so the mounts this machine has
 # stay a decision made by a person with root at a console. And `builder` is
 # the one a Claude SESSION
