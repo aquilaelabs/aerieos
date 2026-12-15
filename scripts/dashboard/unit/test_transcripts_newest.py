@@ -55,6 +55,12 @@ class Newest(unittest.TestCase):
         os.utime(first, (self.old + 1200, self.old + 1200))
         self.assertEqual(transcripts._find("ann", "web", "abc-1"), first)
 
+    def test_a_subagents_log_beside_the_sessions_is_no_conversation(self):
+        # Claude Code's older layout: agent-<id>.jsonl in the sessions' folder.
+        self._put(self.ws / "web", "abc-1", [_line("hello")], self.old)
+        self._put(self.ws / "web", "agent-a1b2c3", [_line("a subagent's task")], self.old + 60)
+        self.assertEqual([r["id"] for r in transcripts.mine("ann", ["web"])], ["abc-1"])
+
     def test_a_row_names_the_slot_it_was_recorded_in(self):
         # Recorded in slot 2 and copied into the first session's folder by a
         # resume there: the slot is the first copy's, the row the newest's.

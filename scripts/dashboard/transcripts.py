@@ -376,6 +376,11 @@ def _files(uid, project):
             except OSError:
                 continue
             for f in found:
+                # Claude Code's older layout kept each subagent's log beside
+                # the sessions as agent-<id>.jsonl: a part of a conversation,
+                # never one to list or resume.
+                if agent == OWN_AGENT and f.name.startswith("agent-"):
+                    continue
                 yield f, agent
 
 
