@@ -17,6 +17,10 @@
 - A subagent's log kept beside Claude Code's sessions by its older layout is no longer listed as a conversation with a Resume that fails (8bf2368)
 - A conversation you labeled or kept stays in the Sessions view and in Resume however many newer ones a space has, where it fell off after sixty (954b345)
 
+### Security
+
+- A model router whose model id holds a quote, a dollar sign or a space no longer breaks the launcher of an agent that reads its models from the router: such an id is left out and cannot be picked (9bb1d50)
+
 ## 0.9.0-dev.7467: 2026-12-15
 
 ### Added
