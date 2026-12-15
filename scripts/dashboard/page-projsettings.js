@@ -1119,7 +1119,7 @@ function rnDrawForms(){
       // its one tick gives both. Filled by rnFillTools.
       `<div class="fcell fwide" id="rnSkillsField">
         <label id="rnSkillsLabel">Agent skills they are given<span class="help" data-help="a skill is a written procedure a coding agent loads when a task calls for it. Each is placed among the agent's own skills for this space's sessions alone, never in the space's files; where one disagrees with a house rule, the rule holds. A session started after the save takes it" tabindex="0">?</span></label>
-        <div class="lbox" id="rnSkills" role="group" aria-labelledby="rnSkillsLabel"></div>
+        <div class="lbox lnames" id="rnSkills" role="group" aria-labelledby="rnSkillsLabel"></div>
         <div class="hint" id="rnSkillsHint">AerieOS's own start on, and a skills pack from the Library off until it is ticked here.</div></div>`]}),
     // The space's tree over FTPS from outside AerieOS (ftp.py), and
     // in an editor through this controller: on, how long, the port,

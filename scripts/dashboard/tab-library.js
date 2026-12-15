@@ -60,6 +60,16 @@ const LIB_STANDS = {installed: r => r.installed, update: r => r.update};
 // agent or a toolchain somebody's pack brings), kept or still an offer.
 // How it is fetched and installed, never what it is: that is r.kind.
 function libStored(r){ return r.kind === "toolchain" || r.kind === "pack" || r.kind === "skills" || !!r.pack || (!!r.catalog && r.kind !== "app"); }
+// The agent skills a pack carries, by name with what each is for: what a
+// session on a space with it switched on finds among its agent's own. One
+// line for the Library's entry and the pack's page on Installed.
+function libSkillsLine(r){
+  const ks = r.pack?.skills || [];
+  if (!ks.length) return "";
+  return `<span class="sub" data-libskills>Carries ${ks.length === 1 ? "one agent skill" : `${ks.length} agent skills`}: ${
+    ks.map(k => `<code>${esc(k.name)}</code>${k.about ? ` (${esc(k.about)})` : ""}`).join(", ")}. A space switches the pack on in its settings, under Toolchains and skills, and its sessions find ${
+    ks.length === 1 ? "it" : "them"} among their agent's own skills. One of the same name an account keeps itself is covered while such a session runs.</span>`;
+}
 // Who stands behind a card: what AerieOS ships or
 // its maintainers wrote, a verified vendor's own pack, anybody's pack the
 // maintainers reviewed, and what a person added themselves.
@@ -327,11 +337,7 @@ function libDetail(r){
   if (r.platforms?.length) lines.push(`<span class="sub">Platforms: ${esc(r.platforms.join(", "))}</span>`);
   if (libStored(r)){
     if (r.unoffered) lines.push(`<span class="sub warn">${esc(r.unoffered)}</span>`);
-    // The agent skills it carries, by name: what a session on a space with
-    // it switched on finds among its agent's own.
-    if (r.pack?.skills?.length) lines.push(`<span class="sub" data-libskills>Carries ${r.pack.skills.length === 1 ? "one agent skill" : `${r.pack.skills.length} agent skills`}: ${
-      r.pack.skills.map(k => `<code>${esc(k.name)}</code>${k.about ? ` (${esc(k.about)})` : ""}`).join(", ")}. A space switches the pack on in its settings, under Tool packs, and its sessions find ${
-      r.pack.skills.length === 1 ? "it" : "them"} among their agent's own skills.</span>`);
+    if (libSkillsLine(r)) lines.push(libSkillsLine(r));
     if (r.tool && r.kind !== "agent" && r.kind !== "skills") lines.push(`<span class="sub">Adds <code>aerie tool ${esc(r.tool)}</code> to a session.</span>`);
     if (r.needs?.length) lines.push(`<span class="sub">Needs ${esc(r.needs.join(", "))}, installed with it.</span>`);
     lines.push(tcTermsLine(r));
