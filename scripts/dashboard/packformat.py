@@ -91,7 +91,7 @@ ADDED = {
     (7, 9): "a coding agent whose program goes on with a conversation only in the tree it was recorded in "
             "(agent.launch.resume.same_tree), which Resume then opens in that tree's session and in no other; and an "
             "index whose pins carry their proofs (proofs, a pin's proof, an entry's proven pin), read so that a pin "
-            "nobody has proven reaches only an install started with the dev switch",
+            "nobody has proven reaches only an install with dev features on",
     (7, 10): "a toolchain or a tool pack that shows itself working (use: up to four real uses of it, each the files it "
              "starts from, the words it runs and what it prints, run in an empty folder of a session after the install), "
              "where its verify says only that it is there; and a Docker app that says how to tell it is working (check: "

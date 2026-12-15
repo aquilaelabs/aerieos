@@ -744,7 +744,7 @@ function tpDraw(first){
     if (at.error){ tpForm.error = at.error; tpDraw(); return; }
     const on = at.installed || [];
     if (!await askYes(on.length
-      ? `Remove the tool pack ${n}? Nothing can install it after that. It stays installed on ${on.join(", ")} and goes on working there until it is uninstalled on the Installed page.`
+      ? `Remove the tool pack ${n}? Nothing can install it after that. It stays installed on ${on.join(", ")} and goes on working there until it is removed on the Installed page.`
       : `Remove the tool pack ${n}? It leaves the catalog, and spaces that use it lose it.`)) return;
     const j = await post({action: "remove", name: n});
     if (j.error){ tpForm.error = j.error; tpDraw(); return; }

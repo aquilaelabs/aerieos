@@ -113,6 +113,8 @@ function instActs(r, may){
   // Edit on a pack a person added themselves, as on the Library's card: one
   // kept from the catalog is the catalog's, its kept copy reached from its
   // Details page there.
+  // (one whose recipe was removed from the Library is taken off the node and nothing else)
+  if (r.pack?.removed) return r.installed ? a("remove", "Remove", "danger") : "";
   if (r.pack) return `${upd}${r.tier === "sideloaded" && !r.pack.bundled ? a("edit", "Edit") : ""}${r.installed ? a("remove", "Remove", "danger") : ""}`;
   return r.installed ? `${upd}${a("remove", "Remove", "danger")}` : "";
 }

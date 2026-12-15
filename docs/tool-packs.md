@@ -109,7 +109,7 @@ installed, uninstall it and install it again to take the new version.
 the pack, the question says which: its recipe goes, so nothing installs or
 updates it and it is no longer among what was sideloaded, and each copy
 stays installed and goes on working, a row under Installed on its node
-with Uninstall and nothing else. Once no node holds it, it is gone for
+with Remove and nothing else. Once no node holds it, it is gone for
 good; adding the pack again before then makes it a pack like any other.
 
 ### An install's receipt
