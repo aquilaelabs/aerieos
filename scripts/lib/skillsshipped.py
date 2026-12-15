@@ -31,6 +31,24 @@ def names(root=None):
     return [n for n in found if len(n) <= 64 and NAME.fullmatch(n) and os.path.isfile(os.path.join(d, n, FILE))]
 
 
+def said(root=None):
+    """Each shipped skill as a page reads it: {name, about}, the about its
+    own description's first sentence, "" where its SKILL.md says none."""
+    out = []
+    for n in names(root):
+        about = ""
+        try:
+            with open(os.path.join(folder(root), n, FILE), encoding="utf-8") as f:
+                head = f.read(4096)
+        except OSError:
+            head = ""
+        m = re.search(r"^description:[ \t]*(.+)$", head.split("\n---", 1)[0], re.M)
+        if m:
+            about = re.split(r"(?<=\.)\s", m.group(1).strip(), maxsplit=1)[0][:200]
+        out.append({"name": n, "about": about})
+    return out
+
+
 def on(tc_off, root=None):
     """The shipped skills a space's sessions are given: all of them, or
     none where its settings left SWITCH off."""

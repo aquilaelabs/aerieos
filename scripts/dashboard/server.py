@@ -37,6 +37,7 @@ import time
 # because write_json is defined from it before any of those load.
 import statefile
 import agents
+import skillsshipped  # noqa: E402  (scripts/lib, which agents puts on the path after the dashboard's own)
 from names import PROJECT_NAME, agent_sessions, claude_session, running_session, tmux_name   # noqa: F401 - re-exported to the modules
 import urllib.parse
 import urllib.request
@@ -9692,8 +9693,8 @@ class Handler(BaseHTTPRequestHandler):
         if why:
             return self._json({"error": why, "toolchains": []})
         if nid and nid != "local" and not NODES_DOWN:
-            return self._json(toolchains.payload_for_node(nid))
-        return self._json(toolchains.payload())
+            return self._json({**toolchains.payload_for_node(nid), "skills_shipped": skillsshipped.said()})
+        return self._json({**toolchains.payload(), "skills_shipped": skillsshipped.said()})
 
     def _get_agents(self):
         """GET /api/agents?node=ID: the coding agents on one node (the

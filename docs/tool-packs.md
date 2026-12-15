@@ -1759,7 +1759,7 @@ settings (below). The briefing names the two verbs and the setting's value.
 
 ## What a space's sessions can use
 
-Each space's **Settings → Toolchains** lists every toolchain installed on
+Each space's **Settings → Toolchains and skills** lists every toolchain installed on
 its node, shipped ones and packs alike. Shipped toolchains start on, packs
 off. A coding agent's pack is not in that list: it is switched under the
 space's **Coding agents**, and is in a session's view unless the space
@@ -1772,7 +1772,8 @@ left that agent unticked. A toolchain left off is:
 A session started after you save takes the change.
 
 A pack that carries **agent skills** hands them to the space's sessions
-by the same switch: on, each skill is among the session's agent's own
+by the same switch (one that is its skills alone is a row of the second
+list there, **Agent skills they are given**): on, each skill is among the session's agent's own
 skills, where its program reads them; off, none is. They are placed in
 the session's own view of the account's home, never in the space's tree,
 so nothing of them is committed and another space's sessions do not see
@@ -1963,8 +1964,9 @@ repository needs nothing added to it.
 decision, proving a change, handing work on), written for any coding agent
 and naming the `aerie` verbs. They are sent to every node with what a
 session runs from, so nothing installs them, and they are **on for every
-space**: a space leaves **AerieOS's own skills** unticked under
-**Settings → Toolchains** to go without them. A pack added from the
+space**: a space leaves **AerieOS's own** unticked under **Settings →
+Toolchains and skills**, in the list of agent skills its sessions are
+given, to go without them. That row names each one. A pack added from the
 Library is the other way round, off until a space switches it on.
 
 **What a session is told.** The briefing names the skills a space's packs
