@@ -75,11 +75,10 @@ disagree about which daemon is live.
 `nodes/provision-linux.sh` writes an `aerieos.sandbox` label into the VM's
 `/etc/docker/daemon.json`; the node's agent reports it in its census, and a
 daemon without it is refused exactly
-like an unreachable one: named as the reason, with the command to fix it. An
-ssh address only proves somebody typed one, and every one-shot container the
-manager runs is root on the far side: what makes that reasonable is the far
-side being a box built to be wrecked, which is a thing only the provisioner
-can vouch for. A VM without the stamp gets it by re-running
+like an unreachable one: named as the reason, with the command to fix it.
+Whoever may start a container there is root on that machine: what makes that
+reasonable is the machine being one built to be wrecked, which is a thing
+only the provisioner can vouch for. A VM without the stamp gets it by re-running
 `provision-linux.sh`, which changes nothing else.
 
 **Point it at a different sandbox and that one becomes the source of truth.**
@@ -128,8 +127,8 @@ spinning at a machine that will not answer, and the reason is that node's
 own. **New container** and **Send to Docker manager** gain the same select,
 defaulting to the space's own node from its settings (a per-space
 binding, `auto` unless chosen); an instance stays bound to the node it was
-created on, and everything that acts on it: Up, Down, Rebuild, the data
-directory's one-shot containers: addresses that node's daemon.
+created on, and everything that acts on it (Up, Down, Rebuild, the making of its data
+directory) addresses that node's daemon.
 
 **Compose runs on the node, not from here.** A dev instance's Up, Down,
 Rebuild and Remove are executed by the agent with the node's own docker: the
@@ -221,9 +220,8 @@ YAML. **Import a compose file**, beside the Compose pane's hint, fills that
 pane from a file on your computer and the name from the file's, when none is
 typed. The compose file is checked by compose itself before it is saved, and
 kept in `/config/containers/<name>/` where no space scan can see it; its
-relative bind sources resolve against its own data directory under `/devdata`,
-which is a path the daemon has; this container too where the share is
-mounted here, and only the sandbox where it is not. Removing one takes its files
+relative bind sources resolve against its own data directory in the node's
+appdata store, which is a path that node's daemon has. Removing one takes its files
 with it, because its compose file *is* the thing.
 
 It lists what has been sent to it, not every space that could be sent: a
@@ -290,8 +288,8 @@ warnings keep is the set that is invisible otherwise: `privileged`, added
 capabilities, host devices, and the host's process or network namespace:
 the flags that make a container more than a container. It appears when the space
 carries a compose file
-and the space's node is the [sandbox VM](sandbox-vm.md): a machine
-whose only job is running Docker, which is what keeps all of this away from
+and the space's node carries a daemon made for this, usually a
+[sandbox VM](sandbox-vm.md), which is what keeps all of this away from
 the server's real containers: the space's compose app, built over there and
 controlled in the file rows' own language. **Up** and **Down** are compose
 against the space's own file, under a compose space named for the
@@ -325,9 +323,9 @@ the press: the row names the port and what already has it, read off the
 container list the page already has, and the answer is the per-instance env
 file, which is where a compose written with `${PORT}` takes its ports from. A
 compose that hard-codes them has no answer but a sentence. A compose that
-references `${AERIE_DEV_DATA}/...` gets its volumes on the cache drive by
-convention, in a per-instance directory the VM makes itself, so that share is
-mounted over there and needs no mount here at all. By the same convention a
+references `${AERIE_DEV_DATA}/...` gets its volumes in the node's appdata
+store by convention, in a per-instance directory the node's agent makes
+before the first step, so nothing is mounted here for it. By the same convention a
 build sees `AERIE_BUILD_REV`, `AERIE_BUILD_AT` and `AERIE_BUILD_VERSION`: the commit
 it is from, when, and the space's version, for a compose whose build args
 want a stamp (AerieOS's own passes them to its Dockerfile). An image tag
@@ -342,61 +340,35 @@ using; expect
 `up` to refuse while the real one holds the same host ports, which is the env
 file's job to change.
 
-**The daemon's filesystem is not this container's**, and that is the one thing
-about a remote daemon easy to forget and impossible to see: a bind mount's
-*source* is resolved by whoever runs the container, which is the host.
-`/workspace/alpha` and `/devdata/alpha` mean something here and nothing
-over there, and docker answers a missing bind source by creating an empty
-directory and mounting that, so on a host whose root filesystem is RAM, the
-result is an app that starts with no data and loses it again at reboot. It
-reads as a bug in the app. The node's path mapping states it once: the
-same one you made when you mounted the volumes, and AerieOS both hands
-over host paths (that is what `AERIE_DEV_DATA` carries) and names any of a
-compose file's *own* paths the host will not find, on the row, before you
-press Up. Absolute host paths, which is what a working compose here already
-writes, are unaffected. Build contexts are unaffected too: the classic builder
-streams those from this side.
+**The daemon's filesystem is the node's, not the controller's.** A bind
+mount's *source* is resolved by whoever runs the container, which is the
+node. Docker answers a missing bind source by creating an empty directory and
+mounting that, so a path that means something here and nothing over there
+gives an app that starts with no data, which reads as a bug in the app. Two
+things keep that from happening by itself: the node holds a synced copy of
+the space at the same path the controller keeps it (`/workspace`), so a bind
+inside the space's tree is the same directory on both, and `AERIE_DEV_DATA`
+is handed over as the node's own path. For anything else a compose names, the
+row says before you press Up which of its paths the node will not find. A
+share the node mounts at a different path than the controller does is what a
+node's path mapping (Advanced, on its Nodes page) is for.
 
 **Bind directories are made before anything starts**, as a step of Up and
-Rebuild rather than a button somebody has to remember. A compose file names
+Rebuild, not a button somebody has to remember. A compose file names
 directories that have to exist, and docker creates a missing bind source
-itself (as root, then chowning it) which on a share that squashes root fails
-and takes the whole run down with *operation not permitted*, leaving the
-directory behind so the second press works: an intermittent-looking failure
-with a fixed cause. So they are made first, owned by whoever AerieOS runs
-as, which is the ownership the host's shares expect.
+itself, as root, which on a share that squashes root fails and takes the
+whole run down with *operation not permitted*, leaving the directory behind
+so the second press works: an intermittent-looking failure with a fixed
+cause. So the node's agent makes them first, with the job, and hands each one
+it made to the session account; one that was there already is left as it is.
 
-Made on whichever side can reach them, which is not something to think about:
-a share this container mounts is a local `mkdir`, and anything else is a
-one-shot container on the VM: the same mechanism that makes the per-instance
-dev-data directory, running as AerieOS's uid, which is the whole point
-since docker's own attempt is as root. Which shares the VM has is the VM's
-business: nothing is declared on this side, so a share added over there next
-month needs no AerieOS setting touched.
-
-The one thing it will not create is a bind at a share root itself; there is
+The one thing it will not create is a bind at a share's root itself: there is
 nothing below it to make, and docker creating the root is the as-root failure
-this exists to avoid. The guard still holds the shape: the argv is rebuilt and
-compared whole, the mount must be a single plain-named share root, and every
-path in it is plain names only, so the reach stays a `mkdir -p` as an ordinary
-user on a machine built to be wrecked.
-
-`mkdir -p` throughout, so one that already exists is left alone and starting
-twice does the same thing once. A directory made over there cannot be seen
-from here afterwards, so what was made is recorded against the instance. What
-could not be made is written into the job log and the compose runs anyway;
-letting compose say what actually went wrong beats refusing on this side's
-reading of a file compose is about to read for itself.
-
-**A path this container also mounts needs a pair, even on a sandbox VM.**
-`/workspace:/workspace` covers the spaces share and nothing else. If you also
-map the dev-data share here, so you can create a compose file's bind
-directories from a shell, which is the usual reason to, then a compose
-mounting `/devdata/...` is naming a path AerieOS has, and it will say so
-until the mapping answers for it. `/devdata:/devdata` is that answer when both
-machines mount the same share at the same path, which is the arrangement the
-sandbox is for. The alternative is to not map it here at all: what AerieOS
-cannot see, it does not check.
+this exists to avoid. It is `mkdir -p` throughout, so one that already exists
+is left alone and starting twice does the same thing once. What could not be
+made is written into the job's log and the compose runs anyway; letting
+compose say what went wrong beats refusing on a reading of a file compose is
+about to read for itself.
 
 **Container names and space names are separate groups.** A space existing
 reserves nothing: a container may be called `meadowpress-dev` while a space
