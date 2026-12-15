@@ -121,6 +121,21 @@ class OpenCodeExport(unittest.TestCase):
         self.assertEqual(got[1][1:], ("hi back", [("bash: $ ls", "a\n")]))
 
 
+    def test_a_long_export_shows_its_newest_messages(self):
+        # One document on one line: its tail is by message, where a seek
+        # into the line would skip the whole conversation.
+        doc = {"info": {"id": "ses_a"}, "messages": [
+            {"id": f"msg_{n}", "type": "user", "text": f"turn {n} " + "x" * 200} for n in range(40)]}
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        f = d / "x.jsonl"
+        f.write_text(json.dumps(doc) + "\n")
+        got, partial = transcripts._agent_turns(f, "open", None, f.stat().st_size // 4)
+        self.assertTrue(partial)
+        self.assertEqual(len(got), 10)
+        self.assertTrue(got[-1]["text"].startswith("turn 39 "))
+
+
 class StepsLog(unittest.TestCase):
     """A log written one row a step (agent.log steps, Gemini's Antigravity):
     the person's words out of <USER_REQUEST>, the model's reply with its tool

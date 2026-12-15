@@ -844,7 +844,11 @@ def _agent_turns(f, agent, tz, tail, first=False):
     try:
         size = f.stat().st_size
         with open(f, encoding="utf-8", errors="replace") as fh:
-            if tail and size > tail:
+            # An export is one document on one line: a seek into it lands
+            # past its only record, so its newest part is taken by message
+            # once it is read.
+            whole = _log(agent) == "export"
+            if tail and size > tail and not whole:
                 fh.seek(size - tail)
                 fh.readline()
                 partial = True
@@ -890,7 +894,14 @@ def _agent_turns(f, agent, tz, tail, first=False):
                     # OpenCode's export, one JSON document a
                     # line: its messages, each a role and its parts (text,
                     # a tool with its input and its output).
-                    for m in d.get("messages") or []:
+                    said = d.get("messages") if isinstance(d.get("messages"), list) else []
+                    if tail and size > tail and said:
+                        said = said[-max(1, len(said) * tail // size):]
+                        partial = True
+                    for m in said:
+                        if total > MAX_OUT:
+                            partial = True
+                            break
                         if isinstance(m, dict) and m.get("type") in ("user", "assistant") and "info" not in m:
                             # Its second shape (OpenCode 2): a message's
                             # type, the person's text, and the agent's
