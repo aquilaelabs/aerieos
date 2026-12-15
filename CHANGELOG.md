@@ -22,6 +22,7 @@
 - A coding agent whose own program no longer accepts the sign-in kept on a node was still shown as signed in, and every session start there was refused with no way offered; its card now says the sign-in is no longer accepted and offers Sign in (c9959c9)
 - Signing in to Claude from the page waited on a link Claude had already printed, when the link started at claude.ai; the page reads it (08a5d3a)
 - A toolchain installed only from the downloads its entry declares (the language servers) now says on its Installed row how they were checked (ec7acd9)
+- A probe of a node's nginx (aerie devapp probe, the Containers page) is no longer refused for publishing no port: it is asked on the ports it holds on the node (2bad746)
 
 ### Security
 

@@ -243,7 +243,13 @@
   },
   "language-servers": {
    "commit": "4e46cea3ab37355f5b0746c201a800ee94fb0345",
-   "sha256": "7c2e545a3944d1be6d8d2914efc6dd9ff1b4e6bf2b2d0a27123c2b8aaa049a41"
+   "sha256": "7c2e545a3944d1be6d8d2914efc6dd9ff1b4e6bf2b2d0a27123c2b8aaa049a41",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7431+cd4ef9f",
+    "at": "2026-12-15",
+    "result": "48dbd822768f42af7104bcf06ee4c19cafa05e27252907af63c5983ef623bb77"
+   }
   },
   "kotlin-lsp": {
    "commit": "241c2acec31e60fda5f317c4dde3b8721d69ae7d",
