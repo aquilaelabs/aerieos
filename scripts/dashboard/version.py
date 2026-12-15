@@ -1486,7 +1486,11 @@ def unproven_carried(project, comp):
         return ""
     if not proofs.said(d).get("folders"):
         return f"{PROOFS}/{proofs.SAID} does not name the folders the carried packs are in"
-    owed = [(name, words) for name, state, words in proofs.carried_all(root(project), d) if state == "unproven"]
+    # The last release of this tree, by its tag: the coding agents are
+    # walked again after it, for the release being cut.
+    last = (_git(project, "describe", "--tags", "--abbrev=0", "--match", f"{comp}-v*" if comp else "v*") or "").strip()
+    since = (_git(project, "log", "-1", "--format=%cI", last) or "").strip() if last else ""
+    owed = [(name, words) for name, state, words in proofs.carried_all(root(project), d, since, last) if state == "unproven"]
     if not owed:
         return ""
     return ("a carried pack is not proven as it stands: " + "; ".join(f"{name} ({words})" for name, words in owed)

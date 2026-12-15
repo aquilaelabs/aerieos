@@ -2,6 +2,7 @@
 stands: a result for another copy, an edited manifest or a walk that
 missed a step proves nothing; one named as unproven is kept only where
 dev features are on; and a release is refused while one is neither."""
+import datetime
 import json
 import os
 import shutil
@@ -117,6 +118,27 @@ class Release(Tree):
     def test_a_tree_that_names_no_such_rule_is_not_held_to_it(self):
         with mock.patch.object(version, "root", lambda project: self.tmp), mock.patch.object(version, "release_rule", lambda project, rule: ""):
             self.assertEqual(version.unproven_carried("app", ""), "")
+
+
+class EachRelease(Tree):
+    """A coding agent is walked again for each release; what else a tree
+    carries is walked when it is added or changed, and not again."""
+
+    def test_a_walk_made_before_the_last_release_does_not_prove_an_agent_for_the_next(self):
+        self.keep("harrier")
+        self.keep("linnet")
+        (self.kept / "carried.json").write_text(json.dumps({"folders": ["packs/agents"], "each_release": ["packs/agents"], "unproven": {}}))
+        at = json.loads((self.kept / "harrier.json").read_text())["at"]
+        day = lambda n: (proofs._when(at) + datetime.timedelta(days=n)).isoformat()  # noqa: E731
+        states = lambda since: {n: (st, w) for n, st, w in proofs.carried_all(self.tmp, self.kept, since, "v1.2.3")}  # noqa: E731
+        self.assertEqual(states(day(-1))["harrier"][0], "proven")
+        self.assertEqual(states("")["harrier"][0], "proven", "a tree with no release yet")
+        late = states(day(1))["harrier"]
+        self.assertEqual(late[0], "unproven")
+        self.assertIn("before the last release (v1.2.3)", late[1])
+        # A folder the list does not walk for each release is not held to the day.
+        (self.kept / "carried.json").write_text(json.dumps({"folders": ["packs/agents"], "unproven": {}}))
+        self.assertEqual(states(day(1))["harrier"][0], "proven")
 
 
 class Start(unittest.TestCase):

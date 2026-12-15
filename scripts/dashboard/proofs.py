@@ -14,6 +14,7 @@ none. A release is cut only when each carried pack is one or the other
 Stdlib only, and nothing here has an effect: the server asks which names
 are dev-only, the release gate and tools/proof/carried.py ask the rest.
 """
+import datetime
 import hashlib
 import json
 import os
@@ -56,6 +57,7 @@ def said(proofs=DIR):
     folders = [str(f) for f in d.get("folders") or [] if isinstance(f, str) and f] if isinstance(d.get("folders"), list) else []
     folders = folders or [str(d["folder"])] if folders or d.get("folder") else []
     return {"folders": folders, "folder": folders[0] if folders else "", "recipes": str(d.get("recipes") or ""),
+            "each_release": tuple(f for f in d.get("each_release") or () if isinstance(f, str)) if isinstance(d.get("each_release"), list) else (),
             "unproven": {str(k): str(v) for k, v in un.items() if isinstance(v, str) and v.strip()} if isinstance(un, dict) else {}}
 
 
@@ -102,11 +104,25 @@ def kept_form(result):
             "pack": {k: pack.get(k) for k in ("kind", "program", "installed", "url", "commit", "path", "bundled") if k in pack}}
 
 
-def carried_all(root, proofs=DIR):
+def _when(text):
+    """An ISO time as a moment, or None."""
+    try:
+        t = datetime.datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=datetime.timezone.utc)
+
+
+def carried_all(root, proofs=DIR, since="", release=""):
     """carried for every folder carried.json names, under `root`, and
-    recipes for the folder of toolchain recipes it names."""
+    recipes for the folder of toolchain recipes it names. `since` is when
+    the last release was made (an ISO time) and `release` its name: a pack
+    in a folder carried.json walks for each release (`each_release`, the
+    coding agents) is proven only by a walk made after it. The rest are
+    walked when they are added or changed, and not again."""
     s = said(proofs)
-    return ([row for folder in s.get("folders") or [] for row in carried(os.path.join(str(root), folder), proofs)]
+    return ([row for folder in s.get("folders") or []
+             for row in carried(os.path.join(str(root), folder), proofs, *((since, release) if folder in s.get("each_release", ()) else ()))]
             + (recipes(os.path.join(str(root), s["recipes"]), proofs) if s.get("recipes") else []))
 
 
@@ -154,7 +170,7 @@ def recipes(folder, proofs=DIR):
     return out
 
 
-def carried(folder, proofs=DIR):
+def carried(folder, proofs=DIR, since="", release=""):
     """Each carried pack's standing in one folder, [(name, state, words)]: `proven` with
     the build its walk ran on, `dev-only` with the reason carried.json
     gives, or `unproven` with why the kept result (or the want of one) does
@@ -172,6 +188,8 @@ def carried(folder, proofs=DIR):
         except (OSError, ValueError):
             result = None
         why = "no walk's result is kept for it" if result is None else refused(result, name, folder_digest(os.path.join(folder, name)))
+        if not why and since and (_when(result.get("at")) is None or _when(since) is None or _when(result["at"]) <= _when(since)):
+            why = f"its walk was made before the last release ({release or since}): a coding agent is walked again for each release"
         if not why:
             out.append((name, "proven", f"{result['walk']}/{result['rev']} on {result['aerieos']}"))
         elif name in un:

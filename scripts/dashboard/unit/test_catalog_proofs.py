@@ -68,20 +68,31 @@ class Proofs(unittest.TestCase):
 
 
 class Moved(unittest.TestCase):
-    """A proof is of the pin that was walked: the entry writer takes it off
-    a pin that moves and leaves the proven pin."""
+    """A coding agent's proof is of the pin that was walked: the entry
+    writer takes it off a pin that moves and leaves the proven pin. Anything
+    else was walked when it was added, and its proof goes with its pin."""
 
-    def write(self, was, commit, fmt=None):
+    def write(self, was, commit, fmt=None, agent=True):
         import catalogentry                                     # noqa: PLC0415
         new = {"format": packformat.FORMAT if fmt is None else fmt, "commit": commit, "sha256": "c" * 64}
-        return catalogentry.entry_with(was, new, {"name": was["name"]}, "official", was["url"], was["path"])[0]
+        own = {"name": was["name"], **({"agent": True} if agent else {})}
+        return catalogentry.entry_with(was, new, own, "official", was["url"], was["path"])[0]
 
-    def test_a_moved_pin_says_no_proof_and_the_proven_pin_stands(self):
+    def test_a_coding_agent_s_moved_pin_says_no_proof_and_the_proven_pin_stands(self):
         was = entry("x", commit=WAS, proof=PROOF, proven=pin(WAS, proof=PROOF))
         got = self.write(was, NEW)
         self.assertNotIn("proof", got)
         self.assertEqual(got["proven"], pin(WAS, proof=PROOF))
         self.assertEqual(got["commit"], NEW)
+
+    def test_a_toolchain_s_moved_pin_takes_its_proof_and_is_the_proven_pin(self):
+        was = entry("x", commit=WAS, proof=PROOF, proven=pin(WAS, proof=PROOF))
+        got = self.write(was, NEW, agent=False)
+        self.assertEqual(got["proof"], {**PROOF, "of": WAS})
+        self.assertEqual((got["proven"]["commit"], got["proven"]["proof"]), (NEW, got["proof"]))
+        self.assertTrue(packformat.is_proven(got))
+        # A later move still names the commit that was walked.
+        self.assertEqual(self.write(got, "d" * 40, agent=False)["proof"]["of"], WAS)
 
     def test_an_entry_written_again_at_its_own_pin_keeps_its_proof(self):
         was = entry("x", commit=WAS, proof=PROOF, proven=pin(WAS, proof=PROOF))
@@ -90,8 +101,8 @@ class Moved(unittest.TestCase):
     def test_a_pin_kept_as_an_older_one_keeps_its_proof(self):
         was = entry("x", commit=WAS, proof=PROOF)
         was["format"] = packformat.FORMAT - 1
-        got = self.write(was, NEW)
-        self.assertNotIn("proof", got)
+        got = self.write(was, NEW, agent=False)
+        self.assertNotIn("proof", got, "a pin in another pack format is walked, whatever it is")
         self.assertEqual(got["older"][0]["proof"], PROOF)
         self.assertTrue(packformat.is_proven(got["older"][0]))
 

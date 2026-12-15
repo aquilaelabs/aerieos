@@ -1373,7 +1373,18 @@ the pin then says `proof`, and the entry keeps its last proven pin under
 Once the index records proofs, the Library lists an entry at its newest
 pin only where that pin is proven. A newer pin nobody has walked is passed
 over for the proven one, so Software update does not offer it, and an
-entry that was never proven is not listed. An install started with dev
+entry that was never proven is not listed.
+
+What is walked, and when, differs by what an entry is. A coding agent is
+walked at every pin and again for every AerieOS release: its maker changes
+it weekly and AerieOS drives it through its own screens, so a pin of it
+that moves is unproven until it is walked. Everything else (a toolchain, a
+tool pack, a service, a Docker app) is walked once, when it is first added
+or its recipe is written again: a later pin of it is a newer version of
+the same recipe, moved by the catalog's scheduled job under what that job
+holds a move to (its publisher's checksum or signature, a waiting period,
+a scan of a moved image against the one it replaces), and the proof goes
+with it, naming the commit that was walked. An install started with dev
 features on lists them too, each with an `unproven` pill and a line in its
 Details that says what is not proven. A pack a person added themselves is
 untouched: it is theirs to judge.
@@ -1408,7 +1419,10 @@ RESULT.json` keeps a result. One nobody can walk yet is named in
 `config/proofs/carried.json` with the reason, and an install offers it
 only with dev features on (a service a node already holds stays listed
 there). A release is refused while a carried pack is neither proven nor
-named (the release rule `proofs`).
+named (the release rule `proofs`), and a carried coding agent is proven
+for a release only by a walk made since the last one (`each_release` in
+`carried.json`): the agents are walked again before every cut, the rest
+when they change.
 
 The toolchains a release ships (`config/toolchains.json`, written out as
 `packs/official`) are held to the catalog's proofs. `tools/packs-export.py

@@ -167,10 +167,18 @@ def entry_with(was, pin, own, tier, url, folder, topics=None, kinds=False):
     elif had is not None and fmt > had:
         older = [_older(was), *older]
         said = f"pack format {had} to {fmt}: its format {had} pin is kept as an older one"
-    # A proof is of the pin that was walked: a newest pin at another commit
-    # is unproven until it is walked itself, and the entry's proven pin
-    # (`proven`, the one an install without the dev switch stays on) stands.
+    # A coding agent is walked at every pin: its newest pin at another
+    # commit is unproven until it is walked itself, and the entry's proven
+    # pin (`proven`, the one an install without the dev switch stays on)
+    # stands. Anything else is walked when it is first added, and a later
+    # pin of it is held by what its move is held to (its publisher's
+    # checksum or signature, the waiting period, the image scan): its
+    # proof goes with it, naming the commit that was walked (`of`), and
+    # the moved pin is the proven one. A pin in another pack format is a
+    # manifest written again, and is walked.
     moved = newest and was.get("commit") != pin.get("commit")
+    agent = full == "agent" or own.get("agent") is True
+    carried = {**was["proof"], "of": was["proof"].get("of") or was.get("commit")} if moved and not agent and fmt == had and isinstance(was.get("proof"), dict) else None
     entry = {**{k: v for k, v in was.items() if k != "older" and not (moved and k == "proof")
                 and (not newest or k not in (*packformat.ENTRY_PIN, "kind", "agent"))},
              # What the manifest gives an entry that it says once is its newest pin's manifest's.
@@ -178,6 +186,9 @@ def entry_with(was, pin, own, tier, url, folder, topics=None, kinds=False):
              "name": own["name"], "url": was.get("url") or url, "path": folder, "tier": tier, "withdrawn": was.get("withdrawn") is True,
              **({} if was else {"added": time.strftime("%Y-%m-%d", time.gmtime())}), **({"topics": list(topics)} if topics else {}),
              **({"older": older} if older else {})}
+    if carried:
+        entry["proof"] = carried
+        entry["proven"] = _older(entry)
     return {k: entry[k] for k in (*ORDER, *sorted(set(entry) - set(ORDER))) if k in entry}, said
 
 

@@ -60,7 +60,11 @@ def main(argv):
     if argv:
         print(__doc__, file=sys.stderr)
         return 2
-    rows = proofs.carried_all(ROOT, DIR)
+    # The coding agents are walked again for each release: after the last one's tag.
+    import subprocess
+    git = lambda *a: subprocess.run(["git", "-C", ROOT, *a], capture_output=True, text=True, check=False).stdout.strip()  # noqa: E731
+    last = git("describe", "--tags", "--abbrev=0", "--match", "v*")
+    rows = proofs.carried_all(ROOT, DIR, git("log", "-1", "--format=%cI", last) if last else "", last)
     for name, state, words in rows:
         print(f"  {state:9} {name}: {words}")
     owed = sum(1 for _n, state, _w in rows if state == "unproven")
