@@ -57,7 +57,7 @@ const PB_TABLE = {
   "framework": "7.10",
   "pointer": 1,
   "pointer_max": 262144,
-  "kinds": [["toolchain", "A toolchain"], ["pack", "A tool pack"], ["agent", "A coding agent"], ["app", "A Docker app"]],
+  "kinds": [["toolchain", "Toolchain"], ["pack", "Tool pack"], ["agent", "Agent"], ["app", "Docker app"]],
   "groups": [
     {"key": "what", "head": "What it is"},
     {"key": "under", "head": "What it is under"},
