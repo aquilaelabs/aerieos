@@ -697,5 +697,31 @@ class AProtocolNobodyHasMet(unittest.TestCase):
         self.assertTrue(Path(self.home, ".claude", "projects", "-w-p", "otter", "s-1.jsonl").exists(), "its conversation kept by the id its path names")
 
 
+
+
+class AlreadyResumes(unittest.TestCase):
+    """The launcher's check for a command that goes on with a conversation
+    already reads the agent's own resume word, so a respawn of a session
+    resumed by --session or --conversation adds no second way to go on."""
+
+    def said(self, flag, *words):
+        src = (Path(__file__).resolve().parents[1] / "bb-tty").read_text()
+        loop = src[src.index('    local rw="${AGENT_RESUME_FLAG:-}"'):]
+        loop = loop[:loop.index("    done\n") + len("    done\n")]
+        script = f'f() {{ local base_resumes=0 a\n{loop}echo "$base_resumes"; }}\nf "$@"\n'
+        return subprocess.run(["bash", "-c", script, "x", *words], env=dict(os.environ, AGENT_RESUME_FLAG=flag),
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_each_agent_s_own_word_counts(self):
+        self.assertEqual(self.said("--session", "opencode", "--session", "ses_1"), "1")
+        self.assertEqual(self.said("--conversation", "agy", "--conversation=abc"), "1")
+        self.assertEqual(self.said("--resume", "claude", "--resume", "id"), "1")
+        self.assertEqual(self.said("resume", "codex", "resume", "id"), "1")
+
+    def test_a_new_session_s_command_does_not(self):
+        self.assertEqual(self.said("--session", "opencode", "--standalone"), "0")
+        self.assertEqual(self.said("", "kite", "--model", "k1"), "0")
+
+
 if __name__ == "__main__":
     unittest.main()

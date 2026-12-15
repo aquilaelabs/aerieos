@@ -819,7 +819,15 @@ PY
 }
 
     local dir out tmp base_resumes=0 a ag="${LAUNCH_AGENT:-$agent}"
-    for a in "$@"; do case "$a" in --resume|--resume=*|resume) base_resumes=1 ;; esac; done
+    # Whether the command goes on with a conversation already: the word
+    # its own manifest resumes one by is in it (the first of its resume
+    # args, AGENT_RESUME_FLAG: --session, --conversation), or one of the
+    # two every launcher knew before a manifest said its own.
+    local rw="${AGENT_RESUME_FLAG:-}"
+    for a in "$@"; do
+        case "$a" in --resume|--resume=*|resume) base_resumes=1 ;; esac
+        if [ -n "$rw" ]; then case "$a" in "$rw"|"$rw"=*) base_resumes=1 ;; esac; fi
+    done
     dir="$(cache_project_dir "$proj")"
     # Named for its agent (claude-run.sh, codex-run.sh), which is what the
     # session-is-really-this-agent check reads off the pane, and for its
