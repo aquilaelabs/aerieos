@@ -508,6 +508,8 @@ config/proofs/recipes.json       the catalog pin each shipped toolchain's recipe
 config/proofs/uses.json          one real use of each toolchain and tool pack whose manifest carries no `use` of its own, and of each service (a hello world compiled and run, a file converted), which the pack walk runs in a session on the node after the install: what proves an entry beyond its own verify
 config/proofs/nginx.json         nginx's proof as this tree carries it, a service's: the walk, the build, the pack's digest and each step's verdict
 config/proofs/scanners.json      the scanners' proof, the same
+config/proofs/k3s.json           k3s's proof, the same
+config/proofs/model-router.json  the model router's proof, the same
 config/proofs/claude.json        Claude's proof as this tree carries it: the walk, the build it ran on, the pack's digest and each step's verdict, written by tools/proof/carried.py stamp
 config/proofs/codex.json         Codex's proof, the same
 config/proofs/copilot.json       Copilot's proof, the same

@@ -101,7 +101,8 @@ export default async function drive(page, { url }) {
       if (it?.running && !job) break;
       // A job that ended and left nothing running has said why on its row
       // (one that has not shown yet is given two minutes to).
-      if (!job && !it?.running && (s.job || Date.now() - t0 > 120000)) { out.failed = { state: s.job?.state || '', error: String(s.job?.error || (s.problems || []).join('; ')).slice(0, 300) }; break; }
+      if (!job && !it?.running && (s.job || Date.now() - t0 > 120000)) { out.failed = { state: s.job?.state || '', error: String(s.job?.error || (s.problems || []).join('; ')).slice(0, 300),
+          missing: s.missing_env || it?.missing_env || [], waits: !!(s.await_env || it?.await_env), clash: s.port_clash || [], went: String(went.status || '') + ' ' + JSON.stringify(went).slice(0, 200) }; break; }
       await page.waitForTimeout(5000);
     }
     const ports = [...new Set([gave.network === 'host' ? gave.appPort : gave.port, ...((it?.open_ports || it?.ports || []).map(p => Number(p.host || p.port || p) || 0))].filter(Boolean))];
