@@ -68,6 +68,11 @@ shows.
    Only an account whose roles give Curate can.
 2. Give it the repository's address: `https://`, ssh, or `http://` for a
    git host on your network. Any git host the controller reaches will do.
+   **Folder** names the folder that holds the `bbtool.json` where it is not
+   at the repository's root, and **Commit** takes a commit's full 40
+   characters; left empty, the newest on the default branch is read. A
+   pointer file from the builder fills all three
+   ([The builder and its pointer file](#the-builder-and-its-pointer-file)).
 3. Press **Look**. AerieOS shows what it would do: what it fetches and
    runs to install, what its downloads are held to, each command a session
    would get and the exact words it runs, its license, and whether it
@@ -111,6 +116,55 @@ updates it and it is no longer among what was sideloaded, and each copy
 stays installed and goes on working, a row under Installed on its node
 with Remove and nothing else. Once no node holds it, it is gone for
 good; adding the pack again before then makes it a pack like any other.
+
+### The builder and its pointer file
+
+**Build a pack**, in Add your own, is a form that writes a pack: a
+toolchain, a tool pack, a coding agent or a Docker app. Its fields are the
+manifest's keys, and what you type is checked as you type it by the
+validator an Add runs, with what the catalog would still ask of a new
+entry said beside it. What a field cannot say (a sign-in's flow, an
+agent's launch words, a signed download) is edited in **Advanced: edit the
+manifest as text**, which is the same manifest: a key the form does not
+draw is kept exactly as written.
+
+The builder installs nothing. It hands you two things:
+
+1. **Download the pack's files**: a zip of `bbtool.json` (or `bbapp.json`
+   and `compose.yml`) and the scripts typed into the form. Unpack it into
+   a repository of your own, at its root or in one folder, and push.
+2. **Download the pointer**, once you have typed the repository, the
+   folder and the commit you pushed: one small JSON file that says where
+   the pack is.
+
+```json
+{"aeriepack": 1,
+ "repository": "https://github.com/you/hexkit-pack",
+ "path": "",
+ "commit": "0123456789abcdef0123456789abcdef01234567",
+ "manifest": {"name": "hexkit", "label": "Hex kit"},
+ "builder": {"kind": "pack", "files": {"install.sh": "#!/bin/sh\n"}}}
+```
+
+`manifest` is the builder's copy of what was typed, and `builder` its own
+state (what the pack is, and the scripts), so **Open a file** in the
+builder, or the file dropped on it, opens the form as it was. A
+`bbtool.json` or a `bbapp.json` opens there the same way. The file is at
+most 256 KB.
+
+**Add your own** takes the pointer beside the repository field (**Choose a
+pointer file**). It fills the repository, the folder and the commit, and
+the look is the one a typed address gets, at that commit. The file is read
+as data: its repository passes the rule a typed address does, and nothing
+in it is kept, installed or run. Where its copy of the manifest is not the
+repository's at that commit, the dialog says which keys differ before
+**Add**, and what Add keeps is the repository's.
+
+A sideloaded pack kept from a public `https` repository has, in its
+card's **Details**, **Submit to the catalog**, which opens the catalog's
+submission form with its repository and folder filled in, and **Download
+the pointer**, the file that form takes as an attachment
+([Submitting to the catalog](submitting.md)).
 
 ### An install's receipt
 

@@ -231,6 +231,9 @@ function libState(r){
   // one that does is kept: said in the warning
   // voice, since it was working before the update.
   if (r.pack?.disabled) return w(esc(r.pack.disabled) + (r.repin ? ": Software update keeps one that fits" : r.tier === "sideloaded" ? ": Edit keeps a version that names this one" : ""), "warn");
+  // A sideloaded pack whose own repository has moved on, as the last Check
+  // for updates read it: said at once, and taken only through its dialog.
+  if (r.newer && !r.update) return w("a newer commit is in its repository", "warn");
   return packHeldState(r);
 }
 
@@ -286,7 +289,9 @@ function libActs(r, may){
   // Edit on what a person added themselves, as on an app: a pack kept from
   // the catalog is not theirs to edit (no Edit on
   // Gemini's card), and its kept copy is reached from its Details page.
-  const edit = r.pack && r.tier === "sideloaded" && !r.pack.bundled ? a("edit", "Edit") : "";
+  // ...which, where its repository has a newer commit, is the way to it:
+  // the dialog shows what that commit fetches and runs before it is kept.
+  const edit = r.pack && r.tier === "sideloaded" && !r.pack.bundled ? a("edit", r.newer ? "Manifest update" : "Edit", r.newer && !verb ? "primary" : "") : "";
   return `${verb}${edit}`;
 }
 
@@ -331,6 +336,9 @@ function libDetail(r){
       r.tier !== "sideloaded" && !r.pack.bundled && lib?.may?.install && !r.running ? ` <button type="button" class="link" data-libact="edit" data-libkind="${esc(r.kind)}" data-libname="${esc(r.name)}">Look for a newer pin, or remove it</button>` : ""}</span>`);
     if (r.catalog) lines.push(`<span class="sub">From <code>${esc(r.catalog.url)}</code>${r.catalog.path ? ` (${esc(r.catalog.path)})` : ""} at ${esc((r.catalog.commit || "").slice(0, 12))}, its archive's sha256 checked on the way in. Install opens the Add tool pack dialog on that commit, and Add keeps exactly that.</span>`);
     if (r.repin) lines.push(`<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: ${r.installed ? "Software update shows what it changes before it is kept" : "Install takes it"}.</span>`);
+    if (r.newer) lines.push(`<span class="sub warn" data-libnewer>Its repository has a newer commit, ${esc(r.newer.slice(0, 12))}: Manifest update shows what it fetches and runs, and what changed, before it is kept. Nobody checked that commit.</span>`);
+    if (libSubmitUrl(r)) lines.push(`<span class="sub" data-libsubmit>Kept from a public repository: <a href="${esc(libSubmitUrl(r))}" target="_blank" rel="noopener">Submit to the catalog ↗</a> opens the catalog's form with its repository${
+      r.pack.path ? " and its folder" : ""} filled in, and <button type="button" class="link" data-libpointer="${esc(r.name)}">Download the pointer</button> gives the file to attach there.</span>`);
     if (r.config?.length) lines.push(`<span class="sub">Asks for ${esc(r.config.map(f => f.label).join(", "))} on each node, set on the Installed page once it is there.</span>`);
     if (r.wrong_platform) lines.push(`<span class="sub warn">${esc(r.wrong_platform)}</span>`);
     if (r.pack?.disabled) lines.push(`<span class="sub warn">It is ${esc(r.pack.disabled)}. No session uses it, and it offers no agent, until a version that names this AerieOS is kept; where it is installed it stays.</span>`);
@@ -375,6 +383,43 @@ function libDetail(r){
     if ((r.files || []).length > 1) lines.push(`<span class="sub">Also: ${r.files.slice(1).map(f => `<a href="${esc(f.url)}" download>${esc(f.file)}</a>`).join(", ")}</span>`);
   }
   return lines.filter(Boolean).join("");
+}
+
+// Where a sideloaded pack kept from a public https repository is submitted,
+// or "" for any other row: the catalog's own form for a new issue, with the
+// pack's repository, its folder and what it is filled in under the form's
+// field ids (repository, folder, kind: the catalog's submit-a-pack.yml).
+// Only for whoever may add a pack, and only an address with no account in it.
+const LIB_SUBMIT_KINDS = {pack: "A tool pack", toolchain: "A tool pack", agent: "A coding agent"};
+function libSubmitUrl(r){
+  const p = r.pack, repo = lib?.catalog_repo || "";
+  if (!p || r.tier !== "sideloaded" || p.here || p.bundled || p.removed || !lib?.may?.packs) return "";
+  if (!/^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(repo) || !/^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/[A-Za-z0-9._~\/+-]+$/.test(p.url || "")) return "";
+  const q = new URLSearchParams({template: "submit-a-pack.yml", title: `Submit: ${r.name}`, repository: p.url, folder: p.path || "",
+                                 kind: LIB_SUBMIT_KINDS[r.kind] || LIB_SUBMIT_KINDS.pack});
+  return `${repo}/issues/new?${q}`;
+}
+// The pointer file of such a pack, handed over as a download: where it is
+// and the commit kept, which the catalog's form takes as an attachment.
+async function libPointer(b){
+  const name = b.dataset.libpointer;
+  await pressing(b, async () => {
+    const j = await postJSON("/api/toolpacks", {action: "pointer-of", name});
+    if (j.error){ notify(j.error, true); return; }
+    const a = document.createElement("a"), url = URL.createObjectURL(new Blob([JSON.stringify(j.pointer, null, 1) + "\n"], {type: "application/json"}));
+    a.href = url; a.download = `${name}-pointer.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+}
+// Check for updates, for the packs nobody vetted: each sideloaded pack kept
+// by its address has its repository asked for its newest commit now, and
+// the read that follows says on its card where one is. A repository that
+// did not answer is said in one line.
+async function libHeads(){
+  if (!lib?.may?.packs) return;
+  const j = await postJSON("/api/toolpacks", {action: "heads"});
+  if (!j.error && (j.silent || []).length) notify(`no answer from the repository of ${j.silent.join(", ")}`, true);
 }
 
 // The glyph a card wears for its kind: the rail's and the tabs' own where
@@ -703,7 +748,7 @@ function wireLibrary(root){
   // ...and the vetted catalog read again with it: its index is kept for an
   // hour, so a newer pin showed up to an hour after Check.
   if (chk) chk.onclick = () => pressing(chk, async () => { busy(chk, "Checking"); await tcOn(libNode);
-    await Promise.all([tcAct("check"), fetch("/api/catalog?fresh=1").catch(() => null)]); await loadLibrary(); });
+    await Promise.all([tcAct("check"), fetch("/api/catalog?fresh=1").catch(() => null), libHeads()]); await loadLibrary(); });
   const sd = root.querySelector("[data-libsysdeps]");
   // ...its word Queuing while a job runs, which it waits behind (tcAct says
   // which).
@@ -714,6 +759,7 @@ function wireLibrary(root){
   if (add) add.onclick = () => libWithToolchains(() => tpOpen(""));
   root.querySelectorAll("[data-libact]").forEach(b => b.onclick = () => libAct(b, b.dataset.libact, b.dataset.libkind, b.dataset.libname));
   root.querySelectorAll("[data-liblook]").forEach(b => b.onclick = () => libLook(b.dataset.liblook));
+  root.querySelectorAll("[data-libpointer]").forEach(b => b.onclick = () => libPointer(b));
 }
 
 // The pack dialogs read the store's rows (tpOpen's Edit finds the pack

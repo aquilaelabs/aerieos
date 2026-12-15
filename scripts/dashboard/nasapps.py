@@ -358,6 +358,48 @@ def check_app(meta, compose):
             **({"going": going} if going else {}), **({"check": how} if how else {})}
 
 
+def checked(text, compose):
+    """The pack builder's check of a Docker app as it is typed: its
+    bbapp.json's text and its compose file's, held as the catalog's Install
+    holds an app (add_catalog), and what a new entry of the catalog would
+    still lack (packformat.submission_gaps), each a sentence. {ok, errors,
+    gaps, unread, held}, or {error} for text that is no manifest's to read.
+    Nothing is fetched, kept or run."""
+    if not isinstance(text, str) or len(text.encode("utf-8", "replace")) > COMPOSE_MAX:
+        return {"error": f"bbapp.json is text of up to {COMPOSE_MAX // 1024} KB"}
+    out = {"ok": False, "errors": [], "gaps": [], "unread": [], "held": None}
+    try:
+        meta = json.loads(text)
+    except (ValueError, RecursionError) as e:
+        return {**out, "errors": [f"bbapp.json is not JSON: {e}"]}
+    if not isinstance(meta, dict):
+        return {**out, "errors": ["bbapp.json is a JSON object"]}
+    errors = []
+    app = meta.get("name")
+    if not isinstance(app, str) or not ID_RE.fullmatch(app):
+        errors.append("name is the app's id, 2 to 32 lower-case letters, digits and dashes, starting with a letter")
+    fmt = packformat.of(meta)
+    if fmt is None:
+        errors.append("format is the pack format the manifest needs, a whole number from 1 (left out, it is 1)")
+    elif packformat.too_new(fmt):
+        errors.append(f"{app or 'this app'} {packformat.too_new(fmt)}")
+    else:
+        errors += packformat.needs(meta, packformat.uses_of(meta))[:1]
+    try:
+        port = int(meta.get("port"))
+    except (TypeError, ValueError):
+        port = 0
+    if not 1 <= port <= 65535 or isinstance(meta.get("port"), bool):
+        errors.append("port is the port the app answers on, a number from 1 to 65535")
+    if not errors:
+        seen = check_app(meta, compose if isinstance(compose, str) else "")
+        if seen.get("error"):
+            errors.append(seen["error"])
+        else:
+            out["held"] = held_of({"compose": compose})
+    return {**out, "ok": not errors, "errors": errors, "gaps": packformat.submission_gaps(meta, "app")}
+
+
 def check_ports(meta, services, fields=None, network=""):
     """The ports an app's `check` may ask: its own `port`, which stands
     for whatever New container fills ${PORT} with, and, for an app on a

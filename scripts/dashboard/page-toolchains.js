@@ -349,8 +349,11 @@ function packDeploy(b, node, r, act, after){
 let tpEdit = null;             // the dialog's pack: "" for Add tool pack, else the name of the pack in Edit
 // `from` is where Add takes the pack (a repository, a pasted bbtool.json or
 // an uploaded archive of its files); a pack made here edits by the last two.
-let tpForm = {url: "", seen: null, error: "", busy: "", from: "repo", text: "", file: null, catalog: null, what: "pack", app: null};
-const TP_BLANK = () => ({url: "", seen: null, error: "", busy: "", from: "repo", text: "", file: null, catalog: null,
+// `path` and `commit` are the folder and the commit typed beside the
+// repository (none: its root, its newest commit); `pointer` is the text of
+// a pointer file that filled the three, kept while they stand as it wrote them.
+let tpForm = {url: "", path: "", commit: "", pointer: "", pointerName: "", seen: null, error: "", busy: "", from: "repo", text: "", file: null, catalog: null, what: "pack", app: null};
+const TP_BLANK = () => ({url: "", path: "", commit: "", pointer: "", pointerName: "", seen: null, error: "", busy: "", from: "repo", text: "", file: null, catalog: null,
                          // What is being added: a tool pack, or an app of the person's own (its compose file).
                          what: "pack", app: {id: "", name: "", what: "", port: "", compose: "", editing: ""}});
 // The vetted catalog: its index as /api/catalog answers it,
@@ -485,7 +488,7 @@ function tpWhatCell(f){
     <div class="pseg" role="group" aria-labelledby="tpWhatLabel">${[["pack", "A tool pack"], ["app", "An app"]]
       .map(([k, t]) => `<button type="button" data-tpwhat="${k}" class="${f.what === k ? "on" : ""}" aria-pressed="${f.what === k}">${t}</button>`).join("")}</div>
     <div class="hint">${f.what === "app" ? "A compose file of your own, offered in New container and on the Library's Apps cards like the catalog's, kept as sideloaded."
-      : `A tool pack installs on a node like any toolchain and gives a session aerie tool verbs; a pack with an agent block is a coding agent. Help's <a href="#/help/tool-packs">Tool packs</a> says how to write one.`}
+      : `A tool pack installs on a node like any toolchain and gives a session aerie tool verbs; a pack with an agent block is a coding agent. Help's <a href="#/help/tool-packs">Tool packs</a> says how to write one, and <button type="button" class="link" data-tpbuild>Build a pack</button> writes its files from a form.`}
       One meant for everybody goes to the vetted catalog: <a href="#/help/submitting">Submitting to the catalog</a> says how.</div></div>`;
 }
 // Where it comes from: a vetted catalog's entry says so in a line; any other
@@ -502,7 +505,16 @@ function tpFromCells(f, here){
     <div class="pseg tpfrom" role="group" aria-labelledby="tpFromLabel">${[["repo", "A repository"], ["paste", "Paste bbtool.json"], ["upload", "Upload files"]]
       .map(([k, t]) => `<button type="button" data-tpfrom="${k}" class="${f.from === k ? "on" : ""}" aria-pressed="${f.from === k}">${t}</button>`).join("")}</div></div>`;
   if (f.from === "repo") return [seg, formField("tpUrl", "Repository", `<input id="tpUrl" value="${esc(f.url)}" placeholder="https://github.com/owner/repo" data-ph-short="repository URL" autocomplete="off" spellcheck="false">`,
-      {help: "a git repository with a bbtool.json at its root: https, ssh, or http for a git host on your network", wide: true})];
+      {help: "a git repository with a bbtool.json at its root or in one folder: https, ssh, or http for a git host on your network", wide: true}),
+    formField("tpPath", "Folder", `<input id="tpPath" value="${esc(f.path)}" placeholder="packs/hexkit" data-ph-short="folder" autocomplete="off" spellcheck="false">`,
+      {help: "the folder the bbtool.json is in; empty for the repository's root"}),
+    formField("tpCommit", "Commit", `<input id="tpCommit" value="${esc(f.commit)}" placeholder="the newest" autocomplete="off" spellcheck="false">`,
+      {help: "a commit's full 40 characters; empty for the newest on the default branch"}),
+    // The builder's pointer file fills the three: read as data, never installed.
+    formField("tpPointer", "Or a pointer file", `<input id="tpPointer" type="file" hidden accept=".json,application/json">
+      <div class="filepick ctlline"><button type="button" data-tppointer>Choose a pointer file</button>
+        <span class="dim">${f.pointerName ? esc(f.pointerName) : "none picked"}</span></div>`,
+      {help: "the small .json the pack builder wrote: it fills the repository, the folder and the commit, and nothing in it is installed", wide: true})];
   const text = formField("tpText", here ? "Its bbtool.json" : "bbtool.json", `<textarea id="tpText" class="mono" rows="12" spellcheck="false" autocomplete="off" placeholder='{"name": "mytool", "platforms": ["linux/amd64"], "install": {...}, "verbs": {...}}'>${esc(f.text)}</textarea>`,
       {help: "the whole pack when its install steps fetch the tool itself; Help's Tool packs says what each field is", wide: true});
   const file = formField("tpFile", here ? "Or upload a new version" : "The pack's files", `<input id="tpFile" type="file" hidden accept=".zip,.tar,.tgz,.tar.gz,.tbz2,.tar.bz2,.txz,.tar.xz,application/zip,application/gzip,application/x-tar">
@@ -547,11 +559,72 @@ function tpModalHtml(){
     ${f.catalog && (fresh || here) ? tpCatalogLine(f) : ""}
     ${(fresh || here) && !f.catalog ? `<div class="field">${formBox({fields: [fresh ? tpWhatCell(f) : "", ...tpFromCells(f, here)]})}</div>` : ""}
     ${seen ? `<div class="field">${tpSeen(seen, p ? p.pack : null, offer)}</div>` : ""}
+    ${fresh && seen ? tpDiffersLine(seen) : ""}
     ${f.error ? `<div class="field"><div class="hint bad">${esc(f.error)}</div></div>` : ""}
     ${p && !here && f.busy === "look" ? `<div class="field"><div class="hint">Looking for a newer commit…</div></div>` : ""}
     ${p && !here && seen && !newer ? `<div class="field"><div class="hint">${f.catalog ? "No newer pin: the vetted catalog pins the commit added." : "No newer commit: the repository's head is the one added."}</div></div>` : ""}
     ${newer ? `<div class="field"><div class="hint">${esc(seen.commit.slice(0, 12))} is ${f.catalog ? "the vetted catalog's newer pin: Update keeps it, its archive checked against the catalog's sha256," : "newer: Update keeps it,"} with the changes marked above.</div></div>` : ""}
     ${dlgFoot(`<button type="button" data-tpcancel>${fresh || offer ? "Cancel" : "Close"}</button>`, `${look}${add}`, rm)}</div>`;
+}
+
+// Where a pointer file's copy of the manifest stands beside the repository's
+// at the commit looked at, in one sentence before Add: the keys that differ,
+// or that none does. Nothing for a look no pointer's copy was compared in.
+function tpDiffersLine(seen){
+  if (!Array.isArray(seen.differs)) return "";
+  const keys = seen.differs.map(k => `<code>${esc(k)}</code>`);
+  return `<div class="field"><div class="hint${keys.length ? " warn" : ""}" data-tpdiffers="${keys.length}">${keys.length
+    ? `The pointer file's copy of the manifest differs from the repository's at this commit in ${keys.length > 1 ? `${keys.slice(0, -1).join(", ")} and ${keys[keys.length - 1]}` : keys[0]}: Add keeps the repository's, shown above.`
+    : "The pointer file's copy of the manifest is the repository's at this commit."}</div></div>`;
+}
+
+// A pointer file picked in Add your own: its text is held to its shape by
+// the controller, the repository, the folder and the commit it names fill
+// the form, and the look is the one a typed address gets, at that commit.
+async function tpPointerPick(file){
+  const f = tpForm;
+  if (!file || tpEdit !== "") return;
+  Object.assign(f, {seen: null, error: "", pointer: "", pointerName: file.name, busy: "look"});
+  tpDraw();
+  let text = "", j;
+  if (file.size > 256 * 1024) j = {error: "a pointer file is text of up to 256 KB"};
+  else {
+    try{ text = await file.text(); }catch(e){ text = ""; }
+    j = await postJSON("/api/toolpacks", {action: "pointer", text});
+  }
+  if (tpEdit !== "" || tpForm !== f) return;
+  if (j.error){ Object.assign(f, {busy: "", error: j.error, pointerName: ""}); tpDraw(); return; }
+  Object.assign(f, {url: j.repository, path: j.path, commit: j.commit, pointer: text});
+  await tpLook();
+}
+
+// The pack builder as a dialog over Add your own: the one form
+// (page-packbuilder.js) drawn with the page's own form parts and checked by
+// this install's validator as it is typed. What was typed is kept while the
+// page is open (the form's own state, read back from the last one drawn),
+// so closing it by any way out loses nothing.
+let tpBuilder = null;
+function tpBuildOpen(){
+  let m = document.getElementById("pbmodal");
+  if (!m){
+    m = document.createElement("div");
+    m.id = "pbmodal"; m.className = "modal"; m.hidden = true;
+    m.setAttribute("role", "dialog"); m.setAttribute("aria-modal", "true"); m.setAttribute("aria-labelledby", "pbTitle");
+    document.body.appendChild(m);
+    armModal(m);
+  }
+  drawHTML(m, `<div class="box wide"><h3 id="pbTitle">Build a pack</h3>
+    <div class="field"><div class="sub">Fill in what the pack is, download its files and push them to a repository of your own. Then say where they are and download the pointer: Add your own reads it, and so does the catalog's submission form. Nothing here is installed from this form.</div></div>
+    <div data-pbhost></div>
+    ${dlgFoot(`<button type="button" data-pbclose>Close</button>`, "")}</div>`);
+  const close = () => { m.hidden = true; };
+  m.onclick = e => { if (e.target === m) close(); };
+  m.querySelector("[data-pbclose]").onclick = close;
+  tpBuilder = packBuilderMount(m.querySelector("[data-pbhost]"), {
+    field: formField, box: formBox, esc, draw: drawHTML, help: helpIcon,
+    check: body => postJSON("/api/toolpacks", {action: "check", ...body})}, tpBuilder ? tpBuilder.state() : null);
+  m.hidden = false;
+  m.querySelector("[data-pbhost] input")?.focus();
 }
 
 function tpOpenCatalog(entry){
@@ -604,7 +677,8 @@ async function tpLook(){
   if (pack && f.catalog) body = {action: "preview", url: f.catalog.url, commit: f.catalog.commit, sha256: f.catalog.sha256, path: f.catalog.path || ""};
   else if (pack && !pack.here) body = {action: "preview", url: pack.url, path: pack.path || ""};
   else if (!pack && f.catalog) body = {action: "preview", url: f.catalog.url, commit: f.catalog.commit, sha256: f.catalog.sha256, path: f.catalog.path || ""};
-  else if (!pack && f.from === "repo") body = {action: "preview", url: f.url.trim()};
+  else if (!pack && f.from === "repo") body = {action: "preview", url: f.url.trim(), path: f.path.trim(), commit: f.commit.trim(),
+                                               ...(f.pointer ? {pointer: f.pointer} : {})};
   else if (f.file){
     // The archive goes up on its own first, as New project's does, and the
     // look quotes the id the spool hands back.
@@ -668,11 +742,28 @@ function tpDraw(first){
   }
   m.onclick = e => { if (e.target === m) tpClose(); };
   const url = m.querySelector("#tpUrl");
-  if (url){
-    url.oninput = () => { tpForm.url = url.value; if (tpForm.seen || tpForm.error){ tpForm.seen = null; tpForm.error = ""; tpDraw(); url.focus(); } };
-    url.onkeydown = e => { if (e.key === "Enter") m.querySelector("[data-tplook]")?.click(); };
-    if (first) url.focus();
+  // The repository, the folder and the commit: typing in one takes back
+  // what a look said, and a pointer file's hold on the three.
+  for (const [id, key] of [["tpUrl", "url"], ["tpPath", "path"], ["tpCommit", "commit"]]){
+    const el = m.querySelector("#" + id);
+    if (!el) continue;
+    el.oninput = () => {
+      tpForm[key] = el.value;
+      if (tpForm.seen || tpForm.error || tpForm.pointer){
+        Object.assign(tpForm, {seen: null, error: "", pointer: "", pointerName: ""});
+        tpDraw();
+        const again = m.querySelector("#" + id);
+        if (again){ again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+      }
+    };
+    el.onkeydown = e => { if (e.key === "Enter") m.querySelector("[data-tplook]")?.click(); };
   }
+  if (url && first) url.focus();
+  const pointer = m.querySelector("#tpPointer");
+  m.querySelector("[data-tppointer]")?.addEventListener("click", () => pointer?.click());
+  if (pointer) pointer.onchange = () => tpPointerPick(pointer.files[0] || null);
+  const build = m.querySelector("[data-tpbuild]");
+  if (build) build.onclick = tpBuildOpen;
   m.querySelectorAll("[data-tpwhat]").forEach(b => b.onclick = () => {
     if (tpForm.what === b.dataset.tpwhat) return;
     Object.assign(tpForm, {what: b.dataset.tpwhat, seen: null, error: ""});
@@ -728,7 +819,9 @@ function tpDraw(first){
     }
     const j = await post(tpForm.seen?.staged ? {action: "add", staged: tpForm.seen.staged}
                                              : {action: "add", url: packUrl(), commit: tpForm.seen?.commit || tpForm.catalog?.commit || "",
-                                                ...(tpForm.catalog ? {sha256: tpForm.catalog.sha256, path: tpForm.catalog.path || ""} : {})});
+                                                // A catalog pin's folder with its sha256; a typed or a pointer's address's as the look read it.
+                                                ...(tpForm.catalog ? {sha256: tpForm.catalog.sha256, path: tpForm.catalog.path || ""}
+                                                    : tpForm.seen?.path ? {path: tpForm.seen.path} : {})});
     if (j.error){ tpForm.busy = ""; tpForm.error = j.error; tpDraw(); return; }
     notify(j.unchanged ? `${j.pack.name}: nothing changed, so it is kept as it was`
          : j.replaced ? `${j.pack.name} updated: where it is installed, uninstall it and install it again to take the new version`

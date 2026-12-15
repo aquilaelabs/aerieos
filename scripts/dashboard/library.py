@@ -192,6 +192,8 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "config": i.get("config") or [], "values": pack_values.get(i["name"]) if i.get("config") else None,
                     "mine": pack_mine.get(i["name"]),
                     "repin": repin,
+                    # The newer commit the last Check for updates found on a sideloaded pack's own repository.
+                    **({"newer": toolpacks.newer_of(i["name"])} if pack and toolpacks.newer_of(i["name"]) else {}),
                     # The uses its manifest shows itself working by (framework 7.10), where the pack as kept says them:
                     # [{about, files, run, expect}], read by the walk that proves it.
                     **({"use": toolpacks.use_of(i["name"])} if pack and toolpacks.use_of(i["name"]) else {}),
