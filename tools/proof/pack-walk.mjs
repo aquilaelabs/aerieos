@@ -74,6 +74,13 @@ export default async function drive(page, { url }) {
       r = await settled(x => !x.installed && !x.running && !x.queued, 600000);
       if (!step('removed', r && !r.installed, { said: gone.error || '', installed: !!r?.installed })) return;
     }
+    if (update && r.installed && !r.update) {
+      // What the Library offers is known once it has checked: its own Check
+      // for updates, asked of every row as the page asks it.
+      await page.evaluate(async (n) => { await fetch('/api/toolchains', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'check', names: [], node: n }) }); }, node.id);
+      await page.waitForTimeout(10000);
+      r = await settled(x => !x.running && !x.queued && (x.update || !!x.latest), 180000) || r;
+    }
     let sent = null;
     if (!r.installed) {
       sent = await job('install');
