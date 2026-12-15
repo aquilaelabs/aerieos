@@ -272,6 +272,8 @@ class Kinds(sdkstore.KitCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual((self.s.read("cmd", "copied"), self.s.read("cmd", "ran-how")), ("forty-two", "run=yes\n"))
         self.assertEqual(self.receipt("cmd")[7], "cut")
+        # With no download of its own, it is held by what it declares, and its directory says so.
+        self.assertEqual(self.s.read("cmd", ".bb-verified"), f"sha256\t{self.data_sha}\twhat its entry declares for each of its 1 downloads\n")
         # One that fails behind the cut says where to look.
         self.s.sh("sdk_remove cmd")
         self.s.row("cmd", {"kind": "command", "run": ["false"], "offline": True})

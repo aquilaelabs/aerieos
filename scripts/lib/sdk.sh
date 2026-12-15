@@ -1554,11 +1554,13 @@ sdk_verify_download() {
         signer="$(printf '%s' "$signer" | sed -n 's/.*Good signature from "\([^"]*\)".*/\1/p' | head -1)"
         [ -n "$signer" ] || signer="a key of its publisher"
         log "verified: signed by ${signer}"
+        SDK_OWN_HELD="$d"
         printf 'gpg\t\tsigned by %s\n' "$signer" > "$d/.bb-verified" 2>/dev/null || true
         return 0
     fi
     if [ "$algo" = none ]; then
         log "not verified: ${where}"
+        SDK_OWN_HELD="$d"
         printf 'none\t%s\n' "$where" > "$d/.bb-verified" 2>/dev/null || true
         return 0
     fi
@@ -1576,6 +1578,7 @@ sdk_verify_download() {
         die "${what}'s download is not what ${where} says it is: nothing was installed"
     fi
     log "verified: ${algo} matches ${where}"
+    SDK_OWN_HELD="$d"
     printf '%s\t%s\t%s\n' "$algo" "$want" "$where" > "$d/.bb-verified" 2>/dev/null || true
 }
 
@@ -1741,6 +1744,7 @@ sdk_install_git() {
         # entry pins the commit.
         local held="the git commit an administrator approved"
         [ -n "$(sdk_meta field "$what" pack)" ] || held="the commit its entry pins"
+        SDK_OWN_HELD="$d"
         printf 'sha1\t%s\t%s\n' "$commit" "$held" > "$d/.bb-verified" 2>/dev/null || true
         sdk_mark_exec "$what" "$d"
     else
@@ -1830,6 +1834,8 @@ sdk_install_git() {
 # declares nothing, else a line for what its steps run with and a line a
 # download, this machine's and the ones left out for another's.
 SDK_DECLARED=""
+# The directory whose own download was checked in this run (sdk_verify_download).
+SDK_OWN_HELD=""
 sdk_declared() {
     local what="$1" d="$2" plan tag net online wrote
     SDK_CUT=()
@@ -1894,7 +1900,7 @@ sdk_https_only() {
 # partial install the caller takes off again. PLAN is what the entry
 # declares as sdk_declared read it; left out, the entry is asked here.
 sdk_fetch_declared() {
-    local what="$1" d="$2" plan tag url want to tmp got sig keys sigf keyring signer kd
+    local what="$1" d="$2" plan tag url want to tmp got sig keys sigf keyring signer kd n=0 first="" by=""
     if [ "$#" -ge 3 ]; then plan="$3"; else plan="$(sdk_meta declared "$what")"; fi
     # On a descriptor of its own: nothing a line runs can read the rest.
     while IFS=$'\037' read -r tag url want to sig keys <&3; do
@@ -1958,7 +1964,19 @@ sdk_fetch_declared() {
         mkdir -p "$(dirname "${d}/${to}")"
         rm -f "${d}/${to}"
         mv -f "$tmp" "${d}/${to}"
+        n=$((n + 1))
+        if [ "$n" = 1 ]; then first="$want"; by="${signer:-a key of its publisher}"; fi
     done 3<<< "$plan"
+    # An entry with no download of its own (a command over what it
+    # declares) is held by these alone: DIR keeps that it was, by the first
+    # of them, as it keeps how an entry's own download was checked.
+    if [ "$n" -gt 0 ] && [ "${SDK_OWN_HELD:-}" != "$d" ]; then
+        if [ -n "$first" ]; then
+            printf 'sha256\t%s\t%s\n' "$first" "what its entry declares for each of its ${n} downloads" > "$d/.bb-verified" 2>/dev/null || true
+        else
+            printf 'gpg\t\tsigned by %s\n' "$by" > "$d/.bb-verified" 2>/dev/null || true
+        fi
+    fi
 }
 
 # sdk_inside DIR PATH: whether PATH's folder really is inside DIR, by where
