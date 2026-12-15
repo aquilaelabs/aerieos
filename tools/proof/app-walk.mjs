@@ -90,7 +90,7 @@ export default async function drive(page, { url }) {
     made = { project: it.project, instance: it.instance };
 
     // Its Build, with the yes the press asks where its file reaches past its own folder.
-    const st = await post('/api/devapp', { ...made, action: 'state' });
+    const st = (await post('/api/devapp', { ...made, action: 'state' })).state || {};
     const asked = st.risks_ack ? [] : st.risks || [];
     let went = await post('/api/devapp', { ...made, action: 'rebuild', ack: asked.length ? st.risks_digest || '' : '', beside: (st.beside_new || []).length ? st.beside_digest || '' : '' });
     // The build is its job: followed by its id until it ends, then the row
@@ -107,7 +107,7 @@ export default async function drive(page, { url }) {
       // listed before the press: read again, said yes to as the page's
       // question is, and built once more.
       if (job.state === 'failed' && /asks for more than its own directory/.test(job.error) && !out.acked) {
-        const again = await post('/api/devapp', { ...made, action: 'state' });
+        const again = (await post('/api/devapp', { ...made, action: 'state' })).state || {};
         out.acked = { listed_before: asked.length, listed_after: (again.risks || []).length, said: job.error.slice(0, 200) };
         went = await post('/api/devapp', { ...made, action: 'rebuild', ack: again.risks_digest || '', beside: (again.beside_new || []).length ? again.beside_digest || '' : '' });
         job = { state: '' }; ended = 0; await page.waitForTimeout(3000); continue;

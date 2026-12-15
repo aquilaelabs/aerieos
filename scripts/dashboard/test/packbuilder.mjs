@@ -6,7 +6,7 @@
 // and says where the pointer's copy of the manifest is not the
 // repository's; the pack is kept as sideloaded; and Check for updates reads
 // its repository at once, so its card says a newer commit is there.
-// The core's own checks, with no browser, are packbuilder-core.mjs.
+// The core's own checks, with no browser, are unit/packbuilder-core.mjs.
 import { launch, newPage, ok, done, ready, URL, DIR, until, section, libraryShow } from './lib.mjs';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';

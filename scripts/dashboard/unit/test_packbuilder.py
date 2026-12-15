@@ -24,7 +24,7 @@ import toolpacks  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE.parent / "page-packbuilder.js"
-CORE_TEST = HERE.parent / "test" / "packbuilder-core.mjs"
+CORE_TEST = HERE / "packbuilder-core.mjs"
 NODE = shutil.which("node")
 
 

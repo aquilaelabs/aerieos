@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// engines: chromium: it drives no browser, so one run is the whole of it
 // The pack builder's core (page-packbuilder.js, packBuilder()), held with no
 // browser and nothing of the harness: run as `node packbuilder-core.mjs`.
 // It reads the page script as text and evaluates its declarations, which is
