@@ -759,6 +759,13 @@ function nbGitView({$, nb, project}){
   }
 
   function loadGitCommit(sha){
+    // The press answers at once: another commit's detail gives way to the
+    // waiting shape here, before the read is asked for. A read of the one
+    // picked before may still be out (the poll reads it again), and this
+    // one waits its turn behind it: the box went on showing the first
+    // commit under the second's lit row until both were in.
+    const shown = $("gitDetail");
+    if (shown && shown.dataset.sha !== sha){ shown.hidden = false; drawHTML(shown, `${skel("lines", 6)}`); shown.dataset.sha = sha; }
     return reading(`${project}:commit`, async () => {
       let box = $("gitDetail");
       if (!box) return;

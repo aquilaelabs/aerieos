@@ -181,11 +181,15 @@ await page.waitForSelector(`${NB} #gitDetail .gcommit`, { timeout: 10000 });
 ok(await page.$eval(`${NB} #gitDetail`, e => /Merge feature/.test(e.textContent) && /merge/.test(e.textContent)),
    'picking a commit opens its detail under the list');
 await page.click(`${NB} .grow[data-sha="${feat.sha}"]`);
+// The press answers at once: the first commit's detail is gone from the box
+// before the second's is read, however long that read waits its turn.
+ok(await page.$eval(`${NB} #gitDetail`, (e, sha) => e.dataset.sha === sha && !/Merge feature/.test(e.textContent), feat.sha),
+   '...and a second pick takes the first one\'s detail away on the press');
 // What the detail held when the second pick never drew: which row is lit,
 // whose commit the box says it is, and its words (a pick undone, another
 // row's, or a read that failed all time out the same way).
 await page.waitForFunction(sel => /Feature work/.test(document.querySelector(sel)?.textContent || ''),
-                           `${NB} #gitDetail`, { timeout: 10000 })
+                           `${NB} #gitDetail`, { timeout: patience(20000) })
   .catch(async e => {
     console.log('[git] the second pick never drew: ' + JSON.stringify(await page.evaluate(([nb, want]) => {
       const box = document.querySelector(`${nb} #gitDetail`);
