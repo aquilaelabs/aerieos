@@ -1057,6 +1057,18 @@ def validate(m, shipped=(), official=False):
             steps.append(w)
     out["steps"] = steps
     out["verify"] = _words(inst["verify"], "install verify", errors, ("{dir}",)) if inst.get("verify") else None
+    # What shows it working (framework 7.10, packformat.use_checked): real
+    # uses of the tool, which the walk that proves an entry runs in a
+    # session on the node after the install. A toolchain's and a tool
+    # pack's: a coding agent and a service are walked their own way. Kept
+    # only where the manifest says it, and read by no install.
+    if m.get("use") is not None:
+        if "pack_agent" in out or "service" in out or isinstance(m.get("agent"), dict):
+            errors.append("use (real uses of the tool, run after its install) is a toolchain's or a tool pack's: "
+                          "a coding agent and a service are proven by walks of their own")
+        else:
+            out["use"], said = packformat.use_checked(m["use"], inst.get("verify"))
+            errors.extend(said)
     # Declared downloads (pack format 3: what an
     # install takes from somewhere else had no paper trail): each file with
     # the address it comes from, the sha256 of what that address answers,
@@ -1707,6 +1719,14 @@ def hosted_files():
 def packs():
     with _lock:
         return _load()["packs"]
+
+
+def use_of(name):
+    """The uses a kept pack's manifest shows itself working by (its `use`,
+    as validate kept it), [] for a pack that says none or a name no pack
+    here has: what the Library's row carries for the walk that proves it."""
+    m = (packs().get(str(name)) or {}).get("manifest") or {}
+    return list(m.get("use") or [])
 
 
 # The package managers a pack may name packages for (provision-linux.sh's

@@ -151,7 +151,9 @@ def catalog():
                     "fields": mine, "own": own, "network": v.get("network", ""), "going": v.get("going", ""),
                     "commit": str((v.get("pin") or {}).get("commit") or ""), "compose": v["compose"],
                     # What its images are held to: pinned when every one has its digest.
-                    "held": held_of(v)})
+                    "held": held_of(v),
+                    # How to tell it is working, where its manifest says (framework 7.10).
+                    **({"check": v["check"]} if isinstance(v.get("check"), dict) else {})})
     return out
 
 
@@ -340,8 +342,49 @@ def check_app(meta, compose):
         if loose:
             return {"error": f"service {loose['name']}: {loose['image']} names no digest: a pack format {packformat.HELD_FORMAT} app names every image "
                              "as name:tag@sha256: and the 64 hex digits of its digest"}
+    # How to tell it is working (framework 7.10, packformat.check_checked):
+    # asked on the app's own port or one its compose publishes, and said in
+    # a manifest written for the version that brought it, as its other
+    # keys are held to theirs.
+    how = None
+    if meta.get("check") is not None:
+        late = packformat.needs(meta, [((7, 10), "check")])
+        if late:
+            return {"error": late[0]}
+        how, said = packformat.check_checked(meta["check"], check_ports(meta, seen["services"], fields, network))
+        if said:
+            return {"error": said[0]}
     return {**seen, **({"fields": fields} if fields is not None else {}), **({"network": network} if network else {}),
-            **({"going": going} if going else {})}
+            **({"going": going} if going else {}), **({"check": how} if how else {})}
+
+
+def check_ports(meta, services, fields=None, network=""):
+    """The ports an app's `check` may ask: its own `port`, which stands
+    for whatever New container fills ${PORT} with, and, for an app on a
+    network of its own, each port its compose publishes on the node, a
+    number or the default of the port field that fills it. An app on the
+    machine's own network publishes none, and answers on its own port."""
+    out = []
+    try:
+        out.append(int(meta.get("port")))
+    except (TypeError, ValueError):
+        pass
+    if network == "host":
+        return out
+    said = {f["var"]: f.get("default") for f in fields or [] if f.get("kind") == "port"}
+    for s in services:
+        for p in s.get("ports") or []:
+            # [address:]published:container[/protocol]; one that names the
+            # container's port alone is published wherever Docker picks.
+            parts = re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", r"=\1=", str(p).split("/")[0]).split(":")
+            if len(parts) < 2:
+                continue
+            host = parts[-2]
+            blank = re.fullmatch(r"=([A-Za-z_][A-Za-z0-9_]*)=", host)
+            n = said.get(blank.group(1)) if blank else int(host) if host.isdigit() else None
+            if isinstance(n, int) and 1 <= n <= 65535:
+                out.append(n)
+    return out
 
 
 def held_of(a):
@@ -610,7 +653,7 @@ def add_catalog(entry, by="", fetch=None):
                  # Who it is by, its own fields, the network it runs on and
                  # whether it is going, as its manifest says them.
                  "maker": packformat.maker_of(meta), "credits": packformat.credits_of(meta),
-                 **{k: seen[k] for k in ("fields", "network", "going") if k in seen},
+                 **{k: seen[k] for k in ("fields", "network", "going", "check") if k in seen},
                  "pin": {k: entry[k] for k in ("url", "commit", "sha256")} | {"path": entry.get("path", "")}}
     _save(apps)
     return {"app": app, **seen}

@@ -18,6 +18,7 @@ import time
 
 import agents
 import packformat
+import toolpacks
 
 KINDS = ("toolchain", "agent", "pack", "service", "app", "companion")
 # Who stands behind a card, as a person reads it:
@@ -191,6 +192,9 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "config": i.get("config") or [], "values": pack_values.get(i["name"]) if i.get("config") else None,
                     "mine": pack_mine.get(i["name"]),
                     "repin": repin,
+                    # The uses its manifest shows itself working by (framework 7.10), where the pack as kept says them:
+                    # [{about, files, run, expect}], read by the walk that proves it.
+                    **({"use": toolpacks.use_of(i["name"])} if pack and toolpacks.use_of(i["name"]) else {}),
                     # A coding agent this install does not list with its
                     # agents, and why: one from a pack added here, where the
                     # install's own setting does not offer those to sessions.
@@ -229,6 +233,8 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "icon": a.get("icon") or "",
                     # What its images are held to (pack format 5): {word, why}, pinned when every one has its digest.
                     "held": a.get("held"),
+                    # How to tell it is working (framework 7.10), where its manifest says: {how, port, path, status, within}.
+                    **({"check": a["check"]} if a.get("check") else {}),
                     "installed": False, "version": "", "latest": "", "update": False, "running": False, "verb": "install"})
     # The shipped rows by the names the catalog gives them (a toolchain's
     # colon as a hyphen): an official entry naming one is that row, listed

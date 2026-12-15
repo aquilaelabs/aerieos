@@ -2,8 +2,9 @@
 # Walks one Docker app of the catalog on a running install and says whether
 # it is proven there (tools/proof/app-walk.mjs is the walk): the Library
 # lists it for the space's node and keeps it at its pin, New container makes
-# a container from its panel, its Build brings it up, it answers on its
-# port, and Remove takes it off again.
+# a container from its panel, its Build brings it up, it is working as its
+# own manifest says to tell (its check; an app that carries none is asked
+# for / on its ports), and Remove takes it off again.
 #
 #   WALK_USER=NAME WALK_PASS=WORD tools/proof/app-walk.sh URL NAME SPACE [OUT.json]
 #
@@ -11,7 +12,7 @@
 # a proof keeps; the exit status is its verdict.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-[ $# -ge 3 ] || { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[ $# -ge 3 ] || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 : "${WALK_USER:?the account that walks (WALK_USER)}" "${WALK_PASS:?its password (WALK_PASS)}"
 url="$1" name="$2" space="$3"
 out="${4:-$(mktemp -d)/app-walk-${name}.json}"

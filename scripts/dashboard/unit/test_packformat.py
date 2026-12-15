@@ -575,5 +575,238 @@ class Images(unittest.TestCase):
         self.assertIn("NOTE: 'image: ex/web:2'", moved)
 
 
+class ShownWorking(unittest.TestCase):
+    """A toolchain or a tool pack shows itself working (`use`, framework
+    7.10): real uses of it, which the walk that proves an entry runs after
+    the install, where its verify says only that the tool is there."""
+
+    def setUp(self):
+        self.m = json.loads((KEPT / "7" / "wagtail.json").read_text())
+
+    def errors(self, **use):
+        m = json.loads(json.dumps(self.m))
+        m["use"] = [{**m["use"][0], **use}]
+        return toolpacks.validate(m)[1]
+
+    def test_the_kept_manifest_s_uses_are_on_what_validate_returns(self):
+        got, errors = toolpacks.validate(self.m)
+        self.assertEqual(errors, [])
+        self.assertEqual([u["run"] for u in got["use"]],
+                         [["wagtail", "run", "main.wt"], ["sh", "-e", "build.sh"], ["{dir}/bin/wagtail-fmt", "--check", "main.wt"]])
+        self.assertEqual(got["use"][0], {"about": "Compiles a program and runs it.", "files": {"main.wt": "print(6 * 7)\n"},
+                                         "run": ["wagtail", "run", "main.wt"], "expect": {"stdout": "42"}})
+        self.assertEqual(got["use"][1]["files"]["src/lib.wt"], "export fn twice(n) { n * 2 }\n")
+        self.assertNotIn("expect", got["use"][1])
+        self.assertEqual(packformat.unread(self.m), [])
+
+    def test_a_manifest_that_says_use_says_framework_7_10(self):
+        self.assertEqual(toolpacks.validate(dict(self.m, framework="7.9"))[1], ['use is catalog framework 7.10\'s: the manifest says "framework": "7.10"'])
+        self.assertEqual(packformat.least({"format": 7, "use": []}), "7.10")
+        self.assertIn(((7, 10), "use"), packformat.uses_of(self.m))
+        self.assertIn((7, 10), packformat.ADDED)
+        self.assertEqual(packformat.VERSION, f"{packformat.FORMAT}.{packformat.MINOR}")
+        self.assertGreaterEqual(packformat.MINOR, 10)
+
+    def test_use_is_optional_and_a_pack_without_one_keeps_none(self):
+        m = {k: v for k, v in self.m.items() if k != "use"}
+        got, errors = toolpacks.validate(dict(m, framework="7.5"))
+        self.assertEqual(errors, [])
+        self.assertNotIn("use", got)
+
+    def test_a_use_that_runs_the_verify_again_is_refused(self):
+        said = self.errors(run=["{dir}/bin/wagtail", "--version"])
+        self.assertEqual(said, ["use 1: run is the install's verify again: a use shows the tool working, which its verify does not"])
+        self.assertEqual(self.errors(run=["{dir}/bin/wagtail", "--version", "--verbose"]), [], "other words are another command")
+
+    def test_run_is_words_and_never_a_line(self):
+        for bad in ("wagtail run main.wt", [], [""], ["wagtail", 7], ["w"] * (packformat.USE_WORDS + 1), ["x" * (packformat.USE_WORD_MAX + 1)],
+                    ["wagtail", "\x1b[0m"]):
+            self.assertTrue(any("run is the words of one command" in e for e in self.errors(run=bad)), repr(bad)[:40])
+        self.assertTrue(any("names {dist}" in e for e in self.errors(run=["wagtail", "{dist}/x"])))
+        self.assertEqual(self.errors(run=["sh", "-c", "wagtail run main.wt | grep -q 42"]), [], "a shell is a program like another, handed words")
+        self.assertEqual(self.errors(run=["wagtail", "eval", "fn main() { print({a: 1}) }"]), [], "braces that are no name of ours")
+
+    def test_files_are_small_and_inside_the_folder(self):
+        for bad in ({"/etc/passwd": "x"}, {"../up": "x"}, {"a/../../b": "x"}, {"./a": "x"}, {"a b": "x"}, {"a": 7}, {"a": "\x00"}, ["a"],
+                    {f"f{i}": "x" for i in range(packformat.USE_FILES_MOST + 1)}, {"a": "x", "a/b": "y"}):
+            self.assertTrue(any("files" in e for e in self.errors(files=bad)), repr(bad)[:40])
+        self.assertTrue(any("KB together" in e for e in self.errors(files={"a": "x" * (packformat.USE_FILES_MAX // 2 + 1), "b": "y" * (packformat.USE_FILES_MAX // 2)})))
+        self.assertEqual(self.errors(files={".config/wagtail.toml": "[build]\n", "src/main.wt": "print(42)\n"}), [])
+        m = json.loads(json.dumps(self.m))
+        del m["use"][0]["files"]
+        got, errors = toolpacks.validate(m)
+        self.assertEqual((errors, got["use"][0]["files"]), ([], {}), "a use may start from nothing")
+
+    def test_about_and_expect_are_held_to_their_shape(self):
+        for bad in ("", None, "x" * (packformat.USE_ABOUT_MAX + 1), 7):
+            self.assertTrue(any("about says what the use shows" in e for e in self.errors(about=bad)), repr(bad)[:20])
+        for bad in ("42", {}, {"stdout": ""}, {"stdout": " 42\n"}, {"stdout": 42}, {"stdout": "x" * (packformat.USE_STDOUT_MAX + 1)}):
+            self.assertTrue(any("expect is" in e for e in self.errors(expect=bad)), repr(bad)[:20])
+        self.assertEqual(self.errors(expect={"stdout": "line one\nline two"}), [])
+
+    def test_one_to_four_uses(self):
+        one = self.m["use"][0]
+        for bad in ([], {}, "wagtail run", [one] * (packformat.USE_MOST + 1), [one, "two"]):
+            self.assertTrue(any(e.startswith("use lists 1 to 4 uses") for e in toolpacks.validate(dict(self.m, use=bad))[1]), repr(bad)[:30])
+        self.assertEqual(toolpacks.validate(dict(self.m, use=[one] * packformat.USE_MOST))[1], [])
+
+    def test_a_coding_agent_and_a_service_carry_none(self):
+        agent = json.loads((KEPT / "7" / "linnet.json").read_text())
+        said = toolpacks.validate(dict(agent, framework="7.10", use=self.m["use"]))[1]
+        self.assertEqual(said, ["use (real uses of the tool, run after its install) is a toolchain's or a tool pack's: "
+                                "a coding agent and a service are proven by walks of their own"])
+
+    def test_no_manifest_kept_or_shipped_before_it_is_touched_by_it(self):
+        root = Path(__file__).resolve().parents[3]
+        for f in [*sorted((root / "packs").glob("*/*/bbtool.json")), *(p for n in range(1, packformat.FORMAT + 1) for p in kept(n))]:
+            m = json.loads(f.read_text())
+            if "use" not in m:
+                self.assertNotIn(((7, 10), "use"), packformat.uses_of(m), str(f))
+
+    def test_the_library_s_row_of_a_kept_pack_carries_its_uses(self):
+        got, _ = toolpacks.validate(self.m)
+        item = {"name": "wagtail", "label": "Wagtail", "about": "a compiler", "installed": True, "path": "/srv/tc/wagtail",
+                "pack": {"url": "https://example.com/w", "commit": "a" * 40, "tier": "vetted", "kind": "toolchain"}}
+        plain = dict(item, name="pipit")
+        with mock.patch.object(toolpacks, "packs", lambda: {"wagtail": {"manifest": got}, "pipit": {"manifest": {"name": "pipit"}}}):
+            rows = {r["name"]: r for r in library.rows({"items": [item, plain], "platform": "linux/amd64"}, [], {"packs": []}, {})}
+            self.assertEqual(toolpacks.use_of("nonesuch"), [])
+        self.assertEqual(rows["wagtail"]["use"], got["use"])
+        self.assertEqual(rows["wagtail"]["path"], "/srv/tc/wagtail", "which a walk puts in {dir}'s place")
+        self.assertNotIn("use", rows["pipit"], "a pack that says none has no key for it")
+
+
+class AppCheck(unittest.TestCase):
+    """A Docker app says how to tell it is working (`check`, framework
+    7.10): asked by the walk that proves it, on a port that is the app's."""
+
+    def setUp(self):
+        self.meta = json.loads((KEPT / "7" / "sanderling.bbapp.json").read_text())
+        self.compose = (KEPT / "7" / "sanderling.compose.yml").read_text()
+
+    def seen(self, check, **more):
+        return nasapps.check_app({**self.meta, "check": check, **more}, self.compose)
+
+    def test_the_kept_app_s_check_is_kept_as_it_is_asked(self):
+        seen = nasapps.check_app(self.meta, self.compose)
+        self.assertEqual(seen["check"], {"how": "http", "port": 8047, "path": "/api/health", "status": [200, 401], "within": 90})
+        self.assertEqual(self.seen({"how": "http", "port": 8047, "status": [200]})["check"],
+                         {"how": "http", "port": 8047, "path": "/", "status": [200], "within": packformat.CHECK_WITHIN})
+        self.assertEqual(self.seen({"how": "tcp", "port": 8048})["check"], {"how": "tcp", "port": 8048, "within": 120})
+        self.assertEqual(self.seen({"how": "none", "says": "It answers  nothing: it only writes backups."})["check"],
+                         {"how": "none", "says": "It answers nothing: it only writes backups."})
+
+    def test_check_is_optional_and_said_in_the_framework_that_brought_it(self):
+        plain = {k: v for k, v in self.meta.items() if k != "check"}
+        self.assertNotIn("check", nasapps.check_app(dict(plain, framework="7.5"), self.compose))
+        self.assertEqual(self.seen(self.meta["check"], framework="7.9"),
+                         {"error": 'check is catalog framework 7.10\'s: the manifest says "framework": "7.10"'})
+        for n in range(1, packformat.FORMAT + 1):
+            for p in apps(n):
+                if "check" not in json.loads(p.read_text()):
+                    self.assertNotIn("check", nasapps.check_app(json.loads(p.read_text()), p.with_name(p.name.replace(".bbapp.json", ".compose.yml")).read_text()), p.name)
+
+    def test_the_port_is_the_app_s_own_or_one_its_compose_publishes(self):
+        self.assertEqual(nasapps.check_ports(self.meta, nasapps.check(self.compose, nasapps.fields_of(self.meta["fields"], []))["services"],
+                                             nasapps.fields_of(self.meta["fields"], [])), [8047, 8048])
+        self.assertEqual(self.seen({"how": "tcp", "port": 5432})["error"],
+                         "check.port 5432 is not a port the app answers on: its own port or one its compose publishes (8047, 8048)")
+        services = [{"ports": ["8443:443", "127.0.0.1:9000:9000/udp", "53", "${PORT}:80", "${OTHER}:81"]}]
+        self.assertEqual(nasapps.check_ports({"port": 8080}, services), [8080, 8443, 9000])
+        self.assertEqual(nasapps.check_ports({"port": 8080}, services, network="host"), [8080], "on the machine's own network it answers on its own port")
+        self.assertEqual(nasapps.check_ports({}, []), [])
+
+    def test_an_app_on_the_machine_s_own_network_is_asked_on_its_own_port(self):
+        meta = json.loads((KEPT / "4" / "beacon.bbapp.json").read_text())
+        compose = (KEPT / "4" / "beacon.compose.yml").read_text()
+        self.assertEqual(meta.get("network"), "host")
+        meta = dict(meta, framework="4.10")
+        port = int(meta["port"])
+        self.assertEqual(nasapps.check_app(dict(meta, check={"how": "http", "port": port, "status": [200]}), compose)["check"]["port"], port)
+        self.assertIn("is not a port the app answers on", nasapps.check_app(dict(meta, check={"how": "tcp", "port": port + 1}), compose)["error"])
+
+    def test_what_is_asked_is_held_to_its_shape(self):
+        for bad, word in ((None, "check says how"), ("http", "check says how"), ({"how": "ping"}, "check says how"), ({"port": 8047}, "check says how"),
+                          ({"how": "http", "port": 8047}, "check.status"), ({"how": "http", "port": 8047, "status": []}, "check.status"),
+                          ({"how": "http", "port": 8047, "status": [99]}, "check.status"), ({"how": "http", "port": 8047, "status": [600]}, "check.status"),
+                          ({"how": "http", "port": 8047, "status": ["200"]}, "check.status"), ({"how": "http", "port": 8047, "status": [200, 200]}, "check.status"),
+                          ({"how": "http", "port": 8047, "status": [True]}, "check.status"),
+                          ({"how": "http", "port": 8047, "status": [200], "path": "health"}, "check.path"),
+                          ({"how": "http", "port": 8047, "status": [200], "path": "/a b"}, "check.path"),
+                          ({"how": "http", "port": 8047, "status": [200], "path": "/a\tb"}, "check.path"),
+                          ({"how": "http", "port": 8047, "status": [200], "path": "/" + "a" * 200}, "check.path"),
+                          ({"how": "http", "port": "8047", "status": [200]}, "check.port"), ({"how": "tcp", "port": 0}, "check.port"),
+                          ({"how": "tcp"}, "check.port"), ({"how": "tcp", "port": 8047, "within": 601}, "check.within"),
+                          ({"how": "tcp", "port": 8047, "within": 0}, "check.within"), ({"how": "tcp", "port": 8047, "within": "90"}, "check.within"),
+                          ({"how": "tcp", "port": 8047, "path": "/"}, "check.path is not a key of a check whose how is tcp"),
+                          ({"how": "none", "says": "Nothing to ask.", "port": 8047}, "check.port is not a key of a check whose how is none"),
+                          ({"how": "http", "port": 8047, "status": [200], "says": "x"}, "check.says is not a key"),
+                          ({"how": "none"}, "check.says"), ({"how": "none", "says": ""}, "check.says"), ({"how": "none", "says": "x" * 201}, "check.says")):
+            if bad is None:
+                clean, errors = packformat.check_checked(bad, [8047])
+                self.assertIsNone(clean)
+            else:
+                errors = [self.seen(bad).get("error", "")]
+            self.assertTrue(errors and errors[0].startswith(word), (bad, errors))
+        self.assertEqual(self.seen({"how": "tcp", "port": 8047, "within": 600})["check"]["within"], 600)
+        self.assertEqual(self.seen({"how": "http", "port": 8047, "status": [200], "path": "/v1/models?limit=1"})["check"]["path"], "/v1/models?limit=1")
+
+    def test_the_library_s_row_of_a_kept_app_carries_its_check(self):
+        check = nasapps.check_app(self.meta, self.compose)["check"]
+        rows = library.rows({"items": [], "platform": "linux/amd64"},
+                            [{"id": "sanderling", "name": "Sanderling", "what": "x", "port": 8047, "tier": "vetted", "check": check},
+                             {"id": "whoami", "name": "whoami", "what": "x", "port": 8089, "tier": "vetted"}], {"packs": []}, {})
+        by = {r["name"]: r for r in rows}
+        self.assertEqual(by["sanderling"]["check"], check)
+        self.assertNotIn("check", by["whoami"])
+
+
+class Submission(unittest.TestCase):
+    """What a new entry of somebody else's carries beyond what a validator
+    takes: said for the catalog's check, and read by no install."""
+
+    def test_terms_name_a_license_by_an_https_link(self):
+        short = packformat.terms_short
+        self.assertEqual(short({"terms": [{"label": "MIT", "url": "https://opensource.org/license/mit"}]}), "")
+        self.assertEqual(short({"terms": [{"label": "Notice."}, {"label": "MIT", "url": "https://example.org"}]}, "vetted"), "", "one row with a link is enough")
+        for bad in ({}, {"terms": []}, {"terms": [{"label": "MIT"}]}, {"terms": [{"label": "MIT", "url": ""}]}, {"terms": [{"label": "MIT", "url": "http://example.org/mit"}]},
+                    {"terms": [{"label": "", "url": "https://example.org/mit"}]}, {"terms": [{"url": "https://example.org/mit"}]},
+                    {"terms": [{"label": "MIT", "url": "https://exa mple.org/mit"}]}, {"terms": "MIT"}, "MIT", None):
+            for tier in ("", "aerie", "verified", "vetted"):
+                self.assertTrue(short(bad, tier).startswith("terms names nothing with an https link"), (bad, tier))
+            self.assertEqual(short(bad, "official"), "", "one of AerieOS's own is not held to it")
+
+    def test_a_docker_app_s_license_is_read_the_same_way(self):
+        app = json.loads((KEPT / "7" / "sanderling.bbapp.json").read_text())
+        self.assertEqual(packformat.terms_of(app), [app["license"]])
+        self.assertEqual(packformat.terms_short(app, "vetted", app=True), "")
+        self.assertTrue(packformat.terms_short({**app, "license": {"label": "MIT"}}, "vetted", app=True).startswith("license names nothing with an https link"))
+        self.assertEqual(packformat.terms_short({"license": [{"label": "MIT", "url": "https://example.org/mit"}]}, app=True), "")
+
+    def test_what_a_new_toolchain_or_tool_pack_must_carry(self):
+        m = json.loads((KEPT / "7" / "wagtail.json").read_text())
+        self.assertEqual(packformat.submission_gaps(m, "toolchain", "vetted"), [])
+        self.assertEqual(packformat.submission_gaps(toolpacks.validate(m)[0], "toolchain", "vetted"), [], "as written or as validate keeps it")
+        bare = {k: v for k, v in m.items() if k not in ("use", "terms")}
+        bare["install"] = {k: v for k, v in m["install"].items() if k != "verify"}
+        for kind in ("toolchain", "pack"):
+            gaps = packformat.submission_gaps(bare, kind, "vetted")
+            self.assertEqual([g.split(" ")[0] for g in gaps], ["install.verify", "use", "terms"], kind)
+        self.assertEqual([g.split(" ")[0] for g in packformat.submission_gaps(bare, "pack", "official")], ["install.verify", "use"])
+        self.assertEqual(toolpacks.validate(dict(bare, framework="7.5"))[1], [], "which the validator takes, as it takes every pack from before")
+
+    def test_what_a_new_docker_app_must_carry(self):
+        app = json.loads((KEPT / "7" / "sanderling.bbapp.json").read_text())
+        self.assertEqual(packformat.submission_gaps(app, "app", "vetted"), [])
+        gaps = packformat.submission_gaps({k: v for k, v in app.items() if k not in ("check", "license")}, "app", "vetted")
+        self.assertEqual([g.split(" ")[0] for g in gaps], ["check", "license"])
+
+    def test_a_coding_agent_and_a_service_are_held_to_their_terms_alone(self):
+        agent = json.loads((KEPT / "7" / "linnet.json").read_text())
+        self.assertEqual(packformat.submission_gaps(dict(agent, terms=[{"label": "MIT", "url": "https://example.org/mit"}]), "agent", "vetted"), [])
+        self.assertEqual([g.split(" ")[0] for g in packformat.submission_gaps(dict(agent, terms=[]), "agent", "vetted")], ["terms"])
+        self.assertEqual([g.split(" ")[0] for g in packformat.submission_gaps(None, "service")], ["terms"])
+
+
 if __name__ == "__main__":
     unittest.main()

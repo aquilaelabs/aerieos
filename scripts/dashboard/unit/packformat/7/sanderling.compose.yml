@@ -1,0 +1,11 @@
+services:
+  sanderling:
+    image: ghcr.io/example/sanderling:1.6.0@sha256:0a28e796fca2c33a0107989411f2de207e53aced562ea7e728be15ce6590f9ec
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ}
+    ports:
+      - "${PORT}:8047"
+      - "${SYNC_PORT}:8048/tcp"
+    volumes:
+      - ${FEEDS}:/feeds
