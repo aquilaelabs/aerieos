@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""The proofs of the coding agents this tree carries (packs/agents).
+"""The proofs of the packs this tree carries: its coding agents
+(packs/agents) and its services (packs/services).
 
-    tools/proof/carried.py                      each carried agent: proven, dev-only or unproven, and why;
+    tools/proof/carried.py                      each carried pack: proven, dev-only or unproven, and why;
                                                 exit 1 while any is unproven
     tools/proof/carried.py stamp NAME RESULT.json
                                                 keep a walk's result as config/proofs/NAME.json
 
-RESULT.json is what tools/proof/agent-walk.sh wrote. It is kept only when
-the walk passed and was of this tree's own copy of the pack: the folder's
-digest as the walked install kept it. A manifest edited after its walk is
-unproven again, and a release is refused while any carried agent is
+RESULT.json is what tools/proof/agent-walk.sh wrote for a coding agent, or
+tools/proof/service-walk.sh for a service. It is kept only when the walk
+passed and was of this tree's own copy of the pack: the folder's digest as
+the walked install said it. A manifest edited after its walk is unproven
+again, and a release is refused while any carried pack is
 (scripts/dashboard/proofs.py; the release rule `proofs`). One nobody can
 walk yet is named under `unproven` in config/proofs/carried.json with the
-reason, and an install then keeps it only with its dev features on.
+reason, and an install then offers it only with its dev features on.
 """
 import json
 import os
@@ -25,14 +27,18 @@ import proofs  # noqa: E402
 DIR = os.path.join(ROOT, "config", "proofs")
 
 
-def folder():
-    return os.path.join(ROOT, proofs.said(DIR).get("folder") or os.path.join("packs", "agents"))
+def folder(name):
+    """The carried folder that holds the pack `name`, or None."""
+    for f in proofs.said(DIR).get("folders") or [os.path.join("packs", "agents")]:
+        if os.path.isfile(os.path.join(ROOT, f, name, proofs.MANIFEST)):
+            return os.path.join(ROOT, f)
+    return None
 
 
 def main(argv):
     if argv[:1] == ["stamp"] and len(argv) == 3:
         name, path = argv[1], argv[2]
-        if not os.path.isfile(os.path.join(folder(), name, proofs.MANIFEST)):
+        if not folder(name):
             print(f"carried: this tree carries no {name}", file=sys.stderr)
             return 1
         try:
@@ -41,7 +47,7 @@ def main(argv):
         except (OSError, ValueError):
             print(f"carried: {path} is not a walk's result", file=sys.stderr)
             return 1
-        why = proofs.refused(result, name, proofs.folder_digest(os.path.join(folder(), name)))
+        why = proofs.refused(result, name, proofs.folder_digest(os.path.join(folder(name), name)))
         if why:
             print(f"carried: {name} is not proven by {path}: {why}", file=sys.stderr)
             return 1
@@ -54,11 +60,11 @@ def main(argv):
     if argv:
         print(__doc__, file=sys.stderr)
         return 2
-    rows = proofs.carried(folder(), DIR)
+    rows = proofs.carried_all(ROOT, DIR)
     for name, state, words in rows:
         print(f"  {state:9} {name}: {words}")
     owed = sum(1 for _n, state, _w in rows if state == "unproven")
-    print(f"carried: {len(rows)} coding agent(s), {owed} unproven" + ("" if not owed else ": a release is refused until each is walked or named"))
+    print(f"carried: {len(rows)} carried pack(s), {owed} unproven" + ("" if not owed else ": a release is refused until each is walked or named"))
     return 1 if owed else 0
 
 

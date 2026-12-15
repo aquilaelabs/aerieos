@@ -1,0 +1,112 @@
+// The walk that proves a service an AerieOS release carries (nginx, the
+// scanners, the model router, k3s) on a running install: a drive for
+// `aerie capture shot URL OUT.png --drive tools/proof/service-walk.mjs`
+// (tools/proof/service-walk.sh runs it and reads its verdict).
+//
+// Every observation is the outcome read back: a service the Library calls
+// installed says nothing of whether it does its work.
+//
+//   listed     the Library lists the service for the space's node
+//   installed  the Library's own Install deploys it where it is not there
+//              (with WALK_FRESH it is removed first), and the row says so
+//   running    its container on the node is running (a service that runs
+//              only when asked, the scanners, has none to look at)
+//   use        one real use of it: WALK_USE, a shell line run in a shell of
+//              the space on that node, or for the scanners a run asked for
+//              now that ends with no error
+//
+// What it is told, all by environment: WALK_NAME, WALK_SPACE, WALK_USER,
+// WALK_PASS, WALK_OUT (the result file), WALK_USE, WALK_FRESH (1 to remove
+// it first), WALK_INSTALL_S (seconds a deploy may take, 1800), WALK_USE_S
+// (seconds the use may take, 900).
+import fs from 'node:fs';
+
+export default async function drive(page, { url }) {
+  const base = new URL(url).origin;
+  const name = process.env.WALK_NAME, space = process.env.WALK_SPACE, use = process.env.WALK_USE || '';
+  const fresh = process.env.WALK_FRESH === '1';
+  const installS = Number(process.env.WALK_INSTALL_S || 1800) * 1000, useS = Number(process.env.WALK_USE_S || 900) * 1000;
+  const out = { walk: 'service-walk', rev: 1, agent: name, space, at: new Date().toISOString(), fresh, steps: [], ok: false };
+  const step = (n, ok, saw) => { out.steps.push({ name: n, ok: !!ok, saw }); return !!ok; };
+  const write = () => fs.writeFileSync(process.env.WALK_OUT, JSON.stringify(out, null, 1) + '\n');
+  const post = (path, body) => page.evaluate(async (a) => { const r = await fetch(a.path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a.body) });
+    return { status: r.status, ...(await r.json().catch(() => ({}))) }; }, { path, body });
+
+  await page.goto(base + '/login');
+  await page.fill('#u', process.env.WALK_USER); await page.fill('#p', process.env.WALK_PASS);
+  await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
+  await page.waitForFunction(() => typeof state !== 'undefined' && state && !document.body.classList.contains('booting'), null, { timeout: 30000 });
+  for (let i = 0; i < 3; i++) { const c = await page.$('.modal:not([hidden]) button:has-text("Close")'); if (!c) break; await c.click(); await page.waitForTimeout(300); }
+  await page.goto(base + '/#/spaces');
+  await page.waitForTimeout(1500);
+  out.aerieos = await page.evaluate(() => { const v = state?.image?.version || '', r = (state?.image?.rev || '').slice(0, 12); return v.includes('+') || !r ? v || r : `${v}+${r}`; });
+  const node = await page.evaluate((s) => { const n = (state.projects.find(p => p.name === s)?.session_nodes || []).find(k => k.where === 'node'); return n ? { id: n.id, name: n.name } : null; }, space);
+  const nid = node?.id || '';
+  const row = () => page.evaluate(async (a) => { const j = await (await fetch(`/api/library?node=${encodeURIComponent(a.nid)}&view=browse&kind=service&limit=200`)).json();
+    return (j.rows || []).find(x => x.name === a.name && x.kind === 'service') || null; }, { nid, name });
+  const settled = async (test, ms) => { const t0 = Date.now(); let r = await row();
+    while (!(r && test(r)) && Date.now() - t0 < ms) { await page.waitForTimeout(5000); r = await row(); } return r; };
+  // The service's own containers on the node: the rows the manager marks as a service's.
+  const mine = (kind) => page.evaluate(async (a) => { const j = await (await fetch('/api/docker?node=' + encodeURIComponent(a.nid))).json();
+    return (j.instances || []).filter(i => i.system === a.kind || (i.system && String(i.name || '').startsWith(a.name))).map(i => ({ name: i.name, running: !!i.running, system: i.system })); }, { nid, name, kind });
+  const rows = () => page.evaluate(() => { const all = [...document.querySelectorAll('.xterm-rows')]; const r = all[all.length - 1];
+    return r ? [...r.children].map(d => d.textContent.replace(/\s+$/, '')).filter(Boolean) : []; });
+
+  try {
+    let r = node && await row();
+    if (!step('listed', !!r, r ? { service: r.service, installed: !!r.installed } : { node })) return;
+    const kind = r.service;
+    if (fresh && r.installed) {
+      const gone = await post('/api/library', { action: 'remove', node: nid, pack: name });
+      r = await settled(x => !x.installed && !x.running, 600000);
+      if (!step('removed', r && !r.installed, { said: gone.error || '' })) return;
+    }
+    let sent = null;
+    if (!r.installed) { sent = await post('/api/library', { action: 'install', node: nid, pack: name }); r = await settled(x => x.installed && !x.running, installS); }
+    out.pack = { kind: 'service', program: kind, installed: !!r?.installed, url: '', commit: '', path: '', bundled: r?.pack?.digest || '' };
+    if (!step('installed', r && r.installed, { said: sent?.error || '', walked: sent ? 'the install' : 'the copy already there', ready: r?.ready || '' })) return;
+
+    if (kind !== 'scanners') {
+      let c = await mine(kind);
+      for (let i = 0; i < 36 && !(c.length && c.every(x => x.running)); i++) { await page.waitForTimeout(5000); c = await mine(kind); }
+      if (!step('running', c.length && c.every(x => x.running), { containers: c.map(x => ({ running: x.running })) })) return;
+    }
+
+    if (kind === 'scanners') {
+      // A run asked for now, as its page's Scan now asks it: it ends with no error.
+      const last = async () => page.evaluate(async (a) => { const j = await (await fetch('/api/scanners')).json();
+        const n = (j.nodes || []).find(x => x.node === a.nid) || {}, l = n.last || {};
+        return { at: l.at || 0, job: l.job || '', state: l.state || '', error: l.error || '', projects: (l.projects || []).length }; }, { nid });
+      const before = await last(), ran = await post('/api/scanners', { action: 'run', node: nid });
+      const t0 = Date.now(), going = s => ['', 'queued', 'waiting', 'running', 'claimed'].includes(s.state);
+      let now = await last();
+      while (!ran.error && (now.job === before.job || going(now)) && Date.now() - t0 < useS) { await page.waitForTimeout(10000); now = await last(); }
+      step('use', !ran.error && now.job !== before.job && now.state === 'succeeded' && !now.error,
+        { said: ran.error || now.error || (now.state !== 'succeeded' ? `the run is ${now.state || 'not known'}` : ''), scanned: now.projects, seconds: Math.round((Date.now() - t0) / 1000) });
+    } else {
+      if (!use) { step('use', false, { said: 'no use is named for it (config/proofs/uses.json)' }); return; }
+      await page.evaluate((s) => newShell(s), space);
+      await page.waitForSelector('.xterm', { state: 'attached', timeout: 20000 });
+      await page.waitForTimeout(8000);
+      await page.evaluate(() => { const all = [...document.querySelectorAll('.xterm-helper-textarea')]; all[all.length - 1]?.focus(); });
+      const b64 = Buffer.from(use + '\n').toString('base64');
+      await page.keyboard.type(`clear; d=$(mktemp -d) && cd "$d" && echo ${b64} | base64 -d > use.sh && { bash -e use.sh > out 2>&1; echo WALKUSE=$?=; tail -n 4 out; }`, { delay: 3 });
+      await page.keyboard.press('Enter');
+      const t0 = Date.now(); let seen = await rows();
+      while (!seen.some(l => /WALKUSE=\d+=/.test(l)) && Date.now() - t0 < useS) { await page.waitForTimeout(2000); seen = await rows(); }
+      const hit = seen.find(l => /WALKUSE=\d+=/.test(l)) || '';
+      step('use', /WALKUSE=0=/.test(hit), { said: hit, tail: seen.slice(-6).map(l => l.slice(0, 200)) });
+      await page.keyboard.type('exit', { delay: 3 }); await page.keyboard.press('Enter');
+      await page.waitForTimeout(1500);
+    }
+    out.ok = out.steps.every(s => s.ok);
+  } catch (e) {
+    step('walk', false, { error: String(e).slice(0, 400) });
+  } finally {
+    // The shell's tab goes with it: a tab kept opens its session again on the next load.
+    await page.evaluate(async () => { const tabs = (state.layout?.tabs || []), keep = tabs.filter(t => t.kind !== 'term');
+      await fetch('/api/layout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tabs: keep, panes: [keep[0]?.id || null, null], active: 0 }) }); }).catch(() => {});
+    out.ok = out.ok && out.steps.every(s => s.ok);
+    write();
+  }
+}

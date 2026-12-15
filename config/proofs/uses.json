@@ -1,5 +1,5 @@
 {
- "about": "One real use of each toolchain and tool pack, run by the pack walk in an empty folder of a session on the node it was installed on (bash -ec); it must exit 0.",
+ "about": "One real use of each toolchain, tool pack and service, run by its walk in an empty folder of a session on the node it is installed on (bash -e); it must exit 0. The scanners' use is a run asked for from their page, which the service walk asks itself.",
  "uses": {
   "jdk": "printf 'class H{public static void main(String[] a){System.out.println(6*7);}}' > H.java && javac H.java && test \"$(java H)\" = 42",
   "android-tools": "sdkmanager --sdk_root=\"$ANDROID_HOME\" --version",
@@ -30,6 +30,9 @@
   "rust": "cargo new --quiet app && test \"$(cd app && cargo run --quiet)\" = 'Hello, world!'",
   "swift": "printf 'print(6*7)\\n' > main.swift && test \"$(swift main.swift)\" = 42",
   "zig": "printf 'const std = @import(\"std\");\\npub fn main() void { std.debug.print(\"{d}\\\\n\", .{6*7}); }\\n' > main.zig && zig run main.zig 2>&1 | grep -q 42",
-  "xcodes": "xcodes version"
+  "xcodes": "xcodes version",
+  "nginx": "c=$(curl -s -o /dev/null -m 10 -w '%{http_code}' http://127.0.0.1:80/); echo \"nginx answered $c\"; test \"$c\" != 000",
+  "k3s": "a=$(hostname -I | cut -d' ' -f1); for h in 127.0.0.1 \"$a\"; do c=$(curl -sk -o /dev/null -m 10 -w '%{http_code}' \"https://$h:6443/readyz\" || true); echo \"k3s on $h answered $c\"; case \"$c\" in 200|401) exit 0;; esac; done; exit 1",
+  "model-router": "a=$(hostname -I | cut -d' ' -f1); for h in 127.0.0.1 \"$a\"; do c=$(curl -s -o /dev/null -m 10 -w '%{http_code}' \"http://$h:4000/health/liveliness\" || true); echo \"the router on $h answered $c\"; test \"$c\" = 200 && exit 0; done; exit 1"
  }
 }

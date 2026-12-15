@@ -1395,14 +1395,20 @@ URL NAME SPACE`: the Library keeps it at its pin, New container makes a
 container from its panel as it stands, its Build brings it up, the app
 answers on its port, and Remove takes it off again.
 
-The coding agents a release carries itself (`packs/agents`) are held the
-same way. `config/proofs/NAME.json` is the walk's result for the folder as
-it stands, by its digest, so a manifest edited after its walk is unproven
+The coding agents and the services a release carries itself
+(`packs/agents`, `packs/services`) are held the same way. A service's walk
+is `tools/proof/service-walk.sh URL NAME SPACE`: the Library's own Install
+deploys it where it is not there, its container runs, and one real use of
+it passes (nginx and k3s answer on their ports, the model router says it
+is alive, the scanners finish a run asked for now).
+`config/proofs/NAME.json` is the walk's result for the folder as it
+stands, by its digest, so a manifest edited after its walk is unproven
 again; `tools/proof/carried.py` lists each one's standing and `stamp NAME
 RESULT.json` keeps a result. One nobody can walk yet is named in
-`config/proofs/carried.json` with the reason, and an install keeps it only
-with dev features on. A release is refused while a carried agent is
-neither proven nor named (the release rule `proofs`).
+`config/proofs/carried.json` with the reason, and an install offers it
+only with dev features on (a service a node already holds stays listed
+there). A release is refused while a carried pack is neither proven nor
+named (the release rule `proofs`).
 
 ### What is not for this AerieOS
 

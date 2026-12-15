@@ -14102,7 +14102,9 @@ class Handler(BaseHTTPRequestHandler):
         # containers there, as their own pages ask: each deployed or not,
         # its page what Open on Installed leads to. Each one's grant is
         # services.py's table's, asked of this node.
-        own = services.rows(nid, lambda grant: not users.may_node(who, grant, nid)) if n else []
+        # (a service nobody has proven is offered only where dev features are on)
+        own = services.rows(nid, lambda grant: not users.may_node(who, grant, nid),
+                            held=() if settings.get("offer_unvetted") else proofs.dev_only()) if n else []
         pack_values = {name: packconfig.get(nid, name, fields) for name, fields in toolpacks.configs().items()} if n and not users.may_node(who, "configure", nid) else {}
         # ...and this person's own, where they work on the node.
         yours_ok = bool(n) and self._works_on_node(who, nid) and bool(users.uid_of(who))

@@ -1484,10 +1484,9 @@ def unproven_carried(project, comp):
     d = root(project) / PROOFS
     if not PROOFS or not d.is_dir():
         return ""
-    folder = proofs.said(d).get("folder")
-    if not folder:
-        return f"{PROOFS}/{proofs.SAID} does not name the folder the carried packs are in"
-    owed = [(name, words) for name, state, words in proofs.carried(root(project) / folder, d) if state == "unproven"]
+    if not proofs.said(d).get("folders"):
+        return f"{PROOFS}/{proofs.SAID} does not name the folders the carried packs are in"
+    owed = [(name, words) for name, state, words in proofs.carried_all(root(project), d) if state == "unproven"]
     if not owed:
         return ""
     return ("a carried pack is not proven as it stands: " + "; ".join(f"{name} ({words})" for name, words in owed)

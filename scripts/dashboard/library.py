@@ -206,6 +206,8 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "status": {k: st.get(k) for k in ("url", "port", "models", "models_at", "spend", "ollama", "projects")},
                     # What Remove takes and what it leaves, in the service's own words.
                     "removes": s.get("removes", ""),
+                    # The digest of its pack as this build says it, which a walk of it names.
+                    "pack": {"digest": s.get("digest", "")},
                     "verb": "" if deployed else "install"})
     for a in apps or []:
         out.append({"kind": "app", "tier": _tier(a.get("tier", "official")), "name": a["id"], "label": a["name"], "about": a.get("what") or "", "platforms": ["linux/*"],

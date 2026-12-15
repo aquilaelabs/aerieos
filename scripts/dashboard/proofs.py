@@ -1,13 +1,14 @@
-"""The proofs of the coding agents a release carries.
+"""The proofs of the coding agents and the services a release carries.
 
-A carried agent's pack (a folder of packs/agents) is proven when a walk of
-it on a running install passed and its result is kept: config/proofs/NAME.json
-is the walk's own result file (tools/proof/agent-walk.sh), held to the
+A carried pack (a folder of packs/agents or packs/services) is proven when
+a walk of it on a running install passed and its result is kept:
+config/proofs/NAME.json is the walk's own result file
+(tools/proof/agent-walk.sh, tools/proof/service-walk.sh), held to the
 folder by its digest, so a manifest edited after its walk is unproven
 again. One nobody has proven is named in config/proofs/carried.json with
-the reason, and is then kept only on an install whose dev features are on:
-every other install stays on the copy it holds, and a new one lists none.
-A release is cut only when each carried agent is one or the other
+the reason, and is then offered only on an install whose dev features are
+on: every other install stays on the copy it holds, and a new one lists
+none. A release is cut only when each carried pack is one or the other
 (version.unproven_carried, the release rule `proofs`).
 
 Stdlib only, and nothing here has an effect: the server asks which names
@@ -24,7 +25,7 @@ SAID = "carried.json"
 MANIFEST = "bbtool.json"
 # The walks a proof may name, and the least revision of each that records
 # the pack it walked.
-WALKS = {"agent-walk": 2}
+WALKS = {"agent-walk": 2, "service-walk": 1}
 
 
 def folder_digest(folder):
@@ -38,8 +39,8 @@ def folder_digest(folder):
 
 
 def said(proofs=DIR):
-    """What carried.json says: {folder, unproven: {name: why}}, {} where
-    there is none or it is not that."""
+    """What carried.json says: {folders, folder (the first of them),
+    unproven: {name: why}}, {} where there is none or it is not that."""
     try:
         with open(os.path.join(proofs, SAID), encoding="utf-8") as f:
             d = json.load(f)
@@ -48,7 +49,9 @@ def said(proofs=DIR):
     if not isinstance(d, dict):
         return {}
     un = d.get("unproven")
-    return {"folder": str(d.get("folder") or ""),
+    folders = [str(f) for f in d.get("folders") or [] if isinstance(f, str) and f] if isinstance(d.get("folders"), list) else []
+    folders = folders or [str(d["folder"])] if folders or d.get("folder") else []
+    return {"folders": folders, "folder": folders[0] if folders else "",
             "unproven": {str(k): str(v) for k, v in un.items() if isinstance(v, str) and v.strip()} if isinstance(un, dict) else {}}
 
 
@@ -92,11 +95,16 @@ def kept_form(result):
     return {"walk": result.get("walk"), "rev": result.get("rev"), "agent": result.get("agent"), "at": result.get("at"),
             "aerieos": result.get("aerieos"), "ok": result.get("ok"),
             "steps": [{"name": s.get("name"), "ok": s.get("ok")} for s in result.get("steps") or [] if isinstance(s, dict)],
-            "pack": {k: pack.get(k) for k in ("program", "installed", "url", "commit", "path", "bundled") if k in pack}}
+            "pack": {k: pack.get(k) for k in ("kind", "program", "installed", "url", "commit", "path", "bundled") if k in pack}}
+
+
+def carried_all(root, proofs=DIR):
+    """carried for every folder carried.json names, under `root`."""
+    return [row for folder in said(proofs).get("folders") or [] for row in carried(os.path.join(str(root), folder), proofs)]
 
 
 def carried(folder, proofs=DIR):
-    """Each carried agent's standing, [(name, state, words)]: `proven` with
+    """Each carried pack's standing in one folder, [(name, state, words)]: `proven` with
     the build its walk ran on, `dev-only` with the reason carried.json
     gives, or `unproven` with why the kept result (or the want of one) does
     not prove the folder as it is."""

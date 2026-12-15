@@ -134,11 +134,50 @@ class Start(unittest.TestCase):
         self.assertEqual(self.kept_at_start(True), ["harrier", "linnet"])
 
 
+class Services(unittest.TestCase):
+    """A service a release carries is held as a carried agent is: by the
+    digest of its pack as the build says it, which is its folder's."""
+
+    def test_a_service_s_digest_is_its_folder_s_in_the_tree(self):
+        import services  # noqa: PLC0415
+        root = Path(proofs.DIR).parents[1]
+        for kind in services.KINDS:
+            name = services.module(kind).pack()["name"]
+            self.assertEqual(services.digest(kind), proofs.folder_digest(root / "packs" / "services" / name), name)
+
+    def test_one_nobody_has_proven_is_offered_only_where_it_is_held_already(self):
+        import services  # noqa: PLC0415
+        name = services.module("k3s").pack()["name"]
+        listed = lambda held, there: [r["manifest"]["name"] for r in self.rows(services, held, there)]  # noqa: E731
+        self.assertIn(name, listed((), False))
+        self.assertNotIn(name, listed((name,), False))
+        self.assertIn(name, listed((name,), True), "a node that holds it still lists it, to manage and remove")
+
+    def rows(self, services, held, there):
+        with mock.patch.object(services, "deployed", lambda kind, nid: there), \
+                mock.patch.object(services.module("k3s"), "service_row", lambda nid: {}, create=True), \
+                mock.patch.object(services.module("router"), "service_row", lambda nid: {}, create=True):
+            return services.rows("n_1", held=held)
+
+    def test_a_service_s_walk_is_a_walk_that_proves_a_carried_pack(self):
+        r = {"walk": "service-walk", "rev": 1, "agent": "kestrel", "at": "2026-12-15T02:00:00.000Z", "aerieos": "0.9.0-dev.7420", "ok": True,
+             "steps": [{"name": "installed", "ok": True}, {"name": "use", "ok": True}], "pack": {"kind": "service", "installed": True, "bundled": "d" * 64}}
+        self.assertEqual(proofs.refused(r, "kestrel", "d" * 64), "")
+        self.assertIn("another copy", proofs.refused(r, "kestrel", "e" * 64))
+        self.assertEqual(proofs.kept_form(r)["pack"], {"kind": "service", "installed": True, "bundled": "d" * 64})
+
+
 class ThisTree(unittest.TestCase):
-    def test_the_tree_s_own_list_names_a_folder_and_reasons(self):
+    def test_the_tree_s_own_list_names_its_folders_and_reasons(self):
         said = proofs.said()
-        self.assertEqual(said.get("folder"), "packs/agents")
+        self.assertEqual(said.get("folders"), ["packs/agents", "packs/services"])
         self.assertTrue(all(len(why) > 20 for why in said["unproven"].values()), said)
+
+    def test_a_list_that_names_one_folder_is_read_as_that(self):
+        import tempfile  # noqa: PLC0415
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "carried.json").write_text(json.dumps({"folder": "packs/agents", "unproven": {}}))
+            self.assertEqual(proofs.said(d)["folders"], ["packs/agents"])
 
 
 if __name__ == "__main__":
