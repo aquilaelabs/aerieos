@@ -667,7 +667,7 @@ function packBuilderMount(host, ui, start = null, edited = !!start){
   }
   function kindCell(){
     return `<div class="fcell fwide"><span class="lbl" id="pbKindLabel">What</span>
-      <div class="pseg" role="group" aria-labelledby="pbKindLabel">${T.kinds.map(([k, t]) =>
+      <div class="pseg pbkinds" role="group" aria-labelledby="pbKindLabel">${T.kinds.map(([k, t]) =>
         `<button type="button" data-pbkind="${k}" class="${st.kind === k ? "on" : ""}" aria-pressed="${st.kind === k}">${esc(t)}</button>`).join("")}</div>
       <div class="hint">${esc({toolchain: "A compiler, an SDK or a runtime that sessions build with.", pack: "Tools and verbs for sessions.",
         agent: "A tool pack whose manifest also says how AerieOS starts the agent and holds it to its guards.",
