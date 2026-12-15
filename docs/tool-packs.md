@@ -1386,6 +1386,15 @@ session ends. Every step reads the outcome back, never the absence of a
 symptom, and the result file names the pack that was walked (its commit,
 or the digest of the folder a release carries) and the program's version.
 
+For a toolchain or a tool pack it is `tools/proof/pack-walk.sh URL NAME
+SPACE`: the Library's own job installs it (after a removal with `--fresh`,
+or its Update with `--update`), its row says how its download was checked,
+and the one real use `config/proofs/uses.json` names for it runs in a shell
+of the space on that node. For a Docker app it is `tools/proof/app-walk.sh
+URL NAME SPACE`: the Library keeps it at its pin, New container makes a
+container from its panel as it stands, its Build brings it up, the app
+answers on its port, and Remove takes it off again.
+
 The coding agents a release carries itself (`packs/agents`) are held the
 same way. `config/proofs/NAME.json` is the walk's result for the folder as
 it stands, by its digest, so a manifest edited after its walk is unproven

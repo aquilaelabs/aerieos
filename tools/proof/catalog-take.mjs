@@ -25,7 +25,7 @@ export default async function drive(page, { url }) {
       if (r) return { version: r.version, update: !!r.update, installed: !!r.installed, running: !!r.running, queued: !!r.queued, kept: r.pack?.commit || '', from: r.pack?.url || '' };
     }
     return null; }, { node, name });
-  const index = await page.evaluate(async () => (await (await fetch('/api/catalog')).json()).index?.packs || []);
+  const index = await page.evaluate(async () => (await (await fetch('/api/catalog?fresh=1')).json()).index?.packs || []);
   for (const name of names) {
     const e = index.find(p => p.name === name), one = { name, pin: e?.commit || '' };
     out.took.push(one);
