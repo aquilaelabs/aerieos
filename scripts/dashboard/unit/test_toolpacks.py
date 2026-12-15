@@ -36,6 +36,10 @@ def git(*a, cwd):
                             GIT_COMMITTER_EMAIL="t@t"))
 
 
+# A pack made here (pasted, uploaded) is a dev feature: on for these.
+toolpacks.made_here = lambda: True  # noqa: E731
+
+
 class Manifest(unittest.TestCase):
     def test_a_good_manifest_is_kept_as_read(self):
         clean, errors = toolpacks.validate(GOOD)
@@ -402,20 +406,33 @@ class Repository(unittest.TestCase):
         self.assertEqual(toolpacks.recipes(), [])
         self.assertIn("no tool pack called", toolpacks.remove("hexkit")["error"])
 
-    def test_remove_is_refused_while_a_node_holds_it(self):
-        # Its files would stay in that store with no row left to
-        # uninstall them from, and the pack added back would read installed.
+    def test_a_recipe_removed_while_a_node_holds_it_leaves_the_copy_and_installs_nowhere(self):
         toolpacks.add(self.url, toolpacks.fetch(self.url)["commit"], "operator")
-        r = toolpacks.remove("hexkit", ["bb-dev-sandbox"])
-        self.assertEqual(r["installed"], ["bb-dev-sandbox"])
-        self.assertEqual(r["error"], "hexkit is installed on bb-dev-sandbox: uninstall it there first", "one sentence, and no walk through the page")
-        self.assertEqual([x["name"] for x in toolpacks.recipes()], ["hexkit"], "still in the catalog")
+        self.assertEqual(toolpacks.where_said("hexkit", ["bb-dev-sandbox"]), {"installed": ["bb-dev-sandbox"]})
+        self.assertEqual(toolpacks.remove("hexkit", ["bb-dev-sandbox"]), {"ok": True, "kept_on": ["bb-dev-sandbox"]})
+        self.assertTrue(toolpacks.removed("hexkit"))
+        row = toolpacks.recipes()[0]
+        self.assertEqual((row["name"], row["pack"]["removed"]), ("hexkit", True), "its row stays, with what Uninstall needs")
+        # While a node holds it the record stays; once none does, it goes for good.
+        self.assertEqual(toolpacks.purge(lambda name: ["bb-dev-sandbox"]), [])
+        self.assertEqual(toolpacks.purge(lambda name: []), ["hexkit"])
+        self.assertEqual(toolpacks.recipes(), [])
+        # Added again while a copy is still out, it is a pack like any other.
+        toolpacks.add(self.url, toolpacks.fetch(self.url)["commit"], "operator")
+        toolpacks.remove("hexkit", ["bb-dev-sandbox"])
+        toolpacks.add(self.url, toolpacks.fetch(self.url)["commit"], "operator")
+        self.assertFalse(toolpacks.removed("hexkit"))
 
 
 class MadeHere(unittest.TestCase):
     """A pack made on the controller, with no repository of its own: a
     pasted manifest or an uploaded archive, kept as a repository here, each
     approved version a commit, and carried to the nodes as a git bundle."""
+
+    def test_one_with_no_repository_behind_it_is_kept_only_with_dev_features_on(self):
+        from unittest import mock  # noqa: PLC0415
+        with mock.patch.object(toolpacks, "made_here", lambda: False):
+            self.assertIn("added from a repository", toolpacks.stage(text='{"name": "kite"}')["error"])
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

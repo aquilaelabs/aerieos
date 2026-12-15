@@ -145,6 +145,9 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
             packs_here.add(i["name"])
         elif i["name"].replace(":", "-") in held and not i.get("installed"):
             continue
+        # One whose recipe was removed is a row only where a copy of it is.
+        if pack and pack.get("removed") and not i.get("installed"):
+            continue
         t = _tier(pack.get("tier", "url") if pack else "official")
         # What it is, in its manifest's own word (packformat.kind_of): a
         # coding agent that comes as a pack is a coding agent's row.
@@ -181,7 +184,7 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "held": i.get("held"),
                     # ...and each download it declares, as a page reads one: {to, url, held, sha256, keys, sig, platform}.
                     "downloads": i.get("downloads") or [],
-                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "bundled", "digest", "disabled", "runs", "steps", "fetch")} if pack else None,
+                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "bundled", "digest", "disabled", "removed", "runs", "steps", "fetch")} if pack else None,
                     # A coding agent that is told nothing about the aerie verbs, and why, where its manifest says so.
                     **({"asks": agents.allow_says(i["name"])} if kind == "agent" and agents.allow_says(i["name"]) else {}),
                     # What it asks for per node, and what it has been given here.
@@ -196,7 +199,7 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     # a shipped toolchain's by the stamp of the file its row names.
                     "icon": f"/api/pack-icon?name={i['name']}&v={str(pack.get('commit') or '')[:12]}" if pack and pack.get("icon")
                     else f"/api/pack-icon?name={i['name']}&v={i['icon']}" if not pack and i.get("icon") else "",
-                    "verb": "update" if behind else ("" if i.get("installed") else "install")})
+                    "verb": "" if pack and pack.get("removed") else "update" if behind else ("" if i.get("installed") else "install")})
     for s in services or []:
         m, st = s.get("manifest") or {}, s.get("status") or {}
         deployed = bool(st.get("deployed"))
@@ -431,7 +434,8 @@ def browse(rows, q="", kind="", topic="", tier="", here=True, sort="", offset=0,
 
     def s_ok(r, s=None):
         s = tier if s is None else s
-        return not s or r.get("tier") == s
+        # (one whose recipe was removed is no longer among what was sideloaded: it is found under Installed)
+        return not s or (r.get("tier") == s and not (r.get("pack") or {}).get("removed"))
 
     def p_ok(r):
         return not here or not r.get("wrong_platform")

@@ -241,6 +241,8 @@ def load_toolchains(packs=()):
                            # Why it is switched off for not fitting this
                            # AerieOS, "" where it fits.
                            "disabled": str(pk.get("disabled") or "")[:300],
+                           # Its recipe was removed: installed copies stay, none is installed.
+                           "removed": bool(pk.get("removed")),
                            # Its tier and the repository's folder it came
                            # from, for the Library's card and the catalog's
                            # newer pin.

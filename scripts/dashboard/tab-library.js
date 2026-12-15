@@ -278,6 +278,8 @@ function libActs(r, may){
   // It opens the one dialog (updateRun), which says which and what changes.
   // One switched off for not fitting is offered the catalog's newer
   // manifest the same way, its way back.
+  // One whose recipe was removed is uninstalled and nothing else.
+  if (r.pack?.removed) return "";
   const verb = r.pack?.disabled ? (r.repin && may.packs ? a("update", "Software update", "primary") : "")
     : r.update ? a("update", "Software update", "primary", libHold) : again ? a("install", "Install again", "primary", libHold)
     : r.installed ? "" : a("install", "Install", "primary", libHold);
@@ -323,6 +325,7 @@ function libDetail(r){
     if (tcHeldLine(r)) lines.push(tcHeldLine(r));
     if (r.size) lines.push(`<span class="sub">About ${esc(r.size)} on the store.</span>`);
     if (r.machine) lines.push(`<span class="sub">${r.name === TC_DRIVER ? "Built for the machine's kernel, installed as root, taking the card at the next restart." : "From NVIDIA's own package source, which installing adds and removing takes away."} Its state and Remove are on the Installed page.</span>`);
+    if (r.pack?.removed) lines.push(`<span class="sub warn">Its recipe was removed from the Library: this copy stays and goes on working, nothing installs or updates it, and Uninstall takes it off this node for good.</span>`);
     if (r.pack) lines.push(`<span class="sub">${r.pack.bundled ? "Comes with this AerieOS" : r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code>${r.pack.path ? ` (${esc(r.pack.path)})` : ""} at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by && !r.pack.bundled ? `, added by ${esc(r.pack.by)}` : ""}.${
       r.kind === "agent" ? "" : ` A session has <code>aerie tool ${esc(r.name)}</code>.`}${
       r.tier !== "sideloaded" && !r.pack.bundled && lib?.may?.install && !r.running ? ` <button type="button" class="link" data-libact="edit" data-libkind="${esc(r.kind)}" data-libname="${esc(r.name)}">Look for a newer pin, or remove it</button>` : ""}</span>`);

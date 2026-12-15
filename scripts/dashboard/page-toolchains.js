@@ -495,7 +495,10 @@ function tpCatalogLine(f){
   return `<div class="field"><div class="sub">From the vetted catalog: <b>${esc(f.catalog.name)}</b> at <code>${esc(f.catalog.url)}</code>, commit ${esc(f.catalog.commit.slice(0, 12))}, its archive checked against the catalog's sha256 on the way in.</div></div>`;
 }
 function tpFromCells(f, here){
-  const seg = here ? "" : `<div class="fcell fwide"><span class="lbl" id="tpFromLabel">From</span>
+  // A pack comes from a repository; one pasted or uploaded, with none
+  // behind it, is offered where dev features are on.
+  const dev = !!state?.settings?.settings?.offer_unvetted?.value;
+  const seg = here || !dev ? "" : `<div class="fcell fwide"><span class="lbl" id="tpFromLabel">From</span>
     <div class="pseg tpfrom" role="group" aria-labelledby="tpFromLabel">${[["repo", "A repository"], ["paste", "Paste bbtool.json"], ["upload", "Upload files"]]
       .map(([k, t]) => `<button type="button" data-tpfrom="${k}" class="${f.from === k ? "on" : ""}" aria-pressed="${f.from === k}">${t}</button>`).join("")}</div></div>`;
   if (f.from === "repo") return [seg, formField("tpUrl", "Repository", `<input id="tpUrl" value="${esc(f.url)}" placeholder="https://github.com/owner/repo" data-ph-short="repository URL" autocomplete="off" spellcheck="false">`,
@@ -735,15 +738,17 @@ function tpDraw(first){
   const rm = m.querySelector("[data-tprm]");
   if (rm) rm.onclick = async () => {
     const n = rm.dataset.tprm;
-    // Refused while a node's store holds it, said on the form with
-    // where, before anything is asked: its files would stay there with no
-    // row left to uninstall them from.
+    // Where a node's store holds it, that is said in the question: its
+    // recipe goes and those copies stay, each uninstalled on its node.
     const at = await post({action: "where", name: n});
     if (at.error){ tpForm.error = at.error; tpDraw(); return; }
-    if (!await askYes(`Remove the tool pack ${n}? It leaves the catalog, and spaces that use it lose it.`)) return;
+    const on = at.installed || [];
+    if (!await askYes(on.length
+      ? `Remove the tool pack ${n}? Nothing can install it after that. It stays installed on ${on.join(", ")} and goes on working there until it is uninstalled on the Installed page.`
+      : `Remove the tool pack ${n}? It leaves the catalog, and spaces that use it lose it.`)) return;
     const j = await post({action: "remove", name: n});
     if (j.error){ tpForm.error = j.error; tpDraw(); return; }
-    tpClose(); loadToolchains();
+    tpClose(); loadToolchains(); if (shown("library")) loadLibrary();
   };
 }
 

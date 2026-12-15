@@ -13160,6 +13160,11 @@ class Handler(BaseHTTPRequestHandler):
         # in a sentence rather than queued for its agent to refuse.
         if req.get("action") in ("install", "update") and (why := nodes.builds_elsewhere(field(req, "node"))):
             return self._json({"error": why}, 409)
+        # A pack whose recipe was removed is installed nowhere new.
+        if req.get("action") == "install":
+            gone = sorted(str(n) for n in req.get("names") or [] if isinstance(n, str) and toolpacks.removed(n))
+            if gone:
+                return self._json({"error": f"{', '.join(gone)} was removed from the Library: add it again to install it"}, 409)
         # A shipped toolchain nobody has proven installs only where dev
         # features are on: the Library does not list it elsewhere, and a
         # name asked for by hand is refused in a sentence.
@@ -13243,8 +13248,7 @@ class Handler(BaseHTTPRequestHandler):
         elif action == "where":
             # Asked before Remove's confirm: refused here, saying where, while
             # a node's store holds it.
-            w = toolchains.installed_where(field(req, "name"))
-            r = toolpacks.where_said(field(req, "name"), w) if w else {"installed": []}
+            r = toolpacks.where_said(field(req, "name"), toolchains.installed_where(field(req, "name")))
         elif action == "remove":
             r = toolpacks.remove(field(req, "name"), toolchains.installed_where(field(req, "name")))
             # A later copy of a coding agent this release carries, taken
@@ -14111,6 +14115,9 @@ class Handler(BaseHTTPRequestHandler):
         # its page what Open on Installed leads to. Each one's grant is
         # services.py's table's, asked of this node.
         # (a service nobody has proven is offered only where dev features are on)
+        # A pack whose recipe was removed and that no node holds any more goes for good.
+        if toolpacks.purge(toolchains.installed_where):
+            toolchains.refresh_packs()
         own = services.rows(nid, lambda grant: not users.may_node(who, grant, nid),
                             held=() if settings.get("offer_unvetted") else proofs.dev_only()) if n else []
         pack_values = {name: packconfig.get(nid, name, fields) for name, fields in toolpacks.configs().items()} if n and not users.may_node(who, "configure", nid) else {}
@@ -16053,6 +16060,8 @@ def wire():
     # A sideloaded pack's coding agent is offered where this install says so.
     # (Asked for the first time before the settings are loaded, further down.)
     give(toolpacks, sideload_agents=lambda: bool("settings" in globals() and settings.get("sideload_agents")))
+    # A pack with no repository behind it (pasted, uploaded) is a dev feature.
+    give(toolpacks, made_here=lambda: bool("settings" in globals() and settings.get("offer_unvetted")))
     give(toolchains, packs_rows=toolpacks.recipes, packs_changed=prefs.retable)
     toolchains.refresh_packs()
     # ...and what the last check found is read against the catalog with

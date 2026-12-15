@@ -1527,6 +1527,10 @@ def stage(text=None, archive="", shipped=()):
     New project dialog's upload, spooled by projects.spool_archive): its
     files checked and held for Add, as {staged, manifest, guidance, files},
     or {error}. Nothing is kept as a pack until somebody presses Add."""
+    # A pack is added from a repository: one with no repository behind it
+    # (pasted or uploaded) is kept only where dev features are on.
+    if not made_here():
+        return {"error": "a pack is added from a repository here: put its files in one and give its address"}
     _staging().mkdir(parents=True, exist_ok=True)
     _sweep_staging()
     tok = secrets.token_hex(8)
@@ -1979,17 +1983,31 @@ def configs():
 
 
 def where_said(name, where):
-    """The refusal for removing a pack still installed: its files
-    would stay in those stores with no row left to uninstall them from, and
-    a pack added back would read as installed with no install run."""
-    return {"error": f"{name} is installed on {', '.join(where)}: uninstall it there first", "installed": list(where)}
+    """What removing a pack still installed does, said before the press:
+    {installed: the nodes that hold it}. Its recipe goes and its copies
+    stay (remove)."""
+    return {"installed": list(where)}
 
 
 def remove(name, where=()):
-    """Take a pack out of the catalog; refused while `where` (the nodes that
-    hold it) names any."""
+    """Take a pack out of the catalog. While `where` (the nodes that hold
+    it) names any, its recipe is taken off and its record stays, marked
+    removed: nothing offers it and nothing installs it, and the copies
+    already on those nodes go on working and can be uninstalled there
+    (its row on a node that holds it has what Uninstall needs). The record
+    goes for good once no node holds it (purge), and adding the pack
+    again takes the mark off."""
     if where:
-        return where_said(name, where)
+        with _lock:
+            d = _load()
+            rec = d["packs"].get(name)
+            if rec is None:
+                return {"error": f"no tool pack called {name}"}
+            if rec.get("bundled"):
+                return {"error": f"{name} comes with this {product.NAME}: it is uninstalled from a node on the Installed page, and stays in the Library"}
+            rec["removed"] = int(time.time())
+            write_json(FILE, d)
+        return {"ok": True, "kept_on": list(where)}
     with _lock:
         d = _load()
         if name not in d["packs"]:
@@ -2005,6 +2023,20 @@ def remove(name, where=()):
             shutil.rmtree(HOSTED / f"{name}.git", ignore_errors=True)
             (HOSTED / f"{name}.bundle").unlink(missing_ok=True)
     return {"ok": True}
+
+
+def purge(held):
+    """Drop for good each pack whose recipe was removed and that no node
+    holds any more; `held` is (name) -> the nodes that hold it. The names
+    that went."""
+    with _lock:
+        marked = [n for n, rec in _load()["packs"].items() if rec.get("removed")]
+    return [n for n in marked if not held(n) and remove(n).get("ok")]
+
+
+def removed(name):
+    """Whether a kept pack's recipe was removed (its copies stay where they are)."""
+    return bool((_load()["packs"].get(name) or {}).get("removed"))
 
 
 def _bundle_commit(rec):
@@ -2093,6 +2125,8 @@ def recipe(rec):
                     "agent": brings_agent(rec),
                     # Switched off for not fitting this AerieOS, and why.
                     "disabled": disabled(rec),
+                    # Its recipe was removed: the copies on nodes stay, nothing installs it.
+                    "removed": bool(rec.get("removed")),
                     # Whether it carries an icon of its own.
                     "icon": bool(rec.get("icon"))}}
     # A coding agent it offers, for bb-tty and bb-agent-hook on the node,
@@ -2110,6 +2144,9 @@ def recipe(rec):
 # setting (Controller settings, Vetted catalog), which the server sets this
 # to; never, for a reader with no settings.
 sideload_agents = lambda: False    # noqa: E731
+# Whether a pack may be made here from a paste or an upload, with no
+# repository behind it (server.py: where dev features are on).
+made_here = lambda: False    # noqa: E731
 
 
 def brings_agent(rec):
