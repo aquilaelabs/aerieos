@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Agent skills come in a pack: a pack lists the skills it carries, a space switches it on under Tool packs, and its sessions find each skill among their coding agent's own, whichever agent it is, kept out of the space's repository; a pack that is skills alone has its own kind and shelf in the Library, and the pack builder writes one (3e4e25a)
+
 ### Changed
 
 - A node whose agent has gone quiet is said one way on every page, refusal and command: it is not answering, where some said its agent was not dialing in, offline or not connected (b164b31)
