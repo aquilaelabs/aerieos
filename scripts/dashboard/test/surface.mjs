@@ -135,7 +135,11 @@ const SURFACE = [ 'adoptLayout', 'adoptMode', 'adoptMotion', 'applyMotion', 'ado
   'sysJobAhead', 'sysSaid', 'setupAhead',
   // The controller's own update, one press for every door that offers it,
   // and the slot an AerieOS machine has written that waits for a restart.
-  'controllerUpdate', 'slotWaits'
+  'controllerUpdate', 'slotWaits',
+  // The pack builder (its core and its form), its dialog and the pointer
+  // file Add your own takes, and what a sideloaded pack's card gained: its
+  // submission, its own pointer, and its repository asked at Check.
+  'packBuilder', 'packBuilderMount', 'tpBuildOpen', 'tpPointerPick', 'tpDiffersLine', 'libSubmitUrl', 'libPointer', 'libHeads'
 ];
 
 const browser = await launch();

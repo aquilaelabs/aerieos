@@ -13198,7 +13198,14 @@ class Handler(BaseHTTPRequestHandler):
         """POST /api/toolpacks: look at a tool pack by its repository's
         address, or at one made here from a pasted manifest or an uploaded
         archive (/api/upload-archive's id); add it as it was shown; read a
-        pack made here's manifest back for Edit; or remove it.
+        pack made here's manifest back for Edit; or remove it. Four more
+        only read: check (the pack builder's manifest text, a Docker app's
+        with its compose, held by the validator an Add is: {ok, errors,
+        gaps, unread, held}), pointer (a builder's pointer file's text as
+        the repository, folder and commit it names; a preview that sends
+        the same text says where its copy of the manifest differs), heads
+        (each sideloaded pack's repository asked for its newest commit)
+        and pointer-of (a kept pack's pointer file for a submission).
         Curate's, since a pack joins every node's catalog. A session
         asks for a tool by name (aerie tool install), a
         toolchain AerieOS ships or a pack of the vetted catalog, to be
@@ -13231,7 +13238,16 @@ class Handler(BaseHTTPRequestHandler):
             # archive's sha256 checked too.
             pin = _catalog_pin(field(req, "url"), field(req, "commit"), field(req, "sha256"), field(req, "path")) if field(req, "sha256") else None
             r = toolpacks.fetch(field(req, "url"), field(req, "commit"), shipped=shipped, sha256=field(req, "sha256"), path=field(req, "path"),
-                                official=bool(pin) and pin.get("tier") == "official")
+                                official=bool(pin) and pin.get("tier") == "official",
+                                against=toolpacks.pointer_against(req.get("pointer"), field(req, "url"), field(req, "commit"), field(req, "path")))
+        elif action == "check":
+            r = nasapps.checked(req.get("text"), req.get("compose")) if field(req, "kind") == "app" else toolpacks.checked(req.get("text"), shipped)
+        elif action == "pointer":
+            r = toolpacks.pointer_said(req.get("text"))
+        elif action == "heads":
+            r = toolpacks.heads()
+        elif action == "pointer-of":
+            r = toolpacks.pointer_of(field(req, "name"))
         elif action == "add" and field(req, "staged"):
             r = toolpacks.add_staged(field(req, "staged"), by, shipped, may_root=users.is_admin(me))
         elif action == "add" and field(req, "sha256"):
@@ -13256,10 +13272,10 @@ class Handler(BaseHTTPRequestHandler):
             if not r.get("error") and field(req, "name") in agents.bundled_ids():
                 _keep_bundled_agents()
         else:
-            return self._json({"error": "a tool pack is previewed, added, read or removed"}, 400)
+            return self._json({"error": "a tool pack is previewed, checked, added, read or removed"}, 400)
         if r.get("error"):
             return self._json(r, 400)
-        if action not in ("preview", "source"):
+        if action not in ("preview", "source", "check", "pointer", "heads", "pointer-of"):
             toolchains.refresh_packs()
         # The icon's own bytes are the kept file's, never an answer's:
         # what Look says of it is its type and its size.

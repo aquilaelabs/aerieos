@@ -89,6 +89,9 @@ ICON_TYPES = {"png": "image/png", "webp": "image/webp", "svg": "image/svg+xml"}
 # administrator approved, and git checks every object against its hash, so a
 # fetch altered on the way is refused rather than installed.
 URL = re.compile(r"^(https://|http://|git@|ssh://)[A-Za-z0-9._~:/@+-]{3,300}$")
+ADDRESS_SAID = "a pack is a git repository's address: https://host/owner/repo"
+# A repository anybody can read: https, and no account or token in the address.
+PUBLIC = re.compile(r"^https://[A-Za-z0-9.-]{1,253}(:\d{1,5})?/[A-Za-z0-9._~/+-]{1,280}$")
 FETCH_TIMEOUT = 120
 # A pack made here: its address in the record, and where it is kept. It
 # travels to every node in the bundle, so it is held small: a pack made
@@ -1266,9 +1269,22 @@ def _unvetted(tmp, url, commit, sha256, path=""):
     return ""
 
 
-def fetch(url, commit="", shipped=(), sha256="", path="", official=False):
+def address_ok(url):
+    """Whether `url` is an address a pack is fetched from: the one rule a
+    typed address, a pointer file's and a kept pack's are held to. A suite's
+    pack is a repository on disk (the seam AERIE_TOOLPACKS_FILE_URLS, read
+    in the source tree alone: seams.py); a controller only ever fetches one
+    over the network."""
+    url = str(url or "")
+    return bool(URL.fullmatch(url)) or (seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///"))
+
+
+def fetch(url, commit="", shipped=(), sha256="", path="", official=False, against=None):
     """The repository at `commit` (its default branch's head when none):
     {commit, manifest, guidance} with the manifest validated, or {error}.
+    `against` is a pointer file's copy of the manifest (pointer_read): the
+    answer then carries `differs`, the top-level keys where the copy is not
+    the repository's manifest at that commit.
     Fetched into a scratch directory that is gone when this returns. With
     `sha256` (the catalog's, of the archive at that commit)
     the archive is made and compared, and a difference refuses the pack:
@@ -1277,12 +1293,8 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False):
     index as one of AerieOS's own packs (server._pack_from_catalog), and
     counts only beside that pin's sha256; a request never says it."""
     url = str(url or "").strip()
-    # A suite's pack is a repository on disk (the seam AERIE_TOOLPACKS_FILE_URLS,
-    # read in the source tree alone: seams.py); a controller
-    # only ever fetches one over the network.
-    local = seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
-    if not (URL.fullmatch(url) or local):
-        return {"error": "a pack is a git repository's address: https://host/owner/repo"}
+    if not address_ok(url):
+        return {"error": ADDRESS_SAID}
     if commit and not re.fullmatch(r"[0-9a-f]{40}", commit):
         return {"error": "a commit is its full 40-character hash"}
     # A pack in a folder of the repository: the archive and
@@ -1317,8 +1329,11 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False):
             if r.returncode != 0:
                 return None
             return r.stdout[:cap + 1]
-        got_m = _examine(read, shipped, f"{url} has no {MANIFEST} at {('its ' + path) if path else 'its root'}",
-                         official=bool(official and sha256))
+        missing = f"{url} has no {MANIFEST} at {('its ' + path) if path else 'its root'}"
+        # A Docker app's folder is no pack: said after the same words, where the look found one.
+        if read(MANIFEST, 1) is None and read("bbapp.json", 1) is not None:
+            missing += ": what is there is a Docker app's bbapp.json, and an app is not added by its address"
+        got_m = _examine(read, shipped, missing, official=bool(official and sha256), against=against)
         if got_m.get("error"):
             return {**got_m, "commit": got} if got_m.get("errors") else got_m
         return {"commit": got, **got_m, "plain": url.startswith("http://"), "path": path}
@@ -1402,11 +1417,12 @@ def history_at(url, commit, sha256, path=""):
     return _histories[key]
 
 
-def _examine(read, shipped, missing, official=False):
+def _examine(read, shipped, missing, official=False, against=None):
     """The manifest and guidance a pack's files hold, read through `read(rel,
     cap)`: {manifest, held, downloads, guidance} validated, or {error}. One reading for a
     repository and a pack made here. `official` is validate's: fetch alone
-    passes it on, so nothing pasted, uploaded or kept as a pack is official."""
+    passes it on, so nothing pasted, uploaded or kept as a pack is official.
+    `against` is fetch's: a copy of the manifest to say the differences from."""
     raw = read(MANIFEST, MANIFEST_MAX)
     if raw is None:
         return {"error": missing}
@@ -1440,7 +1456,8 @@ def _examine(read, shipped, missing, official=False):
     # declares as a page reads one: how it is held (its sha256, or its
     # publisher's signature and the keys' name) and the platform it is for.
     return {"manifest": clean, "held": packformat.held_of(clean), "downloads": packformat.downloads_said(clean["fetch"]),
-            "guidance": guidance, **({"icon_bytes": icon} if icon else {})}
+            "guidance": guidance, **({"icon_bytes": icon} if icon else {}),
+            **({"differs": differs(against, m)} if isinstance(against, dict) else {})}
 
 
 def icon_refused(raw, ext):
@@ -1727,6 +1744,211 @@ def use_of(name):
     here has: what the Library's row carries for the walk that proves it."""
     m = (packs().get(str(name)) or {}).get("manifest") or {}
     return list(m.get("use") or [])
+
+
+# ---- the builder's pointer file, and its check ---------------------------------
+# The pack builder hands a developer two things: the pack's own files, for
+# their repository, and one small JSON file that points at that repository
+# (the catalog's docs/submitting.md, The builder's file):
+#
+#   {"aeriepack": 1, "repository": URL, "path": FOLDER, "commit": SHA,
+#    "manifest": {...the builder's copy of the manifest...}}
+#
+# Add your own takes the file in place of a typed address. It is read as
+# data and nothing else: its three words fill the address, the look fetches
+# the repository at that commit as for a typed one, and the copy of the
+# manifest is compared with the repository's and then dropped. Nothing in
+# the file is kept, installed or run.
+POINTER_FORMAT = 1
+POINTER_MAX = 256 * 1024
+DIFFERS_MOST = 12
+
+
+def _strict_json(text):
+    """`text` as JSON and nothing looser: no key written twice in one
+    object, no NaN or Infinity. Raises ValueError."""
+    def pairs(items):
+        out = {}
+        for k, v in items:
+            if k in out:
+                raise ValueError(f"the key {k[:40]} is written twice")
+            out[k] = v
+        return out
+
+    def constant(word):
+        raise ValueError(f"{word} is not a JSON value")
+    try:
+        return json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+    except RecursionError:
+        raise ValueError("it is nested too deep") from None
+
+
+def pointer_read(text):
+    """A pointer file's text held to its shape: {repository, path, commit,
+    manifest} (manifest None where the file carries no copy), or {error}.
+    The repository passes the rule a typed address does (address_ok), the
+    folder the rule a typed folder does, and the commit is the full 40
+    characters. Any other key is passed over."""
+    if not isinstance(text, str) or len(text.encode("utf-8", "replace")) > POINTER_MAX:
+        return {"error": f"a pointer file is text of up to {POINTER_MAX // 1024} KB"}
+    try:
+        doc = _strict_json(text)
+    except ValueError as e:
+        return {"error": f"the pointer file is not JSON: {e}"}
+    if not isinstance(doc, dict) or type(doc.get("aeriepack")) is not int or doc["aeriepack"] != POINTER_FORMAT:
+        return {"error": f'that is not a pointer file this {product.NAME} reads: the pack builder\'s says "aeriepack": {POINTER_FORMAT}'}
+    repo = doc.get("repository")
+    if not isinstance(repo, str) or not address_ok(repo):
+        return {"error": f"the pointer file's repository is not an address a pack is fetched from: {ADDRESS_SAID}"}
+    path = doc.get("path", "")
+    if not isinstance(path, str):
+        return {"error": "the pointer file's path is the folder the manifest is in, as text"}
+    path = path.strip("/")
+    if path and (not PATH_IN.fullmatch(path) or ".." in path.split("/")):
+        return {"error": "the pointer file's path is not a plain relative path inside the repository"}
+    commit = doc.get("commit")
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return {"error": "the pointer file's commit is the full 40-character hash the builder wrote it at"}
+    copy = doc.get("manifest")
+    if copy is not None and not isinstance(copy, dict):
+        return {"error": "the pointer file's manifest is the builder's copy of the manifest, an object, or left out"}
+    return {"repository": repo, "path": path, "commit": commit, "manifest": copy}
+
+
+def pointer_said(text):
+    """What a pointer file fills the dialog with: {repository, path,
+    commit, copy} (copy: whether it carries a copy of the manifest to
+    compare), or {error}. The copy itself is not answered."""
+    got = pointer_read(text)
+    if got.get("error"):
+        return got
+    return {"repository": got["repository"], "path": got["path"], "commit": got["commit"], "copy": got["manifest"] is not None}
+
+
+def pointer_against(text, url, commit, path):
+    """The copy of the manifest a pointer file carries, for a look at the
+    address it names: None for a file that is not one, that carries no
+    copy, or that names another repository, folder or commit than the look
+    asks (the fields were typed over since)."""
+    got = pointer_read(text) if isinstance(text, str) and text else {"error": "none"}
+    if got.get("error") or got["manifest"] is None:
+        return None
+    if (got["repository"], got["commit"], got["path"]) != (str(url or "").strip(), str(commit or ""), str(path or "").strip("/")):
+        return None
+    return got["manifest"]
+
+
+def differs(copy, theirs):
+    """The top-level keys where a pointer file's copy of a manifest is not
+    the manifest read: there in one and not the other, or holding another
+    value. Up to DIFFERS_MOST, each cut to a word a page can show, since
+    the copy's keys are whatever its file said."""
+    copy, theirs = (copy if isinstance(copy, dict) else {}), (theirs if isinstance(theirs, dict) else {})
+    same = lambda a, b: json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)  # noqa: E731
+    keys = sorted(k for k in set(copy) | set(theirs) if k not in copy or k not in theirs or not same(copy[k], theirs[k]))
+    return ["".join(c if c.isprintable() else "?" for c in str(k))[:40] for k in keys[:DIFFERS_MOST]]
+
+
+def checked(text, shipped=()):
+    """The builder's check of a bbtool.json as it is typed: what validate
+    refuses it for, and what a new entry of the catalog would still lack
+    (packformat.submission_gaps), each a sentence. {ok, errors, gaps,
+    unread, held}, or {error} for text that is no manifest's to read.
+    Nothing is fetched, kept or run."""
+    if not isinstance(text, str) or len(text.encode("utf-8", "replace")) > MANIFEST_MAX:
+        return {"error": f"{MANIFEST} is text of up to {MANIFEST_MAX // 1024} KB"}
+    try:
+        m = json.loads(text)
+    except (ValueError, RecursionError) as e:
+        return {"ok": False, "errors": [f"{MANIFEST} is not JSON: {e}"], "gaps": [], "unread": [], "held": None}
+    clean, errors = validate(m, shipped)
+    errors = list(errors)
+    # What Add would refuse it for beyond its shape.
+    if clean and not errors and not fits(clean):
+        errors.append(_unfit_why(clean))
+    gaps = packformat.submission_gaps(m, packformat.kind_of(m)) if isinstance(m, dict) else []
+    held = packformat.held_of(clean) if clean and not errors else None
+    return {"ok": not errors, "errors": errors, "gaps": gaps, "unread": list((clean or {}).get("unread") or []), "held": held}
+
+
+# ---- a kept pack's repository, asked now ---------------------------------------
+# A pack kept by its address is pinned to the commit a person approved. The
+# Library's Check for updates asks each such repository for its default
+# branch's newest commit, at once and with no waiting period: nobody vetted
+# a sideloaded pack, so there is nothing to wait for. What it finds is
+# offered on the card and never taken: Edit shows what the newer commit
+# fetches and runs, and its press is the approval. The answers are kept for
+# this run alone, beside the commit each was read against.
+HEAD_TIMEOUT = 20
+HEADS_AT_ONCE = 4
+_heads = {}
+
+
+def by_address(rec):
+    """Whether a kept pack is a sideloaded one kept from a repository's
+    address: not the catalog's, not made here, not this release's own, and
+    not one whose recipe was removed."""
+    rec = rec or {}
+    url = str(rec.get("url") or "")
+    return ((rec.get("tier") or "url") == "url" and not rec.get("bundled") and not rec.get("removed")
+            and not url.startswith((HERE, BUNDLED)) and address_ok(url))
+
+
+def head_of(url):
+    """The newest commit on a repository's default branch, or "" where it
+    did not say: one question to the repository, nothing fetched."""
+    try:
+        r = _git(["ls-remote", "--", url, "HEAD"], timeout=HEAD_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError):
+        return ""
+    word = (r.stdout.split() or [""])[0] if r.returncode == 0 else ""
+    return word if re.fullmatch(r"[0-9a-f]{40}", word) else ""
+
+
+def heads():
+    """Ask every sideloaded pack kept by address for its repository's
+    newest commit: {checked, newer: {name: commit}, silent: [names whose
+    repository did not answer]}."""
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+    recs = {n: r for n, r in packs().items() if by_address(r)}
+    with ThreadPoolExecutor(max_workers=HEADS_AT_ONCE) as pool:
+        got = dict(zip(recs, pool.map(lambda r: head_of(r["url"]), recs.values()), strict=True))
+    with _lock:
+        for n, head in got.items():
+            if head:
+                _heads[n] = (recs[n].get("commit") or "", head)
+    return {"checked": len(recs), "newer": {n: newer_of(n) for n in recs if newer_of(n)}, "silent": sorted(n for n in recs if not got[n])}
+
+
+def newer_of(name):
+    """The newer commit the last check found on a kept pack's repository,
+    or "": nothing once the pack is kept at another commit than the one
+    the check read against."""
+    rec, seen = packs().get(str(name)), _heads.get(str(name))
+    if not rec or not seen or not by_address(rec) or seen[0] != rec.get("commit") or seen[1] == seen[0]:
+        return ""
+    return seen[1]
+
+
+def pointer_of(name):
+    """The pointer file of a sideloaded pack kept from a public https
+    repository, for its catalog submission: {pointer: {...}} or {error}.
+    It names where the pack is and the commit kept; a pack kept as a folder
+    carries its manifest as kept here, which is the repository's at that
+    commit."""
+    rec = packs().get(str(name or ""))
+    if not rec or not by_address(rec) or not PUBLIC.fullmatch(str(rec.get("url") or "")):
+        return {"error": f"{name} is not a pack kept from a public https repository"}
+    out = {"aeriepack": POINTER_FORMAT, "repository": rec["url"], "path": rec.get("path") or "", "commit": rec["commit"]}
+    if rec.get("hosted") and rec.get("kept_at"):
+        r = _git_here(rec["name"], "show", f"{rec['kept_at']}:{MANIFEST}")
+        try:
+            m = json.loads(r.stdout) if r.returncode == 0 else None
+        except ValueError:
+            m = None
+        if isinstance(m, dict):
+            out["manifest"] = m
+    return {"pointer": out}
 
 
 # The package managers a pack may name packages for (provision-linux.sh's
