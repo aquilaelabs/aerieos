@@ -6842,7 +6842,10 @@ cmd_version() {
         rolled="$(DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" AERIE_WORKSPACE="$WORKSPACE" \
             python3 "$AERIE_LIB/version-verbs.py" "$py" "$proj" rehearse-roll)" || return 1
         if [ -n "$rolled" ]; then
-            ( cd "${AERIE_VERSION_TREE:-$WORKSPACE/$proj}" && cmd_git push ) \
+            # Named whole: a branch that follows another name upstream (one
+            # made from main) is refused by a bare push.
+            ( cd "${AERIE_VERSION_TREE:-$WORKSPACE/$proj}" \
+                && cmd_git push origin "HEAD:refs/heads/$(git branch --show-current)" ) \
                 || die "the changelog's section is committed here and was not pushed: aerie git push, then aerie version rehearse again"
         fi
     fi
