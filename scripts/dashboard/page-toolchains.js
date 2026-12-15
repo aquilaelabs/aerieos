@@ -352,8 +352,10 @@ let tpEdit = null;             // the dialog's pack: "" for Add tool pack, else 
 // `path` and `commit` are the folder and the commit typed beside the
 // repository (none: its root, its newest commit); `pointer` is the text of
 // a pointer file that filled the three, kept while they stand as it wrote them.
-let tpForm = {url: "", path: "", commit: "", pointer: "", pointerName: "", seen: null, error: "", busy: "", from: "repo", text: "", file: null, catalog: null, what: "pack", app: null};
-const TP_BLANK = () => ({url: "", path: "", commit: "", pointer: "", pointerName: "", seen: null, error: "", busy: "", from: "repo", text: "", file: null, catalog: null,
+// `appAt` is a sideloaded app kept by its address, opened from its card:
+// {id, name, url, path, commit, by, at}, looked at where its repository is now.
+let tpForm = {url: "", path: "", commit: "", pointer: "", pointerName: "", seen: null, error: "", busy: "", from: "repo", text: "", file: null, catalog: null, what: "pack", app: null, appAt: null};
+const TP_BLANK = () => ({url: "", path: "", commit: "", pointer: "", pointerName: "", seen: null, error: "", busy: "", from: "repo", text: "", file: null, catalog: null, appAt: null,
                          // What is being added: a tool pack, or an app of the person's own (its compose file).
                          what: "pack", app: {id: "", name: "", what: "", port: "", compose: "", editing: ""}});
 // The vetted catalog: its index as /api/catalog answers it,
@@ -462,6 +464,50 @@ async function tpAppLook(){
   if (tpEdit === null) return;
   f.busy = ""; f.seen = j.error ? null : j; f.error = j.error || ""; tpDraw();
 }
+// What a look at a repository's address found where its folder holds a
+// Docker app (bbapp.json and compose.yml, no bbtool.json): the app's name
+// and what it is, its port and network, each container with the image it
+// runs and what its images are held to, what New container would ask for,
+// and how it is told to be working, so the person adding it reads all of it
+// before Add. `offer` is tpSeen's: whether Add or Update stands beside it.
+const TP_APP_CHECKS = {
+  http: c => `a GET of <code>${esc(c.path || "/")}</code> on port ${esc(String(c.port))} answers ${esc((c.status || []).join(" or "))} within ${esc(String(c.within))} seconds of its start`,
+  tcp: c => `port ${esc(String(c.port))} takes a connection within ${esc(String(c.within))} seconds of its start`,
+  none: c => `nothing of it can be asked: ${esc(c.says || "")}`,
+};
+function tpAppFacts(seen, offer = true){
+  const asks = [...(seen.fields || []).map(f => f.kind === "secret" ? `${f.label} (made for it)` : f.label),
+    ...(seen.own || []).includes("PUID") ? ["who it runs as"] : [], ...(seen.own || []).includes("TZ") ? ["the time zone"] : []];
+  const how = seen.check && TP_APP_CHECKS[seen.check.how];
+  return `<div class="tpseen" data-tpapp="${esc(seen.app)}">
+    <div class="name">${esc(seen.name)} <span class="pill">${esc(seen.app)}</span> <span class="sub">a Docker app, at ${esc(seen.commit.slice(0, 12))}</span></div>
+    ${seen.what ? `<div class="sub">${esc(seen.what)}</div>` : ""}
+    ${seen.maker ? `<div class="sub">By ${esc(seen.maker)}, as its manifest says: nobody checked that.</div>` : ""}
+    ${seen.going ? `<div class="sub warn" data-tpgoing>${esc(seen.going)}</div>` : ""}
+    <div class="sub">Runs ${seen.services.length === 1 ? "one container" : `${seen.services.length} containers`}${
+      seen.network === "host" ? `, on the machine's own network, answering on port ${esc(String(seen.port))}` : `, answering on port ${esc(String(seen.port))} unless another is picked`}${
+      seen.media ? ", with a media folder beside its data" : ""}:</div>
+    ${seen.services.map(x => `<div class="sub"><b>${esc(x.name)}</b> from <code>${esc(x.image)}</code>${(x.ports || []).length ? `, on ${x.ports.map(y => `<code>${esc(y)}</code>`).join(", ")}` : ""}${
+      (x.volumes || []).length ? `, keeping ${x.volumes.map(y => `<code>${esc(y)}</code>`).join(", ")}` : ""}</div>`).join("")}
+    ${seen.held?.word ? `<div class="sub tcheld" data-tpheld="${esc(seen.held.word)}">${seen.held.word === "pinned" ? "Every image it runs is named by its digest."
+      : "Its images are named by tag alone: a tag is whatever was last pushed under it."}</div>` : ""}
+    <div class="sub" data-tpasks>${asks.length ? `New container asks for ${esc(asks.join(", "))}.` : "New container asks for nothing of its own."}</div>
+    ${how ? `<div class="sub" data-tpcheck>It is working when ${how(seen.check)}.</div>` : ""}
+    ${seen.icon ? `<div class="sub">Comes with its own icon (${esc(seen.icon.type)}).</div>` : ""}
+    <div class="sub">Kept as Sideloaded: offered in New container and on the Library's Apps cards. Nobody vetted it.</div>
+    ${seen.plain && offer ? `<div class="hint warn">Fetched over plain http: what Add keeps is this commit, checked by its hash, but read what it runs here before you add it.</div>` : ""}
+  </div>`;
+}
+// Edit on the card of a sideloaded app kept by its address: looked at
+// where its repository is now, as a pack's Edit is, so a newer commit is
+// read and approved here and Remove is at the foot.
+function tpOpenAppAt(r){
+  tpEdit = ""; tpForm = TP_BLANK();
+  Object.assign(tpForm, {url: r.from.url, path: r.from.path || "", appAt: {id: r.name, name: r.label, url: r.from.url, path: r.from.path || "", commit: r.from.commit || "", by: r.by || "", at: r.at || 0}});
+  tpForm.app.name = r.label;
+  tpDraw(true);
+  tpLook();
+}
 // Edit on a sideloaded app's card: its record as kept, to change in place.
 async function tpOpenApp(id){
   tpEdit = ""; tpForm = TP_BLANK(); tpForm.what = "app"; tpForm.app.editing = id; tpForm.app.id = id;
@@ -487,7 +533,7 @@ function tpWhatCell(f){
   return `<div class="fcell fwide"><span class="lbl" id="tpWhatLabel">What</span>
     <div class="pseg" role="group" aria-labelledby="tpWhatLabel">${[["pack", "A tool pack"], ["app", "An app"]]
       .map(([k, t]) => `<button type="button" data-tpwhat="${k}" class="${f.what === k ? "on" : ""}" aria-pressed="${f.what === k}">${t}</button>`).join("")}</div>
-    <div class="hint">${f.what === "app" ? "A compose file of your own, offered in New container and on the Library's Apps cards like the catalog's, kept as sideloaded."
+    <div class="hint">${f.what === "app" ? "A compose file of your own, offered in New container and on the Library's Apps cards like the catalog's, kept as sideloaded. An app with a bbapp.json in a repository is added by its address: choose A tool pack and give its repository."
       : `A tool pack installs on a node like any toolchain and gives a session aerie tool verbs; a pack with an agent block is a coding agent. Help's <a href="#/help/tool-packs">Tool packs</a> says how to write one, and <button type="button" class="link" data-tpbuild>Build a pack</button> writes its files from a form.`}
       One meant for everybody goes to the vetted catalog: <a href="#/help/submitting">Submitting to the catalog</a> says how.</div></div>`;
 }
@@ -505,9 +551,9 @@ function tpFromCells(f, here){
     <div class="pseg tpfrom" role="group" aria-labelledby="tpFromLabel">${[["repo", "A repository"], ["paste", "Paste bbtool.json"], ["upload", "Upload files"]]
       .map(([k, t]) => `<button type="button" data-tpfrom="${k}" class="${f.from === k ? "on" : ""}" aria-pressed="${f.from === k}">${t}</button>`).join("")}</div></div>`;
   if (f.from === "repo") return [seg, formField("tpUrl", "Repository", `<input id="tpUrl" value="${esc(f.url)}" placeholder="https://github.com/owner/repo" data-ph-short="repository URL" autocomplete="off" spellcheck="false">`,
-      {help: "a git repository with a bbtool.json at its root or in one folder: https, ssh, or http for a git host on your network", wide: true}),
+      {help: "a git repository with a bbtool.json, or a Docker app's bbapp.json and compose.yml, at its root or in one folder: https, ssh, or http for a git host on your network", wide: true}),
     formField("tpPath", "Folder", `<input id="tpPath" value="${esc(f.path)}" placeholder="packs/hexkit" data-ph-short="folder" autocomplete="off" spellcheck="false">`,
-      {help: "the folder the bbtool.json is in; empty for the repository's root"}),
+      {help: "the folder the bbtool.json or the bbapp.json is in; empty for the repository's root"}),
     formField("tpCommit", "Commit", `<input id="tpCommit" value="${esc(f.commit)}" placeholder="the newest" autocomplete="off" spellcheck="false">`,
       {help: "a commit's full 40 characters; empty for the newest on the default branch"}),
     // The builder's pointer file fills the three: read as data, never installed.
@@ -539,8 +585,27 @@ function tpModalHtml(){
       ${f.error ? `<div class="field"><div class="hint bad">${esc(f.error)}</div></div>` : ""}
       ${dlgFoot(`<button type="button" data-tpcancel>Cancel</button>`, `${look}${add}`, rm)}</div>`;
   }
+  // A sideloaded app kept by its address, opened from its card: where it
+  // is kept from, what its repository holds now, and Manifest update where
+  // that is a newer commit.
+  if (f.appAt){
+    const a = f.appAt, moved = !!(seen && seen.commit !== a.commit);
+    const look = f.error ? `<button type="button" class="primary" data-tplook${f.busy && f.busy !== "look" ? " disabled" : ""}${runAttr(f.busy === "look", "Looking")}>Look again</button>` : "";
+    const add = moved ? `<button type="button" class="primary" data-tpadd${f.busy && f.busy !== "add" ? " disabled" : ""}${runAttr(f.busy === "add", "Updating")}>Manifest update</button>` : "";
+    return `<div class="box wide"><h3>${esc(a.name || a.id)}, an app you added</h3>
+      <div class="field"><div class="sub">From <code>${esc(a.url)}</code>${a.path ? ` (${esc(a.path)})` : ""} at ${esc(a.commit.slice(0, 12))}, added by ${esc(a.by || "an administrator")}${a.at ? ` ${ago(a.at)}` : ""}.</div></div>
+      ${seen ? `<div class="field">${tpAppFacts(seen, moved)}</div>` : ""}
+      ${f.error ? `<div class="field"><div class="hint bad">${esc(f.error)}</div></div>` : ""}
+      ${f.busy === "look" ? `<div class="field"><div class="hint">Looking for a newer commit…</div></div>` : ""}
+      ${seen && !moved ? `<div class="field"><div class="hint">No newer commit: the repository's head is the one added.</div></div>` : ""}
+      ${moved ? `<div class="field"><div class="hint" data-tpappnewer>${esc(seen.commit.slice(0, 12))} is newer: Manifest update keeps it. A container already made from ${esc(a.name || a.id)} keeps its own compose file, and its row offers the images this one names.</div></div>` : ""}
+      ${dlgFoot(`<button type="button" data-tpcancel>${moved ? "Cancel" : "Close"}</button>`, `${look}${add}`, `<button type="button" class="danger" data-tprmapp="${esc(a.id)}">Remove</button>`)}</div>`;
+  }
   const newer = !!(seen && p && !here && seen.commit !== p.pack.commit);
-  const offer = !!(seen && (fresh || newer || here));
+  // An app the look found at a typed or a pointer's address, kept already
+  // from there at this very commit: nothing to add.
+  const same = !!(fresh && seen?.app && seen.kept === seen.commit);
+  const offer = !!(seen && (fresh || newer || here)) && !same;
   // Look is Add's first step, Edit's only after a look that failed, and a
   // pack made here's whenever its text or files are given again.
   const look = fresh || f.error || here ? `<button type="button" data-tplook${f.busy && f.busy !== "look" ? " disabled" : ""}${runAttr(f.busy === "look", "Looking")}${offer ? "" : ` class="primary"`}>${
@@ -548,7 +613,7 @@ function tpModalHtml(){
   const add = offer ? `<button type="button" class="primary" data-tpadd${f.busy && f.busy !== "add" ? " disabled" : ""}${runAttr(f.busy === "add", fresh ? "Adding" : "Updating")}>${
     // A pack already kept takes a newer manifest here, never a program on
     // a node: the press says so, as the card's does.
-    fresh ? "Add" : "Manifest update"}</button>` : "";
+    fresh && !seen?.kept ? "Add" : "Manifest update"}</button>` : "";
   // One this release carries is kept again at every start: not a person's to remove.
   const rm = p && !p.pack.bundled ? `<button type="button" class="danger" data-tprm="${esc(p.name)}">Remove</button>` : "";
   // What it is, in its own word: a coding agent is never called a pack.
@@ -558,8 +623,10 @@ function tpModalHtml(){
           esc(p.pack.by || "an administrator")}${p.pack.at ? ` ${ago(p.pack.at)}` : ""}`}.${(p.pack.verbs || []).length ? ` Verbs: ${esc(p.pack.verbs.join(", "))}.` : ""}</div></div>` : ""}
     ${f.catalog && (fresh || here) ? tpCatalogLine(f) : ""}
     ${(fresh || here) && !f.catalog ? `<div class="field">${formBox({fields: [fresh ? tpWhatCell(f) : "", ...tpFromCells(f, here)]})}</div>` : ""}
-    ${seen ? `<div class="field">${tpSeen(seen, p ? p.pack : null, offer)}</div>` : ""}
+    ${seen ? `<div class="field">${seen.app ? tpAppFacts(seen, offer) : tpSeen(seen, p ? p.pack : null, offer)}</div>` : ""}
     ${fresh && seen ? tpDiffersLine(seen) : ""}
+    ${same ? `<div class="field"><div class="hint" data-tpappsame>${esc(seen.name)} is kept from here at this commit already.</div></div>` : ""}
+    ${fresh && seen?.app && seen.kept && !same ? `<div class="field"><div class="hint">${esc(seen.name)} is kept from here at ${esc(seen.kept.slice(0, 12))}: Manifest update keeps this commit in its place.</div></div>` : ""}
     ${f.error ? `<div class="field"><div class="hint bad">${esc(f.error)}</div></div>` : ""}
     ${p && !here && f.busy === "look" ? `<div class="field"><div class="hint">Looking for a newer commit…</div></div>` : ""}
     ${p && !here && seen && !newer ? `<div class="field"><div class="hint">${f.catalog ? "No newer pin: the vetted catalog pins the commit added." : "No newer commit: the repository's head is the one added."}</div></div>` : ""}
@@ -622,7 +689,7 @@ function tpBuildOpen(){
   m.querySelector("[data-pbclose]").onclick = close;
   tpBuilder = packBuilderMount(m.querySelector("[data-pbhost]"), {
     field: formField, box: formBox, esc, draw: drawHTML, help: helpIcon,
-    check: body => postJSON("/api/toolpacks", {action: "check", ...body})}, tpBuilder ? tpBuilder.state() : null);
+    check: body => postJSON("/api/toolpacks", {action: "check", ...body})}, tpBuilder ? tpBuilder.state() : null, tpBuilder ? tpBuilder.edited() : false);
   m.hidden = false;
   m.querySelector("[data-pbhost] input")?.focus();
 }
@@ -689,8 +756,10 @@ async function tpLook(){
     }
     body = {action: "preview", archive: uj.id};
   } else body = {action: "preview", text: f.text};
-  const j = await postJSON("/api/toolpacks", body);
-  if (tpEdit !== name) return;                 // closed, or another opened, meanwhile
+  // (a kept app's own look, where the dialog was opened on one)
+  const j = f.appAt ? await postJSON("/api/nasapps", {action: "look", url: f.appAt.url, path: f.appAt.path})
+    : await postJSON("/api/toolpacks", body);
+  if (tpEdit !== name || tpForm !== f) return;  // closed, or another opened, meanwhile
   f.busy = ""; f.seen = j.error ? null : j; f.error = j.error || ""; tpDraw();
 }
 
@@ -783,6 +852,7 @@ function tpDraw(first){
     const j = await postJSON("/api/nasapps", {action: "remove", app: id});
     if (j.error){ tpForm.error = j.error; tpDraw(); return; }
     notify(`${tpForm.app.name || id} removed from the catalog`);
+    if (typeof cApps !== "undefined") cApps = null;
     tpClose(); loadLibrary();
   };
   m.querySelectorAll("[data-tpfrom]").forEach(b => b.onclick = () => {
@@ -809,6 +879,18 @@ function tpDraw(first){
   const add = m.querySelector("[data-tpadd]");
   if (add) add.onclick = async () => {
     tpForm.busy = "add"; tpDraw();
+    // An app the look found at an address: kept from that address at the
+    // commit shown, which the controller fetches again.
+    if (tpForm.seen?.app){
+      const seen = tpForm.seen;
+      const j = await postJSON("/api/nasapps", {action: "add-address", url: tpForm.url.trim(), commit: seen.commit, path: seen.path || ""});
+      if (j.error){ tpForm.busy = ""; tpForm.error = j.error; tpDraw(); return; }
+      notify(j.replaced ? `${seen.name} updated: a container made from it is offered its images on its own row`
+           : `${seen.name} added: New container on its card opens it`);
+      if (typeof cApps !== "undefined") cApps = null;
+      tpClose(); loadLibrary();
+      return;
+    }
     if (tpForm.what === "app" && !tpEdit){
       const a = tpForm.app;
       const j = await postJSON("/api/nasapps", {action: "add", app: a.id, name: a.name, what: a.what, port: a.port, compose: a.compose, replace: !!a.editing});

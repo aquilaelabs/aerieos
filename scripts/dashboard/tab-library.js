@@ -216,7 +216,9 @@ function libState(r){
   // nothing is wrong with the card or the machine.
   if (r.too_new) return w(esc(r.too_new.charAt(0).toUpperCase() + r.too_new.slice(1).replace(/ \(.*$/, "")));
   // An app runs where Docker does: said when this node has none.
-  if (r.kind === "app") return lib && !lib.docker ? w("this node runs no Docker: New container picks another", "warn") : w("");
+  // ...and a sideloaded one whose own repository has moved on says so, as a pack's card does.
+  if (r.kind === "app") return lib && !lib.docker ? w("this node runs no Docker: New container picks another", "warn")
+    : r.newer ? w("a newer commit is in its repository", "warn") : w("");
   if (r.kind === "service") return r.installed ? w("deployed", "ok") : r.ready ? w(esc(r.ready), "warn") : w("");
   if (r.kind === "companion") return r.download ? w(esc(r.version ? `held, ${r.version}` : "held")) : w(esc(r.absent ? `not in ${r.absent}` : "not fetched yet"), "warn");
   if (r.wrong_platform) return w(esc(r.wrong_platform), "warn");
@@ -258,7 +260,8 @@ function libActs(r, may){
   // An app is not installed on the node from here:
   // its press sends it to the Containers page's New container with the app
   // picked, and each press makes another container under its own name.
-  if (r.kind === "app") return `${may.apps ? a("install", "New container", "primary") : ""}${r.tier === "sideloaded" && may.packs ? a("edit", "Edit") : ""}`;
+  // (one kept by its address takes its repository's newer commit through Edit's dialog, as a pack does)
+  if (r.kind === "app") return `${may.apps ? a("install", "New container", "primary") : ""}${r.tier === "sideloaded" && may.packs ? a("edit", r.newer ? "Manifest update" : "Edit") : ""}`;
   // A service deploys as a written container does (Configure on the node), once
   // something is behind it, set on the Installed page.
   if (r.kind === "service") return !may.configure || r.installed ? "" : `<button type="button" class="primary" data-libact="install" data-libkind="service" data-libname="${esc(r.name)}"${r.ready ? " disabled" : ""}${r.ready ? ` title="${esc(r.ready)}: set on the Installed page"` : ""}>Install</button>`;
@@ -368,7 +371,12 @@ function libDetail(r){
     if (r.held?.word) lines.push(`<span class="sub tcheld">${r.held.word === "pinned"
       ? "Every image it runs is named by its digest."
       : "Its images are named by tag alone: a tag is whatever was last pushed under it."}</span>`);
-    if (r.tier === "sideloaded") lines.push(`<span class="sub">Added${r.by ? ` by ${esc(r.by)}` : ""}${r.at ? ` ${ago(r.at)}` : ""}, kept as sideloaded: Edit changes it, and Remove in there takes it off the catalog.</span>`);
+    if (r.tier === "sideloaded" && r.from) lines.push(`<span class="sub">From <code>${esc(r.from.url)}</code>${r.from.path ? ` (${esc(r.from.path)})` : ""} at ${esc((r.from.commit || "").slice(0, 12))}, added${
+      r.by ? ` by ${esc(r.by)}` : ""}${r.at ? ` ${ago(r.at)}` : ""}, kept as Sideloaded: Edit looks at its repository's newest commit, and Remove in there takes it off the catalog.</span>`);
+    else if (r.tier === "sideloaded") lines.push(`<span class="sub">Added${r.by ? ` by ${esc(r.by)}` : ""}${r.at ? ` ${ago(r.at)}` : ""}, kept as sideloaded: Edit changes it, and Remove in there takes it off the catalog.</span>`);
+    if (r.newer) lines.push(`<span class="sub warn" data-libnewer>Its repository has a newer commit, ${esc(r.newer.slice(0, 12))}: Manifest update shows what it runs and asks for before it is kept. Nobody checked that commit.</span>`);
+    if (libSubmitUrl(r)) lines.push(`<span class="sub" data-libsubmit>Kept from a public repository: <a href="${esc(libSubmitUrl(r))}" target="_blank" rel="noopener">Submit to the catalog ↗</a> opens the catalog's form with its repository${
+      r.from.path ? " and its folder" : ""} filled in, and <button type="button" class="link" data-libpointer="${esc(r.name)}" data-libkind="app">Download the pointer</button> gives the file to attach there.</span>`);
     if (r.going) lines.push(`<span class="sub warn">${esc(r.going)}</span>`);
     lines.push(`<span class="sub">New container opens the Containers page's dialog on ${esc(r.label)}'s panel, and Create makes it a container there${
       r.network === "host" ? `, on the machine's own network, answering on ${esc(String(r.port))}` : r.port ? `, on port ${esc(String(r.port))} unless you pick another` : ""}. Each press makes another, under its own name.</span>`);
@@ -389,22 +397,25 @@ function libDetail(r){
 // or "" for any other row: the catalog's own form for a new issue, with the
 // pack's repository, its folder and what it is filled in under the form's
 // field ids (repository, folder, kind: the catalog's submit-a-pack.yml).
-// Only for whoever may add a pack, and only an address with no account in it.
-const LIB_SUBMIT_KINDS = {pack: "A tool pack", toolchain: "A tool pack", agent: "A coding agent"};
+// A sideloaded app kept by its address is submitted the same way, from
+// where it is kept (`from`). Only for whoever may add a pack, and only an
+// address with no account in it.
+const LIB_SUBMIT_KINDS = {pack: "A tool pack", toolchain: "A tool pack", agent: "A coding agent", app: "A Docker app"};
 function libSubmitUrl(r){
-  const p = r.pack, repo = lib?.catalog_repo || "";
+  const p = r.kind === "app" ? r.from : r.pack, repo = lib?.catalog_repo || "";
   if (!p || r.tier !== "sideloaded" || p.here || p.bundled || p.removed || !lib?.may?.packs) return "";
   if (!/^https:\/\/github\.com\/[^/]+\/[^/]+$/.test(repo) || !/^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/[A-Za-z0-9._~\/+-]+$/.test(p.url || "")) return "";
   const q = new URLSearchParams({template: "submit-a-pack.yml", title: `Submit: ${r.name}`, repository: p.url, folder: p.path || "",
                                  kind: LIB_SUBMIT_KINDS[r.kind] || LIB_SUBMIT_KINDS.pack});
   return `${repo}/issues/new?${q}`;
 }
-// The pointer file of such a pack, handed over as a download: where it is
-// and the commit kept, which the catalog's form takes as an attachment.
+// The pointer file of such a pack or app, handed over as a download: where
+// it is and the commit kept, which the catalog's form takes as an attachment.
 async function libPointer(b){
   const name = b.dataset.libpointer;
   await pressing(b, async () => {
-    const j = await postJSON("/api/toolpacks", {action: "pointer-of", name});
+    const j = b.dataset.libkind === "app" ? await postJSON("/api/nasapps", {action: "pointer-of", app: name})
+      : await postJSON("/api/toolpacks", {action: "pointer-of", name});
     if (j.error){ notify(j.error, true); return; }
     const a = document.createElement("a"), url = URL.createObjectURL(new Blob([JSON.stringify(j.pointer, null, 1) + "\n"], {type: "application/json"}));
     a.href = url; a.download = `${name}-pointer.json`;
@@ -412,14 +423,15 @@ async function libPointer(b){
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 }
-// Check for updates, for the packs nobody vetted: each sideloaded pack kept
-// by its address has its repository asked for its newest commit now, and
-// the read that follows says on its card where one is. A repository that
-// did not answer is said in one line.
+// Check for updates, for what nobody vetted: each sideloaded pack kept by
+// its address, and each sideloaded app, has its repository asked for its
+// newest commit now, and the read that follows says on its card where one
+// is. The repositories that did not answer are said in one line.
 async function libHeads(){
   if (!lib?.may?.packs) return;
-  const j = await postJSON("/api/toolpacks", {action: "heads"});
-  if (!j.error && (j.silent || []).length) notify(`no answer from the repository of ${j.silent.join(", ")}`, true);
+  const got = await Promise.all([postJSON("/api/toolpacks", {action: "heads"}), lib.may.apps ? postJSON("/api/nasapps", {action: "heads"}) : {}]);
+  const silent = got.flatMap(j => j.error ? [] : j.silent || []);
+  if (silent.length) notify(`no answer from the repository of ${silent.join(", ")}`, true);
 }
 
 // The glyph a card wears for its kind: the rail's and the tabs' own where
@@ -773,7 +785,9 @@ async function libAct(b, act, kind, name){
   const r = libFind(x => x.kind === kind && x.name === name);
   if (!r) return;
   if (kind === "app"){
-    if (act === "edit"){ tpOpenApp(name); return; }
+    // One kept by its address opens on its repository's newest commit; a
+    // pasted one on its compose as kept.
+    if (act === "edit"){ if (r.from) tpOpenAppAt(r); else tpOpenApp(name); return; }
     // One the vetted catalog offers is kept first, from its pin in the
     // signed index; then New container, on this node when it
     // runs Docker.

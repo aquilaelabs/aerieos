@@ -72,6 +72,23 @@ class CatalogApps(unittest.TestCase):
         self.assertEqual(len([r for r in kept if r["name"] == "whoami"]), 1, "kept, it is the app's own card alone")
         self.assertNotIn("catalog", next(r for r in kept if r["name"] == "whoami"))
 
+    def test_one_kept_by_its_address_is_a_sideloaded_card_that_says_where_from(self):
+        url = self.entry["url"]
+        self.assertEqual(nasapps.add_address(url, self.commit, "packs/apps/whoami", by="ann").get("app"), "whoami")
+        tc = {"items": [], "platform": "linux/amd64"}
+        card = next(r for r in library.rows(tc, nasapps.catalog(), {"packs": [self.entry]}, {}) if r["name"] == "whoami")
+        self.assertEqual((card["kind"], card["tier"], card["maker"]), ("app", "sideloaded", ""))
+        self.assertEqual(card["from"], {"url": url, "path": "packs/apps/whoami", "commit": self.commit})
+        self.assertNotIn("newer", card)
+        self.assertNotIn("catalog", card, "the catalog's entry of the same name is not a second card")
+        with mock.patch.dict(nasapps._heads, {"whoami": (self.commit, "2" * 40)}):
+            card = next(r for r in library.rows(tc, nasapps.catalog(), None, {}) if r["name"] == "whoami")
+            self.assertEqual(card["newer"], "2" * 40, "the commit the last check found is on its card")
+        # One the catalog gave has no address of its own to say.
+        nasapps.remove("whoami")
+        nasapps.add_catalog(self.entry, by="ann", fetch=toolpacks.fetch_folder)
+        self.assertNotIn("from", next(r for r in library.rows(tc, nasapps.catalog(), None, {}) if r["name"] == "whoami"))
+
 
 if __name__ == "__main__":
     unittest.main()

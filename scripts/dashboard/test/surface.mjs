@@ -139,7 +139,10 @@ const SURFACE = [ 'adoptLayout', 'adoptMode', 'adoptMotion', 'applyMotion', 'ado
   // The pack builder (its core and its form), its dialog and the pointer
   // file Add your own takes, and what a sideloaded pack's card gained: its
   // submission, its own pointer, and its repository asked at Check.
-  'packBuilder', 'packBuilderMount', 'tpBuildOpen', 'tpPointerPick', 'tpDiffersLine', 'libSubmitUrl', 'libPointer', 'libHeads'
+  'packBuilder', 'packBuilderMount', 'tpBuildOpen', 'tpPointerPick', 'tpDiffersLine', 'libSubmitUrl', 'libPointer', 'libHeads',
+  // A Docker app looked at and kept by its repository's address: what the
+  // look shows of it, and its card's Edit.
+  'tpAppFacts', 'tpOpenAppAt'
 ];
 
 const browser = await launch();

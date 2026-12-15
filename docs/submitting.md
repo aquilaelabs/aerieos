@@ -388,15 +388,25 @@ conversation, a refused command refused, a turn's working and waiting on
 the dock, a conversation resumed). Turn the setting off again when you are
 done.
 
-**A Docker app.** **Add your own**, **An app**: give it a name, an id, one
-line of what it is, its port, and paste the compose file. **Look** holds
-the compose to the rules above and **Add** offers it in New container.
-Make a container of it and open it. An app added this way is a compose
-file alone, and New container asks for the six blanks every such app
-shares (`${PORT}`, `${DATA}`, `${MEDIA}`, `${PUID}`, `${PGID}`, `${TZ}`);
-your `bbapp.json`, with its own `fields` and its `check`, is read from the
-catalog's copy of the folder once the entry is in, and by the catalog's
-job when you submit.
+**A Docker app.** Push the app's folder, `bbapp.json` and `compose.yml`,
+to a git repository, at its root or in one folder. On the **Library**,
+press **Add your own**, pick **A tool pack**, give it the repository's
+address (and the folder, where there is one) and press **Look**: a folder
+that holds a `bbapp.json` and no `bbtool.json` is read as the app it is.
+The look holds the manifest and the compose to the rules above and shows
+the app's name, what it is, its port and network, each image and what it
+is held to, what New container will ask for (your `fields`), and how its
+`check` says it is working, or says in a sentence what is wrong. **Add**
+keeps it at the commit you looked at, as **Sideloaded**, and offers it in
+New container: make a container of it, fill in its fields and open it.
+After a change, push it, open the card's **Edit**, which looks at the
+repository's newest commit, and press **Manifest update**.
+
+**An app** in Add your own is the other way in, for a compose file with no
+manifest: a name, an id, one line of what it is, its port, and the compose
+pasted. New container asks such an app for the six blanks every one of
+them shares (`${PORT}`, `${DATA}`, `${MEDIA}`, `${PUID}`, `${PGID}`,
+`${TZ}`), so it does not try a `bbapp.json`.
 
 ## Submit it
 

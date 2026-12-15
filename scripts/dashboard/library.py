@@ -237,6 +237,10 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "held": a.get("held"),
                     # How to tell it is working (framework 7.10), where its manifest says: {how, port, path, status, within}.
                     **({"check": a["check"]} if a.get("check") else {}),
+                    # A sideloaded app kept by its address: the repository, the folder and the commit it is
+                    # kept from, and the newer commit the last Check for updates found there.
+                    **({"from": {**a["from"], "commit": a.get("commit") or ""}} if a.get("from") else {}),
+                    **({"newer": a["newer"]} if a.get("newer") else {}),
                     "installed": False, "version": "", "latest": "", "update": False, "running": False, "verb": "install"})
     # The shipped rows by the names the catalog gives them (a toolchain's
     # colon as a hyphen): an official entry naming one is that row, listed

@@ -1263,10 +1263,17 @@ def _unvetted(tmp, url, commit, sha256, path=""):
     (fetch_folder) and the second fetch that keeps a pack here
     (_add_folder), so what is kept is what was checked and not only what
     answers to the same commit id."""
-    r = subprocess.run(["git", "-C", tmp, "archive", "--format=tar", "FETCH_HEAD", *([path] if path else [])], capture_output=True, timeout=120, check=False)
-    if r.returncode != 0 or hashlib.sha256(r.stdout).hexdigest() != sha256:
+    if _archive_sha256(tmp, path) != sha256:
         return f"{url} at {commit[:12]} is not what the catalog vetted: its archive's sha256 differs, so it is refused"
     return ""
+
+
+def _archive_sha256(tmp, path=""):
+    """The sha256 of the archive of FETCH_HEAD in `tmp` (of `path` alone,
+    for a folder), or "" where git makes none: the one way an archive is
+    hashed, for a pin the catalog vetted and for one a look reads."""
+    r = subprocess.run(["git", "-C", tmp, "archive", "--format=tar", "FETCH_HEAD", *([path] if path else [])], capture_output=True, timeout=120, check=False)
+    return hashlib.sha256(r.stdout).hexdigest() if r.returncode == 0 else ""
 
 
 def address_ok(url):
@@ -1330,9 +1337,11 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False, agains
                 return None
             return r.stdout[:cap + 1]
         missing = f"{url} has no {MANIFEST} at {('its ' + path) if path else 'its root'}"
-        # A Docker app's folder is no pack: said after the same words, where the look found one.
+        # A Docker app's folder is no pack: said after the same words, where
+        # the look found one, and marked, so a look by address reads it as
+        # the app it is (nasapps.look).
         if read(MANIFEST, 1) is None and read("bbapp.json", 1) is not None:
-            missing += ": what is there is a Docker app's bbapp.json, and an app is not added by its address"
+            return {"error": missing + ": what is there is a Docker app's bbapp.json, which is looked at and kept as an app", "app": True}
         got_m = _examine(read, shipped, missing, official=bool(official and sha256), against=against)
         if got_m.get("error"):
             return {**got_m, "commit": got} if got_m.get("errors") else got_m
@@ -1341,21 +1350,35 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False, agains
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def fetch_folder(url, commit, sha256, path, files, cap=256 << 10, maybe=(), top=False):
+def fetch_folder(url, commit, sha256, path, files, cap=256 << 10, maybe=(), top=False, unpinned=False):
     """A catalog entry's folder at the commit it pins (an app's
     bbapp.json and compose.yml), its archive's sha256 checked as a pack's
     is: {files: {name: bytes}} or {error}. Only the files named are read;
     one named in `maybe` is left out where the folder has none. `top` lets
-    the folder be the repository's own top, where a pack with no path is."""
+    the folder be the repository's own top, where a pack with no path is.
+    `unpinned` is a look at an address nobody vetted (a sideloaded app's,
+    nasapps.look): the commit may be left out for the default branch's
+    head, the folder may be the top, and there is no sha256 to hold the
+    archive to, so the answer says both, {files, commit, sha256}, and what
+    is kept after it is held to them."""
     url = str(url or "").strip()
-    local = seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
-    if not (URL.fullmatch(url) or local):
-        return {"error": "a catalog entry is a git repository's address: https://host/owner/repo"}
-    if not re.fullmatch(r"[0-9a-f]{40}", str(commit or "")) or not re.fullmatch(r"[0-9a-f]{64}", str(sha256 or "")):
-        return {"error": "a catalog entry pins a full commit and its archive's sha256"}
+    commit, sha256 = str(commit or ""), str(sha256 or "")
+    if unpinned:
+        if not address_ok(url):
+            return {"error": ADDRESS_SAID}
+        if commit and not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return {"error": "a commit is its full 40-character hash"}
+        top = True
+    else:
+        local = seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
+        if not (URL.fullmatch(url) or local):
+            return {"error": "a catalog entry is a git repository's address: https://host/owner/repo"}
+        if not re.fullmatch(r"[0-9a-f]{40}", commit) or not re.fullmatch(r"[0-9a-f]{64}", sha256):
+            return {"error": "a catalog entry pins a full commit and its archive's sha256"}
     path = str(path or "").strip("/")
     if (not path and not top) or (path and (not PATH_IN.fullmatch(path) or ".." in path.split("/"))):
-        return {"error": "a catalog entry's folder is a plain relative path inside the repository"}
+        return {"error": "an app's folder is a plain relative path inside the repository" if unpinned
+                else "a catalog entry's folder is a plain relative path inside the repository"}
     tmp = tempfile.mkdtemp(prefix="catalog-")
     try:
         for args in (["init", "-q", tmp], ["-C", tmp, "fetch", "-q", *_source(url, commit)]):
@@ -1366,22 +1389,27 @@ def fetch_folder(url, commit, sha256, path, files, cap=256 << 10, maybe=(), top=
             if r.returncode != 0:
                 said = (r.stderr or r.stdout).strip().splitlines()
                 return {"error": f"could not fetch {url}: {said[-1] if said else 'git failed'}"}
-        if _git(["-C", tmp, "rev-parse", "FETCH_HEAD"]).stdout.strip() != commit:
+        got = _git(["-C", tmp, "rev-parse", "FETCH_HEAD"]).stdout.strip()
+        if got != commit and (commit or not unpinned):
             return {"error": f"{url} did not answer with {commit[:12]}"}
-        why = _unvetted(tmp, url, commit, sha256, path)
+        why = "" if unpinned else _unvetted(tmp, url, commit, sha256, path)
         if why:
             return {"error": why}
+        if unpinned:
+            commit, sha256 = got, _archive_sha256(tmp, path)
+            if not re.fullmatch(r"[0-9a-f]{40}", commit) or not sha256:
+                return {"error": f"{url} has no folder {path}" if path else f"could not read {url}"}
         out = {}
         for name in (*files, *maybe):
             g = subprocess.run(["git", "-C", tmp, "show", f"FETCH_HEAD:{f'{path}/' if path else ''}{name}"], capture_output=True, timeout=30, check=False)
             if g.returncode != 0:
                 if name in maybe:
                     continue
-                return {"error": f"{url} has no {name} in {path}"}
+                return {"error": f"{url} has no {name} in {path or 'its root'}"}
             if len(g.stdout) > cap:
                 return {"error": f"{path}/{name} is over {cap // 1024} KB"}
             out[name] = g.stdout
-        return {"files": out}
+        return {"files": out, **({"commit": commit, "sha256": sha256} if unpinned else {})}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1905,14 +1933,21 @@ def head_of(url):
     return word if re.fullmatch(r"[0-9a-f]{40}", word) else ""
 
 
+def heads_of(urls):
+    """{name: its repository's newest commit, or ""} for {name: url}, a few
+    asked at once: the one asking a sideloaded pack's check and a
+    sideloaded app's (nasapps.heads) share."""
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+    with ThreadPoolExecutor(max_workers=HEADS_AT_ONCE) as pool:
+        return dict(zip(urls, pool.map(head_of, urls.values()), strict=True))
+
+
 def heads():
     """Ask every sideloaded pack kept by address for its repository's
     newest commit: {checked, newer: {name: commit}, silent: [names whose
     repository did not answer]}."""
-    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
     recs = {n: r for n, r in packs().items() if by_address(r)}
-    with ThreadPoolExecutor(max_workers=HEADS_AT_ONCE) as pool:
-        got = dict(zip(recs, pool.map(lambda r: head_of(r["url"]), recs.values()), strict=True))
+    got = heads_of({n: r["url"] for n, r in recs.items()})
     with _lock:
         for n, head in got.items():
             if head:

@@ -73,6 +73,9 @@ shows.
    characters; left empty, the newest on the default branch is read. A
    pointer file from the builder fills all three
    ([The builder and its pointer file](#the-builder-and-its-pointer-file)).
+   A folder that holds a Docker app's `bbapp.json` and `compose.yml`, and
+   no `bbtool.json`, is looked at and kept as that app
+   ([Docker apps in the catalog](#docker-apps-in-the-catalog)).
 3. Press **Look**. AerieOS shows what it would do: what it fetches and
    runs to install, what its downloads are held to, each command a session
    would get and the exact words it runs, its license, and whether it
@@ -164,7 +167,8 @@ A sideloaded pack kept from a public `https` repository has, in its
 card's **Details**, **Submit to the catalog**, which opens the catalog's
 submission form with its repository and folder filled in, and **Download
 the pointer**, the file that form takes as an attachment
-([Submitting to the catalog](submitting.md)).
+([Submitting to the catalog](submitting.md)). A sideloaded Docker app kept
+by its address has the same two.
 
 ### An install's receipt
 
@@ -1644,6 +1648,15 @@ app and opens New container on its panel, on the Library's node when that
 node runs Docker (the card says when it does not); from then on New
 container offers it to everyone, and each Create makes another container
 of it, which keeps beside its compose file which app it was made from.
+
+An app's author tries that folder from a repository of their own before it
+is an entry: **Add your own** takes its address (or the builder's pointer
+file) as it takes a pack's, **Look** shows the app's name, what it is, its
+port, its images and what they are held to, its fields, its network and
+its check, and **Add** keeps it at the commit shown, as Sideloaded. Check
+for updates then asks its repository for a newer commit, which its card's
+**Manifest update** shows before it is kept; a container already made from
+it is offered the images the kept app names now, on its own row.
 
 `license` is what the app is under, `{"label", "url"}`: its license's name
 and an `https` link to its text. `compose` names the compose file,
