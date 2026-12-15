@@ -103,6 +103,35 @@ class Briefing(unittest.TestCase):
         self.assertNotIn("agent skill", self.said({"dunnock": {"manifest": clean}}, []))
 
 
+class Told(unittest.TestCase):
+    """What a session is told of its space (aerie settings --json): each
+    skill of every pack switched on there, as PACK:NAME:PATH."""
+
+    def told(self, on):
+        import subprocess
+        state = tempfile.mkdtemp()
+        clean, _ = toolpacks.validate(kept())
+        Path(state, "claude-prefs.json").write_text(json.dumps({"projects": {"app": {"packs_on": on}}}))
+        Path(state, "toolpacks.json").write_text(json.dumps({"packs": {"dunnock": {"manifest": clean}}}))
+        lib = HERE.parents[1] / "lib"
+        p = subprocess.run([sys.executable, str(lib / "settings-verbs.py"), "show", str(HERE.parent), "app"],
+                           env=dict(os.environ, DASHBOARD_STATE=state, PYTHONPATH=str(lib), AERIE_SETTINGS_JSON="1"),
+                           capture_output=True, text=True, check=False)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return json.loads(p.stdout)
+
+    def test_the_skills_of_a_pack_switched_on(self):
+        doc = self.told(["dunnock"])
+        self.assertEqual(doc["skills_on"], ["dunnock:answering-a-review:skills/answering-a-review",
+                                            "dunnock:reading-a-review:skills/reading-a-review"])
+        self.assertNotIn("dunnock", doc["toolchains_off"])
+
+    def test_none_of_one_left_off(self):
+        doc = self.told([])
+        self.assertEqual(doc["skills_on"], [])
+        self.assertIn("dunnock", doc["toolchains_off"])
+
+
 class Bound(unittest.TestCase):
     def setUp(self):
         path = HERE.parents[2] / "nodes" / "bb-session"

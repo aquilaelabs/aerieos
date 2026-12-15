@@ -32,7 +32,7 @@ JSON_FORMAT = 1
 JSON_FIELDS = {
     "project": "string", "node": "string", "nodes": "array", "test_node": "string", "hosts": "array", "hosts_off": "array",
     "reads": "array", "sees": "array", "reaches": "array", "tc_off": "array", "toolchains_off": "array", "packs_on": "array",
-    "packs_disabled": "array", "agents_off": "array", "agent_default": "string", "agent_slots": "number",
+    "packs_disabled": "array", "skills_on": "array", "agents_off": "array", "agent_default": "string", "agent_slots": "number",
     "model": "string", "effort": "string", "build": "string", "test": "string", "outputs": "array", "build_local": "boolean",
     "gitpol": "object", "forgepol": "object", "gate": "object", "overrides": "array",
     "devbuild": "string", "makevms": "string", "kube": "string", "discord": "string", "installpacks": "string", "schedules": "string",
