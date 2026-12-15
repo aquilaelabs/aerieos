@@ -530,7 +530,9 @@ def mine(uid, projects):
         if k in began:
             r["slot"] = began[k][1]
     rows = sorted(one.values(), key=lambda r: r["at"], reverse=True)
-    return rows[:MAX_LIST]
+    # The newest, and past them every one its person labeled or kept: those
+    # are the ones marked to be found again, however old.
+    return rows[:MAX_LIST] + [r for r in rows[MAX_LIST:] if r.get("label") or r.get("kept")]
 
 
 def _find(uid, project, sid):

@@ -9,6 +9,7 @@
 ### Fixed
 
 - A long OpenCode conversation (an export over 32 MB) shows its newest messages in the Sessions view, where it read as nothing said yet (648bec5)
+- A subagent's log kept beside Claude Code's sessions by its older layout is no longer listed as a conversation with a Resume that fails (8bf2368)
 
 ## 0.9.0-dev.7467: 2026-12-15
 

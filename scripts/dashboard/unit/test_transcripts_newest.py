@@ -61,6 +61,17 @@ class Newest(unittest.TestCase):
         self._put(self.ws / "web", "agent-a1b2c3", [_line("a subagent's task")], self.old + 60)
         self.assertEqual([r["id"] for r in transcripts.mine("ann", ["web"])], ["abc-1"])
 
+    def test_a_labeled_conversation_is_listed_however_many_are_newer(self):
+        self._put(self.ws / "web", "old-one", [_line("the one to find again")], self.old - 9000)
+        self._put(self.ws / "web", "old-two", [_line("nobody marked this")], self.old - 9000)
+        for n in range(transcripts.MAX_LIST):
+            self._put(self.ws / "web", f"new-{n}", [_line("hi")], self.old + n)
+        transcripts.annotate("ann", "web", "old-one", label="The plan")
+        ids = [r["id"] for r in transcripts.mine("ann", ["web"])]
+        self.assertEqual(len(ids), transcripts.MAX_LIST + 1)
+        self.assertEqual(ids[-1], "old-one")
+        self.assertNotIn("old-two", ids)
+
     def test_a_row_names_the_slot_it_was_recorded_in(self):
         # Recorded in slot 2 and copied into the first session's folder by a
         # resume there: the slot is the first copy's, the row the newest's.
