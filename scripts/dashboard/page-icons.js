@@ -96,9 +96,3 @@ const PENCIL = `<svg viewBox="0 0 16 16" aria-hidden="true">
   <path d="M9.9 3.6 12.4 6.1"/></svg>`;
 const TERM = `<svg viewBox="0 0 16 16" aria-hidden="true">
   <path d="M3.2 4.6 6.6 8l-3.4 3.4"/><path d="M8.4 11.8h4.4"/></svg>`;
-
-// A ticked list, for the project's to-do. The panel behind it also holds what
-// Claude remembers here, folded away, but the number worth putting on a row
-// is how much is still to do, not how many memories exist.
-// The notebook's book, the same on the row's button and its tab.
-const BOOK = TOOL_ICONS.notebook;

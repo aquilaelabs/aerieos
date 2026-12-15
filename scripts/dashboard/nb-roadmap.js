@@ -158,14 +158,6 @@ const NB_RM_UP = `<svg viewBox="0 0 16 16" aria-hidden="true">
 const NB_RM_DOWN = `<svg viewBox="0 0 16 16" aria-hidden="true">
   <path d="M8 3.4v8.9"/><path d="M11.6 8.7 8 12.3 4.4 8.7"/></svg>`;
 
-// A tray with something going into it: put aside, not thrown away. The state
-// between "do this" and "we are not doing this", and the only one of the
-// three that can be undone, which is why it is a toggle and the bin is not.
-const NB_RM_SHELF = `<svg viewBox="0 0 16 16" aria-hidden="true">
-  <path d="M2.2 9.4h3l.9 1.6h3.8l.9-1.6h3"/>
-  <path d="M2.2 9.4v3.2h11.6V9.4"/>
-  <path d="M8 2.2v5"/><path d="M5.9 5.1 8 7.2l2.1-2.1"/></svg>`;
-
 // Which step a group would hand over next: the first that has not gone. The
 // order is the whole point of a group: send the third before the second and
 // it lands on a tree the second was supposed to have made, so only that one,
