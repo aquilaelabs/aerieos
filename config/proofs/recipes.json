@@ -3,7 +3,13 @@
  "recipes": {
   "jdk": {
    "commit": "5df8a02324454ac68f8bed00bb8273febc069d30",
-   "sha256": "f34e496d5ff9d44773d121f1f1109c1f1f5a09a9ebfa87da8692bf3329aff766"
+   "sha256": "f34e496d5ff9d44773d121f1f1109c1f1f5a09a9ebfa87da8692bf3329aff766",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7424+cc16431",
+    "at": "2026-12-15",
+    "result": "38ea8758af7574b3482829b9d0797af8847443f5815ac88ea940f1ee3bc78207"
+   }
   },
   "android-tools": {
    "commit": "451810c06aa033d35a4ad0d865c2f1770afcf29b",
@@ -251,7 +257,13 @@
   },
   "rust": {
    "commit": "b91b6e4d7690eec4b3829fd15c807071f671adfa",
-   "sha256": "73ef7d5c4eab0f523a8fdf59d862f4ad9d14ec95702f4d97bf2f9a2de252b732"
+   "sha256": "73ef7d5c4eab0f523a8fdf59d862f4ad9d14ec95702f4d97bf2f9a2de252b732",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7424+cc16431",
+    "at": "2026-12-15",
+    "result": "c7690c26f42a321a468d0adb68bff74dd7161153a261cf2395564d82626b531e"
+   }
   },
   "swift": {
    "commit": "5df8a02324454ac68f8bed00bb8273febc069d30",

@@ -23,7 +23,7 @@ done
 : "${WALK_USER:?the account that walks (WALK_USER)}" "${WALK_PASS:?its password (WALK_PASS)}"
 url="$1" name="$2" space="$3"
 out="${4:-$(mktemp -d)/service-walk-${name//:/-}.json}"
-use="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["uses"].get(sys.argv[2], ""))' "$here/../../config/proofs/uses.json" "$name")"
+use="$(python3 -c 'import json, sys; u = json.load(open(sys.argv[1]))["uses"].get(sys.argv[2], ""); print(u if isinstance(u, str) else json.dumps(u))' "$here/../../config/proofs/uses.json" "$name")"
 rm -f "$out"
 WALK_NAME="$name" WALK_SPACE="$space" WALK_OUT="$out" WALK_USE="$use" WALK_FRESH="$fresh" WALK_UPDATE="$update" \
     aerie capture shot "$url" "${out%.json}.png" --drive "$here/service-walk.mjs" --now >/dev/null

@@ -1786,6 +1786,15 @@ def probe(project, instance, req, principal):
         # env value it could not read, while docker has the port bound.
         mine = host_ports(running_ports(project, instance))
     if not mine:
+        # A service on the machine's own network publishes none: the ports
+        # its module says it holds there (nginx's 80 and 443).
+        import services  # noqa: PLC0415
+        try:
+            kind = services.container_names(nid).get(project, "")
+        except TypeError:                                   # a service's module nobody configured names none
+            kind = ""
+        mine = [int(p) for p in getattr(services.module(kind), "HOST_PORTS", ())] if kind else []
+    if not mine:
         return {"error": f"{devapp.pname(project, instance)} publishes no TCP port on its node "
                          "(is it up? aerie devapp says)"}, 400
     want = devapp.field(req, "port")

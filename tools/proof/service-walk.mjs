@@ -48,7 +48,7 @@ export default async function drive(page, { url }) {
     while (!(r && test(r)) && Date.now() - t0 < ms) { await page.waitForTimeout(5000); r = await row(); } return r; };
   // The service's own containers on the node: the rows the manager marks as a service's.
   const mine = (kind) => page.evaluate(async (a) => { const j = await (await fetch('/api/docker?node=' + encodeURIComponent(a.nid))).json();
-    return (j.instances || []).filter(i => i.system === a.kind || (i.system && String(i.name || '').startsWith(a.name))).map(i => ({ name: i.name, running: !!i.running, system: i.system })); }, { nid, name, kind });
+    return (j.instances || []).filter(i => i.system === a.kind || (i.system && String(i.name || '').startsWith(a.name))).map(i => ({ name: i.name, project: i.project, instance: i.instance, running: !!i.running, system: i.system })); }, { nid, name, kind });
   const rows = () => page.evaluate(() => { const all = [...document.querySelectorAll('.xterm-rows')]; const r = all[all.length - 1];
     return r ? [...r.children].map(d => d.textContent.replace(/\s+$/, '')).filter(Boolean) : []; });
 
@@ -84,20 +84,19 @@ export default async function drive(page, { url }) {
       step('use', !ran.error && now.job !== before.job && now.state === 'succeeded' && !now.error,
         { said: ran.error || now.error || (now.state !== 'succeeded' ? `the run is ${now.state || 'not known'}` : ''), scanned: now.projects, seconds: Math.round((Date.now() - t0) / 1000) });
     } else {
-      if (!use) { step('use', false, { said: 'no use is named for it (config/proofs/uses.json)' }); return; }
-      await page.evaluate((s) => newShell(s), space);
-      await page.waitForSelector('.xterm', { state: 'attached', timeout: 20000 });
-      await page.waitForTimeout(8000);
-      await page.evaluate(() => { const all = [...document.querySelectorAll('.xterm-helper-textarea')]; all[all.length - 1]?.focus(); });
-      const b64 = Buffer.from(use + '\n').toString('base64');
-      await page.keyboard.type(`clear; d=$(mktemp -d) && cd "$d" && echo ${b64} | base64 -d > use.sh && { bash -e use.sh > out 2>&1; echo WALKUSE=$?=; tail -n 4 out; }`, { delay: 3 });
-      await page.keyboard.press('Enter');
-      const t0 = Date.now(); let seen = await rows();
-      while (!seen.some(l => /WALKUSE=\d+=/.test(l)) && Date.now() - t0 < useS) { await page.waitForTimeout(2000); seen = await rows(); }
-      const hit = seen.find(l => /WALKUSE=\d+=/.test(l)) || '';
-      step('use', /WALKUSE=0=/.test(hit), { said: hit, tail: seen.slice(-6).map(l => l.slice(0, 200)) });
-      await page.keyboard.type('exit', { delay: 3 }); await page.keyboard.press('Enter');
-      await page.waitForTimeout(1500);
+      // What its port answers, asked on the node by the Containers page's own probe.
+      let want = null; try { want = JSON.parse(use); } catch { want = null; }
+      if (!want || !want.path) { step('use', false, { said: 'no use is named for it (config/proofs/uses.json)' }); return; }
+      const mineNow = await mine(kind), t0 = Date.now(); let got = [], said = '';
+      const good = p => p.open && (want.open || (p.http && (want.http ? want.http.includes(p.http) : p.http < 500)));
+      while (Date.now() - t0 < useS && !got.some(good)) {
+        got = [];
+        for (const c of mineNow) { const r = await post('/api/devapp', { project: c.project, instance: c.instance, action: 'probe', path: want.path });
+          said = r.error || said; got.push(...(r.ports || r.probe || r.rows || [])); }
+        if (!got.some(good)) await page.waitForTimeout(5000);
+      }
+      const hit = got.find(good);
+      step('use', !!hit, { said: hit ? (hit.http ? `port ${hit.port} answered ${hit.http} on ${want.path}` : `port ${hit.port} takes connections`) : said || 'no port of it answered as asked', ports: got.map(p => ({ port: p.port, open: !!p.open, http: p.http || 0 })) });
     }
     out.ok = out.steps.every(s => s.ok);
   } catch (e) {

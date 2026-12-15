@@ -53,7 +53,8 @@ export default async function drive(page, { url }) {
   try {
     const r = node && await libRow();
     if (!step('listed', !!r, r ? { tier: r.tier, pin: (r.catalog?.commit || '').slice(0, 12) } : { node })) return;
-    const pin = r.catalog || {};
+    // Where its entry is, as the catalog in use says it: a row kept already no longer carries it.
+    const pin = r.catalog || await page.evaluate(async (n) => ((await (await fetch('/api/catalog')).json()).index?.packs || []).find(p => p.name === n && p.kind === 'app') || {}, name);
     out.pack = { kind: 'app', installed: false, url: pin.url || '', commit: '', path: pin.path || '' };
     // Kept from its pin in the signed index, as the Library's Install keeps it.
     const took = r.catalog ? await post('/api/nasapps', { action: 'add-catalog', app: name }) : {};
@@ -98,21 +99,15 @@ export default async function drive(page, { url }) {
     const ports = [...new Set([gave.network === 'host' ? gave.appPort : gave.port, ...((it?.open_ports || it?.ports || []).map(p => Number(p.host || p.port || p) || 0))].filter(Boolean))];
     if (!step('built', !!it?.running, { said: went.error || '', asked, ports, failed: out.failed || null, seconds: Math.round((Date.now() - t0) / 1000) })) return;
 
-    // It answers, asked on the node itself.
-    const port = ports[0];
-    await page.evaluate((s) => newShell(s), space);
-    await page.waitForSelector('.xterm', { state: 'attached', timeout: 20000 });
-    await page.waitForTimeout(8000);
-    await page.evaluate(() => { const all = [...document.querySelectorAll('.xterm-helper-textarea')]; all[all.length - 1]?.focus(); });
-    const ask = `i=0; while [ $i -lt ${Math.ceil(answerS / 5)} ]; do c=$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://127.0.0.1:${port}/); case "$c" in 000|5??) sleep 5; i=$((i+1));; *) echo "WALKUSE=0=$c"; exit 0;; esac; done; echo "WALKUSE=1=$c"`;
-    await page.keyboard.type(`clear; echo ${Buffer.from(ask + '\n').toString('base64')} | base64 -d | bash`, { delay: 3 });
-    await page.keyboard.press('Enter');
-    const t1 = Date.now(); let seen = await rows();
-    while (!seen.some(l => /WALKUSE=\d+=/.test(l)) && Date.now() - t1 < (answerS + 60) * 1000) { await page.waitForTimeout(2000); seen = await rows(); }
-    const hit = seen.find(l => /WALKUSE=\d+=/.test(l)) || '';
-    step('answers', !!port && /WALKUSE=0=/.test(hit), { said: hit, port });
-    await page.keyboard.type('exit', { delay: 3 }); await page.keyboard.press('Enter');
-    await page.waitForTimeout(1500);
+    // It answers, asked on the node by the Containers page's own probe.
+    const t1 = Date.now(), good = p => p.open && p.http && p.http < 500; let got = [], said = '';
+    while (Date.now() - t1 < answerS * 1000 && !got.some(good)) {
+      const r = await post('/api/devapp', { ...made, action: 'probe', path: '/' });
+      said = r.error || ''; got = r.ports || r.probe || r.rows || [];
+      if (!got.some(good)) await page.waitForTimeout(5000);
+    }
+    const hit = got.find(good);
+    step('answers', !!hit, { said: hit ? `port ${hit.port} answered ${hit.http}` : said || 'no port of it answered', ports: got.map(p => ({ port: p.port, open: !!p.open, http: p.http || 0 })), seconds: Math.round((Date.now() - t1) / 1000) });
     out.pack.installed = out.steps.every(s => s.ok);
   } catch (e) {
     step('walk', false, { error: String(e).slice(0, 400) });
