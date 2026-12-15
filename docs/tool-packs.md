@@ -49,6 +49,7 @@ One word for each thing, here and in the catalog's own docs:
 | **pin** | The exact thing something is fixed at: an entry pins a pack's repository at a commit and the sha256 of its archive; a manifest pins a download at the sha256 of its file. A pin *moves* when a newer one takes its place. |
 | **held** | A download is held to what it is checked against before anything runs: a sha256, its publisher's signature, or a commit. What a pack's downloads are held to comes down to one word: **pinned**, **installer** or **open** ([Declared downloads](#declared-downloads)). |
 | **Look** | The button that reads a pack before anything is kept, and shows what it would fetch and run. |
+| **Aerie's own**, **a third party's** | An entry is Aerie's own when its tier is `official` (something AerieOS ships) or `aerie` (a pack its maintainers wrote); a card says Packaged by Aerie for both. Every other entry is a third party's, kept in its author's repository at tier `vetted` or `verified`. |
 | **Sideloaded** | What the Library calls a pack or an app a person added themselves, which no catalog entry pins. |
 | **proven** | An entry's pin is proven when a scripted walk of it on a running AerieOS passed and the catalog keeps the result. An ordinary install lists only what is proven ([Proven before it is served](#proven-before-it-is-served)). |
 | **Software update** | The button on a Library card or an Installed row when something newer can be installed on that node. It opens a dialog that says what changes, and that dialog's **Update** runs it. |
@@ -1048,9 +1049,10 @@ The kind is what an entry is, never how it reached the install. A coding
 agent that comes as a pack is on the Coding agents shelf, is counted with
 the coding agents on the bell and on Installed, and its Update says what it
 does to that agent's sessions, exactly as one AerieOS ships. Its entry in
-the signed index repeats the word in the entry's own `kind`; an entry
-written before 5.5 says a coding agent with `"agent": true`, which is read
-the same way.
+the signed index says what it is too, so a card is filed before anything
+is fetched: today with `"agent": true` for a coding agent, `"kind": "app"`
+for a Docker app and `"kind": "service"` for a service, which every
+release reads, and with neither for a toolchain or a tool pack.
 
 ### What an update changed
 
@@ -1629,7 +1631,7 @@ A key of another `how` is refused (a `path` beside `tcp`), and so is a
 `check` in a manifest that says an earlier framework than 7.10. No install
 reads `check`: an app with none is installed as ever, and the walk asks it
 for `/` on its ports and takes any answer but a server's own error. The
-catalog asks it of every new app that is not AerieOS's own, beside a
+catalog asks it of every new app of a third party's, beside a
 `license` whose `url` is an `https` link.
 
 Every Docker app comes this way: AerieOS ships none of its own. An install
@@ -1828,7 +1830,7 @@ among its `files` and runs that, the words still handed over one by one:
 
 No install reads `use`: a pack that says it is installed exactly as one
 that does not, and a pack you sideload may leave it out. The catalog asks
-it of every new toolchain and tool pack that is not AerieOS's own, since
+it of every new toolchain and tool pack of a third party's, since
 it is what the walk that proves the entry runs. A coding agent's manifest
 and a service's carry none, and one that says it is refused, each being
 proven by a walk of its own. A manifest that says `use` says
@@ -1865,7 +1867,7 @@ so such a manifest says `"format": 6`.
 
 The install marks executable every file a verb, an install step or
 `verify` runs by its path, the layout's `tool`, and the files in its `bin`
-directories. A file committed without its executable bit, as a forge's web
+directories. A file committed without its executable bit, as a git host's web
 editor commits one, still runs.
 
 ### What a pack can and cannot do

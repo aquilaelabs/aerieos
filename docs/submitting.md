@@ -53,8 +53,10 @@ are defined once, in [Words these pages use](tool-packs.md#words-these-pages-use
   so an entry without them cannot be proven and is refused. A coding
   agent carries none: every coding agent is proven by the same walk.
 
-The last two are asked of every new entry that is not AerieOS's own.
-Entries the catalog already holds are not held to them yet.
+Every entry names its maker. The `https` link and what shows it working
+(`install.verify`, `use`, `check`) are asked of every new entry of a third
+party's, which is any entry but Aerie's own; entries the catalog already
+holds are not held to them yet.
 
 ## What you need
 
@@ -63,7 +65,9 @@ Entries the catalog already holds are not held to them yet.
 - A public git repository for the pack on github.com, gitlab.com or
   codeberg.org, with the manifest at its root or at the top of one folder.
   To try a pack on your own install any git host the controller reaches
-  will do; the catalog's form fetches from those three.
+  will do, and **Add your own** reads the `bbtool.json` at the
+  repository's root; the catalog's form fetches from those three, and
+  takes a folder too.
 - A GitHub account, to open the form's issue in the catalog's repository.
 
 ## A tool pack or a toolchain
@@ -302,6 +306,8 @@ services:
 ```
 
 The image is the maker's own, from the registry they publish to.
+`docker buildx imagetools inspect traefik/whoami:v1.10.4` prints the
+digest to write after the tag.
 
 **Every image by its digest.** From pack format 5 every image is named
 `name:tag@sha256:` and the digest's 64 hex digits: the digest of the
