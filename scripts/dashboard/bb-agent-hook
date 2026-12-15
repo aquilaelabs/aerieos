@@ -1038,6 +1038,10 @@ def _launch(agent):
     return row, row.get("launch") if isinstance(row.get("launch"), dict) else {}
 
 
+# A model's or an effort's name as a launcher's line may hold it bare.
+_PLAIN_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119}")
+
+
 def agent_facts(agent):
     """What bb-tty reads of an agent before it starts one, as assignments
     its shell takes, each value quoted here: what a person reads it and its
@@ -1167,15 +1171,19 @@ def launch_lines(agent, cache, tdir):
     words = lambda xs: " ".join(str(x) for x in xs or [])  # noqa: E731
     pick, seg = [], {k: [] for k in ORDER}
     model, effort, source = L.get("model_args"), L.get("effort_args"), row.get("model_from") or "list"
+    # A list as a case pattern: its plain words alone, "" for a list with
+    # none, where no pick is one of them and an empty pattern is no shell.
+    alt = lambda xs: "|".join(x for x in xs or [] if isinstance(x, str) and _PLAIN_WORD.fullmatch(x))  # noqa: E731
     if source == "space":
         # The account's kept pick for the space (m and e, read above), held to its lists.
-        if model:
-            seg["model"].append(f'case "$m" in {"|".join(row.get("models") or [])}) extra+=({_arg_words(model, "m")}) ;; esac')
+        ms, es = alt(row.get("models")), alt(row.get("efforts"))
+        if model and ms:
+            seg["model"].append(f'case "$m" in {ms}) extra+=({_arg_words(model, "m")}) ;; esac')
         if L.get("model_env"):
-            seg["model"].append(f'case "$m" in {"|".join(row.get("models") or [])}) ;; *) m="" ;; esac')
+            seg["model"].append(f'case "$m" in {ms}) ;; *) m="" ;; esac' if ms else 'm=""')
             seg["model"] += _env_lines(L["model_env"], "m")
-        if effort:
-            seg["model"].append(f'case "$e" in {"|".join(row.get("efforts") or [])}) extra+=({_arg_words(effort, "e")}) ;; esac')
+        if effort and es:
+            seg["model"].append(f'case "$e" in {es}) extra+=({_arg_words(effort, "e")}) ;; esac')
     elif source == "router":
         # One the space's router lists, as it was handed over at this session's start.
         if env.get("LAUNCH_MODEL"):
@@ -1184,6 +1192,10 @@ def launch_lines(agent, cache, tdir):
             listed = [str(m.get("id")) for m in json.loads(env.get("AERIE_ROUTER_MODELS") or "[]") if isinstance(m, dict) and m.get("id")]
         except ValueError:
             listed = []
+        # The ids are a router's own words, written into a line a shell
+        # reads: one that is not a plain word (a quote, a $, a space) is
+        # left out, and cannot be picked.
+        listed = [m for m in listed if _PLAIN_WORD.fullmatch(m)]
         pick.append(f'case " {words(listed)} " in *" ${{am:-}} "*) ;; *) am="" ;; esac')
         if model:
             seg["model"].append(f'[ -z "${{am:-}}" ] || extra+=({_arg_words(model, "am")})')

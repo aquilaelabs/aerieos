@@ -5,6 +5,7 @@ session may set."""
 import copy
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -310,6 +311,30 @@ class APluginAgent(unittest.TestCase):
 
     def setUp(self):
         self.h = load_hook()
+
+    def test_a_router_id_that_is_no_plain_word_is_left_out_of_the_launcher(self):
+        # The ids are written into a line a shell reads at exec.
+        bad = ['x"; touch /tmp/owned; "', "a b", "$(id)", "`id`", "ok/model-1"]
+        with mock.patch.dict(os.environ, {"AERIE_ROUTER_MODELS": json.dumps([{"id": m} for m in bad]), "AERIE_ROUTER_KEY": "k"}):
+            lines = self.h.launch_lines("open", "/c", "/t")
+        self.assertIn('case " ok/model-1 " in', lines)
+        for m in bad[:-1]:
+            self.assertNotIn(m, lines, m)
+        with tempfile.NamedTemporaryFile("w", suffix=".sh") as f:
+            f.write("extra=()\n" + lines)
+            f.flush()
+            self.assertEqual(subprocess.run(["bash", "-n", f.name], capture_output=True, check=False).returncode, 0)
+
+    def test_a_space_s_agent_with_no_model_listed_still_writes_a_launcher_a_shell_reads(self):
+        row = dict(self.h.agentids.row("claude"))
+        with mock.patch.object(self.h.agentids, "row", lambda _a: {**row, "models": [], "efforts": []}):
+            lines = self.h.launch_lines("claude", "/c", "/t")
+        self.assertNotIn(" in )", lines)
+        with tempfile.NamedTemporaryFile("w", suffix=".sh") as f:
+            f.write("extra=()\n" + lines)
+            f.flush()
+            r = subprocess.run(["bash", "-n", f.name], capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_its_model_rides_its_config_variable_and_its_server_is_its_own(self):
         with mock.patch.dict(os.environ, {"AERIE_ROUTER_MODELS": json.dumps([{"id": "qwen/coder-7b"}, {"id": "m2"}]),
