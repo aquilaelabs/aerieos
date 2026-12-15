@@ -1,0 +1,35 @@
+{
+ "walk": "service-walk",
+ "rev": 1,
+ "agent": "scanners",
+ "at": "2026-12-15T02:45:11.143Z",
+ "aerieos": "0.9.0-dev.7432+2bad746.dirty",
+ "ok": true,
+ "steps": [
+  {
+   "name": "listed",
+   "ok": true
+  },
+  {
+   "name": "removed",
+   "ok": true
+  },
+  {
+   "name": "installed",
+   "ok": true
+  },
+  {
+   "name": "use",
+   "ok": true
+  }
+ ],
+ "pack": {
+  "kind": "service",
+  "program": "scanners",
+  "installed": true,
+  "url": "",
+  "commit": "",
+  "path": "",
+  "bundled": "1ba067af5f52e604871cd83cc705e79214026e18e1489806340156d94494f975"
+ }
+}

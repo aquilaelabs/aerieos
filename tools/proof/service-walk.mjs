@@ -59,12 +59,20 @@ export default async function drive(page, { url }) {
     if (fresh && r.installed) {
       const gone = await post('/api/library', { action: 'remove', node: nid, pack: name });
       r = await settled(x => !x.installed && !x.running, 600000);
-      if (!step('removed', r && !r.installed, { said: gone.error || '' })) return;
+      // ...and its containers are off the node's page, where a new one would meet them.
+      for (let i = 0; i < 60 && (await mine(kind)).length; i++) await page.waitForTimeout(3000);
+      if (!step('removed', r && !r.installed && !(await mine(kind)).length, { said: gone.error || '' })) return;
     }
-    let sent = null;
+    let sent = null, gave = null;
+    // The model router installs once it has something behind it: the walk
+    // gives it the one that needs no key of anybody's, its own Ollama.
+    if (!r.installed && kind === 'router' && r.ready) {
+      gave = await post('/api/library', { action: 'configure', node: nid, pack: name, values: { ollama: true } });
+      r = await row();
+    }
     if (!r.installed) { sent = await post('/api/library', { action: 'install', node: nid, pack: name }); r = await settled(x => x.installed && !x.running, installS); }
     out.pack = { kind: 'service', program: kind, installed: !!r?.installed, url: '', commit: '', path: '', bundled: r?.pack?.digest || '' };
-    if (!step('installed', r && r.installed, { said: sent?.error || '', walked: sent ? 'the install' : 'the copy already there', ready: r?.ready || '' })) return;
+    if (!step('installed', r && r.installed, { said: sent?.error || '', walked: sent ? 'the install' : 'the copy already there', ready: r?.ready || '', gave: gave ? (gave.error || 'its own Ollama') : '' })) return;
 
     if (kind !== 'scanners') {
       let c = await mine(kind);
