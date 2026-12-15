@@ -289,6 +289,15 @@ class Pointer(unittest.TestCase):
         for man in ("{}", [GOOD], 1, True):
             self.assertIn("manifest is the builder's copy", why({**POINTER, "manifest": man}))
 
+    def test_the_route_has_room_for_a_whole_pointer(self):
+        # The file's text is a string of the request's body, its quotes and
+        # line ends written out: a route held to the usual 64 kB would
+        # refuse a pointer inside its own limit.
+        src = (HERE.parent / "server.py").read_text(encoding="utf-8")
+        m = re.search(r'Route\("POST", "exact", "/api/toolpacks",[^\n]*\n[^\n]*max_body=([0-9* ]+)\)', src)
+        self.assertTrue(m, "the toolpacks route names no max_body")
+        self.assertGreaterEqual(eval(m.group(1), {"__builtins__": {}}), 2 * toolpacks.POINTER_MAX + 64 * 1024)  # noqa: S307
+
     def test_where_the_copy_differs(self):
         self.assertEqual(toolpacks.differs(GOOD, json.loads(json.dumps(GOOD))), [])
         self.assertEqual(toolpacks.differs(dict(reversed(list(GOOD.items()))), GOOD), [], "the order of the keys is nothing")

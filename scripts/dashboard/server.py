@@ -6688,8 +6688,10 @@ ROUTES = (
     Route("POST", "prefix", "/api/users", "_users", ("handler", "own", "admin", "space")),
     Route("POST", "prefix", "/api/toolchains", "_toolchains", ("handler", "node:toolchains-write")),
     Route("POST", "exact", "/api/agents", "_agents", ("handler", "node:toolchains-write")),
+    # A pointer file is up to 256 kB of text, sent as a string of the body:
+    # room for it with its quotes and line ends written out.
     Route("POST", "exact", "/api/toolpacks", "_toolpacks", ("handler", "toolchains-write", "curate", "admin"), session=("install",),
-          instead="a session asks for a tool on its node with aerie tool install NAME, nothing else"),
+          instead="a session asks for a tool on its node with aerie tool install NAME, nothing else", max_body=768 * 1024),
     Route("POST", "prefix", "/api/emulator", "_emulator", ("handler", "toolchains-write", "node:toolchains-write", "admin", "space")),
     Route("POST", "prefix", "/api/logs", "_logs", ("handler", "controller")),
     Route("POST", "prefix", "/api/idle", "_idle", ("handler", "controller")),
