@@ -44,15 +44,15 @@
  "shipped": {
   "probe": "lint-tools",
   "reports": "shellcheck",
-  "rev": 2,
+  "rev": 4,
   "source": {
    "checksum": {
     "found": {
      "from": "github-asset"
     },
     "from": "pin",
-    "sha256": "c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507",
-    "version": "v2.15.1"
+    "sha256": "a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244",
+    "version": "v2.16.1"
    },
    "download": {
     "bytes": 70000000,
@@ -64,14 +64,14 @@
       "from": "github-asset"
      },
      "platform": "linux/amd64",
-     "sha256": "129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973",
+     "sha256": "6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9",
      "to": "dl/yq",
      "track": {
       "repo": "mikefarah/yq",
       "resolver": "github-release"
      },
      "url": "https://github.com/mikefarah/yq/releases/download/{version}/yq_linux_amd64",
-     "version": "v4.54.3"
+     "version": "v4.55.1"
     },
     {
      "found": {
@@ -79,28 +79,28 @@
       "url": "{url}.sha256"
      },
      "platform": "linux/amd64",
-     "sha256": "94b33791f48cd54ab35ad673a443a5c001d3e6d87effeaba9899070b700d45f3",
+     "sha256": "1dedddb9cf7cf14b1e15192a5b8fc916a0fcab9517ada3a1a861f9cbcdd3a3cf",
      "to": "dl/ruff.tar.gz",
      "track": {
       "repo": "astral-sh/ruff",
       "resolver": "github-release"
      },
      "url": "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-x86_64-unknown-linux-gnu.tar.gz",
-     "version": "0.17.6"
+     "version": "0.17.7"
     },
     {
      "found": {
       "from": "github-asset"
      },
      "platform": "linux/amd64",
-     "sha256": "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198",
+     "sha256": "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754",
      "to": "dl/shellcheck.tar.xz",
      "track": {
       "repo": "koalaman/shellcheck",
       "resolver": "github-release"
      },
      "url": "https://github.com/koalaman/shellcheck/releases/download/{version}/shellcheck-{version}.linux.x86_64.tar.xz",
-     "version": "v0.11.0"
+     "version": "v0.12.0"
     },
     {
      "found": {

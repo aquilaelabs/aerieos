@@ -27,7 +27,7 @@
  ],
  "shipped": {
   "probe": "ftp",
-  "rev": 3,
+  "rev": 5,
   "source": {
    "checksum": {
     "found": {
@@ -35,8 +35,8 @@
      "url": "{url}.sha256"
     },
     "from": "pin",
-    "sha256": "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9",
-    "version": "0.13.13"
+    "sha256": "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab",
+    "version": "0.13.15"
    },
    "download": {
     "bytes": 60000000,
@@ -49,15 +49,15 @@
       "url": "{base}/SHA256SUMS"
      },
      "platform": "linux/amd64",
-     "sha256": "9c494efad4224aa6f6ed2e0083ff26abd2a743c6698451fd99758974b453a617",
+     "sha256": "cd332a11067f6b347839bc5f88a350b0bc00437a1e1db7629d66e03a7d4fba56",
      "to": "dl/python.tar.gz",
      "track": {
       "asset": "^cpython-3\\.12\\.\\d+\\+\\d+-x86_64-unknown-linux-gnu-install_only_stripped\\.tar\\.gz$",
       "repo": "astral-sh/python-build-standalone",
       "resolver": "github-release"
      },
-     "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
-     "version": "20261201"
+     "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.12.16%2B20261211-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+     "version": "20261211"
     },
     {
      "found": {

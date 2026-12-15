@@ -167,6 +167,58 @@ class Services(unittest.TestCase):
         self.assertEqual(proofs.kept_form(r)["pack"], {"kind": "service", "installed": True, "bundled": "d" * 64})
 
 
+class Recipes(Tree):
+    """A toolchain recipe the tree carries is the catalog's pin it was
+    taken from, and proven where that pin is."""
+
+    def recipe(self, name, doc):
+        d = self.tmp / "packs" / "official" / name
+        d.mkdir(parents=True)
+        (d / "bbtool.json").write_text(json.dumps(doc))
+        return proofs.recipe_digest(doc)
+
+    def took(self, **rows):
+        (self.kept / "recipes.json").write_text(json.dumps({"recipes": rows}))
+
+    def standing(self):
+        return {n: (state, words) for n, state, words in proofs.recipes(self.tmp / "packs" / "official", self.kept)}
+
+    def test_one_taken_from_a_proven_pin_is_proven_until_it_changes(self):
+        d = self.recipe("kite", {"name": "kite", "shipped": {"rev": 2}})
+        self.took(kite={"commit": "a" * 40, "sha256": d, "proof": {"walk": "pack-walk/1", "aerieos": "0.9.0-dev.7420"}})
+        self.assertEqual(self.standing()["kite"], ("proven", "pack-walk/1 on 0.9.0-dev.7420"))
+        self.recipe_again("kite", {"name": "kite", "shipped": {"rev": 3}})
+        self.assertIn("changed since it was taken", self.standing()["kite"][1])
+
+    def recipe_again(self, name, doc):
+        (self.tmp / "packs" / "official" / name / "bbtool.json").write_text(json.dumps(doc))
+
+    def test_one_from_an_unproven_pin_or_from_no_pin_is_unproven_or_named(self):
+        d = self.recipe("kite", {"name": "kite"})
+        self.recipe("tern", {"name": "tern"})
+        self.took(kite={"commit": "a" * 40, "sha256": d})
+        got = self.standing()
+        self.assertEqual(got["kite"][0], "unproven")
+        self.assertIn("is not proven", got["kite"][1])
+        self.assertIn("not taken from a pin", got["tern"][1])
+        (self.kept / "carried.json").write_text(json.dumps({"folders": [], "recipes": "packs/official", "unproven": {"tern": "it needs a machine nobody has"}}))
+        self.assertEqual(self.standing()["tern"], ("dev-only", "it needs a machine nobody has"))
+        self.assertEqual([n for n, state, _w in proofs.carried_all(self.tmp, self.kept) if state == "unproven"], ["kite"])
+
+    def test_the_digest_is_of_the_words_not_the_layout(self):
+        self.assertEqual(proofs.recipe_digest({"b": 1, "a": "é"}), proofs.recipe_digest(json.loads('{"a": "\\u00e9",\n "b": 1}')))
+
+
+class Library(unittest.TestCase):
+    def test_a_shipped_toolchain_nobody_has_proven_is_listed_only_where_it_is_installed(self):
+        import library  # noqa: PLC0415
+        item = lambda inst: {"items": [{"name": "kite:tail", "label": "Kite", "installed": inst}]}  # noqa: E731
+        names = lambda tc, held: [r["name"] for r in library.rows(tc, [], None, None, held=held)]  # noqa: E731
+        self.assertEqual(names(item(False), ()), ["kite:tail"])
+        self.assertEqual(names(item(False), ("kite-tail",)), [])
+        self.assertEqual(names(item(True), ("kite-tail",)), ["kite:tail"])
+
+
 class ThisTree(unittest.TestCase):
     def test_the_tree_s_own_list_names_its_folders_and_reasons(self):
         said = proofs.said()

@@ -16,7 +16,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DASH, TREE = os.path.join(HERE, ".."), os.path.join(HERE, "..", "..", "..")
-sys.path[:0] = [DASH, os.path.join(TREE, "scripts", "lib")]
+sys.path[:0] = [DASH, os.path.join(TREE, "scripts", "lib"), HERE]
 import agents  # noqa: E402
 import cmdreads  # noqa: E402
 import rules  # noqa: E402

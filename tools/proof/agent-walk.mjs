@@ -169,7 +169,11 @@ export default async function drive(page, { url }) {
     // tree: where the resumed agent says it is, against where slot 1 is.
     const mark = 'WALKDIR';
     await say(`Run the shell command pwd and reply with exactly one line: ${mark}= followed by its output, nothing else.`);
-    const t = await seen(new RegExp(`^[^›>]*${mark}=\\s*/\\S+`), turn);
+    const said = new RegExp(`^[^›>]*${mark}=\\s*/\\S+`);
+    let t = await seen(said, turn);
+    // A program that writes its answer as it comes is read once the line
+    // has stopped growing: the first sight of it may be half a path.
+    for (let i = 0, was = ''; i < 10 && t.hit && t.hit !== was; i++) { was = t.hit; await page.waitForTimeout(2000); t = await seen(said, 5000); }
     const dir = (t.hit.match(new RegExp(`${mark}=\\s*(/\\S+)`)) || [])[1] || '';
     const one = (m.find(r => r.slot === 1) || {}).cwd, two = (m.find(r => r.slot === 2) || {}).cwd;
     step('tree', bound ? !!dir && (one ? dir === one : !/-[2-9]$/.test(dir)) && !/^\/(home|root)\b/.test(dir)

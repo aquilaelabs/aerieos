@@ -1,0 +1,281 @@
+{
+ "about": "The catalog pin each shipped toolchain's recipe was taken from (tools/packs-export.py --catalog DIR --take), the recipe's digest and that pin's proof.",
+ "recipes": {
+  "jdk": {
+   "commit": "5df8a02324454ac68f8bed00bb8273febc069d30",
+   "sha256": "f34e496d5ff9d44773d121f1f1109c1f1f5a09a9ebfa87da8692bf3329aff766"
+  },
+  "android-tools": {
+   "commit": "451810c06aa033d35a4ad0d865c2f1770afcf29b",
+   "sha256": "4fec81eb33ceed24a1131778cf29ad3edc580a0b5d76e4b897857d24e3c7591f",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-14",
+    "result": "7767fbe8269c0978b77bf72e751af132dfbf76942c3c3a0d42c1e71c96d7a774"
+   }
+  },
+  "android-cmake": {
+   "commit": "451810c06aa033d35a4ad0d865c2f1770afcf29b",
+   "sha256": "ad4ec0e91be15c2dc83f21be3a756b70aced7aea3d090014289b01f43959bb30",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-14",
+    "result": "776672cdc5240aeb47c2fa83e82cd9328bb10363b40f97889b4e11e9cb82d157"
+   }
+  },
+  "android-emulator": {
+   "commit": "451810c06aa033d35a4ad0d865c2f1770afcf29b",
+   "sha256": "4935f453fa2955c6a9b74cb49460aa7df2dd5e15918368a94b6a13d71d3521ce",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-14",
+    "result": "cf34ee82cd86b1d302f39bfc2c74c20758718ae3708a00576ce4287750f24193"
+   }
+  },
+  "android-platform-tools": {
+   "commit": "451810c06aa033d35a4ad0d865c2f1770afcf29b",
+   "sha256": "50b326e4b4c7fbbf5af7b8db539fabbf03303b78302ff184a45c402d0b243e63",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-14",
+    "result": "31a4525a6a1dc1f5bb4a1ed3842fabc9f30bcb4b76e55e26401bdccba302c194"
+   }
+  },
+  "android-platforms": {
+   "commit": "451810c06aa033d35a4ad0d865c2f1770afcf29b",
+   "sha256": "3033b05a8e650e964fdc6a36e3317656a5c7dee6e4d4cbcfa86071656c8e4ef2",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-14",
+    "result": "5525c81b80453096ca238e088ef9f326c70742588f9ea4952a39ba43824913aa"
+   }
+  },
+  "android-build-tools": {
+   "commit": "451810c06aa033d35a4ad0d865c2f1770afcf29b",
+   "sha256": "e806bbd2430168fd3ad2d98d1eabe5b3b118645c0120e1262ce0878f17b8393a",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-14",
+    "result": "6f66783bd01b87b283f019ec6d19c14d2fe690787bbaee69c8ccb7bb680336e7"
+   }
+  },
+  "android-ndk": {
+   "commit": "451810c06aa033d35a4ad0d865c2f1770afcf29b",
+   "sha256": "c4cb37acc4a6b0e06bbc11e2da9e07655bd351cbb6223fdfd1bb81c588579fdf",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-14",
+    "result": "b443b94a6d547d20f4cb925ac5dd833e7de5f0e176f64e7bd73ea61c8fbb0203"
+   }
+  },
+  "flutter": {
+   "commit": "cccca142c6c30dc46f7756c67a4755e4b12451cd",
+   "sha256": "4c52a94adf2a5a7eca8970f2a3be0d3f9757edfdf4d23c0a28d3a58e73a7beeb",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "e299737f5f0d54efe0ad87a1657034989daa699eda70339eb6d5106b4860a0a9"
+   }
+  },
+  "go": {
+   "commit": "432a0205233aba0fa950645c6b963501de88b4ec",
+   "sha256": "23253d63976cc1ad69dfbd54cefaaffeef171e674321c0f67ff60b0bef62af11",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "2481bb873aac2831ddf4c0da791bc4d00b692a6a93cf0f75f57dba01f731d4c1"
+   }
+  },
+  "dotnet": {
+   "commit": "432a0205233aba0fa950645c6b963501de88b4ec",
+   "sha256": "6c60586a152c240c727a3b095c8583772382cc4f6c9905dd48f12f4008fb958e",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "56d1ce4ff70b8bf610f8078f9c7b7c906ee0914dbcdeb634483ef120cbe6aefb"
+   }
+  },
+  "node": {
+   "commit": "432a0205233aba0fa950645c6b963501de88b4ec",
+   "sha256": "e29c8d7f815dcefc2a4a2f68d2cb9b564f9d91dd9b0eccd4e7b4f643d1fbb547",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "2c3d7ff6ba4b018012ca3dd2afeb3eadc59e3c086c4e3d8b00d5ebe55637d4e3"
+   }
+  },
+  "python": {
+   "commit": "cccca142c6c30dc46f7756c67a4755e4b12451cd",
+   "sha256": "57fb415d8a58b66346084ef06144dab3f30c340a3b34536527541d6b5d78f1a8",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "cdbed89731a29f5075cefbbc1596890d0bb5c9e5135169e573efd39822e44a20"
+   }
+  },
+  "playwright": {
+   "commit": "cccca142c6c30dc46f7756c67a4755e4b12451cd",
+   "sha256": "439441ccdf2e725b0fb9747e52f1d76b9ffba24135f5b615f26b6400ff47df3a",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-14",
+    "result": "0784e6770e0a3eb6bbf7bb962bde1d1942864b194d2133dbba26bc24d100e6bc"
+   }
+  },
+  "lint-tools": {
+   "commit": "cccca142c6c30dc46f7756c67a4755e4b12451cd",
+   "sha256": "d7c06eb633767ef58684802735e6f87152593c5a68ecf7a301053765571e4a9b",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "dd10f2b84a468c660c18a8c6c8e8669d21f6ad314664360dc8fc5497ba0962a1"
+   }
+  },
+  "kubernetes": {
+   "commit": "432a0205233aba0fa950645c6b963501de88b4ec",
+   "sha256": "7e568c382b089d6de4f701624166d9c21d8564efc4d0bfff1b482435ba9aee04",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "07e123e5af675085c7bc393f022e428d08371d55c08e09691196b380f1a2a731"
+   }
+  },
+  "ffmpeg": {
+   "commit": "4e46cea3ab37355f5b0746c201a800ee94fb0345",
+   "sha256": "07483cbf45ec934f3e6e62a834c53dee501e0ce4d00c9dd0764b11753760be8b",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "d9b206a37fb9f3693eb59752ef740091aadb0770bac43f7cd0894feaf9753427"
+   }
+  },
+  "audio": {
+   "commit": "cccca142c6c30dc46f7756c67a4755e4b12451cd",
+   "sha256": "e76beddb4c820c123f2013e8bf640133c59d9b3b6e8ae72501d0cf0b2fe14cc1",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "c99c7cf9ddcfe3e92a3486562e0d064670b58c3a29d5de275d45e8e427d3b7c2"
+   }
+  },
+  "pytorch": {
+   "commit": "cccca142c6c30dc46f7756c67a4755e4b12451cd",
+   "sha256": "236287f5293837397f380c0ef16d201d06a69d390a6b97164aa3dbed0aeae3e7",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "b548e2f107e8fc5214c0e9b7d2ba534802f082e96bb6fac111970c01a69fd865"
+   }
+  },
+  "graphics": {
+   "commit": "cccca142c6c30dc46f7756c67a4755e4b12451cd",
+   "sha256": "e5d96cda1a9ae5cd62291960d23918ea42f00144414412df19ca7e371f6efe87",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "0990c1b00562a60456798ef4d80b68f8b6a62214027fb72ea050fc7c4de7598a"
+   }
+  },
+  "diagrams": {
+   "commit": "cccca142c6c30dc46f7756c67a4755e4b12451cd",
+   "sha256": "3e03832744436d3ce6e7b6a8147251e2790279d5f7b6d7f8ae656ad76f0374aa",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-14",
+    "result": "157c03cc1432c00ccb8438ead9a49b8667f055d2d19345d8cc9e6918de898cdd"
+   }
+  },
+  "documents": {
+   "commit": "cccca142c6c30dc46f7756c67a4755e4b12451cd",
+   "sha256": "6fe9dc90f31fef4bcc311d41b620a9f25f48d75cc809efc57e7d12b59748c731",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "349487ac7674440ed5688b6a9a34fa78eaf24e7bcf4115de3f2b1c61f6e7941b"
+   }
+  },
+  "office": {
+   "commit": "4e46cea3ab37355f5b0746c201a800ee94fb0345",
+   "sha256": "79c66c129baee61d57f50ab8a94e8b425dbc7b49155c55da126cb11a10fdb7fa",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-14",
+    "result": "8707fab688be4a1c96e41c70b3b1a9a0a27ee6236e7cff5bf05a34148e5167de"
+   }
+  },
+  "ftp": {
+   "commit": "cccca142c6c30dc46f7756c67a4755e4b12451cd",
+   "sha256": "79b9717cb6efde53c4dc986b61506b5c1ea9f2d18ca8ee7e037645c03e64ced3",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "6045cbfaa8a7c3997a2533a66248d4f6868c0ffbcfa1fe39a1992dc42f32265f"
+   }
+  },
+  "language-servers": {
+   "commit": "4e46cea3ab37355f5b0746c201a800ee94fb0345",
+   "sha256": "7c2e545a3944d1be6d8d2914efc6dd9ff1b4e6bf2b2d0a27123c2b8aaa049a41"
+  },
+  "kotlin-lsp": {
+   "commit": "241c2acec31e60fda5f317c4dde3b8721d69ae7d",
+   "sha256": "3d63f3a576af75d022a7502ab5b96ac4a10342f0f0048812a7aa734c51eb59d2",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "8e4fa757bcad03a8ddd8840b5765d37aa2c4a6ff4b7d915813996cf91a802fce"
+   }
+  },
+  "rust": {
+   "commit": "b91b6e4d7690eec4b3829fd15c807071f671adfa",
+   "sha256": "73ef7d5c4eab0f523a8fdf59d862f4ad9d14ec95702f4d97bf2f9a2de252b732"
+  },
+  "swift": {
+   "commit": "5df8a02324454ac68f8bed00bb8273febc069d30",
+   "sha256": "16d990994f01d953370a4822235252f0775d2159d69a9a1ae504f9d0b31e667a",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-15",
+    "result": "28523421aaa8101d8d966af5d3c16ebf2ca3d43a18e401ba891420eade32557d"
+   }
+  },
+  "zig": {
+   "commit": "451810c06aa033d35a4ad0d865c2f1770afcf29b",
+   "sha256": "2d3523084e2852e506d5d3564fda0450b3c20ca4cec7232272936fd3210ffe2d",
+   "proof": {
+    "walk": "pack-walk/1",
+    "aerieos": "0.9.0-dev.7414+8fd59c7",
+    "at": "2026-12-14",
+    "result": "30d8745f2a55020714f65f877fd0ea31c767cdbe5447cd0165466f207cdfcf97"
+   }
+  },
+  "xcodes": {
+   "commit": "5df8a02324454ac68f8bed00bb8273febc069d30",
+   "sha256": "a534478f121a7c424be02cd2f254b6b22063868d9b7465edcb7f6b24789b37bf"
+  }
+ }
+}

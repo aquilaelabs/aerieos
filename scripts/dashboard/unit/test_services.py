@@ -123,13 +123,15 @@ class OnANode(unittest.TestCase):
     def spelled_out(self, nid):
         """The rows as the server made them with each spelled out."""
         return ([{"manifest": toolpacks.validate(router.pack(), shipped=(), official=True)[0], "status": router.status(nid),
-                  "ready": router._ready(nid), "all_projects": sorted(["web", "app"])}],
+                  "ready": router._ready(nid), "all_projects": sorted(["web", "app"]), "digest": services.digest("router")}],
                 [{"manifest": toolpacks.validate(nginxproxy.pack(), shipped=(), official=True)[0],
-                  "status": {"deployed": bool(nginxproxy.deployed(devapp, nid))}, "ready": "", "removes": NGINX_REMOVES},
+                  "status": {"deployed": bool(nginxproxy.deployed(devapp, nid))}, "ready": "", "removes": NGINX_REMOVES,
+                  "digest": services.digest("nginx")},
                  {"manifest": toolpacks.validate(scanners.pack(), shipped=(), official=True)[0],
-                  "status": {"deployed": bool(scanners.record(nid).get("deployed"))}, "ready": "", "removes": SCANNERS_REMOVES},
+                  "status": {"deployed": bool(scanners.record(nid).get("deployed"))}, "ready": "", "removes": SCANNERS_REMOVES,
+                  "digest": services.digest("scanners")},
                  {"manifest": toolpacks.validate(k3s.pack(), shipped=(), official=True)[0],
-                  "status": {"deployed": False}, "ready": "", "removes": K3S_REMOVES, "cluster": ""}])
+                  "status": {"deployed": False}, "ready": "", "removes": K3S_REMOVES, "cluster": "", "digest": services.digest("k3s")}])
 
     def drawn(self, rows):
         return json.dumps(library.rows({"items": []}, [], None, None, services=rows), sort_keys=False)

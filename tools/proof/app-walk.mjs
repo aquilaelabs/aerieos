@@ -89,8 +89,10 @@ export default async function drive(page, { url }) {
     while (!went.error && Date.now() - t0 < buildS) {
       const s = await post('/api/devapp', { ...made, action: 'state' });
       it = await inst(gave.cname);
-      if (it?.running && !s.job) break;
-      if (!s.job && Date.now() - t0 > 20000 && !it?.running) { out.failed = { last: s.last || s.failed || s.error || '', state: s.state || '' }; break; }
+      const job = s.job && s.job.running;
+      if (it?.running && !job) break;
+      // A job that ended and left nothing running has said why on its row.
+      if (!job && Date.now() - t0 > 20000 && !it?.running) { out.failed = { state: s.job?.state || '', error: String(s.job?.error || (s.problems || []).join('; ')).slice(0, 300) }; break; }
       await page.waitForTimeout(5000);
     }
     const ports = [...new Set([gave.network === 'host' ? gave.appPort : gave.port, ...((it?.open_ports || it?.ports || []).map(p => Number(p.host || p.port || p) || 0))].filter(Boolean))];

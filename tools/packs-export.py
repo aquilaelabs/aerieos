@@ -24,6 +24,12 @@ the one reading of a pack's.
                                                  manifest at REF (DIR's HEAD when none is named): a pack's bbtool.json or
                                                  an app's bbapp.json and compose. TIER for a folder with no entry yet;
                                                  T,T what the entries named are about, one to three of the catalog's topics.
+    tools/packs-export.py --catalog DIR --take [--only NAME...]
+                                                 the other way: each shipped toolchain's row in config/toolchains.json
+                                                 written from the recipe the catalog's index pins for it (--write
+                                                 then writes the manifest the catalog pins), so what a release
+                                                 carries is what the catalog proved; one whose pinned recipe does not
+                                                 make the same manifest back is left and said
     tools/packs-export.py --catalog DIR --drop-older N
                                                  drop every older pin written in pack format N; with --index or
                                                  --entry too, after they wrote
@@ -540,6 +546,76 @@ def _values(argv, flag):
 WRITE_KINDS = False
 
 
+def _ordered_as(was, new):
+    """`new` with its keys in the order `was` has them, at every depth."""
+    if isinstance(was, dict) and isinstance(new, dict):
+        return {**{k: _ordered_as(was[k], new[k]) for k in was if k in new}, **{k: v for k, v in new.items() if k not in was}}
+    return new
+
+
+def _pinned(root, e):
+    """The manifest the catalog at `root` pins for the entry `e`, or None."""
+    import subprocess
+    got = subprocess.run(["git", "-C", root, "show", f"{e['commit']}:{e['path']}/bbtool.json"], capture_output=True, check=False)
+    try:
+        return json.loads(got.stdout.decode("utf-8")) if got.returncode == 0 else None
+    except ValueError:
+        return None
+
+
+def take(root, only=()):
+    """Each shipped toolchain's row written from the recipe the catalog at
+    `root` pins for it in its index: how many rows moved, or -1 where
+    something did not read."""
+    table = os.path.join(ROOT, "config", "toolchains.json")
+    with open(table, encoding="utf-8") as f:
+        raw = f.read()
+    doc = json.loads(raw)
+    if json.dumps(doc, indent=2, ensure_ascii=False) + "\n" != raw:
+        print("  [FAIL] config/toolchains.json is not written as this tool writes it")
+        return -1
+    with open(os.path.join(root, "index.json"), encoding="utf-8") as f:
+        pins = {e["name"]: e for e in json.load(f).get("packs") or [] if isinstance(e, dict) and e.get("tier") == "official"}
+    moved = 0
+    for i, row in enumerate(doc["toolchains"]):
+        e = pins.get(row["name"].replace(":", "-"))
+        if not e or (only and row["name"] not in only and e["name"] not in only):
+            continue
+        pinned = _pinned(root, e)
+        if pinned is None:
+            print(f"  [FAIL] {row['name']}: its folder could not be read at {e['commit'][:12]}")
+            return -1
+        # A row that already writes the pinned manifest stays as it is written.
+        if catalogrows.manifest_of(row) == pinned:
+            continue
+        # In the order the row had its keys at every depth, what is new to it last.
+        new = _ordered_as(row, catalogrows.row_of(pinned))
+        if catalogrows.manifest_of(new) != pinned:
+            print(f"  [left] {row['name']}: the recipe pinned at {e['commit'][:12]} does not make the same manifest back from a row")
+            continue
+        if new != row:
+            doc["toolchains"][i] = new
+            moved += 1
+            print(f"  {row['name']}: the row is the recipe pinned at {e['commit'][:12]} (rev {catalogrows.rev_of(row)} to {catalogrows.rev_of(new)})")
+    if moved:
+        with open(table, "w", encoding="utf-8") as f:
+            f.write(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+    # Which pin each row is, and whether that pin is proven: what the
+    # release rule proofs holds a carried recipe to (proofs.recipes).
+    import proofs
+    took = {}
+    for row in doc["toolchains"]:
+        e = pins.get(row["name"].replace(":", "-"))
+        if e and catalogrows.manifest_of(row) == _pinned(root, e):
+            took[e["name"]] = {"commit": e["commit"], "sha256": proofs.recipe_digest(catalogrows.manifest_of(row)),
+                               **({"proof": e["proof"]} if isinstance(e.get("proof"), dict) else {})}
+    with open(os.path.join(ROOT, "config", "proofs", proofs.RECIPES), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"about": "The catalog pin each shipped toolchain's recipe was taken from (tools/packs-export.py --catalog DIR --take), "
+                                     "the recipe's digest and that pin's proof.", "recipes": took}, indent=1) + "\n")
+    print(f"  {moved} row(s) moved to the catalog's pins" + ("; write the packs again (--write)" if moved else ""))
+    return moved
+
+
 def main(argv):
     global WRITE_KINDS  # noqa: PLW0603
     WRITE_KINDS = "--kinds" in argv
@@ -554,6 +630,8 @@ def main(argv):
             print("  [FAIL] --drop-older names the pack format whose older pins go, a whole number")
             return 1
         drop = [int(d) for d in drop]
+        if "--take" in argv:
+            return 1 if take(root, tuple(_values(argv, "--only"))) < 0 else 0
         if "--index" in argv:
             return catalog_index(root, drop)
         if "--entry" in argv:

@@ -22,6 +22,9 @@ from pathlib import Path
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIR = os.path.normpath(os.path.join(HERE, "..", "..", "config", "proofs"))
 SAID = "carried.json"
+# The toolchain recipes the tree took from the catalog: {recipes: {name:
+# {commit, sha256, proof}}}, written by tools/packs-export.py --take.
+RECIPES = "recipes.json"
 MANIFEST = "bbtool.json"
 # The walks a proof may name, and the least revision of each that records
 # the pack it walked.
@@ -40,7 +43,8 @@ def folder_digest(folder):
 
 def said(proofs=DIR):
     """What carried.json says: {folders, folder (the first of them),
-    unproven: {name: why}}, {} where there is none or it is not that."""
+    recipes (the folder of toolchain recipes), unproven: {name: why}}, {}
+    where there is none or it is not that."""
     try:
         with open(os.path.join(proofs, SAID), encoding="utf-8") as f:
             d = json.load(f)
@@ -51,7 +55,7 @@ def said(proofs=DIR):
     un = d.get("unproven")
     folders = [str(f) for f in d.get("folders") or [] if isinstance(f, str) and f] if isinstance(d.get("folders"), list) else []
     folders = folders or [str(d["folder"])] if folders or d.get("folder") else []
-    return {"folders": folders, "folder": folders[0] if folders else "",
+    return {"folders": folders, "folder": folders[0] if folders else "", "recipes": str(d.get("recipes") or ""),
             "unproven": {str(k): str(v) for k, v in un.items() if isinstance(v, str) and v.strip()} if isinstance(un, dict) else {}}
 
 
@@ -99,8 +103,55 @@ def kept_form(result):
 
 
 def carried_all(root, proofs=DIR):
-    """carried for every folder carried.json names, under `root`."""
-    return [row for folder in said(proofs).get("folders") or [] for row in carried(os.path.join(str(root), folder), proofs)]
+    """carried for every folder carried.json names, under `root`, and
+    recipes for the folder of toolchain recipes it names."""
+    s = said(proofs)
+    return ([row for folder in s.get("folders") or [] for row in carried(os.path.join(str(root), folder), proofs)]
+            + (recipes(os.path.join(str(root), s["recipes"]), proofs) if s.get("recipes") else []))
+
+
+def recipe_digest(doc):
+    """The digest a toolchain's recipe is known by: its manifest's own
+    words, however the file is laid out."""
+    return hashlib.sha256(json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+
+
+def recipes(folder, proofs=DIR):
+    """Each carried toolchain recipe's standing, [(name, state, words)]. A
+    recipe is the catalog's own (tools/packs-export.py --take writes the
+    row from the pin and RECIPES says which pin, the recipe's digest and
+    the pin's proof): `proven` where the folder still holds that recipe
+    and the pin was proven, `dev-only` where carried.json names it, else
+    `unproven` with why."""
+    try:
+        with open(os.path.join(proofs, RECIPES), encoding="utf-8") as f:
+            took = json.load(f).get("recipes") or {}
+    except (OSError, ValueError, AttributeError):
+        took = {}
+    un = said(proofs).get("unproven") or {}
+    try:
+        names = sorted(d for d in os.listdir(folder) if os.path.isfile(os.path.join(folder, d, MANIFEST)))
+    except OSError:
+        names = []
+    out = []
+    for name in names:
+        t = took.get(name) if isinstance(took.get(name), dict) else None
+        try:
+            with open(os.path.join(folder, name, MANIFEST), encoding="utf-8") as f:
+                digest = recipe_digest(json.load(f))
+        except (OSError, ValueError):
+            digest = ""
+        proof = t.get("proof") if t and isinstance(t.get("proof"), dict) else None
+        why = ("it was not taken from a pin of the catalog" if not t
+               else "the recipe changed since it was taken from the catalog: pin it there and take it again" if t.get("sha256") != digest
+               else "" if proof else f"the pin it was taken from ({str(t.get('commit'))[:12]}) is not proven: walk it there and take it again")
+        if not why:
+            out.append((name, "proven", f"{proof.get('walk')} on {proof.get('aerieos')}"))
+        elif name in un:
+            out.append((name, "dev-only", un[name]))
+        else:
+            out.append((name, "unproven", why))
+    return out
 
 
 def carried(folder, proofs=DIR):

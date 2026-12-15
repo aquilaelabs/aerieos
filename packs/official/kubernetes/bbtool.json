@@ -33,6 +33,7 @@
  "shipped": {
   "probe": "kubernetes",
   "reports": "kubectl",
+  "rev": 3,
   "source": {
    "checksum": {
     "found": {
@@ -41,10 +42,10 @@
     },
     "from": "pin",
     "sha256": {
-     "linux/amd64": "9a1b55af2795b25dd288dbef62387db9b5530087ab918d28c6ad067f2e3cb07c",
-     "linux/arm64": "da160b41491cc5c5e575d78bb665810fb900f70fad666d834094b24ec56d304f"
+     "linux/amd64": "dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8",
+     "linux/arm64": "266da77a984d697e61062c7e37ddfee81b95804913ea7e564a9188a04784d871"
     },
-    "version": "v1.37.3"
+    "version": "v1.37.4"
    },
    "download": {
     "bytes": 110000000,
@@ -57,14 +58,14 @@
       "url": "{url}.sha256sum"
      },
      "platform": "linux/amd64",
-     "sha256": "d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983",
+     "sha256": "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656",
      "to": "dl/helm.tar.gz",
      "track": {
       "repo": "helm/helm",
       "resolver": "github-release"
      },
      "url": "https://get.helm.sh/helm-{version}-linux-amd64.tar.gz",
-     "version": "v4.3.2"
+     "version": "v4.3.3"
     },
     {
      "found": {
@@ -72,14 +73,14 @@
       "url": "{url}.sha256sum"
      },
      "platform": "linux/arm64",
-     "sha256": "df31cb61680ef728f82c770e5280dd565617bee6b039d37e85c677288be4bbb0",
+     "sha256": "4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637",
      "to": "dl/helm.tar.gz",
      "track": {
       "repo": "helm/helm",
       "resolver": "github-release"
      },
      "url": "https://get.helm.sh/helm-{version}-linux-arm64.tar.gz",
-     "version": "v4.3.2"
+     "version": "v4.3.3"
     },
     {
      "found": {

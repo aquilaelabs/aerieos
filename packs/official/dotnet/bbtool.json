@@ -21,17 +21,17 @@
  "shipped": {
   "probe": "dotnet",
   "reports": "dotnet",
-  "rev": 3,
+  "rev": 4,
   "source": {
    "checksum": {
     "from": "pin",
     "sha256": {
-     "linux-musl/amd64": "f8f983bc1f784a5e4d3eec83cd70878a590c8328cd25a6d94ac8d43cd50f8c46",
-     "linux-musl/arm64": "e4dae17cbf0c26afb05eda8c2f5365ab291cf32ffd7c115fc0525a9cba268d30",
-     "linux/amd64": "c0610757a818fde4b960d27a0ac421f273068a05dc5ec7abafc01dbf84e9cb4d",
-     "linux/arm64": "dcc820a4277ab6bb3f648c609d86f2a7912ba9a3d166545e7b95dff419c12f0f"
+     "linux-musl/amd64": "ab944f35816d826cec0638191745c9a54f143463d190da9010b418bfd2d54c7a",
+     "linux-musl/arm64": "cf50e3379c2e6d572d4506c6bc4d8c6571f090fb14b95de735680eecdc3cd96a",
+     "linux/amd64": "503f51433c556f1e9c7dacfd2f30d0c77fa4a4d0d9fb0d80859255a15f7fd56f",
+     "linux/arm64": "3b0d8c79e3d1344218bc998a5e6bef2024a6d033826d246911a23d810097af69"
     },
-    "version": "10.0.404"
+    "version": "10.0.405"
    },
    "kind": "tarball",
    "online": "dotnet downloads the maui-android workload from api.nuget.org",

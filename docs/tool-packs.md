@@ -1410,6 +1410,17 @@ only with dev features on (a service a node already holds stays listed
 there). A release is refused while a carried pack is neither proven nor
 named (the release rule `proofs`).
 
+The toolchains a release ships (`config/toolchains.json`, written out as
+`packs/official`) are held to the catalog's proofs. `tools/packs-export.py
+--catalog DIR --take` writes each row from the recipe the catalog's index
+pins and records the pin, the recipe's digest and the pin's proof in
+`config/proofs/recipes.json`, so an install that cannot reach the catalog
+installs the recipe that was walked. A recipe edited since it was taken,
+or taken from a pin nobody walked, is unproven: it is pinned and walked in
+the catalog and taken again, or named in `carried.json`, and one named
+there is neither listed nor installed without dev features (a node that
+holds it keeps its row).
+
 ### What is not for this AerieOS
 
 The Library shows what this install can take, and nothing else. A catalog

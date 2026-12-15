@@ -75,12 +75,14 @@ def _tier(t):
     return "official" if t in ("official", "aerie", "") else t if t in ("verified", "vetted") else "sideloaded"
 
 
-def rows(node_payload, apps, catalog_index, companions, services=(), pack_values=None, pack_mine=None):
+def rows(node_payload, apps, catalog_index, companions, services=(), pack_values=None, pack_mine=None, held=()):
     """The one list, in the page's order: agents, toolchains, packs, the
     services (a deployed thing of AerieOS's, its configuration on
     the card), apps, the catalog's offers, the companions. `services` is
     [{manifest, status, ready, all_projects}] and `pack_values` {pack name:
-    its answers on this node} for the packs with a config block."""
+    its answers on this node} for the packs with a config block. `held`
+    names the shipped toolchains nobody has proven (proofs.dev_only, where
+    dev features are off): one is listed only on a node that holds it."""
     out = []
     pack_values = pack_values or {}
     # The catalog's entries, each at the pin this build takes
@@ -141,6 +143,8 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
         pack = i.get("pack")
         if pack:
             packs_here.add(i["name"])
+        elif i["name"].replace(":", "-") in held and not i.get("installed"):
+            continue
         t = _tier(pack.get("tier", "url") if pack else "official")
         # What it is, in its manifest's own word (packformat.kind_of): a
         # coding agent that comes as a pack is a coding agent's row.

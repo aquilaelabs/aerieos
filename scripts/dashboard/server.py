@@ -13160,6 +13160,14 @@ class Handler(BaseHTTPRequestHandler):
         # in a sentence rather than queued for its agent to refuse.
         if req.get("action") in ("install", "update") and (why := nodes.builds_elsewhere(field(req, "node"))):
             return self._json({"error": why}, 409)
+        # A shipped toolchain nobody has proven installs only where dev
+        # features are on: the Library does not list it elsewhere, and a
+        # name asked for by hand is refused in a sentence.
+        if req.get("action") == "install" and not settings.get("offer_unvetted"):
+            held = sorted(str(n) for n in req.get("names") or []
+                          if isinstance(n, str) and n in toolchains.shipped_names() and n.replace(":", "-") in proofs.dev_only())
+            if held:
+                return self._json({"error": f"{', '.join(held)} has not been proven on this release: it installs only with dev features on"}, 409)
         # An agreement (Google's Android SDK terms, NVIDIA's CUDA license) is
         # a person's to accept, by name, before anything installs under it;
         # the page asks, and the acceptance is on the record.
@@ -14110,7 +14118,8 @@ class Handler(BaseHTTPRequestHandler):
         yours_ok = bool(n) and self._works_on_node(who, nid) and bool(users.uid_of(who))
         pack_mine = {name: packconfig.get_mine(nid, name, fields, users.uid_of(who)) for name, fields in toolpacks.configs().items()
                      if packconfig.person_fields(fields)} if yours_ok else {}
-        rows = library.rows(tc, napps, cat.get("index"), apps.view(), own, pack_values, pack_mine)
+        rows = library.rows(tc, napps, cat.get("index"), apps.view(), own, pack_values, pack_mine,
+                            held=() if settings.get("offer_unvetted") else proofs.dev_only())
         # A hosting-only node runs services and apps alone: what a
         # space builds with is not offered there, its counts and chips with it.
         host = bool(n) and nodes.host_only(n)
