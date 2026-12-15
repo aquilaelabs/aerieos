@@ -8,6 +8,7 @@
 
 ### Changed
 
+- A container made from a Library app takes a newer image as soon as its registry serves one for the tag it runs, found by Check for updates and the weekly check, where it waited for the catalog to pin it; its row says which Update would take, the catalog's pin or the registry's, and a later pin of an older image is not put back (d905ee5)
 - Cards and List beside a page's search mean the same everywhere: on the Spaces page the switch (it said Full and Compact) now draws a list, one space to a line with its node, its session and its repositories, as the Library, Containers and VMs pages do (f5ac96d)
 - A sign-in from the page shows that it is going: a clock beside what it waits for, what to press when a link is slow to come, and Signed in, reading the account once it took, where the card went quiet and then showed Sign in again for a moment (08a5d3a)
 - The services and the toolchains a release carries are held to the same proof as the catalog's entries: each service is walked on a running install before a cut, each shipped toolchain's recipe is the one the catalog proved, and one nobody has proven (xcodes, which installs on a Mac alone) is listed and installed only with dev features on (c8b2552)
