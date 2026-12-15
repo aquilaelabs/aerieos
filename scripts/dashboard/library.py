@@ -185,7 +185,7 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "held": i.get("held"),
                     # ...and each download it declares, as a page reads one: {to, url, held, sha256, keys, sig, platform}.
                     "downloads": i.get("downloads") or [],
-                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "bundled", "digest", "disabled", "removed", "runs", "steps", "fetch")} if pack else None,
+                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "bundled", "digest", "disabled", "removed", "runs", "steps", "fetch", "skills")} if pack else None,
                     # A coding agent that is told nothing about the aerie verbs, and why, where its manifest says so.
                     **({"asks": agents.allow_says(i["name"])} if kind == "agent" and agents.allow_says(i["name"]) else {}),
                     # What it asks for per node, and what it has been given here.

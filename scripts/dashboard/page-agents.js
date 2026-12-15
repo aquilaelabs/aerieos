@@ -39,6 +39,8 @@ function agentsAdopt(table){
     // Where Start's models are read (its own list, the space's router, or the
     // space's own dialog, whose pick the launcher reads and no argument
     // carries), and the keys this account's kept model and effort are under.
+    // Whether its program reads agent skills, so a space's packs give it theirs.
+    skills: !!r.skills,
     model_from: r.model_from || "list", kept: Array.isArray(r.kept) ? r.kept : [`${r.id}_model`, `${r.id}_effort`]})));
   for (const r of want){
     // A row whose models are its own list offers what it lists, none

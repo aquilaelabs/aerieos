@@ -254,6 +254,9 @@ def load_toolchains(packs=()):
                            "version": str(pk.get("version") or "")[:64],
                            # ...and an icon of its own.
                            "icon": bool(pk.get("icon")),
+                           # The agent skills it carries, by name with a line each.
+                           "skills": [{"name": str(k.get("name") or "")[:64], "about": str(k.get("about") or "")[:200]}
+                                      for k in (pk.get("skills") or [])[:64] if isinstance(k, dict)],
                            "verbs": sorted(str(v) for v in (r.get("verbs") or {}))[:40],
                            # What it runs now, for an update to be read as
                            # what changes: each verb's words, and the

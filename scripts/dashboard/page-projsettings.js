@@ -573,7 +573,8 @@ function rnFillAgents(off = rnPrefWas.agents_off, dflt = rnPrefWas.agent_default
   drawHTML(box, agentsLive().map(a => lrow(a.id, a.name, a.product, !was.has(a.id))).join(""));
   // Which guards hold for which agent, said rather than implied.
   const g = $("rnAgentGuards");
-  if (g) drawHTML(g, agentsLive().map(a => `<div><b>${esc(a.name)}</b>: ${esc(AGENT_GUARDS[a.id] || "")}</div>`).join(""));
+  if (g) drawHTML(g, agentsLive().map(a => `<div><b>${esc(a.name)}</b>: ${esc(AGENT_GUARDS[a.id] || "")}${
+    a.skills ? "" : "; it is given no agent skills, its pack naming no folder it reads them from"}</div>`).join(""));
   // The one Start opens: an agent left ticked, the table's first first.
   const sel = $("rnAgentDefault");
   const offer = () => {
