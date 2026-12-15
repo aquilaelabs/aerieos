@@ -1796,6 +1796,15 @@ def probe(project, instance, req, principal):
             kind = ""
         mine = [int(p) for p in getattr(services.module(kind), "HOST_PORTS", ())] if kind else []
     if not mine:
+        # ...and an app made from the Library that is on the machine's own
+        # network: the port its entry says it answers on there.
+        import containers  # noqa: PLC0415
+        import nasapps  # noqa: PLC0415
+        snap = containers.app_of(project) if (instance or devapp.MAIN) == devapp.MAIN else None
+        app = nasapps._all().get(snap["id"]) if snap else None
+        if app and app.get("network") == "host" and app.get("port"):
+            mine = [int(app["port"])]
+    if not mine:
         return {"error": f"{devapp.pname(project, instance)} publishes no TCP port on its node "
                          "(is it up? aerie devapp says)"}, 400
     want = devapp.field(req, "port")
