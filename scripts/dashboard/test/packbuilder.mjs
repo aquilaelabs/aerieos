@@ -74,7 +74,7 @@ await section('the builder writes a pack', async () => {
   await page.click('#tpmodal [data-tpbuild]');
   await page.waitForSelector(`${B} [data-pbkind]`, { timeout: 15000 });
   const kinds = await page.$$eval(`${B} [data-pbkind]`, bs => bs.map(b => `${b.dataset.pbkind}${b.classList.contains('on') ? '*' : ''}`).join());
-  ok(kinds === 'toolchain,pack*,agent,app', `the builder opens on a tool pack, one of four kinds (${kinds})`);
+  ok(kinds === 'toolchain,pack*,skills,agent,app', `the builder opens on a tool pack, one of five kinds (${kinds})`);
   // A blank form says nothing of what it lacks until it is worked on: no
   // red line before the first edit, whatever the validator answered.
   await page.waitForTimeout(1200);

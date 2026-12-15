@@ -331,6 +331,9 @@ COPY config/pack-icons/ /opt/aerieos/config/pack-icons/
 # same manifests the catalog serves, kept as packs when the controller
 # starts, so an install with no network has them to install.
 COPY packs/agents/ /opt/aerieos/packs/agents/
+# ...and the agent skills AerieOS ships, which every node is sent with the
+# bundle and a session's launcher places among its agent's own.
+COPY config/skills/ /opt/aerieos/config/skills/
 # ...and the publishers' release keys a download is checked against (R137).
 COPY config/release-keys/ /opt/aerieos/config/release-keys/
 # ...and the vetted catalog maintainers' key its signed index is checked against (R169).

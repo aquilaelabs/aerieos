@@ -20,6 +20,11 @@ import preamble  # noqa: E402
 import toolpacks  # noqa: E402
 
 KEPT = HERE / "packformat" / "7" / "dunnock.json"
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+import skillsshipped  # noqa: E402
+
+SHIPPED = ["aerie-ask", "aerie-diagnose", "aerie-handoff", "aerie-plan", "aerie-prove"]
 
 
 def kept():
@@ -84,7 +89,7 @@ class AgentFolder(unittest.TestCase):
 class Briefing(unittest.TestCase):
     def setUp(self):
         was = (preamble.packs_of, preamble.prefs_mod)
-        self.addCleanup(lambda: [setattr(preamble, k, v) for k, v in zip(("packs_of", "prefs_mod"), was)])
+        self.addCleanup(lambda: [setattr(preamble, k, v) for k, v in zip(("packs_of", "prefs_mod"), was, strict=True)])
 
     def said(self, packs, on):
         preamble.packs_of = lambda: {n: preamble.pack_said(n, r) for n, r in packs.items()}
@@ -100,18 +105,23 @@ class Briefing(unittest.TestCase):
 
     def test_one_switched_off_is_not_named(self):
         clean, _ = toolpacks.validate(kept())
-        self.assertNotIn("agent skill", self.said({"dunnock": {"manifest": clean}}, []))
+        self.assertNotIn("reading-a-review", self.said({"dunnock": {"manifest": clean}}, []))
+
+    def test_aerieos_s_own_are_named_unless_the_space_left_them_off(self):
+        self.assertIn("AerieOS's own, aerie-ask, aerie-diagnose", self.said({}, []))
+        preamble.prefs_mod = type("P", (), {"get": staticmethod(lambda _p: {"tc_off": ["aerie-skills"]})})
+        self.assertNotIn("aerie-diagnose", preamble.packs_line("web"))
 
 
 class Told(unittest.TestCase):
     """What a session is told of its space (aerie settings --json): each
     skill of every pack switched on there, as PACK:NAME:PATH."""
 
-    def told(self, on):
+    def told(self, on, off=()):
         import subprocess
         state = tempfile.mkdtemp()
         clean, _ = toolpacks.validate(kept())
-        Path(state, "claude-prefs.json").write_text(json.dumps({"projects": {"app": {"packs_on": on}}}))
+        Path(state, "claude-prefs.json").write_text(json.dumps({"projects": {"app": {"packs_on": on, "tc_off": list(off)}}}))
         Path(state, "toolpacks.json").write_text(json.dumps({"packs": {"dunnock": {"manifest": clean}}}))
         lib = HERE.parents[1] / "lib"
         p = subprocess.run([sys.executable, str(lib / "settings-verbs.py"), "show", str(HERE.parent), "app"],
@@ -130,6 +140,40 @@ class Told(unittest.TestCase):
         doc = self.told([])
         self.assertEqual(doc["skills_on"], [])
         self.assertIn("dunnock", doc["toolchains_off"])
+
+
+    def test_aerieos_s_own_unless_the_space_left_them_off(self):
+        doc = self.told([])
+        self.assertEqual(doc["skills_shipped"], SHIPPED)
+        off = self.told([], off=["aerie-skills"])
+        self.assertEqual(off["skills_shipped"], [])
+        self.assertNotIn("aerie-skills", off["toolchains_off"], "the switch is no toolchain for a view to hide")
+        self.assertIn("aerie-skills", off["tc_off"])
+
+
+class Shipped(unittest.TestCase):
+    """The skills AerieOS ships (config/skills): each a folder named for
+    its skill, whose SKILL.md says that name and when to use it, short
+    enough to read whole, and carried to nodes with the bundle."""
+
+    def test_each_says_its_own_name_and_when_to_use_it(self):
+        self.assertEqual(skillsshipped.names(), SHIPPED)
+        for n in SHIPPED:
+            text = (ROOT / "config" / "skills" / n / "SKILL.md").read_text()
+            head = text.split("---")[1]
+            self.assertIn(f"name: {n}\n", head, n)
+            self.assertRegex(head, r"description: .{40,}\bUse (when|before|after)\b", n)
+            self.assertLess(len(text.splitlines()), 60, n)
+            self.assertTrue(packformat.SKILL_NAME.fullmatch(n))
+
+    def test_they_ride_in_the_bundle_and_no_pack_takes_their_switch(self):
+        sys.path.insert(0, str(ROOT / "scripts" / "lib"))
+        import bundleparts
+        self.assertIn("config/skills", bundleparts.PARTS)
+        files = [rel for rel, _ in bundleparts.files(str(ROOT), bundleparts.PARTS)] if hasattr(bundleparts, "files") else []
+        self.assertTrue(any(str(f).endswith("config/skills/aerie-prove/SKILL.md") for f in files), files[:3])
+        self.assertTrue(any("switches AerieOS's own skills" in e for e in toolpacks.validate({**kept(), "name": "aerie-skills"})[1]))
+        self.assertEqual(toolpacks.SKILLS_SWITCH, skillsshipped.SWITCH)
 
 
 class Bound(unittest.TestCase):

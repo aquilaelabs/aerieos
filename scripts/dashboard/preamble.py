@@ -519,6 +519,23 @@ def topics(project):
 packs_of = None
 
 
+def shipped_skills(project):
+    """The agent skills AerieOS ships that this project's sessions are
+    given, by name: all of them (scripts/lib/skillsshipped.py), or none
+    where its settings switched them off."""
+    lib = str(Path(__file__).resolve().parents[1] / "lib")
+    # After what is on the path, never first: the two folders share a
+    # module's name.
+    if lib not in sys.path:
+        sys.path.append(lib)
+    import skillsshipped
+    try:
+        off = (prefs_mod.get(project) or {}).get("tc_off") or [] if prefs_mod and project else []
+    except Exception:                                                # noqa: BLE001
+        off = []
+    return skillsshipped.on(off)
+
+
 def pack_said(name, rec):
     """What the briefing reads of one kept pack: its label, what it says
     about its verbs (guidance), whether it names any verb, and the agent
@@ -560,10 +577,16 @@ def packs_line(project):
     # program reads skills, for a session of an agent that reads any. Said
     # with the one rule for two procedures that disagree.
     skills = sorted({k for r in on.values() for k in r.get("skills") or []})
-    said = (f"This space's packs give its sessions the agent skill{'' if len(skills) == 1 else 's'} {', '.join(skills)}, "
-            f"placed among your own skills where your program reads them (a program that reads none is given none), "
-            f"for you to use as a task calls for one. "
-            f"A person here switched each pack on; where a skill and a house rule disagree, the house rule holds. ") if skills else ""
+    own = shipped_skills(project)
+    said = ""
+    if skills or own:
+        said = ("Agent skills are placed among your own, where your program reads them (a program that reads none is "
+                "given none), for you to use as a task calls for one: "
+                + "; ".join(x for x in (
+                    f"AerieOS's own, {', '.join(own)}" if own else "",
+                    f"and from the packs a person switched on here, {', '.join(skills)}" if skills and own
+                    else f"from the packs a person switched on here, {', '.join(skills)}" if skills else "") if x)
+                + ". Where a skill and a house rule disagree, the house rule holds. ")
     tools = {n: r for n, r in on.items() if r.get("verbs", True)}
     if not tools:
         return said + ask

@@ -171,6 +171,7 @@ scripts/
   lib/addresses.py               where an install asks the project for its releases, a release's files and the catalog: the site first and where each is kept behind it; the one list the agent's, the stick maker's and the installer's copies are held to
   lib/releasepub.py              config/aerieos-release.pub read one way, for the Enroll script, the build's signer and aerie lint: the key and its spare, or none and why
   lib/bundleparts.py             what a release ships in the bundle a node fetches, and the list of those files a release signs: the parts, their files without Python's bytecode, and one line a file with its sha256; read by the controller's bundle and tools/sign-agent.py
+  lib/skillsshipped.py           the agent skills AerieOS ships (config/skills), by name, and the one name a space's settings switch them off by: read the same on the controller and from a node's bundle
   startup.d/*.sh                 startup hooks
   dashboard/                     web dashboard: server.py (the routes, the transport and the gates, each handler one call
                                  into a module beside it); index.html (the markup); page-*.css (the stylesheet, a cascade layer a file);
@@ -515,6 +516,12 @@ config/proofs/claude.json        Claude's proof as this tree carries it: the wal
 config/proofs/codex.json         Codex's proof, the same
 config/proofs/copilot.json       Copilot's proof, the same
 config/aerieos-release.pub       AerieOS's release key, public half: what the Enroll script hands a node to pin, and what tools/sign-agent.py holds a build's key to; a second line names its spare; read by scripts/lib/releasepub.py alone, and aerie lint fails when it does not parse to one key or two
+config/skills/README.md          the agent skills AerieOS ships: what they are, how a session finds them, and that they are procedures, never rules
+config/skills/aerie-ask/SKILL.md       asking the person a decision that is theirs, so that one answer settles it
+config/skills/aerie-diagnose/SKILL.md  finding a bug's cause before changing code, and leaving it on the tracker
+config/skills/aerie-handoff/SKILL.md   leaving work so the next session picks it up without the conversation
+config/skills/aerie-plan/SKILL.md      turning a request into a roadmap item with every step to reach it
+config/skills/aerie-prove/SKILL.md     showing a change works where a person meets it, after its tests pass
 config/release-keys/README.md    where each publisher release key came from, and how one is refreshed
 config/release-keys/node.asc     the Node.js release team keys that sign each release SHASUMS256.txt
 config/release-keys/swift.asc    the Swift signing keys that sign each download

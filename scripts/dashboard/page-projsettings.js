@@ -538,6 +538,7 @@ function rnPackSaid(pack){
   const n = (pack.skills || []).length, skills = n === 1 ? "one agent skill" : `${n} agent skills`;
   return pack.kind === "skills" ? `skills pack, ${skills} for its sessions` : n ? `tool pack with ${skills}` : "tool pack";
 }
+const RN_OWN_SKILLS = "aerie-skills";
 function rnFillTools(){
   const box = $("rnTools");
   if (!box || rnToolsList === null) return;
@@ -545,7 +546,13 @@ function rnFillTools(){
   const shipped = rnToolsList.filter(i => !i.pack).sort((a, b) => a.label.localeCompare(b.label));
   const packs = rnToolsList.filter(i => i.pack).sort((a, b) => a.label.localeCompare(b.label));
   const row = (i, attr, ticked, sub) => lrow(i.name, i.label, sub, ticked).replace("<input ", `<input ${attr} `);
+  // AerieOS's own agent skills, one row for all of them: on for every
+  // space unless it is left unticked here, and kept among the toolchains
+  // left off under the name the server reads (skillsshipped.SWITCH).
+  const own = row({name: RN_OWN_SKILLS, label: "AerieOS's own skills"}, "data-shipped", !off.has(RN_OWN_SKILLS),
+    "agent skills shipped with AerieOS, for every coding agent that reads them");
   drawHTML(box, shipped.map(i => row(i, "data-shipped", !off.has(i.name), i.version || "installed"))
+    .concat([own])
     .concat(packs.map(i => row(i, "data-pack", on.has(i.name),
       `${rnPackSaid(i.pack)}, added by ${i.pack.by || "an administrator"}${i.installed ? "" : "; not installed on its node yet"}`))).join("")
     || `<div class="hint">nothing is installed on its node yet</div>`);

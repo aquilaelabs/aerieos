@@ -566,10 +566,22 @@ in_view() {
     # with no link kept: what a session reads is the files the pin holds.
     # A folder a start before this one was bound on, left empty in the
     # home, is taken away.
-    local skills=() k kp kn kd ksrc
+    local skills=() k kp kn kd ksrc kown
     if [ -n "${AGENT_SKILLS_DIR:-}" ]; then
         rm -rf "$views/skills" 2>/dev/null || true
         find "$HOME/$AGENT_SKILLS_DIR" -mindepth 1 -maxdepth 1 -type d -empty -delete 2>/dev/null || true
+        # AerieOS's own first, from beside this launcher (config/skills of
+        # the tree it runs from), each by its name.
+        kown="$(dirname "$(readlink -f "$0")")/../../config/skills"
+        for kn in ${AERIE_SKILLS_SHIPPED:-}; do
+            case "$kn" in ''|*[!a-z0-9-]*|-*) continue ;; esac
+            [ -f "$kown/$kn/SKILL.md" ] || continue
+            if ( umask 077; mkdir -p "$views/skills" && cp -R "$kown/$kn" "$views/skills/$kn" ) 2>/dev/null; then
+                find "$views/skills/$kn" -type l -delete 2>/dev/null || true
+                chmod -R u+rwX "$views/skills/$kn" 2>/dev/null || true
+                skills+=("$kn")
+            fi
+        done
         for k in ${AERIE_SKILLS_ON:-}; do
             kp="${k%%:*}"; kn="${k#*:}"; kd="${kn#*:}"; kn="${kn%%:*}"
             case "$kn" in ''|*[!a-z0-9-]*|-*) continue ;; esac
@@ -1237,6 +1249,8 @@ git_identity() {
     # The agent skills of the packs switched on here, each PACK:NAME:PATH
     # (in_view puts them among the session's agent's own).
     AERIE_SKILLS_ON="$(printf '%s' "$s" | jq -r '(.skills_on // []) | join(" ")' 2>/dev/null)" || AERIE_SKILLS_ON=""
+    # ...and the ones AerieOS ships, by name, where the space left them on.
+    AERIE_SKILLS_SHIPPED="$(printf '%s' "$s" | jq -r '(.skills_shipped // []) | join(" ")' 2>/dev/null)" || AERIE_SKILLS_SHIPPED=""
     [ -n "$name" ] || return 0
     export GIT_AUTHOR_NAME="$name" GIT_COMMITTER_NAME="$name"
     [ -z "$email" ] || export GIT_AUTHOR_EMAIL="$email" GIT_COMMITTER_EMAIL="$email"

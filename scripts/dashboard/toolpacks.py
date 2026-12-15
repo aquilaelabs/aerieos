@@ -329,6 +329,9 @@ PACK_AGENT_FIRST = ("after-dashdash", "flag", "none")
 # The pack format that lets an adapter say its launch, and the rest a
 # shipped agent's row says (agentwords.py).
 LAUNCH_FORMAT = 6
+# The name a space's settings switch the skills AerieOS ships by
+# (scripts/lib/skillsshipped.py SWITCH), which no pack may take.
+SKILLS_SWITCH = "aerie-skills"
 # The pack format from which one of AerieOS's own coding agents is a whole
 # pack, installed and said as anybody's is.
 AGENT_PACK_FORMAT = packformat.AGENT_PACK_FORMAT
@@ -929,6 +932,8 @@ def validate(m, shipped=(), official=False):
         errors.append(f"{name} is a toolchain AerieOS ships; a pack takes a name of its own")
     elif name in AERIE_TOOL_WORDS and not official:
         errors.append(f"{name} is one of aerie tool's own words; a pack takes a name of its own")
+    elif name == SKILLS_SWITCH:
+        errors.append(f"{name} is the name a space switches AerieOS's own skills by; a pack takes a name of its own")
     out: dict = {"name": name, "tier": tier, "format": fmt,
            "label": str(m.get("label") or name)[:80],
            "about": str(m.get("about") or "")[:400]}

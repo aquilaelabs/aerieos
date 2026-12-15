@@ -31,6 +31,9 @@ import os
 # because a node has no /config for them to read; the verbs that need them
 # are relayed back to the controller (server._bb_relay).
 PARTS = ("scripts/aerie", "scripts/lib", "config/toolchains.json",
+         # The agent skills AerieOS ships, which a session's launcher
+         # places among its agent's own (lib/skillsshipped.py).
+         "config/skills",
          # The publishers' release keys a download is checked against.
          "config/release-keys",
          "nodes/provision-linux.sh", "nodes/families",

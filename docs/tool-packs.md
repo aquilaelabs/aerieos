@@ -1958,6 +1958,15 @@ fetches a download: its archive at one commit under `install.fetch`, held
 to its sha256, and a step that unpacks it into the pack. The skills' own
 repository needs nothing added to it.
 
+**The ones AerieOS ships.** AerieOS carries a few skills of its own
+(`config/skills`: diagnosing a bug, planning a roadmap item, asking a
+decision, proving a change, handing work on), written for any coding agent
+and naming the `aerie` verbs. They are sent to every node with what a
+session runs from, so nothing installs them, and they are **on for every
+space**: a space leaves **AerieOS's own skills** unticked under
+**Settings → Toolchains** to go without them. A pack added from the
+Library is the other way round, off until a space switches it on.
+
 **What a session is told.** The briefing names the skills a space's packs
 give its sessions, and says that where a skill and a house rule disagree,
 the house rule holds. A skill is instructions an agent follows: read one
