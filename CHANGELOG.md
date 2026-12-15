@@ -16,6 +16,7 @@
 - A long OpenCode conversation (an export over 32 MB) shows its newest messages in the Sessions view, where it read as nothing said yet (648bec5)
 - A subagent's log kept beside Claude Code's sessions by its older layout is no longer listed as a conversation with a Resume that fails (8bf2368)
 - A conversation you labeled or kept stays in the Sessions view and in Resume however many newer ones a space has, where it fell off after sixty (954b345)
+- In a notebook's Git view, picking a second commit clears the first one's detail at once, where it stayed on screen under the newly picked row until both had been read (ffd605a)
 
 ### Security
 
