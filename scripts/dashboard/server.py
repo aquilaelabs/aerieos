@@ -13199,7 +13199,9 @@ class Handler(BaseHTTPRequestHandler):
     def _toolpacks(self, req):
         """POST /api/toolpacks: look at a tool pack by its repository's
         address, or at one made here from a pasted manifest or an uploaded
-        archive (/api/upload-archive's id); add it as it was shown; read a
+        archive (/api/upload-archive's id), an address whose folder holds
+        a Docker app's bbapp.json answered as that app (nasapps.look, kept
+        by /api/nasapps); add it as it was shown; read a
         pack made here's manifest back for Edit; or remove it. Four more
         only read: check (the pack builder's manifest text, a Docker app's
         with its compose, held by the validator an Add is: {ok, errors,
@@ -13242,6 +13244,11 @@ class Handler(BaseHTTPRequestHandler):
             r = toolpacks.fetch(field(req, "url"), field(req, "commit"), shipped=shipped, sha256=field(req, "sha256"), path=field(req, "path"),
                                 official=bool(pin) and pin.get("tier") == "official",
                                 against=toolpacks.pointer_against(req.get("pointer"), field(req, "url"), field(req, "commit"), field(req, "path")))
+            # A typed or a pointer's address whose folder holds a Docker
+            # app and no pack: looked at as the app it is.
+            if r.get("app") and not field(req, "sha256"):
+                r = nasapps.look(field(req, "url"), field(req, "commit"), field(req, "path"),
+                                 against=toolpacks.pointer_against(req.get("pointer"), field(req, "url"), field(req, "commit"), field(req, "path")))
         elif action == "check":
             r = nasapps.checked(req.get("text"), req.get("compose")) if field(req, "kind") == "app" else toolpacks.checked(req.get("text"), shipped)
         elif action == "pointer":
@@ -14366,7 +14373,11 @@ class Handler(BaseHTTPRequestHandler):
         """POST /api/nasapps: one app's compose and environment
         with its blanks filled (its data folder, its media folder, the user
         it runs as, the time zone, its port), for the dialog to show before
-        Create makes it as any container."""
+        Create makes it as any container. An app of a person's own is
+        looked at and kept here too: a pasted compose (preview, add, source,
+        remove), or an app's folder at a repository's address (look,
+        add-address, with heads asking each such repository for its newest
+        commit and pointer-of answering a kept one's pointer file)."""
         who = self._who() or {}
         if self._refused("docker-write"):
             return
@@ -14382,11 +14393,20 @@ class Handler(BaseHTTPRequestHandler):
             entry = catalogindex.named(catalogindex.index(settings.get("catalog_url") or None).get("index"), field(req, "app"), kind="app")
             r = nasapps.add_catalog(entry, by=who.get("name") or "", fetch=toolpacks.fetch_folder)
             return self._result(r)
-        if action in ("preview", "add", "source", "remove"):
+        if action in ("preview", "add", "source", "remove", "look", "add-address", "heads", "pointer-of"):
             if self._refused("curate"):
                 return
             if action == "preview":
                 r = nasapps.check(req.get("compose"))
+            elif action == "look":
+                r = nasapps.look(field(req, "url"), field(req, "commit"), field(req, "path"),
+                                 against=toolpacks.pointer_against(req.get("pointer"), field(req, "url"), field(req, "commit"), field(req, "path")))
+            elif action == "add-address":
+                r = nasapps.add_address(field(req, "url"), field(req, "commit"), field(req, "path"), by=who.get("name") or "")
+            elif action == "heads":
+                r = nasapps.heads()
+            elif action == "pointer-of":
+                r = nasapps.pointer_of(field(req, "app"))
             elif action == "add":
                 r = nasapps.add(field(req, "app"), field(req, "name"), field(req, "what"), req.get("port"), req.get("compose"),
                                 by=who.get("name") or "", replace=bool(req.get("replace")))

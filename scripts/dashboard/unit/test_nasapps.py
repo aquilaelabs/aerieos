@@ -4,16 +4,22 @@ catalog's rules before it is kept; an app from before pack format 4 asks
 for the folders of the six blanks its compose reads, and one of format 4
 for the fields its bbapp.json declares, beside AerieOS's own; rendering
 holds each value to its kind and makes a secret once, never again on an
-edit."""
+edit; and an app's folder in a repository of a person's own is looked at
+and kept by its address, at tier sideloaded, its repository asked for a
+newer commit at Check for updates."""
+import hashlib
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import nasapps  # noqa: E402
+import toolpacks  # noqa: E402
 
 COMPOSE = """services:
   notes:
@@ -446,6 +452,189 @@ class Sideloaded(unittest.TestCase):
         self.assertEqual(nasapps.remove("notes"), {"ok": True})
         self.assertIn("error", nasapps.remove("notes"))
         self.assertFalse(any(a["id"] == "notes" for a in nasapps.catalog()))
+
+
+DIGEST = "sha256:" + "1" * 64
+BEACON = {"name": "beacon", "label": "Beacon", "about": "A page that says it is up.", "maker": "Example Labs", "format": 5, "framework": "7.10",
+          "port": 8047, "icon": "icon.svg",
+          "fields": [{"var": "STORE", "kind": "folder", "label": "Its store", "default": "beacon/store"},
+                     {"var": "TOKEN", "kind": "secret", "label": "Its token"}],
+          "check": {"how": "http", "port": 8047, "path": "/health", "status": [200]}}
+BEACON_COMPOSE = f"""services:
+  beacon:
+    image: ghcr.io/example/beacon:1.4.0@{DIGEST}
+    environment:
+      TZ: ${{TZ}}
+      TOKEN: ${{TOKEN}}
+    ports:
+      - "${{PORT}}:8047"
+    volumes:
+      - ${{STORE}}:/store
+"""
+ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>'
+
+
+class ByAddress(unittest.TestCase):
+    """A Docker app in a repository of a person's own: looked at by its
+    address before it is kept, kept as the catalog's are at tier
+    sideloaded, and asked for a newer commit when a person checks."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.state = os.path.join(self.tmp.name, "state")
+        os.makedirs(self.state)
+        nasapps.configure(state=self.state, write_json=lambda p, o: Path(p).write_text(json.dumps(o)))
+        self.addCleanup(nasapps.configure, state="/nonexistent", write_json=None)
+        nasapps._heads.clear()
+        self.repo = os.path.join(self.tmp.name, "repo")
+        os.makedirs(os.path.join(self.repo, "apps", "beacon"))
+        self.git("init", "-q")
+        self.first = self.commit(BEACON, BEACON_COMPOSE)
+        env = mock.patch.dict(os.environ, {"AERIE_TOOLPACKS_FILE_URLS": "1"})
+        env.start()
+        self.addCleanup(env.stop)
+        self.url = "file://" + self.repo
+
+    def git(self, *a):
+        env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        return subprocess.run(["git", "-C", self.repo, *a], capture_output=True, check=True, env=env).stdout
+
+    def commit(self, meta, compose, folder="apps/beacon"):
+        d = Path(self.repo, folder)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "bbapp.json").write_text(json.dumps(meta))
+        (d / "compose.yml").write_text(compose)
+        (d / "icon.svg").write_text(ICON)
+        self.git("add", "-A")
+        self.git("commit", "-qm", "app")
+        return self.git("rev-parse", "HEAD").decode().strip()
+
+    def test_the_look_says_what_the_dialog_shows_and_keeps_nothing(self):
+        seen = nasapps.look(self.url, "", "apps/beacon")
+        self.assertNotIn("error", seen, seen)
+        self.assertEqual((seen["app"], seen["name"], seen["what"], seen["port"], seen["maker"]),
+                         ("beacon", "Beacon", "A page that says it is up.", 8047, "Example Labs"))
+        self.assertEqual((seen["commit"], seen["path"], seen["kept"], seen["plain"]), (self.first, "apps/beacon", "", False), "the head, where no commit is asked")
+        tar = self.git("archive", "--format=tar", self.first, "apps/beacon")
+        self.assertEqual(seen["sha256"], hashlib.sha256(tar).hexdigest(), "the folder's archive at that commit, as a catalog pin's is hashed")
+        self.assertEqual([(s["name"], s["image"]) for s in seen["services"]], [("beacon", f"ghcr.io/example/beacon:1.4.0@{DIGEST}")])
+        self.assertEqual(seen["held"]["word"], "pinned")
+        self.assertEqual(([(f["var"], f["kind"]) for f in seen["fields"]], seen["own"], seen["network"]),
+                         ([("STORE", "folder"), ("TOKEN", "secret")], ["TZ", "PORT"], ""))
+        self.assertEqual(seen["check"], {"how": "http", "port": 8047, "path": "/health", "status": [200], "within": 120})
+        self.assertEqual(seen["icon"], {"type": "svg", "bytes": len(ICON)})
+        self.assertNotIn("differs", seen, "no pointer, nothing compared")
+        self.assertEqual(nasapps._load(), {}, "a look keeps nothing")
+        self.assertIsNone(nasapps.icon_of("beacon"))
+        # At a commit asked for, and in a folder that holds none.
+        self.assertEqual(nasapps.look(self.url, self.first, "apps/beacon")["commit"], self.first)
+        self.assertIn("has no bbapp.json in its root", nasapps.look(self.url)["error"])
+        self.assertIn("full 40-character", nasapps.look(self.url, "abc", "apps/beacon")["error"])
+        self.assertIn("plain relative path", nasapps.look(self.url, "", "../x")["error"])
+        self.assertIn("address", nasapps.look("ext::sh -c id", "", "apps/beacon")["error"])
+
+    def test_what_the_catalog_would_refuse_is_refused_here_in_the_same_words(self):
+        loose = BEACON_COMPOSE.replace(f"@{DIGEST}", "")
+        self.commit(BEACON, loose)
+        self.assertEqual(nasapps.look(self.url, "", "apps/beacon")["error"], "beacon: " + nasapps.check_app(BEACON, loose)["error"], "check_app's own sentence")
+        self.commit({**BEACON, "name": "Beacon App"}, BEACON_COMPOSE)
+        self.assertIn("name is the app's id", nasapps.look(self.url, "", "apps/beacon")["error"])
+        self.commit({**BEACON, "icon": "../icon.svg"}, BEACON_COMPOSE)
+        self.assertIn("as its icon", nasapps.look(self.url, "", "apps/beacon")["error"])
+        self.assertEqual(nasapps._load(), {})
+
+    def test_a_pointers_copy_of_the_manifest_is_compared_with_the_repositorys(self):
+        pointer = {"aeriepack": 1, "repository": self.url, "path": "apps/beacon", "commit": self.first,
+                   "manifest": {**BEACON, "about": "As typed before the push.", "x-note": 1}, "builder": {"kind": "app", "files": {"compose.yml": BEACON_COMPOSE}}}
+        text = json.dumps(pointer)
+        self.assertEqual(toolpacks.pointer_said(text), {"repository": self.url, "path": "apps/beacon", "commit": self.first, "copy": True})
+        # The pack's look says the folder is an app's, and marks it for the app's own look.
+        packs = toolpacks.fetch(self.url, self.first, path="apps/beacon")
+        self.assertTrue(packs.get("app") and "Docker app's bbapp.json" in packs["error"], packs)
+        against = toolpacks.pointer_against(text, self.url, self.first, "apps/beacon")
+        seen = nasapps.look(self.url, self.first, "apps/beacon", against=against)
+        self.assertEqual(seen["differs"], ["about", "x-note"])
+        self.assertEqual(seen["what"], BEACON["about"], "what is shown, and kept, is the repository's")
+        same = nasapps.look(self.url, self.first, "apps/beacon", against=dict(BEACON))
+        self.assertEqual(same["differs"], [])
+        # Fields typed over since the pointer filled them compare nothing.
+        self.assertIsNone(toolpacks.pointer_against(text, self.url, "", "apps/beacon"))
+        self.assertNotIn("differs", nasapps.look(self.url, "", "apps/beacon", against=None))
+
+    def test_add_keeps_the_commit_that_was_shown_as_a_catalog_app_is_kept(self):
+        seen = nasapps.look(self.url, "", "apps/beacon")
+        later = self.commit({**BEACON, "about": "A later line."}, BEACON_COMPOSE)
+        self.assertIn("full 40-character", nasapps.add_address(self.url, "", "apps/beacon")["error"], "Add names the commit that was looked at")
+        r = nasapps.add_address(self.url, seen["commit"], "apps/beacon", by="ann")
+        self.assertEqual((r.get("app"), r.get("commit"), r.get("replaced")), ("beacon", self.first, False), r)
+        rec = nasapps._load()["beacon"]
+        self.assertEqual(rec["pin"], {"url": self.url, "commit": self.first, "sha256": seen["sha256"], "path": "apps/beacon"})
+        self.assertEqual((rec["tier"], rec["what"], rec["by"], rec["maker"], rec["compose"]), ("sideloaded", BEACON["about"], "ann", "Example Labs", BEACON_COMPOSE))
+        self.assertEqual(set(rec), {"name", "what", "port", "media", "compose", "secrets", "by", "at", "tier", "maker", "credits", "fields", "check", "pin"},
+                         "the shape a catalog app's record has, and no key more")
+        row = next(a for a in nasapps.catalog() if a["id"] == "beacon")
+        self.assertEqual((row["tier"], row["commit"], row["from"], row["check"]["path"]), ("sideloaded", self.first, {"url": self.url, "path": "apps/beacon"}, "/health"))
+        self.assertTrue(row["icon"].startswith("/api/pack-icon?app=beacon"))
+        self.assertEqual(nasapps.icon_of("beacon"), (ICON.encode(), "image/svg+xml"))
+        self.assertEqual(nasapps.snapshot(row)["commit"], self.first, "a container made from it keeps the commit it was made at")
+        out = nasapps.render("beacon", {"STORE": "/mnt/tank/beacon"}, port=8047)
+        self.assertNotIn("error", out, out)
+        self.assertIn("STORE=/mnt/tank/beacon\n", out["env"])
+        # The same address again is an update; the look says the commit it is kept at.
+        again = nasapps.look(self.url, "", "apps/beacon")
+        self.assertEqual((again["commit"], again["kept"]), (later, self.first))
+        r = nasapps.add_address(self.url, later, "apps/beacon", by="bo")
+        self.assertEqual((r["replaced"], nasapps._load()["beacon"]["pin"]["commit"], nasapps._load()["beacon"]["what"]), (True, later, "A later line."))
+        # A pasted compose does not take its place, and Remove drops it with its icon.
+        self.assertIn("is kept from", nasapps.add("beacon", "Beacon", "x", 8047, COMPOSE, replace=True)["error"])
+        self.assertEqual(nasapps._load()["beacon"]["pin"]["commit"], later)
+        self.assertEqual(nasapps.remove("beacon"), {"ok": True})
+        self.assertIsNone(nasapps.icon_of("beacon"))
+
+    def test_an_id_another_app_holds_is_that_apps(self):
+        self.assertEqual(nasapps.add("beacon", "Beacon", "pasted", 8080, COMPOSE)["app"], "beacon")
+        self.assertIn("an app called beacon is already here: remove it first", nasapps.look(self.url, "", "apps/beacon")["error"])
+        self.assertIn("already here", nasapps.add_address(self.url, self.first, "apps/beacon")["error"])
+        self.assertNotIn("pin", nasapps._load()["beacon"])
+        nasapps.remove("beacon")
+        self.assertEqual(nasapps.add_address(self.url, self.first, "apps/beacon")["app"], "beacon")
+        # Kept from one folder, the same id in another is refused, naming where it is from.
+        self.commit(BEACON, BEACON_COMPOSE, folder="other")
+        self.assertIn(f"already here from {self.url}", nasapps.look(self.url, "", "other")["error"])
+
+    def test_the_catalog_does_not_move_an_app_a_person_keeps_by_its_address(self):
+        nasapps.add_address(self.url, self.first, "apps/beacon", by="ann")
+        entry = {"name": "beacon", "kind": "app", "url": self.url, "path": "apps/beacon", "commit": "2" * 40, "sha256": "f" * 64, "tier": "vetted"}
+        self.assertEqual(nasapps.wanted({"packs": [entry]}), [])
+
+    def test_check_for_updates_reads_its_repository_and_takes_nothing(self):
+        nasapps.add("notes", "Notes", "pasted", 8080, COMPOSE)
+        nasapps.add_address(self.url, self.first, "apps/beacon", by="ann")
+        self.assertEqual(nasapps.heads(), {"checked": 1, "newer": {}, "silent": []}, "a pasted app has no repository to ask")
+        second = self.commit({**BEACON, "about": "A newer line."}, BEACON_COMPOSE)
+        self.assertEqual(nasapps.newer_of("beacon"), "", "nothing is known until it is asked")
+        self.assertEqual(nasapps.heads(), {"checked": 1, "newer": {"beacon": second}, "silent": []})
+        row = next(a for a in nasapps.catalog() if a["id"] == "beacon")
+        self.assertEqual((row["newer"], row["commit"]), (second, self.first), "offered on its row, and not taken")
+        self.assertNotIn("newer", next(a for a in nasapps.catalog() if a["id"] == "notes"))
+        # Approved after a look, it is kept there and nothing more is offered.
+        self.assertEqual(nasapps.look(self.url, "", "apps/beacon")["commit"], second)
+        self.assertTrue(nasapps.add_address(self.url, second, "apps/beacon", by="ann")["replaced"])
+        self.assertEqual(nasapps.newer_of("beacon"), "")
+        self.assertNotIn("newer", next(a for a in nasapps.catalog() if a["id"] == "beacon"))
+        # A repository that does not answer is said, and nothing is offered of it.
+        with mock.patch.object(toolpacks, "head_of", return_value=""):
+            self.assertEqual(nasapps.heads(), {"checked": 1, "newer": {}, "silent": ["beacon"]})
+
+    def test_a_pointer_is_written_for_one_kept_from_a_public_https_repository(self):
+        nasapps.add_address(self.url, self.first, "apps/beacon", by="ann")
+        self.assertIn("not an app kept from a public https repository", nasapps.pointer_of("beacon")["error"], "one kept from disk has none")
+        apps = nasapps._load()
+        apps["beacon"]["pin"]["url"] = "https://github.com/you/beacon"
+        nasapps._save(apps)
+        self.assertEqual(nasapps.pointer_of("beacon"), {"pointer": {"aeriepack": 1, "repository": "https://github.com/you/beacon", "path": "apps/beacon", "commit": self.first}})
+        self.assertNotIn("error", toolpacks.pointer_read(json.dumps(nasapps.pointer_of("beacon")["pointer"])), "and it reads back as a pointer")
+        self.assertIn("error", nasapps.pointer_of("nope"))
 
 
 if __name__ == "__main__":

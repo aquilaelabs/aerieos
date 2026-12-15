@@ -12,8 +12,10 @@ at the commit the index pins and kept here (add_catalog), and an app is
 added, fixed or re-pinned by a commit to the catalog, with no release of
 AerieOS (refresh). Beside those, the apps a person added
 (the Library's Add your own): a compose file of their own, checked before
-it is kept, held at tier sideloaded. Both are kept in sideapps.json under
-the state. From pack format 5 an app names every image by its digest; one
+it is kept, or an app's folder in a repository of their own, bbapp.json
+and compose.yml, looked at and kept by its address at the commit they
+approved (look, add_address); either is held at tier sideloaded. All are
+kept in sideapps.json under the state. From pack format 5 an app names every image by its digest; one
 of an earlier format pins each to a tag, never latest.
 """
 import json
@@ -129,7 +131,9 @@ def _save(apps):
 
 def _all():
     """Every app kept here, each with its tier: a person's own as
-    sideloaded, one taken from the catalog at the tier its entry said."""
+    sideloaded (a pasted compose, which has no pin, and one kept by its
+    address, whose pin is its own repository's), one taken from the
+    catalog at the tier its entry said."""
     return {k: {**v, "tier": v["tier"] if v.get("pin") and v.get("tier") in packformat.TIERS else "sideloaded"} for k, v in _load().items()}
 
 
@@ -138,7 +142,9 @@ def catalog():
     media, secrets, tier, by, at, icon, fields, own, network, going,
     commit, compose, held}], `icon` the address of its own picture when it has
     one, `fields` what its panel asks for and `own` which of
-    AerieOS's own it asks for too."""
+    AerieOS's own it asks for too. A sideloaded app kept by its address
+    says `from`, the repository and the folder it is kept from, and
+    `newer`, the commit the last check found there."""
     out = []
     for k, v in _all().items():
         mine, own = app_fields({**v, "id": k})
@@ -152,6 +158,8 @@ def catalog():
                     "commit": str((v.get("pin") or {}).get("commit") or ""), "compose": v["compose"],
                     # What its images are held to: pinned when every one has its digest.
                     "held": held_of(v),
+                    **({"from": {"url": v["pin"]["url"], "path": v["pin"].get("path", "")}} if by_address(v) else {}),
+                    **({"newer": newer_of(k)} if newer_of(k) else {}),
                     # How to tell it is working, where its manifest says (framework 7.10).
                     **({"check": v["check"]} if isinstance(v.get("check"), dict) else {})})
     return out
@@ -628,33 +636,39 @@ def add(app, name, what, port, compose, by="", replace=False):
     apps = _load()
     if app in apps and not replace:
         return {"error": f"{app} was added already: open it from its row to change it"}
+    # One kept from a repository is changed there, and taken again at a
+    # commit: a pasted compose would drop its pin and its fields.
+    if (apps.get(app) or {}).get("pin"):
+        return {"error": f"{app} is kept from {apps[app]['pin'].get('url') or 'a repository'}: it is changed there, and taken again at its newer commit"}
     apps[app] = {"name": name, "what": what, "port": port, "media": seen["media"], "compose": str(compose), "secrets": [],
                  "by": str(by or ""), "at": int(time.time())}
     _save(apps)
     return {"app": app, "replaced": app in apps and replace, **{k: v for k, v in seen.items()}}
 
 
-def add_catalog(entry, by="", fetch=None):
-    """Keep an app the vetted catalog offers: its folder at the
-    commit the signed index pins, bbapp.json and compose.yml read from it and
-    the compose held to what a person's own is held to, kept with the
-    entry's tier and pin so New container offers it. `entry` is the index's,
-    never the page's. {app} or {error}."""
-    if not entry or entry.get("kind") != "app":
-        return {"error": "no app by that name in the catalog"}
-    # One written in a format this build has not met is not fetched.
-    past = packformat.too_new(packformat.of(entry) or 1)
-    if past:
-        return {"error": f"{entry['name']} {past}"}
-    got = fetch(entry["url"], entry["commit"], entry["sha256"], entry.get("path", ""), ("bbapp.json", "compose.yml"))
-    if got.get("error"):
-        return got
+def _folder_held(name, files, icon_at):
+    """An app's folder as fetched at a pin, bbapp.json and compose.yml, read
+    and held as an install keeps it: the manifest's format and what it uses,
+    check_app, its port and its icon. One reading for an app of the catalog
+    (add_catalog) and one looked at or kept by its address (look,
+    add_address). `name` is the catalog entry's, or "" for an app read by
+    its address, which is then called what its manifest names it.
+    `icon_at(rel)` fetches the icon's file at the same pin. {app, meta,
+    compose, seen, port, icon} with `icon` (bytes, type) or None, or
+    {error}."""
+    said = name or "the app"
     try:
-        meta = json.loads(got["files"]["bbapp.json"].decode("utf-8"))
-        compose = got["files"]["compose.yml"].decode("utf-8")
-    except (ValueError, UnicodeDecodeError, KeyError):
-        return {"error": f"{entry['name']}'s bbapp.json is not JSON"}
-    app = entry["name"]
+        meta = json.loads(files["bbapp.json"].decode("utf-8"))
+        compose = files["compose.yml"].decode("utf-8")
+    except (ValueError, UnicodeDecodeError, KeyError, RecursionError):
+        return {"error": f"{said}'s bbapp.json is not JSON"}
+    if not isinstance(meta, dict):
+        return {"error": f"{said}'s bbapp.json is not a JSON object"}
+    app = name
+    if not app:
+        app = meta.get("name")
+        if not isinstance(app, str) or not ID_RE.fullmatch(app):
+            return {"error": "bbapp.json's name is the app's id, 2 to 32 lower-case letters, digits and dashes, starting with a letter"}
     # The format the manifest itself says it needs, held as the entry's was.
     fmt = packformat.of(meta)
     if fmt is None or packformat.too_new(fmt):
@@ -674,31 +688,188 @@ def add_catalog(entry, by="", fetch=None):
     # the same pin and under the same sha256, refused whole when it is not
     # the image its name says.
     import toolpacks  # noqa: PLC0415
-    ic = str(meta.get("icon") or "")
+    ic, icon = str(meta.get("icon") or ""), None
     if ic:
         ext = ic.rsplit(".", 1)[-1].lower()
         if not (toolpacks.REL.fullmatch(ic) and ext in toolpacks.ICON_TYPES):
             return {"error": f"{app}'s bbapp.json names {ic} as its icon: a PNG, WebP or SVG file in its folder"}
-        g = fetch(entry["url"], entry["commit"], entry["sha256"], entry.get("path", ""), (ic,), cap=toolpacks.ICON_MAX)
+        g = icon_at(ic)
         if g.get("error"):
             return {"error": f"{app}'s icon: {g['error']}"}
         why = toolpacks.icon_refused(g["files"][ic], ext)
         if why:
             return {"error": f"{app}'s icon {ic}: {why}"}
-        keep_icon(app, g["files"][ic], ext)
-    else:
-        keep_icon(app)
+        icon = (g["files"][ic], ext)
+    return {"app": app, "meta": meta, "compose": compose, "seen": seen, "port": port, "icon": icon}
+
+
+def _keep(got, by, tier, pin, about=""):
+    """Keep what _folder_held read: its icon, and its record with the tier
+    and the pin it was read at. The one record a kept folder has, whoever
+    pinned it."""
+    app, meta, seen = got["app"], got["meta"], got["seen"]
+    keep_icon(app, *(got["icon"] or ()))
     apps = _load()
-    apps[app] = {"name": str(meta.get("label") or app)[:60], "what": str(meta.get("about") or entry.get("about") or "")[:200], "port": port,
-                 "media": seen["media"], "compose": compose, "secrets": [], "by": str(by or ""), "at": int(time.time()),
-                 "tier": packformat.tier_of(entry.get("tier")),
+    apps[app] = {"name": str(meta.get("label") or app)[:60], "what": str(meta.get("about") or about or "")[:200], "port": got["port"],
+                 "media": seen["media"], "compose": got["compose"], "secrets": [], "by": str(by or ""), "at": int(time.time()),
+                 "tier": tier,
                  # Who it is by, its own fields, the network it runs on and
                  # whether it is going, as its manifest says them.
                  "maker": packformat.maker_of(meta), "credits": packformat.credits_of(meta),
                  **{k: seen[k] for k in ("fields", "network", "going", "check") if k in seen},
-                 "pin": {k: entry[k] for k in ("url", "commit", "sha256")} | {"path": entry.get("path", "")}}
+                 "pin": {k: pin[k] for k in ("url", "commit", "sha256")} | {"path": pin.get("path", "")}}
     _save(apps)
-    return {"app": app, **seen}
+
+
+def add_catalog(entry, by="", fetch=None):
+    """Keep an app the vetted catalog offers: its folder at the
+    commit the signed index pins, bbapp.json and compose.yml read from it and
+    the compose held to what a person's own is held to, kept with the
+    entry's tier and pin so New container offers it. `entry` is the index's,
+    never the page's. {app} or {error}."""
+    if not entry or entry.get("kind") != "app":
+        return {"error": "no app by that name in the catalog"}
+    # One written in a format this build has not met is not fetched.
+    past = packformat.too_new(packformat.of(entry) or 1)
+    if past:
+        return {"error": f"{entry['name']} {past}"}
+    got = fetch(entry["url"], entry["commit"], entry["sha256"], entry.get("path", ""), ("bbapp.json", "compose.yml"))
+    if got.get("error"):
+        return got
+    import toolpacks  # noqa: PLC0415
+    held = _folder_held(entry["name"], got["files"],
+                        lambda ic: fetch(entry["url"], entry["commit"], entry["sha256"], entry.get("path", ""), (ic,), cap=toolpacks.ICON_MAX))
+    if held.get("error"):
+        return held
+    _keep(held, by, packformat.tier_of(entry.get("tier")), entry, about=entry.get("about") or "")
+    return {"app": held["app"], **held["seen"]}
+
+
+# ---- an app by its repository's address ----------------------------------------
+# An app's author keeps bbapp.json and compose.yml in a folder of a
+# repository of their own. Add your own looks at that folder at a commit
+# (the default branch's newest where none is given) and shows what the
+# manifest says before anything is kept; Add fetches the same commit again
+# and keeps it as the catalog's are kept, at tier sideloaded, its pin the
+# repository, the folder, the commit and the sha256 of the folder's archive
+# as it was read. Nobody vetted it, so nothing follows it: Check for updates
+# asks its repository for a newer commit, and a person approves that one
+# after the same look.
+SIDELOADED = "sideloaded"
+_heads = {}            # {app: (the commit it was kept at when asked, its repository's newest)}, for this run alone
+
+
+def by_address(rec):
+    """Whether a kept app is a sideloaded one kept from a repository's
+    address: pinned, and at no tier the catalog gives."""
+    import toolpacks  # noqa: PLC0415
+    rec = rec or {}
+    pin = rec.get("pin") or {}
+    return bool(pin.get("commit")) and rec.get("tier") not in packformat.TIERS and toolpacks.address_ok(pin.get("url"))
+
+
+def _at_address(url, commit, path):
+    """An app's folder at an address, fetched and held: _folder_held's
+    answer with the `pin` it was read at, or {error}. The icon is read at
+    that pin, under the sha256 the first read said."""
+    import toolpacks  # noqa: PLC0415
+    url = str(url or "").strip()
+    got = toolpacks.fetch_folder(url, commit, "", path, ("bbapp.json", "compose.yml"), unpinned=True)
+    if got.get("error"):
+        return got
+    pin = {"url": url, "commit": got["commit"], "sha256": got["sha256"], "path": str(path or "").strip("/")}
+    held = _folder_held("", got["files"], lambda ic: toolpacks.fetch_folder(url, pin["commit"], pin["sha256"], pin["path"], (ic,), cap=toolpacks.ICON_MAX, top=True))
+    if held.get("error"):
+        return held
+    # An id another app here holds is that app's: one from the catalog, one
+    # pasted, or one kept from another repository or folder.
+    was = _load().get(held["app"])
+    if was and not (by_address(was) and (was["pin"].get("url"), was["pin"].get("path", "")) == (pin["url"], pin["path"])):
+        where = (was.get("pin") or {}).get("url")
+        return {"error": f"an app called {held['app']} is already here{f' from {where}' if where else ''}: remove it first"}
+    return {**held, "pin": pin, "was": was}
+
+
+def look(url, commit="", path="", against=None):
+    """What Add your own shows of an app at a repository's address before
+    it is kept: {app, name, what, port, commit, path, sha256, services,
+    blanks, media, held, fields, own, network, going, check, maker, icon,
+    plain, kept}, or {error}. `kept` is the commit an app already kept from
+    this address is at. `against` is a pointer file's copy of the manifest
+    (toolpacks.pointer_against): the answer then carries `differs`, the
+    top-level keys where the copy is not the repository's bbapp.json at
+    that commit. Nothing is kept."""
+    import toolpacks  # noqa: PLC0415
+    got = _at_address(url, commit, path)
+    if got.get("error"):
+        return got
+    meta, seen, pin = got["meta"], got["seen"], got["pin"]
+    mine, own = app_fields({"id": got["app"], "compose": got["compose"], **({"fields": seen["fields"]} if "fields" in seen else {})})
+    return {"app": got["app"], "name": str(meta.get("label") or got["app"])[:60], "what": str(meta.get("about") or "")[:200], "port": got["port"],
+            "commit": pin["commit"], "path": pin["path"], "sha256": pin["sha256"],
+            "services": seen["services"], "blanks": seen["blanks"], "media": seen["media"], "held": held_of({"compose": got["compose"]}),
+            "fields": mine, "own": own, "network": seen.get("network", ""), "going": seen.get("going", ""),
+            **({"check": seen["check"]} if "check" in seen else {}),
+            "maker": packformat.maker_of(meta),
+            # Its icon is the kept file's, never an answer's: its type and its size.
+            **({"icon": {"type": got["icon"][1], "bytes": len(got["icon"][0])}} if got["icon"] else {}),
+            "plain": pin["url"].startswith("http://"), "kept": ((got["was"] or {}).get("pin") or {}).get("commit", ""),
+            **({"differs": toolpacks.differs(against, meta)} if isinstance(against, dict) else {})}
+
+
+def add_address(url, commit, path="", by=""):
+    """Keep an app from its repository's address, pinned to `commit`, which
+    the person approving it saw: the folder is fetched again at exactly
+    that commit, so what is kept is what was shown. Kept as the catalog's
+    are, at tier sideloaded; one kept from the same repository and folder
+    before is replaced (an update). {app, commit, replaced} or {error}."""
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return {"error": "an app is kept at the commit that was looked at, its full 40-character hash"}
+    got = _at_address(url, commit, path)
+    if got.get("error"):
+        return got
+    _keep(got, by, SIDELOADED, got["pin"])
+    return {"app": got["app"], "commit": got["pin"]["commit"], "replaced": bool(got["was"]), **got["seen"]}
+
+
+def heads():
+    """Ask every sideloaded app kept by address for its repository's newest
+    commit, as a sideloaded pack's is asked (toolpacks.heads_of):
+    {checked, newer: {app: commit}, silent: [apps whose repository did not
+    answer]}."""
+    import toolpacks  # noqa: PLC0415
+    recs = {k: v for k, v in _load().items() if by_address(v)}
+    got = toolpacks.heads_of({k: v["pin"]["url"] for k, v in recs.items()})
+    for k, head in got.items():
+        if head:
+            _heads[k] = (recs[k]["pin"]["commit"], head)
+    return {"checked": len(recs), "newer": {k: newer_of(k) for k in recs if newer_of(k)}, "silent": sorted(k for k in recs if not got[k])}
+
+
+def newer_of(app):
+    """The newer commit the last check found on a kept app's repository, or
+    "": nothing once the app is kept at another commit than the one the
+    check read against."""
+    seen = _heads.get(str(app))
+    if not seen:
+        return ""
+    rec = _load().get(str(app))
+    if not by_address(rec) or seen[0] != rec["pin"]["commit"] or seen[1] == seen[0]:
+        return ""
+    return seen[1]
+
+
+def pointer_of(app):
+    """The pointer file of a sideloaded app kept from a public https
+    repository, for its catalog submission: {pointer: {...}} or {error}.
+    It names where the app is and the commit kept, as a pack's does
+    (toolpacks.pointer_of)."""
+    import toolpacks  # noqa: PLC0415
+    rec = _load().get(str(app or ""))
+    if not by_address(rec) or not toolpacks.PUBLIC.fullmatch(str(rec["pin"].get("url") or "")):
+        return {"error": f"{app} is not an app kept from a public https repository"}
+    pin = rec["pin"]
+    return {"pointer": {"aeriepack": toolpacks.POINTER_FORMAT, "repository": pin["url"], "path": pin.get("path") or "", "commit": pin["commit"]}}
 
 
 # A kept app's newer definition: an app is fixed or re-pinned by a
@@ -720,6 +891,9 @@ def wanted(index):
     for e in packformat.taken(index):
         pin = (mine.get(e.get("name")) or {}).get("pin") or {}
         if e.get("kind") != "app" or e.get("withdrawn") or not pin or pin.get("commit") == e.get("commit"):
+            continue
+        # One a person keeps by its address is theirs to move, not the index's.
+        if by_address(mine[e["name"]]):
             continue
         if (pin.get("url"), pin.get("path", "")) != (e.get("url"), e.get("path", "")) or packformat.too_new(packformat.of(e) or 1):
             continue

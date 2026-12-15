@@ -18,7 +18,8 @@
 //   packBuilder()                the core: plain objects and strings in and
 //                                out, no document and no network
 //   packBuilderMount(host, ui)   the form drawn into `host` with the page's
-//                                own form helpers, handed in as `ui`
+//                                own form helpers, handed in as `ui`; what a
+//                                form lacks is said once it was worked on
 //
 // What `ui` carries:
 //   field(id, label, control, {help, hint, wide, short})   one labeled cell
@@ -600,10 +601,14 @@ function packBuilder(){
 
 // The form, drawn into `host` with the page's own helpers (`ui`, as the head
 // of this file lists them) and kept there: packBuilderMount answers
-// {state(), load(state)}. `start` is a state to open on (the core's), a
-// blank tool pack without one. Typing never draws the form again; a row
-// added or taken out, another kind picked and a file read in do.
-function packBuilderMount(host, ui, start = null){
+// {state(), load(state), edited()}. `start` is a state to open on (the
+// core's), a blank tool pack without one. Typing never draws the form again;
+// a row added or taken out, another kind picked and a file read in do.
+// `edited` is whether the form was worked on yet: a form nobody has typed
+// in says nothing of what it lacks, and says it from the first edit, a
+// file read in or a press of a download. A state handed in counts as
+// worked on unless the caller says otherwise.
+function packBuilderMount(host, ui, start = null, edited = !!start){
   const pb = packBuilder(), T = PB_TABLE, esc = ui.esc;
   // The page's own two form parts, under the names every page calls them by.
   const formField = ui.field, formBox = ui.box;
@@ -721,6 +726,11 @@ function packBuilderMount(host, ui, start = null){
     if (textBad) bad(textBad);
     if (answer && answer.error) bad(answer.error);
     const full = answer && !answer.error;
+    // What it lacks is said once it was worked on: a blank form is not wrong yet.
+    if (!edited && (own.errors.length || own.files.length || (full && !answer.ok))){
+      note("Nothing is filled in yet. What it still lacks is said here from the first edit.");
+      return lines.join("");
+    }
     (full ? answer.errors : own.errors).forEach(bad);
     own.files.forEach(bad);
     if (full){
@@ -788,7 +798,7 @@ function packBuilderMount(host, ui, start = null){
       if (text !== null){
         const got = pb.readFile(file.name, text, st);
         if (got.error) read = got.error;
-        else { st = got.state; drawAll(); return; }
+        else { st = got.state; edited = true; drawAll(); return; }
       }
     }
     changed();
@@ -810,6 +820,7 @@ function packBuilderMount(host, ui, start = null){
     const el = e.target, ds = el.dataset || {};
     if (ds.pbfilein !== undefined) return;
     read = "";
+    edited = true;
     if (ds.pbtext !== undefined){
       let doc = null;
       try{ doc = JSON.parse(el.value); }catch(err){ doc = null; }
@@ -826,7 +837,7 @@ function packBuilderMount(host, ui, start = null){
       changed("text");
       return;
     }
-    if (ds.pbwhere){ st.where[ds.pbwhere] = el.value; footNow(); return; }
+    if (ds.pbwhere){ st.where[ds.pbwhere] = el.value; footNow(); const said = q("[data-pbsaid]"); if (said) draw(said, saidHtml()); return; }
     if (ds.pbcompose !== undefined){ st.compose = el.value; changed(); return; }
     if (ds.pbfile !== undefined){ st.files[+ds.pbfile][ds.pbsub] = el.value; changed(); return; }
     if (!ds.pb) return;
@@ -847,6 +858,14 @@ function packBuilderMount(host, ui, start = null){
     if (!b || !host.contains(b)) return;
     const ds = b.dataset;
     if (ds.pbkind){ if (ds.pbkind !== st.kind){ st = pb.setKind(st, ds.pbkind); drawAll(); } return; }
+    // A row added or taken out is the form worked on, and so is a download
+    // pressed, which says what the files it hands over still lack.
+    const down = ds.pbzip !== undefined || ds.pbpointer !== undefined;
+    if (ds.pbadd || ds.pbrm || ds.pbfileadd !== undefined || ds.pbfilerm !== undefined || down){
+      const said = !edited && down ? q("[data-pbsaid]") : null;
+      edited = true;
+      if (said) draw(said, saidHtml());
+    }
     if (ds.pbadd){
       const d = pb.fields(st.kind).find(x => x.path === ds.pbadd);
       st.form[d.path].push(pb.blankRow(d));
@@ -881,5 +900,5 @@ function packBuilderMount(host, ui, start = null){
   host.ondrop = e => { e.preventDefault(); take(e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null); };
 
   drawAll();
-  return {state: () => st, load: next => { st = next; read = ""; textBad = ""; drawAll(); }};
+  return {state: () => st, edited: () => edited, load: next => { st = next; read = ""; textBad = ""; edited = true; drawAll(); }};
 }

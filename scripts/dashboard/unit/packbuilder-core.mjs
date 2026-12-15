@@ -322,8 +322,36 @@ if (process.argv[2] === '--zip'){
   ok(/does not draw/.test(host.innerHTML) && host.innerHTML.includes('disabled') && heldForm.state().held.length === 7, 'a field the form cannot draw is dead, and says why on its row');
   await new Promise(r => setTimeout(r, 700));
   ok(calls.checks.length >= 1 && calls.checks.every(c => typeof c.text === 'string' && typeof c.kind === 'string' && 'compose' in c), 'the install\'s validator is asked a moment after the typing stops, with the manifest\'s text and its kind');
+  // A blank form says nothing of what it lacks until it is worked on: the
+  // first edit says it, and so does a press of a download; the reason a
+  // download is dead stays on its row throughout.
   const alone = packBuilderMount(host, {...ui, check: undefined});
-  ok(/checked fully when you add it to an install/.test(parts.pbsaid.innerHTML) && alone.state().kind === 'pack', 'with no install behind it, the form says its checks are of shape and where the whole check is');
+  const quiet = parts.pbsaid.innerHTML;
+  ok(alone.edited() === false && !/hint bad/.test(quiet) && !/is missing/.test(quiet) && /Nothing is filled in yet/.test(quiet) && alone.state().kind === 'pack',
+     `a blank form shows no missing line before anything is typed (${quiet.replace(/<[^>]+>/g, ' ').trim()})`);
+  ok(parts.pbpointer.disabled === true && /waits for the repository/.test(parts.pbwhy.textContent), '...and its dead download still says why on its row');
+  press({pbkind: 'app'});
+  ok(alone.edited() === false && !/hint bad/.test(parts.pbsaid.innerHTML), 'another kind picked is no edit: a blank app says nothing in red either');
+  press({pbkind: 'pack'});
+  type({pb: 'label'}, 'Hex kit');
+  ok(alone.edited() === true && /hint bad[^>]*>name is missing/.test(parts.pbsaid.innerHTML) && /checked fully when you add it to an install/.test(parts.pbsaid.innerHTML),
+     'the first edit says what is missing, and, with no install behind it, that its checks are of shape and where the whole check is');
+  let handed = '';
+  const pressed = packBuilderMount(host, {...ui, check: undefined, save: name => { handed = name; }});
+  ok(!/is missing/.test(parts.pbsaid.innerHTML) && parts.pbzip.disabled === false, 'a blank form\'s files download is live');
+  host.onclick({target: {closest: () => ({dataset: {pbzip: ''}})}});
+  ok(pressed.edited() === true && handed === 'pack.zip' && /hint bad[^>]*>name is missing/.test(parts.pbsaid.innerHTML), 'a press of a download says what the files it hands over still lack');
+  const kept = packBuilderMount(host, {...ui, check: undefined}, pressed.state(), pressed.edited());
+  ok(kept.edited() === true && /is missing/.test(parts.pbsaid.innerHTML), 'opened again on what it held, a form that was worked on still says it');
+  ok(packBuilderMount(host, {...ui, check: undefined}, pb.blank('pack'), false).edited() === false && !/is missing/.test(parts.pbsaid.innerHTML), '...and one that was not is still quiet');
+  // With an install behind it, its validator's refusals wait for the first edit too.
+  const refusing = {...ui, check: async () => ({ok: false, errors: ['name is 2 to 40 lower-case letters'], gaps: [], unread: [], held: null})};
+  packBuilderMount(host, refusing);
+  await new Promise(r => setTimeout(r, 700));
+  ok(!/hint bad/.test(parts.pbsaid.innerHTML), 'the validator\'s answer for a blank form is not shown in red before an edit');
+  type({pb: 'label'}, 'Hex kit');
+  await new Promise(r => setTimeout(r, 700));
+  ok(/hint bad[^>]*>name is 2 to 40/.test(parts.pbsaid.innerHTML), '...and is from the first edit');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');
