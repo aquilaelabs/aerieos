@@ -44,6 +44,12 @@ const ZAG = { name: 'zagc', label: 'Zag', about: 'A compiler of somebody\'s own.
   verbs: { version: { about: 'The compiler\'s version.', usage: '', run: ['{dir}/bin/zagc'] } },
   notes: { url: 'https://zag.example.org/notes/{version}' } };
 
+// A pasted manifest has no repository behind it: an install keeps one only
+// with dev features on, and says so in a sentence without them.
+const shut = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify(ZAG) });
+ok(/a pack is added from a repository here/.test(shut.error || ''), `a pasted manifest is refused where dev features are off, naming the repository it wants (${(shut.error || 'taken').slice(0, 90)})`);
+await api('/api/settings', { set: { offer_unvetted: true } });
+
 await section('a toolchain of your own is a toolchain', async () => {
   const bad = await api('/api/toolpacks', { action: 'preview', text: JSON.stringify({ ...ZAG, kind: 'agent' }) });
   ok(/kind agent is said by what a manifest carries/.test(bad.error || ''), `a kind that is not what the manifest carries is refused in a sentence (${(bad.error || '').slice(0, 110)})`);
@@ -162,6 +168,7 @@ await section('a Docker app of your own is an app', async () => {
   ok(!gone.error && !(await row('app:ownnotes')), `and Remove takes it off the Library (${gone.error || 'removed'})`);
 });
 
+await api('/api/settings', { set: { offer_unvetted: false } });
 ok(page.errors.length === 0, `zero console errors (${page.errors.slice(0, 2).join(' | ')})`);
 await browser.close();
 done();

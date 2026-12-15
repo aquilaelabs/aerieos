@@ -324,6 +324,13 @@ def sign_out(node_id, uid, agent=""):
                       {"uid": str(uid), "timeout": 120, "agent": a.id})
     if r.get("error"):
         return r, 400
+    # A flow that ended signed in here is over with the sign-out: left, its
+    # row would go on saying it is signed in and reading the account.
+    with _lock:
+        f = _flows.get(str(uid))
+        st = f.state() if f else {}
+        if st.get("done") and st.get("node") == n["id"] and (agents.get(st.get("agent") or "") or agents.default()).id == a.id:
+            _flows.pop(str(uid), None)
     return {"ok": True, "job": r["job"], "on": n["name"]}, 200
 
 

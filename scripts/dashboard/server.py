@@ -10936,6 +10936,10 @@ class Handler(BaseHTTPRequestHandler):
         # each offered agent's adapter, so it is made again now.
         if "sideload_agents" in want:
             toolchains.refresh_packs()
+        # Dev features switched on: the coding agents nobody has proven are
+        # kept now, as a start with the switch on keeps them.
+        if "offer_unvetted" in want and settings.get("offer_unvetted"):
+            _keep_bundled_agents()
         if any(k in ("tls_mode", "tls_host", "tls_email") for k in want):
             # The connection as set now: the install's own
             # certificate made for the hostname and the addresses the page
