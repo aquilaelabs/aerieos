@@ -72,11 +72,11 @@ class Moved(unittest.TestCase):
     writer takes it off a pin that moves and leaves the proven pin. Anything
     else was walked when it was added, and its proof goes with its pin."""
 
-    def write(self, was, commit, fmt=None, agent=True):
+    def write(self, was, commit, fmt=None, agent=True, moved_pin=True):
         import catalogentry                                     # noqa: PLC0415
         new = {"format": packformat.FORMAT if fmt is None else fmt, "commit": commit, "sha256": "c" * 64}
         own = {"name": was["name"], **({"agent": True} if agent else {})}
-        return catalogentry.entry_with(was, new, own, "official", was["url"], was["path"])[0]
+        return catalogentry.entry_with(was, new, own, "official", was["url"], was["path"], moved_pin=moved_pin)[0]
 
     def test_a_coding_agent_s_moved_pin_says_no_proof_and_the_proven_pin_stands(self):
         was = entry("x", commit=WAS, proof=PROOF, proven=pin(WAS, proof=PROOF))
@@ -91,6 +91,10 @@ class Moved(unittest.TestCase):
         self.assertEqual(got["proof"], {**PROOF, "of": WAS})
         self.assertEqual((got["proven"]["commit"], got["proven"]["proof"]), (NEW, got["proof"]))
         self.assertTrue(packformat.is_proven(got))
+        # A recipe a person edited is walked: its proof does not go with it.
+        edited = self.write(was, NEW, agent=False, moved_pin=False)
+        self.assertNotIn("proof", edited)
+        self.assertEqual(edited["proven"], pin(WAS, proof=PROOF))
         # A later move still names the commit that was walked.
         self.assertEqual(self.write(got, "d" * 40, agent=False)["proof"]["of"], WAS)
 

@@ -30,6 +30,11 @@ the one reading of a pack's.
                                                  then writes the manifest the catalog pins), so what a release
                                                  carries is what the catalog proved; one whose pinned recipe does not
                                                  make the same manifest back is left and said
+    tools/packs-export.py --catalog DIR --entry FOLDER... --moved
+                                                 the entries are moved pins alone (a newer version and what it is held
+                                                 to, as the catalog's scheduled job moves them and its own check holds):
+                                                 the proof of anything but a coding agent goes with its pin. Without
+                                                 it a changed entry is unproven until it is walked
     tools/packs-export.py --catalog DIR --drop-older N
                                                  drop every older pin written in pack format N; with --index or
                                                  --entry too, after they wrote
@@ -410,7 +415,7 @@ def entry_at(root, folder, commit, was=None, tier="", url="", topics=None):
         return None, "", "its manifest names no maker: an entry says who its tool is by"
     if topics and packformat.topics_refused({"topics": topics}):
         return None, "", packformat.topics_refused({"topics": topics})
-    entry, said = catalogentry.entry_with(was, pin, own, tier, url or catalog_url(root), folder, topics, kinds=WRITE_KINDS)
+    entry, said = catalogentry.entry_with(was, pin, own, tier, url or catalog_url(root), folder, topics, kinds=WRITE_KINDS, moved_pin=MOVED_PIN)
     return entry, said, ""
 
 
@@ -544,6 +549,9 @@ def _values(argv, flag):
 
 # Whether this run writes each entry's kind in the one word (--kinds).
 WRITE_KINDS = False
+# Whether the entries written are moved pins alone (--moved, the scheduled
+# job's word): a proven toolchain's proof then goes with its pin.
+MOVED_PIN = False
 
 
 def _ordered_as(was, new):
@@ -617,8 +625,9 @@ def take(root, only=()):
 
 
 def main(argv):
-    global WRITE_KINDS  # noqa: PLW0603
+    global WRITE_KINDS, MOVED_PIN  # noqa: PLW0603
     WRITE_KINDS = "--kinds" in argv
+    MOVED_PIN = "--moved" in argv
     want = toolchain_packs() + agent_packs() + service_packs()
     if "--catalog" in argv:
         root = (_values(argv, "--catalog") or [""])[0]

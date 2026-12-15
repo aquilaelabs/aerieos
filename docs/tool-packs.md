@@ -1379,9 +1379,9 @@ What is walked, and when, differs by what an entry is. A coding agent is
 walked at every pin and again for every AerieOS release: its maker changes
 it weekly and AerieOS drives it through its own screens, so a pin of it
 that moves is unproven until it is walked. Everything else (a toolchain, a
-tool pack, a service, a Docker app) is walked once, when it is first added
-or its recipe is written again: a later pin of it is a newer version of
-the same recipe, moved by the catalog's scheduled job under what that job
+tool pack, a service, a Docker app) is walked once, when it is first added,
+when a person edits its recipe, or when it is written for another pack
+format: a later pin of it is a newer version of the same recipe, moved by the catalog's scheduled job under what that job
 holds a move to (its publisher's checksum or signature, a waiting period,
 a scan of a moved image against the one it replaces), and the proof goes
 with it, naming the commit that was walked. An install started with dev
