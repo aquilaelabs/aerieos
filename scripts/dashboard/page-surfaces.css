@@ -2314,7 +2314,7 @@ body.firstrun #panes{display:none}
 /* A list whose rows' notes are names to be read whole (the skills a row
    gives): the note goes under the row's name, in full, never cut. */
 .lbox.lnames label.lrow{flex-wrap:wrap;row-gap:2px;padding-block:8px}
-.lbox.lnames .lsub{flex:1 0 100%;max-width:none;margin-left:23px;white-space:normal;overflow:visible}
+.lbox.lnames .lsub{flex:0 0 calc(100% - 23px);max-width:calc(100% - 23px);margin-left:23px;white-space:normal;overflow:visible}
 .ndcap input{width:15px;height:15px;flex:0 0 auto}
 .ndtest.warn{color:var(--warn)}
 /* The one-time enrollment command: a pre, because a wrapped shell line lies
