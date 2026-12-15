@@ -554,7 +554,7 @@ function rnFillTools(){
   const added = i => `added by ${i.pack.by || "an administrator"}${i.installed ? "" : "; not installed on its node yet"}`;
   drawHTML(box, shipped.map(i => row(i, "data-shipped", !off.has(i.name), i.version || "installed"))
     .concat(packs.map(i => row(i, "data-pack", on.has(i.name), `${rnPackSaid(i.pack)}, ${added(i)}`))).join("")
-    || `<div class="hint">nothing is installed on its node yet</div>`);
+    || `<div class="hint">nothing is installed on its node yet: the Library installs toolchains and tool packs there</div>`);
   // AerieOS's own agent skills, one row for all of them, each named: on
   // for every space unless it is left unticked here, and kept among the
   // toolchains left off under the name the server reads
@@ -1105,14 +1105,15 @@ function rnDrawForms(){
         <label id="rnRouterLabel">Model router<span class="help" data-help="the router its Any model sessions call providers through, and the models it offers them; granted where the router lives, on its node's page, never here" tabindex="0">?</span></label>
         <div id="rnRouterSaid" class="sub"></div></div>`,
     // Which toolchains a session here may use: every one installed on
-    // the space's node, shipped ones on and tool packs off until ticked. One
+    // the space's node (a new node has none until the Library installs
+    // one), AerieOS's own on and tool packs off until ticked. One
     // left off is not on a session's PATH or in its view of the store, and
     // aerie refuses it by this setting's name. Filled by rnFillTools.
     tools: formBox({state: RN_STATE, fields: [
       `<div class="fcell fwide" id="rnToolsField">
         <label id="rnToolsLabel">Its sessions use<span class="help" data-help="what a session here has on its PATH and in its view of the toolchain store; one left off is not there for it, and aerie says this setting is why. A session started after the save takes it" tabindex="0">?</span></label>
         <div class="lbox" id="rnTools" role="group" aria-labelledby="rnToolsLabel"></div>
-        <div class="hint" id="rnToolsHint">Shipped toolchains start on and tool packs off: a pack an administrator adds reaches no space until it is ticked here. A coding agent is switched under Coding agents.</div></div>`,
+        <div class="hint" id="rnToolsHint">Lists what is installed on its node: the Library installs more. A toolchain AerieOS packages is on here once it is installed; a tool pack an administrator adds is off until it is ticked. A coding agent is switched under Coding agents.</div></div>`,
       // The agent skills its sessions are given: AerieOS's own, on unless
       // left unticked, and each pack that is its skills alone, off until
       // ticked. A tool pack that also carries skills is a row above, and

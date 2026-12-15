@@ -1759,9 +1759,11 @@ settings (below). The briefing names the two verbs and the setting's value.
 
 ## What a space's sessions can use
 
-Each space's **Settings → Toolchains and skills** lists every toolchain installed on
-its node, shipped ones and packs alike. Shipped toolchains start on, packs
-off. A coding agent's pack is not in that list: it is switched under the
+Each space's **Settings → Toolchains and skills** lists every toolchain
+installed on its node, the ones AerieOS packages and added packs alike. A
+new node has none: the Library installs them. One AerieOS packages is on
+for a space once it is installed; an added pack is off until the space
+ticks it. A coding agent's pack is not in that list: it is switched under the
 space's **Coding agents**, and is in a session's view unless the space
 left that agent unticked. A toolchain left off is:
 
