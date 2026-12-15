@@ -272,6 +272,7 @@ class Kinds(sdkstore.KitCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual((self.s.read("cmd", "copied"), self.s.read("cmd", "ran-how")), ("forty-two", "run=yes\n"))
         self.assertEqual(self.receipt("cmd")[7], "cut")
+        self.assertEqual(self.receipt("cmd")[1], self.data_sha, "and its receipt is under that download")
         # With no download of its own, it is held by what it declares, and its directory says so.
         self.assertEqual(self.s.read("cmd", ".bb-verified"), f"sha256\t{self.data_sha}\twhat its entry declares for each of its 1 downloads\n")
         # One that fails behind the cut says where to look.

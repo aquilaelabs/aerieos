@@ -1836,6 +1836,8 @@ sdk_install_git() {
 SDK_DECLARED=""
 # The directory whose own download was checked in this run (sdk_verify_download).
 SDK_OWN_HELD=""
+# The sha256 the first download an entry declared was held to, in this run.
+SDK_DECLARED_HELD=""
 sdk_declared() {
     local what="$1" d="$2" plan tag net online wrote
     SDK_CUT=()
@@ -1902,6 +1904,7 @@ sdk_https_only() {
 sdk_fetch_declared() {
     local what="$1" d="$2" plan tag url want to tmp got sig keys sigf keyring signer kd n=0 first="" by=""
     if [ "$#" -ge 3 ]; then plan="$3"; else plan="$(sdk_meta declared "$what")"; fi
+    SDK_DECLARED_HELD=""
     # On a descriptor of its own: nothing a line runs can read the rest.
     while IFS=$'\037' read -r tag url want to sig keys <&3; do
         case "$tag" in
@@ -1966,6 +1969,7 @@ sdk_fetch_declared() {
         mv -f "$tmp" "${d}/${to}"
         n=$((n + 1))
         if [ "$n" = 1 ]; then first="$want"; by="${signer:-a key of its publisher}"; fi
+        [ "$n" != 1 ] || SDK_DECLARED_HELD="$want"
     done 3<<< "$plan"
     # An entry with no download of its own (a command over what it
     # declares) is held by these alone: DIR keeps that it was, by the first
@@ -2284,7 +2288,9 @@ sdk_install_command() {
             ln -sfn "${rel:-$exe}" "$at"
         fi
     fi
-    sdk_declared_done "$what" "$d" ""
+    # ...under the first download it declared, where it declared any: a
+    # command has no download of its own for its receipt to name.
+    sdk_declared_done "$what" "$d" "$SDK_DECLARED_HELD"
     log "${what} ready at ${d}"
 }
 
