@@ -4420,13 +4420,30 @@
           }
         ]
       },
+      "system": {
+        "apt": [
+          "gcc",
+          "libc6-dev"
+        ],
+        "dnf": [
+          "gcc",
+          "glibc-devel"
+        ],
+        "pacman": [
+          "gcc"
+        ],
+        "zypper": [
+          "gcc",
+          "glibc-devel"
+        ]
+      },
       "terms": [
         {
           "label": "Rust's licenses (MIT or Apache 2.0)",
           "url": "https://www.rust-lang.org/policies/licenses"
         }
       ],
-      "rev": 3
+      "rev": 4
     },
     {
       "name": "swift",
