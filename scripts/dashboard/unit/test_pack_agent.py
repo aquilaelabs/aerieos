@@ -325,6 +325,16 @@ class APluginAgent(unittest.TestCase):
             f.flush()
             self.assertEqual(subprocess.run(["bash", "-n", f.name], capture_output=True, check=False).returncode, 0)
 
+    def test_a_way_of_taking_the_briefing_this_build_lacks_is_said_in_the_terminal(self):
+        import agentwords
+        self.assertEqual(self.h._BRIEFING_HOWS, agentwords.BRIEFING)
+        row = dict(self.h.agentids.row("claude"))
+        odd = {**row, "launch": {**row["launch"], "briefing": {"how": "pipe-from-later"}}}
+        with mock.patch.object(self.h.agentids, "row", lambda _a: odd):
+            lines = self.h.launch_lines("claude", "/c", "/t")
+        self.assertIn("does not know how Claude takes its briefing (pipe-from-later)", lines)
+        self.assertNotIn("does not know how", self.h.launch_lines("claude", "/c", "/t"))
+
     def test_a_space_s_agent_with_no_model_listed_still_writes_a_launcher_a_shell_reads(self):
         row = dict(self.h.agentids.row("claude"))
         with mock.patch.object(self.h.agentids, "row", lambda _a: {**row, "models": [], "efforts": []}):

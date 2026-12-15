@@ -1038,6 +1038,9 @@ def _launch(agent):
     return row, row.get("launch") if isinstance(row.get("launch"), dict) else {}
 
 
+# The ways an agent takes its briefing that this build hands one over by
+# (agentwords.BRIEFING, which a manifest is held to when it is kept).
+_BRIEFING_HOWS = ("none", "flag-file", "flag-text", "arg-json", "dir-env", "env-file", "hook", "config")
 # A model's or an effort's name as a launcher's line may hold it bare.
 _PLAIN_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119}")
 
@@ -1270,6 +1273,15 @@ def launch_lines(agent, cache, tdir):
         # The folder it reads its instructions file from, which bb-tty made
         # for this start and named in the environment.
         seg["briefing"].append(f"export {b['env']}={q(env[b['env']])}")
+    # A way of taking the briefing this build does not know (a pack written
+    # for a later one): the session would start without the space's rules,
+    # roadmap and bugs and nobody would be told. Said in its terminal, and
+    # held there long enough to be read.
+    if b.get("how") and b["how"] not in _BRIEFING_HOWS:
+        seg["briefing"].append("echo " + q(f"AerieOS does not know how {row.get('name') or agent} takes its briefing "
+                                           f"({str(b['how'])[:40]}): this session starts without the space's rules, roadmap "
+                                           "and bugs. Update AerieOS, or keep the pack at a version written for this one.") + " >&2")
+        seg["briefing"].append("sleep 6")
     out = pick + [line for k in ORDER for line in seg[k]]
     return "".join(line + "\n" for line in out)
 
