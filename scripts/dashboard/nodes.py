@@ -7496,9 +7496,10 @@ def host_exec_ok(type, spec):
 K3S_CA_READ = ("cat", "/var/lib/rancher/k3s/server/tls/server-ca.crt")
 
 
-# Whether a container answers on its node's loopback: a TCP connect
-# to 127.0.0.1 on each port, then an HTTP GET of the path on the ones that
-# took it, one JSON line a port. Run on the node by its agent, as the
+# Whether a container answers on its node: a TCP connect to each port on
+# the loopback, or on the machine's own address where the port is
+# published there alone (a service bound to the node's address), then an
+# HTTP GET of the path on the ones that took it, one JSON line a port. Run on the node by its agent, as the
 # agent's user, read-only: it opens a connection and reads a status line.
 # Fixed here, word for word, so a hosting-only node accepts this and no
 # other program (host_exec_ok), and nothing a caller sends reaches it but
@@ -7506,16 +7507,23 @@ K3S_CA_READ = ("cat", "/var/lib/rancher/k3s/server/tls/server-ca.crt")
 PROBE = (
     "import json,socket,sys,time,urllib.request,urllib.error\n"
     "path=sys.argv[1]\n"
+    "hosts=['127.0.0.1']\n"
+    "try:\n"
+    " u=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);u.connect(('192.0.2.1',9));hosts.append(u.getsockname()[0]);u.close()\n"
+    "except OSError:\n"
+    " pass\n"
     "for p in sys.argv[2:]:\n"
     " o={'port':int(p),'open':False,'http':None,'ms':None,'error':''}\n"
     " t=time.time()\n"
-    " try:\n"
-    "  socket.create_connection(('127.0.0.1',int(p)),3).close();o['open']=True\n"
-    " except OSError as e:\n"
-    "  o['error']=str(e)[:120]\n"
+    " h=hosts[0]\n"
+    " for h in hosts:\n"
+    "  try:\n"
+    "   socket.create_connection((h,int(p)),3).close();o['open']=True;o['error']='';break\n"
+    "  except OSError as e:\n"
+    "   o['error']=o['error'] or str(e)[:120]\n"
     " if o['open']:\n"
     "  try:\n"
-    "   r=urllib.request.urlopen('http://127.0.0.1:%s%s'%(p,path),timeout=5);o['http']=r.status\n"
+    "   r=urllib.request.urlopen('http://%s:%s%s'%(h,p,path),timeout=5);o['http']=r.status\n"
     "  except urllib.error.HTTPError as e:\n"
     "   o['http']=e.code\n"
     "  except Exception as e:\n"
