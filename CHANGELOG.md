@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A node whose agent has gone quiet is said one way on every page, refusal and command: it is not answering, where some said its agent was not dialing in, offline or not connected (b164b31)
+
 ### Fixed
 
 - A long OpenCode conversation (an export over 32 MB) shows its newest messages in the Sessions view, where it read as nothing said yet (648bec5)
