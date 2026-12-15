@@ -12,9 +12,17 @@ carries a note per node.
 What is not asked: a service whose image is named by its digest, a service
 built from code, and an image the node has never pulled (Up pulls it; there
 is nothing to compare). The tag beside a digest is not what runs, so a
-newer build of it is no update: such an image moves when its entry names
-another digest (containers.entry_moved: the app a container was made from,
-a service of AerieOS's), and the row's Update writes that one first.
+newer build of it is no update for a container somebody wrote: such an
+image moves when its entry names another digest (containers.entry_moved:
+the app a container was made from, a service of AerieOS's), and the row's
+Update writes that one first.
+
+A container made from a Library app is asked about all the same
+(pinned_images): its image is held by the digest its app named, with the
+tag beside it, and the registry is asked what that tag serves now. Another
+digest is a newer image of the same tag, kept apart from the rest
+(`pinned`), and the row's Update writes it into the compose file in place
+of the one it runs (containers.moves).
 
 AerieOS's own image is held to more than its registry: a registry's
 tag is whatever was last pushed under it, and each AerieOS release names the
@@ -68,7 +76,7 @@ def _load():
     try:
         d = json.loads(_file().read_text())
         return d if isinstance(d, dict) else {}
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, TypeError):
         return {}
 
 
@@ -106,6 +114,22 @@ def registry_images(project, instance):
         return []
     return sorted((name, str(sv["image"])) for name, sv in devapp._services(cfg).items()
                   if sv.get("image") and not sv.get("build") and parse_ref(sv["image"]))
+
+
+def pinned_images(project, instance):
+    """The image references of a container made from a Library app that
+    carry a tag and a digest, as its compose file writes them: the ones
+    whose tag the registry is asked about. [] for any other container."""
+    import containers
+    import packformat
+    if instance != devapp.MAIN or not containers.made_from_app(project):
+        return []
+    out = []
+    for ref in packformat.compose_images(containers._compose_of(project)):
+        parts = packformat.image_parts(ref)
+        if parts and parts["tag"] and parts["digest"]:
+            out.append(ref)
+    return out
 
 
 def local_digests(image):
@@ -146,14 +170,18 @@ def release_image(image, memo=None):
 
 
 def check_instance(project, instance, memo=None):
-    """{"at", "behind": [{service, image, to}], "said": [sentence], "error"}
-    for one instance, asked on its node. A behind row of AerieOS's own image
+    """{"at", "behind": [{service, image, to}], "pinned": [{image, to}],
+    "said": [sentence], "error"} for one instance, asked on its node.
+    `pinned` is each image an app's container holds by a digest whose tag
+    serves another now: the reference as its file writes it, and the digest
+    served. A behind row of AerieOS's own image
     carries `signed`, the image by the digest its release names and whose
     release it is; `said` is what a person must be told that is no update:
     a tag that serves another image than the newest signed release names,
     or a newer image the tag serves while no signed release can be read to
     name one, since the registry's word alone is nobody's."""
-    behind, errors, said = [], [], []
+    import packformat
+    behind, errors, said, pinned = [], [], [], []
     with devapp.on_node(devapp._instance_node(project, instance)):
         for service, image in registry_images(project, instance):
             have = local_digests(image)
@@ -177,7 +205,13 @@ def check_instance(project, instance, memo=None):
             elif want and want not in have:
                 behind.append({"service": service, "image": image, "to": want}
                               | ({"signed": f"{own['tag']}'s own image, {own['signed']}"} if own else {}))
-    return {"at": int(time.time()), "behind": behind, "said": said, "error": "; ".join(errors)[:400]}
+        for image in pinned_images(project, instance):
+            want, err = remote_digest(packformat.image_said(image))
+            if err:
+                errors.append(f"{packformat.image_said(image)}: {err}")
+            elif imageregistry.DIGEST.fullmatch(want or "") and want != packformat.image_digest(image):
+                pinned.append({"image": image, "to": want})
+    return {"at": int(time.time()), "behind": behind, "pinned": pinned, "said": said, "error": "; ".join(errors)[:400]}
 
 
 def check(node=None):
@@ -216,7 +250,7 @@ def check(node=None):
     finally:
         with _lock:
             _checking["on"] = False
-    return {"ok": True, "checked": len(out), "behind": sum(1 for v in out.values() if v["behind"])}
+    return {"ok": True, "checked": len(out), "behind": sum(1 for v in out.values() if v["behind"] or v["pinned"])}
 
 
 def of(name):
@@ -234,7 +268,7 @@ def forget(name):
     with _lock:
         d = _load()
         if name in d:
-            d[name] = dict(d[name], behind=[])
+            d[name] = dict(d[name], behind=[], pinned=[])
             write_json(_file(), d)
 
 
@@ -244,9 +278,10 @@ def attention(node_name, allowed=None, entries=()):
     keeps the containers of the projects this account may act on: a row of
     another project's updates is news about containers it cannot touch, and
     names what it may not see. `entries` are the
-    containers held by a digest whose entry names another now
-    (containers.entries_behind): no registry is asked about those, and
-    they are on the same row, since Update on the same page moves both."""
+    containers held by a digest that Update would move
+    (containers.entries_behind): to the one their entry names now, or to
+    the one their tag serves (`pinned`, which is read there and not here).
+    They are on the same row, since Update on the same page moves both."""
     by = {}
     for name, v in _load().items():
         if name.startswith("_") or not (v or {}).get("behind"):

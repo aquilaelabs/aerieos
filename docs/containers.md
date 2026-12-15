@@ -542,17 +542,41 @@ Rebuild is what moves that, and it is ghosted until the code has moved. An
 image never pulled is pulled by Up, and a private one says the registry
 would not answer.
 
-An image run by its digest (`name:tag@sha256:...`) is not asked about
-either: the tag beside a digest is not what runs, so a newer build of that
-tag is no update. For such a container Update means that its entry names
-another image: the app it was made from, once the catalog pins a newer
-definition of it and the Library has kept that, or, for the model router,
-the image this AerieOS names. Its row then says the image with the first
-digits of the digest it would move to, and Update writes that reference
-into its compose file's image line, leaving the rest of the file and its
-environment as they were, then pulls and starts it again. nginx's is its
-own page's and row's, and the scanners' their page's. A container you wrote
-by hand with a bare tag keeps the registry's check. A
+An image you wrote by its digest (`name:tag@sha256:...`) is not asked
+about either: the tag beside a digest is not what runs, so a newer build of
+that tag is no update. For the model router Update means that this AerieOS
+names another image for it. nginx's is its own page's and row's, and the
+scanners' their page's. A container you wrote by hand with a bare tag keeps
+the registry's check.
+
+A container made from a Library app runs each image by the digest the
+app's definition named, with its tag beside it, and has two places a newer
+one comes from. The catalog's pin: once the catalog pins a newer definition
+of the app and the Library has kept that, the container's entry names
+another image. The registry: the same check asks what the image's tag
+serves now, and another digest than the one the container runs is a newer
+image of the same version, which the container may take at once, with no
+wait for the catalog to pin it. Its row says the image and which of the
+two Update would take, `(the catalog's pin)` or `(from its registry)`:
+
+- an entry that names another tag is the catalog's move to another
+  version, and is what Update takes;
+- otherwise the digest the tag serves now, where the last check found
+  another than the one it runs. Where the entry names that same digest it
+  is said as the catalog's pin;
+- otherwise the entry's digest.
+
+Update writes that reference (`name:tag@sha256:...`, so the container is
+still held by a digest) into its compose file's image line, leaving the
+rest of the file and its environment as they were, then pulls and starts
+it again. A digest taken from the registry is kept on the container's own
+record (`taken` in the `app.json` beside its compose file). While the
+container runs it, a pin the catalog makes later of the same tag under
+another digest is not offered and is not written by Configure's newer
+definition either, unless a check finds the registry serving that digest:
+the registry served the container's after that pin was read, so the pin
+would put an older image back. A registry that cannot be read says so on
+the row and offers nothing from itself. A
 space's container is named whatever its owner wants: Send to Docker
 offers the space's name and the compose file's folder or variant, and the
 Edit dialog renames it while it is down, its record carrying the name while

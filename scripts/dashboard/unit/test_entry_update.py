@@ -4,9 +4,11 @@ from, as the Library holds it now, or the service of AerieOS's it is. A
 kept app takes the catalog's newer definition when the signed index pins
 another commit of it (nasapps.refresh); the row then says the image with
 the short digest it would move to, Update moves the compose file's image
-lines and nothing else of it, and the registry is not asked about an image
-held by its digest. A container somebody wrote by hand keeps the
-registry's check."""
+lines and nothing else of it. A container made from an app is offered the
+newer image its registry serves for the same tag too (containers.moves),
+which its Update writes by digest and keeps on the container's own record.
+A container somebody wrote by hand keeps the registry's check, and its
+image held by a digest is not asked about."""
 import json
 import os
 import sys
@@ -53,8 +55,12 @@ class Moved(unittest.TestCase):
 class Row(unittest.TestCase):
     """What a container's row is offered, and what its Update writes."""
 
-    def app(self, compose=ENTRY, made=MADE, snap=SNAP):
+    def app(self, compose=ENTRY, made=MADE, snap=SNAP, served=None):
+        """`served` is what the last check of the registry found: {an image
+        reference of the file: the digest its tag serves now}."""
+        checked = {"pinned": [{"image": ref, "to": to} for ref, to in (served or {}).items()]}
         for target, name, value in ((containers, "app_of", lambda name: snap), (containers, "_compose_of", lambda name: made),
+                                    (devapp, "_pname", lambda p, i=devapp.MAIN: p), (imagecheck, "of", lambda name: checked),
                                     (nasapps, "_all", lambda: {"site": {"compose": compose}} if compose else {}),
                                     (devapp, "owner_of", lambda p, i: ""), (devapp, "is_file_source", lambda p: True)):
             p = mock.patch.object(target, name, value)
@@ -101,7 +107,7 @@ class Row(unittest.TestCase):
         self.assertEqual(containers.repin("mine"), {})
         self.assertEqual(imagecheck.parse_ref("ex/web:2"), (imagecheck.imageregistry.DEFAULT_HOST, "ex/web", "2"), "its tag is still asked of its registry")
 
-    def test_the_registry_is_not_asked_about_an_image_held_by_its_digest(self):
+    def test_the_registry_is_not_asked_by_tag_about_an_image_held_by_its_digest(self):
         class Devapp:
             def _config(self, project, instance):
                 return {}
@@ -122,6 +128,107 @@ class Row(unittest.TestCase):
         with mock.patch.object(containers, "update_container", lambda *a: {"error": "compose will not read that"}), \
                 mock.patch.object(devapp, "read_env", lambda name, inst: ""):
             self.assertEqual(containers.repin("site-1"), {"error": "compose will not read that"})
+
+
+class Registry(Row):
+    """A container made from an app takes the newer image its registry
+    serves for the tag it runs, with no wait for the catalog."""
+
+    WEB = f"ex/web:2@{A}"
+
+    def said(self, name="site-1"):
+        return [containers.move_said(m) for m in containers.moves(name).values()]
+
+    def test_the_registry_s_newer_image_is_offered_while_the_entry_names_what_it_runs(self):
+        self.app(compose=MADE, served={self.WEB: C})
+        self.assertEqual(containers.moves("site-1"), {self.WEB: {"to": f"ex/web:2@{C}", "from": "registry"}})
+        self.assertEqual(self.said(), ["ex/web:2 (from its registry)"])
+        self.app(compose=MADE)
+        self.assertEqual(containers.moves("site-1"), {}, "the tag serves what it runs")
+
+    def test_the_catalog_s_pin_is_said_where_it_is_what_would_be_taken(self):
+        self.app()
+        self.assertEqual(containers.moves("site-1"), {self.WEB: {"to": f"ex/web:2@{B}", "from": "catalog"}})
+        self.assertEqual(self.said(), ["ex/web:2 (the catalog's pin)"])
+        self.app(served={self.WEB: B})
+        self.assertEqual(containers.moves("site-1")[self.WEB]["from"], "catalog", "the registry serves the digest the entry names")
+        self.app(served={self.WEB: C})
+        self.assertEqual(containers.moves("site-1"), {self.WEB: {"to": f"ex/web:2@{C}", "from": "registry"}},
+                         "the tag serves a newer one than the entry was pinned at")
+        self.app(compose=MADE.replace(f"ex/web:2@{A}", f"ex/web:3@{B}"), served={self.WEB: C})
+        self.assertEqual(containers.moves("site-1"), {self.WEB: {"to": f"ex/web:3@{B}", "from": "catalog"}},
+                         "another tag is the catalog's move to another version, whatever the old tag serves")
+
+    def test_what_the_check_said_of_another_file_s_reference_moves_nothing(self):
+        self.app(compose=MADE, served={f"ex/web:2@{B}": C, "ex/web:2": C})
+        self.assertEqual(containers.moves("site-1"), {})
+        with mock.patch.object(imagecheck, "of", lambda name: {"pinned": [{"image": self.WEB, "to": "sha256:short"}, "junk", {"image": 4}]}):
+            self.assertEqual(containers.moves("site-1"), {}, "an answer that is no digest is not written")
+
+    def test_a_service_and_a_written_container_are_not_offered_the_registry_s(self):
+        self.app(compose=MADE, snap=None, served={self.WEB: C})
+        self.assertEqual(containers.moves("mine"), {})
+        self.app(compose=MADE, served={self.WEB: C})
+        with mock.patch.object(devapp, "owner_of", lambda p, i: devapp.SYSTEM), mock.patch.object(containers, "entry_moved", lambda n, k=None: {}):
+            self.assertEqual(containers.moves("site-1"), {})
+
+    def update(self, name="site-1"):
+        """Update's first half, with what it wrote: (answer, [compose], [app record])."""
+        wrote, kept = [], []
+        with mock.patch.object(containers, "update_container", lambda name, text, env: wrote.append(text) or {"ok": True}), \
+                mock.patch.object(containers, "keep_app", lambda name, snap: kept.append(snap)), \
+                mock.patch.object(devapp, "read_env", lambda name, inst: "PORT=8080\n"):
+            return containers.repin(name), wrote, kept
+
+    def test_update_writes_the_digest_the_registry_serves_and_keeps_it_on_the_container_s_record(self):
+        self.app(compose=MADE, served={self.WEB: C})
+        got, wrote, kept = self.update()
+        self.assertEqual((got, wrote), ({}, [MADE.replace(f"ex/web:2@{A}", f"ex/web:2@{C}")]), "name:tag@sha256, the rest of the file as it was")
+        self.assertEqual(kept, [SNAP | {"taken": {"ex/web": {"tag": "2", "digest": C}}}])
+
+    def test_a_later_entry_move_does_not_put_an_older_digest_back(self):
+        took = SNAP | {"taken": {"ex/web": {"tag": "2", "digest": C}}}
+        runs = MADE.replace(f"ex/web:2@{A}", f"ex/web:2@{C}")
+        self.app(compose=ENTRY, made=runs, snap=took)
+        self.assertEqual(containers.entry_moved("site-1"), {f"ex/web:2@{C}": f"ex/web:2@{B}"}, "the entry names another digest")
+        self.assertEqual(containers.moves("site-1"), {}, "which the registry served before the one it runs")
+        self.assertEqual(self.update(), ({}, [], []))
+        with mock.patch.object(devapp, "_load", lambda: {"site-1": {devapp.MAIN: {"source": "file"}}}), \
+                mock.patch.object(devapp, "_instance_node", lambda p, i: "n1"), \
+                mock.patch.object(containers, "_behind", {"key": None, "names": (), "nids": (), "rows": []}):
+            self.assertEqual(containers.entries_behind(), [], "and the bell says nothing of it")
+        # The registry serves the entry's digest now: it is the newer one.
+        self.app(compose=ENTRY, made=runs, snap=took, served={f"ex/web:2@{C}": B})
+        self.assertEqual(containers.moves("site-1"), {f"ex/web:2@{C}": {"to": f"ex/web:2@{B}", "from": "catalog"}})
+        got, wrote, kept = self.update()
+        self.assertEqual((wrote, kept), ([ENTRY], [SNAP]), "taken from its entry, its own record of the image is let go")
+        # The entry moved to another version: the catalog's, as ever.
+        self.app(compose=MADE.replace(f"ex/web:2@{A}", f"ex/web:3@{B}"), made=runs, snap=took)
+        self.assertEqual(containers.moves("site-1")[f"ex/web:2@{C}"], {"to": f"ex/web:3@{B}", "from": "catalog"})
+        # A record of another digest than the file runs holds nothing.
+        self.app(compose=ENTRY, made=MADE, snap=took)
+        self.assertEqual(containers.moves("site-1")[self.WEB]["from"], "catalog")
+
+    def test_a_record_that_is_not_one_is_read_as_none(self):
+        self.assertEqual(containers.taken_of({"taken": {"ex/web": {"tag": "2", "digest": "sha256:no"}, "x": 3, 4: {}, "y": {"tag": "", "digest": A}}}), {})
+        self.assertEqual(containers.taken_of({"taken": ["ex/web"]}), {})
+        self.assertEqual(containers.taken_of(SNAP), {}, "a record from before any was taken")
+        self.assertEqual(containers.taken_of(None), {})
+
+    def test_the_app_s_newer_definition_keeps_an_image_taken_from_the_registry(self):
+        took = SNAP | {"taken": {"ex/web": {"tag": "2", "digest": C}}}
+        runs = MADE.replace(f"ex/web:2@{A}", f"ex/web:2@{C}")
+        newer = ENTRY + "    restart: always\n"
+        self.app(made=runs, snap=took)
+        self.assertEqual(containers.held_images("site-1", newer), (newer.replace(B, C), {"ex/web": {"tag": "2", "digest": C}}),
+                         "the definition's other lines are taken, the image it runs is kept")
+        self.app(made=runs, snap=took, served={f"ex/web:2@{C}": B})
+        self.assertEqual(containers.held_images("site-1", newer), (newer, {}), "the registry serves the definition's digest now")
+        self.app(made=runs, snap=took)
+        other = newer.replace(f"ex/web:2@{B}", f"ex/web:3@{B}")
+        self.assertEqual(containers.held_images("site-1", other), (other, {}), "another tag is another version")
+        self.app(made=MADE, snap=SNAP)
+        self.assertEqual(containers.held_images("site-1", newer), (newer, {}), "nothing was taken from the registry")
 
 
 class Service(unittest.TestCase):
