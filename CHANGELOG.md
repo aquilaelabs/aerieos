@@ -11,6 +11,8 @@
 - Cards and List beside a page's search mean the same everywhere: on the Spaces page the switch (it said Full and Compact) now draws a list, one space to a line with its node, its session and its repositories, as the Library, Containers and VMs pages do (f5ac96d)
 - A sign-in from the page shows that it is going: a clock beside what it waits for, what to press when a link is slow to come, and Signed in, reading the account once it took, where the card went quiet and then showed Sign in again for a moment (08a5d3a)
 - The services and the toolchains a release carries are held to the same proof as the catalog's entries: each service is walked on a running install before a cut, each shipped toolchain's recipe is the one the catalog proved, and one nobody has proven (xcodes, which installs on a Mac alone) is listed and installed only with dev features on (c8b2552)
+- Add your own takes a pack from a git repository: pasting a manifest or uploading its files is now a dev feature, off unless dev features are on. A pack added that way before stays as it is; a new one, or a new version of it, comes from a repository (7827f75)
+- Remove of a sideloaded pack is no longer refused while a node still has it installed: its recipe leaves the Library, and each installed copy stays, keeps working and is listed under Installed until it is uninstalled there (7827f75)
 
 ### Fixed
 
