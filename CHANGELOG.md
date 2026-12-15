@@ -32,10 +32,14 @@
 - Signing in to Claude from the page waited on a link Claude had already printed, when the link started at claude.ai; the page reads it (08a5d3a)
 - A toolchain installed only from the downloads its entry declares (the language servers) now says on its Installed row how they were checked (ec7acd9)
 - A probe of a node's nginx (aerie devapp probe, the Containers page) is no longer refused for publishing no port: it is asked on the ports it holds on the node (2bad746)
+- A member of a space saw the owner's first session of an agent there and never a second one running beside it; every one is listed (49a91fe)
+- Rust could build nothing in a session: cargo run on a new project ended with linker cc not found, since its entry asked for no C compiler. It names gcc and the C library's headers as system packages, and installs take the new recipe from the catalog (5ee12de)
+- A probe of a service published on its node's own address and not on loopback (the model router, k3s), or of an app on the machine's own network, said the port was shut while the service answered; the probe asks where it is published (fa6b0c1)
 
 ### Security
 
 - A pack's coding agent could name a person's own files as its own (a rules file at .ssh/config, hooks in .bashrc, a key as what its sign-out removes) and each was written at every start; every path an agent names is now held inside its own folder, and a pack that names one elsewhere is refused at install (a5ee8ea)
+- The owner's session token on a node was not cut when their last session there ended, and stood until it ran out twelve hours later; it is cut at the end, as a member's is (49a91fe)
 
 ## 0.9.0-dev.7385: 2026-12-14
 
