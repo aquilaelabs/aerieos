@@ -175,9 +175,7 @@ const PB_TABLE = {
     "agent.hooks.document", "agent.hooks.payload", "agent.hooks.answers", "agent.hooks.matchers", "agent.hooks.log", "agent.hooks.background",
     "agent.hooks.events.recall", "agent.hooks.events.asking", "agent.hooks.events.start", "agent.hooks.tools.grep",
     "agent.hooks.plan", "agent.hooks.prompt_fires", "agent.hooks.home_env", "agent.hooks.home", "agent.hooks.keep",
-    "agent.efforts", "agent.model_from", "agent.state_from", "agent.title", "agent.pasted", "agent.log", "agent.page", "agent.mcp", "agent.plugins",
-    "agent.install", "agent.update_job", "agent.login_job", "agent.logout_job", "agent.latest_url", "agent.reported",
-    "agent.state", "agent.tool", "agent.rev", "agent.guards"
+    "agent.efforts", "agent.model_from", "agent.state_from", "agent.title", "agent.pasted", "agent.log", "agent.page", "agent.mcp", "agent.plugins"
   ],
   "blank": {
     "tool": {"platforms": ["linux/amd64", "linux/arm64"], "format": 7, "framework": "7.10"},
@@ -803,9 +801,14 @@ function packBuilderMount(host, ui, start = null){
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  host.oninput = host.onchange = e => {
+  // A file picked is a change; everything typed, ticked or chosen is an input.
+  host.onchange = e => {
+    const el = e.target;
+    if (el.dataset && el.dataset.pbfilein !== undefined){ take(el.files[0]); el.value = ""; }
+  };
+  host.oninput = e => {
     const el = e.target, ds = el.dataset || {};
-    if (ds.pbfilein !== undefined){ if (e.type === "change"){ take(el.files[0]); el.value = ""; } return; }
+    if (ds.pbfilein !== undefined) return;
     read = "";
     if (ds.pbtext !== undefined){
       let doc = null;

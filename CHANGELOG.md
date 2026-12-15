@@ -4,6 +4,10 @@
 
 ### Added
 
+- The Library's Add your own has Build a pack: one form that writes a toolchain, a tool pack, a coding agent or a Docker app, checked as it is typed by the validator an Add runs, with what the catalog would still ask said beside it. It installs nothing: it hands over the pack's files as a zip for a repository of your own, and a small pointer file that says where they are (e77a4d5)
+- Add your own takes a folder and a commit beside the repository, and the builder's pointer file, which fills all three. Where the pointer's copy of the manifest is not the repository's at that commit, the dialog says which keys differ before Add, and what is kept is the repository's (e77a4d5)
+- Check for updates reads the repository of every sideloaded pack at once: a card whose repository has a newer commit says so, and Manifest update on it shows what that commit fetches and runs before it is kept (e77a4d5)
+- A sideloaded pack kept from a public repository offers Submit to the catalog in its Details, which opens the catalog's form with its repository and folder filled in, and the pointer file that form takes (e77a4d5)
 - The Library lists a catalog entry only at a pin that was proven by a walk on a running AerieOS, once the catalog records proofs: a newer pin nobody has walked is left for the proven one, and an entry never proven is not listed. An install started with the dev switch lists them too, marked unproven (03b5314)
 - Pack framework 7.10, for whoever writes a pack: a toolchain or a tool pack can show itself working with `use` in its bbtool.json (one to four real uses, each the files it starts from, the words it runs and what it prints, run in a session after the install by the walk that proves an entry), and a Docker app can say how to tell it is working with `check` in its bbapp.json (a path and the statuses that mean it answers, a port that takes a connection, or a sentence for an app that answers nothing); both are optional, and an AerieOS from before them takes the entry and leaves them out (2e779ec)
 

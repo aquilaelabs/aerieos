@@ -87,6 +87,12 @@ def drawn(defs):
     return out
 
 
+# What packformat.KEYS still knows of an agent AerieOS shipped before every
+# agent was a pack (it says so beside them): words of a recipe and jobs no
+# pack has, so no form draws these and nobody writes them by hand.
+GONE = tuple("agent." + k for k in ("install", "update_job", "login_job", "logout_job", "latest_url", "reported", "state", "tool", "rev", "guards"))
+
+
 def under(path, head):
     return path == head or path.startswith((head + ".", head + "[]"))
 
@@ -96,7 +102,8 @@ class Table(unittest.TestCase):
         self.t = table()
 
     def test_every_key_of_the_format_is_a_field_or_left_to_hand_editing(self):
-        keys, fields = key_paths(), drawn(self.t["tool"])
+        keys, fields = [k for k in key_paths() if k not in GONE], drawn(self.t["tool"])
+        self.assertEqual([k for k in GONE if k not in key_paths()], [], "GONE names a key the format no longer knows")
         hand = self.t["hand"] + self.t["auto"]
         lost = [k for k in keys if k not in fields and not any(under(k, h) for h in hand)]
         self.assertEqual(lost, [], "packformat.KEYS names keys the pack builder neither draws nor lists under hand: "
