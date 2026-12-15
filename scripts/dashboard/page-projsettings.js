@@ -532,6 +532,12 @@ function rnLoadTools(p){
     rnFillTools();
   });
 }
+// What a pack's row calls it: a tool pack, one that also carries agent
+// skills, or a pack that is its skills alone, with how many.
+function rnPackSaid(pack){
+  const n = (pack.skills || []).length, skills = n === 1 ? "one agent skill" : `${n} agent skills`;
+  return pack.kind === "skills" ? `skills pack, ${skills} for its sessions` : n ? `tool pack with ${skills}` : "tool pack";
+}
 function rnFillTools(){
   const box = $("rnTools");
   if (!box || rnToolsList === null) return;
@@ -541,7 +547,7 @@ function rnFillTools(){
   const row = (i, attr, ticked, sub) => lrow(i.name, i.label, sub, ticked).replace("<input ", `<input ${attr} `);
   drawHTML(box, shipped.map(i => row(i, "data-shipped", !off.has(i.name), i.version || "installed"))
     .concat(packs.map(i => row(i, "data-pack", on.has(i.name),
-      `tool pack, added by ${i.pack.by || "an administrator"}${i.installed ? "" : "; not installed on its node yet"}`))).join("")
+      `${rnPackSaid(i.pack)}, added by ${i.pack.by || "an administrator"}${i.installed ? "" : "; not installed on its node yet"}`))).join("")
     || `<div class="hint">nothing is installed on its node yet</div>`);
   box.querySelectorAll("input").forEach(i => i.onchange = () => rnBars());
   rnSpaceRelock();

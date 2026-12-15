@@ -1,0 +1,134 @@
+"""Agent skills a pack carries (framework 7.11): the manifest lists them by
+name, a pack that is its skills alone says kind skills and names no verb,
+a coding agent's manifest names the folder its program reads skills from,
+the briefing names a space's skills with the rule for a disagreement, and
+the root helper binds each into that folder of the session's view."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+import agentwords  # noqa: E402
+import packformat  # noqa: E402
+import preamble  # noqa: E402
+import toolpacks  # noqa: E402
+
+KEPT = HERE / "packformat" / "7" / "dunnock.json"
+
+
+def kept():
+    return json.loads(KEPT.read_text())
+
+
+class Manifest(unittest.TestCase):
+    def test_a_pack_that_is_its_skills_alone_validates_with_no_verb(self):
+        clean, errors = toolpacks.validate(kept())
+        self.assertEqual(errors, [])
+        self.assertEqual(clean["kind"], "skills")
+        self.assertEqual([k["name"] for k in clean["skills"]], ["reading-a-review", "answering-a-review"])
+        self.assertEqual(clean["verbs"], {})
+        self.assertEqual(packformat.kind_of(kept()), "skills")
+        self.assertTrue(packformat.packed(kept()))
+
+    def test_a_tool_pack_carries_skills_beside_its_verbs(self):
+        m = {**kept(), "verbs": {"sort": {"about": "Sort a review.", "run": ["{dir}/bin/sort"]}}}
+        del m["kind"]
+        clean, errors = toolpacks.validate(m)
+        self.assertEqual(errors, [])
+        self.assertEqual((clean["kind"], len(clean["skills"])), ("pack", 2))
+
+    def test_what_is_refused(self):
+        said = lambda **over: toolpacks.validate({**kept(), **over})[1]  # noqa: E731
+        self.assertTrue(any("framework 7.11" in e for e in said(framework="7.10")))
+        m = kept()
+        del m["skills"]
+        self.assertTrue(any("lists none under skills" in e for e in toolpacks.validate(m)[1]))
+        for bad, why in (([], "lists 1 to"), ([{"name": "Bad_Name", "path": "skills/Bad_Name"}], "name is the skill's own name"),
+                         ([{"name": "a", "path": "../a"}], "path is the skill's folder"),
+                         ([{"name": "a", "path": "skills/b"}], "path ends in the skill's own name"),
+                         ([{"name": "a", "path": "skills/a"}, {"name": "a", "path": "more/a"}], "listed twice"),
+                         ([{"name": "a", "path": "skills/a", "run": ["x"]}], "is no key of a skill")):
+            self.assertTrue(any(why in e for e in said(skills=bad)), (bad, said(skills=bad)))
+
+    def test_a_coding_agent_carries_none(self):
+        _clean, errors = packformat.skills_checked(kept()["skills"])
+        self.assertEqual(errors, [])
+        self.assertTrue(any("not switched on for a space" in e
+                            for e in toolpacks.validate({**kept(), "agent": {"name": "Kite"}})[1]))
+
+
+class AgentFolder(unittest.TestCase):
+    def test_an_agent_names_a_folder_of_its_own_or_the_shared_one(self):
+        for d, ok in ((".kite/skills", True), (".agents/skills", True), (".config/kite/skills", True),
+                      ("skills", False), ("/etc/skills", False), (".kite/../x", False), (7, False)):
+            errors = []
+            got = agentwords.beside_checked({"skills": {"dir": d}}, errors)
+            self.assertEqual(bool(got) and not errors, ok, (d, errors))
+        errors = []
+        self.assertIsNone(agentwords.beside_checked({"skills": {"dir": ".kite/skills", "also": 1}}, errors))
+
+    def test_every_shipped_agent_names_one(self):
+        root = HERE.parents[2] / "packs" / "agents"
+        for f in sorted(root.glob("*/bbtool.json")):
+            m = json.loads(f.read_text())
+            self.assertRegex(m["agent"]["skills"]["dir"], r"skills$", f.parent.name)
+            self.assertEqual(m["framework"], "7.11", f.parent.name)
+
+
+class Briefing(unittest.TestCase):
+    def setUp(self):
+        was = (preamble.packs_of, preamble.prefs_mod)
+        self.addCleanup(lambda: [setattr(preamble, k, v) for k, v in zip(("packs_of", "prefs_mod"), was)])
+
+    def said(self, packs, on):
+        preamble.packs_of = lambda: {n: preamble.pack_said(n, r) for n, r in packs.items()}
+        preamble.prefs_mod = type("P", (), {"get": staticmethod(lambda _p: {"packs_on": on})})
+        return preamble.packs_line("web")
+
+    def test_a_space_s_skills_are_named_with_the_rule_for_a_disagreement(self):
+        clean, _ = toolpacks.validate(kept())
+        line = self.said({"dunnock": {"manifest": clean}}, ["dunnock"])
+        self.assertIn("answering-a-review, reading-a-review", line)
+        self.assertIn("the house rule holds", line)
+        self.assertNotIn("aerie tool dunnock", line, "a pack with no verb is no tool to call")
+
+    def test_one_switched_off_is_not_named(self):
+        clean, _ = toolpacks.validate(kept())
+        self.assertNotIn("agent skill", self.said({"dunnock": {"manifest": clean}}, []))
+
+
+class Bound(unittest.TestCase):
+    def setUp(self):
+        path = HERE.parents[2] / "nodes" / "bb-session"
+        loader = importlib.machinery.SourceFileLoader("bb_session_skills", str(path))
+        spec = importlib.util.spec_from_loader("bb_session_skills", loader)
+        self.s = importlib.util.module_from_spec(spec)
+        loader.exec_module(self.s)
+        self.d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.d, "config"))
+
+    def rows(self, rows):
+        Path(self.d, "config", "agents.json").write_text(json.dumps({"agents": rows}))
+        return self.s.agent_skills({"BUNDLE": self.d})
+
+    def test_the_folder_is_the_row_s_held_to_a_plain_path_under_the_home(self):
+        got = self.rows([{"id": "claude", "skills": {"dir": ".claude/skills"}}, {"id": "codex", "skills": {"dir": ".agents/skills"}},
+                         {"id": "kite", "skills": {"dir": "../etc"}}, {"id": "wren", "skills": {"dir": "/root/skills"}},
+                         {"id": "grok"}, {"id": "Bad", "skills": {"dir": ".bad/skills"}}])
+        self.assertEqual(got, {"claude": ".claude/skills", "codex": ".agents/skills"})
+
+    def test_the_helper_takes_the_agent_it_is_of(self):
+        out, rest = self.s.args(["--project", "web", "--agent", "codex", "--", "run"])
+        self.assertEqual((out["agent"], rest), ("codex", ["run"]))
+        with self.assertRaises(self.s.Refused):
+            self.s.args(["--agent", "../x"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -42,7 +42,7 @@ let libWantAgent = "";         // the agent whose card a door asked to open, unt
 // The sections, in the page's order: what a session runs first, then what
 // it builds with, then what a person adds, then what the box hosts, then
 // what the person takes to their own machines.
-const LIB_KINDS = [["agent", "Coding agents"], ["toolchain", "Toolchains"], ["pack", "Tool packs"], ["service", "Services"], ["app", "Apps"], ["companion", "For you"]];
+const LIB_KINDS = [["agent", "Coding agents"], ["toolchain", "Toolchains"], ["pack", "Tool packs"], ["skills", "Skills"], ["service", "Services"], ["app", "Apps"], ["companion", "For you"]];
 // The chips after All that pick cards by where they stand rather than by
 // kind, each across every kind's section (Installed,
 // then Updates).
@@ -59,7 +59,7 @@ const LIB_STANDS = {installed: r => r.installed, update: r => r.update};
 // anything that comes as a pack's manifest (a tool pack, and a coding
 // agent or a toolchain somebody's pack brings), kept or still an offer.
 // How it is fetched and installed, never what it is: that is r.kind.
-function libStored(r){ return r.kind === "toolchain" || r.kind === "pack" || !!r.pack || (!!r.catalog && r.kind !== "app"); }
+function libStored(r){ return r.kind === "toolchain" || r.kind === "pack" || r.kind === "skills" || !!r.pack || (!!r.catalog && r.kind !== "app"); }
 // Who stands behind a card: what AerieOS ships or
 // its maintainers wrote, a verified vendor's own pack, anybody's pack the
 // maintainers reviewed, and what a person added themselves.
@@ -327,7 +327,12 @@ function libDetail(r){
   if (r.platforms?.length) lines.push(`<span class="sub">Platforms: ${esc(r.platforms.join(", "))}</span>`);
   if (libStored(r)){
     if (r.unoffered) lines.push(`<span class="sub warn">${esc(r.unoffered)}</span>`);
-    if (r.tool && r.kind !== "agent") lines.push(`<span class="sub">Adds <code>aerie tool ${esc(r.tool)}</code> to a session.</span>`);
+    // The agent skills it carries, by name: what a session on a space with
+    // it switched on finds among its agent's own.
+    if (r.pack?.skills?.length) lines.push(`<span class="sub" data-libskills>Carries ${r.pack.skills.length === 1 ? "one agent skill" : `${r.pack.skills.length} agent skills`}: ${
+      r.pack.skills.map(k => `<code>${esc(k.name)}</code>${k.about ? ` (${esc(k.about)})` : ""}`).join(", ")}. A space switches the pack on in its settings, under Tool packs, and its sessions find ${
+      r.pack.skills.length === 1 ? "it" : "them"} among their agent's own skills.</span>`);
+    if (r.tool && r.kind !== "agent" && r.kind !== "skills") lines.push(`<span class="sub">Adds <code>aerie tool ${esc(r.tool)}</code> to a session.</span>`);
     if (r.needs?.length) lines.push(`<span class="sub">Needs ${esc(r.needs.join(", "))}, installed with it.</span>`);
     lines.push(tcTermsLine(r));
     if (tcHeldLine(r)) lines.push(tcHeldLine(r));
@@ -335,7 +340,7 @@ function libDetail(r){
     if (r.machine) lines.push(`<span class="sub">${r.name === TC_DRIVER ? "Built for the machine's kernel, installed as root, taking the card at the next restart." : "From NVIDIA's own package source, which installing adds and removing takes away."} Its state and Remove are on the Installed page.</span>`);
     if (r.pack?.removed) lines.push(`<span class="sub warn">Its recipe was removed from the Library: this copy stays and goes on working, nothing installs or updates it, and Remove on the Installed page takes it off this node for good.</span>`);
     if (r.pack) lines.push(`<span class="sub">${r.pack.bundled ? "Comes with this AerieOS" : r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code>${r.pack.path ? ` (${esc(r.pack.path)})` : ""} at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by && !r.pack.bundled ? `, added by ${esc(r.pack.by)}` : ""}.${
-      r.kind === "agent" ? "" : ` A session has <code>aerie tool ${esc(r.name)}</code>.`}${
+      r.kind === "agent" || r.kind === "skills" ? "" : ` A session has <code>aerie tool ${esc(r.name)}</code>.`}${
       r.tier !== "sideloaded" && !r.pack.bundled && lib?.may?.install && !r.running ? ` <button type="button" class="link" data-libact="edit" data-libkind="${esc(r.kind)}" data-libname="${esc(r.name)}">Look for a newer pin, or remove it</button>` : ""}</span>`);
     if (r.catalog) lines.push(`<span class="sub">From <code>${esc(r.catalog.url)}</code>${r.catalog.path ? ` (${esc(r.catalog.path)})` : ""} at ${esc((r.catalog.commit || "").slice(0, 12))}, its archive's sha256 checked on the way in. Install opens the Add tool pack dialog on that commit, and Add keeps exactly that.</span>`);
     if (r.repin) lines.push(`<span class="sub warn">The vetted catalog pins a newer commit, ${esc(r.repin.commit.slice(0, 12))}: ${r.installed ? "Software update shows what it changes before it is kept" : "Install takes it"}.</span>`);
@@ -400,7 +405,7 @@ function libDetail(r){
 // A sideloaded app kept by its address is submitted the same way, from
 // where it is kept (`from`). Only for whoever may add a pack, and only an
 // address with no account in it.
-const LIB_SUBMIT_KINDS = {pack: "A tool pack", toolchain: "A tool pack", agent: "A coding agent", app: "A Docker app"};
+const LIB_SUBMIT_KINDS = {pack: "A tool pack", toolchain: "A tool pack", skills: "A tool pack", agent: "A coding agent", app: "A Docker app"};
 function libSubmitUrl(r){
   const p = r.kind === "app" ? r.from : r.pack, repo = lib?.catalog_repo || "";
   if (!p || r.tier !== "sideloaded" || p.here || p.bundled || p.removed || !lib?.may?.packs) return "";

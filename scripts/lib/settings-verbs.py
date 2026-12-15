@@ -191,6 +191,15 @@ def show():
     agents_off = set(rec.get("agents_off") or [])
     rec["toolchains_off"] = sorted(set(rec.get("tc_off") or []) | {p for p in packs if (p in agents_off if p in agents else p not in on)} | unfit)
     rec["packs_disabled"] = sorted(unfit)
+    # The agent skills this space's sessions are given: each skill of every
+    # pack switched on here that fits, as PACK:NAME:PATH (the pack's folder
+    # in the store, the name a session invokes it by, its folder inside the
+    # pack). bb-tty puts each among the session's agent's own skills.
+    rec["skills_on"] = sorted(
+        f"{p}:{k['name']}:{k['path']}" for p, r in held.items()
+        if isinstance(r, dict) and p in on and p not in unfit and not r.get("removed")
+        for k in ((r.get("manifest") or {}).get("skills") or [])
+        if isinstance(k, dict) and isinstance(k.get("name"), str) and isinstance(k.get("path"), str))
     # Whether a push can happen at all: the rights the controller
     # granted (push-rights.json, the clone dialog's or Link to a git host),
     # and what the remote authenticates with: an ssh address carries its

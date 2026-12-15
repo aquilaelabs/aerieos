@@ -80,12 +80,15 @@
   },
   "product": "OpenCode",
   "provider": "",
+  "skills": {
+   "dir": ".config/opencode/skills"
+  },
   "transcripts": {
    "dir": ".local/share/opencode"
   }
  },
  "format": 7,
- "framework": "7.6",
+ "framework": "7.11",
  "icon": "icon.svg",
  "install": {
   "fetch": [

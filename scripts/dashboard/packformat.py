@@ -60,7 +60,7 @@ import re
 FORMAT = 7
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 10
+MINOR = 11
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -97,6 +97,10 @@ ADDED = {
              "where its verify says only that it is there; and a Docker app that says how to tell it is working (check: "
              "the port, the path and the statuses that mean it answers, a port that takes a connection, or a sentence "
              "for one that answers nothing)",
+    (7, 11): "agent skills (skills: the folders a pack carries that each hold a SKILL.md, by name, which a session of any "
+             "coding agent finds among its own skills on a space with the pack switched on, kept out of the space's "
+             "tree); the kind skills for a pack that carries nothing else; and where a coding agent reads skills from "
+             "(agent.skills.dir, a folder under the account's home)",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -258,11 +262,12 @@ def tier_of(word):
 # it did: a shipped row's pack is a toolchain, any other a tool pack. The
 # index entry repeats the word in its own `kind`, where a build from before
 # reads any word but app and service as a pack.
-KINDS = ("agent", "toolchain", "pack", "service", "app")
-KIND_WORDS = {"agent": "coding agent", "toolchain": "toolchain", "pack": "tool pack", "service": "service", "app": "Docker app"}
+KINDS = ("agent", "toolchain", "pack", "skills", "service", "app")
+KIND_WORDS = {"agent": "coding agent", "toolchain": "toolchain", "pack": "tool pack", "skills": "skills pack",
+              "service": "service", "app": "Docker app"}
 # The kinds that come as a pack's manifest an install keeps and installs on
 # a node: how one is fetched, kept and updated, which is not what it is.
-PACKED = ("agent", "toolchain", "pack")
+PACKED = ("agent", "toolchain", "pack", "skills")
 
 
 def kind_carried(doc, app=False):
@@ -314,7 +319,66 @@ def kind_refused(doc, app=False):
     if not carried and said in ("agent", "service", "app"):
         return (f"kind {said} is said by what a manifest carries (an agent block, a service block, a Docker app's bbapp.json), "
                 "and this one carries none: it says toolchain or pack, or leaves kind out")
+    if said == "skills" and not isinstance(doc.get("skills"), list):
+        return "kind skills is a pack that carries skills, and this one lists none under skills"
     return ""
+
+
+# Agent skills: folders a pack carries that each
+# hold a SKILL.md, the written procedure a coding agent loads when a task
+# calls for it. A manifest lists them by name under `skills`,
+# [{name, path, about}]: the name a session invokes it by (and its folder's
+# name where the agent reads skills), the folder inside the pack as it is
+# installed, and one line a person reads on its card. Listed, never
+# discovered: what a maintainer vetted is what a session is given. Any pack
+# may carry them beside its tool; one that carries nothing else says kind
+# skills and needs no verbs.
+SKILL_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+SKILL_NAME_MAX = 64
+SKILLS_MOST = 64
+SKILL_ABOUT_MAX = 200
+SKILL_PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}){0,5}")
+SKILL_FILE = "SKILL.md"
+
+
+def skills_checked(raw, what="skills"):
+    """A manifest's `skills` held to its shape: (clean, errors)."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= SKILLS_MOST or not all(isinstance(k, dict) for k in raw):
+        return [], [f"{what} lists 1 to {SKILLS_MOST} skills, each {{name, path, about}}: name and path in every one"]
+    out, errors, seen = [], [], set()
+    for i, k in enumerate(raw, 1):
+        at = f"{what} {i}"
+        name, path = k.get("name"), k.get("path")
+        if not isinstance(name, str) or len(name) > SKILL_NAME_MAX or not SKILL_NAME.fullmatch(name):
+            errors.append(f"{at}: name is the skill's own name, lowercase letters, digits and single hyphens, up to {SKILL_NAME_MAX} characters")
+            name = ""
+        elif name in seen:
+            errors.append(f"{at}: {name} is listed twice")
+        seen.add(name)
+        if not isinstance(path, str) or not SKILL_PATH.fullmatch(path) or ".." in path.split("/"):
+            errors.append(f"{at}: path is the skill's folder inside the pack as it is installed, plain names under it, "
+                          f"the folder that holds its {SKILL_FILE}")
+            path = ""
+        elif name and path.rsplit("/", 1)[-1] != name:
+            errors.append(f"{at}: path ends in the skill's own name ({name}), which is what its folder is called where an agent reads it")
+            path = ""
+        about = " ".join(k["about"].split()) if isinstance(k.get("about"), str) else ""
+        if k.get("about") is not None and (not 1 <= len(about) <= SKILL_ABOUT_MAX or not about.isprintable()):
+            errors.append(f"{at}: about says what the skill is for, one line of up to {SKILL_ABOUT_MAX} characters")
+            about = ""
+        odd = sorted(set(k) - {"name", "path", "about"})
+        if odd:
+            errors.append(f"{at}: {odd[0]} is no key of a skill: name, path and about are")
+        if name and path:
+            out.append({"name": name, "path": path, **({"about": about} if about else {})})
+    return (out if not errors else []), errors
+
+
+def skills_of(doc):
+    """The skills a manifest carries, as kept or as written, [] for none
+    and for a list that does not read."""
+    raw = doc.get("skills") if isinstance(doc, dict) else None
+    return skills_checked(raw)[0] if isinstance(raw, list) else []
 
 
 # Who a tool is by: the organization or the person
@@ -956,6 +1020,7 @@ KEYS = {
     "config": [_CONFIG_FIELD],
     "notes": {"url": None, "from": None, "file": None},
     "use": [{"about": None, "files": OWN, "run": None, "expect": {"stdout": None}}],
+    "skills": [{"name": None, "path": None, "about": None}],
     "agent": {
         "name": None, "product": None, "provider": None, "command": None,
         # How it is launched (pack format 6, agentwords.launch_checked)...
@@ -1005,6 +1070,7 @@ KEYS = {
         "page": {"guards": None, "plugins": None, "extras": None},
         "mcp": {"file": None, "key": None, "table": None},
         "plugins": {"installed": None, "enabled": {"file": None, "key": None}},
+        "skills": {"dir": None},
         # What one of AerieOS's own agents said before pack format 7, with
         # a recipe and jobs of its own: known, so not named, and refused
         # whole by toolpacks.validate in the one sentence it has for that.
@@ -1660,6 +1726,10 @@ def uses_of(doc):
             out.append(((5, 5), "notes"))
         if doc.get("use") is not None:
             out.append(((7, 10), "use"))
+        if doc.get("skills") is not None:
+            out.append(((7, 11), "skills"))
+        if doc.get("kind") == "skills":
+            out.append(((7, 11), "kind skills"))
         # A pack says it in its install, a shipped row in its source, and
         # that row's pack under `shipped`.
         inst, row = doc.get("install"), doc.get("shipped")

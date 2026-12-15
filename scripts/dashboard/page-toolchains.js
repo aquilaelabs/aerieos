@@ -268,7 +268,7 @@ function packDoing(r){
 // may install there: who holds it, and the press that ends those and tries
 // again (tcEndHeld).
 function packJobErr(r, job, may){
-  if (r.running || r.queued || !(r.kind === "toolchain" || r.kind === "pack") || !job?.errors?.[r.name]) return "";
+  if (r.running || r.queued || !(r.kind === "toolchain" || r.kind === "pack" || r.kind === "skills") || !job?.errors?.[r.name]) return "";
   const held = may?.install && job.node && job.node !== "local" ? job.held?.[r.name] || [] : [];
   return `<div class="sub bad">${esc(job.errors[r.name])}</div>` + (held.length
     ? `<div class="sub tcheld">Held by ${esc(tcHeldSaid(held))}. <button type="button" data-tcend="${esc(r.name)}" data-tcnode="${esc(job.node)}">End ${held.length === 1 ? "it" : "these"} and ${job.action === "remove" ? "remove" : "update"}</button></div>` : "");

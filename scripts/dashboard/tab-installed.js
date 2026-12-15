@@ -16,7 +16,7 @@
 let inst = null, instNode = "";
 let instWantAgent = "";        // the agent whose page a door asked for, until the rows land
 const instDraft = {};          // what was typed into a Configure form and not saved yet, by row
-const INST_KINDS = [["agent", "Coding agents"], ["toolchain", "Toolchains"], ["pack", "Tool packs"], ["service", "Services"]];
+const INST_KINDS = [["agent", "Coding agents"], ["toolchain", "Toolchains"], ["pack", "Tool packs"], ["skills", "Skills"], ["service", "Services"]];
 
 function openInstalledTab(){
   openTab({kind: "installed", arg: "__installed", label: "Installed"});

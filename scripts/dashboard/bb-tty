@@ -558,6 +558,33 @@ in_view() {
         if [ -d "$was" ] && [ ! -e "$views/own" ]; then ( umask 077; mkdir -p "$views" && mv "$was" "$views/own" ) 2>/dev/null || true; fi
         ( umask 077; mkdir -p "$views/own" ) 2>/dev/null || true
     fi
+    # The agent skills this space switched on, where its agent reads skills
+    # (its manifest's skills.dir): each copied from its pack in the store
+    # into this session's own folder, made again at every start so a pack
+    # switched off or updated is what the next session finds, and bound by
+    # the helper under the agent's folder in the home by its name. A copy,
+    # with no link kept: what a session reads is the files the pin holds.
+    # A folder a start before this one was bound on, left empty in the
+    # home, is taken away.
+    local skills=() k kp kn kd ksrc
+    if [ -n "${AGENT_SKILLS_DIR:-}" ]; then
+        rm -rf "$views/skills" 2>/dev/null || true
+        find "$HOME/$AGENT_SKILLS_DIR" -mindepth 1 -maxdepth 1 -type d -empty -delete 2>/dev/null || true
+        for k in ${AERIE_SKILLS_ON:-}; do
+            kp="${k%%:*}"; kn="${k#*:}"; kd="${kn#*:}"; kn="${kn%%:*}"
+            case "$kn" in ''|*[!a-z0-9-]*|-*) continue ;; esac
+            case "$kd" in ''|/*|*..*) continue ;; esac
+            ksrc="$(sdk_find "$kp" 2>/dev/null)" || continue
+            [ -f "$ksrc/$kd/SKILL.md" ] && [ ! -e "$views/skills/$kn" ] || continue
+            # Held to a size a written procedure and its helpers fit in.
+            [ "$(du -sk "$ksrc/$kd" 2>/dev/null | cut -f1)" -le 8192 ] 2>/dev/null || continue
+            if ( umask 077; mkdir -p "$views/skills" && cp -R "$ksrc/$kd" "$views/skills/$kn" ) 2>/dev/null; then
+                find "$views/skills/$kn" -type l -delete 2>/dev/null || true
+                chmod -R u+rwX "$views/skills/$kn" 2>/dev/null || true
+                skills+=("$kn")
+            fi
+        done
+    fi
     # The projects this one reads, one --reads each: the helper binds their
     # trees read-only, and repeated words keep the launcher line respawnable.
     local reads=() r
@@ -572,6 +599,8 @@ in_view() {
     [ "${AERIE_GPU:-on}" = on ] || reads+=(--cuda off)
     # ...and the slot past the first, whose view folders are its own.
     [ -z "$sfx" ] || reads+=(--slot "$AERIE_SLOT")
+    # ...and the agent it is of, whose skills are bound among its own.
+    [ "${#skills[@]}" = 0 ] || reads+=(--agent "$AGENT_ID")
     why="$("$SESSION_BIN" plan --project "$proj" --account "${account:-}" --home "$HOME" \
                --cwd "$dir" "${reads[@]}" 2>&1 >/dev/null)" \
         || bad "This node keeps each session to its own space, and could not for this one:" "$why"
@@ -1205,6 +1234,9 @@ git_identity() {
     AERIE_TOOLCHAINS_OFF="$(printf '%s' "$s" | jq -r '(.toolchains_off // []) | join(" ")' 2>/dev/null)" || AERIE_TOOLCHAINS_OFF=""
     export AERIE_TOOLCHAINS_OFF
     toolchains_off_path
+    # The agent skills of the packs switched on here, each PACK:NAME:PATH
+    # (in_view puts them among the session's agent's own).
+    AERIE_SKILLS_ON="$(printf '%s' "$s" | jq -r '(.skills_on // []) | join(" ")' 2>/dev/null)" || AERIE_SKILLS_ON=""
     [ -n "$name" ] || return 0
     export GIT_AUTHOR_NAME="$name" GIT_COMMITTER_NAME="$name"
     [ -z "$email" ] || export GIT_AUTHOR_EMAIL="$email" GIT_COMMITTER_EMAIL="$email"

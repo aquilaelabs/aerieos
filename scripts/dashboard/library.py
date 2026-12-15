@@ -20,7 +20,7 @@ import agents
 import packformat
 import toolpacks
 
-KINDS = ("toolchain", "agent", "pack", "service", "app", "companion")
+KINDS = ("toolchain", "agent", "pack", "skills", "service", "app", "companion")
 # Who stands behind a card, as a person reads it:
 # AerieOS's own shipped rows and the packs its maintainers wrote are both
 # Packaged by Aerie, a verified vendor's own pack is Verified, anybody's pack

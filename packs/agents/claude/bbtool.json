@@ -151,6 +151,9 @@
     "login"
    ]
   },
+  "skills": {
+   "dir": ".claude/skills"
+  },
   "state_from": "title",
   "title": {
    "fresh": "Claude Code",
@@ -169,7 +172,7 @@
   }
  },
  "format": 7,
- "framework": "7.6",
+ "framework": "7.11",
  "install": {
   "fetch": [
    {

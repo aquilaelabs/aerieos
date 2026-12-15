@@ -160,12 +160,15 @@
     "--device-code"
    ]
   },
+  "skills": {
+   "dir": ".copilot/skills"
+  },
   "transcripts": {
    "dir": ".copilot/session-state"
   }
  },
  "format": 7,
- "framework": "7.8",
+ "framework": "7.11",
  "install": {
   "fetch": [
    {

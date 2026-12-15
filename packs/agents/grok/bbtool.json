@@ -95,12 +95,15 @@
     "--device-auth"
    ]
   },
+  "skills": {
+   "dir": ".grok/skills"
+  },
   "transcripts": {
    "dir": ".grok/sessions"
   }
  },
  "format": 7,
- "framework": "7.9",
+ "framework": "7.11",
  "install": {
   "fetch": [
    {

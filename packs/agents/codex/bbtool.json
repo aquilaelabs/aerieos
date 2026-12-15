@@ -156,12 +156,15 @@
     "--device-auth"
    ]
   },
+  "skills": {
+   "dir": ".agents/skills"
+  },
   "transcripts": {
    "dir": ".codex/sessions"
   }
  },
  "format": 7,
- "framework": "7.8",
+ "framework": "7.11",
  "install": {
   "fetch": [
    {

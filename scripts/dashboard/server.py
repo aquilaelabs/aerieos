@@ -14191,7 +14191,7 @@ class Handler(BaseHTTPRequestHandler):
                 offset, limit = 0, 30
             look = library.browse(rows, q=arg("q"), kind=arg("kind"), topic=arg("topic"), tier=arg("tier"),
                                   here=arg("all") != "1", sort=arg("sort"), offset=offset, limit=limit,
-                                  kinds=nodes.HOST_KINDS if host else ("agent", "toolchain", "pack", "service", "app", "companion"))
+                                  kinds=nodes.HOST_KINDS if host else ("agent", "toolchain", "pack", "skills", "service", "app", "companion"))
             rows = look.pop("rows", [])
             look["topics"] = [[k, v] for k, v in packformat.TOPICS.items()]
             if (cat.get("index") or {}).get("past"):
@@ -16287,8 +16287,8 @@ def wire():
          id_of=registry.pid,
          # The tool packs alone: a coding agent's pack is its agent, said
          # with the agents and never as a tool a session calls.
-         packs_of=lambda: {n: {"label": (r.get("manifest") or {}).get("label") or n, "guidance": r.get("guidance") or ""}
-                           for n, r in toolpacks.packs().items() if not (r.get("manifest") or {}).get("pack_agent")},
+         packs_of=lambda: {n: preamble.pack_said(n, r) for n, r in toolpacks.packs().items()
+                           if not (r.get("manifest") or {}).get("pack_agent")},
          node_gpu=_project_node_gpu)
     prefs.configure(write_json=write_json, state=STATE)
     prefs.configure_repos(project_of=repos.project_of, members=repos.members, is_repos=registry.is_repos, keys=registry.repos_keys)

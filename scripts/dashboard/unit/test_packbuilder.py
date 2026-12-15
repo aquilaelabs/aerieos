@@ -122,7 +122,7 @@ class Table(unittest.TestCase):
         for doc in self.t["blank"].values():
             self.assertEqual((doc["format"], doc["framework"]), (packformat.FORMAT, packformat.VERSION))
         self.assertEqual((self.t["pointer"], self.t["pointer_max"]), (toolpacks.POINTER_FORMAT, toolpacks.POINTER_MAX))
-        self.assertEqual([k for k, _ in self.t["kinds"]], ["toolchain", "pack", "agent", "app"])
+        self.assertEqual([k for k, _ in self.t["kinds"]], ["toolchain", "pack", "skills", "agent", "app"])
         self.assertTrue(set(k for k, _ in self.t["kinds"]) <= set(packformat.KINDS))
 
     def test_a_choice_offers_what_its_validator_takes(self):

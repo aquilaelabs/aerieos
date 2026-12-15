@@ -432,6 +432,15 @@ def launch_checked(raw, command, errors, official=False, model_from="list"):
     return out if len(errors) == bad else None
 
 
+# The folder an agent reads skills from: a path of two or more plain parts
+# under the home, as the root helper that binds into it holds it too
+# (bb-session VIEW_OWN).
+SKILLS_DIR = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._-]{1,60}){1,5}")
+# ...and the one such folder that is no agent's own: where agents that
+# share skills read them.
+SKILLS_SHARED = ".agents/skills"
+
+
 def beside_checked(a, errors, official=False):
     """What an adapter says beside its launch, checked: the efforts Start
     offers, where its models are read, where its state is read, the shape
@@ -499,6 +508,13 @@ def beside_checked(a, errors, official=False):
             errors.append("agent.plugins is where it keeps the plugins an account installed (installed) and the setting that says which are on (enabled: file and key)")
         else:
             out["plugins"] = {"installed": p["installed"], **({"enabled": {"file": en["file"], "key": en["key"]}} if en else {})}
+    if a.get("skills") is not None:
+        k = a["skills"]
+        if not _only(k, "agent.skills", errors) or not (isinstance(k.get("dir"), str) and SKILLS_DIR.fullmatch(k["dir"]) and ".." not in k["dir"].split("/")):
+            errors.append("agent.skills.dir is the folder its program reads agent skills from, under the account's home: "
+                          "one inside its own folder, e.g. .foo/skills, or .agents/skills, the folder agents share")
+        else:
+            out["skills"] = {"dir": k["dir"]}
     return out if len(errors) == bad else None
 
 

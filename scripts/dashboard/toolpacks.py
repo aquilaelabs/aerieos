@@ -457,6 +457,11 @@ def _own_folder_errors(out):
              ("agent.launch.view.own", (launch.get("view") or {}).get("own")), ("agent.launch.hook_trust.home", (launch.get("hook_trust") or {}).get("home"))]
     if not hooks.get("home"):
         files.append(("agent.hooks.file", hooks.get("file")))
+    # Where it reads agent skills: inside its own folder, or the one folder
+    # agents share for them.
+    sk = (out.get("skills") or {}).get("dir")
+    if sk and sk != agentwords.SKILLS_SHARED:
+        files.append(("agent.skills.dir", sk))
     for name, v in files:
         if not v or not isinstance(v, str):
             continue
@@ -797,6 +802,8 @@ def _agent_uses(a):
     # ...and a conversation that goes on only in the tree it was recorded in (7.9).
     if (((a or {}).get("launch") or {}).get("resume") or {}).get("same_tree"):
         out.append(((7, 9), "agent.launch.resume.same_tree"))
+    if (a or {}).get("skills") is not None:
+        out.append(((7, 11), "agent.skills"))
     flow = ((a or {}).get("signin") or {}).get("flow")
     if not flow:
         return out
@@ -1072,6 +1079,18 @@ def validate(m, shipped=(), official=False):
         else:
             out["use"], said = packformat.use_checked(m["use"], inst.get("verify"))
             errors.extend(said)
+    # The agent skills it carries (framework 7.11, packformat.skills_checked):
+    # each a folder inside the pack as installed, which a session on a
+    # space with the pack switched on finds among its agent's own skills.
+    # Any pack's but a coding agent's or a service's, which a space does not
+    # switch on.
+    if m.get("skills") is not None:
+        if "pack_agent" in out or "service" in out or isinstance(m.get("agent"), dict):
+            errors.append("skills are a toolchain's, a tool pack's or a skills pack's: a coding agent and a service "
+                          "are not switched on for a space, which is what hands a session its skills")
+        else:
+            out["skills"], said = packformat.skills_checked(m["skills"])
+            errors.extend(said)
     # Declared downloads (pack format 3: what an
     # install takes from somewhere else had no paper trail): each file with
     # the address it comes from, the sha256 of what that address answers,
@@ -1187,7 +1206,8 @@ def validate(m, shipped=(), official=False):
     # session's PATH and need add no command to aerie tool: one that says
     # kind toolchain may name no verb, from pack format 6 (an earlier
     # AerieOS refuses a pack with none, so the manifest says that number).
-    bare = out["kind"] == "toolchain" and not stands_in and isinstance(verbs, dict) and not verbs
+    # ...and a pack that is its skills alone (kind skills) names none either.
+    bare = out["kind"] in ("toolchain", "skills") and not stands_in and isinstance(verbs, dict) and not verbs
     if bare and fmt < LAUNCH_FORMAT:
         errors.append(f'a toolchain that names no verb is pack format {LAUNCH_FORMAT}\'s: the manifest says "format": {LAUNCH_FORMAT}, or names a command a session calls')
     elif not isinstance(verbs, dict) or (not verbs and not stands_in and not bare):
@@ -2382,6 +2402,8 @@ def recipe(rec):
            "pack": {"url": rec["url"], "commit": rec["commit"], "path": rec.get("path", ""), "by": rec.get("by", ""), "at": rec.get("at", 0),
                     "tier": rec.get("tier") or ("here" if rec.get("hosted") else "url"),
                     "guidance": rec.get("guidance", ""),
+                    # The agent skills it carries, by name, for its card.
+                    **({"skills": m["skills"]} if m.get("skills") else {}),
                     # Made here: a person's own text or archive. A folder of
                     # a repository is kept hosted too, so the nodes take it
                     # from the controller, but it came from where its url

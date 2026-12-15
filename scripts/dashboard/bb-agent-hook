@@ -1070,6 +1070,8 @@ def agent_facts(agent):
         # AERIE_AGENT_BRIEFING for the launcher's own lines.
         ("AGENT_BRIEF_HOW", str(brief.get("how") or "")), ("AGENT_BRIEF_FLAG", str(brief.get("flag") or "")),
         ("AGENT_BRIEF_ENV", str(brief.get("env") or "")), ("AGENT_BRIEF_FILE", str(brief.get("file") or "")),
+        # The folder under the home it reads agent skills from.
+        ("AGENT_SKILLS_DIR", str((a.get("skills") or {}).get("dir") or "") if isinstance(a.get("skills"), dict) else ""),
         # The file its sign-in is kept in, under the account's home.
         ("AGENT_KEPT_FILE", str((((a.get("signin") or {}).get("flow") or {}).get("kept")) or "")),
         # Whether a conversation picked by its id is resumed from the

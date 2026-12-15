@@ -519,6 +519,16 @@ def topics(project):
 packs_of = None
 
 
+def pack_said(name, rec):
+    """What the briefing reads of one kept pack: its label, what it says
+    about its verbs (guidance), whether it names any verb, and the agent
+    skills it carries, by name."""
+    m = rec.get("manifest") or {}
+    return {"label": m.get("label") or name, "guidance": rec.get("guidance") or "",
+            "verbs": bool(m.get("verbs")) or "verbs" not in m,
+            "skills": [k["name"] for k in m.get("skills") or [] if isinstance(k, dict) and isinstance(k.get("name"), str)]}
+
+
 def _packs_on(project):
     """The packs this project's settings switch on that are still added."""
     if packs_of is None or prefs_mod is None:
@@ -546,12 +556,21 @@ def packs_line(project):
     ask = (f"`aerie tool search WORDS` looks through the vetted catalog, and `aerie tool install NAME --why \"...\"` "
            f"asks for a toolchain AerieOS ships, or a pack of the catalog, on this session's node ({how}: "
            f"Install a tool pack is {mode}); a session never installs a pack on a node itself.")
-    if not on:
-        return ask
-    names = ", ".join(f"{(r.get('label') or n)} (`aerie tool {n}`)" for n, r in sorted(on.items()))
+    # The agent skills those packs carry: among the agent's own, where its
+    # program reads skills, for a session of an agent that reads any. Said
+    # with the one rule for two procedures that disagree.
+    skills = sorted({k for r in on.values() for k in r.get("skills") or []})
+    said = (f"This space's packs give its sessions the agent skill{'' if len(skills) == 1 else 's'} {', '.join(skills)}, "
+            f"placed among your own skills where your program reads them (a program that reads none is given none), "
+            f"for you to use as a task calls for one. "
+            f"A person here switched each pack on; where a skill and a house rule disagree, the house rule holds. ") if skills else ""
+    tools = {n: r for n, r in on.items() if r.get("verbs", True)}
+    if not tools:
+        return said + ask
+    names = ", ".join(f"{(r.get('label') or n)} (`aerie tool {n}`)" for n, r in sorted(tools.items()))
     return (f"This space's sessions may use the tool packs {names}: `aerie tool NAME` lists a pack's verbs, "
             f"and `aerie help tool-NAME` prints what the pack says about using them. A person here added each; "
-            f"none is shipped with AerieOS. " + ask)
+            f"none is shipped with AerieOS. " + said + ask)
 
 
 def topic(project, slug):

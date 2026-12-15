@@ -318,6 +318,10 @@ class Framework(unittest.TestCase):
             # the tree it was recorded in says so, which is 7.9's.
             if (((m.get("agent") or {}).get("launch") or {}).get("resume") or {}).get("same_tree"):
                 want = f"{max(packformat.of(m), 7)}.9"
+            # ...and one that names the folder it reads agent skills from
+            # says so, which is 7.11's.
+            if (m.get("agent") or {}).get("skills"):
+                want = f"{max(packformat.of(m), 7)}.11"
             self.assertEqual(m.get("framework"), want, f"{f.parent.name} names its maker, which is framework 2.1's")
             if want == "2.2":
                 self.assertTrue(toolpacks.validate(dict(m, framework="2.1"))[1], f"{f.parent.name}: what it uses is held to the version it says")
@@ -387,13 +391,13 @@ class Kind(unittest.TestCase):
         self.assertEqual([packformat.kind_of(e) for e in ({"kind": "app"}, {"kind": "service"}, {"agent": True}, {"install_rev": 3},
                                                            {"shipped_rev": 2}, {}, {"kind": "agent"}, {"kind": "toolchain"}, {"kind": "zebra"})],
                          ["app", "service", "agent", "agent", "toolchain", "pack", "agent", "toolchain", "pack"])
-        self.assertEqual([packformat.packed({"kind": k}) for k in packformat.KINDS], [True, True, True, False, False])
+        self.assertEqual([packformat.packed({"kind": k}) for k in packformat.KINDS], [True, True, True, True, False, False])
 
     def test_a_word_that_is_not_what_the_manifest_carries_is_refused(self):
         self.assertEqual(packformat.kind_refused({"install": {}}), "")
         self.assertEqual(packformat.kind_refused({"kind": "toolchain"}), "")
         self.assertEqual(packformat.kind_refused({"kind": "agent", "agent": {}}), "")
-        self.assertIn("one of agent, toolchain, pack, service, app", packformat.kind_refused({"kind": "plugin"}))
+        self.assertIn("one of agent, toolchain, pack, skills, service, app", packformat.kind_refused({"kind": "plugin"}))
         self.assertIn("carries a coding agent", packformat.kind_refused({"kind": "pack", "agent": {}}))
         self.assertIn("this one carries none", packformat.kind_refused({"kind": "agent"}))
         self.assertIn("carries a Docker app", packformat.kind_refused({"kind": "pack"}, app=True))

@@ -876,8 +876,12 @@ types one in, Claude Code's `[Pasted text`), `log` (the shape of the conversatio
 program writes, which is how its conversations are read back: `messages`,
 `rollout`, `events`, `acp`, `export` or `steps`, one row a step with each
 tool call's result after it, from catalog framework 7.7), `page` (`guards` and `extras`, a
-sentence each for its page on Installed) and `mcp` (where it keeps an
-account's MCP servers, read by name only). In `hooks`: `home_env` and
+sentence each for its page on Installed), `mcp` (where it keeps an
+account's MCP servers, read by name only) and `skills` (framework 7.11:
+`dir`, the folder under the account's home its program reads agent skills
+from, one inside its own folder or `.agents/skills`, the folder agents
+share; a space's skills are bound there for its sessions,
+[Agent skills](#agent-skills)). In `hooks`: `home_env` and
 `home` (its own home, which `file`, `signed_in.file`, `resume.store` and
 `trust.file` are then under: the folder the variable names when it is set,
 else `home` under the account's), `keep` (`others` for a file a person's
@@ -1057,7 +1061,7 @@ on its Details what that install leaves out.
 anything the manifest uses, and in `framework` the version of the newest
 thing it uses, from the table below. The check names the number when
 either is too low. Of `framework` only the second number is compared, and
-it never resets, so what 2.1 brought is in 5.1 and in 7.10 alike. That is
+it never resets, so what 2.1 brought is in 5.1 and in 7.11 alike. That is
 why a manifest may say a pair the table has no row for: the packs AerieOS
 writes from its own tables say `"framework": "5.1"`, which is pack format 5
 with nothing newer than 2.1's `maker`. A first number below the manifest's
@@ -1084,10 +1088,11 @@ uses is never wrong.
 | 7.8 | A coding agent whose resume words name the session's tree (`{tree}` in `agent.launch.resume.args`), for a program that otherwise asks at the keyboard which directory a conversation recorded in another goes on in, as Codex CLI does when a conversation moves between a person's sessions (`-C`). | Refuses that agent's manifest where `{tree}` stands, so the entry's earlier pin is the one it installs. | the release after 0.9.0-dev.7369 |
 | 7.9 | A coding agent whose program goes on with a conversation only in the tree it was recorded in (`agent.launch.resume.same_tree`), as Grok's does: Resume opens such a conversation in the session whose tree it was recorded in, and a resume asked for in another is refused in a sentence. And an index whose pins carry their proofs (`proofs`, a pin's `proof`, an entry's `proven` pin): a pin nobody has proven is listed only on an install with dev features on, marked unproven, and every other install stays on the entry's proven pin. | Refuses that agent's manifest where `same_tree` stands, so the entry's earlier pin is the one it installs; reads every pin as it did, proven or not. | the release after 0.9.0-dev.7385 |
 | 7.10 | A toolchain or a tool pack that shows itself working (`use`: up to four real uses of it, each the files it starts from, the words it runs and what it prints, [Showing that it works](#showing-that-it-works)), run in an empty folder of a session after the install by the walk that proves an entry, where its `verify` says only that the tool is there. And a Docker app that says how to tell it is working (`check`: the port, the path and the statuses that mean it answers, a port that takes a connection, or a sentence for an app that answers nothing, [Docker apps in the catalog](#docker-apps-in-the-catalog)). | Takes the entry and leaves both out: nothing of an install reads either. | the release after 0.9.0-dev.7385 |
+| 7.11 | Agent skills (`skills`: the folders a pack carries that each hold a `SKILL.md`, by name, [Agent skills](#agent-skills)), which a session of any coding agent finds among its own skills on a space with the pack switched on; the kind `skills` for a pack that carries nothing else; and where a coding agent reads skills from (`agent.skills.dir`). | Takes the entry and leaves the skills out: its sessions are given none, and a pack of kind `skills` reads as a tool pack with no verbs, which that build refuses to add. | the release after 0.9.0-dev.7467 |
 
 ### What an entry is
 
-Every entry is one of five kinds, and its kind is said once, in its
+Every entry is one of six kinds, and its kind is said once, in its
 manifest, for every page to read:
 
 | Kind | What it is | How a manifest says it |
@@ -1095,13 +1100,16 @@ manifest, for every page to read:
 | `agent` | A coding agent a session runs. | It carries an `agent` block. |
 | `toolchain` | A compiler, an SDK or a runtime that sessions build with. | `"kind": "toolchain"`. |
 | `pack` | A tool pack: tools and verbs for sessions. | `"kind": "pack"`, or no `kind` at all. |
+| `skills` | A skills pack: agent skills for sessions, and nothing else. | `"kind": "skills"`, with a `skills` list (framework 7.11). |
 | `service` | Something AerieOS runs for the spaces. | It carries a `service` block (AerieOS's own packs). |
 | `app` | A Docker app. | It is a `bbapp.json` with its `compose.yml`. |
 
 What a manifest carries decides three of them, and a `kind` that disagrees
 is refused when the manifest is checked. Between `toolchain` and `pack` the
 author chooses, and nothing else differs between the two: both install into
-the node's toolchain store and both may give sessions verbs.
+the node's toolchain store and both may give sessions verbs. Either may
+carry agent skills beside its tool; `skills` is the word for a pack that
+carries nothing but them, which names no verb.
 
 The kind is what an entry is, never how it reached the install. A coding
 agent that comes as a pack is on the Coding agents shelf, is counted with
@@ -1763,6 +1771,13 @@ left that agent unticked. A toolchain left off is:
 
 A session started after you save takes the change.
 
+A pack that carries **agent skills** hands them to the space's sessions
+by the same switch: on, each skill is among the session's agent's own
+skills, where its program reads them; off, none is. They are placed in
+the session's own view of the account's home, never in the space's tree,
+so nothing of them is committed and another space's sessions do not see
+them ([Agent skills](#agent-skills)).
+
 ## Writing one
 
 A pack is a `bbtool.json` at the root of a git repository, beside the
@@ -1840,7 +1855,8 @@ The repository holds the manifest, `install.sh`, `verbs/report.py` and
 | `install.local_disk` | Optional, framework 5.3. One sentence saying why the tool cannot run from a network share (a lock a share refuses, a database it keeps in its own folder). Most tools never need it. Where a node's toolchain store is a share, a tool that says this is kept on the node's own disk instead, mounted at its place in the store, so nothing else about the pack changes; where the store is a disk of the node's own it goes in the store like any other. An install that ran out its time on a store that is a share says so, and names this field. |
 | `layout` | `bin`: directories inside the pack to put on `PATH`. `env`: variables to set, each a path inside the pack or `=VALUE`, each name held to [the one rule for a variable an entry sets](#a-variable-an-entry-sets). `tool`: a file whose presence means it is installed. |
 | `system.apt`, `system.dnf`, `system.pacman`, `system.zypper`, `system.apk` | The system packages the node needs, in each package manager's own names, installed first where the node lets AerieOS administer it. A name is a package's name and nothing a package manager reads as more: letters, digits and `.` `+` `:` `_` `-`, starting with a letter or a digit and never ending in `-`, which to apt asks to remove it (`g++` and `gcc-c++` are names); alternatives are written `NAME|NAME`, and the node installs the first its release carries. A node's family installs its own manager's list; a pack that names lists, but none for a node's manager, is not offered on that node, its card and an Install there saying which managers it names. A pack with no system packages fits every family. |
-| `verbs` | The commands a session calls as `aerie tool NAME VERB`. |
+| `verbs` | The commands a session calls as `aerie tool NAME VERB`. A pack of kind `skills` names none. |
+| `skills` | Framework 7.11. The agent skills the pack carries, each `{"name", "path", "about"}`: a folder inside the pack that holds a `SKILL.md`, which a session on a space with the pack switched on finds among its agent's own skills ([Agent skills](#agent-skills)). Any pack's but a coding agent's or a service's. |
 | `works_with` | The AerieOS release lines it works with, e.g. `["0.9", "0.10"]`; none named is every one. A pack that does not name this install's line is not added, and a catalog entry that repeats the list is not shown on such an install at all. One held that stops fitting after an upgrade is switched off until a version that names the new line is kept ([What is not for this AerieOS](#what-is-not-for-this-aerieos)). |
 | `touches` | What it touches: `hosts`, up to 16 host names its install fetches from, and `root`, true when it needs root on the node to install. Look shows both before it is added, and a pack that needs root is added by an administrator alone, as is one that names `system` packages whatever it says here. |
 | `config` | What it asks for on each node: a list of fields, each `{name, label, kind, help, required, env, scope}`, the kind one of `secret`, `text`, `choice` (with `choices`), `list` (with `fields`, rows of them), `switch` or `projects`. The Installed page draws them as Configure on the pack's row for the node picked; the answers are kept on the controller, a secret sealed and never shown again, and handed to the node, where a field with `env` reaches the pack's verbs as that environment variable (a switch as `1` or empty, a list as JSON). `scope` is `node` (the default: one answer for everybody on that node, set by whoever may Configure there) or `person`: each person's own, set under **Yours** on the same row by anyone who works on that node's spaces, a secret sealed under their own key, written into their home on the node and read by their sessions' verbs over the node's answer. |
@@ -1908,6 +1924,52 @@ something, convert a file and test that the result is there, ask a real
 question and say the answer in `expect`. Before you submit, run each one
 by hand in an empty folder of a session on a node the pack is installed
 on.
+
+### Agent skills
+
+A skill is a folder holding a `SKILL.md`: a written procedure, with any
+files it refers to, that a coding agent loads when a task calls for it.
+The agents AerieOS carries all read them, each from a folder of its own.
+A pack lists the skills it carries under `skills` (framework 7.11), and a
+session on a space with the pack switched on finds each among its agent's
+own, whichever agent it is:
+
+```json
+"kind": "skills",
+"skills": [
+  {"name": "reading-a-review", "path": "skills/reading-a-review",
+   "about": "Sort a review's comments into must, should and may before touching code."}
+]
+```
+
+| Key | What it says |
+|---|---|
+| `name` | The skill's own name: lowercase letters, digits and single hyphens, up to 64 characters. It is the name a session calls it by and the name of its folder where the agent reads it, so it is the last part of `path`, and what the `SKILL.md` itself says as its `name`. |
+| `path` | The skill's folder inside the pack as it is installed: the one that holds its `SKILL.md`. Plain names, up to six deep. |
+| `about` | Optional. One line, up to 200 characters, a person reads on the pack's page. |
+
+Up to 64 skills a pack. They are listed, never discovered: what the
+manifest names is what a session is given, so what a maintainer read is
+what runs. A skill's folder is at most 8 MB, and a link inside it is left
+out of the copy a session reads.
+
+**A pack of someone else's skills** fetches their repository as any pack
+fetches a download: its archive at one commit under `install.fetch`, held
+to its sha256, and a step that unpacks it into the pack. The skills' own
+repository needs nothing added to it.
+
+**What a session is told.** The briefing names the skills a space's packs
+give its sessions, and says that where a skill and a house rule disagree,
+the house rule holds. A skill is instructions an agent follows: read one
+as you would read an install step before adding its pack.
+
+**Where they land.** A coding agent's manifest names the folder its
+program reads skills from (`agent.skills.dir`, under the account's home).
+At the start of a session each skill of the space's packs is copied into
+the session's own folder and bound over that name in the agent's skills
+folder, in the session's view alone. A skill the account keeps there
+itself stays beside them; one of the same name is covered while the
+session runs. An agent whose manifest names no folder is given none.
 
 ### Verbs
 

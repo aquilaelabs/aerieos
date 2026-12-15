@@ -54,10 +54,10 @@
 // PB-TABLE-BEGIN
 const PB_TABLE = {
   "format": 7,
-  "framework": "7.10",
+  "framework": "7.11",
   "pointer": 1,
   "pointer_max": 262144,
-  "kinds": [["toolchain", "Toolchain"], ["pack", "Tool pack"], ["agent", "Agent"], ["app", "Docker app"]],
+  "kinds": [["toolchain", "Toolchain"], ["pack", "Tool pack"], ["skills", "Skills pack"], ["agent", "Agent"], ["app", "Docker app"]],
   "groups": [
     {"key": "what", "head": "What it is"},
     {"key": "under", "head": "What it is under"},
@@ -66,6 +66,7 @@ const PB_TABLE = {
     {"key": "layout", "head": "Where it lands"},
     {"key": "verbs", "head": "Its verbs", "says": "the commands a session calls as aerie tool NAME VERB"},
     {"key": "use", "head": "Showing that it works", "says": "one to four real uses of the tool, each run in an empty folder after the install"},
+    {"key": "skills", "head": "Its agent skills", "says": "the folders it carries that each hold a SKILL.md: a session on a space with the pack switched on finds them among its agent's own"},
     {"key": "agent", "head": "The coding agent", "says": "what a simple agent needs; its sign-in, its launch words and a hook protocol of its own are edited as text"},
     {"key": "panel", "head": "What it asks for", "says": "the fields New container draws as the app's panel"},
     {"key": "check", "head": "How to tell it is working"}
@@ -118,6 +119,10 @@ const PB_TABLE = {
       {"key": "run", "type": "cmd", "label": "the command", "wide": true, "ph": "go run main.go", "help": "the words of one command, never a line a shell reads"},
       {"key": "files", "type": "files", "label": "the files it starts from", "wide": true, "lines": 6, "ph": "== main.go\npackage main\n...", "help": "optional: each file starts with a line of == and its name, its text under it"},
       {"key": "expect.stdout", "type": "text", "label": "what it prints", "wide": true, "ph": "42", "help": "optional: what the command's output must equal"}]},
+    {"path": "skills", "type": "rows", "label": "Skills", "group": "skills", "kinds": ["toolchain", "pack", "skills"], "one": "Skill", "add": "Add a skill", "rows": [
+      {"key": "name", "type": "text", "label": "its name", "ph": "hex-reading", "help": "lowercase letters, digits and hyphens: the name a session calls it by, and its folder's name"},
+      {"key": "path", "type": "text", "label": "its folder inside the pack", "ph": "skills/hex-reading", "help": "the folder that holds its SKILL.md, ending in its name"},
+      {"key": "about", "type": "text", "label": "what it is for, in a line", "wide": true, "ph": "How to read a hex dump and find a file's type."}]},
     {"path": "agent.name", "type": "text", "label": "The agent's name", "group": "agent", "kinds": ["agent"], "required": true, "ph": "Kite"},
     {"path": "agent.product", "type": "text", "label": "Its product", "group": "agent", "kinds": ["agent"], "required": true, "ph": "Kite CLI"},
     {"path": "agent.provider", "type": "text", "label": "Whose account signs in", "group": "agent", "kinds": ["agent"], "ph": "Kite Labs"},
@@ -176,11 +181,11 @@ const PB_TABLE = {
     "agent.hooks.document", "agent.hooks.payload", "agent.hooks.answers", "agent.hooks.matchers", "agent.hooks.log", "agent.hooks.background",
     "agent.hooks.events.recall", "agent.hooks.events.asking", "agent.hooks.events.start", "agent.hooks.tools.grep",
     "agent.hooks.plan", "agent.hooks.prompt_fires", "agent.hooks.home_env", "agent.hooks.home", "agent.hooks.keep",
-    "agent.efforts", "agent.model_from", "agent.state_from", "agent.title", "agent.pasted", "agent.log", "agent.page", "agent.mcp", "agent.plugins"
+    "agent.efforts", "agent.model_from", "agent.state_from", "agent.title", "agent.pasted", "agent.log", "agent.page", "agent.mcp", "agent.plugins", "agent.skills"
   ],
   "blank": {
-    "tool": {"platforms": ["linux/amd64", "linux/arm64"], "format": 7, "framework": "7.10"},
-    "app": {"platforms": ["linux/amd64", "linux/arm64"], "format": 7, "framework": "7.10", "compose": "compose.yml"}
+    "tool": {"platforms": ["linux/amd64", "linux/arm64"], "format": 7, "framework": "7.11"},
+    "app": {"platforms": ["linux/amd64", "linux/arm64"], "format": 7, "framework": "7.11", "compose": "compose.yml"}
   },
   "carried": ["name", "label", "about", "maker", "icon", "platforms", "format", "framework"]
 };
@@ -384,8 +389,10 @@ function packBuilder(){
   // What a manifest is: `app` is the caller's word that it is a bbapp.json.
   function kindOf(m, app){
     if (app) return "app";
-    return isObj(m) && isObj(m.agent) ? "agent" : isObj(m) && m.kind === "toolchain" ? "toolchain" : "pack";
+    return isObj(m) && isObj(m.agent) ? "agent" : isObj(m) && SAID_KINDS.includes(m.kind) ? m.kind : "pack";
   }
+  // The kinds a manifest says in its own `kind` word, where a tool pack says none.
+  const SAID_KINDS = ["toolchain", "skills"];
   function fromManifest(m, {kind = "", app = false, files = [], compose = "", where = null} = {}){
     const base = isObj(m) ? clone(m) : {};
     const st = {kind: kind || kindOf(base, app), base, form: {}, held: [], files: clone(files), compose: String(compose || ""),
@@ -400,7 +407,7 @@ function packBuilder(){
   }
   function blank(kind = "pack"){
     const m = clone(isApp(kind) ? T.blank.app : T.blank.tool);
-    if (kind === "toolchain") m.kind = "toolchain";
+    if (SAID_KINDS.includes(kind)) m.kind = kind;
     return fromManifest(m, {kind, app: isApp(kind)});
   }
   function toManifest(st){
@@ -426,7 +433,9 @@ function packBuilder(){
     }
     if (!isApp(kind)){
       if (kind !== "agent") delete m.agent;
-      if (kind === "toolchain") m.kind = "toolchain"; else delete m.kind;
+      if (SAID_KINDS.includes(kind)) m.kind = kind; else delete m.kind;
+      // A skills pack is its skills alone: it names no verb and shows no use.
+      if (kind === "skills"){ delete m.verbs; delete m.use; }
     }
     return fromManifest(m, {kind, app: isApp(kind), files: st.files, compose: st.compose, where: st.where});
   }
