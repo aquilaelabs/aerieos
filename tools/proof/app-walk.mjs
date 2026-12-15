@@ -92,21 +92,32 @@ export default async function drive(page, { url }) {
     // Its Build, with the yes the press asks where its file reaches past its own folder.
     const st = await post('/api/devapp', { ...made, action: 'state' });
     const asked = st.risks_ack ? [] : st.risks || [];
-    const went = await post('/api/devapp', { ...made, action: 'rebuild', ack: asked.length ? st.risks_digest || '' : '', beside: (st.beside_new || []).length ? st.beside_digest || '' : '' });
+    let went = await post('/api/devapp', { ...made, action: 'rebuild', ack: asked.length ? st.risks_digest || '' : '', beside: (st.beside_new || []).length ? st.beside_digest || '' : '' });
+    // The build is its job: followed by its id until it ends, then the row
+    // is given three minutes to say running.
+    const jobOf = async (id) => page.evaluate(async (id) => { const j = await (await fetch('/api/v1/jobs?id=' + encodeURIComponent(id))).json().catch(() => ({}));
+      const one = j.job || (j.jobs || [])[0] || j; return { state: one.state || '', error: String(one.error || one.why || '').slice(0, 300), step: one.step || '' }; }, id);
     const t0 = Date.now(); it = await inst(gave.cname);
+    let job = { state: '' }, ended = 0;
     while (!went.error && Date.now() - t0 < buildS) {
-      const s = await post('/api/devapp', { ...made, action: 'state' });
+      if (went.job && !ended) { job = await jobOf(went.job); if (['succeeded', 'failed', 'canceled'].includes(job.state)) ended = Date.now(); }
       it = await inst(gave.cname);
-      const job = s.job && s.job.running;
-      if (it?.running && !job) break;
-      // A job that ended and left nothing running has said why on its row
-      // (one that has not shown yet is given two minutes to).
-      if (!job && !it?.running && (s.job || Date.now() - t0 > 120000)) { out.failed = { state: s.job?.state || '', error: String(s.job?.error || (s.problems || []).join('; ')).slice(0, 300),
-          missing: s.missing_env || it?.missing_env || [], waits: !!(s.await_env || it?.await_env), clash: s.port_clash || [], went: String(went.status || '') + ' ' + JSON.stringify(went).slice(0, 200) }; break; }
+      if (it?.running && (ended || !went.job)) break;
+      // A build refused for what its file reaches, which the state had not
+      // listed before the press: read again, said yes to as the page's
+      // question is, and built once more.
+      if (job.state === 'failed' && /asks for more than its own directory/.test(job.error) && !out.acked) {
+        const again = await post('/api/devapp', { ...made, action: 'state' });
+        out.acked = { listed_before: asked.length, listed_after: (again.risks || []).length, said: job.error.slice(0, 200) };
+        went = await post('/api/devapp', { ...made, action: 'rebuild', ack: again.risks_digest || '', beside: (again.beside_new || []).length ? again.beside_digest || '' : '' });
+        job = { state: '' }; ended = 0; await page.waitForTimeout(3000); continue;
+      }
+      if (job.state === 'failed' || job.state === 'canceled' || (ended && Date.now() - ended > 180000) || (!went.job && Date.now() - t0 > 180000)) {
+        out.failed = { job: job.state, error: job.error, step: job.step, row: { exists: it?.exists, containers: it?.containers, services: JSON.stringify(it?.services || '').slice(0, 400) } }; break; }
       await page.waitForTimeout(5000);
     }
     const ports = [...new Set([gave.network === 'host' ? gave.appPort : gave.port, ...((it?.open_ports || it?.ports || []).map(p => Number(p.host || p.port || p) || 0))].filter(Boolean))];
-    if (!step('built', !!it?.running, { said: went.error || '', asked, ports, failed: out.failed || null, seconds: Math.round((Date.now() - t0) / 1000) })) return;
+    if (!step('built', !!it?.running, { said: went.error || '', asked, acked: out.acked || null, ports, failed: out.failed || null, seconds: Math.round((Date.now() - t0) / 1000) })) return;
 
     // It is working, as its own manifest says to tell (the kept app's
     // check), asked on the node by the Containers page's own probe. The
@@ -128,7 +139,7 @@ export default async function drive(page, { url }) {
       const hit = got.find(good);
       step('answers', !!hit, { said: hit ? (check && check.how === 'tcp' ? `port ${hit.port} took a connection` : `port ${hit.port} answered ${hit.http}`) : said || (check ? `port ${port} did not answer as its check says within ${within / 1000} seconds` : 'no port of it answered'),
         check, asked: check ? { port, path: check.path || '', status: check.status || [] } : { path: '/' },
-        ports: got.map(p => ({ port: p.port, open: !!p.open, http: p.http || 0 })), seconds: Math.round((Date.now() - t1) / 1000) });
+        ports: got.map(p => ({ port: p.port, open: !!p.open, http: p.http || 0, error: String(p.error || '').slice(0, 120) })), seconds: Math.round((Date.now() - t1) / 1000) });
     }
     out.pack.installed = out.steps.every(s => s.ok);
   } catch (e) {
