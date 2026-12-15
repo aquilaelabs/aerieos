@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import nodes  # noqa: E402
 
-AWAY = "box's agent is not dialing in, so nothing from here reaches the machine"
+AWAY = "box is not answering, so nothing from here reaches the machine"
 LOCKED = "system changes on box are locked to its own console"
 
 

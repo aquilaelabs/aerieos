@@ -994,7 +994,7 @@ def signer(project, build_tools=False):
         if n.get("kind") != "agent":
             return nid, f"{project}'s node {name} runs no agent to sign with"
         if not n.get("live"):
-            return nid, (f"{project}'s node {name} is offline (its agent is not dialing in), and its keys "
+            return nid, (f"{project}'s node {name} is not answering, and its keys "
                          "are worked on there: start it again, or choose another node in its settings")
         why = node_refuses(nid) if node_refuses else ""
         if why:

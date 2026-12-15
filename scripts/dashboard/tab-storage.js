@@ -179,7 +179,7 @@ function storageDisks(n){
 function storageMachineDisks(n){
   if (!n.own) return "";
   const disks = n.disks || [];
-  const body = !disks.length ? `<div class="empty">No disk reported yet${n.live ? ": the next check-in brings them" : ": its agent is not dialing in"}.</div>`
+  const body = !disks.length ? `<div class="empty">No disk reported yet${n.live ? ": the next check-in brings them" : ": it is not answering"}.</div>`
     : (() => {
       const cols = [{label: "Disk"}, {label: "Model"}, {label: "Size", w: "6.5rem"}, {label: "Serial"}, {label: "Health", w: "9rem"}, {label: "Holds"}];
       return tblWrap(cols, disks.map(d => {
@@ -885,7 +885,7 @@ function storageMeasureBtn(n){
   if (n === GHOST) return storageMay ? `<button type="button" disabled>Measure now</button>` : "";
   if (!n || !storageMay || n.may_measure === false) return "";
   return `<button type="button" data-stmeasure="${esc(n.node)}" ${n.live ? "" : "disabled"} title="${
-    n.live ? "walk the disks now; the next report brings the numbers" : "the node is not dialing in"}">Measure now</button>`;
+    n.live ? "walk the disks now; the next report brings the numbers" : "the node is not answering"}">Measure now</button>`;
 }
 // What the tab says about one node: the state row, then its disks. Given
 // null, the placeholder (drawn by the page's own

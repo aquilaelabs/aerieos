@@ -2514,7 +2514,7 @@ def vm_target(project, name):
         return {"where": "refused", "name": name, "why": f"{name}'s node is not on record here"}
     nm = n.get("name") or nid
     se = (n.get("reported") or {}).get("session")
-    if n.get("state") != "online" or n.get("live") is False:
+    if nodes.reachable(n):
         why = f"{nm}, where {name} runs, is not answering now"
     elif not isinstance(se, dict) or not se.get("ctr"):
         why = (f"{nm} cannot open a console: {se['ctr_why']}" if isinstance(se, dict) and se.get("ctr_why")
@@ -2756,7 +2756,7 @@ def ctr_target(name, instance):
     se = (n.get("reported") or {}).get("session")
     if nodes.host_only(n):
         why = f"{nm} hosts containers only and runs no terminal, so a shell in this one opens on a node that runs sessions"
-    elif n.get("state") != "online" or n.get("live") is False:
+    elif nodes.reachable(n):
         why = f"{nm}, where this container runs, is not answering now"
     elif not isinstance(se, dict) or not se.get("up"):
         why = f"{nm} runs no terminal server yet" + (f": {se['why']}" if isinstance(se, dict) and se.get("why") else "")

@@ -91,7 +91,7 @@ def _target(principal_ok, node_id, root):
     if not any(r["path"] == str(root or "").rstrip("/") for r in roots(n)):
         return {"error": f"{root or 'that'} is not one of {n.get('name') or node_id}'s disks, pools or shares"}
     if n.get("live") is False:
-        return {"error": f"{n.get('name') or node_id}'s agent is not dialing in"}
+        return {"error": f"{n.get('name') or node_id} is not answering"}
     fs = (n.get("reported") or {}).get("files") or {}
     if not fs.get("port"):
         return {"error": f"{n.get('name') or node_id}'s agent does not serve files yet: update it from the Nodes page"}

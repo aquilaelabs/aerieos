@@ -29,7 +29,7 @@ def status():
         who = (n.get("owner") or {}).get("name")
         print("{:<16} {}".format(n.get("name", "?") + ":",
               "{} ({}){}".format(p.get("model") or "phone", p.get("serial"), f", connected by {who}" if who else "")
-              if p else ("not dialing in" if not n.get("live") else
+              if p else ("not answering" if not n.get("live") else
                          "no phone connected: somebody connects theirs in the Phone page, on this node")))
         # What is missing for a session to use it, said rather than left to
         # the next refusal (report #51).

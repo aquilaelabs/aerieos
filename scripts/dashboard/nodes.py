@@ -294,6 +294,28 @@ def _node(node_id):
 LIVE_S = 3 * 25
 
 
+def quiet(n):
+    """A node whose agent has gone quiet, said the one way every refusal and
+    row says it: "box is not answering", or "" while it answers (and for a
+    node with no agent to answer). A caller adds what follows from it."""
+    if not n or n.get("live") is not False:
+        return ""
+    return f"{n.get('name') or n.get('id') or 'the node'} is not answering"
+
+
+def reachable(n):
+    """Why nothing new can be handed to a node now, or "" when it takes
+    work and its agent answers: what it is set to (draining, disabled,
+    retired, waiting for enrollment), then an agent gone quiet. The state
+    is the person's setting and liveness the machine's fact (_live); a
+    caller that asks both asks here."""
+    if not n:
+        return "no such node"
+    if n.get("state") != "online":
+        return f"{n.get('name') or n.get('id')} is {n.get('state') or 'not online'}"
+    return quiet(n)
+
+
 def _live(rec):
     """Liveness is derived, never stored. The `state` column is the
     OPERATOR's intent (online, draining, retired, pending), and whether an
@@ -842,7 +864,7 @@ def _reachable(n, also="", lock=True):
     if why:
         return why
     if not n.get("live"):
-        return f"{n['name']}'s agent is not dialing in, so nothing from here reaches the machine{also}"
+        return f"{n['name']} is not answering, so nothing from here reaches the machine{also}"
     return ""
 
 
@@ -3778,7 +3800,7 @@ def session_bundle_due(n):
     controller serves: it runs sessions and is answering, they run another
     bundle, and the node has not refused this one. One that refused it
     goes on with the bundle it has, and waiting changes nothing."""
-    if not n or host_only(n) or n.get("state") != "online" or n.get("live") is False:
+    if not n or host_only(n) or reachable(n):
         return False
     se = (n.get("reported") or {}).get("session")
     serving = bundle_digest()
@@ -5739,7 +5761,7 @@ def node_lockdown(principal, node_id):
     # Anything else queued for it is never handed over (fits). Where the
     # job cannot go (its agent away or behind), nothing is waited for.
     r = job_add(principal, {"node": node_id}, "system", {"apply": "lockdown", "timeout": 240}) \
-        if n.get("live") else {"error": "its agent is not dialing in"}
+        if n.get("live") else {"error": "it is not answering"}
     if r.get("error"):
         node_state(principal, node_id, "retired")
         r = {"ok": True, "retired": True, "why": r["error"]}
@@ -6108,7 +6130,7 @@ def node_sync_clean(principal, node_id):
     if syncing and not conf.get("leaving"):
         return {"error": f"press Stop syncing on {n['name']} first, so nothing is lost"}
     if syncing:
-        if n["state"] != "online" or n.get("live") is False:
+        if reachable(n):
             return {"error": f"{n['name']} is not answering, so it cannot say whether everything there has gone up"}
         if not sync_drained(n):
             d = (n.get("reported") or {}).get("sync_drain") or {}
@@ -7044,7 +7066,7 @@ def job_add(principal, placement, type, spec, project="", source=None):
         if host_only(n) and type not in HOST_JOBS and not host_exec_ok(type, spec):
             return {"error": f"{n['name']} hosts containers only, and a {type} job is not one of those"}
         if n["kind"] == "agent" and type != "compose" and not n.get("live"):
-            return {"error": "the agent on this node is not dialing in; the "
+            return {"error": f"{n['name']} is not answering; the "
                              "job would wait until it does"}
         # Everything the AGENT runs waits for the agent to be current; its
         # own update is the way out and is never blocked.
@@ -8949,8 +8971,7 @@ def agent_test(principal, n):
     if not n.get("live"):
         return {"on": False, "why": ("waiting for enrollment"
                                      if n["state"] == "pending"
-                                     else "not connected: the agent has "
-                                     "not dialed in lately")}
+                                     else f"{n['name']} is not answering")}
     r = job_add(principal, {"node": n["id"]}, "exec",
                       {"argv": ["uname", "-srm"], "timeout": 20})
     if r.get("error"):
