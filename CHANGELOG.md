@@ -21,7 +21,6 @@
 - A conversation you labeled or kept stays in the Sessions view and in Resume however many newer ones a space has, where it fell off after sixty (954b345)
 - In a notebook's Git view, picking a second commit clears the first one's detail at once, where it stayed on screen under the newly picked row until both had been read (ffd605a)
 - A session of Gemini or Any model that was resumed and then started again is no longer given a second way to go on beside its conversation's id (9c991f3)
-- aerie version rehearse pushes its changelog commit itself, where it stopped and asked for a push by hand (d67b0fc)
 - aerie version follow pushes the catalog's listing on a branch that tracks another branch's name, where the push failed and the listing stayed local (d67b0fc)
 - The containers guide describes dev instances as they are built and run today (8a56181)
 - The node provisioner's helper no longer prints path mappings to paste into AerieOS or speaks of an account AerieOS signs in as, and its help names the stores a node has (4bb7aff)
