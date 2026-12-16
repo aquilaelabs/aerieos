@@ -395,13 +395,6 @@ def skills_checked(raw, what="skills"):
     return (out if not errors else []), errors
 
 
-def skills_of(doc):
-    """The skills a manifest carries, as kept or as written, [] for none
-    and for a list that does not read."""
-    raw = doc.get("skills") if isinstance(doc, dict) else None
-    return skills_checked(raw)[0] if isinstance(raw, list) else []
-
-
 # Who a tool is by: the organization or the person
 # that makes it, as its manifest, its index entry or its shipped row says in
 # `maker`, a short line of plain words drawn on its card beside the tier. A
