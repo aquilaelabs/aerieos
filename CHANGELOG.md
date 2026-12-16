@@ -25,6 +25,7 @@
 - aerie version follow pushes the catalog's listing on a branch that tracks another branch's name, where the push failed and the listing stayed local (d67b0fc)
 - The containers guide describes dev instances as they are built and run today (8a56181)
 - The node provisioner's helper no longer prints path mappings to paste into AerieOS or speaks of an account AerieOS signs in as, and its help names the stores a node has (4bb7aff)
+- The bell's row for an environment that is not healthy opens its space's Kubernetes view when the repository it was last deployed from has left the space, where the press opened a view that said the name was no space and went away (a0b6c6d)
 
 ### Security
 
