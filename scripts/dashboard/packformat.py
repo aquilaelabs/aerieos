@@ -57,7 +57,7 @@ import os
 import re
 
 # The number this build reads, and every one before it.
-FORMAT = 7
+FORMAT = 8
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
 MINOR = 11
@@ -99,8 +99,7 @@ ADDED = {
              "for one that answers nothing)",
     (7, 11): "agent skills (skills: the folders a pack carries that each hold a SKILL.md, by name, which a session of any "
              "coding agent finds among its own skills on a space with the pack switched on, kept out of the space's "
-             "tree); the kind skills for a pack that carries nothing else; and where a coding agent reads skills from "
-             "(agent.skills.dir, a folder under the account's home)",
+             "tree); and where a coding agent reads skills from (agent.skills.dir, a folder under the account's home)",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -138,7 +137,17 @@ FORMATS = {
        "with the folder its conversations are kept in (transcripts.dir) standing alone where its log is found another way; and, "
        "for any coding agent, what a session's view keeps for it (agent.launch.view: a folder of its own under /tmp that a session "
        "started again finds where it was, and a folder under its own that each view has for itself)",
+    8: "a pack that is its agent skills alone (kind skills): it names no verb and installs nothing but its own files, where "
+       "an AerieOS from before it knows no such kind and would refuse the manifest, so the manifest says this number and "
+       "that AerieOS says it needs a later one; a toolchain or a tool pack that carries skills beside its tools stays "
+       "in the format it was written in",
 }
+# The format a pack of kind skills says: the first that knows the kind.
+SKILLS_FORMAT = 8
+# The format the pack builder writes on a blank form of any other kind: the
+# newest that kind can need, so an AerieOS that reads it is not turned away
+# by a number the pack has no use for.
+WRITTEN_FORMAT = 7
 
 
 # The keys a manifest carries that this build reads are KEYS (below), at

@@ -1213,7 +1213,10 @@ def validate(m, shipped=(), official=False):
     # AerieOS refuses a pack with none, so the manifest says that number).
     # ...and a pack that is its skills alone (kind skills) names none either.
     bare = out["kind"] in ("toolchain", "skills") and not stands_in and isinstance(verbs, dict) and not verbs
-    if bare and fmt < LAUNCH_FORMAT:
+    if out["kind"] == "skills" and fmt < packformat.SKILLS_FORMAT:
+        errors.append(f'a pack that is its skills alone (kind skills) is pack format {packformat.SKILLS_FORMAT}\'s: the manifest says '
+                      f'"format": {packformat.SKILLS_FORMAT}, so an AerieOS from before it says it needs a later one')
+    elif bare and fmt < LAUNCH_FORMAT:
         errors.append(f'a toolchain that names no verb is pack format {LAUNCH_FORMAT}\'s: the manifest says "format": {LAUNCH_FORMAT}, or names a command a session calls')
     elif not isinstance(verbs, dict) or (not verbs and not stands_in and not bare):
         errors.append("verbs names at least one command a session calls, each {about, usage, run}")

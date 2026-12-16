@@ -144,6 +144,9 @@ ok(text(pb.cmdSplit(`sh -c "echo \\"hi\\"" 'a b'`)) === text(['sh', '-c', 'echo 
   ok(pack.kind === 'pack' && !('agent' in pb.toManifest(pack)) && pb.toManifest(pack).name === 'kite', 'a coding agent made a tool pack loses its agent block and nothing else');
   const tc = pb.setKind(pack, 'toolchain');
   ok(pb.toManifest(tc).kind === 'toolchain' && !('kind' in pb.toManifest(pb.setKind(tc, 'pack'))), 'a toolchain says its kind, and a tool pack leaves it out');
+  const sk = pb.toManifest(pb.setKind(tc, 'skills')), back = pb.toManifest(pb.setKind(pb.setKind(tc, 'skills'), 'pack'));
+  ok(sk.kind === 'skills' && sk.format === 8 && sk.framework === '8.11' && !('verbs' in sk) && back.format === 7 && /^7\./.test(back.framework),
+     'a skills pack says the format that first knew its kind, and made a tool pack again says the builder\'s own');
   const app = pb.setKind(pb.fromManifest(TOOL), 'app');
   const am = pb.toManifest(app);
   ok(app.kind === 'app' && am.name === 'hexkit' && am.compose === 'compose.yml' && !('install' in am) && !('verbs' in am), 'a pack made an app carries what both manifests say and nothing of its install');

@@ -1,7 +1,7 @@
 {
  "about": "How a team reads and answers a code review, as two agent skills: nothing to install but the files themselves.",
- "format": 7,
- "framework": "7.11",
+ "format": 8,
+ "framework": "8.11",
  "kind": "skills",
  "label": "Dunnock review skills",
  "maker": "Dunnock Collective",

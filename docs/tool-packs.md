@@ -1088,7 +1088,8 @@ uses is never wrong.
 | 7.8 | A coding agent whose resume words name the session's tree (`{tree}` in `agent.launch.resume.args`), for a program that otherwise asks at the keyboard which directory a conversation recorded in another goes on in, as Codex CLI does when a conversation moves between a person's sessions (`-C`). | Refuses that agent's manifest where `{tree}` stands, so the entry's earlier pin is the one it installs. | the release after 0.9.0-dev.7369 |
 | 7.9 | A coding agent whose program goes on with a conversation only in the tree it was recorded in (`agent.launch.resume.same_tree`), as Grok's does: Resume opens such a conversation in the session whose tree it was recorded in, and a resume asked for in another is refused in a sentence. And an index whose pins carry their proofs (`proofs`, a pin's `proof`, an entry's `proven` pin): a pin nobody has proven is listed only on an install with dev features on, marked unproven, and every other install stays on the entry's proven pin. | Refuses that agent's manifest where `same_tree` stands, so the entry's earlier pin is the one it installs; reads every pin as it did, proven or not. | the release after 0.9.0-dev.7385 |
 | 7.10 | A toolchain or a tool pack that shows itself working (`use`: up to four real uses of it, each the files it starts from, the words it runs and what it prints, [Showing that it works](#showing-that-it-works)), run in an empty folder of a session after the install by the walk that proves an entry, where its `verify` says only that the tool is there. And a Docker app that says how to tell it is working (`check`: the port, the path and the statuses that mean it answers, a port that takes a connection, or a sentence for an app that answers nothing, [Docker apps in the catalog](#docker-apps-in-the-catalog)). | Takes the entry and leaves both out: nothing of an install reads either. | the release after 0.9.0-dev.7385 |
-| 7.11 | Agent skills (`skills`: the folders a pack carries that each hold a `SKILL.md`, by name, [Agent skills](#agent-skills)), which a session of any coding agent finds among its own skills on a space with the pack switched on; the kind `skills` for a pack that carries nothing else; and where a coding agent reads skills from (`agent.skills.dir`). | Takes the entry and leaves the skills out: its sessions are given none, and a pack of kind `skills` reads as a tool pack with no verbs, which that build refuses to add. | the release after 0.9.0-dev.7467 |
+| 7.11 | Agent skills (`skills`: the folders a pack carries that each hold a `SKILL.md`, by name, [Agent skills](#agent-skills)), which a session of any coding agent finds among its own skills on a space with the pack switched on; and where a coding agent reads skills from (`agent.skills.dir`). | Takes the entry and leaves the skills out: its sessions are given none. | the release after 0.9.0-dev.7467 |
+| 8.11 | A pack that is its agent skills alone (`"kind": "skills"`): it names no verb and installs nothing but its own files. A toolchain or a tool pack that carries skills beside its tools stays in the format it was written in. | Says the pack needs a later AerieOS, and adds nothing. | the release after 0.9.0-dev.7467 |
 
 ### What an entry is
 
@@ -1100,7 +1101,7 @@ manifest, for every page to read:
 | `agent` | A coding agent a session runs. | It carries an `agent` block. |
 | `toolchain` | A compiler, an SDK or a runtime that sessions build with. | `"kind": "toolchain"`. |
 | `pack` | A tool pack: tools and verbs for sessions. | `"kind": "pack"`, or no `kind` at all. |
-| `skills` | A skills pack: agent skills for sessions, and nothing else. | `"kind": "skills"`, with a `skills` list (framework 7.11). |
+| `skills` | A skills pack: agent skills for sessions, and nothing else. | `"kind": "skills"`, with a `skills` list, in a manifest that says `"format": 8` (framework 8.11). |
 | `service` | Something AerieOS runs for the spaces. | It carries a `service` block (AerieOS's own packs). |
 | `app` | A Docker app. | It is a `bbapp.json` with its `compose.yml`. |
 
@@ -1109,7 +1110,9 @@ is refused when the manifest is checked. Between `toolchain` and `pack` the
 author chooses, and nothing else differs between the two: both install into
 the node's toolchain store and both may give sessions verbs. Either may
 carry agent skills beside its tool; `skills` is the word for a pack that
-carries nothing but them, which names no verb.
+carries nothing but them, which names no verb. That kind is pack format
+8's: an AerieOS from before it knows no such kind, so the manifest says
+`"format": 8` and that AerieOS says the pack needs a later one.
 
 The kind is what an entry is, never how it reached the install. A coding
 agent that comes as a pack is on the Coding agents shelf, is counted with
@@ -1938,6 +1941,8 @@ session on a space with the pack switched on finds each among its agent's
 own, whichever agent it is:
 
 ```json
+"format": 8,
+"framework": "8.11",
 "kind": "skills",
 "skills": [
   {"name": "reading-a-review", "path": "skills/reading-a-review",

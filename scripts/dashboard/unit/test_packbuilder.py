@@ -118,9 +118,16 @@ class Table(unittest.TestCase):
                          "PB_TABLE.hand names a key packformat.KEYS does not have any more")
 
     def test_a_blank_form_is_written_for_this_build(self):
-        self.assertEqual((self.t["format"], self.t["framework"]), (packformat.FORMAT, packformat.VERSION))
+        # The newest format its kind can need, at this build's second
+        # number: a skills pack says the format that first knew its kind,
+        # and no other kind is written past what it uses.
+        written = (packformat.WRITTEN_FORMAT, f"{packformat.WRITTEN_FORMAT}.{packformat.MINOR}")
+        self.assertEqual((self.t["format"], self.t["framework"]), written)
         for doc in self.t["blank"].values():
-            self.assertEqual((doc["format"], doc["framework"]), (packformat.FORMAT, packformat.VERSION))
+            self.assertEqual((doc["format"], doc["framework"]), written)
+        self.assertEqual((self.t["skillsSays"]["format"], self.t["skillsSays"]["framework"]),
+                         (packformat.SKILLS_FORMAT, f"{packformat.SKILLS_FORMAT}.{packformat.MINOR}"))
+        self.assertEqual(packformat.SKILLS_FORMAT, packformat.FORMAT)
         self.assertEqual((self.t["pointer"], self.t["pointer_max"]), (toolpacks.POINTER_FORMAT, toolpacks.POINTER_MAX))
         self.assertEqual([k for k, _ in self.t["kinds"]], ["toolchain", "pack", "skills", "agent", "app"])
         self.assertTrue(set(k for k, _ in self.t["kinds"]) <= set(packformat.KINDS))

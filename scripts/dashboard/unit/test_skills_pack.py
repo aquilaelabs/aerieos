@@ -19,7 +19,7 @@ import packformat  # noqa: E402
 import preamble  # noqa: E402
 import toolpacks  # noqa: E402
 
-KEPT = HERE / "packformat" / "7" / "dunnock.json"
+KEPT = HERE / "packformat" / "8" / "dunnock.json"
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "lib"))
 import skillsshipped  # noqa: E402
@@ -52,7 +52,9 @@ class Manifest(unittest.TestCase):
 
     def test_what_is_refused(self):
         said = lambda **over: toolpacks.validate({**kept(), **over})[1]  # noqa: E731
-        self.assertTrue(any("framework 7.11" in e for e in said(framework="7.10")))
+        self.assertTrue(any("framework 7.11" in e for e in said(framework="8.10")))
+        # The kind is pack format 8's: an AerieOS from before it refuses the word, so the manifest says the number.
+        self.assertTrue(any("pack format 8's" in e for e in said(format=7, framework="7.11")))
         m = kept()
         del m["skills"]
         self.assertTrue(any("lists none under skills" in e for e in toolpacks.validate(m)[1]))

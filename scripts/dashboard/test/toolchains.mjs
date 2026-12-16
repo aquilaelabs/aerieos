@@ -1149,7 +1149,7 @@ await section("A skills pack is a card that names its skills, and a row of a spa
     writeFileSync(`${repo}/${k.path}/SKILL.md`, `---\nname: ${k.name}\ndescription: ${k.about}\n---\n\nRead every comment first.\n`);
   }
   writeFileSync(`${repo}/bbtool.json`, JSON.stringify({ name: 'reviewkit', label: 'Review kit', about: 'How a team reads a review.',
-    format: 7, framework: '7.11', kind: 'skills', maker: 'A team', platforms: ['linux/*'], skills }));
+    format: 8, framework: '8.11', kind: 'skills', maker: 'A team', platforms: ['linux/*'], skills }));
   const g = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8',
     env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
   g('init', '-q'); g('add', '-A'); g('commit', '-qm', 'skills');

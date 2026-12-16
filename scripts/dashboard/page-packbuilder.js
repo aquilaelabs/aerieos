@@ -188,6 +188,7 @@ const PB_TABLE = {
     "tool": {"platforms": ["linux/amd64", "linux/arm64"], "format": 7, "framework": "7.11"},
     "app": {"platforms": ["linux/amd64", "linux/arm64"], "format": 7, "framework": "7.11", "compose": "compose.yml"}
   },
+  "skillsSays": {"format": 8, "framework": "8.11"},
   "carried": ["name", "label", "about", "maker", "icon", "platforms", "format", "framework"]
 };
 // PB-TABLE-END
@@ -436,7 +437,10 @@ function packBuilder(){
       if (kind !== "agent") delete m.agent;
       if (SAID_KINDS.includes(kind)) m.kind = kind; else delete m.kind;
       // A skills pack is its skills alone: it names no verb and shows no use.
-      if (kind === "skills"){ delete m.verbs; delete m.use; }
+      // It says the first format that knows its kind, and a pack turned
+      // back into another kind says the builder's own again.
+      if (kind === "skills"){ delete m.verbs; delete m.use; Object.assign(m, T.skillsSays); }
+      else if (st.kind === "skills"){ m.format = T.blank.tool.format; m.framework = T.blank.tool.framework; }
     }
     return fromManifest(m, {kind, app: isApp(kind), files: st.files, compose: st.compose, where: st.where});
   }
