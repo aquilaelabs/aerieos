@@ -190,7 +190,7 @@ The command to run is the one the dashboard's Nodes page gives you: Enroll
 node mints a token and prints this line with the address and the token in
 it, which is a paste rather than a questionnaire.
 
-  --user NAME          the account Docker runs under and ssh lands on, bb by
+  --user NAME          the account jobs run as, in the docker group: bb by
                        default, made fresh: a name already taken on the machine
                        is refused, never taken over. Enroll node asks for it too, so the row says
                        the right one before this runs; the agent reports it
@@ -332,12 +332,13 @@ it, which is a paste rather than a questionnaire.
                        feature install ID, run once the node has enrolled,
                        and its Features section on the Nodes page installs
                        and removes it later.
-  --data PATH          the four stores, all defaulting under
+  --data PATH          the five stores, all defaulting under
   --toolchains PATH      /var/lib/aerieos/: a job's working tree and AVDs,
   --cache PATH         the toolchains installed on this node, the build
-  --artifacts PATH     caches, and this node's copy of what spaces built
-                       (per space underneath, so one VM can be several
-                       spaces' node). A store may be a mount (point it at
+  --artifacts PATH     caches, this node's copy of what spaces built, and
+  --appdata PATH       the data its containers keep (each per space
+                       underneath, so one VM can be several spaces'
+                       node). A store may be a mount (point it at
                        one of the --share paths), and its free space is what
                        the Nodes page reports for it. A system path is refused:
                        a store is a directory of its own, since the agent
@@ -2484,7 +2485,7 @@ CONF=/etc/bb-sandbox.conf
 # shellcheck source=/dev/null
 [ -f "$CONF" ] && . "$CONF"
 APPDATA="${APPDATA:-}"
-# The account AerieOS ssh's in as, recorded by provision-linux.sh because this is
+# The account jobs run as, recorded by provision-linux.sh because this is
 # the one thing here it knows and the tool cannot work out. `logname` was the
 # guess before, and it answers with whoever ran sudo: a different name the
 # moment the operator administers this box from an account of their own, and
@@ -2506,8 +2507,8 @@ esac
 # a second list would be a claim about it rather than a reading of it. Which
 # means the type list has to hold every type a share is really mounted with,
 # not only the two this tool writes: a share mounted by hand with nfs4 is
-# invisible to a filter that knows only nfs, and `settings` then prints a
-# path mapping with it missing.
+# invisible to a filter that knows only nfs, and `settings` then lists
+# this machine's mounts with it missing.
 ours() {
     awk '$1 !~ /^#/ && $3 ~ /^(virtiofs|9p|nfs|nfs4|cifs)$/ {print $2}' \
         /etc/fstab 2>/dev/null | sort -u
@@ -2788,8 +2789,8 @@ cmd_remove() {
     # detach if the umount above did not take.
     say "$path is no longer mounted at boot; the empty directory is left behind"
     # And it cannot still be where containers keep their data. Left set, `list`
-    # marks a mount that is gone and `settings` tells you to mirror a share
-    # this machine no longer has.
+    # marks a mount that is gone and `settings` names a share this machine
+    # no longer has.
     if [ "$APPDATA" = "$path" ]; then
         write_conf ""
         say "it was the container appdata mount, so that is unset too"
@@ -2939,31 +2940,26 @@ cmd_appdata() {
     say "$path is where containers keep their data"
 }
 
-# The lines to put in AerieOS's own template. This machine cannot set them
-# (they are the CONTAINER's environment, on the other box), so it prints them
-# rather than pretending. Derived from what is actually mounted here, which is
-# the half that is easy to get wrong by hand.
+# What this machine mounts, as the path mapping on its Nodes page wants it
+# known: the mapping is set there, on the controller, so this prints what it
+# would be made from and sets nothing. Read from what is mounted here now.
 cmd_settings() {
-    local ip pairs="" path
+    local ip paths="" path
     ip="$(my_ip || true)"
     while read -r path; do
         [ -n "$path" ] || continue
-        # Parity: AerieOS mounts the same share at the same path, so the
-        # mapping is an identity and the translation falls silent. A path this
-        # VM has and AerieOS does not still belongs in neither list.
-        pairs="${pairs:+$pairs,}$path:$path"
+        paths="${paths:+$paths, }$path"
     done < <(ours)
     cat <<EOF
 
-On AerieOS's dashboard, Nodes page, on this machine's row (${ip:-<this-vm>}):
+This machine (${ip:-its address unknown}) mounts: ${paths:-nothing yet}
 
-  Path mapping:    ${pairs:-<none yet>}
-
-Only for the paths AerieOS ALSO mounts at the same place: a share that is
-this machine's alone belongs in neither list, and AerieOS will say so.
+A share mounted at the same path here and on the controller's machine needs
+nothing more. One that sits at a different path there is named under
+Advanced on this machine's Nodes page, as the path mapping: the path there,
+then the path here. A share that is this machine's alone needs no pair.
 ${APPDATA:+
-Container appdata is ${APPDATA}. Mount that same share in AerieOS at that
-same path, and set its /devdata to it.}
+Container appdata is kept at ${APPDATA}.}
 EOF
 }
 
@@ -2983,7 +2979,7 @@ menu_whiptail() {
             appdata  "choose which mount holds container appdata" \
             readonly "make a mount read-only" \
             check    "verify every mount is really there" \
-            settings "the path mapping for this machine's row" \
+            settings "what is mounted here, for this machine's path mapping" \
             quit     "" 3>&1 1>&2 2>&3)" || return 0
         case "$choice" in
             list)  cmd_list; pause ;;
@@ -3037,7 +3033,7 @@ menu_plain() {
   1) list what is mounted        5) choose the container appdata mount
   2) add an NFS mount            6) make a mount read-only
   3) add a virtiofs share        7) check every mount
-  4) remove a mount              8) the path mapping for this machine's row
+  4) remove a mount              8) what is mounted here, for its mapping
                                  q) quit
 EOF
         read -r -p "> " n || return 0
@@ -4640,8 +4636,8 @@ chown root:root /usr/local/sbin/bb-sandbox 2>/dev/null || true
 [ -s /usr/local/sbin/bb-sandbox ] \
     || { warn "bb-sandbox did not install"; exit 1; }
 
-# The account AerieOS will ssh in as. Recorded now because it is decided
-# here and nowhere else: bb-sandbox prints it back in `settings`, and guessing
+# The account jobs run as. Recorded now because it is decided here and
+# nowhere else: bb-sandbox reads it for the accounts it sets up, and guessing
 # it from whoever ran sudo is wrong the moment this box is administered from
 # an account of its own.
 if [ -f /etc/bb-sandbox.conf ] \
@@ -5129,6 +5125,6 @@ wrecked, so that is the arrangement and not a hole in it. What the split buys
 is that the machine's own configuration (the fstab deciding what it mounts,
 and read-only) is not one command away from a session that wandered.
 
-  sudo bb-sandbox settings     the path mapping for this machine's row
+  sudo bb-sandbox settings     what is mounted here, for its path mapping
   sudo bb-sandbox check        is every mount really there
 EOF

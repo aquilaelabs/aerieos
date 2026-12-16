@@ -165,15 +165,15 @@
          nothing has to translate. -->
 
     <!-- br0 gives the VM its own LAN address, which is what makes a
-         container's web UI reachable from your browser AND lets AerieOS
-         reach the daemon. It exists only if Settings -> Network Settings ->
+         container's web UI reachable from your browser AND lets the
+         controller reach the node's screen relay. It exists only if Settings -> Network Settings ->
          Enable bridging is on. If it is not, change this to virbr0 and reach
          web UIs through a port forward instead. -->
     <interface type="bridge">
       <!-- Replace with the MAC Unraid generated for your VM. This one is a
            placeholder: pasting it over yours changes the address the VM asks
            for a lease with, so a DHCP reservation stops applying and the IP
-           you put in DOCKER_HOST moves out from under you. -->
+           its containers' pages are opened at moves out from under you. -->
       <mac address="52:54:00:46:d2:fb"/>
       <source bridge="br0"/>
       <model type="virtio-net"/>
@@ -229,16 +229,13 @@
       <alias name="balloon0"/>
     </memballoon>
 
-    <!-- The GPU, when it moves here (roadmap R20): the emulator renders on
-         the card instead of falling back to software. Both functions of the
-         card go together (the video device and its audio function), and the
-         AerieOS container has to give the card up first (its NVIDIA_*
-         settings off, then a restart), because a device is one guest's at a
-         time. Find the addresses under Tools -> System Devices and bind them
-         to VFIO there; then uncomment this with them filled in. The guest
-         still needs the driver and the headless X server provision-linux.sh does
-         not yet install (R20's remaining step), so leave this commented
-         until it does.
+    <!-- A GPU passed through: the emulator renders on the card instead of
+         falling back to software. Both functions of the card go together
+         (the video device and its audio function), and whatever holds the
+         card on the host has to give it up first, because a device is one
+         guest's at a time. Find the addresses under Tools -> System Devices
+         and bind them to VFIO there; then uncomment this with them filled
+         in. In the guest, sudo bb-sandbox gpu installs the driver.
     <hostdev mode="subsystem" type="pci" managed="yes">
       <source><address domain="0x0000" bus="0x0X" slot="0x00" function="0x0"/></source>
       <address type="pci" domain="0x0000" bus="0x05" slot="0x00" function="0x0" multifunction="on"/>
