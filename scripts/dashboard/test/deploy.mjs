@@ -247,6 +247,8 @@ await section("Home's clusters tile and the bell's row for an environment that i
   const row = await page.evaluate(() => attRow({kind: 'deploy', space: 'alpha', env: 'qa', repo: 'alpha', active: true, why: 'web: CrashLoopBackOff', at: Date.now() / 1000 - 120}));
   ok(/qa in alpha is not healthy/.test(row) && /CrashLoopBackOff/.test(row) && /data-bkube="alpha"/.test(row) && !/data-bdismiss/.test(row),
      'the bell\'s row names the environment and what is stuck, opens the Kubernetes view, and has no Dismiss: it leaves when it recovers');
+  const left = await page.evaluate(() => attRow({kind: 'deploy', space: 'alpha', env: 'qa', repo: 'no-such-repository', active: true, why: 'x', at: 1}));
+  ok(/data-bkube="alpha"/.test(left) && !/no-such-repository/.test(left), '...and one last deployed from a repository that has left the space opens the space\'s own view');
 });
 
 api.close();

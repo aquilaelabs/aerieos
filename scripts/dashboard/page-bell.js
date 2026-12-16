@@ -306,6 +306,10 @@ function attRow(a){
   if (a.active && a.key) a = {...a, key: ""};
   // An environment whose workloads are stuck or short,
   // Active until it recovers or is rolled back.
+  // Its way there is the repository it was last deployed from, or the
+  // space where that repository has since left it: a name that is no
+  // space opened a view that said so and went away.
+  if (a.kind === "deploy" && !(state.projects || []).some(p => p.name === a.repo)) a = {...a, repo: ""};
   if (a.kind === "deploy") return `<div class="bnote att bad">
       <div class="bt">${esc(a.env)} in ${esc(projLabel(a.space))} is not healthy</div>
       <div class="bsum">${esc(a.why)}</div>
