@@ -1,12 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### Fixed
-
-- aerie changelog add --commit HASH names the commit a line is about, where the option was taken and ignored and the line named the newest commit (d0016a1)
-
-## 0.9.0-dev.7523: 2026-12-16
+## 0.9.0-dev.7528: 2026-12-16
 
 ### Fixed
 
@@ -21,6 +15,7 @@
 - The bell's row for an environment that is not healthy opens its space's Kubernetes view when the repository it was last deployed from has left the space, where the press opened a view that said the name was no space and went away (a0b6c6d)
 - The bell no longer keeps a row for an environment whose cluster was removed from AerieOS, which nothing could clear but deleting the environment (361187f)
 - aerie version rehearse from a session on a node pushes the changelog's commit itself, where it stopped at a push that had no credential and asked for aerie git push and a second rehearse (3a066ed)
+- aerie changelog add --commit HASH names the commit a line is about, where the option was taken and ignored and the line named the newest commit (d0016a1)
 
 ### Added
 
