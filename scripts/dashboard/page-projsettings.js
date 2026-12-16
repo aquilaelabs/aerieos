@@ -1113,7 +1113,7 @@ function rnDrawForms(){
       `<div class="fcell fwide" id="rnToolsField">
         <label id="rnToolsLabel">Its sessions use<span class="help" data-help="what a session here has on its PATH and in its view of the toolchain store; one left off is not there for it, and aerie says this setting is why. A session started after the save takes it" tabindex="0">?</span></label>
         <div class="lbox" id="rnTools" role="group" aria-labelledby="rnToolsLabel"></div>
-        <div class="hint" id="rnToolsHint">Lists what is installed on its node: the Library installs more. A toolchain AerieOS packages is on here once it is installed; a tool pack an administrator adds is off until it is ticked. A coding agent is switched under Coding agents.</div></div>`,
+        <div class="hint" id="rnToolsHint">What is installed on its node. A toolchain AerieOS packages starts on; a tool pack an administrator added starts off, until it is ticked here.</div></div>`,
       // The agent skills its sessions are given: AerieOS's own, on unless
       // left unticked, and each pack that is its skills alone, off until
       // ticked. A tool pack that also carries skills is a row above, and
