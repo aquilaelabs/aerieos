@@ -906,6 +906,10 @@ body.firstrun #panes{display:none}
 .librarytab .lcard .lmore:hover{color:var(--ink)}
 .librarytab .lcard .libcompose,.entrytab .ldetail .libskilltext{margin:4px 0 0;padding:8px 10px;max-height:16rem;overflow:auto;font:var(--f-data);
   background:var(--panel2,var(--panel));border:var(--hair) solid var(--line);border-radius:var(--r-s,4px);white-space:pre}
+/* One skill's line: what it is at the left, its press at the right. */
+:is(.librarytab .lcard,.entrytab .ldetail) .libskill{display:flex;align-items:center;justify-content:space-between;gap:12px}
+:is(.librarytab .lcard,.entrytab .ldetail) .libskill > :first-child{min-width:0}
+:is(.librarytab .lcard,.entrytab .ldetail) .libskill > :last-child{flex:none}
 /* A skill's text is prose: it wraps, and on its own page runs longer. */
 :is(.librarytab .lcard,.entrytab .ldetail) .libskilltext{white-space:pre-wrap;overflow-wrap:anywhere}
 .entrytab .ldetail .libskilltext{max-height:32rem}
@@ -2316,6 +2320,8 @@ body.firstrun #panes{display:none}
   overflow:hidden;text-overflow:ellipsis;max-width:50%}
 /* A list whose rows' notes are names to be read whole (the skills a row
    gives): the note goes under the row's name, in full, never cut. */
+/* Its rows run to three lines of names, so the box holds more before it scrolls. */
+.lbox.lnames{max-height:calc(7 * var(--tap))}
 .lbox.lnames label.lrow{flex-wrap:wrap;row-gap:2px;padding-block:8px}
 .lbox.lnames .lsub{flex:0 0 calc(100% - 23px);max-width:calc(100% - 23px);margin-left:23px;white-space:normal;overflow:visible}
 .ndcap input{width:15px;height:15px;flex:0 0 auto}

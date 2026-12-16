@@ -80,7 +80,7 @@ function libOwnSkills(r){
     const got = libSkillRead[k.name];
     const press = got === "reading" ? `reading<span class="dots"></span>`
       : `<button type="button" class="link" data-libskillread="${esc(k.name)}">${got ? "Put away" : "Read"}</button>`;
-    return `<span class="sub" data-libskill="${esc(k.name)}"><code>${esc(k.name)}</code>${k.about ? ` ${esc(k.about)}` : ""} ${press}</span>${
+    return `<span class="sub libskill" data-libskill="${esc(k.name)}"><span><code>${esc(k.name)}</code>${k.about ? ` ${esc(k.about)}` : ""}</span>${press}</span>${
       got?.error ? `<span class="sub bad">${esc(got.error)}</span>` : got?.text ? `<pre class="libcompose libskilltext mono">${esc(got.text.trim())}</pre>` : ""}`;
   };
   return `<span class="sub" data-libskills>Every space's sessions find these among their agent's own skills, unless the space leaves AerieOS's own unticked in its settings, under Toolchains and skills. Where one disagrees with a house rule, the rule holds.</span>${
