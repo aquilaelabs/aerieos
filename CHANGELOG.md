@@ -11,8 +11,8 @@
 
 - A node whose agent has gone quiet is said one way on every page, refusal and command: it is not answering, where some said its agent was not dialing in, offline or not connected (b164b31)
 - A container whose bind folder cannot be made says the mount under it is stale also when that mount answers that the folder exists, and says so when something that is no folder is at the path (e61715b)
-- A session whose coding agent's pack takes its briefing in a way this AerieOS does not know says so in its terminal, where it started without the space's rules, roadmap and bugs and told nobody (0c6a623)
-- A space's toolchain list says it shows what is installed on its node and that a new node has none, where the hint read as if a new install came with some (0c6a623)
+- A session whose coding agent's pack takes its briefing in a way this AerieOS does not know says so in its terminal, where it started without the space's rules, roadmap and bugs and told nobody (90fe7bc)
+- A space's toolchain list says it shows what is installed on its node and that a new node has none, where the hint read as if a new install came with some (18321fb)
 
 ### Fixed
 
