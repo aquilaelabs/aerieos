@@ -6833,7 +6833,7 @@ cmd_version() {
     # changelog's section for that dev build is rolled into a commit of its
     # own here and pushed first, through aerie git push, so the release
     # finds nothing left to roll and tags the very commit rehearsed.
-    if [ "$*" = rehearse ]; then
+    if [ "$*" = rehearse ] || [ "$*" = "rehearse --roll" ]; then
         local rolled
         # Everything the release would refuse, asked first: a green
         # rehearsal the tag then refuses is three quarters of an hour spent.
@@ -6841,6 +6841,14 @@ cmd_version() {
             api_py version-verbs.py "$py" "$proj" rehearse-check || return 1
         rolled="$(DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" AERIE_WORKSPACE="$WORKSPACE" \
             python3 "$AERIE_LIB/version-verbs.py" "$py" "$proj" rehearse-roll)" || return 1
+        # A session on a node asks for the roll alone (the dispatch's
+        # `version rehearse`): the push is its own to make, through aerie
+        # git push with its person's credential, which a push from here
+        # has none of. What was rolled is its answer.
+        if [ "$*" = "rehearse --roll" ]; then
+            printf '%s\n' "$rolled"
+            return 0
+        fi
         if [ -n "$rolled" ]; then
             # Named whole: a branch that follows another name upstream (one
             # made from main) is refused by a bare push.
@@ -7028,6 +7036,17 @@ if on_node && [ -z "${AERIE_RELAYED:-}" ]; then
             if [ "${1:-}" = version ]; then
                 case " $* " in *" -h "*|*" --help "*) ;;
                     *" release "*"--edit "*|*" --edit "*"release "*|*" release "*"--remove "*|*" release "*"--withdraw "*) cmd_version_edit "${@:2}"; exit $? ;; esac
+            fi
+            # A rehearsal from a node is three asks of the controller: the
+            # checks and the changelog's roll, the push of that commit as
+            # this session's person (the controller's own push of it has no
+            # credential), then the rehearsal, which finds nothing to roll.
+            if [ "$*" = "version rehearse" ]; then
+                rolled="$(bb_relay version rehearse --roll)" || exit $?
+                if [ -n "$rolled" ]; then
+                    bb_relay git push origin "HEAD:refs/heads/$(git branch --show-current)" \
+                        || die "the changelog's section is committed here and was not pushed: aerie git push, then aerie version rehearse again"
+                fi
             fi
             case "$AERIE_RELAY_VERBS" in
                 # The controller's answer IS this command's answer. It used to
