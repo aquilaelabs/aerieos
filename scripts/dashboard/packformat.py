@@ -337,6 +337,9 @@ SKILL_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SKILL_NAME_MAX = 64
 SKILLS_MOST = 64
 SKILL_ABOUT_MAX = 200
+# What whoever packaged a skill tells a session about using it here: a
+# paragraph, put at the head of the copy a session reads and marked as theirs.
+SKILL_NOTE_MAX = 600
 SKILL_PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}){0,5}")
 SKILL_FILE = "SKILL.md"
 
@@ -344,7 +347,7 @@ SKILL_FILE = "SKILL.md"
 def skills_checked(raw, what="skills"):
     """A manifest's `skills` held to its shape: (clean, errors)."""
     if not isinstance(raw, list) or not 1 <= len(raw) <= SKILLS_MOST or not all(isinstance(k, dict) for k in raw):
-        return [], [f"{what} lists 1 to {SKILLS_MOST} skills, each {{name, path, about}}: name and path in every one"]
+        return [], [f"{what} lists 1 to {SKILLS_MOST} skills, each {{name, path, about, note}}: name and path in every one"]
     out, errors, seen = [], [], set()
     for i, k in enumerate(raw, 1):
         at = f"{what} {i}"
@@ -366,11 +369,15 @@ def skills_checked(raw, what="skills"):
         if k.get("about") is not None and (not 1 <= len(about) <= SKILL_ABOUT_MAX or not about.isprintable()):
             errors.append(f"{at}: about says what the skill is for, one line of up to {SKILL_ABOUT_MAX} characters")
             about = ""
-        odd = sorted(set(k) - {"name", "path", "about"})
+        note = " ".join(k["note"].split()) if isinstance(k.get("note"), str) else ""
+        if k.get("note") is not None and (not 1 <= len(note) <= SKILL_NOTE_MAX or not note.isprintable()):
+            errors.append(f"{at}: note says how the skill is used on AerieOS, one paragraph of up to {SKILL_NOTE_MAX} characters")
+            note = ""
+        odd = sorted(set(k) - {"name", "path", "about", "note"})
         if odd:
-            errors.append(f"{at}: {odd[0]} is no key of a skill: name, path and about are")
+            errors.append(f"{at}: {odd[0]} is no key of a skill: name, path, about and note are")
         if name and path:
-            out.append({"name": name, "path": path, **({"about": about} if about else {})})
+            out.append({"name": name, "path": path, **({"about": about} if about else {}), **({"note": note} if note else {})})
     return (out if not errors else []), errors
 
 
@@ -1020,7 +1027,7 @@ KEYS = {
     "config": [_CONFIG_FIELD],
     "notes": {"url": None, "from": None, "file": None},
     "use": [{"about": None, "files": OWN, "run": None, "expect": {"stdout": None}}],
-    "skills": [{"name": None, "path": None, "about": None}],
+    "skills": [{"name": None, "path": None, "about": None, "note": None}],
     "agent": {
         "name": None, "product": None, "provider": None, "command": None,
         # How it is launched (pack format 6, agentwords.launch_checked)...

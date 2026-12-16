@@ -37,6 +37,8 @@ class Manifest(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(clean["kind"], "skills")
         self.assertEqual([k["name"] for k in clean["skills"]], ["reading-a-review", "answering-a-review"])
+        # What its maker tells a session about one of them here is kept, a line.
+        self.assertEqual([("note" in k, (k.get("note") or "")[:14]) for k in clean["skills"]], [(False, ""), (True, "What a comment")])
         self.assertEqual(clean["verbs"], {})
         self.assertEqual(packformat.kind_of(kept()), "skills")
         self.assertTrue(packformat.packed(kept()))
@@ -58,7 +60,9 @@ class Manifest(unittest.TestCase):
                          ([{"name": "a", "path": "../a"}], "path is the skill's folder"),
                          ([{"name": "a", "path": "skills/b"}], "path ends in the skill's own name"),
                          ([{"name": "a", "path": "skills/a"}, {"name": "a", "path": "more/a"}], "listed twice"),
-                         ([{"name": "a", "path": "skills/a", "run": ["x"]}], "is no key of a skill")):
+                         ([{"name": "a", "path": "skills/a", "run": ["x"]}], "is no key of a skill"),
+                         ([{"name": "a", "path": "skills/a", "note": "x" * 601}], "note says how the skill is used"),
+                         ([{"name": "a", "path": "skills/a", "note": ""}], "note says how the skill is used")):
             self.assertTrue(any(why in e for e in said(skills=bad)), (bad, said(skills=bad)))
 
     def test_a_coding_agent_carries_none(self):
@@ -135,10 +139,14 @@ class Told(unittest.TestCase):
         self.assertEqual(doc["skills_on"], ["dunnock:answering-a-review:skills/answering-a-review",
                                             "dunnock:reading-a-review:skills/reading-a-review"])
         self.assertNotIn("dunnock", doc["toolchains_off"])
+        # ...with what its maker tells a session about one of them, by name.
+        self.assertEqual(list(doc["skills_notes"]), ["answering-a-review"])
+        self.assertIn("aerie bug add", doc["skills_notes"]["answering-a-review"])
 
     def test_none_of_one_left_off(self):
         doc = self.told([])
         self.assertEqual(doc["skills_on"], [])
+        self.assertEqual(doc["skills_notes"], {})
         self.assertIn("dunnock", doc["toolchains_off"])
 
 

@@ -1143,7 +1143,7 @@ await section("A skills pack is a card that names its skills, and a row of a spa
   const { mkdirSync, writeFileSync } = await import('node:fs');
   const repo = `${DIR}/skillrepo`;
   const skills = [{ name: 'reading-a-review', path: 'skills/reading-a-review', about: 'Sort a review before touching code.' },
-                  { name: 'answering-a-review', path: 'skills/answering-a-review', about: 'Answer each comment.' }];
+                  { name: 'answering-a-review', path: 'skills/answering-a-review', about: 'Answer each comment.', note: 'What is out of scope goes on the record: aerie bug add.' }];
   for (const k of skills){
     mkdirSync(`${repo}/${k.path}`, { recursive: true });
     writeFileSync(`${repo}/${k.path}/SKILL.md`, `---\nname: ${k.name}\ndescription: ${k.about}\n---\n\nRead every comment first.\n`);
@@ -1163,7 +1163,8 @@ await section("A skills pack is a card that names its skills, and a row of a spa
     const d = document.createElement('div');
     d.innerHTML = libDetail(r);
     return { others: [...document.querySelectorAll('.doc.on .librarytab .lcard[data-lrow]')].map(c => c.dataset.lrow).filter(k => !k.startsWith('skills:')),
-             line: d.querySelector('[data-libskills]')?.textContent.replace(/\s+/g, ' ') || '' };
+             line: d.querySelector('[data-libskills]')?.textContent.replace(/\s+/g, ' ') || '',
+             notes: [...d.querySelectorAll('[data-libskillnote]')].map(e => `${e.dataset.libskillnote}: ${e.textContent.replace(/\s+/g, ' ')}`) };
   });
   ok(!card.others.length, `the Skills shelf holds skills packs and nothing else (${card.others.join() || 'none other'})`);
   // AerieOS's own, beside it: a card with nothing to install, whose Details
@@ -1197,6 +1198,8 @@ await section("A skills pack is a card that names its skills, and a row of a spa
   await page.waitForSelector('.doc.on .librarytab .lcard[data-lrow="skills:reviewkit"]', { timeout: 20000 });
   ok(/^Carries 2 agent skills: reading-a-review \(Sort a review before touching code\.\), answering-a-review \(Answer each comment\.\)\. A space switches the pack on in its settings, under Toolchains and skills/.test(card.line),
      `its Details name each skill with what it is for and where a space switches it on (${card.line.slice(0, 140)})`);
+  ok(card.notes.length === 1 && /^answering-a-review: A session's copy of answering-a-review opens with a note from the pack's maker: What is out of scope goes on the record: aerie bug add\.$/.test(card.notes[0]),
+     `and the note its maker put on one of them, which a session's copy opens with (${card.notes.join(' | ')})`);
   // A space's settings: AerieOS's own skills are one ticked row that names
   // each, the pack a row left off, and neither is a row of the toolchains.
   await api('/api/prefs', { project: 'alpha', packs_on: '', tc_off: '' });

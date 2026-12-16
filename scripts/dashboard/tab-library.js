@@ -69,7 +69,8 @@ function libSkillsLine(r){
   if (!ks.length) return "";
   return `<span class="sub" data-libskills>Carries ${ks.length === 1 ? "one agent skill" : `${ks.length} agent skills`}: ${
     ks.map(k => `<code>${esc(k.name)}</code>${k.about ? ` (${esc(k.about)})` : ""}`).join(", ")}. A space switches the pack on in its settings, under Toolchains and skills, and its sessions find ${
-    ks.length === 1 ? "it" : "them"} among their agent's own skills. One of the same name an account keeps itself is covered while such a session runs.</span>`;
+    ks.length === 1 ? "it" : "them"} among their agent's own skills. One of the same name an account keeps itself is covered while such a session runs.</span>${
+    ks.filter(k => k.note).map(k => `<span class="sub" data-libskillnote="${esc(k.name)}">A session's copy of <code>${esc(k.name)}</code> opens with a note from the pack's maker: ${esc(k.note)}</span>`).join("")}`;
 }
 // AerieOS's own agent skills on their card: who is given them, then each by
 // name with what it is for and its SKILL.md whole behind Read, as a

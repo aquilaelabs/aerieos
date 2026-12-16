@@ -488,6 +488,28 @@ isolating() {
 # own cache folder, which the helper reads only after dropping to the session
 # account. A view that cannot be planned for this session is a refusal, never
 # a session that quietly sees every project.
+# What a pack's maker tells a session about using a skill on AerieOS
+# (its manifest's note, AERIE_SKILLS_NOTES by the skill's name), put at the
+# head of the session's own copy of the skill, under its front matter and
+# marked as the packager's: the skill as its author wrote it follows whole,
+# and the pack's files are never written to.
+skill_note() {
+    local file="$1" name="$2" note tmp
+    note="$(printf '%s' "${AERIE_SKILLS_NOTES:-{\}}" | jq -r --arg k "$name" '.[$k] // "" | tostring' 2>/dev/null)" || note=""
+    [ -n "$note" ] && [ -f "$file" ] || return 0
+    tmp="$file.note.$$"
+    if SKILL_NOTE="$note" awk '
+        function said() { print ""; print "> **On AerieOS** (a note from whoever packaged this skill, added to this copy; what follows it is the skill as its author wrote it): " ENVIRON["SKILL_NOTE"]; print ""; done = 1 }
+        NR == 1 && $0 != "---" { said() }
+        { print }
+        NR > 1 && !done && $0 == "---" { said() }
+    ' "$file" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+        mv -f "$tmp" "$file" 2>/dev/null || rm -f "$tmp"
+    else
+        rm -f "$tmp"
+    fi
+}
+
 in_view() {
     local proj="$1" dir="$2" envf why
     shift 2
@@ -593,6 +615,7 @@ in_view() {
             if ( umask 077; mkdir -p "$views/skills" && cp -R "$ksrc/$kd" "$views/skills/$kn" ) 2>/dev/null; then
                 find "$views/skills/$kn" -type l -delete 2>/dev/null || true
                 chmod -R u+rwX "$views/skills/$kn" 2>/dev/null || true
+                skill_note "$views/skills/$kn/SKILL.md" "$kn"
                 skills+=("$kn")
             fi
         done
@@ -1259,6 +1282,9 @@ git_identity() {
     AERIE_SKILLS_ON="$(printf '%s' "$s" | jq -r '(.skills_on // []) | join(" ")' 2>/dev/null)" || AERIE_SKILLS_ON=""
     # ...and the ones AerieOS ships, by name, where the space left them on.
     AERIE_SKILLS_SHIPPED="$(printf '%s' "$s" | jq -r '(.skills_shipped // []) | join(" ")' 2>/dev/null)" || AERIE_SKILLS_SHIPPED=""
+    # ...and what a pack's maker tells a session about using a skill here,
+    # {name: note}, kept as the JSON it came as.
+    AERIE_SKILLS_NOTES="$(printf '%s' "$s" | jq -c '(.skills_notes // {})' 2>/dev/null)" || AERIE_SKILLS_NOTES="{}"
     [ -n "$name" ] || return 0
     export GIT_AUTHOR_NAME="$name" GIT_COMMITTER_NAME="$name"
     [ -z "$email" ] || export GIT_AUTHOR_EMAIL="$email" GIT_COMMITTER_EMAIL="$email"

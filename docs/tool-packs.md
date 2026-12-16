@@ -1859,7 +1859,7 @@ The repository holds the manifest, `install.sh`, `verbs/report.py` and
 | `layout` | `bin`: directories inside the pack to put on `PATH`. `env`: variables to set, each a path inside the pack or `=VALUE`, each name held to [the one rule for a variable an entry sets](#a-variable-an-entry-sets). `tool`: a file whose presence means it is installed. |
 | `system.apt`, `system.dnf`, `system.pacman`, `system.zypper`, `system.apk` | The system packages the node needs, in each package manager's own names, installed first where the node lets AerieOS administer it. A name is a package's name and nothing a package manager reads as more: letters, digits and `.` `+` `:` `_` `-`, starting with a letter or a digit and never ending in `-`, which to apt asks to remove it (`g++` and `gcc-c++` are names); alternatives are written `NAME|NAME`, and the node installs the first its release carries. A node's family installs its own manager's list; a pack that names lists, but none for a node's manager, is not offered on that node, its card and an Install there saying which managers it names. A pack with no system packages fits every family. |
 | `verbs` | The commands a session calls as `aerie tool NAME VERB`. A pack of kind `skills` names none. |
-| `skills` | Framework 7.11. The agent skills the pack carries, each `{"name", "path", "about"}`: a folder inside the pack that holds a `SKILL.md`, which a session on a space with the pack switched on finds among its agent's own skills ([Agent skills](#agent-skills)). Any pack's but a coding agent's or a service's. |
+| `skills` | Framework 7.11. The agent skills the pack carries, each `{"name", "path", "about", "note"}`: a folder inside the pack that holds a `SKILL.md`, which a session on a space with the pack switched on finds among its agent's own skills ([Agent skills](#agent-skills)). Any pack's but a coding agent's or a service's. |
 | `works_with` | The AerieOS release lines it works with, e.g. `["0.9", "0.10"]`; none named is every one. A pack that does not name this install's line is not added, and a catalog entry that repeats the list is not shown on such an install at all. One held that stops fitting after an upgrade is switched off until a version that names the new line is kept ([What is not for this AerieOS](#what-is-not-for-this-aerieos)). |
 | `touches` | What it touches: `hosts`, up to 16 host names its install fetches from, and `root`, true when it needs root on the node to install. Look shows both before it is added, and a pack that needs root is added by an administrator alone, as is one that names `system` packages whatever it says here. |
 | `config` | What it asks for on each node: a list of fields, each `{name, label, kind, help, required, env, scope}`, the kind one of `secret`, `text`, `choice` (with `choices`), `list` (with `fields`, rows of them), `switch` or `projects`. The Installed page draws them as Configure on the pack's row for the node picked; the answers are kept on the controller, a secret sealed and never shown again, and handed to the node, where a field with `env` reaches the pack's verbs as that environment variable (a switch as `1` or empty, a list as JSON). `scope` is `node` (the default: one answer for everybody on that node, set by whoever may Configure there) or `person`: each person's own, set under **Yours** on the same row by anyone who works on that node's spaces, a secret sealed under their own key, written into their home on the node and read by their sessions' verbs over the node's answer. |
@@ -1950,6 +1950,7 @@ own, whichever agent it is:
 | `name` | The skill's own name: lowercase letters, digits and single hyphens, up to 64 characters. It is the name a session calls it by and the name of its folder where the agent reads it, so it is the last part of `path`, and what the `SKILL.md` itself says as its `name`. |
 | `path` | The skill's folder inside the pack as it is installed: the one that holds its `SKILL.md`. Plain names, up to six deep. |
 | `about` | Optional. One line, up to 200 characters, a person reads on the pack's page. |
+| `note` | Optional. One paragraph, up to 600 characters, on using the skill on AerieOS: which `aerie` verb stands where the skill names a tool a space does not have. It is put at the head of the copy a session reads, under the skill's front matter, marked as the packager's and not the author's words; the pack's page shows it. |
 
 Up to 64 skills a pack. They are listed, never discovered: what the
 manifest names is what a session is given, so what a maintainer read is
@@ -1978,6 +1979,15 @@ switches it on.
 give its sessions, and says that where a skill and a house rule disagree,
 the house rule holds. A skill is instructions an agent follows: read one
 as you would read an install step before adding its pack.
+
+**A skill written for somewhere else.** A skill is text, so it cannot do
+what a session may not: the same guards hold whatever it says. What it can
+do is point an agent at a habit that is not this install's, such as filing
+work in an issue tracker where a space keeps a roadmap. A skill's `note`
+is where the pack says the local way. A session's copy of the skill opens
+with it, in a block that says it is a note from whoever packaged the skill;
+the skill as its author wrote it follows, unchanged, and the pack's own
+files are never written to.
 
 **Where they land.** A coding agent's manifest names the folder its
 program reads skills from (`agent.skills.dir`, under the account's home).

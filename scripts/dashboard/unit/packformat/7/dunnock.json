@@ -19,6 +19,7 @@
   {
    "about": "Answer each comment with the change made or the reason none was.",
    "name": "answering-a-review",
+   "note": "What a comment turns up that is out of scope goes on the space's own record: aerie bug add, or aerie roadmap add.",
    "path": "skills/answering-a-review"
   }
  ],

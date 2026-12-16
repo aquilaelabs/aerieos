@@ -122,7 +122,8 @@ const PB_TABLE = {
     {"path": "skills", "type": "rows", "label": "Skills", "group": "skills", "kinds": ["toolchain", "pack", "skills"], "one": "Skill", "add": "Add a skill", "rows": [
       {"key": "name", "type": "text", "label": "its name", "ph": "hex-reading", "help": "lowercase letters, digits and hyphens: the name a session calls it by, and its folder's name"},
       {"key": "path", "type": "text", "label": "its folder inside the pack", "ph": "skills/hex-reading", "help": "the folder that holds its SKILL.md, ending in its name"},
-      {"key": "about", "type": "text", "label": "what it is for, in a line", "wide": true, "ph": "How to read a hex dump and find a file's type."}]},
+      {"key": "about", "type": "text", "label": "what it is for, in a line", "wide": true, "ph": "How to read a hex dump and find a file's type."},
+      {"key": "note", "type": "text", "label": "a note on using it on AerieOS", "wide": true, "ph": "Tickets are the space's roadmap: aerie roadmap add.", "help": "optional: put at the head of the copy a session reads, marked as the pack's and not the skill's own words"}]},
     {"path": "agent.name", "type": "text", "label": "The agent's name", "group": "agent", "kinds": ["agent"], "required": true, "ph": "Kite"},
     {"path": "agent.product", "type": "text", "label": "Its product", "group": "agent", "kinds": ["agent"], "required": true, "ph": "Kite CLI"},
     {"path": "agent.provider", "type": "text", "label": "Whose account signs in", "group": "agent", "kinds": ["agent"], "ph": "Kite Labs"},
