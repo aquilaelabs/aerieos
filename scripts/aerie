@@ -239,7 +239,8 @@ aerie changelog add "..." --cat NAME   log what a change means for the person us
                    (already here, now different), Deprecated (going away),
                    Removed (gone), Fixed (was wrong in a released version,
                    now right; --bug N says which bug, several by repeating
-                   it), Security (act on it
+                   it; --commit HASH names the commit a line is about where
+                   it is not the one the tree is on), Security (act on it
                    because of what it exposed). When two fit, the one a reader would look under;
                    something nobody using the product would notice gets no
                    entry, and neither does a fix to something no release has

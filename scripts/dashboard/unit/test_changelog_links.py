@@ -167,6 +167,23 @@ class Links(unittest.TestCase):
         tie = bugs.payload("p")["changelog"][f"B{self.bug}"][0]
         self.assertEqual((tie["words"], tie.get("tied")), ("A move lands on a stick", True), "and tied to it")
 
+    def test_a_line_added_after_its_commit_names_the_commit_it_is_told(self):
+        (self.d / "a.txt").write_text("two\n")
+        git(self.d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "two")
+        here = Path(__file__).resolve().parents[2]
+
+        def add(words, *more):
+            return subprocess.run([sys.executable, str(here / "lib" / "changelog-verbs.py"), str(here / "dashboard" / "version.py"),
+                                   "p", "add", words, "--cat", "Changed", *more], capture_output=True, text=True, check=False,
+                                  env={**os.environ, "AERIE_WORKSPACE": str(self.ws), "DASHBOARD_STATE": self.tmp})
+        out = add("A stick is read sooner", "--commit", self.head)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn(f"- A stick is read sooner ({self.head})", (self.d / "CHANGELOG.md").read_text(), "not the commit the tree is on")
+        out = add("Another line", "--commit", "deadbee")
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("no such commit", out.stderr)
+        self.assertNotIn("Another line", (self.d / "CHANGELOG.md").read_text())
+
     def test_fixed_in_is_edited_and_only_takes_a_commit_the_repository_holds(self):
         r = bugs.set_status("p", self.bug, "fixed", note="by hand", commits=[self.head])
         self.assertEqual(r["bug"]["commits"], [self.head])
