@@ -64,11 +64,36 @@ function libStored(r){ return r.kind === "toolchain" || r.kind === "pack" || r.k
 // session on a space with it switched on finds among its agent's own. One
 // line for the Library's entry and the pack's page on Installed.
 function libSkillsLine(r){
+  if (r.builtin) return libOwnSkills(r);
   const ks = r.pack?.skills || [];
   if (!ks.length) return "";
   return `<span class="sub" data-libskills>Carries ${ks.length === 1 ? "one agent skill" : `${ks.length} agent skills`}: ${
     ks.map(k => `<code>${esc(k.name)}</code>${k.about ? ` (${esc(k.about)})` : ""}`).join(", ")}. A space switches the pack on in its settings, under Toolchains and skills, and its sessions find ${
     ks.length === 1 ? "it" : "them"} among their agent's own skills. One of the same name an account keeps itself is covered while such a session runs.</span>`;
+}
+// AerieOS's own agent skills on their card: who is given them, then each by
+// name with what it is for and its SKILL.md whole behind Read, as a
+// session's agent reads it (libSkillRead: "reading" while it is asked).
+const libSkillRead = {};
+function libOwnSkills(r){
+  const one = k => {
+    const got = libSkillRead[k.name];
+    const press = got === "reading" ? `reading<span class="dots"></span>`
+      : `<button type="button" class="link" data-libskillread="${esc(k.name)}">${got ? "Put away" : "Read"}</button>`;
+    return `<span class="sub" data-libskill="${esc(k.name)}"><code>${esc(k.name)}</code>${k.about ? ` ${esc(k.about)}` : ""} ${press}</span>${
+      got?.error ? `<span class="sub bad">${esc(got.error)}</span>` : got?.text ? `<pre class="libcompose libskilltext mono">${esc(got.text.trim())}</pre>` : ""}`;
+  };
+  return `<span class="sub" data-libskills>Every space's sessions find these among their agent's own skills, unless the space leaves AerieOS's own unticked in its settings, under Toolchains and skills. Where one disagrees with a house rule, the rule holds.</span>${
+    (r.skills || []).map(one).join("")}`;
+}
+// Read on one of them: its text fetched once and kept, the press after
+// putting it away.
+async function libSkillPress(name){
+  if (libSkillRead[name] === "reading") return;
+  if (libSkillRead[name]){ delete libSkillRead[name]; readMoved("library"); readMoved("entry"); drawPanes(); return; }
+  libSkillRead[name] = "reading"; readMoved("library"); readMoved("entry"); drawPanes();
+  libSkillRead[name] = await getJSON(`/api/skills?name=${encodeURIComponent(name)}`);
+  readMoved("library"); readMoved("entry"); drawPanes();
 }
 // Who stands behind a card: what AerieOS ships or
 // its maintainers wrote, a verified vendor's own pack, anybody's pack the
@@ -225,6 +250,8 @@ function libState(r){
   // One this AerieOS is too old for: said plainly, in the muted voice, since
   // nothing is wrong with the card or the machine.
   if (r.too_new) return w(esc(r.too_new.charAt(0).toUpperCase() + r.too_new.slice(1).replace(/ \(.*$/, "")));
+  // AerieOS's own agent skills: part of the build, on no node's store.
+  if (r.builtin) return w("comes with this AerieOS");
   // An app runs where Docker does: said when this node has none.
   // ...and a sideloaded one whose own repository has moved on says so, as a pack's card does.
   if (r.kind === "app") return lib && !lib.docker ? w("this node runs no Docker: New container picks another", "warn")
@@ -264,6 +291,8 @@ function libActs(r, may){
   // Written in a format this AerieOS has not met: nothing to press,
   // and the card's state says which AerieOS takes it.
   if (r.too_new) return "";
+  // AerieOS's own agent skills come with the build: nothing to install.
+  if (r.builtin) return "";
   if (r.kind === "companion") return r.download
     ? `<a class="btn primary" href="${esc(r.download.url)}" download title="${esc(r.download.file)} · sha256 ${esc((r.download.sha256 || "").slice(0, 12))}…">Download</a>`
     : `<button type="button" class="primary" disabled>Download</button>`;
@@ -782,6 +811,7 @@ function wireLibrary(root){
   if (add) add.onclick = () => libWithToolchains(() => tpOpen(""));
   root.querySelectorAll("[data-libact]").forEach(b => b.onclick = () => libAct(b, b.dataset.libact, b.dataset.libkind, b.dataset.libname));
   root.querySelectorAll("[data-liblook]").forEach(b => b.onclick = () => libLook(b.dataset.liblook));
+  root.querySelectorAll("[data-libskillread]").forEach(b => b.onclick = () => libSkillPress(b.dataset.libskillread));
   root.querySelectorAll("[data-libpointer]").forEach(b => b.onclick = () => libPointer(b));
 }
 

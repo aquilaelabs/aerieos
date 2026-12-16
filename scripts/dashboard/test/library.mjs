@@ -33,7 +33,7 @@ const whole = () => page.evaluate(async () => (await getJSON('/api/library?node=
 let ALL = await whole();
 const HERE = ALL.filter(r => !r.wrong_platform && !r.too_new);
 const groupOf = r => r.group || r.kind;
-const KINDS = ['agent', 'toolchain', 'pack', 'service', 'app', 'companion'];
+const KINDS = ['agent', 'toolchain', 'pack', 'skills', 'service', 'app', 'companion'];
 // Waits for the page to have drawn what a narrowing asked the server for.
 const settled = () => page.waitForFunction(() => !readBusy('library') && !!document.querySelector('.doc .librarytab .libgroups'), null, { timeout: 20000 });
 

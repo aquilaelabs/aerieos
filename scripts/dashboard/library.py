@@ -21,6 +21,9 @@ import packformat
 import toolpacks
 
 KINDS = ("toolchain", "agent", "pack", "skills", "service", "app", "companion")
+# The one row for the agent skills AerieOS ships: the name a space's settings
+# switch them by (skillsshipped.SWITCH), which no pack may take.
+OWN_SKILLS = "aerie-skills"
 # Who stands behind a card, as a person reads it:
 # AerieOS's own shipped rows and the packs its maintainers wrote are both
 # Packaged by Aerie, a verified vendor's own pack is Verified, anybody's pack
@@ -76,14 +79,16 @@ def _tier(t):
     return "official" if t in ("official", "aerie", "") else t if t in ("verified", "vetted") else "sideloaded"
 
 
-def rows(node_payload, apps, catalog_index, companions, services=(), pack_values=None, pack_mine=None, held=()):
+def rows(node_payload, apps, catalog_index, companions, services=(), pack_values=None, pack_mine=None, held=(), own_skills=()):
     """The one list, in the page's order: agents, toolchains, packs, the
     services (a deployed thing of AerieOS's, its configuration on
     the card), apps, the catalog's offers, the companions. `services` is
     [{manifest, status, ready, all_projects}] and `pack_values` {pack name:
     its answers on this node} for the packs with a config block. `held`
     names the shipped toolchains nobody has proven (proofs.dev_only, where
-    dev features are off): one is listed only on a node that holds it."""
+    dev features are off): one is listed only on a node that holds it.
+    `own_skills` is the agent skills this AerieOS ships, [{name, about}]:
+    one row for all of them, among the skills packs."""
     out = []
     pack_values = pack_values or {}
     # The catalog's entries, each at the pin this build takes
@@ -206,6 +211,17 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "icon": f"/api/pack-icon?name={i['name']}&v={str(pack.get('commit') or '')[:12]}" if pack and pack.get("icon")
                     else f"/api/pack-icon?name={i['name']}&v={i['icon']}" if not pack and i.get("icon") else "",
                     "verb": "" if pack and pack.get("removed") else "update" if behind else ("" if i.get("installed") else "install")})
+    # The agent skills AerieOS ships: there with the build and no copy on a
+    # node's store, so nothing to install or remove (builtin: True, which the
+    # card reads for its state and its lack of a verb), each read in full
+    # from its card.
+    if own_skills:
+        out.append({"kind": "skills", "tier": "official", "name": OWN_SKILLS, "label": "AerieOS's own skills", "maker": "AerieOS",
+                    "credits": [], "about": "The procedures every coding agent here is handed as skills: asking a person, "
+                    "proving a change, planning, handing work on and finding out why something failed.",
+                    "platforms": [], "terms": [], "installed": False, "unknown": False, "version": "", "latest": "",
+                    "update": False, "updatable": False, "running": False, "doing": "", "queued": False, "pack": None,
+                    "builtin": True, "skills": [{"name": k["name"], "about": k.get("about") or ""} for k in own_skills], "verb": ""})
     for s in services or []:
         m, st = s.get("manifest") or {}, s.get("status") or {}
         deployed = bool(st.get("deployed"))

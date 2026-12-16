@@ -11,6 +11,8 @@ import re
 SWITCH = "aerie-skills"
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 FILE = "SKILL.md"
+# The most of one skill a page is handed: a SKILL.md is a page or two.
+TEXT_MAX = 65536
 _HERE = os.path.dirname(os.path.realpath(__file__))
 
 
@@ -47,6 +49,18 @@ def said(root=None):
             about = re.split(r"(?<=\.)\s", m.group(1).strip(), maxsplit=1)[0][:200]
         out.append({"name": n, "about": about})
     return out
+
+
+def text(name, root=None):
+    """One shipped skill's SKILL.md whole, as a session's agent reads it, or
+    None where no skill of that name ships."""
+    if name not in names(root):
+        return None
+    try:
+        with open(os.path.join(folder(root), name, FILE), encoding="utf-8") as f:
+            return f.read(TEXT_MAX)
+    except OSError:
+        return None
 
 
 def on(tc_off, root=None):

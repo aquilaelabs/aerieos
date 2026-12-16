@@ -166,6 +166,12 @@ class Shipped(unittest.TestCase):
             self.assertLess(len(text.splitlines()), 60, n)
             self.assertTrue(packformat.SKILL_NAME.fullmatch(n))
 
+    def test_one_is_read_whole_by_its_name_and_no_other_file_is(self):
+        for n in SHIPPED:
+            self.assertEqual(skillsshipped.text(n), (ROOT / "config" / "skills" / n / "SKILL.md").read_text(), n)
+        for n in ("", "nope", "../skills/aerie-ask", "aerie-ask/SKILL.md", "README.md"):
+            self.assertIsNone(skillsshipped.text(n), n)
+
     def test_they_ride_in_the_bundle_and_no_pack_takes_their_switch(self):
         sys.path.insert(0, str(ROOT / "scripts" / "lib"))
         import bundleparts

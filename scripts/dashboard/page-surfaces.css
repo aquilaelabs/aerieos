@@ -904,8 +904,11 @@ body.firstrun #panes{display:none}
 .librarytab .lcard .pcacts>.state:empty{flex:1 1 auto}
 .librarytab .lcard .lmore{font:var(--f-note);min-height:0;padding:0 2px;margin-left:4px;background:none;--sheen:none;border:0;color:var(--dim);text-decoration:underline;cursor:pointer;vertical-align:middle}
 .librarytab .lcard .lmore:hover{color:var(--ink)}
-.librarytab .lcard .libcompose{margin:4px 0 0;padding:8px 10px;max-height:16rem;overflow:auto;font:var(--f-data);
+.librarytab .lcard .libcompose,.entrytab .ldetail .libskilltext{margin:4px 0 0;padding:8px 10px;max-height:16rem;overflow:auto;font:var(--f-data);
   background:var(--panel2,var(--panel));border:var(--hair) solid var(--line);border-radius:var(--r-s,4px);white-space:pre}
+/* A skill's text is prose: it wraps, and on its own page runs longer. */
+:is(.librarytab .lcard,.entrytab .ldetail) .libskilltext{white-space:pre-wrap;overflow-wrap:anywhere}
+.entrytab .ldetail .libskilltext{max-height:32rem}
 .librarytab .lcard .tpseen{display:flex;flex-direction:column;gap:3px}
 .librarytab .lcard.skcard .lcicon{background:var(--line)}
 /* A pack's or an app's own icon: in the same tile as the kind's glyph and no

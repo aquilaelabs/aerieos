@@ -4,8 +4,8 @@
 
 ### Added
 
-- Agent skills come in a pack: a pack lists the skills it carries, a space switches it on under Tool packs, and its sessions find each skill among their coding agent's own, whichever agent it is, kept out of the space's repository; a pack that is skills alone has its own kind and shelf in the Library, and the pack builder writes one (3e4e25a)
-- AerieOS ships five agent skills of its own (diagnosing a bug, planning a roadmap item, asking a decision, proving a change, handing work on), given to every space's sessions unless the space leaves AerieOS's own unticked in its settings, under Toolchains and skills (6b55e79)
+- Agent skills come in a pack: a pack lists the skills it carries, a space switches it on in its settings, under Toolchains and skills, and its sessions find each skill among their coding agent's own, whichever agent it is, kept out of the space's repository; a pack that is skills alone has its own kind and shelf in the Library, and the pack builder writes one (3e4e25a)
+- AerieOS ships five agent skills of its own (diagnosing a bug, planning a roadmap item, asking a decision, proving a change, handing work on), given to every space's sessions unless the space leaves AerieOS's own unticked in its settings, under Toolchains and skills; the Library's Skills shelf has a card for them where each is read in full (6b55e79)
 
 ### Changed
 

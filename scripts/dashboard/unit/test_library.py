@@ -91,6 +91,19 @@ class Rows(unittest.TestCase):
         self.assertEqual((by["model-router"]["maker"], by["model-router"]["credits"]), ("AerieOS", [{"name": "LiteLLM", "maker": "BerriAI"}]))
         self.assertEqual(by["android"]["maker"], "AerieOS")
 
+    def test_the_skills_aerieos_ships_are_one_row_nothing_installs(self):
+        own = [{"name": "aerie-ask", "about": "Ask a person."}, {"name": "aerie-prove", "about": ""}]
+        rows = library.rows(TC, APPS, None, [], own_skills=own)
+        got = [r for r in rows if r["kind"] == "skills"]
+        self.assertEqual([(r["name"], r["tier"], r["maker"], r["builtin"], r["installed"], r["verb"], r["pack"]) for r in got],
+                         [(library.OWN_SKILLS, "official", "AerieOS", True, False, "", None)])
+        self.assertEqual(got[0]["skills"], own)
+        # None shipped, no row; and the name is the one a space switches by.
+        self.assertFalse([r for r in library.rows(TC, APPS, None, []) if r["kind"] == "skills"])
+        sys.path.append(os.path.join(os.path.dirname(__file__), "..", "..", "lib"))
+        import skillsshipped
+        self.assertEqual(library.OWN_SKILLS, skillsshipped.SWITCH)
+
     def test_one_shape_in_the_pages_order(self):
         kinds = [r["kind"] for r in self.rows]
         self.assertEqual(kinds, ["toolchain", "toolchain", "pack", "pack", "agent", "agent", "app", "pack", "companion", "companion"])

@@ -6564,6 +6564,7 @@ ROUTES = (
     Route("GET", "prefix", "/api/notices", "_get_notices", ("handler", "own")),
     Route("GET", "prefix", "/api/help", "_get_help", ("handler", "open"),
           instead="a session reads AerieOS's docs with aerie help"),
+    Route("GET", "prefix", "/api/skills", "_get_skills", ("handler", "open")),
     Route("GET", "prefix", "/api/docker", "_get_docker", ("handler", "space", "read", "node:read", "admin", "node", "containers-read"), session=True),
     Route("GET", "exact", "/api/vms", "_get_vms", ("handler", "space", "admin"), session=True),
     Route("GET", "exact", "/api/node-files", "_get_node_files", ("handler", "admin")),
@@ -14156,7 +14157,8 @@ class Handler(BaseHTTPRequestHandler):
         pack_mine = {name: packconfig.get_mine(nid, name, fields, users.uid_of(who)) for name, fields in toolpacks.configs().items()
                      if packconfig.person_fields(fields)} if yours_ok else {}
         rows = library.rows(tc, napps, cat.get("index"), apps.view(), own, pack_values, pack_mine,
-                            held=() if settings.get("offer_unvetted") else proofs.dev_only())
+                            held=() if settings.get("offer_unvetted") else proofs.dev_only(),
+                            own_skills=skillsshipped.said())
         # A hosting-only node runs services and apps alone: what a
         # space builds with is not offered there, its counts and chips with it.
         host = bool(n) and nodes.host_only(n)
@@ -14730,6 +14732,19 @@ class Handler(BaseHTTPRequestHandler):
         if "doc" in q:
             return self._json(*helpdocs.read((q.get("doc") or [""])[0]))
         return self._json(*helpdocs.listing())
+
+    def _get_skills(self):
+        """GET /api/skills: the agent skills AerieOS ships, each with what it
+        is for (skillsshipped.said); ?name=NAME one of them whole, as a
+        session's agent reads it. Any account: they are files of the image."""
+        q = self._q()
+        if "name" in q:
+            name = (q.get("name") or [""])[0]
+            got = skillsshipped.text(name)
+            if got is None:
+                return self._json({"error": "AerieOS ships no skill of that name"}, 404)
+            return self._json({"name": name, "text": got})
+        return self._json({"skills": skillsshipped.said()})
 
     def _get_notices(self):
         """GET /api/notices: notices.listing, this account's own.
