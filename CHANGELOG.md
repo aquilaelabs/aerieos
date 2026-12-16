@@ -11,6 +11,8 @@
 
 - A node whose agent has gone quiet is said one way on every page, refusal and command: it is not answering, where some said its agent was not dialing in, offline or not connected (b164b31)
 - A container whose bind folder cannot be made says the mount under it is stale also when that mount answers that the folder exists, and says so when something that is no folder is at the path (e61715b)
+- A session whose coding agent's pack takes its briefing in a way this AerieOS does not know says so in its terminal, where it started without the space's rules, roadmap and bugs and told nobody (0c6a623)
+- A space's toolchain list says it shows what is installed on its node and that a new node has none, where the hint read as if a new install came with some (0c6a623)
 
 ### Fixed
 
@@ -18,6 +20,11 @@
 - A subagent's log kept beside Claude Code's sessions by its older layout is no longer listed as a conversation with a Resume that fails (8bf2368)
 - A conversation you labeled or kept stays in the Sessions view and in Resume however many newer ones a space has, where it fell off after sixty (954b345)
 - In a notebook's Git view, picking a second commit clears the first one's detail at once, where it stayed on screen under the newly picked row until both had been read (ffd605a)
+- A session of Gemini or Any model that was resumed and then started again is no longer given a second way to go on beside its conversation's id (9c991f3)
+- aerie version rehearse pushes its changelog commit itself, where it stopped and asked for a push by hand (d67b0fc)
+- aerie version follow pushes the catalog's listing on a branch that tracks another branch's name, where the push failed and the listing stayed local (d67b0fc)
+- The containers guide describes dev instances as they are built and run today (8a56181)
+- The node provisioner's helper no longer prints path mappings to paste into AerieOS or speaks of an account AerieOS signs in as, and its help names the stores a node has (4bb7aff)
 
 ### Security
 
