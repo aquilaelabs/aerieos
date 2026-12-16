@@ -188,7 +188,11 @@ const pend = await api(`/api/pending?project=${P}`);
 const held = (pend.records || pend.pending || []).filter(r => r.kind === 'wiki');
 ok(held.length === 1, `...and waits on the notebook for approval (${JSON.stringify(pend).slice(0, 200)})`);
 const ap = await api('/api/pending', { project: P, action: 'approve', ids: held.map(r => r.id) });
-ok(ap.status === 200 && /How to build/.test(bb('show', 'Faq')), `approved, it lands (${ap.status})`);
+// The page is waited for, not read at once: under a whole run's load the
+// approved write has been a moment behind its answer, and the verb's own
+// "no page called" stopped the suite here.
+const landed = await until(() => /How to build/.test((() => { try { return bb('show', 'Faq'); } catch { return ''; } })()), 15000, 300);
+ok(ap.status === 200 && landed, `approved, it lands (${ap.status})`);
 await api('/api/prefs', { project: P, gate: { wiki: 'deny' } });
 ok(/Write the wiki is deny/.test(bbErr('rm', 'Faq')), 'under deny a session is refused by the setting\'s name');
 ok(await page.evaluate(() => gateChoices('wiki').map(c => c[0]).join() === 'auto,ask,deny,hidden'

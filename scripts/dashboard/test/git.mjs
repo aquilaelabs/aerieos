@@ -1533,7 +1533,12 @@ await section("a branch is its session's", async () => {
 await section("the controller's own git dir was made for every read and write", async () => {
   const log = (() => { try { return readFileSync(`${DIR}/server.log`, 'utf8'); }
                        catch { return ''; } })();
-  const fell = log.split('\n').filter(l => /own git dir for .* could not be made|falling back to the tree/.test(l));
+  // A repository with no commit yet has no HEAD to make one from, which is
+  // no failure of the mirror: other suites on this worker's server make
+  // such repositories on purpose (a space before its first commit), and
+  // their line in the shared log failed this check in whole runs.
+  const fell = log.split('\n').filter(l => /own git dir for .* could not be made|falling back to the tree/.test(l)
+    && !/\(the repository has no HEAD\)/.test(l));
   ok(fell.length === 0,
      `no read or write was refused for want of the controller's own git dir (${
        fell.length ? fell[0].slice(0, 400) : 'none refused'})`);
