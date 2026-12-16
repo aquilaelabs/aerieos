@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- aerie changelog add --commit HASH names the commit a line is about, where the option was taken and ignored and the line named the newest commit (d0016a1)
+
 ## 0.9.0-dev.7523: 2026-12-16
 
 ### Fixed
