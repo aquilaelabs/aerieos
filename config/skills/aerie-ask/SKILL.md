@@ -17,4 +17,4 @@ When a question is the person's:
 
 Then take the answer as given. Do not ask again what the person has decided, and do not ask for permission to continue work they already asked for.
 
-A question that would let root on a machine answer it is asked with the command itself: `aerie root run --why "..." -- CMD` puts one command in front of a person. Offer it before saying a thing cannot be found out.
+What only root on a machine could find out is asked for as the command itself, `aerie root run --why "..." -- CMD`, as the briefing says.

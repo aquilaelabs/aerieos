@@ -16303,8 +16303,11 @@ def wire():
          id_of=registry.pid,
          # The tool packs alone: a coding agent's pack is its agent, said
          # with the agents and never as a tool a session calls.
+         # ...and only the ones a session is in fact given: one removed, or
+         # one that does not fit this release, is in no session's view.
          packs_of=lambda: {n: preamble.pack_said(n, r) for n, r in toolpacks.packs().items()
-                           if not (r.get("manifest") or {}).get("pack_agent")},
+                           if not (r.get("manifest") or {}).get("pack_agent") and not r.get("removed")
+                           and toolpacks.fits(r.get("manifest"))},
          node_gpu=_project_node_gpu)
     prefs.configure(write_json=write_json, state=STATE)
     prefs.configure_repos(project_of=repos.project_of, members=repos.members, is_repos=registry.is_repos, keys=registry.repos_keys)

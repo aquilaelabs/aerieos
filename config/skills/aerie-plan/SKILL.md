@@ -5,7 +5,7 @@ description: Turn a request that is more than one change into a roadmap item wit
 
 # Planning a roadmap item
 
-A roadmap item is one goal with every step to reach it, written whole when it is added.
+How to write one. What a roadmap item is, and when work goes on the roadmap at all, the briefing and the space's house rules say.
 
 1. **Look before adding.** `aerie roadmap` lists what is open. More work toward a goal that is already there is a step on that item, not a new item.
 2. **Write the goal as one sentence** that says what will be true when it is done, in words a person who was not in this conversation can read.

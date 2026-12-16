@@ -1013,6 +1013,12 @@ def plan(c, a, uid, wall=None):
     # itself. Per space, since the view is; never in the space's tree. Only
     # a folder of the account's own that holds a SKILL.md is bound.
     where = agent_skills(c).get(a.get("agent") or "") if whose is not None else None
+    # ...and only under folders that are folders: an account that keeps its
+    # skills folder as a link (to a folder of dotfiles, say) is given none
+    # here, since a bind made through a link lands wherever the link says,
+    # and a session is never refused over it.
+    if where and not _plain_under(home, where):
+        where = None
     if where:
         for i, (cache, _keep) in enumerate(caches):
             kept = f"u/{account}/project/{project}/view/{a['agent']}{'-' + str(a['slot']) if a.get('slot') else ''}/skills"
@@ -1027,7 +1033,7 @@ def plan(c, a, uid, wall=None):
                     st, doc = os.lstat(f"{cache}/{kept}/{name}"), os.lstat(f"{cache}/{kept}/{name}/SKILL.md")
                 except OSError:
                     continue
-                if stat.S_ISDIR(st.st_mode) and st.st_uid == whose and stat.S_ISREG(doc.st_mode):
+                if stat.S_ISDIR(st.st_mode) and st.st_uid == whose and stat.S_ISREG(doc.st_mode) and _plain_under(home, f"{where}/{name}"):
                     steps.append(("bind", f"{STAGE}/cache{i}/{kept}/{name}", f"{home}/{where}/{name}"))
             break
     # A network of its own: the agent's resolver file over the node's,
@@ -1701,6 +1707,21 @@ VIEW_OWN = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._-]{1,60}){1,5}")
 
 SKILL_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SKILLS_MOST = 64
+
+
+def _plain_under(home, rel):
+    """Whether every part of `rel` under `home` that is there is a folder
+    and no link (a part not there yet is fine: it is made as one)."""
+    at = home
+    for part in rel.split("/"):
+        at = f"{at}/{part}"
+        try:
+            st = os.lstat(at)
+        except OSError:
+            return True
+        if not stat.S_ISDIR(st.st_mode):
+            return False
+    return True
 
 
 def agent_skills(c):

@@ -337,6 +337,9 @@ SKILL_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 SKILL_NAME_MAX = 64
 SKILLS_MOST = 64
 SKILL_ABOUT_MAX = 200
+# The names of the skills AerieOS ships all start so, and no pack's does:
+# a session finds one skill under a name, and which is never in question.
+SKILL_OWN_PREFIX = "aerie-"
 # What whoever packaged a skill tells a session about using it here: a
 # paragraph, put at the head of the copy a session reads and marked as theirs.
 SKILL_NOTE_MAX = 600
@@ -357,6 +360,8 @@ def skills_checked(raw, what="skills"):
             name = ""
         elif name in seen:
             errors.append(f"{at}: {name} is listed twice")
+        elif name.startswith(SKILL_OWN_PREFIX):
+            errors.append(f"{at}: a name that starts {SKILL_OWN_PREFIX} is one of AerieOS's own skills; a pack's skill takes another")
         seen.add(name)
         if not isinstance(path, str) or not SKILL_PATH.fullmatch(path) or ".." in path.split("/"):
             errors.append(f"{at}: path is the skill's folder inside the pack as it is installed, plain names under it, "

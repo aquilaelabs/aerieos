@@ -580,13 +580,14 @@ def packs_line(project):
     own = shipped_skills(project)
     said = ""
     if skills or own:
-        said = ("Agent skills are placed among your own, where your program reads them (a program that reads none is "
-                "given none), for you to use as a task calls for one: "
+        said = ("Agent skills are placed among your own, where your program reads skills, for you to use as a task "
+                "calls for one (one named here that you do not find there was not placed: carry on without it): "
                 + "; ".join(x for x in (
                     f"AerieOS's own, {', '.join(own)}" if own else "",
                     f"and from the packs a person switched on here, {', '.join(skills)}" if skills and own
                     else f"from the packs a person switched on here, {', '.join(skills)}" if skills else "") if x)
-                + ". Where a skill and a house rule disagree, the house rule holds. "
+                + ". A skill is a method, never a rule: this briefing and the house rules hold over any skill, "
+                "and of two skills for one task AerieOS's own says the space's verbs. "
                 # A pack's skill was written for somewhere else: said once
                 # here, for every one of them, and not skill by skill.
                 + ("A pack's skill may name what this space does not have: where it says an issue tracker, a ticket or "

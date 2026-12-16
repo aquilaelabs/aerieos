@@ -1975,10 +1975,13 @@ beside a skill shows its `SKILL.md` whole, as a session's agent reads it. A
 pack added from the Library is the other way round, off until a space
 switches it on.
 
-**What a session is told.** The briefing names the skills a space's packs
-give its sessions, and says that where a skill and a house rule disagree,
-the house rule holds. A skill is instructions an agent follows: read one
-as you would read an install step before adding its pack.
+**What a session is told.** The briefing names the skills its sessions are
+given, AerieOS's own and each pack's, and says a skill is a method and
+never a rule: the briefing and the house rules hold over any skill. A
+skill is instructions an agent follows: read one as you would read an
+install step before adding its pack. AerieOS's own skills say how to do a
+thing and leave whether to do it to the house rules, so a rule a space
+switched off is not brought back by a skill.
 
 **A skill written for somewhere else.** A skill is text, so it cannot do
 what a session may not: the same guards hold whatever it says. What it can
@@ -1987,17 +1990,32 @@ work in an issue tracker where a space keeps a roadmap. The briefing says
 the general answer once, to every session given a pack's skills: use the
 space's own record and verbs where a skill names a tracker, a ticket or a
 pull request. A skill's `note` is for what only that skill needs said, and
-most need none. A session's copy of the skill opens with it, in a block that says it is a note from whoever packaged the skill;
-the skill as its author wrote it follows, unchanged, and the pack's own
-files are never written to.
+most need none. A session's copy of the skill opens with it, in a block
+that says it is a note from whoever packaged the skill; the skill as its
+author wrote it follows, unchanged, and the pack's own files are never
+written to.
 
 **Where they land.** A coding agent's manifest names the folder its
 program reads skills from (`agent.skills.dir`, under the account's home).
-At the start of a session each skill of the space's packs is copied into
-the session's own folder and bound over that name in the agent's skills
-folder, in the session's view alone. A skill the account keeps there
-itself stays beside them; one of the same name is covered while the
-session runs. An agent whose manifest names no folder is given none.
+At the start of a session each skill, AerieOS's own and each of the
+space's packs', is copied into the session's own folder and bound over
+that name in the agent's skills folder, in the session's view alone. A
+skill the account keeps there itself stays beside them; one of the same
+name is covered while the session runs. An agent whose manifest names no
+folder is given none.
+
+- **One skill to a name.** A pack's skill may not take a name that starts
+  `aerie-`, which is AerieOS's own. Where two packs switched on for a space
+  carry a skill of one name, the session is given the first by the packs'
+  names in order, and not the other.
+- **What stays in the home.** The folder each skill is bound on is made in
+  the account's skills folder and left there, empty, between sessions.
+- **A skills folder that is a link.** An account that keeps its agent's
+  skills folder as a link to somewhere else is given no skills by AerieOS
+  for that agent: its own, through the link, are untouched.
+- **What is skipped.** A skill whose folder is over 8 MB, or whose pack is
+  not installed on the session's node, is not placed; the session starts
+  without it.
 
 ### Verbs
 

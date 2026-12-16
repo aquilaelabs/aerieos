@@ -201,10 +201,10 @@ def show():
         for k in ((r.get("manifest") or {}).get("skills") or [])
         if isinstance(k, dict) and isinstance(k.get("name"), str) and isinstance(k.get("path"), str))
     # ...and what each one's packager tells a session about using it here
-    # (its manifest's `note`), by the skill's name: bb-tty puts it at the
+    # (its manifest's `note`), by PACK:NAME as above: bb-tty puts it at the
     # head of the copy the session reads, marked as the packager's.
     rec["skills_notes"] = {
-        k["name"]: " ".join(k["note"].split())[:600] for p, r in held.items()
+        f"{p}:{k['name']}": " ".join(k["note"].split())[:600] for p, r in held.items()
         if isinstance(r, dict) and p in on and p not in unfit and not r.get("removed")
         for k in ((r.get("manifest") or {}).get("skills") or [])
         if isinstance(k, dict) and isinstance(k.get("name"), str) and isinstance(k.get("note"), str) and k["note"].strip()}

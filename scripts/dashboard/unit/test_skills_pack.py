@@ -62,7 +62,8 @@ class Manifest(unittest.TestCase):
                          ([{"name": "a", "path": "skills/a"}, {"name": "a", "path": "more/a"}], "listed twice"),
                          ([{"name": "a", "path": "skills/a", "run": ["x"]}], "is no key of a skill"),
                          ([{"name": "a", "path": "skills/a", "note": "x" * 601}], "note says how the skill is used"),
-                         ([{"name": "a", "path": "skills/a", "note": ""}], "note says how the skill is used")):
+                         ([{"name": "a", "path": "skills/a", "note": ""}], "note says how the skill is used"),
+                         ([{"name": "aerie-ask", "path": "skills/aerie-ask"}], "is one of AerieOS's own skills")):
             self.assertTrue(any(why in e for e in said(skills=bad)), (bad, said(skills=bad)))
 
     def test_a_coding_agent_carries_none(self):
@@ -104,7 +105,8 @@ class Briefing(unittest.TestCase):
         clean, _ = toolpacks.validate(kept())
         line = self.said({"dunnock": {"manifest": clean}}, ["dunnock"])
         self.assertIn("answering-a-review, reading-a-review", line)
-        self.assertIn("the house rule holds", line)
+        self.assertIn("this briefing and the house rules hold over any skill", line)
+        self.assertIn("was not placed: carry on without it", line)
         self.assertIn("use the space's own record and verbs", line)
         self.assertNotIn("aerie tool dunnock", line, "a pack with no verb is no tool to call")
 
@@ -141,8 +143,8 @@ class Told(unittest.TestCase):
                                             "dunnock:reading-a-review:skills/reading-a-review"])
         self.assertNotIn("dunnock", doc["toolchains_off"])
         # ...with what its maker tells a session about one of them, by name.
-        self.assertEqual(list(doc["skills_notes"]), ["answering-a-review"])
-        self.assertIn("aerie bug add", doc["skills_notes"]["answering-a-review"])
+        self.assertEqual(list(doc["skills_notes"]), ["dunnock:answering-a-review"])
+        self.assertIn("aerie bug add", doc["skills_notes"]["dunnock:answering-a-review"])
 
     def test_none_of_one_left_off(self):
         doc = self.told([])
@@ -211,11 +213,61 @@ class Bound(unittest.TestCase):
                          {"id": "grok"}, {"id": "Bad", "skills": {"dir": ".bad/skills"}}])
         self.assertEqual(got, {"claude": ".claude/skills", "codex": ".agents/skills"})
 
+    def test_a_skills_folder_that_is_a_link_is_given_none_and_refuses_nothing(self):
+        home = tempfile.mkdtemp()
+        self.assertTrue(self.s._plain_under(home, ".claude/skills"), "not there yet: made as folders")
+        os.makedirs(os.path.join(home, ".claude", "skills", "mine"))
+        self.assertTrue(self.s._plain_under(home, ".claude/skills"))
+        self.assertTrue(self.s._plain_under(home, ".claude/skills/aerie-ask"))
+        os.symlink("/", os.path.join(home, ".claude", "skills", "etc"))
+        self.assertFalse(self.s._plain_under(home, ".claude/skills/etc"), "a name that is a link is not bound on")
+        other = tempfile.mkdtemp()
+        os.makedirs(os.path.join(home, ".agents"))
+        os.symlink(other, os.path.join(home, ".agents", "skills"))
+        self.assertFalse(self.s._plain_under(home, ".agents/skills"), "the folder itself a link: no skills, no refusal")
+
     def test_the_helper_takes_the_agent_it_is_of(self):
         out, rest = self.s.args(["--project", "web", "--agent", "codex", "--", "run"])
         self.assertEqual((out["agent"], rest), ("codex", ["run"]))
         with self.assertRaises(self.s.Refused):
             self.s.args(["--agent", "../x"])
+
+
+class Note(unittest.TestCase):
+    """The launcher's skill_note: a pack's note at the head of the copy a
+    session reads, under the front matter whatever the file's line endings,
+    and nothing written where there is no note for that pack's skill."""
+
+    def run_note(self, text, notes, key):
+        import subprocess
+        d = tempfile.mkdtemp()
+        tty = (HERE.parent / "bb-tty").read_text()
+        fn = tty[tty.index("skill_note() {"):]
+        fn = fn[:fn.index("\n}\n") + 3]
+        Path(d, "fn.sh").write_text(fn)
+        Path(d, "SKILL.md").write_bytes(text)
+        p = subprocess.run(["bash", "-c", f'. "{d}/fn.sh"; skill_note "{d}/SKILL.md" "$1"', "x", key],
+                           env=dict(os.environ, AERIE_SKILLS_NOTES=json.dumps(notes)), capture_output=True, text=True, check=False)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return Path(d, "SKILL.md").read_bytes().decode()
+
+    def test_the_note_goes_under_the_front_matter_and_the_skill_follows_whole(self):
+        body = b"---\nname: a\ndescription: d\n---\n\n# A\n\nUse `x` & \"y\" --- here.\n"
+        got = self.run_note(body, {"kit:a": 'Use `aerie bug add`, "quoted" & $HOME.'}, "kit:a")
+        head, rest = got.split("> **On AerieOS**", 1)
+        self.assertEqual(head, "---\nname: a\ndescription: d\n---\n\n")
+        self.assertIn('added to this copy; what follows it is the skill as its author wrote it): Use `aerie bug add`, "quoted" & $HOME.\n', rest)
+        self.assertTrue(rest.endswith("\n# A\n\nUse `x` & \"y\" --- here.\n"), rest)
+
+    def test_windows_line_endings_and_a_mark_keep_the_front_matter_first(self):
+        got = self.run_note(b"\xef\xbb\xbf---\r\nname: a\r\n---\r\nbody\r\n", {"kit:a": "local"}, "kit:a")
+        self.assertLess(got.index("name: a"), got.index("On AerieOS"))
+        self.assertLess(got.index("On AerieOS"), got.index("body"))
+
+    def test_another_pack_s_note_for_the_same_name_is_not_this_one_s(self):
+        body = b"---\nname: a\n---\nbody\n"
+        self.assertEqual(self.run_note(body, {"other:a": "not yours"}, "kit:a"), body.decode())
+        self.assertEqual(self.run_note(body, {}, "kit:a"), body.decode())
 
 
 if __name__ == "__main__":

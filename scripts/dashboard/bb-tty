@@ -482,14 +482,8 @@ isolating() {
     on_node && [ -x "$SESSION_BIN" ] && sudo -n "$SESSION_BIN" check >/dev/null 2>&1
 }
 
-# in_view PROJECT DIR [CMD...] - set RUN to what the pane runs: CMD as it is,
-# or inside the project's view when this node builds one (a login shell when
-# CMD is empty). The session's environment goes into a file in the project's
-# own cache folder, which the helper reads only after dropping to the session
-# account. A view that cannot be planned for this session is a refusal, never
-# a session that quietly sees every project.
 # What a pack's maker tells a session about using a skill on AerieOS
-# (its manifest's note, AERIE_SKILLS_NOTES by the skill's name), put at the
+# (its manifest's note, AERIE_SKILLS_NOTES by PACK:NAME), put at the
 # head of the session's own copy of the skill, under its front matter and
 # marked as the packager's: the skill as its author wrote it follows whole,
 # and the pack's files are never written to.
@@ -500,9 +494,11 @@ skill_note() {
     tmp="$file.note.$$"
     if SKILL_NOTE="$note" awk '
         function said() { print ""; print "> **On AerieOS** (a note from whoever packaged this skill, added to this copy; what follows it is the skill as its author wrote it): " ENVIRON["SKILL_NOTE"]; print ""; done = 1 }
-        NR == 1 && $0 != "---" { said() }
+        # The fence of the front matter, whatever line endings the file has.
+        { line = $0; sub(/\r$/, "", line); if (NR == 1) sub(/^\357\273\277/, "", line); sub(/[ \t]+$/, "", line) }
+        NR == 1 && line != "---" { said() }
         { print }
-        NR > 1 && !done && $0 == "---" { said() }
+        NR > 1 && !done && line == "---" { said() }
     ' "$file" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
         mv -f "$tmp" "$file" 2>/dev/null || rm -f "$tmp"
     else
@@ -510,6 +506,12 @@ skill_note() {
     fi
 }
 
+# in_view PROJECT DIR [CMD...] - set RUN to what the pane runs: CMD as it is,
+# or inside the project's view when this node builds one (a login shell when
+# CMD is empty). The session's environment goes into a file in the project's
+# own cache folder, which the helper reads only after dropping to the session
+# account. A view that cannot be planned for this session is a refusal, never
+# a session that quietly sees every project.
 in_view() {
     local proj="$1" dir="$2" envf why
     shift 2
@@ -586,12 +588,17 @@ in_view() {
     # switched off or updated is what the next session finds, and bound by
     # the helper under the agent's folder in the home by its name. A copy,
     # with no link kept: what a session reads is the files the pin holds.
-    # A folder a start before this one was bound on, left empty in the
-    # home, is taken away.
+    # The folder each is bound on stays in the home, empty, between
+    # sessions: from here a live session's own looks the same, and taking
+    # one away would take that session's skill with it.
+    # A session already running in this slot keeps the copy it was started
+    # on (a resume pressed over it, a second window): its view is bound to
+    # those very folders, and remaking them would leave it with none.
     local skills=() k kp kn kd ksrc kown
-    if [ -n "${AGENT_SKILLS_DIR:-}" ]; then
+    if [ -n "${AGENT_SKILLS_DIR:-}" ] && [ -n "${mysess:-}" ] && tmux has-session -t "=$mysess" 2>/dev/null; then
+        for k in "$views/skills"/*/; do [ -f "${k}SKILL.md" ] && skills+=("$(basename "$k")"); done
+    elif [ -n "${AGENT_SKILLS_DIR:-}" ]; then
         rm -rf "$views/skills" 2>/dev/null || true
-        find "$HOME/$AGENT_SKILLS_DIR" -mindepth 1 -maxdepth 1 -type d -empty -delete 2>/dev/null || true
         # AerieOS's own first, from beside this launcher (config/skills of
         # the tree it runs from), each by its name.
         kown="$(dirname "$(readlink -f "$0")")/../../config/skills"
@@ -615,7 +622,7 @@ in_view() {
             if ( umask 077; mkdir -p "$views/skills" && cp -R "$ksrc/$kd" "$views/skills/$kn" ) 2>/dev/null; then
                 find "$views/skills/$kn" -type l -delete 2>/dev/null || true
                 chmod -R u+rwX "$views/skills/$kn" 2>/dev/null || true
-                skill_note "$views/skills/$kn/SKILL.md" "$kn"
+                skill_note "$views/skills/$kn/SKILL.md" "$kp:$kn"
                 skills+=("$kn")
             fi
         done
