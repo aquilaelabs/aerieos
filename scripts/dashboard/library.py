@@ -216,7 +216,7 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
     # card reads for its state and its lack of a verb), each read in full
     # from its card.
     if own_skills:
-        out.append({"kind": "skills", "tier": "official", "name": OWN_SKILLS, "label": "AerieOS's own skills", "maker": "AerieOS",
+        out.append({"kind": "skills", "tier": "official", "name": OWN_SKILLS, "label": "Built-in skills", "maker": "AerieOS",
                     "credits": [], "about": "The procedures every coding agent here is handed as skills: asking a person, "
                     "proving a change, planning, handing work on and finding out why something failed.",
                     "platforms": [], "terms": [], "installed": False, "unknown": False, "version": "", "latest": "",

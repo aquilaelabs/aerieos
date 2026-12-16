@@ -73,7 +73,7 @@ await section('the builder writes a pack', async () => {
   ok(!!(await page.$('#tpmodal [data-tpbuild]')), 'Add your own offers Build a pack');
   await page.click('#tpmodal [data-tpbuild]');
   await page.waitForSelector(`${B} [data-pbkind]`, { timeout: 15000 });
-  const kinds = await page.$$eval(`${B} [data-pbkind]`, bs => bs.map(b => `${b.dataset.pbkind}${b.classList.contains('on') ? '*' : ''}`).join());
+  const kinds = await page.$$eval(`${B} [data-pbkind] option`, os => os.map(o => `${o.value}${o.selected ? '*' : ''}`).join());
   ok(kinds === 'toolchain,pack*,skills,agent,app', `the builder opens on a tool pack, one of five kinds (${kinds})`);
   // A blank form says nothing of what it lacks until it is worked on: no
   // red line before the first edit, whatever the validator answered.
@@ -143,11 +143,11 @@ await section('the builder writes a pack', async () => {
   ok(await page.$eval(`${B} [data-pb="name"]`, i => i.value) === 'builtkit' && await page.$eval(`${B} [data-pbwhere="commit"]`, (i, c) => i.value === c, commit),
      'the builder closed and opened again holds what was typed');
   // Another kind is another form: an app has a compose file and no verbs.
-  await page.click(`${B} [data-pbkind="app"]`);
+  await page.selectOption(`${B} [data-pbkind]`, 'app');
   await page.waitForSelector(`${B} [data-pbcompose]`, { timeout: 10000 });
   ok(!(await page.$(`${B} [data-pbadd="verbs"]`)) && await page.$eval(`${B} [data-pb="name"]`, i => i.value) === 'builtkit'
      && await page.$eval(`${B} #pbText`, t => JSON.parse(t.value).compose) === 'compose.yml', 'a Docker app is its own fields and its compose file, the name carried over');
-  await page.click(`${B} [data-pbkind="pack"]`);
+  await page.selectOption(`${B} [data-pbkind]`, 'pack');
   await page.click(`${B} [data-pbclose]`);
   await page.waitForFunction(() => document.getElementById('pbmodal').hidden, null, { timeout: 5000 });
   await closeAdd();

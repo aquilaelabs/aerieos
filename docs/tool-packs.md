@@ -1975,7 +1975,7 @@ session runs from, so nothing installs them, and they are **on for every
 space**: a space leaves **AerieOS's own** unticked under **Settings →
 Toolchains and skills**, in the list of agent skills its sessions are
 given, to go without them. That row names each one, and the Library's
-Skills shelf has a card for them, **AerieOS's own skills**, where **Read**
+Skills shelf has a card for them, **Built-in skills**, where **Read**
 beside a skill shows its `SKILL.md` whole, as a session's agent reads it. A
 pack added from the Library is the other way round, off until a space
 switches it on.

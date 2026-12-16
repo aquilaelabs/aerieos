@@ -680,10 +680,12 @@ function packBuilderMount(host, ui, start = null, edited = !!start){
     return [cell(d, v, idOf(d.path), at, d.label, dead)];
   }
   function kindCell(){
-    return `<div class="fcell fwide"><span class="lbl" id="pbKindLabel">What</span>
-      <div class="pseg pbkinds" role="group" aria-labelledby="pbKindLabel">${T.kinds.map(([k, t]) =>
-        `<button type="button" data-pbkind="${k}" class="${st.kind === k ? "on" : ""}" aria-pressed="${st.kind === k}">${esc(t)}</button>`).join("")}</div>
+    // Five answers are a pulldown: a joined control holds two to four.
+    return `<div class="fcell fwide"><label class="lbl" for="pbKind">What</label>
+      <select id="pbKind" data-pbkind>${T.kinds.map(([k, t]) =>
+        `<option value="${k}"${st.kind === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
       <div class="hint">${esc({toolchain: "A compiler, an SDK or a runtime that sessions build with.", pack: "Tools and verbs for sessions.",
+        skills: "Agent skills for sessions and nothing else: folders that each hold a SKILL.md.",
         agent: "A tool pack whose manifest also says how AerieOS starts the agent and holds it to its guards.",
         app: "A compose file and what it asks for, run as a container."}[st.kind])}</div></div>`;
   }
@@ -833,6 +835,8 @@ function packBuilderMount(host, ui, start = null, edited = !!start){
   host.oninput = e => {
     const el = e.target, ds = el.dataset || {};
     if (ds.pbfilein !== undefined) return;
+    // Another kind picked is another form, and no edit of this one.
+    if (ds.pbkind !== undefined){ if (el.value !== st.kind){ st = pb.setKind(st, el.value); drawAll(); } return; }
     read = "";
     edited = true;
     if (ds.pbtext !== undefined){
@@ -871,7 +875,6 @@ function packBuilderMount(host, ui, start = null, edited = !!start){
     const b = e.target.closest ? e.target.closest("button") : null;
     if (!b || !host.contains(b)) return;
     const ds = b.dataset;
-    if (ds.pbkind){ if (ds.pbkind !== st.kind){ st = pb.setKind(st, ds.pbkind); drawAll(); } return; }
     // A row added or taken out is the form worked on, and so is a download
     // pressed, which says what the files it hands over still lack.
     const down = ds.pbzip !== undefined || ds.pbpointer !== undefined;

@@ -315,8 +315,8 @@ if (process.argv[2] === '--zip'){
   type({pbwhere: 'commit'}, '0123456789abcdef0123456789abcdef01234567');
   type({pb: 'name'}, 'fromform');
   ok(parts.pbpointer.disabled === false && parts.pbwhy.textContent === '' && JSON.parse(parts.pbtext.value).name === 'fromform', 'with the address and the commit typed, the pointer is live');
-  for (const kind of ['toolchain', 'agent', 'app', 'pack']){
-    press({pbkind: kind});
+  for (const kind of ['toolchain', 'skills', 'agent', 'app', 'pack']){
+    type({pbkind: ''}, kind);
     const html = host.innerHTML;
     ok(b.state().kind === kind && pb.fields(kind).every(d => html.includes(`data-pb="${d.path}"`) || html.includes(`data-pbadd="${d.path}"`)) && !/undefined|\[object/.test(html)
        && html.includes(kind === 'app' ? 'data-pbcompose' : 'data-pbfileadd'), `a ${kind}'s form is drawn whole`);
@@ -333,9 +333,9 @@ if (process.argv[2] === '--zip'){
   ok(alone.edited() === false && !/hint bad/.test(quiet) && !/is missing/.test(quiet) && /Nothing is filled in yet/.test(quiet) && alone.state().kind === 'pack',
      `a blank form shows no missing line before anything is typed (${quiet.replace(/<[^>]+>/g, ' ').trim()})`);
   ok(parts.pbpointer.disabled === true && /waits for the repository/.test(parts.pbwhy.textContent), '...and its dead download still says why on its row');
-  press({pbkind: 'app'});
+  type({pbkind: ''}, 'app');
   ok(alone.edited() === false && !/hint bad/.test(parts.pbsaid.innerHTML), 'another kind picked is no edit: a blank app says nothing in red either');
-  press({pbkind: 'pack'});
+  type({pbkind: ''}, 'pack');
   type({pb: 'label'}, 'Hex kit');
   ok(alone.edited() === true && /hint bad[^>]*>name is missing/.test(parts.pbsaid.innerHTML) && /checked fully when you add it to an install/.test(parts.pbsaid.innerHTML),
      'the first edit says what is missing, and, with no install behind it, that its checks are of shape and where the whole check is');
