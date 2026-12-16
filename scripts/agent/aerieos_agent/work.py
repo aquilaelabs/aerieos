@@ -137,8 +137,17 @@ class WorkMixin:
                 why = e.strerror or str(e)
                 hopeless = (os.geteuid() == 0 or e.errno == errno.ESTALE
                             or isinstance(e, (NotADirectoryError, FileExistsError)))
-                hint = (": the mount under it is stale; remount it on this node"
-                        if e.errno == errno.ESTALE or "stale" in why.lower() else "")
+                # A stale mount also answers "File exists" to the mkdir
+                # while refusing to be read: asked once more, so the line
+                # says which it is.
+                stale = e.errno == errno.ESTALE or "stale" in why.lower()
+                if not stale and isinstance(e, FileExistsError):
+                    try:
+                        os.stat(d)
+                    except OSError as e2:
+                        stale = e2.errno == errno.ESTALE
+                hint = (": the mount under it is stale; remount it on this node" if stale
+                        else ": something that is no folder is at that path" if isinstance(e, FileExistsError) else "")
                 if not hopeless:
                     job.say(f"could not make {d}: {why}; this agent is not root, so docker may still\n")
                     continue
