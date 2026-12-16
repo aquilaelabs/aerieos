@@ -105,6 +105,7 @@ class Briefing(unittest.TestCase):
         line = self.said({"dunnock": {"manifest": clean}}, ["dunnock"])
         self.assertIn("answering-a-review, reading-a-review", line)
         self.assertIn("the house rule holds", line)
+        self.assertIn("use the space's own record and verbs", line)
         self.assertNotIn("aerie tool dunnock", line, "a pack with no verb is no tool to call")
 
     def test_one_switched_off_is_not_named(self):

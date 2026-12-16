@@ -1983,9 +1983,11 @@ as you would read an install step before adding its pack.
 **A skill written for somewhere else.** A skill is text, so it cannot do
 what a session may not: the same guards hold whatever it says. What it can
 do is point an agent at a habit that is not this install's, such as filing
-work in an issue tracker where a space keeps a roadmap. A skill's `note`
-is where the pack says the local way. A session's copy of the skill opens
-with it, in a block that says it is a note from whoever packaged the skill;
+work in an issue tracker where a space keeps a roadmap. The briefing says
+the general answer once, to every session given a pack's skills: use the
+space's own record and verbs where a skill names a tracker, a ticket or a
+pull request. A skill's `note` is for what only that skill needs said, and
+most need none. A session's copy of the skill opens with it, in a block that says it is a note from whoever packaged the skill;
 the skill as its author wrote it follows, unchanged, and the pack's own
 files are never written to.
 

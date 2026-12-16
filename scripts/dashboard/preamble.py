@@ -586,7 +586,12 @@ def packs_line(project):
                     f"AerieOS's own, {', '.join(own)}" if own else "",
                     f"and from the packs a person switched on here, {', '.join(skills)}" if skills and own
                     else f"from the packs a person switched on here, {', '.join(skills)}" if skills else "") if x)
-                + ". Where a skill and a house rule disagree, the house rule holds. ")
+                + ". Where a skill and a house rule disagree, the house rule holds. "
+                # A pack's skill was written for somewhere else: said once
+                # here, for every one of them, and not skill by skill.
+                + ("A pack's skill may name what this space does not have: where it says an issue tracker, a ticket or "
+                   "a pull request, use the space's own record and verbs, and where it says to call another skill, "
+                   "load the skill of that name. " if skills else ""))
     tools = {n: r for n, r in on.items() if r.get("verbs", True)}
     if not tools:
         return said + ask
