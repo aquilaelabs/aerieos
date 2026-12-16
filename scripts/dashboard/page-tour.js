@@ -54,7 +54,7 @@ const TOUR_STEPS = {
     {at: TOUR_MHEAD, say: "The node picked above is the one you are browsing. Only an administrator sees this page, and the system's own folders are never on it."},
   ],
   installed: [
-    {say: "Installed is what a node has from the Library: its coding agents, toolchains, tool packs and services, and what each is set to there."},
+    {say: "Installed is what a node has from the Library: its coding agents, toolchains, tool packs, skills packs and services, and what each is set to there."},
     {at: TOUR_MHEAD, say: "The node picked above holds here too. Open on a row, or Configure where it asks for anything, opens that thing's own page: your sign-in to an agent, a toolchain's system packages, a pack's or a service's settings."},
   ],
   // An installed thing's own page, reached from its row.

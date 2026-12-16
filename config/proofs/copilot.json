@@ -2,8 +2,8 @@
  "walk": "agent-walk",
  "rev": 2,
  "agent": "copilot",
- "at": "2026-12-14T22:24:19.451Z",
- "aerieos": "0.9.0-dev.7414+8fd59c7+8fd59c7c1399",
+ "at": "2026-12-16T18:25:47.527Z",
+ "aerieos": "0.9.0-dev.7508+0c6a623",
  "ok": true,
  "steps": [
   {
@@ -44,11 +44,11 @@
   }
  ],
  "pack": {
-  "program": "1715ead3",
+  "program": "1.0.122",
   "installed": true,
   "url": "bundled:copilot",
-  "commit": "26e5bda2949ceb4dcc2c622100973ea233514db4",
+  "commit": "29d3114a73896a1052ab90c967d0f7668512a3e2",
   "path": "",
-  "bundled": "12a6c112ea0a3999459fa6871049cab7409445c3281d093c286e62674e79247e"
+  "bundled": "4867669b9c39294edd26c4a18509d5f7975c62ae79e0e0e1c54fd24224dd3f7a"
  }
 }
