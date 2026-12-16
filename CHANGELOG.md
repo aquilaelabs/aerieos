@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The bell no longer keeps a row for an environment whose cluster was removed from AerieOS, which nothing could clear but deleting the environment (361187f)
+- aerie version rehearse from a session on a node pushes the changelog's commit itself, where it stopped at a push that had no credential and asked for aerie git push and a second rehearse (3a066ed)
+
 ## 0.9.0-dev.7518: 2026-12-16
 
 ### Added
