@@ -77,6 +77,24 @@ class Watch(unittest.TestCase):
         rows = kubeview.attention(lambda space: space == "shop")
         self.assertEqual([(r["space"], r["env"], r["repo"], r["active"]) for r in rows], [("shop", "staging", "shop-api", True)])
 
+    def test_no_row_for_an_environment_whose_cluster_left(self):
+        class Clusters:
+            kept = {"c1"}
+
+            def access(self, cid):
+                return {"server": "https://k"} if cid in self.kept else None
+        was = (kubeview.clusters, kubeview.status)
+        self.addCleanup(lambda: setattr(kubeview, "clusters", was[0]) or setattr(kubeview, "status", was[1]))
+        kubeview._health.clear()
+        self.addCleanup(kubeview._health.clear)
+        kubeview.clusters, kubeview.status = Clusters(), lambda space, env: {"error": "the cluster did not answer"}
+        spaces = {"shop": [{"name": "staging", "cluster": "c1", "deploys": [{"repo": "shop-api"}]}]}
+        kubeview.watch_once(spaces, now=100)
+        self.assertEqual([r["env"] for r in kubeview.attention(lambda s: True)], ["staging"], "a cluster that does not answer is news")
+        Clusters.kept = set()
+        kubeview.watch_once(spaces, now=200)
+        self.assertEqual(kubeview.attention(lambda s: True), [], "nothing can recover with no cluster: the row goes")
+
 
 class Quantities(unittest.TestCase):
     def test_cores_and_bytes(self):

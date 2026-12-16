@@ -276,6 +276,11 @@ def watch_once(spaces, now=None):
         for e in envs:
             if not e.get("deploys"):
                 continue
+            # An environment whose cluster is no longer kept can neither
+            # recover nor be rolled back: its own page says so, and the bell
+            # holds no row for it.
+            if clusters and not clusters.access(e.get("cluster")):
+                continue
             k = (space, e["name"])
             seen.add(k)
             st = status(space, e["name"])
