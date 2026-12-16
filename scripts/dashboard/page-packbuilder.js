@@ -681,13 +681,12 @@ function packBuilderMount(host, ui, start = null, edited = !!start){
   }
   function kindCell(){
     // Five answers are a pulldown: a joined control holds two to four.
-    return `<div class="fcell fwide"><label class="lbl" for="pbKind">What</label>
-      <select id="pbKind" data-pbkind>${T.kinds.map(([k, t]) =>
-        `<option value="${k}"${st.kind === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
-      <div class="hint">${esc({toolchain: "A compiler, an SDK or a runtime that sessions build with.", pack: "Tools and verbs for sessions.",
+    return formField("pbKind", "What", `<select id="pbKind" data-pbkind>${T.kinds.map(([k, t]) =>
+      `<option value="${k}"${st.kind === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>`,
+      {wide: true, hint: esc({toolchain: "A compiler, an SDK or a runtime that sessions build with.", pack: "Tools and verbs for sessions.",
         skills: "Agent skills for sessions and nothing else: folders that each hold a SKILL.md.",
         agent: "A tool pack whose manifest also says how AerieOS starts the agent and holds it to its guards.",
-        app: "A compose file and what it asks for, run as a container."}[st.kind])}</div></div>`;
+        app: "A compose file and what it asks for, run as a container."}[st.kind])});
   }
   // The scripts the pack runs, typed here to go in the zip beside the manifest.
   function fileCells(){
