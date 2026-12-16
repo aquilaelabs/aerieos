@@ -1704,7 +1704,20 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
       await page.waitForFunction(sel => document.querySelector(sel + ' [data-k="rootasks"]')?.checked === true, ROW, { timeout: 15000 }).catch(() => {});
       const was = await page.$eval(F, el => ({ v: el.value, ph: el.placeholder, said: el.closest('.fcell')?.textContent || '' }));
       await page.fill(F, '25');
-      await page.click(`${ROW} [data-nd="sess-save"]`);
+      // The typed number wakes Save. Under a whole run's load this click
+      // has waited its whole minute on a Save still asleep: what the field
+      // and the node's draft held then is said, and the number is typed
+      // once more, so the next sighting says whether the page lost it.
+      const SAVE = `${ROW} [data-nd="sess-save"]`;
+      const woke = () => page.waitForFunction(sel => document.querySelector(sel)?.disabled === false, SAVE, { timeout: patience(5000) }).then(() => true, () => false);
+      if (!await woke()) {
+        console.log('[nodes] Save slept after 25 was typed: ' + JSON.stringify(await page.evaluate(([f, id]) => ({
+          field: document.querySelector(f)?.value ?? null, draft: nodeDraft(nodeOf(id) || {}).draft, focus: document.activeElement?.id || '' }), [F, minted.id]).catch(x => String(x))));
+        await page.fill(F, '');
+        await page.fill(F, '25');
+        await woke();
+      }
+      await page.click(SAVE);
       const own = await until(async () => (await napi('/api/v1/nodes')).nodes.find(n => n.id === minted.id)?.config?.room_floor_gb === 25, 10000, 200);
       const bad = await napi('/api/v1/nodes', { action: 'room', id: minted.id, room_mem_pct: 120 });
       ok(was.v === '' && was.ph === '10' && /blank for 10/.test(was.said) && own && /room_mem_pct|memory warning/.test(bad.error || '') && /50 to 99/.test(bad.error || ''),
