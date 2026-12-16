@@ -249,6 +249,12 @@ await section("Home's clusters tile and the bell's row for an environment that i
      'the bell\'s row names the environment and what is stuck, opens the Kubernetes view, and has no Dismiss: it leaves when it recovers');
   const left = await page.evaluate(() => attRow({kind: 'deploy', space: 'alpha', env: 'qa', repo: 'no-such-repository', active: true, why: 'x', at: 1}));
   ok(/data-bkube="alpha"/.test(left) && !/no-such-repository/.test(left), '...and one last deployed from a repository that has left the space opens the space\'s own view');
+  const keyed = await page.evaluate(() => { const was = state.repos; state.repos = {...(was || {}), 'alpha-2': {name: 'alpha', members: ['alpha']}};
+    const r = [attRow({kind: 'deploy', space: 'alpha-2', env: 'qa', repo: 'no-such-repository', active: true, why: 'x', at: 1}),
+               attRow({kind: 'deploy', space: 'gone-2', env: 'qa', repo: 'no-such-repository', active: true, why: 'x', at: 1})];
+    state.repos = was; return r; });
+  ok(/data-bkube="alpha"/.test(keyed[0]) && !/alpha-2"/.test(keyed[0]), '...by the space\'s first repository where the space\'s key is no repository\'s name');
+  ok(!/data-bkube/.test(keyed[1]) && /is not healthy/.test(keyed[1]), '...and a space with no repository left to open offers no view');
 });
 
 api.close();

@@ -307,14 +307,20 @@ function attRow(a){
   // An environment whose workloads are stuck or short,
   // Active until it recovers or is rolled back.
   // Its way there is the repository it was last deployed from, or the
-  // space where that repository has since left it: a name that is no
-  // space opened a view that said so and went away.
-  if (a.kind === "deploy" && !(state.projects || []).some(p => p.name === a.repo)) a = {...a, repo: ""};
+  // space's first where that one has since left it. A notebook opens by a
+  // repository's name and a space's key is its own word (a space named
+  // hello is kept as hello-2): either that is no repository opened a view
+  // that said the name was no space and went away. With no repository
+  // left to open, the row says its news and offers no way there.
+  if (a.kind === "deploy"){
+    const is = n => !!n && (state.projects || []).some(p => p.name === n);
+    a = {...a, repo: [a.repo, ...(state.repos?.[a.space]?.members || []), a.space].find(is) || ""};
+  }
   if (a.kind === "deploy") return `<div class="bnote att bad">
       <div class="bt">${esc(a.env)} in ${esc(projLabel(a.space))} is not healthy</div>
       <div class="bsum">${esc(a.why)}</div>
       <div class="bfoot"><span>until it recovers or is rolled back · ${esc(ago(a.at))}</span>
-        <span class="acts"><a href="#" data-bkube="${esc(a.repo || a.space)}">Kubernetes view</a></span></div></div>`;
+        ${a.repo ? `<span class="acts"><a href="#" data-bkube="${esc(a.repo)}">Kubernetes view</a></span>` : ""}</div></div>`;
   if (a.kind === "toolchain" || a.kind === "agents"){
     const keys = a.tools.map(t => t.key).filter(Boolean).join(" ");
     // The sessions running there now that an update ends, said for each
