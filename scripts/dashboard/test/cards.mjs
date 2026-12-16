@@ -2,7 +2,7 @@
 // Projects page's cards, the Analysis tab and its gate, which build this is,
 // the welcome panel, polls that do not stack, themes, the gear's logs, a
 // project on several nodes, and dialogs that scroll.
-import { launch, newPage, ok, done, ready, openArchived, doctorFixture, animatedDuring, refreshUntil,
+import { launch, newPage, ok, done, ready, patience, openArchived, doctorFixture, animatedDuring, refreshUntil,
          holdPoll, freePoll, tmuxNew, tmuxKill, tmuxFmt, nbShown, URL, DIR, unfold, registerProject,
          saveDialog, sectSave, splitPick, until, quiet, settled, sleep, OWNER, section, REPO, SLUG } from './lib.mjs';
 import { writeFileSync, readFileSync, existsSync, rmSync, utimesSync,
@@ -3426,16 +3426,20 @@ await section("a project on several nodes", async () => {
        && /agent_slots is 1 to 9/.test(bad.error || ''),
        `a slot past the space's cap is refused at its terminal, and the cap is 1 to 9 (${over.status} ${over.error.slice(0, 80)})`);
   }
-  const ended = await page.evaluate(async () => {
+  // Waited for, not slept through: the press asks (a dialog the harness
+  // answers), then ends and drops the tab, and a fixed 300 ms was passed
+  // by a loaded machine before the ask had been answered.
+  const ended = await page.evaluate(async (ms) => {
     const real = endSession; let asked = null;
     window.endSession = async (name, node) => { asked = { name, node }; return { ok: true }; };
     const before = tabs.length;
     document.querySelector('#resumemenu [data-aend]').click();
-    await new Promise(r => setTimeout(r, 300));
+    for (const t0 = Date.now(); Date.now() - t0 < ms && !(asked && tabs.length < before && !document.getElementById('resumemenu'));)
+      await new Promise(r => setTimeout(r, 50));
     window.endSession = real;
     return { asked, dropped: before - tabs.length, open: !!document.getElementById('resumemenu'),
              tab: tabs.some(t => String(t.arg) === 'claude:alpha:n:n_ubu') };
-  });
+  }, patience(5000));
   ok(/End your Claude session on alpha on ubu\?/.test(page.dialogs.at(-1) || '') && ended.asked?.node === 'n_ubu'
      && ended.asked?.name === await page.evaluate(() => myAgentSession('', 'alpha')) && ended.dropped === 1 && !ended.tab && !ended.open,
      `End session asks first, ends that node's session and drops its tab (${JSON.stringify(ended)})`);

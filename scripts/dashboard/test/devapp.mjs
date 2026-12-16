@@ -3606,8 +3606,12 @@ await section("a registry image that moved", async () => {
   const UPD = '.dmtab .chips .chip[data-dmchip="~updates"]';
   await page.waitForSelector(UPD, { timeout: 10000 });
   const chipsNow = await page.$$eval('.dmtab .chips .chip', cs => cs.map(c => [c.dataset.dmchip, c.textContent.replace(/\s+/g, ' ').trim()]));
-  const whole = await page.evaluate(() => (dockerList.instances || []).length + (dockerList.containers || []).length);
-  const due = await page.evaluate(() => (dockerList.instances || []).filter(d => (d.images_behind || []).length || d.nginx_to).length);
+  // The list as the page holds it now: a read of it under way sets it
+  // aside for a moment (the chips stay drawn meanwhile), so both numbers
+  // are read once it is back, in one look.
+  await page.waitForFunction(() => !!dockerList, null, { timeout: patience(20000) });
+  const [whole, due] = await page.evaluate(() => dockerList ? [(dockerList.instances || []).length + (dockerList.containers || []).length,
+    (dockerList.instances || []).filter(d => (d.images_behind || []).length || d.nginx_to).length] : [-1, -1]);
   ok(chipsNow[0][0] === '' && chipsNow[1][0] === '~updates' && chipsNow[1][1] === `Updates${due}` && chipsNow[0][1] === `All${whole}` && due >= 1,
      `with an update due the chips offer Updates first after All, with how many, and All still counts every container (${chipsNow.slice(0, 3).map(c => c[1]).join(' | ')})`);
   const tile = await page.$eval('.dmtab', t => [...t.querySelectorAll('.pgline, .tiles')].map(e => e.textContent.replace(/\s+/g, ' ')).join(' '));
