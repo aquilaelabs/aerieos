@@ -1,25 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### Fixed
-
-- The bell no longer keeps a row for an environment whose cluster was removed from AerieOS, which nothing could clear but deleting the environment (361187f)
-- aerie version rehearse from a session on a node pushes the changelog's commit itself, where it stopped at a push that had no credential and asked for aerie git push and a second rehearse (3a066ed)
-
-## 0.9.0-dev.7518: 2026-12-16
-
-### Added
-
-- Agent skills come in a pack: a pack lists the skills it carries, a space switches it on in its settings, under Toolchains and skills, and its sessions find each skill among their coding agent's own, whichever agent it is, kept out of the space's repository; a pack that is skills alone has its own kind and shelf in the Library, says pack format 8 (an earlier AerieOS says it needs a later one), and the pack builder writes one; a pack may put a note on a skill about using it on AerieOS, which a session's copy opens with, marked as the pack's and above the skill as its author wrote it (3e4e25a)
-- AerieOS ships five agent skills of its own (diagnosing a bug, planning a roadmap item, asking a decision, proving a change, handing work on), given to every space's sessions unless the space leaves AerieOS's own unticked in its settings, under Toolchains and skills; the Library's Skills shelf has a card for them where each is read in full (6b55e79)
-
-### Changed
-
-- A node whose agent has gone quiet is said one way on every page, refusal and command: it is not answering, where some said its agent was not dialing in, offline or not connected (b164b31)
-- A container whose bind folder cannot be made says the mount under it is stale also when that mount answers that the folder exists, and says so when something that is no folder is at the path (e61715b)
-- A session whose coding agent's pack takes its briefing in a way this AerieOS does not know says so in its terminal, where it started without the space's rules, roadmap and bugs and told nobody (90fe7bc)
-- A space's toolchain list says it shows what is installed on its node and that a new node has none, where the hint read as if a new install came with some (18321fb)
+## 0.9.0-dev.7523: 2026-12-16
 
 ### Fixed
 
@@ -32,6 +13,20 @@
 - The containers guide describes dev instances as they are built and run today (8a56181)
 - The node provisioner's helper no longer prints path mappings to paste into AerieOS or speaks of an account AerieOS signs in as, and its help names the stores a node has (4bb7aff)
 - The bell's row for an environment that is not healthy opens its space's Kubernetes view when the repository it was last deployed from has left the space, where the press opened a view that said the name was no space and went away (a0b6c6d)
+- The bell no longer keeps a row for an environment whose cluster was removed from AerieOS, which nothing could clear but deleting the environment (361187f)
+- aerie version rehearse from a session on a node pushes the changelog's commit itself, where it stopped at a push that had no credential and asked for aerie git push and a second rehearse (3a066ed)
+
+### Added
+
+- Agent skills come in a pack: a pack lists the skills it carries, a space switches it on in its settings, under Toolchains and skills, and its sessions find each skill among their coding agent's own, whichever agent it is, kept out of the space's repository; a pack that is skills alone has its own kind and shelf in the Library, says pack format 8 (an earlier AerieOS says it needs a later one), and the pack builder writes one; a pack may put a note on a skill about using it on AerieOS, which a session's copy opens with, marked as the pack's and above the skill as its author wrote it (3e4e25a)
+- AerieOS ships five agent skills of its own (diagnosing a bug, planning a roadmap item, asking a decision, proving a change, handing work on), given to every space's sessions unless the space leaves AerieOS's own unticked in its settings, under Toolchains and skills; the Library's Skills shelf has a card for them where each is read in full (6b55e79)
+
+### Changed
+
+- A node whose agent has gone quiet is said one way on every page, refusal and command: it is not answering, where some said its agent was not dialing in, offline or not connected (b164b31)
+- A container whose bind folder cannot be made says the mount under it is stale also when that mount answers that the folder exists, and says so when something that is no folder is at the path (e61715b)
+- A session whose coding agent's pack takes its briefing in a way this AerieOS does not know says so in its terminal, where it started without the space's rules, roadmap and bugs and told nobody (90fe7bc)
+- A space's toolchain list says it shows what is installed on its node and that a new node has none, where the hint read as if a new install came with some (18321fb)
 
 ### Security
 
