@@ -6,6 +6,7 @@
 
 - A session reaches a VM made in another repository of its own space, where aerie vm ssh said there was no route to it (fbd7135)
 - A link to a git host that fails says why in the repository's Settings, where Link was pressed, and says what it is doing while it runs; the reason was shown only on the Spaces list (c85e981)
+- A node's switch that lets its VMs reach the LAN works: the node's agent left it out of what it kept from the controller, so a VM never reached the LAN whatever the page said. The tick is staged and the row has Save and Revert, where it wrote on the click (ef227ec)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
