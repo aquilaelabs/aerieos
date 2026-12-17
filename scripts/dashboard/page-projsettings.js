@@ -374,8 +374,10 @@ function rnReachNow(){
 }
 
 // A listbox row: a checkbox, the name, and a quiet note at the right.
-const lrow = (value, name, sub, on) => `<label class="lrow"><input type="checkbox" value="${esc(value)}"${
-    on ? " checked" : ""}><span>${esc(name)}</span>${sub ? `<span class="lsub">${esc(sub)}</span>` : ""}</label>`;
+// `more` is {attr: its input's own attributes, cls: the row's own class,
+// press: markup between the name and the note (a row's one press)}.
+const lrow = (value, name, sub, on, more = {}) => `<label class="lrow${more.cls ? ` ${more.cls}` : ""}"><input type="checkbox" ${more.attr ? `${more.attr} ` : ""}value="${esc(value)}"${
+    on ? " checked" : ""}><span>${esc(name)}</span>${more.press || ""}${sub ? `<span class="lsub">${esc(sub)}</span>` : ""}</label>`;
 
 // The rest of the set and the hosting-only nodes (prefs.hosts) in one
 // list, as records (the record-lists rule: a
@@ -550,16 +552,16 @@ function rnFillTools(){
   // A pack that is its skills alone is a row of the skills' own list below.
   const packs = rnToolsList.filter(i => i.pack && i.pack.kind !== "skills").sort((a, b) => a.label.localeCompare(b.label));
   const skillPacks = rnToolsList.filter(i => i.pack?.kind === "skills").sort((a, b) => a.label.localeCompare(b.label));
-  const row = (i, attr, ticked, sub) => lrow(i.name, i.label, sub, ticked).replace("<input ", `<input ${attr} `);
+  const row = (i, attr, ticked, sub) => lrow(i.name, i.label, sub, ticked, {attr});
   const added = i => `added by ${i.pack.by || "an administrator"}${i.installed ? "" : "; not installed on its node yet"}`;
   // One skill of a pack, under its pack's row: ticked unless the space left
   // it off, which is kept among the toolchains left off as PACK;NAME
   // (skillsshipped.off_key), so the one Save of the section writes it. Its
   // tick is held while its pack's is off, and kept for when it is on again.
   // Read shows its SKILL.md where the controller has the text (AerieOS's own).
-  const skill = (pack, k, read) => lrow(`${pack};${k.name}`, k.name, k.about || "", !off.has(`${pack};${k.name}`))
-    .replace(`class="lrow"`, `class="lrow lskill"`).replace("<input ", `<input data-shipped data-rnskill="${esc(pack)}" `)
-    .replace(`<span class="lsub">`, `${read ? `<button type="button" class="link" data-rnskillread="${esc(k.name)}">Read</button>` : ""}<span class="lsub">`);
+  const skill = (pack, k, read) => lrow(`${pack};${k.name}`, k.name, k.about || "", !off.has(`${pack};${k.name}`),
+    {cls: "lskill", attr: `data-shipped data-rnskill="${esc(pack)}"`,
+     press: read ? `<button type="button" class="link" data-rnskillread="${esc(k.name)}">Read</button>` : ""});
   const skills = (pack, ks, read) => (ks || []).map(k => skill(pack, k, read)).join("");
   const count = ks => (ks || []).length === 1 ? "one skill" : `${(ks || []).length} skills`;
   drawHTML(box, shipped.map(i => row(i, "data-shipped", !off.has(i.name), i.version || "installed"))
