@@ -204,6 +204,20 @@ def nets_on(nid):
     return dict(_load()["nets"].get(nid) or {})
 
 
+def with_nets(nid, own, space_of=None):
+    """`own` (each project's own reach on a node, for its agent's session
+    rules) with the networks its sessions reach VMs on there: its own
+    project's, and those of the other repositories of its space
+    (`space_of(project)` names them, itself among them), since a space's
+    session works in every one of its repositories; never another space's."""
+    own = dict(own or {})
+    for project, net in nets_on(nid).items():
+        for p in dict.fromkeys([project, *((space_of(project) if space_of else None) or [])]):
+            cur = own.get(p) or {}
+            own[p] = dict(cur, vmnets=sorted({*(cur.get("vmnets") or []), net}))
+    return own
+
+
 # Who has a VM's Screen or Console open now: kept in
 # memory while each websocket lasts, for the row's warning. A Screen is
 # shared (VNC, several people at once, one keyboard); a Console is one at a

@@ -5091,12 +5091,10 @@ def _catalog_pack(name):
 
 
 def _with_vmnets(nid, own):
-    """Each project's own reach on a node, with the network its VMs are on
-    there: its sessions reach those and no other project's."""
-    own = dict(own or {})
-    for project, net in vms.nets_on(nid).items():
-        own[project] = dict(own.get(project) or {}, vmnets=[net])
-    return own
+    """Each project's own reach on a node, with the networks its sessions
+    reach VMs on there: its own and its space's other repositories', and no
+    other space's (vms.with_nets)."""
+    return vms.with_nets(nid, own, lambda p: repos.members(repos.key_of(p)))
 
 
 def _vm_do(principal, project, req, session):

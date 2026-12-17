@@ -1488,6 +1488,24 @@ class Record(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(vms._load(), {"vms": {}, "nets": {}}, bad)
 
+
+class SessionsReachTheirSpacesVms(unittest.TestCase):
+    """A session reaches the VMs of every repository of its space on a node,
+    and no other space's (vms.with_nets, what the agent's session rules are filled from)."""
+
+    def test_a_sibling_repository_s_vms_are_the_space_s(self):
+        was = vms.nets_on
+        self.addCleanup(setattr, vms, "nets_on", was)
+        vms.nets_on = lambda nid: {"bed": "10.232.0.0/24", "other": "10.233.0.0/24"} if nid == "n1" else {}
+        space = {"app": ["app", "bed"], "bed": ["app", "bed"], "other": ["other"]}
+        got = vms.with_nets("n1", {"app": {"compose": {"app-dev"}}}, lambda p: space.get(p))
+        self.assertEqual(got["app"], {"compose": {"app-dev"}, "vmnets": ["10.232.0.0/24"]}, "a session started in app reaches bed's VMs")
+        self.assertEqual(got["bed"]["vmnets"], ["10.232.0.0/24"])
+        self.assertEqual(got["other"]["vmnets"], ["10.233.0.0/24"], "another space's stays its own")
+        # With nobody to say which repositories a space has, a project's VMs are its own alone, as before.
+        self.assertEqual(vms.with_nets("n1", {}), {"bed": {"vmnets": ["10.232.0.0/24"]}, "other": {"vmnets": ["10.233.0.0/24"]}})
+        self.assertEqual(vms.with_nets("n2", {"app": {}}), {"app": {}})
+
 if __name__ == "__main__":
     unittest.main()
 
