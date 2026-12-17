@@ -9,7 +9,6 @@
  "recipes": "packs/official",
  "unproven": {
   "open": "Any model has not been walked: the dev pair's space has no model router allowed for it",
-  "grok": "Grok's walk could not finish: the dev pair's Grok account is at its weekly limit, so the resume after the first session's end and the directory it goes on in are not read back yet",
   "xcodes": "xcodes installs on a Mac alone, and the dev pair has none: nobody has walked its install or a use of it"
  }
 }

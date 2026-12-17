@@ -17,14 +17,20 @@
 //              written, its words run as they stand, exit 0 and what it
 //              prints held to what it expects; or, for an entry whose
 //              manifest carries none, WALK_USE, a shell line, in an empty
-//              folder
+//              folder; or, for a pack that is its agent skills alone, by
+//              an agent: the space is given the pack (`on`: switched on
+//              for the walk where it was off, and put back), a session of
+//              WALK_AGENT starts (`session`), and its own list of what it
+//              can be asked for names the pack's first skill with what it
+//              is for, no model asked
 //
 // What it is told, all by environment: WALK_NAME, WALK_SPACE, WALK_USER,
 // WALK_PASS, WALK_OUT (the result file), WALK_USE (the use of an entry whose
 // manifest carries none), WALK_FRESH (1 to remove
 // it first), WALK_UPDATE (1 to take the Library's Update of a copy that is
 // behind), WALK_INSTALL_S (seconds an install may take, 1800), WALK_USE_S
-// (seconds the use may take, 300).
+// (seconds the use may take, 300), WALK_AGENT (the coding agent a skills
+// pack is used by, claude where none is named).
 import fs from 'node:fs';
 
 // What runs a manifest's uses on the node: handed the uses as a file of
@@ -83,7 +89,7 @@ export default async function drive(page, { url }) {
 
   // The entry's row for that node, as the Library reads it.
   const row = () => page.evaluate(async (a) => {
-    for (const kind of ['toolchain', 'pack']) {
+    for (const kind of ['toolchain', 'pack', 'skills']) {
       const j = await (await fetch(`/api/library?node=${encodeURIComponent(a.node)}&view=browse&kind=${kind}&limit=200`)).json();
       const r = (j.rows || []).find(x => x.name === a.name && x.kind === kind);
       if (r) return r;
@@ -106,6 +112,46 @@ export default async function drive(page, { url }) {
     return r ? [...r.children].map(d => d.textContent.replace(/\s+$/, '')).filter(Boolean) : []; });
   const pin = r => ({ kind: r.kind, program: r.version || '', installed: !!r.installed, url: r.pack?.url || r.catalog?.url || '', commit: r.pack?.commit || r.receipt?.commit || r.catalog?.commit || '',
     path: r.pack?.path || r.catalog?.path || '', bundled: r.pack?.digest || '', tree: r.receipt?.tree || '' });
+
+  // The use of a skills pack. The space's own switch for it is turned on
+  // for the walk where it was off and put back after; the session is
+  // WALK_AGENT's (claude where none is named), started as a person starts
+  // one and ended with its tab; nothing is asked of a model: the agent's
+  // own slash list is read for the skill's name with what it is for.
+  const skillsUse = async (r) => {
+    const agent = process.env.WALK_AGENT || 'claude', skill = ((r.pack?.skills || [])[0] || {}).name || '';
+    out.use_from = 'a session of ' + agent;
+    if (!skill) { step('use', false, { said: 'the pack lists no skill' }); return; }
+    const prefs = () => page.evaluate(async s => ((await (await fetch('/api/status')).json()).projects.find(p => p.name === s)?.prefs || {}), space);
+    const setOn = on => page.evaluate(async a => (await fetch('/api/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: a.space, packs_on: a.on.join(',') }) })).json(), { space, on });
+    const was = (await prefs()).packs_on || [];
+    const mine = () => page.evaluate((a) => mySlots(a.space).filter(x => x.agent.id === a.agent).map(x => x.slot), { space, agent });
+    const end = () => page.evaluate(async (a) => {
+      const n = (state.projects.find(p => p.name === a.space)?.session_nodes || []).find(k => k.where === 'node');
+      for (const x of mySlots(a.space).filter(x => x.agent.id === a.agent)) { try { await endSession(myAgentSession(x.agent.id, a.space, x.slot), n?.id || '', true); } catch (e) { /* said by the rows left */ } }
+    }, { space, agent });
+    if ((await mine()).length) { step('use', false, { said: `a ${agent} session of this account is running on ${space}: end it, and walk again` }); return; }
+    try {
+      if (!was.includes(name)) { const said = await setOn([...was, name]); if (said.error) { step('on', false, { said: said.error }); return; } }
+      step('on', ((await prefs()).packs_on || []).includes(name), { was: was.includes(name) ? 'on already' : 'switched on for the walk' });
+      await page.evaluate((a) => { resumeFor = null; openClaude(a.space); rmAgent = { project: a.space, agent: a.agent }; placeResumeMenu(); }, { space, agent });
+      await page.waitForSelector('.resumemenu [data-anew]', { timeout: 10000 });
+      await page.click('.resumemenu [data-anew]');
+      const t0 = Date.now(); while (!(await mine()).includes(1) && Date.now() - t0 < 90000) await page.waitForTimeout(1000);
+      if (!step('session', (await mine()).includes(1), { agent, tail: (await rows()).slice(-6) })) return;
+      await page.waitForTimeout(15000);
+      await page.evaluate(() => { const all = [...document.querySelectorAll('.xterm-helper-textarea')]; all[all.length - 1]?.focus(); });
+      await page.keyboard.type('/' + skill, { delay: 30 }); await page.waitForTimeout(3000);
+      const seen = await rows();
+      // Its line in the agent's list: the name, then what it is for.
+      const hit = seen.find(l => new RegExp(`/${skill.replace(/[^a-z0-9-]/gi, '')}\\s{2,}\\S`).test(l)) || '';
+      for (let i = 0; i < skill.length + 1; i++) await page.keyboard.press('Backspace');
+      step('use', !!hit, { skill, agent, said: hit.trim().slice(0, 200), from: out.use_from, tail: hit ? [] : seen.slice(-8).map(l => l.slice(0, 200)) });
+    } finally {
+      await end();
+      if (!was.includes(name)) await setOn(was);
+    }
+  };
 
   try {
     let r = node && await row();
@@ -142,6 +188,10 @@ export default async function drive(page, { url }) {
     const v = r.verified, held = r.held || {};
     step('checked', (!!v && !!v.algo && v.algo !== 'none') || held.word === 'installer',
       { algo: v?.algo || '', where: String(v?.where || v?.why || '').slice(0, 160), held: held.word || '', said: held.word === 'installer' ? String(held.why || '').slice(0, 200) : '' });
+    // A pack that is its agent skills alone is used by an agent, not a
+    // shell: the space is given it, a session of the agent starts, and the
+    // agent's own list of what it can be asked for names one of its skills.
+    if (r.kind === 'skills') { await skillsUse(r); out.ok = out.steps.every(s => s.ok); return; }
     // Its own uses, as the row carries them from its manifest, with the
     // pack's directory on the node in {dir}'s place; an entry whose
     // manifest carries none is used as config/proofs/uses.json says.

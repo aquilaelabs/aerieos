@@ -19,7 +19,7 @@ export default async function drive(page, { url }) {
     return { status: r.status, ...(await r.json().catch(() => ({}))) }; }, { path, body });
   const node = await page.evaluate((s) => (state.projects.find(p => p.name === s)?.session_nodes || []).find(k => k.where === 'node')?.id || '', space);
   const row = (name) => page.evaluate(async (a) => {
-    for (const kind of ['agent', 'toolchain', 'pack']) {
+    for (const kind of ['agent', 'toolchain', 'pack', 'skills']) {
       const j = await (await fetch(`/api/library?node=${encodeURIComponent(a.node)}&view=browse&kind=${kind}&limit=200`)).json();
       const r = (j.rows || []).find(x => x.name === a.name && x.kind === kind);
       if (r) return { version: r.version, update: !!r.update, installed: !!r.installed, running: !!r.running, queued: !!r.queued, kept: r.pack?.commit || '', from: r.pack?.url || '' };

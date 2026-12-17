@@ -3,7 +3,10 @@
 # is proven there (tools/proof/pack-walk.mjs is the walk): the Library
 # lists it for the space's node, it is installed by the Library's own job,
 # the row says how its download was checked, and one real use of it runs in
-# a shell of the space on that node.
+# a shell of the space on that node. A pack that is its agent skills alone
+# is used by a coding agent instead (WALK_AGENT, claude where none is
+# named): the space is given it, a session starts, and the agent's own list
+# names one of its skills.
 #
 #   WALK_USER=NAME WALK_PASS=WORD tools/proof/pack-walk.sh [--fresh|--update] URL NAME SPACE [OUT.json]
 #
