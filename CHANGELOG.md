@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A session reaches a VM made in another repository of its own space, where aerie vm ssh said there was no route to it (fbd7135)
+
 ## 0.9.0-dev.7546: 2026-12-17
 
 ### Added
