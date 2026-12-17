@@ -33,7 +33,6 @@ REFUSE_NOBODY = {
         "GET /api/apps": "the companion apps this controller offers, as the Library's cards show them",
         "GET /api/help": "the docs the image ships",
         "GET /api/global-rules": "the rules every session is handed already",
-        "GET /api/skills": "the agent skills the image ships, which every session's agent is handed",
     },
     "seen": {
         "GET /api/revs": "the revisions of what this account sees",

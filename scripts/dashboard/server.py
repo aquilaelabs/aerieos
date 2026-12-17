@@ -6564,7 +6564,7 @@ ROUTES = (
     Route("GET", "prefix", "/api/notices", "_get_notices", ("handler", "own")),
     Route("GET", "prefix", "/api/help", "_get_help", ("handler", "open"),
           instead="a session reads AerieOS's docs with aerie help"),
-    Route("GET", "prefix", "/api/skills", "_get_skills", ("handler", "open")),
+    Route("GET", "prefix", "/api/skills", "_get_skills", ("handler", "node:read", "admin", "node", "space")),
     Route("GET", "prefix", "/api/docker", "_get_docker", ("handler", "space", "read", "node:read", "admin", "node", "containers-read"), session=True),
     Route("GET", "exact", "/api/vms", "_get_vms", ("handler", "space", "admin"), session=True),
     Route("GET", "exact", "/api/node-files", "_get_node_files", ("handler", "admin")),
@@ -14736,8 +14736,25 @@ class Handler(BaseHTTPRequestHandler):
     def _get_skills(self):
         """GET /api/skills: the agent skills AerieOS ships, each with what it
         is for (skillsshipped.said); ?name=NAME one of them whole, as a
-        session's agent reads it. Any account: they are files of the image."""
+        session's agent reads it. Any account: they are files of the image.
+        ?pack=PACK&name=NAME&node=ID one skill of a pack installed on that
+        node, read there, for an account that reads the node's Library."""
         q = self._q()
+        if "pack" in q:
+            # One skill of a pack installed on a node, read there by its
+            # agent (fileexplorer.skill_text): for an account that reads
+            # that node's Library, and only a skill the kept pack lists.
+            nid, why = self._node_asked(q.get("node", [""])[0])
+            if why or not nid or nid == "local":
+                return self._json({"error": why or "a pack's skill is read on the node it is installed on"}, 403 if why else 400)
+            pack, name = (q.get("pack") or [""])[0], (q.get("name") or [""])[0]
+            rec = toolpacks.packs().get(pack)
+            path = next((k.get("path") for k in ((rec or {}).get("manifest") or {}).get("skills") or []
+                         if isinstance(k, dict) and k.get("name") == name and isinstance(k.get("path"), str)), None)
+            if not path:
+                return self._json({"error": "no pack kept here lists a skill of that name"}, 404)
+            got, status = fileexplorer.skill_text(nid, pack, path)
+            return self._json({"name": name, **got}, status)
         if "name" in q:
             name = (q.get("name") or [""])[0]
             got = skillsshipped.text(name)

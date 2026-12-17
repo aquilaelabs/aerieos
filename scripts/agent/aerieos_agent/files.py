@@ -33,6 +33,7 @@ import hmac
 import json
 import os
 import pwd
+import re
 import stat
 import time
 import urllib.parse
@@ -241,6 +242,75 @@ def _answer(conn, code, body, ctype="application/json"):
 
 def _err(conn, code, why):
     _answer(conn, code, {"error": why})
+
+
+# ---- a pack's skill, read for the Library -----------------------------------
+# One more request on the same port, of its own name and signed under its
+# own word, so a file request's signature is never a skill request's: the
+# SKILL.md of one agent skill a pack installed here, for a person deciding
+# whether a space's sessions should be given it. It reads the toolchain
+# store alone, which every session on this node reads already, and nothing
+# a request says reaches outside the pack's own folder there.
+SKILL_MAX = 65536
+_SKILL_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+# Where this machine's toolchains live, as its last census had it (note_store).
+_STORE = {"path": ""}
+
+
+def note_store(path):
+    """The toolchain store of the census just taken, kept for a skill's read."""
+    _STORE["path"] = str(path or "")
+
+
+def sign_skill(key, blob, when):
+    return hmac.new(key.encode(), f"skill.{blob}.{int(when)}".encode(), hashlib.sha256).hexdigest()
+
+
+def skill_file(store, pack, path):
+    """The SKILL.md of the skill at `path` inside `pack`'s folder of the
+    store, or "": a name or a path that is not plain words, or a file that
+    is not inside that pack's own folder once every link is followed."""
+    parts = str(path or "").split("/")
+    if not store or not _SKILL_WORD.fullmatch(str(pack or "")) or not 1 <= len(parts) <= 6 \
+            or any(not _SKILL_WORD.fullmatch(x) or x.startswith(".") for x in parts):
+        return ""
+    home = os.path.realpath(os.path.join(store, pack))
+    full = os.path.realpath(os.path.join(home, *parts, "SKILL.md"))
+    return full if full.startswith(home + os.sep) and os.path.isfile(full) else ""
+
+
+def route_skill(path):
+    return urllib.parse.urlsplit(path).path == "/skill"
+
+
+def serve_skill(conn, key, q):
+    """One skill's text: checked as the controller signed it, then read."""
+    blob, nonce, sig, when = (q.get("a") or [""])[0], (q.get("n") or [""])[0], (q.get("s") or [""])[0], (q.get("t") or [""])[0]
+    try:
+        fresh = abs(time.time() - int(when)) <= SKEW_S
+    except (TypeError, ValueError):
+        fresh = False
+    keys = key if isinstance(key, list) else [key]
+    if not fresh or not any(hmac.compare_digest(sign_skill(k, relaytls.subject(blob, nonce), when), str(sig or "")) for k in keys):
+        return _err(conn, 403, "not signed by this node's controller")
+    if not nonce:
+        return _err(conn, 403, "this request carries no value of its own, so it could be a replay")
+    if not relaytls.once(sig):
+        return _err(conn, 403, "this request was used already")
+    try:
+        spec = json.loads(base64.urlsafe_b64decode(blob + "=" * (-len(blob) % 4)))
+    except (ValueError, TypeError):
+        spec = None
+    if not isinstance(spec, dict):
+        return _err(conn, 400, "not a skill request")
+    full = skill_file(_STORE["path"], spec.get("pack"), spec.get("path"))
+    if not full:
+        return _err(conn, 404, "no such skill is installed here")
+    try:
+        with open(full, encoding="utf-8", errors="replace") as f:
+            return _answer(conn, 200, {"text": f.read(SKILL_MAX)})
+    except OSError as e:
+        return _err(conn, 500, f"{e.strerror or e}")
 
 
 def serve(conn, key, hdr, q, rest):

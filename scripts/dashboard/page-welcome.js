@@ -106,6 +106,7 @@ const AB_CREDITS = [
     ["LiteLLM", "the model router a node runs for any model", "MIT", "https://github.com/BerriAI/litellm"],
     ["Ollama", "local models beside the router, where you turn it on", "MIT", "https://ollama.com/"],
     ["OpenCode", "a session on any model through the router", "MIT", "https://opencode.ai/"],
+    ["Matt Pocock's Skills for Real Engineers", "the agent skills a space switches on, where the node has his pack from the Library", "MIT", "https://github.com/mattpocock/skills"],
     ["Semgrep, Trivy and mobsfscan", "the static analysis scanners a node runs over its spaces", "LGPL-2.1, Apache-2.0, LGPL-3.0", "https://semgrep.dev/"],
     ["WireGuard", "a node's tunnel to the controller, where it enrolls through one", "GPL-2.0", "https://www.wireguard.com/"],
   ]],

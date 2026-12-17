@@ -2607,6 +2607,9 @@ def _c_files(c, out):
     # The file explorer's port: its presence says the agent serves it.
     if isinstance(c.get("files"), dict):
         out["files"] = {"port": _mb(c["files"].get("port")) or 0}
+        # ...and whether it also reads one skill of an installed pack (the agent's files.serve_skill).
+        if c["files"].get("skill") is True:
+            out["files"]["skill"] = True
 
 
 def _c_relay(c, out):

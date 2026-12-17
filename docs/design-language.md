@@ -710,6 +710,8 @@ are actions, not settings, and act on the press.
 
 A section's Save answers on its press: the button it was turns busy and the section's verbs go dead before anything is read or sent, and once the save is in, the bar says Saved in the muted voice until the next change in that section.
 
+**A list of things to tick whose rows carry parts is one list, the parts set in under their row.** In a listbox (`.lbox`), a row that gathers several things a person may want one at a time (a pack and each skill it carries) is followed by a row for each (`.lrow.lskill`): set in from its parent's name, its own tick, what it is for under its name, and its one press at the row's right. The parts are rows on the page, never behind a fold. A part's tick answers while its parent's is on and is held, not cleared, while it is off (`.held`, in the quiet voice). A listbox whose rows' notes are read whole (`.lnames`) keeps each row's own height and scrolls: a row is never squeezed to fit the box. `test/toolchains.mjs` holds both on a space's skills.
+
 ### files
 
 Applies to: scripts/dashboard/index.html, scripts/dashboard/page-*.css, scripts/dashboard/page-boot.js; script, module, file, load, stylesheet, layer

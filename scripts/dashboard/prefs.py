@@ -874,14 +874,15 @@ def _agents_off(rec):
 
 def _toolchain_names(rec, key):
     """A list of toolchain names as stored: a catalog name's characters
-    (android:<package> included), at most 64, in the order given."""
+    (android:<package> included, and a skill left off as PACK;NAME), at most
+    256, in the order given."""
     got = rec.get(key) if isinstance(rec.get(key), list) else []
     out = []
     for n in got:
         n = str(n or "").strip()[:80]
         if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9:;._-]*", n) and n not in out:
             out.append(n)
-    return out[:64]
+    return out[:256]
 
 
 def _reads_of(rec):

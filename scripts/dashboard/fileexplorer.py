@@ -179,6 +179,48 @@ def call(tg, spec):
         return {"error": f"{(tg.get('node') or {}).get('name')} did not answer on {tg['host']}:{tg['port']}: {e}"}, 502
 
 
+def skill_text(node_id, pack, path):
+    """The SKILL.md of one skill a pack installed on a node, asked of its
+    agent: ({text}, 200) or ({error}, status). Its own request on the
+    relay's port, signed under its own word (the agent's files.serve_skill),
+    which reads the node's toolchain store and nothing else: no root of the
+    file explorer is named, so it is not an administrator's alone, and who
+    may ask is the caller's to say."""
+    n = node_fn(node_id) if node_fn else None
+    if not n or n.get("kind") != "agent" or n.get("state") == "retired":
+        return {"error": "no such node"}, 404
+    name = n.get("name") or node_id
+    if n.get("live") is False:
+        return {"error": f"{name} is not answering"}, 409
+    fs = (n.get("reported") or {}).get("files") or {}
+    if not fs.get("port") or not fs.get("skill"):
+        return {"error": f"{name}'s agent does not read a pack's skills yet: update it from the Nodes page"}, 409
+    host, key = host_fn(node_id), key_fn(node_id)
+    if not host:
+        return {"error": f"{name} cannot be reached from here"}, 409
+    if not key:
+        return {"error": f"{name} has not called in since the controller started: try again in a few seconds"}, 409
+    relay = (n.get("reported") or {}).get("relay") or {}
+    if not relay.get("tls") or not subject_fn:
+        return {"error": f"{name}'s relay has no certificate yet, so nothing is read there"}, 409
+    blob = base64.urlsafe_b64encode(json.dumps({"pack": str(pack or ""), "path": str(path or "")}, separators=(",", ":")).encode()).decode().rstrip("=")
+    t, nonce = int(time.time()), secrets.token_hex(12)
+    sig = hmac.new(key.encode(), f"skill.{subject_fn(blob, nonce)}.{t}".encode(), hashlib.sha256).hexdigest()
+    try:
+        up = connect_fn(host, int(fs["port"]), str(relay.get("tls") or ""), timeout=15)
+        try:
+            up.sendall((f"GET /skill?a={blob}&t={t}&s={sig}&n={nonce} HTTP/1.1\r\nHost: {host}:{int(fs['port'])}\r\nConnection: close\r\n\r\n").encode())
+            status, hdr, rest = read_head(up)
+            got = read_json(up, hdr, rest)
+        finally:
+            up.close()
+    except OSError as e:
+        return {"error": f"{name} did not answer: {e}"}, 502
+    if status != 200 or not isinstance(got, dict) or not isinstance(got.get("text"), str):
+        return {"error": (got.get("error") if isinstance(got, dict) else "") or f"{name} did not send the skill"}, status if status != 200 else 502
+    return {"text": got["text"][:65536]}, 200
+
+
 NAME = re.compile(r"[^/\0]{1,255}")
 # What a file is shown in the page as: an image, a video, a PDF as itself;
 # anything else as text, so a page or a script on a disk never runs here.

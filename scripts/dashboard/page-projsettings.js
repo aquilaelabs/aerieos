@@ -374,8 +374,10 @@ function rnReachNow(){
 }
 
 // A listbox row: a checkbox, the name, and a quiet note at the right.
-const lrow = (value, name, sub, on) => `<label class="lrow"><input type="checkbox" value="${esc(value)}"${
-    on ? " checked" : ""}><span>${esc(name)}</span>${sub ? `<span class="lsub">${esc(sub)}</span>` : ""}</label>`;
+// `more` is {attr: its input's own attributes, cls: the row's own class,
+// press: markup between the name and the note (a row's one press)}.
+const lrow = (value, name, sub, on, more = {}) => `<label class="lrow${more.cls ? ` ${more.cls}` : ""}"><input type="checkbox" ${more.attr ? `${more.attr} ` : ""}value="${esc(value)}"${
+    on ? " checked" : ""}><span>${esc(name)}</span>${more.press || ""}${sub ? `<span class="lsub">${esc(sub)}</span>` : ""}</label>`;
 
 // The rest of the set and the hosting-only nodes (prefs.hosts) in one
 // list, as records (the record-lists rule: a
@@ -520,6 +522,8 @@ function rnSaveRelFiles(files, typed = null){
 let rnToolsList = null;
 // The agent skills AerieOS ships, as the server names them: [{name, about}].
 let rnSkillsOwn = [];
+// The node whose store the rows are of: where a pack's skill is read.
+let rnToolsNode = "";
 function rnLoadTools(p){
   return reading("rn.tools", async () => {
     rnToolsList = null;
@@ -532,6 +536,7 @@ function rnLoadTools(p){
     // space's Coding agents, under it.
     rnToolsList = (j.items || []).filter(i => (i.installed || i.pack) && i.pack?.kind !== "agent");
     rnSkillsOwn = Array.isArray(j.skills_shipped) ? j.skills_shipped : [];
+    rnToolsNode = node;
     rnFillTools();
   });
 }
@@ -550,25 +555,70 @@ function rnFillTools(){
   // A pack that is its skills alone is a row of the skills' own list below.
   const packs = rnToolsList.filter(i => i.pack && i.pack.kind !== "skills").sort((a, b) => a.label.localeCompare(b.label));
   const skillPacks = rnToolsList.filter(i => i.pack?.kind === "skills").sort((a, b) => a.label.localeCompare(b.label));
-  const row = (i, attr, ticked, sub) => lrow(i.name, i.label, sub, ticked).replace("<input ", `<input ${attr} `);
+  const row = (i, attr, ticked, sub) => lrow(i.name, i.label, sub, ticked, {attr});
   const added = i => `added by ${i.pack.by || "an administrator"}${i.installed ? "" : "; not installed on its node yet"}`;
+  // One skill of a pack, under its pack's row: ticked unless the space left
+  // it off, which is kept among the toolchains left off as PACK;NAME
+  // (skillsshipped.off_key), so the one Save of the section writes it. Its
+  // tick is held while its pack's is off, and kept for when it is on again.
+  // Read shows its SKILL.md: AerieOS's own from the controller (read true),
+  // a pack's from the space's node where the pack is installed there (read
+  // its pack's name), asked of that node's agent.
+  const skill = (pack, k, read) => lrow(`${pack};${k.name}`, k.name, k.about || "", !off.has(`${pack};${k.name}`),
+    {cls: "lskill", attr: `data-shipped data-rnskill="${esc(pack)}"`,
+     press: read ? `<button type="button" class="link" data-rnskillread="${esc(k.name)}"${read === true ? "" : ` data-rnskillpack="${esc(read)}"`}>Read</button>` : ""});
+  const skills = (pack, ks, read) => (ks || []).map(k => skill(pack, k, read)).join("");
+  const count = ks => (ks || []).length === 1 ? "one skill" : `${(ks || []).length} skills`;
+  // A pack's skills are read where they are: on the space's node, once the pack is installed there.
+  const readAt = i => i.installed && rnToolsNode ? i.name : false;
   drawHTML(box, shipped.map(i => row(i, "data-shipped", !off.has(i.name), i.version || "installed"))
-    .concat(packs.map(i => row(i, "data-pack", on.has(i.name), `${rnPackSaid(i.pack)}, ${added(i)}`))).join("")
+    .concat(packs.map(i => row(i, "data-pack", on.has(i.name), `${rnPackSaid(i.pack)}, ${added(i)}`) + skills(i.name, i.pack.skills, readAt(i)))).join("")
     || `<div class="hint">nothing is installed on its node yet: the Library installs toolchains and tool packs there</div>`);
-  // AerieOS's own agent skills, one row for all of them, each named: on
-  // for every space unless it is left unticked here, and kept among the
+  // AerieOS's own agent skills, one row to switch all of them: on for
+  // every space unless it is left unticked here, and kept among the
   // toolchains left off under the name the server reads
-  // (skillsshipped.SWITCH). Then each skills pack, with its skills' names.
-  const names = ks => ks.map(k => k.name).join(", ");
+  // (skillsshipped.SWITCH). Then each skills pack. Under each, its skills.
   const sbox = $("rnSkills");
   if (sbox){
-    drawHTML(sbox, (rnSkillsOwn.length ? [row({name: RN_OWN_SKILLS, label: "AerieOS's own"}, "data-shipped", !off.has(RN_OWN_SKILLS), names(rnSkillsOwn))] : [])
-      .concat(skillPacks.map(i => row(i, "data-pack", on.has(i.name), `${names(i.pack.skills || []) || "no skill listed"}; ${added(i)}`))).join("")
+    drawHTML(sbox, (rnSkillsOwn.length ? [row({name: RN_OWN_SKILLS, label: "AerieOS's own"}, "data-shipped", !off.has(RN_OWN_SKILLS), count(rnSkillsOwn))
+                                          + skills(RN_OWN_SKILLS, rnSkillsOwn, true)] : [])
+      .concat(skillPacks.map(i => row(i, "data-pack", on.has(i.name), `${(i.pack.skills || []).length ? count(i.pack.skills) : "no skill listed"}; ${added(i)}`)
+                                  + skills(i.name, i.pack.skills, readAt(i)))).join("")
       || `<div class="hint">none yet: the Library's Skills shelf has them</div>`);
-    sbox.querySelectorAll("input").forEach(i => i.onchange = () => rnBars());
   }
-  box.querySelectorAll("input").forEach(i => i.onchange = () => rnBars());
+  for (const b of [box, sbox].filter(Boolean)){
+    b.querySelectorAll("input").forEach(i => i.onchange = () => { rnSkillsHeld(); rnBars(); });
+    b.querySelectorAll("[data-rnskillread]").forEach(x => x.onclick = e => { e.preventDefault(); rnSkillRead(x); });
+  }
+  rnSkillsHeld();
   rnSpaceRelock();
+}
+// A skill's tick answers only while its pack's is on: held, never cleared.
+function rnSkillsHeld(){
+  document.querySelectorAll("#rnTools input[data-rnskill], #rnSkills input[data-rnskill]").forEach(i => {
+    if (i.dataset.spacelock) return;
+    const own = [...i.closest(".lbox").querySelectorAll("input:not([data-rnskill])")].find(x => x.value === i.dataset.rnskill);
+    i.disabled = !!own && !own.checked;
+    i.closest(".lrow").classList.toggle("held", i.disabled);
+  });
+}
+// Read beside a skill: its SKILL.md under its row, as a session's agent
+// reads it; the press after puts it away.
+async function rnSkillRead(b){
+  const row = b.closest(".lrow"), open = row.nextElementSibling?.matches?.(".libskilltext") ? row.nextElementSibling : null;
+  if (open){ open.remove(); b.textContent = "Read"; return; }
+  if (b.dataset.reading) return;
+  b.dataset.reading = "1"; drawHTML(b, `reading<span class="dots"></span>`);
+  const pack = b.dataset.rnskillpack;
+  const j = await getJSON(`/api/skills?name=${encodeURIComponent(b.dataset.rnskillread)}${
+    pack ? `&pack=${encodeURIComponent(pack)}&node=${encodeURIComponent(rnToolsNode)}` : ""}`);
+  delete b.dataset.reading;
+  if (!b.isConnected) return;
+  b.textContent = j.error ? "Read" : "Put away";
+  if (j.error){ notify(j.error, true); return; }
+  const pre = document.createElement("pre");
+  pre.className = "libskilltext mono"; pre.textContent = String(j.text || "").trim();
+  row.after(pre);
 }
 // The rows of the two lists a space's toolchains and skills are switched in.
 function rnToolRows(attr){ return document.querySelectorAll(`#rnTools input[${attr}], #rnSkills input[${attr}]`); }
@@ -1121,7 +1171,7 @@ function rnDrawForms(){
       `<div class="fcell fwide" id="rnSkillsField">
         <label id="rnSkillsLabel">Agent skills they are given<span class="help" data-help="a skill is a written procedure a coding agent loads when a task calls for it. Each is placed among the agent's own skills for this space's sessions alone, never in the space's files; where one disagrees with a house rule, the rule holds. A session started after the save takes it" tabindex="0">?</span></label>
         <div class="lbox lnames" id="rnSkills" role="group" aria-labelledby="rnSkillsLabel"></div>
-        <div class="hint" id="rnSkillsHint">AerieOS's own start on, and a skills pack from the Library off until it is ticked here.</div></div>`]}),
+        <div class="hint" id="rnSkillsHint">AerieOS's own start on, and a skills pack from the Library off until it is ticked here. Under each, a skill left unticked is not given; a session finds the change when it next starts.</div></div>`]}),
     // The space's tree over FTPS from outside AerieOS (ftp.py), and
     // in an editor through this controller: on, how long, the port,
     // and each account's access, staged until Save. Set by an account with

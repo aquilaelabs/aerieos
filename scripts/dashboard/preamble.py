@@ -536,6 +536,16 @@ def shipped_skills(project):
     return skillsshipped.on(off)
 
 
+def _skills_left_off(project):
+    """The single skills this project's settings left off, as PACK;NAME
+    (skillsshipped.off_key)."""
+    try:
+        off = (prefs_mod.get(project) or {}).get("tc_off") or [] if prefs_mod and project else []
+    except Exception:                                                # noqa: BLE001
+        off = []
+    return {n for n in off if isinstance(n, str) and ";" in n}
+
+
 def pack_said(name, rec):
     """What the briefing reads of one kept pack: its label, what it says
     about its verbs (guidance), whether it names any verb, and the agent
@@ -576,7 +586,8 @@ def packs_line(project):
     # The agent skills those packs carry: among the agent's own, where its
     # program reads skills, for a session of an agent that reads any. Said
     # with the one rule for two procedures that disagree.
-    skills = sorted({k for r in on.values() for k in r.get("skills") or []})
+    left = _skills_left_off(project)
+    skills = sorted({k for n, r in on.items() for k in r.get("skills") or [] if f"{n};{k}" not in left})
     own = shipped_skills(project)
     said = ""
     if skills or own:

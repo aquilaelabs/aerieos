@@ -188,6 +188,9 @@ def serve_one(conn, key, kinds=None):
     path = lines[0].split(" ")[1] if len(lines[0].split(" ")) > 1 else ""
     hdr = {k.strip().lower(): v.strip() for k, _, v in (ln.partition(":") for ln in lines[1:])}
     q = urllib.parse.parse_qs(urllib.parse.urlsplit(path).query)
+    if files.route_skill(path):
+        # A pack's skill read for the Library: its own request, its own word.
+        return files.serve_skill(conn, key, q)
     if files.route(path):
         # The file explorer's one request, the body's start with it.
         return files.serve(conn, key, hdr, q, head.split(b"\r\n\r\n", 1)[1])
