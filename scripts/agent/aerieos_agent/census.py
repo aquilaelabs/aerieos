@@ -507,7 +507,8 @@ def census(state):
         # (legacy.py).
         "agents_legacy": legacy.held(str(SESSION.get("home") or "")),
         # The file explorer's requests, on the screen relay's port.
-        "files": {"port": SCREEN_PORT},
+        # `skill` says it also answers for one skill of an installed pack (files.serve_skill).
+        "files": {"port": SCREEN_PORT, "skill": True},
         # ...and how that port is spoken to: its certificate's sha256
         # where it has one, which the controller pins, and that it takes a
         # signed request once.

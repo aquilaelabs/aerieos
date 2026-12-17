@@ -1984,9 +1984,11 @@ AerieOS's own included, each with what it is for and a tick. A skill left
 unticked is not given to the space's sessions and not named in their
 briefing; the rest of its pack is. The tick answers while its pack's own
 tick is on and is kept while it is off. A skill a later version of a pack
-adds arrives ticked, as the rest of the pack did. **Read** beside one of
-AerieOS's own shows its text there too. A session finds a change when it
-next starts.
+adds arrives ticked, as the rest of the pack did. **Read** beside a skill
+shows its `SKILL.md` there too: one of AerieOS's own from the controller,
+a pack's from the space's node once the pack is installed there, where its
+files are. The pack's card in the Library reads them the same way. A
+session finds a change when it next starts.
 
 **What a session is told.** The briefing names the skills its sessions are
 given, AerieOS's own and each pack's, and says a skill is a method and

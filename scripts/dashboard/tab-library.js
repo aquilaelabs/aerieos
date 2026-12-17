@@ -70,30 +70,37 @@ function libSkillsLine(r){
   return `<span class="sub" data-libskills>Carries ${ks.length === 1 ? "one agent skill" : `${ks.length} agent skills`}: ${
     ks.map(k => `<code>${esc(k.name)}</code>${k.about ? ` (${esc(k.about)})` : ""}`).join(", ")}. A space switches the pack on in its settings, under Toolchains and skills, and its sessions find ${
     ks.length === 1 ? "it" : "them"} among their agent's own skills. One of the same name an account keeps itself is covered while such a session runs.</span>${
-    ks.filter(k => k.note).map(k => `<span class="sub" data-libskillnote="${esc(k.name)}">A session's copy of <code>${esc(k.name)}</code> opens with a note from the pack's maker: ${esc(k.note)}</span>`).join("")}`;
+    ks.filter(k => k.note).map(k => `<span class="sub" data-libskillnote="${esc(k.name)}">A session's copy of <code>${esc(k.name)}</code> opens with a note from the pack's maker: ${esc(k.note)}</span>`).join("")}${
+    // Installed on this node, each is read there: its SKILL.md behind Read, as AerieOS's own are.
+    r.installed && libNode ? ks.map(k => libSkillRow(k, `${r.name}:${k.name}`, r.name, false)).join("") : ""}`;
 }
 // AerieOS's own agent skills on their card: who is given them, then each by
 // name with what it is for and its SKILL.md whole behind Read, as a
 // session's agent reads it (libSkillRead: "reading" while it is asked).
 const libSkillRead = {};
+// One skill's line with its Read: `key` is what its text is kept under
+// (its name for AerieOS's own, PACK:NAME for a pack's), `pack` the pack it
+// is read from on this node ("" for AerieOS's own), `about` whether the
+// line says what it is for (a pack's card has said so above).
+function libSkillRow(k, key, pack, about = true){
+  const got = libSkillRead[key];
+  const press = got === "reading" ? `reading<span class="dots"></span>`
+    : `<button type="button" class="link" data-libskillread="${esc(k.name)}"${pack ? ` data-libskillpack="${esc(pack)}"` : ""}>${got ? "Put away" : "Read"}</button>`;
+  return `<span class="sub libskill" data-libskill="${esc(key)}"><span><code>${esc(k.name)}</code>${about && k.about ? ` ${esc(k.about)}` : ""}</span>${press}</span>${
+    got?.error ? `<span class="sub bad">${esc(got.error)}</span>` : got?.text ? `<pre class="libcompose libskilltext mono">${esc(got.text.trim())}</pre>` : ""}`;
+}
 function libOwnSkills(r){
-  const one = k => {
-    const got = libSkillRead[k.name];
-    const press = got === "reading" ? `reading<span class="dots"></span>`
-      : `<button type="button" class="link" data-libskillread="${esc(k.name)}">${got ? "Put away" : "Read"}</button>`;
-    return `<span class="sub libskill" data-libskill="${esc(k.name)}"><span><code>${esc(k.name)}</code>${k.about ? ` ${esc(k.about)}` : ""}</span>${press}</span>${
-      got?.error ? `<span class="sub bad">${esc(got.error)}</span>` : got?.text ? `<pre class="libcompose libskilltext mono">${esc(got.text.trim())}</pre>` : ""}`;
-  };
   return `<span class="sub" data-libskills>Every space's sessions find these among their agent's own skills, unless the space leaves AerieOS's own unticked in its settings, under Toolchains and skills. Where one disagrees with a house rule, the rule holds.</span>${
-    (r.skills || []).map(one).join("")}`;
+    (r.skills || []).map(k => libSkillRow(k, k.name, "")).join("")}`;
 }
 // Read on one of them: its text fetched once and kept, the press after
-// putting it away.
-async function libSkillPress(name){
-  if (libSkillRead[name] === "reading") return;
-  if (libSkillRead[name]){ delete libSkillRead[name]; readMoved("library"); readMoved("entry"); drawPanes(); return; }
-  libSkillRead[name] = "reading"; readMoved("library"); readMoved("entry"); drawPanes();
-  libSkillRead[name] = await getJSON(`/api/skills?name=${encodeURIComponent(name)}`);
+// putting it away. A pack's is asked of this node, where it is installed.
+async function libSkillPress(name, pack = ""){
+  const key = pack ? `${pack}:${name}` : name;
+  if (libSkillRead[key] === "reading") return;
+  if (libSkillRead[key]){ delete libSkillRead[key]; readMoved("library"); readMoved("entry"); drawPanes(); return; }
+  libSkillRead[key] = "reading"; readMoved("library"); readMoved("entry"); drawPanes();
+  libSkillRead[key] = await getJSON(`/api/skills?name=${encodeURIComponent(name)}${pack ? `&pack=${encodeURIComponent(pack)}&node=${encodeURIComponent(libNode)}` : ""}`);
   readMoved("library"); readMoved("entry"); drawPanes();
 }
 // Who stands behind a card: what AerieOS ships or
@@ -812,7 +819,7 @@ function wireLibrary(root){
   if (add) add.onclick = () => libWithToolchains(() => tpOpen(""));
   root.querySelectorAll("[data-libact]").forEach(b => b.onclick = () => libAct(b, b.dataset.libact, b.dataset.libkind, b.dataset.libname));
   root.querySelectorAll("[data-liblook]").forEach(b => b.onclick = () => libLook(b.dataset.liblook));
-  root.querySelectorAll("[data-libskillread]").forEach(b => b.onclick = () => libSkillPress(b.dataset.libskillread));
+  root.querySelectorAll("[data-libskillread]").forEach(b => b.onclick = () => libSkillPress(b.dataset.libskillread, b.dataset.libskillpack || ""));
   root.querySelectorAll("[data-libpointer]").forEach(b => b.onclick = () => libPointer(b));
 }
 

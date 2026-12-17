@@ -86,6 +86,79 @@ class Files(unittest.TestCase):
         tg = fileexplorer._target(True, "n_1", self.pool)
         self.assertEqual(tg, {"error": "nas's relay has no certificate yet, so no file is opened there"})
 
+    def skills_store(self):
+        """A toolchain store with one pack's skill in it, and the node saying it reads them."""
+        store = os.path.join(self.tmp.name, "store")
+        os.makedirs(os.path.join(store, "reviewkit", "skills", "tdd"))
+        with open(os.path.join(store, "reviewkit", "skills", "tdd", "SKILL.md"), "w") as f:
+            f.write("---\nname: tdd\n---\nred, green, refactor\n")
+        with open(os.path.join(store, "secret"), "w") as f:
+            f.write("another pack's")
+        self.files.note_store(store)
+        self.addCleanup(self.files.note_store, "")
+        self.node["reported"]["files"]["skill"] = True
+        return store
+
+    def test_a_pack_s_skill_is_read_from_the_node_s_store_and_nothing_else_is(self):
+        store = self.skills_store()
+        got, status = fileexplorer.skill_text("n_1", "reviewkit", "skills/tdd")
+        self.assertEqual((status, got), (200, {"text": "---\nname: tdd\n---\nred, green, refactor\n"}))
+        # What a request names stays inside the pack's own folder: no path up, no other file's name, no hidden folder,
+        # and no link out of it, whatever was signed.
+        os.symlink(os.path.join(self.tmp.name, "outside"), os.path.join(store, "reviewkit", "skills", "out"))
+        with open(os.path.join(self.tmp.name, "outside", "SKILL.md"), "w") as f:
+            f.write("not a skill of this pack")
+        os.makedirs(os.path.join(store, "reviewkit", ".git"))
+        with open(os.path.join(store, "reviewkit", ".git", "SKILL.md"), "w") as f:
+            f.write("hidden")
+        for pack, path in (("reviewkit", "skills/../.."), ("reviewkit", "../secret"), ("..", "reviewkit/skills/tdd"), ("reviewkit", "skills/out"),
+                           ("reviewkit", ".git"), ("reviewkit", "/etc"), ("reviewkit", "skills/nothing"), ("reviewkit/skills", "tdd"), ("", "skills/tdd")):
+            got, status = fileexplorer.skill_text("n_1", pack, path)
+            self.assertEqual((status, got.get("error")), (404, "no such skill is installed here"), (pack, path))
+        # The pool's files are not a skill's to read, and root asks switched off do not stop a read of the store.
+        self.root_off = True
+        self.assertEqual(fileexplorer.skill_text("n_1", "reviewkit", "skills/tdd")[1], 200)
+
+    def test_a_skill_request_is_its_own_word_signed_once(self):
+        self.skills_store()
+        import base64
+        import hashlib
+        import hmac
+        import time
+        port = self.node["reported"]["files"]["port"]
+        blob = base64.urlsafe_b64encode(json.dumps({"pack": "reviewkit", "path": "skills/tdd"}).encode()).decode().rstrip("=")
+
+        def ask(word, key, nonce="n1", path="/skill"):
+            t = int(time.time())
+            sig = hmac.new(key.encode(), f"{word}.{blob}.{nonce}.{t}".encode() if nonce else f"{word}.{blob}.{t}".encode(), hashlib.sha256).hexdigest()
+            line = f"{path}?a={blob}&t={t}&s={sig}" + (f"&n={nonce}" if nonce else "")
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as c:
+                c.sendall(f"GET {line} HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+                status, hdr, rest = fileexplorer.read_head(c)
+                return status, fileexplorer.read_json(c, hdr, rest), line
+        self.assertEqual(ask("skill", self.key, "n1")[0], 200)
+        # A file request's signature is no skill request's, another key's is nobody's, one with no value of its own could be a replay.
+        self.assertEqual(ask("files", self.key, "n2")[:2], (403, {"error": "not signed by this node's controller"}))
+        self.assertEqual(ask("skill", "another-key", "n3")[0], 403)
+        self.assertEqual(ask("skill", self.key, "")[1], {"error": "this request carries no value of its own, so it could be a replay"})
+        # ...and the same signed request is answered once.
+        t = int(time.time())
+        sig = hmac.new(self.key.encode(), f"skill.{blob}.n9.{t}".encode(), hashlib.sha256).hexdigest()
+        got = []
+        for _ in range(2):
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as c:
+                c.sendall(f"GET /skill?a={blob}&t={t}&s={sig}&n=n9 HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+                got.append(fileexplorer.read_head(c)[0])
+        self.assertEqual(got, [200, 403])
+
+    def test_a_node_from_before_it_says_to_update_its_agent(self):
+        self.skills_store()
+        self.node["reported"]["files"].pop("skill")
+        self.assertEqual(fileexplorer.skill_text("n_1", "reviewkit", "skills/tdd"),
+                         ({"error": "nas's agent does not read a pack's skills yet: update it from the Nodes page"}, 409))
+        self.node["live"] = False
+        self.assertEqual(fileexplorer.skill_text("n_1", "reviewkit", "skills/tdd"), ({"error": "nas is not answering"}, 409))
+
     def test_the_roots_come_from_the_census(self):
         got = fileexplorer.roots(self.node)
         self.assertEqual([r["kind"] for r in got], ["pool", "share"])

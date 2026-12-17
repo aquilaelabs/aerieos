@@ -522,6 +522,8 @@ function rnSaveRelFiles(files, typed = null){
 let rnToolsList = null;
 // The agent skills AerieOS ships, as the server names them: [{name, about}].
 let rnSkillsOwn = [];
+// The node whose store the rows are of: where a pack's skill is read.
+let rnToolsNode = "";
 function rnLoadTools(p){
   return reading("rn.tools", async () => {
     rnToolsList = null;
@@ -534,6 +536,7 @@ function rnLoadTools(p){
     // space's Coding agents, under it.
     rnToolsList = (j.items || []).filter(i => (i.installed || i.pack) && i.pack?.kind !== "agent");
     rnSkillsOwn = Array.isArray(j.skills_shipped) ? j.skills_shipped : [];
+    rnToolsNode = node;
     rnFillTools();
   });
 }
@@ -558,14 +561,18 @@ function rnFillTools(){
   // it off, which is kept among the toolchains left off as PACK;NAME
   // (skillsshipped.off_key), so the one Save of the section writes it. Its
   // tick is held while its pack's is off, and kept for when it is on again.
-  // Read shows its SKILL.md where the controller has the text (AerieOS's own).
+  // Read shows its SKILL.md: AerieOS's own from the controller (read true),
+  // a pack's from the space's node where the pack is installed there (read
+  // its pack's name), asked of that node's agent.
   const skill = (pack, k, read) => lrow(`${pack};${k.name}`, k.name, k.about || "", !off.has(`${pack};${k.name}`),
     {cls: "lskill", attr: `data-shipped data-rnskill="${esc(pack)}"`,
-     press: read ? `<button type="button" class="link" data-rnskillread="${esc(k.name)}">Read</button>` : ""});
+     press: read ? `<button type="button" class="link" data-rnskillread="${esc(k.name)}"${read === true ? "" : ` data-rnskillpack="${esc(read)}"`}>Read</button>` : ""});
   const skills = (pack, ks, read) => (ks || []).map(k => skill(pack, k, read)).join("");
   const count = ks => (ks || []).length === 1 ? "one skill" : `${(ks || []).length} skills`;
+  // A pack's skills are read where they are: on the space's node, once the pack is installed there.
+  const readAt = i => i.installed && rnToolsNode ? i.name : false;
   drawHTML(box, shipped.map(i => row(i, "data-shipped", !off.has(i.name), i.version || "installed"))
-    .concat(packs.map(i => row(i, "data-pack", on.has(i.name), `${rnPackSaid(i.pack)}, ${added(i)}`) + skills(i.name, i.pack.skills))).join("")
+    .concat(packs.map(i => row(i, "data-pack", on.has(i.name), `${rnPackSaid(i.pack)}, ${added(i)}`) + skills(i.name, i.pack.skills, readAt(i)))).join("")
     || `<div class="hint">nothing is installed on its node yet: the Library installs toolchains and tool packs there</div>`);
   // AerieOS's own agent skills, one row to switch all of them: on for
   // every space unless it is left unticked here, and kept among the
@@ -576,7 +583,7 @@ function rnFillTools(){
     drawHTML(sbox, (rnSkillsOwn.length ? [row({name: RN_OWN_SKILLS, label: "AerieOS's own"}, "data-shipped", !off.has(RN_OWN_SKILLS), count(rnSkillsOwn))
                                           + skills(RN_OWN_SKILLS, rnSkillsOwn, true)] : [])
       .concat(skillPacks.map(i => row(i, "data-pack", on.has(i.name), `${(i.pack.skills || []).length ? count(i.pack.skills) : "no skill listed"}; ${added(i)}`)
-                                  + skills(i.name, i.pack.skills))).join("")
+                                  + skills(i.name, i.pack.skills, readAt(i)))).join("")
       || `<div class="hint">none yet: the Library's Skills shelf has them</div>`);
   }
   for (const b of [box, sbox].filter(Boolean)){
@@ -595,14 +602,16 @@ function rnSkillsHeld(){
     i.closest(".lrow").classList.toggle("held", i.disabled);
   });
 }
-// Read beside one of AerieOS's own skills: its SKILL.md under its row, as
-// a session's agent reads it; the press after puts it away.
+// Read beside a skill: its SKILL.md under its row, as a session's agent
+// reads it; the press after puts it away.
 async function rnSkillRead(b){
   const row = b.closest(".lrow"), open = row.nextElementSibling?.matches?.(".libskilltext") ? row.nextElementSibling : null;
   if (open){ open.remove(); b.textContent = "Read"; return; }
   if (b.dataset.reading) return;
   b.dataset.reading = "1"; drawHTML(b, `reading<span class="dots"></span>`);
-  const j = await getJSON(`/api/skills?name=${encodeURIComponent(b.dataset.rnskillread)}`);
+  const pack = b.dataset.rnskillpack;
+  const j = await getJSON(`/api/skills?name=${encodeURIComponent(b.dataset.rnskillread)}${
+    pack ? `&pack=${encodeURIComponent(pack)}&node=${encodeURIComponent(rnToolsNode)}` : ""}`);
   delete b.dataset.reading;
   if (!b.isConnected) return;
   b.textContent = j.error ? "Read" : "Put away";

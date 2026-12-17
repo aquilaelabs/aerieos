@@ -478,6 +478,8 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         said = census(self.state)
         # The roots the file explorer may be asked for are this census's own.
         files.note_roots(said)
+        # ...and the toolchain store a pack's skill is read from is this machine's own.
+        files.note_store(tc_root(self.state))
         return said
 
     def hello_step(self):
