@@ -6564,7 +6564,7 @@ ROUTES = (
     Route("GET", "prefix", "/api/notices", "_get_notices", ("handler", "own")),
     Route("GET", "prefix", "/api/help", "_get_help", ("handler", "open"),
           instead="a session reads AerieOS's docs with aerie help"),
-    Route("GET", "prefix", "/api/skills", "_get_skills", ("handler", "open")),
+    Route("GET", "prefix", "/api/skills", "_get_skills", ("handler", "node:read", "admin", "node", "space")),
     Route("GET", "prefix", "/api/docker", "_get_docker", ("handler", "space", "read", "node:read", "admin", "node", "containers-read"), session=True),
     Route("GET", "exact", "/api/vms", "_get_vms", ("handler", "space", "admin"), session=True),
     Route("GET", "exact", "/api/node-files", "_get_node_files", ("handler", "admin")),
