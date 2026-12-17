@@ -5,6 +5,7 @@
 ### Fixed
 
 - A session reaches a VM made in another repository of its own space, where aerie vm ssh said there was no route to it (fbd7135)
+- A link to a git host that fails says why in the repository's Settings, where Link was pressed, and says what it is doing while it runs; the reason was shown only on the Spaces list (c85e981)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
