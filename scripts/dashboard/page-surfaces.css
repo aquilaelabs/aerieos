@@ -2321,7 +2321,10 @@ body.firstrun #panes{display:none}
 /* A list whose rows' notes are names to be read whole (the skills a row
    gives): the note goes under the row's name, in full, never cut. */
 /* Its rows run to three lines of names, so the box holds more before it scrolls. */
-.lbox.lnames{max-height:calc(7 * var(--tap))}
+.lbox.lnames{max-height:calc(12 * var(--tap))}
+/* A row keeps its own height in the box's column, which scrolls: squeezed to
+   fit, a row's note ran over the row under it. */
+.lbox.lnames > *{flex:none}
 .lbox.lnames label.lrow{flex-wrap:wrap;row-gap:2px;padding-block:8px}
 .lbox.lnames .lsub{flex:0 0 calc(100% - 23px);max-width:calc(100% - 23px);margin-left:23px;white-space:normal;overflow:visible}
 /* One skill of a pack, under its pack's row and set in from it; its Read at

@@ -1223,6 +1223,9 @@ await section("A skills pack is a card that names its skills, and a row of a spa
      `the pack is a row left off that says how many skills it has and who added it (${rows.pack.slice(0, 120)})`);
   ok(rows.packKids.length === 2 && rows.packKids.every(k => k.on && k.held && !k.read) && /^reading-a-review ?Sort a review before touching code\./.test(rows.packKids[0].row),
      `...its skills under it, each with what it is for, their ticks held while the pack's is off, and no Read where the controller holds no text (${JSON.stringify(rows.packKids).slice(0, 200)})`);
+  // Each row keeps its own height in the list, which scrolls: squeezed to fit, a row's note ran over the row under it.
+  const squeezed = await page.$$eval('#rnSkills .lrow', rs => rs.filter(r => r.scrollHeight > r.clientHeight + 1).map(r => r.querySelector('input').value));
+  ok(!squeezed.length, `no row of the list is squeezed under what it says (${squeezed.join(' ') || 'none'})`);
   // Read on one of AerieOS's own shows its SKILL.md under its row, and the next press puts it away.
   await page.click('#rnSkills [data-rnskillread="aerie-ask"]');
   await page.waitForSelector('#rnSkills .libskilltext', { timeout: 10000 });
