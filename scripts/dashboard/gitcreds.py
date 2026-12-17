@@ -320,7 +320,13 @@ def keep_for(project, uid, line, login):
         # one kept, so no project is left on a token that is gone.
         if got.get("replaced"):
             remap(uid, got["replaced"], got["id"])
-    return helper(project)
+    # What git is handed for the work that follows (a link's first read and
+    # push, a clone): the giver's own token as a handout, since the space's
+    # helper answers with the space's own line and never a giver's. Handed
+    # that one alone, git had no credential and a link by a kept or a typed
+    # token stopped at "could not read Username".
+    hs = helpers(project, uid, why="link") if uid and not got.get("error") else []
+    return hs[0] if hs else helper(project)
 
 
 def remap(uid, olds, new):

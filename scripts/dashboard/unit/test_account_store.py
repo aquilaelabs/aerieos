@@ -176,7 +176,14 @@ class Store(unittest.TestCase):
         self.assertEqual(gitcreds.linked_to("web"), (UID, self.fid))
 
     def test_a_token_given_is_the_givers(self):
-        self.assertTrue(gitcreds.keep_for("web", UID, "https://x:given123@github.com", "x"))
+        got = gitcreds.keep_for("web", UID, "https://x:given123@github.com", "x")
+        self.assertTrue(got)
+        # What it hands back is what git asks for the work that follows (a link's first read and its push):
+        # the giver's own token, which the space's helper alone never answers with.
+        import shlex
+        self.assertEqual(self.helper([*shlex.split(got.lstrip("!"))[1:], "get"]), "username=x\npassword=given123\n",
+                         "git handed this helper has the token just given")
+        self.assertEqual(self.helper([str(self.d / "gitcreds" / "web"), "get"]), "", "the space's own helper still answers with no giver's token")
         uid, fid = gitcreds.linked_to("web")
         self.assertEqual(uid, UID)
         self.assertEqual(gitcreds.read_line("web"), "https://x:given123@github.com")
