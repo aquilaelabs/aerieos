@@ -115,6 +115,9 @@ USER_NAME="bb"
 # not expect, which is the one part of this that can spoil somebody's data. `none` makes no such account,
 # and then this node runs no sessions.
 SESSION_NAME="builder"
+# Whether --session-user named it: the default gives way to a name that is
+# free where somebody's own account has it, a name asked for never does.
+SESSION_GIVEN=0
 SESSION_UID=99
 SESSION_GID=100
 SSH_KEY=""
@@ -390,7 +393,7 @@ fi
 while [ $# -gt 0 ]; do
     case "$1" in
         --user)  USER_NAME="$2"; shift 2 ;;
-        --session-user) SESSION_NAME="$2"; shift 2 ;;
+        --session-user) SESSION_NAME="$2"; SESSION_GIVEN=1; shift 2 ;;
         --session-uid) SESSION_UID="$2"; shift 2 ;;
         --session-gid) SESSION_GID="$2"; shift 2 ;;
         --key)   SSH_KEY="$2"; shift 2 ;;
@@ -2281,7 +2284,25 @@ fi
 # to keep away from that. So: no docker, no sudo, kvm
 # for the emulator, a home of its own for the Claude login and the
 # transcripts, and the same uid:gid the controller writes the share as.
+# The default name is somebody's own account on some machines (a cloud
+# image's, and a VM AerieOS itself makes signs its person in as builder).
+# Taking it over is never ours to do, and leaving the node with no session
+# account because nobody named another made a node that enrolled, read as
+# healthy and could run no coding agent. So where the name was not asked
+# for, the next free one is taken and said; a name asked for with
+# --session-user is still refused below, since a person chose it.
+SESSION_WAS=""
+if [ "$SESSION_GIVEN" != 1 ] && [ -n "$SESSION_NAME" ] && [ "$SESSION_NAME" != none ] && [ "$SESSION_NAME" != "$USER_NAME" ] \
+        && id -u "$SESSION_NAME" >/dev/null 2>&1 && [ ! -f /etc/aerieos/node.json ]; then
+    keep_account "$SESSION_NAME"
+    SESSION_WAS="$SESSION_NAME"
+    SESSION_NAME="bbsession"; session_n=2
+    while id -u "$SESSION_NAME" >/dev/null 2>&1 || [ "$SESSION_NAME" = "$USER_NAME" ]; do
+        SESSION_NAME="bbsession${session_n}"; session_n=$((session_n + 1))
+    done
+fi
 say "session account ${SESSION_NAME}"
+[ -z "$SESSION_WAS" ] || printf '   %s is already an account on this machine, and not one AerieOS made: sessions here run as %s\n' "$SESSION_WAS" "$SESSION_NAME"
 if [ "$SESSION_NAME" = none ] || [ -z "$SESSION_NAME" ]; then
     printf '   none asked for; this node runs jobs and no sessions\n'
     SESSION_NAME=""
