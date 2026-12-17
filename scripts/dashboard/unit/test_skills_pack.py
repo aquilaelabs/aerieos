@@ -116,6 +116,16 @@ class Briefing(unittest.TestCase):
         clean, _ = toolpacks.validate(kept())
         self.assertNotIn("reading-a-review", self.said({"dunnock": {"manifest": clean}}, []))
 
+    def test_a_skill_the_space_left_off_is_not_named(self):
+        clean, _ = toolpacks.validate(kept())
+        preamble.packs_of = lambda: {"dunnock": preamble.pack_said("dunnock", {"manifest": clean})}
+        preamble.prefs_mod = type("P", (), {"get": staticmethod(lambda _p: {"packs_on": ["dunnock"], "tc_off": ["dunnock;reading-a-review", "aerie-skills;aerie-ask"]})})
+        line = preamble.packs_line("web")
+        self.assertIn("answering-a-review", line)
+        self.assertNotIn("reading-a-review", line)
+        self.assertNotIn("aerie-ask", line)
+        self.assertIn("aerie-diagnose", line)
+
     def test_aerieos_s_own_are_named_unless_the_space_left_them_off(self):
         self.assertIn("AerieOS's own, aerie-ask, aerie-diagnose", self.said({}, []))
         preamble.prefs_mod = type("P", (), {"get": staticmethod(lambda _p: {"tc_off": ["aerie-skills"]})})
@@ -147,6 +157,14 @@ class Told(unittest.TestCase):
         # ...with what its maker tells a session about one of them, by name.
         self.assertEqual(list(doc["skills_notes"]), ["dunnock:answering-a-review"])
         self.assertIn("aerie bug add", doc["skills_notes"]["dunnock:answering-a-review"])
+
+    def test_one_skill_left_off_is_not_given_and_the_rest_are(self):
+        doc = self.told(["dunnock"], off=["dunnock;answering-a-review", "aerie-skills;aerie-plan"])
+        self.assertEqual(doc["skills_on"], ["dunnock:reading-a-review:skills/reading-a-review"])
+        self.assertEqual(doc["skills_notes"], {}, "its maker's note goes with it")
+        self.assertEqual(doc["skills_shipped"], [n for n in SHIPPED if n != "aerie-plan"])
+        self.assertEqual([n for n in doc["toolchains_off"] if ";" in n], [], "a skill left off is no toolchain hidden from a session's view")
+        self.assertNotIn("dunnock", doc["toolchains_off"])
 
     def test_none_of_one_left_off(self):
         doc = self.told([])

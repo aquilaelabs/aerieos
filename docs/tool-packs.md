@@ -1974,11 +1974,19 @@ and naming the `aerie` verbs. They are sent to every node with what a
 session runs from, so nothing installs them, and they are **on for every
 space**: a space leaves **AerieOS's own** unticked under **Settings →
 Toolchains and skills**, in the list of agent skills its sessions are
-given, to go without them. That row names each one, and the Library's
-Skills shelf has a card for them, **Built-in skills**, where **Read**
-beside a skill shows its `SKILL.md` whole, as a session's agent reads it. A
-pack added from the Library is the other way round, off until a space
-switches it on.
+given, to go without them. The Library's Skills shelf has a card for
+them, **Built-in skills**, where **Read** beside a skill shows its
+`SKILL.md` whole, as a session's agent reads it. A pack added from the
+Library is the other way round, off until a space switches it on.
+
+**One skill at a time.** In that list each pack's skills sit under its row,
+AerieOS's own included, each with what it is for and a tick. A skill left
+unticked is not given to the space's sessions and not named in their
+briefing; the rest of its pack is. The tick answers while its pack's own
+tick is on and is kept while it is off. A skill a later version of a pack
+adds arrives ticked, as the rest of the pack did. **Read** beside one of
+AerieOS's own shows its text there too. A session finds a change when it
+next starts.
 
 **What a session is told.** The briefing names the skills its sessions are
 given, AerieOS's own and each pack's, and says a skill is a method and

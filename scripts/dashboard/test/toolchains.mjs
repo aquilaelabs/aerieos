@@ -1209,21 +1209,47 @@ await section("A skills pack is a card that names its skills, and a row of a spa
     const row = i => i?.closest('.lrow, label')?.textContent.replace(/\s+/g, ' ').trim() || '';
     const own = document.querySelector('#rnSkills input[data-shipped][value="aerie-skills"]');
     const pack = document.querySelector('#rnSkills input[data-pack][value="reviewkit"]');
-    return { own: row(own), ownOn: !!own?.checked, pack: row(pack), packOn: !!pack?.checked,
+    const kids = p => [...document.querySelectorAll(`#rnSkills input[data-rnskill="${p}"]`)].map(i => ({ name: i.value, on: i.checked, held: i.disabled,
+      row: row(i), read: !!i.closest('.lrow').querySelector('[data-rnskillread]') }));
+    return { own: row(own), ownOn: !!own?.checked, pack: row(pack), packOn: !!pack?.checked, ownKids: kids('aerie-skills'), packKids: kids('reviewkit'),
              inTools: !!document.querySelector('#rnTools input[value="reviewkit"], #rnTools input[value="aerie-skills"]'),
              hint: document.getElementById('rnSkillsHint')?.textContent || '' };
   });
-  ok(rows.ownOn && /AerieOS's own/.test(rows.own) && /aerie-ask/.test(rows.own) && /aerie-prove/.test(rows.own),
-     `AerieOS's own skills are one row, ticked, that names each (${rows.own.slice(0, 120)})`);
-  ok(!rows.packOn && /Review kit/.test(rows.pack) && /reading-a-review, answering-a-review; added by /.test(rows.pack),
-     `the pack is a row left off that names its skills and who added it (${rows.pack.slice(0, 120)})`);
+  ok(rows.ownOn && /AerieOS's own/.test(rows.own) && /5 skills/.test(rows.own),
+     `AerieOS's own skills are one row, ticked, that says how many (${rows.own.slice(0, 120)})`);
+  ok(rows.ownKids.length === 5 && rows.ownKids.every(k => k.on && !k.held && k.read) && rows.ownKids.some(k => /^aerie-ask/.test(k.row)) && rows.ownKids.some(k => k.name === 'aerie-skills;aerie-prove'),
+     `...with a row under it for each, ticked, named with what it is for, and a Read (${rows.ownKids.map(k => k.name).join(' ')})`);
+  ok(!rows.packOn && /Review kit/.test(rows.pack) && /2 skills; added by /.test(rows.pack),
+     `the pack is a row left off that says how many skills it has and who added it (${rows.pack.slice(0, 120)})`);
+  ok(rows.packKids.length === 2 && rows.packKids.every(k => k.on && k.held && !k.read) && /^reading-a-review ?Sort a review before touching code\./.test(rows.packKids[0].row),
+     `...its skills under it, each with what it is for, their ticks held while the pack's is off, and no Read where the controller holds no text (${JSON.stringify(rows.packKids).slice(0, 200)})`);
+  // Read on one of AerieOS's own shows its SKILL.md under its row, and the next press puts it away.
+  await page.click('#rnSkills [data-rnskillread="aerie-ask"]');
+  await page.waitForSelector('#rnSkills .libskilltext', { timeout: 10000 });
+  const readOwn = await page.evaluate(() => ({ text: document.querySelector('#rnSkills .libskilltext')?.textContent || '',
+    press: document.querySelector('#rnSkills [data-rnskillread="aerie-ask"]')?.textContent, ticked: document.querySelector('#rnSkills input[value="aerie-skills;aerie-ask"]')?.checked }));
+  ok(/^---\nname: aerie-ask/.test(readOwn.text) && readOwn.press === 'Put away' && readOwn.ticked === true,
+     `Read shows the skill whole under its row and does not move its tick (${readOwn.text.slice(0, 40).replace(/\n/g, ' ')} / ${readOwn.press})`);
+  await page.click('#rnSkills [data-rnskillread="aerie-ask"]');
+  ok(!(await page.$('#rnSkills .libskilltext')), '...and the next press puts it away');
   ok(!rows.inTools && /AerieOS's own start on/.test(rows.hint), `neither is among the toolchains above, and the hint says which starts on (${rows.hint})`);
   await page.$eval('#rnSkills input[data-pack][value="reviewkit"]', i => { i.checked = true; i.dispatchEvent(new Event('change')); });
+  // The pack ticked, its skills' ticks answer; one of them and one of AerieOS's own are left off.
+  const freed = await page.$$eval('#rnSkills input[data-rnskill="reviewkit"]', is => is.every(i => !i.disabled));
+  ok(freed, 'with the pack ticked its skills\' ticks answer');
+  await page.$eval('#rnSkills input[value="reviewkit;answering-a-review"]', i => { i.checked = false; i.dispatchEvent(new Event('change')); });
+  await page.$eval('#rnSkills input[value="aerie-skills;aerie-plan"]', i => { i.checked = false; i.dispatchEvent(new Event('change')); });
+  const oneErr = await sectSave(page, 'tools');
+  const one = ((await api('/api/status')).projects || []).find(p => p.name === 'alpha')?.prefs || {};
+  ok(!oneErr && (one.packs_on || []).join() === 'reviewkit' && ['reviewkit;answering-a-review', 'aerie-skills;aerie-plan'].every(k => (one.tc_off || []).includes(k)) && !(one.tc_off || []).includes('aerie-skills'),
+     `one skill of the pack and one of AerieOS's own left unticked are kept by the section's Save, the rest still given (${oneErr || `off ${(one.tc_off || []).join()}`})`);
   await page.$eval('#rnSkills input[data-shipped][value="aerie-skills"]', i => { i.checked = false; i.dispatchEvent(new Event('change')); });
+  const heldOwn = await page.$$eval('#rnSkills input[data-rnskill="aerie-skills"]', is => is.every(i => i.disabled));
+  ok(heldOwn, 'AerieOS\'s own unticked, its skills\' ticks are held');
   const saveErr = await sectSave(page, 'tools');
   const prefs = ((await api('/api/status')).projects || []).find(p => p.name === 'alpha')?.prefs || {};
-  ok(!saveErr && (prefs.packs_on || []).join() === 'reviewkit' && (prefs.tc_off || []).includes('aerie-skills'),
-     `the pack ticked and AerieOS's own unticked are kept by one Save (${saveErr || `on ${(prefs.packs_on || []).join()}, off ${(prefs.tc_off || []).join()}`})`);
+  ok(!saveErr && (prefs.packs_on || []).join() === 'reviewkit' && (prefs.tc_off || []).includes('aerie-skills') && (prefs.tc_off || []).includes('aerie-skills;aerie-plan'),
+     `the pack ticked and AerieOS's own unticked are kept by one Save, a held tick as it was (${saveErr || `on ${(prefs.packs_on || []).join()}, off ${(prefs.tc_off || []).join()}`})`);
   await page.evaluate(() => closeRename());
   await api('/api/prefs', { project: 'alpha', packs_on: '', tc_off: '' });
   const gone = await api('/api/toolpacks', { action: 'remove', name: 'reviewkit' });

@@ -4,7 +4,12 @@ the controller and in the bundle a node runs sessions from.
 
 Every space's sessions are given them unless the space switched them off:
 SWITCH is the name its settings keep among the toolchains left off (tc_off),
-one row for all of them, since they are AerieOS's own and come as one."""
+one switch for all of them, since they are AerieOS's own and come as one.
+
+One skill left off, AerieOS's own or a pack's, is kept in the same list as
+PACK;NAME (off_key: SWITCH for AerieOS's own): no toolchain's name holds a
+semicolon, so nothing else reads it as one. A skill a later version of a
+pack adds is given, as the rest of its pack is."""
 import os
 import re
 
@@ -63,7 +68,20 @@ def text(name, root=None):
         return None
 
 
+def off_key(pack, name):
+    """How a space's settings keep one skill of `pack` left off."""
+    return f"{pack};{name}"
+
+
+def left_off(tc_off):
+    """The single skills a space left off, as off_key writes them."""
+    return {n for n in (tc_off or []) if isinstance(n, str) and ";" in n}
+
+
 def on(tc_off, root=None):
-    """The shipped skills a space's sessions are given: all of them, or
-    none where its settings left SWITCH off."""
-    return [] if SWITCH in (tc_off or []) else names(root)
+    """The shipped skills a space's sessions are given: all of them less
+    the ones it left off, or none where its settings left SWITCH off."""
+    if SWITCH in (tc_off or []):
+        return []
+    off = left_off(tc_off)
+    return [n for n in names(root) if off_key(SWITCH, n) not in off]

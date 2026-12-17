@@ -2324,6 +2324,14 @@ body.firstrun #panes{display:none}
 .lbox.lnames{max-height:calc(7 * var(--tap))}
 .lbox.lnames label.lrow{flex-wrap:wrap;row-gap:2px;padding-block:8px}
 .lbox.lnames .lsub{flex:0 0 calc(100% - 23px);max-width:calc(100% - 23px);margin-left:23px;white-space:normal;overflow:visible}
+/* One skill of a pack, under its pack's row and set in from it; its Read at
+   the row's right; dim while its pack's own tick is off. The text Read
+   opens is the Library's own block for a skill's text. */
+.lbox label.lrow.lskill{padding-left:33px}
+.lbox label.lrow.lskill .link{margin-left:auto}
+.lbox label.lrow.lskill.held{color:var(--dim);cursor:default}
+.lbox .libskilltext{margin:0;padding:8px 10px;max-height:16rem;overflow:auto;font:var(--f-data);background:var(--sunk);
+  border-bottom:var(--hair) solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
 .ndcap input{width:15px;height:15px;flex:0 0 auto}
 .ndtest.warn{color:var(--warn)}
 /* The one-time enrollment command: a pre, because a wrapped shell line lies
