@@ -578,6 +578,23 @@ def args(argv):
             out["no_cuda"] = argv[i + 1] == "off"
             i += 2
             continue
+        # The agent's slot past the first: its view folders (launch.view)
+        # are kept under the agent's name with the slot, since every view
+        # is its own pid namespace and two slots would share one file.
+        if a == "--slot" and i + 1 < len(argv):
+            if not re.fullmatch(r"[2-9]", argv[i + 1]):
+                raise Refused("bb-session: --slot takes a slot past the first, 2 to 9")
+            out["slot"] = int(argv[i + 1])
+            i += 2
+            continue
+        # The coding agent this session is of: the skills its space
+        # switched on are bound among that agent's own, and no other's.
+        if a == "--agent" and i + 1 < len(argv):
+            if not PACK_AGENT.fullmatch(argv[i + 1]):
+                raise Refused("bb-session: --agent takes a coding agent's id")
+            out["agent"] = argv[i + 1]
+            i += 2
+            continue
         raise Refused(f"bb-session: '{a}' is not an option it takes")
     return out, rest
 
@@ -980,7 +997,7 @@ def plan(c, a, uid, wall=None):
             if not target:
                 continue
             for i, (cache, _keep) in enumerate(caches):
-                kept = f"u/{account}/project/{project}/view/{agent}/{part}"
+                kept = f"u/{account}/project/{project}/view/{agent}{'-' + str(a['slot']) if a.get('slot') else ''}/{part}"
                 try:
                     st = os.lstat(f"{cache}/{kept}")
                 except OSError:
@@ -988,6 +1005,37 @@ def plan(c, a, uid, wall=None):
                 if stat.S_ISDIR(st.st_mode) and st.st_uid == whose:
                     steps.append(("bind", f"{STAGE}/cache{i}/{kept}", target))
                     break
+    # The agent skills this space switched on, for the agent this session is
+    # of (--agent): the launcher copied each from its pack into the
+    # project's cache, under the agent's view, and each is bound by its name
+    # into the folder that agent reads skills from (its manifest's
+    # skills.dir, under the home), beside whatever the account keeps there
+    # itself. Per space, since the view is; never in the space's tree. Only
+    # a folder of the account's own that holds a SKILL.md is bound.
+    where = agent_skills(c).get(a.get("agent") or "") if whose is not None else None
+    # ...and only under folders that are folders: an account that keeps its
+    # skills folder as a link (to a folder of dotfiles, say) is given none
+    # here, since a bind made through a link lands wherever the link says,
+    # and a session is never refused over it.
+    if where and not _plain_under(home, where):
+        where = None
+    if where:
+        for i, (cache, _keep) in enumerate(caches):
+            kept = f"u/{account}/project/{project}/view/{a['agent']}{'-' + str(a['slot']) if a.get('slot') else ''}/skills"
+            try:
+                names = sorted(os.listdir(f"{cache}/{kept}"))[:SKILLS_MOST]
+            except OSError:
+                continue
+            for name in names:
+                if not SKILL_NAME.fullmatch(name) or len(name) > 64:
+                    continue
+                try:
+                    st, doc = os.lstat(f"{cache}/{kept}/{name}"), os.lstat(f"{cache}/{kept}/{name}/SKILL.md")
+                except OSError:
+                    continue
+                if stat.S_ISDIR(st.st_mode) and st.st_uid == whose and stat.S_ISREG(doc.st_mode) and _plain_under(home, f"{where}/{name}"):
+                    steps.append(("bind", f"{STAGE}/cache{i}/{kept}/{name}", f"{home}/{where}/{name}"))
+            break
     # A network of its own: the agent's resolver file over the node's,
     # which names a resolver on the node's loopback that the session's own
     # namespace cannot reach; then the agent's folder out of sight, since it
@@ -1655,6 +1703,41 @@ def agent_ids(c):
 
 VIEW_TMP = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,39}")
 VIEW_OWN = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._-]{1,60}){1,5}")
+
+
+SKILL_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+SKILLS_MOST = 64
+
+
+def _plain_under(home, rel):
+    """Whether every part of `rel` under `home` that is there is a folder
+    and no link (a part not there yet is fine: it is made as one)."""
+    at = home
+    for part in rel.split("/"):
+        at = f"{at}/{part}"
+        try:
+            st = os.lstat(at)
+        except OSError:
+            return True
+        if not stat.S_ISDIR(st.st_mode):
+            return False
+    return True
+
+
+def agent_skills(c):
+    """{agent id: the folder under the home it reads skills from} for the
+    agents whose row names one (skills.dir), each held to a plain path of
+    two or more parts that goes nowhere above the home, as an agent's own
+    folders are."""
+    t = _kept(c, "config", "agents.json")
+    out = {}
+    for r in (t.get("agents") if isinstance(t, dict) else None) or []:
+        if not (isinstance(r, dict) and PACK_AGENT.fullmatch(str(r.get("id") or ""))):
+            continue
+        d = (r.get("skills") or {}).get("dir") if isinstance(r.get("skills"), dict) else None
+        if isinstance(d, str) and VIEW_OWN.fullmatch(d) and ".." not in d.split("/"):
+            out[r["id"]] = d
+    return out
 
 
 def agent_views(c):

@@ -1,5 +1,129 @@
 # Changelog
 
+## 0.9.0-dev.7528: 2026-12-16
+
+### Fixed
+
+- A long OpenCode conversation (an export over 32 MB) shows its newest messages in the Sessions view, where it read as nothing said yet (648bec5)
+- A subagent's log kept beside Claude Code's sessions by its older layout is no longer listed as a conversation with a Resume that fails (8bf2368)
+- A conversation you labeled or kept stays in the Sessions view and in Resume however many newer ones a space has, where it fell off after sixty (954b345)
+- In a notebook's Git view, picking a second commit clears the first one's detail at once, where it stayed on screen under the newly picked row until both had been read (ffd605a)
+- A session of Gemini or Any model that was resumed and then started again is no longer given a second way to go on beside its conversation's id (9c991f3)
+- aerie version follow pushes the catalog's listing on a branch that tracks another branch's name, where the push failed and the listing stayed local (d67b0fc)
+- The containers guide describes dev instances as they are built and run today (8a56181)
+- The node provisioner's helper no longer prints path mappings to paste into AerieOS or speaks of an account AerieOS signs in as, and its help names the stores a node has (4bb7aff)
+- The bell's row for an environment that is not healthy opens its space's Kubernetes view when the repository it was last deployed from has left the space, where the press opened a view that said the name was no space and went away (a0b6c6d)
+- The bell no longer keeps a row for an environment whose cluster was removed from AerieOS, which nothing could clear but deleting the environment (361187f)
+- aerie version rehearse from a session on a node pushes the changelog's commit itself, where it stopped at a push that had no credential and asked for aerie git push and a second rehearse (3a066ed)
+- aerie changelog add --commit HASH names the commit a line is about, where the option was taken and ignored and the line named the newest commit (d0016a1)
+
+### Added
+
+- Agent skills come in a pack: a pack lists the skills it carries, a space switches it on in its settings, under Toolchains and skills, and its sessions find each skill among their coding agent's own, whichever agent it is, kept out of the space's repository; a pack that is skills alone has its own kind and shelf in the Library, says pack format 8 (an earlier AerieOS says it needs a later one), and the pack builder writes one; a pack may put a note on a skill about using it on AerieOS, which a session's copy opens with, marked as the pack's and above the skill as its author wrote it (3e4e25a)
+- AerieOS ships five agent skills of its own (diagnosing a bug, planning a roadmap item, asking a decision, proving a change, handing work on), given to every space's sessions unless the space leaves AerieOS's own unticked in its settings, under Toolchains and skills; the Library's Skills shelf has a card for them where each is read in full (6b55e79)
+
+### Changed
+
+- A node whose agent has gone quiet is said one way on every page, refusal and command: it is not answering, where some said its agent was not dialing in, offline or not connected (b164b31)
+- A container whose bind folder cannot be made says the mount under it is stale also when that mount answers that the folder exists, and says so when something that is no folder is at the path (e61715b)
+- A session whose coding agent's pack takes its briefing in a way this AerieOS does not know says so in its terminal, where it started without the space's rules, roadmap and bugs and told nobody (90fe7bc)
+- A space's toolchain list says it shows what is installed on its node and that a new node has none, where the hint read as if a new install came with some (18321fb)
+
+### Security
+
+- A model router whose model id holds a quote, a dollar sign or a space no longer breaks the launcher of an agent that reads its models from the router: such an id is left out and cannot be picked (9bb1d50)
+
+## 0.9.0-dev.7467: 2026-12-15
+
+### Added
+
+- The Library's Add your own has Build a pack: one form that writes a toolchain, a tool pack, a coding agent or a Docker app, checked as it is typed by the validator an Add runs, with what the catalog would still ask said beside it. It installs nothing: it hands over the pack's files as a zip for a repository of your own, and a small pointer file that says where they are (e77a4d5)
+- Add your own takes a folder and a commit beside the repository, and the builder's pointer file, which fills all three. Where the pointer's copy of the manifest is not the repository's at that commit, the dialog says which keys differ before Add, and what is kept is the repository's (e77a4d5)
+- Check for updates reads the repository of every sideloaded pack at once: a card whose repository has a newer commit says so, and Manifest update on it shows what that commit fetches and runs before it is kept (e77a4d5)
+- A sideloaded pack kept from a public repository offers Submit to the catalog in its Details, which opens the catalog's form with its repository and folder filled in, and the pointer file that form takes (e77a4d5)
+- Add your own keeps a Docker app from a git repository: give the repository, the folder and a commit, or the builder's pointer file, and Look shows the app's name, port, images, fields, network and check as its bbapp.json says them before Add keeps it as Sideloaded. Check for updates reads its repository, Manifest update on its card takes a newer commit after a look, and one kept from a public repository offers Submit to the catalog (3babc54)
+- The Library lists a catalog entry only at a pin that was proven by a walk on a running AerieOS, once the catalog records proofs: a newer pin nobody has walked is left for the proven one, and an entry never proven is not listed. An install started with the dev switch lists them too, marked unproven (03b5314)
+- Pack framework 7.10, for whoever writes a pack: a toolchain or a tool pack can show itself working with `use` in its bbtool.json (one to four real uses, each the files it starts from, the words it runs and what it prints, run in a session after the install by the walk that proves an entry), and a Docker app can say how to tell it is working with `check` in its bbapp.json (a path and the statuses that mean it answers, a port that takes a connection, or a sentence for an app that answers nothing); both are optional, and an AerieOS from before them takes the entry and leaves them out (2e779ec)
+
+### Changed
+
+- A container made from a Library app takes a newer image as soon as its registry serves one for the tag it runs, found by Check for updates and the weekly check, where it waited for the catalog to pin it; its row says which Update would take, the catalog's pin or the registry's, and a later pin of an older image is not put back (d905ee5)
+- Cards and List beside a page's search mean the same everywhere: on the Spaces page the switch (it said Full and Compact) now draws a list, one space to a line with its node, its session and its repositories, as the Library, Containers and VMs pages do (f5ac96d)
+- A sign-in from the page shows that it is going: a clock beside what it waits for, what to press when a link is slow to come, and Signed in, reading the account once it took, where the card went quiet and then showed Sign in again for a moment (08a5d3a)
+- The services and the toolchains a release carries are held to the same proof as the catalog's entries: each service is walked on a running install before a cut, each shipped toolchain's recipe is the one the catalog proved, and one nobody has proven (xcodes, which installs on a Mac alone) is listed and installed only with dev features on (c8b2552)
+- Add your own takes a pack from a git repository: pasting a manifest or uploading its files is now a dev feature, off unless dev features are on. A pack added that way before stays as it is; a new one, or a new version of it, comes from a repository (7827f75)
+- Remove of a sideloaded pack is no longer refused while a node still has it installed: its recipe leaves the Library, and each installed copy stays, keeps working and is listed under Installed until it is uninstalled there (7827f75)
+
+### Fixed
+
+- A pack whose manifest wrote a path under the agent's own home with that home in front (its sign-in file as .foo/auth.json beside a home of .foo) installed clean, and every session start was then refused as not signed in; the install now refuses it and says how to write the path (3f47f73)
+- A session whose agent ended by itself stayed listed as running for up to twenty seconds, and a conversation resumed in that time opened in the next slot, in another worktree; its node now says so within two seconds (fec32c1)
+- A Codex conversation resumed from the chooser went on in the account's home folder, with none of the space's files, where 0.9.0-dev.7385 meant it to go on in the session's tree; it goes on in the tree (4d7cbf3)
+- A Copilot conversation resumed beside a running Copilot session opened in its own slot and worked in the first session's worktree; its pack's resume words now name the session's tree and it goes on there (3804d36)
+- A Grok conversation resumed beside a running Grok session went on in the first session's worktree, two sessions in one folder: Grok goes on with a conversation only where it was recorded, so Resume opens it in that session's slot, says which session to end while that one runs, and a resume asked for in another slot is refused (2aa8709)
+- A coding agent whose own program no longer accepts the sign-in kept on a node was still shown as signed in, and every session start there was refused with no way offered; its card now says the sign-in is no longer accepted and offers Sign in (c9959c9)
+- Signing in to Claude from the page waited on a link Claude had already printed, when the link started at claude.ai; the page reads it (08a5d3a)
+- A toolchain installed only from the downloads its entry declares (the language servers) now says on its Installed row how they were checked (ec7acd9)
+- A probe of a node's nginx (aerie devapp probe, the Containers page) is no longer refused for publishing no port: it is asked on the ports it holds on the node (2bad746)
+- A member of a space saw the owner's first session of an agent there and never a second one running beside it; every one is listed (49a91fe)
+- Rust could build nothing in a session: cargo run on a new project ended with linker cc not found, since its entry asked for no C compiler. It names gcc and the C library's headers as system packages, and installs take the new recipe from the catalog (5ee12de)
+- A probe of a service published on its node's own address and not on loopback (the model router, k3s), or of an app on the machine's own network, said the port was shut while the service answered; the probe asks where it is published (fa6b0c1)
+
+### Security
+
+- A pack's coding agent could name a person's own files as its own (a rules file at .ssh/config, hooks in .bashrc, a key as what its sign-out removes) and each was written at every start; every path an agent names is now held inside its own folder, and a pack that names one elsewhere is refused at install (a5ee8ea)
+- The owner's session token on a node was not cut when their last session there ended, and stood until it ran out twelve hours later; it is cut at the end, as a member's is (49a91fe)
+
+## 0.9.0-dev.7385: 2026-12-14
+
+### Fixed
+
+- Under Resume, the Start dialog lists the conversations of the coding agent picked in Start, and says when that agent has none on the space yet, where it listed every agent's and offered a Claude conversation to go on with when Gemini was picked (322898b)
+- Resuming a conversation that was carried on in another session of yours continues from its newest copy, in the Start dialog, the Sessions view's Read and Download, and on a node, where an older copy left in the first tree was resumed and the newer turns were dropped; a conversation another account made visible is read and downloaded, never resumed as yours; and one conversation file with an odd line no longer empties every conversation on the space (3c858f4)
+- A conversation a session resumes is known to be running from the moment it starts, and stays known across a controller update, so Resume shows it as running and a second start of it is refused rather than two sessions writing one conversation; and Restart on a session not yet in a conversation starts fresh, where it took the space's newest conversation, which with two sessions was the other one's (3c858f4)
+- Two sessions of one coding agent on a space each keep their own guard file and their own folders in the session's view, where a second session's start rewrote the first's walls with its worktree's and both wrote one record under one process id; and a conversation of a Codex, Copilot, Grok, OpenCode or Gemini session resumed in a second session is found in the account's other trees rather than refused as deleted when the controller cannot be reached (66fe69e)
+- A session on a node runs each coding agent from its pack in the toolchain store even when a copy was installed by hand into the account's own bin folder, which ran in its place in every session on the node while the Library described the pack's (5b4b6e4)
+- A Codex conversation resumed in a session whose tree differs from the one it was recorded in goes on there without Codex asking which directory to use, once Codex's pack is pinned with the words that say so (512dc00)
+
+## 0.9.0-dev.7369: 2026-12-13
+
+### Fixed
+
+- A space's memory history shows each person the changes to their own memories alone, where anyone who could read the space saw every person's memory names and descriptions (d05fc2b)
+- aerie bug fix closes only the bugs it names: a note that starts with a number, such as 3 tests added, no longer closes B3 as well (95a2ac3)
+- Over the API, a bug edit changes only the fields it sends, and a rules save that sends no list is refused, where each could empty what it never named (19fb372, 615603a)
+- A session is told about a change somebody else made to its space's notebook even when it read or wrote its memories or design just after, where that read marked the change as already seen (823e723)
+- A Rules or Memories save that was refused, because somebody else changed them first or the server could not be reached, no longer says saved (cadc104)
+- With two people on a space, each one's own memory edits no longer read as somebody else's change, and a session's memory edits show as the session's in History (c8027bd)
+- A design saved from the Design view, by aerie design edit, or by a session's save approved later is refused when somebody else saved the design since, where it replaced their save unasked; and Write the file refuses to write through a link in the tree (3eac223)
+- A session's batch of roadmap changes, once committed, shows every change in History: a reword and new details on one item are both kept, and a step changed after the one above it was removed is no longer lost (922af8e)
+- A step moved within its item or put in another place now shows in the roadmap's History, and a session's batch can no longer be reverted over such a move made meanwhile (5a3d548)
+- aerie memory add --type space works as its help says, where only the word project was taken (285ebd8)
+- aerie rules add and edit refuse a flag they do not know, or one with nothing after it, where it was saved as part of the rule's words (ae08bdc)
+- aerie bug history and aerie history say what is wrong with a count that is not a number, where they stopped with a traceback, and aerie roadmap history no longer shows every line for one (7e57f58)
+- A change staged on the Roadmap view stays on screen when something else is saved or approved meanwhile, where it vanished while the view still counted it unsaved (1b893d8)
+- A wiki page somebody else saved while you were editing it can be saved again over theirs once Read has shown theirs, where every Save after the first was refused; and Cancel asks before dropping what you typed (4c458f4)
+- A roadmap step sent to a session is marked sent even when a step above it was removed while it was being typed, where the mark went on the wrong step; and a session's batch, reverted, now updates an open Bugs tab (8d9dc08, c8f612b, 6ac7ea7, 8258079)
+- A session is told when somebody changes its space's wiki, as it is for the bugs, rules, memories, settings and design (588511f)
+- aerie bug add --from and aerie roadmap add --from keep everything their records hold: a bug's notes, and an item's details and step targets while it waits for approval (16c465b)
+- A session's change you approve is shown in History as that session's and that person's, with you as the one who approved it, where it read as yours; and an approved wiki removal no longer takes an edit made after it was asked (595e6ab)
+- A Gemini session can be resumed: its conversations are listed under Resume and read back in the Sessions view, once its pack at format 7 reaches the catalog, where they were never listed (96d89fa)
+- An empty History says what narrowed it (the window, a search, or both) rather than always asking to clear a search nobody typed (d7f5d02)
+
+### Added
+
+- Any change to a space's notebook can be taken back: aerie history and the Roadmap, Bugs and Memory views' History show each change with an id and an Undo, and aerie undo ID does the same from a session, putting back what it changed as it stood (a removed step returns in its place with its marks); it refuses over a later change and names it, and an undo can itself be undone (668c76b, 8926bca, f1bb5dd, f8225ce)
+- Step verbs name a step by the number it was first given (aerie roadmap step done R4.3), wherever it is now, so a run of them on one item cannot land on the wrong step after a removal (deacadc)
+- Under Resume, the Start dialog says when a coding agent's conversations are not where its pack says, naming the path, for every agent, where the list was quietly short (87790da)
+
+### Changed
+
+- Removing a bug report, a memory, a wiki page or a roadmap item no longer asks first: it goes at once, and its toast offers Undo, as does a section's Save; the Design view and the Briefing's rules have a History with Undo, as the Roadmap, Bugs and Memory do; a change that met a newer copy shows what is there now with Keep theirs and Use mine in every view (56d8d3e, d9312e4, e6c7fa3, 5e610e1)
+
+### Security
+
+- A session's aerie roadmap add --from and aerie bug add --from read only files inside its space, where a request made by hand could name any file on the controller (191cfe3)
+
 ## 0.9.0-dev.7305: 2026-12-12
 
 ### Added

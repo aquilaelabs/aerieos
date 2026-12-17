@@ -27,6 +27,10 @@ def git(*a, cwd):
     return subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True, text=True, env=GIT_ENV).stdout.strip()
 
 
+# A pack made here (pasted, uploaded) is a dev feature: on for these.
+toolpacks.made_here = lambda: True  # noqa: E731
+
+
 class Install(unittest.TestCase):
     MODE = 0o755
 

@@ -14,7 +14,7 @@
 
 // Why a node's verbs are dead while its agent is not dialing in: one
 // sentence for every section of its page and of Storage.
-const ND_UNREACHED = "Its agent is not dialing in, so nothing from here reaches the machine.";
+const ND_UNREACHED = "It is not answering, so nothing from here reaches the machine.";
 
 let nodesList = null;            // last answer, or null before the first
 let ndHistory = {};              // the own machine's reporting per node: {span, data}
@@ -976,7 +976,7 @@ function openUnenroll(n){
     </div>
     ${dlgFoot(`<button type="button" id="ndUnCancel">Cancel</button>`, `<button type="button" class="danger" id="ndUnGo">Un-enroll</button>`)}`
   : `<div class="field">
-      <div class="hint bad">Are you sure? The machine cannot be cleaned from here: ${n.live ? "it was not provisioned by AerieOS" : "its agent is not dialing in"}. The node is removed here and its tokens revoked; AerieOS's pieces stay on the machine until it is uninstalled at its own console.</div>
+      <div class="hint bad">Are you sure? The machine cannot be cleaned from here: ${n.live ? "it was not provisioned by AerieOS" : "it is not answering"}. The node is removed here and its tokens revoked; AerieOS's pieces stay on the machine until it is uninstalled at its own console.</div>
     </div>
     ${dlgFoot(`<button type="button" id="ndUnCancel">Cancel</button>`, `<button type="button" class="danger" id="ndUnGo">Remove it here</button>`)}`);
   modal.hidden = false;
@@ -1382,10 +1382,10 @@ function nodeAdvancedSection(n, stale, inflight){
         ? `<span class="warn">It is in use: ${esc(inUse)} first.</span>`
         : n.live && n.reported?.sandbox
         ? "Takes AerieOS off the machine (its agent, accounts, mounts, runners and files; Docker and the shares stay) and removes the node here."
-        : `Removes the node here; AerieOS's pieces stay on the machine, since ${n.live ? "AerieOS did not provision it" : "its agent is not dialing in"}.`,
+        : `Removes the node here; AerieOS's pieces stay on the machine, since ${n.live ? "AerieOS did not provision it" : "it is not answering"}.`,
         `<button type="button" class="danger" data-nd="unenroll"${!inflight("uninstall") && n.live && n.reported?.sandbox && inUse ? " disabled" : ""}${runAttr(inflight("uninstall"), "Un-enrolling")}>Un-enroll</button>`)}
     ${n.kind !== "agent" ? "" : act("Reboot or shut down",
-        !n.live ? `<span class="bad">They need the agent dialing in, and it is away: power the machine from its console or its hypervisor.</span>`
+        !n.live ? `<span class="bad">They need the machine answering, and it is not: power the machine from its console or its hypervisor.</span>`
         : installing ? `<span class="warn">${esc(installing[0].toUpperCase() + installing.slice(1))} is running here: one pressed now waits for it to end.</span>`
         : "Reboot ends every session there and the machine comes back on its own; Shut down does not come back until somebody switches it on.",
         (n.id === state?.own_node ? holdNextBox() : "") + ["reboot", "poweroff"].map(w =>
@@ -2330,7 +2330,7 @@ function runnerRows(){
   if (!rows.length) return "";
   const when = t => fmtTime((t || 0) * 1000, {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"});
   return `<div class="runnersall">${rows.map(n => {
-    const [word, cls] = !n.live ? ["quiet: the node has not dialed in lately", "warn"]
+    const [word, cls] = !n.live ? ["quiet: the node is not answering", "warn"]
       : n.installing ? ["installing now", "warn"]
       : n.removing ? ["removing now", "warn"]
       : n.busy ? ["running a job", "ok"]

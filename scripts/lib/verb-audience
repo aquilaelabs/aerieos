@@ -19,6 +19,7 @@ rules public
 design public
 wiki public
 memory public
+undo public
 brief public
 transcripts public
 settings public

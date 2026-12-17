@@ -24,10 +24,10 @@
  "shipped": {
   "probe": "flutter",
   "reports": "flutter",
-  "rev": 3,
+  "rev": 5,
   "source": {
    "branch": "stable",
-   "commit": "ae9b586f34a8443573f82ef57c3bf914a908cbf7",
+   "commit": "493b58a7f990b9f69491a0116208c713946ece77",
    "depth": 1,
    "download": {
     "bytes": 520000000,
@@ -41,7 +41,7 @@
    "local_disk": "its tools take a lock that a network share refuses",
    "online": "its first run downloads the Dart SDK and its engine from storage.googleapis.com, and its packages from pub.dev",
    "safe_directory": true,
-   "tag": "3.50.1",
+   "tag": "3.50.3",
    "track": {
     "match": "^\\d+\\.\\d+\\.\\d+$",
     "resolver": "git-tag"

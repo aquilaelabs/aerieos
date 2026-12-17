@@ -21,7 +21,7 @@
  "shipped": {
   "probe": "rust",
   "reports": "rust",
-  "rev": 3,
+  "rev": 4,
   "source": {
    "after": [
     "a Windows target also needs a linker: rustup target add x86_64-pc-windows-gnu,",
@@ -84,6 +84,23 @@
     "resolver": "match",
     "url": "https://static.rust-lang.org/rustup/release-stable.toml"
    }
+  },
+  "system": {
+   "apt": [
+    "gcc",
+    "libc6-dev"
+   ],
+   "dnf": [
+    "gcc",
+    "glibc-devel"
+   ],
+   "pacman": [
+    "gcc"
+   ],
+   "zypper": [
+    "gcc",
+    "glibc-devel"
+   ]
   }
  },
  "terms": [

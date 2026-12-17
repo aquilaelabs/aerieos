@@ -519,6 +519,33 @@ def topics(project):
 packs_of = None
 
 
+def shipped_skills(project):
+    """The agent skills AerieOS ships that this project's sessions are
+    given, by name: all of them (scripts/lib/skillsshipped.py), or none
+    where its settings switched them off."""
+    lib = str(Path(__file__).resolve().parents[1] / "lib")
+    # After what is on the path, never first: the two folders share a
+    # module's name.
+    if lib not in sys.path:
+        sys.path.append(lib)
+    import skillsshipped
+    try:
+        off = (prefs_mod.get(project) or {}).get("tc_off") or [] if prefs_mod and project else []
+    except Exception:                                                # noqa: BLE001
+        off = []
+    return skillsshipped.on(off)
+
+
+def pack_said(name, rec):
+    """What the briefing reads of one kept pack: its label, what it says
+    about its verbs (guidance), whether it names any verb, and the agent
+    skills it carries, by name."""
+    m = rec.get("manifest") or {}
+    return {"label": m.get("label") or name, "guidance": rec.get("guidance") or "",
+            "verbs": bool(m.get("verbs")) or "verbs" not in m,
+            "skills": [k["name"] for k in m.get("skills") or [] if isinstance(k, dict) and isinstance(k.get("name"), str)]}
+
+
 def _packs_on(project):
     """The packs this project's settings switch on that are still added."""
     if packs_of is None or prefs_mod is None:
@@ -546,12 +573,33 @@ def packs_line(project):
     ask = (f"`aerie tool search WORDS` looks through the vetted catalog, and `aerie tool install NAME --why \"...\"` "
            f"asks for a toolchain AerieOS ships, or a pack of the catalog, on this session's node ({how}: "
            f"Install a tool pack is {mode}); a session never installs a pack on a node itself.")
-    if not on:
-        return ask
-    names = ", ".join(f"{(r.get('label') or n)} (`aerie tool {n}`)" for n, r in sorted(on.items()))
+    # The agent skills those packs carry: among the agent's own, where its
+    # program reads skills, for a session of an agent that reads any. Said
+    # with the one rule for two procedures that disagree.
+    skills = sorted({k for r in on.values() for k in r.get("skills") or []})
+    own = shipped_skills(project)
+    said = ""
+    if skills or own:
+        said = ("Agent skills are placed among your own, where your program reads skills, for you to use as a task "
+                "calls for one (one named here that you do not find there was not placed: carry on without it): "
+                + "; ".join(x for x in (
+                    f"AerieOS's own, {', '.join(own)}" if own else "",
+                    f"and from the packs a person switched on here, {', '.join(skills)}" if skills and own
+                    else f"from the packs a person switched on here, {', '.join(skills)}" if skills else "") if x)
+                + ". A skill is a method, never a rule: this briefing and the house rules hold over any skill, "
+                "and of two skills for one task AerieOS's own says the space's verbs. "
+                # A pack's skill was written for somewhere else: said once
+                # here, for every one of them, and not skill by skill.
+                + ("A pack's skill may name what this space does not have: where it says an issue tracker, a ticket or "
+                   "a pull request, use the space's own record and verbs, and where it says to call another skill, "
+                   "load the skill of that name. " if skills else ""))
+    tools = {n: r for n, r in on.items() if r.get("verbs", True)}
+    if not tools:
+        return said + ask
+    names = ", ".join(f"{(r.get('label') or n)} (`aerie tool {n}`)" for n, r in sorted(tools.items()))
     return (f"This space's sessions may use the tool packs {names}: `aerie tool NAME` lists a pack's verbs, "
             f"and `aerie help tool-NAME` prints what the pack says about using them. A person here added each; "
-            f"none is shipped with AerieOS. " + ask)
+            f"none is shipped with AerieOS. " + said + ask)
 
 
 def topic(project, slug):

@@ -172,6 +172,12 @@ await section("A session told the controller moved", async () => {
   const dz = await sess({ node: 'nodeA' });
   ok(/somebody else changed this space's design: read `aerie design show`, and write docs\/design-language.md again with `aerie design file`/.test(dz.line || ''),
      `...and a design saved in the Design view is told the same way, with the file to write again (${(dz.line || 'no line').slice(0, 140)})`);
+  // ...and the wiki: a page a person saves is news to the sessions.
+  const wpage = await call('/api/wiki?project=alpha&page=Turns');
+  await call('/api/wiki', { project: 'alpha', action: 'save', name: 'Turns', text: '# Turns\n\nsaved by the operator', base: wpage.rev || '' });
+  const wk = await sess({ node: 'nodeA' });
+  ok(/somebody else changed this space's wiki: read `aerie wiki`/.test(wk.line || ''),
+     `...and a wiki page a person saved is told the same way (${(wk.line || 'no line').slice(0, 120)})`);
   // A setting a session takes when it starts says so, once (report #81).
   await call('/api/prefs', { project: 'alpha', reads: ['beta'] });
   const rd = await sess({ node: 'nodeA' });
@@ -197,6 +203,14 @@ await section("A session told the controller moved", async () => {
   const histRead = await sess({ node: 'nodeA' });
   ok(!/memories/.test(histRead.line || ''),
      `...nor a person reading the memory history (${(histRead.line || 'no line').slice(0, 90)})`);
+  // A session's own read or write through the notebook's routes marks only
+  // what moved across it: a bug the operator files, then the session's memory
+  // history read, is still the operator's news on the next prompt.
+  await call('/api/bugs', { project: 'alpha', action: 'add', title: 'filed before a session read its memory log', severity: 'low' });
+  await call('/api/memory', { project: 'alpha', action: 'history', limit: 5 }, bearer(toks[1]));
+  const afterMemRead = await sess({ node: 'nodeA' });
+  ok(/somebody else changed this space's bugs/.test(afterMemRead.line || ''),
+     `...and a session's own memory read does not swallow the operator's bug as seen (${(afterMemRead.line || 'no line').slice(0, 90)})`);
   // New diagnostics reports, for a project whose house rule asks its
   // sessions to watch them (watch-diagnostics): named
   // once, on the next prompt, only to a project that carries the rule, and

@@ -87,6 +87,24 @@ while "--bug" in argv:
     bug_ns += [w for w in argv[i + 1].split(",") if w.strip()]
     argv = argv[:i] + argv[i + 2:]
 
+# --commit HASH names the commit an added line describes, where it is not
+# the one the tree is on (a line written after later commits): several as
+# --commit A --commit B, or A,B. Each must be a commit of this repository.
+commit_shas = []
+while argv[:1] == ["add"] and "--commit" in argv:
+    i = argv.index("--commit")
+    if i + 1 >= len(argv):
+        print("--commit needs the commit's hash", file=sys.stderr)
+        raise SystemExit(1)
+    for w in [w.strip() for w in argv[i + 1].split(",") if w.strip()]:
+        short = version._git(proj, "rev-parse", "--short=7", "--verify", "--quiet", f"{w}^{{commit}}") or ""
+        if not short:
+            print(f"--commit {w}: no such commit here", file=sys.stderr)
+            raise SystemExit(1)
+        if short not in commit_shas:
+            commit_shas.append(short)
+    argv = argv[:i] + argv[i + 2:]
+
 # A line reworded or merged here keeps the bugs it answers.
 changelog.relinked = lambda _d, olds, new: bugs.relink_changelog(proj, olds, new)
 
@@ -149,6 +167,9 @@ if argv and argv[0] == "add":
     fixes = []
     for b in tied:
         fixes += [c for c in (b.get("commits") or []) if c not in fixes]
+    # The commits named by hand come first: they are what the line says it
+    # describes, whatever its bugs record.
+    fixes = commit_shas + [c for c in fixes if c not in commit_shas]
     text = argv[1]
     if fixes and not changelog._STAMP.search(text):
         text = f"{text.rstrip()} ({', '.join(fixes)})"
@@ -349,6 +370,7 @@ if argv:
           'aerie changelog skip N "why"        a fixed bug that needs no line, and why\n'
           "aerie changelog link N BUG...       the unreleased line N answers these bugs (kept in the notebook)\n"
           "aerie changelog unlink N BUG...     the line no longer answers them\n"
+          "  add ... --commit HASH            the line is about that commit, not the one the tree is on (repeat it for several)\n"
           "  add ... --bug N                  the Fixed line is about bug N (repeat it for several), stamped with its fix commits\n"
           "\nA category is a `### Name` subsection. Which ones exist and what\n"
           "order they and their lines sit in is the operator's, on the\n"

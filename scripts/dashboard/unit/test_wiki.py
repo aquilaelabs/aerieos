@@ -193,5 +193,25 @@ class Wiki(unittest.TestCase):
         self.assertEqual(wiki.page("app", "Home")["text"], "from the forge\n")
 
 
+    def test_a_change_is_undone_by_its_commit_and_refused_over_a_later_one(self):
+        """The one undo on the wiki's own record: the page put back as
+        it stood before the commit, a page the commit made removed, refused
+        where the page changed since; the undo is a commit of its own."""
+        wiki.save("app", "Home", "# Welcome", who=ME)
+        p = wiki.page("app", "Home")
+        wiki.save("app", "Home", "# Hello", base=p["rev"], who=ME)
+        last = wiki.history("app")[0]
+        self.assertEqual(last["eid"], f"W-{last['commit']}")
+        got = wiki.undo("app", last["eid"], who=ME)
+        self.assertTrue(got.get("ok"), got)
+        self.assertEqual(wiki.page("app", "Home")["text"].strip(), "# Welcome")
+        made = wiki.save("app", "Notes", "first", who=ME)
+        self.assertTrue(made.get("ok"))
+        first = wiki.history("app")[0]["eid"]
+        wiki.save("app", "Notes", "second", base=wiki.page("app", "Notes")["rev"], who=ME)
+        with self.assertRaises(wiki.Refused):
+            wiki.undo("app", first, who=ME)
+
+
 if __name__ == "__main__":
     unittest.main()

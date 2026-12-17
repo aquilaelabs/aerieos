@@ -30,7 +30,7 @@ dashboard's rail.
 
 - [install.md](install.md): the complete checklist, with the decisions each step needs
 - [unraid.md](unraid.md): the same on Unraid, step by step
-- [sandbox-vm.md](sandbox-vm.md): the Docker sandbox VM a node usually is: why, how, and enrolling it
+- [sandbox-vm.md](sandbox-vm.md): the sandbox VM a node usually is: why a separate machine, making it, enrolling it, and what the provisioner leaves on it
 
 ## Work on a space
 
@@ -46,8 +46,8 @@ dashboard's rail.
 - [versions.md](versions.md): a space's version, release lines (two releases built at once), and moving fixes forward and back between them
 - [toolchains.md](toolchains.md): the Build pages: Toolchains, the NVIDIA card, Android versions and the Emulator, and a Phone lent to a space
 - [agents.md](agents.md): the coding agents a session runs (Claude Code, Codex CLI, Copilot CLI, Grok Build, OpenCode): installing each on a node from the Library and signing in to it there
-- [tool-packs.md](tool-packs.md): toolchains you add yourself from a repository, the commands they give a session, and how to write one
-- [submitting.md](submitting.md): submitting a tool pack, a coding agent or a Docker app to the vetted catalog, from writing it to a merged entry
+- [tool-packs.md](tool-packs.md): writing a pack and adding it to your own install from a git repository: every field of a manifest, the words these pages use, what an install's downloads are held to, and how an entry is proven
+- [submitting.md](submitting.md): submitting a toolchain, a tool pack, a coding agent or a Docker app to the vetted catalog: a complete example of each, trying it, the form, the review and its proof, and releasing later versions
 - [containers.md](containers.md): the Containers page and nginx: dev instances, how one is reached, their networks and image updates
 - [vms.md](vms.md): the VMs page and `aerie vm`: VM host on a node, the OS catalog, Make VMs, the network, snapshots, a VM made a node
 - [discord.md](discord.md): a space's Discord server built out from the layout in its repository: connecting its bot, Pull, Plan and Apply, `aerie discord` and Manage Discord

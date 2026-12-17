@@ -470,7 +470,7 @@ def create(principal, project, req, nodes_allowed, session=False, admin=False):
     else:
         return {"error": f"no node {project} works on has VM host installed: a node's Features section on the Nodes page installs it"}
     if not pick.get("live"):
-        return {"error": f"{pick['name']}'s agent is not dialing in, so nothing from here reaches it"}
+        return {"error": f"{pick['name']} is not answering, so nothing from here reaches it"}
     arch = (pick.get("reported") or {}).get("arch") or "x86_64"
     src = (img.get("arch") or {}).get(arch)
     if iso:
@@ -571,7 +571,7 @@ def clone(principal, project, req, admin=False, session=False):
         return {"error": f"{src} is {other['state']}: shut it down first, so its disks are copied whole"}
     n = node(nid) or {}
     if not n.get("live"):
-        return {"error": f"{n.get('name') or nid}'s agent is not dialing in"}
+        return {"error": f"{n.get('name') or nid} is not answering"}
     key = f"{project}/{name}"
     with _lock:
         d = _load()
@@ -646,7 +646,7 @@ def iso(principal, action, req):
     if not pick:
         return {"error": f"{nid or 'no node'} is not a node with VM host installed"}
     if not pick.get("live"):
-        return {"error": f"{pick['name']}'s agent is not dialing in"}
+        return {"error": f"{pick['name']} is not answering"}
     name = str(req.get("iso") or req.get("file") or "").strip()
     if not name and action == "iso-add":
         name = urllib.parse.urlsplit(str(req.get("url") or "")).path.rsplit("/", 1)[-1]
@@ -831,7 +831,7 @@ def act(principal, project, name, action, req=None):
                 return {"error": f"{name} is still being made (job {rec['job']}): wait for it to end, or cancel it on the Jobs page"}
         n = node(rec["node"]) or {}
         if not n.get("live"):
-            return {"error": f"{n.get('name') or rec['node']}'s agent is not dialing in, so nothing from here reaches {name}"}
+            return {"error": f"{n.get('name') or rec['node']} is not answering, so nothing from here reaches {name}"}
         spec = {"action": action, "domain": rec["domain"], "project": rec.get("project") or project, "timeout": 900}
         if action in ("snapshot", "revert", "snapshot-rm"):
             snap = str(req.get("snapshot") or "")

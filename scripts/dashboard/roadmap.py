@@ -82,7 +82,7 @@ def configure(*, write_json, state, tell=None, tmux_name=None, settle=None,
     globals()["FILE"] = Path(state) / "roadmap.json"
     # The approval queue (roadmap #27): the gate in add() reads it, and the
     # replay of an approved record comes back through `replay` below.
-    pending.configure(write_json=write_json, state=state)
+    pending.configure(write_json=write_json, state=state, actor=actor)
     pending.applier("roadmap", replay)
 
 
@@ -145,7 +145,9 @@ _tracker = tracker.Tracker(
     sections=("unsaved",),
     # The rows going back is a change to the list like any other.
     on_revert=lambda d, project: _touch(d, project),
-    view=lambda b: _batch_view(b))
+    view=lambda b: _batch_view(b),
+    # The undo's ids start R-, and a row is named with its letter as everywhere.
+    letter="R", label=lambda n: ids.label("roadmap", n))
 
 # What is kept and what a session is sent are two things (the operator, 29
 # Sep): the list keeps what there is to do, and a session's prompt carries
@@ -189,6 +191,12 @@ def _clean(text, multiline=True, max_lines=None):
 
 def load():
     return _tracker.load()
+
+
+def undo(project, eid, by="you"):
+    """Take back one change to the list by its event id (R-...), and every
+    other event written with it: tracker.Tracker.undo."""
+    return _tracker.undo(project, eid, by=by)
 
 
 def save(d):
@@ -292,8 +300,14 @@ def _moved(d, project, by, row, i, j):
     to where it ended."""
     h = d.setdefault("history", {}).setdefault(project, [])
     last = h[-1] if h else None
+    # Folded only by the same person and with no batch open: a fold edits
+    # an event already logged, which an open batch's count of other
+    # people's changes never sees, so its revert undid the second move.
+    me = _tracker.by_whom().get("who", "")
     if (last and last.get("act") == "moved" and _int(last.get("id")) == _int(row.get("id"))
-            and last.get("by") == by and time.time() - last.get("at", 0) < MOVE_FOLD_S):
+            and last.get("by") == (agents.SESSION_WORD if by == agents.SESSION_WORD else "you")
+            and last.get("who", "") == me and not (d.get("batch") or {}).get(project)
+            and time.time() - last.get("at", 0) < MOVE_FOLD_S):
         last.update(to=j + 1, at=int(time.time()))
         if last.get("from") == last.get("to"):
             h.pop()
@@ -309,7 +323,18 @@ def _log(d, project, by, ev):
     describes, so the record and the change land together or neither does.
     While a batch is open its owner's events wait in it, and commit folds
     them into what actually happened (tracker.Tracker.log).
+
+    A step's event carries the step's sid, the number it was first given,
+    beside its position: a position moves when a step above it goes, so a
+    log that named steps by position alone told two steps apart wrongly
+    once one was removed (a batch's commit folded an edit of the step that
+    moved up into the removal of the one before it).
     """
+    if isinstance(ev.get("step"), int) and not ev.get("sid"):
+        row = next((r for r in (d.get("projects") or {}).get(project) or []
+                    if _int(r.get("id")) == _int(ev.get("id"))), None)
+        if row and 0 <= ev["step"] < len(row.get("steps") or []):
+            ev = {**ev, "sid": _sid_of(row, ev["step"])}
     _tracker.log(d, project, by, ev)
 
 
@@ -368,7 +393,8 @@ def batch(project):
 def _coalesce(events):
     out, seen = [], {}
     for e in events:
-        key = (e.get("id"), e.get("step"))
+        sid = e.get("sid")
+        key = (e.get("id"), tuple(sid) if isinstance(sid, list) else e.get("step"))
         act = e.get("act", "")
         prev = seen.get(key)
         if prev is None:
@@ -376,11 +402,14 @@ def _coalesce(events):
             out.append(e)
             continue
         pact = prev.get("act", "")
+        # Written and dropped again: nothing at all.
         if act.startswith("remove") and pact.startswith("add"):
-            out.remove(prev)                    # written and dropped again
+            out.remove(prev)
             del seen[key]
             continue
-        if act.startswith("remove") or act in ("done",):
+        # Reworded or given details, then dropped: the drop, which carries
+        # the line as it stood.
+        if act.startswith("remove") and pact.split("-")[0] in ("edit", "info"):
             out.remove(prev)
             seen[key] = e
             out.append(e)
@@ -389,15 +418,22 @@ def _coalesce(events):
             out.remove(prev)
             del seen[key]
             continue
-        if pact.startswith("add"):
-            prev["text"] = e.get("text", prev.get("text"))   # written, then reworded
+        # Written, then reworded: written with the last words. Only a
+        # rewording folds into an add; details, a target or a shelve are
+        # events of their own, where they were taken for the add's words.
+        if pact.startswith("add") and act.split("-")[0] == "edit" and act.split("-")[1:] == pact.split("-")[1:]:
+            prev["text"] = e.get("text", prev.get("text"))
             prev["at"] = e["at"]
             continue
-        if act.startswith("edit") and pact.startswith("edit"):
-            prev["text"] = e.get("text", "")                 # one rewording
+        # The same kind of change twice is one, from the first wording to
+        # the last: two rewordings, two sets of details, two targets.
+        if act == pact and act.split("-")[0] in ("edit", "info", "target"):
+            prev["text"] = e.get("text", "")
+            if "target" in e:
+                prev["target"] = e["target"]
             prev["at"] = e["at"]
             continue
-        out.remove(prev)
+        # Anything else is its own event, kept beside the one before.
         seen[key] = e
         out.append(e)
     return out
@@ -656,20 +692,19 @@ def add(project, text, by="you", steps=(), who="", number=None, target=""):
     # or refused, per project. After the checks above, so a held record is
     # one that would have landed, and the number it is told is reserved
     # here, where the next id is minted, so nothing else takes it meanwhile.
-    if by == agents.SESSION_WORD and not pending.replaying():
-        g = pending.mode(project, "roadmap")
-        if g == "deny":
-            return {"error": pending.refusal("roadmap")}
-        if g == "ask":
-            with _lock:
-                d = load()
-                n = _next_id(d["projects"].get(project) or [], d, project)
-                d.setdefault("reserved", {})[project] = n
-                save(d)
-            return pending.hold(project, "roadmap", "add",
-                                {"text": text, "steps": steps, "who": who, "number": n,
-                                 **({"target": target} if target else {})},
-                                summary=text, number=n)
+    def reserve():
+        with _lock:
+            d = load()
+            n = _next_id(d["projects"].get(project) or [], d, project)
+            _took(d, project, n)
+            save(d)
+        return n
+    held = pending.gate(project, "roadmap", by, "add",
+                        lambda n: {"text": text, "steps": steps, "who": who, "number": n,
+                                   **({"target": target} if target else {})},
+                        text, reserve=reserve)
+    if held is not None:
+        return held
     with _lock:
         d = load()
         rows = d["projects"].get(project) or []
@@ -765,7 +800,7 @@ def clash(what, stored, was):
     if was is None or str(was) == str(stored):
         return None
     return {"error": f"this {what} changed while you had it open",
-            "conflict": {"current": stored}}
+            "conflict": {"rev": stored, "current": stored}}
 
 
 def _finished_row(d, project, item_id):
@@ -1096,7 +1131,7 @@ def reopen(project, item_id, by="you", who=""):
         # version shipped stays in that version's record, and more work on it
         # is a new item.
         rel = last_release(project)
-        when = max((e.get("at", 0) for e in d.get("history", {}).get(project) or []
+        when = max((e.get("at", 0) for e in _events(d, project)
                     if _int(e.get("id")) == item_id and e.get("act") == "done" and e.get("step") is None), default=0)
         if rel and when and when < rel[1]:
             return {"error": f"R{item_id} was finished before {rel[0]} was released and shipped with it: "
@@ -1250,7 +1285,14 @@ def move(project, item_id, step=None, dir=0, by="you", who=""):
         j = i + dir
         if gone(steps[i]) or (0 <= j < len(steps) and gone(steps[j])):
             return {"error": "a step that has gone stays where it is"}
-        return swap(steps, i)
+        sid = _sid_of(row, i)
+        out = swap(steps, i)
+        # Logged like every other change: unlogged, it was missing from the
+        # History, and a batch's revert could not see it had happened.
+        if out.get("ok"):
+            out["log"] = {"act": "moved-step", "id": item_id, "step": j, "sid": sid,
+                          "text": steps[j].get("text", ""), "from": i + 1, "to": j + 1}
+        return out
     return _edit(project, item_id, change, by, who=who)
 
 
@@ -1271,8 +1313,11 @@ def step_to(project, item_id, step, position, by="you", who=""):
         j = min(p - 1, len(steps) - 1)
         if any(gone(s) for s in steps[min(i, j):max(i, j) + 1]):
             return {"error": "a step that has gone stays where it is, and nothing moves past one"}
+        sid = _sid_of(row, i)
         steps.insert(j, steps.pop(i))
-        return {"ok": True, "step": j}
+        return {"ok": True, "step": j,
+                "log": {"act": "moved-step", "id": _int(row.get("id")), "step": j, "sid": sid,
+                        "text": steps[j].get("text", ""), "from": i + 1, "to": j + 1}}
     return _edit(project, item_id, change, by, who=who)
 
 
@@ -1465,13 +1510,10 @@ def split(project, item_id, groups, by="you", who=""):
     taken = [n for g in want for n in g["steps"]]
     if len(set(taken)) != len(taken):
         return {"error": "a step can go into one new item only"}
-    if by == agents.SESSION_WORD and not pending.replaying():
-        g = pending.mode(project, "roadmap")
-        if g == "deny":
-            return {"error": pending.refusal("roadmap")}
-        if g == "ask":
-            return pending.hold(project, "roadmap", "split", {"item_id": item_id, "groups": want, "who": who},
-                                summary=f"split R{item_id} into {', '.join(x['text'] for x in want)}", number=item_id)
+    held = pending.gate(project, "roadmap", by, "split", {"item_id": item_id, "groups": want, "who": who},
+                        f"split R{item_id} into {', '.join(x['text'] for x in want)}", number=item_id)
+    if held is not None:
+        return held
     with _lock:
         d = load()
         rows = d["projects"].get(project) or []
@@ -1787,7 +1829,7 @@ def restore(project, item_id, at=None, by="you", who=""):
             return {"error": f"{MAX_OPEN} open items is the limit: finish, "
                              "park or drop some first"}
         want = _int(at)
-        evs = [e for e in (d.get("history", {}).get(project) or [])
+        evs = [e for e in _events(d, project)
                if e.get("act") == "remove" and e.get("step") is None
                and _int(e.get("id")) == item_id and isinstance(e.get("row"), dict)
                and (want is None or e.get("at") == want)]
@@ -1898,6 +1940,10 @@ def send(project, item_id, step=None, sessions=(), also_told=False, note="", pre
     # step was typed into the owner's window, or refused as "no session is
     # running here" while their own sat there running.
     session = running_session(prefix, project, set(sessions), want)
+    # The step by the number it was first given: the lock is let go while
+    # the line is typed, and a step removed or moved meanwhile shifted the
+    # position, so the mark went on another step (or past the end, a 500).
+    sid = _sid_of(row, step) if step >= 0 else None
     r = tell(session, line, sessions)
     if r.get("error") or not r.get("sent"):
         return r
@@ -1905,8 +1951,12 @@ def send(project, item_id, step=None, sessions=(), also_told=False, note="", pre
         d = load()
         rows = d["projects"].get(project) or []
         row = _find(rows, item_id)
-        if row is not None:
-            target = row["steps"][step] if row.get("steps") else row
+        if row is not None and sid is not None:
+            _, step = _by_sid([row], sid)
+        elif row is not None and row.get("steps"):
+            step = None                       # it gained steps meanwhile: the item was sent, no step
+        if row is not None and step is not None:
+            target = row["steps"][step] if sid is not None else row
             target["sent"] = int(time.time())
             target.pop("by_hand", None)
             # Sending a step a session called done is the operator saying it
@@ -1914,7 +1964,7 @@ def send(project, item_id, step=None, sessions=(), also_told=False, note="", pre
             # the finish, which is the whole story.
             target.pop("done", None)
             ev = {"act": "sent", "id": row["id"], "text": target.get("text", "")}
-            if row.get("steps"):
+            if sid is not None:
                 ev.update(step=step, of=row["text"])
             _log(d, project, "you", ev)
             d["projects"][project] = rows

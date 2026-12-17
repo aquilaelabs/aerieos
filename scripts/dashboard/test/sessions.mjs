@@ -3,7 +3,7 @@
 // macros only on shell tabs, middle-click ends a session, findings tab
 // behavior, and the phone's bottom bar: flyout slides and swaps, the strip
 // arrows and reveal, and the remembered view.
-import { launch, newPage, ok, done, ready, until, tmuxNew, tmuxKill, tmuxFmt, layoutSettled, refreshUntil, URL, DIR, closePage, unfold, member, OWNER, section, holdsAgents } from './lib.mjs';
+import { launch, newPage, ok, done, ready, until, tmuxNew, tmuxKill, tmuxFmt, layoutSettled, refreshUntil, URL, DIR, closePage, unfold, member, OWNER, section, holdsAgents, holdPoll, freePoll } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -586,7 +586,95 @@ if (named){
              all: m?.querySelector('[data-rmall]')?.textContent.trim() || '', wide: m ? m.scrollWidth > m.clientWidth + 1 : null }; });
   ok(/^The phone walk · Claude · /.test(pick.picked) && /left off at the dock/.test(pick.note) && pick.cv === named && /^(All \d+ conversations|Your conversation here)$/.test(pick.all) && pick.wide === false,
      `phone: a labeled conversation is picked by its label with its agent and when, its note under it, Resume pointed at it, and a link to all of them (${JSON.stringify(pick)})`);
+  // An agent whose program goes on with a conversation only in the tree
+  // it was recorded in (its row says so): Resume opens it in the slot it
+  // was recorded in, never the lowest free, and while that slot's
+  // session runs the band says which to end in the press's place.
+  const bound = await phone.evaluate(async (id) => {
+    const a = agentById(rmAgent.agent), was = a.resumeSameTree, row = rmConvs.rows.find(r => r.id === id), slotWas = row.slot;
+    const settle = () => new Promise(r => setTimeout(r, 200));
+    a.resumeSameTree = true; row.slot = 2;
+    placeResumeMenu(); await settle();
+    const free = { said: slotWas, slot: document.querySelector('.resumemenu [data-cv]')?.dataset.slot || '', to: resumeSlot(rmConvs.project, a.id, row) };
+    const real = mySlots;
+    mySlots = p => [...real(p), { agent: a, slot: 2, row: { name: 'held', claude: {} } }];
+    placeResumeMenu(); await settle();
+    const held = { press: !!document.querySelector('.resumemenu [data-cv]'), says: document.querySelector('.resumemenu .rmconv .rmin')?.textContent || '', to: resumeSlot(rmConvs.project, a.id, row) };
+    mySlots = real; a.resumeSameTree = was; row.slot = slotWas;
+    const loose = resumeSlot(rmConvs.project, a.id, { ...row, slot: 2 });
+    placeResumeMenu(); await settle();
+    return { free, held, loose, lowest: freeSlot(rmConvs.project, a.id), back: document.querySelector('.resumemenu [data-cv]')?.dataset.slot || '' };
+  }, named);
+  ok(bound.free.said >= 1 && bound.free.slot === '2' && bound.free.to.slot === 2 && !bound.held.press && /^goes on only in \S+ 2, where it was recorded: end that session to resume this$/.test(bound.held.says)
+     && bound.held.to.slot === 0 && bound.held.to.held === 2 && bound.loose.slot === bound.lowest && bound.back === String(bound.lowest),
+     `a conversation of an agent bound to its tree resumes in the slot it was recorded in, and says which session to end while that one runs; any other agent's takes the lowest free (${JSON.stringify(bound)})`);
 }
+// Resume lists the agent Start has picked: another agent picked never
+// offers Claude's conversations, only its own, or says it has none yet
+// with the way to all of them.
+await section("Resume lists the agent Start has picked", async () => {
+  const other = await phone.evaluate(async () => {
+    const m = () => document.querySelector('.resumemenu');
+    const opts = () => [...(m()?.querySelectorAll('#rmConvSel option') || [])].map(o => o.textContent);
+    // The fixture's node carries Claude alone: a second agent on it, as
+    // a node with two installed has, picked in Start's pulldown.
+    const p = state.projects.find(x => x.name === 'alpha'), n = (p?.session_nodes || []).find(x => x.where === 'node');
+    const had = n?.agents, add = agentsLive().find(a => a.id !== 'claude');
+    if (!n || !add) return { same: opts(), other: '', node: !!n };
+    n.agents = ['claude', add.id];
+    placeResumeMenu();
+    await new Promise(r => setTimeout(r, 200));
+    const same = opts(), sel = m()?.querySelector('#rmAgentSel');
+    sel.value = add.id; sel.dispatchEvent(new Event('change'));
+    await new Promise(r => setTimeout(r, 200));
+    const said = { other: add.name, opts: opts(), state: [...(m()?.querySelectorAll('.rmgroup .rmstate') || [])].map(e => e.textContent).join(' | '), all: !!m()?.querySelector('[data-rmall]') };
+    const back = m()?.querySelector('#rmAgentSel'); if (back){ back.value = 'claude'; back.dispatchEvent(new Event('change')); }
+    await new Promise(r => setTimeout(r, 200));
+    const backOpts = opts().length;
+    n.agents = had; placeResumeMenu();
+    await new Promise(r => setTimeout(r, 200));
+    return { same, ...said, back: backOpts };
+  });
+  ok(other.other && other.same.length && other.same.every(o => / · Claude · /.test(o)) && other.opts.every(o => o.includes(` · ${other.other} · `))
+     && (other.opts.length || (other.state.includes(`No ${other.other} conversation here yet: one started here is kept to go on with.`) && other.all)) && other.back === other.same.length,
+     `phone: Resume lists only the agent Start has picked: another agent shows its own or says it has none yet, never Claude's (${JSON.stringify(other)})`);
+});
+// A Resume press from the Sessions view on another agent's row turns
+// Start to that agent, so the band is its own and never another agent's
+// newest picked in its place; an agent not on the node is said and the
+// chooser is not left open on another.
+await section("A Resume press from the Sessions view turns Start to the row's agent", async () => {
+  // The poll is held: this plants a second agent on the node in the page's
+  // own state, and a status read landing in the wait below put the node's
+  // real agents back, so Start turned to Claude and showed its conversation.
+  await holdPoll(phone);
+  const r = await phone.evaluate(async () => {
+    const m = () => document.querySelector('.resumemenu');
+    const p = state.projects.find(x => x.name === 'alpha'), n = (p?.session_nodes || []).find(x => x.where === 'node');
+    const add = agentsLive().find(a => a.id !== 'claude');
+    if (!n || !add) return { skip: true };
+    const had = n.agents;
+    closeResumeMenu();
+    n.agents = ['claude', add.id];
+    resumeConversation('alpha', 'conv-not-here-0001', 0, null, add.id);
+    await new Promise(r => setTimeout(r, 400));
+    const on = { agent: rmAgent.agent, open: !!m(), opts: [...(m()?.querySelectorAll('#rmConvSel option') || [])].map(o => o.textContent), state: m()?.querySelector('.rmgroup .rmstate')?.textContent || '' };
+    closeResumeMenu();
+    n.agents = ['claude'];
+    const said = [];
+    const was = window.notify; window.notify = (t, bad) => { said.push([t, !!bad]); return was(t, bad); };
+    resumeConversation('alpha', 'conv-not-here-0001', 0, null, add.id);
+    await new Promise(r => setTimeout(r, 400));
+    window.notify = was;
+    const off = { open: !!m(), said };
+    closeResumeMenu();
+    n.agents = had; rmAgent = { project: '', agent: '' };
+    return { other: add.name, on, off };
+  }).finally(() => freePoll(phone));
+  ok(r.skip || (r.on.agent !== 'claude' && r.on.open && r.on.opts.length === 0 && r.on.state.startsWith(`No ${r.other} conversation here yet`)
+     && !r.off.open && r.off.said.some(([t, bad]) => bad && /is not installed on|is not on/.test(t))),
+     `phone: Resume from the Sessions view on another agent's row turns Start to that agent and shows its own band, and one not on the node is said, not another agent's conversation (${JSON.stringify(r)})`);
+});
 // ...where it can be seen. Pressing Claude on a project whose session has
 // ended opens this and NOTHING ELSE, so one drawn out of sight is a press
 // with no visible result, which is what bug #65 was reported as. It is a
@@ -597,7 +685,8 @@ if (named){
 // edge before the press, and the press has to be dispatched rather than
 // clicked, because Playwright scrolls a target into view for you and would
 // undo the very thing being reproduced.
-await phone.click('.resumemenu [data-rmclose]');          // put it away again
+// Put it away again, where the check above has not already closed it.
+if (await phone.$('.resumemenu [data-rmclose]')) await phone.click('.resumemenu [data-rmclose]');
 await phone.waitForFunction(() => !document.querySelector('.resumemenu'));
 // A window short enough that the row is at the bottom edge, which is the
 // only shape in which the chooser has nowhere to be drawn; on a tall one it

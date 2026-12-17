@@ -370,6 +370,9 @@ def create_container(name, compose_text, env_text="", node="", for_project="", a
 # What a container made from an app keeps of it: app.json
 # beside its compose file, nasapps.snapshot's record. Edited by hand, it
 # is taken away and the container is a written one like any other.
+# `taken`, where it is there, is the container's own: {image name: {tag,
+# digest}} for each image its Update took from the registry ahead of the
+# app's entry (moves, repin).
 APP_FILE = "app.json"
 
 
@@ -389,9 +392,28 @@ def app_of(name):
     """The app container `name` was made from, as kept, or None."""
     try:
         d = json.loads((devapp.containers_dir(name) / APP_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         return None
     return d if isinstance(d, dict) and d.get("id") and isinstance(d.get("fields"), list) else None
+
+
+def made_from_app(name):
+    """Whether the container `name` still has the app it was made from."""
+    return bool(name and app_of(name))
+
+
+def taken_of(snap):
+    """{image name: {tag, digest}} of the images a kept app's container
+    took from the registry itself, read from its record and held to their
+    shape; {} for a record that says none."""
+    import imageregistry
+    raw = (snap or {}).get("taken")
+    out = {}
+    for name, v in (raw.items() if isinstance(raw, dict) else ()):
+        if isinstance(name, str) and isinstance(v, dict) and isinstance(v.get("tag"), str) and v["tag"] \
+                and isinstance(v.get("digest"), str) and imageregistry.DIGEST.fullmatch(v["digest"]):
+            out[name] = {"tag": v["tag"], "digest": v["digest"]}
+    return out
 
 
 def apps_held(nid, but=""):
@@ -477,9 +499,11 @@ def app_view(name, env_text):
 # ---- an image its entry names by another digest ------------------------------
 # Update, for a container that runs an image by digest, means that its
 # entry names another: the app it was made from, as the Library holds it
-# now, or the service of AerieOS's it is. The registry is not asked: the tag
-# beside a digest is not what is run. An image the container still runs by
-# its tag alone moves the same way once its entry names a digest for it.
+# now, or the service of AerieOS's it is. An image the container still runs
+# by its tag alone moves the same way once its entry names a digest for it.
+# A container made from an app is offered the registry's too: the digest
+# its image's tag serves now, where the last check found another than the
+# one it runs (imagecheck's `pinned`), with no wait for its entry (moves).
 def images_moved(mine, entry):
     """{reference: the entry's} for each image reference of `mine` (a
     compose file's) that the entry names otherwise: the same image, by its
@@ -533,6 +557,103 @@ def entry_moved(name, kept=None):
     return images_moved(packformat.compose_images(_compose_of(name)), entry) if entry else {}
 
 
+# Where a move comes from, as the row says it: the app's entry, as the
+# Library holds it, or the registry, asked what the image's tag serves.
+CATALOG, REGISTRY = "catalog", "registry"
+
+
+def _served(name):
+    """{reference: digest} of the images of the container `name` whose tag
+    served another digest than they are held by, at the last check."""
+    import imagecheck
+    import imageregistry
+    out = {}
+    for p in imagecheck.of(devapp._pname(name, devapp.MAIN)).get("pinned") or []:
+        if isinstance(p, dict) and isinstance(p.get("image"), str) and imageregistry.DIGEST.fullmatch(str(p.get("to") or "")):
+            out[p["image"]] = p["to"]
+    return out
+
+
+def moves(name, kept=None):
+    """What Update on the row of the container `name` would write:
+    {reference: {"to": reference, "from": CATALOG, REGISTRY or ""}}, each
+    key an image reference of its compose file. One of AerieOS's own
+    moves to what its service names, from "". One made from an app moves:
+
+    - to its entry's reference where that names another tag, which is the
+      catalog's move to another version;
+    - else to the digest its own tag serves now, where the last check of
+      the registry found another than the one it runs: the entry's own
+      reference where that is the digest served, the registry's otherwise;
+    - else to its entry's digest, unless the one it runs is one its own
+      Update took from the registry (taken_of). The registry served that
+      one after the entry was written and serves it still, so the entry's
+      would be an older image put back.
+
+    `kept` is the Library's apps where the caller has read them already."""
+    import packformat
+    out = {ref: {"to": to, "from": ""} for ref, to in entry_moved(name, kept).items()}
+    if not name or not devapp.is_file_source(name) or devapp.owner_of(name, devapp.MAIN) == devapp.SYSTEM:
+        return out
+    snap = app_of(name)
+    if not snap:
+        return out
+    served, took = _served(name), taken_of(snap)
+    for ref in packformat.compose_images(_compose_of(name)):
+        parts = packformat.image_parts(ref)
+        entry = packformat.image_parts(out[ref]["to"]) if ref in out else None
+        if not parts or not parts["tag"] or not parts["digest"] or (entry and entry["tag"] != parts["tag"]):
+            if entry:
+                out[ref]["from"] = CATALOG
+            continue
+        now = served.get(ref)
+        if now and now != parts["digest"]:
+            out[ref] = {"to": out[ref]["to"], "from": CATALOG} if entry and entry["digest"] == now \
+                else {"to": f"{parts['name']}:{parts['tag']}@{now}", "from": REGISTRY}
+        elif entry and took.get(parts["name"]) == {"tag": parts["tag"], "digest": parts["digest"]}:
+            del out[ref]
+        elif entry:
+            out[ref]["from"] = CATALOG
+    return out
+
+
+def move_said(move):
+    """One move as its row says it: the image by its name and tag, and
+    which it would take where there are two to tell apart."""
+    import packformat
+    said = packformat.image_said(move["to"])
+    return said + {CATALOG: " (the catalog's pin)", REGISTRY: " (from its registry)"}.get(move.get("from"), "")
+
+
+def held_images(name, compose):
+    """An app's newer definition as the container `name` takes it:
+    (compose, taken). Each image the container took from the registry
+    itself and still runs keeps that digest where the definition names the
+    same tag under another, unless the last check found the registry
+    serving the definition's own; `taken` is the record of the ones kept."""
+    import packformat
+    took = taken_of(app_of(name))
+    if not took:
+        return compose, {}
+    runs = {}
+    for ref in packformat.compose_images(_compose_of(name)):
+        parts = packformat.image_parts(ref)
+        if parts and took.get(parts["name"]) == {"tag": parts["tag"], "digest": parts["digest"]}:
+            runs[parts["name"]] = ref
+    served, moved, keep = _served(name), {}, {}
+    for ref in packformat.compose_images(compose):
+        parts = packformat.image_parts(ref)
+        mine = runs.get(parts["name"]) if parts else None
+        if not mine or parts["tag"] != took[parts["name"]]["tag"]:
+            continue
+        if ref != mine and served.get(mine) == parts["digest"]:
+            continue
+        keep[parts["name"]] = took[parts["name"]]
+        if ref != mine:
+            moved[ref] = mine
+    return (packformat.compose_repinned(compose, moved) if moved else compose), keep
+
+
 # entries_behind's last answer and what it was worked out from: every
 # status read asks, and the answer moves only when one of the files it
 # reads does.
@@ -542,24 +663,27 @@ _behind_lock = threading.Lock()
 
 def _behind_key(names, nids):
     """What entries_behind reads, as each is on disk now: the containers'
-    store, the Library's kept apps, the services' images, each written
-    container's compose file and the app it was made from, and the names
-    the services' containers go by on the nodes that hold one. None where
+    store, the Library's kept apps, the services' images, the registry's
+    last check, each written container's compose file and the app it was
+    made from, and the names the services' containers go by on the nodes
+    that hold one. None where
     the store is not a file to look at, which nothing is kept for."""
+    import imagecheck
     import nasapps
     import services
     import statefile
     if not devapp.FILE or not devapp.STATE:
         return None
     return (statefile.sig(devapp.FILE), statefile.sig(nasapps.FILE) if nasapps.FILE else None, statefile.sig(services.IMAGES_FILE),
+            statefile.sig(imagecheck._file()) if imagecheck.STATE else None,
             tuple((n, statefile.sig(devapp.containers_dir(n) / "docker-compose.yml"), statefile.sig(devapp.containers_dir(n) / APP_FILE))
                   for n in names),
             tuple((nid, tuple(sorted(services.container_names(nid).items()))) for nid in nids))
 
 
 def entries_behind():
-    """The written containers whose entry names another image than their
-    file runs, for the bell's row beside the registry's
+    """The written containers whose Update would move an image their file
+    holds by its digest (moves), for the bell's row beside the registry's
     (imagecheck.attention): [(its name, its node's id, the space it is
     under, [each image as its row names it])]. An image is said by its
     name and tag: the digest is the row's to show, not a notice's. The
@@ -581,11 +705,11 @@ def entries_behind():
     for project, insts in sorted(store.items()):
         if devapp.MAIN not in insts:
             continue
-        moved = entry_moved(project, kept)
+        moved = moves(project, kept)
         if not moved:
             continue
         said = []
-        for to in moved.values():
+        for to in (m["to"] for m in moved.values()):
             parts = packformat.image_parts(to) or {}
             said.append((parts.get("name") or str(to)[:120]) + (f":{parts['tag']}" if parts.get("tag") else ""))
         out.append((devapp._pname(project, devapp.MAIN), devapp._instance_node(project, devapp.MAIN) or "",
@@ -598,22 +722,40 @@ def entries_behind():
 
 
 def repin(name):
-    """The first half of Update on a row whose entry names another image:
-    its compose file's image lines moved to the entry's, the rest of the
-    file as it was. {} where nothing moved or it is written and the pull
-    is still to run, {"done": ...} where its service wrote and rebuilt it
-    itself, {"error"} where the file was refused."""
+    """The first half of Update on a row whose image moves (moves): its
+    compose file's image lines moved to the entry's, or to the digest the
+    registry serves now, the rest of the file as it was. {} where nothing
+    moved or it is written and the pull is still to run, {"done": ...}
+    where its service wrote and rebuilt it itself, {"error"} where the file
+    was refused. An image taken from the registry is kept on the
+    container's own record (taken_of), and one moved to its entry's leaves
+    it."""
     import packformat
     import services
-    moved = entry_moved(name)
-    if not moved:
+    plan = moves(name)
+    if not plan:
         return {}
+    moved = {ref: m["to"] for ref, m in plan.items()}
     if devapp.owner_of(name, devapp.MAIN) == devapp.SYSTEM:
         nid = devapp._instance_node(name, devapp.MAIN) or ""
         r = services.update(services.container_names(nid).get(name, ""), nid)
         return r if r.get("error") else {"done": r}
     r = update_container(name, packformat.compose_repinned(_compose_of(name), moved), devapp.read_env(name, devapp.MAIN))
-    return {"error": r["error"]} if r.get("error") else {}
+    if r.get("error"):
+        return {"error": r["error"]}
+    snap = app_of(name)
+    if snap:
+        was = taken_of(snap)
+        took = dict(was)
+        for m in plan.values():
+            parts = packformat.image_parts(m["to"])
+            if m["from"] == REGISTRY:
+                took[parts["name"]] = {"tag": parts["tag"], "digest": parts["digest"]}
+            else:
+                took.pop(parts["name"], None)
+        if took != was:
+            keep_app(name, {k: v for k, v in snap.items() if k != "taken"} | ({"taken": took} if took else {}))
+    return {}
 
 
 def _compose_of(name):
@@ -966,6 +1108,12 @@ def tab_verb(act, name, req, seen):
             if made.get("error"):
                 return made, 400
             compose, env = made["compose"], made["env"]
+            # The newer definition does not put back an older image than
+            # one this container took from the registry itself.
+            if req.get("newer"):
+                compose, took = held_images(name, compose)
+                if took:
+                    made["app"] = {**made["app"], "taken": took}
         r = update_container(name, compose, env)
         if snap and not r.get("error") and (req.get("by_hand") or req.get("newer")):
             keep_app(name, None if req.get("by_hand") else made.get("app"))
@@ -1066,7 +1214,6 @@ def manager_view(nid, seen):
     # (relocate.py): the row's line while the jobs pass it between nodes.
     import imagecheck
     import nginxproxy
-    import packformat
     import relocate
     got["images_at"] = imagecheck.last_at()
     # A node whose ports stay on it: a row still publishing on every address
@@ -1118,19 +1265,20 @@ def manager_view(nid, seen):
             i["nginx_to"] = nginxproxy.behind_named(i.get("project", ""))
             # ...and another of AerieOS's own whose entry names another
             # image than its file runs, with Update as on every row.
-            i["images_behind"] = [packformat.image_said(to) for to in entry_moved(i.get("project", ""), kept).values()]
+            i["images_behind"] = [move_said(m) for m in moves(i.get("project", ""), kept).values()]
         # ...and any other's registry images behind what the registry serves
         # (imagecheck): the row says which, with Update.
         # AerieOS's own image is said by the digest its release's signed
         # list names, and a tag that serves another image than the newest
         # signed release names is said in a line of its own.
-        # A container made from an app whose entry names another digest
-        # says that one, short, and the registry is not asked about it.
+        # A container made from an app says each image its Update would
+        # move, and which it would take: the catalog's pin, or the newer
+        # image its registry serves for the same tag (moves).
         else:
             checked = imagecheck.of(i.get("name", ""))
-            moved = entry_moved(i.get("project", ""), kept) if (i.get("instance") or devapp.MAIN) == devapp.MAIN else {}
+            moved = moves(i.get("project", ""), kept) if (i.get("instance") or devapp.MAIN) == devapp.MAIN else {}
             i["images_behind"] = [b["image"] + (f" ({b['signed']})" if b.get("signed") else "") for b in checked.get("behind") or []
-                                  if b["image"] not in moved] + [packformat.image_said(to) for to in moved.values()]
+                                  if b["image"] not in moved] + [move_said(m) for m in moved.values()]
             i["images_said"] = [str(s) for s in checked.get("said") or []]
     if seen is not None:
         was = len(got.get("instances") or []) + len(got.get("containers") or [])

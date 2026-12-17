@@ -1,0 +1,54 @@
+{
+ "walk": "agent-walk",
+ "rev": 2,
+ "agent": "codex",
+ "at": "2026-12-16T18:23:52.833Z",
+ "aerieos": "0.9.0-dev.7508+0c6a623",
+ "ok": true,
+ "steps": [
+  {
+   "name": "start",
+   "ok": true
+  },
+  {
+   "name": "guard",
+   "ok": true
+  },
+  {
+   "name": "conversation",
+   "ok": true
+  },
+  {
+   "name": "turn over",
+   "ok": true
+  },
+  {
+   "name": "end",
+   "ok": true
+  },
+  {
+   "name": "second start",
+   "ok": true
+  },
+  {
+   "name": "resume",
+   "ok": true
+  },
+  {
+   "name": "tree",
+   "ok": true
+  },
+  {
+   "name": "ended",
+   "ok": true
+  }
+ ],
+ "pack": {
+  "program": "0.174.0",
+  "installed": true,
+  "url": "bundled:codex",
+  "commit": "1ed878b68b468f1d42b71e17ed79f630b4781a2b",
+  "path": "",
+  "bundled": "ce2ebe01ce9fe0cbbf4f454656ed562a58a92c49b2e4dd8bd7bb46891a11ee58"
+ }
+}

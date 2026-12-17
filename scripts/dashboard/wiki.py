@@ -34,6 +34,7 @@ import product  # noqa: E402
 _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
     sys.path.insert(0, _here)
+import agents  # noqa: E402
 import pending  # noqa: E402
 
 STATE = None
@@ -217,8 +218,44 @@ def history(project, limit=30):
     out = []
     for line in r.stdout.splitlines():
         h, by, at, subject = (line.split("\0") + ["", "", "", ""])[:4]
-        out.append({"commit": h, "by": by, "at": int(at or 0), "what": subject})
+        out.append({"commit": h, "eid": f"W-{h}", "by": by, "at": int(at or 0), "what": subject})
     return out
+
+
+def undo(project, commit, who=None):
+    """Take back one change to the wiki, named by its commit (the wiki's
+    History lists them; aerie history names them W-HASH): each page it
+    changed put back as it stood before it, through save and remove, so the
+    undo is a commit of its own and is undone the same way. Refused where a
+    page was changed since (putting it back would take that change with it).
+    The notebook's one undo, on git's own record."""
+    c = str(commit or "").removeprefix("W-")
+    if not re.fullmatch(r"[0-9a-f]{4,40}", c):
+        raise Refused(f"{commit} is not one of the wiki's changes: its History lists them")
+    with _locked(project):
+        r = _git(project, "rev-parse", "-q", "--verify", f"{c}^{{commit}}", check=False)
+        if r.returncode != 0:
+            raise Refused(f"no change {commit} in the wiki's history")
+        full = r.stdout.strip()
+        files = [f for f in _git(project, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", full).stdout.split()
+                 if f.endswith(".md")]
+        if not files:
+            raise Refused(f"{commit} changed no page")
+        plan = []
+        for f in files:
+            after = _git(project, "rev-parse", "-q", "--verify", f"{full}:{f}", check=False)
+            after = after.stdout.strip() if after.returncode == 0 else ""
+            if _blob(project, f) != after:
+                raise Refused(f"{title_of(f)!r} was changed after {commit}: undo that first, or change it by hand")
+            before = _git(project, "show", f"{full}^:{f}", check=False)
+            plan.append((f, before.stdout if before.returncode == 0 else None, after))
+    out = []
+    for f, text, now in plan:
+        if text is None:
+            out.append(remove(project, f[:-3], now, who, f"undo {c[:7]}"))
+        else:
+            out.append(save(project, f[:-3], text, now, who, f"undo {c[:7]}"))
+    return {"ok": True, "undid": f"W-{c[:7]}", "pages": [title_of(f) for f, _, _ in plan]}
 
 
 # ---- writing -------------------------------------------------------------------
@@ -494,7 +531,7 @@ def replay(project, verb, args):
         if verb == "save":
             return save(project, a.get("name"), a.get("text"), a.get("base") or "", a.get("who"), a.get("why") or "")
         if verb == "remove":
-            return remove(project, a.get("name"), "", a.get("who"), a.get("why") or "")
+            return remove(project, a.get("name"), a.get("base") or "", a.get("who"), a.get("why") or "")
     except Refused as e:
         return {"error": str(e)}
     return {"error": f"nothing to replay for wiki {verb}"}
@@ -510,7 +547,7 @@ def verb(project, req, who, session):
             if g == "hidden":
                 return {"error": HIDDEN}, 403
             if g == "deny":
-                return {"error": pending.refusal("wiki")}, 403
+                return pending.gate(project, "wiki", agents.SESSION_WORD, act, {}, ""), 403
             if g == "ask":
                 if act == "rename":
                     return {"error": "a rename is a person's while Agents may: Write the wiki is ask"}, 403
@@ -524,8 +561,12 @@ def verb(project, req, who, session):
                     args = {"name": file[:-3], "text": text, "base": str(req.get("base") or ""), "who": who, "why": why}
                 else:
                     summary = f"wiki: remove {title_of(file)}" + (f" ({why})" if why else "")
-                    args = {"name": file[:-3], "who": who, "why": why}
-                r = pending.hold(project, "wiki", act, args, summary=summary)
+                    # With the page as it stood when asked: approved after a
+                    # person edited it, the removal is refused rather than
+                    # taking their edit with it.
+                    args = {"name": file[:-3], "who": who, "why": why,
+                            "base": str(req.get("base") or "") or _blob(project, file)}
+                r = pending.gate(project, "wiki", agents.SESSION_WORD, act, args, summary)
                 if r.get("error"):
                     return r, 400
                 return {"ok": True, "held": r["held"]}, 202
@@ -543,5 +584,15 @@ def verb(project, req, who, session):
                 return {"error": f"a {act} reaches the forge, which is a person's: the Wiki view's {act.title()}"}, 403
             return (push(project, replace=bool(req.get("replace"))) if act == "push" else pull(project, who)), 200
     except Refused as e:
+        # A page that moved under the save is the notebook's one conflict
+        # answer, 200 with the page as it now stands, so the editor can show
+        # both and Save again goes over it knowingly.
+        if act in ("save", "remove") and ("changed since" in str(e) or "already a page" in str(e)) and name:
+            try:
+                now = page(project, str(name))
+            except Refused:
+                now = {}
+            return {"error": str(e), "conflict": {"rev": now.get("rev", ""), "current": now,
+                                                  "by": now.get("by", ""), "at": now.get("at", 0)}}, 200
         return {"error": str(e)}, 409 if "changed since" in str(e) or "already a page" in str(e) else 400
     return {"error": f"unknown action: {act}"}, 400

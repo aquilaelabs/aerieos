@@ -15,6 +15,7 @@ import sys
 import time
 
 import dash
+import histflags
 from say import SAY, held as end_held, need
 
 reg = dash.load("rules", dash.beside(sys.argv[1]))
@@ -54,6 +55,33 @@ import pending  # noqa: E402 (rules.py put its directory on sys.path)
 
 # What bb-tty puts in front of a session. Empty output and status 0 when
 # there are no rules, so the caller can test it with `[ -z ]`.
+# The flags each verb takes, and one reader of its words: an unknown flag,
+# or a known one with no value after it, is refused rather than kept as the
+# rule's words ('aerie rules add foo text --file x' stored "text --file x");
+# after -- every word is the rule's.
+RULE_FLAGS = ("--files", "--words", "--doc", "--check", "--refuse", "--replaces", "--why")
+
+
+def rule_words(words, usage):
+    said, flags, i, plain = [], {}, 0, False
+    while i < len(words):
+        w = words[i]
+        if not plain and w == "--":
+            plain, i = True, i + 1
+            continue
+        if not plain and w.startswith("--"):
+            if w not in RULE_FLAGS:
+                sys.exit(f"{SAY} ERROR: aerie rules does not take {w}; it takes {', '.join(RULE_FLAGS)}\n{usage}")
+            if i + 1 >= len(words):
+                sys.exit(f"{SAY} ERROR: {w} needs its value after it\n{usage}")
+            flags[w[2:]] = words[i + 1]
+            i += 2
+            continue
+        said.append(w)
+        i += 1
+    return " ".join(said), flags
+
+
 if op == "--prompt":
     b = reg.block(proj)
     if b:
@@ -88,32 +116,17 @@ elif op == "show":
                 break
         else:
             names = ", ".join(r["name"] for r in reg.effective(proj)) or "none"
-            sys.exit(f"no rule called {want} here; this space has: {names}")
+            sys.exit(f"{SAY} ERROR: no rule called {want} here; this space has: {names}")
 elif op == "add":
     if len(rest) < 2:
         sys.exit('usage: aerie rules add <name> "the rule" [--files GLOB,...] [--words W,...] '
                  '[--refuse "CMD, CMD"] [--replaces GLOBAL-RULE] [--why "..."]')
-    name, said, paths_, wds_, doc_, chk_, i = rest[0], [], "", "", "", "", 1
-    ref_, repl_, why_ = "", "", ""
-    while i < len(rest):
-        if rest[i] == "--files" and i + 1 < len(rest):
-            paths_ = rest[i + 1]; i += 2
-        elif rest[i] == "--words" and i + 1 < len(rest):
-            wds_ = rest[i + 1]; i += 2
-        elif rest[i] == "--doc" and i + 1 < len(rest):
-            doc_ = rest[i + 1]; i += 2
-        elif rest[i] == "--check" and i + 1 < len(rest):
-            chk_ = rest[i + 1]; i += 2
-        elif rest[i] == "--refuse" and i + 1 < len(rest):
-            ref_ = rest[i + 1]; i += 2
-        elif rest[i] == "--replaces" and i + 1 < len(rest):
-            repl_ = rest[i + 1]; i += 2
-        elif rest[i] == "--why" and i + 1 < len(rest):
-            why_ = rest[i + 1]; i += 2
-        else:
-            said.append(rest[i]); i += 1
-    r = reg.add(proj, name, " ".join(said), paths=paths_, words=wds_, by=SESSION,
-                doc=doc_, check=chk_, refuse=ref_, replaces=repl_, why=why_)
+    name = rest[0]
+    text, f = rule_words(rest[1:], 'usage: aerie rules add <name> "the rule" [--files GLOB,...] [--words W,...] '
+                                   '[--doc PATH] [--check CMD] [--refuse "CMD, CMD"] [--replaces GLOBAL-RULE] [--why "..."]')
+    r = reg.add(proj, name, text, paths=f.get("files", ""), words=f.get("words", ""), by=SESSION,
+                doc=f.get("doc", ""), check=f.get("check", ""), refuse=f.get("refuse", ""),
+                replaces=f.get("replaces", ""), why=f.get("why", ""))
     need(r)
     if r.get("held"):
         end_held(f"held for approval as the rule {r['held']['number']}: it takes "
@@ -125,39 +138,39 @@ elif op == "add":
 elif op == "edit":
     if len(rest) < 2:
         sys.exit('usage: aerie rules edit <name> "what it should say now"')
+    usage = ('usage: aerie rules edit <name> "what it should say now" [--doc PATH] [--check CMD] '
+             '[--files GLOB,...] [--words W,...] [--refuse "CMD, CMD"] [--replaces GLOBAL-RULE] [--why "..."]')
+    text, f = rule_words(rest[1:], usage)
     held = pending.held(proj, "rules", rest[0].strip().lower())
     if held is not None:
         # Reworded before it was even approved: the rewording rides behind
         # the held rule, so the operator reads both and the final wording wins.
+        # Its words alone: a flag is not a rewording, and was joined into one.
+        if f or not text:
+            sys.exit(f"{SAY} ERROR: the rule {rest[0]} is waiting for approval; reword it with its "
+                     "words alone, and change its flags once it has landed")
         r = pending.hold(proj, "rules", "edit",
-                         {"name": held["number"], "text": " ".join(rest[1:])},
-                         f"reword {held['number']}: {' '.join(rest[1:])}",
+                         {"name": held["number"], "text": text},
+                         f"reword {held['number']}: {text}",
                          number=held["number"], after=held["id"])
         need(r)
         end_held(f"held behind the rule {held['number']}: it lands with it when the "
                  "operator approves it, and goes if they deny it")
     # `edit NAME "text"`, or `edit NAME --doc PATH --check CMD --files ... --words ...`
     # leaving the words alone; "" clears a flag.
-    said, flags, i = [], {}, 1
-    while i < len(rest):
-        if rest[i] in ("--doc", "--check", "--files", "--words", "--refuse", "--replaces", "--why") and i + 1 < len(rest):
-            flags[{"--files": "paths", "--words": "words"}.get(rest[i], rest[i][2:])] = rest[i + 1]
-            i += 2
-        else:
-            said.append(rest[i]); i += 1
-    if not said and not flags:
-        sys.exit('usage: aerie rules edit <name> "what it should say now" [--doc PATH] [--check CMD] '
-                 '[--refuse "CMD, CMD"] [--replaces GLOBAL-RULE] [--why "..."]')
-    r = reg.edit(proj, rest[0], text=" ".join(said) if said else None, by=SESSION, **flags)
+    flags = {{"files": "paths"}.get(k, k): v for k, v in f.items()}
+    if not text and not flags:
+        sys.exit(usage)
+    r = reg.edit(proj, rest[0], text=text or None, by=SESSION, **flags)
     need(r)
-    print(f"reworded {rest[0]}" if said else f"updated {rest[0]}: {', '.join(flags)}")
+    print(f"reworded {rest[0]}" if text else f"updated {rest[0]}: {', '.join(flags)}")
 elif op == "rm":
     if not rest:
         sys.exit('usage: aerie rules remove <name> ["why it went"]')
     if pending.held(proj, "rules", rest[0].strip().lower()) is not None:
         sys.exit(f"{SAY} ERROR: the rule {rest[0]} is still waiting for the "
                  "operator's approval; there is nothing to drop yet. `aerie rules pending`")
-    r = reg.remove(proj, rest[0], why=" ".join(rest[1:]), by=SESSION)
+    r = reg.remove(proj, rest[0], why=histflags.reason(rest[1:]), by=SESSION)
     need(r)
     print(f"dropped {r['removed']}")
 elif op == "pending":
@@ -172,13 +185,14 @@ elif op == "pending":
     print(f"  (this space's setting for new rules from a session: "
           f"{pending.mode(proj, 'rules')})")
 elif op == "history":
-    rows = reg.history(proj, limit=20)
+    limit, since, find = histflags.read(rest, "rules history")
+    rows = reg.history(proj, limit=limit, since=since, find=find)
     if not rows:
-        print("nothing has changed the rules here yet")
+        print("nothing has changed the rules here yet" if not (since or find) else "nothing in the rules' log matches that")
     for e in rows:
         when = time.strftime("%d %b %H:%M", time.localtime(e.get("at", 0)))
         print(f"  {when}  {dash.wrote(e):>6}  {e.get('act', ''):<7} "
-              f"{e.get('name', '')}  {e.get('text', '')[:60]}")
+              f"{e.get('name', '')}  {e.get('text', '')[:60]}" + (f"  [{e['eid']}]" if e.get("eid") else ""))
         for k in ("was", "why"):
             if e.get(k):
                 print(f"{'':>32}{k}: {e[k][:60]}")
@@ -215,5 +229,5 @@ elif op == "list":
           "wrote: yours to `edit` or `rm`. The rest are the operator's: read "
           "them, and say in your reply if one looks wrong.")
 else:
-    print(f"{SAY} ERROR: unknown: aerie rules {op}", file=sys.stderr)
+    print(f"{SAY} ERROR: aerie rules has no {op}: it takes list, show, add, edit, remove, pending, history", file=sys.stderr)
     sys.exit(1)

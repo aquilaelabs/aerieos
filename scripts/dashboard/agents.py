@@ -144,7 +144,7 @@ def row_of(name, adapter):
            "signin": {"login": list(a.get("login") or []), **({"flow": si["flow"]} if isinstance(si.get("flow"), dict) and si["flow"] else {})},
            "transcripts": {k: str(tr.get(k) or "") for k in ("dir", "file", "session_key")},
            "models": list(a.get("models") or [])}
-    for k in ("allow", "efforts", "model_from", "state_from", "title", "pasted", "log", "page", "mcp", "plugins"):
+    for k in ("allow", "efforts", "model_from", "state_from", "title", "pasted", "log", "page", "mcp", "plugins", "skills"):
         if a.get(k) not in (None, "", [], {}):
             row[k] = a[k]
     return row
@@ -463,6 +463,12 @@ def page_rows():
                # manifest says how that is known (launch.signed_in). One that
                # does not say starts and asks in its own terminal.
                "held_signed_out": bool((a.launch or {}).get("signed_in")),
+               # Whether a conversation of it goes on only in the session whose tree
+               # it was recorded in (launch.resume.same_tree): Resume picks that slot.
+               "resume_same_tree": bool(((a.launch or {}).get("resume") or {}).get("same_tree")),
+               # Whether it is given the agent skills a space switched on: its
+               # manifest names the folder it reads them from (skills.dir).
+               "skills": bool(((a.row or {}).get("skills") or {}).get("dir")),
                # Where Start's models are read, and the keys this account's kept pick is under.
                "model_from": a.model_from if a.model_from in MODEL_FROM else "list", "kept": list(kept_keys(a))}
         says = a.page or {}

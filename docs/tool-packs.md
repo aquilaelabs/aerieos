@@ -1,54 +1,174 @@
 # Tool packs
 
-A tool pack is a toolchain you add to AerieOS yourself, from a git
-repository you choose. AerieOS ships no packs and keeps no list of them:
-a pack is somebody's repository, and adding one is your decision. Once
-added, it installs onto a node like any shipped toolchain, and it gives
-sessions commands of its own through `aerie tool`.
+A pack is how anything gets into the Library: a small folder of data that
+says where a tool comes from, how it is installed and checked, and what a
+session may do with it. Everything the Library offers is written this way,
+AerieOS's own toolchains and coding agents included, and most of it comes
+from the [vetted catalog](#the-vetted-catalog), a signed list of packs the
+maintainers have reviewed.
 
-Use one for a tool AerieOS does not carry: a decompiler, a protocol
+This page is for a pack of your own. You write it, keep it in a git
+repository, and add it to your install from there: it then installs onto a
+node like anything else in the Library, and gives sessions commands of its
+own through `aerie tool`. Nothing has to be submitted to use it yourself.
+To offer it to everyone, see [Submitting to the catalog](submitting.md).
+
+Use one for a tool the catalog does not carry: a decompiler, a protocol
 analyzer, a game engine's headless editor, your company's internal CLI.
+
+Where to start:
+
+- [Writing one](#writing-one): a complete manifest and every field.
+- [Adding one](#adding-one): trying it on your own install.
+- [Declared downloads](#declared-downloads): how what an install fetches
+  is pinned, which the catalog asks of every entry.
+- [A coding agent of your own](#a-coding-agent-of-your-own) and
+  [Docker apps in the catalog](#docker-apps-in-the-catalog), for the other
+  two things a person can submit.
+- [The framework's version](#the-frameworks-version): which numbers a
+  manifest says, and what each release reads.
+
+## Words these pages use
+
+One word for each thing, here and in the catalog's own docs:
+
+| Word | What it means |
+|---|---|
+| **Library** | The page of an install that lists everything that can be installed, and installs it. |
+| **node** | A machine AerieOS installs onto and runs sessions on. The controller can be one. |
+| **store** | A node's toolchain store: the folder, often a network share, that everything installed from the Library lands in, each pack in a directory of its own. |
+| **space** | What a person works in: its repositories, its sessions and its settings. |
+| **catalog** | The vetted catalog: the signed list the Library reads, kept in the `aerieos-catalog` repository. |
+| **entry** | One thing the catalog lists. It is a line of the catalog's index that pins one pack at one commit. |
+| **pack** | The folder an entry is written as: a manifest and the files beside it. A pack you add yourself, with no entry, is still a pack. |
+| **manifest** | The file that describes a pack: `bbtool.json`, or `bbapp.json` with its `compose.yml` for a Docker app. |
+| **kind** | What an entry is, one of five: a **toolchain** (a compiler, an SDK or a runtime that sessions build with), a **tool pack** (tools and `aerie tool` verbs for sessions), a **coding agent**, a **Docker app**, or a **service** (something AerieOS runs for the spaces, AerieOS's own alone). A space's Settings list toolchains and tool packs together, under Toolchains. |
+| **framework** | The rules every manifest is written in: this page. |
+| **pack format** | The whole number a manifest says in `format`: the least an AerieOS must read to run the pack at all. |
+| **framework version** | The two numbers a manifest says in `framework`, as `"7.10"`: the newest thing it uses. The first is a pack format; the second moves whenever anything is added ([The framework's version](#the-frameworks-version)). |
+| **pin** | The exact thing something is fixed at: an entry pins a pack's repository at a commit and the sha256 of its archive; a manifest pins a download at the sha256 of its file. A pin *moves* when a newer one takes its place. |
+| **held** | A download is held to what it is checked against before anything runs: a sha256, its publisher's signature, or a commit. What a pack's downloads are held to comes down to one word: **pinned**, **installer** or **open** ([Declared downloads](#declared-downloads)). |
+| **Look** | The button that reads a pack before anything is kept, and shows what it would fetch and run. |
+| **Aerie's own**, **a third party's** | An entry is Aerie's own when its tier is `official` (something AerieOS ships) or `aerie` (a pack its maintainers wrote); a card says Packaged by Aerie for both. Every other entry is a third party's, kept in its author's repository at tier `vetted` or `verified`. |
+| **Sideloaded** | What the Library calls a pack or an app a person added themselves, which no catalog entry pins. |
+| **proven** | An entry's pin is proven when a scripted walk of it on a running AerieOS passed and the catalog keeps the result. An ordinary install lists only what is proven ([Proven before it is served](#proven-before-it-is-served)). |
+| **Software update** | The button on a Library card or an Installed row when something newer can be installed on that node. It opens a dialog that says what changes, and that dialog's **Update** runs it. |
+| **Manifest update** | The button in a pack's own dialog that keeps a newer manifest of it here. It installs nothing. |
+| **dev features** | A switch of a test install (**Offer dev features**, on the Debug page of a controller started in debug mode). It is off on an ordinary install, and nothing on this page needs it. With it on the header says dev, and the Library also offers what is not proven yet. |
 
 ## Adding one
 
 A pack is a `bbtool.json` (Writing one, below, says what goes in it) and
-whatever scripts it runs. It does not have to come from the tool's own
-authors: you can write one for any tool, as Wrapping someone else's tool,
-at the end, shows.
+whatever scripts it runs, in a git repository with the `bbtool.json` at
+its root. It does not have to come from the tool's own authors: you can
+write one for any tool, as Wrapping someone else's tool, at the end,
+shows.
 
-1. On the **Library**, press **Add your own** and pick a tool pack. Only an
-   account whose roles give Curate can. Then pick where it comes from:
-   - **A repository**: a git repository with the `bbtool.json` at its root
-     (`https://`, ssh, or `http://` for a git host on your network).
-   - **Paste bbtool.json**: the manifest alone, which is the whole pack
-     when its install steps fetch the tool itself.
-   - **Upload files**: a zip or tar of the pack's folder, the `bbtool.json`
-     at its top beside the scripts it runs. A single top-level folder is
-     dropped, as with a space's archive, and it is at most 8 MB, since
-     every node carries it; a pack fetches anything bigger as it installs.
-2. Press **Look**. AerieOS shows what it would do: what it fetches and
-   runs to install, each command a session would get and the exact words it
-   runs, its license, and whether it comes with guidance.
-3. Press **Add**. A repository's pack is kept at the commit you looked at,
-   and a later commit to it changes nothing here until somebody approves it.
-   A pasted or uploaded pack is kept on the controller as a repository of
-   its own, its version a commit there; the nodes take it from the
-   controller, so it needs no git host at all.
-4. Install it on a node from its card on the Library, like any toolchain.
-5. In each space that should use it, open **Settings**, then
+1. On the **Library**, press **Add your own** and pick **A tool pack**.
+   Only an account whose roles give Curate can.
+2. Give it the repository's address: `https://`, ssh, or `http://` for a
+   git host on your network. Any git host the controller reaches will do.
+   **Folder** names the folder that holds the `bbtool.json` where it is not
+   at the repository's root, and **Commit** takes a commit's full 40
+   characters; left empty, the newest on the default branch is read. A
+   pointer file from the builder fills all three
+   ([The builder and its pointer file](#the-builder-and-its-pointer-file)).
+   A folder that holds a Docker app's `bbapp.json` and `compose.yml`, and
+   no `bbtool.json`, is looked at and kept as that app
+   ([Docker apps in the catalog](#docker-apps-in-the-catalog)).
+3. Press **Look**. AerieOS shows what it would do: what it fetches and
+   runs to install, what its downloads are held to, each command a session
+   would get and the exact words it runs, its license, and whether it
+   comes with guidance.
+4. Press **Add**. The pack is kept at the commit you looked at, as
+   Sideloaded, and a later commit to it changes nothing here until
+   somebody approves it.
+5. Install it on a node from its card on the Library.
+6. In each space that should use it, open **Settings**, then
    **Toolchains**, and tick it. A pack starts off in every space, so
    adding one hands it to nobody by itself.
 
-To update a pack you added yourself, open its card's **Edit**. For a repository's pack it looks
-at the repository's head as it opens; for a pack made here it opens on its
-`bbtool.json`, to change in place, or takes an upload of a new version, and
-**Look** reads what you gave. Either way the form marks every command the
-new version adds, changes (with what it was) or removes, and **Manifest update**
-keeps it. Where the pack is installed, uninstall it and install it again to
-take the new version.
-**Remove** takes it out of the catalog. It is refused while a node's store
-holds the pack, naming the node: uninstall it there first, since a pack gone
-from the catalog leaves no row to uninstall its files from.
+**A pack with no repository** is a dev feature. With dev features on,
+the dialog also asks where the pack comes from, and offers two more ways
+beside **A repository**: **Paste bbtool.json**, the manifest alone, which
+is the whole pack when its install steps need no script of its own; and
+**Upload files**, a zip or tar of the pack's folder with the `bbtool.json`
+at its top beside the scripts it runs (a single top-level folder is
+dropped, and it is at most 8 MB, since every node carries it). A pack made
+this way is kept on the controller as a repository of its own, its version
+a commit there, and the nodes take it from the controller. With dev
+features off, as on every ordinary install, a pack is added from a
+repository and a paste or an upload is refused.
+
+**A coding agent you sideload is not offered by itself.** A pack that
+carries an `agent` block installs its program like any pack, but Start
+offers its agent only while **Offer coding agents from packs added here**
+is on, in Controller settings under Vetted catalog
+([A coding agent of your own](#a-coding-agent-of-your-own)).
+
+To update a pack you added yourself, open its card's **Edit**. For a
+repository's pack it looks at the repository's head as it opens; for a
+pack made here it opens on its `bbtool.json`, to change in place, or takes
+an upload of a new version, and **Look** reads what you gave. Either way
+the form marks every command the new version adds, changes (with what it
+was) or removes, and **Manifest update** keeps it. Where the pack is
+installed, uninstall it and install it again to take the new version.
+**Remove** takes it out of the Library. Where a node's store still holds
+the pack, the question says which: its recipe goes, so nothing installs or
+updates it and it is no longer among what was sideloaded, and each copy
+stays installed and goes on working, a row under Installed on its node
+with Remove and nothing else. Once no node holds it, it is gone for
+good; adding the pack again before then makes it a pack like any other.
+
+### The builder and its pointer file
+
+**Build a pack**, in Add your own, is a form that writes a pack: a
+toolchain, a tool pack, a coding agent or a Docker app. Its fields are the
+manifest's keys, and what you type is checked as you type it by the
+validator an Add runs, with what the catalog would still ask of a new
+entry said beside it. What a field cannot say (a sign-in's flow, an
+agent's launch words, a signed download) is edited in **Advanced: edit the
+manifest as text**, which is the same manifest: a key the form does not
+draw is kept exactly as written.
+
+The builder installs nothing. It hands you two things:
+
+1. **Download the pack's files**: a zip of `bbtool.json` (or `bbapp.json`
+   and `compose.yml`) and the scripts typed into the form. Unpack it into
+   a repository of your own, at its root or in one folder, and push.
+2. **Download the pointer**, once you have typed the repository, the
+   folder and the commit you pushed: one small JSON file that says where
+   the pack is.
+
+```json
+{"aeriepack": 1,
+ "repository": "https://github.com/you/hexkit-pack",
+ "path": "",
+ "commit": "0123456789abcdef0123456789abcdef01234567",
+ "manifest": {"name": "hexkit", "label": "Hex kit"},
+ "builder": {"kind": "pack", "files": {"install.sh": "#!/bin/sh\n"}}}
+```
+
+`manifest` is the builder's copy of what was typed, and `builder` its own
+state (what the pack is, and the scripts), so **Open a file** in the
+builder, or the file dropped on it, opens the form as it was. A
+`bbtool.json` or a `bbapp.json` opens there the same way. The file is at
+most 256 KB.
+
+**Add your own** takes the pointer beside the repository field (**Choose a
+pointer file**). It fills the repository, the folder and the commit, and
+the look is the one a typed address gets, at that commit. The file is read
+as data: its repository passes the rule a typed address does, and nothing
+in it is kept, installed or run. Where its copy of the manifest is not the
+repository's at that commit, the dialog says which keys differ before
+**Add**, and what Add keeps is the repository's.
+
+A sideloaded pack kept from a public `https` repository has, in its
+card's **Details**, **Submit to the catalog**, which opens the catalog's
+submission form with its repository and folder filled in, and **Download
+the pointer**, the file that form takes as an attachment
+([Submitting to the catalog](submitting.md)). A sideloaded Docker app kept
+by its address has the same two.
 
 ### An install's receipt
 
@@ -130,8 +250,13 @@ answers, and the platform the file is for:
 ```
 
 A download that names a `platform` is fetched on that platform alone:
-`linux/amd64`, `linux/arm64`, `darwin/arm64`, or `linux/*` for any
-architecture of a system. One that names none is for every platform. Two
+`linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, or `linux/*`
+or `darwin/*` for any architecture of a system. A download built against
+musl and not glibc says `linux-musl/amd64`, `linux-musl/arm64` or
+`linux-musl/*`, which a download's `platform` takes and a manifest's
+`platforms` does not: a pack says where it works by system and
+architecture, and each of its downloads may say which build it is. One
+that names none is for every platform. Two
 whose platforms can never be the same machine may be kept under one name,
 as above, so the install script reads one path. A download with a `sha256`
 and no `platform` is all pack format 3 asks for; `platform` is format 5's.
@@ -599,7 +724,9 @@ of data, never code: it says how AerieOS starts the agent, hands it the
 briefing and holds it to the guards. The pack installs the agent's program
 like any pack (its `install` steps, its `layout.bin` on `PATH`), and a
 catalog update updates it. What that install downloads is held as every
-pack's is ([Declared downloads](#declared-downloads)).
+pack's is ([Declared downloads](#declared-downloads)). The block below is
+the `agent` part alone; a whole manifest, with its install, is the worked
+example in [Submitting to the catalog](submitting.md#a-coding-agent).
 
 ```json
 "agent": {
@@ -618,6 +745,17 @@ pack's is ([Declared downloads](#declared-downloads)).
   "models": ["kite-1", "kite-1-mini"], "model_flag": "--model"
 }
 ```
+
+**Every path an agent names under the account's home is inside its own
+folder there.** The folder is the one its `hooks.home` or its
+`transcripts.dir` is in (`.kite` of `.kite/sessions`, `.config/kite` under a
+folder programs share), or the one its hooks file is inside. Its rules
+file, its sign-in, its MCP file, its plugins and a view's own folder are
+each in it; the one exception is a file a program keeps beside its folder
+under its name (`.kite.json` beside `.kite`). A manifest that names a file
+anywhere else (`.ssh/config`, `.bashrc`, another program's folder), or
+writes a path read under `hooks.home` with that home in front, is refused
+at install with the path named.
 
 | Key | What it says |
 |---|---|
@@ -719,7 +857,7 @@ meaning what they meant.
 | `respawn` | How a session that comes back goes on: words (`["--continue"]`), or the newest conversation kept for the tree by its id after `flag` (`newest` is the folder under the tree's they are kept in, `else` the words when there is none). |
 | `first_prompt` | As above. |
 | `signed_in` | How it is known an account is signed in, refused positively only: `status` (its own command's status verb, with `out_squeezed` or `out_starts` for how its answer reads signed out), or `env` (variables any of which signs it in) and `file` under its home (with `field`, the keys down to what says who). |
-| `resume` | How a conversation picked by its id is resumed: `args` with `{id}`, and `store`, how its log is put back where its program looks when this machine has not got it: `at` (a path under its home), `find` (a folder searched for `name` or `path`, the log `put` there when missing, or `only_here` for one that resumes only where it ran), or `has` and `bring` (its own program asked, then told to import `{file}`). Without `resume` a session goes on with its newest only. |
+| `resume` | How a conversation picked by its id is resumed: `args` with `{id}` and, where its program asks which directory a conversation recorded elsewhere goes on in, `{tree}` for the session's tree (framework 7.8, Codex CLI's `-C`); `same_tree` (true, framework 7.9) for a program that goes on with a conversation only in the tree it was recorded in whatever directory it is started in, so Resume opens it in the session of that tree and says which session to end when that one is running; and `store`, how its log is put back where its program looks when this machine has not got it: `at` (a path under its home), `find` (a folder searched for `name` or `path`, the log `put` there when missing, or `only_here` for one that resumes only where it ran), or `has` and `bring` (its own program asked, then told to import `{file}`). Without `resume` a session goes on with its newest only. |
 | `trust` | How its trust-this-folder question is answered for a session's tree: `toml-table` (a table of `table` in `file`, holding `line`) or `json-list` (the list `key` in `file`). Added, never replacing what is there. |
 | `more_dirs` | The option another folder to work in goes after, for a space of several repositories. |
 | `view` | What a session's view keeps for it (pack format 7): `tmp`, the name of a folder of its own under `/tmp` that it keeps between the turns of one conversation, `{uid}` where the account's number goes, which a session started again finds where it was; and `own`, a folder inside its own folder under the account's home whose files it names by its process's number, which each session's view has for itself. |
@@ -736,9 +874,14 @@ words its title says before it has a task, which are no task: Claude Code's
 for a long line typed into it, which counts as that line's echo when AerieOS
 types one in, Claude Code's `[Pasted text`), `log` (the shape of the conversation log its
 program writes, which is how its conversations are read back: `messages`,
-`rollout`, `events`, `acp` or `export`), `page` (`guards` and `extras`, a
-sentence each for its page on Installed) and `mcp` (where it keeps an
-account's MCP servers, read by name only). In `hooks`: `home_env` and
+`rollout`, `events`, `acp`, `export` or `steps`, one row a step with each
+tool call's result after it, from catalog framework 7.7), `page` (`guards` and `extras`, a
+sentence each for its page on Installed), `mcp` (where it keeps an
+account's MCP servers, read by name only) and `skills` (framework 7.11:
+`dir`, the folder under the account's home its program reads agent skills
+from, one inside its own folder or `.agents/skills`, the folder agents
+share; a space's skills are bound there for its sessions,
+[Agent skills](#agent-skills)). In `hooks`: `home_env` and
 `home` (its own home, which `file`, `signed_in.file`, `resume.store` and
 `trust.file` are then under: the folder the variable names when it is set,
 else `home` under the account's), `keep` (`others` for a file a person's
@@ -914,6 +1057,18 @@ not. So the number on a manifest is what an AerieOS has to know to do all
 of it, and a card written for a later version than an install reads says
 on its Details what that install leaves out.
 
+**Which numbers to say.** Say in `format` the highest pack format of
+anything the manifest uses, and in `framework` the version of the newest
+thing it uses, from the table below. The check names the number when
+either is too low. Of `framework` only the second number is compared, and
+it never resets, so what 2.1 brought is in 5.1 and in 7.11 alike. That is
+why a manifest may say a pair the table has no row for: the packs AerieOS
+writes from its own tables say `"framework": "5.1"`, which is pack format 5
+with nothing newer than 2.1's `maker`. A first number below the manifest's
+own `format` is refused. Where you are unsure, say the version of the
+AerieOS you tried the pack on: a version higher than what the manifest
+uses is never wrong.
+
 | Version | What it added | An AerieOS from before it | First read by |
 |---|---|---|---|
 | 1.0 | Tool packs (install steps, layout, verbs, config, system packages), Docker apps, and a coding agent whose hooks are a named shape (`grouped` or `flat`, `snake` or `camel`). | | 0.9.0's first releases |
@@ -929,10 +1084,16 @@ on its Details what that install leaves out.
 | 6.5 | A coding agent that says how it is launched in the words AerieOS's own agents are said in ([Everything an agent's manifest can say](#everything-an-agents-manifest-can-say): `agent.launch`, with `efforts`, `model_from`, `state_from`, `log`, `page`, `mcp` and where its hooks file lives, its name carrying the product's word as `{slug}`), and a toolchain somebody packs (`"kind": "toolchain"`) that names no verb. | Hides the entry: needs the AerieOS that reads format 6. An official agent's entry keeps its format 5 pin for the releases that read only that. | the releases after 0.9.0-dev.6752 |
 | 7.5 | One of AerieOS's own coding agents written as anybody's is: a whole pack, installed by its own declared downloads and steps into a node's toolchain store (`install` and `layout` at its top), its `agent` in the words every pack's is, with the folder its conversations are kept in (`transcripts.dir`) standing alone where its log is found another way; and, for any coding agent, what a session's view keeps for it (`agent.launch.view`). | Hides the entry at this pin: an official agent's entry keeps its earlier pin for the releases that read only that, and an AerieOS that reads format 7 passes the earlier pin over and uses the pack it carries. | the release that follows 0.9.0-dev.6940 |
 | 7.6 | A coding agent that says how its shell tool runs a command in the background (`agent.hooks.background`), so the rule that a build or a test run goes there is held for it; and its own tools that keep its list of what it is doing (`agent.hooks.plan`), which a session held while AerieOS is away may still use; and what its pane's title and its input box show (`agent.title`, `agent.pasted`), read for it where they were read for Claude Code alone. | Takes the entry and leaves these out: it refuses that agent's builds and tests as a run in the foreground, and a held session's plan is held by the list that release carries. | the release after 0.9.0-dev.7247 |
+| 7.7 | A coding agent whose conversation log is written one row a step (`agent.log` `steps`: a person's input, the model's reply with its tool calls, and each call's result after it, as Gemini's Antigravity writes them), so its conversations are listed and resumed. | Takes the entry and leaves the log out: that agent's conversations are not listed or resumed there. | 0.9.0-dev.7369 |
+| 7.8 | A coding agent whose resume words name the session's tree (`{tree}` in `agent.launch.resume.args`), for a program that otherwise asks at the keyboard which directory a conversation recorded in another goes on in, as Codex CLI does when a conversation moves between a person's sessions (`-C`). | Refuses that agent's manifest where `{tree}` stands, so the entry's earlier pin is the one it installs. | the release after 0.9.0-dev.7369 |
+| 7.9 | A coding agent whose program goes on with a conversation only in the tree it was recorded in (`agent.launch.resume.same_tree`), as Grok's does: Resume opens such a conversation in the session whose tree it was recorded in, and a resume asked for in another is refused in a sentence. And an index whose pins carry their proofs (`proofs`, a pin's `proof`, an entry's `proven` pin): a pin nobody has proven is listed only on an install with dev features on, marked unproven, and every other install stays on the entry's proven pin. | Refuses that agent's manifest where `same_tree` stands, so the entry's earlier pin is the one it installs; reads every pin as it did, proven or not. | the release after 0.9.0-dev.7385 |
+| 7.10 | A toolchain or a tool pack that shows itself working (`use`: up to four real uses of it, each the files it starts from, the words it runs and what it prints, [Showing that it works](#showing-that-it-works)), run in an empty folder of a session after the install by the walk that proves an entry, where its `verify` says only that the tool is there. And a Docker app that says how to tell it is working (`check`: the port, the path and the statuses that mean it answers, a port that takes a connection, or a sentence for an app that answers nothing, [Docker apps in the catalog](#docker-apps-in-the-catalog)). | Takes the entry and leaves both out: nothing of an install reads either. | the release after 0.9.0-dev.7385 |
+| 7.11 | Agent skills (`skills`: the folders a pack carries that each hold a `SKILL.md`, by name, [Agent skills](#agent-skills)), which a session of any coding agent finds among its own skills on a space with the pack switched on; and where a coding agent reads skills from (`agent.skills.dir`). | Takes the entry and leaves the skills out: its sessions are given none. | the release after 0.9.0-dev.7467 |
+| 8.11 | A pack that is its agent skills alone (`"kind": "skills"`): it names no verb and installs nothing but its own files. A toolchain or a tool pack that carries skills beside its tools stays in the format it was written in. | Says the pack needs a later AerieOS, and adds nothing. | the release after 0.9.0-dev.7467 |
 
 ### What an entry is
 
-Every entry is one of five kinds, and its kind is said once, in its
+Every entry is one of six kinds, and its kind is said once, in its
 manifest, for every page to read:
 
 | Kind | What it is | How a manifest says it |
@@ -940,21 +1101,27 @@ manifest, for every page to read:
 | `agent` | A coding agent a session runs. | It carries an `agent` block. |
 | `toolchain` | A compiler, an SDK or a runtime that sessions build with. | `"kind": "toolchain"`. |
 | `pack` | A tool pack: tools and verbs for sessions. | `"kind": "pack"`, or no `kind` at all. |
+| `skills` | A skills pack: agent skills for sessions, and nothing else. | `"kind": "skills"`, with a `skills` list, in a manifest that says `"format": 8` (framework 8.11). |
 | `service` | Something AerieOS runs for the spaces. | It carries a `service` block (AerieOS's own packs). |
 | `app` | A Docker app. | It is a `bbapp.json` with its `compose.yml`. |
 
 What a manifest carries decides three of them, and a `kind` that disagrees
 is refused when the manifest is checked. Between `toolchain` and `pack` the
 author chooses, and nothing else differs between the two: both install into
-the node's toolchain store and both may give sessions verbs.
+the node's toolchain store and both may give sessions verbs. Either may
+carry agent skills beside its tool; `skills` is the word for a pack that
+carries nothing but them, which names no verb. That kind is pack format
+8's: an AerieOS from before it knows no such kind, so the manifest says
+`"format": 8` and that AerieOS says the pack needs a later one.
 
 The kind is what an entry is, never how it reached the install. A coding
 agent that comes as a pack is on the Coding agents shelf, is counted with
 the coding agents on the bell and on Installed, and its Update says what it
 does to that agent's sessions, exactly as one AerieOS ships. Its entry in
-the signed index repeats the word in the entry's own `kind`; an entry
-written before 5.5 says a coding agent with `"agent": true`, which is read
-the same way.
+the signed index says what it is too, so a card is filed before anything
+is fetched: today with `"agent": true` for a coding agent, `"kind": "app"`
+for a Docker app and `"kind": "service"` for a service, which every
+release reads, and with neither for a toolchain or a tool pack.
 
 ### What an update changed
 
@@ -1035,9 +1202,9 @@ AerieOS carries. These are the format's primitives:
 | AerieOS's own fields of a Docker app, and the kinds of its own | `${PUID}`, `${PGID}`, `${TZ}`, `${PORT}`; `folder`, `port`, `text`, `secret`, `choice`, `switch`, `router` |
 | The network a Docker app runs on | `host` |
 | How an agent takes the briefing | `flag-text`, `flag-file`, `env-file`, `hook`, `none`; in `launch` also `arg-json`, `dir-env` |
-| What a `launch` word may hold | `{project}`, `{model}`, `{effort}`, `{json}`, `{id}`, `{file}`, `{dir}`, `{tdir}`, `{router_key}`, `{date}`, `{stamp}`, `{session}` |
+| What a `launch` word may hold | `{project}`, `{model}`, `{effort}`, `{json}`, `{id}`, `{file}`, `{dir}`, `{tdir}`, `{tree}`, `{router_key}`, `{date}`, `{stamp}`, `{session}` |
 | Where an agent's models are read, and its state | `list`, `router`; `hooks`, `title` |
-| The shape of an agent's conversation log | `messages`, `rollout`, `events`, `acp`, `export` |
+| The shape of an agent's conversation log | `messages`, `rollout`, `events`, `acp`, `export`, `steps` |
 | How an agent's trust-this-folder question is answered | `toml-table`, `json-list` |
 | A named hooks file shape and payload | `grouped`, `flat`; `snake`, `camel` |
 | AerieOS's events an agent's own are named for | `pre`, `prompt`, `stop`, `recall`, `asking`, `start` |
@@ -1333,19 +1500,100 @@ and an official entry is the shipped row it names. The catalog's trouble,
 when it cannot be read, is said over the cards.
 
 A pack kept from the catalog stays at the commit it was kept at. When a
-later index pins a newer commit of it (the same repository and folder), its
-card says a manifest update is available and offers **Manifest update** (named
-apart from **Software update**, which puts a newer program on a node), which opens the dialog on the
-new pin with what it changes marked verb by verb, as Edit does for a pack
-added by address; **Manifest update** keeps it at that pin with the index's sha256
-checked, its tier kept. A pack kept from the catalog has no Edit on its
-card: its kept copy is reached from its Details page, where the line that
-says where it came from carries **Look for a newer pin, or remove it**,
-which looks at the index's pin too, never at the repository's head. A pack
-that brings a coding agent sits with the coding agents, on the Library and
-on the Installed page. A pack is kept at the
-index's tier only at a commit and sha256 the signed index pins; anything
-else is a pack by address, Sideloaded.
+later index pins a newer commit of it (the same repository and folder),
+its card offers **Software update**, the same press that puts a newer
+program on a node. It opens the Update dialog, which says the version
+installed, the version the Library serves and what changed in between
+([What an update changed](#what-an-update-changed)); **Update** keeps the
+pack at the new pin, with the index's sha256 checked and its tier kept,
+and installs it again on that node. A pack kept from the catalog has no
+Edit on its card: its kept copy is reached from its Details page, where
+the line that says where it came from carries **Look for a newer pin, or
+remove it**. That opens the pack's own dialog on the index's pin, never on
+the repository's head, with what the new pin changes marked verb by verb,
+as Edit does for a sideloaded pack, and **Manifest update** there keeps
+the new pin and installs nothing. A pack that brings a coding agent sits
+with the coding agents, on the Library and on the Installed page. A pack
+is kept at the index's tier only at a commit and sha256 the signed index
+pins; anything else is a pack by address, Sideloaded.
+
+### Proven before it is served
+
+Nothing reaches an ordinary install until somebody has watched it work. A
+pin of the catalog is proven when a scripted walk of it on a running
+AerieOS passed and the catalog keeps the walk's result beside its index;
+the pin then says `proof`, and the entry keeps its last proven pin under
+`proven`
+([Its proof](https://github.com/aquilaelabs/aerieos-catalog/blob/main/docs/entries.md#its-proof)).
+Once the index records proofs, the Library lists an entry at its newest
+pin only where that pin is proven. A newer pin nobody has walked is passed
+over for the proven one, so Software update does not offer it, and an
+entry that was never proven is not listed. An install with dev features on
+lists the unproven ones too, each with an `unproven` pill and a line in
+its Details that says what is not proven. A sideloaded pack is untouched:
+it is yours to judge.
+
+What is walked, and when, differs by what an entry is:
+
+- **A coding agent is walked at every pin, and again for every AerieOS
+  release.** Its maker changes it often and AerieOS drives it through its
+  own screens, so a pin of it that moves is unproven until that exact pin
+  is walked. Until then the newer version is listed only on an install
+  with dev features on, and every other install stays on the last proven
+  pin.
+- **Everything else is walked once**: a toolchain, a tool pack, a service
+  or a Docker app is walked when it is first added, and again only when a
+  person edits its recipe or it is written for another pack format or
+  framework version. A later pin that the catalog's daily job moves is a
+  newer version of the same recipe and nothing else, and it keeps the
+  proof, which then names the commit that was walked. What holds such a
+  move in the walk's place: the publisher's checksum or signature the
+  entry carries, a waiting period (the catalog's `pin-waits.json`: a newer
+  version has to have been its maker's newest for some days), and, for the
+  catalog's own packs, a scan of what the move brings against what it
+  replaces (an image by `tools/image-scan.py`, a download by
+  `tools/download-scan.py`, both the catalog's).
+
+The walks are scripts of AerieOS's own, under `tools/proof/`, each run
+against a running install. Every step reads the outcome back, never the
+absence of a symptom, and the result file names the pack that was walked
+(its commit, or the digest of the folder a release carries).
+
+| Walk | For | What it does |
+|---|---|---|
+| `agent-walk.sh URL AGENT SPACE` | A coding agent | A session starts, a hook of it is heard during a turn, the turn is let end, the conversation is resumed beside a running session and the resumed agent is asked which directory it is in, and each session ends. The result names the program's version. |
+| `pack-walk.sh URL NAME SPACE` | A toolchain or a tool pack | The Library's own job installs it (after a removal with `--fresh`, or its Software update with `--update`), its row says how its download was checked, and each `use` its own manifest carries runs in an empty folder of a session on that node ([Showing that it works](#showing-that-it-works)). For one of AerieOS's own whose manifest carries none, the one use `config/proofs/uses.json` names for it runs. |
+| `app-walk.sh URL NAME SPACE` | A Docker app | The Library keeps it at its pin, New container makes a container from its panel as it stands, its Build brings it up, the app is asked as its own `check` says (one with no `check` is asked for `/` on its ports), and Remove takes it off again. |
+| `service-walk.sh URL NAME SPACE` | A service | The Library's own Install deploys it where it is not there, its container runs, and one real use of it passes (nginx and k3s answer on their ports, the model router says it is alive, the scanners finish a run asked for now). |
+
+So a pack of yours is proven by what its own manifest says: a toolchain's
+or a tool pack's `use`, a Docker app's `check`. That is why the catalog
+asks every new entry for them.
+
+The coding agents and the services a release carries itself
+(`packs/agents`, `packs/services`) are held the same way.
+`config/proofs/NAME.json` is the walk's result for the folder as it
+stands, by its digest, so a manifest edited after its walk is unproven
+again; `tools/proof/carried.py` lists each one's standing and `stamp NAME
+RESULT.json` keeps a result. One nobody can walk yet is named in
+`config/proofs/carried.json` with the reason, and an install offers it
+only with dev features on (a service a node already holds stays listed
+there). A release is refused while a carried pack is neither proven nor
+named (the release rule `proofs`), and a carried coding agent is proven
+for a release only by a walk made since the last one (`each_release` in
+`carried.json`): the agents are walked again before every cut, the rest
+when they change.
+
+The toolchains a release ships (`config/toolchains.json`, written out as
+`packs/official`) are held to the catalog's proofs. `tools/packs-export.py
+--catalog DIR --take` writes each row from the recipe the catalog's index
+pins and records the pin, the recipe's digest and the pin's proof in
+`config/proofs/recipes.json`, so an install that cannot reach the catalog
+installs the recipe that was walked. A recipe edited since it was taken,
+or taken from a pin nobody walked, is unproven: it is pinned and walked in
+the catalog and taken again, or named in `carried.json`, and one named
+there is neither listed nor installed without dev features (a node that
+holds it keeps its row).
 
 ### What is not for this AerieOS
 
@@ -1363,7 +1611,7 @@ version that fits is kept it is in no session's `PATH`, view or `aerie
 tool` verbs, in whichever space it was ticked, and a coding agent it brings
 is not offered. Its card and its Installed row say so, the bell says it
 once, and when the catalog pins a commit that names this line its card
-offers **Manifest update**, which switches it back on. Nothing is removed,
+offers **Software update**, which keeps that pin and switches it back on. Nothing is removed,
 and nothing has to be set again.
 
 ### Without the network
@@ -1394,9 +1642,10 @@ it as it starts (docs/image.md).
 ### Docker apps in the catalog
 
 An entry of `"kind": "app"` is a Docker app: its folder holds `bbapp.json`
-(`name`, `label`, `about`, `port`, `maker`, `platforms`, `license`, an
-optional `icon`, a PNG, WebP or SVG file in the folder held to a pack's
-rules, and from pack format 4 its own `fields`, `network` and `going`,
+(`name`, `label`, `about`, `port`, `maker`, `platforms`, `license`,
+`compose`, an optional `icon`, a PNG, WebP or SVG file in the folder held
+to a pack's rules, from pack format 4 its own `fields`, `network` and
+`going`, and from framework 7.10 its `check`,
 [A Docker app](submitting.md#a-docker-app)) and `compose.yml` beside it,
 the compose held to what an app of your own is held to (every image held
 by its digest or pinned to a tag that is not latest, never built, only the
@@ -1410,6 +1659,58 @@ app and opens New container on its panel, on the Library's node when that
 node runs Docker (the card says when it does not); from then on New
 container offers it to everyone, and each Create makes another container
 of it, which keeps beside its compose file which app it was made from.
+
+An app's author tries that folder from a repository of their own before it
+is an entry: **Add your own** takes its address (or the builder's pointer
+file) as it takes a pack's, **Look** shows the app's name, what it is, its
+port, its images and what they are held to, its fields, its network and
+its check, and **Add** keeps it at the commit shown, as Sideloaded. Check
+for updates then asks its repository for a newer commit, which its card's
+**Manifest update** shows before it is kept; a container already made from
+it is offered the images the kept app names now, on its own row.
+
+`license` is what the app is under, `{"label", "url"}`: its license's name
+and an `https` link to its text. `compose` names the compose file,
+`"compose.yml"`: the file is read by that name from the app's folder
+whatever the key says, so it says that name.
+
+**How to tell it is working.** A container that started says nothing of
+whether the app in it answers. From framework 7.10 an app says how to
+tell, in `check`, which the walk that proves an entry asks once its
+container runs:
+
+```json
+"framework": "7.10",
+"port": 8096,
+"check": {"how": "http", "port": 8096, "path": "/health", "status": [200], "within": 180}
+```
+
+| `how` | What is asked | Its keys |
+|---|---|---|
+| `http` | A GET of `path` on `port` answers one of the statuses in `status`. | `port`; `status`, 1 to 8 whole numbers from 100 to 599, each once; `path`, starting with `/`, with no spaces, up to 200 characters (`/` when left out); `within` |
+| `tcp` | `port` takes a connection: for an app that speaks no HTTP, a database or a broker. | `port`; `within` |
+| `none` | Nothing: the app answers on no port. | `says`, one sentence of up to 200 characters saying so |
+
+`port` is the app's own `port`, or one its compose publishes: a number
+written there, or the default of the `port` field that fills it. The app's
+own `port` stands for whichever port New container gives the container, so
+a check written against 8096 is asked on the port a person picked. An app
+on the machine's own network (`"network": "host"`) is asked on its own
+`port` alone. `within` is the seconds the app may take to answer once its
+container runs, 1 to 600, and 120 when left out; say more for an app that
+builds a database on its first start. A status of 401 or 302 belongs in
+`status` where that is what a working app answers a stranger with:
+
+```json
+"check": {"how": "http", "port": 8080, "path": "/", "status": [200, 302, 401]}
+```
+
+A key of another `how` is refused (a `path` beside `tcp`), and so is a
+`check` in a manifest that says an earlier framework than 7.10. No install
+reads `check`: an app with none is installed as ever, and the walk asks it
+for `/` on its ports and takes any answer but a server's own error. The
+catalog asks it of every new app of a third party's, beside a
+`license` whose `url` is an `https` link.
 
 Every Docker app comes this way: AerieOS ships none of its own. An install
 that has read no index of the catalog (it cannot reach it and holds no
@@ -1461,9 +1762,11 @@ settings (below). The briefing names the two verbs and the setting's value.
 
 ## What a space's sessions can use
 
-Each space's **Settings → Toolchains** lists every toolchain installed on
-its node, shipped ones and packs alike. Shipped toolchains start on, packs
-off. A coding agent's pack is not in that list: it is switched under the
+Each space's **Settings → Toolchains and skills** lists every toolchain
+installed on its node, the ones AerieOS packages and added packs alike. A
+new node has none: the Library installs them. One AerieOS packages is on
+for a space once it is installed; an added pack is off until the space
+ticks it. A coding agent's pack is not in that list: it is switched under the
 space's **Coding agents**, and is in a session's view unless the space
 left that agent unticked. A toolchain left off is:
 
@@ -1473,19 +1776,44 @@ left that agent unticked. A toolchain left off is:
 
 A session started after you save takes the change.
 
+A pack that carries **agent skills** hands them to the space's sessions
+by the same switch (one that is its skills alone is a row of the second
+list there, **Agent skills they are given**): on, each skill is among the session's agent's own
+skills, where its program reads them; off, none is. They are placed in
+the session's own view of the account's home, never in the space's tree,
+so nothing of them is committed and another space's sessions do not see
+them ([Agent skills](#agent-skills)).
+
 ## Writing one
 
-A pack is a `bbtool.json`, at the top of a repository or of an upload, beside
-the scripts it runs:
+A pack is a `bbtool.json` at the root of a git repository, beside the
+scripts it runs. (A catalog entry may instead name one folder of a
+repository, for a repository that holds several packs; **Add your own**
+reads the root.) This one is complete: an install takes it as it stands,
+and so does the catalog.
 
-```json
+```json example
 {
   "name": "hexkit",
   "label": "Hex kit",
   "about": "Looks inside binaries: dumps, strings, headers.",
+  "maker": "Hexkit Project",
+  "format": 5,
+  "framework": "7.10",
   "platforms": ["linux/amd64", "linux/arm64"],
   "terms": [{"label": "MIT", "url": "https://opensource.org/license/mit"}],
+  "touches": {"hosts": ["github.com", "objects.githubusercontent.com"]},
   "install": {
+    "fetch": [
+      {"url": "https://github.com/hexkit/hexkit/releases/download/v{version}/hexkit-{version}-linux-amd64.tar.gz",
+       "version": "1.4.2",
+       "sha256": "3f1c0a9e5b7d2c4e6f8a1b3c5d7e9f0a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8de9",
+       "to": "dl/hexkit.tgz", "platform": "linux/amd64"},
+      {"url": "https://github.com/hexkit/hexkit/releases/download/v{version}/hexkit-{version}-linux-arm64.tar.gz",
+       "version": "1.4.2",
+       "sha256": "a07b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b6c8de97a8b9c",
+       "to": "dl/hexkit.tgz", "platform": "linux/arm64"}
+    ],
     "steps": [["sh", "{dir}/install.sh"]],
     "verify": ["{dir}/bin/hexkit", "--version"]
   },
@@ -1497,33 +1825,202 @@ the scripts it runs:
     "report": {"about": "A report on a binary, into dist/.", "usage": "FILE",
                "run": ["python3", "{dir}/verbs/report.py", "--out", "{dist}", "{args}"]}
   },
+  "use": [
+    {"about": "Dumps a small file as hex.",
+     "files": {"hello.txt": "hello\n"},
+     "run": ["hexkit", "dump", "hello.txt"],
+     "expect": {"stdout": "68 65 6c 6c 6f 0a"}}
+  ],
   "guidance": "GUIDE.md"
 }
 ```
 
+The repository holds the manifest, `install.sh`, `verbs/report.py` and
+`GUIDE.md`, and nothing of the tool itself: the tool is the download
+`install.fetch` declares, which AerieOS fetches and checks before
+`install.sh` unpacks it with no network
+([Declared downloads](#declared-downloads)).
+
 | Field | What it is |
 |---|---|
-| `name` | The pack's name, 2 to 40 of `a-z`, `0-9` and `-`. It is the toolchain's name and the word after `aerie tool`, and it cannot be a shipped toolchain's. |
+| `name` | The pack's name, 2 to 40 of `a-z`, `0-9` and `-`, starting with a letter. It is the toolchain's name and the word after `aerie tool`, so it cannot be a shipped toolchain's, nor one of the words `aerie tool` keeps for itself: `graphics`, `diagrams`, `docs`, `office`, `sound`, `search` and `install`. |
 | `label`, `about` | What the Library and the Installed page show. |
+| `maker` | Optional in a pack you sideload, asked of every catalog entry; framework 2.1. Who the tool itself is by, an organization or a person, in one line of up to 60 characters: not who wrote the pack. `credits` lists each tool and its maker where a pack carries several ([Installing from the catalog](#installing-from-the-catalog)). |
 | `notes` | Optional, framework 5.5. Where your tool's maker publishes its notes for a version, so an update can show what changed ([What an update changed](#what-an-update-changed)). |
 | `kind` | Optional, framework 5.5. What the entry is, in one word every page reads: `toolchain` (a compiler, an SDK or a runtime that sessions build with) or `pack` (tools and verbs for sessions), your choice between the two; left out, it is `pack`. A manifest with an `agent` block is `agent`, a Docker app's `bbapp.json` is `app`, and a word that is not what the manifest carries is refused ([What an entry is](#what-an-entry-is)). |
 | `format` | The pack format the manifest needs, a whole number; left out, it is 1. Say the number of the newest thing you use that an older AerieOS could not run ([The format, and what it promises](#the-format-and-what-it-promises)). |
 | `framework` | The framework's version the manifest is written for, as `"2.1"`: the newest thing it uses, whichever number brought it ([The framework's version](#the-frameworks-version)). |
-| `platforms` | Where it works, as `linux/amd64`, `linux/arm64`, `darwin/arm64` and so on; `linux/*` or `darwin/*` for any architecture of that system. A bare `*` is refused. |
-| `terms` | The licenses or agreements it is under, each a label of up to 240 characters and a link, shown on its page in the Library. A label that is a sentence of its own, ending in its period (an attribution its maker asks to be shown as written, as for a logo), is said whole after the others. A longer label is cut, never refused. |
-| `install.fetch` | Pack format 3. The downloads the install takes from somewhere else, up to 256, each `{"url", "sha256", "to"}`: an `https` address, the sha256 of what it answers, and the file inside the pack it is kept as. AerieOS fetches each and holds it to its sha256 before any step runs, and a download that answers anything else installs nothing ([Declared downloads](#declared-downloads)). |
+| `platforms` | Where it works, each one of `linux/amd64`, `linux/arm64`, `darwin/amd64` and `darwin/arm64`, or `linux/*` or `darwin/*` for any architecture of that system. A bare `*` is refused, and so is `linux-musl/...`, which only a download's own `platform` says ([Declared downloads](#declared-downloads)). |
+| `terms` | The licenses or agreements it is under, each `{"label", "url"}`: a label of up to 240 characters and a link, shown on its page in the Library. A label that is a sentence of its own, ending in its period (an attribution its maker asks to be shown as written, as for a logo), is said whole after the others. A longer label is cut, never refused. An install takes a pack that names none; the catalog asks every new entry for at least one whose `url` is an `https` link to the license or the agreement itself. A row may also say `"accept": true`, which is read on a toolchain AerieOS ships: its Install asks the person to accept that agreement, by name, before anything is fetched. On anybody else's pack the key is known and does nothing: its terms are shown, never asked. |
+| `install.fetch` | Pack format 3. The downloads the install takes from somewhere else, up to 256, each `{"url", "sha256", "to"}`: an `https` address, the sha256 of what it answers, and the file inside the pack it is kept as. AerieOS fetches each and holds it to its sha256 before any step runs, and a download that answers anything else installs nothing. From pack format 5 a row may name its `platform` and the `version` its address takes as `{version}`, and may be held by its publisher's signature (`signed`) in the sha256's place. A pack that leaves `install.fetch` out reads open, which the catalog refuses; one that downloads nothing says `"fetch": []` ([Declared downloads](#declared-downloads)). |
+| `install.keyring`, `install.online` | Pack format 5. The public keys a signed download is checked with, and the one sentence that lets a pinned installer keep the network ([Declared downloads](#declared-downloads)). |
 | `install.lock` | Pack format 5. What the install asks a package manager for, up to four, each `{"kind", "to", "requirements"}`: `pip` or `npm`, the directory inside the pack the manager's files are kept in, and what it is asked for; pip adds `python` and `for`. The files themselves are rows of `install.fetch` under that directory, and no install reads the lock ([Declared downloads](#declared-downloads)). |
 | `install.steps` | What runs after the repository is fetched into the store, each a list of words; `{dir}` is the pack's directory. A pack that declares no downloads fetches its binaries here; one that declares them (`install.fetch`) unpacks and builds here, with no network. |
-| `install.verify` | One command that must succeed for the install to count. |
+| `install.verify` | One command that must succeed for the install to count, a list of words like a step; `{dir}` is the pack's directory. It says the tool is there, which is not that it can be used: that is `use`'s to show. Optional to an install, and asked of every new catalog entry that is a toolchain or a tool pack. |
+| `use` | Framework 7.10, a toolchain's or a tool pack's. One to four real uses of the tool, each `{"about", "files", "run", "expect"}`, run in an empty folder of a session after the install by the walk that proves an entry. Optional to an install, and asked of every new catalog entry that is a toolchain or a tool pack ([Showing that it works](#showing-that-it-works)). |
 | `install.local_disk` | Optional, framework 5.3. One sentence saying why the tool cannot run from a network share (a lock a share refuses, a database it keeps in its own folder). Most tools never need it. Where a node's toolchain store is a share, a tool that says this is kept on the node's own disk instead, mounted at its place in the store, so nothing else about the pack changes; where the store is a disk of the node's own it goes in the store like any other. An install that ran out its time on a store that is a share says so, and names this field. |
 | `layout` | `bin`: directories inside the pack to put on `PATH`. `env`: variables to set, each a path inside the pack or `=VALUE`, each name held to [the one rule for a variable an entry sets](#a-variable-an-entry-sets). `tool`: a file whose presence means it is installed. |
 | `system.apt`, `system.dnf`, `system.pacman`, `system.zypper`, `system.apk` | The system packages the node needs, in each package manager's own names, installed first where the node lets AerieOS administer it. A name is a package's name and nothing a package manager reads as more: letters, digits and `.` `+` `:` `_` `-`, starting with a letter or a digit and never ending in `-`, which to apt asks to remove it (`g++` and `gcc-c++` are names); alternatives are written `NAME|NAME`, and the node installs the first its release carries. A node's family installs its own manager's list; a pack that names lists, but none for a node's manager, is not offered on that node, its card and an Install there saying which managers it names. A pack with no system packages fits every family. |
-| `verbs` | The commands a session calls as `aerie tool NAME VERB`. |
+| `verbs` | The commands a session calls as `aerie tool NAME VERB`. A pack of kind `skills` names none. |
+| `skills` | Framework 7.11. The agent skills the pack carries, each `{"name", "path", "about", "note"}`: a folder inside the pack that holds a `SKILL.md`, which a session on a space with the pack switched on finds among its agent's own skills ([Agent skills](#agent-skills)). Any pack's but a coding agent's or a service's. |
 | `works_with` | The AerieOS release lines it works with, e.g. `["0.9", "0.10"]`; none named is every one. A pack that does not name this install's line is not added, and a catalog entry that repeats the list is not shown on such an install at all. One held that stops fitting after an upgrade is switched off until a version that names the new line is kept ([What is not for this AerieOS](#what-is-not-for-this-aerieos)). |
 | `touches` | What it touches: `hosts`, up to 16 host names its install fetches from, and `root`, true when it needs root on the node to install. Look shows both before it is added, and a pack that needs root is added by an administrator alone, as is one that names `system` packages whatever it says here. |
 | `config` | What it asks for on each node: a list of fields, each `{name, label, kind, help, required, env, scope}`, the kind one of `secret`, `text`, `choice` (with `choices`), `list` (with `fields`, rows of them), `switch` or `projects`. The Installed page draws them as Configure on the pack's row for the node picked; the answers are kept on the controller, a secret sealed and never shown again, and handed to the node, where a field with `env` reaches the pack's verbs as that environment variable (a switch as `1` or empty, a list as JSON). `scope` is `node` (the default: one answer for everybody on that node, set by whoever may Configure there) or `person`: each person's own, set under **Yours** on the same row by anyone who works on that node's spaces, a secret sealed under their own key, written into their home on the node and read by their sessions' verbs over the node's answer. |
+| `credits` | Optional, framework 2.1. For a pack that puts several makers' tools together: up to 24 rows, each `{"name", "maker"}`, a tool it carries and who that tool is by. |
 | `guidance` | A Markdown file in the repository telling a session, whichever coding agent runs it, when and how to use the pack. It reads it with `aerie help tool-NAME`. |
 | `icon` | Optional: a PNG, WebP or SVG file in the repository, at most 64 KB, which its Library card shows in place of its kind's glyph. It is read at the commit the pack is kept at, and refused with the pack when it is not the image its name says. It is shown as an image and nothing else, so an SVG's scripts never run. A pack without one keeps its kind's glyph. |
+
+### Showing that it works
+
+`install.verify` passes when the tool is there. A compiler can answer
+`--version` and still build nothing, for want of a linker or a standard
+library the install never unpacked. So a toolchain or a tool pack says how
+it is used, in `use` at the top of its manifest (framework 7.10), and the
+walk that proves an entry on a real node runs each use after the install:
+
+```json
+"framework": "7.10",
+"use": [
+  {"about": "Compiles a program and runs it.",
+   "files": {"main.go": "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(6 * 7) }\n"},
+   "run": ["go", "run", "main.go"],
+   "expect": {"stdout": "42"}},
+  {"about": "Builds a module that has a test, and runs the test.",
+   "files": {"go.mod": "module example.com/use\n\ngo 1.22\n",
+             "twice.go": "package use\n\nfunc Twice(n int) int { return n * 2 }\n",
+             "twice_test.go": "package use\n\nimport \"testing\"\n\nfunc TestTwice(t *testing.T) {\n\tif Twice(21) != 42 {\n\t\tt.Fatal(Twice(21))\n\t}\n}\n"},
+   "run": ["go", "test", "./..."]}
+]
+```
+
+| Key | What it is |
+|---|---|
+| `about` | One sentence saying what the use shows, up to 200 characters. |
+| `files` | Optional. The files the use starts from, up to 8, each a name inside the use's folder and its text. A name is a path of letters, digits, `.`, `_`, `-` and `/`, with no `/` in front and no `..`; the files of all a manifest's uses are 16 KB together at most. |
+| `run` | The words of one command, up to 32, never a line a shell reads. `{dir}` is the pack's directory, as in `install.verify`, and the one name its words take. |
+| `expect` | Optional: `{"stdout": text}`. What the command prints on its standard output has to equal it, once the blank space around both is taken off, so `text` is written with none around it. |
+
+Each use is run in an empty folder of its own, in a session on the node
+the tool was installed on, with that session's `PATH` and the variables
+the pack's `layout.env` sets: a use finds the tool the way a session does,
+which is the point. It has to exit 0, and where it says `expect`, print
+what it expects. Nothing is kept between one use and the next.
+
+A use is a real use, so one whose `run` is the manifest's `install.verify`
+again is refused. A use that takes more than one command carries a script
+among its `files` and runs that, the words still handed over one by one:
+
+```json
+{"about": "Converts a page to PDF.",
+ "files": {"page.html": "<h1>Title</h1>\n",
+           "use.sh": "hexkit-pdf page.html -o page.pdf\ntest -s page.pdf\n"},
+ "run": ["sh", "-e", "use.sh"]}
+```
+
+No install reads `use`: a pack that says it is installed exactly as one
+that does not, and a pack you sideload may leave it out. The catalog asks
+it of every new toolchain and tool pack of a third party's, since
+it is what the walk that proves the entry runs. A coding agent's manifest
+and a service's carry none, and one that says it is refused, each being
+proven by a walk of its own. A manifest that says `use` says
+`"framework": "7.10"` or a later second number.
+
+Write uses that would fail if the install were broken: compile and run
+something, convert a file and test that the result is there, ask a real
+question and say the answer in `expect`. Before you submit, run each one
+by hand in an empty folder of a session on a node the pack is installed
+on.
+
+### Agent skills
+
+A skill is a folder holding a `SKILL.md`: a written procedure, with any
+files it refers to, that a coding agent loads when a task calls for it.
+The agents AerieOS carries all read them, each from a folder of its own.
+A pack lists the skills it carries under `skills` (framework 7.11), and a
+session on a space with the pack switched on finds each among its agent's
+own, whichever agent it is:
+
+```json
+"format": 8,
+"framework": "8.11",
+"kind": "skills",
+"skills": [
+  {"name": "reading-a-review", "path": "skills/reading-a-review",
+   "about": "Sort a review's comments into must, should and may before touching code."}
+]
+```
+
+| Key | What it says |
+|---|---|
+| `name` | The skill's own name: lowercase letters, digits and single hyphens, up to 64 characters. It is the name a session calls it by and the name of its folder where the agent reads it, so it is the last part of `path`, and what the `SKILL.md` itself says as its `name`. |
+| `path` | The skill's folder inside the pack as it is installed: the one that holds its `SKILL.md`. Plain names, up to six deep. |
+| `about` | Optional. One line, up to 200 characters, a person reads on the pack's page. |
+| `note` | Optional. One paragraph, up to 600 characters, on using the skill on AerieOS: which `aerie` verb stands where the skill names a tool a space does not have. It is put at the head of the copy a session reads, under the skill's front matter, marked as the packager's and not the author's words; the pack's page shows it. |
+
+Up to 64 skills a pack. They are listed, never discovered: what the
+manifest names is what a session is given, so what a maintainer read is
+what runs. A skill's folder is at most 8 MB, and a link inside it is left
+out of the copy a session reads.
+
+**A pack of someone else's skills** fetches their repository as any pack
+fetches a download: its archive at one commit under `install.fetch`, held
+to its sha256, and a step that unpacks it into the pack. The skills' own
+repository needs nothing added to it.
+
+**The ones AerieOS ships.** AerieOS carries a few skills of its own
+(`config/skills`: diagnosing a bug, planning a roadmap item, asking a
+decision, proving a change, handing work on), written for any coding agent
+and naming the `aerie` verbs. They are sent to every node with what a
+session runs from, so nothing installs them, and they are **on for every
+space**: a space leaves **AerieOS's own** unticked under **Settings →
+Toolchains and skills**, in the list of agent skills its sessions are
+given, to go without them. That row names each one, and the Library's
+Skills shelf has a card for them, **Built-in skills**, where **Read**
+beside a skill shows its `SKILL.md` whole, as a session's agent reads it. A
+pack added from the Library is the other way round, off until a space
+switches it on.
+
+**What a session is told.** The briefing names the skills its sessions are
+given, AerieOS's own and each pack's, and says a skill is a method and
+never a rule: the briefing and the house rules hold over any skill. A
+skill is instructions an agent follows: read one as you would read an
+install step before adding its pack. AerieOS's own skills say how to do a
+thing and leave whether to do it to the house rules, so a rule a space
+switched off is not brought back by a skill.
+
+**A skill written for somewhere else.** A skill is text, so it cannot do
+what a session may not: the same guards hold whatever it says. What it can
+do is point an agent at a habit that is not this install's, such as filing
+work in an issue tracker where a space keeps a roadmap. The briefing says
+the general answer once, to every session given a pack's skills: use the
+space's own record and verbs where a skill names a tracker, a ticket or a
+pull request. A skill's `note` is for what only that skill needs said, and
+most need none. A session's copy of the skill opens with it, in a block
+that says it is a note from whoever packaged the skill; the skill as its
+author wrote it follows, unchanged, and the pack's own files are never
+written to.
+
+**Where they land.** A coding agent's manifest names the folder its
+program reads skills from (`agent.skills.dir`, under the account's home).
+At the start of a session each skill, AerieOS's own and each of the
+space's packs', is copied into the session's own folder and bound over
+that name in the agent's skills folder, in the session's view alone. A
+skill the account keeps there itself stays beside them; one of the same
+name is covered while the session runs. An agent whose manifest names no
+folder is given none.
+
+- **One skill to a name.** A pack's skill may not take a name that starts
+  `aerie-`, which is AerieOS's own. Where two packs switched on for a space
+  carry a skill of one name, the session is given the first by the packs'
+  names in order, and not the other.
+- **What stays in the home.** The folder each skill is bound on is made in
+  the account's skills folder and left there, empty, between sessions.
+- **A skills folder that is a link.** An account that keeps its agent's
+  skills folder as a link to somewhere else is given no skills by AerieOS
+  for that agent: its own, through the link, are untouched.
+- **What is skipped.** A skill whose folder is over 8 MB, or whose pack is
+  not installed on the session's node, is not placed; the session starts
+  without it.
 
 ### Verbs
 
@@ -1550,7 +2047,7 @@ so such a manifest says `"format": 6`.
 
 The install marks executable every file a verb, an install step or
 `verify` runs by its path, the layout's `tool`, and the files in its `bin`
-directories. A file committed without its executable bit, as a forge's web
+directories. A file committed without its executable bit, as a git host's web
 editor commits one, still runs.
 
 ### What a pack can and cannot do
@@ -1569,16 +2066,27 @@ editor commits one, still runs.
 ## Wrapping someone else's tool
 
 A tool's authors need never have heard of AerieOS. To give a session a
-decompiler, say, write the pack yourself: a `bbtool.json` whose install
-steps download the tool's own release, and whose verbs run it.
+decompiler, say, write the pack yourself: a `bbtool.json` that declares
+the tool's own release as its download, an `install.sh` that unpacks it,
+and verbs that run it.
 
-```json
+```json example
 {
   "name": "ghidra",
   "label": "Ghidra",
+  "about": "The NSA's reverse-engineering suite, run headless.",
+  "maker": "National Security Agency",
+  "format": 5,
+  "framework": "7.10",
   "platforms": ["linux/amd64"],
   "terms": [{"label": "Apache-2.0", "url": "https://github.com/NationalSecurityAgency/ghidra/blob/master/LICENSE"}],
+  "touches": {"hosts": ["github.com", "objects.githubusercontent.com"]},
   "install": {
+    "fetch": [
+      {"url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_11.2.1_build/ghidra_11.2.1_PUBLIC_20241105.zip",
+       "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+       "to": "dl/ghidra.zip"}
+    ],
     "steps": [["sh", "{dir}/install.sh"]],
     "verify": ["{dir}/ghidra/support/analyzeHeadless", "-help"]
   },
@@ -1586,12 +2094,34 @@ steps download the tool's own release, and whose verbs run it.
   "verbs": {
     "analyze": {"about": "Decompile a binary headless, the results into dist/.", "usage": "FILE",
                 "run": ["{dir}/ghidra/support/analyzeHeadless", "{dist}", "proj", "-import", "{args}"]}
-  }
+  },
+  "use": [
+    {"about": "Imports a small file into a new project.",
+     "files": {"blob.txt": "not much of a binary\n"},
+     "run": ["{dir}/ghidra/support/analyzeHeadless", ".", "proj", "-import", "blob.txt",
+             "-loader", "BinaryLoader", "-processor", "x86:LE:64:default", "-noanalysis"]}
+  ]
 }
 ```
 
-`install.sh` beside it fetches the release archive and unpacks it into the
-pack's directory. Upload the two files as a zip, or keep them in a
-repository of your own; a pack whose install needs no script of its own
-can be pasted as its `bbtool.json` alone. A session then has
-`aerie tool ghidra analyze FILE`, and nothing else of the tool's.
+The sha256 above is a stand-in, sixty-four zeros: put in its place what
+`sha256sum` prints for the file you downloaded from the maker's release
+page, and an install that is answered any other file stops there. The
+address, the version in it and the tool's own options are the maker's to
+change, so check them against the release you pin. `install.sh` beside
+the manifest unpacks what was fetched, with no network:
+
+```sh
+#!/bin/sh
+set -eu
+d="$(dirname "$0")"
+unzip -q "$d/dl/ghidra.zip" -d "$d"
+mv "$d"/ghidra_*_PUBLIC "$d/ghidra"
+rm "$d/dl/ghidra.zip"
+```
+
+Keep the two files in a git repository of your own and add it with **Add
+your own**. A session then has `aerie tool ghidra analyze FILE`, and
+nothing else of the tool's. A tool that needs something else on the node
+to run (here a Java runtime) says so in its guidance, or names the system
+packages that bring it under `system`.

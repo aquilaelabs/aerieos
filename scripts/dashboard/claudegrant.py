@@ -107,9 +107,13 @@ def nodes_of(home, agent=""):
     on = d.get("nodes")
     # A record from when the plan was the account's carries it beside the
     # nodes: read from there once, and each node's next report writes its own.
+    # ...and `refused` where the agent's own program, asked with the sign-in
+    # open, said it is not signed in: the files still name the account, and
+    # the provider no longer takes what they hold.
     return {str(k): {"email": str(v.get("email") or ""),
                      "plan": str(v.get("plan") or d.get("plan") or ""),
-                     "at": int(v.get("at") or 0)}
+                     "at": int(v.get("at") or 0),
+                     **({"refused": True} if v.get("refused") else {})}
             for k, v in (on.items() if isinstance(on, dict) else [])
             if isinstance(v, dict) and v.get("email")}
 
@@ -120,11 +124,19 @@ def on(home, node_id, agent=""):
     return nodes_of(home, agent).get(str(node_id or ""), {})
 
 
-def report(home, node_id, email, plan="", signed_in=True, agent=""):
+def report(home, node_id, email, plan="", signed_in=True, agent="", program="", kept_at=0):
     """A node saying what this account is signed in as there, or that it is
     not. {ok, plan} or {error}. An empty plan leaves a stored one be, and
     the answer carries what is stored: the plan is asked of Claude Code only
-    when the controller has none, which is once after a sign-in."""
+    when the controller has none, which is once after a sign-in.
+
+    `program` is the agent's own program's word where it was asked with
+    the sign-in open: "no" marks the node's sign-in refused (the files name
+    an account the provider no longer takes), kept with when the sign-in's
+    file was last written (`kept_at`); "yes" takes the mark off. A report
+    read from the files alone says nothing of it either way, so the mark
+    stands until the program says yes or the file is written again (a new
+    sign-in), and the answer says `refused` while it does."""
     if not home:
         return {"error": "this account has no home here"}
     if not node_id:
@@ -148,9 +160,15 @@ def report(home, node_id, email, plan="", signed_in=True, agent=""):
     kept = str(was.get("plan") or d.get("plan") or "") if str(was.get("email") or "").lower() == email.lower() else ""
     row = {"email": email, "plan": " ".join(str(plan or "").split())[:40] or kept,
            "at": int(time.time())}
+    kept_at = kept_at if isinstance(kept_at, int) and kept_at > 0 else 0
+    same = str(was.get("email") or "").lower() == email.lower()
+    if program == "no":
+        row["refused"] = kept_at or int(was.get("refused") or 0) or 1
+    elif program != "yes" and same and was.get("refused") and not (kept_at and kept_at > int(was["refused"])):
+        row["refused"] = int(was["refused"])
     rows[str(node_id)] = row
     _write(home, {"nodes": dict(list(rows.items())[:MAX_NODES])}, agent)
-    return {"ok": True, "plan": row["plan"]}
+    return {"ok": True, "plan": row["plan"], **({"refused": True} if row.get("refused") else {})}
 
 
 def emails_of(home):

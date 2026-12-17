@@ -5,6 +5,7 @@ session may set."""
 import copy
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -310,6 +311,40 @@ class APluginAgent(unittest.TestCase):
 
     def setUp(self):
         self.h = load_hook()
+
+    def test_a_router_id_that_is_no_plain_word_is_left_out_of_the_launcher(self):
+        # The ids are written into a line a shell reads at exec.
+        bad = ['x"; touch /tmp/owned; "', "a b", "$(id)", "`id`", "ok/model-1"]
+        with mock.patch.dict(os.environ, {"AERIE_ROUTER_MODELS": json.dumps([{"id": m} for m in bad]), "AERIE_ROUTER_KEY": "k"}):
+            lines = self.h.launch_lines("open", "/c", "/t")
+        self.assertIn('case " ok/model-1 " in', lines)
+        for m in bad[:-1]:
+            self.assertNotIn(m, lines, m)
+        with tempfile.NamedTemporaryFile("w", suffix=".sh") as f:
+            f.write("extra=()\n" + lines)
+            f.flush()
+            self.assertEqual(subprocess.run(["bash", "-n", f.name], capture_output=True, check=False).returncode, 0)
+
+    def test_a_way_of_taking_the_briefing_this_build_lacks_is_said_in_the_terminal(self):
+        import agentwords
+        self.assertEqual(self.h._BRIEFING_HOWS, agentwords.BRIEFING)
+        row = dict(self.h.agentids.row("claude"))
+        odd = {**row, "launch": {**row["launch"], "briefing": {"how": "pipe-from-later"}}}
+        with mock.patch.object(self.h.agentids, "row", lambda _a: odd):
+            lines = self.h.launch_lines("claude", "/c", "/t")
+        self.assertIn("does not know how Claude takes its briefing (pipe-from-later)", lines)
+        self.assertNotIn("does not know how", self.h.launch_lines("claude", "/c", "/t"))
+
+    def test_a_space_s_agent_with_no_model_listed_still_writes_a_launcher_a_shell_reads(self):
+        row = dict(self.h.agentids.row("claude"))
+        with mock.patch.object(self.h.agentids, "row", lambda _a: {**row, "models": [], "efforts": []}):
+            lines = self.h.launch_lines("claude", "/c", "/t")
+        self.assertNotIn(" in )", lines)
+        with tempfile.NamedTemporaryFile("w", suffix=".sh") as f:
+            f.write("extra=()\n" + lines)
+            f.flush()
+            r = subprocess.run(["bash", "-n", f.name], capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_its_model_rides_its_config_variable_and_its_server_is_its_own(self):
         with mock.patch.dict(os.environ, {"AERIE_ROUTER_MODELS": json.dumps([{"id": "qwen/coder-7b"}, {"id": "m2"}]),
@@ -670,6 +705,32 @@ class AProtocolNobodyHasMet(unittest.TestCase):
         Path(self.home, ".otter", "logs", "s-1.jsonl").write_text("{}\n")
         self.call("stop", {"ctx": ctx, "again": True})
         self.assertTrue(Path(self.home, ".claude", "projects", "-w-p", "otter", "s-1.jsonl").exists(), "its conversation kept by the id its path names")
+
+
+
+
+class AlreadyResumes(unittest.TestCase):
+    """The launcher's check for a command that goes on with a conversation
+    already reads the agent's own resume word, so a respawn of a session
+    resumed by --session or --conversation adds no second way to go on."""
+
+    def said(self, flag, *words):
+        src = (Path(__file__).resolve().parents[1] / "bb-tty").read_text()
+        loop = src[src.index('    local rw="${AGENT_RESUME_FLAG:-}"'):]
+        loop = loop[:loop.index("    done\n") + len("    done\n")]
+        script = f'f() {{ local base_resumes=0 a\n{loop}echo "$base_resumes"; }}\nf "$@"\n'
+        return subprocess.run(["bash", "-c", script, "x", *words], env=dict(os.environ, AGENT_RESUME_FLAG=flag),
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_each_agent_s_own_word_counts(self):
+        self.assertEqual(self.said("--session", "opencode", "--session", "ses_1"), "1")
+        self.assertEqual(self.said("--conversation", "agy", "--conversation=abc"), "1")
+        self.assertEqual(self.said("--resume", "claude", "--resume", "id"), "1")
+        self.assertEqual(self.said("resume", "codex", "resume", "id"), "1")
+
+    def test_a_new_session_s_command_does_not(self):
+        self.assertEqual(self.said("--session", "opencode", "--standalone"), "0")
+        self.assertEqual(self.said("", "kite", "--model", "k1"), "0")
 
 
 if __name__ == "__main__":

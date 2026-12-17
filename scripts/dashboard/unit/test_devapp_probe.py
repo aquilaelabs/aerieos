@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import devactions  # noqa: E402
@@ -93,6 +94,35 @@ class Probe(unittest.TestCase):
         out, code = devactions.probe("tl", "site", {}, "session:tl")
         self.assertEqual(code, 400)
         self.assertIn("publishes no TCP port", out["error"])
+
+    def test_a_service_on_the_machine_s_own_network_is_asked_on_the_ports_it_holds(self):
+        import nginxproxy  # noqa: PLC0415
+        import services  # noqa: PLC0415
+        LocalQueue.asked.clear()
+        with mock.patch.object(devactions, "state_ports", lambda project, instance: []), \
+                mock.patch.object(devactions, "running_ports", lambda project, instance: []), \
+                mock.patch.object(services, "container_names", lambda nid: {"tl": "nginx"}):
+            out, code = devactions.probe("tl", "site", {}, "session:tl")
+        self.assertEqual(code, 200, out)
+        self.assertEqual(LocalQueue.asked[-1][2], list(nginxproxy.HOST_PORTS))
+
+    def test_an_app_on_the_machine_s_own_network_is_asked_on_the_port_its_entry_names(self):
+        import containers  # noqa: PLC0415
+        import nasapps  # noqa: PLC0415
+        LocalQueue.asked.clear()
+        with mock.patch.object(devactions, "state_ports", lambda project, instance: []), \
+                mock.patch.object(devactions, "running_ports", lambda project, instance: []), \
+                mock.patch.object(containers, "app_of", lambda name: {"id": "kite", "fields": []}), \
+                mock.patch.object(nasapps, "_all", lambda: {"kite": {"network": "host", "port": 8123}}):
+            out, code = devactions.probe("tl", "site", {}, "session:tl")
+        self.assertEqual(code, 400, "an instance beside the app's own is not the app")
+        with mock.patch.object(devactions, "state_ports", lambda project, instance: []), \
+                mock.patch.object(devactions, "running_ports", lambda project, instance: []), \
+                mock.patch.object(containers, "app_of", lambda name: {"id": "kite", "fields": []}), \
+                mock.patch.object(nasapps, "_all", lambda: {"kite": {"network": "host", "port": 8123}}):
+            out, code = devactions.probe("tl", devapp.MAIN, {}, "session:tl")
+        self.assertEqual(code, 200, out)
+        self.assertEqual(LocalQueue.asked[-1][2], [8123])
 
     def test_a_hosting_node_takes_this_program_and_no_other(self):
         self.assertTrue(nodes.host_exec_ok("exec", {"argv": ["python3", "-c", nodes.PROBE, "/", "9090"]}))

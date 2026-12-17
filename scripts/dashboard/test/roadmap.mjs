@@ -312,6 +312,13 @@ await page.dispatchEvent(`#roadmapList .roadmap[data-id="${mine.id}"] .go`, 'cli
 await quietFor(200);
 ok(await page.$('.sendbox') === null,
    '...and no box opens, because there is nothing it could honestly send');
+// An approval on the notebook reloads every view: the staged row stays on
+// screen, and what was read becomes what Revert puts back.
+await page.evaluate(() => notebooks.get('alpha').reload());
+await quietFor(300);
+ok(await page.$$eval('#roadmapList .txt', ts => ts.some(t => t.textContent.includes('staged, deliberately')))
+   && /unsaved/.test(await page.$eval('#roadmapMoved', h => h.textContent)),
+   '...and a reload of the list while it is staged keeps the staged row on screen');
 
 const nd = page.dialogs.length;
 await nbGo(page, 'briefing');
@@ -545,65 +552,46 @@ await section("a box on its way in is clipped, never scrolled", async () => {
     box.scrollTop = 40;
     const top = box.scrollTop;
     box.getAnimations().forEach(a => a.finish());
-    return new Promise(done => setTimeout(() => {
-      const after = getComputedStyle(box).overflowY;
-      box.remove();
-      done({ folding, clip, top, after });
-    }, 50));
+    // The fold lets go on its finish event, which a browser sends with its
+    // next frame rather than at once: waited for, up to two seconds, rather
+    // than read a fixed moment later, which a busy WebKit page outran.
+    return new Promise(done => {
+      const t0 = performance.now();
+      const look = () => {
+        const after = getComputedStyle(box).overflowY;
+        if (after === 'clip' && performance.now() - t0 < 2000) return void setTimeout(look, 20);
+        box.remove();
+        done({ folding, clip, top, after });
+      };
+      look();
+    });
   });
   ok(got.folding && got.clip === 'clip' && got.top === 0 && got.after === 'visible',
      `a box on its way in is clipped and cannot be scrolled, and lets go once in (${JSON.stringify(got)})`);
 });
 
 // ---- dropping one step out of a plan -----------------------------------
-// With the reason it went. Nothing here can be undone, so the note is the
-// only thing standing between a dropped line and somebody adding it back,
-// and it is optional, because a reason demanded is a reason typed as "x".
+// At once, with Undo on the toast: the drop is staged like any change, the
+// toast's Undo takes it back off the stage, and once saved History's Undo
+// puts it back.
+const stepRows = () => page.evaluate(() => [...document.querySelectorAll('#roadmapList .roadmap[data-step]')].length);
+await rowOpen(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"]`);
+const rowsBefore = await stepRows(), dialogsBefore = page.dialogs.length;
+await page.click(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"] .rm`);
+ok(!(await page.$(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"] + .dropbox`)) && page.dialogs.length === dialogsBefore,
+   'the bin asks nothing first');
+await page.waitForFunction(n => document.querySelectorAll('#roadmapList .roadmap[data-step]').length === n - 1, rowsBefore, { timeout: 10000 });
+ok(read().projects.alpha.find(r => String(r.id) === c1.id).steps.length === 2,
+   '...and the step is off the screen before it is off the disk, like every other change the panel makes');
+await page.waitForSelector('#toast .tst .tundo', { timeout: 10000 });
+await page.click('#toast .tst:has-text("dropped step 1") .tundo');
+await page.waitForFunction(n => document.querySelectorAll('#roadmapList .roadmap[data-step]').length === n, rowsBefore, { timeout: 10000 });
+ok(!/unsaved/.test(await page.$eval('#roadmapMoved', h => h.textContent)), 'the toast\'s Undo takes the drop back off the stage');
 await rowOpen(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"]`);
 await page.click(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"] .rm`);
-// The row's own box, the one right under it (as the reword's).
-const dropBox = `#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"] + .dropbox`;
-await page.waitForSelector(dropBox, { timeout: 10000 });
-ok(await page.$$eval('#roadmapList .roadmap', ts => ts.length) > 0
-   && read().projects.alpha.find(r => String(r.id) === c1.id).steps.length === 2,
-   'the bin asks in place, and nothing has gone while it is asking');
-ok(await page.evaluate(() => document.activeElement?.tagName !== 'INPUT'),
-   '...without the cursor in the field, like every other box in this window');
-await page.click(`${dropBox} .stop`);
-// Waited for rather than read in the same breath as the click, which a
-// loaded box lost once; a Cancel that never closes the box still
-// fails here, and the line says which half it was. Still open, what the
-// page holds is said and Cancel is pressed once more.
-await section("Waited for rather than read in the same breath as the click, which a", async () => {
-  const gone = () => page.waitForSelector(dropBox, { state: 'detached', timeout: 5000 }).then(() => true, () => false);
-  let shut = await gone();
-  if (!shut){
-    console.log(`[B415] the drop box was still open after Cancel was pressed, pressed again: ${JSON.stringify(await page.evaluate(b => {
-      const mine = document.querySelector(b), btn = mine?.querySelector('.stop'), r = btn?.getBoundingClientRect();
-      const at = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
-      return { boxes: document.querySelectorAll('.dropbox').length, wired: !!btn?.onclick,
-               folding: !!mine?.getAnimations().some(a => a.playState === 'running'), hit: at ? `${at.tagName}.${at.className}` : null };
-    }, dropBox))}`);
-    await page.click(`${dropBox} .stop`);
-    shut = await gone();
-  }
-  const steps = read().projects.alpha.find(r => String(r.id) === c1.id).steps.length;
-  ok(shut && steps === 2,
-     `Cancel closes it and drops nothing (the box ${shut ? 'closed' : 'is still open'}, ${steps} steps on disk)`);
-});
-
-await rowOpen(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"]`);
-
-await page.click(`#roadmapList .roadmap[data-id="${c1.id}"][data-step="0"] .rm`);
-await page.waitForSelector('.dropbox textarea', { timeout: 10000 });
-await page.fill('.dropbox textarea', 'the select is gone, nothing to widen');
-await page.click('.dropbox .danger');
 await page.waitForFunction(() => document.querySelectorAll('#roadmapList .roadmap[data-step="0"]').length === 1
   && document.querySelectorAll('#roadmapList .roadmap[data-step="1"]').length === 0,
   { timeout: 10000 });
-ok(read().projects.alpha.find(r => String(r.id) === c1.id).steps.length === 2,
-   '...and it is off the screen before it is off the disk, like every other '
-   + 'change the panel makes');
 await saveList();
 items = await open();
 ok(!items.some(i => i.text === 'widen the select')
@@ -613,9 +601,7 @@ ok(items.find(i => i.text === 'then re-measure it').can,
    '...and what was behind it becomes the next in line');
 ok(read().projects.alpha.find(r => String(r.id) === c1.id).steps.length === 1,
    '...leaving the rest of the plan intact');
-ok(bbRoadmapEarly('history', '--find', 'nothing to widen')
-     .includes('why: the select is gone, nothing to widen'),
-   '...and the reason it went is in the log, findable by its own words');
+ok(/remove-step/.test(bbRoadmapEarly('history', '-n', '4')), '...and the drop is in the log, undoable from History');
 
 // ---- a session correcting a plan ---------------------------------------
 // A plan written last week can describe a design that has since moved.
@@ -797,12 +783,36 @@ ok(log.some(e => e.act === 'dropped' || e.act === 'dropped a step'),
 ok(log.some(e => e.act === 'added' && /make the picker wrap properly/.test(e.what)
                  && e.by.startsWith('you')),
    'the operator\'s own additions are in it too, marked as theirs');
+// ...and every line with an id has Undo (the one undo): a reword
+// taken back from its line, and the undo itself undone from its own.
+await page.keyboard.press('Escape');                       // the sheet shut, to read it again
+await page.waitForFunction(() => !document.querySelector('.modal.nbsheet:not([hidden])'), null, { timeout: 10000 });
+const und = await post({ action: 'add', project: 'alpha', text: 'a line to take back' });
+const undId = und.body.item.id;
+await post({ action: 'edit', project: 'alpha', id: undId, text: 'a line reworded' });
+await page.click('#roadmapLog');
+await page.waitForSelector('#roadmapHist .hist .hundo', { timeout: 10000 });
+await page.click('#roadmapHist .hist:has(.hundo) .hundo');
+ok(await until(async () => read().projects.alpha.find(r => r.id === undId)?.text === 'a line to take back', 15000),
+   'Undo on a History line takes the change back');
+const undoneSaid = await page.waitForFunction(() => [...document.querySelectorAll('#toast .tmsg')].map(t => t.textContent)
+  .find(t => /^Undone: /.test(t)), null, { timeout: 10000 }).then(h => h.jsonValue(), () => '');
+ok(/^Undone: reworded R\d+ · a line/.test(undoneSaid) && !/R-[0-9a-f]/.test(undoneSaid),
+   `...and its toast says what the row said, not the event's id (${undoneSaid})`);
+await page.waitForFunction(() => /Undo the undo/.test(document.querySelector('#roadmapHist .hist .hundo')?.textContent || ''),
+                           null, { timeout: 15000 });
+await page.click('#roadmapHist .hist .hundo');
+ok(await until(async () => read().projects.alpha.find(r => r.id === undId)?.text === 'a line reworded', 15000),
+   '...and the undo, a line of its own, is undone the same way');
 ok(log.some(e => e.act === 'sent'),
    '...and so is every handover, which is the record of what a session was asked');
 
 // Narrowing it, because a session reading this pays for every line of it and
 // the operator scrolling a phone pays too. The search reads the words, what a
 // line used to say, and the reason it went.
+// A drop with its reason, as a session's aerie roadmap step rm gives one.
+bbRoadmapEarly('step', 'add', c1.id, 'a line to drop again');
+bbRoadmapEarly('step', 'rm', c1.id, String(read().projects.alpha.find(r => String(r.id) === c1.id).steps.length), 'nothing to widen');
 await page.fill('#histFind', 'nothing to widen');
 await page.waitForFunction(() => document.querySelectorAll('#roadmapHist .hist').length === 1,
                            { timeout: 10000 });
@@ -836,6 +846,20 @@ await answered;
 const widened = await page.waitForFunction(n => document.querySelectorAll('#roadmapHist .hist').length >= n,
                                            before, { timeout: 10000 }).then(() => true, () => false);
 ok(widened, '...and widening it to all time brings back at least as much');
+// An empty History names what narrowed it: a search, a window, or both,
+// never "clear the search" when nothing was searched.
+const narrowedSaid = await page.evaluate(() => {
+  const when = v => { const s = document.createElement('select');
+    s.innerHTML = '<option value="0">all time</option><option value="1">today</option><option value="7">7 days</option>';
+    s.value = v; return s; };
+  const find = v => ({ value: v });
+  return [histNarrowed(find(''), when('7')), histNarrowed(find('x'), when('0')),
+          histNarrowed(find('x'), when('1')), histNarrowed(find(''), when('0'))];
+});
+ok(narrowedSaid[0] === 'Nothing changed in the last 7 days. Widen the window to see older changes.'
+   && /^Nothing in the log matches that search\. Clear it/.test(narrowedSaid[1])
+   && /^Nothing today matches that search\. Widen the window, or clear the search\.$/.test(narrowedSaid[2])
+   && narrowedSaid[3] === '', `an empty History names what narrowed it (${JSON.stringify(narrowedSaid)})`);
 
 // It opens OVER the list rather than in place of it: the line you wanted to
 // read the log against is still there behind, and the send box is put away
@@ -1031,17 +1055,15 @@ execFileSync('tmux', ['send-keys', '-t', 'claude-alpha', 'Enter']);
 // ---- dropping ----------------------------------------------------------
 await rowOpen(`#roadmapList .roadmap[data-id="${mine.id}"][data-step="-1"]`);
 await page.click(`#roadmapList .roadmap[data-id="${mine.id}"][data-step="-1"] .rm`);
-await page.waitForSelector('.dropbox', { timeout: 10000 });
-ok(read().projects.alpha.some(r => String(r.id) === mine.id),
-   'the bin asks first; it is one of the two ways anything leaves');
-await page.click('.dropbox .danger');
 await page.waitForFunction(id => !document.querySelector(`#roadmapList .roadmap[data-id="${id}"]`),
                            mine.id, { timeout: 10000 });
+ok(read().projects.alpha.some(r => String(r.id) === mine.id),
+   'the bin takes it off the screen at once, staged: it is one of the two ways anything leaves');
 await saveList();
 ok(!read().projects.alpha.some(r => String(r.id) === mine.id),
    '...and takes it off for good');
 ok(/remove\s+R\d+\s+delete a space/.test(bbRoadmapEarly('history', '-n', '4')),
-   '...into the log, with or without a reason typed into the box');
+   '...into the log, undoable from History');
 
 // ---- finishing one -------------------------------------------------------
 // A session says a thing is done through bb; a person, with Done on its row
@@ -1330,6 +1352,9 @@ await rewordSave(rw);
 await page.waitForFunction(id => document.querySelector(
   `#roadmapList .roadmap[data-id="${id}"][data-step="0"] .txt`)?.textContent
   === 'first, widen it a lot', plainId, { timeout: patience(20000) });
+// Saved: a staged rewording stays staged until Save or Revert, a reload of
+// the list included (it was left staged here, and a reload used to drop it).
+await saveList();
 
 // ...and the step field has a way out that is not the Escape key a phone
 // keyboard does not have.
@@ -1451,8 +1476,6 @@ await page.waitForFunction(id => document.querySelector(
   === 'a wording nobody asked for', plainId, { timeout: patience(20000) });   // late under load
 await rowOpen(`#roadmapList .roadmap[data-id="${plainId}"][data-step="0"]`);
 await page.click(`#roadmapList .roadmap[data-id="${plainId}"][data-step="0"] .rm`);
-await page.waitForSelector('.dropbox .danger', { timeout: 10000 });
-await page.click('.dropbox .danger');
 await page.waitForFunction(id => document.querySelectorAll(
   `#roadmapList .grp:has(.roadmap[data-id="${id}"]) .roadmap.step`).length === 1,
   plainId, { timeout: 10000 });
@@ -1870,7 +1893,7 @@ ok(drawn.find(d => d.step === '1').can && /finished this/.test(drawn.find(d => d
    '...and the done step stays sendable, worded as the override it would be');
 ok(/2\. fit the widget  \(done\)/.test(bbRoadmapEarly('show', widget.id)) && !/fit the widget/.test(bbRoadmapEarly('--prompt')),
    'show marks it done rather than sent, and the session prompt carries no step');
-ok(/done-step.*step 2 of R\d+  fit the widget/.test(bbRoadmapEarly('history', '-n', '3'))
+ok(/done-step.*step 2 (?:\(R\d+\.\d+\) )?of R\d+  fit the widget/.test(bbRoadmapEarly('history', '-n', '3'))
    && /why: told in chat/.test(bbRoadmapEarly('history', '-n', '3')),
    '...and the log records who finished what, with the note');
 // Send step 1, then mark it done: done wins over sent for the frontier.
@@ -1898,7 +1921,7 @@ ok(!(await open()).some(i => i.text === 'ship the widget'),
    '...and the item is off the list');
 await section("into the history as done, beside the step that finished it", async () => {
   const log = bbRoadmapEarly('history', '-n', '3');
-  ok(/done-step.*step 3 of R\d+  paint it/.test(log) && new RegExp(`done +R${widget.id}  ship the widget`).test(log),
+  ok(/done-step.*step 3 (?:\(R\d+\.\d+\) )?of R\d+  paint it/.test(log) && new RegExp(`done +R${widget.id}  ship the widget`).test(log),
      '...into the history as done, beside the step that finished it');
 });
 ok(/nothing dropped as R\d+ is in the history/.test(refusedBy('restore', widget.id)),
@@ -1933,16 +1956,18 @@ bbRoadmapEarly('rm', dropped.id, 'dropped again, for the pane');
 await page.evaluate(() => notebooks.get('alpha').reload());
 await page.waitForFunction(id => !document.querySelector(`#roadmapList .roadmap[data-id="${id}"]`), dropped.id);
 if (!(await page.$eval('#roadmapLog', b => b.classList.contains('on')))) await page.click('#roadmapLog');
-await page.waitForFunction(id => document.querySelector(`#roadmapHist .hput[data-id="${id}"]`), dropped.id,
-                           { timeout: 20000 });
-ok(true, 'the history pane offers Put back on the dropped row');
-await page.click(`#roadmapHist .hput[data-id="${dropped.id}"]`);
+// The drop is a change with an id like any other, so its line has the one
+// Undo, which puts the row back as Put back did.
+const dropLine = `#roadmapHist .hist:has(.act:text-is("dropped")):has-text("a line dropped by mistake") .hundo`;
+await page.waitForSelector(dropLine, { timeout: 20000 });
+ok(true, 'the history pane offers Undo on the dropped row');
+await page.click(dropLine);
 await page.waitForFunction(id => document.querySelector(`#roadmapList .roadmap[data-id="${id}"]`), dropped.id,
                            { timeout: 20000 });
-await page.waitForFunction(id => !document.querySelector(`#roadmapHist .hput[data-id="${id}"]`), dropped.id,
-                           { timeout: 20000 });
+await page.waitForFunction(() => /Undo the undo/.test(document.querySelector('#roadmapHist .hist .hundo')?.textContent || ''),
+                           null, { timeout: 20000 });
 ok((await open()).filter(i => i.id === String(dropped.id)).length === 3,
-   '...and one press brings the plan back, both steps under it, and the button goes with it');
+   '...and one press brings the plan back, both steps under it, and the undo is a line of its own');
 await page.click('#sheetClose');
 await page.waitForFunction(() => document.querySelector('.nbsheet').hidden, { timeout: 10000 });
 

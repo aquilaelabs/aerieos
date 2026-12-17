@@ -26,6 +26,7 @@ Store: designs.json, {project: {"language": {...}, "next": n, "pages":
 are staged in the notebook and land as one save of the whole record.
 """
 import json
+import os
 import re
 import threading
 import time
@@ -42,6 +43,7 @@ from records import design_slug as _slug  # noqa: E402
 
 WORKSPACE = None
 FILE = None
+LOG_FILE = None   # design-log.json beside it, from configure()
 write_json = None
 git_env = None
 
@@ -337,6 +339,7 @@ _HEX = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 
 def configure(*, workspace, state, write_json, git_env=None):
     globals().update(WORKSPACE=Path(workspace), FILE=Path(state) / "designs.json",
+                     LOG_FILE=Path(state) / "design-log.json",
                      write_json=write_json, git_env=git_env)
     # The approval queue (roadmap #27): a session's save under ask waits
     # for the operator, who approves it on the notebook, and it lands then.
@@ -349,6 +352,9 @@ def replay(project, verb, args):
     if verb != "save":
         return {"error": f"nothing to replay for design {verb}"}
     r, st = save(project, args if isinstance(args, dict) else {}, agents.SESSION_WORD)
+    if r.get("conflict"):
+        return {"error": "the design was saved by somebody else after this was asked: "
+                         "the session saves it again over what is there now"}
     return r if st == 200 else {"error": r.get("error") or "the save failed"}
 
 
@@ -359,6 +365,17 @@ def _load():
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError, TypeError):
         return {}
+
+
+def _rev(d, project):
+    """The stored record's revision: a digest of it as stored, so any save
+    moves it and nothing else does. A save that names the revision it read
+    is refused once another has landed since, which is how the design joins
+    the other parts of the notebook: before it, a tab's save, or a session's
+    held save approved later, replaced everything saved since unasked."""
+    import hashlib
+    raw = json.dumps(d.get(project) or {}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 def _record(d, project):
@@ -866,7 +883,8 @@ def view(project):
     state. Whether a session is running to send to is the page's poll."""
     rec = _record(_load(), project)
     return {"language": rec["language"], "pages": rec["pages"], "presets": presets(),
-            "file": _file_state(project, rec), "by": rec["by"], "at": rec["at"]}
+            "file": _file_state(project, rec), "by": rec["by"], "at": rec["at"],
+            "rev": _rev(_load(), project)}
 
 
 # ---- the words ------------------------------------------------------------------
@@ -1293,6 +1311,12 @@ def save(project, req, who=""):
     lang = _clean_language(req.get("language") or {})
     with statefile.locked(FILE):
         d = _load()
+        cur = _rev(d, project)
+        if req.get("rev") not in (None, "") and str(req.get("rev")) != cur:
+            now = _record(d, project)
+            return {"conflict": {"rev": cur, "by": now["by"], "at": now["at"],
+                                 "current": {"language": now["language"], "pages": now["pages"]}},
+                    "error": "the design changed while you had it open: somebody else saved it"}, 200
         rec = _record(d, project)
         # A new page's id is past every id on the list as well as the
         # counter: a page saved with an id of its own, past the
@@ -1309,10 +1333,96 @@ def save(project, req, who=""):
             if p["id"] in seen:
                 return {"error": "two pages carry one id"}, 400
             seen.add(p["id"])
+        prev = d.get(project)
         d[project] = {"language": lang, "pages": pages, "next": nxt,
                       "by": str(who or ""), "at": int(time.time())}
         write_json(FILE, d)
-    return {"ok": True, "language": lang, "pages": pages}, 200
+        rev = _rev(d, project)
+        _log(project, who, {"act": "save", "text": _summary(lang, pages)}, prev)
+    return {"ok": True, "language": lang, "pages": pages, "rev": rev}, 200
+
+
+# ---- its log and its undo ------------------------------------------------------
+# The design had no log: a save replaced the whole record and nothing said
+# who, when or what was there before. Kept beside it in a file of its own
+# (the record file is keyed by space), each save an event with its id (D-...)
+# and the record as it stood, so the last save is taken back by its id like
+# any change to the notebook.
+MAX_LOG = 100
+KEEP_BEFORE = 20
+
+
+def _summary(lang, pages):
+    themes = lang.get("themes") or []
+    return (f"{len(themes)} theme{'' if len(themes) == 1 else 's'}, "
+            f"{len(pages)} page{'' if len(pages) == 1 else 's'}")
+
+
+def _log_load():
+    try:
+        with open(LOG_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _log(project, who, ev, before):
+    """One event, with the record as it stood before: called inside the
+    design's lock, after its write."""
+    import secrets
+    d = _log_load()
+    h = d.setdefault(project, [])
+    taken = {e.get("eid") for e in h}
+    eid = ""
+    while not eid or eid in taken:
+        eid = f"D-{secrets.token_hex(3)}"
+    h.append({"at": int(time.time()), "by": agents.SESSION_WORD if who == agents.SESSION_WORD else "you",
+              "who": str(who or "") if who != agents.SESSION_WORD else "", **pending.replay_as(),
+              "eid": eid, "op": eid, "key": "design", **ev,
+              "before": {"rec": json.loads(json.dumps(before)) if isinstance(before, dict) else None}})
+    del h[:-MAX_LOG]
+    for e in h[:-KEEP_BEFORE]:
+        e.pop("before", None)
+    write_json(LOG_FILE, d)
+    return eid
+
+
+def history(project, limit=None):
+    """The design's saves, newest first, without the records they carry."""
+    with statefile.locked(FILE):
+        h = list(_log_load().get(project) or [])
+    out = [{k: v for k, v in e.items() if k != "before"} for e in reversed(h)]
+    return out[:limit] if limit else out
+
+
+def undo(project, eid, who="you"):
+    """Take back one save by its id: the record put back as it stood before
+    it, refused once another save landed since (putting it back would take
+    that one with it). The undo is a save of its own, logged, so it is
+    undone the same way. (payload, status)."""
+    with statefile.locked(FILE):
+        h = _log_load().get(project) or []
+        hit = next((i for i, e in enumerate(h) if e.get("eid") == eid), None)
+        if hit is None:
+            return {"error": f"no change {eid} in the design's log: aerie history lists them with their ids"}, 400
+        if not isinstance(h[hit].get("before"), dict):
+            return {"error": f"{eid} is older than the log keeps the design for: change it back by hand"}, 400
+        if hit != len(h) - 1:
+            later = h[-1]
+            return {"error": f"the design was saved after {eid}, by {later.get('who') or later.get('by', '')} "
+                             f"({later.get('eid', '')}): undo that first"}, 409
+        d = _load()
+        prev = d.get(project)
+        rec = h[hit]["before"]["rec"]
+        if rec is None:
+            d.pop(project, None)
+        else:
+            d[project] = rec
+        write_json(FILE, d)
+        now = _record(d, project)
+        new = _log(project, who, {"act": "undo", "text": _summary(now["language"], now["pages"]), "undoes": eid}, prev)
+    return {"ok": True, "undid": eid, "eid": new, "rev": _rev(_load(), project)}, 200
 
 
 def write_file(project, who=""):
@@ -1320,10 +1430,22 @@ def write_file(project, who=""):
     the session applying the design commits it with the work, and the Git
     view shows it changed until then. (payload, status)."""
     rec = _record(_load(), project)
-    p = WORKSPACE / project / FILE_PATH
+    top = WORKSPACE / project
+    p = top / FILE_PATH
+    # The tree is the repository's, and a pulled one may carry links: the
+    # file, or a folder on its way, that is a link is refused rather than
+    # written through, where it overwrote whatever the link named as the
+    # dashboard's own account. Written beside and renamed over, so a link
+    # made in between is replaced, never followed.
+    for part in [p, *[top / q for q in Path(FILE_PATH).parents if str(q) != "."]]:
+        if part.is_symlink():
+            return {"error": f"{part.relative_to(top)} is a link in this space's tree: "
+                             f"{FILE_PATH} is written as a file of its own"}, 409
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(file_text(rec), encoding="utf-8")
+        if not os.path.realpath(p.parent).startswith(os.path.realpath(top) + os.sep):
+            return {"error": f"{FILE_PATH} is outside this space's tree"}, 409
+        statefile.write_text(p, file_text(rec))
     except OSError as e:
         return {"error": f"could not write {FILE_PATH}: {e}"}, 500
     return {"ok": True, "path": FILE_PATH, "file": _file_state(project, rec)}, 200
@@ -1363,25 +1485,28 @@ def verb(project, req, who, session):
         # A session's save is the project's dial, Agents may: Add to the
         # design (auto lands it, ask holds it for the operator, deny refuses
         # it by name); a person's from the tab always lands.
-        if session and not pending.replaying():
-            g = pending.mode(project, "design")
-            if g == "deny":
-                return {"error": pending.refusal("design")}, 403
-            if g == "ask":
-                try:
-                    lang = _clean_language(req.get("language") or {})
-                    pages = [_clean_page(p, 0) for p in (req.get("pages") if isinstance(req.get("pages"), list) else [])]
-                except _Refused as e:
-                    return {"error": str(e)}, 400
-                names = ", ".join(t["name"] for t in lang["themes"])
-                nrules = sum(len(t.get("rules") or []) for t in lang["themes"]) + sum(len(p.get("rules") or []) for p in pages)
-                r = pending.hold(project, "design", "save",
-                                 {"language": req.get("language") or {}, "pages": req.get("pages") or []},
-                                 summary=f"the design: {len(lang['themes'])} theme{'' if len(lang['themes']) == 1 else 's'} ({names}), "
-                                         f"{nrules} rule{'' if nrules == 1 else 's'}, {len(pages)} page{'' if len(pages) == 1 else 's'}")
-                if r.get("error"):
-                    return r, 400
-                return {"ok": True, "held": r["held"]}, 202
+        if session and pending.mode(project, "design") == "ask" and not pending.replaying():
+            try:
+                lang = _clean_language(req.get("language") or {})
+                pages = [_clean_page(p, 0) for p in (req.get("pages") if isinstance(req.get("pages"), list) else [])]
+            except _Refused as e:
+                return {"error": str(e)}, 400
+            names = ", ".join(t["name"] for t in lang["themes"])
+            nrules = sum(len(t.get("rules") or []) for t in lang["themes"]) + sum(len(p.get("rules") or []) for p in pages)
+            summary = (f"the design: {len(lang['themes'])} theme{'' if len(lang['themes']) == 1 else 's'} ({names}), "
+                       f"{nrules} rule{'' if nrules == 1 else 's'}, {len(pages)} page{'' if len(pages) == 1 else 's'}")
+        else:
+            summary = "the design"
+        # The one gate (pending.gate): deny refuses, ask holds the save with
+        # the revision it was asked over, so approved after a person's save
+        # it is refused rather than put over theirs.
+        held = pending.gate(project, "design", agents.SESSION_WORD if session else "you", "save",
+                            {"language": req.get("language") or {}, "pages": req.get("pages") or [],
+                             "rev": str(req.get("rev") or "") or _rev(_load(), project)}, summary)
+        if held is not None:
+            if held.get("held"):
+                return {"ok": True, "held": held["held"]}, 202
+            return held, 403 if pending.mode(project, "design") == "deny" else 400
         return save(project, req, who)
     if act == "write":
         return write_file(project, who)
@@ -1398,8 +1523,8 @@ def text_for(project, which=""):
     if which == "list":
         return listing(project), ""
     if which == "json":
-        return json.dumps({"format": RECORD_FORMAT, "language": rec["language"], "pages": rec["pages"],
-                           "presets": presets()}, indent=1), ""
+        return json.dumps({"format": RECORD_FORMAT, "rev": _rev(_load(), project), "language": rec["language"],
+                           "pages": rec["pages"], "presets": presets()}, indent=1), ""
     if which == "file":
         return file_text(rec), ""
     if which == "schema":

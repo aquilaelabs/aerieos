@@ -61,6 +61,15 @@ class PackAgent(unittest.TestCase):
         self.assertIn("hello from a pack's agent", said)
         self.assertIn("hello back", said)
 
+    def test_an_agent_whose_conversation_was_not_found_is_said(self):
+        self.packs[:] = [("dunlin", "Dunlin", DUNLIN)]
+        self.assertEqual(transcripts.unfound("u_00000001", "web"), {})
+        tree = transcripts.WORKTREES / "web" / "u_00000001-dunlin"
+        d = self.tmp / "home" / transcripts._slug(tree) / "dunlin"
+        (d / "unfound.json").write_text(json.dumps({"expected": "~/.dunlin/x.jsonl", "at": 5}))
+        self.assertEqual(transcripts.unfound("u_00000001", "web"), {"dunlin": {"expected": "~/.dunlin/x.jsonl", "at": 5}})
+        self.assertEqual([r["id"] for r in transcripts.mine("u_00000001", ["web"])], ["conv-1"], "the note is no conversation")
+
     def test_a_conversation_whose_id_has_an_underscore_is_found_and_a_path_never(self):
         self.packs[:] = [("dunlin", "Dunlin", DUNLIN)]
         tree = transcripts.WORKTREES / "web" / "u_00000001-dunlin"
@@ -110,6 +119,50 @@ class OpenCodeExport(unittest.TestCase):
         got = self.read(doc)
         self.assertEqual(got[0][:2], ("you", "hello"))
         self.assertEqual(got[1][1:], ("hi back", [("bash: $ ls", "a\n")]))
+
+
+    def test_a_long_export_shows_its_newest_messages(self):
+        # One document on one line: its tail is by message, where a seek
+        # into the line would skip the whole conversation.
+        doc = {"info": {"id": "ses_a"}, "messages": [
+            {"id": f"msg_{n}", "type": "user", "text": f"turn {n} " + "x" * 200} for n in range(40)]}
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        f = d / "x.jsonl"
+        f.write_text(json.dumps(doc) + "\n")
+        got, partial = transcripts._agent_turns(f, "open", None, f.stat().st_size // 4)
+        self.assertTrue(partial)
+        self.assertEqual(len(got), 10)
+        self.assertTrue(got[-1]["text"].startswith("turn 39 "))
+
+
+class StepsLog(unittest.TestCase):
+    """A log written one row a step (agent.log steps, Gemini's Antigravity):
+    the person's words out of <USER_REQUEST>, the model's reply with its tool
+    calls, and each result after it matched to its call in order."""
+
+    def test_read_as_turns(self):
+        was = agents.pack_source
+        self.addCleanup(lambda: setattr(agents, "pack_source", was))
+        agents.pack_source = lambda: (("gemini", "Gemini", {**DUNLIN, "log": "steps"}),)
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        f = d / "transcript.jsonl"
+        rows = [
+            {"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "created_at": "2026-12-12T18:58:52Z",
+             "content": "<USER_REQUEST>\ncan you fix the bugs\n</USER_REQUEST>\n<ADDITIONAL_METADATA>x</ADDITIONAL_METADATA>"},
+            {"step_index": 1, "source": "SYSTEM_SDK", "type": "SYSTEM_MESSAGE", "content": "the briefing"},
+            {"step_index": 2, "source": "MODEL", "type": "PLANNER_RESPONSE", "content": "Looking at them.",
+             "tool_calls": [{"name": "run_command", "args": {"CommandLine": "aerie bug"}},
+                            {"name": "run_command", "args": {"CommandLine": "aerie status"}}]},
+            {"step_index": 3, "source": "MODEL", "type": "GENERIC", "content": "one bug open"},
+            {"step_index": 4, "source": "MODEL", "type": "GENERIC", "content": "a node"},
+        ]
+        f.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        got, _partial = transcripts._agent_turns(f, "gemini", None, 0)
+        said = [(t["who"], t["text"], [c["result"] for c in t["tools"]]) for t in got]
+        self.assertEqual(said[0][:2], ("you", "can you fix the bugs"))
+        self.assertEqual(said[1], ("claude", "Looking at them.", ["one bug open", "a node"]))
 
 
 if __name__ == "__main__":

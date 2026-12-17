@@ -250,7 +250,7 @@ class NodeState(unittest.TestCase):
         self.assertIn("no jdk", signing.listing("app")[0]["node_why"])
         self.assertEqual(signing.listing("app")[0]["node"], "bb-sandbox")
         self.n["live"] = False
-        self.assertIn("app's node bb-sandbox is offline", self.said())
+        self.assertIn("app's node bb-sandbox is not answering", self.said())
         self.n["live"], self.n["state"] = True, "draining"
         self.assertIn("is draining", self.said())
         self.n["state"] = "online"

@@ -80,9 +80,8 @@ function nbBugsView({$, nb, project}){
     // says, but the FORM is left alone, holding what was typed, and the
     // caller keeps the new revision so pressing Save again writes over
     // theirs deliberately rather than by accident.
+    // The form draws the clash band (nbClashBand) where the typing is.
     conflict: j => {
-      notify(j.error + ": what was typed is still in the form; "
-             + "Save again to write it over theirs", true);
       if (j.bugs){ nb.bugs = j; if (nb.bugRev !== null) nb.bugRev += 1; }
       return j;
     },
@@ -233,8 +232,14 @@ function nbBugsView({$, nb, project}){
         drawHTML(box, bugForm(null));
         reprPick(box);
         box.querySelector(".bfCancel").onclick = shut;
-        box.querySelector(".bfGo").onclick = async () => {
+        // Busy while it files, as Create on a memory is: a second tap filed
+        // the report twice.
+        box.querySelector(".bfGo").onclick = async ev => {
+          const go = ev.currentTarget, was = go.textContent;
+          if (go.disabled) return;
+          busy(go, "Reporting");
           const j = await postBug({action: "add", ...readBugForm(box)});
+          unbusy(go, was);
           if (j) shut();
         };
       });
@@ -262,7 +267,14 @@ function nbBugsView({$, nb, project}){
       drawBugAdd();
       return;
     }
-    if (nb.bugs.error){ glanceBad(hint, "bugs", nb.bugs.error); return; }
+    // A read that failed says so in the list too, where the skeleton stood
+    // on, and Report a bug stays: filing needs no list.
+    if (nb.bugs.error){
+      glanceBad(hint, "bugs", nb.bugs.error);
+      drawHTML(list, `<div class="hint bad">${esc(nb.bugs.error)}</div>`);
+      drawBugAdd();
+      return;
+    }
     if (!force && list.querySelector(".dropbox, .bugform")) return;
     if (nb.bugs.releases !== undefined) nb.bugReleases = nb.bugs.releases;
     const rows = sortedBugs();
@@ -499,13 +511,13 @@ function nbBugsView({$, nb, project}){
         closeMore();
         const body = d.querySelector(".body");
         if (body.querySelector(".dropbox")) return;
-        // Removed first, then redrawn: the box is what defers the redraw,
-        // so anything that arrived while it was open lands now. The report
-        // leaves the list on the press, and comes back if the server refuses.
-        dropBox(body, {q: "Delete this report?", sub: ": it is gone for good; to keep a record, close it instead",
-                       placeholder: "why it should not have been filed (optional, kept in the log)",
-                       verb: "Remove it", tone: "danger", cancel: () => drawBugs(true),
-                       go: why => postBug({action: "remove", id, why}, {now: bugNow(id, {gone: true})})});
+        // Removed at once, with Undo on the toast (the one undo takes it
+        // back, and History keeps it undoable after): the report leaves the
+        // list on the press, and comes back if the server refuses.
+        const since = nbPressedAt();
+        postBug({action: "remove", id}, {now: bugNow(id, {gone: true})}).then(j => {
+          if (j && !j.error) notify(`removed B${id}`, false, {undo: nbUndoLast(project, "bugs", since, () => nb.loadBugs())});
+        });
       });
       onPress(d, ".bEdit", () => {
         const body = d.querySelector(".body");
@@ -522,7 +534,15 @@ function nbBugsView({$, nb, project}){
         // Forced: this IS the deliberate close, and the form it is putting
         // away is the thing that would otherwise hold the redraw off.
         body.querySelector(".bfCancel").onclick = () => drawBugs(true);
-        body.querySelector(".bfGo").onclick = async () => {
+        body.querySelector(".bfGo").onclick = async ev => {
+          // Busy while it writes: a second tap posted again over the
+          // report's own new revision and read as somebody else's edit.
+          const go = ev.currentTarget, was = go.textContent;
+          if (go.disabled) return;
+          busy(go, "Saving");
+          try{ await saveBugEdit(); }finally{ unbusy(go, was); }
+        };
+        const saveBugEdit = async () => {
           // Fixed in: the commits added and taken off, written first
           // so a refused hash leaves the form open to put right.
           const field = body.querySelector(".bfCommits");
@@ -539,7 +559,12 @@ function nbBugsView({$, nb, project}){
           }
           const j = await postBug({action: "edit", id, rev: form.dataset.rev || undefined,
                                    ...readBugForm(body)});
-          if (j?.conflict) form.dataset.rev = j.conflict.rev;
+          if (j?.conflict){
+            const c = j.conflict;
+            nbClashBand(form, {what: `B${id}`, c, show: b => b ? [b.title, b.area, b.repro].filter(Boolean).join(" · ") : "",
+              keep: () => drawBugs(true),
+              mine: rev => { form.dataset.rev = rev; form.closest(".bug")?.querySelector(".bfGo")?.click(); }});
+          }
         };
       });
     });

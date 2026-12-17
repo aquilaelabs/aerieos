@@ -467,14 +467,14 @@ SSH private keys.
 ## Dev instances: building a space's app
 
 The dashboard's Containers page can build a space's compose app and bring it up
-and down: no GitHub minutes, no registry round trip. It builds on a **sandbox
-VM**: a small machine whose only job is running Docker, reached over ssh, with
-no real containers on it and no route to this server's daemon. Setting it up is
-[sandbox-vm.md](sandbox-vm.md), and it is the only arrangement.
+and down: no GitHub minutes, no registry round trip. It builds on a **node**,
+usually a sandbox VM: a machine enrolled from the Nodes page that dials out to
+this one, with no real containers on it and no route to this server's daemon.
+Making one is [sandbox-vm.md](sandbox-vm.md), and it is the only arrangement.
 
 A separate machine needs no filtering, which is the point: there is nothing
-over there to protect. Anything else (an address of another kind, or none)
-turns every Docker control off with the reason on it.
+over there to protect. A space with no such node
+has every Docker control off, with the reason on it.
 
 One limit survives the move, because it is not the daemon's. A compose file can
 ask for the machine directly: `privileged: true`, `network_mode: host`, a bind

@@ -83,6 +83,14 @@ class Frames(unittest.TestCase):
         a.now = [row("✳ Fix the login")]
         w.step()
         self.assertEqual(sent, ["✳ Fix the login"])
+        # Its program ending in a kept pane, and a session made again under
+        # its name, are each said at once though name and title stand.
+        a.now = [dict(row("✳ Fix the login"), dead=True, exit=0)]
+        w.step()
+        a.now = [dict(row("✳ Fix the login"), created=a.now[0].get("created", 0) + 5)]
+        w.step()
+        w.step()
+        self.assertEqual(len(sent), 3)
         self.assertEqual(agent_sessions.steady("plain title"), "plain title")
         self.assertEqual(agent_sessions.steady("é accent"), "é accent")
         self.assertEqual(agent_sessions.steady(""), "")

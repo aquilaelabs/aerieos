@@ -242,7 +242,7 @@ function nbRulesView({$, nb, project}){
     nb.stage("briefing:rules", {
       count: () => (ruleDirty() ? 1 : 0),
       what: () => "the edited rules",
-      save: async () => { await saveRules(); return ""; },
+      save: async () => (await saveRules()) ? "" : null,
       revert: () => { nb.rulePending = null; nb.globalOffPending = null; nb.globalEditing = null;
                       nb.ruleEditing.clear(); nb.ruleOpen.clear(); nb.ruleWas.clear(); drawRules(); }});
     drawHTML(box, nb.codebaseSection()
@@ -258,7 +258,14 @@ function nbRulesView({$, nb, project}){
       // before the thing.
       + nb.preambleSection());
     const keep = box.querySelector("#rlKeepTheirs"), mine = box.querySelector("#rlUseMine");
-    if (keep) keep.onclick = () => loadRules();          // their list, my edits dropped
+    // Their list, my edits dropped: the staged copy and the band go first,
+    // or the read drew nothing over a dirty list, the band stayed, and the
+    // next Save went over theirs as Use mine.
+    if (keep) keep.onclick = () => {
+      nb.rulePending = null; nb.globalOffPending = null; nb.globalEditing = null;
+      nb.ruleEditing.clear(); nb.ruleOpen.clear(); nb.ruleWas.clear(); nb.ruleClash = null;
+      return loadRules();
+    };
     if (mine) mine.onclick = () => saveRules(true);
     // What a session is sent, taken whole: the string as it is sent, not
     // the reading view's joined lines.
@@ -410,27 +417,32 @@ function nbRulesView({$, nb, project}){
   }
 
   // `force` is the person's answer to the clash band, never a default.
+  // True when the rules are written (or nothing was left to write), false
+  // when the server refused or could not be reached: the section's Save
+  // says saved on true alone.
   async function saveRules(force){
-    if (!ruleDirty()) return;
+    if (!ruleDirty()) return true;
     const body = nb.rulePending || (nb.ruleData?.rules || []);
-    try{
-      const j = await postJSON("/api/rules", {project, action: "save", rules: body,
-                                              ...(nb.globalOffPending ? {globals_off: [...nb.globalOffPending]} : {}),
-                                              rev: nb.ruleData?.rev, ...(force === true ? {force: true} : {})});
-      // Somebody else wrote these rules while they were open here.
-      // Nothing is written and nothing typed is dropped: the staged copy
-      // stays, and the band puts the choice where the rules are.
-      if (j.conflict){ nb.ruleClash = j.current; drawRules(); return; }
-      if (j.error){ notify(j.error, true); return; }
-      nb.ruleClash = null;
-      nb.ruleData = j;
-      nb.rulePending = null;
-      nb.globalOffPending = null;
-      nb.ruleEditing.clear();                   // written: back to reading them
-      nb.ruleOpen.clear(); nb.ruleWas.clear();
-      drawRules();
-    }catch(e){ notify("could not reach the server: " + failWords(e), true); }
+    // Through the notebook's one poster (nbPoster): a refusal said, an
+    // unreachable server said, this view's own write not read back as news.
+    const j = await postRules({action: "save", rules: body,
+                               ...(nb.globalOffPending ? {globals_off: [...nb.globalOffPending]} : {}),
+                               rev: nb.ruleData?.rev, ...(force === true ? {force: true} : {})});
+    if (!j || j.conflict) return false;
+    nb.ruleClash = null;
+    nb.ruleData = j;
+    nb.rulePending = null;
+    nb.globalOffPending = null;
+    nb.ruleEditing.clear();                   // written: back to reading them
+    nb.ruleOpen.clear(); nb.ruleWas.clear();
+    drawRules();
+    return true;
   }
+  // Somebody else wrote these rules while they were open here. Nothing is
+  // written and nothing typed is dropped: the staged copy stays, and the
+  // band puts the choice where the rules are.
+  const postRules = nbPoster(nb, "/api/rules", {proj: () => project, hold: false,
+    conflict: j => { nb.ruleClash = j.conflict.current; drawRules(); return j; }});
 
   return {loadRules, drawRules, saveRules, ruleDirty};
 }

@@ -143,17 +143,31 @@ different claim from having been told. Being told rides in on the session's
 next prompt; going to look is `aerie roadmap`, and after changing something that
 is the question worth answering.
 
-**Every view keeps its history.** The roadmap, the bug tracker and the
-memories each have a **History** button with the same bar: search, a time
+**Every view keeps its history, and every change can be undone.** The
+roadmap, the bug tracker, the Briefing (its memories and rules) and the
+design each have a **History** button with the same bar: search, a time
 window, a cap, and the same rows: what happened, to which line, by whom,
-when. **By whom is the account, not just "you" or "claude"**: those two say a
+when, and an **Undo** that puts back what that change touched as it stood (a
+removed step returns in its place, with its marks). An undo over a later
+change to the same thing is refused in its row, naming that change; an undo
+is a change of its own, undone the same way. The wiki's log has the same
+Undo on each commit. Removing anything (a bug report, a memory, a wiki page,
+a roadmap item or step) asks nothing first: it goes at once, and its toast
+offers **Undo** for a few seconds, as a section's Save's does for all it
+wrote. In a terminal, `aerie history` prints each change with its id (R-
+the roadmap, B- the bugs, U- the rules, D- the design, M- your memories, W-
+the wiki), and `aerie undo ID` takes it back; a session's own newest is
+`aerie undo` alone. Anyone who may change the space's notebook may undo
+anyone's change; a session, its own, and others' only where the space's
+Agents may dial for that part is auto. **By whom is the account, not just "you" or "claude"**: those two say a
 person or a session, and with several people on a space that does not say
 which of them dropped an item. A session carries its account's name too, because a session
 has an author: the person it was minted for. The memory log records what the *notebook* changed
 (wrote, edited, forgot): Claude's own memory writes are files, not events,
 so they have no entry to make. For a session, `aerie history --find X` is one
-search across all three logs, merged by time and tagged by source; `aerie roadmap
-history` and `aerie bug history` scope to one.
+search across all six parts' logs, merged by time and tagged by source; `aerie roadmap
+history`, `aerie bug history`, `aerie rules history`, `aerie wiki history`
+and `aerie memory history` scope to one.
 
 ## The roadmap
 
@@ -228,11 +242,10 @@ once at commit. Rewording the same step four times is one history entry rather
 than four. `aerie roadmap revert` puts the list back and writes nothing, and refuses
 if you have touched the list yourself since the batch opened.
 
-**Dropping something asks why.** The bin opens a box under the row with an
-optional reason field, and the reason is kept with the entry and is
-searchable, because nothing here can be undone, and that note is the only
-thing between a dropped line and somebody adding it straight back. The log
-can be narrowed rather than read whole: search the lines, their previous
+**Dropping something** is at once, staged like any change, with Undo on its
+toast and, once saved, on its line in History. A session's `aerie roadmap rm`
+can say why (`--why` or the words after the number), and the reason is kept
+with the entry and is searchable. The log can be narrowed rather than read whole: search the lines, their previous
 wordings and the reasons things went, over a window of time, capped to a
 count. `aerie roadmap history --find picker --since 7d` does the same in a
 terminal, which is how a session reads it without spending its context on

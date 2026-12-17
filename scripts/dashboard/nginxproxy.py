@@ -57,6 +57,9 @@ MAX_ROUTES = 64
 node_list = None
 node_name = None
 taken_ports = None
+# The ports nginx holds on the machine's own network, where it publishes
+# none: what a probe of it asks.
+HOST_PORTS = (80, 443)
 
 
 def pack():

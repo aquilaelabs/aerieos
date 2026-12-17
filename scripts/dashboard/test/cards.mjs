@@ -2,7 +2,7 @@
 // Projects page's cards, the Analysis tab and its gate, which build this is,
 // the welcome panel, polls that do not stack, themes, the gear's logs, a
 // project on several nodes, and dialogs that scroll.
-import { launch, newPage, ok, done, ready, openArchived, doctorFixture, animatedDuring, refreshUntil,
+import { launch, newPage, ok, done, ready, patience, openArchived, doctorFixture, animatedDuring, refreshUntil,
          holdPoll, freePoll, tmuxNew, tmuxKill, tmuxFmt, nbShown, URL, DIR, unfold, registerProject,
          saveDialog, sectSave, splitPick, until, quiet, settled, sleep, OWNER, section, REPO, SLUG } from './lib.mjs';
 import { writeFileSync, readFileSync, existsSync, rmSync, utimesSync,
@@ -1737,13 +1737,21 @@ await section("The page is by name, and Favorites narrows it", async () => {
   const back = await shown();
   ok(back.n > narrowed.n && !back.favs, `...and All puts the rest back (${JSON.stringify(back)})`);
 });
-// Full or Compact beside the search, as the Containers page's Cards and
-// List are: Compact folds every card to its name line, a press opens one,
-// a press on another opens that one and folds the first, and Full puts
+// Cards or List beside the search, as the Containers page's are: List
+// makes every space one line across the page, a press opens one,
+// a press on another opens that one and folds the first, and Cards puts
 // every card back whole.
-await section("Full and Compact on the Spaces page", async () => {
+await section("Cards and List on the Spaces page", async () => {
   const look = () => page.evaluate(() => { const cs = [...document.querySelectorAll('.doc .projtab #pjGrid .pcard[data-pkey]')];
-    return { n: cs.length, folded: cs.filter(c => c.classList.contains('compact') && !c.querySelector('.pcacts')?.checkVisibility()).length,
+    const top = c => Math.round(c.getBoundingClientRect().top), wide = document.querySelector('.doc .projtab #pjGrid .pgrid')?.clientWidth || 0;
+    // What is wrong with the first line that is not one, in words: its
+    // width against the grid's, where it starts against the one above, and
+    // how far each thing on it sits from its middle.
+    const off = (c, e) => Math.round(Math.abs(e.getBoundingClientRect().top + e.offsetHeight / 2 - c.getBoundingClientRect().top - c.offsetHeight / 2));
+    const bad = cs.filter(c => c.checkVisibility()).map((c, i, vs) => !c.classList.contains('compact') ? '' : c.offsetWidth < (c.closest('.pgrid')?.clientWidth || wide) - 2 ? `${c.dataset.pkey} is ${c.offsetWidth} of its grid's ${c.closest('.pgrid')?.clientWidth}`
+      : i && top(c) <= top(vs[i - 1]) ? `${c.dataset.pkey} starts at ${top(c)}, the one above at ${top(vs[i - 1])}`
+      : innerWidth >= 700 ? [...c.querySelectorAll('.pcname > *, .pcmeta')].filter(e => e.checkVisibility() && off(c, e) >= 8).map(e => `${c.dataset.pkey} ${e.className} ${off(c, e)}px off its middle`)[0] || '' : '').find(Boolean) || '';
+    return { n: cs.length, lines: !bad, bad, folded: cs.filter(c => c.classList.contains('compact') && !c.querySelector('.pcacts')?.checkVisibility()).length,
              open: cs.filter(c => !c.classList.contains('compact')).map(c => c.dataset.pkey) }; });
   const seg = await page.$$eval('.doc .projtab [data-pjview]', bs => bs.map(b => b.getAttribute('aria-label')));
   // Every card on its face first: one turned over to its controls stays
@@ -1767,6 +1775,8 @@ await section("Full and Compact on the Spaces page", async () => {
   await page.click('.doc .projtab [data-pjview="list"]');
   await page.waitForFunction(() => [...document.querySelectorAll('.doc .projtab #pjGrid .pcard[data-pkey]')].every(c => c.classList.contains('compact')),
     null, { timeout: 8000 }).catch(() => {});
+  // ...measured at rest, once the switch's tween and fade are over.
+  await page.waitForFunction(() => !document.getAnimations().some(a => a.playState === 'running' && a.effect?.target?.closest?.('#pjGrid')), null, { timeout: 8000 }).catch(() => {});
   const folded = await look();
   const [k1, k2] = await page.$$eval('.doc .projtab #pjGrid .pcard[data-pkey]', cs => cs.slice(0, 2).map(c => c.dataset.pkey));
   const openIs = k => page.waitForFunction(k => [...document.querySelectorAll('.doc .projtab #pjGrid .pcard[data-pkey]')]
@@ -1791,14 +1801,14 @@ await section("Full and Compact on the Spaces page", async () => {
     return key === k && (up ? b > a : b < a); });
   // The switch tweens every card from its size to its new one as its
   // drawing fades through (the boxes popped to their
-  // size half way through the fade): Compact shrinks each card, Full grows
+  // size half way through the fade): List shrinks each card, Cards grows
   // each back.
   const all = await page.$$eval('.doc.on .projtab #pjGrid .pcard[data-pkey]', cs => cs.map(c => c.dataset.pkey));
   const shrankAll = all.every(k => grew(k, false)), grewAll = all.every(k => grew(k, true));
   ok(moved.fades === 2 && grew(k1, true) && grew(k2, true) && grew(k1, false) && shrankAll && grewAll,
      `...each animated as the Containers page's are: the switch tweens every card to its new size as its drawing fades through, a card opened grows from its name and the one it folds shrinks (${JSON.stringify({ ...moved, shrankAll, grewAll })})`);
-  ok(seg.join() === 'Full,Compact' && folded.n > 1 && folded.folded === folded.n,
-     `Compact beside Full folds every space's card to its name line (${JSON.stringify({ seg, folded })})`);
+  ok(seg.join() === 'Cards,List' && folded.n > 1 && folded.folded === folded.n && folded.lines,
+     `List beside Cards makes every space one line across the page, its marks on that line (${JSON.stringify({ seg, folded })})`);
   ok(one.open.join() === k1 && two.open.join() === k2 && full.open.length === full.n,
      `...a press opens one, a press on another opens it and folds the first, and Full puts every card back (${JSON.stringify({ one, two, full })})`);
 });
@@ -3416,16 +3426,20 @@ await section("a project on several nodes", async () => {
        && /agent_slots is 1 to 9/.test(bad.error || ''),
        `a slot past the space's cap is refused at its terminal, and the cap is 1 to 9 (${over.status} ${over.error.slice(0, 80)})`);
   }
-  const ended = await page.evaluate(async () => {
+  // Waited for, not slept through: the press asks (a dialog the harness
+  // answers), then ends and drops the tab, and a fixed 300 ms was passed
+  // by a loaded machine before the ask had been answered.
+  const ended = await page.evaluate(async (ms) => {
     const real = endSession; let asked = null;
     window.endSession = async (name, node) => { asked = { name, node }; return { ok: true }; };
     const before = tabs.length;
     document.querySelector('#resumemenu [data-aend]').click();
-    await new Promise(r => setTimeout(r, 300));
+    for (const t0 = Date.now(); Date.now() - t0 < ms && !(asked && tabs.length < before && !document.getElementById('resumemenu'));)
+      await new Promise(r => setTimeout(r, 50));
     window.endSession = real;
     return { asked, dropped: before - tabs.length, open: !!document.getElementById('resumemenu'),
              tab: tabs.some(t => String(t.arg) === 'claude:alpha:n:n_ubu') };
-  });
+  }, patience(5000));
   ok(/End your Claude session on alpha on ubu\?/.test(page.dialogs.at(-1) || '') && ended.asked?.node === 'n_ubu'
      && ended.asked?.name === await page.evaluate(() => myAgentSession('', 'alpha')) && ended.dropped === 1 && !ended.tab && !ended.open,
      `End session asks first, ends that node's session and drops its tab (${JSON.stringify(ended)})`);

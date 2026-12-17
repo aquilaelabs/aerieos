@@ -1047,7 +1047,7 @@ class Before(Base):
         n = {"id": "n_1", "name": "bb-sandbox", "state": "online", "kind": "agent", "live": False}
         signing.node_get = lambda nid: n
         r = releasesign.readiness("app", fresh=True)
-        self.assertIn("app's node bb-sandbox is offline", r["why"])
+        self.assertIn("app's node bb-sandbox is not answering", r["why"])
         self.assertEqual(r["node"], "bb-sandbox")
         n["live"] = True
         signing.node_tools = lambda node: {"jdk", "android-tools"}

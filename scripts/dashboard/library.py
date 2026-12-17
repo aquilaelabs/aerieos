@@ -18,8 +18,12 @@ import time
 
 import agents
 import packformat
+import toolpacks
 
-KINDS = ("toolchain", "agent", "pack", "service", "app", "companion")
+KINDS = ("toolchain", "agent", "pack", "skills", "service", "app", "companion")
+# The one row for the agent skills AerieOS ships: the name a space's settings
+# switch them by (skillsshipped.SWITCH), which no pack may take.
+OWN_SKILLS = "aerie-skills"
 # Who stands behind a card, as a person reads it:
 # AerieOS's own shipped rows and the packs its maintainers wrote are both
 # Packaged by Aerie, a verified vendor's own pack is Verified, anybody's pack
@@ -75,12 +79,16 @@ def _tier(t):
     return "official" if t in ("official", "aerie", "") else t if t in ("verified", "vetted") else "sideloaded"
 
 
-def rows(node_payload, apps, catalog_index, companions, services=(), pack_values=None, pack_mine=None):
+def rows(node_payload, apps, catalog_index, companions, services=(), pack_values=None, pack_mine=None, held=(), own_skills=()):
     """The one list, in the page's order: agents, toolchains, packs, the
     services (a deployed thing of AerieOS's, its configuration on
     the card), apps, the catalog's offers, the companions. `services` is
     [{manifest, status, ready, all_projects}] and `pack_values` {pack name:
-    its answers on this node} for the packs with a config block."""
+    its answers on this node} for the packs with a config block. `held`
+    names the shipped toolchains nobody has proven (proofs.dev_only, where
+    dev features are off): one is listed only on a node that holds it.
+    `own_skills` is the agent skills this AerieOS ships, [{name, about}]:
+    one row for all of them, among the skills packs."""
     out = []
     pack_values = pack_values or {}
     # The catalog's entries, each at the pin this build takes
@@ -141,6 +149,11 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
         pack = i.get("pack")
         if pack:
             packs_here.add(i["name"])
+        elif i["name"].replace(":", "-") in held and not i.get("installed"):
+            continue
+        # One whose recipe was removed is a row only where a copy of it is.
+        if pack and pack.get("removed") and not i.get("installed"):
+            continue
         t = _tier(pack.get("tier", "url") if pack else "official")
         # What it is, in its manifest's own word (packformat.kind_of): a
         # coding agent that comes as a pack is a coding agent's row.
@@ -177,13 +190,18 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "held": i.get("held"),
                     # ...and each download it declares, as a page reads one: {to, url, held, sha256, keys, sig, platform}.
                     "downloads": i.get("downloads") or [],
-                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "bundled", "disabled", "runs", "steps", "fetch")} if pack else None,
+                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "bundled", "digest", "disabled", "removed", "runs", "steps", "fetch", "skills")} if pack else None,
                     # A coding agent that is told nothing about the aerie verbs, and why, where its manifest says so.
                     **({"asks": agents.allow_says(i["name"])} if kind == "agent" and agents.allow_says(i["name"]) else {}),
                     # What it asks for per node, and what it has been given here.
                     "config": i.get("config") or [], "values": pack_values.get(i["name"]) if i.get("config") else None,
                     "mine": pack_mine.get(i["name"]),
                     "repin": repin,
+                    # The newer commit the last Check for updates found on a sideloaded pack's own repository.
+                    **({"newer": toolpacks.newer_of(i["name"])} if pack and toolpacks.newer_of(i["name"]) else {}),
+                    # The uses its manifest shows itself working by (framework 7.10), where the pack as kept says them:
+                    # [{about, files, run, expect}], read by the walk that proves it.
+                    **({"use": toolpacks.use_of(i["name"])} if pack and toolpacks.use_of(i["name"]) else {}),
                     # A coding agent this install does not list with its
                     # agents, and why: one from a pack added here, where the
                     # install's own setting does not offer those to sessions.
@@ -192,7 +210,18 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     # a shipped toolchain's by the stamp of the file its row names.
                     "icon": f"/api/pack-icon?name={i['name']}&v={str(pack.get('commit') or '')[:12]}" if pack and pack.get("icon")
                     else f"/api/pack-icon?name={i['name']}&v={i['icon']}" if not pack and i.get("icon") else "",
-                    "verb": "update" if behind else ("" if i.get("installed") else "install")})
+                    "verb": "" if pack and pack.get("removed") else "update" if behind else ("" if i.get("installed") else "install")})
+    # The agent skills AerieOS ships: there with the build and no copy on a
+    # node's store, so nothing to install or remove (builtin: True, which the
+    # card reads for its state and its lack of a verb), each read in full
+    # from its card.
+    if own_skills:
+        out.append({"kind": "skills", "tier": "official", "name": OWN_SKILLS, "label": "Built-in skills", "maker": "AerieOS",
+                    "credits": [], "about": "The procedures every coding agent here is handed as skills: asking a person, "
+                    "proving a change, planning, handing work on and finding out why something failed.",
+                    "platforms": [], "terms": [], "installed": False, "unknown": False, "version": "", "latest": "",
+                    "update": False, "updatable": False, "running": False, "doing": "", "queued": False, "pack": None,
+                    "builtin": True, "skills": [{"name": k["name"], "about": k.get("about") or ""} for k in own_skills], "verb": ""})
     for s in services or []:
         m, st = s.get("manifest") or {}, s.get("status") or {}
         deployed = bool(st.get("deployed"))
@@ -206,6 +235,8 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "status": {k: st.get(k) for k in ("url", "port", "models", "models_at", "spend", "ollama", "projects")},
                     # What Remove takes and what it leaves, in the service's own words.
                     "removes": s.get("removes", ""),
+                    # The digest of its pack as this build says it, which a walk of it names.
+                    "pack": {"digest": s.get("digest", "")},
                     "verb": "" if deployed else "install"})
     for a in apps or []:
         out.append({"kind": "app", "tier": _tier(a.get("tier", "official")), "name": a["id"], "label": a["name"], "about": a.get("what") or "", "platforms": ["linux/*"],
@@ -220,6 +251,12 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "icon": a.get("icon") or "",
                     # What its images are held to (pack format 5): {word, why}, pinned when every one has its digest.
                     "held": a.get("held"),
+                    # How to tell it is working (framework 7.10), where its manifest says: {how, port, path, status, within}.
+                    **({"check": a["check"]} if a.get("check") else {}),
+                    # A sideloaded app kept by its address: the repository, the folder and the commit it is
+                    # kept from, and the newer commit the last Check for updates found there.
+                    **({"from": {**a["from"], "commit": a.get("commit") or ""}} if a.get("from") else {}),
+                    **({"newer": a["newer"]} if a.get("newer") else {}),
                     "installed": False, "version": "", "latest": "", "update": False, "running": False, "verb": "install"})
     # The shipped rows by the names the catalog gives them (a toolchain's
     # colon as a hyphen): an official entry naming one is that row, listed
@@ -315,7 +352,9 @@ def _past(e, index):
     why = _too_new(e, index)
     if why:
         return {"too_new": why, "verb": ""}
-    return {"ahead": packformat.ahead(e)} if packformat.ahead(e) else {}
+    # ...and one listed here only because dev features are on: its pin has
+    # no proof the catalog keeps (packformat.taken), said on the card.
+    return {**({"ahead": packformat.ahead(e)} if packformat.ahead(e) else {}), **({"unproven": True} if e.get("unproven") else {})}
 
 
 def _repin(pack, e):
@@ -423,7 +462,8 @@ def browse(rows, q="", kind="", topic="", tier="", here=True, sort="", offset=0,
 
     def s_ok(r, s=None):
         s = tier if s is None else s
-        return not s or r.get("tier") == s
+        # (one whose recipe was removed is no longer among what was sideloaded: it is found under Installed)
+        return not s or (r.get("tier") == s and not (r.get("pack") or {}).get("removed"))
 
     def p_ok(r):
         return not here or not r.get("wrong_platform")

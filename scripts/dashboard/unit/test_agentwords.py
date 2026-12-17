@@ -71,6 +71,31 @@ class Refused(unittest.TestCase):
         m["agent"]["launch"].update(launch)
         return [e for e in toolpacks.validate(m)[1] if e.startswith("agent.")]
 
+    def test_resume_words_may_name_the_session_s_tree_once(self):
+        store = {"find": "sessions", "name": "rollout-*-{id}.jsonl", "put": "sessions/{date}/rollout-{stamp}-{id}.jsonl"}
+        self.assertEqual(self.errors(resume={"args": ["resume", "{id}", "-C", "{tree}"], "store": store}), [])
+        for bad in (["resume", "{tree}"], ["resume", "{id}", "-C", "{tree}", "{tree}"], ["{id}", "--cd={tree}", "{tree}"]):
+            self.assertTrue(any("resume.args" in e for e in self.errors(resume={"args": bad, "store": store})), bad)
+        # ...and a manifest that uses it says a framework that has it.
+        m = json.loads(json.dumps(DUNLIN))
+        m["agent"]["launch"]["resume"] = {"args": ["resume", "{id}", "-C", "{tree}"], "store": store}
+        m["framework"] = "7.5"
+        self.assertTrue(any("7.8" in e and "{tree}" in e for e in toolpacks.validate(m)[1]), toolpacks.validate(m)[1])
+        m["framework"] = "7.8"
+        self.assertEqual([e for e in toolpacks.validate(m)[1] if "7.8" in e], [])
+
+    def test_resume_words_may_say_a_conversation_stays_in_its_tree(self):
+        store = {"find": "sessions", "path": "*/{id}/updates.jsonl", "only_here": True}
+        m = json.loads(json.dumps(DUNLIN))
+        m["agent"]["launch"]["resume"] = {"args": ["--resume", "{id}"], "same_tree": True, "store": store}
+        m["framework"] = "7.8"
+        self.assertTrue(any("7.9" in e and "same_tree" in e for e in toolpacks.validate(m)[1]), toolpacks.validate(m)[1])
+        m["framework"] = "7.9"
+        got, errors = toolpacks.validate(m)
+        self.assertEqual(errors, [])
+        self.assertIs(got["pack_agent"]["launch"]["resume"]["same_tree"], True)
+        self.assertTrue(any("same_tree" in e for e in self.errors(resume={"args": ["--resume", "{id}"], "same_tree": "yes", "store": store})))
+
     def test_the_kept_manifest_is_taken_at_format_6_and_refused_at_5(self):
         got, errors = toolpacks.validate(DUNLIN)
         self.assertEqual(errors, [])
@@ -185,6 +210,21 @@ class Launched(unittest.TestCase):
             f.write("{}\n")
         words, why = self.h.resume_args("dunlin", "abc123", kept)
         self.assertEqual((words, why), (["--resume", "abc123"], ""))
+        # {tree} in the words is the session's tree (framework 7.8): a
+        # program that asks which directory a conversation recorded
+        # elsewhere goes on in is told, and asks nobody.
+        from unittest import mock
+        row, L = self.h._launch("dunlin")[:2]
+        L2 = {**L, "resume": {"args": ["resume", "{id}", "-C", "{tree}"], "store": {"at": "kept/{id}.jsonl"}}}
+        with mock.patch.object(self.h, "_launch", lambda a: (row, L2)), mock.patch.dict(os.environ, {"AERIE_TREE": "/w/tree-2"}):
+            self.assertEqual(self.h.resume_args("dunlin", "abc123", kept), (["resume", "abc123", "-C", "/w/tree-2"], ""))
+        # ...and the launcher says which tree when it asks: the variable is
+        # exported only as the session starts, and without it the words
+        # named the launcher's own directory, the account's home (a Codex
+        # resumed on dev sat in ~, 14 Dec).
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bb-tty"), encoding="utf-8") as f:
+            asks = [line for line in f if "--resume-args" in line and "python3" in line]
+        self.assertTrue(asks and all('AERIE_TREE="$dir" python3' in line for line in asks), asks)
         import glob
         self.assertEqual(len(glob.glob(os.path.join(self.d, ".dunlin", "sessions", "*", "*", "*", "abc123", "log.jsonl"))), 1)
 

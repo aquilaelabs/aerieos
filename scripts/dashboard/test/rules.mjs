@@ -341,7 +341,7 @@ ok(/add, do not change/.test(bb('show', 'agent-compat')),
 let refused = '';
 try { execFileSync(BB, ['rules', 'replace'], { env: ENV }); }
 catch (e) { refused = String(e.stdout || '') + String(e.stderr || ''); }
-ok(/unknown/.test(refused),
+ok(/has no replace/.test(refused),
    'there is no verb that rewrites the whole list: that one is the tab\'s');
 
 // ---- a session's own rules -------------------------------------------------
@@ -470,8 +470,8 @@ await section("B195: the tab writes the WHOLE list, so a list that moved since i
      `a save carrying the revision it loaded at goes through, and the revision moves (${first.rev} to ${one.rev})`);
   const theirs = [...(first.rules || []), { name: 'from-tab-two', text: 'written in the other window' }];
   const stale = await call('/api/rules', { project: 'alpha', action: 'save', rules: theirs, rev: first.rev });
-  ok(stale.status === 200 && stale.conflict === true
-     && (stale.current?.rules || []).some(r => r.name === 'from-tab-one')
+  ok(stale.status === 200 && stale.conflict?.rev
+     && (stale.conflict?.current?.rules || []).some(r => r.name === 'from-tab-one')
      && read().some(r => r.name === 'from-tab-one') && !read().some(r => r.name === 'from-tab-two'),
      'a second window that loaded before that save is told the rules changed, handed what is there now, and writes nothing');
   const forced = await call('/api/rules', { project: 'alpha', action: 'save', rules: theirs,

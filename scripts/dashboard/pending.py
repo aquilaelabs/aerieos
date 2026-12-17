@@ -67,10 +67,6 @@ FILE = None
 STATE = None
 
 KINDS = ("roadmap", "bugs", "rules", "settings", "design", "wiki")
-MODES = ("auto", "ask", "deny")
-# What each tab calls an entry, for the refusal and the held line.
-NOUN = {"roadmap": "roadmap items", "bugs": "bug reports", "rules": "rules",
-        "settings": "build and test settings", "wiki": "wiki pages"}
 # Held records per project. A session that files sixty things nobody has
 # looked at is a session talking to itself; the limit says so.
 MAX_PENDING = 60
@@ -78,10 +74,14 @@ MAX_HISTORY = 300
 MAX_SUMMARY = 300
 
 
-def configure(*, write_json, state):
+def configure(*, write_json, state, actor=None):
     """Idempotent: every store that gates through here configures it, and
-    the first one wins nothing: they all pass the same two values."""
+    the first one wins nothing: they all pass the same values. `actor`
+    names the account asking, kept on a held record so its replay is
+    credited to that account and not to whoever approved it."""
     globals().update(write_json=write_json, STATE=Path(state))
+    if actor is not None:
+        globals()["_actor"] = actor
     globals()["FILE"] = Path(state) / "pending.json"
     # The mode lives with the project's other settings. Under the dashboard
     # prefs is configured already; under bb it is not, and this is the only
@@ -133,6 +133,23 @@ def fit(fn, args, renames=None):
 
 
 _tl = threading.local()
+
+
+_actor = None
+
+
+def replay_as():
+    """While a held call replays: the asker's agent and account, which the
+    stores' logs put on the event over their own (the dashboard's agent and
+    the approving person, who are not who asked), and approved_by. {} at
+    any other time."""
+    rec = getattr(_tl, "rec", None)
+    if not rec:
+        return {}
+    out = {k: rec[k] for k in ("agent", "who") if rec.get(k)}
+    if getattr(_tl, "approver", None):
+        out["approved_by"] = str(_tl.approver)
+    return out
 
 
 def replaying():
@@ -200,6 +217,7 @@ def hold(project, kind, verb, args, summary, number=None, after=None, by=agents.
                "summary": " ".join(str(summary or "").split())[:MAX_SUMMARY],
                "number": number, "after": after,
                "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
+               **({"who": str(_actor() or "")[:60]} if _actor and _actor() else {}),
                "at": int(time.time())}
         d["next"] += 1
         rs.append(rec)
@@ -207,6 +225,26 @@ def hold(project, kind, verb, args, summary, number=None, after=None, by=agents.
                           "number": number, "text": rec["summary"], "by": rec["by"]})
         save(d)
     return {"held": rec}
+
+
+def gate(project, kind, by, verb, args, summary, number=None, reserve=None):
+    """The one gate every part's session write passes: None to go on (a
+    person's write, an approved one replaying, or the space's dial at auto
+    for this part), else the answer to give, the refusal under deny or the
+    held record under ask. `args` is the call to replay, or a callable
+    handed the number when it is reserved; `reserve()` hands out the number
+    a held record keeps, so nothing else takes it meanwhile."""
+    if by != agents.SESSION_WORD or replaying():
+        return None
+    g = mode(project, kind)
+    if g == "deny":
+        return {"error": refusal(kind)}
+    if g != "ask":
+        return None
+    if reserve is not None:
+        number = reserve()
+    got = args(number) if callable(args) else args
+    return hold(project, kind, verb, got, summary, number=number)
 
 
 def held(project, kind, number):
@@ -304,7 +342,7 @@ def approve(project, ids, by="you"):
                 out["failed"].append({"id": rec["id"], "summary": rec["summary"],
                                       "why": f"nothing here can replay a {rec['kind']} change"})
                 continue
-            _tl.on = True
+            _tl.on, _tl.rec, _tl.approver = True, rec, (str(_actor() or "") if _actor else "") or by
             try:
                 r = fn(project, rec.get("verb"), dict(rec.get("args") or {}))
             except Exception as e:  # noqa: BLE001  (one bad replay must not strand the rest)
@@ -312,7 +350,7 @@ def approve(project, ids, by="you"):
                 print(f"dashboard: pending: replay #{rec['id']} on {project} failed: {r['error']}",
                       file=sys.stderr, flush=True)
             finally:
-                _tl.on = False
+                _tl.on, _tl.rec, _tl.approver = False, None, None
             r = r if isinstance(r, dict) else {"error": "no answer"}
             rs[:] = [x for x in rs if x["id"] != rec["id"]]
             if r.get("error"):

@@ -236,9 +236,13 @@ def load_toolchains(packs=()):
                            # it has no address to show and is not a
                            # person's to remove.
                            "bundled": bool(pk.get("bundled")),
+                           # ...and its folder's digest, which a proof of it is held to.
+                           "digest": str(pk.get("digest") or "")[:64],
                            # Why it is switched off for not fitting this
                            # AerieOS, "" where it fits.
                            "disabled": str(pk.get("disabled") or "")[:300],
+                           # Its recipe was removed: installed copies stay, none is installed.
+                           "removed": bool(pk.get("removed")),
                            # Its tier and the repository's folder it came
                            # from, for the Library's card and the catalog's
                            # newer pin.
@@ -250,6 +254,10 @@ def load_toolchains(packs=()):
                            "version": str(pk.get("version") or "")[:64],
                            # ...and an icon of its own.
                            "icon": bool(pk.get("icon")),
+                           # The agent skills it carries, by name with a line each.
+                           "skills": [{"name": str(k.get("name") or "")[:64], "about": str(k.get("about") or "")[:200],
+                                       **({"note": str(k["note"])[:600]} if k.get("note") else {})}
+                                      for k in (pk.get("skills") or [])[:64] if isinstance(k, dict)],
                            "verbs": sorted(str(v) for v in (r.get("verbs") or {}))[:40],
                            # What it runs now, for an update to be read as
                            # what changes: each verb's words, and the

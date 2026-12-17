@@ -44,6 +44,7 @@ from pathlib import Path
 import agents
 import agentwords
 import packformat
+import proofs
 import seams
 import services
 import statefile
@@ -88,6 +89,9 @@ ICON_TYPES = {"png": "image/png", "webp": "image/webp", "svg": "image/svg+xml"}
 # administrator approved, and git checks every object against its hash, so a
 # fetch altered on the way is refused rather than installed.
 URL = re.compile(r"^(https://|http://|git@|ssh://)[A-Za-z0-9._~:/@+-]{3,300}$")
+ADDRESS_SAID = "a pack is a git repository's address: https://host/owner/repo"
+# A repository anybody can read: https, and no account or token in the address.
+PUBLIC = re.compile(r"^https://[A-Za-z0-9.-]{1,253}(:\d{1,5})?/[A-Za-z0-9._~/+-]{1,280}$")
 FETCH_TIMEOUT = 120
 # A pack made here: its address in the record, and where it is kept. It
 # travels to every node in the bundle, so it is held small: a pack made
@@ -325,6 +329,9 @@ PACK_AGENT_FIRST = ("after-dashdash", "flag", "none")
 # The pack format that lets an adapter say its launch, and the rest a
 # shipped agent's row says (agentwords.py).
 LAUNCH_FORMAT = 6
+# The name a space's settings switch the skills AerieOS ships by
+# (scripts/lib/skillsshipped.py SWITCH), which no pack may take.
+SKILLS_SWITCH = "aerie-skills"
 # The pack format from which one of AerieOS's own coding agents is a whole
 # pack, installed and said as anybody's is.
 AGENT_PACK_FORMAT = packformat.AGENT_PACK_FORMAT
@@ -404,6 +411,72 @@ def hooks_checked(h, errors, official=False):
             errors.append("agent.hooks.background says how its shell tool runs a command in the background: always, or the argument that does "
                           '({"arg": NAME} for one set to true, with is for a word or most for a number at or under it)')
     return out, answers
+
+
+# Folders of the account's home many programs share: an agent's own folder is
+# the first one under these, never one of them.
+_SHARED_DIRS = (".config", ".local", ".cache", "share", "state")
+# ...and ones that are another program's whatever a pack says: a person's
+# keys, their sign-ins elsewhere, AerieOS's own.
+_NEVER_OWN = (".ssh", ".gnupg", ".aws", ".kube", ".docker", ".git", ".pki", ".mozilla", ".password-store", ".aerie", ".bb")
+
+
+def _own_folder(path):
+    """The agent's own folder a path under the account's home is in: up to
+    the first part that is not a folder programs share (.codex of
+    .codex/sessions, .config/opencode of .config/opencode/x), or "" for a
+    path that names no such folder or one that is never an agent's."""
+    parts = [x for x in str(path or "").split("/") if x]
+    for i, part in enumerate(parts):
+        if part in _SHARED_DIRS:
+            continue
+        if part in _NEVER_OWN or (i == 0 and not part.startswith(".")):
+            return ""
+        return "/".join(parts[:i + 1])
+    return ""
+
+
+def _own_folder_errors(out):
+    """What a checked agent names outside its own folders, a sentence each."""
+    hooks, launch, signin = out.get("hooks") or {}, out.get("launch") or {}, out.get("signin") or {}
+    flow, plugins = signin.get("flow") or {}, out.get("plugins") or {}
+    folders = [("agent.hooks.home", hooks.get("home")), ("agent.transcripts.dir", (out.get("transcripts") or {}).get("dir"))]
+    own, errors = set(), []
+    for name, v in folders:
+        if v:
+            if _own_folder(v):
+                own.add(_own_folder(v))
+            else:
+                errors.append(f"{name} ({v}) is the agent's own folder under the account's home, e.g. .foo or .config/foo: "
+                              "not a folder programs share, and never a person's keys or another program's")
+    # An agent with no home of its own says its folder by where its hooks
+    # file is: the folder that file is inside.
+    hf = hooks.get("file") if not hooks.get("home") else ""
+    if isinstance(hf, str) and _own_folder(hf) and hf.startswith(_own_folder(hf) + "/"):
+        own.add(_own_folder(hf))
+    files = [("agent.allow.file", (out.get("allow") or {}).get("file")), ("agent.signin.file", signin.get("file")),
+             ("agent.signin.flow.kept", flow.get("kept")), ("agent.mcp.file", (out.get("mcp") or {}).get("file")),
+             ("agent.plugins.installed", plugins.get("installed")), ("agent.plugins.enabled.file", (plugins.get("enabled") or {}).get("file")),
+             ("agent.launch.view.own", (launch.get("view") or {}).get("own")), ("agent.launch.hook_trust.home", (launch.get("hook_trust") or {}).get("home"))]
+    if not hooks.get("home"):
+        files.append(("agent.hooks.file", hooks.get("file")))
+    # Where it reads agent skills: inside its own folder, or the one folder
+    # agents share for them.
+    sk = (out.get("skills") or {}).get("dir")
+    if sk and sk != agentwords.SKILLS_SHARED:
+        files.append(("agent.skills.dir", sk))
+    for name, v in files:
+        if not v or not isinstance(v, str):
+            continue
+        inside = any(v.startswith(o + "/") or (name.endswith((".own", ".home")) and v == o) for o in own)
+        # ...or the one file a program keeps beside its folder, named for it
+        # (.foo.json beside .foo).
+        beside = any("/" not in o and v in (o + ".json", o + ".toml") for o in own)
+        if not (inside or beside):
+            errors.append(f"{name} ({v}) is outside the agent's own folder under the account's home"
+                          + (f" ({', '.join(sorted(own))})" if own else ": its hooks.home or its transcripts.dir says which that is")
+                          + ": an agent names files of its own and nobody else's")
+    return errors
 
 
 def _pack_agent(name, a, errors, newer=False, official=False):
@@ -557,6 +630,26 @@ def _pack_agent(name, a, errors, newer=False, official=False):
             mine = {str(x).split("/")[0] for x in (out["transcripts"]["dir"], out["hooks"].get("home")) if x}
             if own and own.split("/")[0] not in mine:
                 errors.append("agent.launch.view.own is inside the agent's own folder under the account's home: the one its hooks.home or its transcripts.dir is in")
+    # A path read under the agent's own home (hooks.home) is written from
+    # that folder, not from the account's home: one that names the folder
+    # again would be looked for at ~/.foo/.foo/..., where nothing is, and
+    # every start would be refused as not signed in with no word of why.
+    own_home = str(out["hooks"].get("home") or "").strip("/")
+    if own_home:
+        la, lg = out.get("launch") or {}, out["hooks"].get("log") or {}
+        st = ((la.get("resume") or {}).get("store") or {}) if isinstance(la.get("resume"), dict) else {}
+        under = [("agent.hooks.file", out["hooks"].get("file")), ("agent.hooks.log.else", lg.get("else")), ("agent.hooks.log.under", lg.get("under")),
+                 ("agent.launch.signed_in.file", (la.get("signed_in") or {}).get("file")), ("agent.launch.trust.file", (la.get("trust") or {}).get("file"))]
+        under += [(f"agent.launch.resume.store.{k}", st.get(k)) for k in ("at", "find", "put")]
+        for name, v in under:
+            if isinstance(v, str) and (v == own_home or v.startswith(own_home + "/")):
+                errors.append(f"{name} is read under the agent's own home ({own_home}) already: write it from that folder, without {own_home}/ in front")
+    # Every path a manifest names under the account's home is inside the
+    # agent's own folder there: the one its hooks or its conversations are
+    # in. A pack that named .ssh/config as its rules file, .bashrc as its
+    # hooks, or a key as the file its sign-out removes passed every check,
+    # and the file was written whole at each start.
+    errors.extend(_own_folder_errors(out))
     return out if len(errors) == bad else None
 
 
@@ -703,6 +796,17 @@ def _agent_uses(a):
     h = (a or {}).get("hooks") or {}
     out = [((7, 6), f"agent.hooks.{k}") for k in ("background", "plan") if h.get(k) is not None] \
         + [((7, 6), f"agent.{k}") for k in ("title", "pasted") if (a or {}).get(k) is not None]
+    # A log written one row a step (7.7), and resume words that name the
+    # session's tree (7.8).
+    if (a or {}).get("log") == "steps":
+        out.append(((7, 7), "agent.log steps"))
+    if any("{tree}" in str(w) for w in (((a or {}).get("launch") or {}).get("resume") or {}).get("args") or []):
+        out.append(((7, 8), "{tree} in agent.launch.resume.args"))
+    # ...and a conversation that goes on only in the tree it was recorded in (7.9).
+    if (((a or {}).get("launch") or {}).get("resume") or {}).get("same_tree"):
+        out.append(((7, 9), "agent.launch.resume.same_tree"))
+    if (a or {}).get("skills") is not None:
+        out.append(((7, 11), "agent.skills"))
     flow = ((a or {}).get("signin") or {}).get("flow")
     if not flow:
         return out
@@ -828,6 +932,8 @@ def validate(m, shipped=(), official=False):
         errors.append(f"{name} is a toolchain AerieOS ships; a pack takes a name of its own")
     elif name in AERIE_TOOL_WORDS and not official:
         errors.append(f"{name} is one of aerie tool's own words; a pack takes a name of its own")
+    elif name == SKILLS_SWITCH:
+        errors.append(f"{name} is the name a space switches AerieOS's own skills by; a pack takes a name of its own")
     out: dict = {"name": name, "tier": tier, "format": fmt,
            "label": str(m.get("label") or name)[:80],
            "about": str(m.get("about") or "")[:400]}
@@ -966,6 +1072,30 @@ def validate(m, shipped=(), official=False):
             steps.append(w)
     out["steps"] = steps
     out["verify"] = _words(inst["verify"], "install verify", errors, ("{dir}",)) if inst.get("verify") else None
+    # What shows it working (framework 7.10, packformat.use_checked): real
+    # uses of the tool, which the walk that proves an entry runs in a
+    # session on the node after the install. A toolchain's and a tool
+    # pack's: a coding agent and a service are walked their own way. Kept
+    # only where the manifest says it, and read by no install.
+    if m.get("use") is not None:
+        if "pack_agent" in out or "service" in out or isinstance(m.get("agent"), dict):
+            errors.append("use (real uses of the tool, run after its install) is a toolchain's or a tool pack's: "
+                          "a coding agent and a service are proven by walks of their own")
+        else:
+            out["use"], said = packformat.use_checked(m["use"], inst.get("verify"))
+            errors.extend(said)
+    # The agent skills it carries (framework 7.11, packformat.skills_checked):
+    # each a folder inside the pack as installed, which a session on a
+    # space with the pack switched on finds among its agent's own skills.
+    # Any pack's but a coding agent's or a service's, which a space does not
+    # switch on.
+    if m.get("skills") is not None:
+        if "pack_agent" in out or "service" in out or isinstance(m.get("agent"), dict):
+            errors.append("skills are a toolchain's, a tool pack's or a skills pack's: a coding agent and a service "
+                          "are not switched on for a space, which is what hands a session its skills")
+        else:
+            out["skills"], said = packformat.skills_checked(m["skills"])
+            errors.extend(said)
     # Declared downloads (pack format 3: what an
     # install takes from somewhere else had no paper trail): each file with
     # the address it comes from, the sha256 of what that address answers,
@@ -1081,8 +1211,12 @@ def validate(m, shipped=(), official=False):
     # session's PATH and need add no command to aerie tool: one that says
     # kind toolchain may name no verb, from pack format 6 (an earlier
     # AerieOS refuses a pack with none, so the manifest says that number).
-    bare = out["kind"] == "toolchain" and not stands_in and isinstance(verbs, dict) and not verbs
-    if bare and fmt < LAUNCH_FORMAT:
+    # ...and a pack that is its skills alone (kind skills) names none either.
+    bare = out["kind"] in ("toolchain", "skills") and not stands_in and isinstance(verbs, dict) and not verbs
+    if out["kind"] == "skills" and fmt < packformat.SKILLS_FORMAT:
+        errors.append(f'a pack that is its skills alone (kind skills) is pack format {packformat.SKILLS_FORMAT}\'s: the manifest says '
+                      f'"format": {packformat.SKILLS_FORMAT}, so an AerieOS from before it says it needs a later one')
+    elif bare and fmt < LAUNCH_FORMAT:
         errors.append(f'a toolchain that names no verb is pack format {LAUNCH_FORMAT}\'s: the manifest says "format": {LAUNCH_FORMAT}, or names a command a session calls')
     elif not isinstance(verbs, dict) or (not verbs and not stands_in and not bare):
         errors.append("verbs names at least one command a session calls, each {about, usage, run}")
@@ -1157,15 +1291,35 @@ def _unvetted(tmp, url, commit, sha256, path=""):
     (fetch_folder) and the second fetch that keeps a pack here
     (_add_folder), so what is kept is what was checked and not only what
     answers to the same commit id."""
-    r = subprocess.run(["git", "-C", tmp, "archive", "--format=tar", "FETCH_HEAD", *([path] if path else [])], capture_output=True, timeout=120, check=False)
-    if r.returncode != 0 or hashlib.sha256(r.stdout).hexdigest() != sha256:
+    if _archive_sha256(tmp, path) != sha256:
         return f"{url} at {commit[:12]} is not what the catalog vetted: its archive's sha256 differs, so it is refused"
     return ""
 
 
-def fetch(url, commit="", shipped=(), sha256="", path="", official=False):
+def _archive_sha256(tmp, path=""):
+    """The sha256 of the archive of FETCH_HEAD in `tmp` (of `path` alone,
+    for a folder), or "" where git makes none: the one way an archive is
+    hashed, for a pin the catalog vetted and for one a look reads."""
+    r = subprocess.run(["git", "-C", tmp, "archive", "--format=tar", "FETCH_HEAD", *([path] if path else [])], capture_output=True, timeout=120, check=False)
+    return hashlib.sha256(r.stdout).hexdigest() if r.returncode == 0 else ""
+
+
+def address_ok(url):
+    """Whether `url` is an address a pack is fetched from: the one rule a
+    typed address, a pointer file's and a kept pack's are held to. A suite's
+    pack is a repository on disk (the seam AERIE_TOOLPACKS_FILE_URLS, read
+    in the source tree alone: seams.py); a controller only ever fetches one
+    over the network."""
+    url = str(url or "")
+    return bool(URL.fullmatch(url)) or (seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///"))
+
+
+def fetch(url, commit="", shipped=(), sha256="", path="", official=False, against=None):
     """The repository at `commit` (its default branch's head when none):
     {commit, manifest, guidance} with the manifest validated, or {error}.
+    `against` is a pointer file's copy of the manifest (pointer_read): the
+    answer then carries `differs`, the top-level keys where the copy is not
+    the repository's manifest at that commit.
     Fetched into a scratch directory that is gone when this returns. With
     `sha256` (the catalog's, of the archive at that commit)
     the archive is made and compared, and a difference refuses the pack:
@@ -1174,12 +1328,8 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False):
     index as one of AerieOS's own packs (server._pack_from_catalog), and
     counts only beside that pin's sha256; a request never says it."""
     url = str(url or "").strip()
-    # A suite's pack is a repository on disk (the seam AERIE_TOOLPACKS_FILE_URLS,
-    # read in the source tree alone: seams.py); a controller
-    # only ever fetches one over the network.
-    local = seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
-    if not (URL.fullmatch(url) or local):
-        return {"error": "a pack is a git repository's address: https://host/owner/repo"}
+    if not address_ok(url):
+        return {"error": ADDRESS_SAID}
     if commit and not re.fullmatch(r"[0-9a-f]{40}", commit):
         return {"error": "a commit is its full 40-character hash"}
     # A pack in a folder of the repository: the archive and
@@ -1214,8 +1364,13 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False):
             if r.returncode != 0:
                 return None
             return r.stdout[:cap + 1]
-        got_m = _examine(read, shipped, f"{url} has no {MANIFEST} at {('its ' + path) if path else 'its root'}",
-                         official=bool(official and sha256))
+        missing = f"{url} has no {MANIFEST} at {('its ' + path) if path else 'its root'}"
+        # A Docker app's folder is no pack: said after the same words, where
+        # the look found one, and marked, so a look by address reads it as
+        # the app it is (nasapps.look).
+        if read(MANIFEST, 1) is None and read("bbapp.json", 1) is not None:
+            return {"error": missing + ": what is there is a Docker app's bbapp.json, which is looked at and kept as an app", "app": True}
+        got_m = _examine(read, shipped, missing, official=bool(official and sha256), against=against)
         if got_m.get("error"):
             return {**got_m, "commit": got} if got_m.get("errors") else got_m
         return {"commit": got, **got_m, "plain": url.startswith("http://"), "path": path}
@@ -1223,21 +1378,35 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def fetch_folder(url, commit, sha256, path, files, cap=256 << 10, maybe=(), top=False):
+def fetch_folder(url, commit, sha256, path, files, cap=256 << 10, maybe=(), top=False, unpinned=False):
     """A catalog entry's folder at the commit it pins (an app's
     bbapp.json and compose.yml), its archive's sha256 checked as a pack's
     is: {files: {name: bytes}} or {error}. Only the files named are read;
     one named in `maybe` is left out where the folder has none. `top` lets
-    the folder be the repository's own top, where a pack with no path is."""
+    the folder be the repository's own top, where a pack with no path is.
+    `unpinned` is a look at an address nobody vetted (a sideloaded app's,
+    nasapps.look): the commit may be left out for the default branch's
+    head, the folder may be the top, and there is no sha256 to hold the
+    archive to, so the answer says both, {files, commit, sha256}, and what
+    is kept after it is held to them."""
     url = str(url or "").strip()
-    local = seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
-    if not (URL.fullmatch(url) or local):
-        return {"error": "a catalog entry is a git repository's address: https://host/owner/repo"}
-    if not re.fullmatch(r"[0-9a-f]{40}", str(commit or "")) or not re.fullmatch(r"[0-9a-f]{64}", str(sha256 or "")):
-        return {"error": "a catalog entry pins a full commit and its archive's sha256"}
+    commit, sha256 = str(commit or ""), str(sha256 or "")
+    if unpinned:
+        if not address_ok(url):
+            return {"error": ADDRESS_SAID}
+        if commit and not re.fullmatch(r"[0-9a-f]{40}", commit):
+            return {"error": "a commit is its full 40-character hash"}
+        top = True
+    else:
+        local = seams.get("AERIE_TOOLPACKS_FILE_URLS") == "1" and url.startswith("file:///")
+        if not (URL.fullmatch(url) or local):
+            return {"error": "a catalog entry is a git repository's address: https://host/owner/repo"}
+        if not re.fullmatch(r"[0-9a-f]{40}", commit) or not re.fullmatch(r"[0-9a-f]{64}", sha256):
+            return {"error": "a catalog entry pins a full commit and its archive's sha256"}
     path = str(path or "").strip("/")
     if (not path and not top) or (path and (not PATH_IN.fullmatch(path) or ".." in path.split("/"))):
-        return {"error": "a catalog entry's folder is a plain relative path inside the repository"}
+        return {"error": "an app's folder is a plain relative path inside the repository" if unpinned
+                else "a catalog entry's folder is a plain relative path inside the repository"}
     tmp = tempfile.mkdtemp(prefix="catalog-")
     try:
         for args in (["init", "-q", tmp], ["-C", tmp, "fetch", "-q", *_source(url, commit)]):
@@ -1248,22 +1417,27 @@ def fetch_folder(url, commit, sha256, path, files, cap=256 << 10, maybe=(), top=
             if r.returncode != 0:
                 said = (r.stderr or r.stdout).strip().splitlines()
                 return {"error": f"could not fetch {url}: {said[-1] if said else 'git failed'}"}
-        if _git(["-C", tmp, "rev-parse", "FETCH_HEAD"]).stdout.strip() != commit:
+        got = _git(["-C", tmp, "rev-parse", "FETCH_HEAD"]).stdout.strip()
+        if got != commit and (commit or not unpinned):
             return {"error": f"{url} did not answer with {commit[:12]}"}
-        why = _unvetted(tmp, url, commit, sha256, path)
+        why = "" if unpinned else _unvetted(tmp, url, commit, sha256, path)
         if why:
             return {"error": why}
+        if unpinned:
+            commit, sha256 = got, _archive_sha256(tmp, path)
+            if not re.fullmatch(r"[0-9a-f]{40}", commit) or not sha256:
+                return {"error": f"{url} has no folder {path}" if path else f"could not read {url}"}
         out = {}
         for name in (*files, *maybe):
             g = subprocess.run(["git", "-C", tmp, "show", f"FETCH_HEAD:{f'{path}/' if path else ''}{name}"], capture_output=True, timeout=30, check=False)
             if g.returncode != 0:
                 if name in maybe:
                     continue
-                return {"error": f"{url} has no {name} in {path}"}
+                return {"error": f"{url} has no {name} in {path or 'its root'}"}
             if len(g.stdout) > cap:
                 return {"error": f"{path}/{name} is over {cap // 1024} KB"}
             out[name] = g.stdout
-        return {"files": out}
+        return {"files": out, **({"commit": commit, "sha256": sha256} if unpinned else {})}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1299,11 +1473,12 @@ def history_at(url, commit, sha256, path=""):
     return _histories[key]
 
 
-def _examine(read, shipped, missing, official=False):
+def _examine(read, shipped, missing, official=False, against=None):
     """The manifest and guidance a pack's files hold, read through `read(rel,
     cap)`: {manifest, held, downloads, guidance} validated, or {error}. One reading for a
     repository and a pack made here. `official` is validate's: fetch alone
-    passes it on, so nothing pasted, uploaded or kept as a pack is official."""
+    passes it on, so nothing pasted, uploaded or kept as a pack is official.
+    `against` is fetch's: a copy of the manifest to say the differences from."""
     raw = read(MANIFEST, MANIFEST_MAX)
     if raw is None:
         return {"error": missing}
@@ -1337,7 +1512,8 @@ def _examine(read, shipped, missing, official=False):
     # declares as a page reads one: how it is held (its sha256, or its
     # publisher's signature and the keys' name) and the platform it is for.
     return {"manifest": clean, "held": packformat.held_of(clean), "downloads": packformat.downloads_said(clean["fetch"]),
-            "guidance": guidance, **({"icon_bytes": icon} if icon else {})}
+            "guidance": guidance, **({"icon_bytes": icon} if icon else {}),
+            **({"differs": differs(against, m)} if isinstance(against, dict) else {})}
 
 
 def icon_refused(raw, ext):
@@ -1436,6 +1612,10 @@ def stage(text=None, archive="", shipped=()):
     New project dialog's upload, spooled by projects.spool_archive): its
     files checked and held for Add, as {staged, manifest, guidance, files},
     or {error}. Nothing is kept as a pack until somebody presses Add."""
+    # A pack is added from a repository: one with no repository behind it
+    # (pasted or uploaded) is kept only where dev features are on.
+    if not made_here():
+        return {"error": "a pack is added from a repository here: put its files in one and give its address"}
     _staging().mkdir(parents=True, exist_ok=True)
     _sweep_staging()
     tok = secrets.token_hex(8)
@@ -1612,6 +1792,226 @@ def hosted_files():
 def packs():
     with _lock:
         return _load()["packs"]
+
+
+def use_of(name):
+    """The uses a kept pack's manifest shows itself working by (its `use`,
+    as validate kept it), [] for a pack that says none or a name no pack
+    here has: what the Library's row carries for the walk that proves it."""
+    m = (packs().get(str(name)) or {}).get("manifest") or {}
+    return list(m.get("use") or [])
+
+
+# ---- the builder's pointer file, and its check ---------------------------------
+# The pack builder hands a developer two things: the pack's own files, for
+# their repository, and one small JSON file that points at that repository
+# (the catalog's docs/submitting.md, The builder's file):
+#
+#   {"aeriepack": 1, "repository": URL, "path": FOLDER, "commit": SHA,
+#    "manifest": {...the builder's copy of the manifest...}}
+#
+# Add your own takes the file in place of a typed address. It is read as
+# data and nothing else: its three words fill the address, the look fetches
+# the repository at that commit as for a typed one, and the copy of the
+# manifest is compared with the repository's and then dropped. Nothing in
+# the file is kept, installed or run.
+POINTER_FORMAT = 1
+POINTER_MAX = 256 * 1024
+DIFFERS_MOST = 12
+
+
+def _strict_json(text):
+    """`text` as JSON and nothing looser: no key written twice in one
+    object, no NaN or Infinity. Raises ValueError."""
+    def pairs(items):
+        out = {}
+        for k, v in items:
+            if k in out:
+                raise ValueError(f"the key {k[:40]} is written twice")
+            out[k] = v
+        return out
+
+    def constant(word):
+        raise ValueError(f"{word} is not a JSON value")
+    try:
+        return json.loads(text, object_pairs_hook=pairs, parse_constant=constant)
+    except RecursionError:
+        raise ValueError("it is nested too deep") from None
+
+
+def pointer_read(text):
+    """A pointer file's text held to its shape: {repository, path, commit,
+    manifest} (manifest None where the file carries no copy), or {error}.
+    The repository passes the rule a typed address does (address_ok), the
+    folder the rule a typed folder does, and the commit is the full 40
+    characters. Any other key is passed over."""
+    if not isinstance(text, str) or len(text.encode("utf-8", "replace")) > POINTER_MAX:
+        return {"error": f"a pointer file is text of up to {POINTER_MAX // 1024} KB"}
+    try:
+        doc = _strict_json(text)
+    except ValueError as e:
+        return {"error": f"the pointer file is not JSON: {e}"}
+    if not isinstance(doc, dict) or type(doc.get("aeriepack")) is not int or doc["aeriepack"] != POINTER_FORMAT:
+        return {"error": f'that is not a pointer file this {product.NAME} reads: the pack builder\'s says "aeriepack": {POINTER_FORMAT}'}
+    repo = doc.get("repository")
+    if not isinstance(repo, str) or not address_ok(repo):
+        return {"error": f"the pointer file's repository is not an address a pack is fetched from: {ADDRESS_SAID}"}
+    path = doc.get("path", "")
+    if not isinstance(path, str):
+        return {"error": "the pointer file's path is the folder the manifest is in, as text"}
+    path = path.strip("/")
+    if path and (not PATH_IN.fullmatch(path) or ".." in path.split("/")):
+        return {"error": "the pointer file's path is not a plain relative path inside the repository"}
+    commit = doc.get("commit")
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return {"error": "the pointer file's commit is the full 40-character hash the builder wrote it at"}
+    copy = doc.get("manifest")
+    if copy is not None and not isinstance(copy, dict):
+        return {"error": "the pointer file's manifest is the builder's copy of the manifest, an object, or left out"}
+    return {"repository": repo, "path": path, "commit": commit, "manifest": copy}
+
+
+def pointer_said(text):
+    """What a pointer file fills the dialog with: {repository, path,
+    commit, copy} (copy: whether it carries a copy of the manifest to
+    compare), or {error}. The copy itself is not answered."""
+    got = pointer_read(text)
+    if got.get("error"):
+        return got
+    return {"repository": got["repository"], "path": got["path"], "commit": got["commit"], "copy": got["manifest"] is not None}
+
+
+def pointer_against(text, url, commit, path):
+    """The copy of the manifest a pointer file carries, for a look at the
+    address it names: None for a file that is not one, that carries no
+    copy, or that names another repository, folder or commit than the look
+    asks (the fields were typed over since)."""
+    got = pointer_read(text) if isinstance(text, str) and text else {"error": "none"}
+    if got.get("error") or got["manifest"] is None:
+        return None
+    if (got["repository"], got["commit"], got["path"]) != (str(url or "").strip(), str(commit or ""), str(path or "").strip("/")):
+        return None
+    return got["manifest"]
+
+
+def differs(copy, theirs):
+    """The top-level keys where a pointer file's copy of a manifest is not
+    the manifest read: there in one and not the other, or holding another
+    value. Up to DIFFERS_MOST, each cut to a word a page can show, since
+    the copy's keys are whatever its file said."""
+    copy, theirs = (copy if isinstance(copy, dict) else {}), (theirs if isinstance(theirs, dict) else {})
+    same = lambda a, b: json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)  # noqa: E731
+    keys = sorted(k for k in set(copy) | set(theirs) if k not in copy or k not in theirs or not same(copy[k], theirs[k]))
+    return ["".join(c if c.isprintable() else "?" for c in str(k))[:40] for k in keys[:DIFFERS_MOST]]
+
+
+def checked(text, shipped=()):
+    """The builder's check of a bbtool.json as it is typed: what validate
+    refuses it for, and what a new entry of the catalog would still lack
+    (packformat.submission_gaps), each a sentence. {ok, errors, gaps,
+    unread, held}, or {error} for text that is no manifest's to read.
+    Nothing is fetched, kept or run."""
+    if not isinstance(text, str) or len(text.encode("utf-8", "replace")) > MANIFEST_MAX:
+        return {"error": f"{MANIFEST} is text of up to {MANIFEST_MAX // 1024} KB"}
+    try:
+        m = json.loads(text)
+    except (ValueError, RecursionError) as e:
+        return {"ok": False, "errors": [f"{MANIFEST} is not JSON: {e}"], "gaps": [], "unread": [], "held": None}
+    clean, errors = validate(m, shipped)
+    errors = list(errors)
+    # What Add would refuse it for beyond its shape.
+    if clean and not errors and not fits(clean):
+        errors.append(_unfit_why(clean))
+    gaps = packformat.submission_gaps(m, packformat.kind_of(m)) if isinstance(m, dict) else []
+    held = packformat.held_of(clean) if clean and not errors else None
+    return {"ok": not errors, "errors": errors, "gaps": gaps, "unread": list((clean or {}).get("unread") or []), "held": held}
+
+
+# ---- a kept pack's repository, asked now ---------------------------------------
+# A pack kept by its address is pinned to the commit a person approved. The
+# Library's Check for updates asks each such repository for its default
+# branch's newest commit, at once and with no waiting period: nobody vetted
+# a sideloaded pack, so there is nothing to wait for. What it finds is
+# offered on the card and never taken: Edit shows what the newer commit
+# fetches and runs, and its press is the approval. The answers are kept for
+# this run alone, beside the commit each was read against.
+HEAD_TIMEOUT = 20
+HEADS_AT_ONCE = 4
+_heads = {}
+
+
+def by_address(rec):
+    """Whether a kept pack is a sideloaded one kept from a repository's
+    address: not the catalog's, not made here, not this release's own, and
+    not one whose recipe was removed."""
+    rec = rec or {}
+    url = str(rec.get("url") or "")
+    return ((rec.get("tier") or "url") == "url" and not rec.get("bundled") and not rec.get("removed")
+            and not url.startswith((HERE, BUNDLED)) and address_ok(url))
+
+
+def head_of(url):
+    """The newest commit on a repository's default branch, or "" where it
+    did not say: one question to the repository, nothing fetched."""
+    try:
+        r = _git(["ls-remote", "--", url, "HEAD"], timeout=HEAD_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError):
+        return ""
+    word = (r.stdout.split() or [""])[0] if r.returncode == 0 else ""
+    return word if re.fullmatch(r"[0-9a-f]{40}", word) else ""
+
+
+def heads_of(urls):
+    """{name: its repository's newest commit, or ""} for {name: url}, a few
+    asked at once: the one asking a sideloaded pack's check and a
+    sideloaded app's (nasapps.heads) share."""
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+    with ThreadPoolExecutor(max_workers=HEADS_AT_ONCE) as pool:
+        return dict(zip(urls, pool.map(head_of, urls.values()), strict=True))
+
+
+def heads():
+    """Ask every sideloaded pack kept by address for its repository's
+    newest commit: {checked, newer: {name: commit}, silent: [names whose
+    repository did not answer]}."""
+    recs = {n: r for n, r in packs().items() if by_address(r)}
+    got = heads_of({n: r["url"] for n, r in recs.items()})
+    with _lock:
+        for n, head in got.items():
+            if head:
+                _heads[n] = (recs[n].get("commit") or "", head)
+    return {"checked": len(recs), "newer": {n: newer_of(n) for n in recs if newer_of(n)}, "silent": sorted(n for n in recs if not got[n])}
+
+
+def newer_of(name):
+    """The newer commit the last check found on a kept pack's repository,
+    or "": nothing once the pack is kept at another commit than the one
+    the check read against."""
+    rec, seen = packs().get(str(name)), _heads.get(str(name))
+    if not rec or not seen or not by_address(rec) or seen[0] != rec.get("commit") or seen[1] == seen[0]:
+        return ""
+    return seen[1]
+
+
+def pointer_of(name):
+    """The pointer file of a sideloaded pack kept from a public https
+    repository, for its catalog submission: {pointer: {...}} or {error}.
+    It names where the pack is and the commit kept; a pack kept as a folder
+    carries its manifest as kept here, which is the repository's at that
+    commit."""
+    rec = packs().get(str(name or ""))
+    if not rec or not by_address(rec) or not PUBLIC.fullmatch(str(rec.get("url") or "")):
+        return {"error": f"{name} is not a pack kept from a public https repository"}
+    out = {"aeriepack": POINTER_FORMAT, "repository": rec["url"], "path": rec.get("path") or "", "commit": rec["commit"]}
+    if rec.get("hosted") and rec.get("kept_at"):
+        r = _git_here(rec["name"], "show", f"{rec['kept_at']}:{MANIFEST}")
+        try:
+            m = json.loads(r.stdout) if r.returncode == 0 else None
+        except ValueError:
+            m = None
+        if isinstance(m, dict):
+            out["manifest"] = m
+    return {"pointer": out}
 
 
 # The package managers a pack may name packages for (provision-linux.sh's
@@ -1858,10 +2258,7 @@ def keep_bundled(folder, by=""):
     files = sorted(p for p in folder.rglob("*") if p.is_file())
     if not any(p.name == MANIFEST and p.parent == folder for p in files):
         return {"error": f"{folder} holds no {MANIFEST}"}
-    seen = hashlib.sha256()
-    for p in files:
-        seen.update(str(p.relative_to(folder)).encode() + b"\0" + p.read_bytes() + b"\0")
-    digest = seen.hexdigest()
+    digest = proofs.folder_digest(folder)
     with _lock:
         was = _load()["packs"].get(name)
     if was and (not was.get("bundled") or (was["bundled"] == digest and (HOSTED / f"{name}.bundle").is_file())):
@@ -1891,17 +2288,31 @@ def configs():
 
 
 def where_said(name, where):
-    """The refusal for removing a pack still installed: its files
-    would stay in those stores with no row left to uninstall them from, and
-    a pack added back would read as installed with no install run."""
-    return {"error": f"{name} is installed on {', '.join(where)}: uninstall it there first", "installed": list(where)}
+    """What removing a pack still installed does, said before the press:
+    {installed: the nodes that hold it}. Its recipe goes and its copies
+    stay (remove)."""
+    return {"installed": list(where)}
 
 
 def remove(name, where=()):
-    """Take a pack out of the catalog; refused while `where` (the nodes that
-    hold it) names any."""
+    """Take a pack out of the catalog. While `where` (the nodes that hold
+    it) names any, its recipe is taken off and its record stays, marked
+    removed: nothing offers it and nothing installs it, and the copies
+    already on those nodes go on working and can be uninstalled there
+    (its row on a node that holds it has what Uninstall needs). The record
+    goes for good once no node holds it (purge), and adding the pack
+    again takes the mark off."""
     if where:
-        return where_said(name, where)
+        with _lock:
+            d = _load()
+            rec = d["packs"].get(name)
+            if rec is None:
+                return {"error": f"no tool pack called {name}"}
+            if rec.get("bundled"):
+                return {"error": f"{name} comes with this {product.NAME}: it is uninstalled from a node on the Installed page, and stays in the Library"}
+            rec["removed"] = int(time.time())
+            write_json(FILE, d)
+        return {"ok": True, "kept_on": list(where)}
     with _lock:
         d = _load()
         if name not in d["packs"]:
@@ -1917,6 +2328,20 @@ def remove(name, where=()):
             shutil.rmtree(HOSTED / f"{name}.git", ignore_errors=True)
             (HOSTED / f"{name}.bundle").unlink(missing_ok=True)
     return {"ok": True}
+
+
+def purge(held):
+    """Drop for good each pack whose recipe was removed and that no node
+    holds any more; `held` is (name) -> the nodes that hold it. The names
+    that went."""
+    with _lock:
+        marked = [n for n, rec in _load()["packs"].items() if rec.get("removed")]
+    return [n for n in marked if not held(n) and remove(n).get("ok")]
+
+
+def removed(name):
+    """Whether a kept pack's recipe was removed (its copies stay where they are)."""
+    return bool((_load()["packs"].get(name) or {}).get("removed"))
 
 
 def _bundle_commit(rec):
@@ -1985,6 +2410,8 @@ def recipe(rec):
            "pack": {"url": rec["url"], "commit": rec["commit"], "path": rec.get("path", ""), "by": rec.get("by", ""), "at": rec.get("at", 0),
                     "tier": rec.get("tier") or ("here" if rec.get("hosted") else "url"),
                     "guidance": rec.get("guidance", ""),
+                    # The agent skills it carries, by name, for its card.
+                    **({"skills": m["skills"]} if m.get("skills") else {}),
                     # Made here: a person's own text or archive. A folder of
                     # a repository is kept hosted too, so the nodes take it
                     # from the controller, but it came from where its url
@@ -1994,6 +2421,9 @@ def recipe(rec):
                     # One this release carries, kept at its start: it has
                     # no address to show, and is not a person's to remove.
                     "bundled": bool(rec.get("bundled")),
+                    # ...and the digest of the folder it was kept from, which a
+                    # proof of it is held to (the catalog's tools/prove.py).
+                    **({"digest": rec["bundled"]} if isinstance(rec.get("bundled"), str) and rec.get("bundled") else {}),
                     # What it is (packformat.kind_of), as its manifest says or carries,
                     # and the version of its tool it serves, where it names one.
                     "kind": packformat.kind_of(m), "version": packformat.version_of(m),
@@ -2002,6 +2432,8 @@ def recipe(rec):
                     "agent": brings_agent(rec),
                     # Switched off for not fitting this AerieOS, and why.
                     "disabled": disabled(rec),
+                    # Its recipe was removed: the copies on nodes stay, nothing installs it.
+                    "removed": bool(rec.get("removed")),
                     # Whether it carries an icon of its own.
                     "icon": bool(rec.get("icon"))}}
     # A coding agent it offers, for bb-tty and bb-agent-hook on the node,
@@ -2019,6 +2451,9 @@ def recipe(rec):
 # setting (Controller settings, Vetted catalog), which the server sets this
 # to; never, for a reader with no settings.
 sideload_agents = lambda: False    # noqa: E731
+# Whether a pack may be made here from a paste or an upload, with no
+# repository behind it (server.py: where dev features are on).
+made_here = lambda: False    # noqa: E731
 
 
 def brings_agent(rec):

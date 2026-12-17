@@ -599,7 +599,9 @@ this node** first (what is installed, anything with an update out ahead of
 the rest), then a shelf per kind with up to eight cards and **All N** for
 the rest: the coding agents a session runs (Claude Code, Codex CLI,
 Copilot CLI, Grok Build, OpenCode), the toolchains a space builds with,
-the tool packs, the services a node runs for the others (nginx, the
+the tool packs, the agent skills a space's sessions are given (AerieOS's
+own, and any [skills pack](tool-packs.md#agent-skills)), the services a
+node runs for the others (nginx, the
 Scanners, the model router), the apps a NAS runs as containers, and under
 **For you** the companions a person downloads for their own machines. A
 kind's chip, the **Topic** pulldown or the search (by name, maker or what

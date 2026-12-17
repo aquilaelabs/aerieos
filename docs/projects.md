@@ -224,10 +224,11 @@ page's menu, puts the space on Home and under the Spaces page's
 **Favorites** chip. Favorites are each person's own: taking one off takes it
 off your Home and nobody else's, and nothing else: the Spaces page lists
 everything under `/workspace`, favorite or not, by name, case aside, with
-the same controls on each card. **Full** and **Compact** beside its search
-choose how the cards are drawn: Compact folds each to its name line, and a
-press opens one, folding the one open before it; the choice is kept in your
-browser. Favorites live per account in
+the same controls on each card. **Cards** and **List** beside its search
+choose how the spaces are drawn, as they do on the Library, Containers and
+VMs pages: List makes each space one line across the page, and a press
+opens one into its card, folding the one open before it; the choice is kept
+in your browser. Favorites live per account in
 `/config/pinned-projects.json`. An account made since 7 Oct starts with no
 favorite and stars what it wants from the Spaces page; one made before that
 with no set yet still has every space as a favorite.

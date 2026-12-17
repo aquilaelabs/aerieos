@@ -102,18 +102,25 @@ def _log(project, by, ev):
         h = d["projects"].setdefault(project, [])
         h.append({"at": int(time.time()),
                   "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
-                  **_by_whom(), **ev})
+                  **_by_whom(), **ev, **_undo_fields(ev)})
         del h[:-MAX_HISTORY]
+        for e in h[:-KEEP_BEFORE]:
+            e.pop("before", None)
         try:
             write_json(LOG_FILE, d)
         except OSError:
             pass
 
 
-def history(project, limit=None, since=None, find=None):
-    """The notebook's memory changes, newest first, same filters as the other
-    two logs."""
-    if LOG_FILE is None:
+def history(project, who, limit=None, since=None, find=None):
+    """The notebook's memory changes made to `who`'s own memories, newest
+    first, same filters as the other two logs. Memories are a person's own
+    (each reads and writes the ones in their home), and an event names the
+    file and its one-line description, so the log is read as the memories
+    are: an account sees the events of its own, and no account named sees
+    none. `who` on an event is the account the change was made for, its
+    session's included, which is whose home it wrote."""
+    if LOG_FILE is None or not who:
         return []
     with _log_lock:
         try:
@@ -121,7 +128,10 @@ def history(project, limit=None, since=None, find=None):
             h = (d.get("projects") or {}).get(project) or []
         except (OSError, ValueError):
             h = []
-    out = sorted(h, key=lambda e: -e.get("at", 0))
+    # Without the texts an undo puts back: those stay in the log.
+    out = sorted(({k: v for k, v in e.items() if k != "before"}
+                  for e in reversed(h) if isinstance(e, dict) and e.get("who") == who),
+                 key=lambda e: -e.get("at", 0))
     if since is not None:
         try:
             cut = int(since)
@@ -352,7 +362,7 @@ def count(project):
     return census(project)["count"]
 
 
-def payload(project, live=(), home=None):
+def payload(project, live=(), home=None, prefix=""):
     """Everything the book shows for one project, or None if it is not one."""
     d = memory_dir(project, home)
     if d is None:
@@ -418,7 +428,9 @@ def payload(project, live=(), home=None):
         issues.append({"level": "warning",
                        "text": f"{len(found) - MAX_FILES} more files here are not shown"})
 
-    session = running_session("", project, set(live))
+    # The reader's own session, by their account's prefix, as the roadmap's
+    # panel asks: with none, a second person was told the owner's.
+    session = running_session(prefix, project, set(live))
     return {"project": project, "dir": str(d),
             "memories": memories, "issues": issues, "types": list(TYPES),
             # The index is regenerated from the lines the memories carry, so
@@ -429,7 +441,10 @@ def payload(project, live=(), home=None):
             # The directory's own stamp, the same one the poll carries, so an
             # open book knows which polls are news and which are its own save
             # coming back.
-            "rev": census(project)["rev"],
+            # The reader's own home's, as the poll's token is: the owner's
+            # never matched a second person's poll, and their own save read
+            # as somebody else's.
+            "rev": census(project, home)["rev"],
             "exists": d.is_dir(),
             # The page offers the note only when there is somewhere to put it.
             "session": session if session in set(live) else None}
@@ -489,8 +504,105 @@ def _serialized(fn):
         lockdir.mkdir(parents=True, exist_ok=True)
         key = hashlib.sha256(str(d).encode()).hexdigest()[:16]
         with statefile.locked(lockdir / key):
-            return fn(project, *a, **kw)
+            # The folder as it stood, for the undo: the write's log line
+            # carries what it changed from (_log), read inside the lock.
+            _undo_tl.pre = (d, _snapshot(d))
+            try:
+                return fn(project, *a, **kw)
+            finally:
+                _undo_tl.pre = None
     return held
+
+
+# ---- the undo -------------------------------------------------------------------
+# A memory write is logged with every file it changed as it stood before and
+# a digest of it after (the memory and the index both, where it touched
+# both), so it is taken back by its id: the files put back, refused where a
+# later notebook change touched one of them, or where the file is no longer
+# what the write left (a coding agent writes its memories to the files
+# directly, with no event here). Read as the memories are: an account undoes
+# the changes to its own.
+_undo_tl = threading.local()
+KEEP_BEFORE = 50
+
+
+def _snapshot(d):
+    out = {}
+    try:
+        for p in sorted(d.glob("*.md"))[:MAX_FILES + 1]:
+            if p.is_file() and not p.is_symlink() and p.stat().st_size <= MAX_BYTES:
+                out[p.name] = p.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        pass
+    return out
+
+
+def _digest(text):
+    return None if text is None else hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def _undo_fields(ev):
+    """The id and the files changed, for an event logged inside a write."""
+    import secrets
+    pre = getattr(_undo_tl, "pre", None)
+    if not pre or pre[0] is None:
+        return {}
+    d, before = pre
+    after = _snapshot(d)
+    changed = sorted(n for n in set(before) | set(after) if before.get(n) != after.get(n))
+    if not changed:
+        return {}
+    eid = f"M-{secrets.token_hex(3)}"
+    return {"eid": eid, "op": eid, "files": changed,
+            "before": {n: before.get(n) for n in changed},
+            "after": {n: _digest(after.get(n)) for n in changed}}
+
+
+@_serialized
+def undo(project, eid, home=None, by="you"):
+    """Take back one memory change by its id (M-...), to the asking
+    account's own memories: each file it changed put back as it was."""
+    d = memory_dir(project, home)
+    who = _by_whom().get("who", "")
+    if d is None:
+        return {"error": f"not a space: {project}"}
+    if LOG_FILE is None or not who:
+        return {"error": "no log to undo from"}
+    with _log_lock:
+        try:
+            h = (json.loads(LOG_FILE.read_text()).get("projects") or {}).get(project) or []
+        except (OSError, ValueError):
+            h = []
+    mine = [e for e in h if isinstance(e, dict) and e.get("who") == who]
+    hit = next((i for i, e in enumerate(mine) if e.get("eid") == eid), None)
+    if hit is None:
+        return {"error": f"no change {eid} to your memories here: aerie history lists them with their ids"}
+    ev = mine[hit]
+    if not isinstance(ev.get("before"), dict):
+        return {"error": f"{eid} is older than the log keeps memories for: change it back by hand"}
+    files = set(ev.get("files") or [])
+    later = next((e for e in mine[hit + 1:] if files & set(e.get("files") or [])), None)
+    if later is not None:
+        return {"error": f"{', '.join(sorted(files & set(later.get('files') or [])))} changed after {eid} "
+                         f"({later.get('eid') or later.get('act', '')}): undo that first"}
+    now = _snapshot(d)
+    for n in sorted(files):
+        if _digest(now.get(n)) != (ev.get("after") or {}).get(n):
+            return {"error": f"{n} is not what {eid} left: it was written since, outside the notebook "
+                             "(a session's own memory tool writes the files directly); change it by hand"}
+    try:
+        for n, text in ev["before"].items():
+            p = _target(d, n) if n != INDEX else d / INDEX
+            if p is None:
+                continue
+            if text is None:
+                p.unlink(missing_ok=True)
+            else:
+                _write(p, text)
+    except OSError as e:
+        return {"error": f"could not put {eid} back: {e}"}
+    _log(project, by, {"act": "undo", "text": ", ".join(sorted(files)), "undoes": eid})
+    return {"ok": True, "undid": eid}
 
 
 def _conflict(p, rev, what):
@@ -514,11 +626,11 @@ def _conflict(p, rev, what):
     if _rev(now) == rev:
         return None
     return {"error": f"this {what} changed while you had it open",
-            "conflict": {"rev": _rev(now), "current": now, "at": at}}
+            "conflict": {"rev": _rev(now), "current": now, "by": "", "at": at}}
 
 
 @_serialized
-def save(project, file, text, rev=None, home=None):
+def save(project, file, text, rev=None, home=None, by="you"):
     d = memory_dir(project, home)
     if d is None:
         return {"error": f"not a space: {project}"}
@@ -540,12 +652,12 @@ def save(project, file, text, rev=None, home=None):
         _write(p, text)
     except OSError as e:
         return {"error": f"could not write {file}: {e}"}
-    _log(project, "you", {"act": "edited", "text": file})
+    _log(project, by, {"act": "edited", "text": file})
     return {"ok": True, "when": int(time.time())}
 
 
 @_serialized
-def save_index(project, entries, rev=None, home=None):
+def save_index(project, entries, rev=None, home=None, by="you"):
     """Rewrite MEMORY.md from the one line each memory carries.
 
     The index is regenerated rather than edited as text, so it cannot end up
@@ -573,7 +685,7 @@ def save_index(project, entries, rev=None, home=None):
         return {"error": f"could not read the index: {e}"}
     if rev and _rev(before) != rev:
         return {"error": "the index changed while you had it open",
-                "conflict": {"rev": _rev(before), "current": before,
+                "conflict": {"rev": _rev(before), "current": before, "by": "",
                              "at": int(p.stat().st_mtime) if p.is_file() else 0}}
     try:
         present = {q.name for q in d.glob("*.md") if q.is_file() and q.name != INDEX}
@@ -605,12 +717,12 @@ def save_index(project, entries, rev=None, home=None):
         _write(p, text)
     except OSError as e:
         return {"error": f"could not write the index: {e}"}
-    _log(project, "you", {"act": "edited", "text": INDEX})
+    _log(project, by, {"act": "edited", "text": INDEX})
     return {"ok": True, "when": int(time.time())}
 
 
 @_serialized
-def create(project, name, title, hook, mtype, body, home=None):
+def create(project, name, title, hook, mtype, body, home=None, by="you"):
     """Write a new memory, and give it its line in the index.
 
     Both halves or neither: a file with no index line is invisible until
@@ -661,7 +773,7 @@ def create(project, name, title, hook, mtype, body, home=None):
                + _line(file, title, hook) + "\n")
     except OSError as e:
         return {"error": f"{file} was written, but the index was not: {e}"}
-    _log(project, "you", {"act": "wrote", "text": file, "note": hook})
+    _log(project, by, {"act": "wrote", "text": file, "note": hook})
     return {"ok": True, "file": file}
 
 
@@ -686,7 +798,7 @@ def _unindex(d, file):
 
 
 @_serialized
-def delete(project, file, home=None):
+def delete(project, file, home=None, by="you"):
     d = memory_dir(project, home)
     if d is None:
         return {"error": f"not a space: {project}"}
@@ -703,7 +815,7 @@ def delete(project, file, home=None):
     except OSError as e:
         return {"error": f"could not remove {file}: {e}"}
     _unindex(d, file)
-    _log(project, "you", {"act": "forgot", "text": file})
+    _log(project, by, {"act": "forgot", "text": file})
     return {"ok": True}
 
 
@@ -718,7 +830,7 @@ mark_unsaved = None
 WRITES = ("save", "index", "create", "delete")
 
 
-def verb(proj, act, req, home):
+def verb(proj, act, req, home, by="you"):
     """Edit, delete or create one of this project's memories, rewrite the
     index, or read the history, once server.py has let this account at the
     project. `home` is whose memories: the reader's own home, never the
@@ -726,27 +838,35 @@ def verb(proj, act, req, home):
     this module is the thing that checks them against what is on disk.
     (payload, status)."""
     file = field(req, "file")
+    # No Agents may dial, where every other part of the notebook has one:
+    # memories are a coding agent's own notes, which it writes to the files
+    # directly with its own memory tool whatever a dial says, so a dial here
+    # would gate only this door. Every change through it is logged as the
+    # session's and can be undone (undo below).
+    # `by` is who wrote: a person, or the session's word for a session's
+    # write, which the log says as the other parts' logs do (it said every
+    # session's write was the person's).
     if act == "save":
-        r = save(proj, file, field(req, "text"), rev=field(req, "rev"), home=home)
+        r = save(proj, file, field(req, "text"), rev=field(req, "rev"), home=home, by=by)
     elif act == "index":
         r = save_index(proj, [e for e in (req.get("lines") or []) if isinstance(e, dict)],
-                       rev=field(req, "rev"), home=home)
+                       rev=field(req, "rev"), home=home, by=by)
     elif act == "create":
         r = create(proj, field(req, "name"), field(req, "title"),
                    field(req, "hook"), field(req, "type"),
-                   field(req, "body"), home=home)
+                   field(req, "body"), home=home, by=by)
     elif act == "delete":
-        r = delete(proj, file, home=home)
+        r = delete(proj, file, home=home, by=by)
     elif act == "history":
         return {"history": history(
-            proj, limit=req.get("limit"), since=req.get("since"),
+            proj, _by_whom().get("who", ""), limit=req.get("limit"), since=req.get("since"),
             find=field(req, "find"))}, 200
     else:
         return {"error": f"unknown action: {act}"}, 400
     # One Save for the project, not one per thing in the panel: a memory
     # edit marks the same flag the list does, and the one button spends the
     # one line telling a session about all of it.
-    if not r.get("error"):
+    if not r.get("error") and by != agents.SESSION_WORD:
         mark_unsaved(proj, "memory")
     # A conflict answers 200 (see the roadmap's). The whole file as it now
     # stands rides back in it, which is what lets the editor show both

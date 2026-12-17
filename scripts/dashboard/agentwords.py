@@ -54,7 +54,7 @@ BRIEFING = ("none", "flag-file", "flag-text", "arg-json", "dir-env", "env-file",
 FIRST = ("after-dashdash", "flag", "none")
 MODEL_FROM = ("list", "router", "space")
 STATE_FROM = ("hooks", "title")
-LOGS = ("messages", "rollout", "events", "acp", "export")
+LOGS = ("messages", "rollout", "events", "acp", "export", "steps")
 # The keys of agent.launch and of each object in it are the format's
 # (packformat.KEYS), which _only holds each to.
 # A folder's name under /tmp, {uid} where the account's number goes.
@@ -224,11 +224,21 @@ def _resume(r, errors, official):
     what = "agent.launch.resume"
     if not _only(r, what, errors):
         return None
-    args = _words(r.get("args"), f"{what}.args", errors, most=4, placeholders=("{id}",))
-    if not args or sum("{id}" in w for w in args) != 1:
-        errors.append(f"{what}.args are the words that resume a conversation, {{id}} where its id goes")
+    # {tree} is the session's tree (framework 7.8): a program that asks which
+    # directory a conversation recorded elsewhere goes on in is told.
+    args = _words(r.get("args"), f"{what}.args", errors, most=4, placeholders=("{id}", "{tree}"))
+    if not args or sum("{id}" in w for w in args) != 1 or sum("{tree}" in w for w in args) > 1:
+        errors.append(f"{what}.args are the words that resume a conversation, {{id}} where its id goes and {{tree}} where the session's tree may")
         return None
     out = {"args": args}
+    # A program that goes on with a conversation only in the tree it was
+    # recorded in, whatever directory it is started in (framework 7.9): it
+    # is resumed in that tree's session and in no other.
+    if r.get("same_tree") is not None:
+        if r["same_tree"] is not True:
+            errors.append(f"{what}.same_tree is true, for a program that goes on with a conversation only in the tree it was recorded in, or is left out")
+            return None
+        out["same_tree"] = True
     st = r.get("store")
     if st is None:
         return out
@@ -422,6 +432,15 @@ def launch_checked(raw, command, errors, official=False, model_from="list"):
     return out if len(errors) == bad else None
 
 
+# The folder an agent reads skills from: a path of two or more plain parts
+# under the home, as the root helper that binds into it holds it too
+# (bb-session VIEW_OWN).
+SKILLS_DIR = re.compile(r"\.?[A-Za-z0-9_-]{1,40}(/[A-Za-z0-9._-]{1,60}){1,5}")
+# ...and the one such folder that is no agent's own: where agents that
+# share skills read them.
+SKILLS_SHARED = ".agents/skills"
+
+
 def beside_checked(a, errors, official=False):
     """What an adapter says beside its launch, checked: the efforts Start
     offers, where its models are read, where its state is read, the shape
@@ -489,6 +508,13 @@ def beside_checked(a, errors, official=False):
             errors.append("agent.plugins is where it keeps the plugins an account installed (installed) and the setting that says which are on (enabled: file and key)")
         else:
             out["plugins"] = {"installed": p["installed"], **({"enabled": {"file": en["file"], "key": en["key"]}} if en else {})}
+    if a.get("skills") is not None:
+        k = a["skills"]
+        if not _only(k, "agent.skills", errors) or not (isinstance(k.get("dir"), str) and SKILLS_DIR.fullmatch(k["dir"]) and ".." not in k["dir"].split("/")):
+            errors.append("agent.skills.dir is the folder its program reads agent skills from, under the account's home: "
+                          "one inside its own folder, e.g. .foo/skills, or .agents/skills, the folder agents share")
+        else:
+            out["skills"] = {"dir": k["dir"]}
     return out if len(errors) == bad else None
 
 

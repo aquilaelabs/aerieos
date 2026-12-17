@@ -1058,12 +1058,26 @@ async function nbDsCommitStaged(ds, part){
   // server answers with the record normalized, and an untouched half
   // compared against that read as edited (5 Oct).
   const keepLang = part === "pages" && nbDsLangDirty(ds), keepPages = part === "themes" && nbDsPagesDirty(ds);
-  let j;
-  try{
-    j = await postJSON("/api/design", {project, action: "save", language: lang,
-                                                pages: pages.map(p => ({...p, id: p.id > 0 ? p.id : undefined}))});
-  }catch(e){ notify("design: " + failWords(e), true); return null; }
-  if (j.error){ notify("design: " + j.error, true); return null; }
+  // Through the notebook's one poster (nbPoster): a refusal and an
+  // unreachable server said, this view's own write not read back as news.
+  const j = await nbPoster(nb, "/api/design", {proj: () => project, hold: false, conflict: x => x})(
+    {action: "save", language: lang, rev: nb.dsData.rev, pages: pages.map(p => ({...p, id: p.id > 0 ? p.id : undefined}))});
+  if (!j) return null;
+  // Saved by somebody else since it was read: nothing is written and the
+  // staged edits stay. Revert reads theirs; a second Save puts these over
+  // it, knowingly, as the bugs' Save again does.
+  // The one clash band, at the head of the view: what is saved now, Keep
+  // theirs (the staged edits go, the design read again) or Use mine (saved
+  // over it against the revision just read).
+  if (j.conflict){
+    const c = j.conflict, view = ds.root.querySelector('.nbview[data-view="design"]');
+    nbClashBand(view, {what: "The design", c,
+      show: rec => rec ? `${(rec.language?.themes || []).length} themes (${(rec.language?.themes || []).map(t => t.name).join(", ")}), `
+        + `${(rec.pages || []).length} pages` : "",
+      keep: () => { nbDsClearStaged(ds); nb.loadDesign?.(); },
+      mine: rev => { nb.dsData = {...nb.dsData, rev}; nbDsCommitStaged(ds, part).then(() => nbCoreSyncSave(nb)); }});
+    return null;
+  }
   // The saved pages come back with their ids, and a board keyed by a
   // temporary number is keyed by its id from here.
   if (part !== "themes"){
@@ -1074,7 +1088,7 @@ async function nbDsCommitStaged(ds, part){
     });
     nb.dsSel = sel;
   }
-  nb.dsData = {...nb.dsData, language: j.language, pages: j.pages};
+  nb.dsData = {...nb.dsData, language: j.language, pages: j.pages, rev: j.rev};
   if (!keepLang) nb.dsLang = nbDsClone(j.language);
   if (!keepPages) nb.dsPages = nbDsClone(j.pages);
   nb.dsDirty = nbDsLangDirty(ds) || nbDsPagesDirty(ds);

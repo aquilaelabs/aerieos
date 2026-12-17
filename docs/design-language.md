@@ -1075,6 +1075,8 @@ A tag that says who or what (a memory's type, a bug's severity and state, who wr
 
 **A pill that says a state is filled.** `.pill.ok`, `.bad`, `.warn`, `.note`, `.devmark` and a state that is off are filled with their own hue at the pill's fixed lightness (darker than the panel in a dark half, paler than the page in a light one, so the word reads better on its fill than beside it) with a firmer edge of the same color. A pill that only labels (a count, a name) stays an outline.
 
+**An entry nobody has proven says so.** A Library entry listed at a pin the catalog keeps no proof for (an install shows one only while dev features are on) wears one `unproven` pill, `.pill.warn`, after its version on its card and its list line, and its Details open with one warn line saying what is not proven and what an install without dev features gets. It is a state, so it is filled; it stands beside the `dev` pill where an entry has both, and a proven entry carries neither word nor line.
+
 ### project-color
 
 Applies to: scripts/dashboard/index.html, scripts/dashboard/page-panes.js, scripts/dashboard/page-projsettings.js, scripts/dashboard/tab-docker.js; project color, stripe, swatch, tone
@@ -1153,7 +1155,7 @@ Applies to: bar, tiles, head, header
 
 ### record-lists
 
-Applies to: scripts/dashboard/tab-nginx.js, scripts/dashboard/tab-nodes.js, scripts/dashboard/tab-runner.js, scripts/dashboard/page-projsettings.js, scripts/dashboard/index.html; record, records, edit a row, add record, list of settings, routes, hostnames, mounts
+Applies to: scripts/dashboard/tab-nginx.js, scripts/dashboard/tab-nodes.js, scripts/dashboard/page-projsettings.js, scripts/dashboard/index.html; record, records, edit a row, add record, list of settings, routes, hostnames, mounts
 
 A list of things a person keeps (nginx's routes, hostnames and certificates, a node's mounts and path mapping, a CI runner's runners, a space's reaches and extra nodes, and any list like them) is a list of records, the way Cloudflare's DNS page lists its records (the operator, 19 Oct): a table, a row a record, each row read-only in the table's columns with Edit at its right end. Edit opens that one row in place into its form under it, the fields the row's columns are, Delete at the form's left and Cancel and Save at its right; Save writes that record and folds the row back, Cancel folds it back unchanged, and one row is open at a time. Add (named for what it adds: Add route, Add hostname) is the band over the table and opens the same form at the table's top. A record list has no Save at its foot: each record is saved on its own. On a phone the row's columns stack under its first and Edit stays at the right of the first line. Not pills with Edit behind a menu, and not a column of always-editable fields.
 
@@ -1200,6 +1202,10 @@ Where a setting lives (the operator, 25 Nov: what is controller scoped, node sco
 - **A role's**: the Roles page.
 
 A list of a scope's things on another page (a node's Spaces, a space's model router, Connected services) reads them and opens where each is set, and never sets it there. A setting moved to its place leaves a line where it was for one release saying where it went, and the changelog's Upgrading note says the same; a stored value whose scope changes is carried by a numbered migration. unit/test_one_place.py holds an install setting to one page and a space's settings apart from a repository's own.
+
+### cards-or-list
+
+The switch between cards and a list (viewSeg: the grid icon and the lines icon) means the same on every page that has it (the operator, 14 Dec: the icons imply cards and a list, so every tab works that way). It says Cards and List, never a page's own words. Cards is a grid of cards, each whole. List is one thing to a line across the page's width, never folded cards left in a grid: its name first, its facts along the line, its marks or its one action at the end, and a press opens it in place into what its card shows. On a phone a line may wrap to a second, the name and marks first. The choice is the browser's, kept per page. The pages: the Library, Containers, VMs and Spaces. A new page of things a person browses takes the same switch and the same two shapes.
 
 ## Pages
 

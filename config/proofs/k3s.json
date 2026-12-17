@@ -1,0 +1,39 @@
+{
+ "walk": "service-walk",
+ "rev": 1,
+ "agent": "k3s",
+ "at": "2026-12-15T04:05:40.303Z",
+ "aerieos": "0.9.0-dev.7446+a941a73",
+ "ok": true,
+ "steps": [
+  {
+   "name": "listed",
+   "ok": true
+  },
+  {
+   "name": "removed",
+   "ok": true
+  },
+  {
+   "name": "installed",
+   "ok": true
+  },
+  {
+   "name": "running",
+   "ok": true
+  },
+  {
+   "name": "use",
+   "ok": true
+  }
+ ],
+ "pack": {
+  "kind": "service",
+  "program": "k3s",
+  "installed": true,
+  "url": "",
+  "commit": "",
+  "path": "",
+  "bundled": "4a83e4ee82c013de27326cd651a70f5730627fcd40bfaefe9e151a175e864c22"
+ }
+}

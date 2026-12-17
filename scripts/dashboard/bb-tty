@@ -482,6 +482,30 @@ isolating() {
     on_node && [ -x "$SESSION_BIN" ] && sudo -n "$SESSION_BIN" check >/dev/null 2>&1
 }
 
+# What a pack's maker tells a session about using a skill on AerieOS
+# (its manifest's note, AERIE_SKILLS_NOTES by PACK:NAME), put at the
+# head of the session's own copy of the skill, under its front matter and
+# marked as the packager's: the skill as its author wrote it follows whole,
+# and the pack's files are never written to.
+skill_note() {
+    local file="$1" name="$2" note tmp
+    note="$(printf '%s' "${AERIE_SKILLS_NOTES:-{\}}" | jq -r --arg k "$name" '.[$k] // "" | tostring' 2>/dev/null)" || note=""
+    [ -n "$note" ] && [ -f "$file" ] || return 0
+    tmp="$file.note.$$"
+    if SKILL_NOTE="$note" awk '
+        function said() { print ""; print "> **On AerieOS** (a note from whoever packaged this skill, added to this copy; what follows it is the skill as its author wrote it): " ENVIRON["SKILL_NOTE"]; print ""; done = 1 }
+        # The fence of the front matter, whatever line endings the file has.
+        { line = $0; sub(/\r$/, "", line); if (NR == 1) sub(/^\357\273\277/, "", line); sub(/[ \t]+$/, "", line) }
+        NR == 1 && line != "---" { said() }
+        { print }
+        NR > 1 && !done && line == "---" { said() }
+    ' "$file" > "$tmp" 2>/dev/null && [ -s "$tmp" ]; then
+        mv -f "$tmp" "$file" 2>/dev/null || rm -f "$tmp"
+    else
+        rm -f "$tmp"
+    fi
+}
+
 # in_view PROJECT DIR [CMD...] - set RUN to what the pane runs: CMD as it is,
 # or inside the project's view when this node builds one (a login shell when
 # CMD is empty). The session's environment goes into a file in the project's
@@ -539,8 +563,13 @@ in_view() {
     # One made before these were an agent's own folder (scratch, and the
     # sessions folder under its first agent's name) is moved to its place
     # once, so nothing a conversation kept is lost by the move.
-    local views was
-    views="$(cache_project_dir "$proj")/view/${AGENT_ID:-shell}"
+    # Each slot of an agent has its own: every view is its own pid
+    # namespace, so two slots of one agent on one space were the same pid
+    # writing one file in a shared own folder, the second over the first.
+    # The first slot keeps the agent's plain name, so nothing moves.
+    local views was sfx=""
+    [ "${AERIE_SLOT:-1}" = 1 ] || sfx="-${AERIE_SLOT}"
+    views="$(cache_project_dir "$proj")/view/${AGENT_ID:-shell}${sfx}"
     if [ -n "${AGENT_VIEW_TMP:-}" ]; then
         was="$(cache_project_dir "$proj")/scratch"
         if [ -d "$was" ] && [ ! -e "$views/tmp" ]; then ( umask 077; mkdir -p "$views" && mv "$was" "$views/tmp" ) 2>/dev/null || true; fi
@@ -552,6 +581,51 @@ in_view() {
         was="$(cache_project_dir "$proj")/${AGENT_ID}-sessions"
         if [ -d "$was" ] && [ ! -e "$views/own" ]; then ( umask 077; mkdir -p "$views" && mv "$was" "$views/own" ) 2>/dev/null || true; fi
         ( umask 077; mkdir -p "$views/own" ) 2>/dev/null || true
+    fi
+    # The agent skills this space switched on, where its agent reads skills
+    # (its manifest's skills.dir): each copied from its pack in the store
+    # into this session's own folder, made again at every start so a pack
+    # switched off or updated is what the next session finds, and bound by
+    # the helper under the agent's folder in the home by its name. A copy,
+    # with no link kept: what a session reads is the files the pin holds.
+    # The folder each is bound on stays in the home, empty, between
+    # sessions: from here a live session's own looks the same, and taking
+    # one away would take that session's skill with it.
+    # A session already running in this slot keeps the copy it was started
+    # on (a resume pressed over it, a second window): its view is bound to
+    # those very folders, and remaking them would leave it with none.
+    local skills=() k kp kn kd ksrc kown
+    if [ -n "${AGENT_SKILLS_DIR:-}" ] && [ -n "${mysess:-}" ] && tmux has-session -t "=$mysess" 2>/dev/null; then
+        for k in "$views/skills"/*/; do [ -f "${k}SKILL.md" ] && skills+=("$(basename "$k")"); done
+    elif [ -n "${AGENT_SKILLS_DIR:-}" ]; then
+        rm -rf "$views/skills" 2>/dev/null || true
+        # AerieOS's own first, from beside this launcher (config/skills of
+        # the tree it runs from), each by its name.
+        kown="$(dirname "$(readlink -f "$0")")/../../config/skills"
+        for kn in ${AERIE_SKILLS_SHIPPED:-}; do
+            case "$kn" in ''|*[!a-z0-9-]*|-*) continue ;; esac
+            [ -f "$kown/$kn/SKILL.md" ] || continue
+            if ( umask 077; mkdir -p "$views/skills" && cp -R "$kown/$kn" "$views/skills/$kn" ) 2>/dev/null; then
+                find "$views/skills/$kn" -type l -delete 2>/dev/null || true
+                chmod -R u+rwX "$views/skills/$kn" 2>/dev/null || true
+                skills+=("$kn")
+            fi
+        done
+        for k in ${AERIE_SKILLS_ON:-}; do
+            kp="${k%%:*}"; kn="${k#*:}"; kd="${kn#*:}"; kn="${kn%%:*}"
+            case "$kn" in ''|*[!a-z0-9-]*|-*) continue ;; esac
+            case "$kd" in ''|/*|*..*) continue ;; esac
+            ksrc="$(sdk_find "$kp" 2>/dev/null)" || continue
+            [ -f "$ksrc/$kd/SKILL.md" ] && [ ! -e "$views/skills/$kn" ] || continue
+            # Held to a size a written procedure and its helpers fit in.
+            [ "$(du -sk "$ksrc/$kd" 2>/dev/null | cut -f1)" -le 8192 ] 2>/dev/null || continue
+            if ( umask 077; mkdir -p "$views/skills" && cp -R "$ksrc/$kd" "$views/skills/$kn" ) 2>/dev/null; then
+                find "$views/skills/$kn" -type l -delete 2>/dev/null || true
+                chmod -R u+rwX "$views/skills/$kn" 2>/dev/null || true
+                skill_note "$views/skills/$kn/SKILL.md" "$kp:$kn"
+                skills+=("$kn")
+            fi
+        done
     fi
     # The projects this one reads, one --reads each: the helper binds their
     # trees read-only, and repeated words keep the launcher line respawnable.
@@ -565,6 +639,10 @@ in_view() {
     for r in ${AERIE_TOOLCHAINS_OFF:-}; do reads+=(--off "$r"); done
     # ...and the card's compute device covered where it is not this session's.
     [ "${AERIE_GPU:-on}" = on ] || reads+=(--cuda off)
+    # ...and the slot past the first, whose view folders are its own.
+    [ -z "$sfx" ] || reads+=(--slot "$AERIE_SLOT")
+    # ...and the agent it is of, whose skills are bound among its own.
+    [ "${#skills[@]}" = 0 ] || reads+=(--agent "$AGENT_ID")
     why="$("$SESSION_BIN" plan --project "$proj" --account "${account:-}" --home "$HOME" \
                --cwd "$dir" "${reads[@]}" 2>&1 >/dev/null)" \
         || bad "This node keeps each session to its own space, and could not for this one:" "$why"
@@ -591,8 +669,12 @@ settings_scope() {
     # because it is this user's, not world-writable /tmp.
     # A per-uid directory rather than a shared /tmp path when HOME is unset,
     # so this never writes somewhere another user could have prepared.
+    # ...and one per slot (own_stem: claude-scope.json, claude-2-scope.json),
+    # since its deny list and memory folder are the slot's tree's: a second
+    # slot's start rewrote the first's with the worktree's, which walled
+    # the first out of its own tree on its next read of the file.
     dir="$(cache_project_dir "$proj")"
-    out="$dir/claude-scope.json"
+    out="$dir/$(own_stem)-scope.json"
 
     # Read for reading, Edit for every tool that writes. Two eras of Claude
     # Code semantics meet here, and both left a mark. Originally a rule named
@@ -711,8 +793,8 @@ settings_scope() {
            },
             # Written from the one list in bb-agent-hook, which the hooks of
             # the other agents run from too: a guard added there holds all.
-            hooks: $hooks}' > "$tmp" 2> "$dir/claude-scope.why" && [ -s "$tmp" ]; then
-        rm -f "$dir/claude-scope.why"
+            hooks: $hooks}' > "$tmp" 2> "$dir/$(own_stem)-scope.why" && [ -s "$tmp" ]; then
+        rm -f "$dir/$(own_stem)-scope.why"
         mv -f "$tmp" "$out"
         printf '%s' "$out"
         return 0
@@ -767,7 +849,15 @@ PY
 }
 
     local dir out tmp base_resumes=0 a ag="${LAUNCH_AGENT:-$agent}"
-    for a in "$@"; do case "$a" in --resume|--resume=*|resume) base_resumes=1 ;; esac; done
+    # Whether the command goes on with a conversation already: the word
+    # its own manifest resumes one by is in it (the first of its resume
+    # args, AGENT_RESUME_FLAG: --session, --conversation), or one of the
+    # two every launcher knew before a manifest said its own.
+    local rw="${AGENT_RESUME_FLAG:-}"
+    for a in "$@"; do
+        case "$a" in --resume|--resume=*|resume) base_resumes=1 ;; esac
+        if [ -n "$rw" ]; then case "$a" in "$rw"|"$rw"=*) base_resumes=1 ;; esac; fi
+    done
     dir="$(cache_project_dir "$proj")"
     # Named for its agent (claude-run.sh, codex-run.sh), which is what the
     # session-is-really-this-agent check reads off the pane, and for its
@@ -1194,6 +1284,14 @@ git_identity() {
     AERIE_TOOLCHAINS_OFF="$(printf '%s' "$s" | jq -r '(.toolchains_off // []) | join(" ")' 2>/dev/null)" || AERIE_TOOLCHAINS_OFF=""
     export AERIE_TOOLCHAINS_OFF
     toolchains_off_path
+    # The agent skills of the packs switched on here, each PACK:NAME:PATH
+    # (in_view puts them among the session's agent's own).
+    AERIE_SKILLS_ON="$(printf '%s' "$s" | jq -r '(.skills_on // []) | join(" ")' 2>/dev/null)" || AERIE_SKILLS_ON=""
+    # ...and the ones AerieOS ships, by name, where the space left them on.
+    AERIE_SKILLS_SHIPPED="$(printf '%s' "$s" | jq -r '(.skills_shipped // []) | join(" ")' 2>/dev/null)" || AERIE_SKILLS_SHIPPED=""
+    # ...and what a pack's maker tells a session about using a skill here,
+    # {name: note}, kept as the JSON it came as.
+    AERIE_SKILLS_NOTES="$(printf '%s' "$s" | jq -c '(.skills_notes // {})' 2>/dev/null)" || AERIE_SKILLS_NOTES="{}"
     [ -n "$name" ] || return 0
     export GIT_AUTHOR_NAME="$name" GIT_COMMITTER_NAME="$name"
     [ -z "$email" ] || export GIT_AUTHOR_EMAIL="$email" GIT_COMMITTER_EMAIL="$email"
@@ -1711,6 +1809,11 @@ agent_signin() {
                 "session's tab, or a shell on this space, and it starts."
         fi
         if on_node; then
+            # Its own program said no with the sign-in open: said to the
+            # controller, whose record is read from the files and still
+            # names the account, so the page stops offering a session that
+            # is refused here every time (and offers Sign in).
+            AERIE_LOGIN_REFUSED="$agent" aerie login --check >/dev/null 2>&1 || true
             bad "This account is not signed in to ${agent_name} on ${AERIE_NODE:-this node}." \
                 "Open the Library, pick ${AERIE_NODE:-this node}, open ${agent_name}'s card and press Sign in" \
                 "under Details; then open this again. A login on another node does not travel."
@@ -1747,8 +1850,28 @@ agent_base_command() {
 # agent_resume_id: a conversation named in the argument checked, and
 # Claude's brought to the folder of the tree it will run in and named on
 # its command.
+# newest_copy DIR NAME [AGENT]: the newest written of this account's copies
+# of the conversation file NAME, under any tree's folder (or its AGENT
+# subfolder) of ~/.claude/projects, brought into DIR when DIR's is missing
+# or older. With no projects folder find fails, and under pipefail that
+# ended the terminal before a refusal could say why: so `|| true`.
+newest_copy() {
+    local into="$1" name="$2" sub="${3:-}" depth=2 best="" f
+    [ -z "$sub" ] || depth=3
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        case "$f" in "$into/$name") continue ;; esac
+        [ -z "$sub" ] || case "$f" in */"$sub/$name") ;; *) continue ;; esac
+        if [ -z "$best" ] || [ "$f" -nt "$best" ]; then best="$f"; fi
+    done < <(find "$HOME/.claude/projects" -mindepth "$depth" -maxdepth "$depth" -name "$name" 2>/dev/null || true)
+    [ -n "$best" ] || return 0
+    if [ ! -f "$into/$name" ] || [ "$best" -nt "$into/$name" ]; then
+        { ( umask 077; mkdir -p "$into" ) && cp -p "$best" "$into/$name.new" && mv -f "$into/$name.new" "$into/$name"; } 2>/dev/null || true
+    fi
+}
+
 agent_resume_id() {
-    local rtd rf
+    local rtd
     if [ -n "$resume" ] && [ -z "${AGENT_RESUME_FLAG:-}" ]; then
         # Its adapter names no way to pick one (launch.resume).
         bad "${agent_name} resumes its newest conversation when its session comes back, not one picked by its id."
@@ -1781,13 +1904,11 @@ agent_resume_id() {
                   --into "$rtd" >/dev/null 2>&1 ) || true
         fi
         # ...and from another of this account's trees when it was had
-        # there: another slot's, or the project directory's.
-        if [ ! -f "$rtd/${resume}.jsonl" ]; then
-            # With no projects folder find fails, and under pipefail that
-            # ended the terminal before the refusal below could say why.
-            rf="$(find "$HOME/.claude/projects" -mindepth 2 -maxdepth 2 -name "${resume}.jsonl" 2>/dev/null | head -1)" || rf=""
-            [ -z "$rf" ] || { ( umask 077; mkdir -p "$rtd" ) && cp -p "$rf" "$rtd/"; } 2>/dev/null || true
-        fi
+        # there, or carried on there since: another slot's, or the project
+        # directory's. The newest written of them is the conversation; a
+        # copy here that is older than it was left behind by a resume in
+        # another tree, and is replaced, not kept.
+        newest_copy "$rtd" "${resume}.jsonl"
         if [ ! -f "$rtd/${resume}.jsonl" ]; then
             bad "No transcript ${resume} for ${proj}." \
                 "It may have been cleaned up; start a new conversation instead."
@@ -1917,11 +2038,15 @@ agent_resume_other() {
     # itself looks for it when it is not there (a node it never ran on).
     if [ -n "$resume" ] && [ -z "${AGENT_RESUME_OWN:-}" ]; then
         kd="$HOME/.claude/projects/$(printf '%s' "$dir" | sed 's/[^A-Za-z0-9]/-/g')/$agent"
-        if on_node && [ ! -f "$kd/$resume.jsonl" ]; then
+        if on_node; then
             ( umask 077; mkdir -p "$kd" ) 2>/dev/null || true
             ( cd "$dir" 2>/dev/null && AERIE_PROJECT="$proj" aerie transcripts fetch "$resume" \
                   --into "$kd" >/dev/null 2>&1 ) || true
         fi
+        # ...and the kept copy another of this account's trees holds (it
+        # ran in another slot, or in the project directory) when it is the
+        # newer, as a Claude conversation's is brought over above.
+        newest_copy "$kd" "${resume}.jsonl" "$agent"
         [ -f "$kd/$resume.jsonl" ] \
             || bad "No ${agent_name} conversation ${resume} for ${proj}." \
                    "It may have been deleted; start a new one instead."
@@ -1929,7 +2054,11 @@ agent_resume_other() {
         # own home where this node has not got it, or asked of its own
         # program, or resumed only where it ran (bb-agent-hook --resume-args).
         local words why
-        if words="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --resume-args "$agent" "$resume" "$kd/$resume.jsonl" 2>"$kd/.resume-why")"; then
+        # The session's tree is said with the ask: AERIE_TREE is exported
+        # only once the session starts, and without it {tree} in the words
+        # was this launcher's own directory, the account's home, where a
+        # resumed Codex then sat with none of the tree's files.
+        if words="$(AERIE_TREE="$dir" python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --resume-args "$agent" "$resume" "$kd/$resume.jsonl" 2>"$kd/.resume-why")"; then
             rm -f "$kd/.resume-why"
             while IFS= read -r why; do [ -z "$why" ] || cmd+=("$why"); done <<<"$words"
         else

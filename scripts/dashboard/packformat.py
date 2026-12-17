@@ -57,10 +57,10 @@ import os
 import re
 
 # The number this build reads, and every one before it.
-FORMAT = 7
+FORMAT = 8
 # ...and the framework's second number, which this build reads up to: what
 # was added since that an earlier build leaves out. It never resets.
-MINOR = 6
+MINOR = 11
 VERSION = f"{FORMAT}.{MINOR}"
 # What each second number added, by the version that brought it.
 ADDED = {
@@ -82,6 +82,24 @@ ADDED = {
             "and its own tools that keep its list of what it is doing (agent.hooks.plan), which a session held while AerieOS "
             "is away may still use; and what its pane's title and its input box show (agent.title: the marks of working and "
             "waiting and the words of a title with no task; agent.pasted: the placeholder for a long line typed in)",
+    (7, 7): "a coding agent whose conversation log is written one row a step (agent.log steps: a person's input, the "
+            "model's reply with its tool calls, and each call's result after it, as Gemini's Antigravity writes them), "
+            "so its conversations are listed and resumed",
+    (7, 8): "a coding agent whose resume words name the session's tree ({tree} in agent.launch.resume.args), for a "
+            "program that otherwise asks at the keyboard which directory a conversation recorded in another goes on "
+            "in, as Codex CLI does when a conversation moves between a person's sessions",
+    (7, 9): "a coding agent whose program goes on with a conversation only in the tree it was recorded in "
+            "(agent.launch.resume.same_tree), which Resume then opens in that tree's session and in no other; and an "
+            "index whose pins carry their proofs (proofs, a pin's proof, an entry's proven pin), read so that a pin "
+            "nobody has proven reaches only an install with dev features on",
+    (7, 10): "a toolchain or a tool pack that shows itself working (use: up to four real uses of it, each the files it "
+             "starts from, the words it runs and what it prints, run in an empty folder of a session after the install), "
+             "where its verify says only that it is there; and a Docker app that says how to tell it is working (check: "
+             "the port, the path and the statuses that mean it answers, a port that takes a connection, or a sentence "
+             "for one that answers nothing)",
+    (7, 11): "agent skills (skills: the folders a pack carries that each hold a SKILL.md, by name, which a session of any "
+             "coding agent finds among its own skills on a space with the pack switched on, kept out of the space's "
+             "tree); and where a coding agent reads skills from (agent.skills.dir, a folder under the account's home)",
 }
 # What each number added, for the docs and for a person reading a refusal.
 FORMATS = {
@@ -119,7 +137,17 @@ FORMATS = {
        "with the folder its conversations are kept in (transcripts.dir) standing alone where its log is found another way; and, "
        "for any coding agent, what a session's view keeps for it (agent.launch.view: a folder of its own under /tmp that a session "
        "started again finds where it was, and a folder under its own that each view has for itself)",
+    8: "a pack that is its agent skills alone (kind skills): it names no verb and installs nothing but its own files, where "
+       "an AerieOS from before it knows no such kind and would refuse the manifest, so the manifest says this number and "
+       "that AerieOS says it needs a later one; a toolchain or a tool pack that carries skills beside its tools stays "
+       "in the format it was written in",
 }
+# The format a pack of kind skills says: the first that knows the kind.
+SKILLS_FORMAT = 8
+# The format the pack builder writes on a blank form of any other kind: the
+# newest that kind can need, so an AerieOS that reads it is not turned away
+# by a number the pack has no use for.
+WRITTEN_FORMAT = 7
 
 
 # The keys a manifest carries that this build reads are KEYS (below), at
@@ -243,11 +271,12 @@ def tier_of(word):
 # it did: a shipped row's pack is a toolchain, any other a tool pack. The
 # index entry repeats the word in its own `kind`, where a build from before
 # reads any word but app and service as a pack.
-KINDS = ("agent", "toolchain", "pack", "service", "app")
-KIND_WORDS = {"agent": "coding agent", "toolchain": "toolchain", "pack": "tool pack", "service": "service", "app": "Docker app"}
+KINDS = ("agent", "toolchain", "pack", "skills", "service", "app")
+KIND_WORDS = {"agent": "coding agent", "toolchain": "toolchain", "pack": "tool pack", "skills": "skills pack",
+              "service": "service", "app": "Docker app"}
 # The kinds that come as a pack's manifest an install keeps and installs on
 # a node: how one is fetched, kept and updated, which is not what it is.
-PACKED = ("agent", "toolchain", "pack")
+PACKED = ("agent", "toolchain", "pack", "skills")
 
 
 def kind_carried(doc, app=False):
@@ -299,7 +328,71 @@ def kind_refused(doc, app=False):
     if not carried and said in ("agent", "service", "app"):
         return (f"kind {said} is said by what a manifest carries (an agent block, a service block, a Docker app's bbapp.json), "
                 "and this one carries none: it says toolchain or pack, or leaves kind out")
+    if said == "skills" and not isinstance(doc.get("skills"), list):
+        return "kind skills is a pack that carries skills, and this one lists none under skills"
     return ""
+
+
+# Agent skills: folders a pack carries that each
+# hold a SKILL.md, the written procedure a coding agent loads when a task
+# calls for it. A manifest lists them by name under `skills`,
+# [{name, path, about}]: the name a session invokes it by (and its folder's
+# name where the agent reads skills), the folder inside the pack as it is
+# installed, and one line a person reads on its card. Listed, never
+# discovered: what a maintainer vetted is what a session is given. Any pack
+# may carry them beside its tool; one that carries nothing else says kind
+# skills and needs no verbs.
+SKILL_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+SKILL_NAME_MAX = 64
+SKILLS_MOST = 64
+SKILL_ABOUT_MAX = 200
+# The names of the skills AerieOS ships all start so, and no pack's does:
+# a session finds one skill under a name, and which is never in question.
+SKILL_OWN_PREFIX = "aerie-"
+# What whoever packaged a skill tells a session about using it here: a
+# paragraph, put at the head of the copy a session reads and marked as theirs.
+SKILL_NOTE_MAX = 600
+SKILL_PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9_][A-Za-z0-9._-]{0,63}){0,5}")
+SKILL_FILE = "SKILL.md"
+
+
+def skills_checked(raw, what="skills"):
+    """A manifest's `skills` held to its shape: (clean, errors)."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= SKILLS_MOST or not all(isinstance(k, dict) for k in raw):
+        return [], [f"{what} lists 1 to {SKILLS_MOST} skills, each {{name, path, about, note}}: name and path in every one"]
+    out, errors, seen = [], [], set()
+    for i, k in enumerate(raw, 1):
+        at = f"{what} {i}"
+        name, path = k.get("name"), k.get("path")
+        if not isinstance(name, str) or len(name) > SKILL_NAME_MAX or not SKILL_NAME.fullmatch(name):
+            errors.append(f"{at}: name is the skill's own name, lowercase letters, digits and single hyphens, up to {SKILL_NAME_MAX} characters")
+            name = ""
+        elif name in seen:
+            errors.append(f"{at}: {name} is listed twice")
+        elif name.startswith(SKILL_OWN_PREFIX):
+            errors.append(f"{at}: a name that starts {SKILL_OWN_PREFIX} is one of AerieOS's own skills; a pack's skill takes another")
+        seen.add(name)
+        if not isinstance(path, str) or not SKILL_PATH.fullmatch(path) or ".." in path.split("/"):
+            errors.append(f"{at}: path is the skill's folder inside the pack as it is installed, plain names under it, "
+                          f"the folder that holds its {SKILL_FILE}")
+            path = ""
+        elif name and path.rsplit("/", 1)[-1] != name:
+            errors.append(f"{at}: path ends in the skill's own name ({name}), which is what its folder is called where an agent reads it")
+            path = ""
+        about = " ".join(k["about"].split()) if isinstance(k.get("about"), str) else ""
+        if k.get("about") is not None and (not 1 <= len(about) <= SKILL_ABOUT_MAX or not about.isprintable()):
+            errors.append(f"{at}: about says what the skill is for, one line of up to {SKILL_ABOUT_MAX} characters")
+            about = ""
+        note = " ".join(k["note"].split()) if isinstance(k.get("note"), str) else ""
+        if k.get("note") is not None and (not 1 <= len(note) <= SKILL_NOTE_MAX or not note.isprintable()):
+            errors.append(f"{at}: note says how the skill is used on AerieOS, one paragraph of up to {SKILL_NOTE_MAX} characters")
+            note = ""
+        odd = sorted(set(k) - {"name", "path", "about", "note"})
+        if odd:
+            errors.append(f"{at}: {odd[0]} is no key of a skill: name, path, about and note are")
+        if name and path:
+            out.append({"name": name, "path": path, **({"about": about} if about else {}), **({"note": note} if note else {})})
+    return (out if not errors else []), errors
 
 
 # Who a tool is by: the organization or the person
@@ -940,6 +1033,8 @@ KEYS = {
     "guidance": None, "icon": None,
     "config": [_CONFIG_FIELD],
     "notes": {"url": None, "from": None, "file": None},
+    "use": [{"about": None, "files": OWN, "run": None, "expect": {"stdout": None}}],
+    "skills": [{"name": None, "path": None, "about": None, "note": None}],
     "agent": {
         "name": None, "product": None, "provider": None, "command": None,
         # How it is launched (pack format 6, agentwords.launch_checked)...
@@ -951,7 +1046,7 @@ KEYS = {
             "first_prompt": {"how": None, "flag": None},
             "signed_in": {"status": None, "out_squeezed": None, "out_starts": None, "here": None, "plan": None, "env": None,
                           "file": None, "field": None, "comments": None},
-            "resume": {"args": None, "store": {"own": None, "at": None, "find": None, "name": None, "path": None, "put": None,
+            "resume": {"args": None, "same_tree": None, "store": {"own": None, "at": None, "find": None, "name": None, "path": None, "put": None,
                                                "only_here": None, "has": None, "bring": None}},
             "trust": {"how": None, "file": None, "table": None, "line": None, "key": None, "comments": None},
             "more_dirs": None,
@@ -989,6 +1084,7 @@ KEYS = {
         "page": {"guards": None, "plugins": None, "extras": None},
         "mcp": {"file": None, "key": None, "table": None},
         "plugins": {"installed": None, "enabled": {"file": None, "key": None}},
+        "skills": {"dir": None},
         # What one of AerieOS's own agents said before pack format 7, with
         # a recipe and jobs of its own: known, so not named, and refused
         # whole by toolpacks.validate in the one sentence it has for that.
@@ -1021,6 +1117,214 @@ def files_checked(raw, what="source.files"):
     if sum(len(t.encode()) for t in raw.values()) > FILES_MAX:
         return {}, [said]
     return dict(raw), []
+
+
+# ---- an entry shown working -----------------------------------------------------
+# An install's verify says the tool is there (rustc --version), which is not
+# that it can be used (a linker missing, and nothing builds). So a toolchain
+# or a tool pack carries its own proof of use, and a Docker app says how to
+# tell it is working: both read by the walk that proves an entry on a real
+# node (tools/proof), and by no install.
+#
+# `use`, at the top of a bbtool.json (framework 7.10): up to USE_MOST uses,
+# each
+#
+#   {"about": "Compiles and runs a program.",
+#    "files": {"main.go": "package main\n..."},
+#    "run": ["go", "run", "main.go"],
+#    "expect": {"stdout": "42"}}
+#
+# `about` is one sentence saying what the use shows. `files` (optional) are
+# the files it starts from, each a name inside the folder and its text.
+# `run` is the words of one command, never a line a shell reads, {dir} the
+# pack's own directory as install.verify takes it. `expect` (optional)
+# holds what it prints: `stdout`, which the command's standard output must
+# equal once the blank space around both is taken off. Each use is run in
+# an empty folder of its own, in a session on the node, with that session's
+# PATH and the pack's layout.env, and must exit 0.
+USE_MOST = 4
+USE_ABOUT_MAX = 200
+USE_WORDS, USE_WORD_MAX = 32, 400
+USE_FILES_MOST, USE_FILES_MAX = 8, 16 * 1024
+USE_STDOUT_MAX = 2000
+USE_KEYS = ("about", "files", "run", "expect")
+USE_PLACEHOLDERS = ("{dir}",)
+
+
+def _text_ok(v, most):
+    """Text a use carries: printable, with its newlines and tabs."""
+    return isinstance(v, str) and len(v) <= most and all(c.isprintable() or c in "\n\t" for c in v)
+
+
+def use_checked(raw, verify=None, what="use"):
+    """A manifest's `use` held to its shape: (clean, errors). `verify` is
+    the manifest's install.verify as written, which no use may repeat: a
+    use shows the tool working, which its verify does not."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= USE_MOST or not all(isinstance(u, dict) for u in raw):
+        return [], [f"{what} lists 1 to {USE_MOST} uses of the tool, each {{about, files, run, expect}}: about and run in every one"]
+    out, errors, size = [], [], 0
+    for i, u in enumerate(raw, 1):
+        at = f"{what} {i}"
+        about = " ".join(u["about"].split()) if isinstance(u.get("about"), str) else ""
+        if not 1 <= len(about) <= USE_ABOUT_MAX or not about.isprintable():
+            errors.append(f"{at}: about says what the use shows, one sentence of up to {USE_ABOUT_MAX} characters")
+        run = u.get("run")
+        if not isinstance(run, list) or not 1 <= len(run) <= USE_WORDS \
+                or not all(isinstance(w, str) and w and _text_ok(w, USE_WORD_MAX) for w in run):
+            errors.append(f'{at}: run is the words of one command, never a line a shell reads, as ["go", "run", "main.go"]: '
+                          f"up to {USE_WORDS} words of up to {USE_WORD_MAX} characters each")
+            run = []
+        odd = sorted({m for w in run for m in re.findall(r"\{[a-z]+\}", w) if m not in USE_PLACEHOLDERS})
+        if odd:
+            errors.append(f"{at}: run names {odd[0]}, and {{dir}} (the pack's own directory) is the one name its words take")
+        if run and isinstance(verify, list) and run == verify:
+            errors.append(f"{at}: run is the install's verify again: a use shows the tool working, which its verify does not")
+        files = u.get("files") if u.get("files") is not None else {}
+        if not isinstance(files, dict) or len(files) > USE_FILES_MOST \
+                or not all(isinstance(k, str) and REL.fullmatch(k) and _text_ok(t, USE_FILES_MAX) for k, t in files.items()):
+            errors.append(f"{at}: files maps up to {USE_FILES_MOST} names inside the use's folder (letters, digits, . _ - and /, never .. and no / in front) to their text")
+            files = {}
+        elif any(a != b and (a + "/").startswith(b + "/") for a in files for b in files):
+            errors.append(f"{at}: files names one file inside another")
+            files = {}
+        size += sum(len(t.encode()) for t in files.values())
+        clean = {"about": about, "files": dict(files), "run": [str(w) for w in run]}
+        exp = u.get("expect")
+        if exp is not None:
+            said = exp.get("stdout") if isinstance(exp, dict) else None
+            if not (isinstance(said, str) and said and said == said.strip() and _text_ok(said, USE_STDOUT_MAX)):
+                errors.append(f'{at}: expect is {{"stdout": text}}: what the command prints, with no blank space around it, '
+                              f"up to {USE_STDOUT_MAX} characters")
+            else:
+                clean["expect"] = {"stdout": said}
+        out.append(clean)
+    if size > USE_FILES_MAX:
+        errors.append(f"{what}: the files of its uses are {USE_FILES_MAX // 1024} KB together at most")
+    return ([] if errors else out), errors
+
+
+# `check`, in a Docker app's bbapp.json (framework 7.10), one of
+#
+#   {"how": "http", "port": 8096, "path": "/health", "status": [200], "within": 120}
+#   {"how": "tcp", "port": 5432}
+#   {"how": "none", "says": "It answers nothing: it only writes backups."}
+#
+# http: a GET of `path` ("/" when none is said) on `port` answers one of
+# `status`. tcp: `port` takes a connection. Either within `within` seconds
+# of the container starting (CHECK_WITHIN when none is said). none: the app
+# answers on no port, and `says` is the sentence that says so. A port is
+# the app's own `port` or one its compose publishes, which the caller
+# names (`ports`): what New container fills ${PORT} with stands for the
+# app's own.
+CHECK_HOWS = ("http", "tcp", "none")
+CHECK_KEYS = {"http": ("how", "port", "path", "status", "within"), "tcp": ("how", "port", "within"), "none": ("how", "says")}
+CHECK_WITHIN, CHECK_WITHIN_MOST = 120, 600
+CHECK_PATH_MAX = 200
+CHECK_STATUS_MOST = 8
+CHECK_SAYS_MAX = 200
+
+
+def _whole(v, low, high):
+    return isinstance(v, int) and not isinstance(v, bool) and low <= v <= high
+
+
+def check_checked(raw, ports=(), what="check"):
+    """A Docker app's `check` held to its shape: (clean, errors). `ports`
+    are the ports the app answers on, its own and the ones its compose
+    publishes."""
+    how = raw.get("how") if isinstance(raw, dict) else None
+    if how not in CHECK_HOWS:
+        return None, [f'{what} says how to tell the app is working: {{"how": "http", "port", "path", "status"}}, '
+                      '{"how": "tcp", "port"} or {"how": "none", "says"}']
+    errors = []
+    for k in sorted(k for keys in CHECK_KEYS.values() for k in keys):
+        if k in raw and k not in CHECK_KEYS[how]:
+            errors.append(f"{what}.{k} is not a key of a check whose how is {how}: it takes {', '.join(CHECK_KEYS[how][1:])}")
+    errors = list(dict.fromkeys(errors))
+    if how == "none":
+        says = " ".join(raw["says"].split()) if isinstance(raw.get("says"), str) else ""
+        if not 1 <= len(says) <= CHECK_SAYS_MAX or not says.isprintable():
+            errors.append(f"{what}.says is one sentence of up to {CHECK_SAYS_MAX} characters: why nothing of the app can be asked")
+        return (None if errors else {"how": how, "says": says}), errors
+    port = raw.get("port")
+    if not _whole(port, 1, 65535):
+        errors.append(f"{what}.port is the port asked, a number from 1 to 65535")
+    elif port not in ports:
+        errors.append(f"{what}.port {port} is not a port the app answers on: its own port or one its compose publishes"
+                      + (f" ({', '.join(str(p) for p in sorted(set(ports)))})" if ports else ""))
+    within = raw.get("within", CHECK_WITHIN)
+    if not _whole(within, 1, CHECK_WITHIN_MOST):
+        errors.append(f"{what}.within is the seconds the app may take to answer once started, 1 to {CHECK_WITHIN_MOST} ({CHECK_WITHIN} when left out)")
+    clean = {"how": how, "port": port, "within": within}
+    if how == "http":
+        path = raw.get("path", "/")
+        if not (isinstance(path, str) and path.startswith("/") and len(path) <= CHECK_PATH_MAX and path.isprintable()
+                and not any(c.isspace() for c in path)):
+            errors.append(f"{what}.path is what is asked for, starting with / and holding no spaces, as /health (/ when left out)")
+        status = raw.get("status")
+        if not (isinstance(status, list) and 1 <= len(status) <= CHECK_STATUS_MOST and all(_whole(x, 100, 599) for x in status)
+                and len(set(status)) == len(status)):
+            errors.append(f"{what}.status lists the HTTP statuses that mean it is working, 1 to {CHECK_STATUS_MOST} of 100 to 599, as [200, 401]")
+        clean.update(path=path, status=status)
+    return (None if errors else clean), errors
+
+
+# ---- what a new entry of somebody else's carries ---------------------------------
+# What a validator takes is what every manifest already in the catalog is:
+# a pack with no `use`, an app with no `check`, a list of terms that is
+# empty. What the catalog asks of an entry that is new and not AerieOS's own
+# is more, and is said here, for the catalog's check to refuse one on:
+# nothing in an install reads it.
+def terms_of(doc):
+    """What an entry says it is under, as rows of {label, url}: a pack's
+    `terms`, a Docker app's `license` (one row, or a list of them)."""
+    rows = []
+    if isinstance(doc, dict):
+        for v in (doc.get("terms"), doc.get("license")):
+            rows += [t for t in (v if isinstance(v, list) else [v]) if isinstance(t, dict)]
+    return rows
+
+
+def terms_short(doc, tier="", app=False):
+    """Why what an entry says it is under is not enough, in a sentence, or
+    "": an entry that is not one of AerieOS's own (`tier` official) names
+    at least one license or agreement by its label and an https link to
+    its text. `app` says the document is a Docker app's bbapp.json, whose
+    key is `license`."""
+    if tier == "official":
+        return ""
+    if any(isinstance(t.get("label"), str) and t["label"].strip() and isinstance(t.get("url"), str)
+           and HTTPS.fullmatch(t["url"] if "/" in t["url"][8:] else t["url"] + "/") for t in terms_of(doc)):
+        return ""
+    key = "license" if app else "terms"
+    return (f"{key} names nothing with an https link: an entry that carries somebody else's program says what that program is under, "
+            + ('{"label", "url"}' if app else 'each {"label", "url"}') + ", the url an https address of the license or the agreement itself")
+
+
+def submission_gaps(doc, kind, tier=""):
+    """What a new entry of somebody else's lacks beyond what its validator
+    refuses, a sentence each, [] when nothing. `doc` is its manifest, as
+    written or as toolpacks.validate keeps it, or a Docker app's
+    bbapp.json; `kind` what it is (KINDS). A toolchain or a tool pack
+    carries `use` and `install.verify`, a Docker app `check`, and every
+    kind what it is under with an https link (terms_short)."""
+    doc = doc if isinstance(doc, dict) else {}
+    out = []
+    if kind in ("toolchain", "pack"):
+        inst = doc.get("install") if isinstance(doc.get("install"), dict) else {}
+        if not (inst.get("verify") or doc.get("verify")):
+            out.append("install.verify is missing: one command that must succeed for the install to count")
+        if not doc.get("use"):
+            out.append("use is missing: at least one real use of the tool, run in an empty folder of a session after the install "
+                       "(framework 7.10), since a verify that passes does not say the tool can be used")
+    elif kind == "app":
+        if not isinstance(doc.get("check"), dict):
+            out.append("check is missing: how to tell the app is working once its container runs (framework 7.10), "
+                       "the port, the path and the statuses that mean it answers")
+    short = terms_short(doc, tier, app=kind == "app")
+    if short:
+        out.append(short)
+    return out
 
 
 # ---- a variable an entry may set, and a system package it may name ------------
@@ -1434,6 +1738,12 @@ def uses_of(doc):
             out.append(((5, 5), "kind"))
         if notes_of(doc) is not None:
             out.append(((5, 5), "notes"))
+        if doc.get("use") is not None:
+            out.append(((7, 10), "use"))
+        if doc.get("skills") is not None:
+            out.append(((7, 11), "skills"))
+        if doc.get("kind") == "skills":
+            out.append(((7, 11), "kind skills"))
         # A pack says it in its install, a shipped row in its source, and
         # that row's pack under `shipped`.
         inst, row = doc.get("install"), doc.get("shipped")
@@ -1578,7 +1888,49 @@ def pin_for(entry, reads=None):
 def _at(entry, pin):
     """An entry at one of its older pins: the entry's own fields with the
     pin's in the place of its newest pin's, none of those carried over."""
-    return {**{k: v for k, v in entry.items() if k not in ENTRY_PIN and k != "older"}, **{k: pin[k] for k in ENTRY_PIN if k in pin}}
+    return {**{k: v for k, v in entry.items() if k not in ENTRY_PIN and k not in ("older", "proof", "proven")},
+            **{k: pin[k] for k in (*ENTRY_PIN, "proof") if k in pin}}
+
+
+# PROVEN. A pin is proven when the catalog keeps a walk's result for it: the
+# entry (its newest pin) or an older pin says `proof`, {walk, aerieos, at}
+# with the result file beside the index. An entry whose newest pin is not
+# proven yet may keep the last one that was under `proven`, a pin as an
+# older one is written. An index that says `proofs` is one whose
+# maintainers record them: from such an index an install lists a pin with
+# no proof only where its dev features are on (unproven_ok, the
+# controller's own word, joined at its start), marked unproven; every
+# other install takes the entry at its last proven pin, and an entry with
+# none is not listed. An index that says nothing of proofs is read as
+# before. Nothing reaches an ordinary install from the catalog until it is
+# proven.
+PROOF_KEYS = ("walk", "aerieos", "at")
+
+
+def unproven_ok():
+    """Whether this build lists what is not proven: yes until a controller
+    says otherwise at its start (a tool that reads an index reads all of it)."""
+    return True
+
+
+def is_proven(pin):
+    """Whether a pin carries a proof as the catalog writes one."""
+    proof = pin.get("proof") if isinstance(pin, dict) else None
+    return isinstance(proof, dict) and all(isinstance(proof.get(k), str) and proof[k] for k in PROOF_KEYS)
+
+
+def proven_pin(entry, reads=None):
+    """An entry at the newest of its pins that is proven and that a build
+    reading pack format `reads` takes: the one it keeps under `proven`,
+    else one of its older pins; None where it has none."""
+    reads = FORMAT if reads is None else reads
+    pins = [entry.get("proven"), *((entry.get("older") or []) if not older_refused(entry) else [])]
+    for pin in pins:
+        if isinstance(pin, dict) and isinstance(pin.get("format"), int) and pin["format"] <= reads and is_proven(pin):
+            got = _at(entry, pin)
+            if reads_pin(got, reads):
+                return got
+    return None
 
 
 def taken(index, reads=None):
@@ -1588,6 +1940,7 @@ def taken(index, reads=None):
     is past the build's, so every reader leaves it as it leaves any entry
     too new, and what its card says it needs is the least that would do."""
     out = []
+    proofs = isinstance(index, dict) and bool(index.get("proofs"))
     for e in (index.get("packs") if isinstance(index, dict) else None) or []:
         if not isinstance(e, dict) or of(e) is None:
             continue
@@ -1600,7 +1953,14 @@ def taken(index, reads=None):
                 continue
             last = e["older"][-1] if e.get("older") and not older_refused(e) else None
             got = _at(e, last) if last else {k: v for k, v in e.items() if k != "older"} if "older" in e else e
-        out.append(got)
+        elif proofs and not is_proven(got):
+            if unproven_ok():
+                got = {**got, "unproven": True}
+            else:
+                got = proven_pin(e, reads)
+                if got is None:
+                    continue
+        out.append({k: v for k, v in got.items() if k != "proven"} if "proven" in got else got)
     return out
 
 

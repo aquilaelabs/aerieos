@@ -333,3 +333,31 @@ class OneList(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Unfound(unittest.TestCase):
+    """A turn whose conversation is not where the agent's pack says leaves a
+    note beside the kept copies, which the controller reads (transcripts.
+    unfound) and the Start dialog says under Resume; found, it goes."""
+    def test_said_when_missing_and_gone_once_found(self):
+        import tempfile
+        import shutil
+        h = load()
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home, True)
+        sid = "3e6b18ef-1c31-47f8-a479-ae94d73c5ead"
+        ad = {"transcripts": {"dir": ".agent/brain", "file": "{session}/t.jsonl", "session_key": "conversationId"},
+              "hooks": {"payload": {"session": "conversationId"}}}
+        with mock.patch.object(h, "adapter", return_value=ad), \
+             mock.patch.dict(os.environ, {"AERIE_TREE": "/workspace/web", "HOME": home}):
+            h.keep("gemini", {"conversationId": sid})
+            note = os.path.join(home, ".claude", "projects", "-workspace-web", "gemini", "unfound.json")
+            self.assertTrue(os.path.isfile(note), "a missing conversation is said")
+            with open(note) as f:
+                self.assertEqual(json.load(f)["expected"], f"~/.agent/brain/{sid}/t.jsonl")
+            os.makedirs(os.path.join(home, ".agent", "brain", sid))
+            with open(os.path.join(home, ".agent", "brain", sid, "t.jsonl"), "w") as f:
+                f.write("{}\n")
+            h.keep("gemini", {"conversationId": sid})
+            self.assertFalse(os.path.isfile(note), "...and unsaid once it is found")
+            self.assertTrue(os.path.isfile(os.path.join(os.path.dirname(note), f"{sid}.jsonl")))

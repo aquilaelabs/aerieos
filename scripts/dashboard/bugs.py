@@ -89,7 +89,7 @@ def configure(*, write_json, state, tell=None, tmux_name=None, workspace=None,
                                     or os.environ.get("WORKSPACE") or "/workspace"))
     globals()["FILE"] = Path(state) / "bugs.json"
     # The approval queue (roadmap #27): see roadmap.configure.
-    pending.configure(write_json=write_json, state=state)
+    pending.configure(write_json=write_json, state=state, actor=actor)
     pending.applier("bugs", replay)
 
 def _by_whom():
@@ -140,7 +140,9 @@ _tracker = tracker.Tracker(
     find_keys=("text", "note", "act"),
     # Every logged change moves `revn` too: see revisions() for why the
     # history's length is not enough.
-    counts_revn=True)
+    counts_revn=True,
+    # The undo's ids start B-, and a report is named with its letter as everywhere.
+    letter="B", label=lambda n: f"B{n}")
 
 SEVERITIES = ("low", "medium", "high", "critical")
 # Whether it reproduces, beside how: every time, now and then, the
@@ -173,6 +175,12 @@ FIELDS = ("area", "repro", "expected", "actual", "notes")
 
 def load():
     return _tracker.load()
+
+
+def undo(project, eid, by="you"):
+    """Take back one change to the tracker by its event id (B-...):
+    tracker.Tracker.undo."""
+    return _tracker.undo(project, eid, by=by)
 
 
 def save(d):
@@ -413,22 +421,21 @@ def add(project, title, by="you", severity="medium", **fields):
     seen_on = fields.pop("seen_on", None) or _image()
     # The gate (roadmap #27), the same shape as roadmap.add's: a session's report
     # may be held or refused per project, and a held one keeps its number.
-    if by == agents.SESSION_WORD and not pending.replaying():
-        g = pending.mode(project, "bugs")
-        if g == "deny":
-            return {"error": pending.refusal("bugs")}
-        if g == "ask":
-            with _lock:
-                d = load()
-                n = _next_id(d, project)
-                d.setdefault("reserved", {})[project] = n
-                save(d)
-            return pending.hold(project, "bugs", "add",
-                                {"title": title, "severity": severity, "number": n, "reproduces": reproduces,
-                                 **({"seen_in": seen_in} if seen_in else {}),
-                                 **({"seen_on": seen_on} if seen_on else {}),
-                                 **{k: v for k, v in fields.items() if k in FIELDS}},
-                                summary=f"[{severity}] {title}", number=n)
+    def reserve():
+        with _lock:
+            d = load()
+            n = _next_id(d, project)
+            _took(d, project, n)
+            save(d)
+        return n
+    held = pending.gate(project, "bugs", by, "add",
+                        lambda n: {"title": title, "severity": severity, "number": n, "reproduces": reproduces,
+                                   **({"seen_in": seen_in} if seen_in else {}),
+                                   **({"seen_on": seen_on} if seen_on else {}),
+                                   **{k: v for k, v in fields.items() if k in FIELDS}},
+                        f"[{severity}] {title}", reserve=reserve)
+    if held is not None:
+        return held
     with _lock:
         d = load()
         rows = d["projects"].setdefault(project, [])
@@ -540,13 +547,16 @@ def _edit(project, bug_id, change, by="you", rev=None):
         if want is not None and want != int(bug.get("rev", 0)):
             return {"error": "this report changed while you had it open",
                     "conflict": {"id": bug_id, "rev": int(bug.get("rev", 0)),
-                                 "bug": json.loads(json.dumps(bug)),
+                                 "bug": json.loads(json.dumps(bug)), "current": json.loads(json.dumps(bug)),
                                  **_moved_by(d, project, bug_id)}}
         out = change(bug)
         ev = out.pop("log", None) if isinstance(out, dict) else None
-        if not out.get("error"):
-            if ev:
-                _log(d, project, by, ev)
+        # A change that changed nothing (an edit sending what was there, a
+        # commit or a line already tied) logs nothing and moves nothing: its
+        # revision moved, another editor holding the report was told it had
+        # changed under them when it had not.
+        if not out.get("error") and ev:
+            _log(d, project, by, ev)
             bug["updated"] = int(time.time())
             bug["rev"] = int(bug.get("rev", 0)) + 1
             save(d)
@@ -694,6 +704,10 @@ def relink_changelog(project, olds, new):
             b["changelog"] = now
             b["rev"] = int(b.get("rev", 0)) + 1
             moved += 1
+            # Logged like every write: an open Bugs tab is told by the log's
+            # count, and a batch's revert by its count of other changes.
+            _log(d, project, "you", {"act": "linked", "id": b.get("id"), "text": b.get("title", ""),
+                                     "note": "changelog", "line": new, "was": sorted(olds & set(have))})
         if moved:
             save(d)
     return moved
@@ -944,8 +958,13 @@ def verb(name, act, req, *, sessions, prefix):
         r = add(name, parts.pop("title"),
                 severity=field(req, "severity", "medium"), **parts)
     elif act == "edit":
-        r = edit(name, req.get("id"), rev=req.get("rev"),
-                 severity=field(req, "severity", "medium"), **parts)
+        # Only the fields sent: an edit that names the title alone changes
+        # the title alone, where every field it left out was emptied and
+        # the severity put back to medium. The page's form sends them all.
+        sent = {k: v for k, v in parts.items() if k in req}
+        if "severity" in req:
+            sent["severity"] = field(req, "severity")
+        r = edit(name, req.get("id"), rev=req.get("rev"), **sent)
     elif act == "status":
         r = set_status(name, req.get("id"), field(req, "status"),
                        note=field(req, "note"))

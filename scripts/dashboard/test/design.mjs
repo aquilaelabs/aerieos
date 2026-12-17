@@ -977,6 +977,13 @@ await section("the dial: Agents may", async () => {
   ok(!ok2.error && (await api(`/api/design?project=${P}`)).pages[0].notes === 'saved under ask',
      `...and Approve lands it as the session's save (${ok2.error || 'ok'})`);
   await gate('auto');
+  // The tab read the record before the session's save landed: shown again,
+  // it reads the record as it now stands, and its own next save is made
+  // over that (a save over a record that moved since is refused).
+  const rev = (await api(`/api/design?project=${P}`)).rev;
+  await page.evaluate(n => getNotebook(n).view('design'), P);
+  await page.waitForFunction(r => [...notebooks.values()].some(h => h.nb?.dsData?.rev === r), rev, { timeout: 15000 });
+  await settled(page);
 });
 
 // ---- a page removed, and the record put back ------------------------------------------
@@ -1017,7 +1024,8 @@ await section("A project read-only to you reads its design with nothing to press
   };
   const drawn = await drawAs('a role that reads this space and does not write it');
   const ro = await page.$eval(`${NB} .nbview[data-view="design"]`, v => ({
-    shown: [...v.querySelectorAll('button')].filter(b => b.checkVisibility() && !b.closest('summary') && !b.hasAttribute('aria-expanded')).map(b => b.textContent.trim()),
+    // History reads the log and changes nothing; its Undo is not drawn read-only.
+    shown: [...v.querySelectorAll('button')].filter(b => b.checkVisibility() && !b.closest('summary') && !b.hasAttribute('aria-expanded') && b.id !== 'dsLog').map(b => b.textContent.trim()),
     fields: v.querySelectorAll('input:disabled, textarea:disabled').length,
     hint: [...v.querySelectorAll('#dsHint, .nbsaidslot')].map(e => e.textContent).join(' ') }));
   await drawAs('');

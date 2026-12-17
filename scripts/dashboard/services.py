@@ -33,6 +33,7 @@ The modules are imported when first asked for and never as this one loads:
 toolpacks reads the table while it loads, and each service's module reads
 its images from here.
 """
+import hashlib
 import importlib
 import json
 import os
@@ -122,6 +123,15 @@ def packs():
     return [module(k).pack() for k in KINDS]
 
 
+def digest(kind):
+    """The digest of a service's pack as this build says it: its folder's
+    under packs/services (tools/packs-export.py writes the one file from
+    the same words), which a walk of the service names so its proof is held
+    to what was walked (proofs.folder_digest)."""
+    text = json.dumps(module(kind).pack(), indent=1, sort_keys=True) + "\n"
+    return hashlib.sha256(b"bbtool.json\0" + text.encode() + b"\0").hexdigest()
+
+
 def of_pack(name):
     """The kind whose pack goes by `name` (model-router is the router's),
     or "" for a name that is no service's."""
@@ -167,23 +177,27 @@ def container_names(nid):
     return {module(k).container_name(nid): k for k in KINDS}
 
 
-def rows(nid, may=None):
+def rows(nid, may=None, held=()):
     """The services' rows for a node's Library and Installed pages
     (library.rows' `services`): each one's entry as its pack, whether it is
-    deployed there, and what its Remove says. `may` is asked each one's
-    grant and leaves out a service it refuses; a pack that does not
-    validate is left out too."""
+    deployed there, what its Remove says, and its pack's digest. `may` is
+    asked each one's grant and leaves out a service it refuses; a pack
+    that does not validate is left out too, and one named in `held` (a
+    service nobody has proven, where dev features are off) is listed only
+    on a node that holds it already."""
     import toolpacks                                        # noqa: PLC0415 (it reads this table as it loads)
     out = []
     for kind in KINDS:
         if may is not None and not may(grant(kind)):
             continue
         m = module(kind)
+        if m.pack().get("name") in held and not deployed(kind, nid):
+            continue
         # Official by this table's word: the pack is the service module's own.
         manifest, errors = toolpacks.validate(m.pack(), shipped=(), official=True)
         if errors:
             continue
-        row = {"manifest": manifest, "status": {"deployed": deployed(kind, nid)}, "ready": "", "removes": m.REMOVES}
+        row = {"manifest": manifest, "status": {"deployed": deployed(kind, nid)}, "ready": "", "removes": m.REMOVES, "digest": digest(kind)}
         more = getattr(m, "service_row", None)
         if more:
             row.update(more(nid))

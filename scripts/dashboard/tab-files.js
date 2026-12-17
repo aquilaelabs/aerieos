@@ -203,7 +203,7 @@ function renderFilesInto(i){
   const up = flUp ? `<div class="fxnote"><div class="sub">Uploading ${esc(flUp.name)} (${flUp.i} of ${flUp.n}): ${flSize(flUp.done)} of ${flSize(flUp.size)}</div>
       <progress max="${flUp.size || 1}" value="${flUp.done}" aria-label="upload progress"></progress></div>` : "";
   const why = !fl.serves ? `<div class="field"><div class="notice warn">${esc(fl.name)}'s agent does not serve files yet: update it from the Nodes page.</div></div>`
-    : fl.live === false ? `<div class="field"><div class="notice warn">${esc(fl.name)}'s agent is not dialing in, so its files cannot be read now.</div></div>` : "";
+    : fl.live === false ? `<div class="field"><div class="notice warn">${esc(fl.name)} is not answering, so its files cannot be read now.</div></div>` : "";
   const shown = (fl.entries || []).filter(e => !(flPath === "" && e.name === FL_TRASH) && !(flTrashTop() && e.name.endsWith(FL_NOTE)));
   const nd = shown.filter(e => e.kind === "dir").length, nf = shown.length - nd;
   const count = `${nd} folder${nd === 1 ? "" : "s"}, ${nf} file${nf === 1 ? "" : "s"}`;

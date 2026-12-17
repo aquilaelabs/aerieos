@@ -17,6 +17,10 @@ import bbapi
 from say import die
 
 argv = sys.argv[1:]
+# `--format json` (or `--json`) on list and show, as every part of the
+# notebook prints its records.
+as_json = "--json" in argv or ("--format" in argv and argv[argv.index("--format") + 1:argv.index("--format") + 2] == ["json"])
+argv = [a for i, a in enumerate(argv) if a != "--json" and a != "--format" and not (i and argv[i - 1] == "--format")]
 verb = argv[0] if argv else "list"
 proj = os.environ["AERIE_PROJECT"]
 TYPES = ("user", "feedback", "project", "reference")
@@ -46,6 +50,10 @@ def named(r, name):
 if verb == "list":
     r = read()
     ms = r.get("memories") or []
+    if as_json:
+        import json
+        print(json.dumps({"format": 1, "kind": "memories", "project": proj, "records": ms}, indent=1))
+        raise SystemExit(0)
     if not ms:
         print(f"no memories of yours on {proj} yet: aerie memory add saves one")
         raise SystemExit(0)
@@ -60,6 +68,10 @@ elif verb == "show":
     m = named(read(), argv[1])
     if not m:
         die(f"no memory called {argv[1]} on {proj}: aerie memory list names them")
+    if as_json:
+        import json
+        print(json.dumps({"format": 1, "kind": "memories", "project": proj, "records": [m]}, indent=1))
+        raise SystemExit(0)
     print(m.get("text") or "", end="" if (m.get("text") or "").endswith("\n") else "\n")
 elif verb == "add":
     args, name, mtype, about, body = argv[1:], "", "", "", []
@@ -77,8 +89,11 @@ elif verb == "add":
             i += 1
     if not name or not body:
         die('aerie memory add NAME --type user|feedback|space|reference --about "one line" "what to remember"')
+    # The word a person reads is space; the memory stores Claude Code's
+    # own word for it, project, which is the file's format and stays.
+    mtype = {"space": "project"}.get(mtype, mtype)
     if mtype not in TYPES:
-        die(f"--type is one of: {', '.join(TYPES)}")
+        die("--type is one of: user, feedback, space, reference")
     if not about:
         die('--about "one line": what recall matches it against, and its line in the index')
     title = name.replace("-", " ").capitalize()
@@ -92,5 +107,18 @@ elif verb == "forget":
         die(f"no memory called {argv[1]} on {proj}")
     post({"action": "delete", "file": m["file"]})
     print(f"forgot {m['file']} on {proj}")
+elif verb == "history":
+    # This account's own memories' changes, with the flags every notebook
+    # history takes, each with the id aerie undo takes.
+    import time
+    import histflags
+    limit, since, find = histflags.read(argv[1:], "memory history")
+    r = post({"action": "history", "limit": limit, "since": since, "find": find or ""})
+    rows = r.get("history") or []
+    if not rows:
+        print(f"nothing in your memories on {proj} matches that" if since or find else f"no change to your memories on {proj} yet")
+    for e in rows:
+        when = time.strftime("%d %b %H:%M", time.localtime(e.get("at", 0)))
+        print(f"  {when}  {e.get('act', ''):<8} {e.get('text', '')}" + (f"  [{e['eid']}]" if e.get("eid") else ""))
 else:
-    die("aerie memory [list | show NAME | add NAME --type T --about \"...\" BODY | remove NAME]")
+    die("aerie memory [list | show NAME | add NAME --type T --about \"...\" BODY | remove NAME | history]")

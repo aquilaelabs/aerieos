@@ -110,7 +110,8 @@ roadmap, and it never reads your chat history.
   sessions run, what their disks hold, and what the Library put on each
   (Installed). Enroll node gives you the script to run on a machine.
 - **Build**: the Library, where everything a node installs or runs comes
-  from (coding agents, toolchains, tool packs, services and apps), its
+  from (coding agents, toolchains, tool packs, agent skills, services and
+  apps), its
   emulator and a phone lent to it.
 - **Containers**: what runs on each node's Docker and its VMs; the nginx in
   front of them and the scanners are the System section's rows.

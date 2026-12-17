@@ -743,6 +743,16 @@ sleep 60
       ok(alive(`claude-${proj}~2`) && tmuxFmt(`claude-${proj}~2`, '#{pane_start_path}') === clt2
          && tmuxFmt(`claude-${proj}`, '#{pane_start_path}') === join(DIR, 'ws', proj),
          `...and the owner's second Claude works in a worktree (${clt2}), the space directory staying the first's`);
+      // Claude's scope file is the slot's own: the second slot's names its
+      // worktree's walls (the space directory among the siblings it may
+      // not touch), and the first slot's, written before, still names the
+      // first's; one file for both walled the first out of its own tree.
+      const scopeOf = f => { try { return JSON.parse(readFileSync(join(cacheU(HOMEDIR), ownerUid, 'project', proj, f), 'utf8')); } catch { return null; } };
+      const s1 = scopeOf('claude-scope.json'), s2 = scopeOf('claude-2-scope.json');
+      const denies = sc => (sc?.permissions?.deny || []).join('\n');
+      ok(s1 && s2 && new RegExp(`Edit\\(${join(DIR, 'ws', proj).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/\\*\\*\\)`).test(denies(s2))
+         && !new RegExp(`Edit\\(${join(DIR, 'ws', proj).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/\\*\\*\\)`).test(denies(s1)),
+         `...and each Claude slot has a scope file of its own: the second's walls the space directory off, the first's does not (${!!s1}, ${!!s2})`);
       const noSlot = shell(`u:${ownerUid}:codex:${proj}:s:0:b:${boot}`);
       ok(/Not a slot/.test(noSlot), '...and a slot out of range opens nothing, saying so');
       tmuxKill(`codex-${proj}~2`); tmuxKill(`claude-${proj}~2`);

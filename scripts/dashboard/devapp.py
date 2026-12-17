@@ -976,7 +976,7 @@ def _available_agent(n):
     """
     if not n.get("live"):
         return {"on": False,
-                "why": f"{n['name']}'s agent is not dialing in, and everything "
+                "why": f"{n['name']} is not answering, and everything "
                        "here runs as a job on it, so nothing can until it "
                        "does. The Nodes page says when it was last seen"} | source()
     rep = n.get("reported") or {}

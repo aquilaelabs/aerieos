@@ -739,6 +739,17 @@ flakes_record() {
     python3 "$DASH/../lib/flakes.py" record --file "$(dirname "$SUITE_TIMES")/flakes.tsv" --workers "$n" \
         --load "${FLAKE_LOAD:-$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo '?')}" ${logs:+--logs $logs} --suites "$@" 2>/dev/null || true
 }
+# Run again, a suite takes the engines it failed in and no other: one
+# that failed in WebKit alone is proven flaky or real by WebKit, and its
+# twenty minutes in each of the other two proved nothing. Which those were
+# is kept a line a failure beside the queue (SUITE, a tab, ENGINE); a suite
+# with none on record (it never finished, or its worker ended under it)
+# takes every engine, as before.
+failed_engines_file() { printf '%s.engines' "${AERIE_TEST_QUEUE:-$S/queue}"; }
+failed_engines() {
+    [ -f "$(failed_engines_file)" ] || return 0
+    awk -F'\t' -v s="$(basename "${1%.mjs}")" '$1 == s && !seen[$2]++ { printf "%s ", $2 }' "$(failed_engines_file)"
+}
 run_workers() {
     local n="$1"; shift
     local names=("$@") t f i rc=0 wrc tp tf
@@ -771,7 +782,7 @@ except OSError:
 key = lambda t: secs.get(os.path.basename(t).removesuffix(".mjs"), int(sizes[t] or 0) / 20)
 print("\n".join(sorted(sizes, key=key, reverse=True)))
 QUEUE
-    : > "$S/queue.ran"; : > "$S/queue.held"; : > "$S/queue.done"
+    : > "$S/queue.ran"; : > "$S/queue.held"; : > "$S/queue.done"; : > "$S/queue.engines"
     if [ -n "${LOADED_SUITE:-}" ]; then
         { printf '%s\n' "$LOADED_SUITE"; grep -vxF -- "$LOADED_SUITE" "$S/queue"; } > "$S/queue.first"
         mv "$S/queue.first" "$S/queue"
@@ -887,6 +898,7 @@ QUEUE
         for ((k = j; k < j + at_once && k < ${#failed[@]}; k++)); do
             rlogs[k]="$S/again-$((k + 1)).log"
             AERIE_TEST_WORKER=again AERIE_TEST_AGAIN=1 DASHBOARD_TEST_PORT="${rports[k]}" \
+                AERIE_TEST_RERUN_ENGINES="$(AERIE_TEST_QUEUE="$S/queue" failed_engines "${failed[k]}")" \
                 bash "$0" "${failed[k]}" > "${rlogs[k]}" 2>&1 &
             rpids[k]=$!
             WORKER_PIDS+=("$!")
@@ -909,7 +921,7 @@ QUEUE
     # that fails then is a failure.
     for t in "${beside[@]}"; do
         log "$(basename "${t%.mjs}").mjs failed again beside the other reruns: once more, by itself"
-        if AERIE_TEST_WORKER=again AERIE_TEST_AGAIN=1 bash "$0" "$t"; then
+        if AERIE_TEST_WORKER=again AERIE_TEST_AGAIN=1 AERIE_TEST_RERUN_ENGINES="$(AERIE_TEST_QUEUE="$S/queue" failed_engines "$t")" bash "$0" "$t"; then
             flaky+=("$(basename "${t%.mjs}").mjs")
         else
             again_failed+=("$(basename "${t%.mjs}").mjs")
@@ -2279,13 +2291,24 @@ fi
 # one that takes Chromium alone is said skipped in the others,
 # never passed. Its cost, all engines together, for the next run's plan.
 run_file() {
-    local e rc=0 t0
+    local e rc=0 t0 engines="$ENGINES" only erc
     t0="$(date +%s)"
-    for e in $ENGINES; do
+    if [ -n "${2:-}" ]; then
+        only="${AERIE_TEST_RERUN_ENGINES:-$(failed_engines "$1")}"
+        if [ -n "${only// /}" ] && [ "$(echo $only)" != "$(echo $ENGINES)" ]; then
+            engines="$only"
+            log "$(basename "$1") again in the engine it failed in, no other: $(echo $only)"
+        fi
+    fi
+    for e in $engines; do
         if ! suite_takes "$1" "$e"; then
             log "[$e] skip $(basename "$1"): $(suite_why "$1")"; continue
         fi
-        run_engine "$1" "$e" "${2:-}" || rc=$?
+        erc=0; run_engine "$1" "$e" "${2:-}" || erc=$?
+        if [ "$erc" != 0 ]; then
+            rc="$erc"
+            [ -n "${2:-}" ] || printf '%s\t%s\n' "$(basename "${1%.mjs}")" "$e" >> "$(failed_engines_file)" 2>/dev/null || true
+        fi
     done
     [ "$rc" = 0 ] && [ -z "${2:-}" ] && [ -n "${SUITE_TIMES:-}" ] \
         && printf '%s\t%s\n' "$(basename "${1%.mjs}")" "$(( $(date +%s) - t0 ))" >> "$SUITE_TIMES" 2>/dev/null

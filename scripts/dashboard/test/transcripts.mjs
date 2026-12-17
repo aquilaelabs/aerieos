@@ -2,7 +2,7 @@
 // newest first with the first thing typed, and each downloadable as a text
 // that carries the words, every command Claude ran and what came back, and
 // never Claude's private reasoning nor another account's file.
-import { URL, launch, newPage, ok, done, ready, DIR, splitPick, section, REPO, aerie, until } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, DIR, splitPick, section, REPO, aerie, until, member, asUser } from './lib.mjs';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -165,25 +165,27 @@ await section("A label, a note and Kept", async () => {
     await page.waitForFunction(() => /left off at the token test/.test(document.querySelector('.resumemenu .rmnote')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
     const picked = await page.evaluate(() => ({ note: document.querySelector('.resumemenu .rmnote')?.textContent || '', cv: document.querySelector('.resumemenu [data-cv]')?.dataset.cv || '' }));
     ok(/left off at the token test/.test(picked.note) && picked.cv === 'conv-two-2025', `picking one shows its note under it and points Resume at it (${JSON.stringify(picked)})`);
-    // A conversation goes on with its own agent, on that agent's kept
-    // model, whichever agent the Start line above is on: said under it only
-    // where the boxes above are another agent's.
-    const goes = await page.evaluate(async () => {
-      const m = () => document.querySelector('.resumemenu'), line = () => m()?.querySelector('.rmgoes')?.textContent || '';
-      const same = line(), other = [...(m()?.querySelector('#rmAgentSel')?.options || [])].map(o => o.value).find(v => v !== rmAgent.agent);
-      if (!other) return { same, other: '' };
+    // Resume lists the conversations of the agent Start has picked, so
+    // picking another agent never offers Claude's: that agent's own, or
+    // words saying it has none here yet with the way to all of them.
+    const other = await page.evaluate(async () => {
+      const m = () => document.querySelector('.resumemenu');
+      const opts = () => [...(m()?.querySelectorAll('#rmConvSel option') || [])].map(o => o.textContent);
+      const same = opts(), to = [...(m()?.querySelector('#rmAgentSel')?.options || [])].find(o => o.value !== rmAgent.agent);
+      if (!to) return { same, other: '' };
       const was = rmAgent;
-      rmAgent = { project: 'alpha', agent: other };
+      rmAgent = { project: 'alpha', agent: to.value };
       placeResumeMenu();
       await new Promise(r => setTimeout(r, 200));
-      const said = line(), cv = m()?.querySelector('[data-cv]')?.dataset.cvagent || '';
+      const said = { other: to.textContent, opts: opts(), state: m()?.querySelector('.rmgroup .rmstate')?.textContent || '', all: !!m()?.querySelector('[data-rmall]') };
       rmAgent = was;
       placeResumeMenu();
       await new Promise(r => setTimeout(r, 200));
-      return { same, other, said, cv, first: agentFirst().id, back: line() };
+      return { same, ...said, back: opts().length };
     });
-    ok(goes.same === '' && (!goes.other || (/^Goes on with Claude( on [^,.]+)?(, \w+ effort)?\.$/.test(goes.said) && goes.cv === goes.first && goes.back === '')),
-       `...and with another agent on the Start line it says what it goes on with, and nothing while the boxes above are its own (${JSON.stringify(goes)})`);
+    ok(other.same.every(o => / · Claude · /.test(o)) && (!other.other || (other.opts.every(o => o.includes(` · ${other.other} · `))
+         && (other.opts.length || (other.state === `No ${other.other} conversation here yet: one started here is kept to go on with.` && other.all)) && other.back === other.same.length)),
+       `...and it lists only the agent Start has picked: another agent's pick shows its own or says it has none yet, never Claude's (${JSON.stringify(other)})`);
     await page.evaluate(() => document.querySelector('.resumemenu [data-rmall]')?.click());
     await page.waitForSelector(`${SESS} .cvlogs .artrow`, { timeout: 10000 });
     ok(await page.evaluate(() => !document.querySelector('.resumemenu') && !!document.querySelector('.nb .nbview[data-view="sessions"]:not([hidden]) .cvlogs')),
@@ -267,6 +269,23 @@ const convRows = () => page.evaluate(async () => (await (await fetch('/api/trans
 const shared = await until(async () => (await convRows()).find(r => r.id === 'conv-two-2025')?.shared, 10000);
 ok(shared === true && /visible to every session/.test(await page.$eval(rowOf('conv-two-2025'), e => e.textContent)),
    `Make visible marks it visible to every session on the space, on the press (${shared})`);
+// Visible is read and downloaded by another account on the space, never
+// carried on as theirs: the raw file a node fetches before a resume is
+// the asker's own alone, so a crafted resume of another's conversation
+// finds nothing to resume.
+await section("another account reads a visible conversation and cannot resume it", async () => {
+  aerie(['users', 'add', 'peer', '--role', 'user'], { input: 'peerpass11\npeerpass11\n', env: { DASHBOARD_STATE: `${DIR}/state` } });
+  await member('peer');
+  const peer = asUser('peer', 'peerpass11');
+  await fetch(URL.replace(/\/$/, '') + '/api/users', { method: 'POST', headers: peer.Authorization ? { ...peer } : peer,
+    body: JSON.stringify({ action: 'edit', name: 'peer', projects: ['alpha'] }) }).catch(() => {});
+  await fetch(URL.replace(/\/$/, '') + '/api/users', { method: 'POST', headers: { Authorization: 'Basic ' + Buffer.from('test:test').toString('base64'), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'edit', name: 'peer', projects: ['alpha'] }) });
+  const as = async q => { const r = await fetch(URL.replace(/\/$/, '') + `/api/transcript?project=alpha&id=conv-two-2025&${q}`, { headers: peer }); return r.status; };
+  const turns = await as('as=turns'), raw = await as('as=raw'), mineRaw = await page.evaluate(async () => (await fetch('/api/transcript?project=alpha&id=conv-two-2025&as=raw')).status);
+  ok(turns === 200 && raw === 404 && mineRaw === 200,
+     `another account reads a visible conversation (${turns}) and its raw file for a resume is not found for them (${raw}), while its owner's is (${mineRaw})`);
+});
 await pressInMenu('conv-two-2025', '[data-cvdel]');
 await page.waitForFunction(id => !document.querySelector(`[data-cvresume="${id}"]`), 'conv-two-2025', { timeout: 10000 }).catch(() => {});
 await until(async () => !(await convRows()).some(r => r.id === 'conv-two-2025'), 10000);

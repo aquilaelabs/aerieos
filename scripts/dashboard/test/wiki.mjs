@@ -87,7 +87,21 @@ await page.waitForFunction(() => /Welcome back/.test(document.querySelector('.nb
 ok(await until(async () => /Welcome back/.test((await api(`/api/wiki?project=${P}&page=Home`)).text || ''), 15000),
    'the Edit tab swaps the editor in, Save reads the page as typed on the press and writes it');
 const stale = await api('/api/wiki', { project: P, action: 'save', name: 'Home', text: 'old', base: home.rev });
-ok(stale.status === 409 && /changed since/.test(stale.error), `a save against an old read is refused (${stale.status} ${stale.error})`);
+ok(stale.status === 200 && /changed since/.test(stale.error) && stale.conflict?.rev && /Welcome back/.test(stale.conflict?.current?.text || ''),
+   `a save against an old read is refused, handed the page as it now stands (${stale.status} ${stale.error})`);
+// ...and on the page: somebody saves while the editor is open, the Save is
+// refused with the typing kept, and the clash band's Use mine puts it over theirs.
+await page.click(`${NB} #wkEditTab`);
+await page.fill(`${NB} #wkText`, '# Mine, typed while they saved');
+const now = await api(`/api/wiki?project=${P}&page=Home`);
+await api('/api/wiki', { project: P, action: 'save', name: 'Home', text: '# Theirs', base: now.rev });
+await page.click(`${NB} #wkSave`);
+await page.waitForFunction(() => /Mine, typed/.test(document.querySelector('.nb #wkText')?.value || ''), null, { timeout: 15000 });
+await page.waitForSelector(`${NB} .nbclash .cmine`, { timeout: 15000 });
+ok(/Theirs/.test(await page.$eval(`${NB} .nbclash .clashtext`, e => e.textContent)), '...the band showing the page as it now stands');
+await page.click(`${NB} .nbclash .cmine`);
+ok(await until(async () => /Mine, typed/.test((await api(`/api/wiki?project=${P}&page=Home`)).text || ''), 15000),
+   'a page saved by somebody else while it was being edited refuses the Save, keeps the typing, and Use mine puts it over theirs');
 
 // ---- Export --------------------------------------------------------------------
 const zip = await page.evaluate(async p => {
@@ -174,7 +188,11 @@ const pend = await api(`/api/pending?project=${P}`);
 const held = (pend.records || pend.pending || []).filter(r => r.kind === 'wiki');
 ok(held.length === 1, `...and waits on the notebook for approval (${JSON.stringify(pend).slice(0, 200)})`);
 const ap = await api('/api/pending', { project: P, action: 'approve', ids: held.map(r => r.id) });
-ok(ap.status === 200 && /How to build/.test(bb('show', 'Faq')), `approved, it lands (${ap.status})`);
+// The page is waited for, not read at once: under a whole run's load the
+// approved write has been a moment behind its answer, and the verb's own
+// "no page called" stopped the suite here.
+const landed = await until(() => /How to build/.test((() => { try { return bb('show', 'Faq'); } catch { return ''; } })()), 15000, 300);
+ok(ap.status === 200 && landed, `approved, it lands (${ap.status})`);
 await api('/api/prefs', { project: P, gate: { wiki: 'deny' } });
 ok(/Write the wiki is deny/.test(bbErr('rm', 'Faq')), 'under deny a session is refused by the setting\'s name');
 ok(await page.evaluate(() => gateChoices('wiki').map(c => c[0]).join() === 'auto,ask,deny,hidden'

@@ -683,10 +683,50 @@ function nbCoreSyncSave(nb){
 
 // One section's Save: its own changes written, then the marker settled, so
 // a session running here hears about it on its next prompt (roadmap #27).
+// The one clash band (every notebook view the same way): a write that met
+// a newer copy wrote nothing, says so where the work is, shows what is there
+// now, and offers Keep theirs (what you typed goes) and Use mine (written
+// over it, knowingly, against the revision just read). `at` is where it goes
+// (put first in it); `c` is the answer's conflict {rev, current, by, at};
+// `show(current)` the copy there now in words.
+function nbClashBand(at, {what, c, show, keep, mine}){
+  at.querySelector(":scope > .clash.nbclash")?.remove();
+  const band = document.createElement("div");
+  band.className = "field clash nbclash";
+  const who = c?.by ? ` by ${c.by}` : "", when = c?.at ? ` ${ago(c.at)}` : "";
+  drawHTML(band, `<div class="hint bad">${esc(what)} changed while you had it open${esc(who)}${esc(when)}.
+      Nothing has been written; yours is still here.</div>
+    <div class="clashwho">What is there now</div>
+    <div class="clashtext big">${esc(show(c?.current)) || "<em>empty</em>"}</div>
+    <div class="actbar">
+      <button type="button" class="ckeep" title="take what is there now; what you typed here is dropped">Keep theirs</button>
+      <button type="button" class="cmine primary" title="write yours over what is there now">Use mine</button>
+    </div>`);
+  at.prepend(band);
+  band.querySelector(".ckeep").onclick = () => { band.remove(); keep(); };
+  band.querySelector(".cmine").onclick = () => { band.remove(); mine(c?.rev); };
+  return band;
+}
+
+// A toast's Undo for a change just written: this account's own newest
+// change in `part` since `since` (the press, in seconds), taken back by the
+// one undo, and `after` to read the view again.
+function nbUndoLast(project, part, since, after){
+  return async () => {
+    let j;
+    try{ j = await postJSON("/api/undo", {project, part, since, now: Date.now() / 1000}); }
+    catch(e){ j = {error: "could not reach the server: " + failWords(e)}; }
+    if (j?.error){ notify(j.error, true); return; }
+    notify(`undid ${j.undid}`);
+    after?.();
+  };
+}
+const nbPressedAt = () => Math.floor(Date.now() / 1000);
+
 async function nbCoreSaveSection(nb, key, b){
   const st = nb.stagers[key];
   if (!st) return;
-  const was = b.textContent;
+  const was = b.textContent, pressed = nbPressedAt();
   busy(b, "Saving");
   const msg = await st.save();
   // A refused roadmap change stops the replay with the op still queued and
@@ -695,7 +735,20 @@ async function nbCoreSaveSection(nb, key, b){
   const j = await nb.postRoadmap({action: "save"});
   unbusy(b, was);
   nbCoreSyncSave(nb);
-  if (j) notify([msg, "saved: the session reads it on its next prompt"].filter(Boolean).join(" · "));
+  // Undo on the Save's toast takes back every change this Save wrote, each
+  // its own event in History (the operator: a Save of three is three undos,
+  // taken back together here).
+  const part = key === "roadmap" ? "roadmap" : key === "briefing:rules" ? "rules"
+    : key === "briefing:memories" ? "memory" : key.startsWith("design") ? "design" : "";
+  const undo = part ? async () => {
+    let u;
+    try{ u = await postJSON("/api/undo", {project: nb.memProj, part, since: pressed, now: Date.now() / 1000, all: true}); }
+    catch(e){ u = {error: "could not reach the server: " + failWords(e)}; }
+    if (u?.error){ notify(u.error, true); return; }
+    notify(`undid ${u.undid}`);
+    nb.loadRoadmap?.(nb.memGen); nb.loadRules?.(); nb.loadMemory?.(nb.memGen); nb.loadDesign?.();
+  } : null;
+  if (j) notify([msg, "saved: the session reads it on its next prompt"].filter(Boolean).join(" · "), false, undo ? {undo} : {});
 }
 async function nbCoreRevertSection(nb, key){
   const st = nb.stagers[key];
@@ -730,7 +783,11 @@ function nbCoreWireSections(nb){
   nbCoreStage(nb, "briefing:memories", {
     count: () => nb.memDirty() ? 1 : 0,
     what: () => "the edited memories",
-    save: async () => { if (nb.memDirty()) await nb.saveMemory(true); await nb.loadMemory(nb.memGen); return ""; },
+    save: async () => {
+      const ok = !nb.memDirty() || await nb.saveMemory(true);
+      await nb.loadMemory(nb.memGen);
+      return ok ? "" : null;
+    },
     revert: async () => { nb.memEditing.clear(); await nb.loadMemory(nb.memGen); }});
   // The space's settings, while their form is in this notebook's Settings
   // view: another view picked, the form went back to the dialog and was

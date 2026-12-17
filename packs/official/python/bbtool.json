@@ -32,15 +32,15 @@
  "shipped": {
   "probe": "python",
   "reports": "uv",
-  "rev": 3,
+  "rev": 4,
   "source": {
    "checksum": {
     "found": {
      "from": "github-asset"
     },
     "from": "pin",
-    "sha256": "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9",
-    "version": "0.13.13"
+    "sha256": "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab",
+    "version": "0.13.15"
    },
    "download": {
     "bytes": 90000000,

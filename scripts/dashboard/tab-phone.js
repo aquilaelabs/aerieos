@@ -180,7 +180,7 @@ function phonePanel(n){
   const off = held || !n.live || !mayPhone() || !!featureOff("phone");
   const offWhy = featureOff("phone") ? esc(featureOff("phone"))
     : held ? `connected by ${esc(n.owner.name)}: only they can change it`
-    : !n.live ? "the node is not dialing in"
+    : !n.live ? "the node is not answering"
     : "";
   // A word and an animated ellipsis, never a bar: nothing here knows a
   // percentage, and inventing one would be a lie about progress.
@@ -196,7 +196,7 @@ function phonePanel(n){
        <div class="grow"><div class="name">Phone ${pill}${
            n.owner ? ` <span class="dim">· connected by ${esc(n.owner.name)}${n.mine ? " (you)" : ""}</span>` : ""}</div>
          <div class="${dev && dev.serial && n.live ? "sub" : "hint"}">${!n.live
-           ? `${esc(n.name)} is not dialing in; nothing reaches its adb right now`
+           ? `${esc(n.name)} is not answering; nothing reaches its adb right now`
            : dev ? (dev.serial ? esc(dev.serial) : `connected by ${esc(n.owner?.name || "somebody")}; which phone is theirs to know`)
            : "no phone on its adb"}</div></div>
        <span class="acts actbar">${phoneCheckBtn(false)}${dev && (n.mine || (n.owner && state?.admin)) && mayPhone() ? `<button type="button" id="phDisconnect"${

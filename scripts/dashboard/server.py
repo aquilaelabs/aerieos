@@ -37,6 +37,7 @@ import time
 # because write_json is defined from it before any of those load.
 import statefile
 import agents
+import skillsshipped  # noqa: E402  (scripts/lib, which agents puts on the path after the dashboard's own)
 from names import PROJECT_NAME, agent_sessions, claude_session, running_session, tmux_name   # noqa: F401 - re-exported to the modules
 import urllib.parse
 import urllib.request
@@ -2334,16 +2335,60 @@ def agent_state_set(project, uid, agent, state, slot=1):
     AGENT_STATE[key] = {"state": state, "at": time.time()}
 
 
-# Which conversation each agent session is in, as its hooks said with
-# the prompt that began a turn: so one live in one slot is not resumed into
+# Which conversation each agent session is in: said at its start where it
+# resumes one (the terminal's argument names it), and by its hooks with the
+# prompt that begins each turn: so one live in one slot is not resumed into
 # another, and the chooser shows it as running rather than offering it.
+# Kept in a file as well, since a controller restart (every update) forgot
+# every session's, and until its next prompt an idle session's conversation
+# was offered under Resume and could be started a second time.
 AGENT_CONV = {}
 _CONV_ID = re.compile(agents.agentids.CONV)
+AGENT_CONV_FILE = "agent-conv.json"
+
+
+def _agent_conv_save():
+    with contextlib.suppress(OSError):
+        write_json(STATE / AGENT_CONV_FILE, [[u, n, c] for (u, n), c in AGENT_CONV.items()])
+
+
+def agent_conv_load():
+    """What the last run knew of each session's conversation, read once at
+    start (wire); a session that has ended meanwhile is not in the rows,
+    so a stale entry is never a running one."""
+    try:
+        rows = json.loads((STATE / AGENT_CONV_FILE).read_text())
+    except (OSError, ValueError):
+        return
+    for r in rows if isinstance(rows, list) else []:
+        if isinstance(r, list) and len(r) == 3 and all(isinstance(x, str) for x in r) and _CONV_ID.fullmatch(r[2]):
+            AGENT_CONV[(r[0], r[1])] = r[2]
 
 
 def agent_conv_set(project, uid, agent, slot, conv):
     if _CONV_ID.fullmatch(str(conv or "")):
-        AGENT_CONV[(uid, tmux_name(agents.session_name(agent, project, slot)))] = str(conv)
+        key = (uid, tmux_name(agents.session_name(agent, project, slot)))
+        if AGENT_CONV.get(key) != str(conv):
+            AGENT_CONV[key] = str(conv)
+            _agent_conv_save()
+
+
+def agent_conv_clear(project, uid, agent, slot):
+    """A session started fresh under this name is in no conversation the
+    one before it was."""
+    if AGENT_CONV.pop((uid, tmux_name(agents.session_name(agent, project, slot))), None) is not None:
+        _agent_conv_save()
+
+
+def agent_conv_drop(session):
+    """A session ended by its name, whoever's: its conversation runs nowhere.
+    The owner's sessions carry no account prefix, so a bare name is the
+    owner's, as the rows read it; keyed on the prefix alone, the owner's
+    record outlived every session they ended, and its conversation was
+    refused as running until a fresh start in that slot."""
+    owner = tmux_owner(session) or users.owner_uid()
+    if AGENT_CONV.pop((owner, tmux_base(session)), None) is not None:
+        _agent_conv_save()
 
 
 def session_state(uid, name, title):
@@ -2470,7 +2515,7 @@ def vm_target(project, name):
         return {"where": "refused", "name": name, "why": f"{name}'s node is not on record here"}
     nm = n.get("name") or nid
     se = (n.get("reported") or {}).get("session")
-    if n.get("state") != "online" or n.get("live") is False:
+    if nodes.reachable(n):
         why = f"{nm}, where {name} runs, is not answering now"
     elif not isinstance(se, dict) or not se.get("ctr"):
         why = (f"{nm} cannot open a console: {se['ctr_why']}" if isinstance(se, dict) and se.get("ctr_why")
@@ -2712,7 +2757,7 @@ def ctr_target(name, instance):
     se = (n.get("reported") or {}).get("session")
     if nodes.host_only(n):
         why = f"{nm} hosts containers only and runs no terminal, so a shell in this one opens on a node that runs sessions"
-    elif n.get("state") != "online" or n.get("live") is False:
+    elif nodes.reachable(n):
         why = f"{nm}, where this container runs, is not answering now"
     elif not isinstance(se, dict) or not se.get("up"):
         why = f"{nm} runs no terminal server yet" + (f": {se['why']}" if isinstance(se, dict) and se.get("why") else "")
@@ -2813,7 +2858,9 @@ def _session_visible(name, mine, seen, all_of_them):
     # the project in its name, which is what the account was or was not given.
     for pre in (*agents.prefixes(), "shell-"):
         if base.startswith(pre):
-            stem = base[len(pre):]
+            # ...less the slot its name ends in (claude-app~2): the owner's
+            # second session of an agent was on nobody's list.
+            stem = agents._SLOT.sub("", base[len(pre):])
             return any(tmux_name(p) == stem or stem.startswith(tmux_name(p) + "-")
                        for p in seen)
     return False
@@ -2908,7 +2955,8 @@ def tmux_sessions(kept=False):
             if agents.is_session(tmux_base(name)):
                 uid = tmux_owner(name) or (users.uid_of(users.get(users.owner_name() or "")) if users.owner_name() else "")
                 state, task = session_state(uid, name, info.get("title", ""))
-                row["claude"] = {"state": state, "task": task, "conv": AGENT_CONV.get((uid, tmux_base(name)), "")}
+                row["claude"] = {"state": state, "task": task, "conv": AGENT_CONV.get((uid, tmux_base(name)), ""),
+                                 "heard": turns.heard_at(f"{uid}~{tmux_base(name)}")}
             rows.append(row)
     return rows
 
@@ -2956,6 +3004,14 @@ def slot_held(project, uid, arg):
                 return (f"That conversation is running in your {said} session"
                         f"{' on ' + s['node'] if s.get('node') else ''}: open that one, "
                         "or end it first to resume it here")
+        # One whose program goes on with a conversation only in the tree it
+        # was recorded in: resumed in another slot it would open there and
+        # work in the first one's tree, two sessions in one.
+        if ((a.launch or {}).get("resume") or {}).get("same_tree"):
+            was = transcripts.slot_of(uid, project, m.group(1), a.id)
+            if was and was != slot:
+                return (f"{a.name} goes on with that conversation only where it was recorded, "
+                        f"in your {a.name + (f' {was}' if was > 1 else '')} session: resume it there")
     return ""
 
 
@@ -3071,7 +3127,8 @@ def node_tmux_sessions():
                 # from the first turn and keeps.
                 task = projsessions.latest_task(who, stem, row["created"], agent.id,
                                                 agents.slot_of(tmux_base(real))) or task
-                row["claude"] = {"state": state, "task": task, "conv": AGENT_CONV.get((who, tmux_base(real)), "")}
+                row["claude"] = {"state": state, "task": task, "conv": AGENT_CONV.get((who, tmux_base(real)), ""),
+                                 "heard": turns.heard_at(f"{who}~{tmux_base(real)}")}
             rows.append(row)
     return rows
 
@@ -3557,8 +3614,10 @@ def end_session(session, node="", wait=False):
             r = nodes.session_kill(on_node["node_id"], on_node["node_name"])
         if not r.get("error"):
             cut_tokens_of(session, on_node["node_id"])
+            agent_conv_drop(session)
         return r
     if session not in here:
+        agent_conv_drop(session)
         return {"code": 0, "out": "", "err": "", "gone": True}
     # By its exact name: a bare target also matches the sessions the name
     # begins, another space's among them.
@@ -3566,6 +3625,7 @@ def end_session(session, node="", wait=False):
     tmux_forget()
     if r["code"] == 0:
         cut_tokens_of(session, "")
+        agent_conv_drop(session)
     return r
 
 
@@ -3589,7 +3649,10 @@ def cut_tokens_of(session, node_id):
     (each slot, each shell, and each repository of the space), so it is cut
     when the session ended was the account's last on that space, here and
     on every node, and left for the ones still running otherwise."""
-    uid, project = tmux_owner(session), session_space(session)
+    # A bare name is the owner's (their sessions carry no account in front),
+    # and their token is cut as anybody's is.
+    whose = lambda name: tmux_owner(name) or users.owner_uid()      # noqa: E731
+    uid, project = whose(session), session_space(session)
     if not uid or not project:
         return
     key = repos.project_of(project)
@@ -3597,7 +3660,7 @@ def cut_tokens_of(session, node_id):
     for s in tmux_sessions() + node_tmux_sessions():
         if s["name"] == session and (s.get("node_id") or "") == node_id:
             continue                    # the one ended, where a listing still holds it
-        if tmux_owner(s["name"]) == uid and session_space(s["name"]) in members:
+        if whose(s["name"]) == uid and session_space(s["name"]) in members:
             return
     users.cut_session_tokens([(m, uid) for m in sorted(members)])
 
@@ -4002,7 +4065,10 @@ SEEN_HALVES = (("bug", "bugs", "`aerie bug`"), ("rules", "rules", "`aerie rules`
                # not cover: a session styling a page went on with the
                # old one, and docs/design-language.md was never written again.
                ("design", "design", "`aerie design show`, and write docs/design-language.md again with "
-                                    "`aerie design file` before committing it"))
+                                    "`aerie design file` before committing it"),
+               # ...and the wiki: a person's page saved or pulled reached no
+               # session, which went on with the page as it last read it.
+               ("wiki", "wiki", "`aerie wiki`"))
 _seen_lock = threading.Lock()
 
 
@@ -4048,7 +4114,17 @@ def _seen_now(project, who):
     return {"bug": str(r.get(f"bug:{project}") or ""), "rules": str(r.get(f"rules:{project}") or ""),
             "mem": str(edits.get(project) or 0),
             "prefs": hashlib.sha256(pf.encode()).hexdigest()[:12] if pf else "",
-            "design": hashlib.sha256(dz.encode()).hexdigest()[:12] if dz not in ("", "{}") else ""}
+            "design": hashlib.sha256(dz.encode()).hexdigest()[:12] if dz not in ("", "{}") else "",
+            "wiki": _wiki_rev(project)}
+
+
+def _wiki_rev(project):
+    """The wiki's revision for the seen tokens, "" where it has none or it
+    cannot be read: a token that failed to read must not read as a change."""
+    try:
+        return str(wiki.rev(project) or "")
+    except Exception:                                                     # noqa: BLE001
+        return ""
 
 
 def _memory_written(req, held):
@@ -4351,7 +4427,7 @@ def agent_auth(home=""):
     with a sign-in of its own: what each node reported this account is
     signed in to it as, from the record kept per agent. The page reads
     every agent's here, the first's among them."""
-    return {a.id: {"nodes": {nid: {"email": v["email"], "plan": v["plan"]}
+    return {a.id: {"nodes": {nid: {"email": v["email"], "plan": v["plan"], **({"refused": True} if v.get("refused") else {})}
                              for nid, v in claudegrant.nodes_of(home, a.id).items()}}
             for a in agents.rows() if a.signs_in}
 
@@ -4669,6 +4745,7 @@ import design                                                    # noqa: E402
 # The notebook's wiki: a repository of the controller's own per
 # project, pushed with the project's granted rights and nothing the tree says.
 import wiki                                                      # noqa: E402
+import undo                                                      # noqa: E402
 
 # A project's CI on GitHub's own runners: its runs and a failed job's
 # log, read with the controller's credential for a session that has none.
@@ -4684,6 +4761,7 @@ import logs                                                      # noqa: E402
 import idle                                                      # noqa: E402
 
 import prefs                                                     # noqa: E402
+import proofs                                                    # noqa: E402
 
 
 def _project_node_gpu(project):
@@ -4972,7 +5050,13 @@ def _keep_bundled_agents():
     log where one could not be, and the toolchains' catalog and the lists
     read off the agents made again when any was."""
     kept = False
+    # One nobody has proven (config/proofs/carried.json names it) is kept
+    # only where dev features are on: every other install stays on the copy
+    # it holds, and a new one lists none of it.
+    held = () if settings.get("offer_unvetted") else proofs.dev_only()
     for agent_id in agents.bundled_ids():
+        if agent_id in held:
+            continue
         try:
             r = toolpacks.keep_bundled(Path(agents.BUNDLED) / agent_id)
         except Exception as e:                                         # noqa: BLE001 (one agent's pack never keeps the dashboard from starting)
@@ -6480,6 +6564,7 @@ ROUTES = (
     Route("GET", "prefix", "/api/notices", "_get_notices", ("handler", "own")),
     Route("GET", "prefix", "/api/help", "_get_help", ("handler", "open"),
           instead="a session reads AerieOS's docs with aerie help"),
+    Route("GET", "prefix", "/api/skills", "_get_skills", ("handler", "open")),
     Route("GET", "prefix", "/api/docker", "_get_docker", ("handler", "space", "read", "node:read", "admin", "node", "containers-read"), session=True),
     Route("GET", "exact", "/api/vms", "_get_vms", ("handler", "space", "admin"), session=True),
     Route("GET", "exact", "/api/node-files", "_get_node_files", ("handler", "admin")),
@@ -6500,6 +6585,7 @@ ROUTES = (
     Route("GET", "prefix", "/api/design", "_get_design", ("handler", "space"), session=True, needs_repo=True),
     Route("GET", "prefix", "/api/wiki-export", "_get_wiki_export", ("handler", "space")),
     Route("GET", "prefix", "/api/wiki", "_get_wiki", ("handler", "space"), session=True, needs_repo=True),
+    Route("GET", "exact", "/api/notebook-history", "_get_notebook_history", ("handler", "space"), needs_repo=True),
     Route("GET", "prefix", "/api/ci-runs", "_get_ci_runs", ("handler", "space"), session=True),
     Route("GET", "prefix", "/api/ci-watch", "_get_ci_watch", ("handler", "space")),
     Route("GET", "prefix", "/api/codebase", "_get_codebase", ("handler", "space")),
@@ -6604,8 +6690,10 @@ ROUTES = (
     Route("POST", "prefix", "/api/users", "_users", ("handler", "own", "admin", "space")),
     Route("POST", "prefix", "/api/toolchains", "_toolchains", ("handler", "node:toolchains-write")),
     Route("POST", "exact", "/api/agents", "_agents", ("handler", "node:toolchains-write")),
+    # A pointer file is up to 256 kB of text, sent as a string of the body:
+    # room for it with its quotes and line ends written out.
     Route("POST", "exact", "/api/toolpacks", "_toolpacks", ("handler", "toolchains-write", "curate", "admin"), session=("install",),
-          instead="a session asks for a tool on its node with aerie tool install NAME, nothing else"),
+          instead="a session asks for a tool on its node with aerie tool install NAME, nothing else", max_body=768 * 1024),
     Route("POST", "prefix", "/api/emulator", "_emulator", ("handler", "toolchains-write", "node:toolchains-write", "admin", "space")),
     Route("POST", "prefix", "/api/logs", "_logs", ("handler", "controller")),
     Route("POST", "prefix", "/api/idle", "_idle", ("handler", "controller")),
@@ -6640,7 +6728,8 @@ ROUTES = (
     # its limit.
     Route("POST", "prefix", "/api/design", "_design", ("handler", "space", "unlocked"), session=True, max_body=4 * 1024 * 1024,
           own_write=True, needs_repo=True),
-    Route("POST", "exact", "/api/wiki", "_wiki", ("handler", "space", "unlocked"), session=True, max_body=1024 * 1024, needs_repo=True),
+    Route("POST", "exact", "/api/wiki", "_wiki", ("handler", "space", "unlocked"), session=True, max_body=1024 * 1024, needs_repo=True, own_write=True),
+    Route("POST", "exact", "/api/undo", "_undo", ("handler", "space", "unlocked"), session=True, own_write=True, needs_repo=True),
     Route("POST", "exact", "/api/ci-watch", "_ci_watch", ("handler", "space")),
     Route("POST", "prefix", "/api/devapp", "_devapp", ("handler", "space", "admin", "read", "docker-write", "node:configure", "docker-read", "work", "docker-any", "unlocked", "node"), session=True),
     Route("POST", "prefix", "/api/changelog", "_changelog",
@@ -7151,6 +7240,20 @@ class Handler(BaseHTTPRequestHandler):
         if not name or self._refused(area, name) or self._readonly(name):
             return ""
         return name
+
+    def _notebook_write(self, req, reads=()):
+        """The space a notebook route's call names, once this account may
+        make it, or "" with the refusal written: any account that sees the
+        space for the actions named in `reads`, and for every other action
+        one that has taken it on and is not locked out of it (_readonly,
+        403). One door for the notebook's routes, where each hand-rolled its
+        own and a locked space answered 409 on some and 403 on others."""
+        name = self._project_asked(req)
+        if not name:
+            return ""
+        if field(req, "action") in reads:
+            return name
+        return "" if self._readonly(name) else name
 
     def _readonly(self, name):
         """True, with the 403 already written, when this account may see the
@@ -8293,6 +8396,15 @@ class Handler(BaseHTTPRequestHandler):
         why = slot_held(project, uid, arg)
         if why:
             return why
+        # The conversation this start resumes is this session's from here,
+        # before its first prompt says so: so Resume shows it running and a
+        # second start of it is refused meanwhile; a fresh start is in none.
+        ag0 = agents.of_arg(arg)[0]
+        m = _ARG_RESUME.search(arg)
+        if m:
+            agent_conv_set(project, uid, ag0.id, agents.slot_of_arg(arg), m.group(1))
+        else:
+            agent_conv_clear(project, uid, ag0.id, agents.slot_of_arg(arg))
         t = session_target(project, claude=True, node=_arg_node(arg), uid=uid)
         if t["where"] != "node":
             return ""
@@ -9582,8 +9694,8 @@ class Handler(BaseHTTPRequestHandler):
         if why:
             return self._json({"error": why, "toolchains": []})
         if nid and nid != "local" and not NODES_DOWN:
-            return self._json(toolchains.payload_for_node(nid))
-        return self._json(toolchains.payload())
+            return self._json({**toolchains.payload_for_node(nid), "skills_shipped": skillsshipped.said()})
+        return self._json({**toolchains.payload(), "skills_shipped": skillsshipped.said()})
 
     def _get_agents(self):
         """GET /api/agents?node=ID: the coding agents on one node (the
@@ -10443,6 +10555,37 @@ class Handler(BaseHTTPRequestHandler):
         author = {"name": ident.get("name") or who.get("name") or "somebody", "email": ident.get("email") or ""}
         return self._json(*wiki.verb(name, req, author, bool(who.get("session"))))
 
+    def _get_notebook_history(self):
+        """GET /api/notebook-history?project=&parts=rules,design,memory,wiki: the
+        changes to those parts of the notebook, merged newest first with
+        their ids (undo.history), for an account that sees the space."""
+        if not (name := self._project_asked()):
+            return
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        one = lambda k: (q.get(k) or [""])[0]                                     # noqa: E731
+        want = [p for p in one("parts").split(",") if p in ("roadmap", "bugs", "rules", "design", "memory", "wiki")]
+        who = self._who() or {}
+        acct = users.account_of(who) or {}
+        return self._json({"history": undo.history(name, want, str(acct.get("name") or ""),
+                                                   since=one("since"), find=one("find"), limit=one("limit"))})
+
+    def _undo(self, req):
+        """POST /api/undo: one change to the notebook taken back by its id
+        (undo.verb), for an account that works on the space; a session's
+        through the space's Agents may dial for that part, its own always."""
+        if not (name := self._project_asked(req, write=True)):
+            return
+        who = self._who() or {}
+        acct = users.account_of(who) or {}
+        ident = users.git_identity(who, name) or {}
+        author = {"name": ident.get("name") or who.get("name") or "somebody", "email": ident.get("email") or ""}
+        # The asking session's agent, as aerie undo sends it, picks which of
+        # the account's sessions "its newest change" means; what it may undo
+        # is the account's either way.
+        return self._json(*undo.verb(name, req, session=bool(who.get("session")),
+                                     who=str(acct.get("name") or ""), agent=field(req, "agent"),
+                                     home=home_for(users.whose(who)), author=author))
+
     def _get_codebase(self):
         """GET /api/codebase."""
         # What git tracks in the project, by language: the Briefing
@@ -10464,7 +10607,7 @@ class Handler(BaseHTTPRequestHandler):
         if not (name := self._project_asked()):
             return
         got = memory.payload(name, sessions_anywhere(),
-                             home=home_for(users.whose(self._who())))
+                             home=home_for(users.whose(self._who())), prefix=users.tmux_prefix(self._who()))
         return self._json(got if got is not None
                           else {"error": refusals.NO_SPACE}, 400 if got is None else 200)
 
@@ -10624,6 +10767,12 @@ class Handler(BaseHTTPRequestHandler):
                 own = (any(path.startswith(r) for r in OWN_WRITE_ROUTES)
                        and not (path.startswith("/api/design") and req.get("action") == "render"))
                 self._held = [] if own else None
+                # What stood before a session's write, so only what moved
+                # across it is marked seen, as the relay does: marked whole,
+                # a history read or a refused save also marked a rule the
+                # operator had just rewritten, and the session was never told.
+                pre = (self._who() or {}) if own else {}
+                before = _seen_now(pre["session"], pre) if pre.get("session") else None
                 try:
                     out = getattr(self, name)(req)
                     if own:
@@ -10634,7 +10783,7 @@ class Handler(BaseHTTPRequestHandler):
                         # stores' rule, not this one's.
                         who = self._who() or {}
                         if who.get("session"):
-                            session_mark_own(who["session"], users.seat_of(who), who)
+                            session_mark_own(who["session"], users.seat_of(who), who, since=before)
                         elif path.startswith("/api/memory") and _memory_written(req, self._held):
                             _mem_edited(field(req, "project"))
                 finally:
@@ -10789,6 +10938,10 @@ class Handler(BaseHTTPRequestHandler):
         # each offered agent's adapter, so it is made again now.
         if "sideload_agents" in want:
             toolchains.refresh_packs()
+        # Dev features switched on: the coding agents nobody has proven are
+        # kept now, as a start with the switch on keeps them.
+        if "offer_unvetted" in want and settings.get("offer_unvetted"):
+            _keep_bundled_agents()
         if any(k in ("tls_mode", "tls_host", "tls_email") for k in want):
             # The connection as set now: the install's own
             # certificate made for the hostname and the addresses the page
@@ -11026,8 +11179,13 @@ class Handler(BaseHTTPRequestHandler):
             # session's check took a login away is not on the page.
             print(f"[dashboard] {nid} reports {agent} signed out for {uid}, "
                   f"from a check in {proj or 'no space'}", flush=True)
+        program = req.get("program") if req.get("program") in ("yes", "no") else ""
+        kept_at = req.get("kept_at") if isinstance(req.get("kept_at"), int) else 0
+        if program == "no" and signed_in:
+            print(f"[dashboard] {nid}: {agent}'s own program refuses the sign-in kept for {uid}, "
+                  f"asked in {proj or 'no space'}", flush=True)
         r = claudegrant.report(home_for(uid), nid, req.get("email") or "", req.get("plan") or "",
-                               signed_in=signed_in, agent=agent)
+                               signed_in=signed_in, agent=agent, program=program, kept_at=kept_at)
         return self._result(r)
 
     def _tty_grant(self, req):
@@ -11453,21 +11611,15 @@ class Handler(BaseHTTPRequestHandler):
         other endpoint here does it: a name that came back off the filesystem
         cannot name something that was never there.
         """
-        if not (name := self._project_asked(req)):
+        # One door for the notebook's routes (_notebook_write): the reads
+        # are named, so an action added later is a write until somebody says
+        # otherwise.
+        if not (name := self._notebook_write(req, reads=("history", "finished"))):
             return
-        # Seeing a project and being able to change it are different
-        # questions now (users.may_work): an administrator is shown every
-        # project and works on the ones they took on. The reads are named,
-        # so an action added later is a write until somebody says otherwise.
-        if field(req, "action") not in ("history", "finished") and self._readonly(name):
-            return None
         act = field(req, "action")
         # "send" is a write to the roadmap (it marks a step sent) and starts a
-        # session's turn, so it goes with the rest. The lock refuses writes
-        # alone: the history and the finished items are read through it
-        # (a member held out of a locked space could not read them).
-        if act not in ("history", "finished") and (bad := projects.locked_out(name, users.whose(self._who()))):
-            return self._json(bad, 409)
+        # session's turn, so it goes with the rest; the lock is _readonly's,
+        # asked above for every write and never for the two reads.
         # Closing a batch its session will never close is an
         # administrator's, like the other decisions about other people's work.
         if act == "batch-close" and self._refused("settings", name):
@@ -12520,18 +12672,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _bugs(self, req):
         """Report, edit, or close one bug: bugs.verb, behind the gates here."""
-        if not (name := self._project_asked(req)):
+        if not (name := self._notebook_write(req, reads=("history", "finished"))):
             return
-        # Seeing a project and being able to change it are different
-        # questions now (users.may_work): an administrator is shown every
-        # project and works on the ones they took on. The reads are named,
-        # so an action added later is a write until somebody says otherwise.
-        if field(req, "action") not in ("history", "finished") and self._readonly(name):
-            return None
-        # The lock refuses writes alone, as the roadmap's does.
-        if field(req, "action") not in ("history", "finished") \
-                and (bad := projects.locked_out(name, users.whose(self._who()))):
-            return self._json(bad, 409)
         return self._json(*bugs.verb(name, field(req, "action"), req, sessions=sessions_anywhere,
                                      prefix=users.tmux_prefix(self._who())))
 
@@ -12540,22 +12682,13 @@ class Handler(BaseHTTPRequestHandler):
         their index, or read the history: memory.verb, behind the gates
         here."""
         act = field(req, "action")
-        # A project this account sees, whatever the action: the history
-        # read had no project check at all (the audit of 26 Sep).
-        if not (proj := self._project_asked(req)):
-            return None
-        # The lock refuses writes alone: the history is read through it.
-        if act != "history" and (bad := projects.locked_out(proj, users.whose(self._who()))):
-            return self._json(bad, 409)
-        # Seeing a project and being able to change it are different
-        # questions now (users.may_work): an administrator is shown every
-        # project and works on the ones they took on. The reads are named,
-        # so an action added later is a write until somebody says otherwise.
-        if act != "history" and self._readonly(proj):
+        if not (proj := self._notebook_write(req, reads=("history",))):
             return None
         # Whose memories: the reader's own home, never the owner's.
         # A session's are the account's that started it.
-        return self._json(*memory.verb(proj, act, req, home_for(users.whose(self._who()))))
+        me = self._who() or {}
+        return self._json(*memory.verb(proj, act, req, home_for(users.whose(me)),
+                                       by=agents.SESSION_WORD if me.get("session") else "you"))
 
     def _create(self, req):
         """New project: a fresh local repo, a clone or a link, and what the
@@ -12681,7 +12814,8 @@ class Handler(BaseHTTPRequestHandler):
         # the project, each with whose it is (the Sessions view's Make visible).
         names = {u["uid"]: u["name"] for u in users.all_users()}
         return self._json({"project": name, "rows": transcripts.mine(uid, [name]),
-                           "visible": transcripts.visible(uid, name, lambda u: names.get(u, u))})
+                           "visible": transcripts.visible(uid, name, lambda u: names.get(u, u)),
+                           "unfound": transcripts.unfound(uid, name)})
 
     def _transcripts(self, req):
         """POST /api/transcripts {project, id, action}: one of the signed-in
@@ -12732,13 +12866,12 @@ class Handler(BaseHTTPRequestHandler):
         q = self._q()
         if not (name := self._project_asked(query=q)):
             return
-        # Another account's, made visible to every session on the project,
-        # is read as its owner's; anything else of theirs is not found.
-        uid = transcripts.owner_of(uid, name, q.get("id", [""])[0]) or uid
         if q.get("as", [""])[0] == "raw":
             # The file as Claude Code wrote it, for aerie transcripts fetch: a
             # synced node resuming a conversation it does not have.
-            # Nothing when it is no longer than the copy the node has.
+            # Nothing when it is no longer than the copy the node has. The
+            # account's own alone: one another account made visible is read
+            # and downloaded, never carried on as this account's.
             f = transcripts.raw(uid, name, q.get("id", [""])[0])
             if f is None:
                 return self._json({"error": "no such conversation of yours"}, 404)
@@ -12751,6 +12884,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"size": st.st_size}, 200)
             return self._send_file({"path": f, "ctype": "application/octet-stream",
                                     "headers": {"X-Mtime-Ms": str(st.st_mtime_ns // 1_000_000)}})
+        # Another account's, made visible to every session on the project,
+        # is read as its owner's; anything else of theirs is not found.
+        uid = transcripts.owner_of(uid, name, q.get("id", [""])[0]) or uid
         try:
             tail = max(0, int(q.get("tail", ["0"])[0])) * 1024 * 1024
         except ValueError:
@@ -13032,6 +13168,19 @@ class Handler(BaseHTTPRequestHandler):
         # in a sentence rather than queued for its agent to refuse.
         if req.get("action") in ("install", "update") and (why := nodes.builds_elsewhere(field(req, "node"))):
             return self._json({"error": why}, 409)
+        # A pack whose recipe was removed is installed nowhere new.
+        if req.get("action") == "install":
+            gone = sorted(str(n) for n in req.get("names") or [] if isinstance(n, str) and toolpacks.removed(n))
+            if gone:
+                return self._json({"error": f"{', '.join(gone)} was removed from the Library: add it again to install it"}, 409)
+        # A shipped toolchain nobody has proven installs only where dev
+        # features are on: the Library does not list it elsewhere, and a
+        # name asked for by hand is refused in a sentence.
+        if req.get("action") == "install" and not settings.get("offer_unvetted"):
+            held = sorted(str(n) for n in req.get("names") or []
+                          if isinstance(n, str) and n in toolchains.shipped_names() and n.replace(":", "-") in proofs.dev_only())
+            if held:
+                return self._json({"error": f"{', '.join(held)} has not been proven on this release: it installs only with dev features on"}, 409)
         # An agreement (Google's Android SDK terms, NVIDIA's CUDA license) is
         # a person's to accept, by name, before anything installs under it;
         # the page asks, and the acceptance is on the record.
@@ -13056,8 +13205,17 @@ class Handler(BaseHTTPRequestHandler):
     def _toolpacks(self, req):
         """POST /api/toolpacks: look at a tool pack by its repository's
         address, or at one made here from a pasted manifest or an uploaded
-        archive (/api/upload-archive's id); add it as it was shown; read a
-        pack made here's manifest back for Edit; or remove it.
+        archive (/api/upload-archive's id), an address whose folder holds
+        a Docker app's bbapp.json answered as that app (nasapps.look, kept
+        by /api/nasapps); add it as it was shown; read a
+        pack made here's manifest back for Edit; or remove it. Four more
+        only read: check (the pack builder's manifest text, a Docker app's
+        with its compose, held by the validator an Add is: {ok, errors,
+        gaps, unread, held}), pointer (a builder's pointer file's text as
+        the repository, folder and commit it names; a preview that sends
+        the same text says where its copy of the manifest differs), heads
+        (each sideloaded pack's repository asked for its newest commit)
+        and pointer-of (a kept pack's pointer file for a submission).
         Curate's, since a pack joins every node's catalog. A session
         asks for a tool by name (aerie tool install), a
         toolchain AerieOS ships or a pack of the vetted catalog, to be
@@ -13090,7 +13248,21 @@ class Handler(BaseHTTPRequestHandler):
             # archive's sha256 checked too.
             pin = _catalog_pin(field(req, "url"), field(req, "commit"), field(req, "sha256"), field(req, "path")) if field(req, "sha256") else None
             r = toolpacks.fetch(field(req, "url"), field(req, "commit"), shipped=shipped, sha256=field(req, "sha256"), path=field(req, "path"),
-                                official=bool(pin) and pin.get("tier") == "official")
+                                official=bool(pin) and pin.get("tier") == "official",
+                                against=toolpacks.pointer_against(req.get("pointer"), field(req, "url"), field(req, "commit"), field(req, "path")))
+            # A typed or a pointer's address whose folder holds a Docker
+            # app and no pack: looked at as the app it is.
+            if r.get("app") and not field(req, "sha256"):
+                r = nasapps.look(field(req, "url"), field(req, "commit"), field(req, "path"),
+                                 against=toolpacks.pointer_against(req.get("pointer"), field(req, "url"), field(req, "commit"), field(req, "path")))
+        elif action == "check":
+            r = nasapps.checked(req.get("text"), req.get("compose")) if field(req, "kind") == "app" else toolpacks.checked(req.get("text"), shipped)
+        elif action == "pointer":
+            r = toolpacks.pointer_said(req.get("text"))
+        elif action == "heads":
+            r = toolpacks.heads()
+        elif action == "pointer-of":
+            r = toolpacks.pointer_of(field(req, "name"))
         elif action == "add" and field(req, "staged"):
             r = toolpacks.add_staged(field(req, "staged"), by, shipped, may_root=users.is_admin(me))
         elif action == "add" and field(req, "sha256"):
@@ -13107,8 +13279,7 @@ class Handler(BaseHTTPRequestHandler):
         elif action == "where":
             # Asked before Remove's confirm: refused here, saying where, while
             # a node's store holds it.
-            w = toolchains.installed_where(field(req, "name"))
-            r = toolpacks.where_said(field(req, "name"), w) if w else {"installed": []}
+            r = toolpacks.where_said(field(req, "name"), toolchains.installed_where(field(req, "name")))
         elif action == "remove":
             r = toolpacks.remove(field(req, "name"), toolchains.installed_where(field(req, "name")))
             # A later copy of a coding agent this release carries, taken
@@ -13116,10 +13287,10 @@ class Handler(BaseHTTPRequestHandler):
             if not r.get("error") and field(req, "name") in agents.bundled_ids():
                 _keep_bundled_agents()
         else:
-            return self._json({"error": "a tool pack is previewed, added, read or removed"}, 400)
+            return self._json({"error": "a tool pack is previewed, checked, added, read or removed"}, 400)
         if r.get("error"):
             return self._json(r, 400)
-        if action not in ("preview", "source"):
+        if action not in ("preview", "source", "check", "pointer", "heads", "pointer-of"):
             toolchains.refresh_packs()
         # The icon's own bytes are the kept file's, never an answer's:
         # what Look says of it is its type and its size.
@@ -13974,13 +14145,20 @@ class Handler(BaseHTTPRequestHandler):
         # containers there, as their own pages ask: each deployed or not,
         # its page what Open on Installed leads to. Each one's grant is
         # services.py's table's, asked of this node.
-        own = services.rows(nid, lambda grant: not users.may_node(who, grant, nid)) if n else []
+        # (a service nobody has proven is offered only where dev features are on)
+        # A pack whose recipe was removed and that no node holds any more goes for good.
+        if toolpacks.purge(toolchains.installed_where):
+            toolchains.refresh_packs()
+        own = services.rows(nid, lambda grant: not users.may_node(who, grant, nid),
+                            held=() if settings.get("offer_unvetted") else proofs.dev_only()) if n else []
         pack_values = {name: packconfig.get(nid, name, fields) for name, fields in toolpacks.configs().items()} if n and not users.may_node(who, "configure", nid) else {}
         # ...and this person's own, where they work on the node.
         yours_ok = bool(n) and self._works_on_node(who, nid) and bool(users.uid_of(who))
         pack_mine = {name: packconfig.get_mine(nid, name, fields, users.uid_of(who)) for name, fields in toolpacks.configs().items()
                      if packconfig.person_fields(fields)} if yours_ok else {}
-        rows = library.rows(tc, napps, cat.get("index"), apps.view(), own, pack_values, pack_mine)
+        rows = library.rows(tc, napps, cat.get("index"), apps.view(), own, pack_values, pack_mine,
+                            held=() if settings.get("offer_unvetted") else proofs.dev_only(),
+                            own_skills=skillsshipped.said())
         # A hosting-only node runs services and apps alone: what a
         # space builds with is not offered there, its counts and chips with it.
         host = bool(n) and nodes.host_only(n)
@@ -14016,7 +14194,7 @@ class Handler(BaseHTTPRequestHandler):
                 offset, limit = 0, 30
             look = library.browse(rows, q=arg("q"), kind=arg("kind"), topic=arg("topic"), tier=arg("tier"),
                                   here=arg("all") != "1", sort=arg("sort"), offset=offset, limit=limit,
-                                  kinds=nodes.HOST_KINDS if host else ("agent", "toolchain", "pack", "service", "app", "companion"))
+                                  kinds=nodes.HOST_KINDS if host else ("agent", "toolchain", "pack", "skills", "service", "app", "companion"))
             rows = look.pop("rows", [])
             look["topics"] = [[k, v] for k, v in packformat.TOPICS.items()]
             if (cat.get("index") or {}).get("past"):
@@ -14202,7 +14380,11 @@ class Handler(BaseHTTPRequestHandler):
         """POST /api/nasapps: one app's compose and environment
         with its blanks filled (its data folder, its media folder, the user
         it runs as, the time zone, its port), for the dialog to show before
-        Create makes it as any container."""
+        Create makes it as any container. An app of a person's own is
+        looked at and kept here too: a pasted compose (preview, add, source,
+        remove), or an app's folder at a repository's address (look,
+        add-address, with heads asking each such repository for its newest
+        commit and pointer-of answering a kept one's pointer file)."""
         who = self._who() or {}
         if self._refused("docker-write"):
             return
@@ -14218,11 +14400,20 @@ class Handler(BaseHTTPRequestHandler):
             entry = catalogindex.named(catalogindex.index(settings.get("catalog_url") or None).get("index"), field(req, "app"), kind="app")
             r = nasapps.add_catalog(entry, by=who.get("name") or "", fetch=toolpacks.fetch_folder)
             return self._result(r)
-        if action in ("preview", "add", "source", "remove"):
+        if action in ("preview", "add", "source", "remove", "look", "add-address", "heads", "pointer-of"):
             if self._refused("curate"):
                 return
             if action == "preview":
                 r = nasapps.check(req.get("compose"))
+            elif action == "look":
+                r = nasapps.look(field(req, "url"), field(req, "commit"), field(req, "path"),
+                                 against=toolpacks.pointer_against(req.get("pointer"), field(req, "url"), field(req, "commit"), field(req, "path")))
+            elif action == "add-address":
+                r = nasapps.add_address(field(req, "url"), field(req, "commit"), field(req, "path"), by=who.get("name") or "")
+            elif action == "heads":
+                r = nasapps.heads()
+            elif action == "pointer-of":
+                r = nasapps.pointer_of(field(req, "app"))
             elif action == "add":
                 r = nasapps.add(field(req, "app"), field(req, "name"), field(req, "what"), req.get("port"), req.get("compose"),
                                 by=who.get("name") or "", replace=bool(req.get("replace")))
@@ -14541,6 +14732,19 @@ class Handler(BaseHTTPRequestHandler):
         if "doc" in q:
             return self._json(*helpdocs.read((q.get("doc") or [""])[0]))
         return self._json(*helpdocs.listing())
+
+    def _get_skills(self):
+        """GET /api/skills: the agent skills AerieOS ships, each with what it
+        is for (skillsshipped.said); ?name=NAME one of them whole, as a
+        session's agent reads it. Any account: they are files of the image."""
+        q = self._q()
+        if "name" in q:
+            name = (q.get("name") or [""])[0]
+            got = skillsshipped.text(name)
+            if got is None:
+                return self._json({"error": "AerieOS ships no skill of that name"}, 404)
+            return self._json({"name": name, "text": got})
+        return self._json({"skills": skillsshipped.said()})
 
     def _get_notices(self):
         """GET /api/notices: notices.listing, this account's own.
@@ -15635,7 +15839,7 @@ class Handler(BaseHTTPRequestHandler):
         ok = bool(mine) and owner == mine
         if ok and who.get("session"):
             base = tmux_base(session)
-            stem = base.split("-", 1)[1] if "-" in base else ""
+            stem = agents._SLOT.sub("", base.split("-", 1)[1] if "-" in base else "")
             proj = tmux_name(who["session"])
             ok = stem == proj or stem.startswith(proj + "-")
         if not ok:
@@ -15860,6 +16064,7 @@ def wire():
     stateversion.gate(STATE)
     SECRET = _session_secret()
     layout.configure(state=STATE, write_json=write_json, lock=_state_lock)
+    agent_conv_load()
     bellseen.configure(state=STATE, write_json=write_json)
     notices.configure(state=STATE, write_json=write_json)
     schedules.configure(state=STATE, write_json=write_json)
@@ -15913,6 +16118,8 @@ def wire():
     # A sideloaded pack's coding agent is offered where this install says so.
     # (Asked for the first time before the settings are loaded, further down.)
     give(toolpacks, sideload_agents=lambda: bool("settings" in globals() and settings.get("sideload_agents")))
+    # A pack with no repository behind it (pasted, uploaded) is a dev feature.
+    give(toolpacks, made_here=lambda: bool("settings" in globals() and settings.get("offer_unvetted")))
     give(toolchains, packs_rows=toolpacks.recipes, packs_changed=prefs.retable)
     toolchains.refresh_packs()
     # ...and what the last check found is read against the catalog with
@@ -15948,6 +16155,10 @@ def wire():
     # What may be offered: the catalogs gate their unvetted entries on this
     # one switch, read live so a save takes at once.
     give(forges, unvetted_ok=lambda: bool(settings.get("offer_unvetted")))
+    # ...and the same switch says whether a catalog entry with no proof is
+    # listed here at all (packformat.taken): a tool reads a whole index, a
+    # controller lists what is proven unless its dev features are on.
+    give(packformat, unproven_ok=lambda: bool(settings.get("offer_unvetted")))
     bugs.configure(write_json=write_json, state=STATE, tell=notify.tell,
                    tmux_name=tmux_name, workspace=WORKSPACE, actor=writer_name,
                    releases=lambda p: roadmap.releases(p),
@@ -16043,6 +16254,8 @@ def wire():
                    push_record_fn=lambda p: projects.load_push().get(p),
                    token_helper_fn=projects.token_helper, parse_fn=forges.parse,
                    config_fn=lambda d: gitrelay.config(d), env_fn=projects._git_env)
+    undo.configure(roadmap=roadmap, bugs=bugs, rules=rules, design=design, memory=memory, wiki=wiki,
+                   pending_mod=pending)
     cilogs.configure(state=STATE, workspace=WORKSPACE, push_record_fn=lambda p: projects.load_push().get(p),
                      config_fn=lambda d: gitrelay.config(d), parse_fn=forges.parse)
     ciwatch.configure(state=STATE, workspace=WORKSPACE, write_json_fn=write_json,
@@ -16090,8 +16303,11 @@ def wire():
          id_of=registry.pid,
          # The tool packs alone: a coding agent's pack is its agent, said
          # with the agents and never as a tool a session calls.
-         packs_of=lambda: {n: {"label": (r.get("manifest") or {}).get("label") or n, "guidance": r.get("guidance") or ""}
-                           for n, r in toolpacks.packs().items() if not (r.get("manifest") or {}).get("pack_agent")},
+         # ...and only the ones a session is in fact given: one removed, or
+         # one that does not fit this release, is in no session's view.
+         packs_of=lambda: {n: preamble.pack_said(n, r) for n, r in toolpacks.packs().items()
+                           if not (r.get("manifest") or {}).get("pack_agent") and not r.get("removed")
+                           and toolpacks.fits(r.get("manifest"))},
          node_gpu=_project_node_gpu)
     prefs.configure(write_json=write_json, state=STATE)
     prefs.configure_repos(project_of=repos.project_of, members=repos.members, is_repos=registry.is_repos, keys=registry.repos_keys)

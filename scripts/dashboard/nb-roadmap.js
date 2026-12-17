@@ -124,16 +124,12 @@ function nbRmLoad($, nb, gen){
     // above catches a reply meant for a different project; this catches one for
     // this project that left before the operator typed and came back after.
     //
-    // Every path that reloads does ask first: rereadRoadmap confirms, noteBatch
-    // checks that nothing is staged, but they ask BEFORE the fetch, and the
-    // answer stops being true while it is in flight. The list then came back
-    // from the server and quietly took what had been typed since.
-    //
-    // The test is "did anything stage since we asked", not "is anything staged
-    // now": an explicit re-read with work already staged is a request to
-    // replace it, and rereadRoadmap has confirmed that. Only the typing that
-    // happened DURING the round trip is unanswerable, because nobody was asked
-    // about it.
+    // A path that reloads asks BEFORE the fetch, and the answer stops being
+    // true while it is in flight: the list then came back from the server
+    // and quietly took what had been typed since. Staged before the read
+    // too (an approval on the notebook reloads every view), the answer is
+    // taken as what is on disk and the staged list stays (nbRmRebase);
+    // Revert is the one way to put staged work down, and it clears it first.
     //
     // Measured rather than reasoned: three concurrent runs of roadmap.mjs, two of
     // them with #roadmapList empty and the hint back to "Nothing yet" a moment
@@ -147,6 +143,7 @@ function nbRmLoad($, nb, gen){
       if (j.batch !== undefined) nb.noteBatch(j.batch);
       return;
     }
+    if (nbRmRebase($, nb, j)) return;
     nbRmDraw($, nb, j);
     reposAlso($("roadmapRepos"), nb.memProj, "roadmap");
   });
@@ -160,14 +157,6 @@ const NB_RM_UP = `<svg viewBox="0 0 16 16" aria-hidden="true">
   <path d="M8 12.6V3.7"/><path d="M4.4 7.3 8 3.7l3.6 3.6"/></svg>`;
 const NB_RM_DOWN = `<svg viewBox="0 0 16 16" aria-hidden="true">
   <path d="M8 3.4v8.9"/><path d="M11.6 8.7 8 12.3 4.4 8.7"/></svg>`;
-
-// A tray with something going into it: put aside, not thrown away. The state
-// between "do this" and "we are not doing this", and the only one of the
-// three that can be undone, which is why it is a toggle and the bin is not.
-const NB_RM_SHELF = `<svg viewBox="0 0 16 16" aria-hidden="true">
-  <path d="M2.2 9.4h3l.9 1.6h3.8l.9-1.6h3"/>
-  <path d="M2.2 9.4v3.2h11.6V9.4"/>
-  <path d="M8 2.2v5"/><path d="M5.9 5.1 8 7.2l2.1-2.1"/></svg>`;
 
 // Which step a group would hand over next: the first that has not gone. The
 // order is the whole point of a group: send the third before the second and
@@ -768,6 +757,24 @@ async function nbRmReallySend($, nb){
 // Save (nbCoreBarSays), and a send or a step marked done goes through.
 // `now` draws what the write will do on the press, and gives back how to
 // put it back (nbPoster's opts.now).
+// An answer read while changes are staged: it is what is on disk now, so it
+// becomes what Revert puts back, and the list stays the page's own copy with
+// the staged changes on it. Drawn from the answer instead, a staged add or
+// reword vanished while the bar still counted it unsaved, and Revert put
+// back an item ticked off since. True when it took the answer this way.
+function nbRmRebase($, nb, j, force){
+  if (!nb.roadmapPending.length || j.error) return false;
+  if (j.rev !== undefined) nb.roadmapRev = j.rev;
+  if (j.finished_n !== undefined) nb.roadmapFinishedN = j.finished_n;
+  if (Array.isArray(j.items)) nb.roadmapWas = structuredClone(j.items);
+  if (j.batch !== undefined) nb.noteBatch(j.batch);
+  // Drawn again for this view's own write; a read the poll made leaves a
+  // box open in the list alone (a reword half typed, a box on its way in),
+  // as nbRmDraw does.
+  if (force || !nbRmBoxHolding($)){ nbRmRedraw($, nb); nbRmDrawFinished($, nb); }
+  return true;
+}
+
 function nbRmPost($, nb, body, quiet, now){
   return nbPoster(nb, "/api/roadmap", {
     proj: () => nb.memProj, hold: false,
@@ -778,7 +785,15 @@ function nbRmPost($, nb, body, quiet, now){
     conflict: j => { nbRmShowClash($, nb, body, j); return null; },
     // quiet: one of a run of moves being flushed, where redrawing between
     // each would flicker the list through every intermediate arrangement.
-    ok: j => { if (!quiet){ nbRmDraw($, nb, j, true); refresh(); } },
+    ok: j => {
+      if (quiet) return;
+      // Staged changes on screen: the answer is what is on disk now, so it
+      // becomes what Revert puts back, and the list stays the page's own
+      // copy with the staged changes on it. Drawn from the answer, a staged
+      // add or reword vanished while the bar still counted it unsaved.
+      if (nbRmRebase($, nb, j, true)){ refresh(); return; }
+      nbRmDraw($, nb, j, true); refresh();
+    },
   })(body, {now});
 }
 
@@ -940,22 +955,20 @@ function nbRmDrawClash($, nb){
   $("clashMine").onclick = () => nbRmSettleClash($, nb, true);
 }
 
-// Dropping something, with the reason it went. Inline rather than a await askYes()
-// box, because a confirm cannot hold a field, and the field is the point:
-// nothing here can be undone, so the only thing standing between a deleted
-// line and somebody adding it straight back is a note saying why it went.
-// Optional, deliberately. A reason demanded is a reason typed as "x".
+// Dropping something: at once, with Undo on the toast, as every removal in
+// the notebook goes. The drop is staged like any change, the toast's Undo
+// takes it back off the stage, and once saved History's Undo puts it back.
 function nbRmOpenDrop($, nb, row, id, step){
-  if (row.nextElementSibling?.classList.contains("dropbox")) return;
   row.parentElement.querySelectorAll(".editbox,.dropbox").forEach(b => b.remove());
-  const what = row.querySelector(".txt").textContent;
-  const r = (nb.roadmapItems || []).find(x => String(x.id) === String(id));
-  const also = step >= 0
-    ? "the one behind it takes its place"
-    : (r?.steps || []).length ? `its ${r.steps.length} steps go too` : "";
-  dropBox(row, {q: "Drop this?", sub: also ? ` · ${also}` : "", max: 4000, place: "after",
-                placeholder: "why it is going (optional, kept in the history)", verb: "Drop it", tone: "danger",
-                go: why => nbRmStageRemove($, nb, id, step, why)});
+  const before = structuredClone(nb.roadmapItems), n = nb.roadmapPending.length;
+  if (!nbRmStageRemove($, nb, id, step, "")) return;
+  notify(`dropped ${step >= 0 ? `step ${step + 1} of R${id}` : `R${id}`} (not saved yet)`, false, {undo: async () => {
+    if (nb.roadmapPending.length !== n + 1) return notify("something else was staged since: Revert takes everything back", true);
+    nb.roadmapPending.pop(); nb.roadmapStaged--;
+    nb.roadmapItems = before;
+    if (!nb.roadmapPending.length) nb.roadmapWas = null;
+    nbRmRedraw($, nb);
+  }});
 }
 
 // Which other item: a pick list of every open item but this one,

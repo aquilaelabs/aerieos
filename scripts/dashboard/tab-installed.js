@@ -16,7 +16,7 @@
 let inst = null, instNode = "";
 let instWantAgent = "";        // the agent whose page a door asked for, until the rows land
 const instDraft = {};          // what was typed into a Configure form and not saved yet, by row
-const INST_KINDS = [["agent", "Coding agents"], ["toolchain", "Toolchains"], ["pack", "Tool packs"], ["service", "Services"]];
+const INST_KINDS = [["agent", "Coding agents"], ["toolchain", "Toolchains"], ["pack", "Tool packs"], ["skills", "Skills"], ["service", "Services"]];
 
 function openInstalledTab(){
   openTab({kind: "installed", arg: "__installed", label: "Installed"});
@@ -113,6 +113,8 @@ function instActs(r, may){
   // Edit on a pack a person added themselves, as on the Library's card: one
   // kept from the catalog is the catalog's, its kept copy reached from its
   // Details page there.
+  // (one whose recipe was removed from the Library is taken off the node and nothing else)
+  if (r.pack?.removed) return r.installed ? a("remove", "Remove", "danger") : "";
   if (r.pack) return `${upd}${r.tier === "sideloaded" && !r.pack.bundled ? a("edit", "Edit") : ""}${r.installed ? a("remove", "Remove", "danger") : ""}`;
   return r.installed ? `${upd}${a("remove", "Remove", "danger")}` : "";
 }
@@ -161,6 +163,7 @@ function instAboutLines(r){
     lines.push(tcVerifiedLine(r));
     lines.push(tcReceiptLines(r));
     if (r.reopen) lines.push(`<span class="sub warn">${r.reopen === 1 ? "1 session" : `${r.reopen} sessions`} open here started before this was installed: reopen ${r.reopen === 1 ? "it" : "them"} to use it.</span>`);
+    if (libSkillsLine(r)) lines.push(libSkillsLine(r));
     if (r.pinned?.length) lines.push(`<span class="sub">Pinned by ${esc(r.pinned.map(projLabel).join(", "))}.</span>`);
     if (r.pack) lines.push(`<span class="sub">${r.pack.bundled ? "Comes with this AerieOS" : r.pack.here ? "Made here" : `From <code>${esc(r.pack.url)}</code> at ${esc((r.pack.commit || "").slice(0, 12))}`}${r.pack.by && !r.pack.bundled ? `, added by ${esc(r.pack.by)}` : ""}.</span>`);
   }

@@ -275,11 +275,27 @@ def keep(agent, raw):
                 if os.path.isfile(cand):
                     src = cand
                     break
-    if not SID.fullmatch(sid) or not os.path.isfile(src):
-        return
     # Named as Claude Code names a tree's folder (every character not a
     # letter or a digit a dash), which claudesync knows a project's by.
     dest_dir = os.path.join(home, ".claude", "projects", re.sub(r"[^A-Za-z0-9]", "-", tree), agent)
+    # A conversation the pack says is at a place where there is none: said,
+    # beside the kept copies, where the controller reads them
+    # (transcripts.unfound), so a pack that names the wrong folder is seen
+    # at its first turn rather than as a Resume list quietly short; gone
+    # again once the copy is found. Every agent the same.
+    unfound = os.path.join(dest_dir, "unfound.json")
+    if SID.fullmatch(sid) and src and not os.path.isfile(src):
+        with contextlib.suppress(OSError):
+            os.makedirs(dest_dir, mode=0o700, exist_ok=True)
+            shown = "~" + src[len(home):] if src.startswith(home + os.sep) else src
+            with open(unfound + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump({"expected": shown, "at": int(time.time())}, fh)
+            os.replace(unfound + ".tmp", unfound)
+        return
+    if not SID.fullmatch(sid) or not os.path.isfile(src):
+        return
+    with contextlib.suppress(OSError):
+        os.unlink(unfound)
     try:
         os.makedirs(dest_dir, mode=0o700, exist_ok=True)
         tmp = os.path.join(dest_dir, f".bbsync-{sid}")  # claudesync passes these over
@@ -975,7 +991,10 @@ def resume_args(agent, sid, kept):
     if not SID.fullmatch(str(sid or "")) or not r.get("args"):
         return None, f"Not a session id: {sid}"
     own = _own_home(row.get("hooks") or {}, os.environ.get("HOME", ""))
-    at = lambda t: str(t).replace("{id}", sid)  # noqa: E731
+    # {tree} is the session's tree, for a program that otherwise asks which
+    # directory a conversation recorded elsewhere goes on in (Codex's -C).
+    tree = os.environ.get("AERIE_TREE", "") or os.getcwd()
+    at = lambda t: str(t).replace("{id}", sid).replace("{tree}", tree)  # noqa: E731
     cannot = f"Could not put {sid} back where {product} keeps its conversations."
     try:
         if st.get("at"):
@@ -1019,6 +1038,13 @@ def _launch(agent):
     return row, row.get("launch") if isinstance(row.get("launch"), dict) else {}
 
 
+# The ways an agent takes its briefing that this build hands one over by
+# (agentwords.BRIEFING, which a manifest is held to when it is kept).
+_BRIEFING_HOWS = ("none", "flag-file", "flag-text", "arg-json", "dir-env", "env-file", "hook", "config")
+# A model's or an effort's name as a launcher's line may hold it bare.
+_PLAIN_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119}")
+
+
 def agent_facts(agent):
     """What bb-tty reads of an agent before it starts one, as assignments
     its shell takes, each value quoted here: what a person reads it and its
@@ -1051,6 +1077,8 @@ def agent_facts(agent):
         # AERIE_AGENT_BRIEFING for the launcher's own lines.
         ("AGENT_BRIEF_HOW", str(brief.get("how") or "")), ("AGENT_BRIEF_FLAG", str(brief.get("flag") or "")),
         ("AGENT_BRIEF_ENV", str(brief.get("env") or "")), ("AGENT_BRIEF_FILE", str(brief.get("file") or "")),
+        # The folder under the home it reads agent skills from.
+        ("AGENT_SKILLS_DIR", str((a.get("skills") or {}).get("dir") or "") if isinstance(a.get("skills"), dict) else ""),
         # The file its sign-in is kept in, under the account's home.
         ("AGENT_KEPT_FILE", str((((a.get("signin") or {}).get("flow") or {}).get("kept")) or "")),
         # Whether a conversation picked by its id is resumed from the
@@ -1146,15 +1174,19 @@ def launch_lines(agent, cache, tdir):
     words = lambda xs: " ".join(str(x) for x in xs or [])  # noqa: E731
     pick, seg = [], {k: [] for k in ORDER}
     model, effort, source = L.get("model_args"), L.get("effort_args"), row.get("model_from") or "list"
+    # A list as a case pattern: its plain words alone, "" for a list with
+    # none, where no pick is one of them and an empty pattern is no shell.
+    alt = lambda xs: "|".join(x for x in xs or [] if isinstance(x, str) and _PLAIN_WORD.fullmatch(x))  # noqa: E731
     if source == "space":
         # The account's kept pick for the space (m and e, read above), held to its lists.
-        if model:
-            seg["model"].append(f'case "$m" in {"|".join(row.get("models") or [])}) extra+=({_arg_words(model, "m")}) ;; esac')
+        ms, es = alt(row.get("models")), alt(row.get("efforts"))
+        if model and ms:
+            seg["model"].append(f'case "$m" in {ms}) extra+=({_arg_words(model, "m")}) ;; esac')
         if L.get("model_env"):
-            seg["model"].append(f'case "$m" in {"|".join(row.get("models") or [])}) ;; *) m="" ;; esac')
+            seg["model"].append(f'case "$m" in {ms}) ;; *) m="" ;; esac' if ms else 'm=""')
             seg["model"] += _env_lines(L["model_env"], "m")
-        if effort:
-            seg["model"].append(f'case "$e" in {"|".join(row.get("efforts") or [])}) extra+=({_arg_words(effort, "e")}) ;; esac')
+        if effort and es:
+            seg["model"].append(f'case "$e" in {es}) extra+=({_arg_words(effort, "e")}) ;; esac')
     elif source == "router":
         # One the space's router lists, as it was handed over at this session's start.
         if env.get("LAUNCH_MODEL"):
@@ -1163,6 +1195,10 @@ def launch_lines(agent, cache, tdir):
             listed = [str(m.get("id")) for m in json.loads(env.get("AERIE_ROUTER_MODELS") or "[]") if isinstance(m, dict) and m.get("id")]
         except ValueError:
             listed = []
+        # The ids are a router's own words, written into a line a shell
+        # reads: one that is not a plain word (a quote, a $, a space) is
+        # left out, and cannot be picked.
+        listed = [m for m in listed if _PLAIN_WORD.fullmatch(m)]
         pick.append(f'case " {words(listed)} " in *" ${{am:-}} "*) ;; *) am="" ;; esac')
         if model:
             seg["model"].append(f'[ -z "${{am:-}}" ] || extra+=({_arg_words(model, "am")})')
@@ -1237,6 +1273,15 @@ def launch_lines(agent, cache, tdir):
         # The folder it reads its instructions file from, which bb-tty made
         # for this start and named in the environment.
         seg["briefing"].append(f"export {b['env']}={q(env[b['env']])}")
+    # A way of taking the briefing this build does not know (a pack written
+    # for a later one): the session would start without the space's rules,
+    # roadmap and bugs and nobody would be told. Said in its terminal, and
+    # held there long enough to be read.
+    if b.get("how") and b["how"] not in _BRIEFING_HOWS:
+        seg["briefing"].append("echo " + q(f"AerieOS does not know how {row.get('name') or agent} takes its briefing "
+                                           f"({str(b['how'])[:40]}): this session starts without the space's rules, roadmap "
+                                           "and bugs. Update AerieOS, or keep the pack at a version written for this one.") + " >&2")
+        seg["briefing"].append("sleep 6")
     out = pick + [line for k in ORDER for line in seg[k]]
     return "".join(line + "\n" for line in out)
 

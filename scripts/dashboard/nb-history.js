@@ -5,6 +5,28 @@
 
 "use strict";
 
+// What an empty History says when its bar narrowed it, naming what did: a
+// search, a window, or both; "" when neither did, and the log is simply empty.
+function histNarrowed(find, when){
+  const q = (find && find.value || "").trim();
+  const w = when && when.value !== "0" ? when : null;
+  const span = w ? (w.value === "1" ? "today" : "in the last " + w.selectedOptions[0].textContent.trim()) : "";
+  if (q && w) return `Nothing ${span} matches that search. Widen the window, or clear the search.`;
+  if (q) return "Nothing in the log matches that search. Clear it to see every change.";
+  if (w) return `Nothing changed ${span}. Widen the window to see older changes.`;
+  return "";
+}
+
+// The toast an Undo in History leaves: what the pressed row said it was
+// (what it did, to which line, and its words), never the event's id alone.
+function undoneWords(row, eid){
+  const act = (row.querySelector(".tag.act")?.textContent || "").trim().toLowerCase();
+  const what = row.querySelector(".what")?.cloneNode(true);
+  what?.querySelectorAll(".who, .note, .was, button").forEach(x => x.remove());
+  const said = `${act} ${(what?.textContent || "").replace(/\s+/g, " ").trim()}`.trim();
+  return said ? "Undone: " + (said.length > 80 ? said.slice(0, 79).trimEnd() + "\u2026" : said) : `Undone: ${eid}`;
+}
+
 function nbHistoryView({$, nb, project}){
   // ---- what happened to this list ----------------------------------------
   // The list shows the present tense and two people write it, so until this
@@ -36,6 +58,11 @@ function nbHistoryView({$, nb, project}){
     shelved:       ["shelved", ""],
     unshelved:     ["off the shelf", ""],
     target:        ["targeted", ""],
+    "target-step": ["targeted", ""],
+    "moved-step":  ["moved a step", ""],
+    "mv-step":     ["moved a step away", ""],
+    "took-step":   ["took a step", "new"],
+    split:         ["split", ""],
   };
 
   // In this browser's time zone (Profile), like every time on the page.
@@ -68,9 +95,9 @@ function nbHistoryView({$, nb, project}){
       return;
     }
     if (!nb.roadmapLog.length){
-      const narrowed = $("histFind").value.trim() || $("histWhen").value !== "0";
+      const narrowed = histNarrowed($("histFind"), $("histWhen"));
       drawHTML($("roadmapHist"), `<div class="hint">${narrowed
-        ? "Nothing in the log matches that. Widen the window, or clear the search."
+        ? esc(narrowed)
         : `Nothing has happened to this list yet. Every add, reword, send, shelve
          and drop lands here from now on.`}</div>`);
       return;
@@ -91,16 +118,18 @@ function nbHistoryView({$, nb, project}){
       <span class="tag act ${tone}">${esc(word)}</span>
       <span class="what">${where} · ${esc(e.text || "")}${
           e.was ? ` <span class="was">${esc(e.was)}</span>` : ""}${
-          e.act === "moved" ? ` <span class="was" data-style="text-decoration:none">(place ${esc(String(e.from))} to ${esc(String(e.to))})</span>` : ""}${
+          e.act === "moved" || e.act === "moved-step" ? ` <span class="was" data-style="text-decoration:none">(place ${esc(String(e.from))} to ${esc(String(e.to))})</span>` : ""}${
           e.steps ? ` <span class="was" data-style="text-decoration:none">(${e.steps} steps)</span>` : ""}${
-          e.act === "target" || (e.act === "add" && e.target)
+          e.act === "target" || e.act === "target-step" || (e.act === "add" && e.target)
             ? ` <span class="was" data-style="text-decoration:none">(${e.target ? `for ${esc(e.target)}` : "no target"})</span>` : ""}
         <span class="who${e.by === "you" ? " you" : ""}">${esc(whoSays(e))}${
           e.approved ? ", approved by you" : ""}</span>${
           e.why ? `<span class="note">why: ${esc(e.why)}</span>` : ""}${
-          // A dropped item comes back from here, as it was: the log carries
-          // the row (roadmap.remove). Only a drop: done is a session's word.
-          e.act === "remove" && e.step == null && e.row && !onList(e.id)
+          // Any change with an id is taken back from here (the one undo):
+          // a dropped item, a reword, a step moved. A drop from before ids
+          // were kept still comes back by Put back, from the row it carries.
+          e.eid ? undoButton(e, nb.nbUnsaved())
+          : e.act === "remove" && e.step == null && e.row && !onList(e.id)
             ? `<button type="button" class="hput" data-id="${esc(String(e.id))}" data-at="${esc(String(e.at || 0))}"${
                 nb.nbUnsaved() ? ` disabled title="${esc(`save or revert first: ${nb.nbUnsaved()} not on disk yet`)}"` : ""
               }>Put back</button>` : ""}</span>
@@ -111,6 +140,7 @@ function nbHistoryView({$, nb, project}){
       const j = await nb.postRoadmap({action: "restore", id: Number(b.dataset.id), at: Number(b.dataset.at)});
       if (j) loadHistory(); else unbusy(b, "Put back");
     });
+    wireUndo($("roadmapHist"), () => { loadHistory(); nb.loadRoadmap?.(nb.memGen); });
     wireIds($("roadmapHist"));
     // Paged like the other three, now that it has a pane to page.
     paginate($("roadmapHist"), ":scope > .hist", {key: "roadmapHist", noun: "entries", total: logAll.length,
@@ -173,7 +203,8 @@ function nbHistoryView({$, nb, project}){
   // ...each as a word: the tracker's states as the page says
   // them elsewhere, not their stored names.
   const LOG_WORDS = {wontfix: "won't fix", na: "not applicable", reopened: "reopened", filed: "filed",
-                     fixed: "fixed", edited: "edited", noted: "noted", sent: "sent", deleted: "deleted"};
+                     fixed: "fixed", edited: "edited", noted: "noted", sent: "sent", deleted: "deleted",
+                     linked: "tied to the changelog"};
   const LOG_ACTS = {
     filed: "new", fixed: "", wontfix: "gone", reopened: "",
     wrote: "new", forgot: "gone", edited: "", noted: "", deleted: "gone",
@@ -184,38 +215,66 @@ function nbHistoryView({$, nb, project}){
 
   // `letter` is the tab's own on a numbered entry, B for the tracker,
   // and nothing for logs whose entries are named rather than numbered.
-  function logPane({btnId, barId, paneId, title, fetchLog, emptyText, letter = "", releases = () => null}){
+  // ---- the one undo on every History line ----------------------------------
+  // Each change with an id has Undo; a refusal (a later change to the same
+  // thing, or a dial a session is held to) is said in its own row, never a
+  // toast over a list it does not point at.
+  function undoButton(e, unsaved){
+    if (projWriteWhy(project)) return "";            // a space read and not changed here
+    const label = e.act === "undo" ? "Undo the undo" : "Undo";
+    return `<button type="button" class="hundo" data-eid="${esc(e.eid)}"${
+      unsaved ? ` disabled title="${esc(`save or revert first: ${unsaved} not on disk yet`)}"` : ""}>${label}</button>`;
+  }
+  function wireUndo(pane, after){
+    pane.querySelectorAll(".hundo").forEach(b => b.onclick = async () => {
+      const was = b.textContent, row = b.closest(".hist");
+      row.querySelector(".hnote")?.remove();
+      busy(b, "Undoing");
+      let j;
+      try{ j = await postJSON("/api/undo", {project: nb.memProj, event: b.dataset.eid}); }
+      catch(e){ j = {error: "could not reach the server: " + failWords(e)}; }
+      if (j && !j.error){ notify(undoneWords(row, j.undid)); after(); return; }
+      unbusy(b, was);
+      row.insertAdjacentHTML("beforeend", `<span class="note hnote bad">${esc(j?.error || "the undo failed")}</span>`);
+    });
+  }
+
+  function logPane({btnId, barId, paneId, title, fetchLog, emptyText, letter = "", releases = () => null, reloaded = null}){
     const btn = $(btnId), bar = $(barId), pane = $(paneId);
-    let on = false, timer = null;
+    let on = false, timer = null, asked = 0;
     const draw = rows => {
       drawHTML(pane, rows === null
         ? `${skel("rows")}`
         : !rows.length
-        ? `<div class="hint">${bar.querySelector("input").value.trim()
-             || bar.querySelector(".hwhen").value !== "0"
-             ? "Nothing in the log matches that. Widen the window, or clear the search."
-             : emptyText || "Nothing has happened here through the notebook yet."}</div>`
+        ? `<div class="hint">${esc(histNarrowed(bar.querySelector("input"), bar.querySelector(".hwhen"))
+             || emptyText || "Nothing has happened here through the notebook yet.")}</div>`
         : rows.slice(0, pageLimit(pane, paneId, rows.length)).map((e, k) => `<div class="hist">${dayHead(e, rows[k - 1], releases())}
             <span class="when">${esc(stamp(e.at || 0))}</span>
             <span class="tag act ${LOG_ACTS[e.act] || ""}">${esc(LOG_WORDS[e.act] || e.act || "changed")}</span>
-            <span class="what">${e.id != null ? `${letter ? idLink(letter + e.id) : esc(String(e.id))} · ` : ""}${esc(e.text || "")}
+            <span class="what">${e.id != null ? `${letter ? idLink(letter + e.id) : esc(String(e.id))} · `
+              : e.part === "rules" && e.name ? `rule ${esc(e.name)} · ` : ""}${esc(e.text || "")}
               <span class="who${e.by === "you" ? " you" : ""}">${esc(whoSays(e))}${
               e.approved ? ", approved by you" : ""}</span>${
-              e.note ? `<span class="note">${esc(e.note)}</span>` : ""}</span>
+              e.note ? `<span class="note">${esc(e.note)}</span>` : ""}${
+              e.eid ? undoButton(e, "") : ""}</span>
           </div>`).join(""));
-      if (rows) wireIds(pane);
+      if (rows){ wireIds(pane); wireUndo(pane, () => { load(); reloaded?.(); }); }
       // Every history through one pane means one place to page them, built
       // a page at a time.
       paginate(pane, ":scope > .hist", rows ? {key: paneId, noun: "entries", total: rows.length, more: () => draw(rows)}
                                             : {key: paneId, noun: "entries"});
     };
+    // The newest ask's answer alone is drawn: typing, then Enter or a new
+    // window, sent two reads, and the older one landing last showed what
+    // an old search found under the new one.
     const load = async () => {
+      const mine = ++asked;
       draw(null);
       const days = Number(bar.querySelector(".hwhen").value) || 0;
       const j = await fetchLog({
         since: days ? Math.floor(Date.now() / 1000) - days * 86400 : 0,
         find: bar.querySelector("input").value.trim()});
-      draw(j?.history || []);
+      if (mine === asked) draw(j?.history || []);
     };
     const toggle = () => {
       if (on){ nb.closeSheet(); return; }
@@ -238,11 +297,19 @@ function nbHistoryView({$, nb, project}){
     bar.querySelector(".hwhen").onchange = load;
   }
 
+  // The Briefing view's History: its memories and its rules, both, as the
+  // button says (every change to this notebook view), each with its Undo.
+  const readLog = (parts, q) => getJSON(`/api/notebook-history?project=${encodeURIComponent(project)}&parts=${parts}`
+    + `&since=${q.since || ""}&find=${encodeURIComponent(q.find || "")}`).catch(e => ({history: [], error: String(e)}));
   logPane({btnId: "memLog", barId: "memHistBar", paneId: "memHist",
-           title: "Memory: history",
-           fetchLog: q => nb.postMemory({action: "history", ...q})});
+           title: "Briefing: history", reloaded: () => { nb.loadMemory?.(nb.memGen); nb.loadRules?.(); },
+           fetchLog: q => readLog("memory,rules", q)});
+  logPane({btnId: "dsLog", barId: "dsHistBar", paneId: "dsHist",
+           title: "Design: history", reloaded: () => nb.loadDesign?.(),
+           emptyText: "No save of the design has been logged yet.",
+           fetchLog: q => readLog("design", q)});
   logPane({btnId: "bugLog", barId: "bugHistBar", paneId: "bugHist", letter: "B", releases: () => nb.bugReleases,
-           title: "Bugs: history",
+           title: "Bugs: history", reloaded: () => nb.loadBugs?.(),
            fetchLog: q => nb.postBug({action: "history", ...q})});
 
   // The fourth, so all four answer "what happened here" the same way.

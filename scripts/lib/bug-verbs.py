@@ -14,6 +14,7 @@ import sys
 import time
 
 import dash
+import histflags
 from say import SAY, EXIT_HELD, held as end_held, need
 
 _here = dash.beside(sys.argv[1])
@@ -80,6 +81,17 @@ def behind(n, verb, args, summary):
              "approves it, and goes if they deny it")
 
 
+def closing(words):
+    """The bugs a close names and the note's words: the first word is a bug
+    (with its letter or without), and each word after it that carries the
+    letter is one more; a bare number after the first is the note's."""
+    words = list(words)
+    ns = [ident(words.pop(0))]
+    while words and re.fullmatch(r"[Bb]\d+", words[0]):
+        ns.append(ident(words.pop(0)))
+    return ns, words
+
+
 def ident(word):
     """The bug a verb names, with the letter checked first: `aerie bug fix R12`
     stops here saying R12 is a roadmap item. See cmd_roadmap's twin."""
@@ -125,6 +137,27 @@ def show(b):
 
 def rows():
     return bugs.payload(proj)["bugs"]
+
+
+def stop_if_aerieos(said, here):
+    """Exit before filing when `said` (a title and its area) names AerieOS in
+    another project's tracker, whose bug is usually AerieOS's (aerie report
+    is for it): asked before it is filed rather than said after. --here is
+    the answer "it is this project's own". Not where the project has
+    reporting AerieOS bugs off, nor on AerieOS's own tree, whose tracker it
+    is. What to do comes first in the line, and both ways on are commands
+    to copy."""
+    import prefs
+    if not here and prefs.get(proj).get("report") != "deny" \
+            and not own_tree(os.path.join(os.environ.get("AERIE_WORKSPACE", "/workspace"), proj)) \
+            and re.search(NAMES_PRODUCT, said):
+        print(f"{SAY} not filed yet. Send it with aerie report \"what happened\" [--area A] "
+              f"[--repro \"...\"] if it is a problem with AerieOS itself, or add --here if it is "
+              f"{proj}'s own bug. It names AerieOS or aerie, and AerieOS's problems go to its "
+              f"maintainers, not into {proj}'s tracker, while {proj}'s setting Agents may: Report "
+              "AerieOS bugs is on (off makes aerie bug add file here)",
+              file=sys.stderr)
+        sys.exit(1)
 
 
 def own_tree(root):
@@ -247,14 +280,20 @@ elif op == "add" and "--from" in rest:
     if not src:
         print(f"{SAY} ERROR: --from needs the file after it, or - for stdin", file=sys.stderr); sys.exit(1)
     try:
-        doc = records.load(sys.stdin.read() if src == "-" else open(src, encoding="utf-8").read())
+        doc = records.read(src)
     except (OSError, ValueError) as e:
         print(f"{SAY} ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("kind") not in (None, "bugs"):
         print(f"{SAY} ERROR: {src} holds {doc['kind']} records, not bug reports", file=sys.stderr); sys.exit(1)
+    # Every record asked the question one report is asked, before any is
+    # filed, so a file is filed whole or not at all; --here answers it for
+    # all of them. Its notes come across with the rest: a round trip of
+    # aerie bug show --format yaml lost them.
+    for rec in doc.get("records") or []:
+        stop_if_aerieos(" ".join([str(rec.get("title") or ""), str(rec.get("area") or "")]), "--here" in rest)
     any_held = False
     for rec in doc.get("records") or []:
-        fields = {k: str(rec[k]) for k in ("area", "repro", "expected", "actual", "reproduces") if rec.get(k)}
+        fields = {k: str(rec[k]) for k in ("area", "repro", "expected", "actual", "reproduces", "notes") if rec.get(k)}
         r = bugs.add(proj, str(rec.get("title") or ""), by=SESSION,
                      severity=str(rec.get("severity") or "medium"), **fields); need(r)
         if r.get("held"):
@@ -311,17 +350,7 @@ elif op == "add":
     # copy: a session that read the first 200 bytes of the old one met
     # neither, filed nothing and reported nothing, and its containers
     # being out of reach went unsaid.
-    import prefs
-    if not here and prefs.get(proj).get("report") != "deny" \
-            and not own_tree(os.path.join(os.environ.get("AERIE_WORKSPACE", "/workspace"), proj)) \
-            and re.search(NAMES_PRODUCT, said):
-        print(f"{SAY} not filed yet. Send it with aerie report \"what happened\" [--area A] "
-              f"[--repro \"...\"] if it is a problem with AerieOS itself, or add --here if it is "
-              f"{proj}'s own bug. It names AerieOS or aerie, and AerieOS's problems go to its "
-              f"maintainers, not into {proj}'s tracker, while {proj}'s setting Agents may: Report "
-              "AerieOS bugs is on (off makes aerie bug add file here)",
-              file=sys.stderr)
-        sys.exit(1)
+    stop_if_aerieos(said, here)
     r = bugs.add(proj, title, by=SESSION,
                  severity=flags.pop("severity", "medium"), **flags)
     need(r)
@@ -351,8 +380,17 @@ elif op == "note":
             sys.exit(0)
         print(f"{SAY} ERROR: no bug {B(n)} here", file=sys.stderr)
         sys.exit(1)
-    body = (b.get("notes", "") + f"\n\n[{stamp}] " + " ".join(rest[1:])).strip()
-    r = bugs.edit(proj, n, by=SESSION, act="noted", notes=body); need(r)
+    # Written over the revision it was read at: a note added on the page in
+    # between was overwritten by the whole field written back. Refused, the
+    # notes are read again and the line appended to them, since a note only
+    # ever adds.
+    for _ in range(3):
+        body = (b.get("notes", "") + f"\n\n[{stamp}] " + " ".join(rest[1:])).strip()
+        r = bugs.edit(proj, n, by=SESSION, act="noted", notes=body, rev=b.get("rev"))
+        if not r.get("conflict"):
+            break
+        b = next((x for x in rows() if x.get("id") == n), b)
+    need(r)
     print(f"noted on {B(n)}")
 elif op == "edit":
     if len(rest) < 3 or rest[1] not in ("title", "sev", "severity", "area",
@@ -377,11 +415,11 @@ elif op in ("rm", "remove"):
               file=sys.stderr)
         sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None)
-    r = bugs.remove(proj, n, why=" ".join(rest[1:]), by=SESSION); need(r)
+    r = bugs.remove(proj, n, why=histflags.reason(rest[1:]), by=SESSION); need(r)
     print(f"removed {B(n)}; closing keeps a bug, this does not")
 elif op in ("fix", "wontfix", "na", "reopen"):
     if not rest:
-        print(f"usage: aerie bug {op} <n> [<n>...] [\"note\"]"
+        print(f"usage: aerie bug {op} <n> [B<n>...] [\"note\"]"
               + (" [--commit SHA]..." if op == "fix" else ""), file=sys.stderr); sys.exit(1)
     status = {"fix": "fixed", "wontfix": "wontfix", "na": "na",
               "reopen": "open"}[op]
@@ -396,13 +434,18 @@ elif op in ("fix", "wontfix", "na", "reopen"):
         else:
             words.append(rest[i])
             i += 1
-    # Several bugs one commit fixed, closed together: every leading word that
-    # is a bug's number (B7 or 7), the rest the note.
-    ns = []
-    while words and ids.parse("bugs", words[0])[0] is not None and not ids.parse("bugs", words[0])[1]:
-        ns.append(ident(words.pop(0)))
-    if not ns:
-        ns = [ident(words.pop(0))]
+    # Several bugs one commit fixed, closed together: the first word is a
+    # bug (with its letter or without), and each word after it that carries the letter is
+    # one more; a bare number after the first is the note's, so a note that starts
+    # with a number is the note's. Every one is checked before any
+    # is closed, so a slip half-applies nothing.
+    if not words:
+        print(f"usage: aerie bug {op} <n> [B<n>...] [\"note\"]", file=sys.stderr); sys.exit(1)
+    ns, words = closing(words)
+    have = {b.get("id") for b in bugs.payload(proj)["bugs"]}
+    for n in ns:
+        if n not in have and pending.held(proj, "bugs", n) is None:
+            print(f"{SAY} ERROR: no bug {B(n)} here; nothing was closed", file=sys.stderr); sys.exit(1)
     for n in ns:
         behind(n, None, None, None)
         r = bugs.set_status(proj, n, status, note=" ".join(words), by=SESSION, commits=commits or None)
@@ -450,31 +493,7 @@ elif op == "pending":
 elif op in ("history", "log"):
     # The same filters `aerie roadmap history` takes, because whoever learned one
     # should not have to learn the other. `aerie history` merges all four.
-    limit, since, find, i = 20, None, None, 0
-    while i < len(rest):
-        a = rest[i]
-        if a in ("-n", "--last") and i + 1 < len(rest):
-            limit = int(rest[i + 1]); i += 2
-        elif a == "--all":
-            limit = None; i += 1
-        elif a == "--since" and i + 1 < len(rest):
-            v = rest[i + 1]
-            if v.rstrip("d").isdigit():
-                since = int(time.time()) - int(v.rstrip("d")) * 86400
-            else:
-                try:
-                    since = int(time.mktime(time.strptime(v, "%Y-%m-%d")))
-                except ValueError:
-                    print(f"{SAY} ERROR: not a date or a day count: {v}",
-                          file=sys.stderr)
-                    sys.exit(1)
-            i += 2
-        elif a in ("--find", "-f") and i + 1 < len(rest):
-            find = rest[i + 1]; i += 2
-        else:
-            print("usage: aerie bug history [-n N|--all] [--since 7d|YYYY-MM-DD] "
-                  "[--find TEXT]", file=sys.stderr)
-            sys.exit(1)
+    limit, since, find = histflags.read(rest, "bug history")
     h = bugs.history(proj, limit=limit, since=since, find=find)
     if not h:
         print(f"nothing in {proj}'s tracker matches that")

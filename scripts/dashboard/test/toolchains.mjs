@@ -994,35 +994,29 @@ await section("tool packs (R77)", async () => {
   await page.waitForSelector('#tpmodal:not([hidden]) [data-tprm="hexkit"]', { timeout: 15000 });
   // Edit looks for a newer commit as it opens; its answer redraws the form.
   await page.waitForFunction(() => !tpForm.busy, null, { timeout: 20000 });
+  // Removed while a node holds it: the question says where it stays, the
+  // recipe goes, the copy on the node stays a row with Uninstall alone,
+  // and nothing installs it any more.
   await page.click('#tpmodal [data-tprm="hexkit"]');
-  await page.waitForSelector('#tpmodal .hint.bad', { timeout: 15000 });
-  const refused = await page.$eval('#tpmodal .hint.bad', e => e.textContent);
-  const kept = await api('/api/toolpacks', { action: 'remove', name: 'hexkit' });
-  const still = ((await api(`/api/toolchains?node=${sb.id}`)).items || []).some(i => i.name === 'hexkit');
-  ok(/hexkit is installed on sandbox: uninstall it there first/.test(refused) && !page.dialogs.length
-     && still && /installed on sandbox/.test(kept.error || ''),
-     `Remove is refused while a node holds the pack, saying where, with nothing asked, and the route refuses it too (${refused})`);
+  await page.waitForFunction(() => document.getElementById('tpmodal').hidden, null, { timeout: 15000 });
+  const asked = page.dialogs.join(' | ');
+  const goneRow = async () => ((await api(`/api/library?node=${sb.id}&view=browse&kind=installed&limit=200`)).rows || []).find(r => r.name === 'hexkit');
+  await untilTrue(async () => !!(await goneRow())?.pack?.removed, 20000, 500);
+  const goneHeld = await goneRow();
+  const again = await api('/api/toolchains', { action: 'install', names: ['hexkit'], node: sb.id });
+  const offered = ((await api(`/api/library?node=${sb.id}&view=browse&tier=sideloaded&limit=200`)).rows || []).some(r => r.name === 'hexkit');
+  ok(/stays installed on sandbox/.test(asked) && goneHeld && goneHeld.installed && goneHeld.verb === '' && !offered
+     && /was removed from the Library/.test(again.error || ''),
+     `Remove while a node holds the pack says where it stays, leaves that copy a row under Installed with no Install, takes it out of Sideloaded, and nothing installs it (${asked.slice(0, 120)}; ${again.error || 'installed'})`);
   const { rmSync } = await import('node:fs');
   rmSync(`${DIR}/sandboxdata/census-extra.json`, { force: true });
-  // Until the route Remove itself asks says no node holds it: the node's
-  // row reading not installed is true of an answer with no such row too,
-  // and a press made before the registry let go is refused in the words
-  // already on the form, which nothing below would tell from no press.
+  // Once that store no longer holds it, the record goes for good at the Library's next read.
   const free = () => untilTrue(async () => { const w = await api('/api/toolpacks', { action: 'where', name: 'hexkit' });
     return !w.error && Array.isArray(w.installed) && !w.installed.length; }, 30000, 500);
   ok(await heldBy(false) && await free(), '...and once that store no longer holds it...');
-  const before = page.dialogs.length;
-  await page.click('#tpmodal [data-tprm="hexkit"]');
-  // Where the wait runs out, what the page says of the press: the form
-  // still up and its words, a question still open, and what was asked.
-  await page.waitForFunction(() => !(toolchains?.items || []).some(i => i.name === 'hexkit'), null, { timeout: 20000 })
-    .catch(async e => { throw new Error(`${String(e.message).split('\n')[0]}; the page then: ${JSON.stringify(await page.evaluate(() => ({
-      form: !document.getElementById('tpmodal')?.hidden, said: document.querySelector('#tpmodal .hint.bad')?.textContent || '',
-      asking: !!document.querySelector('.modal.askdlg:not([hidden])'), reading: !!readingOf('toolchains').busy,
-      rows: (toolchains?.items || []).length })).catch(() => null))}; asked: ${JSON.stringify(page.dialogs.slice(before))}`); });
   await page.evaluate(() => loadLibrary());
   await page.waitForFunction(() => lib && !lib.rows.some(r => r.kind === 'pack' && r.name === 'hexkit'), null, { timeout: 20000 });
-  ok(!await page.$('.doc .librarytab .lcard[data-lrow="pack:hexkit"]'), '...Remove takes it out of the catalog, and its card goes');
+  ok(!await page.$('.doc .librarytab .lcard[data-lrow="pack:hexkit"]') && !((await api(`/api/toolchains?node=${sb.id}`)).items || []).some(i => i.name === 'hexkit'), '...it is gone for good, and its card with it');
   // A project that had switched it on opens its Toolchains group
   // unchanged: the saved list still names the pack, which the form cannot
   // draw.
@@ -1043,6 +1037,20 @@ await section("tool packs (R77)", async () => {
     install: { steps: [['sh', '-c', 'mkdir -p "$1/bin"', 'x', '{dir}']] },
     verbs: { count: { about: 'Words in a file.', usage: 'FILE', run: ['{dir}/bin/wordy', '{args}'] } } };
   await toLibrary('pack');
+  // A pack comes from a repository: with dev features off the dialog
+  // offers no other source and the server keeps none pasted.
+  {
+    await addYourOwn();
+    ok(!(await page.$('#tpmodal .pseg.tpfrom')) && !!(await page.$('#tpUrl')), 'Add your own takes a repository and offers no paste or upload where dev features are off');
+    const refused = await page.evaluate(async () => (await (await fetch('/api/toolpacks', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'preview', text: '{"name": "pastedoff"}' }) })).json()).error || '');
+    ok(/added from a repository/.test(refused), `a pasted pack is refused there in a sentence (${refused})`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.getElementById('tpmodal').hidden, null, { timeout: 5000 }).catch(() => {});
+    await page.evaluate(async () => { await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { offer_unvetted: true } }) });
+      if (typeof poll === 'function') await poll(); });
+    await page.waitForFunction(() => !!state?.settings?.settings?.offer_unvetted?.value, null, { timeout: 10000 });
+  }
   await addYourOwn();
   const tpH = () => page.$eval('#tpmodal .box', b => Math.round(b.getBoundingClientRect().height));
   // The dialog's own opening scale is over: the box is measured at rest.
@@ -1123,6 +1131,103 @@ await section("tool packs (R77)", async () => {
     await page.waitForFunction(x => !(toolchains?.items || []).some(i => i.name === x), n, { timeout: 20000 });
   }
   ok(true, 'a pack made here is removed from its card\'s Edit like any other');
+});
+
+// ---- skills packs -----------------------------------------------------
+// A pack that is agent skills alone: a card on the Library's Skills shelf
+// that names each skill, and a row of a space's second list, beside the
+// one row for the skills AerieOS ships, which starts ticked where a pack
+// starts off.
+await section("A skills pack is a card that names its skills, and a row of a space's skills list", async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  const repo = `${DIR}/skillrepo`;
+  const skills = [{ name: 'reading-a-review', path: 'skills/reading-a-review', about: 'Sort a review before touching code.' },
+                  { name: 'answering-a-review', path: 'skills/answering-a-review', about: 'Answer each comment.', note: 'What is out of scope goes on the record: aerie bug add.' }];
+  for (const k of skills){
+    mkdirSync(`${repo}/${k.path}`, { recursive: true });
+    writeFileSync(`${repo}/${k.path}/SKILL.md`, `---\nname: ${k.name}\ndescription: ${k.about}\n---\n\nRead every comment first.\n`);
+  }
+  writeFileSync(`${repo}/bbtool.json`, JSON.stringify({ name: 'reviewkit', label: 'Review kit', about: 'How a team reads a review.',
+    format: 8, framework: '8.11', kind: 'skills', maker: 'A team', platforms: ['linux/*'], skills }));
+  const g = (...a) => execFileSync('git', a, { cwd: repo, encoding: 'utf8',
+    env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim();
+  g('init', '-q'); g('add', '-A'); g('commit', '-qm', 'skills');
+  const added = await api('/api/toolpacks', { action: 'add', url: `file://${repo}`, commit: g('rev-parse', 'HEAD') });
+  ok(!added.error, `a repository of skills is added as a pack (${added.error || 'kept'})`);
+  await toLibrary('skills');
+  await page.evaluate(() => loadLibrary());
+  await page.waitForSelector('.doc.on .librarytab .lcard[data-lrow="skills:reviewkit"]', { timeout: 20000 });
+  const card = await page.evaluate(() => {
+    const r = lib.rows.find(x => x.kind === 'skills' && x.name === 'reviewkit');
+    const d = document.createElement('div');
+    d.innerHTML = libDetail(r);
+    return { others: [...document.querySelectorAll('.doc.on .librarytab .lcard[data-lrow]')].map(c => c.dataset.lrow).filter(k => !k.startsWith('skills:')),
+             line: d.querySelector('[data-libskills]')?.textContent.replace(/\s+/g, ' ') || '',
+             notes: [...d.querySelectorAll('[data-libskillnote]')].map(e => `${e.dataset.libskillnote}: ${e.textContent.replace(/\s+/g, ' ')}`) };
+  });
+  ok(!card.others.length, `the Skills shelf holds skills packs and nothing else (${card.others.join() || 'none other'})`);
+  // AerieOS's own, beside it: a card with nothing to install, whose Details
+  // name each skill, and Read shows one whole and puts it away again.
+  const OWN = '.doc.on .librarytab .lcard[data-lrow="skills:aerie-skills"]';
+  const own = await page.evaluate(sel => {
+    const c = document.querySelector(sel), r = lib.rows.find(x => x.kind === 'skills' && x.name === 'aerie-skills');
+    return { card: !!c, acts: c ? [...c.querySelectorAll('[data-libact]')].map(b => b.textContent.trim()) : [],
+             pills: c ? [...c.querySelectorAll('.lcmeta .pill')].map(p => p.textContent.trim()) : [],
+             state: c?.textContent.includes('comes with this AerieOS') || false, names: (r?.skills || []).map(k => k.name) };
+  }, OWN);
+  ok(own.card && !own.acts.length && own.state && own.pills.includes('packaged by aerie') && own.names.includes('aerie-ask') && own.names.length === 5,
+     `AerieOS's own skills are a card that comes with it, with nothing to press (${own.pills.join()}; ${own.acts.join() || 'no verb'}; ${own.names.join()})`);
+  await page.evaluate(() => openEntry(libNode, 'skills:aerie-skills'));
+  const READ = '.doc.on [data-entry="skills:aerie-skills"] [data-libskillread="aerie-ask"]';
+  await page.waitForSelector(READ, { timeout: 20000 });
+  await page.click(READ);
+  await page.waitForSelector('.doc.on [data-entry="skills:aerie-skills"] .libskilltext', { timeout: 20000 });
+  const read = await page.evaluate(() => {
+    const e = document.querySelector('.doc.on [data-entry="skills:aerie-skills"]'), pre = e.querySelector('.libskilltext');
+    return { text: pre.textContent, n: e.querySelectorAll('.libskilltext').length, rows: e.querySelectorAll('[data-libskill]').length,
+             press: e.querySelector('[data-libskillread="aerie-ask"]').textContent, wide: pre.scrollWidth - pre.clientWidth,
+             acts: e.querySelectorAll('[data-libact]').length };
+  });
+  ok(/^---\nname: aerie-ask\ndescription: /.test(read.text) && read.n === 1 && read.rows === 5 && read.press === 'Put away' && read.wide <= 1 && !read.acts,
+     `its page lists the five, and Read shows one whole, wrapped, as its agent reads it (${read.rows} rows, ${read.n} open, ${read.text.slice(0, 40).replace(/\n/g, ' ')}, ${read.wide}px over)`);
+  await page.click(READ);
+  await page.waitForFunction(() => !document.querySelector('.doc.on [data-entry="skills:aerie-skills"] .libskilltext'), null, { timeout: 10000 });
+  ok(true, 'and the next press puts it away');
+  await toLibrary('skills');
+  await page.waitForSelector('.doc.on .librarytab .lcard[data-lrow="skills:reviewkit"]', { timeout: 20000 });
+  ok(/^Carries 2 agent skills: reading-a-review \(Sort a review before touching code\.\), answering-a-review \(Answer each comment\.\)\. A space switches the pack on in its settings, under Toolchains and skills/.test(card.line),
+     `its Details name each skill with what it is for and where a space switches it on (${card.line.slice(0, 140)})`);
+  ok(card.notes.length === 1 && /^answering-a-review: A session's copy of answering-a-review opens with a note from the pack's maker: What is out of scope goes on the record: aerie bug add\.$/.test(card.notes[0]),
+     `and the note its maker put on one of them, which a session's copy opens with (${card.notes.join(' | ')})`);
+  // A space's settings: AerieOS's own skills are one ticked row that names
+  // each, the pack a row left off, and neither is a row of the toolchains.
+  await api('/api/prefs', { project: 'alpha', packs_on: '', tc_off: '' });
+  await page.evaluate(() => renameProject('alpha', 'project'));
+  await page.waitForSelector('#rnSkills input[data-pack][value="reviewkit"]', { timeout: 20000 });
+  const rows = await page.evaluate(() => {
+    const row = i => i?.closest('.lrow, label')?.textContent.replace(/\s+/g, ' ').trim() || '';
+    const own = document.querySelector('#rnSkills input[data-shipped][value="aerie-skills"]');
+    const pack = document.querySelector('#rnSkills input[data-pack][value="reviewkit"]');
+    return { own: row(own), ownOn: !!own?.checked, pack: row(pack), packOn: !!pack?.checked,
+             inTools: !!document.querySelector('#rnTools input[value="reviewkit"], #rnTools input[value="aerie-skills"]'),
+             hint: document.getElementById('rnSkillsHint')?.textContent || '' };
+  });
+  ok(rows.ownOn && /AerieOS's own/.test(rows.own) && /aerie-ask/.test(rows.own) && /aerie-prove/.test(rows.own),
+     `AerieOS's own skills are one row, ticked, that names each (${rows.own.slice(0, 120)})`);
+  ok(!rows.packOn && /Review kit/.test(rows.pack) && /reading-a-review, answering-a-review; added by /.test(rows.pack),
+     `the pack is a row left off that names its skills and who added it (${rows.pack.slice(0, 120)})`);
+  ok(!rows.inTools && /AerieOS's own start on/.test(rows.hint), `neither is among the toolchains above, and the hint says which starts on (${rows.hint})`);
+  await page.$eval('#rnSkills input[data-pack][value="reviewkit"]', i => { i.checked = true; i.dispatchEvent(new Event('change')); });
+  await page.$eval('#rnSkills input[data-shipped][value="aerie-skills"]', i => { i.checked = false; i.dispatchEvent(new Event('change')); });
+  const saveErr = await sectSave(page, 'tools');
+  const prefs = ((await api('/api/status')).projects || []).find(p => p.name === 'alpha')?.prefs || {};
+  ok(!saveErr && (prefs.packs_on || []).join() === 'reviewkit' && (prefs.tc_off || []).includes('aerie-skills'),
+     `the pack ticked and AerieOS's own unticked are kept by one Save (${saveErr || `on ${(prefs.packs_on || []).join()}, off ${(prefs.tc_off || []).join()}`})`);
+  await page.evaluate(() => closeRename());
+  await api('/api/prefs', { project: 'alpha', packs_on: '', tc_off: '' });
+  const gone = await api('/api/toolpacks', { action: 'remove', name: 'reviewkit' });
+  ok(!gone.error, `and it is removed like any pack (${gone.error || 'gone'})`);
 });
 
 await section("Where a pack's install steps run on a node is the node's word, said in Look before it is added", async () => {

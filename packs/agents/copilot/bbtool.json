@@ -76,7 +76,9 @@
    "resume": {
     "args": [
      "--resume",
-     "{id}"
+     "{id}",
+     "-C",
+     "{tree}"
     ],
     "store": {
      "at": "session-state/{id}/events.jsonl"
@@ -158,12 +160,15 @@
     "--device-code"
    ]
   },
+  "skills": {
+   "dir": ".copilot/skills"
+  },
   "transcripts": {
    "dir": ".copilot/session-state"
   }
  },
  "format": 7,
- "framework": "7.5",
+ "framework": "7.11",
  "install": {
   "fetch": [
    {

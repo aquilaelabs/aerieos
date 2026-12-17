@@ -143,6 +143,25 @@ class Engines(unittest.TestCase):
         with open(os.path.join(HERE, "..", "test", name), encoding="utf-8") as f:
             return f.read()
 
+    def test_a_suite_is_run_again_in_the_engines_it_failed_in_and_no_other(self):
+        helpers = SRC[SRC.index("failed_engines_file() {"):SRC.index("run_workers() {")]
+        helpers = helpers[:helpers.rindex("}\n") + 2]
+        run_file = SRC[SRC.index("run_file() {"):SRC.index("run_engine() {")]
+        run_file = run_file[:run_file.rindex("\n}\n") + 3]
+        script = ('S=$(mktemp -d); ENGINES="chromium firefox webkit "; log() { :; }; suite_takes() { return 0; }\n'
+                  'run_engine() { echo "$(basename "$1") $2 $3"; [ "$2" != webkit ] || [ -n "$FIXED" ]; }\n'
+                  + helpers + run_file +
+                  'run_file /x/uniform.mjs; echo "rc=$?"\nFIXED=1 run_file /x/uniform.mjs again; echo "rc=$?"\n'
+                  'run_file /x/never.mjs again\nAERIE_TEST_RERUN_ENGINES="firefox " run_file /x/never.mjs again\n')
+        out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertEqual(out, ["uniform.mjs chromium ", "uniform.mjs firefox ", "uniform.mjs webkit ", "rc=1",
+                               "uniform.mjs webkit again", "rc=0",
+                               # none on record: every engine, as a suite that never finished takes
+                               "never.mjs chromium again", "never.mjs firefox again", "never.mjs webkit again",
+                               # a worker's rerun is told its engines by the run that saw it fail
+                               "never.mjs firefox again"])
+        self.assertEqual(SRC.count('AERIE_TEST_RERUN_ENGINES="$(AERIE_TEST_QUEUE="$S/queue" failed_engines'), 2)
+
     def test_a_suite_runs_in_every_engine_unless_it_opens_none(self):
         for name in sorted(os.listdir(os.path.join(HERE, "..", "test"))):
             if not name.endswith(".mjs") or name == "lib.mjs" or name.startswith("lab-"):

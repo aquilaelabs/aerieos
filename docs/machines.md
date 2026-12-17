@@ -83,7 +83,7 @@ page, Down on the Containers page). Un-enroll opens a dialog, since what goes is
 in rings (the operator, 11 Oct), with a box saying what un-enrolling takes
 off a machine and what it leaves, the same one Reset AerieOS shows. Always: the runners deregistered on their
 forges, then the agent and its unit, the sessions' firewall rules and their
-own networks (nothing of the isolation outlives the agent), the `aerie` and
+own networks (nothing of the isolation outlives the agent), the `bb` and
 `builder` accounts with their homes, `/etc/aerieos` with the tunnel to
 the controller, and bb-sandbox itself. Three boxes to tick: the stores on
 the machine's own disk (toolchains, caches, artifacts, dev instance data, the
@@ -235,7 +235,7 @@ seconds, and the poll carries the numbers: CPU, memory, jobs running and
 free space per store (`data`, `toolchains`, `cache`), so its page shows them
 and `aerie nodes` marks liveness (`●` live, `○` quiet). Test runs
 `uname` there through the channel and shows the answer. Jobs run as the
-account the node enrolled (`aerie`, the docker account), never as root, and a
+account the node enrolled (`bb` unless it named another, the docker account), never as root, and a
 job needing a capability the node was not enrolled with is refused **on the
 node** (exit 77), whatever the page says. Over plain http the node token
 travels in the clear, as the dashboard's own credential does; enrollment says

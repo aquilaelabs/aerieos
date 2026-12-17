@@ -334,6 +334,13 @@ def _dirs(uid, project):
     of the account's, each also under the name Claude Code itself
     gives a tree's folder (every character not a letter or a digit a dash),
     which is the one another agent's log is kept under."""
+    return list(_trees(uid, project))
+
+
+def _trees(uid, project):
+    """{folder: slot} for the same: each folder this account's sessions on
+    the project wrote under, with the slot of the session whose tree it is
+    named for (1 for the space's own tree and the account's first)."""
     base = Path(root_for(uid))
     # Worked out once an account, space and root: a status
     # read asked it a dozen times, and the list's own membership test
@@ -342,20 +349,18 @@ def _dirs(uid, project):
     key = (str(base), str(WORKSPACE), uid, project, mine)
     got = _dirs_kept.get(key)
     if got is not None:
-        return list(got)
-    out, seen = [], set()
+        return got
+    out = {}
     # ...and each slot's past the first: u_x-2, u_x-codex-2.
-    trees = [f"{uid}-{a}" for a in mine]
-    trees += [f"{t}-{n}" for t in [uid, *trees] for n in range(2, agents.MAX_SLOTS + 1)]
-    for p in (WORKSPACE / project, WORKTREES / project / uid,
-              *(WORKTREES / project / t for t in trees)):
+    firsts = [uid, *(f"{uid}-{a}" for a in mine)]
+    trees = [(WORKSPACE / project, 1), *((WORKTREES / project / t, 1) for t in firsts)]
+    trees += [(WORKTREES / project / f"{t}-{n}", n) for t in firsts for n in range(2, agents.MAX_SLOTS + 1)]
+    for p, slot in trees:
         for name in (_slug(p), re.sub(r"[^A-Za-z0-9]", "-", str(p))):
-            if name not in seen:
-                seen.add(name)
-                out.append(base / name)
+            out.setdefault(base / name, slot)
     if len(_dirs_kept) > 4096:
         _dirs_kept.clear()
-    _dirs_kept[key] = tuple(out)
+    _dirs_kept[key] = out
     return out
 
 
@@ -371,7 +376,43 @@ def _files(uid, project):
             except OSError:
                 continue
             for f in found:
+                # Claude Code's older layout kept each subagent's log beside
+                # the sessions as agent-<id>.jsonl: a part of a conversation,
+                # never one to list or resume.
+                if agent == OWN_AGENT and f.name.startswith("agent-"):
+                    continue
                 yield f, agent
+
+
+def _slot(uid, project, f, agent):
+    """The slot of the session whose tree this conversation's file is kept
+    under: its folder's, an agent's own folder being one below it."""
+    return _trees(uid, project).get(f.parent if agent == OWN_AGENT else f.parent.parent, 1)
+
+
+def slot_of(uid, project, sid, agent):
+    """The slot a conversation of this account's was recorded in, 0 when
+    it is not among them."""
+    return next((r.get("slot") or 1 for r in mine(uid, [project]) if r["id"] == sid and r["agent"] == agent), 0)
+
+
+def unfound(uid, project):
+    """{agent: {expected, at}} for each coding agent whose last turn here
+    found no conversation where its pack says it keeps one: the note the
+    agent hook leaves beside its kept copies (bb-agent-hook keep), and takes
+    away once one is found. What the Start dialog says under Resume, so a
+    pack naming the wrong folder is seen rather than a list quietly short."""
+    out = {}
+    for d in _dirs(uid, project):
+        for agent in others():
+            f = d / agent / "unfound.json"
+            try:
+                got = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(got, dict) and int(got.get("at") or 0) > int((out.get(agent) or {}).get("at") or 0):
+                out[agent] = {"expected": str(got.get("expected") or "")[:300], "at": int(got.get("at") or 0)}
+    return out
 
 
 def agent_of(f):
@@ -400,7 +441,7 @@ def _first_prompt(path):
                     d = json.loads(line)
                 except ValueError:
                     continue
-                if d.get("type") != "user" or d.get("isSidechain"):
+                if not isinstance(d, dict) or d.get("type") != "user" or d.get("isSidechain"):
                     continue
                 for text in _texts((d.get("message") or {}).get("content")):
                     if text.strip():
@@ -453,6 +494,7 @@ def mine(uid, projects):
             # folder, another agent's in its own folder beside them. Only
             # ever this account's own, whichever agent it used.
             rows.append({"project": project, "id": f.stem, "at": int(st.st_mtime),
+                         "slot": _slot(uid, project, f, agent),
                          "bytes": st.st_size, "first": _first_prompt(f),
                          "shared": f.stem in on, "agent": agent, "agent_name": _name(agent),
                          "label": mark.get("label", ""), "note": mark.get("note", ""), "kept": mark.get("kept") is True})
@@ -474,26 +516,43 @@ def mine(uid, projects):
     # One conversation is one row: its file can stand in two of the account's
     # folders (a resume in another tree copies it there), and it was listed
     # once for each. The newest written is the one.
-    one = {}
+    # ...and the slot it was recorded in is the one of the copy left
+    # behind first: an agent that goes on with a conversation only in the
+    # tree it was recorded in is resumed there (launch.resume.same_tree).
+    one, began = {}, {}
     for r in rows:
         k = (r["project"], r["agent"], r["id"])
+        if r.get("slot") and (k not in began or r["at"] < began[k][0]):
+            began[k] = (r["at"], r["slot"])
         if k not in one or r["at"] > one[k]["at"]:
             one[k] = r
+    for k, r in one.items():
+        if k in began:
+            r["slot"] = began[k][1]
     rows = sorted(one.values(), key=lambda r: r["at"], reverse=True)
-    return rows[:MAX_LIST]
+    # The newest, and past them every one its person labeled or kept: those
+    # are the ones marked to be found again, however old.
+    return rows[:MAX_LIST] + [r for r in rows[MAX_LIST:] if r.get("label") or r.get("kept")]
 
 
 def _find(uid, project, sid):
+    """The conversation's file: the newest written of its copies, since one
+    resumed in another tree was copied there and carried on in the copy
+    (mine() lists that one), or its kept copy where the conversation itself
+    has gone: read, downloaded and fetched for a resume from there."""
     if not re.fullmatch(agents.agentids.CONV, str(sid or "")):
         return None
+    best, when = None, -1.0
     for d in _dirs(uid, project):
         for sub in (d, *(d / a for a in others())):
             f = sub / f"{sid}.jsonl"
-            if f.is_file():
-                return f
-    # ...or its kept copy, where the conversation itself has gone: read,
-    # downloaded and fetched for a resume from there.
-    return _kept_find(uid, project, sid)
+            try:
+                m = f.stat().st_mtime if f.is_file() else None
+            except OSError:
+                m = None
+            if m is not None and m > when:
+                best, when = f, m
+    return best if best is not None else _kept_find(uid, project, sid)
 
 
 def raw(uid, project, sid):
@@ -590,7 +649,7 @@ def render(uid, project, sid, tz=None, tail=0):
                     d = json.loads(line)
                 except ValueError:
                     continue
-                if d.get("isSidechain"):
+                if not isinstance(d, dict) or d.get("isSidechain"):
                     continue
                 kind, msg = d.get("type"), d.get("message") or {}
                 stamp = _when(d, tz)
@@ -661,7 +720,7 @@ def turns(uid, project, sid, tz=None, tail=0):
                     d = json.loads(line)
                 except ValueError:
                     continue
-                if d.get("isSidechain"):
+                if not isinstance(d, dict) or d.get("isSidechain"):
                     continue
                 kind, msg = d.get("type"), d.get("message") or {}
                 content = msg.get("content")
@@ -771,6 +830,7 @@ def _agent_turns(f, agent, tz, tail, first=False):
     """([turn], partial) for another agent's conversation, in turns()'s
     shape: who you, claude (the agent, whichever it is) or system."""
     out, calls, partial, total = [], {}, False, 0
+    steps_waiting = []           # a step log's calls, awaiting their results in order
 
     def say(who, text, stamp):
         out.append({"who": who, "at": stamp, "text": text, "tools": []})
@@ -791,7 +851,11 @@ def _agent_turns(f, agent, tz, tail, first=False):
     try:
         size = f.stat().st_size
         with open(f, encoding="utf-8", errors="replace") as fh:
-            if tail and size > tail:
+            # An export is one document on one line: a seek into it lands
+            # past its only record, so its newest part is taken by message
+            # once it is read.
+            whole = _log(agent) == "export"
+            if tail and size > tail and not whole:
                 fh.seek(size - tail)
                 fh.readline()
                 partial = True
@@ -837,7 +901,14 @@ def _agent_turns(f, agent, tz, tail, first=False):
                     # OpenCode's export, one JSON document a
                     # line: its messages, each a role and its parts (text,
                     # a tool with its input and its output).
-                    for m in d.get("messages") or []:
+                    said = d.get("messages") if isinstance(d.get("messages"), list) else []
+                    if tail and size > tail and said:
+                        said = said[-max(1, len(said) * tail // size):]
+                        partial = True
+                    for m in said:
+                        if total > MAX_OUT:
+                            partial = True
+                            break
                         if isinstance(m, dict) and m.get("type") in ("user", "assistant") and "info" not in m:
                             # Its second shape (OpenCode 2): a message's
                             # type, the person's text, and the agent's
@@ -877,6 +948,32 @@ def _agent_turns(f, agent, tz, tail, first=False):
                                 tool(f"{part.get('tool') or 'tool'}: {_args(st.get('input'))}", str(part.get("callID") or part.get("id") or ""), stamp)
                                 if st.get("output") is not None:
                                     result(str(part.get("callID") or part.get("id") or ""), st.get("output"))
+                elif _log(agent) == "steps":
+                    # One row a step (Gemini's Antigravity): the person's
+                    # input inside <USER_REQUEST>, the model's reply with its
+                    # tool calls, then each call's result as a row of its own
+                    # in the order the calls were made (they carry no id).
+                    t, src = str(d.get("type") or ""), str(d.get("source") or "")
+                    at = _when({"timestamp": d.get("created_at")}, tz) or stamp
+                    if t == "USER_INPUT":
+                        text = str(d.get("content") or "")
+                        m = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", text, re.S)
+                        text = m.group(1) if m else text
+                        if text.strip():
+                            say("you", text, at)
+                            total += len(text)
+                    elif src == "MODEL" and t == "PLANNER_RESPONSE":
+                        text = str(d.get("content") or "")
+                        if text.strip():
+                            say(AGENT, text, at)
+                            total += len(text)
+                        for n, c in enumerate(d.get("tool_calls") or []):
+                            if isinstance(c, dict):
+                                key = f"{d.get('step_index')}:{n}"
+                                tool(f"{c.get('name') or 'tool'}: {_args(c.get('args'))}", key, at)
+                                steps_waiting.append(key)
+                    elif src == "MODEL" and t == "GENERIC" and steps_waiting:
+                        result(steps_waiting.pop(0), d.get("content") or d.get("error") or "")
                 elif _log(agent) == "rollout":
                     p = d.get("payload") if isinstance(d.get("payload"), dict) else {}
                     if d.get("type") != "response_item":

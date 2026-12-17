@@ -27,6 +27,7 @@ Each half lives in the module that owns its file, so neither reaches across a
 lock it does not hold. This only sequences them, and makes "half a batch" a
 state that cannot be reached through the front door.
 """
+import contextlib
 
 # Injected rather than imported. The CLI already loads these by path (the
 # running image serves them from /opt while a checkout may be the one under
@@ -105,18 +106,26 @@ def revert(project):
     """
     if state(project) is None:
         return {"error": "nothing is open here"}
-    for _name, mod in _parts():
-        if mod.batch(project) is None:
-            continue
-        why = mod.revert_blocked(project)
-        if why:
-            return {"error": why}
-    dropped = 0
-    for _name, mod in _parts():
-        if mod.batch(project) is None:
-            continue
-        r = mod.revert(project)
-        if r.get("error"):
-            return r
-        dropped += r.get("dropped", 0)
+    # Both files' locks held across the asking and the putting back (they
+    # are reentrant, so each part's own revert takes its lock again): asked
+    # under one hold and reverted under another, a write landing between
+    # the roadmap's revert and the tracker's made the second refuse, and
+    # half a revert stood.
+    with contextlib.ExitStack() as held:
+        for _name, mod in _parts():
+            held.enter_context(mod._lock)
+        for _name, mod in _parts():
+            if mod.batch(project) is None:
+                continue
+            why = mod.revert_blocked(project)
+            if why:
+                return {"error": why}
+        dropped = 0
+        for _name, mod in _parts():
+            if mod.batch(project) is None:
+                continue
+            r = mod.revert(project)
+            if r.get("error"):
+                return r
+            dropped += r.get("dropped", 0)
     return {"ok": True, "dropped": dropped}

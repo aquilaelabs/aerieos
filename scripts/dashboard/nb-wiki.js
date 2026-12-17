@@ -336,7 +336,10 @@ function nbWikiView({$, nb, project}){
         foot: [`<button type="button" class="stop" id="wkNewCancel">Cancel</button>`, `<button type="button" class="primary" id="wkNewSave">Create</button>`]})}</div>`
       : "";
     const log = !nb.wkLog ? "" : `<div class="field wklog">${(d.history || []).length
-        ? (d.history || []).map(h => `<div class="wklogrow"><span class="mono">${esc(h.commit)}</span> ${esc(h.what)} <span class="dim">· ${esc(h.by)} · ${esc(ago(h.at))}</span></div>`).join("")
+        ? (d.history || []).map(h => `<div class="wklogrow"><span class="mono">${esc(h.commit)}</span> ${esc(h.what)} <span class="dim">· ${esc(h.by)} · ${esc(ago(h.at))}</span>${
+            // The one undo, on git's own record: the change put back as a
+            // commit of its own, refused in this row over a later one.
+            projWriteWhy(project) ? "" : `<button type="button" class="hundo" data-eid="${esc(h.eid || `W-${h.commit}`)}">Undo</button>`}</div>`).join("")
         : `<span class="dim">nothing yet</span>`}</div>`;
     // The add band is the first band under the head, above where the wiki
     // goes; the rest is the body.
@@ -352,11 +355,14 @@ function nbWikiView({$, nb, project}){
 
   function failed(msg){ notify(msg, true); }
 
-  async function post(body){
-    const j = await postJSON("/api/wiki", {project, ...body});
-    if (j.error){ failed(j.error); return null; }
-    return j;
-  }
+  // Every write of the wiki's own records through the notebook's one
+  // poster (nbPoster): a refusal said, an unreachable server said, this
+  // view's own write not read back as news; a conflict handed back for the
+  // clash band. `wikiNow` is drawNow's shape (drawn on the press, put back
+  // on a refusal) on it.
+  const postWiki = nbPoster(nb, "/api/wiki", {proj: () => project, hold: false, conflict: j => j});
+  const post = body => postWiki(body);
+  const wikiNow = (now, body) => postWiki(body, {now});
 
   function wire(box){
     const on = (id, fn) => { const b = box.querySelector("#" + id); if (b) b.onclick = fn; };
@@ -364,6 +370,17 @@ function nbWikiView({$, nb, project}){
     // A [[link]], the nav's and the sidebar's: that page, in place.
     // A link to a page the wiki does not have is drawn as one, the way an
     // encyclopedia draws a red link: pressed, it says New page makes it.
+    box.querySelectorAll(".wklog .hundo").forEach(b => b.onclick = async () => {
+      const row = b.closest(".wklogrow");
+      row.querySelector(".hnote")?.remove();
+      busy(b, "Undoing");
+      let j;
+      try{ j = await postJSON("/api/undo", {project, event: b.dataset.eid}); }
+      catch(e){ j = {error: "could not reach the server: " + failWords(e)}; }
+      if (j && !j.error){ notify(`undid ${j.undid}`); nb.wkPages = {}; loadWiki(); return; }
+      unbusy(b, "Undo");
+      row.insertAdjacentHTML("beforeend", `<span class="note hnote bad">${esc(j?.error || "the undo failed")}</span>`);
+    });
     box.querySelectorAll(".wklink").forEach(a => {
       a.classList.toggle("wkmissing", !!nb.wkData && !byName(a.dataset.page));
       a.onclick = ev => { ev.preventDefault(); go(a.dataset.page); };
@@ -375,29 +392,47 @@ function nbWikiView({$, nb, project}){
     on("wkEditTab", () => { nb.wkEdit = {name, text: nb.wkPages[name]?.text || ""}; drawWiki(); box.querySelector("#wkText")?.focus(); });
     const ta = box.querySelector("#wkText");
     if (ta) ta.oninput = () => { nb.wkEdit.text = ta.value; };
-    on("wkCancel", () => { nb.wkEdit = null; drawWiki(); });
+    // Cancel asks before it drops typing, as the Read tab does.
+    on("wkCancel", async () => {
+      if (nb.wkEdit && nb.wkEdit.text !== (nb.wkPages[name]?.text || "")
+          && !await askYes("Stop editing? What you typed is not saved.")) return;
+      nb.wkEdit = null; drawWiki();
+    });
     // Save reads the page as typed on the press, its editor put away;
     // a refusal (somebody saved over it first) brings the
     // editor back holding the typing, and says why.
     on("wkSave", () => {
       const text = nb.wkEdit.text, was = nb.wkPages[name];
       const back = () => { if (was) nb.wkPages[name] = was; else delete nb.wkPages[name]; };
-      return drawNow(() => {
+      return wikiNow(() => {
         nb.wkPages[name] = {...(was || {}), text}; nb.wkEdit = null; drawWiki();
         return () => { back(); nb.wkEdit = {name, text}; drawWiki(); };
-      }, () => postJSON("/api/wiki", {project, action: "save", name, text, base: was?.rev || ""})).then(j => {
-        if (j.error) return;
+      }, {action: "save", name, text, base: was?.rev || ""}).then(async j => {
+        if (!j) return;
+        // Refused because somebody saved the page since it was read: the
+        // page as it now stands is read, so Read shows theirs and the next
+        // Save is made over it, knowingly; the editor keeps the typing. Left
+        // at the old revision, every Save after was refused the same way.
+        if (j.error){
+          // The one clash band: the page as it now stands, Keep theirs or
+          // Use mine (written over it against the revision just read).
+          const c = j.conflict;
+          if (c) nbClashBand($("wkBody") || box, {what: byName(name)?.title || name, c, show: pg => pg?.text || "",
+            keep: () => { nb.wkEdit = null; if (c.current?.rev) nb.wkPages[name] = c.current; else delete nb.wkPages[name]; drawWiki(); },
+            mine: rev => { nb.wkPages[name] = {...(nb.wkPages[name] || {}), rev}; ($("wkBody") || box).querySelector("#wkSave")?.click(); }});
+          return;
+        }
         // The page drawn is the page written: it keeps its text under the
         // revision the answer gives, so the read after leaves it be.
         if (nb.wkPages[name] && j.rev) nb.wkPages[name].rev = j.rev; else delete nb.wkPages[name];
         loadWiki();
       });
     });
-    // Remove takes the page off the list once it is asked, and puts it back
-    // saying why if the server refuses.
+    // Remove takes the page off the list at once, with Undo on the toast
+    // (the one undo, a commit of its own), and puts it back saying why if
+    // the server refuses.
     on("wkRm", async () => {
-      if (!await askYes(`Remove ${byName(name)?.title || name} from the wiki? Its history keeps it, and a push takes it off the forge's wiki too.`)) return;
-      const j = await drawNow(() => {
+      const j = await wikiNow(() => {
         const d = nb.wkData, was = d?.pages;
         if (!was) return null;
         // ...on to the page the wiki opens on, as a read without it would.
@@ -406,8 +441,20 @@ function nbWikiView({$, nb, project}){
         drawWiki();
         if (nb.wkCur && !nb.wkPages[nb.wkCur]) readPage(nb.wkCur);
         return () => { if (nb.wkData === d) d.pages = was; nb.wkCur = name; drawWiki(); };
-      }, () => postJSON("/api/wiki", {project, action: "remove", name, base: nb.wkPages[name]?.rev || ""}));
-      if (!j.error) loadWiki();
+      }, {action: "remove", name, base: nb.wkPages[name]?.rev || ""});
+      if (!j || j.error){ if (j?.error) notify(j.error, true); return; }
+      const title = byName(name)?.title || name;
+      await loadWiki();
+      // The commit the removal made is the log's newest: the toast's Undo
+      // takes back that one, a commit of its own.
+      const eid = nb.wkData?.history?.[0]?.eid;
+      notify(`removed ${title} from the wiki`, false, eid ? {undo: async () => {
+        let u;
+        try{ u = await postJSON("/api/undo", {project, event: eid}); }
+        catch(e){ u = {error: "could not reach the server: " + failWords(e)}; }
+        if (u?.error){ notify(u.error, true); return; }
+        notify(`undid ${u.undid}`); nb.wkPages = {}; loadWiki();
+      }} : {});
     });
     on("wkRename", async () => {
       const at = $("wkBody")?.querySelector(".wktabs");
@@ -416,14 +463,14 @@ function nbWikiView({$, nb, project}){
       if (!to || !to.trim()) return;
       // The page wears the name typed on the press, in its title and the
       // list, and the old one again saying why if the server refuses.
-      const j = await drawNow(() => {
+      const j = await wikiNow(() => {
         const p = byName(name);
         if (!p) return null;
         const was = p.title;
         p.title = to.trim(); drawWiki();
         return () => { p.title = was; drawWiki(); };
-      }, () => postJSON("/api/wiki", {project, action: "rename", name, to}));
-      if (j.error) return;
+      }, {action: "rename", name, to});
+      if (!j || j.error){ if (j?.error) notify(j.error, true); return; }
       if (j.relinked) notify(`Renamed; the links to it on ${j.relinked} page${j.relinked === 1 ? "" : "s"} now use its new name`);
       // The page as read goes with it to its new name, so the read after
       // draws it rather than its placeholder; one whose text moved is read

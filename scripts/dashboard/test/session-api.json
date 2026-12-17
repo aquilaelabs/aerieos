@@ -33,6 +33,7 @@
   {"method": "GET", "path": "/api/design", "by": ["scripts/lib/design-verbs.py"], "ask": "?project=alpha&show=schema", "reads": {"text": "string"}},
   {"method": "GET", "path": "/api/design", "by": ["scripts/lib/design-verbs.py"], "ask": "?project=alpha&show=file", "reads": {"text": "string"}},
   {"method": "GET", "path": "/api/design", "by": ["scripts/lib/design-verbs.py"], "ask": "?project=alpha&show=json", "reads": {"text": "string"}},
+  {"method": "POST", "path": "/api/undo", "sends": {"project": "string", "event": "string", "agent": "string"}, "by": ["scripts/lib/undo-verbs.py"], "ask": {"project": "alpha", "event": "R-0000000", "agent": ""}, "status": 400, "reads": {"error?": "string", "undid?": "string", "eid?": "string", "pages?": "array"}},
   {"method": "GET", "path": "/api/wiki", "by": ["scripts/lib/wiki-verbs.py"], "ask": "?project=alpha", "reads": {"pages": "array", "rev": "number", "remote": "object", "remote.label": "string", "gate": "string", "history": "array"}},
   {"method": "GET", "path": "/api/ci-runs", "by": ["scripts/lib/cilog-hosted.py"], "ask": "?project=alpha", "status": 409, "reads": {"error": "string"}},
   {"method": "GET", "path": "/api/memory", "by": ["scripts/lib/memory-verbs.py"], "ask": "?project=alpha", "reads": {"memories": "array", "memories[].file": "string", "memories[].name": "string", "memories[].description": "string", "memories[].type": "string", "memories[].text": "string", "memories[].hook": "string", "issues": "array", "issues[].text": "string"}},

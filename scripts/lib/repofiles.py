@@ -44,6 +44,9 @@ RULES = (
     # Every commit since the last release that changes what ships has a changelog line, a closed bug or a
     # reason for neither; this file keeps the reasons, a commit a line (aerie changelog skip).
     "accounted",
+    # A walk's result for each pack the release carries, under this folder (carried.json names the packs'
+    # folder and the ones nobody has proven): a release is cut only when each is proven as it stands, or named.
+    "proofs",
 )
 
 

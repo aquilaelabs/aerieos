@@ -291,7 +291,7 @@
       <div class="nbglance" id="memWhere" data-tiles="2"></div>
       <div id="rulesBox" data-skel="briefing"></div>
       <div class="field histbar ctlrow" id="memHistBar" hidden>
-        <input maxlength="80" autocomplete="off" placeholder="search the memory log">
+        <input type="search" maxlength="80" autocomplete="off" placeholder="search the memories' and rules' log">
         <select class="hwhen" aria-label="how far back">
           <option value="0">all time</option><option value="1">today</option>
           <option value="7" selected>7 days</option><option value="30">30 days</option>
@@ -361,7 +361,7 @@
         </select></span>
       </div>
       <div class="field histbar ctlrow" id="bugHistBar" hidden>
-        <input maxlength="80" autocomplete="off" placeholder="search the tracker's log" data-ph-short="search">
+        <input type="search" maxlength="80" autocomplete="off" placeholder="search the tracker's log" data-ph-short="search">
         <select class="hwhen" aria-label="how far back">
           <option value="0">all time</option><option value="1">today</option>
           <option value="7" selected>7 days</option><option value="30">30 days</option>
@@ -528,8 +528,17 @@
            are generated on the server, so the tab, aerie design and
            docs/design-language.md say one thing. -->
       <div class="field nbhead vbar docbarrow"><span class="nbsaidslot"></span><span class="sp"></span>
-        <span class="actbar"><button type="button" id="dsWrite"
+        <span class="actbar"><button type="button" id="dsLog"
+          title="every save of the design, with when, and its Undo">History</button><button type="button" id="dsWrite"
           title="write docs/design-language.md into the space from what is saved here; a session commits it with the work">Write the file</button></span></div>
+      <div class="field histbar ctlrow" id="dsHistBar" hidden>
+        <input type="search" maxlength="80" autocomplete="off" placeholder="search the design's log">
+        <select class="hwhen" aria-label="how far back">
+          <option value="0">all time</option><option value="1">today</option>
+          <option value="7" selected>7 days</option><option value="30">30 days</option>
+        </select>
+      </div>
+      <div class="field" id="dsHist" hidden></div>
       <!-- The glance: its pages and themes, and the file's state. -->
       <div class="nbglance" id="dsHint" data-tiles="2" data-said></div>
       <!-- Why Write the file and every control below are dead. -->
@@ -567,7 +576,7 @@
       <!-- The glance: the findings by level. -->
       <div class="nbglance" id="anaHint" data-tiles="3"></div>
       <div class="field histbar ctlrow" id="anaHistBar" hidden>
-        <input maxlength="80" autocomplete="off" placeholder="search the findings log" data-ph-short="search">
+        <input type="search" maxlength="80" autocomplete="off" placeholder="search the findings log" data-ph-short="search">
         <select class="hwhen" aria-label="how far back">
           <option value="0">all time</option><option value="1">today</option>
           <option value="7" selected>7 days</option><option value="30">30 days</option>
@@ -773,7 +782,7 @@
     <div class="field" id="rnDcField"></div>
     </div></details>
     <details class="sect rngroup" data-sect="rn:sees"><summary><span class="t">What sessions reach</span></summary><div class="body" data-rnform="sees"></div></details>
-    <details class="sect rngroup" data-sect="rn:tools"><summary><span class="t">Toolchains</span></summary><div class="body" data-rnform="tools"></div></details>
+    <details class="sect rngroup" data-sect="rn:tools"><summary><span class="t">Toolchains and skills</span></summary><div class="body" data-rnform="tools"></div></details>
     <details class="sect rngroup" data-sect="rn:files"><summary><span class="t">File access</span></summary><div class="body" data-rnform="files"></div></details>
     <details class="sect rngroup" data-sect="rn:snapshots"><summary><span class="t">Snapshots</span></summary><div class="body">
     <!-- The days kept of the project's tree, an administrator's:
@@ -1208,6 +1217,7 @@
 <script src="tab-roles.js"></script>
 <script src="tab-profile.js"></script>
 <script src="page-toolchains.js"></script>
+<script src="page-packbuilder.js"></script>  <!-- the pack builder: its table of fields, its core and its form -->
 <script src="tab-library.js"></script>
 <script src="tab-installed.js"></script>
 <script src="tab-files.js"></script>

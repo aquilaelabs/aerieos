@@ -175,7 +175,7 @@ aerie version bump major|minor|patch    move the target, if the policy allows it
                    must carry), after-release, discord.yml, and release.json,
                    where it asks to be held to a release rule by naming the
                    path the rule reads (upgrade_snapshots, catalog_floor,
-                   rehearsal). The places some of these were read from
+                   rehearsal, accounted, proofs). The places some of these were read from
                    before (tools/version-stamp, .release-files,
                    deploy/discord.yml) are still read
 aerie version init X.Y.Z  give this space (or --for DIR) its first VERSION
@@ -261,7 +261,8 @@ aerie changelog add "..." --cat NAME   log what a change means for the person us
                    (already here, now different), Deprecated (going away),
                    Removed (gone), Fixed (was wrong in a released version,
                    now right; --bug N says which bug, several by repeating
-                   it), Security (act on it
+                   it; --commit HASH names the commit a line is about where
+                   it is not the one the tree is on), Security (act on it
                    because of what it exposed). When two fit, the one a reader would look under;
                    something nobody using the product would notice gets no
                    entry, and neither does a fix to something no release has
@@ -541,7 +542,9 @@ aerie roadmap reopen N   put back one finished since the last release, for the s
 aerie roadmap shelve N   park one without dropping it; `mv N up|down` moves it
 aerie roadmap unshelve N [WHY]   ask for one back: held for a person on the space to approve
 aerie roadmap add "..." --step "..." --step "..."   an ordered group of steps
-aerie roadmap edit N "..."               reword one; `step add|edit|remove|done` for one step
+aerie roadmap edit N "..."               reword one; `step add|edit|remove|done|undone|info|mv` for one step,
+                                      named N M by its place now or N.M by the number it
+                                      was first given, which a removal before it does not shift
 aerie roadmap info N [M] "..."           add the technical details to one, or step M,
                                       under what is there (--replace sets them)
 aerie roadmap target N X.Y.Z             the release one is meant for (`none` clears); --target
@@ -570,7 +573,7 @@ aerie bug add "..."   report one (--sev, --area, --repro, ...); `note N`, `fix N
                    --repro, --reproduces always|sometimes|once|untried says how
                    often those steps showed it; --report N files diagnostics
                    report N with its words, area, repro and that answer
-aerie bug fix N [N...] "what fixed it" [--commit SHA]
+aerie bug fix N [BN...] "what fixed it" [--commit SHA]
                    close the bugs one commit fixed, after committing it: each
                    records the commit the space is on (or the ones --commit
                    names) as its Fixed in, which ties it to the changelog
@@ -641,7 +644,7 @@ aerie rules add NAME "..." [--files ...] [--words ...] [--doc PATH] [--check CMD
                    [--why "..."]: the reason behind it, kept for show and the tab, never sent
 aerie rules edit NAME "..." | remove NAME ["why"]            change or drop yours
 aerie rules check [NAME|--all]   run the checks of the rules whose files you changed
-aerie rules history   what has changed them, by either of you
+aerie rules history [-n N] [--since 7d] [--find TEXT]   what has changed them, by either of you, each with its id
 aerie rules pending   rules a session added that are waiting for your approval
 aerie rules audit [DAYS]   your conversations here over DAYS (7): the commands a rule
                    refuses, run or tried, and the code map asked against grep
@@ -677,7 +680,7 @@ aerie wiki save NAME FILE|- [--why "..."]   write a page whole, new or rewritten
                    wiki from a session, reading included. A page changed since the
                    save began is refused rather than overwritten
 aerie wiki remove NAME [--why "..."]   take a page out, under the same setting
-aerie wiki mv OLD NEW   rename one; aerie wiki history: the last changes
+aerie wiki mv OLD NEW   rename one; aerie wiki history [-n N] [--since 7d] [--find TEXT]: its changes, each with its id
 aerie transcripts     your own conversations on this space, from every coding agent
                    you use, each marked with its agent, newest first, as the
                    Profile page lists them (aerie -p NAME for one it reads)
@@ -702,6 +705,7 @@ aerie memory add NAME --type user|feedback|space|reference --about "one line" "w
                    save one, with its line in the index: a fact about one
                    repository on that repository
 aerie memory remove NAME   take one out
+aerie memory history [-n N] [--since 7d] [--find TEXT]   your memories' changes, each with its id
 aerie tests           the test registry: where the suite's time goes, slowest first
 aerie tests show KEY  one test: what it protects, what it exercises, its history
 aerie tests note KEY "..." [--how "..."]   what it protects, and what it really runs
@@ -710,7 +714,12 @@ aerie tests ingest [LOG]  record a run's real durations (AERIE_TEST_TIMING=1 out
 aerie tests drift     what the runner reported that this list does not, and back
 aerie tests flagged   the ones sitting on a round timeout rather than working
 aerie history         one search over the notebook's logs: roadmap, bugs, memory
-                   (`--find X`, `--since 7d`, `-n N`)
+                   (`--find X`, `--since 7d`, `-n N`), each change with its id
+aerie undo [EVENT]    take back one change to the notebook by that id (R- roadmap,
+                   B- bugs, U- rules, D- design, M- memories, W- wiki), put back
+                   as it stood; refused over a later change to the same thing.
+                   With none, this session's own newest change. An undo is a
+                   change with its own id, so it is undone the same way
 aerie roadmap history [-n N] [--since 7d] [--find TEXT]   what changed, narrowed
 aerie phone           what phone is connected, and what is waiting on you
 aerie phone run --why "..." -- adb args...
@@ -1063,10 +1072,10 @@ How a verb ends, by its exit code, so a script tells them apart unread:
   could not be read
 
   public     status, version, changelog, projects, work, catchup, history, roadmap, bug,
-             rules, design, wiki, memory, brief, transcripts, settings, build, test, run,
-             tests, jobs, node, nodes, logs, ci-log, diag, doctor, lint, git, forge, devapp,
-             vm, k8s, discord, schedule, emu, browser, capture, tool, toolchains, sign, gpu,
-             proc, tidy, map, users, findings
+             rules, design, wiki, memory, undo, brief, transcripts, settings, build, test,
+             run, tests, jobs, node, nodes, logs, ci-log, diag, doctor, lint, git, forge,
+             devapp, vm, k8s, discord, schedule, emu, browser, capture, tool, toolchains,
+             sign, gpu, proc, tidy, map, users, findings
   session    container, phone, tool install, report, root, pc, preamble
   internal   tests unit, tests root, tests lab, tests keep, tests probe, tests coverage,
              tests preflight, tests bisect, login, token, router-key, shell, ci-labels,

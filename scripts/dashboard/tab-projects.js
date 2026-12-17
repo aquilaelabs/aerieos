@@ -166,8 +166,8 @@ const projectName = n => state?.repos?.[reposOf(n)]?.name || projLabel(n);
 // The cards the Projects page shows, by key: which are turned over to their
 // controls (Edit). The page's while it is on show, never saved.
 const pjEditing = new Set();
-// The page's view, this browser's: every card whole (cards), or compact
-// (list), each card its name line until it is opened, one at a time.
+// The page's view, this browser's: every card whole (cards), or a list,
+// each space one line across the page until it is opened, one at a time.
 let pjView = (() => { try{ return localStorage.getItem("bb.pjview") === "list" ? "list" : "cards"; }catch(e){ return "cards"; } })();
 // The one card open in the compact view, by key; none on a fresh open.
 let pjOpen = "";
@@ -592,7 +592,7 @@ function renderProjectsInto(i){
     const d = docSurface(i, "proj");
     d.setBar(`<input id="pjSearch" type="search" placeholder="name, branch or node" aria-label="narrow the spaces" autocomplete="off" spellcheck="false">
         <span class="sp"></span>
-        ${viewSeg("pjview", pjView, "every space's card whole", "each card its name line, opened one at a time", "", ["Full", "Compact"])}
+        ${viewSeg("pjview", pjView, "each space as a card", "one line per space, opening into its card")}
         <span class="actbar"><button type="button" id="bTrashTab" aria-label="the trash" title="spaces you deleted: still on disk under .trash, and still recoverable">${BIN}</button>
         <button type="button" class="primary" id="bNewProjTab" title="a space, by its name: its repositories are added on its card">${barSaid("New space", "New")}</button></span>`);
     el.querySelector(".projtab .docbarrow")?.classList.add("pjbar");
@@ -603,7 +603,7 @@ function renderProjectsInto(i){
     const box = el.querySelector("#pjSearch");
     box.value = pjQuery;
     onTyping(box, () => { pjQuery = box.value; renderProjectsInto(i); });
-    // Full or Compact, kept for the next open; Compact opens with every
+    // Cards or List, kept for the next open; List opens with every
     // card folded.
     el.querySelectorAll("[data-pjview]").forEach(b => b.onclick = () => {
       pjView = b.dataset.pjview === "list" ? "list" : "cards";
@@ -612,7 +612,7 @@ function renderProjectsInto(i){
       el.querySelectorAll("[data-pjview]").forEach(x => {
         x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", String(x === b)); });
       // ...each card tweening to its new size as its drawing fades through,
-      // as the Containers page's Full and Compact do
+      // as the Containers page's Cards and List do
       // (the boxes popped to their size half way through the fade).
       morphThrough(".pane .doc.on .projtab #pjGrid .pcard[data-pkey]", () => renderProjectsInto(i), e => e.dataset.pkey);
     });
@@ -663,7 +663,7 @@ function renderProjectsInto(i){
                () => { pjChip = c.dataset.pjchip; pjChipMove = true; renderProjectsInto(i); pjChipMove = false; }));
   const inChip = p => !pjChip || (pjChip === PJ_FAV ? !!p.pinned : pjChip === "none" ? !p.group : p.group === pjChip);
   const live = shown.filter(p => !p.archived && inChip(p)), gone = shown.filter(p => p.archived && inChip(p));
-  const grid_ = list => `<div class="pgrid">${projectCards(list)}</div>`;
+  const grid_ = list => `<div class="pgrid${pjView === "list" ? " plist" : ""}">${projectCards(list)}</div>`;
   const html = byProjectGroup(live).map(({group: g, list}) => {
         if (!g) return grid_(list);
         // The pencil renames the group for this account alone: a group is a

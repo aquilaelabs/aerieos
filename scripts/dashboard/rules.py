@@ -75,6 +75,7 @@ if _here not in sys.path:
     sys.path.insert(0, _here)
 import statefile  # noqa: E402
 import agents  # noqa: E402
+import nbundo  # noqa: E402
 import pending  # noqa: E402
 import share  # noqa: E402
 # The shell reader the guard on a node uses too (scripts/lib, which a node
@@ -96,7 +97,7 @@ def configure(*, write_json, state, actor=None):
     globals().update(write_json=write_json, STATE=Path(state), actor=actor)
     globals()["FILE"] = Path(state) / "rules.json"
     # The approval queue (roadmap #27): see roadmap.configure.
-    pending.configure(write_json=write_json, state=state)
+    pending.configure(write_json=write_json, state=state, actor=actor)
     pending.applier("rules", replay)
 
 def _by_whom():
@@ -302,6 +303,7 @@ def load():
         with open(FILE) as f:
             d = json.load(f)
         if isinstance(d, dict) and isinstance(d.get("projects"), dict):
+            d.pop("_op", None)             # the last change's op, written with it
             return d
     except (OSError, ValueError):
         pass
@@ -571,19 +573,31 @@ def replace(project, rules, rev=None, force=False):
         # answered as a conflict rather than an error so the page can show
         # both sides: nothing typed is thrown away by a refusal.
         cur = _rev_of(_project(d, project).get("rules") or [])
-        if rev is not None and not force and int(rev) != cur:
+        try:
+            asked = None if rev is None else int(rev)
+        except (TypeError, ValueError):
+            return {"error": "rev is the number the list was read at"}
+        if asked is not None and not force and asked != cur:
             return {"conflict": True, "rev": cur,
                     "error": "these rules changed while you had them open: a session or "
                              "another person wrote to them"}
-        before = {x.get("name") for x in (_project(d, project).get("rules") or [])}
-        now = {x["name"] for x in keep}
+        was = {x.get("name"): x for x in (_project(d, project).get("rules") or [])}
+        before, now = set(was), {x["name"] for x in keep}
+        # One event a rule the save changed, each undone by itself:
+        # a reword from the tab logged nothing about what it changed, only
+        # that so many were kept. Each its own op: a Save of three
+        # changes is three undos.
+        def one(ev):
+            d.pop("_op", None)
+            _log(d, project, "you", ev)
         for n in sorted(now - before):
-            _log(d, project, "you", {"act": "add", "name": n})
+            one({"act": "add", "name": n, "text": next(x["text"] for x in keep if x["name"] == n)[:200]})
         for n in sorted(before - now):
-            _log(d, project, "you", {"act": "remove", "name": n})
-        if now & before:
-            _log(d, project, "you", {"act": "save", "name": "",
-                                     "text": f"{len(now & before)} kept"})
+            one({"act": "remove", "name": n, "text": str(was[n].get("text") or "")[:200]})
+        for x in keep:
+            if x["name"] in before and x != was[x["name"]]:
+                one({"act": "edit", "name": x["name"], "text": x["text"][:200],
+                     "was": str(was[x["name"]].get("text") or "")[:200]})
         _project(d, project)["rules"] = keep
         save(d)
     return {"ok": True, "n": len(keep)}
@@ -597,11 +611,22 @@ def _log(d, project, by, ev):
     the record and the change land together or neither does. Same shape as
     roadmap.py's, since one merged history is what `aerie history` reads."""
     h = d.setdefault("history", {}).setdefault(project, [])
+    # The undo (nbundo.py): an event naming a rule carries its id, its op
+    # and the rule as the file still holds it before the save.
+    # Only a change to one of this list's own rules: switching a global
+    # rule off here names a rule kept elsewhere.
+    if ev.get("name") and "key" not in ev and ev.get("act") in ("add", "edit", "remove"):
+        ev = {**ev, "key": ev["name"]}
+    ev = {**ev, **nbundo.stamp(d, project, ev, letter="U", events=h,
+                               disk_records=list(((load().get("projects") or {}).get(project) or {}).get("rules") or []),
+                               key_of=lambda r: r.get("name"))}
     h.append({"at": int(time.time()),
               "by": agents.SESSION_WORD if by == agents.SESSION_WORD else "you", **agents.asker(by),
               **_by_whom(),
-              **({"approved": True} if pending.replaying() else {}), **ev})
+              **({"approved": True} if pending.replaying() else {}), **pending.replay_as(), **ev})
     del h[:-MAX_HISTORY]
+    nbundo.trim(h)
+    return h[-1].get("eid")
 
 
 def history(project, limit=None, since=None, find=None):
@@ -617,6 +642,20 @@ def history(project, limit=None, since=None, find=None):
                        for k in ("name", "text", "why", "act"))]
     rows.sort(key=lambda r: -r.get("at", 0))
     return rows[:limit] if limit else rows
+
+
+def undo(project, eid, by="you"):
+    """Take back one change to a space's rules by its event id (U-...), and
+    every other event written with it (nbundo.py)."""
+    with _lock:
+        d = load()
+        h = (d.get("history") or {}).get(project) or []
+        r = nbundo.undo(d, project, eid, events=h, records=_project(d, project).setdefault("rules", []),
+                        key_of=lambda x: x.get("name"), label=lambda k: f"the rule {k}",
+                        log=lambda ev: _log(d, project, by, ev), noun="the rules")
+        if r.get("ok"):
+            save(d)
+    return r
 
 
 def add(project, name, text, paths="", words="", by=agents.SESSION_WORD, doc="", check="", refuse="", replaces="", why=""):
@@ -635,19 +674,16 @@ def add(project, name, text, paths="", words="", by=agents.SESSION_WORD, doc="",
         return {"error": bad}
     # The gate (roadmap #27): a session's rule may be held or refused per
     # project. Keyed by the name it would get, which the replay re-derives.
-    if by == agents.SESSION_WORD and not pending.replaying():
-        g = pending.mode(project, "rules")
-        if g == "deny":
-            return {"error": pending.refusal("rules")}
-        if g == "ask":
-            r = _clean({"name": name, "text": text, "paths": paths,
-                        "words": words, "by": by, "doc": doc, "check": check,
-                        "refuse": refuse, "replaces": replaces, "why": why}, 0)
-            return pending.hold(project, "rules", "add",
-                                {"name": r["name"], "text": text,
-                                 "paths": paths, "words": words, "doc": doc, "check": check,
-                                 "refuse": r["refuse"], "replaces": r["replaces"], "why": r["why"]},
-                                summary=f"{r['name']}: {r['text']}", number=r["name"])
+    r = _clean({"name": name, "text": text, "paths": paths,
+                "words": words, "by": by, "doc": doc, "check": check,
+                "refuse": refuse, "replaces": replaces, "why": why}, 0)
+    held = pending.gate(project, "rules", by, "add",
+                        {"name": r["name"], "text": text,
+                         "paths": paths, "words": words, "doc": doc, "check": check,
+                         "refuse": r["refuse"], "replaces": r["replaces"], "why": r["why"]},
+                        f"{r['name']}: {r['text']}", number=r["name"])
+    if held is not None:
+        return held
     with _lock:
         d = load()
         p = _project(d, project)
@@ -661,6 +697,12 @@ def add(project, name, text, paths="", words="", by=agents.SESSION_WORD, doc="",
         taken = {x.get("name") for x in rs}
         if project != GLOBAL:
             taken |= {str(x.get("name") or "") for x in globals_now()}
+        # Approved after a rule of that name was made meanwhile, it fails
+        # with the reason: renamed NAME-2, the session that was told NAME
+        # aimed its next edit at the other rule.
+        if pending.replaying() and r["name"] in taken:
+            return {"error": f"a rule called {r['name']} was made while this one waited; "
+                             "the session adds it again under another name"}
         base, n = r["name"], 2
         while r["name"] in taken:
             r["name"] = f"{base}-{n}"
@@ -1151,15 +1193,24 @@ def verb(name, act, req):
     pressing Save, and replaying that as five operations is five chances to
     land half of it. (payload, status)."""
     if act != "save":
-        return {"error": "unknown action"}, 400
-    r = replace(name, req.get("rules") or [], rev=req.get("rev"),
+        return {"error": f"unknown action: {act}"}, 400
+    # The list is the whole list: a save that sends none is refused, where
+    # it replaced the space's rules with nothing. An empty list sent is the
+    # person's own word that there are none.
+    if not isinstance(req.get("rules"), list):
+        return {"error": "a save sends the whole list of rules, an empty one included"}, 400
+    r = replace(name, req.get("rules"), rev=req.get("rev"),
                 force=bool(req.get("force")))
     if r.get("conflict"):
         # 200, with what is there now: the roadmap's shape for the same
         # moment, so the page can put both versions in front of the
         # person instead of a toast over a form it then has to guess at.
-        return {"conflict": True, "error": r["error"],
-                "current": payload(name) | {"rev": rev(name)}}, 200
+        # The notebook's one conflict answer: {conflict: {rev, current, by,
+        # at}}, what each part answers when a write met a newer copy.
+        last = next(iter(history(name, limit=1)), {})
+        return {"error": r["error"],
+                "conflict": {"rev": rev(name), "current": payload(name) | {"rev": rev(name)},
+                             "by": last.get("who") or last.get("by", ""), "at": last.get("at", 0)}}, 200
     if r.get("error"):
         return r, 400
     # Which global rules are off here, saved with the list: one Save.

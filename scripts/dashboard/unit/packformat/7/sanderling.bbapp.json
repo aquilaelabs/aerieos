@@ -1,0 +1,42 @@
+{
+ "about": "A feed reader that says how to tell it is working: its health page answers on the port New container gives it.",
+ "check": {
+  "how": "http",
+  "path": "/api/health",
+  "port": 8047,
+  "status": [
+   200,
+   401
+  ],
+  "within": 90
+ },
+ "compose": "compose.yml",
+ "fields": [
+  {
+   "default": "apps/sanderling",
+   "kind": "folder",
+   "label": "Its feeds",
+   "var": "FEEDS"
+  },
+  {
+   "default": 8048,
+   "kind": "port",
+   "label": "Sync port",
+   "var": "SYNC_PORT"
+  }
+ ],
+ "format": 7,
+ "framework": "7.10",
+ "label": "Sanderling",
+ "license": {
+  "label": "MIT",
+  "url": "https://example.com/sanderling/LICENSE"
+ },
+ "maker": "Example Labs",
+ "name": "sanderling",
+ "platforms": [
+  "linux/amd64",
+  "linux/arm64"
+ ],
+ "port": 8047
+}

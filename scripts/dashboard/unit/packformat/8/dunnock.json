@@ -1,0 +1,32 @@
+{
+ "about": "How a team reads and answers a code review, as two agent skills: nothing to install but the files themselves.",
+ "format": 8,
+ "framework": "8.11",
+ "kind": "skills",
+ "label": "Dunnock review skills",
+ "maker": "Dunnock Collective",
+ "name": "dunnock",
+ "platforms": [
+  "linux/*",
+  "darwin/*"
+ ],
+ "skills": [
+  {
+   "about": "Sort a review's comments into must, should and may before touching code.",
+   "name": "reading-a-review",
+   "path": "skills/reading-a-review"
+  },
+  {
+   "about": "Answer each comment with the change made or the reason none was.",
+   "name": "answering-a-review",
+   "note": "What a comment turns up that is out of scope goes on the space's own record: aerie bug add, or aerie roadmap add.",
+   "path": "skills/answering-a-review"
+  }
+ ],
+ "terms": [
+  {
+   "label": "MIT",
+   "url": "https://opensource.org/license/mit"
+  }
+ ]
+}

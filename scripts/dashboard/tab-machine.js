@@ -162,7 +162,7 @@ function olderVersionsSection(n){
       ${admin && k.booted !== v.version ? `<div class="acts"><button type="button" data-oskeptdo="next"${dead ? " disabled" : ""}>Boot this next</button><button type="button" class="danger" data-oskeptdo="remove"${dead ? " disabled" : ""}>Remove</button></div>` : ""}</div>`).join("");
   return docSection("nodes", "older", "Older versions", k.booted ? `visiting ${k.booted}` : String(k.versions.length), `<div class="field">
       ${k.booted ? `<div class="hint warn">This boot is a visit to ${esc(k.booted)}. Restart to go back to the version it came from; updates wait until then.</div>` : ""}
-      ${rows}${busy ? `<div class="sub dim">Working on it now.</div>` : !n.live ? `<div class="sub dim">Its agent is not dialing in.</div>` : ""}</div>
+      ${rows}${busy ? `<div class="sub dim">Working on it now.</div>` : !n.live ? `<div class="sub dim">It is not answering.</div>` : ""}</div>
       <div class="field"><div class="hint">Each version an update replaced, kept to boot once from the boot menu's Older versions; your spaces, shares and VMs are not part of it${
         helpIcon("A visit lasts one boot. If the configuration has moved on further than that version reads, the copy from when it was left is used, and yours comes back when you restart. How many are kept is under Update window.")}</div></div>`);
 }
@@ -197,7 +197,7 @@ function stickPoolPick(n, s, none = "No pool or array here yet: make one on the 
   const busy = (n.jobs || []).some(j => j.apply === "system-pool");
   const admin = !!state?.can?.admin;
   const why = !mounts.length ? none
-    : !n.live ? "Its agent is not dialing in." : busy ? "Moving to the pool now: docker and the VMs are stopped until it ends." : "";
+    : !n.live ? "It is not answering." : busy ? "Moving to the pool now: docker and the VMs are stopped until it ends." : "";
   if (!admin) return "";
   const sel = `<select id="stickPool" aria-label="system pool"${why ? " disabled" : ""}>${
       optionList([...(s.pool ? [] : [["", "pick a pool"]]), ...mounts], s.pool || "")}</select>`;
@@ -250,7 +250,7 @@ function projectsFolderField(n, s, admin, row = false){
   const shares = (state.firstboot?.shares?.rows || []).map(r => r.path).filter(p => typeof p === "string" && p.startsWith("/"));
   const offer = [...new Set([...shares, ...roots.map(r => `${r}/projects`)])];
   const busy = (n.jobs || []).some(j => j.apply === "projects-folder");
-  const why = !n.live ? "Its agent is not dialing in." : busy ? "Taking the folder now: the controller restarts on it when it ends." : "";
+  const why = !n.live ? "It is not answering." : busy ? "Taking the folder now: the controller restarts on it when it ends." : "";
   const input = `<input id="projFolder" type="text" list="projFolderOffer" spellcheck="false" autocomplete="off" aria-label="spaces folder"
       value="${esc(s.projects || "")}" placeholder="${esc(offer[0] || (roots[0] || pools[0]) + "/projects")}"${why ? " disabled" : ""}>
       <datalist id="projFolderOffer">${offer.map(p => `<option value="${esc(p)}">`).join("")}</datalist>`;

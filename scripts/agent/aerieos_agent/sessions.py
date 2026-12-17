@@ -217,7 +217,12 @@ class SessionWatch:
             return
         rows = self.agent.sessions_now() or []
         keep = waiting_marks()
-        key = sorted((r.get("name", ""), steady(r.get("title", ""), keep)) for r in rows)
+        # ...and whether its program has ended, and when it was made: a pane
+        # kept with its agent's last words has the name and the title it had,
+        # and so has a session started again under its name, and either went
+        # unsaid until the heartbeat's turn, a slot read as running (or as
+        # free) for that long.
+        key = sorted((r.get("name", ""), steady(r.get("title", ""), keep), bool(r.get("dead")), r.get("created") or 0) for r in rows)
         if key == self.last:
             return
         if self.last is not None:
@@ -383,11 +388,19 @@ class SessionsMixin:
         # account's and read-only in a session's view, so nothing typed in
         # a session changes what runs here. Ahead of it, only what a
         # release from before agents were packs left pinned on this node,
-        # until the store holds that agent's pack (legacy.py).
+        # until the store holds that agent's pack (legacy.py). The
+        # account's own bin folders come after the store and before the
+        # system's: ahead of the store, a copy of an agent a session
+        # installed by hand (npm i -g, the agent's own installer) ran in
+        # every session on the node in its pack's place, while the Library
+        # described the pack's.
         pinned = legacy.path_dirs()
-        env["PATH"] = ":".join([os.path.join(bbdir, "scripts")] + pinned
+        had = [d for d in env["PATH"].split(":") if d]
+        held = [d for d in had if store and (d == store or d.startswith(store + os.sep))]
+        rest = [d for d in had if d not in held]
+        env["PATH"] = ":".join([os.path.join(bbdir, "scripts")] + pinned + held
                                + [os.path.join(home, ".local", "bin"),
-                                  os.path.join(home, ".npm-global", "bin"), env["PATH"]])
+                                  os.path.join(home, ".npm-global", "bin")] + rest)
         # AVDs under the account's own ~/.android rather than the data store,
         # which the job account owns: a session's `aerie emu create` has to be
         # able to write where its emulator keeps state.

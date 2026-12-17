@@ -105,6 +105,7 @@ NOT_IN_SNAPSHOT = {
     **dict.fromkeys(("devapps.json", "docker-lan.json", "docker-owners.json", "app.json", "sideapps.json", "old-apps.json",
                      "nginx.json", "nginx-hostnames.json", "scanners.json"), "Docker, and containers made on it"),
     **dict.fromkeys(("forge-releases.json", "release-files.json", "release-signing.json"), "a git host's releases"),
+    **dict.fromkeys(("design-log.json",), "the design's saves, logged from this build on; read forgivingly, a missing or unreadable one is an empty log"),
     # Owed: each could be made through the API on a scratch controller and
     # is not yet. The list only shrinks.
     **dict.fromkeys(("archived-projects.json", "pinned-projects.json", "project-groups.json", "locked-projects.json",
@@ -114,13 +115,16 @@ NOT_IN_SNAPSHOT = {
                      "artifact-pins.json", "tests.json", "transcripts-shared.json", "conversations.json",
                      "sessions-asked.json", "phone.json", "idle.json", "count.json", "router.json", "packconfig.json",
                      "packconfig-people.json", "storebackups.json", "paths.json"), "not yet made by the snapshot"),
+    "agent-conv.json": "written when an agent session starts on a conversation or reports a turn, and the "
+                       "snapshot's install runs no session; a missing file reads as no session in any",
 }
 # Names the dashboard's code spells that are no store of /config: the
 # tree's own tables, a pack's or an app's manifest, a document it writes
 # for a person, another program's file.
 NOT_STATE = ("agent-words.json", "bbapp.json", "bbtool.json", "bundle.json", "diagnostics.json",
              "fresh.json", "history.json", "index.json", "manifest.json", "package-lock.json", "seed.json",
-             "toolchains.json", "vm-images.json", "service-images.json", "lab-record.json", "runner-pins.json")
+             "toolchains.json", "vm-images.json", "service-images.json", "lab-record.json", "runner-pins.json",
+             "unfound.json", "carried.json", "recipes.json")
 
 
 def totp(secret, at=None):

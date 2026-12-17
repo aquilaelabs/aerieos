@@ -95,7 +95,7 @@ function loadRmConvs(name){
     try{
       const j = await getJSON("/api/transcripts?project=" + encodeURIComponent(name));
       if (rmConvs.project !== name) return;
-      rmConvs = j.error ? {project: name, rows: [], error: j.error} : {project: name, rows: j.rows || [], error: ""};
+      rmConvs = j.error ? {project: name, rows: [], error: j.error} : {project: name, rows: j.rows || [], error: "", unfound: j.unfound || {}};
     }catch(e){ if (rmConvs.project === name) rmConvs = {project: name, rows: [], error: "could not read your conversations: " + failWords(e)}; }
     if (resumeFor === name && !resumePick) placeResumeMenu();
   });
@@ -174,12 +174,15 @@ function agentTab(id, name, node, slot = 1){
 function agentRestart(name, n, several, agent, slot = 1){
   const p = (state?.projects || []).find(x => x.name === name);
   agent = agentOr(agent).id;
-  const last = p?.last_agents?.[agent], [mk, ek] = agentKept(agent);
-  // The conversation that slot is in, where its hooks have said;
-  // else the project's last, as before slots.
+  const [mk, ek] = agentKept(agent);
+  // The conversation that slot is in, as the server knows it (said at its
+  // start where it resumed one, and by its hooks with each prompt); one in
+  // none yet starts fresh. It fell back to the space's last conversation,
+  // which with two slots was the other slot's: a Restart joined it, or was
+  // refused as running there and the session was gone.
   const conv = mySlots(name).find(x => x.agent.id === agent && x.slot === slot)?.row?.claude?.conv;
   resumeFor = name;
-  resumePick = {project: name, sessionId: conv || last?.id || null, node: several ? n.id : "", slot,
+  resumePick = {project: name, sessionId: conv || null, node: several ? n.id : "", slot,
                 model: p?.yours?.[mk] || "", effort: p?.yours?.[ek] || "", agent,
                 restart: {id: n.id || "", name: n.name || "", several: !!several}};
   if (state) drawProjects(state.projects);
@@ -281,7 +284,9 @@ function resumeConversation(name, id, when, ev, agent = ""){
     const nid = (claudeNodes(p).length > 1 && live.row.node_id) || "";
     return launchAgent(agent, name, nid, "", "", "", live.slot);
   }
-  const slot = freeSlot(name, agent);
+  const {slot, held} = resumeSlot(name, agent, rmConvs.project === name ? (rmConvs.rows || []).find(r => r.id === id) : null);
+  if (held)
+    return notify(`${a.name} goes on with that conversation only where it was recorded, in your ${agentSlotName(a, held)} session, which is running: end it to resume this`, true);
   if (!slot)
     return notify(`every ${agentById(agent).name} session you may run on ${projLabel(name)} is running: end one to resume this`, true);
   // A conversation resumes in the agent it is with, and in no other:
@@ -291,14 +296,22 @@ function resumeConversation(name, id, when, ev, agent = ""){
   resumeFor = name;
   resumePick = null;
   rmConv = {project: name, id};
+  // ...and Start turned to that agent, since Resume lists the picked
+  // agent's conversations alone: left on another, the band would pick
+  // that one's newest in this one's place.
+  rmAgent = {project: name, agent};
   loadRmConvs(name);
   drawProjects(state.projects);
   syncResumeMenu();
-  // Nowhere to start it (placeResumeMenu found no Start agent on show):
-  // said, rather than a press that does nothing.
-  if (resumeFor !== name)
+  // Nowhere to start it (placeResumeMenu found no Start agent on show, or
+  // not this conversation's agent on the node picked, and turned Start to
+  // another): said, rather than a press that does nothing or starts
+  // another agent's conversation.
+  if (resumeFor !== name || rmAgent.agent !== agent){
+    if (resumeFor === name) closeResumeMenu();
     notify(agentInstall(p, a) ? `${a.product} is not installed on ${p.node_name || "this space's node"}: install it from the Library, then resume`
-      : "a session cannot start on this space now: its Start agent says why", true);
+      : `${a.name} is not on ${p.node_name || "this space's node"}, so its conversation cannot be resumed there`, true);
+  }
 }
 
 // The agent a send on a project reaches: the running session the server
@@ -532,15 +545,6 @@ function agentOffers(a, p){
   if (a.model_from === "router") return routerModels(p);
   return AGENT_MODELS[a.id] || {models: [], efforts: []};
 }
-// What a conversation goes on with, where the boxes above are another
-// agent's: its own agent, on that agent's kept model and effort, which the
-// dialog otherwise shows nowhere.
-function rmGoesOn(p, a){
-  const t = agentOffers(a, p), [mk, ek] = agentKept(a.id), cur = p.yours || {};
-  const said = (rows, v) => { const r = rows.find(x => (Array.isArray(x) ? x[0] : x) === v); return r ? (Array.isArray(r) ? r[1] : r) : ""; };
-  const model = said(t.models, cur[mk] || ""), effort = said(t.efforts, cur[ek] || "");
-  return `Goes on with ${a.name}${t.models.length ? ` on ${model || "its default model"}` : ""}${effort ? `, ${effort} effort` : ""}.`;
-}
 function rmStartOn(p, a){
   const t = agentOffers(a, p);
   if (!t.models.length && !t.efforts.length) return "";
@@ -713,26 +717,35 @@ function placeResumeMenu(){
     return startLine(a, list.length > 1 ? `<select id="rmAgentSel" aria-label="the coding agent to start">${optionList(list.map(x => [x.id, x.name]), a.id)}</select>` : "")
       + (can ? rmStartOn(p, a) : "");
   };
-  // Resume: your conversations here as one pulldown
-  // (a list of rows with a button each was the longest thing on the
-  // card), newest first, each said by its label, or its first words where
+  // Resume: your conversations here with the agent Start has picked, as
+  // one pulldown (a list of rows with a button each was the longest thing
+  // on the card), so the boxes above are the ones it goes on with; newest
+  // first, each said by its label, or its first words where
   // it has none, its agent and when; one press beside it, the picked one's
   // note under it (its first words where it has a label, or where they
   // were cut), and the way to all of them, in the notebook's Sessions view.
+  // A coding agent whose last turn here found no conversation where its
+  // pack says it keeps them: said under Resume, so its missing rows have a
+  // reason rather than the list being quietly short.
+  const unfoundLines = () => Object.entries(rmConvs.unfound || {}).map(([id, u]) =>
+    `<div class="rmfirst rmnote">${esc(agentOr(id).name)}'s conversations are not where its pack says (${esc(u.expected)}), so they cannot be listed or resumed here: its pack needs correcting.</div>`).join("");
   const convs = () => {
     if (rmConvs.project !== p.name || rmConvs.rows === null)
       return `<div class="rmstate">${rmConvs.error ? esc(rmConvs.error) : "Reading your conversations here…"}</div>`;
-    const ok = new Set(here().map(a => a.id));
+    const picked = here().find(a => a.id === rmAgent.agent);
     // One with nothing said in it and no label is not one to go on with (an
     // agent started and ended before a word): the Sessions view lists it.
-    const rows = rmConvs.rows.filter(r => ok.has(agentOr(r.agent).id) && (r.first || r.label));
-    if (!rows.length) return `<div class="rmstate">None yet: a conversation started here is kept to go on with.</div>`;
+    const rows = rmConvs.rows.filter(r => picked && agentOr(r.agent).id === picked.id && (r.first || r.label));
+    const allLink = () => `<button type="button" class="link rmall" data-rmall title="every conversation of yours on this space: read, label, keep or delete one">${
+        rmConvs.rows.length === 1 ? "Your conversation here" : `All ${rmConvs.rows.length} conversations`}</button>`;
+    if (!rows.length) return `<div class="rmstate">${picked ? `No ${esc(picked.name)} conversation here yet` : "None yet"}: one started here is kept to go on with.</div>${
+        rmConvs.rows.length ? allLink() : ""}`;
     if (rmConv.project !== p.name || !rows.some(r => r.id === rmConv.id)) rmConv = {project: p.name, id: rows[0].id};
     const r = rows.find(x => x.id === rmConv.id);
     const a = agentOr(r.agent), live = mine.find(x => x.row.claude?.conv === r.id);
     // Every slot of its agent taken: said in the press's place, not offered
     // and then refused on the press.
-    const full = !live && !freeSlot(p.name, a.id);
+    const to = live ? {slot: 0, held: 0} : resumeSlot(p.name, a.id, r), full = !live && !to.slot && !to.held;
     // Cut short enough that its agent and when still show in the closed
     // pulldown; the whole of the picked one's first words is under it.
     const CUT = 26;
@@ -743,11 +756,11 @@ function placeResumeMenu(){
     return `<div class="rmline rmconv"><span class="rmwho rmpick"><select id="rmConvSel" aria-label="the conversation to go on with">${rows.map(opt).join("")}</select></span>${
         live ? `<span class="rmsays rmin">running in ${esc(agentSlotName(live.agent, live.slot))}</span>`
         : full ? `<span class="rmsays rmin">every ${esc(a.name)} session you may run here is running</span>`
-             : `<div class="actbar rmacts"><button data-cv="${esc(r.id)}" data-cvagent="${esc(a.id)}" data-cvat="${esc(String(r.at))}" data-node="${esc(at(n))}" title="go on with this conversation">Resume</button></div>`}${
-        under ? `<div class="rmfirst${r.note ? " rmnote" : ""}">${esc(under)}</div>` : ""}${
-        !live && !full && a.id !== rmAgent.agent ? `<div class="rmfirst rmgoes">${esc(rmGoesOn(p, a))}</div>` : ""}</div>
-      <button type="button" class="link rmall" data-rmall title="every conversation of yours on this space: read, label, keep or delete one">${
-        rmConvs.rows.length === 1 ? "Your conversation here" : `All ${rmConvs.rows.length} conversations`}</button>`;
+        : to.held ? `<span class="rmsays rmin">goes on only in ${esc(agentSlotName(a, to.held))}, where it was recorded: end that session to resume this</span>`
+             : `<div class="actbar rmacts"><button data-cv="${esc(r.id)}" data-cvagent="${esc(a.id)}" data-cvat="${esc(String(r.at))}" data-node="${esc(at(n))}" data-slot="${to.slot}" title="go on with this conversation${
+                 to.slot > 1 ? esc(`, as ${agentSlotName(a, to.slot)}`) : ""}">Resume</button></div>`}${
+        under ? `<div class="rmfirst${r.note ? " rmnote" : ""}">${esc(under)}</div>` : ""}</div>
+      ${allLink()}`;
   };
   const facts = n && claudeNodeFacts(n);
   // Each line a dialog's field band, a group of them headed by a label as
@@ -768,7 +781,7 @@ function placeResumeMenu(){
         mine.length ? `<div class="field rmgroup"><label class="rmtitle">Yours here</label>${mine.map(runningLine).join("")}</div>` : ""}${
         n.where !== "node" ? `<div class="field"><div class="rmstate bad">${esc(n.why)}</div></div>`
           : `<div class="field rmgroup"><label class="rmtitle">Start</label>${startBand()}</div>
-             <div class="field rmgroup"><label class="rmtitle">Resume</label>${convs()}</div>`}`)
+             <div class="field rmgroup"><label class="rmtitle">Resume</label>${convs()}${unfoundLines()}</div>`}`)
     + `<div class="foot"><span class="sp"></span><button type="button" data-rmclose>Close</button></div>`;
   // The same menu as the one up already is left where it is:
   // drawn again on every poll, its buttons were replaced under the
@@ -823,7 +836,9 @@ function placeResumeMenu(){
   // A conversation picked to go on with, at once, in the lowest slot of its
   // agent free, on that agent's kept model and effort.
   m.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => {
-    const ag = agentOr(b.dataset.cvagent).id, slot = freeSlot(p.name, ag);
+    // Read again on the press: a session started since the band was drawn has taken a slot.
+    const ag = agentOr(b.dataset.cvagent).id, {slot, held} = resumeSlot(p.name, ag, (rmConvs.rows || []).find(r => r.id === b.dataset.cv));
+    if (held) return notify(`end your ${agentSlotName(agentById(ag), held)} session to resume this: it goes on only where it was recorded`, true);
     if (!slot) return notify(`every ${agentById(ag).name} session you may run here is running: end one to resume this`, true);
     startAgent(ag, p.name, b.dataset.cv, b.dataset.node, slot, ...kept(ag));
   });

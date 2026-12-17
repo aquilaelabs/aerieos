@@ -1,0 +1,35 @@
+{
+ "walk": "service-walk",
+ "rev": 1,
+ "agent": "model-router",
+ "at": "2026-12-15T04:05:28.070Z",
+ "aerieos": "0.9.0-dev.7446+a941a73",
+ "ok": true,
+ "steps": [
+  {
+   "name": "listed",
+   "ok": true
+  },
+  {
+   "name": "installed",
+   "ok": true
+  },
+  {
+   "name": "running",
+   "ok": true
+  },
+  {
+   "name": "use",
+   "ok": true
+  }
+ ],
+ "pack": {
+  "kind": "service",
+  "program": "router",
+  "installed": true,
+  "url": "",
+  "commit": "",
+  "path": "",
+  "bundled": "d8bdfad84608c3e4e260f1946d04f4113a2cbe50fd0eb52035cabf10bd25a499"
+ }
+}

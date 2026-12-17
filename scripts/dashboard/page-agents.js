@@ -30,12 +30,17 @@ function agentsAdopt(table){
     // Whether a session of it is refused while its account is signed out,
     // or starts and asks in its own terminal.
     heldSignedOut: !!r.held_signed_out,
+    // Whether its program goes on with a conversation only in the tree it
+    // was recorded in: Resume then picks that tree's slot (resumeSlot).
+    resumeSameTree: !!r.resume_same_tree,
     // Whether it has plugins of its own an account adds, and how what an
     // account added to it is changed, in its row's words.
     plugins: !!r.plugins, extras: r.extras || "",
     // Where Start's models are read (its own list, the space's router, or the
     // space's own dialog, whose pick the launcher reads and no argument
     // carries), and the keys this account's kept model and effort are under.
+    // Whether its program reads agent skills, so a space's packs give it theirs.
+    skills: !!r.skills,
     model_from: r.model_from || "list", kept: Array.isArray(r.kept) ? r.kept : [`${r.id}_model`, `${r.id}_effort`]})));
   for (const r of want){
     // A row whose models are its own list offers what it lists, none

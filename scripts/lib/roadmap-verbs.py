@@ -13,6 +13,7 @@ import sys
 import time
 
 import dash
+import histflags
 from say import SAY, EXIT_HELD, held as end_held, need
 
 _here = dash.beside(sys.argv[1])
@@ -284,25 +285,43 @@ elif op == "add" and "--from" in rest:
     if not src:
         print(f"{SAY} ERROR: --from needs the file after it, or - for stdin", file=sys.stderr); sys.exit(1)
     try:
-        doc = records.load(sys.stdin.read() if src == "-" else open(src, encoding="utf-8").read())
+        doc = records.read(src)
     except (OSError, ValueError) as e:
         print(f"{SAY} ERROR: {src}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("kind") not in (None, "roadmap"):
         print(f"{SAY} ERROR: {src} holds {doc['kind']} records, not roadmap items", file=sys.stderr); sys.exit(1)
     any_held = False
     for rec in doc.get("records") or []:
-        steps = [str(st.get("text") or "") for st in (rec.get("steps") or []) if isinstance(st, dict)]
+        # The steps that are steps, counted the one way for their words,
+        # details and targets: a step that was not a record shifted every
+        # detail after it onto the wrong step.
+        recs = [st for st in (rec.get("steps") or []) if isinstance(st, dict)]
+        steps = [str(st.get("text") or "") for st in recs]
         r = roadmap.add(proj, str(rec.get("text") or ""), by=SESSION, steps=steps, who=_who,
                         target=str(rec.get("target") or "")); need(r)
         if r.get("held"):
+            # Held: its details and step targets ride behind it, as aerie
+            # roadmap info on a held item does, where they were dropped.
+            h = r["held"]
+            ride = ([("info", {"item_id": h["number"], "text": str(rec["info"]), "who": _who},
+                      f"details on {R(h['number'])}")] if rec.get("info") else [])
+            for i, st in enumerate(recs):
+                if st.get("info"):
+                    ride.append(("info", {"item_id": h["number"], "text": str(st["info"]), "step": i, "who": _who},
+                                 f"details on step {i + 1} of {R(h['number'])}"))
+                if st.get("target"):
+                    ride.append(("target-step", {"item_id": h["number"], "step": i, "version": str(st["target"]), "who": _who},
+                                 f"step {i + 1} of {R(h['number'])} for {st['target']}"))
+            for verb, args, summary in ride:
+                need(pending.hold(proj, "roadmap", verb, args, summary, number=h["number"], after=h["id"]))
             print(held_line(r)); any_held = True; continue
         nid = r["item"]["id"]
         if rec.get("info"):
             need(roadmap.set_info(proj, nid, str(rec["info"]), by=SESSION, who=_who))
-        for i, st in enumerate(rec.get("steps") or []):
-            if isinstance(st, dict) and st.get("info"):
+        for i, st in enumerate(recs):
+            if st.get("info"):
                 need(roadmap.set_info(proj, nid, str(st["info"]), step=i, by=SESSION, who=_who))
-            if isinstance(st, dict) and st.get("target"):
+            if st.get("target"):
                 need(roadmap.set_step_target(proj, nid, i, str(st["target"]), by=SESSION, who=_who))
         print(f"added {R(nid)}: {r['item']['text']}" + (f" ({len(steps)} steps)" if steps else ""))
     if any_held:
@@ -317,15 +336,10 @@ elif op == "apply":
     # on words it did not see.
     if not rest:
         print("usage: aerie roadmap apply FILE|-", file=sys.stderr); sys.exit(1)
-    # Relayed, it runs on the controller: a file is the project's own, never
-    # one of the controller's (its parse error would show what it held).
-    if rest[0] != "-" and os.environ.get("AERIE_RELAYED"):
-        real, top = os.path.realpath(rest[0]), os.path.realpath(os.getcwd())
-        if not real.startswith(top + os.sep):
-            print(f"{SAY} ERROR: {rest[0]} is not a file in this space: give one inside it, or - for stdin",
-                  file=sys.stderr); sys.exit(1)
+    # Relayed, it runs on the controller: records.read takes the space's own
+    # files alone, as add --from does.
     try:
-        doc = records.load(sys.stdin.read() if rest[0] == "-" else open(rest[0], encoding="utf-8").read())
+        doc = records.read(rest[0])
     except (OSError, ValueError) as e:
         print(f"{SAY} ERROR: {rest[0]}: {e}", file=sys.stderr); sys.exit(1)
     if doc.get("as_of") is not None and int(doc["as_of"]) != int(as_of_now()):
@@ -412,7 +426,7 @@ elif op in ("rm", "remove"):
     if not rest:
         print("usage: aerie roadmap remove <n> [\"why it is going\"]", file=sys.stderr); sys.exit(1)
     n = ident(rest[0]); behind(n, None, None, None); fresh()
-    r = roadmap.remove(proj, n, by=SESSION, why=" ".join(rest[1:]),
+    r = roadmap.remove(proj, n, by=SESSION, why=histflags.reason(rest[1:]),
                     who=_who); need(r)
     print(f"removed {R(n)}; aerie roadmap restore {R(n)} puts it back")
 elif op == "restore":
@@ -479,6 +493,12 @@ elif op == "target":
         if not step.isdigit() or len(rest) < (2 if dot else 3):
             print(usage, file=sys.stderr); sys.exit(1)
         n = ident(head)
+        if dot:
+            # By the number it was first given, as the step verbs read N.M.
+            where = roadmap.resolve(proj, n, dot)
+            if where.get("error") or where.get("where") != "open" or where.get("index", -1) < 0:
+                sys.exit(f"{SAY} ERROR: {where.get('error') or f'{rest[0]} is not a step on an open item'}")
+            n, step = where["item"]["id"], str(where["index"] + 1)
         v = "" if rest[-1].lower() == "none" else rest[-1]
         if behind(n, None, None, None):
             sys.exit(0)
@@ -600,9 +620,24 @@ elif op == "step":
                   file=sys.stderr)
             sys.exit(1)
         return n - 1
-    # `N.M` names a step by its old number, parsed by the verb that
-    # takes it; everything else names the item first.
-    item = ident(srest[0]) if srest and not ("." in srest[0] and sub in ("mv", "move")) else None
+    # `N.M` names a step by the number it was first given, found
+    # where it is now (roadmap.resolve), so a run of step verbs on one item
+    # cannot drift when a removal shifts the positions after it; the words
+    # become the item and the step's place as it stands, and the verb reads
+    # them as it reads any. A plain `N M` is the place as shown now.
+    if srest and "." in srest[0] and sub != "add":
+        head, _, dot = srest[0].partition(".")
+        where = roadmap.resolve(proj, ident(head), dot)
+        if where.get("error"):
+            sys.exit(f"{SAY} ERROR: {where['error']}")
+        if where.get("where") != "open" or where.get("index", -1) < 0:
+            sys.exit(f"{SAY} ERROR: {srest[0]} is on a finished item, or names an item rather than a step: "
+                     f"aerie roadmap show {srest[0]} says where")
+        now_item, now_step = where["item"]["id"], where["index"] + 1
+        if where.get("moved") or str(now_step) != dot:
+            print(f"{srest[0]} is step {now_step} of {R(now_item)} now", file=sys.stderr)
+        srest = [str(now_item), str(now_step), *srest[1:]]
+    item = ident(srest[0]) if srest else None
     if sub == "add" and len(srest) >= 2:
         if behind(item, "step-add", {"item_id": item, "text": " ".join(srest[1:]), "who": _who},
                   f"a step on {R(item)}: {' '.join(srest[1:])}"):
@@ -622,7 +657,7 @@ elif op == "step":
         behind(item, None, None, None); fresh()
         r = roadmap.remove(proj, item,
                         step=step_index(srest[1]),
-                        by=SESSION, why=" ".join(srest[2:]), who=_who); need(r)
+                        by=SESSION, why=histflags.reason(srest[2:]), who=_who); need(r)
         # The steps after it move up a number, said so: a fold that
         # removed one then named the old numbers in nine reasons.
         left = len(next((x.get("steps") or [] for x in roadmap.items(proj) if x.get("id") == item), []))
@@ -668,14 +703,6 @@ elif op == "step":
             r = roadmap.step_mv(proj, item, step_index(srest[1]), to, position=pos, by=SESSION, who=_who); need(r)
             print(f"moved step {srest[1]} of {R(item)} to {R(to)}, its step {r['step'] + 1}; "
                   f"aerie roadmap show {R(item)}.{srest[1]} still finds it")
-    elif sub in ("mv", "move") and len(srest) >= 2 and "." in srest[0]:
-        head, _, dot = srest[0].partition(".")
-        item, to = ident(head), ident(srest[1])
-        pos = srest[2] if len(srest) > 2 and srest[2].isdigit() else None
-        behind(item, None, None, None); behind(to, None, None, None); fresh()
-        r = roadmap.step_mv(proj, item, step_index(dot), to, position=pos, by=SESSION, who=_who); need(r)
-        print(f"moved step {dot} of {R(item)} to {R(to)}, its step {r['step'] + 1}; "
-              f"aerie roadmap show {R(item)}.{dot} still finds it")
     elif sub in ("mv", "move") and len(srest) >= 3 and srest[2] in ("up", "down"):
         # The other half of restructuring a plan. Without it a session that
         # finds two steps in the wrong order can only delete and retype them,
@@ -732,6 +759,12 @@ elif op == "fold":
     if len(rest) < 3 or rest[1].upper() != "INTO":
         print("usage: aerie roadmap fold <n> INTO <m>[.<step>] [\"why\"]", file=sys.stderr); sys.exit(1)
     n = ident(rest[0]); head, _, dot = rest[2].partition("."); m = ident(head)
+    if dot.isdigit() and int(dot) >= 1:
+        # Step K by the number it was first given, as every N.M is read.
+        where = roadmap.resolve(proj, m, dot)
+        if where.get("error") or where.get("where") != "open" or where.get("index", -1) < 0:
+            sys.exit(f"{SAY} ERROR: {where.get('error') or f'{rest[2]} is not a step on an open item'}")
+        m, dot = where["item"]["id"], str(where["index"] + 1)
     behind(n, None, None, None); behind(m, None, None, None); fresh()
     r = roadmap.fold(proj, n, m, into_step=(int(dot) - 1 if dot.isdigit() and int(dot) >= 1 else None),
                      by=SESSION, who=_who, why=" ".join(rest[3:])); need(r)
@@ -765,39 +798,14 @@ elif op in ("history", "log"):
     # Narrowed on the way out, not on the way in: this is read by sessions as
     # often as by people, and a whole log pasted into a conversation costs
     # more context than the one line anybody wanted from it.
-    limit, since, find, i = 20, None, None, 0
-    while i < len(rest):
-        a = rest[i]
-        if a in ("-n", "--last") and i + 1 < len(rest):
-            limit = roadmap._int(rest[i + 1]); i += 2
-        elif a == "--all":
-            limit = None; i += 1
-        elif a == "--since" and i + 1 < len(rest):
-            # A day count, or a date. Both are things somebody types from
-            # memory; neither needs a library to read.
-            v = rest[i + 1]
-            n = roadmap._int(v.rstrip("d")) if v.rstrip("d").isdigit() else None
-            if n is not None:
-                since = int(time.time()) - n * 86400
-            else:
-                try:
-                    since = int(time.mktime(time.strptime(v, "%Y-%m-%d")))
-                except ValueError:
-                    print(f"{SAY} ERROR: not a date or a day count: {v}",
-                          file=sys.stderr); sys.exit(1)
-            i += 2
-        elif a in ("--find", "-f") and i + 1 < len(rest):
-            find = rest[i + 1]; i += 2
-        else:
-            print("usage: aerie roadmap history [-n N|--all] [--since 7d|YYYY-MM-DD] "
-                  "[--find TEXT]", file=sys.stderr)
-            sys.exit(1)
+    limit, since, find = histflags.read(rest, "roadmap history")
     h = roadmap.history(proj, limit=limit, since=since, find=find)
     if not h:
         print(f"nothing on {proj}'s list matches that")
     for e in h:
         when = time.strftime("%d %b %H:%M", time.localtime(e.get("at", 0)))
-        where = f" step {e['step'] + 1} of" if e.get("step") is not None else ""
+        where = (f" step {e['step'] + 1}" + (f" (R{e['sid'][0]}.{e['sid'][1]})" if isinstance(e.get("sid"), list) and len(e["sid"]) == 2 else "")
+             + " of") if e.get("step") is not None else ""
         print(f"  {when}  {dash.wrote(e):>6}  {e.get('act', ''):<11}"
               f"{where} {R(e.get('id'))}  {e.get('text', '')}")
         if e.get("was"):

@@ -40,15 +40,15 @@
  "shipped": {
   "probe": "graphics",
   "reports": "magick",
-  "rev": 2,
+  "rev": 4,
   "source": {
    "checksum": {
     "found": {
      "from": "github-asset"
     },
     "from": "pin",
-    "sha256": "5d1c9ffd43c82fb802d92cef8100055c612cd3e248d5a787c20079293a456e21",
-    "version": "v0.50.0"
+    "sha256": "e2a3e1fd663fe4d1bb9569b8080dd86115194a47cdf3462c98bdcb2f1c453bb8",
+    "version": "v0.51.0"
    },
    "download": {
     "bytes": 120000000,
@@ -60,14 +60,14 @@
       "from": "github-asset"
      },
      "platform": "linux/amd64",
-     "sha256": "68cca0053a8f82206e72400014f32f4b654e9807f45928a2325a1d14d695fb3a",
+     "sha256": "77cd33eca32b54057a507887b65587c8f30356b8816695f141cad3d9eddc7585",
      "to": "dl/magick.AppImage",
      "track": {
       "repo": "ImageMagick/ImageMagick",
       "resolver": "github-release"
      },
      "url": "https://github.com/ImageMagick/ImageMagick/releases/download/{version}/ImageMagick-{version}-x86_64.AppImage",
-     "version": "7.1.2-36"
+     "version": "7.1.2-38"
     },
     {
      "found": {

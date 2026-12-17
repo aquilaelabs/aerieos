@@ -128,12 +128,12 @@ def said_at(url, commit, sha256, folder, kind="pack", official=False):
 
 def _older(pin):
     """A pin as one of an entry's older pins is written: what moves with a
-    pin, its format said first and always. `pin` is a pin, or an entry
-    whose newest pin is meant."""
-    return {"format": packformat.of(pin), **{k: pin[k] for k in packformat.ENTRY_PIN if k in pin and k != "format"}}
+    pin, its format said first and always, and the proof of it where it
+    was walked. `pin` is a pin, or an entry whose newest pin is meant."""
+    return {"format": packformat.of(pin), **{k: pin[k] for k in (*packformat.ENTRY_PIN, "proof") if k in pin and k != "format"}}
 
 
-def entry_with(was, pin, own, tier, url, folder, topics=None, kinds=False):
+def entry_with(was, pin, own, tier, url, folder, topics=None, kinds=False, moved_pin=False):
     """(entry, said): the index's entry `was` (None for a new one) with
     `pin` placed by its pack format, and what that did to the pins it held,
     in a few words. `topics` says what it is about in the place of what
@@ -167,12 +167,31 @@ def entry_with(was, pin, own, tier, url, folder, topics=None, kinds=False):
     elif had is not None and fmt > had:
         older = [_older(was), *older]
         said = f"pack format {had} to {fmt}: its format {had} pin is kept as an older one"
-    entry = {**{k: v for k, v in was.items() if k != "older" and (not newest or k not in (*packformat.ENTRY_PIN, "kind", "agent"))},
+    # A coding agent is walked at every pin: its newest pin at another
+    # commit is unproven until it is walked itself, and the entry's proven
+    # pin (`proven`, the one an install without the dev switch stays on)
+    # stands. Anything else is walked when it is first added, and a later
+    # pin of it that is a moved pin alone (`moved_pin`: the scheduled
+    # job's, a newer version and what it is held to, nothing a person
+    # wrote) is held by what that move is held to (its publisher's
+    # checksum or signature, the waiting period, the scan): its proof goes
+    # with it, naming the commit that was walked (`of`), and the moved pin
+    # is the proven one. A recipe a person edited, or one written for
+    # another pack format, is walked.
+    moved = newest and was.get("commit") != pin.get("commit")
+    agent = full == "agent" or own.get("agent") is True
+    carried = ({**was["proof"], "of": was["proof"].get("of") or was.get("commit")}
+               if moved and moved_pin and not agent and fmt == had and isinstance(was.get("proof"), dict) else None)
+    entry = {**{k: v for k, v in was.items() if k != "older" and not (moved and k == "proof")
+                and (not newest or k not in (*packformat.ENTRY_PIN, "kind", "agent"))},
              # What the manifest gives an entry that it says once is its newest pin's manifest's.
              **({**pin, **own} if newest else {}),
              "name": own["name"], "url": was.get("url") or url, "path": folder, "tier": tier, "withdrawn": was.get("withdrawn") is True,
              **({} if was else {"added": time.strftime("%Y-%m-%d", time.gmtime())}), **({"topics": list(topics)} if topics else {}),
              **({"older": older} if older else {})}
+    if carried:
+        entry["proof"] = carried
+        entry["proven"] = _older(entry)
     return {k: entry[k] for k in (*ORDER, *sorted(set(entry) - set(ORDER))) if k in entry}, said
 
 

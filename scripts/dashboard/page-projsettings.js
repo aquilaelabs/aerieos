@@ -518,6 +518,8 @@ function rnSaveRelFiles(files, typed = null){
 // lists them, and every tool pack: a row each, ticked when its sessions may
 // use it. Fetched when the settings open; null until it has arrived.
 let rnToolsList = null;
+// The agent skills AerieOS ships, as the server names them: [{name, about}].
+let rnSkillsOwn = [];
 function rnLoadTools(p){
   return reading("rn.tools", async () => {
     rnToolsList = null;
@@ -529,23 +531,47 @@ function rnLoadTools(p){
     // A coding agent's pack is no toolchain to switch here: it follows the
     // space's Coding agents, under it.
     rnToolsList = (j.items || []).filter(i => (i.installed || i.pack) && i.pack?.kind !== "agent");
+    rnSkillsOwn = Array.isArray(j.skills_shipped) ? j.skills_shipped : [];
     rnFillTools();
   });
 }
+// What a pack's row calls it: a tool pack, one that also carries agent
+// skills, or a pack that is its skills alone, with how many.
+function rnPackSaid(pack){
+  const n = (pack.skills || []).length, skills = n === 1 ? "one agent skill" : `${n} agent skills`;
+  return n ? `tool pack with ${skills}` : "tool pack";
+}
+const RN_OWN_SKILLS = "aerie-skills";
 function rnFillTools(){
   const box = $("rnTools");
   if (!box || rnToolsList === null) return;
   const off = new Set(rnPrefWas.tc_off.split(",").filter(Boolean)), on = new Set(rnPrefWas.packs_on.split(",").filter(Boolean));
   const shipped = rnToolsList.filter(i => !i.pack).sort((a, b) => a.label.localeCompare(b.label));
-  const packs = rnToolsList.filter(i => i.pack).sort((a, b) => a.label.localeCompare(b.label));
+  // A pack that is its skills alone is a row of the skills' own list below.
+  const packs = rnToolsList.filter(i => i.pack && i.pack.kind !== "skills").sort((a, b) => a.label.localeCompare(b.label));
+  const skillPacks = rnToolsList.filter(i => i.pack?.kind === "skills").sort((a, b) => a.label.localeCompare(b.label));
   const row = (i, attr, ticked, sub) => lrow(i.name, i.label, sub, ticked).replace("<input ", `<input ${attr} `);
+  const added = i => `added by ${i.pack.by || "an administrator"}${i.installed ? "" : "; not installed on its node yet"}`;
   drawHTML(box, shipped.map(i => row(i, "data-shipped", !off.has(i.name), i.version || "installed"))
-    .concat(packs.map(i => row(i, "data-pack", on.has(i.name),
-      `tool pack, added by ${i.pack.by || "an administrator"}${i.installed ? "" : "; not installed on its node yet"}`))).join("")
-    || `<div class="hint">nothing is installed on its node yet</div>`);
+    .concat(packs.map(i => row(i, "data-pack", on.has(i.name), `${rnPackSaid(i.pack)}, ${added(i)}`))).join("")
+    || `<div class="hint">nothing is installed on its node yet: the Library installs toolchains and tool packs there</div>`);
+  // AerieOS's own agent skills, one row for all of them, each named: on
+  // for every space unless it is left unticked here, and kept among the
+  // toolchains left off under the name the server reads
+  // (skillsshipped.SWITCH). Then each skills pack, with its skills' names.
+  const names = ks => ks.map(k => k.name).join(", ");
+  const sbox = $("rnSkills");
+  if (sbox){
+    drawHTML(sbox, (rnSkillsOwn.length ? [row({name: RN_OWN_SKILLS, label: "AerieOS's own"}, "data-shipped", !off.has(RN_OWN_SKILLS), names(rnSkillsOwn))] : [])
+      .concat(skillPacks.map(i => row(i, "data-pack", on.has(i.name), `${names(i.pack.skills || []) || "no skill listed"}; ${added(i)}`))).join("")
+      || `<div class="hint">none yet: the Library's Skills shelf has them</div>`);
+    sbox.querySelectorAll("input").forEach(i => i.onchange = () => rnBars());
+  }
   box.querySelectorAll("input").forEach(i => i.onchange = () => rnBars());
   rnSpaceRelock();
 }
+// The rows of the two lists a space's toolchains and skills are switched in.
+function rnToolRows(attr){ return document.querySelectorAll(`#rnTools input[${attr}], #rnSkills input[${attr}]`); }
 
 // A list setting read off the Toolchains rows, in its saved order. A saved
 // name with no row (a pack since removed, a toolchain gone from the node)
@@ -567,7 +593,8 @@ function rnFillAgents(off = rnPrefWas.agents_off, dflt = rnPrefWas.agent_default
   drawHTML(box, agentsLive().map(a => lrow(a.id, a.name, a.product, !was.has(a.id))).join(""));
   // Which guards hold for which agent, said rather than implied.
   const g = $("rnAgentGuards");
-  if (g) drawHTML(g, agentsLive().map(a => `<div><b>${esc(a.name)}</b>: ${esc(AGENT_GUARDS[a.id] || "")}</div>`).join(""));
+  if (g) drawHTML(g, agentsLive().map(a => `<div><b>${esc(a.name)}</b>: ${esc(AGENT_GUARDS[a.id] || "")}${
+    a.skills ? "" : "; it is given no agent skills, its pack naming no folder it reads them from"}</div>`).join(""));
   // The one Start opens: an agent left ticked, the table's first first.
   const sel = $("rnAgentDefault");
   const offer = () => {
@@ -1078,14 +1105,23 @@ function rnDrawForms(){
         <label id="rnRouterLabel">Model router<span class="help" data-help="the router its Any model sessions call providers through, and the models it offers them; granted where the router lives, on its node's page, never here" tabindex="0">?</span></label>
         <div id="rnRouterSaid" class="sub"></div></div>`,
     // Which toolchains a session here may use: every one installed on
-    // the space's node, shipped ones on and tool packs off until ticked. One
+    // the space's node (a new node has none until the Library installs
+    // one), AerieOS's own on and tool packs off until ticked. One
     // left off is not on a session's PATH or in its view of the store, and
     // aerie refuses it by this setting's name. Filled by rnFillTools.
     tools: formBox({state: RN_STATE, fields: [
       `<div class="fcell fwide" id="rnToolsField">
         <label id="rnToolsLabel">Its sessions use<span class="help" data-help="what a session here has on its PATH and in its view of the toolchain store; one left off is not there for it, and aerie says this setting is why. A session started after the save takes it" tabindex="0">?</span></label>
         <div class="lbox" id="rnTools" role="group" aria-labelledby="rnToolsLabel"></div>
-        <div class="hint" id="rnToolsHint">Shipped toolchains start on and tool packs off: a pack an administrator adds reaches no space until it is ticked here. A coding agent is switched under Coding agents.</div></div>`]}),
+        <div class="hint" id="rnToolsHint">What is installed on its node. A toolchain AerieOS packages starts on; a tool pack an administrator added starts off, until it is ticked here.</div></div>`,
+      // The agent skills its sessions are given: AerieOS's own, on unless
+      // left unticked, and each pack that is its skills alone, off until
+      // ticked. A tool pack that also carries skills is a row above, and
+      // its one tick gives both. Filled by rnFillTools.
+      `<div class="fcell fwide" id="rnSkillsField">
+        <label id="rnSkillsLabel">Agent skills they are given<span class="help" data-help="a skill is a written procedure a coding agent loads when a task calls for it. Each is placed among the agent's own skills for this space's sessions alone, never in the space's files; where one disagrees with a house rule, the rule holds. A session started after the save takes it" tabindex="0">?</span></label>
+        <div class="lbox lnames" id="rnSkills" role="group" aria-labelledby="rnSkillsLabel"></div>
+        <div class="hint" id="rnSkillsHint">AerieOS's own start on, and a skills pack from the Library off until it is ticked here.</div></div>`]}),
     // The space's tree over FTPS from outside AerieOS (ftp.py), and
     // in an editor through this controller: on, how long, the port,
     // and each account's access, staged until Save. Set by an account with
@@ -1213,7 +1249,7 @@ const RN_LIST = {
   build: "commands, outputs, and what is kept", releases: "what a release waits for, and its files described",
   discord: "the server it builds out, and its bot",
   sees: "other spaces, shares, addresses",
-  tools: "the toolchains and tool packs its sessions use",
+  tools: "the toolchains, tool packs and agent skills its sessions use",
   files: "its files over FTP and in an editor", snapshots: "the days kept, and putting one back",
   sessions: "every account's sessions here, to end",
 };
@@ -2342,9 +2378,9 @@ function rnEnc(){
           // The rows are drawn once the node's toolchains have arrived;
           // until then the saved values stand, so an open is no change.
           tc_off: rnToolsList === null ? rnPrefWas.tc_off
-            : rnRowsList(rnPrefWas.tc_off, $("rnTools").querySelectorAll("input[data-shipped]"), i => !i.checked),
+            : rnRowsList(rnPrefWas.tc_off, rnToolRows("data-shipped"), i => !i.checked),
           packs_on: rnToolsList === null ? rnPrefWas.packs_on
-            : rnRowsList(rnPrefWas.packs_on, $("rnTools").querySelectorAll("input[data-pack]"), i => i.checked),
+            : rnRowsList(rnPrefWas.packs_on, rnToolRows("data-pack"), i => i.checked),
           agents_off: [...$("rnAgents").querySelectorAll("input:not(:checked)")].map(i => i.value).join(","),
           agent_default: $("rnAgentDefault")?.value || agentFirst()?.id || "",
           sees: $("rnSees").value.split(",").map(x => x.trim()).filter(Boolean).join(", "),

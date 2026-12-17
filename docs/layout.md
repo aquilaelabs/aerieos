@@ -141,7 +141,9 @@ scripts/
   lib/wiki-verbs.py              `aerie wiki`: a project's wiki pages, listed, shown, saved and removed under Agents may: Write the wiki
   lib/transcripts-verbs.py       `aerie transcripts`: the account's own conversations with each agent on a project, listed and printed
   lib/memory-verbs.py            `aerie memory`: the account's memories on a repository, kept for every coding agent, listed, read, added and forgotten
+  lib/undo-verbs.py              `aerie undo`: one change to the notebook taken back by its id
   lib/nb-history.py              `aerie history`: the notebook's logs merged
+  lib/histflags.py               the flags every notebook history verb takes (-n, --all, --since, --find), read one way
   lib/rules-verbs.py             `aerie rules`, except check
   lib/rules-check.py             `aerie rules check`: a rule's check command, run in this tree
   lib/tests-verbs.py             `aerie tests`: the registry verbs
@@ -169,6 +171,7 @@ scripts/
   lib/addresses.py               where an install asks the project for its releases, a release's files and the catalog: the site first and where each is kept behind it; the one list the agent's, the stick maker's and the installer's copies are held to
   lib/releasepub.py              config/aerieos-release.pub read one way, for the Enroll script, the build's signer and aerie lint: the key and its spare, or none and why
   lib/bundleparts.py             what a release ships in the bundle a node fetches, and the list of those files a release signs: the parts, their files without Python's bytecode, and one line a file with its sha256; read by the controller's bundle and tools/sign-agent.py
+  lib/skillsshipped.py           the agent skills AerieOS ships (config/skills), by name, and the one name a space's settings switch them off by: read the same on the controller and from a node's bundle
   startup.d/*.sh                 startup hooks
   dashboard/                     web dashboard: server.py (the routes, the transport and the gates, each handler one call
                                  into a module beside it); index.html (the markup); page-*.css (the stylesheet, a cascade layer a file);
@@ -182,6 +185,7 @@ scripts/
     tab-*.js                     one per document tab (Docker, Nodes, Clusters, Jobs, Schedules, nginx, Scanners, Storage, Library, a Library entry's own page, Installed, an installed thing's own page, Files, Toolchains, Agents, Emulator, Phone, Apps, Settings, Keys, Audit, Users, Profile, Findings, Projects)
     nb-*.js                      one per notebook view; nb-core.js is the notebook itself
     page-*.js                    one per part of the page that is neither: the state, the tabs, the panes and the dock, a project's rows, the polls, the bell, the doctor and the rest
+    page-packbuilder.js          the pack builder: its table of fields (held to packformat.KEYS by unit/test_packbuilder.py), its core (plain data in and out: the form's state, the pack's files, their zip, the pointer file) and its form, drawn with the page's own form parts; nothing of the dashboard is in it, since the website serves the same file, and unit/packbuilder-core.mjs runs it with node alone
     page-boot.js                 what runs as the page loads, a function a part, called in order by boot(), which index.html runs once every script is in
     static/                      the favicon set and the SVG marks the page draws
     vendor/                      xterm.js 5.5.0 and its fit addon 0.10.0 as npm publishes them, with xterm's MIT license, served by name under /vendor/
@@ -231,6 +235,7 @@ scripts/
     agentwords.py                what an agent's adapter says of how it is launched, held to its shape: the one reading of launch, the words beside it and where its hooks file lives, for every agent's manifest
     catalogrows.py               a shipped toolchain's recipe from the catalog when the catalog's is newer: its row from its official pack's manifest, held to the primitives this build carries, kept under the state and carried by the table in the shipped row's place and by the nodes' bundle as config/toolchains.catalog.json beside the shipped file
     packformat.py                the catalog's format number: the number this build reads, what each added, and the sentence an entry past it is refused with; what an entry's downloads are held to (a pin, a declared download, the keys it carries, an installer that keeps the network, what it asks a package manager for and the files a row carries) and the word for it, pinned, installer or open; an image reference with the digest it is pulled by, and a compose file's image lines read and written as text; the pins an index entry carries, its newest and the older ones it keeps for earlier formats, the entry as a build takes it, and the word an entry says of its downloads; unit/packformat/N keeps manifests of each
+    proofs.py                    the carried coding agents' proofs: a walk's result held to the pack's folder by its digest, which names are dev-only, and each carried agent's standing for the release gate (the release rule proofs)
     updates.py                   what an Update is, for the one dialog every Update press opens: the version on the node and the one served, what it interrupts there, and the entry's own history between the two, read at the pin the signed index names
     catalogmirror.py             the vetted catalog's mirror: an archive tools/catalog-mirror.py made, imported under Controller settings once its index is the maintainers', answering when the catalog does not and holding each pinned repository as a git bundle
     emulator.py                  everything behind the Emulator page: a node's Android system images
@@ -269,7 +274,9 @@ scripts/
     records.py                   the notebook's records whole as JSON, YAML or Markdown, and read back in
     bugs.py                      the bug tracker; `aerie bug` drives the same file
     notebook.py                  one batch over both of those, so half of one cannot exist
-    tracker.py                   what the roadmap and the bug tracker keep the same way: the file read, the log and its trim, a batch begun, committed or reverted, and the numbers handed out
+    tracker.py                   what the roadmap and the bug tracker keep the same way: the file read, the log and its trim, a batch begun, committed or reverted, the numbers handed out, and the undo of one change by its id
+    nbundo.py                    the one undo for a notebook part whose records are named (the rules, the design): an event's id, op and record as it stood, and putting it back
+    undo.py                      one undo across the notebook: a change found by its id (R-, B-, U-, D-, M-, W-) and taken back by its part, a session's under the space's dial
     pending.py                   what a session wants to add to the notebook, held for the operator
     ids.py                       one letter per notebook tab, so a number says which list it came from
     presence.py                  who else has a notebook open, in memory only
@@ -498,7 +505,23 @@ config/apk-signers               the certificates a release's Android app may be
 config/catalog.pub               the catalog maintainers' Ed25519 public key: what every install checks the catalog's index.sig against, with its spare on a second line
 config/github-known-hosts        GitHub's SSH host keys as GitHub publishes them: in the image, and what a start writes into the account's known_hosts in place of a scan of whatever answered
 config/catalog-floor             the oldest catalog index this release takes, one moment as an index says its own: an install that holds none yet refuses an index made before it; moved forward at a release, never back
+config/proofs/carried.json       the folders the carried coding agents and services are in, which of those are walked again for each release (the agents), the folder of the shipped toolchains' recipes, and the ones nobody has proven, each with its reason: an install offers those only with its dev features on; a walk's result for each proven agent or service is kept beside it as NAME.json (tools/proof/carried.py stamp)
+config/proofs/recipes.json       the catalog pin each shipped toolchain's recipe was taken from, the recipe's digest and that pin's proof, written by tools/packs-export.py --catalog DIR --take: a recipe edited since, or one from a pin nobody walked, is unproven
+config/proofs/uses.json          one real use of each toolchain and tool pack whose manifest carries no `use` of its own, and of each service (a hello world compiled and run, a file converted), which the pack walk runs in a session on the node after the install: what proves an entry beyond its own verify
+config/proofs/nginx.json         nginx's proof as this tree carries it, a service's: the walk, the build, the pack's digest and each step's verdict
+config/proofs/scanners.json      the scanners' proof, the same
+config/proofs/k3s.json           k3s's proof, the same
+config/proofs/model-router.json  the model router's proof, the same
+config/proofs/claude.json        Claude's proof as this tree carries it: the walk, the build it ran on, the pack's digest and each step's verdict, written by tools/proof/carried.py stamp
+config/proofs/codex.json         Codex's proof, the same
+config/proofs/copilot.json       Copilot's proof, the same
 config/aerieos-release.pub       AerieOS's release key, public half: what the Enroll script hands a node to pin, and what tools/sign-agent.py holds a build's key to; a second line names its spare; read by scripts/lib/releasepub.py alone, and aerie lint fails when it does not parse to one key or two
+config/skills/README.md          the agent skills AerieOS ships: what they are, how a session finds them, and that they are procedures, never rules
+config/skills/aerie-ask/SKILL.md       asking the person a decision that is theirs, so that one answer settles it
+config/skills/aerie-diagnose/SKILL.md  finding a bug's cause before changing code, and leaving it on the tracker
+config/skills/aerie-handoff/SKILL.md   leaving work so the next session picks it up without the conversation
+config/skills/aerie-plan/SKILL.md      turning a request into a roadmap item with every step to reach it
+config/skills/aerie-prove/SKILL.md     showing a change works where a person meets it, after its tests pass
 config/release-keys/README.md    where each publisher release key came from, and how one is refreshed
 config/release-keys/node.asc     the Node.js release team keys that sign each release SHASUMS256.txt
 config/release-keys/swift.asc    the Swift signing keys that sign each download
@@ -511,6 +534,17 @@ config/image-npm/               what the controller's image takes from npm, a fo
 config/templates/                briefing.md, assembled per session by preamble.py; nothing is copied into a project
 tools/kept-bundles.py           a backup, a move bundle and a sealed value written by a release's own code, kept under scripts/dashboard/unit/keptbundles/VERSION/ for every later build to open
 tools/readme-shots.mjs           the README's pictures (dashboard, notebook, nodes, toolchains, the phone's dashboard and terminal) from a running dashboard, normally the dev instance: default scheme, addresses scrubbed, nothing saved
+tools/proof/agent-walk.sh        walks one coding agent on a running install and says whether it is proven there: `URL AGENT SPACE`, the account by WALK_USER and WALK_PASS; prints each step, keeps the result file a proof records, and exits with the verdict
+tools/proof/agent-walk.mjs       the walk itself, a drive for `aerie capture shot`: a session starts, a hook of it is heard during a turn, its conversation resumed beside a running session lands in slot 2, the agent says it is in that slot's tree, each session ends; every step the outcome read back
+tools/proof/carried.py           the carried coding agents' proofs: lists each as proven, dev-only or unproven and why (exit 1 while one is unproven), and `stamp NAME RESULT.json` keeps a walk's result as config/proofs/NAME.json once it passed and was of this tree's own copy of the pack
+tools/proof/pack-walk.sh         walks one toolchain or tool pack on a running install: `[--fresh] URL NAME SPACE`; the Library lists it for the space's node, its own job installs it (after a removal with --fresh), the row says how its download was checked, and the uses its manifest carries (`use`, on the Library's row), or for an entry with none its use from config/proofs/uses.json, run in a shell there; prints each step and exits with the verdict
+tools/proof/pack-walk.mjs        that walk itself, a drive for `aerie capture shot`, writing the result file a proof keeps
+tools/proof/app-walk.sh          walks one Docker app of the catalog on a running install: `URL NAME SPACE`; the Library lists it and keeps it at its pin, New container makes a container from its panel, its Build brings it up, it is working as its manifest's `check` says to tell (asked for / on its ports where it carries none), and Remove takes it off again; prints each step and exits with the verdict
+tools/proof/app-walk.mjs         that walk itself, a drive for `aerie capture shot`, writing the result file a proof keeps
+tools/proof/service-walk.sh      walks one service a release carries on a running install: `[--fresh] URL NAME SPACE`; the Library lists it, its own Install deploys it where it is not there, its container runs and its use from config/proofs/uses.json passes (the scanners' is a run asked for now); prints each step and exits with the verdict
+tools/proof/service-walk.mjs     that walk itself, a drive for `aerie capture shot`, writing the result file a proof keeps
+tools/proof/catalog-point.mjs    points a dev instance at a test catalog (its address and the test key's public half) or back at the vetted one, and says what the index then is: a drive for `aerie capture shot`, for proving a catalog branch before it merges
+tools/proof/catalog-take.mjs     keeps each named pack at the pin the catalog in use serves and installs it on a space's node, as the Library's Update does: what a walk of a catalog pin needs first
 tools/sign-agent.py              the release's signatures over what a build sends its nodes: --keygen makes the key pair once, a release build signs the agent's digest and the list of the bundle's files (root's tools among them) into scripts/agent/agent.sig with the key from its secret, --check holds both to the committed public key, --digests prints what a tree would be signed as
 tools/cites-baseline.json       what aerie lint's cites check allows: each source file's count of tracker numbers and dated citations, which only falls (a file not named has none)
 tools/oldname-baseline.json     what aerie lint's names check allows: each file's count of the name the product had before, which only falls (a file not named has none)
@@ -597,7 +631,7 @@ docs/layout.md                   this list, held to the tree by aerie lint
 docs/screenshots/                the README's pictures, regenerated by tools/readme-shots.mjs, and the mark at 512px (mark-512.png) a release's page shows
 docs/start-here.md               the one page for somebody given an account on somebody else's AerieOS
 docs/journeys.md                 what a person does with AerieOS, walked for real, dated
-docs/sandbox-vm.md               the Docker sandbox VM: why, how, and pointing this at it
+docs/sandbox-vm.md               the sandbox VM a node usually is: why, making it, enrolling it, what is on it
 docs/nodes.md                    design: controller + nodes, homelab-default and enterprise-scalable
 docs/users.md                    design: accounts, roles, and what each one may reach
 docs/design-language.md          what the dashboard's surfaces owe each other: held by the

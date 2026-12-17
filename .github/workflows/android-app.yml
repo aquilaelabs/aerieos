@@ -171,10 +171,23 @@ jobs:
           set -o pipefail
           exec > >(tee -a "$CI_LOG") 2>&1
           echo "== Build the unsigned APK"
-          # --stacktrace: a plugin that cannot be resolved is said without why
-          # (the repository's status, a timeout) unless the chain is printed.
-          ./gradlew --no-daemon --console=plain --stacktrace assembleRelease \
-            -PbbVersion='${{ steps.v.outputs.semver }}' -PbbCode='${{ steps.v.outputs.code }}'
+          # A repository that refuses a runner for a moment reads to Gradle as
+          # a plugin that does not exist, and the stack trace names no cause.
+          # So a failed build is tried twice more after a pause, with --info,
+          # which prints each request and the status it met; what is fetched
+          # is held to gradle/verification-metadata.xml on every try.
+          build() {
+            ./gradlew --no-daemon --console=plain --stacktrace "$@" assembleRelease \
+              -PbbVersion='${{ steps.v.outputs.semver }}' -PbbCode='${{ steps.v.outputs.code }}'
+          }
+          build || {
+            for pause in 60 180; do
+              echo "::warning::the build failed; trying again in ${pause}s, with each request printed"
+              sleep "$pause"
+              if build --info --refresh-dependencies; then ok=1; break; fi
+            done
+            [ -n "${ok:-}" ]
+          }
           echo "apk=app/build/outputs/apk/release/app-release-unsigned.apk" >> "$GITHUB_OUTPUT"
 
       - name: Name it by the repository's version

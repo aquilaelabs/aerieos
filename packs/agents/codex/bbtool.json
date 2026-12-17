@@ -76,7 +76,9 @@
    "resume": {
     "args": [
      "resume",
-     "{id}"
+     "{id}",
+     "-C",
+     "{tree}"
     ],
     "store": {
      "find": "sessions",
@@ -154,12 +156,15 @@
     "--device-auth"
    ]
   },
+  "skills": {
+   "dir": ".agents/skills"
+  },
   "transcripts": {
    "dir": ".codex/sessions"
   }
  },
  "format": 7,
- "framework": "7.6",
+ "framework": "7.11",
  "install": {
   "fetch": [
    {

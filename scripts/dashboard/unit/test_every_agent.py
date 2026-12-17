@@ -16,7 +16,7 @@ from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DASH, TREE = os.path.join(HERE, ".."), os.path.join(HERE, "..", "..", "..")
-sys.path[:0] = [DASH, os.path.join(TREE, "scripts", "lib")]
+sys.path[:0] = [DASH, os.path.join(TREE, "scripts", "lib"), HERE]
 import agents  # noqa: E402
 import cmdreads  # noqa: E402
 import rules  # noqa: E402
@@ -150,6 +150,49 @@ class Reads(unittest.TestCase):
                      "python3 -c 'print(1)'", "sed -n 1p a", "FOO=1 ls", '"rm" a', "ls | xargs rm", "cat <(ls)", "cat a |", "uniq a b", "env", "tee x", "./cat a",
                      "/bin/cat a", "cat a 2> err", "cat a 2>/dev/nullx", "(ls)", "ls {a,b}", "cat 'a", "", "x" * 5000, "cat a # b", "awk 1 a", "file -C"):
             self.assertFalse(cmdreads.reads_only(line), line)
+
+
+class OwnHome(unittest.TestCase):
+    def test_a_path_read_under_the_agents_own_home_never_names_that_home_again(self):
+        for a in CARRIED:
+            errors = []
+            self.assertIsNotNone(toolpacks._pack_agent(a, copy.deepcopy(CARRIED[a]["agent"]), errors, official=True), (a, errors))
+        row = copy.deepcopy(CARRIED["codex"]["agent"])
+        home = row["hooks"]["home"]
+        row["hooks"]["file"] = home + "/hooks.json"
+        row["launch"]["trust"]["file"] = home + "/config.toml"
+        row["launch"]["resume"]["store"]["find"] = home + "/sessions"
+        errors = []
+        self.assertIsNone(toolpacks._pack_agent("codex", row, errors, official=True))
+        said = " ".join(errors)
+        for name in ("agent.hooks.file", "agent.launch.trust.file", "agent.launch.resume.store.find"):
+            self.assertIn(name + " is read under the agent's own home", said)
+        self.assertEqual(len(errors), 3, errors)
+
+
+class OwnFolder(unittest.TestCase):
+    def test_every_path_an_agent_names_is_inside_its_own_folder(self):
+        def said(change):
+            row = copy.deepcopy(CARRIED["codex"]["agent"])
+            change(row)
+            errors = []
+            self.assertIsNone(toolpacks._pack_agent("codex", row, errors, official=True), errors)
+            return " ".join(errors)
+        self.assertIn("agent.allow.file (.ssh/config) is outside", said(lambda r: r["allow"].update(file=".ssh/config")))
+        self.assertIn("agent.signin.flow.kept (.ssh/id_ed25519) is outside", said(lambda r: r["signin"]["flow"].update(kept=".ssh/id_ed25519")))
+        self.assertIn("agent.mcp.file (.claude.json) is outside", said(lambda r: r["mcp"].update(file=".claude.json")))
+        self.assertIn("agent.hooks.home (.ssh) is the agent's own folder", said(lambda r: r["hooks"].update(home=".ssh")))
+        self.assertIn("agent.hooks.home (.config) is the agent's own folder", said(lambda r: r["hooks"].update(home=".config")))
+        self.assertIn("agent.transcripts.dir (Documents/x) is the agent's own folder", said(lambda r: r["transcripts"].update(dir="Documents/x")))
+        for path, own in ((".codex/sessions", ".codex"), (".config/opencode", ".config/opencode"), (".local/share/opencode/x", ".local/share/opencode"),
+                          (".bashrc", ".bashrc"), (".ssh/config", ""), (".config", ""), ("bin/x", ""), (".aerie/x", "")):
+            self.assertEqual(toolpacks._own_folder(path), own, path)
+        # A file is inside the folder, never the folder's own name: .bashrc as
+        # both an agent's "folder" and its hooks file is refused.
+        out = {"hooks": {"file": ".bashrc"}, "transcripts": {"dir": ".bashrc"}}
+        self.assertTrue(any("agent.hooks.file (.bashrc) is outside" in e for e in toolpacks._own_folder_errors(out)))
+        # ...and the one file a program keeps beside its folder is its own.
+        self.assertEqual(toolpacks._own_folder_errors({"transcripts": {"dir": ".claude/projects"}, "mcp": {"file": ".claude.json"}}), [])
 
 
 class Names(unittest.TestCase):

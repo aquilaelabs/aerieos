@@ -125,9 +125,13 @@ def design_file():
 
 def save(rec, said):
     """Save a whole record, saying `said` once it lands."""
+    # With the revision it was read at, where it was read here (aerie design
+    # edit, or a file aerie design json printed): saved over by somebody
+    # else since, it is refused rather than put over their save.
     r = bbapi.call("/api/design", {"action": "save", "project": proj,
                                    "language": rec.get("language") or {},
-                                   "pages": rec.get("pages") or []})
+                                   "pages": rec.get("pages") or [],
+                                   **({"rev": rec["rev"]} if rec.get("rev") else {})})
     if not isinstance(r, dict):
         die("the controller answered something that is not a design")
     if r.get("error"):

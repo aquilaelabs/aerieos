@@ -104,6 +104,36 @@ def plan_now(agent):
         return ""
 
 
+def kept_at(agent, a):
+    """When the file this agent's sign-in is kept in was last written, in
+    whole seconds, or 0 where there is none to read (sealed and shut)."""
+    row = agentids.row(agent)
+    kept = str(((row.get("signin") or a.get("signin") or {}).get("flow") or {}).get("kept") or (row.get("signin") or {}).get("file") or "")
+    try:
+        return int(os.stat(os.path.join(os.environ.get("HOME") or "", kept)).st_mtime) if kept else 0
+    except OSError:
+        return 0
+
+
+def program_says(agent):
+    """The agent's own program's word on whether it is signed in (its row's
+    launch.signed_in.status), True or False; None where it has no such verb
+    or could not be asked."""
+    said = (agentids.row(agent).get("launch") or {}).get("signed_in") or {}
+    if not said.get("status"):
+        return None
+    try:
+        r = subprocess.run([str(w) for w in said["status"]], capture_output=True, text=True, timeout=20, check=False, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    out = (r.stdout or "") + (r.stderr or "")
+    if said.get("out_squeezed"):
+        return str(said["out_squeezed"]) not in "".join(out.split())
+    if said.get("out_starts"):
+        return not out.strip().lower().startswith(str(said["out_starts"]).lower())
+    return r.returncode == 0
+
+
 def tell(ll, agent, a):
     """One agent's sign-in here said to the controller, signed in or not,
     and to the person where this call is loud and about it. Whether it is
@@ -126,7 +156,18 @@ def tell(ll, agent, a):
         # so its row stops naming it.
         bbapi.call("/api/v1/claude-login", {**which, "signed_in": False, "node": NODE_ID})
         return False
-    w = bbapi.call("/api/v1/claude-login", {**which, "email": mine, "plan": plan, "signed_in": True, "node": NODE_ID})
+    # What the agent's own program said, where the launcher just asked it
+    # with the sign-in open (AERIE_LOGIN_REFUSED names the agent it said no
+    # for), and when the file the sign-in is kept in was last written: a
+    # sign-in the provider has stopped taking is still in the files.
+    more = {"kept_at": kept_at(agent, a)}
+    if agent == os.environ.get("AERIE_LOGIN_REFUSED", ""):
+        more["program"] = "no"
+    w = bbapi.call("/api/v1/claude-login", {**which, "email": mine, "plan": plan, "signed_in": True, "node": NODE_ID, **more})
+    # Marked refused there, and not by this call: the program is asked once,
+    # and its yes takes the mark off (a provider that refused for a moment).
+    if w.get("refused") and "program" not in more and program_says(agent) is True:
+        w = bbapi.call("/api/v1/claude-login", {**which, "email": mine, "plan": plan, "signed_in": True, "node": NODE_ID, **more, "program": "yes"})
     if w.get("error"):
         if about:
             warn(f"could not tell the controller about this machine's {name} login: {w['error']}")

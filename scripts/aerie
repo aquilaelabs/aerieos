@@ -153,7 +153,7 @@ aerie version bump major|minor|patch    move the target, if the policy allows it
                    must carry), after-release, discord.yml, and release.json,
                    where it asks to be held to a release rule by naming the
                    path the rule reads (upgrade_snapshots, catalog_floor,
-                   rehearsal). The places some of these were read from
+                   rehearsal, accounted, proofs). The places some of these were read from
                    before (tools/version-stamp, .release-files,
                    deploy/discord.yml) are still read
 aerie version init X.Y.Z  give this space (or --for DIR) its first VERSION
@@ -239,7 +239,8 @@ aerie changelog add "..." --cat NAME   log what a change means for the person us
                    (already here, now different), Deprecated (going away),
                    Removed (gone), Fixed (was wrong in a released version,
                    now right; --bug N says which bug, several by repeating
-                   it), Security (act on it
+                   it; --commit HASH names the commit a line is about where
+                   it is not the one the tree is on), Security (act on it
                    because of what it exposed). When two fit, the one a reader would look under;
                    something nobody using the product would notice gets no
                    entry, and neither does a fix to something no release has
@@ -519,7 +520,9 @@ aerie roadmap reopen N   put back one finished since the last release, for the s
 aerie roadmap shelve N   park one without dropping it; `mv N up|down` moves it
 aerie roadmap unshelve N [WHY]   ask for one back: held for a person on the space to approve
 aerie roadmap add "..." --step "..." --step "..."   an ordered group of steps
-aerie roadmap edit N "..."               reword one; `step add|edit|remove|done` for one step
+aerie roadmap edit N "..."               reword one; `step add|edit|remove|done|undone|info|mv` for one step,
+                                      named N M by its place now or N.M by the number it
+                                      was first given, which a removal before it does not shift
 aerie roadmap info N [M] "..."           add the technical details to one, or step M,
                                       under what is there (--replace sets them)
 aerie roadmap target N X.Y.Z             the release one is meant for (`none` clears); --target
@@ -548,7 +551,7 @@ aerie bug add "..."   report one (--sev, --area, --repro, ...); `note N`, `fix N
                    --repro, --reproduces always|sometimes|once|untried says how
                    often those steps showed it; --report N files diagnostics
                    report N with its words, area, repro and that answer
-aerie bug fix N [N...] "what fixed it" [--commit SHA]
+aerie bug fix N [BN...] "what fixed it" [--commit SHA]
                    close the bugs one commit fixed, after committing it: each
                    records the commit the space is on (or the ones --commit
                    names) as its Fixed in, which ties it to the changelog
@@ -619,7 +622,7 @@ aerie rules add NAME "..." [--files ...] [--words ...] [--doc PATH] [--check CMD
                    [--why "..."]: the reason behind it, kept for show and the tab, never sent
 aerie rules edit NAME "..." | remove NAME ["why"]            change or drop yours
 aerie rules check [NAME|--all]   run the checks of the rules whose files you changed
-aerie rules history   what has changed them, by either of you
+aerie rules history [-n N] [--since 7d] [--find TEXT]   what has changed them, by either of you, each with its id
 aerie rules pending   rules a session added that are waiting for your approval
 aerie rules audit [DAYS]   your conversations here over DAYS (7): the commands a rule
                    refuses, run or tried, and the code map asked against grep
@@ -655,7 +658,7 @@ aerie wiki save NAME FILE|- [--why "..."]   write a page whole, new or rewritten
                    wiki from a session, reading included. A page changed since the
                    save began is refused rather than overwritten
 aerie wiki remove NAME [--why "..."]   take a page out, under the same setting
-aerie wiki mv OLD NEW   rename one; aerie wiki history: the last changes
+aerie wiki mv OLD NEW   rename one; aerie wiki history [-n N] [--since 7d] [--find TEXT]: its changes, each with its id
 aerie transcripts     your own conversations on this space, from every coding agent
                    you use, each marked with its agent, newest first, as the
                    Profile page lists them (aerie -p NAME for one it reads)
@@ -680,6 +683,7 @@ aerie memory add NAME --type user|feedback|space|reference --about "one line" "w
                    save one, with its line in the index: a fact about one
                    repository on that repository
 aerie memory remove NAME   take one out
+aerie memory history [-n N] [--since 7d] [--find TEXT]   your memories' changes, each with its id
 aerie tests           the test registry: where the suite's time goes, slowest first
 aerie tests show KEY  one test: what it protects, what it exercises, its history
 aerie tests note KEY "..." [--how "..."]   what it protects, and what it really runs
@@ -688,7 +692,12 @@ aerie tests ingest [LOG]  record a run's real durations (AERIE_TEST_TIMING=1 out
 aerie tests drift     what the runner reported that this list does not, and back
 aerie tests flagged   the ones sitting on a round timeout rather than working
 aerie history         one search over the notebook's logs: roadmap, bugs, memory
-                   (`--find X`, `--since 7d`, `-n N`)
+                   (`--find X`, `--since 7d`, `-n N`), each change with its id
+aerie undo [EVENT]    take back one change to the notebook by that id (R- roadmap,
+                   B- bugs, U- rules, D- design, M- memories, W- wiki), put back
+                   as it stood; refused over a later change to the same thing.
+                   With none, this session's own newest change. An undo is a
+                   change with its own id, so it is undone the same way
 aerie roadmap history [-n N] [--since 7d] [--find TEXT]   what changed, narrowed
 aerie phone           what phone is connected, and what is waiting on you
 aerie phone run --why "..." -- adb args...
@@ -2790,11 +2799,18 @@ cmd_transcripts() {
 
 cmd_memory() {
     local verb="${1:-list}" proj
-    local use='aerie memory [list | show NAME | add NAME --type user|feedback|space|reference --about "one line" "what to remember" | forget NAME]'
-    case "$verb" in list|show|add|forget) ;;
+    local use='aerie memory [list | show NAME | add NAME --type user|feedback|space|reference --about "one line" "what to remember" | remove NAME | history]'
+    case "$verb" in list|show|add|forget|history) ;;
         *) die "$use" ;; esac
     proj="$(need_project)" || exit
     api_py --project "$proj" memory-verbs.py "$@"
+}
+
+cmd_undo() {
+    case "${1:-}" in -h|--help) python3 "$AERIE_LIB/undo-verbs.py" --help; return ;; esac
+    local proj
+    proj="$(need_project)" || exit
+    api_py --project "$proj" undo-verbs.py "$@"
 }
 
 cmd_brief() {
@@ -6818,7 +6834,7 @@ cmd_version() {
     # changelog's section for that dev build is rolled into a commit of its
     # own here and pushed first, through aerie git push, so the release
     # finds nothing left to roll and tags the very commit rehearsed.
-    if [ "$*" = rehearse ]; then
+    if [ "$*" = rehearse ] || [ "$*" = "rehearse --roll" ]; then
         local rolled
         # Everything the release would refuse, asked first: a green
         # rehearsal the tag then refuses is three quarters of an hour spent.
@@ -6826,8 +6842,19 @@ cmd_version() {
             api_py version-verbs.py "$py" "$proj" rehearse-check || return 1
         rolled="$(DASHBOARD_STATE="${DASHBOARD_STATE:-/config}" AERIE_WORKSPACE="$WORKSPACE" \
             python3 "$AERIE_LIB/version-verbs.py" "$py" "$proj" rehearse-roll)" || return 1
+        # A session on a node asks for the roll alone (the dispatch's
+        # `version rehearse`): the push is its own to make, through aerie
+        # git push with its person's credential, which a push from here
+        # has none of. What was rolled is its answer.
+        if [ "$*" = "rehearse --roll" ]; then
+            printf '%s\n' "$rolled"
+            return 0
+        fi
         if [ -n "$rolled" ]; then
-            ( cd "${AERIE_VERSION_TREE:-$WORKSPACE/$proj}" && cmd_git push ) \
+            # Named whole: a branch that follows another name upstream (one
+            # made from main) is refused by a bare push.
+            ( cd "${AERIE_VERSION_TREE:-$WORKSPACE/$proj}" \
+                && cmd_git push origin "HEAD:refs/heads/$(git branch --show-current)" ) \
                 || die "the changelog's section is committed here and was not pushed: aerie git push, then aerie version rehearse again"
         fi
     fi
@@ -7011,6 +7038,17 @@ if on_node && [ -z "${AERIE_RELAYED:-}" ]; then
                 case " $* " in *" -h "*|*" --help "*) ;;
                     *" release "*"--edit "*|*" --edit "*"release "*|*" release "*"--remove "*|*" release "*"--withdraw "*) cmd_version_edit "${@:2}"; exit $? ;; esac
             fi
+            # A rehearsal from a node is three asks of the controller: the
+            # checks and the changelog's roll, the push of that commit as
+            # this session's person (the controller's own push of it has no
+            # credential), then the rehearsal, which finds nothing to roll.
+            if [ "$*" = "version rehearse" ]; then
+                rolled="$(bb_relay version rehearse --roll)" || exit $?
+                if [ -n "$rolled" ]; then
+                    bb_relay git push origin "HEAD:refs/heads/$(git branch --show-current)" \
+                        || die "the changelog's section is committed here and was not pushed: aerie git push, then aerie version rehearse again"
+                fi
+            fi
             case "$AERIE_RELAY_VERBS" in
                 # The controller's answer IS this command's answer. It used to
                 # be `exit 0` whatever came back, so a refused roadmap edit, a
@@ -7076,6 +7114,7 @@ case "${1:-help}" in
     brief) shift; cmd_brief "$@" ;;
     transcripts) shift; cmd_transcripts "$@" ;;
     memory) shift; cmd_memory "$@" ;;
+    undo) shift; cmd_undo "$@" ;;
     design) shift; cmd_design "$@" ;;
     wiki) shift; cmd_wiki "$@" ;;
     rules)    shift; cmd_rules "$@" ;;

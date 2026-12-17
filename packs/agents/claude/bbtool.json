@@ -133,6 +133,7 @@
     "refused": "Invalid code",
     "url": [
      "https://claude.com/",
+     "https://claude.ai/",
      "https://console.anthropic.com/",
      "https://platform.claude.com/"
     ],
@@ -149,6 +150,9 @@
     "auth",
     "login"
    ]
+  },
+  "skills": {
+   "dir": ".claude/skills"
   },
   "state_from": "title",
   "title": {
@@ -168,7 +172,7 @@
   }
  },
  "format": 7,
- "framework": "7.6",
+ "framework": "7.11",
  "install": {
   "fetch": [
    {

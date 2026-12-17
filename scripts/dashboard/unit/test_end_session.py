@@ -42,6 +42,26 @@ class EndSession(unittest.TestCase):
         self.assertEqual(self.ran, [["tmux", "kill-session", "-t", "=claude-app"]])
         self.assertEqual(self.cut, [("claude-app", "")])
 
+    def test_the_owner_s_token_is_cut_with_their_last_session_and_kept_for_another_slot(self):
+        cut = []
+        with mock.patch.object(server, "tmux_sessions", lambda: [{"name": "claude-app"}, {"name": "u_0a1b2c3d~claude-app"}]), \
+                mock.patch.object(server, "node_tmux_sessions", lambda: self.there), \
+                mock.patch.object(server, "session_space", lambda n: "app"), \
+                mock.patch.object(server.repos, "project_of", lambda p: ""), \
+                mock.patch.object(server.users, "owner_uid", lambda: "u_owner"), \
+                mock.patch.object(server.users, "cut_session_tokens", cut.append):
+            self.there = [{"name": "claude-app~2", "node_id": "n_1"}]
+            server.cut_tokens_of("claude-app", "")
+            self.assertEqual(cut, [])                     # their slot 2 runs on
+            self.there = []
+            server.cut_tokens_of("claude-app", "")
+            self.assertEqual(cut, [[("app", "u_owner")]])  # another account's session holds nothing of theirs
+
+    def test_the_owner_s_second_slot_is_listed_for_a_member_of_its_space(self):
+        for name in ("claude-app", "claude-app~2"):
+            self.assertTrue(server._session_visible(name, "u_0a1b2c3d", ["app"], False), name)
+            self.assertFalse(server._session_visible(name, "u_0a1b2c3d", ["other"], False), name)
+
     def test_a_name_that_is_no_session_runs_nothing(self):
         r = self.end("claude-app", here=["claude-app2"])
         self.assertTrue(r["gone"])
