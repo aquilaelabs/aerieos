@@ -373,6 +373,24 @@ function rnReachNow(){
   return rnReachDraft.filter(e => e.addr).map(e => ({addr: e.addr, nodes: [...e.nodes].sort()}));
 }
 
+// What a link of this repository is doing, or why its last one stopped,
+// said in its Repository section, where Link was pressed: the job is the
+// poll's (state.project_job), which the Spaces list draws as a row of its
+// own, and a failure said only there was not said to whoever linked from
+// here. Read again whenever the job's poll lands (pJobSeen).
+function rnRepoJob(){
+  const el = $("rnRepoJob");
+  if (!el) return;
+  const j = state?.project_job || null;
+  const mine = !!rnFor && !!j && (j.name === rnFor || j.name === projLabel(rnFor)) && j.kind === "link";
+  const failed = mine && !j.running && !!j.error;
+  el.hidden = !(mine && (j.running || failed));
+  el.classList.toggle("bad", failed);
+  if (el.hidden) return;
+  if (failed) el.textContent = `The link did not finish: ${j.error}`;
+  else drawHTML(el, `Linking: ${esc(j.step || "starting")}<span class="dots"></span>`);
+}
+
 // A listbox row: a checkbox, the name, and a quiet note at the right.
 // `more` is {attr: its input's own attributes, cls: the row's own class,
 // press: markup between the name and the note (a row's one press)}.
@@ -1004,7 +1022,8 @@ function rnDrawForms(){
     repo: formBox({state: RN_STATE, foot: [`<button type="button" id="rnUnlink" class="danger lead" hidden>Unlink</button>`], fields: [
       // What its remote is, and Link to a git host where it has none.
       `<div class="fcell fwide" id="rnRepoSum" hidden><div class="setrow ctlrow"><span class="hint grow" id="rnRepoSay"></span>
-        <button type="button" id="rnRepoGo"></button></div></div>`,
+        <button type="button" id="rnRepoGo"></button></div>
+        <div class="hint" id="rnRepoJob" hidden></div></div>`,
       // A remote it can only read, and the way out of that: Allow pushes,
       // with a token the person keeps, one typed, or a deploy key, each tried
       // against the repository before anything is recorded.
@@ -1428,6 +1447,7 @@ function renameProject(name, mode = "all"){
     go.textContent = "Link to a git host";
     go.disabled = !gitMay;
     go.onclick = () => openLinkProject(name);
+    rnRepoJob();
   }
   // Unlink is at the Repository section's foot, apart from its Save: it is
   // about the remote, and it is the way a project moves from one host to

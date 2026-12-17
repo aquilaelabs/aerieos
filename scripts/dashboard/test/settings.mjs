@@ -591,6 +591,18 @@ await section("a project's settings live in its notebook", async () => {
       bar: [...document.querySelectorAll('.nbsettings details[data-sect="rn:repo"] .rnbar')].some(b => b.checkVisibility()) }));
     ok(!blank.length && /Linked to GitHub/.test(repo.say) && !repo.go && repo.fields === 'rnAuthField,rnTestField,rnAddrField,rnUnlink' && repo.bar,
        `...every section listed opens on something, Repository saying what its remote is over its credentials, its Save and Unlink (${blank.join(', ') || 'none blank'}; ${JSON.stringify(repo)})`);
+    // A link of this repository says what it is doing, and why it stopped, in this section, where Link is pressed.
+    const job = await page.evaluate(() => { const was = state.project_job, say = () => { rnRepoJob(); const e = $('rnRepoJob'); return [e.checkVisibility(), e.textContent, e.classList.contains('bad')]; };
+      const out = {};
+      state.project_job = { running: true, kind: 'link', name: rnFor, step: 'reading what the repository holds' }; out.going = say();
+      state.project_job = { running: false, kind: 'link', name: rnFor, error: 'GitHub has no repository at lab/alpha, and this cannot create one there' }; out.failed = say();
+      state.project_job = { running: false, kind: 'link', name: 'another-space', error: 'not this one' }; out.other = say();
+      state.project_job = was; out.after = say();
+      return out; });
+    ok(job.going[0] && /^Linking: reading what the repository holds/.test(job.going[1]) && !job.going[2]
+       && job.failed[0] && job.failed[1] === 'The link did not finish: GitHub has no repository at lab/alpha, and this cannot create one there' && job.failed[2]
+       && !job.other[0] && !job.after[0],
+       `...a link under way says its step there, one that failed says why in the error voice, and another space's says nothing (${JSON.stringify(job)})`);
   }
   await rnSect(page, 'yours');
   const one = await page.evaluate(() => [...document.querySelectorAll('.nbsettings details.rngroup')]

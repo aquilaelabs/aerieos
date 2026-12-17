@@ -236,6 +236,8 @@ function pJobSeen(j){
     if (was){ if (j.note) notify(`${j.name}: ${j.note}`); refresh(); }
   }
   if (state) drawProjects(state.projects);
+  // ...and a space's Settings, open on the repository being linked, says the same there.
+  rnRepoJob();
 }
 
 // `landed`, when given, runs as the read lands and before it is drawn.
