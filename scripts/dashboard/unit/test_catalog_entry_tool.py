@@ -275,6 +275,27 @@ class Scratch(unittest.TestCase):
         self.assertEqual(catalogentry.differs({**self.entry("zigzag"), "kind": "agent"}, self.url),
                          ["the entry says kind agent and its manifest toolchain"])
 
+    def test_a_skills_pack_s_entry_may_say_it_is_one(self):
+        kept = json.loads((ROOT / "scripts" / "dashboard" / "unit" / "packformat" / "8" / "dunnock.json").read_text())
+        self.put("packs/aerie/dunnock/bbtool.json", kept)
+        for k in kept["skills"]:
+            self.put(f"packs/aerie/dunnock/{k['path']}/SKILL.md", f"---\nname: {k['name']}\ndescription: one\n---\nwords\n")
+        self.commit("a pack of skills")
+        code, said = self.run_tool("--entry", "packs/aerie/dunnock", "--tier", "aerie")
+        self.assertEqual(code, 0, said)
+        # Until asked it says no word, as a release that held the word to a tool pack's reads it...
+        self.assertNotIn("kind", self.entry("dunnock"))
+        self.assertEqual(catalogentry.differs(self.entry("dunnock"), self.url), [])
+        # ...and once asked it says skills, which its Library card is shelved by before it is added, held to its manifest and kept.
+        code, said = self.run_tool("--entry", "packs/aerie/dunnock", "--kinds")
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.entry("dunnock")["kind"], "skills")
+        self.assertEqual(catalogentry.differs(self.entry("dunnock"), self.url), [])
+        self.run_tool("--entry", "packs/aerie/dunnock")
+        self.assertEqual(self.entry("dunnock")["kind"], "skills")
+        self.assertEqual(catalogentry.differs({**self.entry("dunnock"), "kind": "toolchain"}, self.url),
+                         ["the entry says kind toolchain and its manifest skills"])
+
     def test_an_entry_that_says_another_word_than_its_folder_is_said(self):
         self.run_tool("--entry", "packs/aerie/hexkit", "packs/apps/whoami", "--tier", "aerie")
         e = self.entry("hexkit")

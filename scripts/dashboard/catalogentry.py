@@ -149,7 +149,7 @@ def entry_with(was, pin, own, tier, url, folder, topics=None, kinds=False, moved
     was = was or {}
     full = own.get("_kind") or "pack"
     own = {k: v for k, v in own.items() if not k.startswith("_")}
-    if kinds or was.get("kind") in ("agent", "toolchain"):
+    if kinds or was.get("kind") in ("agent", "toolchain", "skills"):
         own = {k: v for k, v in own.items() if k not in ("kind", "agent")} | ({} if full == "pack" else {"kind": full})
     fmt, had = pin.get("format", 1), packformat.of(was) if was else None
     older = [dict(o) for o in was.get("older") or []] if not packformat.older_refused(was) else []
@@ -236,7 +236,7 @@ def differs(entry, url=""):
     # An entry that says what it is in the one word is held to it, and
     # need not carry the agent mark beside it.
     full = own.pop("_kind", "pack")
-    if entry.get("kind") in ("agent", "toolchain"):
+    if entry.get("kind") in ("agent", "toolchain", "skills"):
         own = {k: v for k, v in own.items() if k != "agent"} | {"kind": full}
         entry = {k: v for k, v in entry.items() if k != "agent"}
     for k in ("name", "kind", "agent", "maker"):
