@@ -19,7 +19,7 @@ from .base import back_note, selfcheck, test_lock_ready, trial_begin, trial_give
 from .controller import CA_PIN, KEY_PIN, Controller, address_ok
 from .stores import STATE_LOCK, console_said, load_state, pin_release, pin_spare, save_state, tc_root, use_scope
 from .toolchains import share_images, tc_replace
-from .sessnet import SessionNet
+from .sessnet import SessionNet, session_net_kept
 from .runners import RunnersMixin, runner_dirs
 from .census import Sampler, census
 from .jobs import Job
@@ -718,14 +718,9 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
             ft = r.get("ftp")
             if isinstance(ft, list):
                 self.ftp.want(ft)
-            sn = r.get("session_net")
-            if isinstance(sn, dict) and sn != self.state.get("session_net"):
-                self.state["session_net"] = {"on": bool(sn.get("on")),
-                                             "own": sn.get("own") if isinstance(sn.get("own"), dict) else {},
-                                             # ...and the containers': whether each project's
-                                             # are kept to their own network here, and the map.
-                                             "ctr_on": bool(sn.get("ctr_on")),
-                                             "ctr": sn.get("ctr") if isinstance(sn.get("ctr"), dict) else {}}
+            sn = session_net_kept(r.get("session_net"))
+            if sn is not None and sn != self.state.get("session_net"):
+                self.state["session_net"] = sn
                 save_state(self.state)
             # Published ports bound to 127.0.0.1 by default: the
             # controller's switch, kept in node.json, and applied on every

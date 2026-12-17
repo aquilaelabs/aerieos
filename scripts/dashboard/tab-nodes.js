@@ -39,6 +39,8 @@ let nodesPick = "";              // which node the tab is showing, "" until the 
 // the DOM because the tab repaints on every heartbeat: a field that lived
 // only in the row would lose its text every 25 seconds.
 const nodesConf = {};
+// A node's "its VMs may reach the LAN" tick as staged and not yet saved: {node id: true|false}.
+const ndVmLan = {};
 // When Update agent was pressed per node, so the button stays busy until the
 // agent comes back with the new digest (see renderNodesInto).
 const nodesUpdating = {};
@@ -817,8 +819,13 @@ function nodeFeaturesSection(n){
       // Where its VMs may go: the internet, the controller and
       // their own project's network, and the LAN only when ticked, inside
       // the row it is about.
-      (vm.installed ? `<label class="ndcap ndvmlan"><input type="checkbox" data-ndvmlan${n.config?.vm_lan ? " checked" : ""}${why ? " disabled" : ""}>
-        its VMs may reach this machine's LAN too</label>` : "")
+      // A setting: the tick stages, and the row's Save and Revert, asleep
+      // until the tick differs from what is saved, write it or put it back
+      // (ndVmLan keeps a tick not yet saved through a repaint).
+      (vm.installed ? `<label class="ndcap ndvmlan"><input type="checkbox" data-ndvmlan${(n.id in ndVmLan ? ndVmLan[n.id] : !!n.config?.vm_lan) ? " checked" : ""}${why ? " disabled" : ""}>
+        its VMs may reach this machine's LAN too</label>${
+        saveBar({save: "data-ndvmlansave", revert: "data-ndvmlanrevert", cls: "ndvmlanbar",
+                 state: n.id in ndVmLan ? "unsaved" : "", dead: !(n.id in ndVmLan)})}` : "")
       // A shared folder needs virtiofsd, which an install from before it did
       // not bring; installing again adds what is missing and keeps the rest.
       + (vm.installed && vm.virtiofs === false ? `<div class="sub">A VM's shared folder needs virtiofsd and VM host's wrapper for it, which are not all here yet.
@@ -3097,10 +3104,30 @@ function wireNodesTab(root){
       if (!j.error && j.waits) notify(`queued: ${j.waits}`);
       else if (!j.error && ahead) ndQueuedSay(nodeOf(id), ahead, named);
     }));
-    // Ticked on the click; a refusal takes the tick back and says why once.
-    box.querySelectorAll("[data-ndvmlan]").forEach(c => c.onchange = async () => {
-      const on = c.checked;
-      await drawNow(() => () => { c.checked = !on; }, () => postJSON("/api/v1/nodes", {action: "vm-lan", id, on}));
+    // The tick stages; Save writes it and Revert puts the tick back. A
+    // refusal says why and leaves the tick staged.
+    const lanBar = on => {
+      box.querySelectorAll("[data-ndvmlansave], [data-ndvmlanrevert]").forEach(b => { b.disabled = !on; });
+      box.querySelectorAll(".ndvmlanbar .state").forEach(st => { st.textContent = on ? "unsaved" : ""; });
+    };
+    box.querySelectorAll("[data-ndvmlan]").forEach(c => c.onchange = () => {
+      const saved = !!nodeOf(id)?.config?.vm_lan;
+      if (c.checked === saved) delete ndVmLan[id]; else ndVmLan[id] = c.checked;
+      lanBar(id in ndVmLan);
+    });
+    box.querySelectorAll("[data-ndvmlanrevert]").forEach(b => b.onclick = () => {
+      delete ndVmLan[id];
+      box.querySelectorAll("[data-ndvmlan]").forEach(c => { c.checked = !!nodeOf(id)?.config?.vm_lan; });
+      lanBar(false);
+    });
+    box.querySelectorAll("[data-ndvmlansave]").forEach(b => b.onclick = async () => {
+      if (!(id in ndVmLan)) return;
+      const on = ndVmLan[id];
+      busy(b, "Saving");
+      const j = await postJSON("/api/v1/nodes", {action: "vm-lan", id, on});
+      if (j.error){ notify(j.error, true); await loadNodes(); return; }
+      delete ndVmLan[id];
+      notify(on ? "Saved: its VMs may reach this machine's LAN" : "Saved: its VMs are kept off this machine's LAN");
       await loadNodes();
     });
     wireNodeConf(box, id);

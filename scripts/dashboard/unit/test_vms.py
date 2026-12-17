@@ -904,6 +904,25 @@ class Agent(unittest.TestCase):
         t = sn.sessnet_table()
         self.assertLess(t.index("@vms goto pass"), t.index("@local reject"))
 
+    def test_the_node_keeps_the_switch_that_lets_its_vms_onto_the_lan(self):
+        sn = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".sessnet"]
+        # What the controller sends is kept field by field: the LAN switch among them, which
+        # was dropped, so the VMs' table was never written with the LAN open whatever the page said.
+        said = {"on": True, "own": {"web": {"vmnets": ["10.232.0.0/24"]}}, "ctr_on": True, "ctr": {"web": {}}, "vm_lan": True}
+        kept = sn.session_net_kept(said)
+        self.assertEqual(kept, said)
+        self.assertIs(sn.session_net_kept({"on": True})["vm_lan"], False)
+        self.assertIs(sn.session_net_kept({"vm_lan": "yes"})["vm_lan"], False, "only the controller's true opens it")
+        self.assertIsNone(sn.session_net_kept(None))
+        # ...and every field a step reads off the node's state is one of the kept ones.
+        import inspect
+        import re
+        read = set(re.findall(r'state\.get\("session_net"\) or \{\}\)\.get\("([a-z_]+)"\)', inspect.getsource(sn)))
+        self.assertTrue(read and read <= set(kept), read - set(kept))
+        # With it kept, the table leaves the LAN open; without, the private ranges are dropped.
+        self.assertNotIn("192.168.0.0/16", self.av.vmnet_table([], lan=kept["vm_lan"]))
+        self.assertIn("192.168.0.0/16", self.av.vmnet_table([], lan=False))
+
     def test_the_screen_relay_takes_the_controller_s_signature_alone(self):
         sc = sys.modules[self.agent.Agent.__module__.rsplit(".", 1)[0] + ".screen"]
         key = sc.screen_key("bbn_secret")

@@ -427,6 +427,22 @@ def sessnet_hosts(sessions, own):
     return sorted(out)
 
 
+def session_net_kept(sn):
+    """What the node keeps of the controller's word on its networks (a
+    hello's `session_net`), or None for an answer that carries none: whether
+    each session is kept to its own project's network and what each project
+    owns here, the same of the containers, and whether this node's VMs may
+    reach its LAN. Every field a step reads is named here: one left out is
+    a switch the controller sets and this node never hears."""
+    if not isinstance(sn, dict):
+        return None
+    return {"on": bool(sn.get("on")),
+            "own": sn.get("own") if isinstance(sn.get("own"), dict) else {},
+            "ctr_on": bool(sn.get("ctr_on")),
+            "ctr": sn.get("ctr") if isinstance(sn.get("ctr"), dict) else {},
+            "vm_lan": sn.get("vm_lan") is True}
+
+
 def sessnet_vms(sessions, own):
     """(session address, VM network) for every session and every network its
     project's VMs are on here: a session reaches its own
