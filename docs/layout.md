@@ -515,6 +515,7 @@ config/proofs/model-router.json  the model router's proof, the same
 config/proofs/claude.json        Claude's proof as this tree carries it: the walk, the build it ran on, the pack's digest and each step's verdict, written by tools/proof/carried.py stamp
 config/proofs/codex.json         Codex's proof, the same
 config/proofs/copilot.json       Copilot's proof, the same
+config/proofs/grok.json            Grok's proof, the same
 config/aerieos-release.pub       AerieOS's release key, public half: what the Enroll script hands a node to pin, and what tools/sign-agent.py holds a build's key to; a second line names its spare; read by scripts/lib/releasepub.py alone, and aerie lint fails when it does not parse to one key or two
 config/skills/README.md          the agent skills AerieOS ships: what they are, how a session finds them, and that they are procedures, never rules
 config/skills/aerie-ask/SKILL.md       asking the person a decision that is theirs, so that one answer settles it
