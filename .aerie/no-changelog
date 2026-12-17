@@ -1,2 +1,3 @@
 # Commits that need no changelog line and why, until the next release (aerie changelog skip).
 22c6345 proof tooling and a walk's stamp: nothing in what an install runs
+05fdd9b the release's own bookkeeping: the catalog floor follows the index the catalog signed
