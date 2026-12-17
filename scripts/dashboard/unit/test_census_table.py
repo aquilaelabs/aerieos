@@ -449,6 +449,11 @@ class Table(unittest.TestCase):
         self.assertEqual(nodes.census_unknown({}), [])
         self.assertEqual(nodes.census_unknown(["cpu"]), [])
 
+    def test_a_node_that_reads_a_pack_s_skills_is_kept_saying_so(self):
+        self.assertEqual(nodes._census({"files": {"port": 7684, "skill": True}})["files"], {"port": 7684, "skill": True})
+        for said in ({"port": 7684}, {"port": 7684, "skill": "yes"}, {"port": 7684, "skill": 1}):
+            self.assertEqual(nodes._census({"files": said})["files"], {"port": 7684}, said)
+
     def test_every_agents_sealed_sign_in_is_kept(self):
         # The four shipped agents' and a pack's (claude and codex only,
         # so Grok's and Copilot's seals never reached a terminal's open).
