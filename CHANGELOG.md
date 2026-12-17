@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A space switches a pack's skills one at a time: in its settings, under Toolchains and skills, each skill is a row under its pack, AerieOS's own included, with what it is for and a tick. One left unticked is not given to the space's sessions and not named in their briefing; the rest of its pack is. Read beside one of AerieOS's own shows its text there (43fb561, 2ca5dcc, 9787481)
+
+### Changed
+
+- The About screen credits Matt Pocock's skills, which the Library's pack of them brings to a node (0c88e27)
+
 ## 0.9.0-dev.7528: 2026-12-16
 
 ### Fixed
