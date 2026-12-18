@@ -7,6 +7,7 @@
 - Install on any Library card asks first, saying what the entry is, who it is by and what installing does on that node; some cards started the install at once (8e45720)
 - An install used with no coding agent says nothing of one: the doctor counts the nodes answering instead of warning that none can run a session, and Machines, People and your profile leave out the coding-agent lines they showed empty (11fbd8c)
 - First run asks only for your first node; a space and a coding agent are offered after it, and your name and email for commits are asked in New space the first time they are missing (7a1830e)
+- A space's permissions for what is the space's (Add to roadmap, File bugs, Add rules, Add to the design, Write the wiki, Make VMs, Set schedules, Install a tool pack, Report AerieOS bugs, Use a lent PC) are one switch on the space; a repository sets apart only what acts on it: Fill in build and test, Run its container, Deploy to Kubernetes, Manage Discord, signing, releases, pushing and its git host. Upgrading: nothing to do. A repository's own setting for one of the space's is taken off and the space's stands; the Notifications page says once which went and what each was, to set on the space if it was meant. (4abcac0)
 
 ### Removed
 
@@ -27,6 +28,7 @@
 - A space's settings show what its VMs may hold whatever its Make VMs setting says; at Deny the limit was hidden, so one that a repository of the space was held to could not be raised (19c3c73)
 - A session in a space of several repositories is told each repository's own Agents may settings where they differ; it was told one repository's as the whole space's, and could say a thing was refused that another repository allowed (926c9ac)
 - Make VMs, Deploy to Kubernetes, Manage Discord and what a space's VMs may hold are kept when they are the only thing changed on a space; such a change was lost on save and read as the default again (3c6e3a2)
+- First run's Make it on a machine installed with its own system (not the AerieOS image) installs the storage tools first and then makes the pool; it was refused after the erase was confirmed, naming a Features section on another page, in a message that was gone in seconds (2c9352f)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
