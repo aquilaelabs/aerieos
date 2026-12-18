@@ -17,6 +17,7 @@
 - On a repository's settings, what the space's VMs may hold is shown as the space's with a press to its settings; numbers typed there were saved nowhere, and nothing said so (4624a5c)
 - Grok's first session on a new node no longer stops at 'Do you trust the contents of this directory?' with AerieOS's guards not yet running: the folder a session works in is trusted before it starts, as it is for the other agents (0b187ce)
 - ChatGPT (Codex) on a new node can start its sandbox: installing it installs bubblewrap, where every command asked to run outside the sandbox (0b187ce)
+- On Ubuntu 24.04 a coding agent's own sandbox can start: the node's agent gives bubblewrap the AppArmor profile that newer Ubuntu releases ship, where that system held it back and ChatGPT (Codex) asked to run every command outside its sandbox (6a2c91e)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
