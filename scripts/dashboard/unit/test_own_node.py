@@ -175,6 +175,20 @@ class TheDoctorSaysTheWall(unittest.TestCase):
         mint(self.state, "box1")
         self.assertNotIn("box1", self.doctor().split("can run a session")[-1])
 
+    def test_an_install_used_without_agents_or_spaces_is_told_nothing_of_sessions(self):
+        import json
+        self.report({"sessions": False, "why": ""})
+        out = self.doctor()
+        self.assertIn("[ok]   1 node answering (nas)", out)
+        self.assertNotIn("can run a session", out)
+        # With a coding agent kept and a space to work on, a node that cannot
+        # hold a session is what it was: a warning.
+        with open(os.path.join(self.state, "toolpacks.json"), "w", encoding="utf-8") as f:
+            json.dump({"packs": {"codex": {"manifest": {"kind": "agent", "agent": {"command": "codex"}}}}}, f)
+        with open(os.path.join(self.state, "projects.json"), "w", encoding="utf-8") as f:
+            json.dump({"alpha": {}}, f)
+        self.assertIn("[warn] no node can run a session", self.doctor())
+
 
 class TheProvisionerBesideAController(unittest.TestCase):
     def test_the_flag_keeps_docker_from_the_job_account_and_the_stamp_off(self):

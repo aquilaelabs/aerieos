@@ -61,6 +61,28 @@ def prefs():
     print(((ps.get(key) or {}).get("node") if key else "") or (ps.get(args[0]) or {}).get("node") or "")
 
 
+def _json(name):
+    try:
+        return json.load(open(os.path.join(os.environ["DASHBOARD_STATE"], name)))
+    except Exception:                                                # noqa: BLE001
+        return {}
+
+
+def has_spaces():
+    """Whether any space is there: a commit identity and a session are
+    what working on one asks for, and an install used without any (a NAS)
+    is told nothing about either."""
+    return bool(_json("projects.json"))
+
+
+def agents_kept():
+    """Whether any coding agent's pack is kept on this controller."""
+    packs = _json("toolpacks.json").get("packs") or {}
+    return any(isinstance(r, dict) and ((r.get("manifest") or {}).get("agent") or (r.get("manifest") or {}).get("pack_agent")
+                                        or (r.get("manifest") or {}).get("kind") == "agent")
+               for r in packs.values())
+
+
 def identity():
     try:
         d = json.load(open(os.path.join(os.environ["DASHBOARD_STATE"], "users.json")))
@@ -73,6 +95,8 @@ def identity():
     n, m = sum(1 for u in us.values() if has(u)), len(us)
     if not m:
         print("  [skip] no accounts yet")
+    elif not has_spaces():
+        print("  [skip] no space yet: a commit identity is asked for when one is worked on")
     elif n == m:
         print(f"  [ok]   every account has a commit identity ({m})")
     elif n:
@@ -101,11 +125,18 @@ def node():
     live = [n["name"] for n in rows
             if n["kind"] == "agent" and n["state"] == "online" and n.get("live") is not False
             and ((n.get("reported") or {}).get("session") or {}).get("up")]
+    answering = [n["name"] for n in rows
+                 if n["kind"] == "agent" and n["state"] == "online" and n.get("live") is not False]
     if live:
         print(f"  [ok]   {len(live)} node{'' if len(live) == 1 else 's'} can run a session "
               f"({', '.join(live[:4])})")
+    elif answering and not (agents_kept() and has_spaces()):
+        # Sessions are a coding agent's on a space: with neither, a node
+        # that answers is all there is to say.
+        print(f"  [ok]   {len(answering)} node{'' if len(answering) == 1 else 's'} answering "
+              f"({', '.join(answering[:4])})")
     else:
-        print("  [warn] no node can run a session, and this container carries no Claude Code")
+        print("  [warn] no node can run a session")
         print("         enroll one on the Nodes page, or wait for one to come back: a node")
         print("         that has just restarted or updated its agent is back in a minute")
     for n in rows:

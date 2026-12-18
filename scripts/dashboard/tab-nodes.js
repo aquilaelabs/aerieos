@@ -1084,8 +1084,9 @@ function nodeSessionsSection(n){
     .map(([p, k]) => p ? `${k} on ${projLabel(p)}` : `${k} elsewhere`).join(", ");
   const facts = factGrid([
     ["Sessions", host ? "none: it hosts containers only" : ready ? `run as ${se.user || "?"}` : ""],
-    ["Coding agents", ready ? (agents.map(a => `${a.product} ${a.version}`).join(", ")
-      || "none installed yet: a session cannot start until one is") : "", agents.length ? null : {cls: "bad"}],
+    // None installed is a node used without one (a NAS), not a fault: the
+    // row is left out rather than red.
+    ["Coding agents", ready ? agents.map(a => `${a.product} ${a.version}`).join(", ") : ""],
     ["You are signed in to", agents.length ? (signed.map(a => a.name).join(", ") || "none of them") : "",
      {cls: `ndagents${signed.length ? "" : " warn"}`}],
     ["Each session", ready && iso ? (iso.sessions ? "sees only its own space" : "can read other spaces") : ""],

@@ -114,7 +114,7 @@ function renderProfileInto(i){
     // Your shares, a machine install's alone, comes with its answer.
     drawHTML(d.list, skTpl(skSplit([["Who you are", PROFILE_SAYS.you], ["What you may do", PROFILE_SAYS.may],
       ["Password", PROFILE_SAYS.password], ["Two-factor sign-in", PROFILE_SAYS.twofactor], ["Your key store", PROFILE_SAYS.mykey],
-      ["Uses of your tokens", PROFILE_SAYS.uses], ["Your coding agents", PROFILE_SAYS.agents], ["Your terminal", PROFILE_SAYS.terminal],
+      ["Uses of your tokens", PROFILE_SAYS.uses], ...(AGENTS.length ? [["Your coding agents", PROFILE_SAYS.agents]] : []), ["Your terminal", PROFILE_SAYS.terminal],
       ["Where the bell reaches you", PROFILE_SAYS.reach], ["Signed in as you", PROFILE_SAYS.devices]], "Who you are", PROFILE_FIELDS.map(([, label]) => fld(label)).join("") + fld("Your time zone"),
       pageHead({title: GHOST, line: [{value: GHOST, label: ""}]}))));
     return;
@@ -191,6 +191,9 @@ const PF_AGENT_COLS = [{label: "Agent"}, {label: "Node", w: "minmax(0,.8fr)"}, {
 // block is drawn only for a flow the server started there.
 const pfAgentNode = r => ({id: r.node, name: r.node_name, state: "online", live: true, reported: {session: {up: true}}});
 function profileAgentsSection(){
+  // An install with no coding agent (one used as a NAS) has no such
+  // section at all, rather than an empty one telling it to get one.
+  if (!AGENTS.length) return "";
   const rows = profile?.agent_signins || [];
   const on = rows.filter(r => agentOn(r.agent, r.node)).length;
   const lg = state?.signin || {};
