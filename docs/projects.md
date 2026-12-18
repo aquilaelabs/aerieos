@@ -63,12 +63,17 @@ dials that need no code (Run its container, Make VMs, Install a tool pack,
 Report AerieOS bugs, Use a lent PC). On a space with repositories the same
 dialog holds what is the space's as a whole, and says that git, build and
 test, file access and snapshots are each repository's, in its notebook's
-Settings view. The dialog's Agents may dials are the space's defaults:
-every repository in it inherits each one until its own notebook's
-Permissions view sets it apart, where each dial's first choice reads "as
-the space (deny)" with the inherited word, which is what a new repository
-starts on; picking a value there is that repository's override alone, and
-picking "as the space" gives it back. Add repository on the card makes a
+Settings view. The dialog's Agents may dials are the space's. A session runs in its
+space and works in every repository of it, so a dial for something of the
+space's (the notebook's, Make VMs, Manage Discord, Set schedules, Install a
+tool pack, Report AerieOS bugs, Use a lent PC) is one switch: a
+repository's Permissions view shows it as the space has it, and a change
+made there is the space's. Only what acts on one repository (Fill in build
+and test, Run its container, Deploy to Kubernetes, signing, releases,
+pushing and its git host) may be set apart there: its first choice reads
+"as the space (deny)" with the inherited word, which is what a new
+repository starts on; picking a value is that repository's override alone,
+and picking "as the space" gives it back. Add repository on the card makes a
 space with no repository a coding space; Delete space removes its
 folder with it.
 
