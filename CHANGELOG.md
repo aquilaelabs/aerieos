@@ -8,6 +8,7 @@
 - A link to a git host that fails says why in the repository's Settings, where Link was pressed, and says what it is doing while it runs; the reason was shown only on the Spaces list (c85e981)
 - A node's switch that lets its VMs reach the LAN works: the node's agent left it out of what it kept from the controller, so a VM never reached the LAN whatever the page said. The tick is staged and the row has Save and Revert, where it wrote on the click (ef227ec)
 - Linking a repository to a git host with an access token works, and so does a clone by one: git was handed nothing to sign in with and the link stopped at 'could not read Username' (b80239e)
+- A machine whose own sign-in account is called builder, as a VM AerieOS makes and many a cloud image have, becomes a node that runs sessions: the installer takes the next free name for the session account and says so, where the node enrolled with none and every coding agent's install was refused (d7b4367)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
