@@ -859,14 +859,12 @@ function rnFillPrefsRest(p){
   fieldDial("schedules", GATE_MODES);
   fieldDial("installpacks", GATE_MODES).closest(".fcell").hidden = state?.can?.curate === false;
   rnVmCapsSet(rnVmCapsOf(p));
-  // What its VMs may hold, only where it may make VMs at all.
-  // ...sliding in and out as the dial moves, and put where it belongs as
-  // the settings are drawn.
-  const vmsCaps = (slide = true) => {
-    const g = $("rnGateVms"), v = g.value === "inherit" ? g.dataset.inherit : g.value;
-    showBlock($("rnVmCapsRow"), !(state?.can?.["vms-write"] === false || v === "deny"), slide);
-  };
-  if (!$("rnGateVms").dataset.capsWired){ $("rnGateVms").dataset.capsWired = "1"; $("rnGateVms").addEventListener("change", () => rnVmCapsShown()); }
+  // What its VMs may hold, wherever this account may change VMs at all.
+  // Never by the Make VMs dial: the limit holds whoever makes them, a
+  // person on the VMs page included, and a space whose own dial is Deny
+  // while one of its repositories sets it apart had no place to raise the
+  // limit that repository's VMs are held to (the operator, 18 Dec).
+  const vmsCaps = (slide = true) => showBlock($("rnVmCapsRow"), state?.can?.["vms-write"] !== false, slide);
   rnVmCapsShown = vmsCaps;
   vmsCaps(false);
   rnDrawPrefs();
@@ -957,8 +955,8 @@ function rnDrawForms(){
         rnGate("rnGateSched", "Set schedules", "putting a rebuild of its container or a deploy on a timetable, from a session, each run held to that action's own setting"),
         rnGate("rnGatePacks", "Install a tool pack", "installing a toolchain, or a tool pack from the vetted catalog, on a session's node, from a session"),
         rnGate("rnGatePc", "Use a lent PC", "asking a person's Windows PC to run its lent verbs, from a session")]},
-      // What its VMs may hold in all, whoever makes them, shown
-      // where it may make VMs at all (rnVmCapsShown).
+      // What its VMs may hold in all, whoever makes them: shown whatever
+      // the dial above says (rnVmCapsShown).
       {head: "Its VMs may hold", says: "In all, whoever makes them: a VM that would pass one is refused with the limit named. Each node also keeps 2 GB of memory and 10 GB of disk for itself.",
        attrs: `id="rnVmCapsRow" data-own-show`, fields: [
         formField("rnVmCount", "VMs", `<input id="rnVmCount" type="number" min="0" max="64" step="1" inputmode="numeric">`, {short: true}),

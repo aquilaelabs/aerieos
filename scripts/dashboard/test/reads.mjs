@@ -379,7 +379,14 @@ await section("What every repository of a space shares is the space's", async ()
   });
   await settled(page);
   const space = await page.evaluate(key => {
-    const space = { title: $('rnTitle').textContent, bands: document.querySelectorAll('.rnspaceband').length, nodeLocked: !!$('rnNode').dataset.spacelock, key };
+    // ...the limit on its VMs among them, whatever its own Make VMs dial
+    // says: at Deny the row was hidden, with a repository set apart to
+    // Auto held to a limit nobody could reach.
+    $('rnGateVms').value = 'deny'; $('rnGateVms').dispatchEvent(new Event('change', { bubbles: true }));
+    const row = $('rnVmCapsRow');
+    const space = { title: $('rnTitle').textContent, bands: document.querySelectorAll('.rnspaceband').length, nodeLocked: !!$('rnNode').dataset.spacelock, key,
+                    capsAtDeny: $('rnGateVms').value === 'deny' && !row.hidden && getComputedStyle(row).display !== 'none'
+                      && [...row.querySelectorAll('input')].filter(x => !x.disabled).length === 4 };
     $('rnmodal').hidden = true;
     return space;
   }, key);
@@ -387,7 +394,7 @@ await section("What every repository of a space shares is the space's", async ()
   ok(got.repo.sees.band && got.repo.sees.live === 0 && got.repo.node && !got.repo.nodeLive && got.repo.build
      && got.repo.caps && got.repo.capsLive === 0,
      `a repository's settings draw the space's as the space's, dead, with a press to its dialog, and its own live (${JSON.stringify(got.repo)})`);
-  ok(got.space.bands === 0 && !got.space.nodeLocked && / settings$/.test(got.space.title),
+  ok(got.space.bands === 0 && !got.space.nodeLocked && / settings$/.test(got.space.title) && got.space.capsAtDeny,
      `...and the press opens the space's own dialog, where they are live (${JSON.stringify(got.space)})`);
 });
 // ...and the space's dialog says under a dial which repository sets it
