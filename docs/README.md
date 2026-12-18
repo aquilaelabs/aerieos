@@ -1,10 +1,8 @@
 # AerieOS documentation
 
-AerieOS is your own server, with coding agents that keep working after you
-close the tab: open a space from any browser and Claude Code, Codex CLI,
-Copilot CLI, Grok Build or any model through OpenCode starts on a machine you
-own, already briefed; underneath is a real home server, your disks, shares,
-apps and VMs in the same dashboard. The **controller** serves this dashboard and keeps every space's plan, bugs
+AerieOS is your own server: your disks, shares, apps and VMs in one
+dashboard, and coding agents that keep working after you close the tab once
+you add one from the Library. The **controller** serves this dashboard and keeps every space's plan, bugs
 and rules; the machines it enrolls, the **nodes**, do the work: the agents'
 sessions, builds, tests, CI, Android emulators, containers and VMs. On a
 machine of its own it runs the storage too. These

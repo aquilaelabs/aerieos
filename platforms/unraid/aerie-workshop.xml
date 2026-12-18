@@ -9,7 +9,7 @@
   <Support>https://github.com/aquilaelabs/aerieos/issues</Support>
   <Project>https://github.com/aquilaelabs/aerieos</Project>
   <Overview>
-An AI workshop for coding agents (Claude Code, ChatGPT's Codex CLI and GitHub's Copilot CLI) and the controller for your build nodes: the machines where builds, tests, CI and the Android emulator run.
+AerieOS's controller: one dashboard for the machines you enroll as nodes, where builds, tests, CI, containers, VMs and the Android emulator run, with coding agents from its Library when you want them.
 
 Open the dashboard on its port; an agent's session runs on a node from there.
 Helper CLI inside:       docker exec -it Aerie-Workshop aerie status

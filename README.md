@@ -5,7 +5,7 @@
 <h1 align="center">AerieOS</h1>
 
 <p align="center">
-  <b>Your own server, with coding agents that keep working after you close the tab.</b>
+  <b>Your own server: disks, shares, apps and VMs, with coding agents when you want them.</b>
 </p>
 
 <p align="center">
@@ -26,12 +26,16 @@
   <img src="docs/screenshots/dashboard.png" alt="AerieOS's Home: what runs, what needs you, the last jobs and your spaces">
 </p>
 
-Open a space from any browser, at a desk or on your phone, and Claude Code,
-Codex, Copilot or Grok starts on a machine you own, already briefed with the
-space's house rules, roadmap and open bugs. Close the tab and it keeps going.
-Underneath is a real home server: your disks, shares, apps and VMs in the same
-dashboard.
+AerieOS is a home server you run from any browser, at a desk or on your
+phone: pools or an array with parity, shares, snapshots, backups, media apps
+and VMs, in one dashboard. Add a coding agent from the Library (Claude Code,
+Codex, Copilot, Gemini or Grok) and open a space: it starts on a machine you
+own, already briefed with the space's house rules, roadmap and open bugs.
+Close the tab and it keeps going.
 
+- **A server first.** Pools or an array with parity, shares, snapshots,
+  backups, media apps and VMs. Nothing about AI is installed until you add
+  an agent.
 - **Agents on your hardware.** Every session runs on a machine you enrolled,
   in a real terminal you can open from anywhere, not in someone else's cloud.
 - **Every project in one place.** Each space has its roadmap, bug tracker, git,
@@ -39,9 +43,6 @@ dashboard.
 - **You decide what agents may do.** Pushing, releasing, running containers:
   each is a dial set to allowed, asked of you on your phone, or refused. Agents
   never hold your git tokens.
-- **A server first.** Pools or an array with parity, shares, snapshots,
-  backups, media apps and VMs. It is a complete NAS with no AI at all until
-  you install an agent.
 
 <p align="center">
   <img src="docs/screenshots/notebook.png" width="64%" alt="A space's page, on its roadmap">

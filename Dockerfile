@@ -23,7 +23,7 @@
 FROM ubuntu:24.04@sha256:9c7f200c07e3d4a03e7249d2c16bf66a51120fb876aa2242cf31451412543289
 
 LABEL org.opencontainers.image.title="AerieOS" \
-      org.opencontainers.image.description="Claude Code workstation and build-node controller" \
+      org.opencontainers.image.description="Your own server: disks, shares, apps and VMs, with coding agents when you want them" \
       org.opencontainers.image.source="https://github.com/aquilaelabs/aerieos" \
       org.opencontainers.image.licenses="Apache-2.0"
 
