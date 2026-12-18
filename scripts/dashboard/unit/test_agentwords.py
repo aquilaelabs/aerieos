@@ -205,6 +205,20 @@ class Launched(unittest.TestCase):
         self.assertEqual(self.h.first_run("dunlin", "/w/tree"), os.path.join(self.d, ".dunlin", "config.toml"))
         with open(os.path.join(self.d, ".dunlin", "config.toml")) as f:
             self.assertIn('[folders."/w/tree"]\ntrusted = true', f.read())
+        # A session's tree is a worktree, and an agent may ask about the
+        # checkout behind it (Grok did, on a node no hand had answered on):
+        # both are answered, once each.
+        repo, wt = os.path.join(self.d, "space"), os.path.join(self.d, "wt")
+        os.makedirs(os.path.join(repo, ".git", "worktrees", "wt"))
+        os.makedirs(wt)
+        with open(os.path.join(wt, ".git"), "w") as f:
+            f.write(f"gitdir: {repo}/.git/worktrees/wt\n")
+        self.assertEqual(self.h.first_run("dunlin", wt), os.path.join(self.d, ".dunlin", "config.toml"))
+        with open(os.path.join(self.d, ".dunlin", "config.toml")) as f:
+            text = f.read()
+        self.assertIn(f'[folders."{wt}"]\ntrusted = true', text)
+        self.assertIn(f'[folders."{repo}"]\ntrusted = true', text)
+        self.assertEqual(self.h.first_run("dunlin", wt), "", "and nothing is added a second time")
         kept = os.path.join(self.d, "kept.jsonl")
         with open(kept, "w") as f:
             f.write("{}\n")

@@ -929,13 +929,42 @@ def _has(path):
         return False
 
 
+def _checkout_behind(tree):
+    """The checkout a linked worktree was made from, or "": read from the
+    worktree's own .git file (gitdir: REPO/.git/worktrees/NAME), with no
+    git run."""
+    try:
+        with open(os.path.join(tree, ".git"), encoding="utf-8") as f:
+            line = f.readline().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+    at = line[len("gitdir:"):].strip() if line.startswith("gitdir:") else ""
+    parts = at.split(os.sep)
+    if len(parts) < 4 or parts[-2] != "worktrees" or parts[-3] != ".git" or not os.path.isabs(at):
+        return ""
+    return os.sep.join(parts[:-3])
+
+
 def first_run(agent, tree):
     """An agent's own question at its first run in a folder, whether to
     trust it, answered for the session's tree where it is not answered
     already, in the file and the way its row says (launch.trust): a table
     of a TOML config, or a list in a JSON one. Added, never replacing what
     is there. The file it wrote the answer into, "" when there was nothing
-    to add, or None where it could not."""
+    to add, or None where it could not.
+
+    A session's tree is a worktree of the space's checkout, and an agent
+    may ask about the repository and not the folder it was started in
+    (Grok names the checkout behind the worktree): that checkout is
+    answered too, the same space's and the same repository."""
+    behind = _checkout_behind(tree)
+    wrote = [_first_run(agent, t) for t in ([tree, behind] if behind else [tree])]
+    if None in wrote:
+        return None
+    return next((w for w in wrote if w), "")
+
+
+def _first_run(agent, tree):
     row, L = (_launch(agent) or ({}, {}))[:2]
     t = L.get("trust") or {}
     if t.get("how") not in ("toml-table", "json-list") or not t.get("file"):
