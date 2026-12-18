@@ -531,7 +531,14 @@ class WorkspaceMixin:
         if not store:
             say("refused: this node has no toolchain store\n")
             return ""
-        self.own_dir(store, who)
+        # The store is the job account's whoever fetches: its toolchains
+        # are installed and listed as that account, and a store that went
+        # to each fetcher in turn (the session account at a start, a
+        # person's own user at a sign-in) was one the job account could not
+        # write, which its listing reads as no store, so the node reported
+        # no toolchain and no coding agent until a job took it back. Only
+        # .bb, where the bundle is unpacked, is the fetcher's.
+        self.own_dir(store, self.drop_privileges({}) or who)
         bbdir = os.path.join(store, ".bb")
         try:
             self._take_bb(store, who)

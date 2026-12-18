@@ -299,6 +299,8 @@ class FetchWorld(Case):
         self.fetches = 0
         self.logged = []
         self.started = []
+        self.owned = []
+        self.jobs_account = {"user": 2001, "group": 2001, "extra_groups": []}
         test = self
 
         class Ctl:
@@ -317,7 +319,10 @@ class FetchWorld(Case):
             session_stale = ""
 
             def own_dir(self, store, who):
-                pass
+                test.owned.append(who)
+
+            def drop_privileges(self, env):
+                return test.jobs_account
 
             def session_account(self):
                 return "builder"
@@ -367,6 +372,17 @@ class FetchWorld(Case):
 
 
 class Fetched(FetchWorld):
+    def test_the_store_stays_the_job_accounts_whoever_fetches(self):
+        # A session's start fetches as the session account and a sign-in as
+        # the person's own user: neither is given the store, or the job
+        # account's listing of it reads no store at all.
+        self.serve(FILES)
+        self.a.bundle(None, None)
+        self.assertEqual(self.owned, [self.jobs_account])
+        self.jobs_account = {}
+        self.a.bundle(None, None)
+        self.assertEqual(self.owned[-1], None, "an agent with no account to drop to changes no owner")
+
     def test_a_signed_bundle_is_unpacked_and_said_once(self):
         digest = self.serve(FILES)
         into = self.a.bundle(None, None)
