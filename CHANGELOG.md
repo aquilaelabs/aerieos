@@ -15,6 +15,8 @@
 - A machine whose own sign-in account is called builder, as a VM AerieOS makes and many a cloud image have, becomes a node that runs sessions: the installer takes the next free name for the session account and says so, where the node enrolled with none and every coding agent's install was refused (d7b4367)
 - Signing in to a coding agent on a node no longer makes the node read as having no coding agent, where the space's card said Install and no session could start until another job ran there (edd7990)
 - On a repository's settings, what the space's VMs may hold is shown as the space's with a press to its settings; numbers typed there were saved nowhere, and nothing said so (4624a5c)
+- Grok's first session on a new node no longer stops at 'Do you trust the contents of this directory?' with AerieOS's guards not yet running: the folder a session works in is trusted before it starts, as it is for the other agents (0b187ce)
+- ChatGPT (Codex) on a new node can start its sandbox: installing it installs bubblewrap, where every command asked to run outside the sandbox (0b187ce)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
