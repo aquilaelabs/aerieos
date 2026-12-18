@@ -107,6 +107,11 @@ def main(argv):
     except OSError:
         pass
     d, tpath = argv[0], argv[1]
+    # The coding agents' packs the tests work with: no agent comes with
+    # AerieOS, so the tree's fixtures are named to every module and to the
+    # processes they start, whoever ran the tier (aerie tests unit, the gate).
+    os.environ.setdefault("AERIE_TEST_AGENT_PACKS", os.path.normpath(
+        os.path.join(os.path.abspath(d), "..", "..", "..", "test", "agent-packs")))
     n = int(argv[2]) if len(argv) > 2 else (os.cpu_count() or 1)
     mods = modules(d)
     times = load_times(tpath)
