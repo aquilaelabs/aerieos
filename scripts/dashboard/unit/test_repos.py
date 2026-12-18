@@ -216,6 +216,39 @@ class Briefing(unittest.TestCase):
         self.assertNotIn("roadmap of app", text, "its own are the briefing's own parts")
         self.assertEqual(preamble.repos_part("other"), "")
 
+    def test_each_repository_says_its_own_dials_where_they_differ(self):
+        """A session told only its own repository's dials
+        took its Make VMs deny for the space's, where the other repository's
+        was auto: each other repository's section says its own."""
+        import preamble  # noqa: PLC0415
+        fake = type("S", (), {})
+        rules, roadmap, bugs = fake(), fake(), fake()
+        rules.fitted = lambda d, share: ("", "")
+        roadmap.brief = bugs.brief = lambda d: ""
+        preamble.configure(rules_mod=rules, roadmap_mod=roadmap, bugs_mod=bugs)
+
+        class Prefs:
+            DIALS, WORK_DIALS, dials_of = prefs.DIALS, prefs.WORK_DIALS, staticmethod(prefs.dials_of)
+            held = {"app": {}, "server": {"makevms": "auto"}, "web": {}}
+
+            @classmethod
+            def get(cls, p):
+                return cls.held[p]
+        was = preamble.prefs_mod, preamble.is_work, preamble.label_of, preamble.version_policy
+        self.addCleanup(lambda: (setattr(preamble, "prefs_mod", was[0]), setattr(preamble, "is_work", was[1]),
+                                 setattr(preamble, "label_of", was[2]), setattr(preamble, "version_policy", was[3]),
+                                 setattr(preamble, "repos_fn", None)))
+        preamble.prefs_mod, preamble.is_work, preamble.label_of, preamble.version_policy = Prefs, lambda _p: True, lambda p: p, None
+        preamble.repos_fn = lambda p: ("Shop", "P9", [("app", "app"), ("server", "server"), ("web", "web")])
+        text = preamble.repos_part("app")
+        server = text[text.index("### Repository server"):text.index("### Repository web")]
+        self.assertIn("in its tree these hold, not those): Make VMs auto.", server)
+        own = preamble.dials_line("app")
+        self.assertIn("Make VMs deny", own)
+        self.assertTrue(own.startswith("This repository's (app) Agents may"), own[:60])
+        web = text[text.index("### Repository web"):]
+        self.assertIn("set as this session's repository's", web)
+
     def test_a_session_is_briefed_as_its_project_with_every_repository_its_own(self):
         """A session in the second repository's project
         was told it was the first repository's project by that one's name
