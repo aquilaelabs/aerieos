@@ -1488,7 +1488,10 @@ function renameProject(name, mode = "all"){
 // own settings beside them stay live. A section wholly the space's, and the
 // parts of a section that are.
 const RN_SPACE_SECTS = ["rn:people", "rn:deploy", "rn:discord", "rn:sees", "rn:tools"];
-const RN_SPACE_PARTS = ["rnNodeSpace", "rnAgentsField"];
+// (rnVmCapsRow: what the space's VMs may hold is the space's, and a
+// repository's view never sends it, so numbers typed there were saved
+// nowhere and the page said nothing.)
+const RN_SPACE_PARTS = ["rnNodeSpace", "rnAgentsField", "rnVmCapsRow"];
 let rnSpaceOn = false;
 let rnVmCapsShown = () => {};
 // The space's fields (prefs.GROUP_FIELDS less the overridable dials), which a

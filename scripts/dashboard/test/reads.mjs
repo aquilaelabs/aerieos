@@ -370,7 +370,10 @@ await section("What every repository of a space shares is the space's", async ()
       return { band: !!b?.querySelector('.rnspaceband [data-rnspacego]'),
                live: [...(b?.querySelectorAll('input, select') || [])].filter(x => !x.disabled && !x.closest('.rnspaceband')).length }; };
     const repo = { sees: lockedIn('rn:sees'), node: !!document.querySelector('#rnNodeSpace .rnspaceband'), nodeLive: !$('rnNode').dataset.spacelock,
-                   build: [...document.querySelectorAll('#rnmodal details[data-sect="rn:build"] input')].some(x => !x.disabled) };
+                   build: [...document.querySelectorAll('#rnmodal details[data-sect="rn:build"] input')].some(x => !x.disabled),
+                   // What its VMs may hold is the space's too: typed here it was saved nowhere.
+                   caps: !!document.querySelector('#rnVmCapsRow .rnspaceband'),
+                   capsLive: [...document.querySelectorAll('#rnVmCapsRow input')].filter(x => !x.disabled).length };
     document.querySelector('#rnmodal details[data-sect="rn:sees"] [data-rnspacego]')?.click();
     return repo;
   });
@@ -381,7 +384,8 @@ await section("What every repository of a space shares is the space's", async ()
     return space;
   }, key);
   const got = { repo, space };
-  ok(got.repo.sees.band && got.repo.sees.live === 0 && got.repo.node && !got.repo.nodeLive && got.repo.build,
+  ok(got.repo.sees.band && got.repo.sees.live === 0 && got.repo.node && !got.repo.nodeLive && got.repo.build
+     && got.repo.caps && got.repo.capsLive === 0,
      `a repository's settings draw the space's as the space's, dead, with a press to its dialog, and its own live (${JSON.stringify(got.repo)})`);
   ok(got.space.bands === 0 && !got.space.nodeLocked && / settings$/.test(got.space.title),
      `...and the press opens the space's own dialog, where they are live (${JSON.stringify(got.space)})`);
