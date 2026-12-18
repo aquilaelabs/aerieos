@@ -155,9 +155,9 @@ KEYS = {
     "update_window": {"default": "", "kind": "choice", "applied": "now",
                       "choices": ["", "daily", "mon", "tue", "wed", "thu", "fri", "sat", "sun"]},
     # The release channel: normal is the releases as published; dev
-    # takes the pre-releases CI publishes from a dev build too, and may be
-    # picked only on a controller started in debug mode with the dev switch
-    # on. Reset to normal at a start without debug mode, as the switches are.
+    # takes the pre-releases CI publishes from a dev build too. Any install
+    # picks it; one where nobody has picked follows its own build's kind
+    # (server.py, a -dev. build the dev channel).
     "release_channel": {"default": "normal", "kind": "choice", "applied": "now", "choices": ["normal", "dev"]},
     # How often each check runs by itself (checks.py): weekly unless
     # an administrator says otherwise; Check now beside each runs it at once.
@@ -189,9 +189,8 @@ KEYS = {
 # project's Debug grants) is put back off, so setting it to 1 again starts
 # from nothing granted.
 DEBUG_KEYS = ("debug_mode", "offer_unvetted")
-# ...and what only those allow, put back at a start without them: the dev
-# release channel (dev updates for a controller
-# in debug mode alone).
+# ...and what only those allow, put back at a start without them: the
+# token that reads unpublished builds, and the catalog's test key.
 DEBUG_ONLY = ("release_token", "catalog_test_key")
 
 
