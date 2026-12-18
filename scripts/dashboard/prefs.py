@@ -1408,6 +1408,8 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 or cur["release_gate"] != "refuse" or not cur["files_table"] or cur["files"]
                 or cur["sign"] != "ask" or cur["keys"] != "ask" or cur["release"] != "ask"
                 or cur["pc"] != "deny" or cur["installpacks"] != "ask" or cur["schedules"] != "ask"
+                or cur["makevms"] != "deny" or cur["kube"] != "deny" or cur["discord"] != "deny"
+                or cur["vm_caps"] != VM_CAPS
                 or cur["dev_keep"] != DEV_KEEP
                 or cur["overrides"]
                 or cur["gitpol"] != GITPOL_DEFAULT or cur["forgepol"] != FORGEPOL_DEFAULT):
