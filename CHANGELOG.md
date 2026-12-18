@@ -10,6 +10,7 @@
 - Linking a repository to a git host with an access token works, and so does a clone by one: git was handed nothing to sign in with and the link stopped at 'could not read Username' (b80239e)
 - A machine whose own sign-in account is called builder, as a VM AerieOS makes and many a cloud image have, becomes a node that runs sessions: the installer takes the next free name for the session account and says so, where the node enrolled with none and every coding agent's install was refused (d7b4367)
 - Signing in to a coding agent on a node no longer makes the node read as having no coding agent, where the space's card said Install and no session could start until another job ran there (edd7990)
+- On a repository's settings, what the space's VMs may hold is shown as the space's with a press to its settings; numbers typed there were saved nowhere, and nothing said so (4624a5c)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
