@@ -597,8 +597,7 @@ and a sub-tab says *not here* when the node lacks what it
 needs). It browses as a store. With nothing typed it is shelves: **On
 this node** first (what is installed, anything with an update out ahead of
 the rest), then a shelf per kind with up to eight cards and **All N** for
-the rest: the coding agents a session runs (Claude Code, Codex CLI,
-Copilot CLI, Grok Build, OpenCode), the toolchains a space builds with,
+the rest: the coding agents the catalog serves, the toolchains a space builds with,
 the tool packs, the agent skills a space's sessions are given (AerieOS's
 own, and any [skills pack](tool-packs.md#agent-skills)), the services a
 node runs for the others (nginx, the

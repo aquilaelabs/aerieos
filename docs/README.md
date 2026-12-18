@@ -35,7 +35,7 @@ dashboard's rail.
 - [projects.md](projects.md): the Spaces page: making, cloning and linking a space, its menu and settings, archiving and deleting it
 - [git-hosts.md](git-hosts.md): what an agent can do on your git host (GitHub, GitLab, Gitea): each ability, the token permission it needs, and the space's Allow or Deny over it
 - [notebook.md](notebook.md): a space's page: Overview, Roadmap, Bugs, Git, Tests, Analysis, Artifacts, Docker, Wiki and Design, and where its other views (Sessions, Permissions, VMs, Kubernetes, Discord, Signing) are explained
-- [sessions.md](sessions.md): sessions of each agent, Claude, ChatGPT and Copilot: starting one, the Sessions page, what a session sees, what it is told and the rules it is held to
+- [sessions.md](sessions.md): a coding agent's sessions: starting one, the Sessions page, what a session sees, what it is told and the rules it is held to
 
 ## Build, test and ship
 
@@ -43,7 +43,7 @@ dashboard's rail.
 - [scanners.md](scanners.md): setting up the static analysis stack (Semgrep, Trivy, mobsfscan) and the script that runs it
 - [versions.md](versions.md): a space's version, release lines (two releases built at once), and moving fixes forward and back between them
 - [toolchains.md](toolchains.md): the Build pages: Toolchains, the NVIDIA card, Android versions and the Emulator, and a Phone lent to a space
-- [agents.md](agents.md): the coding agents a session runs (Claude Code, Codex CLI, Copilot CLI, Grok Build, OpenCode): installing each on a node from the Library and signing in to it there
+- [agents.md](agents.md): the coding agents a session runs, each a catalog entry: installing one on a node from the Library and signing in to it there
 - [tool-packs.md](tool-packs.md): writing a pack and adding it to your own install from a git repository: every field of a manifest, the words these pages use, what an install's downloads are held to, and how an entry is proven
 - [submitting.md](submitting.md): submitting a toolchain, a tool pack, a coding agent or a Docker app to the vetted catalog: a complete example of each, trying it, the form, the review and its proof, and releasing later versions
 - [containers.md](containers.md): the Containers page and nginx: dev instances, how one is reached, their networks and image updates
