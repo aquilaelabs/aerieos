@@ -4,4 +4,4 @@
 6c72317 the second half of the fix the line 'Signing in to a coding agent on a node no longer makes the node read as having no coding agent' (edd7990) describes
 a805d52 the second half of the fix the line 'Grok's first session on a new node no longer stops at Do you trust the contents of this directory' describes
 68d80bf covered by the line for bbca338, whose Upgrading note it extends
-8d888d1 part of the coding-agents change the line for bbca338 describes, never in a release
+220785b part of the coding-agents change the line for bbca338 describes, never in a release
