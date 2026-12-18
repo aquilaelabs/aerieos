@@ -63,6 +63,31 @@ class CarriedAgents(unittest.TestCase):
         m0047.run({"state": str(self.state)})
         self.assertEqual((self.state / "toolpacks.json").read_text(encoding="utf-8"), "not json")
 
+    def census(self, *reports):
+        import sqlite3
+        con = sqlite3.connect(self.state / "aerieos.db")
+        con.execute("CREATE TABLE nodes (id TEXT, reported TEXT)")
+        for i, rep in enumerate(reports):
+            con.execute("INSERT INTO nodes VALUES (?, ?)", (f"n_{i}", json.dumps(rep)))
+        con.commit()
+        con.close()
+
+    def test_one_no_node_holds_goes_with_its_copy_and_one_a_node_holds_stays(self):
+        self.put({"open": {"name": "open", "url": "bundled:open", "hosted": True, "bundled": "e" * 64},
+                  "claude": {"name": "claude", "url": "bundled:claude", "hosted": True, "bundled": "f" * 64},
+                  "kite": {"name": "kite", "url": "https://example.org/kite", "tier": "url"}})
+        (self.state / "toolpacks" / "open.git").mkdir(parents=True)
+        (self.state / "toolpacks" / "open.bundle").write_text("x", encoding="utf-8")
+        (self.state / "toolpacks" / "claude.git").mkdir()
+        self.census({"cpu": 4}, {"toolchain_versions": {"claude": "711d48fa", "kite": "1"}})
+        m0047.run({"state": str(self.state)})
+        got = self.got()
+        self.assertEqual(sorted(got), ["claude", "kite"], "the release's own, never installed, is not kept")
+        self.assertEqual(got["claude"]["url"], addresses.CATALOG_REPO)
+        self.assertFalse((self.state / "toolpacks" / "open.git").exists())
+        self.assertFalse((self.state / "toolpacks" / "open.bundle").exists())
+        self.assertTrue((self.state / "toolpacks" / "claude.git").is_dir())
+
     def test_the_migration_says_the_addresses_the_tree_does(self):
         # Written out in the migration, which is never edited once shipped:
         # held here to the one list while they are the same.
