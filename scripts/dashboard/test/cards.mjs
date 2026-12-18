@@ -1224,7 +1224,7 @@ print(json.dumps({"kept": [s["title"] for s in kept], "held": held, "series": se
 
   // ...and the panel says where they went, in a line rather than by stopping.
   await page.evaluate(() => abDrawLog({ present: true, seen: '', held: 4, series: '0.7',
-    sections: [{ title: '0.7.0 \u2014 2026-10-01', entries: [{ text: 'a thing', shas: [] }] }] }));
+    sections: [{ title: '0.7.0 \u2014 2026-10-01', entries: [{ text: 'zz-stand-in-line-zz', shas: [] }] }] }));
   const held = await page.$eval('#abLog', e => ({
     line: e.querySelector('#abHeld')?.textContent || '',
     words: (e.querySelector('#abHeld')?.textContent || '').trim().split(/\s+/).length }));
@@ -1233,7 +1233,7 @@ print(json.dumps({"kept": [s["title"] for s in kept], "held": held, "series": se
   // Put the real answer back under it: the panel opens again below.
   await page.evaluate(() => abLoadLog());
   await page.waitForFunction(
-    () => !/a thing/.test(document.querySelector('#abLog')?.textContent || ''),
+    () => !/zz-stand-in-line-zz/.test(document.querySelector('#abLog')?.textContent || ''),
     null, { timeout: 15000 });
   // A read that fails is said and never kept as the answer: the changelog
   // and the guide are each read again at the next look.
