@@ -17110,8 +17110,13 @@ def main():
     # The JSON stores' numbered migrations past /config's stamp, here,
     # once every module is configured: one needs project_list to answer,
     # which at import it could not. The gate at the top took the copy.
-    stateversion.migrate(STATE, {"state": STATE, "workspace": WORKSPACE, "project_names": lambda: project_names(users.ALL),
-                                 "sql": db.script})
+    migrated = stateversion.migrate(STATE, {"state": STATE, "workspace": WORKSPACE,
+                                            "project_names": lambda: project_names(users.ALL), "sql": db.script})
+    # The packs were read before the migrations ran; one that changed what is
+    # kept (a carried agent made the catalog's entry) is read again, or the
+    # Library would show the record as it was until the next start.
+    if migrated:
+        toolchains.refresh_packs()
     # ...and what one of them asked to be sealed once more under today's
     # install key (a new seal format), sealed now rather than at the next start.
     if _sealed := installkey.settle(asked_only=True):

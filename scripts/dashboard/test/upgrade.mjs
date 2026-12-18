@@ -144,8 +144,13 @@ async function holds(c, m, said){
     const pages = ((await get(`/api/wiki?project=${p}`)).pages || []).map(pg => pg.name);
     for (const pg of m.wiki[p]) if (!pages.includes(pg)) missing.push(`${p} wiki page ${pg}`);
   }
-  const packs = ((await get('/api/toolchains')).items || []).filter(i => i.pack).map(i => i.name);
+  const packItems = ((await get('/api/toolchains')).items || []).filter(i => i.pack);
+  const packs = packItems.map(i => i.name);
   for (const t of m.toolpacks) if (!packs.includes(t)) missing.push(`tool pack ${t}`);
+  // No release carries a coding agent: one an earlier release kept under
+  // its own address is the catalog's entry from the first start on, as
+  // the pack list the page reads says it (not only the file on disk).
+  for (const i of packItems) if (String(i.pack.url || '').startsWith('bundled:')) missing.push(`${i.name} still read as carried`);
   for (const [n, ds] of Object.entries(m.devices)){
     const have = (users.find(u => u.name === n)?.devices || []).map(d => d.name);
     for (const d of ds) if (!have.includes(d)) missing.push(`${n}'s device ${d}`);
