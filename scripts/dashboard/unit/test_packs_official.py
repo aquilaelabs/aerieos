@@ -147,6 +147,20 @@ class Official(unittest.TestCase):
         # Without the caller's word it is a person's pack that says tier official, refused as that.
         self.assertTrue(any("tier official is said by AerieOS" in e for e in toolpacks.validate(m)[1]))
 
+    def test_an_agent_names_what_only_a_new_node_lacks(self):
+        # Found on a node enrolled from nothing, where no hand had been:
+        # Grok holds back every hook, AerieOS's guards among them, in a
+        # folder it has not been told to trust, and sat at its question;
+        # Codex makes its sandbox with bubblewrap, which nothing installed.
+        def pack(n):
+            with open(os.path.join(ROOT, "packs", "agents", n, "bbtool.json"), encoding="utf-8") as f:
+                return json.load(f)
+        self.assertEqual(pack("grok")["agent"]["launch"]["trust"],
+                         {"how": "toml-table", "file": "trusted_folders.toml", "table": "folders", "line": "trusted = true"})
+        for manager, names in pack("codex")["system"].items():
+            self.assertEqual(names, ["bubblewrap"], manager)
+        self.assertEqual(sorted(pack("codex")["system"]), ["apt", "dnf", "pacman", "zypper"])
+
     def test_the_packs_written_match_the_tables(self):
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "packs-export.py"), "--check"], capture_output=True, text=True, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

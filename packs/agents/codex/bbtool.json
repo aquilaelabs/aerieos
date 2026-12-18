@@ -227,6 +227,20 @@
   "linux/amd64",
   "linux/arm64"
  ],
+ "system": {
+  "apt": [
+   "bubblewrap"
+  ],
+  "dnf": [
+   "bubblewrap"
+  ],
+  "pacman": [
+   "bubblewrap"
+  ],
+  "zypper": [
+   "bubblewrap"
+  ]
+ },
  "terms": [
   {
    "label": "OpenAI's Terms of Use (a ChatGPT account)",
