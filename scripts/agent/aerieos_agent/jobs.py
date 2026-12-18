@@ -505,6 +505,18 @@ class Job(threading.Thread):
             env["PATH"] = ":".join([*older, env["PATH"]])
         return env
 
+    def store_bundle(self):
+        """The controller's bundle fetched into the toolchain store as the
+        job account, whose store it is; the directory it is in, or ''. A
+        sign-in or a sign-out runs as the session account or as the
+        account's own user, and fetching as that user gave it the store's
+        own folder (WorkspaceMixin.bundle makes the store the fetcher's):
+        the job account could then no longer write its store, the listing
+        it reports its toolchains from looked elsewhere and found none, and
+        the controller read the node as having no coding agent the moment
+        a person signed in to one."""
+        return self.agent.bundle(self, self.agent.drop_privileges({}))
+
     def login_bundle(self, agent, into, who, rooted):
         """The bundle a coding agent's sign-in runs from: the controller's,
         fetched now, since what an agent's manifest says of its sign-in is
@@ -513,7 +525,7 @@ class Job(threading.Thread):
         ran a flow from before its pack's update, met on the dev pair);
         `into`, the copy here, when the controller's cannot be had. ''
         with the refusal said when neither carries the agent's sign-in."""
-        fresh = self.agent.bundle(self, who)
+        fresh = self.store_bundle()
         if fresh and rooted:
             fresh = os.path.realpath(os.path.join(ROOT_BUNDLE_DIR, "current"))
         for at in (fresh, into):
@@ -557,7 +569,7 @@ class Job(threading.Thread):
         except RuntimeError as e:
             self.say(f"refused: {e}\n")
             return "failed", 78
-        into = root_bb or self.agent.bundle(self, who)
+        into = root_bb or self.store_bundle()
         if not into:
             return "failed", 69
         into = self.login_bundle(agent, into, who, bool(root_bb))
@@ -665,7 +677,7 @@ class Job(threading.Thread):
         except RuntimeError as e:
             self.say(f"refused: {e}\n")
             return "failed", 78
-        into = root_bb or self.agent.bundle(self, who)
+        into = root_bb or self.store_bundle()
         if not into:
             return "failed", 69
         into = self.login_bundle(agent, into, who, bool(root_bb))
