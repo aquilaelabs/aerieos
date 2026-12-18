@@ -4,10 +4,10 @@ A session runs in its space and works in every repository of it, so a
 repository could set apart (override) any of the space's Agents may dials,
 and one that did made the same session refused in one folder and allowed
 in the next. Now only the dials that act on a repository itself are its
-own to set apart: Run its container, Deploy to Kubernetes, Manage Discord,
-Sign a build, Manage signing keys, Tag and publish a release, the test run's
-waiting and node, Fill in build and test, how it pushes and what its git
-host allows. The others (Make VMs, Set schedules, Install a tool pack,
+own to set apart: Run its container, Deploy to Kubernetes, Sign a build,
+Manage signing keys, Tag and publish a release, the test run's waiting and
+node, Fill in build and test, how it pushes and what its git host allows.
+The others (Make VMs, Manage Discord, Set schedules, Install a tool pack,
 Report AerieOS bugs, Use a lent PC, and the notebook's Add to roadmap, File
 bugs, Add rules, Add to the design, Write the wiki) are one switch on the
 space.
@@ -27,10 +27,10 @@ import time
 from pathlib import Path
 
 # What a repository may still set apart, at state 48.
-KEPT = {"devbuild", "kube", "discord", "sign", "keys", "release", "test_change", "test_node", "gate.settings"}
+KEPT = {"devbuild", "kube", "sign", "keys", "release", "test_change", "test_node", "gate.settings"}
 KEPT_DICTS = ("gitpol.", "forgepol.")
 # The names the dials were shown by, for the notice.
-SHOWN = {"makevms": "Make VMs", "schedules": "Set schedules", "installpacks": "Install a tool pack",
+SHOWN = {"makevms": "Make VMs", "discord": "Manage Discord", "schedules": "Set schedules", "installpacks": "Install a tool pack",
          "report": "Report AerieOS bugs", "pc": "Use a lent PC", "gate.roadmap": "Add to roadmap",
          "gate.bugs": "File bugs", "gate.rules": "Add rules", "gate.design": "Add to the design",
          "gate.wiki": "Write the wiki"}
