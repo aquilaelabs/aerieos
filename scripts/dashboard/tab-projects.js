@@ -1062,6 +1062,13 @@ function pDrawForm(){
         <div class="hint" id="pNameHint"></div><div class="hint" id="pNamePreview" hidden></div>`, {attrs: `id="pNameField"`})}${
       formField("pVersion", "Starting version", `<input id="pVersion" value="0.1.0" maxlength="40" autocomplete="off" spellcheck="false" placeholder="0.1.0" inputmode="decimal">`,
         {attrs: `id="pVersionField"`, hint: "Committed as the space's first version. Leave it blank to commit nothing yet."})}</div></div>`,
+    // Asked here, once: a space's commits carry an author, and an account
+    // that has none yet gives it with its first space rather than on first
+    // run, which asks nothing of a person who keeps no code here.
+    `<div class="fcell fwide" id="pIdentField" hidden><div class="fgrid pair">${
+      formField("pIdName", "Your name", `<input id="pIdName" type="text" autocomplete="name" placeholder="Ada Lovelace">`)}${
+      formField("pIdEmail", "Your email", `<input id="pIdEmail" type="email" autocomplete="email" placeholder="ada@example.com">`,
+        {hint: "Every commit carries them. Your Profile changes them later."})}</div></div>`,
     `<div class="fcell fwide"><div class="fgrid pair">${
       formField("pNode", "Node", `<select id="pNode"></select>`, {hidden: true, attrs: `id="pNodeField"`, hint: "Builds, tests, CI and agent sessions run there."})}${
       formField("pArchive", "Start from an archive", `<input id="pArchive" type="file" hidden accept=".zip,.tar,.tgz,.tar.gz,.tbz2,.tar.bz2,.txz,.tar.xz,application/zip,application/gzip,application/x-tar">
@@ -1130,6 +1137,8 @@ function pOpen(mode){
   if (mode !== "link") holdPanes($("pmodal").querySelector(".box"), ["init", "clone"], k => { pMode = k; pDraw(); }, mode);
   else $("pmodal").querySelector(".box").style.height = "";
   pFillNode();
+  $("pIdentField").hidden = mode === "link" || state?.git_ready !== false;
+  $("pIdName").value = $("pIdEmail").value = "";
   // Fetched per open, not cached: keys change when the container restarts
   // with a new /secrets/ssh, and a stale list here would offer a key the
   // agent no longer holds. The submit handler awaits pFetch directly, so an
@@ -1283,6 +1292,10 @@ async function createProject() {
     : notify(`${mode === "link" ? projLabel(linkName) : name || mode}: ${m}`, true);
   if (mode === "init"){ if (!name) return fail("a name is required"); }
   else if (!url) return fail("a repository address is required");
+  const ident = !$("pIdentField").hidden;
+  const idName = $("pIdName").value.trim(), idEmail = $("pIdEmail").value.trim();
+  if (ident && !(idName && idEmail && $("pIdEmail").checkValidity()))
+    return fail("your name and email: every commit carries them");
   $("pErrWrap").hidden = true;
   const b = $("pCreate");
   busyFor(b, mode);
@@ -1314,6 +1327,10 @@ async function createProject() {
     // The archive goes first, on its own: the create request is a small
     // JSON body and the upload is not, so the server spools the bytes and
     // hands back an id the create quotes.
+    if (ident){
+      const pj = await postJSON("/api/profile", {action: "save", profile: {full_name: idName, email: idEmail}});
+      if (pj.error) return fail(pj.error);
+    }
     let archive = "";
     if (file){
       busy(b, "Uploading");

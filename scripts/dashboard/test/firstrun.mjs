@@ -39,11 +39,14 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
     return { steps, rail: vis('#rail'), panes: vis('#panes'), jump: vis('#jump'), bell: vis('#bBell'),
              about: !document.getElementById('aboutModal').hidden, width: Math.round(page.width), inner: innerWidth };
   });
-  ok(frame.steps.map(s => s.title).join(' | ') === 'Your first node | Your name and email | A first space',
-     `the setup page is three steps, in order, no coding agent among them ${where} (${frame.steps.map(s => s.title).join(' | ')})`);
-  // No coding agent comes with AerieOS, and none is a step: where they are is said once, under the steps.
-  const agents = await page.evaluate(() => document.querySelector('#setupPanel [data-setagents]')?.textContent || '');
-  ok(agents === "the Library's coding agents", `...and where coding agents are is said under them, a link and no step (${agents || 'none'})`);
+  ok(frame.steps.map(s => s.title).join(' | ') === 'Your first node',
+     `the setup page asks for a node alone: no name and email, no space, no coding agent ${where} (${frame.steps.map(s => s.title).join(' | ')})`);
+  // What else there is is named once, under the step, as links in a sentence: a space, and the Library.
+  const offered = await page.evaluate(() => ['[data-setproject]', '[data-setagents]'].map(s => {
+    const b = document.querySelector(`#setupPanel .setfinish ${s}`);
+    return b ? [b.textContent.trim(), getComputedStyle(b).borderTopStyle, b.classList.contains('link')] : null; }));
+  ok(JSON.stringify(offered) === JSON.stringify([['space', 'none', true], ['the Library', 'none', true]]),
+     `...and a space and the Library are offered under it, each a link in the sentence, not a box (${JSON.stringify(offered)})`);
   ok(frame.steps.every(s => /^(to do|waiting|done)$/.test(s.state || '')),
      `...each with its state as a pill (${frame.steps.map(s => s.state).join(', ')})`);
   ok(!frame.rail && !frame.panes && !frame.jump && !frame.bell,
@@ -71,37 +74,25 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
   ok(/This install is counted/.test(counted) && /nothing that names it/.test(counted) && /Update checks/.test(counted),
      `first run says this install is counted, and where that is switched off ${where} (${counted.slice(0, 60)})`);
 
-  // ---- the name and email: Save wakes on both, and the profile has them --------
-  if (frame.steps[1].state !== 'done'){
-    const dead0 = await page.evaluate(() => document.querySelector('[data-setgit]').disabled);
-    await page.fill('#setName', 'First Runner');
-    const dead1 = await page.evaluate(() => document.querySelector('[data-setgit]').disabled);
-    await page.fill('#setEmail', 'runner@example.test');
-    const dead2 = await page.evaluate(() => document.querySelector('[data-setgit]').disabled);
-    ok(dead0 && dead1 && !dead2, `Save sleeps until a name and an email are both typed ${where} (${dead0} ${dead1} ${dead2})`);
-    // A read of the disks that found nothing new leaves the page alone, and a
-    // draw it does need keeps what was typed, the caret's field and Save too.
-    const same = await page.evaluate(async () => {
-      const was = document.querySelector('#setName');
-      await setupDisksLoad();
-      return was === document.querySelector('#setName');
-    });
-    ok(same, `a read of the disks with nothing new does not draw the page again ${where}`);
-    const kept = await page.evaluate(() => {
-      document.querySelector('#setEmail').focus();
-      setupSig = ''; drawSetup();
-      const n = document.querySelector('#setName'), e = document.querySelector('#setEmail');
-      return {name: n.value, email: e.value, focus: document.activeElement === e, save: !document.querySelector('[data-setgit]').disabled};
-    });
-    ok(kept.name === 'First Runner' && kept.email === 'runner@example.test' && kept.focus && kept.save,
-       `a draw the page does need keeps the typed name and email, the cursor and Save ${where} (${JSON.stringify(kept)})`);
-    await page.click('[data-setgit]');
-    await page.waitForFunction(() => [...document.querySelectorAll('#setupPanel .setstep')][1]?.querySelector('.pill')?.textContent === 'done',
-      null, { timeout: 15000 }).catch(() => {});
-    const prof = await api('/api/profile');
-    ok(prof.git_ready !== false && await page.evaluate(() => [...document.querySelectorAll('#setupPanel .setstep')][1].querySelector('.pill').textContent === 'done'),
-       `...and saving it readies the commit author and turns the step to done (${JSON.stringify(prof.git || {})})`);
-  } else ok(true, `the name and email step is done for an account that has them ${where}`);
+  // ---- the name and email: asked with the first space, not on first run ------
+  {
+    const ready = (await api('/api/profile')).git_ready;
+    await page.click('#setupPanel [data-setproject]');
+    await page.waitForFunction(() => !document.getElementById('pmodal').hidden, null, { timeout: 10000 });
+    const shown = await page.evaluate(() => !document.getElementById('pIdentField').hidden);
+    ok(shown === (ready === false),
+       `the space link opens New space, which asks for a name and email only while the account has none ${where} (git_ready ${ready}, asked ${shown})`);
+    if (shown){
+      await page.fill('#pName', 'needs-an-author');
+      await page.click('#pCreate');
+      const said = await page.waitForFunction(() => !document.getElementById('pErrWrap').hidden && document.getElementById('pErr').textContent,
+        null, { timeout: 10000 }).then(h => h.jsonValue()).catch(() => '');
+      ok(/name and email/.test(said), `...and Create without them says so, making nothing (${said})`);
+    }
+    await page.evaluate(() => { document.getElementById('pmodal').hidden = true; });
+    // The account given its author as a person gives it there, so what follows reads as before.
+    if (ready === false) await page.evaluate(() => postJSON('/api/profile', {action: 'save', profile: {full_name: 'First Runner', email: 'runner@example.test'}}));
+  }
 
   // ---- Finish: Home, and what is left in its card -----------------------------
   if (nodeDone){
@@ -113,7 +104,7 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
       return c ? { rows: [...c.querySelectorAll('.hsrow')].map(r => `${r.classList.contains('done') ? '✓' : '·'} ${r.querySelector('.grow').textContent}`),
                    count: c.querySelector('h3 .sst')?.textContent } : null;
     });
-    ok(card === null || (card.rows.length >= 2 && /^\d+ of \d+$/.test(card.count || '')),
+    ok(card === null || (card.rows.length >= 1 && /^\d+ of \d+$/.test(card.count || '')),
        `Finish lands on Home, where Getting started keeps what is left ${where} (${card ? card.count + ': ' + card.rows.join('; ') : 'all done'})`);
     if (card){
       // No coding agent is a step there either: an install used without one is never reminded.
@@ -435,7 +426,7 @@ await section("a bare-metal install's first run", async () => {
       setupDisks.own = { ...keepD, node: n.id, pools: [], array: null, shares: [] };
       setupSig = ''; drawSetup();
       const out = { titles: [...panel().querySelectorAll('.setstep h3')].map(h => h.textContent),
-        projectDead: step('A first space')?.querySelector('[data-setproject]')?.disabled, why: step('A first space')?.innerText.replace(/\s+/g, ' ') };
+        projectDead: panel().querySelector('.setfinish [data-setproject]')?.disabled, why: panel().querySelector('.setfinish')?.innerText.replace(/\s+/g, ' ') };
       // The pools are made: the fast one is the place, by itself, once.
       n.reported = { ...n.reported, pools: [{ name: 'tank', mount: '/mnt/tank' }, { name: 'fast', mount: '/mnt/fast' }] };
       setupDisks.own = { ...setupDisks.own, pools: [{ name: 'tank', mount: '/mnt/tank' }, { name: 'fast', mount: '/mnt/fast' }] };
@@ -446,7 +437,7 @@ await section("a bare-metal install's first run", async () => {
       out.exportOn = document.getElementById('setShareExport')?.checked;
       n.reported = { ...n.reported, os_stick: { ...n.reported.os_stick, pool: '/mnt/fast', ready: true } };
       setupSig = ''; drawSetup();
-      out.placed = step('Where the spaces and containers go')?.querySelector('.pill')?.textContent; out.projectLive = !step('A first space')?.querySelector('[data-setproject]')?.disabled;
+      out.placed = step('Where the spaces and containers go')?.querySelector('.pill')?.textContent; out.projectLive = !panel().querySelector('.setfinish [data-setproject]')?.disabled;
       // Left unticked, a share is made and not exported.
       step('Shares').querySelector('[data-setshares]').click();
       // Both shares made, each call and its job answered: the page reads the disks then.
@@ -461,7 +452,7 @@ await section("a bare-metal install's first run", async () => {
     });
     await freePoll(page);
     await page.unroute('**/api/v1/nodes'); await page.unroute('**/api/v1/jobs?id=j_y');
-    ok(fresh.titles.includes('Where the spaces and containers go') && fresh.projectDead === true && /Once the spaces have a place/.test(fresh.why),
+    ok(fresh.titles.includes('Where the spaces and containers go') && fresh.projectDead === true && /until the spaces have a place/.test(fresh.why),
        `a new start on a stick has a step for where the spaces go, and a space waits for it (B666) (${fresh.titles.join(' | ')})`);
     const named = posted.filter(b => b.action === 'system-pool');
     ok(named.length === 1 && named[0].path === '/mnt/fast', `...and the fast pool is named by itself, once (${JSON.stringify(named)})`);

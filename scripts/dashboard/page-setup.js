@@ -41,9 +41,11 @@ function setupOwn(){
 }
 
 // Where each step stands, read from what the page already holds: the
-// nodes list, the status read's git_ready and projects. No coding agent is
-// a step: none comes with AerieOS, and nothing assumes one is wanted. Home's Getting
-// started card reads the same, so the two never disagree.
+// nodes list, the status read's git_ready and projects. Only a node is a
+// step: a space, its commit identity and a coding agent are for software
+// work, which nothing assumes is wanted (an install may be a NAS alone);
+// first run names them as what may be added. Home's Getting started card
+// reads the same, so the two never disagree.
 function setupSteps(){
   const node = setupNode(), own = setupOwn();
   const waiting = !node && (own || (nodesList || []).find(n => n.kind === "agent" && n.state !== "retired" && !n.config?.host_only));
@@ -122,20 +124,13 @@ function drawSetup(){
     ${s.own ? setupDisksCard(next++) : ""}
     ${stick ? setupPlaceCard(next++, s, false) : ""}
     ${s.own && setupDisksDone(setupDisks.own) ? setupSharesCard(next++) : ""}
-    ${card(next++, "Your name and email", s.git, false, s.git
-      ? `<p>Your commits carry them. Your profile, in the gear, changes them.</p>`
-      : `<p>Every commit carries an author, and no session starts without one.</p>
-         <div class="fgrid setfields">${formField("setName", "Your name", `<input id="setName" type="text" autocomplete="name" placeholder="Ada Lovelace">`)}${
-           formField("setEmail", "Your email", `<input id="setEmail" type="email" autocomplete="email" placeholder="ada@example.com">`)}</div>`,
-      s.git ? "" : `<button type="button" class="primary" data-setgit disabled>Save</button>`)}
-    ${card(next++, "A first space", s.project, false, s.project
-      ? `<p>The Spaces page holds it, and every one after it.</p>`
-      : `<p>A repository to work on: a new one, or one cloned from GitHub or Gitea.</p>${placed ? "" : `<div class="sub bad setwhy">Once the spaces have a place, in step 3.</div>`}`,
-      s.project ? "" : `<button type="button" data-setproject${placed ? "" : " disabled"}>New space</button>`)}
     <div class="setfinish">
-      <p class="dim">${s.node ? `Steps 2 to ${next - 1} can wait: Home keeps them until they are done.` : "Finish opens once your node answers."}
-        Storage and the idle timeout have working defaults, under Controller settings.
-        A coding agent is yours to add whenever you want one: <button type="button" class="link" data-setagents>the Library's coding agents</button>.</p>
+      <p class="dim">${s.node ? (next > 2 ? `Steps 2 to ${next - 1} can wait: Home keeps them until they are done.` : "That is all AerieOS needs.")
+          : "Finish opens once your node answers."}
+        Storage and the idle timeout have working defaults, under Controller settings.</p>
+      <p class="dim">The rest is yours to add when you want it, here or later: a <button type="button" class="link" data-setproject${placed ? "" : " disabled"}>space</button>
+        for software work, whose sessions a coding agent from <button type="button" class="link" data-setagents>the Library</button> can run;
+        apps, toolchains and services from the same Library.${placed ? "" : ` <span class="bad setwhy">A space waits until the spaces have a place, in step 3.</span>`}</p>
       ${state?.count?.on === false ? "" : `<p class="dim setcount">This install is counted: once a week it tells aerieos.org which release it runs, and nothing that names it or you, the first time a day from now. Controller settings, Update checks, turns that off.</p>`}
       <div class="actbar"><button type="button" class="primary" id="setupFinish"${s.node ? "" : " disabled"}>Finish</button></div>
       <div class="hint bad" id="setupWhy" hidden></div>
@@ -218,16 +213,6 @@ function wireSetup(el, s){
   const vm = el.querySelector("[data-setvm]"), en = el.querySelector("[data-setenroll]");
   if (vm) vm.onclick = () => ndDialogs().openVm();
   if (en) en.onclick = () => ndDialogs().openEnroll();
-  const name = el.querySelector("#setName"), email = el.querySelector("#setEmail"), git = el.querySelector("[data-setgit]");
-  // Save wakes once there is a name and an email that reads as one.
-  const ready = () => { if (git) git.disabled = !(name.value.trim() && email.value.trim() && email.checkValidity()); };
-  if (name && email){ name.oninput = ready; email.oninput = ready; }
-  if (git) git.onclick = async () => {
-    busy(git, "Saving");
-    const j = await postJSON("/api/profile", {action: "save", profile: {full_name: name.value.trim(), email: email.value.trim()}});
-    if (j.error){ unbusy(git, "Save"); return notify(j.error, true); }
-    refresh();
-  };
   const ag = el.querySelector("[data-setagents]");
   if (ag) ag.onclick = () => openLibraryAgents();
   wireSetupDisks(el);
@@ -695,7 +680,7 @@ function wireSetupDisks(el){
 // machine at a time, so while one runs every step that would start another
 // waits for it, the page saying what runs.
 const SETUP_NEEDED = new Set(["This machine", "Your first node", "The old system's disks", "Where the spaces and containers go", "Land the controller"]);
-const SETUP_FREE = "[data-setwalk], [data-setvm], [data-setenroll], [data-setgit], #setName, #setEmail, [data-setagents], [data-setproject], [data-heldstart]";
+const SETUP_FREE = "[data-setwalk], [data-setvm], [data-setenroll], [data-setagents], [data-setproject], [data-heldstart]";
 const SETUP_JOB_WORDS = {"storage-adopt": "adopting the old system's disks", "storage-pool": "making the pool", "storage-array": "setting up the array",
   "system-pool": "moving to the system pool", "projects-folder": "taking the spaces folder", "storage-share": "setting up the shares",
   "console": "setting the console password", "machine": "setting its name and clock"};

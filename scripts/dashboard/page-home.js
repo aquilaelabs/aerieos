@@ -162,7 +162,7 @@ function homeGlanceHtml(){
     `${group ? `<div class="hgroup">${esc(group)} <span class="dim">${list.length}</span></div>` : ""}<div class="hglance">${list.map(card).join("")}</div>`).join("");
 }
 
-// Getting started: what is left of first run's four once Finish is
+// Getting started: what is left of first run's steps once Finish is
 // pressed, each with its own way there, until all are done or it is put
 // away; read from setupSteps, the setup page's own reading, so the two
 // never disagree. Put away is this browser's, which is all it needs.
@@ -198,8 +198,6 @@ function homeStartHtml(){
   if (canNodes && nodesList === null) return "";
   const steps = [
     canNodes ? ["Your first node", !!s.node, `<button type="button" data-hstart="node">Nodes page</button>`] : null,
-    ["Your name and email", s.git, `<button type="button" data-hstart="git">Profile</button>`],
-    ["A first space", s.project, `<button type="button" data-hstart="project">New space</button>`],
     // What a move from an old system leaves for after it lands.
     state?.held?.held ? ["Start this machine: nothing runs until then", false, `<button type="button" data-hstart="machine">This controller</button>`] : null,
     ownMachine() && oldAppsFrom(ownMachine()) && (ownMachine().reported?.adopted?.mounts || []).length
