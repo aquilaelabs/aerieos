@@ -402,8 +402,8 @@ await section("What every repository of a space shares is the space's", async ()
 await section("and the space's dialog says under a dial which repository sets it", async () => {
   await page.evaluate(async () => {
     const H = { 'Content-Type': 'application/json' };
-    await fetch('/api/prefs', { method: 'POST', headers: H, body: JSON.stringify({ project: 'alpha', scope: 'repository', report: 'deny' }) });
-    for (let i = 0; i < 30 && !((state?.projects || []).find(p => p.name === 'alpha')?.prefs?.overrides || []).includes('report'); i++){
+    await fetch('/api/prefs', { method: 'POST', headers: H, body: JSON.stringify({ project: 'alpha', scope: 'repository', release: 'deny' }) });
+    for (let i = 0; i < 30 && !((state?.projects || []).find(p => p.name === 'alpha')?.prefs?.overrides || []).includes('release'); i++){
       await refresh(); await new Promise(r => setTimeout(r, 300)); }
     renameProject('alpha', 'project');
   });
@@ -411,10 +411,10 @@ await section("and the space's dialog says under a dial which repository sets it
   const apart = await page.evaluate(async () => {
     const H = { 'Content-Type': 'application/json' };
     // Under the dial, in its cell (formField).
-    const line = $('rnGateReport').nextElementSibling;
+    const line = $('rnGateRelease').nextElementSibling;
     const said = line?.classList.contains('rnapart') ? line.textContent : '';
     const others = document.querySelectorAll('#rnmodal .rnapart').length;
-    await fetch('/api/prefs', { method: 'POST', headers: H, body: JSON.stringify({ project: 'alpha', scope: 'repository', report: 'inherit' }) });
+    await fetch('/api/prefs', { method: 'POST', headers: H, body: JSON.stringify({ project: 'alpha', scope: 'repository', release: 'inherit' }) });
     $('rnmodal').hidden = true;
     return { said, others };
   });

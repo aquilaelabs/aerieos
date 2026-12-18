@@ -210,21 +210,24 @@ await section("projects first", async () => {
   await page.waitForFunction(() => document.querySelector('.nb[data-project="webshop"] .nbview[data-view="permissions"]:not([hidden]) #rnGateDocker option'), null, { timeout: 20000 });
   // The dials filled for this repository, which is what is read next.
   await page.waitForFunction(() => $('rnGateDocker').options[0]?.value === 'inherit' && $('rnGateDocker').value === 'inherit'
-    && $('rnGateRoadmap').value === 'inherit' && $('rnTestChange').value === 'inherit', null, { timeout: 10000 }).catch(() => {});
+    && $('rnGateRoadmap').value === 'auto' && $('rnTestChange').value === 'inherit', null, { timeout: 10000 }).catch(() => {});
   const inh = await page.evaluate(() => ({ first: $('rnGateDocker').options[0].value, word: $('rnGateDocker').options[0].textContent,
     value: $('rnGateDocker').value, gate: $('rnGateRoadmap').value, tc: $('rnTestChange').value }));
-  ok(inh.first === 'inherit' && /^as the space \(deny\)$/.test(inh.word) && inh.value === 'inherit' && inh.gate === 'inherit' && inh.tc === 'inherit',
-     `a new repository's Permissions start on "as the space" with the space's word beside it (${JSON.stringify(inh)})`);
+  ok(inh.first === 'inherit' && /^as the space \(deny\)$/.test(inh.word) && inh.value === 'inherit' && inh.gate === 'auto' && inh.tc === 'inherit',
+     `a new repository's own dials start on "as the space" with the space's word beside it, and the space's own read as they stand (${JSON.stringify(inh)})`);
   // Set one apart, and the project's default stays what it was.
   const over = await page.evaluate(async () => {
-    const a = await postJSON('/api/prefs', { project: 'webshop', makevms: 'auto' });
-    const b = await postJSON('/api/prefs', { project: 'webshop', scope: 'project', makevms: 'deny', installpacks: 'auto' });
+    const a = await postJSON('/api/prefs', { project: 'webshop', kube: 'auto' });
+    const b = await postJSON('/api/prefs', { project: 'webshop', scope: 'project', kube: 'deny', installpacks: 'auto' });
+    const c = await postJSON('/api/prefs', { project: 'webshop', makevms: 'auto' });
     await refresh();
     const p = state.projects.find(x => x.name === 'webshop');
-    return { a: a.error || a.overrides, b: b.error || b.makevms, makevms: p.prefs.makevms, over: p.prefs.overrides, dflt: p.prefs.project_dials.makevms, packs: p.prefs.installpacks };
+    return { a: a.error || a.overrides, b: b.error || b.kube, c: c.error || c.overrides, kube: p.prefs.kube, over: p.prefs.overrides,
+             dflt: p.prefs.project_dials.kube, packs: p.prefs.installpacks, vms: p.prefs.project_dials.makevms };
   });
-  ok(JSON.stringify(over.a) === '["makevms"]' && over.makevms === 'auto' && over.dflt === 'deny' && over.packs === 'auto',
-     `a dial set in the notebook is that repository's override; the door's scope sets the space's defaults (${JSON.stringify(over)})`);
+  ok(JSON.stringify(over.a) === '["kube"]' && over.kube === 'auto' && over.dflt === 'deny' && over.packs === 'auto'
+     && JSON.stringify(over.c) === '["kube"]' && over.vms === 'auto',
+     `a repository's own dial set in its notebook is its override, the door's scope sets the space's defaults, and a dial of the space's set there is the space's (${JSON.stringify(over)})`);
   await page.evaluate(() => openProjectsTab());
   await page.waitForSelector(card, { timeout: 15000 });
   // A project with something in it offers no Delete project; empty, it does.

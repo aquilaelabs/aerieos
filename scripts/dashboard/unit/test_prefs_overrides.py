@@ -83,21 +83,27 @@ class Overrides(unittest.TestCase):
             got = prefs.get(repo)
             self.assertEqual((got["makevms"], got["gate"]["roadmap"], got["overrides"]), ("auto", "ask", []), repo)
             self.assertEqual((got["project_dials"]["makevms"], got["project_dials"]["gate"]["roadmap"]), ("auto", "ask"))
-        # The notebook sets one repository apart.
-        r = prefs.set_prefs("server", makevms="deny", gate={"roadmap": "auto", "bugs": "inherit"})
+        prefs.set_prefs("app", scope="project", kube="auto", gate={"settings": "ask"})
+        # The notebook sets one repository apart, in what is the repository's.
+        r = prefs.set_prefs("server", kube="deny", gate={"settings": "auto", "bugs": "inherit"})
         self.assertTrue(r.get("ok"), r)
         got = prefs.get("server")
-        self.assertEqual((got["makevms"], got["gate"]["roadmap"], got["overrides"]), ("deny", "auto", ["gate.roadmap", "makevms"]))
-        self.assertEqual(prefs.get("app")["makevms"], "auto", "the other repository still inherits")
-        self.assertEqual(prefs.get(self.key)["makevms"], "auto", "...and the space's default stands")
+        self.assertEqual((got["kube"], got["gate"]["settings"], got["overrides"]), ("deny", "auto", ["gate.settings", "kube"]))
+        self.assertEqual(prefs.get("app")["kube"], "auto", "the other repository still inherits")
+        self.assertEqual(prefs.get(self.key)["kube"], "auto", "...and the space's default stands")
         # The project's default moves under the one that inherits, not the override.
-        prefs.set_prefs("app", scope="project", makevms="ask")
-        self.assertEqual((prefs.get("app")["makevms"], prefs.get("server")["makevms"]), ("ask", "deny"))
+        prefs.set_prefs("app", scope="project", kube="ask")
+        self.assertEqual((prefs.get("app")["kube"], prefs.get("server")["kube"]), ("ask", "deny"))
         # Inherit gives the override back.
-        r = prefs.set_prefs("server", makevms="inherit", gate={"roadmap": "inherit"})
+        r = prefs.set_prefs("server", kube="inherit", gate={"settings": "inherit"})
         self.assertTrue(r.get("ok"), r)
         got = prefs.get("server")
-        self.assertEqual((got["makevms"], got["gate"]["roadmap"], got["overrides"]), ("ask", "ask", []))
+        self.assertEqual((got["kube"], got["gate"]["settings"], got["overrides"]), ("ask", "ask", []))
+        # A dial of the space's from a repository's door is the space's, for every repository.
+        prefs.set_prefs("server", makevms="deny", gate={"roadmap": "auto"})
+        for repo in ("app", "server"):
+            got = prefs.get(repo)
+            self.assertEqual((got["makevms"], got["gate"]["roadmap"], got["overrides"]), ("deny", "auto", []), repo)
         raw = json.loads((Path(self.tmp) / "claude-prefs.json").read_text())["projects"]
         self.assertNotIn("overrides", raw.get("server") or {}, "no override is stored as none")
 
@@ -113,16 +119,16 @@ class Overrides(unittest.TestCase):
         # list of the dials it sets apart. Each stays that repository's own.
         f = Path(self.tmp) / "claude-prefs.json"
         d = json.loads(f.read_text()) if f.is_file() else {"projects": {}}
-        d.setdefault("projects", {})["server"] = {"gate": {"bugs": "deny"}, "pc": "auto", "overrides": ["gate.bugs", "pc"]}
+        d.setdefault("projects", {})["server"] = {"gate": {"settings": "deny"}, "release": "auto", "overrides": ["gate.settings", "release"]}
         f.write_text(json.dumps(d))
         prefs._cache.update(mtime=None, data=None) if hasattr(prefs, "_cache") else None
-        prefs.set_prefs("app", scope="project", pc="deny", gate={"bugs": "auto"})
+        prefs.set_prefs("app", scope="project", release="deny", gate={"settings": "auto"})
         got = prefs.get("server")
-        self.assertEqual((got["gate"]["bugs"], got["pc"], got["overrides"]), ("deny", "auto", ["gate.bugs", "pc"]))
+        self.assertEqual((got["gate"]["settings"], got["release"], got["overrides"]), ("deny", "auto", ["gate.settings", "release"]))
         # Lifted, it reads the project's, and stays lifted after the save.
-        prefs.set_prefs("server", pc="inherit", gate={"bugs": "inherit"})
+        prefs.set_prefs("server", release="inherit", gate={"settings": "inherit"})
         got = prefs.get("server")
-        self.assertEqual((got["gate"]["bugs"], got["pc"], got["overrides"]), ("auto", "deny", []))
+        self.assertEqual((got["gate"]["settings"], got["release"], got["overrides"]), ("auto", "deny", []))
 
     def test_a_project_made_around_a_repository_takes_its_dials_as_defaults(self):
         prefs.set_prefs("app", gate={"roadmap": "ask"}, devbuild="auto")      # app's own, as a notebook writes

@@ -51,7 +51,8 @@ class OnePlace(unittest.TestCase):
         for d in prefs._dict_dials():
             self.assertTrue(d in group or d == "gate", d)
         # Each part of a dial made of parts is overridable by name.
-        self.assertTrue({"gitpol.main", "forgepol.workflows", "gate.roadmap"} <= prefs._dial_parts())
+        self.assertTrue({"gitpol.main", "forgepol.workflows", "gate.settings"} <= prefs._dial_parts()
+                        and "gate.roadmap" not in prefs._dial_parts())
 
 
 if __name__ == "__main__":

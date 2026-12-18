@@ -213,12 +213,19 @@ def configure(*, write_json, state):
 GROUP_FIELDS = ("node", "nodes", "hosts", "reads", "sees", "reaches", "tc_off", "packs_on", "test_node",
                 "agents_off", "agent_default", "agent_slots", "gitpol", "forgepol", "devbuild", "makevms", "vm_caps", "installpacks",
                 "kube", "discord", "schedules", "test_change", "gpu", "report", "sign", "keys", "release", "pc", "log_from", "diag")
-# The dials a repository may set apart from its project:
-# the project's Agents may holds the defaults, and a
-# repository inherits each unless its record names the dial in `overrides`,
-# the notebook's own choice. A gate is named gate.KIND. "inherit" written
-# to one takes the override away.
-OVERRIDABLE = ("devbuild", "makevms", "kube", "discord", "schedules", "installpacks", "report", "sign", "keys", "release", "pc", "test_change", "test_node")
+# The dials a repository may set apart from its project: only those that
+# act on the repository itself (its tree, its git host, its releases and
+# version), since a session runs in the space and works in every one of its
+# repositories, so a dial for something of the space's (its VMs, its
+# schedules, the tool packs it may install, its notebook) is one switch on
+# the space (the operator, 18 Dec). The project's Agents may holds the
+# defaults, and a repository inherits each unless its record names the dial
+# in `overrides`. A gate is named gate.KIND. "inherit" written to one takes
+# the override away.
+OVERRIDABLE = ("devbuild", "kube", "discord", "sign", "keys", "release", "test_change", "test_node")
+# The notebook's gates a repository may set apart: what a session fills in
+# of its build and test. The rest of the notebook's are the space's.
+REPO_GATES = ("settings",)
 INHERIT = "inherit"
 
 
@@ -239,7 +246,11 @@ def _dict_dials():
 
 
 def _dial_parts():
-    return {f"{d}.{k}" for d, (keys, _) in _dict_dials().items() for k in keys}
+    """The parts of the dials made of parts that a repository may set apart:
+    how it pushes and what its git host allows, whole, and of the gates
+    REPO_GATES alone."""
+    return {f"{d}.{k}" for d, (keys, _) in _dict_dials().items() for k in keys
+            if d != "gate" or k in REPO_GATES}
 
 
 def _overrides_of(rec):
@@ -307,13 +318,18 @@ def _over(project, rec, raw):
     key = _rp()[0](project) if _rp() else ""
     if key:
         g = _clean(raw.get(key))
-        own = set(rec.get("overrides") or [])
+        # Only what a repository may set apart: an override of a space's
+        # dial left in a record from before is not read.
+        own = set(_overrides_of(rec))
         dicts = _dict_dials()
         mine = {d: dict(rec.get(d) or {}) for d in dicts}
         rec.update({f: g[f] for f in GROUP_FIELDS if not (f in OVERRIDABLE and f in own) and f not in dicts})
         for d, (keys, _) in dicts.items():
             rec[d] = {k: mine[d].get(k, g[d][k]) if f"{d}.{k}" in own else g[d][k] for k in keys}
-        rec["project_dials"] = {f: g[f] for f in OVERRIDABLE} | {d: dict(g[d]) for d in dicts}
+        rec["project_dials"] = {f: g[f] for f in DIAL_DEFAULTS} | {d: dict(g[d]) for d in dicts}
+        # Which dials this repository may set apart; the others are the
+        # space's, shown and saved as the space's from its notebook too.
+        rec["repo_dials"] = sorted(set(OVERRIDABLE) | _dial_parts())
         # The space's hosting nodes, less the ones this repository keeps its
         # containers off; the space's whole list beside them.
         off = set(rec.get("hosts_off") or [])
@@ -358,7 +374,10 @@ def adopt(key, first):
         moved = tuple(GROUP_FIELDS) + ("gate",)
         rec = {f: was[f] for f in moved if f in was}
         if rec:
-            d["projects"][key] = rec
+            # What the space holds already (a dial of the space's saved from
+            # this repository's door is written there) stands over the move.
+            have = d["projects"].get(key) if isinstance(d["projects"].get(key), dict) else {}
+            d["projects"][key] = rec | have
             for f in moved:
                 was.pop(f, None)
             was.pop("overrides", None)
@@ -1073,6 +1092,14 @@ def set_prefs(project, scope=None, **kw):
     if not key:
         return _set_prefs(project, **_no_inherit(kw))
     to_project = scope == "project"
+    # A gate of the space's, saved from a repository's door, is the space's.
+    if not to_project and isinstance(kw.get("gate"), dict):
+        space = {k: v for k, v in kw["gate"].items() if k not in REPO_GATES and v != INHERIT}
+        kw = kw | {"gate": {k: v for k, v in kw["gate"].items() if k in REPO_GATES}}
+        if space:
+            got = _set_prefs(key, gate=space)
+            if got.get("error"):
+                return got
     dial = lambda k: k in OVERRIDABLE or k in _dict_dials()            # noqa: E731
     mine = {k: v for k, v in kw.items() if (k not in GROUP_FIELDS or dial(k)) and not (to_project and dial(k))}
     theirs = {k: v for k, v in kw.items() if v is not None and ((k in GROUP_FIELDS and not dial(k)) or (to_project and dial(k)))}
@@ -1115,7 +1142,7 @@ def _no_inherit(kw):
     repository in none, has nothing to inherit from."""
     out = {}
     for k, v in kw.items():
-        if k in OVERRIDABLE and v == INHERIT:
+        if k in DIAL_DEFAULTS and v == INHERIT:
             continue
         if k in _dict_dials() and isinstance(v, dict):
             v = {gk: gv for gk, gv in v.items() if gv != INHERIT}

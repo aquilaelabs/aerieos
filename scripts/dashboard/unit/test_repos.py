@@ -179,8 +179,11 @@ class Repos(unittest.TestCase):
         prefs.set_prefs("app", scope="project", devbuild="auto")
         repos.add(key, "docs")
         self.assertEqual(prefs.all_projects()["docs"]["devbuild"], "auto", "the status row reads the space's dial")
-        prefs.set_prefs("app", makevms="auto")             # app's own override: the project keeps no record of it
-        self.assertEqual(prefs.all_projects()["docs"]["makevms"], "deny", "...and a repository's override is not the space's")
+        prefs.set_prefs("app", kube="auto")                # app's own override: the project keeps no record of it
+        self.assertEqual(prefs.all_projects()["docs"]["kube"], "deny", "...and a repository's override is not the space's")
+        # A dial of the space's set from a repository's door is the space's.
+        prefs.set_prefs("app", makevms="auto")
+        self.assertEqual(prefs.all_projects()["docs"]["makevms"], "auto", "Make VMs is one switch on the space")
 
     def test_reads_go_by_the_project_and_take_in_a_repository_added_later(self):
         prefs.set_prefs("reader", reads=["app"])

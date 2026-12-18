@@ -109,10 +109,15 @@ function rnDialPart(f){
   const [d, part] = f.split(".");
   return part && RN_DICT_DIALS.includes(d) ? [d, part] : ["", ""];
 }
+// A dial of the space's (anything that is not the repository's own tree,
+// git host or releases) has no override in a repository's notebook: it
+// reads and saves as the space's there too (prefs.repo_dials).
+const rnSpaceOnly = (p, f) => rnDialMode(p) === "inherit" && !(p?.prefs?.repo_dials || []).includes(f);
 // A dial's value as the form holds it.
 function rnDialVal(p, f, dflt){
   const [d, part] = rnDialPart(f);
   const own = d ? p?.prefs?.[d]?.[part] : p?.prefs?.[f];
+  if (rnSpaceOnly(p, f)) return own || dflt;
   const mode = rnDialMode(p);
   if (mode === "project"){
     const pd = p?.prefs?.project_dials;
@@ -124,7 +129,7 @@ function rnDialVal(p, f, dflt){
 // ...and its choices: the modes, with "as the project (word)" first where
 // the dial can be inherited.
 function rnDialChoices(p, f, modes, dflt){
-  if (rnDialMode(p) !== "inherit") return modes;
+  if (rnDialMode(p) !== "inherit" || rnSpaceOnly(p, f)) return modes;
   const [d, part] = rnDialPart(f);
   const pd = p?.prefs?.project_dials, v = (d ? pd?.[d]?.[part] : pd?.[f]) || dflt;
   const word = (modes.find(([m]) => m === v) || [v, v])[1];

@@ -51,24 +51,31 @@ const firstId = first.match(/added R(\d+)/)[1];
 // ---- the setting, in the project's settings dialog -------------------------
 await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
 await page.waitForSelector('#rnmodal:not([hidden])');
-// A repository's door: each dial offers "as the project
-// (auto)" first, which is what it reads until something is set here.
+// A repository's door: the notebook's gates are the space's (one switch,
+// shown as it stands, no "as the space"), but for build and test, which is
+// the repository's own and offers "as the space (auto)" first.
 const opts = await page.$$eval('#rnGateRoadmap option', os => os.map(o => o.value));
-const inh = await page.$eval('#rnGateRoadmap option', o => o.textContent);
-ok(opts.join(',') === 'inherit,auto,ask,deny' && inh === 'as the space (auto)'
-   && await page.$eval('#rnGateRoadmap', e => e.value) === 'inherit'
-   && await page.$eval('#rnGateRules', e => e.value) === 'inherit'
-   && await page.$eval('#rnGateSettings', e => e.value) === 'inherit'
-   && await page.$eval('#rnGateDesign', e => e.value) === 'inherit',
-   `the dialog offers as the space, auto, ask and deny per tab, for build and test and for the design, and reads as the space (auto) until something is set (${opts.join(',')}; ${inh})`);
+const sopts = await page.$$eval('#rnGateSettings option', os => os.map(o => o.value));
+const inh = await page.$eval('#rnGateSettings option', o => o.textContent);
+ok(opts.join(',') === 'auto,ask,deny' && sopts.join(',') === 'inherit,auto,ask,deny' && inh === 'as the space (auto)'
+   && await page.$eval('#rnGateRoadmap', e => e.value) === 'auto'
+   && await page.$eval('#rnGateRules', e => e.value) === 'auto'
+   && await page.$eval('#rnGateDesign', e => e.value) === 'auto'
+   && await page.$eval('#rnGateSettings', e => e.value) === 'inherit',
+   `the dialog shows the space's notebook gates as they stand, and build and test as the space (auto) until set (${opts.join(',')}; ${sopts.join(',')}; ${inh})`);
 await page.selectOption('#rnGateRoadmap', 'ask');
 await page.selectOption('#rnGateBugs', 'ask');
 await page.selectOption('#rnGateRules', 'deny');
 await page.selectOption('#rnGateSettings', 'ask');
 await saveDialog(page);
-const gate = () => file('claude-prefs.json').projects?.alpha?.gate || {};
+// The space's gates on the space's record; build and test on alpha's own.
+const spaceOf = () => Object.entries(file('project-repos.json').projects || {}).find(([, g]) => (g.members || []).includes('alpha'))?.[0];
+const gate = () => {
+  const recs = file('claude-prefs.json').projects || {};
+  return { ...(recs[spaceOf()]?.gate || {}), settings: recs.alpha?.gate?.settings };
+};
 ok(gate().roadmap === 'ask' && gate().bugs === 'ask' && gate().rules === 'deny' && gate().settings === 'ask',
-   'saving writes the four words beside the space\'s other settings');
+   `saving writes the notebook's gates to the space and build and test to the repository (${JSON.stringify(gate())})`);
 await page.waitForFunction(() => (state?.projects || []).find(p => p.name === 'alpha')?.prefs?.gate?.rules === 'deny',
                            null, { timeout: 30000 });
 await page.evaluate(n => renameProject(n), 'alpha');   // the settings form (the row's gear went)
