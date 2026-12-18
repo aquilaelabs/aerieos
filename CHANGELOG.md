@@ -6,6 +6,10 @@
 
 - Install on any Library card asks first, saying what the entry is, who it is by and what installing does on that node; some cards started the install at once (8e45720)
 
+### Removed
+
+- No coding agent comes with AerieOS any more: Claude Code, ChatGPT (Codex), Copilot, Grok and Any model are each the catalog's, installed from the Library's coding agents by your choice, and an install used without any never asks for one. First run and Home's Getting started no longer count a coding agent among their steps, and the Library says when no agent can be installed because the catalog cannot be read. Upgrading: nothing to do. The agents an earlier release installed stay installed and signed in, each now the catalog's entry, so a newer pin of it is offered as an ordinary Software update. (bbca338)
+
 ### Fixed
 
 - A session reaches a VM made in another repository of its own space, where aerie vm ssh said there was no route to it (fbd7135)
