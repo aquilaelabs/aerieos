@@ -218,7 +218,7 @@ GROUP_FIELDS = ("node", "nodes", "hosts", "reads", "sees", "reaches", "tc_off", 
 # version), since a session runs in the space and works in every one of its
 # repositories, so a dial for something of the space's (its VMs, its
 # schedules, the tool packs it may install, its notebook) is one switch on
-# the space (the operator, 18 Dec). A service the space is attached to (its
+# the space. A service the space is attached to (its
 # Discord server) is the space's too: the session uses it, not a repository.
 # The project's Agents may holds the defaults, and a repository inherits each
 # unless its record names the dial in `overrides`. A gate is named gate.KIND.

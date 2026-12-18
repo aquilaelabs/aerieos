@@ -61,6 +61,24 @@ class TheMigration(unittest.TestCase):
         m0048.run({"state": str(self.state)})
         self.assertEqual(len(self.read("notices/u_0000000a.json")), 1)
 
+    def test_a_space_of_one_repository_keeps_what_it_set_as_the_spaces(self):
+        self.put("claude-prefs.json", {"projects": {
+            "solo": {"gate": {"roadmap": "ask"}, "makevms": "auto", "overrides": ["gate.roadmap", "makevms"]},
+            "solo-2": {"gate": {"wiki": "deny"}},
+            "app": {"makevms": "deny", "overrides": ["makevms"]}, "web": {}}})
+        self.put("project-repos.json", {"projects": {"solo-2": {"members": ["solo"]},
+                                                     "shop": {"members": ["app", "web"]}}})
+        self.put("users.json", {"users": {"ann": {"uid": "u_0000000a", "role": "owner"}}})
+        m0048.run({"state": str(self.state)})
+        recs = self.read("claude-prefs.json")["projects"]
+        self.assertEqual(recs["solo"]["overrides"], [])
+        self.assertEqual(recs["solo-2"]["gate"], {"wiki": "deny", "roadmap": "ask"}, "lifted beside what the space had")
+        self.assertEqual(recs["solo-2"]["makevms"], "auto")
+        self.assertNotIn("shop", recs, "a space of several keeps its own value")
+        said = self.read("notices/u_0000000a.json")[0]["text"]
+        self.assertIn("app's Make VMs (deny)", said)
+        self.assertNotIn("solo", said, "nothing the person chose changed, so nothing is said")
+
     def test_nothing_to_take_off_writes_nothing(self):
         self.put("claude-prefs.json", {"projects": {"app": {"overrides": ["kube"], "kube": "auto"}}})
         before = (self.state / "claude-prefs.json").read_text()

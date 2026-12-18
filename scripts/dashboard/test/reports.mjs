@@ -122,8 +122,8 @@ await page.goto(URL);
 await ready(page);
 await page.evaluate(() => renameProject('alpha'));
 await page.waitForSelector('#rnmodal:not([hidden]) #rnGateReport', { timeout: 15000 });
-// A repository's door offers "as the project" first; the auto set above is alpha's own.
-ok(await page.$eval('#rnGateReport', e => e.value === 'auto' && [...e.options].map(o => o.value).join() === 'inherit,auto,deny'),
+// Reporting is the space's, one switch for every repository: no "as the space" choice.
+ok(await page.$eval('#rnGateReport', e => e.value === 'auto' && [...e.options].map(o => o.value).join() === 'auto,deny'),
    "the space's settings carry it under Agents may, on auto, with nothing to ask");
 await page.selectOption('#rnGateReport', 'deny');
 await saveDialog(page);

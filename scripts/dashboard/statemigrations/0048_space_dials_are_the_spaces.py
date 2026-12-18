@@ -12,10 +12,12 @@ Report AerieOS bugs, Use a lent PC, and the notebook's Add to roadmap, File
 bugs, Add rules, Add to the design, Write the wiki) are one switch on the
 space.
 
-So each repository's override of one of those is taken off its record, and
-the space's value stands (the operator's choice, 18 Dec). What went is said
-once to every administrator, on the Notifications page, by repository, dial
-and the value it had, so one that was meant can be set on the space.
+So each repository's override of one of those is taken off its record. In
+a space of one repository the value it set becomes the space's, since that
+was the person's setting for the space and nothing they chose changes. In
+a space of several the space's value stands, and what went is said once to
+every administrator, on the Notifications page, by repository, dial and the
+value it had, so one that was meant can be set on the space.
 
 The lists are written out here, as they stand at this state, and never read
 from prefs.py, which moves on. Idempotent: a second run finds no such
@@ -61,8 +63,13 @@ def run(ctx):
     if not isinstance(recs, dict):
         return
     shown = (_read(state / "projects.json") or {}).get("projects") or {}
-    went = []
-    for name, rec in recs.items():
+    spaces = (_read(state / "project-repos.json") or {}).get("projects") or {}
+    members = {}
+    for key, sp in spaces.items() if isinstance(spaces, dict) else []:
+        for m in (sp or {}).get("members") or [] if isinstance(sp, dict) else []:
+            members[str(m)] = (str(key), len((sp or {}).get("members") or []))
+    went, changed = [], False
+    for name, rec in list(recs.items()):
         if not isinstance(rec, dict) or not isinstance(rec.get("overrides"), list):
             continue
         keep = [str(o) for o in rec["overrides"] if _kept(str(o))]
@@ -70,14 +77,31 @@ def run(ctx):
         if not gone:
             continue
         rec["overrides"] = keep
+        changed = True
         label = str(((shown.get(name) or {}) if isinstance(shown, dict) else {}).get("name") or name)
+        space, count = members.get(name, ("", 0))
         for o in gone:
             kind, _, part = o.partition(".")
             had = (rec.get(kind) or {}).get(part) if part and isinstance(rec.get(kind), dict) else rec.get(o)
+            if space and count == 1 and isinstance(had, str) and had:
+                # The space's one repository: what it set is what the person
+                # set for the space, so it becomes the space's and nothing
+                # they chose changes.
+                srec = recs.setdefault(space, {})
+                if not isinstance(srec, dict):
+                    continue
+                if part:
+                    srec[kind] = srec[kind] if isinstance(srec.get(kind), dict) else {}
+                    srec[kind][part] = had
+                else:
+                    srec[o] = had
+                continue
             went.append(f"{label}'s {SHOWN.get(o, o)}" + (f" ({had})" if isinstance(had, str) and had else ""))
-    if not went:
+    if not changed:
         return
     _write(path, doc)
+    if not went:
+        return
     text = ("Agents may: a setting for something of the space's is now one switch on the space, with no "
             "repository's own. Taken off, the space's value standing: " + "; ".join(went) + ".")[:600]
     users = ((_read(state / "users.json") or {}).get("users") or {})
