@@ -863,7 +863,7 @@ function rnFillPrefsRest(p){
   // Never by the Make VMs dial: the limit holds whoever makes them, a
   // person on the VMs page included, and a space whose own dial is Deny
   // while one of its repositories sets it apart had no place to raise the
-  // limit that repository's VMs are held to (the operator, 18 Dec).
+  // limit that repository's VMs are held to.
   const vmsCaps = (slide = true) => showBlock($("rnVmCapsRow"), state?.can?.["vms-write"] !== false, slide);
   rnVmCapsShown = vmsCaps;
   vmsCaps(false);
