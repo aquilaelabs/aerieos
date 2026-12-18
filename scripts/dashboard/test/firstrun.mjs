@@ -668,8 +668,23 @@ await section("a bare-metal install's first run", async () => {
   const sent = [];
   let inFlight = false, refused = 0;
   await page.route('**/api/v1/jobs?id=j_x', async r => { inFlight = false; return r.fulfill({ json: { id: 'j_x', state: 'succeeded' } }); });
+  // This machine has no storage tools yet (an install on a system of its
+  // own): Make it installs them first, then reads the machine until it says
+  // so, then makes the pools.
+  const lacked = await page.evaluate(() => !setupDisks.own?.zfs);
+  let tools = false;
+  await page.route('**/api/storage', async r => {
+    if (!tools) return r.fallback();
+    const res = await r.fetch(); const j = await res.json();
+    (j.nodes || []).forEach(n => { if (n.own) Object.assign(n, { zfs: true, mergerfs: true, snapraid: true }); });
+    return r.fulfill({ json: j });
+  });
   await page.route('**/api/v1/nodes', async r => {
     const b = r.request().postDataJSON?.() || {};
+    if (r.request().method() === 'POST' && b.action === 'feature'){
+      if (inFlight) { refused++; return r.fulfill({ status: 400, json: { error: 'sent before the last ended' } }); }
+      sent.push(b); tools = true; inFlight = true; return r.fulfill({ json: { ok: true, job: 'j_x' } });
+    }
     // Each sent only once the last has ended, so one that fails stops the
     // rest: a second sent while the first runs is counted here.
     if (r.request().method() === 'POST' && /^storage-/.test(b.action || '')){
@@ -683,10 +698,17 @@ await section("a bare-metal install's first run", async () => {
   await page.waitForFunction(() => document.querySelector('#setupPanel [data-setdisksmake]')?.textContent.includes('Making') || false, null, { timeout: 10000 }).catch(() => {});
   // Both pools sent and the second one's job answered, which is what the
   // checks below count.
-  await until(() => sent.length >= 2 && !inFlight, 20000);
-  await page.waitForFunction(() => !setupDisks.making, null, { timeout: 20000 });
+  await until(() => sent.filter(b => /^storage-/.test(b.action)).length >= 2 && !inFlight, 30000);
+  await page.waitForFunction(() => !setupDisks.making, null, { timeout: 30000 });
   await page.unroute('**/api/v1/nodes');
   await page.unroute('**/api/v1/jobs?id=j_x');
+  await page.unroute('**/api/storage');
+  const feat = sent.findIndex(b => b.action === 'feature');
+  ok(!lacked || (feat === 0 && sent[0].feature === 'storage' && sent[0].op === 'install'),
+     `Make it on a machine without its storage tools installs them first, before any pool (${JSON.stringify(sent.map(b => b.action))})`);
+  ok(!lacked || /storage tools .* are installed on this machine first/.test(page.dialogs.slice(asked).join(' ')),
+     '...and its question says so before anything is erased');
+  sent.splice(0, feat === 0 ? 1 : 0);
   ok(refused === 0, `Make it sends its pools one at a time, each once the last has ended (${refused} sent early)`);
   const ask = page.dialogs.slice(asked).join(' ');
   ok(/WD-B/.test(ask) && /WD-C/.test(ask) && /WD-D/.test(ask) && /S-N/.test(ask) && !/SG-E/.test(ask) && !/STICK1/.test(ask) && /erased/.test(ask),

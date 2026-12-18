@@ -1,18 +1,18 @@
 "use strict";
 // ---- first run: the setup page ---------------------------------
 //
-// After the owner is made, the page is this until Finish: the four things a
-// new owner has to do, each a card with its state and its own action, at the
-// page's reading width with nothing beside it (the
-// panel over half a Nodes page, six storage paths and an idle timeout ahead
-// of the one step that blocks, read as anything but a start). A node first,
-// which cannot wait: nothing runs without one, and
-// Finish is refused by the server too until one is enrolled and answering.
-// Then the owner's name and email, which every commit carries; Claude Code
-// on that node; and a first project. Those three can wait: Home keeps them
-// in its Getting started card until they are done. Where what grows is kept
-// and when an idle session ends have working defaults, under Controller
-// settings, and are not asked here.
+// After the owner is made, the page is this until Finish: what a new owner
+// has to do, each a card with its state and its own action, at the page's
+// reading width with nothing beside it (the panel over half a Nodes page,
+// six storage paths and an idle timeout ahead of the one step that blocks,
+// read as anything but a start). A node first, which cannot wait: nothing
+// runs without one, and Finish is refused by the server too until one is
+// enrolled and answering. On the controller's own machine, its disks next,
+// which can wait: Home keeps them in its Getting started card until done.
+// The rest (a space, a coding agent, apps) is offered after them as links,
+// none of it asked: the name and email a commit carries are asked when a
+// first space is made. Where what grows is kept and when an idle session
+// ends have working defaults, under Controller settings.
 
 let setupSig = "", setupNodesAt = 0;
 
@@ -125,7 +125,8 @@ function drawSetup(){
     ${stick ? setupPlaceCard(next++, s, false) : ""}
     ${s.own && setupDisksDone(setupDisks.own) ? setupSharesCard(next++) : ""}
     <div class="setfinish">
-      <p class="dim">${s.node ? (next > 2 ? `Steps 2 to ${next - 1} can wait: Home keeps them until they are done.` : "That is all AerieOS needs.")
+      <p class="dim">${s.node ? (next > 3 ? `Steps 2 to ${next - 1} can wait: Home keeps them until they are done.`
+        : next === 3 ? "Step 2 can wait: Home keeps it until it is done." : "That is all AerieOS needs.")
           : "Finish opens once your node answers."}
         Storage and the idle timeout have working defaults, under Controller settings.</p>
       <p class="dim">The rest is yours to add when you want it, here or later: a <button type="button" class="link" data-setproject${placed ? "" : " disabled"}>space</button>
@@ -535,7 +536,7 @@ function setupDiskPlan(disks, {lose = 1, layout = ""} = {}){
 // What the step has been told, for this page's life: how many disks may
 // fail, an Advanced layout, the disks holding something a person said to
 // use, and the storage read it draws from (the own machine's row).
-const setupDisks = {lose: 1, layout: "", use: new Set(), adv: false, own: null, at: 0, made: false};
+const setupDisks = {lose: 1, layout: "", use: new Set(), adv: false, own: null, at: 0, made: false, why: ""};
 function setupDisksLoad(){
   return reading("setup.disks", async () => {
     setupDisks.at = Date.now();
@@ -596,6 +597,7 @@ function setupDisksCard(num){
     ${says(plan.main)}${plan.fast ? says(plan.fast).replace("<b>A ZFS mirror</b>", "<b>A fast ZFS mirror</b>").replace("<b>One pool</b>", "<b>A fast pool</b>") : ""}
     ${plan.notes.map(t => `<div class="sub warn">${esc(t)}</div>`).join("")}
     <p class="dim">Encryption, snapshots and moving writes between pools are on the Storage page, after Finish.</p></div>
+    ${setupDisks.why ? `<div class="sub bad setwhy">${esc(setupDisks.why)}</div>` : ""}
     <div class="actbar">${setupDisks.adv ? "" : `<button type="button" data-setdiskadv>Advanced</button>`}<button type="button" class="primary" data-setdisksmake${plan.main ? "" : " disabled"}>Make it</button></div></section>`;
 }
 
@@ -637,19 +639,44 @@ function wireSetupDisks(el){
     const plan = setupDiskPlan(free, setupDisks);
     const said = names => names.map(x => { const d = (n.disks || []).find(y => y.name === x); return d ? `${x} (${d.model || "unnamed"}, ${setupGB(d.size_mb || 0)}, serial ${d.serial || "none"})` : x; });
     const all = [...plan.main.disks, ...(plan.fast?.disks || [])];
-    if (!await askYes(`Make your storage on these disks?\n\n${said(all).join("\n")}\n\nEverything on them is erased.`, {title: "Make it?", verb: "Erase and make it", danger: true})) return;
+    const m = plan.main;
+    // A machine that has not its storage tools yet (an install on a system
+    // of its own, where the AerieOS image carries them) is given them
+    // first, in the same press: Make it was refused after the erase was
+    // confirmed, naming a Features section on another page.
+    const lacks = m.kind === "array" ? !(n.mergerfs && n.snapraid) : !n.zfs;
+    if (!await askYes(`Make your storage on these disks?\n\n${said(all).join("\n")}\n\nEverything on them is erased.`
+      + (lacks ? "\n\nAerieOS's storage tools (ZFS, mergerfs and SnapRAID) are installed on this machine first." : ""),
+      {title: "Make it?", verb: "Erase and make it", danger: true})) return;
+    setupDisks.why = "";
     busy(make, "Making");
     const held = all.some(x => setupDiskHeld((n.disks || []).find(d => d.name === x) || {}));
-    const m = plan.main;
     const body = m.kind === "array"
       ? {action: "storage-array", id: n.node, array: "create", data: m.disks.filter(x => !m.parity.includes(x)), parity: m.parity, fs: "xfs", policy: "mfs", wipe: held}
       : {action: "storage-pool", id: n.node, pool: "create", name: "tank", layout: m.layout, disks: m.disks, wipe: held};
     const calls = [body];
     if (plan.fast) calls.push({action: "storage-pool", id: n.node, pool: "create", name: "fast", layout: plan.fast.layout, disks: plan.fast.disks, wipe: held});
     setupDisks.making = "disks";
-    const why = await setupInTurn(calls, make, "Making");
+    let why = "";
+    if (lacks){
+      busy(make, "Installing the storage tools");
+      why = await setupInTurn([{action: "feature", id: n.node, feature: "storage", op: "install"}], make, "Installing the storage tools");
+      // The machine says what it has once the job is done; the pool waits
+      // for that, since the server reads it before making one.
+      for (let t = 0; !why && t < 60; t++){
+        const j = await getJSON("/api/storage");
+        const me = (j.nodes || []).find(x => x.own);
+        if (me && (m.kind === "array" ? me.mergerfs && me.snapraid : me.zfs)) break;
+        if (t === 59) why = "the storage tools were installed and the machine has not said so yet: press Make it again in a minute";
+        await new Promise(r => setTimeout(r, 3000));
+      }
+      busy(make, "Making");
+    }
+    if (!why) why = await setupInTurn(calls, make, "Making");
     setupDisks.making = "";
-    if (why){ notify(why, true); unbusy(make, "Make it"); return; }
+    // Kept on the card as well as said: a toast was gone by the time
+    // anyone looked back at a press that took minutes.
+    if (why){ notify(why, true); setupDisks.why = why; unbusy(make, "Make it"); setupSig = ""; drawSetup(); return; }
     setupDisks.made = true;
     await setupDisksLoad();
     await loadNodes();
