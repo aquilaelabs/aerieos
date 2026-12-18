@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Install on any Library card asks first, saying what the entry is, who it is by and what installing does on that node; some cards started the install at once (8e45720)
+
 ### Fixed
 
 - A session reaches a VM made in another repository of its own space, where aerie vm ssh said there was no route to it (fbd7135)
