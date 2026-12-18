@@ -873,8 +873,10 @@ def treegit():
 # names it. So an entry's own name written in code as a word in quotes only
 # ever gets rarer: counted per file in tools/entrynames-baseline.json, where
 # a file not named has none. The names are read from what this tree ships
-# (the official packs' names and each agent's command, the toolchains'
-# table), never listed here; the ones that are also ordinary words of this
+# (the official packs' names, the toolchains' table) and from the coding
+# agents' packs its tests are handed (test/agent-packs: no agent comes with
+# AerieOS, and the catalog's are the same agents), each agent's command
+# too, never listed here; the ones that are also ordinary words of this
 # code (a node is a machine here) are left out, since a count of them would
 # say nothing.
 ENTRYNAMES_BASELINE = pathlib.Path("tools/entrynames-baseline.json")
@@ -884,13 +886,13 @@ _ENTRYNAMES_CODE = (".py", ".js", ".sh", "")
 
 
 def entry_names():
-    """The names an entry of this tree goes by: each official pack's name
-    and its agent's command, and each toolchain's name, but for the
-    ordinary words."""
+    """The names an entry of this tree goes by: each official pack's name,
+    each coding agent's of the tests' packs and its command, and each
+    toolchain's name, but for the ordinary words."""
     import json
     names = set()
-    for p in sorted(pathlib.Path("packs").glob("*/*/bbtool.json")):
-        if p.parts[1] == "services":
+    for p in sorted([*pathlib.Path("packs").glob("*/*/bbtool.json"), *pathlib.Path("test/agent-packs").glob("*/bbtool.json")]):
+        if p.parts[:2] == ("packs", "services"):
             continue
         try:
             m = json.loads(p.read_text(encoding="utf-8"))

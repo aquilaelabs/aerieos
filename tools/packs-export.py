@@ -2,14 +2,13 @@
 """The official packs: every shipped toolchain
 (config/toolchains.json) and every service AerieOS deploys (the model
 router, nginx, the scanners) written as a pack in bbtool.json's format under
-packs/, beside the coding agents this release carries, which are packs
-already (packs/agents/NAME: a manifest with its install and verify scripts,
-kept by hand and read by agents.py). All are tagged official and carried by
-the vetted catalog (--catalog), whose mirror is how an install with no
-network takes them. The installer and the services still read their own
-tables; their packs are those tables in the one format, and this script's
---check holds the two to each other in aerie lint, and each agent's pack to
-the one reading of a pack's.
+packs/. No coding agent comes with AerieOS: each is a pack the catalog
+keeps by hand under its packs/agents, whose index entry --entry writes.
+All are tagged official and carried by the vetted catalog (--catalog),
+whose mirror is how an install with no network takes them. The installer
+and the services still read their own tables; their packs are those tables
+in the one format, and this script's --check holds the two to each other
+in aerie lint.
 
     tools/packs-export.py --write     write packs/official/* and packs/services/* bbtool.json, and beside a
                                       toolchain's the icon its row names (config/pack-icons)
@@ -72,7 +71,6 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts", "dashboard"))
-import agents    # noqa: E402
 import catalogrows  # noqa: E402
 import packformat  # noqa: E402
 import toolpacks  # noqa: E402
@@ -93,13 +91,6 @@ def toolchain_packs():
         # under android-emulator), a folder name every system takes.
         out.append((os.path.join(PACKS, "official", r["name"].replace(":", "-"), "bbtool.json"), m))
     return out
-
-
-def agent_packs():
-    """[(path, manifest)] for every coding agent this release carries: its
-    pack's manifest as its folder has it. The folder is the source; nothing
-    here writes it."""
-    return [(os.path.join(agents.BUNDLED, i, "bbtool.json"), agents.bundled_manifest(i)) for i in agents.bundled_ids()]
 
 
 # What an agent's pack is beside its manifest: every other file of its
@@ -186,7 +177,7 @@ def text(m):
 def catalog_dir_paths(root):
     """[(path under DIR, manifest, index name)] for every official pack."""
     out = []
-    for path, m in toolchain_packs() + agent_packs() + service_packs():
+    for path, m in toolchain_packs() + service_packs():
         rel = os.path.relpath(path, PACKS)                     # official/NAME/bbtool.json
         out.append((os.path.join(root, "packs", rel), m, rel.split(os.sep)[1]))
     return out
@@ -307,16 +298,6 @@ def catalog_write(root, only=()):
         for dst, src in icon_files([(path, m)]):
             import shutil
             shutil.copyfile(src, dst)
-        if _is_agent(path):
-            # An agent's pack is its whole folder: its install and verify
-            # scripts and its icon beside the manifest, each with the mode
-            # it has here.
-            import shutil
-            src = os.path.join(agents.BUNDLED, m["name"])
-            for rel in agent_files(src):
-                if rel != "bbtool.json":
-                    os.makedirs(os.path.dirname(os.path.join(os.path.dirname(path), rel)), exist_ok=True)
-                    shutil.copy(os.path.join(src, rel), os.path.join(os.path.dirname(path), rel))
         n += 1
     print(f"  wrote {n} official pack(s) under {os.path.join(root, 'packs')}")
 
@@ -628,7 +609,7 @@ def main(argv):
     global WRITE_KINDS, MOVED_PIN  # noqa: PLW0603
     WRITE_KINDS = "--kinds" in argv
     MOVED_PIN = "--moved" in argv
-    want = toolchain_packs() + agent_packs() + service_packs()
+    want = toolchain_packs() + service_packs()
     if "--catalog" in argv:
         root = (_values(argv, "--catalog") or [""])[0]
         if not os.path.isdir(os.path.join(root, "packs")):
@@ -708,13 +689,12 @@ def main(argv):
     for path in stray_icons(want):
         print(f"  [FAIL] {os.path.relpath(path, ROOT)} is an icon its manifest does not name: tools/packs-export.py --write removes it")
         bad += 1
-    for sub in ("official", "agents", "services"):
+    for sub in ("official", "services"):
         d = os.path.join(PACKS, sub)
         for name in (os.listdir(d) if os.path.isdir(d) else []):
             rel = os.path.join("packs", sub, name, "bbtool.json")
             if rel not in wanted:
-                print(f"  [FAIL] {rel} " + ("is no manifest AerieOS reads: every folder of packs/agents is an agent's pack" if sub == "agents"
-                                            else "names nothing the tables ship any more: remove it"))
+                print(f"  [FAIL] {rel} names nothing the tables ship any more: remove it")
                 bad += 1
     if not bad:
         print(f"  [ok]   {len(want)} official pack(s) match the tables")

@@ -14,7 +14,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import proofs  # noqa: E402
-import server  # noqa: E402
 import version  # noqa: E402
 
 
@@ -141,21 +140,6 @@ class EachRelease(Tree):
         self.assertEqual(states(day(1))["harrier"][0], "proven")
 
 
-class Start(unittest.TestCase):
-    def kept_at_start(self, dev):
-        kept = []
-        with mock.patch.object(server.agents, "bundled_ids", lambda: ("harrier", "linnet")), \
-                mock.patch.object(server.proofs, "dev_only", lambda: frozenset({"linnet"})), \
-                mock.patch.object(server.settings, "get", lambda k: dev if k == "offer_unvetted" else None), \
-                mock.patch.object(server.toolpacks, "keep_bundled", lambda folder: kept.append(Path(folder).name) or {"ok": True, "kept": False}):
-            server._keep_bundled_agents()
-        return kept
-
-    def test_an_unproven_carried_agent_is_kept_only_with_dev_features_on(self):
-        self.assertEqual(self.kept_at_start(False), ["harrier"])
-        self.assertEqual(self.kept_at_start(True), ["harrier", "linnet"])
-
-
 class Services(unittest.TestCase):
     """A service a release carries is held as a carried agent is: by the
     digest of its pack as the build says it, which is its folder's."""
@@ -244,7 +228,8 @@ class Library(unittest.TestCase):
 class ThisTree(unittest.TestCase):
     def test_the_tree_s_own_list_names_its_folders_and_reasons(self):
         said = proofs.said()
-        self.assertEqual(said.get("folders"), ["packs/agents", "packs/services"])
+        # No coding agent comes with AerieOS: its services alone are carried.
+        self.assertEqual(said.get("folders"), ["packs/services"])
         self.assertTrue(all(len(why) > 20 for why in said["unproven"].values()), said)
 
     def test_a_list_that_names_one_folder_is_read_as_that(self):

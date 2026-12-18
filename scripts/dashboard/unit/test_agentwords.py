@@ -27,7 +27,7 @@ sys.path.insert(0, HERE)
 import rowsfile  # noqa: E402
 
 # The agents this release carries, each as its manifest says its own.
-ROWS = [dict(agents.bundled_manifest(i)["agent"], id=i) for i in agents.bundled_ids()]
+ROWS = [dict(agents.fixture_manifest(i)["agent"], id=i) for i in agents.fixture_ids()]
 with open(os.path.join(HERE, "packformat", "6", "dunlin.json"), encoding="utf-8") as _f:
     DUNLIN = json.load(_f)
 

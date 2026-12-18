@@ -631,8 +631,14 @@ function renderProjectsInto(i){
   // The empty case says what to do: an empty workspace is exactly where
   // somebody is about to make their first project.
   if (!ps.length){
+    // No coding agent comes with AerieOS: where none is installed, the one
+    // who can install one is told where they are, once, here.
+    const none = state.admin && !AGENTS.length;
     patch(grid, `<div class="empty">${state.admin ? "no space yet: New space makes one"
-                                       : "no spaces are yours yet: an administrator grants them on the Users page"}</div>`);
+                                       : "no spaces are yours yet: an administrator grants them on the Users page"}${none
+      ? `<br>A coding agent for a space's sessions, if you want one, is in <button type="button" class="link" data-pjagents>the Library's coding agents</button>.` : ""}</div>`);
+    const ag = grid.querySelector("[data-pjagents]");
+    if (ag) ag.onclick = () => openLibraryAgents();
     return;
   }
   // By name, a favorite where its name puts it: the Favorites chip is

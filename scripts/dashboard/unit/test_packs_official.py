@@ -17,8 +17,8 @@ import toolpacks  # noqa: E402
 
 
 def carried(name):
-    """One of the coding agents this release carries, as its pack's manifest has it."""
-    with open(os.path.join(ROOT, "packs", "agents", name, "bbtool.json"), encoding="utf-8") as f:
+    """One of the tests' coding agent packs (test/agent-packs), as its manifest has it."""
+    with open(os.path.join(ROOT, "test", "agent-packs", name, "bbtool.json"), encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -81,7 +81,7 @@ class Official(unittest.TestCase):
                 ({"name": "hexkit", "verbs": verbs, "layout": {"bin": ["root:android/bin"], "tool": "root:android/tool"}}, ("layout.bin lists directories inside the pack", "layout.tool is a file inside the pack")),
                 ({k: v for k, v in router.pack().items() if k not in ("tier", "platforms", "terms", "label")}, ("service (a deployed thing of AerieOS's) is an official pack's alone",)),
                 ({k: v for k, v in claude.items() if k not in ("tier", "platforms", "terms", "label")},
-                 ("a coding agent AerieOS ships", "agent.hooks.shape is one of", "agent.launch.trust says how"))):
+                 ("a record that names none is read as", "agent.hooks.shape is one of", "agent.launch.trust says how"))):
             m = {"label": "X", "tier": "official", "platforms": ["linux/amd64"], "terms": [], **grab}
             errors = toolpacks.validate(m, shipped=("jdk",))[1]
             self.assertIn(said, errors, grab["name"])
@@ -101,7 +101,7 @@ class Official(unittest.TestCase):
         # do: read as a person's pack each is refused, and read as what the
         # tables wrote (tools/packs-export.py, the lint) each is whole.
         seen = 0
-        for sub in ("official", "agents", "services"):
+        for sub in ("official", "services"):
             for name in sorted(os.listdir(os.path.join(ROOT, "packs", sub))):
                 with open(os.path.join(ROOT, "packs", sub, name, "bbtool.json"), encoding="utf-8") as f:
                     m = json.load(f)
@@ -129,9 +129,9 @@ class Official(unittest.TestCase):
         del gone["agent"]["hooks"]["events"]["pre"]
         clean, errors = toolpacks.validate(gone, official=True)
         self.assertTrue(any("cannot take AerieOS's guards" in e for e in errors), errors)
-        # Another pack's agent never takes the name of one AerieOS carries.
+        # Another pack's agent never takes the name a record that names none is read as.
         clean, errors = toolpacks.validate({**m, "tier": "url"})
-        self.assertTrue(any("a coding agent AerieOS ships" in e for e in errors), errors)
+        self.assertTrue(any("a record that names none is read as" in e for e in errors), errors)
 
     def test_one_as_an_earlier_release_carried_it_is_refused_in_one_sentence(self):
         # A recipe and jobs of its own in the place of a pack's install:
@@ -147,34 +147,11 @@ class Official(unittest.TestCase):
         # Without the caller's word it is a person's pack that says tier official, refused as that.
         self.assertTrue(any("tier official is said by AerieOS" in e for e in toolpacks.validate(m)[1]))
 
-    def test_an_agent_names_what_only_a_new_node_lacks(self):
-        # Found on a node enrolled from nothing, where no hand had been:
-        # Grok holds back every hook, AerieOS's guards among them, in a
-        # folder it has not been told to trust, and sat at its question;
-        # Codex makes its sandbox with bubblewrap, which nothing installed.
-        def pack(n):
-            with open(os.path.join(ROOT, "packs", "agents", n, "bbtool.json"), encoding="utf-8") as f:
-                return json.load(f)
-        self.assertEqual(pack("grok")["agent"]["launch"]["trust"],
-                         {"how": "toml-table", "file": "trusted_folders.toml", "table": "folders", "line": "trusted = true"})
-        for manager, names in pack("codex")["system"].items():
-            self.assertEqual(names, ["bubblewrap"], manager)
-        self.assertEqual(sorted(pack("codex")["system"]), ["apt", "dnf", "pacman", "zypper"])
-
     def test_the_packs_written_match_the_tables(self):
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "packs-export.py"), "--check"], capture_output=True, text=True, check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        with open(os.path.join(ROOT, "packs", "agents", "claude", "bbtool.json"), encoding="utf-8") as f:
-            m = json.load(f)
-        self.assertEqual((m["tier"], m["format"], sorted(m["install"])), ("official", 7, ["fetch", "steps", "verify"]))
-        # An agent's pack is kept by hand and never written by the export: one not laid out as a manifest is kept is said.
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("packs_export_official", os.path.join(ROOT, "tools", "packs-export.py"))
-        tool = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(tool)
-        self.assertEqual([os.path.relpath(p, ROOT) for p, _m in tool.agent_packs()],
-                         [f"packs/agents/{n}/bbtool.json" for n in sorted(os.listdir(os.path.join(ROOT, "packs", "agents")))])
-        self.assertEqual(tool.agent_files(os.path.join(ROOT, "packs", "agents", "claude")), ["bbtool.json", "install.sh", "verify.sh"])
+        # No coding agent comes with AerieOS: the export writes none, and the tree carries no packs/agents.
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "packs", "agents")))
         with open(os.path.join(ROOT, "packs", "official", "jdk", "bbtool.json"), encoding="utf-8") as f:
             m = json.load(f)
         self.assertEqual(m["shipped"]["source"]["kind"], "tarball")

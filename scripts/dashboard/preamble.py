@@ -652,7 +652,7 @@ def memory_part(project, uid="", agent=""):
     ws = os.environ.get("WORKSPACE", "/workspace")
     share = SHARES["memory"] // max(1, len(members))
     import agents
-    claude = agent in ("", agents.default().id)
+    claude = agent in ("", agents.default_id())
     many = len(members) > 1
     out, left = [], []
     for d, label in members:
@@ -857,7 +857,7 @@ def for_agent(agent_id, text):
     as for any agent's session here."""
     import agents
     a = agents.get(agent_id)
-    if not a or a.id == agents.default().id or not text:
+    if not a or a.id == agents.default_id() or not text:
         return text
     return (f"This session runs {a.product}, AerieOS's {a.name} agent. Everything below holds for it "
             "as for a Claude session: where this briefing says Claude, read the session you are; "

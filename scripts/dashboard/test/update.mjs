@@ -74,7 +74,7 @@ const plant = async rows => {
 };
 const ROWS = [
   { kind: 'agent', name: 'codex', label: 'Codex CLI', installed: true, version: '0.171.0', latest: '0.173.0', update: true, tier: 'official', about: '',
-    pack: { url: 'bundled:codex', commit: A, path: '', tier: 'official', bundled: true, runs: {}, steps: [['sh', '{dir}/install.sh']], fetch: [] } },
+    pack: { url: 'https://github.com/aquilaelabs/aerieos-catalog', commit: A, path: 'packs/agents/codex', tier: 'official', runs: {}, steps: [['sh', '{dir}/install.sh']], fetch: [] } },
   { kind: 'toolchain', name: 'flutter', label: 'Flutter', installed: true, version: '3.0', latest: '3.1', update: true, tier: 'official', about: '', platforms: [] },
   { kind: 'agent', name: 'kite', label: 'Kite', installed: true, version: '1.4.0', latest: 'newer', update: true, tier: 'vetted', about: '',
     pack: { url: 'https://example.org/cat', commit: A, path: 'packs/kite', tier: 'vetted', runs: {}, steps: [['sh', '{dir}/install.sh']], fetch: [] },

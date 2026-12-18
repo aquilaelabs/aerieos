@@ -327,10 +327,6 @@ COPY config/templates/ /opt/aerieos/templates/
 COPY config/toolchains.json /opt/aerieos/config/toolchains.json
 # ...and the makers' own icons its rows name, served on their Library cards.
 COPY config/pack-icons/ /opt/aerieos/config/pack-icons/
-# ...and the coding agents this release carries, a pack's folder each: the
-# same manifests the catalog serves, kept as packs when the controller
-# starts, so an install with no network has them to install.
-COPY packs/agents/ /opt/aerieos/packs/agents/
 # ...and the agent skills AerieOS ships, which every node is sent with the
 # bundle and a session's launcher places among its agent's own.
 COPY config/skills/ /opt/aerieos/config/skills/

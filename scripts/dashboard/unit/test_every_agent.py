@@ -32,7 +32,7 @@ def script(name):
 
 HOOK, RULE = script("bb-agent-hook"), script("bb-rule-hook")
 CARRIED = {}
-for _p in sorted(glob.glob(os.path.join(TREE, "packs", "agents", "*", "bbtool.json"))):
+for _p in sorted(glob.glob(os.path.join(TREE, "test", "agent-packs", "*", "bbtool.json"))):
     with open(_p, encoding="utf-8") as _f:
         _m = json.load(_f)
     CARRIED[_m["name"]] = _m
@@ -232,7 +232,7 @@ class Names(unittest.TestCase):
         heard = []
         users = mock.Mock(load=lambda: {"users": {}})
         with mock.patch.object(hooks, "users", users, create=True), mock.patch.object(hooks, "heard_from", lambda *a: heard.append(a)), \
-                mock.patch.object(hooks, "agents", mock.Mock(get=lambda a: None, default=lambda: mock.Mock(id="claude"), MAX_SLOTS=agents.MAX_SLOTS)):
+                mock.patch.object(hooks, "agents", mock.Mock(get=lambda a: None, default=lambda: mock.Mock(id="claude"), default_id=lambda: "claude", MAX_SLOTS=agents.MAX_SLOTS)):
             for word in ("kite", "", "no such-agent"):
                 hooks.verb("alive", {"agent": word}, {}, "u1", "web")
         self.assertEqual([h[2] for h in heard], ["kite", "claude", "claude"])

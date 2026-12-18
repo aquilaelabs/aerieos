@@ -15,10 +15,12 @@ signed in to, and how each is wired.
 A coding agent is a pack: a folder whose manifest says how its program is
 installed into a node's toolchain store and, under `agent`, how it is
 launched, signed in, handed the briefing, held by the guards and read back
-([tool-packs.md](tool-packs.md#a-coding-agent-of-your-own)). The five a release carries
-are folders of `packs/agents/` (`claude`, `codex`, `copilot`, `grok`,
-`open`), the same manifests the vetted catalog serves, and an agent
-somebody else packs is a manifest of the same shape. One reading checks
+([tool-packs.md](tool-packs.md#a-coding-agent-of-your-own)). No coding
+agent comes with AerieOS: each is an entry of the vetted catalog (Claude
+Code, Codex, Copilot, Grok, Any model and Gemini, folders of the catalog's
+`packs/agents/` and `packs/aerie/`), installed from the Library by a
+person's choice, and an agent somebody else packs is a manifest of the
+same shape. One reading checks
 every one (`toolpacks.validate`), and one function turns each into a row
 (`agents.row_of` in `scripts/dashboard/agents.py`), so the code names no
 agent and asks the rows which agent it is looking at. The page keeps no
@@ -78,14 +80,13 @@ is read as.
 
 ### Where an agent comes from
 
-A release carries the five as folders, and the image holds them
-(`/opt/aerieos/packs/agents`). When the controller starts it keeps each as
-a pack, as it keeps a pack a person added, so an install with no network
-has every one to install. The vetted catalog serves the same packs: where
-its signed index pins a later one, the agent's Library card offers
-Software update, which keeps the catalog's pack in the release's place and
-then updates the node's copy, as for any pack. A catalog pack kept this way
-stands until a person removes it; removing it puts the release's own back.
+An install has no coding agent until a person installs one from the
+Library, and nothing on the page asks for one before that: AerieOS is a
+whole NAS without any. The Library's coding agents are the vetted
+catalog's entries, each kept from the catalog's repository at the pin its
+signed index names, as any pack of the catalog is. Where the index pins a
+later one, the agent's Library card offers Software update, which keeps
+the catalog's newer pin and then updates the node's copy, as for any pack.
 So a changed flag, a new model or a newer version of the program is a
 catalog commit and a maintainer's signature, and no install waits for a
 release.
@@ -251,11 +252,11 @@ archive, Codex CLI's package), so the Library's card reads **pinned** for
 every one: an install brings the pinned version, which may be one behind
 its vendor's until the pin moves. No vendor's installer script is run.
 
-**How a pin moves.** `tools/pins.py` reads the five packs as it reads the
-toolchains' rows ([Moving a pin](toolchains.md#moving-a-pin)), each under
-its pack's name: `check` says what would move, and `move` writes the new
-version and digest into `packs/agents/NAME/bbtool.json`. The catalog's own
-run of the same tool proposes a moved pin there between releases.
+**How a pin moves.** The catalog's own run of `tools/pins.py` reads each
+agent's pack as it reads the toolchains' rows ([Moving a pin](toolchains.md#moving-a-pin)),
+each under its pack's name, and proposes a moved pin in the catalog: the
+new version and digest written into its `packs/agents/NAME/bbtool.json`,
+walked on a node before installs without dev features take it.
 
 **A node set up by an earlier release.** Such a release installed an agent
 into the session account's home with a copy the node's root kept. A node

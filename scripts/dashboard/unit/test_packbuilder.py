@@ -413,8 +413,8 @@ class Repository(unittest.TestCase):
         rec = {"url": self.url, "commit": self.first}
         self.assertTrue(toolpacks.by_address(rec))
         self.assertTrue(toolpacks.by_address({**rec, "tier": "url", "hosted": True, "path": "packs/x"}), "a folder of a repository")
-        for other in ({**rec, "tier": "vetted"}, {**rec, "tier": "official"}, {**rec, "url": toolpacks.HERE + "hexkit"}, {**rec, "url": toolpacks.BUNDLED + "x"},
-                      {**rec, "bundled": True}, {**rec, "removed": 1}, {**rec, "url": "ext::sh"}, {}, None):
+        for other in ({**rec, "tier": "vetted"}, {**rec, "tier": "official"}, {**rec, "url": toolpacks.HERE + "hexkit"},
+                      {**rec, "removed": 1}, {**rec, "url": "ext::sh"}, {}, None):
             self.assertFalse(toolpacks.by_address(other), other)
         self.assertEqual(toolpacks.heads(), {"checked": 0, "newer": {}, "silent": []})
         self.assertEqual(toolpacks.head_of(self.url), git("rev-parse", "HEAD", cwd=self.repo))

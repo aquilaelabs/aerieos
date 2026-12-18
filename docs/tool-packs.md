@@ -689,9 +689,9 @@ Everything AerieOS ships is a pack in this same format too: under
 recipe `config/toolchains.json` has for it under `shipped` (where it is
 fetched from, how it is verified, the system packages it needs), under
 `packs/services/` one per service AerieOS deploys (the model router, nginx,
-the scanners), and under `packs/agents/` one folder per coding agent: a
-whole pack, with its install, its layout and its `agent`, written by hand
-and kept there as the source. All carry `"tier": "official"`; a pack
+the scanners). No coding agent comes with AerieOS: each is a whole pack
+of the catalog's, with its install, its layout and its `agent`, written by
+hand in the catalog's `packs/agents/`. All carry `"tier": "official"`; a pack
 you add is `url`, and a pack from the vetted catalog takes the tier its
 index entry says (the Library reads official and `aerie` as Packaged by Aerie).
 The word in the manifest is not what makes a pack official: AerieOS reads
@@ -702,24 +702,24 @@ official). A pack you add by its address, paste or upload that says
 An agent whose manifest cannot name how it takes the guards is
 not a pack and is not listed. The toolchains' and the services' files are
 written from the tables by `tools/packs-export.py --write`, and `aerie
-lint` fails when they drift or when an agent's manifest does not pass the
-one reading, so the format is one.
+lint` fails when they drift, so the format is one.
 
 A coding agent's official pack is no different from anybody's
-([A coding agent of your own](#a-coding-agent-of-your-own)): the image
-carries the five, the controller keeps each as a pack when it starts, and
-the catalog's later copy is kept in its place by Software update
-([agents.md](agents.md#where-an-agent-comes-from)). The same folders live
-in the catalog repository (`packs/official/NAME`, `packs/agents/NAME`,
-written there by `tools/packs-export.py --catalog DIR`), and its index
+([A coding agent of your own](#a-coding-agent-of-your-own)): an install
+keeps it from the catalog when a person installs it from the Library, and
+a later pin by Software update
+([agents.md](agents.md#where-an-agent-comes-from)). The official folders
+live in the catalog repository (`packs/official/NAME` and `packs/services/NAME`
+written there by `tools/packs-export.py --catalog DIR`, `packs/agents/NAME`
+kept there by hand), and its index
 pins every one of them at tier official to the catalog's own commit
 (`--catalog DIR --index`, then the maintainer signs), so the catalog is the
 one list of everything official and an install's Library shows each once.
 
 ### A coding agent of your own
 
-A coding agent is a pack: the five AerieOS carries and one you write are
-the same manifest, read by the same code. Its `agent` block is an adapter
+A coding agent is a pack: the catalog's and one you write are the same
+manifest, read by the same code. Its `agent` block is an adapter
 of data, never code: it says how AerieOS starts the agent, hands it the
 briefing and holds it to the guards. The pack installs the agent's program
 like any pack (its `install` steps, its `layout.bin` on `PATH`), and a
@@ -1557,7 +1557,7 @@ What is walked, and when, differs by what an entry is:
 The walks are scripts of AerieOS's own, under `tools/proof/`, each run
 against a running install. Every step reads the outcome back, never the
 absence of a symptom, and the result file names the pack that was walked
-(its commit, or the digest of the folder a release carries).
+(its commit, or the digest of the folder of a service a release carries).
 
 | Walk | For | What it does |
 |---|---|---|
@@ -1570,8 +1570,8 @@ So a pack of yours is proven by what its own manifest says: a toolchain's
 or a tool pack's `use`, a Docker app's `check`. That is why the catalog
 asks every new entry for them.
 
-The coding agents and the services a release carries itself
-(`packs/agents`, `packs/services`) are held the same way.
+The services a release carries itself (`packs/services`) are held the
+same way.
 `config/proofs/NAME.json` is the walk's result for the folder as it
 stands, by its digest, so a manifest edited after its walk is unproven
 again; `tools/proof/carried.py` lists each one's standing and `stamp NAME
@@ -1579,10 +1579,9 @@ RESULT.json` keeps a result. One nobody can walk yet is named in
 `config/proofs/carried.json` with the reason, and an install offers it
 only with dev features on (a service a node already holds stays listed
 there). A release is refused while a carried pack is neither proven nor
-named (the release rule `proofs`), and a carried coding agent is proven
-for a release only by a walk made since the last one (`each_release` in
-`carried.json`): the agents are walked again before every cut, the rest
-when they change.
+named (the release rule `proofs`). No coding agent comes with AerieOS:
+each is proven in the catalog, by a walk of each pin, before installs
+without dev features take it.
 
 The toolchains a release ships (`config/toolchains.json`, written out as
 `packs/official`) are held to the catalog's proofs. `tools/packs-export.py
@@ -1935,7 +1934,7 @@ on.
 
 A skill is a folder holding a `SKILL.md`: a written procedure, with any
 files it refers to, that a coding agent loads when a task calls for it.
-The agents AerieOS carries all read them, each from a folder of its own.
+The catalog's coding agents all read them, each from a folder of its own.
 A pack lists the skills it carries under `skills` (framework 7.11), and a
 session on a space with the pack switched on finds each among its agent's
 own, whichever agent it is:

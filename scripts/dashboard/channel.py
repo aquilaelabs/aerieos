@@ -577,7 +577,7 @@ def _logins(nid, rows):
         # about them. The first agent's was the row's own two fields before it
         # was one of them, and is read there from a node that says it so.
         said = r["agents"] if isinstance(r.get("agents"), dict) else {}
-        first = agents.default().id
+        first = agents.default_id()
         if first not in said:
             _login(home, nid, first, r.get("email"), r.get("plan"))
         if isinstance(r.get("agents"), dict):

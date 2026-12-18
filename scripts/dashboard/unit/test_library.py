@@ -19,10 +19,10 @@ TC = {"name": "box", "live": True, "root": "/mnt/SDK", "free_mb": 2048, "platfor
           {"name": "ghidra", "label": "Ghidra", "about": "a decompiler", "installed": True, "version": "11", "state": "current",
            "pack": {"url": "https://example.com/g", "commit": "a" * 40, "tier": "vetted", "by": "ann"}},
           {"name": "mine", "label": "Mine", "about": "my own", "installed": False, "pack": {"url": "", "commit": "b" * 40, "tier": "url", "here": True}},
-          # A coding agent is a pack like any other, of kind agent: one this
-          # release carries, and one somebody packed.
+          # A coding agent is a pack like any other, of kind agent: the
+          # catalog's own, and one somebody packed.
           {"name": "claude", "label": "Claude", "about": "a coding agent", "installed": True, "version": "2.1", "state": "update", "maker": "Anthropic",
-           "pack": {"url": "bundled:claude", "commit": "c" * 40, "tier": "official", "kind": "agent", "agent": True, "version": "2.2"}},
+           "pack": {"url": "https://github.com/aquilaelabs/aerieos-catalog", "path": "packs/agents/claude", "commit": "c" * 40, "tier": "official", "kind": "agent", "agent": True, "version": "2.2"}},
           {"name": "kite", "label": "Kite", "about": "another", "installed": False, "state": "", "maker": "Kite Labs",
            "pack": {"url": "https://example.com/k", "commit": "d" * 40, "tier": "vetted", "kind": "agent", "agent": True, "version": "0.9"}},
       ]}
@@ -115,12 +115,12 @@ class Rows(unittest.TestCase):
             self.assertIn(r["tier"], ("official", "vetted", "sideloaded"))
 
     def test_agents(self):
-        # One this release carries and one somebody packed, by the same
+        # The catalog's own and one somebody packed, by the same
         # reading: each its pack's row, with no row of another kind beside it.
         c, x = self.by[("agent", "claude")], self.by[("agent", "kite")]
         self.assertEqual((c["installed"], c["version"], c["latest"], c["update"], c["verb"]), (True, "2.1", "2.2", True, "update"))
         self.assertEqual((x["installed"], x["verb"], x["tier"]), (False, "install", "vetted"))
-        self.assertEqual((c["tier"], c["pack"]["url"], bool(x["pack"])), ("official", "bundled:claude", True))
+        self.assertEqual((c["tier"], c["pack"]["url"], bool(x["pack"])), ("official", "https://github.com/aquilaelabs/aerieos-catalog", True))
         self.assertFalse(any("agent" in r for r in self.rows), "no row says it is an agent any way but its kind")
 
     def test_a_carried_agent_the_catalog_also_lists_is_one_row_with_no_node_read(self):
@@ -257,6 +257,15 @@ class NoShippedApps(unittest.TestCase):
         self.assertEqual(note, library.NO_APPS)
         self.assertLessEqual(len(note), 80, "one short sentence")
         self.assertNotIn("\n", note)
+
+    def test_with_no_catalog_read_and_no_agent_installed_the_coding_agents_say_so(self):
+        # No coding agent comes with AerieOS: with no index read and none
+        # kept, the Library says none can be installed until it is.
+        note = library.agents_note([], None)
+        self.assertEqual(note, library.NO_AGENTS)
+        self.assertLessEqual(len(note), 80, "one short sentence")
+        self.assertEqual(library.agents_note([{"kind": "agent", "name": "kite", "pack": {"url": "x"}}], None), "", "one installed here is listed")
+        self.assertEqual(library.agents_note([], self.INDEX), "", "the index offers the catalog's")
 
 
 if __name__ == "__main__":

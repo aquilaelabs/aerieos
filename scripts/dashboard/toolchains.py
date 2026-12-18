@@ -232,12 +232,6 @@ def load_toolchains(packs=()):
         if isinstance(pk, dict):
             row["pack"] = {"url": str(pk.get("url") or ""), "commit": str(pk.get("commit") or "")[:40],
                            "by": str(pk.get("by") or ""), "at": int(pk.get("at") or 0), "here": bool(pk.get("here")),
-                           # One this release carries, kept at its start:
-                           # it has no address to show and is not a
-                           # person's to remove.
-                           "bundled": bool(pk.get("bundled")),
-                           # ...and its folder's digest, which a proof of it is held to.
-                           "digest": str(pk.get("digest") or "")[:64],
                            # Why it is switched off for not fitting this
                            # AerieOS, "" where it fits.
                            "disabled": str(pk.get("disabled") or "")[:300],
@@ -1195,7 +1189,7 @@ def attention(project_nodes):
                  if r["status"] == "update" and name in labels and name not in running and name not in pack_agents()]
         if tools:
             # (sessions and projects: Claude's there, as a reader from before reads them)
-            live = agent_running(n["id"], project_nodes, agents.default().id)
+            live = agent_running(n["id"], project_nodes, agents.default_id())
             out.append({"kind": "toolchain", "node": n["name"], "id": n["id"], "tools": tools,
                         "sessions": len(live), "projects": sorted(set(live))})
     return out
@@ -1231,7 +1225,7 @@ def agent_attention(project_nodes):
                     tools.append({"name": name, "label": packed[name], "from": r["installed"], "to": r["latest"],
                                   "sessions": len(ends), "projects": sorted(set(ends))})
         if tools:
-            live = agent_running(n["id"], project_nodes, agents.default().id)
+            live = agent_running(n["id"], project_nodes, agents.default_id())
             out.append({"kind": "agents", "node": n["name"], "id": n["id"], "tools": tools,
                         "sessions": len(live), "projects": sorted(set(live))})
     return out

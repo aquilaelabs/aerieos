@@ -144,8 +144,10 @@ only CUDA), each stored **runner token** is still accepted by its host, and
 (each one installed, and which account each is signed in as) are checked
 on a node, where sessions run.
 
-Each person signs in to the agent they use (Claude, ChatGPT or Copilot) on
-each node they work on, from that agent's row of the Installed page
+No coding agent comes with AerieOS: an administrator installs the ones
+wanted from the Library's coding agents, on the nodes where sessions run.
+Each person signs in to the agent they use on each node they work on,
+from that agent's row of the Installed page
 (under Machines): **Sign in**, which a space's **Start agent** offers the
 first time. The flow runs on that node, the machine the agent is installed
 on: Claude's code is pasted back in the section, and ChatGPT's and

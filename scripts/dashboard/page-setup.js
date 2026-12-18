@@ -36,31 +36,20 @@ function setupNode(){
 // rather than for one the person enrolls. Told by the install's own marker
 // (the status read's bare_metal), never guessed; where the installer made
 // no node of it (--no-node), the step is the container's.
-// What a node's store holds of the coding agents, in a few words for a
-// step's line ("Claude Code 2.1.3"), or "" where it holds none.
-function setupAgentOn(node){
-  const held = node?.reported?.toolchain_versions || {};
-  const a = AGENTS.find(x => held[x.id]);
-  return a ? `${a.product} ${String(held[a.id]).match(/\d+(?:\.\d+)+/)?.[0] || ""}`.trim() : "";
-}
-
 function setupOwn(){
   return ownMachineHere();
 }
 
-// Where each of the four stands, read from what the page already holds: the
-// nodes list, the status read's git_ready and projects. Home's Getting
+// Where each step stands, read from what the page already holds: the
+// nodes list, the status read's git_ready and projects. No coding agent is
+// a step: none comes with AerieOS, and nothing assumes one is wanted. Home's Getting
 // started card reads the same, so the two never disagree.
 function setupSteps(){
   const node = setupNode(), own = setupOwn();
   const waiting = !node && (own || (nodesList || []).find(n => n.kind === "agent" && n.state !== "retired" && !n.config?.host_only));
-  // A coding agent on that node, said as its program and the version its
-  // store holds: the first of the ones there, in the agents' own order.
-  const agent = setupAgentOn(node);
   return {
     node, waiting, own,
     git: state?.git_ready !== false,
-    agent,
     project: (state?.projects || []).length > 0,
   };
 }
@@ -92,7 +81,7 @@ function drawSetup(){
   // would otherwise take what was typed with it.
   setupPlaceAuto(s);
   const sig = JSON.stringify([setupWalkSig(s), setupPlaceSig(s), setupDisks.making || "", s.node?.name || "", s.waiting?.name || "", s.waiting?.state || "", s.waiting?.live,
-                              s.git, s.agent, s.project, s.own?.reported?.console || null, ((s.node || s.own)?.jobs || []).map(j => [j.apply || "", j.step || "", Math.floor((Date.now() / 1000 - (j.started || 0)) / 60)]), !!s.own && [setupDisksSig(dk), (dk?.pools || []).length, dk?.array?.mount || "", (dk?.shares || []).length]]);
+                              s.git, s.project, s.own?.reported?.console || null, ((s.node || s.own)?.jobs || []).map(j => [j.apply || "", j.step || "", Math.floor((Date.now() / 1000 - (j.started || 0)) / 60)]), !!s.own && [setupDisksSig(dk), (dk?.pools || []).length, dk?.array?.mount || "", (dk?.shares || []).length]]);
   if (sig === setupSig) return;
   setupSig = sig;
   // Patched into what is there: what was typed, a file picked and
@@ -139,19 +128,14 @@ function drawSetup(){
          <div class="fgrid setfields">${formField("setName", "Your name", `<input id="setName" type="text" autocomplete="name" placeholder="Ada Lovelace">`)}${
            formField("setEmail", "Your email", `<input id="setEmail" type="email" autocomplete="email" placeholder="ada@example.com">`)}</div>`,
       s.git ? "" : `<button type="button" class="primary" data-setgit disabled>Save</button>`)}
-    ${card(next++, "A coding agent on your node", !!s.agent, false, s.agent
-      ? `<p>${esc(s.agent)} on ${nodeName}. A space's Start agent signs you in there the first time.</p>`
-      : s.node
-      ? `<p>${esc(agentFirst()?.product || "A coding agent")}, what a session on ${nodeName} runs: the Library has the others. It installs as a job on the node, a minute or two.</p>`
-      : `<p>What a session runs, installed on the node.</p><div class="sub bad setwhy">Once your node answers.</div>`,
-      s.agent ? "" : `<button type="button" class="primary" data-setagent${s.node ? "" : " disabled"}>Install</button>`)}
     ${card(next++, "A first space", s.project, false, s.project
       ? `<p>The Spaces page holds it, and every one after it.</p>`
       : `<p>A repository to work on: a new one, or one cloned from GitHub or Gitea.</p>${placed ? "" : `<div class="sub bad setwhy">Once the spaces have a place, in step 3.</div>`}`,
       s.project ? "" : `<button type="button" data-setproject${placed ? "" : " disabled"}>New space</button>`)}
     <div class="setfinish">
       <p class="dim">${s.node ? `Steps 2 to ${next - 1} can wait: Home keeps them until they are done.` : "Finish opens once your node answers."}
-        Storage and the idle timeout have working defaults, under Controller settings.</p>
+        Storage and the idle timeout have working defaults, under Controller settings.
+        A coding agent is yours to add whenever you want one: <button type="button" class="link" data-setagents>the Library's coding agents</button>.</p>
       ${state?.count?.on === false ? "" : `<p class="dim setcount">This install is counted: once a week it tells aerieos.org which release it runs, and nothing that names it or you, the first time a day from now. Controller settings, Update checks, turns that off.</p>`}
       <div class="actbar"><button type="button" class="primary" id="setupFinish"${s.node ? "" : " disabled"}>Finish</button></div>
       <div class="hint bad" id="setupWhy" hidden></div>
@@ -244,15 +228,8 @@ function wireSetup(el, s){
     if (j.error){ unbusy(git, "Save"); return notify(j.error, true); }
     refresh();
   };
-  const cl = el.querySelector("[data-setagent]");
-  if (cl) cl.onclick = async () => {
-    busy(cl, "Starting");
-    const j = await postJSON("/api/agents", {action: "install", agent: agentFirst()?.id, node: s.node.id});
-    if (j.error){ unbusy(cl, "Install"); return notify(j.error, true); }
-    notifyJob(j.job, `installing ${agentFirst()?.product || "the coding agent"} on ${s.node.name}`);
-    // It turns to done when the node's census reports the version.
-    busy(cl, "Installing");
-  };
+  const ag = el.querySelector("[data-setagents]");
+  if (ag) ag.onclick = () => openLibraryAgents();
   wireSetupDisks(el);
   const np = el.querySelector("[data-setproject]");
   if (np) np.onclick = () => openNewProject();
@@ -718,7 +695,7 @@ function wireSetupDisks(el){
 // machine at a time, so while one runs every step that would start another
 // waits for it, the page saying what runs.
 const SETUP_NEEDED = new Set(["This machine", "Your first node", "The old system's disks", "Where the spaces and containers go", "Land the controller"]);
-const SETUP_FREE = "[data-setwalk], [data-setvm], [data-setenroll], [data-setgit], #setName, #setEmail, [data-setagent], [data-setproject], [data-heldstart]";
+const SETUP_FREE = "[data-setwalk], [data-setvm], [data-setenroll], [data-setgit], #setName, #setEmail, [data-setagents], [data-setproject], [data-heldstart]";
 const SETUP_JOB_WORDS = {"storage-adopt": "adopting the old system's disks", "storage-pool": "making the pool", "storage-array": "setting up the array",
   "system-pool": "moving to the system pool", "projects-folder": "taking the spaces folder", "storage-share": "setting up the shares",
   "console": "setting the console password", "machine": "setting its name and clock"};

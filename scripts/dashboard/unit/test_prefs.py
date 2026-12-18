@@ -82,6 +82,17 @@ class Gpu(unittest.TestCase):
         prefs.set_prefs("alpha", agents_off="")
         self.assertEqual((prefs.get("alpha") or {}).get("agents_off", []), [])
 
+    def test_with_no_agent_installed_start_names_none_and_a_save_is_taken(self):
+        # No coding agent comes with AerieOS: an install used without one
+        # saves a space's settings as it is, and Start names no agent.
+        from unittest import mock  # noqa: PLC0415
+        with mock.patch.object(prefs.agents, "rows", lambda: ()):
+            self.assertEqual(prefs._agent_default({}), "")
+            self.assertEqual(prefs._agent_default({"agent_default": "claude"}), "", "one named that is not installed is not Start's")
+            for r in (prefs.set_prefs("alpha", agents_off=[], agent_default=""), prefs.set_prefs("alpha", gpu="off", agent_default="")):
+                self.assertNotIn("error", r or {}, r)
+            self.assertIn("error", prefs.set_prefs("alpha", agent_default="kite"), "one that is not installed is not named")
+
     def test_start_opens_claude_unless_the_project_names_another_it_allows(self):
         # The default agent is Claude's and is never written.
         self.assertEqual(prefs.get("alpha")["agent_default"], "claude")

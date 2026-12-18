@@ -3494,7 +3494,7 @@ def last_every(project_dir, uid=""):
     out = last_agents(project_dir, uid)
     first = last_claude(project_dir, uid)
     if first:
-        out[agents.default().id] = first
+        out[agents.default_id()] = first
     return out
 
 
@@ -5045,20 +5045,14 @@ def _catalog_pin(url, commit, sha256, path=""):
     return catalogindex.pinning(catalogindex.index(settings.get("catalog_url") or None).get("index"), url, commit, sha256, path)
 
 
-def _keep_bundled_agents():
-    """Each coding agent this release carries kept as a pack, said in the
-    log where one could not be, and the toolchains' catalog and the lists
-    read off the agents made again when any was."""
+def _keep_fixture_agents():
+    """The agent packs a test is handed (agents.fixture_dir), kept as packs
+    at its start, said in the log where one could not be. Nothing on any
+    install: no coding agent comes with AerieOS."""
     kept = False
-    # One nobody has proven (config/proofs/carried.json names it) is kept
-    # only where dev features are on: every other install stays on the copy
-    # it holds, and a new one lists none of it.
-    held = () if settings.get("offer_unvetted") else proofs.dev_only()
-    for agent_id in agents.bundled_ids():
-        if agent_id in held:
-            continue
+    for agent_id in agents.fixture_ids():
         try:
-            r = toolpacks.keep_bundled(Path(agents.BUNDLED) / agent_id)
+            r = toolpacks.keep_fixture(Path(agents.fixture_dir()) / agent_id)
         except Exception as e:                                         # noqa: BLE001 (one agent's pack never keeps the dashboard from starting)
             r = {"error": f"{type(e).__name__}: {e}"}
         if r.get("error"):
@@ -8410,6 +8404,8 @@ class Handler(BaseHTTPRequestHandler):
         # running there holds the start, and so does a store that does not
         # hold it. An argument that names no agent is the unnamed one's.
         ag = agents.of_arg(arg)[0] or agents.default()
+        if ag is None:
+            return "no coding agent is installed: install one from the Library first"
         return nodeagents.start_hold(project, t["id"], ag.id) or ""
 
     def _scoped_arg(self, rest, node=False, nid=""):
@@ -10936,10 +10932,6 @@ class Handler(BaseHTTPRequestHandler):
         # each offered agent's adapter, so it is made again now.
         if "sideload_agents" in want:
             toolchains.refresh_packs()
-        # Dev features switched on: the coding agents nobody has proven are
-        # kept now, as a start with the switch on keeps them.
-        if "offer_unvetted" in want and settings.get("offer_unvetted"):
-            _keep_bundled_agents()
         if any(k in ("tls_mode", "tls_host", "tls_email") for k in want):
             # The connection as set now: the install's own
             # certificate made for the hostname and the addresses the page
@@ -11161,7 +11153,7 @@ class Handler(BaseHTTPRequestHandler):
                                         "node it happened on"}, 400)
         # ...and the other coding agents' beside Claude's: the
         # same report, said from the same check, kept in their own record.
-        agent = str(req.get("agent") or agents.default().id)
+        agent = str(req.get("agent") or agents.default_id())
         if not any(a.id == agent and a.signs_in for a in agents.rows()):
             return self._json({"error": f"no coding agent called '{agent[:20]}' signs in"}, 400)
         signed_in = bool(req.get("signed_in", True))
@@ -13280,10 +13272,6 @@ class Handler(BaseHTTPRequestHandler):
             r = toolpacks.where_said(field(req, "name"), toolchains.installed_where(field(req, "name")))
         elif action == "remove":
             r = toolpacks.remove(field(req, "name"), toolchains.installed_where(field(req, "name")))
-            # A later copy of a coding agent this release carries, taken
-            # away: the release's own stands again.
-            if not r.get("error") and field(req, "name") in agents.bundled_ids():
-                _keep_bundled_agents()
         else:
             return self._json({"error": "a tool pack is previewed, checked, added, read or removed"}, 400)
         if r.get("error"):
@@ -14160,6 +14148,8 @@ class Handler(BaseHTTPRequestHandler):
         # A hosting-only node runs services and apps alone: what a
         # space builds with is not offered there, its counts and chips with it.
         host = bool(n) and nodes.host_only(n)
+        # With no agent kept and no index read, the Coding agents say so in a line.
+        agents_said = "" if host else library.agents_note([r for r in rows if r.get("kind") == "agent"], cat.get("index"))
         if host:
             rows = [r for r in rows if r.get("kind") in nodes.HOST_KINDS]
         # The page asks for one look at it: the rows narrowed, counted
@@ -14204,6 +14194,7 @@ class Handler(BaseHTTPRequestHandler):
                            **({"catalog_test": True} if (cat.get("index") or {}).get("test") else {}),
                            # With no app kept and no index read, the Apps say so in a line.
                            "apps_note": library.apps_note(napps, cat.get("index")) if may_apps else "",
+                           "agents_note": agents_said,
                            # Whether this node runs Docker, for an app's card.
                            "docker": bool(((n or {}).get("reported") or {}).get("docker")),
                            # Install on the node shown (asked
@@ -17132,11 +17123,8 @@ def main():
         membership.prune_gone(registry)
     except Exception as e:                                            # noqa: BLE001
         print(f"[dashboard] owner roles of gone spaces not pruned: {type(e).__name__}: {e}", flush=True)
-    # The coding agents this release carries, kept as the packs they are
-    # (toolpacks.keep_bundled), so each is installed, updated and removed
-    # by the one job every pack is; where this install already holds a
-    # later one from the catalog, that one stands.
-    _keep_bundled_agents()
+    # The agent packs a test is handed; none on any install.
+    _keep_fixture_agents()
     # Daemons: these loops must die with the server, not hold it open.
     doctor.start()
     idle.start()

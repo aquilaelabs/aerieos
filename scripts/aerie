@@ -3124,6 +3124,9 @@ cmd_tests() {
         [ -d "$u" ] || die "no unit tests at $u: run this from the AerieOS checkout"
         # Today's names alone in the tests' world (taken over already).
         product_forget
+        # The coding agents' packs the tests work with: no agent comes
+        # with AerieOS, so the tree's fixtures are named to them.
+        export AERIE_TEST_AGENT_PACKS="${AERIE_REPO:-$PWD}/test/agent-packs"
         # Across the cores: each module a unit of work, dealt by the
         # seconds the last run took, one unittest process per core. Named
         # modules or unittest's own flags run as asked, in one process.

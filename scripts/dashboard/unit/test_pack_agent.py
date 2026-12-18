@@ -65,7 +65,7 @@ class PackAgent(unittest.TestCase):
         self.assertTrue(any("agent.hooks.shape is one of grouped, flat" in e for e in errors), errors)
 
     def test_its_name_is_its_sessions_and_never_a_shipped_agents(self):
-        for name, said in (("claude", "a coding agent AerieOS ships"), ("kite-cli", "2 to 16 of a-z and 0-9")):
+        for name, said in (("claude", "a record that names none is read as"), ("kite-cli", "2 to 16 of a-z and 0-9")):
             _, errors = toolpacks.validate(dict(KITE, name=name))
             self.assertTrue(any(said in e for e in errors), (name, errors))
 
@@ -119,7 +119,7 @@ class Listed(unittest.TestCase):
         self.assertEqual(agents.of_arg("kite:alpha"), (a, "alpha"))
         self.assertEqual(agents.session_name("kite", "alpha", 2), "kite-alpha~2")
         page = agents.page_rows()
-        self.assertEqual([r["id"] for r in page], sorted({*agents.bundled_ids(), "kite"}, key=lambda i: (i != agents.UNNAMED, i)), "in the one order: the unnamed one first, then by id")
+        self.assertEqual([r["id"] for r in page], sorted({*agents.fixture_ids(), "kite"}, key=lambda i: (i != agents.UNNAMED, i)), "in the one order: the unnamed one first, then by id")
         kite = next(r for r in page if r["id"] == "kite")
         self.assertEqual(kite["models"], ["kite-1", "kite-1-mini"])
         self.assertEqual(set(kite), set(page[0]), "a row like any other agent's: nothing says how it was delivered")

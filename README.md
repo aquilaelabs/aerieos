@@ -112,7 +112,8 @@ sudo bash nodes/install-controller.sh --install
 Then open `http://YOUR-SERVER:7680` and make the owner account. The page is
 open for 15 minutes after AerieOS starts, so nobody else on your network can
 claim it first. The dashboard walks you through
-the rest: a machine for the agents, an agent on it, and your first space.
+the rest: your first node and your first space. No coding agent comes with
+AerieOS: install one from the Library whenever you want one.
 Every option is in [the install guide](docs/install.md).
 
 ## Build on it

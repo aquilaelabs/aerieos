@@ -95,7 +95,7 @@ def verb(kind, req, me, uid, project):
     # session ran on) goes by its own word: read as the default, its notes
     # and its turns were written over that agent's.
     word = str(req.get("agent") or "") if isinstance(req, dict) else ""
-    agent = ag.id if ag else word if AGENT_WORD.fullmatch(word) else agents.default().id
+    agent = ag.id if ag else word if AGENT_WORD.fullmatch(word) else agents.default_id()
     # ...and which of its slots on the project, the first when the
     # hook does not say, as a session from before slots does not.
     slot = req.get("slot") if isinstance(req, dict) else 1

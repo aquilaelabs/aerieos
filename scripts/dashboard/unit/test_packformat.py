@@ -211,7 +211,7 @@ class Makers(unittest.TestCase):
         # A coding agent this release carries says who it is by in its
         # pack's manifest, as any entry does.
         import agents
-        self.assertEqual([i for i in agents.bundled_ids() if not packformat.maker_of(agents.bundled_manifest(i))], [])
+        self.assertEqual([i for i in agents.fixture_ids() if not packformat.maker_of(agents.fixture_manifest(i))], [])
 
 
 class Framework(unittest.TestCase):

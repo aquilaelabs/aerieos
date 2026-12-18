@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 import server  # noqa: E402
 
-CARRIED = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(HERE, "..", "..", "..", "packs", "agents", "*", "bbtool.json")))
+CARRIED = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(HERE, "..", "..", "..", "test", "agent-packs", "*", "bbtool.json")))
 
 
 class Seen(unittest.TestCase):

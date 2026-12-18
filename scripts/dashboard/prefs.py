@@ -839,12 +839,14 @@ def all_projects(workspace=None):
 def _agent_default(rec):
     """The coding agent a project's Start names: a live agent's id it does
     not switch off; when it names none (or one it switched off), the first
-    of the table's it leaves on."""
+    of the table's it leaves on; "" where no agent is installed, since none
+    comes with AerieOS and Start then names none."""
     a = agents.get(rec.get("agent_default"))
     off = _agents_off(rec)
     if a and a.id not in off:
         return a.id
-    return next((x.id for x in agents.live() if x.id not in off), agents.default().id)
+    d = agents.default()
+    return next((x.id for x in agents.live() if x.id not in off), d.id if d else "")
 
 
 # A person's sessions of one agent on one project at once, unless
@@ -1171,11 +1173,12 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             bad = [x for x in got if x not in {a.id for a in agents.rows()}]
             if bad:
                 return {"error": f"agents_off names coding agents, not {', '.join(map(str, bad))}"}
-            if all(a.id in got for a in agents.live()):
+            # Where none is installed there is none to leave on: no coding agent comes with AerieOS.
+            if agents.live() and all(a.id in got for a in agents.live()):
                 return {"error": f"one coding agent stays on for {project}: leave at least one ticked"}
             cur["agents_off"] = _agents_off({"agents_off": got})
-        if agent_default is not None:
-            a = agents.get(str(agent_default or agents.default().id))
+        if agent_default is not None and (agent_default or agents.live()):
+            a = agents.get(str(agent_default or agents.default_id()))
             if not a:
                 return {"error": f"agent_default is one of {', '.join(x.id for x in agents.live())}, not {agent_default}"}
             if a.id in cur["agents_off"]:
@@ -1392,7 +1395,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
         # what somebody chose, and a project left alone leaves no trace to read
         # past when its directory is renamed or deleted.
         if (cur["node"] or cur["hosts"] or cur["hosts_off"] or cur["reads"] or cur["sees"] or cur["reaches"]
-                or cur["tc_off"] or cur["packs_on"] or cur["agents_off"] or cur["agent_default"] != agents.default().id
+                or cur["tc_off"] or cur["packs_on"] or cur["agents_off"] or cur["agent_default"] not in ("", agents.default_id())
                 or cur["agent_slots"] != AGENT_SLOTS
                 or cur["log_from"] or cur["diag"]
                 or not cur["build_local"]
@@ -1464,7 +1467,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 rec.pop("dev_keep", None)
             if cur["build_local"]:
                 rec.pop("build_local", None)
-            if cur["agent_default"] == agents.default().id:
+            if cur["agent_default"] in ("", agents.default_id()):
                 rec.pop("agent_default", None)
             if cur["agent_slots"] == AGENT_SLOTS:
                 rec.pop("agent_slots", None)

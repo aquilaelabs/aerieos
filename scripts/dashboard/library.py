@@ -75,6 +75,20 @@ def apps_note(apps, catalog_index):
     return "" if apps or catalog_index else NO_APPS
 
 
+# No coding agent comes with AerieOS either: one is a card because the
+# catalog's signed index lists it or because it is installed here. An
+# install that has read no index and holds none says so, and that none can
+# be installed until the catalog is read.
+NO_AGENTS = "No coding agent can be installed until the catalog can be read."
+
+
+def agents_note(agent_rows, catalog_index):
+    """What the Library's Coding agents say in the place of cards, or "":
+    NO_AGENTS where no agent is kept here and no index of the catalog has
+    been read."""
+    return "" if catalog_index or any(r.get("pack") for r in agent_rows or ()) else NO_AGENTS
+
+
 def _tier(t):
     return "official" if t in ("official", "aerie", "") else t if t in ("verified", "vetted") else "sideloaded"
 
@@ -190,7 +204,7 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "held": i.get("held"),
                     # ...and each download it declares, as a page reads one: {to, url, held, sha256, keys, sig, platform}.
                     "downloads": i.get("downloads") or [],
-                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "bundled", "digest", "disabled", "removed", "runs", "steps", "fetch", "skills")} if pack else None,
+                    "pack": {k: pack.get(k) for k in ("url", "commit", "path", "by", "at", "tier", "verbs", "here", "disabled", "removed", "runs", "steps", "fetch", "skills")} if pack else None,
                     # A coding agent that is told nothing about the aerie verbs, and why, where its manifest says so.
                     **({"asks": agents.allow_says(i["name"])} if kind == "agent" and agents.allow_says(i["name"]) else {}),
                     # What it asks for per node, and what it has been given here.

@@ -1,5 +1,5 @@
 // First run: after the owner is made, the page is the setup
-// page until Finish: four step cards at the reading width with nothing
+// page until Finish: three step cards at the reading width with nothing
 // beside them (no rail, no panes, so no dock, no search), each with its
 // state and its own action; the node's buttons open the Nodes page's own
 // dialogs; the name and email step saves to the profile; Finish waits for
@@ -39,8 +39,11 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
     return { steps, rail: vis('#rail'), panes: vis('#panes'), jump: vis('#jump'), bell: vis('#bBell'),
              about: !document.getElementById('aboutModal').hidden, width: Math.round(page.width), inner: innerWidth };
   });
-  ok(frame.steps.map(s => s.title).join(' | ') === 'Your first node | Your name and email | A coding agent on your node | A first space',
-     `the setup page is four steps, in order, ${where} (${frame.steps.map(s => s.title).join(' | ')})`);
+  ok(frame.steps.map(s => s.title).join(' | ') === 'Your first node | Your name and email | A first space',
+     `the setup page is three steps, in order, no coding agent among them ${where} (${frame.steps.map(s => s.title).join(' | ')})`);
+  // No coding agent comes with AerieOS, and none is a step: where they are is said once, under the steps.
+  const agents = await page.evaluate(() => document.querySelector('#setupPanel [data-setagents]')?.textContent || '');
+  ok(agents === "the Library's coding agents", `...and where coding agents are is said under them, a link and no step (${agents || 'none'})`);
   ok(frame.steps.every(s => /^(to do|waiting|done)$/.test(s.state || '')),
      `...each with its state as a pill (${frame.steps.map(s => s.state).join(', ')})`);
   ok(!frame.rail && !frame.panes && !frame.jump && !frame.bell,
@@ -111,11 +114,10 @@ for (const [where, vp] of [['at a desk', { viewport: { width: 1280, height: 900 
                    count: c.querySelector('h3 .sst')?.textContent } : null;
     });
     ok(card === null || (card.rows.length >= 2 && /^\d+ of \d+$/.test(card.count || '')),
-       `Finish lands on Home, where Getting started keeps what is left ${where} (${card ? card.count + ': ' + card.rows.join('; ') : 'all four done'})`);
+       `Finish lands on Home, where Getting started keeps what is left ${where} (${card ? card.count + ': ' + card.rows.join('; ') : 'all done'})`);
     if (card){
-      // The coding agent's step sends a person where agents are managed.
-      const step = await page.$eval('.doc.on .hstart', c => c.querySelector('[data-hstart="agent"]')?.textContent || '');
-      ok(step === '' || step === 'Library', `...its coding agent step opens the Library, where agents are installed (${step || 'done'})`);
+      // No coding agent is a step there either: an install used without one is never reminded.
+      ok(!card.rows.some(r => /coding agent/i.test(r)), `...and no coding agent among its steps (${card.rows.join('; ')})`);
       await page.click('.doc.on .hstart [data-hstart="hide"]');
       await page.waitForFunction(() => !document.querySelector('.doc.on .hstart'), null, { timeout: 10000 });
       ok(true, '...and Put away takes the card off Home');

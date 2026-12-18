@@ -1,3 +1,5 @@
 # Commits that need no changelog line and why, until the next release (aerie changelog skip).
 22c6345 proof tooling and a walk's stamp: nothing in what an install runs
 05fdd9b the release's own bookkeeping: the catalog floor follows the index the catalog signed
+6c72317 the second half of the fix the line 'Signing in to a coding agent on a node no longer makes the node read as having no coding agent' (edd7990) describes
+a805d52 the second half of the fix the line 'Grok's first session on a new node no longer stops at Do you trust the contents of this directory' describes

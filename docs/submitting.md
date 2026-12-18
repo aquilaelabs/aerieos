@@ -170,8 +170,8 @@ manifest says `"format": 6`. On the form it is submitted as a tool pack.
 A coding agent is a pack whose manifest also carries an `agent` block: an
 adapter of data that says how AerieOS starts the agent, hands it the
 briefing, holds it to the same guards as every other agent through its own
-hooks, signs a person in, and finds its conversations. The coding agents
-AerieOS carries are written the same way, in `packs/agents/` of the
+hooks, signs a person in, and finds its conversations. AerieOS's own
+coding agents are written the same way, in `packs/agents/` of the
 catalog, so each of them is a worked example beside this one:
 
 ```json example

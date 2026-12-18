@@ -457,11 +457,11 @@ release ships still move with a release, and an install takes a coding
 agent's later pack from the catalog by Software update, as it takes any
 pack's.
 
-The five coding agents AerieOS carries are packs the tool reads too, each
-under its pack's name (`tools/pins.py check codex`): their downloads are
-declared in each manifest as any pack's are
-(`packs/agents/NAME/bbtool.json`), and a move writes the new version and
-digest there
+The catalog's coding agents are packs the tool reads too, each under its
+pack's name, in the catalog's own run (`tools/pins.py --catalog DIR check
+codex`): their downloads are declared in each manifest as any pack's are
+(the catalog's `packs/agents/NAME/bbtool.json`), and a move writes the new
+version and digest there
 ([agents.md](agents.md#how-an-agent-is-installed)).
 
 ```bash

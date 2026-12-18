@@ -342,18 +342,11 @@ class Scratch(unittest.TestCase):
         # Every one is an entry an install parses, and says what its folder says.
         idx, why = catalogindex.parse(Path(self.cat, "index.json").read_bytes())
         self.assertEqual((why, len(idx["packs"])), ("", len(got)), why)
-        for name in ("go", "diagrams", "claude", "model-router", "android-emulator"):
+        for name in ("go", "diagrams", "model-router", "android-emulator"):
             e = next(e for e in got if e["name"] == name)
             self.assertEqual(catalogentry.differs(packformat.pin_for(e), self.url), [], name)
-        agent = next(e for e in got if e["name"] == "claude")
-        there = json.loads(Path(self.cat, "packs/agents/claude/bbtool.json").read_text())
-        self.assertEqual((agent["held"], agent.get("online")),
-                         tuple(packformat.held_entry(packformat.held_of(toolpacks.validate(there, official=True)[0])).get(k) for k in ("held", "online")))
-        # An agent's pack is its whole folder: its scripts beside its manifest, as this tree has them.
-        for name in ("install.sh", "verify.sh"):
-            self.assertEqual(Path(self.cat, "packs/agents/claude", name).read_bytes(), Path(__file__).resolve().parents[3].joinpath("packs/agents/claude", name).read_bytes(), name)
-            self.assertTrue(os.access(Path(self.cat, "packs/agents/claude", name), os.X_OK), name)
-        self.assertEqual((agent["kind"] if "kind" in agent else "agent", agent["format"]), ("agent", there["format"]))
+        # No coding agent comes with AerieOS: the catalog keeps its agents' packs itself, and none is written from here.
+        self.assertFalse(any(e.get("path", "").startswith("packs/agents/") for e in got))
         self.assertEqual(next(e for e in got if e["name"] == "model-router")["kind"], "service")
         # Written again with nothing changed, it is the same index but for its date.
         self.assertEqual(self.run_tool("--index", "--drop-older", "1")[0], 0)
@@ -442,32 +435,3 @@ class NeverBack(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["images"], mine["images"])
 
-    def test_a_later_version_of_an_agent_s_pack_in_the_catalog_is_not_written_over(self):
-        self.t.catalog_write(self.d)
-        path, mine, name = next(x for x in self.t.catalog_dir_paths(self.d) if self.t._is_agent(x[0]))
-        was = packformat.version_of(mine)
-        self.assertTrue(was, name)
-        with open(path, encoding="utf-8") as f:
-            there = json.load(f)
-        for f in there["install"]["fetch"]:
-            f["version"] = "99.0.0"
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(there, f)
-        # Another version alone is not later: the catalog's history there says which way it moved.
-        self.assertEqual(self.t.catalog_ahead(self.d), [])
-        hist = os.path.join(os.path.dirname(path), packformat.HISTORY)
-        with open(hist, "w", encoding="utf-8") as f:
-            json.dump({"history": [{"on": "2026-12-01", "version": "99.0.0", "was": was}]}, f)
-        self.assertEqual(self.t.catalog_ahead(self.d), [(name, "version 99.0.0", f"version {was}")])
-        with self.assertRaises(SystemExit) as e:
-            self.t.catalog_write(self.d)
-        self.assertIn(f"{name} (version 99.0.0 there, version {was} here)", str(e.exception))
-        with open(path, encoding="utf-8") as f:
-            self.assertEqual(json.load(f), there, "nothing was written")
-        # A history that moved on from another version is no word about this tree's: written, and its history left.
-        with open(hist, "w", encoding="utf-8") as f:
-            json.dump({"history": [{"on": "2026-12-01", "version": "99.0.0", "was": "0.0.1"}]}, f)
-        self.t.catalog_write(self.d)
-        with open(path, encoding="utf-8") as f:
-            self.assertEqual(json.load(f), mine)
-        self.assertTrue(os.path.isfile(hist), "the catalog's own history is never this tool's to write over")

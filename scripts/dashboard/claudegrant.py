@@ -53,7 +53,7 @@ def _path(home, agent=""):
     one of the box's shared dotfiles (AERIE_SHARED_DOTFILES), so every account
     read and wrote one file, and a node's report that a second account had
     no Codex login took the first one's away."""
-    if agent in ("", agents.default().id):
+    if agent in ("", agents.default_id()):
         return Path(home) / ".claude" / MARK
     return Path(home) / ".claude" / f".bb-grant-{agent}.json"
 
@@ -65,7 +65,7 @@ def sealed_on(tokseal, uid, agent=""):
     said; only a sign-out takes it away."""
     sealed = (tokseal or {}).get("sealed") if isinstance(tokseal, dict) else None
     mine = sealed.get(str(uid or "")) if isinstance(sealed, dict) else None
-    return bool(uid) and isinstance(mine, dict) and isinstance(mine.get(agent or agents.default().id), dict)
+    return bool(uid) and isinstance(mine, dict) and isinstance(mine.get(agent or agents.default_id()), dict)
 
 
 def rev(home):

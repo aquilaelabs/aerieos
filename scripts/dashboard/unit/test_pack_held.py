@@ -21,7 +21,7 @@ import toolpacks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 # The coding agents this release carries, a pack's folder each.
-AGENTS = ROOT / "packs" / "agents"
+AGENTS = ROOT / "test" / "agent-packs"
 KEPT = Path(__file__).parent / "packformat"
 H = "ab" * 32
 KEY = json.loads((KEPT / "5" / "tern.json").read_text())["install"]["keyring"]["tern.asc"]

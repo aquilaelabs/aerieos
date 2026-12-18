@@ -132,7 +132,7 @@ def key(uid, agent="", slot=1):
     one person's two Claude sessions are two sessions too."""
     agent = str(agent or "")
     import agents
-    k = str(uid) if agent in ("", agents.default().id) else f"{uid}/{agent}"
+    k = str(uid) if agent in ("", agents.default_id()) else f"{uid}/{agent}"
     return k + (f"#{slot}" if str(slot).isdigit() and int(slot) > 1 else "")
 
 

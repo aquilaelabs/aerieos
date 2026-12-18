@@ -48,7 +48,7 @@ class Shipped(Case):
         self.history = HISTORY[1:]
         self.sessions[("n1", "codex")] = ["alpha", "beta", "alpha"]
         row = {"kind": "agent", "name": "codex", "label": "ChatGPT", "version": "aaaaaaaa", "latest": "bbbbbbbb", "_notes": NOTES,
-               "pack": {"url": "bundled:codex", "commit": B, "path": "", "tier": "official"}}
+               "pack": {"url": "https://github.com/aquilaelabs/aerieos-catalog", "commit": B, "path": "packs/agents/codex", "tier": "official"}}
         p = updates.plan(row, "n1", "workshop-1")
         self.assertEqual((p["key"], p["from"], p["to"], p["node"]), ("agent:codex", "1.4.0", "1.5.0", "workshop-1"))
         self.assertEqual([c["version"] for c in p["changes"]], ["1.5.0"])

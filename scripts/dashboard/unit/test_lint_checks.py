@@ -270,9 +270,9 @@ class Verdicts(unittest.TestCase):
         # What one agent or toolchain needs is a field of its manifest: its
         # name as a quoted word in code is counted per file against a
         # baseline that falls. The names are read from what the tree ships.
-        for d in ("scripts/dashboard/unit", "scripts/lib", "tools", "packs/agents/kite", "packs/official/zag", "packs/services/router", "config"):
+        for d in ("scripts/dashboard/unit", "scripts/lib", "tools", "test/agent-packs/kite", "packs/official/zag", "packs/services/router", "config"):
             os.makedirs(os.path.join(self.d, d), exist_ok=True)
-        self.put("packs/agents/kite/bbtool.json", '{"name": "kite", "agent": {"command": "kitecli"}}\n')
+        self.put("test/agent-packs/kite/bbtool.json", '{"name": "kite", "agent": {"command": "kitecli"}}\n')
         self.put("packs/official/zag/bbtool.json", '{"name": "zag", "shipped": {}}\n')
         self.put("packs/services/router/bbtool.json", '{"name": "router", "service": {"kind": "router"}}\n')
         self.put("config/toolchains.json", '{"toolchains": [{"name": "zag"}, {"name": "node"}, {"name": "android:ndk"}]}\n')

@@ -131,7 +131,7 @@ class NodeFlow:
         self._nodes, self.node, self.job = nodes, node_id, job_id
         self.node_name = name
         self.uid = str(uid or "")          # whose sign-in it is: theirs to type into
-        self.agent = agent if flow_of(agent) else agents.default().id
+        self.agent = agent if flow_of(agent) else agents.default_id()
         self.sent = False
 
     def _log(self):
@@ -206,6 +206,8 @@ def start_on_node(nodes, node_id, uid, name="", token="", agent=""):
     # ended and nobody was told, and the next check signed the node out
     # again as stale (16 Sep).
     a = agents.get(agent) or agents.default()
+    if a is None:
+        return {"error": "no coding agent is installed to sign in to"}
     r = nodes.job_add("user:signin", {"node": node_id}, agents.LOGIN_JOB,
                       {"uid": str(uid), "timeout": 900, "token": str(token or ""), "agent": a.id})
     if r.get("error"):
@@ -237,7 +239,7 @@ def resume():
         if not uid or not j["node"]:
             continue
         n = nodes.node(j["node"]) or {}
-        f = NodeFlow(nodes, j["node"], j["id"], n.get("name") or "", uid=uid, agent=str(j["spec"].get("agent") or agents.default().id))
+        f = NodeFlow(nodes, j["node"], j["id"], n.get("name") or "", uid=uid, agent=str(j["spec"].get("agent") or agents.default_id()))
         with _lock:
             # The newest of an account's, as a new sign-in replaces its own.
             _flows[uid] = f
@@ -284,6 +286,8 @@ def cannot(n, agent=""):
     the agent is installed for the session account and the login lands in
     a home a session reads, and a node with no session half has neither."""
     a = agents.get(agent) or agents.default()
+    if a is None:
+        return "no coding agent is installed to sign in to"
     if not n or n.get("kind") != "agent":
         return f"which node? A {a.name} sign-in is made on one node, from its row on the Installed page"
     if n.get("state") != "online":
@@ -329,7 +333,7 @@ def sign_out(node_id, uid, agent=""):
     with _lock:
         f = _flows.get(str(uid))
         st = f.state() if f else {}
-        if st.get("done") and st.get("node") == n["id"] and (agents.get(st.get("agent") or "") or agents.default()).id == a.id:
+        if st.get("done") and st.get("node") == n["id"] and (st.get("agent") or agents.default_id()) == a.id:
             _flows.pop(str(uid), None)
     return {"ok": True, "job": r["job"], "on": n["name"]}, 200
 

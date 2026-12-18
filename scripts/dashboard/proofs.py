@@ -1,9 +1,10 @@
-"""The proofs of the coding agents and the services a release carries.
+"""The proofs of the services a release carries (no coding agent comes
+with AerieOS: each is the catalog's, proven there by a walk per pin).
 
-A carried pack (a folder of packs/agents or packs/services) is proven when
+A carried pack (a folder of packs/services) is proven when
 a walk of it on a running install passed and its result is kept:
 config/proofs/NAME.json is the walk's own result file
-(tools/proof/agent-walk.sh, tools/proof/service-walk.sh), held to the
+(tools/proof/service-walk.sh), held to the
 folder by its digest, so a manifest edited after its walk is unproven
 again. One nobody has proven is named in config/proofs/carried.json with
 the reason, and is then offered only on an install whose dev features are
@@ -33,7 +34,7 @@ WALKS = {"agent-walk": 2, "service-walk": 1}
 
 
 def folder_digest(folder):
-    """The digest a carried pack's folder is kept under (toolpacks.keep_bundled):
+    """The digest a carried pack's folder is kept under (services.digest):
     every file by its path under the folder, in path order, name and bytes."""
     folder = Path(folder)
     seen = hashlib.sha256()
@@ -62,8 +63,8 @@ def said(proofs=DIR):
 
 
 def dev_only(proofs=DIR):
-    """The carried agents nobody has proven, by name: kept only where dev
-    features are on."""
+    """The carried packs and recipes nobody has proven, by name: offered
+    only where dev features are on."""
     return frozenset(said(proofs).get("unproven") or ())
 
 
@@ -117,8 +118,8 @@ def carried_all(root, proofs=DIR, since="", release=""):
     """carried for every folder carried.json names, under `root`, and
     recipes for the folder of toolchain recipes it names. `since` is when
     the last release was made (an ISO time) and `release` its name: a pack
-    in a folder carried.json walks for each release (`each_release`, the
-    coding agents) is proven only by a walk made after it. The rest are
+    in a folder carried.json walks for each release (`each_release`) is
+    proven only by a walk made after it. The rest are
     walked when they are added or changed, and not again."""
     s = said(proofs)
     return ([row for folder in s.get("folders") or []

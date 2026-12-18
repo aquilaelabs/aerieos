@@ -3251,18 +3251,17 @@ echo "Heron CLI is at $dir/bin/heron"
     const IROW = id => `.doc.on .installedtab [data-instnode="${nid}"] .irow[data-irow="agent:${id}"]`;
     const THING = id => `.thingtab [data-instnode="${nid}"][data-thing="agent:${id}"]`;
 
-    // One agent through every step. `carried` is the one thing the two
-    // differ in to a reader (which tier the card wears), and nothing below
-    // branches on it but that word.
+    // One agent through every step. `carried` (the catalog's own, as the
+    // tests' packs are kept) is the one thing the two differ in to a reader
+    // (which tier the card wears), and nothing below branches on it but that word.
     const walk = async (id, { carried, version }) => {
       const a = (await table()).find(x => x.id === id);
       const said = `${a?.product || id}: `;
       ok(!!a && !!a.product && !!a.command, `${said}it is one of the agents a session may start (${JSON.stringify(a && { id: a.id, command: a.command })})`);
       // The Library: a card among the coding agents, offering Install.
       let r = await libRow(id);
-      ok(!!r && !r.installed && !!r.pack && !!r.pack.bundled === carried
-         && r.tier === (carried ? 'official' : 'sideloaded'),
-         `${said}the Library lists it for the node as a coding agent, a pack, not installed (${JSON.stringify(r && { tier: r.tier, installed: r.installed, bundled: !!r.pack?.bundled })})`);
+      ok(!!r && !r.installed && !!r.pack && r.tier === (carried ? 'official' : 'sideloaded'),
+         `${said}the Library lists it for the node as a coding agent, a pack, not installed (${JSON.stringify(r && { tier: r.tier, installed: r.installed })})`);
       await page.evaluate(n => openLibraryOn(n), nid);
       await page.waitForFunction(n => libNode === n && lib && Array.isArray(lib.rows), nid, { timeout: 20000 });
       await libraryShow(page, { kind: 'agent' });
@@ -3357,12 +3356,12 @@ echo "Heron CLI is at $dir/bin/heron"
       ok(!!r && !!gone, `${said}removed, the node no longer says it holds it and the Library offers Install again (${JSON.stringify(r && { installed: r.installed })})`);
       return { sects: shown.join(), acts: acts.join() };
     };
-    const carriedVersion = JSON.parse(readFileSync(`${REPO}/packs/agents/grok/bbtool.json`, 'utf8')).install.fetch.find(f => f.version)?.version || '';
+    const carriedVersion = JSON.parse(readFileSync(`${REPO}/test/agent-packs/grok/bbtool.json`, 'utf8')).install.fetch.find(f => f.version)?.version || '';
     // (a pack that declares no download names no version: its copy is said by the commit it was made from)
     const own = await walk('heron', { carried: false, version: '' });
     const rel = await walk('grok', { carried: true, version: carriedVersion });
     ok(own.sects === rel.sects && own.acts.split(',').filter(x => x !== 'edit').join() === rel.acts,
-       `a developer's agent and one the release carries have the same sections and the same presses, but for Edit on the one made here (${own.sects} | ${rel.sects} | ${own.acts} | ${rel.acts})`);
+       `a developer's agent and the catalog's have the same sections and the same presses, but for Edit on the one made here (${own.sects} | ${rel.sects} | ${own.acts} | ${rel.acts})`);
     // Nothing a pack does reaches the store's rows as a toolchain of the machine's.
     const tc = await api(`/api/toolchains?node=${encodeURIComponent(nid)}`);
     ok(!(tc.machine || []).some(m => ['heron', 'grok', 'claude', 'codex'].includes(m.name)),

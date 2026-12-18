@@ -22,6 +22,10 @@ SITE = "https://aerieos.org/cgi-bin/at"
 CODE = "https://github.com/aquilaelabs/aerieos"
 API = "https://api.github.com/repos/aquilaelabs/aerieos"
 CATALOG_AT = "https://raw.githubusercontent.com/aquilaelabs/aerieos-catalog"
+# The catalog's repository, the address its own entries name (each a folder
+# of it): a coding agent of AerieOS's own is the folder packs/agents/NAME.
+CATALOG_REPO = "https://github.com/aquilaelabs/aerieos-catalog"
+CATALOG_AGENTS = "packs/agents/"
 
 # The releases, newest first: a page of a hundred either way.
 RELEASES = (f"{SITE}/releases", f"{API}/releases?per_page=100")

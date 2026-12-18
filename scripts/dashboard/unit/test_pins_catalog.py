@@ -130,7 +130,7 @@ class Shipped(Case):
             pins.save(os.path.join(self.d, name + ".json"), doc)
         at = lambda name: os.path.join(self.d, name + ".json")  # noqa: E731
         # One of the agents this tree carries, under another name and with another install.
-        lark = json.loads(Path(REPO, "packs/agents", sorted(os.listdir(os.path.join(REPO, "packs/agents")))[0], "bbtool.json").read_text())
+        lark = json.loads(Path(REPO, "test/agent-packs", sorted(os.listdir(os.path.join(REPO, "test/agent-packs")))[0], "bbtool.json").read_text())
         lark |= {"name": "lark", "install": {"fetch": [{"url": LOGO, "sha256": sha("a logo"), "to": "dl/install.sh"}],
                                              "online": "Its installer downloads the rest from get.example.org.", "steps": [["bash", "{dir}/dl/install.sh"]]}}
         os.makedirs(os.path.join(self.d, "agents", "lark"))
@@ -176,9 +176,8 @@ class Shipped(Case):
         for table in real.SHIPPED:
             doc = real.table_doc(table)
             self.assertTrue(real.table(doc), table)
-        # ...and the coding agents' packs, a folder each.
-        self.assertEqual(os.path.relpath(real.AGENTS, REPO), "packs/agents")
-        self.assertEqual([d["_pack"]["name"] for d in real.agent_docs(real.AGENTS)[0]], sorted(os.listdir(real.AGENTS)))
+        # ...and no coding agent's pack: none comes with AerieOS.
+        self.assertEqual(real.AGENTS, "")
         # ...and what is pinned where it lies: what the image takes from npm, and the image it is built FROM.
         self.assertEqual([os.path.relpath(p, REPO) for p in real.SHIPPED_WHERE_IT_LIES], ["config/image-npm", "Dockerfile"])
         self.assertEqual([[r["name"] for r in real.table(real.path_doc(p))] for p in real.SHIPPED_WHERE_IT_LIES],
@@ -204,13 +203,13 @@ class Catalog(Case):
                      "verbs": {"run": {"about": "Runs it.", "usage": "", "run": ["{dir}/bin/kit", "{args}"]}}}
         self.put("packs/aerie/kit/bbtool.json", text(self.pack))
         # The packs AerieOS's own tables write, as this tree holds them.
-        for rel in ("official/go", "agents/claude", "services/nginx"):
+        for rel in ("official/go", "services/nginx"):
             self.put(f"packs/{rel}/bbtool.json", Path(REPO, "packs", rel, "bbtool.json").read_text())
         self.go = json.loads(Path(REPO, "packs/official/go/bbtool.json").read_text())
-        # The agent's pack as this tree holds it, with a download of the
+        # An agent's pack as the tests hold it, with a download of the
         # kind a vendor moves under its address: one file, no version, no
         # digest stated anywhere, so its pin is the bytes hashed here.
-        self.claude = json.loads(Path(REPO, "packs/agents/claude/bbtool.json").read_text())
+        self.claude = json.loads(Path(REPO, "test/agent-packs/claude/bbtool.json").read_text())
         self.claude["install"] |= {"fetch": [{"url": "https://get.example.org/agent/install.sh", "sha256": sha("the installer, before"),
                                               "to": "dl/install.sh"}],
                                    "online": "Its installer downloads the rest from get.example.org.", "steps": [["sh", "{dir}/dl/install.sh"]]}

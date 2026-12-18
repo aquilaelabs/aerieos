@@ -3,8 +3,8 @@
 A coding agent is a pack: a manifest that says how its program is installed
 into a node's toolchain store and, under `agent`, how it is launched, signed
 in, handed the briefing, held by the guards and read back (docs/tool-packs.md).
-The ones a release carries are folders of packs/agents, the same manifests the
-catalog serves; one somebody adds is a pack of theirs. Either way its
+None comes with AerieOS: each is installed from the catalog, or is a pack
+somebody adds, by a person's choice. Either way its
 manifest is checked by one reading (toolpacks.validate) and turned into a row
 by one function (row_of), and every place that used to say an agent's name
 asks here what that agent's command, sign-in or transcript folder is. This
@@ -51,9 +51,23 @@ def _own_agentids():
 agentids = _own_agentids()
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# The agents this release carries, a pack's folder each.
-BUNDLED = os.path.normpath(os.path.join(HERE, "..", "..", "packs", "agents"))
 MANIFEST = "bbtool.json"
+# No coding agent comes with AerieOS: each is a pack of the catalog's that a
+# person installs from the Library, and nothing assumes one is wanted. The
+# agent packs a test works with (the tree's test/agent-packs, never in an
+# image) are named to it by the harness, a pack's folder each.
+FIXTURES_ENV = "AERIE_TEST_AGENT_PACKS"
+
+
+def fixture_dir():
+    """The folder of agent packs a test is handed, "" for none: named by
+    the test harness, or, under the unit test runner, the checkout's own
+    (an image holds no test/ folder, so an install never has one)."""
+    named = os.environ.get(FIXTURES_ENV, "")
+    if named or "unittest" not in sys.modules:
+        return named
+    tree = os.path.normpath(os.path.join(HERE, "..", "..", "test", "agent-packs"))
+    return tree if os.path.isdir(tree) else ""
 
 
 @dataclass(frozen=True)
@@ -166,48 +180,19 @@ def ordered(agents):
     return tuple(sorted(agents, key=lambda a: (a.id != UNNAMED, a.id)))
 
 
-_ids = None
+def fixture_ids():
+    """The ids of the agent packs a test is handed (fixture_dir): the
+    folders there that hold a manifest, () where none is named."""
+    d = fixture_dir()
+    try:
+        return tuple(sorted(x for x in os.listdir(d) if os.path.isfile(os.path.join(d, x, MANIFEST)))) if d else ()
+    except OSError:
+        return ()
 
 
-def bundled_ids():
-    """The ids of the agents this release carries: the folders of
-    packs/agents that hold a manifest. () for a reader with no such folder
-    beside it (a node, which is handed its rows)."""
-    global _ids
-    if _ids is None:
-        try:
-            _ids = tuple(sorted(d for d in os.listdir(BUNDLED) if os.path.isfile(os.path.join(BUNDLED, d, MANIFEST))))
-        except OSError:
-            _ids = ()
-    return _ids
-
-
-def bundled_manifest(agent_id):
+def fixture_manifest(agent_id):
     """One of those manifests as its file has it, {} for none."""
-    return _json(os.path.join(BUNDLED, str(agent_id), MANIFEST)) if agent_id in bundled_ids() else {}
-
-
-_bundled_kept = None
-
-
-def _bundled():
-    """The agents this release carries, each from its manifest in the tree
-    by the one reading of a pack's (toolpacks.validate, asked for here and
-    not at the top since that module reads this one). What a reader with
-    no kept packs has of them (a tool, a test, the doctor), and what stands
-    in on the controller for one whose pack is not kept yet. One that does
-    not check is left out: unit/test_agents.py holds every folder to the
-    reading."""
-    global _bundled_kept
-    if _bundled_kept is None:
-        import toolpacks  # noqa: PLC0415
-        out = []
-        for i in bundled_ids():
-            clean, _errors = toolpacks.validate(bundled_manifest(i), official=True)
-            if clean and clean.get("pack_agent"):
-                out.append(agent_of(row_of(i, clean["pack_agent"])))
-        _bundled_kept = tuple(out)
-    return _bundled_kept
+    return _json(os.path.join(fixture_dir(), str(agent_id), MANIFEST)) if agent_id in fixture_ids() else {}
 
 
 def __getattr__(name):
@@ -358,8 +343,8 @@ def allow_plan(agent_id, spec=None):
 
 # The coding agents this install's kept packs offer: the server sets this
 # to toolpacks.offered_agents, [(name, label, adapter)], which on a
-# controller is every agent (the ones a release carries are kept as packs at
-# its start); a standalone reader (a tool, the doctor) has none kept.
+# controller is every agent installed there; a standalone reader (a tool,
+# the doctor) has none kept.
 pack_source = lambda: ()    # noqa: E731
 # The node jobs that sign an account in to a coding agent and out of it:
 # one pair for every agent, the job's spec naming which (the node agent's
@@ -404,21 +389,39 @@ def flow_of(agent_id):
 
 
 def computed():
-    """Every agent, made here from the manifests this place holds: the
-    ones its kept packs offer, and the ones this release carries where no
-    pack of that name is kept (a place with no kept packs; a controller
-    before its start has kept them)."""
+    """Every agent, made here from the packs this place keeps: none until a
+    person installs one. A test is handed agent packs of its own as well
+    (fixture_dir), each where no kept pack has its name."""
     kept = _pack_rows()
+    handed = _fixtures()
     # Asked a thousand times a status read: the order is worked out again
     # only when the kept packs' rows are other ones.
-    carried = _bundled()
-    if _computed["of"] is not kept or _computed["with"] is not carried:
+    if _computed["of"] is not kept or _computed["with"] is not handed:
         mine = {a.id for a in kept}
-        _computed.update({"of": kept, "with": carried, "rows": ordered(kept + tuple(a for a in carried if a.id not in mine))})
+        _computed.update({"of": kept, "with": handed, "rows": ordered(kept + tuple(a for a in handed if a.id not in mine))})
     return _computed["rows"]
 
 
 _computed = {"of": None, "with": None, "rows": ()}
+_handed_fixtures = {}
+
+
+def _fixtures():
+    """The agents of the packs a test is handed (fixture_dir), each by the
+    one reading of a pack's (toolpacks.validate, asked for here and not at
+    the top since that module reads this one); () on any install."""
+    d = fixture_dir()
+    if not d:
+        return ()
+    if d not in _handed_fixtures:
+        import toolpacks  # noqa: PLC0415
+        out = []
+        for i in fixture_ids():
+            clean, _errors = toolpacks.validate(fixture_manifest(i), official=True)
+            if clean and clean.get("pack_agent"):
+                out.append(agent_of(row_of(i, clean["pack_agent"])))
+        _handed_fixtures[d] = tuple(out)
+    return _handed_fixtures[d]
 _handed = {}
 
 
@@ -528,9 +531,18 @@ def live():
 
 def default():
     """The agent a record or an argument that names none is read as
-    (agent-words.json), the first of them where that one is not here."""
+    (agent-words.json), the first of them where that one is not here, and
+    None where no agent is installed: nothing assumes one is wanted."""
     got = rows()
     return next((a for a in got if a.id == UNNAMED), got[0] if got else None)
+
+
+def default_id():
+    """default()'s id, and the stored word (UNNAMED) where no agent is
+    installed: what a record that names no agent is filed under whether or
+    not one is here."""
+    a = default()
+    return a.id if a else UNNAMED
 
 
 # A second session of one agent on one project is a slot of its own:

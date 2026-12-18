@@ -365,16 +365,20 @@ if [ -z "${AERIE_TEST_COPY:-}" ] && [ -z "${AERIE_TEST_INPLACE:-}" ]; then
     AERIE_TEST_COPY="$_dst" AERIE_TEST_ORIGIN="$_src" exec bash "$_dst/scripts/dashboard/test/run.sh" "$@"
 fi
 DASH="$(dirname "$HERE")"
-# One coding agent the release carries, stood in for: its pack as the tree
+# The coding agents' packs a test server is handed (test/agent-packs: no
+# agent comes with AerieOS, and none is in an image), kept as installed
+# packs at its start. One of them stood in for: its pack as the tree
 # has it but for the download of this machine's program, which no suite
 # fetches. In the run's copy alone its manifest declares the program for the
 # other platform only, so nothing is fetched here, and its install step
 # writes a program of the suite's own that answers what the real one is
 # asked (its version, a sign-in that prints an address and a code). Its
-# identity, hooks, sign-in and layout stay the release's, so a suite
-# installs, updates and removes a carried agent by the job every pack is.
-if [ -n "${AERIE_TEST_COPY:-}" ] && [ -f "$DASH/../../packs/agents/grok/bbtool.json" ]; then
-    python3 - "$DASH/../../packs/agents/grok" <<'PY'
+# identity, hooks, sign-in and layout stay the pack's, so a suite
+# installs, updates and removes an agent by the job every pack is.
+AERIE_TEST_AGENT_PACKS="$(cd "$DASH/../.." && pwd)/test/agent-packs"
+export AERIE_TEST_AGENT_PACKS
+if [ -n "${AERIE_TEST_COPY:-}" ] && [ -f "$AERIE_TEST_AGENT_PACKS/grok/bbtool.json" ]; then
+    python3 - "$AERIE_TEST_AGENT_PACKS/grok" <<'PY'
 import json, os, platform, sys
 d = sys.argv[1]
 f = os.path.join(d, "bbtool.json")
