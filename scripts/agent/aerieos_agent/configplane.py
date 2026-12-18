@@ -61,6 +61,58 @@ JOURNAL_DROPIN = ("# Written by AerieOS (R185): keep the journal across boots, a
                   "[Journal]\nStorage=persistent\nSystemMaxUse=1G\n")
 
 
+# bubblewrap let make its sandbox where AppArmor holds user namespaces back
+# (kernel.apparmor_restrict_unprivileged_userns, Ubuntu 23.10 on). Ubuntu
+# ships this profile itself from 25.04; 24.04 ships none, so there every
+# program that sandboxes with bwrap is denied the namespace's capabilities
+# and a coding agent's own sandbox cannot start (Codex asked to run every
+# command outside it; the alpha bed's fresh 24.04 node, 18 Dec, the
+# operator's decision the same day). The same two profiles under the same
+# names and at the same path, so a system that later carries its own is
+# left with its own: bwrap may make the namespace and hold capabilities in
+# it, and what it runs is stacked under one that denies every capability,
+# so bwrap is no way round the restriction for anything else.
+BWRAP_PROFILE = "/etc/apparmor.d/bwrap-userns-restrict"
+BWRAP_ABIS = ("5.0", "4.0")
+BWRAP_ABI_DIR = "/etc/apparmor.d/abi"
+USERNS_HELD = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns"
+BWRAP_RULES = """  allow file rwlkm /{**,},
+  allow network,
+  allow unix,
+  allow ptrace,
+  allow signal,
+  allow mqueue,
+  allow io_uring,
+  allow userns,
+  allow mount,
+  allow umount,
+  allow pivot_root,
+  allow dbus,
+"""
+
+
+def _bwrap_load(path):
+    """(exit code, what it said) of AppArmor loading the profile at `path`."""
+    p = subprocess.run(["apparmor_parser", "-r", path], capture_output=True, text=True, timeout=60, check=False)
+    return p.returncode, (p.stderr or p.stdout)
+
+
+def bwrap_profile(abi):
+    """The profile's text for AppArmor's policy version `abi`."""
+    return ("# Written by AerieOS: bubblewrap may make its sandbox on a system that holds\n"
+            "# user namespaces back and ships no profile for it. What bwrap runs keeps no\n"
+            "# capability. A system's own file at this path is never replaced.\n"
+            f"abi <abi/{abi}>,\n\ninclude <tunables/global>\n\n"
+            "profile bwrap /usr/bin/bwrap flags=(attach_disconnected,mediate_deleted) {\n"
+            "  allow capability,\n" + BWRAP_RULES +
+            "  allow pix /** -> &bwrap//&unpriv_bwrap,\n"
+            "  include if exists <local/bwrap-userns-restrict>\n}\n\n"
+            "profile unpriv_bwrap flags=(attach_disconnected,mediate_deleted) {\n" + BWRAP_RULES +
+            "  allow pix /** -> &unpriv_bwrap,\n"
+            "  audit deny capability,\n"
+            "  include if exists <local/unpriv_bwrap>\n}\n")
+
+
 # The spin-downs This machine offers, in minutes (0 for never), and
 # hdparm -S's code for each: units of five seconds up to 20 minutes, then
 # 241 and up for half hours.
@@ -228,6 +280,40 @@ class ConfigPlaneMixin:
             if shutil.which(argv[0]):
                 subprocess.run(argv, capture_output=True, timeout=60, check=False)
         log("journal: kept across boots from now")
+
+    def allow_bwrap(self, load=None):
+        """bubblewrap's AppArmor profile on a managed node that holds user
+        namespaces back and has none (BWRAP_PROFILE): written and loaded,
+        and taken away again where AppArmor will not load it. Never over a
+        file already there. Root's; once per agent run."""
+        if getattr(self, "_bwrap_seen", False):
+            return
+        self._bwrap_seen = True
+        if os.geteuid() != 0 or not os.path.isfile(SANDBOX_BIN) or not shutil.which("apparmor_parser"):
+            return
+        try:
+            with open(USERNS_HELD, encoding="utf-8") as f:
+                held = f.read().strip() == "1"
+        except OSError:
+            held = False
+        abi = next((a for a in BWRAP_ABIS if os.path.isfile(os.path.join(BWRAP_ABI_DIR, a))), "")
+        if not held or not abi or os.path.lexists(BWRAP_PROFILE):
+            return
+        try:
+            write_atomic(BWRAP_PROFILE, bwrap_profile(abi), mode=0o644)
+        except OSError as e:
+            log(f"bubblewrap: its AppArmor profile was not written ({e})")
+            return
+        try:
+            code, out = load(BWRAP_PROFILE) if load else _bwrap_load(BWRAP_PROFILE)
+        except (OSError, subprocess.SubprocessError) as e:
+            code, out = 1, str(e)
+        if code != 0:
+            with contextlib.suppress(OSError):
+                os.unlink(BWRAP_PROFILE)
+            log(f"bubblewrap: AppArmor did not load its profile, which is taken away again ({str(out).strip()[:160]})")
+            return
+        log(f"bubblewrap: {BWRAP_PROFILE} written and loaded, so a coding agent's own sandbox can start here")
 
     def _apply_door(self, job, cfg):
         """The door in for SSH on or off: cloudflared's service

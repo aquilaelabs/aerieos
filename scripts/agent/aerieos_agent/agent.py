@@ -730,6 +730,8 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
             # never wrote it (a hosting node).
             # The journal kept across boots on a managed node.
             self.keep_journal()
+            # ...and bubblewrap let make its sandbox where AppArmor holds it back.
+            self.allow_bwrap()
             # ...and the files the node writes itself kept to their size.
             self.cap_logs()
             pl = r.get("ports_local")
