@@ -387,7 +387,14 @@ await section("the verbs are the pages' own", async () => {
     // Found by its name, as a card past a shelf's eight is.
     await page.fill('.doc .librarytab #libFind', name);
     await page.waitForSelector(`.doc .librarytab [data-libact="install"][data-libname="${name}"]`, { timeout: 15000 });
+    const nd = page.dialogs.length;
     await page.click(`.doc .librarytab [data-libact="install"][data-libname="${name}"]`);
+    // Every first install is asked, with what it is and what installing
+    // does: one kept here started at once while a catalog's opened a dialog.
+    await until(async () => page.dialogs.length > nd, 10000, 100);
+    ok(page.dialogs.length === nd + 1 && /Where it comes from:/.test(page.dialogs[nd] || '')
+       && /What installing does:\n\u2022 It is installed on .+ alone/.test(page.dialogs[nd]),
+       `Install asks first, saying what it is, where it comes from and what installing does (${(page.dialogs[nd] || '').replace(/\n+/g, ' | ').slice(0, 200)})`);
     await page.waitForFunction(n => lib.job && !lib.job.running && lib.job.action === 'install'
       && (libFind(r => r.kind === 'toolchain' && r.name === n)?.installed || lib.job.errors?.[n]), name, { timeout: 60000 });
     const said = await page.evaluate(n => ({installed: !!libFind(r => r.kind === 'toolchain' && r.name === n)?.installed, err: lib.job.errors?.[n] || ''}), name);

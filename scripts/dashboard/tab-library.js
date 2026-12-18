@@ -860,6 +860,14 @@ async function libAct(b, act, kind, name){
   // (on the pin the catalog serves, where the row knows a newer one: the
   // dialog's own copy of the index may be from before it moved)
   if (act === "edit"){ await libWithToolchains(() => tpOpen(r.name, r.repin || undefined)); return; }
+  // A first install is asked, whatever the entry: one the catalog offers
+  // opens its dialog (add, above), and one already kept here said nothing
+  // and started, so two cards side by side answered the same press two ways.
+  let asked = false;
+  if (act === "install" && !r.installed){
+    if (!await libInstallAsk(r)) return;
+    asked = true;
+  }
   // One kept here and not on this node is installed from the pin the
   // catalog serves: its newer manifest is kept first.
   if (act === "install" && r.pack && r.repin && !r.installed){
@@ -875,12 +883,33 @@ async function libAct(b, act, kind, name){
   // behind what, and its toast says it too (tcAct).
   await tcOn(libNode);
   if (tcBehind()){
-    await tcAct("install", [r.name], {now: () => libQueuedNow(kind, name)});
+    await tcAct("install", [r.name], {now: () => libQueuedNow(kind, name), asked});
   } else {
     busy(b, r.installed ? "Updating" : "Installing");
-    await tcAct("install", [r.name]);
+    await tcAct("install", [r.name], {asked});
   }
   await libReload();
+}
+
+// What a first install of `r` on this node is, said before it starts: what
+// it is, who it is by, and what installing does here. True for Install.
+// The driver's and the toolkit's own cautions are in it, so the store's
+// job does not ask them again (tcAct's `asked`).
+function libInstallAsk(r){
+  const node = (nodesList || []).find(n => n.id === libNode)?.name || "this node";
+  const what = r.kind === "agent" ? "A coding agent" : r.kind === "skills" ? "Skills for coding agents" : r.kind === "toolchain" ? "A toolchain" : "A tool pack";
+  const from = [r.maker ? `By ${r.maker}.` : "", `${libTierWord(r.tier)}${r.pack?.bundled ? ", and comes with this AerieOS" : ""}.`,
+                r.version ? `Version ${r.version}.` : ""].filter(Boolean);
+  const does = [`It is installed on ${node} alone, for every space whose sessions run there.`,
+                r.needs?.length ? `Needs ${r.needs.join(", ")}, installed with it.` : "",
+                r.size ? `About ${r.size} on the store.` : "",
+                r.kind === "agent" ? "Each person signs in to it themselves, on the Installed page, before starting a session with it." : "",
+                r.name === TC_DRIVER ? "It takes the card only when the machine restarts, which ends every session on it." : "",
+                r.name === TC_TOOLKIT ? "It adds NVIDIA's own package source to the machine. Running containers keep running." : ""].filter(Boolean);
+  return askYes("", {title: `Install ${r.label || r.name} on ${node}?`, verb: "Install", parts: [
+    {head: what, lines: r.about ? [r.about] : []},
+    {head: "Where it comes from", lines: from},
+    {head: "What installing does", lines: does}]});
 }
 
 // A card pressed while a job runs, drawn queued behind it at once, every
