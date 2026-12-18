@@ -26,6 +26,7 @@
 - On Ubuntu 24.04 a coding agent's own sandbox can start: the node's agent gives bubblewrap the AppArmor profile that newer Ubuntu releases ship, where that system held it back and ChatGPT (Codex) asked to run every command outside its sandbox (6a2c91e)
 - A space's settings show what its VMs may hold whatever its Make VMs setting says; at Deny the limit was hidden, so one that a repository of the space was held to could not be raised (19c3c73)
 - A session in a space of several repositories is told each repository's own Agents may settings where they differ; it was told one repository's as the whole space's, and could say a thing was refused that another repository allowed (926c9ac)
+- Make VMs, Deploy to Kubernetes, Manage Discord and what a space's VMs may hold are kept when they are the only thing changed on a space; such a change was lost on save and read as the default again (3c6e3a2)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
