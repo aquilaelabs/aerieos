@@ -5639,6 +5639,15 @@ await section("A one-shot service that ran and exited 0 is finished, not down", 
       services: [{ service: 'app', name: 'app', state: 'restarting', status: 'Restarting (139) 5 seconds ago' }] });
   ok(/^restarting/.test(looping[0] || '') && /keeps starting it again/.test(looping[1]) && !/stopped: its containers/.test(looping[1]),
      `a container docker keeps starting again reads restarting, not stopped (${looping[0]})`);
+  // Open goes to an app's own page, not the first port docker lists (a
+  // discovery port over UDP first, as Syncthing's came); one from no app
+  // goes to its first port over TCP.
+  const openOf = r => page.evaluate(r => { const el = document.createElement('div');
+    el.innerHTML = dmRowsHtml([r], null, false); return el.querySelector('.dmopenb')?.textContent.trim() || ''; }, r);
+  const ports = ['0.0.0.0:21027->21027/udp', '0.0.0.0:22000->22000/tcp', '0.0.0.0:8384->8384/tcp'];
+  const syncRow = extra => ({ project: 'sync', instance: 'main', name: 'sync', running: true, exists: true, containers: 1, source: 'file', ports, services: [], ...extra });
+  const opens = [await openOf(syncRow({ app: 'Syncthing', app_port: '8384' })), await openOf(syncRow({}))];
+  ok(/:8384/.test(opens[0]) && /:22000/.test(opens[1]), `Open goes to an app's own port, and otherwise to the first over TCP, never a UDP one (${opens.join(' | ')})`);
 });
 
 // ---- where a new container goes: one of its project's nodes -------------

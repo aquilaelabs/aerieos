@@ -398,7 +398,10 @@ function dmUptime(cs){
 const DM_OUT = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M5 2H2v8h8V7M7 2h3v3M10 2 5.5 6.5" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>`;
 function dmOpenLink(d){
   if ((d.services || []).length > 1) return "";
-  const port = dmPorts(d)[0]?.pub;
+  // The app's own page where it was made from one, else the first port over
+  // TCP: a UDP port is no page, and docker lists them in no fixed order.
+  const ps = dmPorts(d);
+  const port = (d.app_port && ps.find(p => p.pub === String(d.app_port)) || ps.find(p => p.proto === "tcp"))?.pub;
   const url = d.route?.url && d.route.ready ? d.route.url : port ? `http://${daemonHost()}:${port}/` : "";
   if (!url) return "";
   return `<a class="btn primary dmopenb" href="${esc(url)}" target="_blank" rel="noreferrer" title="${esc(url)}">Open${port ? ` :${esc(port)}` : ""}${DM_OUT}</a>`;

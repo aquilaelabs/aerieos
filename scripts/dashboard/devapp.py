@@ -1910,6 +1910,18 @@ def containers_dir(name):
     return STATE / "containers" / name
 
 
+def _app_port(name):
+    """The port an app's container answers its page on: the PORT its env
+    gives the app's own port (the panel's Its port), or "" for one with
+    none. Open goes there, not to whichever port docker lists first (a
+    discovery port over UDP, which no browser opens)."""
+    for line in read_env(name).splitlines():
+        k, eq, v = line.partition("=")
+        if eq and k.strip() == "PORT" and v.strip().strip("'\"").isdigit():
+            return v.strip().strip("'\"")
+    return ""
+
+
 def _app_name(name):
     """The name of the app a written container was made from (its app.json,
     containers.keep_app), or "" for one made any other way."""
@@ -3146,6 +3158,7 @@ def _overview_here(picked):
                 # ...and, for one made from an app, the app's name, so
                 # its row's press opens that app's panel as Configure.
                 "app": _app_name(project) if filed else "",
+                "app_port": _app_port(project) if filed and _app_name(project) else "",
                 # A file read and one git call. risks/problems stay out:
                 # those are judgements to put in front of somebody about to
                 # press a button, and belong on the row that asked.
