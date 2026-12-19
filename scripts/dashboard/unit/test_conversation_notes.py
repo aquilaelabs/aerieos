@@ -100,10 +100,23 @@ class Notes(unittest.TestCase):
         self.assertEqual(transcripts.owner_of("ann", "web", "ann-1"), "ann")
         self.assertIsNone(self.row("ann", "ann-2").get("gone"))
 
-    def test_one_not_kept_goes_with_its_file(self):
+    def test_one_never_swept_goes_with_its_file(self):
         transcripts.annotate("ann", "web", "ann-2", label="Not kept")
         (self.folder("ann") / "ann-2.jsonl").unlink()
         self.assertIsNone(self.row("ann", "ann-2"))
+
+    def test_the_sweep_archives_every_conversation_and_it_outlives_its_file(self):
+        # Nobody marked anything: the hourly sweep gives each its second
+        # name all the same, each account its own, every agent's alike.
+        self.assertEqual(transcripts.archive_all(["ann", "bob"], ["web"]), 4)
+        self.assertEqual(transcripts.archive_all(["ann", "bob"], ["web"]), 0, "once is enough")
+        self.assertTrue(self.kept_file("ann", "ann-cx", "codex").samefile(self.folder("ann", "codex") / "ann-cx.jsonl"))
+        self.assertFalse((self.homes["ann"].parent / "kept" / "web" / transcripts.OWN_AGENT / "bob-1.jsonl").exists(),
+                         "never another account's")
+        (self.folder("ann") / "ann-2.jsonl").unlink()
+        r = self.row("ann", "ann-2")
+        self.assertEqual((r["gone"], r["kept"], r["first"]), (True, False, "hello from ann-2"))
+        self.assertIn("hello from ann-2", transcripts.render("ann", "web", "ann-2")[0], "read from the archive")
 
     def test_a_kept_copy_follows_an_original_written_anew(self):
         transcripts.annotate("ann", "web", "ann-cx", kept=True)
@@ -128,17 +141,36 @@ class Notes(unittest.TestCase):
         self.assertTrue(k.is_file() and not k.samefile(self.folder("ann") / "ann-1.jsonl"))
         self.assertEqual(k.read_text(), (self.folder("ann") / "ann-1.jsonl").read_text())
 
-    def test_unkeep_lets_the_copy_go_but_never_the_last_one(self):
-        transcripts.annotate("ann", "web", "ann-1", kept=True)
-        self.assertEqual(transcripts.annotate("ann", "web", "ann-1", kept=False)[0]["kept"], False)
-        self.assertFalse(self.kept_file("ann", "ann-1").exists())
-        self.assertTrue((self.folder("ann") / "ann-1.jsonl").is_file())
+    def test_the_archive_is_trimmed_to_its_size_oldest_gone_first(self):
+        # Three conversations their agent no longer has, of 1, 2 and 3 MB by
+        # age, the oldest kept; one the agent still has costs nothing.
+        big = lambda n: json.dumps({"type": "user", "message": {"role": "user", "content": "x" * (n * 1024 * 1024)}}) + "\n"
+        now = time.time()
+        for sid, mb, age in (("old-1", 1, 90), ("mid-2", 2, 60), ("new-3", 3, 40)):
+            f = self.put("ann", sid, "", when=now - age * 86400)
+            f.write_text(big(mb))
+            os.utime(f, (now - age * 86400, now - age * 86400))
+        transcripts.archive("ann", "web")
+        transcripts.annotate("ann", "web", "old-1", kept=True)
+        for sid in ("old-1", "mid-2", "new-3"):
+            (self.folder("ann") / f"{sid}.jsonl").unlink()
+        self.assertEqual(transcripts.trim("ann", ["web"], 0, 0, now=now), 0, "0 GB trims nothing")
+        self.assertEqual(transcripts.trim("ann", ["web"], 5 / 1024, 0, now=now), 1)
+        left = {r["id"] for r in transcripts.mine("ann", ["web"])}
+        self.assertNotIn("mid-2", left, "the oldest not kept went")
+        self.assertTrue({"old-1", "new-3", "ann-1", "ann-2"} <= left, "kept, newer and the agent's own stay")
+        self.assertEqual(transcripts.trim("ann", ["web"], 1 / 1024, 45, now=now), 0, "none within the days kept")
+        self.assertEqual(transcripts.trim("ann", ["web"], 1 / 1024, 0, now=now), 1)
+        self.assertNotIn("new-3", {r["id"] for r in transcripts.mine("ann", ["web"])})
+        self.assertIn("old-1", {r["id"] for r in transcripts.mine("ann", ["web"])}, "a kept one never goes")
+
+    def test_unkeep_takes_the_pin_off_and_leaves_the_archived_copy(self):
         transcripts.annotate("ann", "web", "ann-1", kept=True)
         (self.folder("ann") / "ann-1.jsonl").unlink()
         r, st = transcripts.annotate("ann", "web", "ann-1", kept=False)
-        self.assertEqual(st, 409)
-        self.assertIn("only one left", r["error"])
+        self.assertEqual((st, r["kept"]), (200, False))
         self.assertTrue(self.kept_file("ann", "ann-1").is_file())
+        self.assertEqual(self.row("ann", "ann-1")["gone"], True)
 
     def test_delete_takes_the_kept_copy_and_what_was_said_with_it(self):
         transcripts.annotate("ann", "web", "ann-1", label="Going", note="soon", kept=True)

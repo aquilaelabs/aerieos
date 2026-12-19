@@ -14,10 +14,12 @@ out. A notebook's Sessions view offers each to resume, read, download,
 delete, or make visible to every session on the project (shared);
 otherwise only the account's own.
 
-A person gives a conversation a label and a note,
-kept here and not in the agent's file, and marks one Kept: a second
-name for its file where no agent's own cleanup looks, so it is still there
-to read and resume when the original has gone.
+Every conversation is archived: the hourly sweep gives its file a second
+name where no agent's own cleanup looks (archive()), so it is still there
+to read and resume when the original has gone. A person gives one a label
+and a note, kept here and not in the agent's file, and marks one Kept, a
+pin the archive's trimming to its size (trim(), the controller's
+Conversations setting) never takes.
 """
 import contextlib
 import json
@@ -174,6 +176,114 @@ def _kept_current(f, dest):
             _keep(f, dest)
 
 
+def archive(uid, project):
+    """Every conversation of this account's on the project given its second
+    name in the archive (the kept folder), whether or not a person marked it:
+    a hard link, which costs nothing while the agent's own file is there and
+    outlives the agent's own cleanup of it (Claude Code removes its own after
+    30 days unless told otherwise), brought up to the original where the
+    agent wrote a new file in its place. The count newly archived."""
+    n = 0
+    base = _kept_dir(uid, project)
+    for f, agent in _files(uid, project):
+        dest = base / agent / f"{f.stem}.jsonl"
+        try:
+            if f.stat().st_size == 0:
+                continue
+            if dest.exists():
+                _kept_current(f, dest)
+                continue
+            _keep(f, dest)
+            n += 1
+        except OSError:
+            continue
+    return n
+
+
+def archive_all(uids, projects):
+    """archive() for every account on every project, from the hourly sweep:
+    each account's own folders only, so pairing every account with every
+    project reaches no one else's. The count newly archived."""
+    n = 0
+    for uid in uids:
+        for project in projects:
+            try:
+                n += archive(uid, project)
+            except OSError:
+                continue
+    return n
+
+
+def _archived(uid, project):
+    """(sid, file) for each conversation in the account's archive on the
+    project."""
+    try:
+        found = list(_kept_dir(uid, project).glob("*/*.jsonl"))
+    except OSError:
+        return []
+    return [(f.stem, f) for f in found if f.is_file() and not f.name.startswith(".")]
+
+
+def trim(uid, projects, budget_gb, floor_days, now=None):
+    """The account's archive brought under its size: what it costs is the
+    conversations whose agent no longer has them (one whose agent's file is
+    still there is a second name for it and costs nothing, or a copy the
+    next sweep would only make again), and past `budget_gb` the oldest of
+    those go first, never a kept one and never one written in the last
+    `floor_days`. 0 GB trims nothing. The count let go."""
+    if not budget_gb or budget_gb <= 0:
+        return 0
+    now = time.time() if now is None else now
+    used, cand = 0, []
+    for project in projects:
+        live = {f.stem for f, _a in _files(uid, project)}
+        pins = {sid for sid, m in notes_of(uid, project).items() if m.get("kept")}
+        for sid, f in _archived(uid, project):
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            if sid in live:
+                continue
+            used += st.st_size
+            if sid in pins or now - st.st_mtime < floor_days * 86400:
+                continue
+            cand.append((st.st_mtime, st.st_size, project, sid, f))
+    budget = budget_gb * 1024 ** 3
+    gone = 0
+    for _m, size, project, sid, f in sorted(cand, key=lambda c: c[0]):
+        if used <= budget:
+            break
+        try:
+            f.unlink()
+        except OSError:
+            continue
+        used -= size
+        gone += 1
+        if NOTES is not None:
+            _forget(uid, project, sid)
+        if SHARED is not None:
+            with _shared_lock:
+                d = _shared_all()
+                if sid in (d.get(project) or {}):
+                    d[project].pop(sid, None)
+                    if not d[project]:
+                        d.pop(project, None)
+                    write_json(SHARED, d)
+    return gone
+
+
+def trim_all(uids, projects, budget_gb, floor_days):
+    """trim() for every account, from the hourly sweep after archive_all."""
+    n = 0
+    for uid in uids:
+        try:
+            n += trim(uid, projects, budget_gb, floor_days)
+        except OSError:
+            continue
+    return n
+
+
 def annotate(uid, project, sid, label=None, note=None, kept=None):
     """Say something of one of the account's own conversations: its label,
     its note, or whether it is kept; what is None is left as it was.
@@ -181,9 +291,6 @@ def annotate(uid, project, sid, label=None, note=None, kept=None):
     f = _find(uid, project, sid)
     if f is None:
         return {"error": "no such conversation of yours"}, 404
-    held = _kept_find(uid, project, sid)
-    if kept is False and held is not None and held == f:
-        return {"error": "the kept copy is the only one left of this conversation: Delete removes it"}, 409
     with _notes_lock:
         d = _notes_all()
         rec = dict(((d.get(uid) or {}).get(project) or {}).get(sid) or {})
@@ -192,13 +299,14 @@ def annotate(uid, project, sid, label=None, note=None, kept=None):
         if note is not None:
             rec["note"] = re.sub(r"[\x00-\x09\x0b-\x1f\x7f]", " ", str(note)).strip()[:NOTE_MAX]
         if kept is not None:
-            try:
-                if kept:
+            # Every conversation is archived (archive()); kept is a pin on
+            # top of that, never undone by the archive's own trimming, and
+            # taking it off leaves the archived copy where it is.
+            if kept:
+                try:
                     _keep(f, _kept_dir(uid, project) / agent_of(f) / f"{sid}.jsonl")
-                elif held is not None:
-                    held.unlink()
-            except OSError as e:
-                return {"error": f"could not {'keep' if kept else 'let go of'} it: {e.strerror}"}, 500
+                except OSError as e:
+                    return {"error": f"could not keep it: {e.strerror}"}, 500
             rec["kept"] = bool(kept)
         rec = {k: v for k, v in rec.items() if v and k in ("label", "note", "kept")}
         mine_ = d.setdefault(uid, {}).setdefault(project, {})
@@ -498,21 +606,22 @@ def mine(uid, projects):
                          "bytes": st.st_size, "first": _first_prompt(f),
                          "shared": f.stem in on, "agent": agent, "agent_name": _name(agent),
                          "label": mark.get("label", ""), "note": mark.get("note", ""), "kept": mark.get("kept") is True})
-        # A kept conversation whose first name has gone (an agent's own
-        # cleanup, a tree removed): still here, from its kept copy.
-        for sid, mark in said.items():
-            if sid in seen or not mark.get("kept"):
+        # A conversation whose first name has gone (an agent's own
+        # cleanup, a tree removed): still here, from the archive.
+        for sid, f in _archived(uid, project):
+            if sid in seen:
                 continue
-            f = _kept_find(uid, project, sid)
+            seen.add(sid)
+            mark = said.get(sid) or {}
             try:
-                st = f.stat() if f is not None else None
+                st = f.stat()
             except OSError:
                 st = None
             if st is None or st.st_size == 0:
                 continue
             rows.append({"project": project, "id": sid, "at": int(st.st_mtime), "bytes": st.st_size,
                          "first": _first_prompt(f), "shared": sid in on, "agent": agent_of(f), "agent_name": _name(agent_of(f)),
-                         "label": mark.get("label", ""), "note": mark.get("note", ""), "kept": True, "gone": True})
+                         "label": mark.get("label", ""), "note": mark.get("note", ""), "kept": mark.get("kept") is True, "gone": True})
     # One conversation is one row: its file can stand in two of the account's
     # folders (a resume in another tree copies it there), and it was listed
     # once for each. The newest written is the one.

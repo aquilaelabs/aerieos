@@ -24,8 +24,8 @@
 //
 // A conversation is named by the label its person gave it,
 // its first words under that, and by its first words
-// alone where it has none; its note is a line under them, and one kept past
-// its agent's own cleanup says so. Edit on the row swaps its label, its
+// alone where it has none; its note is a line under them; one its agent no
+// longer has is read from the archive and says so, and a kept one that. Edit on the row swaps its label, its
 // note and Keep in, as a row that opens does (rows-you-open); `editing` is
 // the id of the one whose fields are in.
 function convForm(r){
@@ -34,8 +34,8 @@ function convForm(r){
         {help: "the name this conversation is listed and picked by, in place of its first words", wide: true}),
       formField("cvNote", "Note", `<textarea id="cvNote" class="cvNote" maxlength="500" rows="3" spellcheck="true">${esc(r.note || "")}</textarea>`,
         {help: "anything to remember about it: where it left off, what to do next", wide: true}),
-      `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" class="cvKeep"${r.kept ? " checked" : ""}${r.gone ? " disabled" : ""}> Keep a copy on the controller, past its agent's own cleanup</label>${
-        r.gone ? `<div class="sub">The kept copy is the only one left of it: Delete removes it.</div>` : ""}</div>`],
+      `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" class="cvKeep"${r.kept ? " checked" : ""}> Keep it: never trimmed when the archive is over its size</label>
+        <div class="sub">Every conversation is archived on the controller, past its agent's own cleanup${r.gone ? "; its agent no longer has this one, so the archive's copy is the one left" : ""}.</div></div>`],
     foot: [`<button type="button" class="stop" data-cvcancel>Cancel</button>`, `<button type="button" class="primary" data-cvsave="${esc(r.id)}">Save</button>`]})}</div>`;
 }
 
@@ -50,12 +50,12 @@ function convRows(project, rows, theirs = false, editing = ""){
       <div class="grow">
         <div class="top">${r.label ? `<b class="cvlabel">${esc(r.label)}</b> <span class="dim" title="${esc(fmtTime(r.at * 1000))}">${esc(ago(r.at))}</span>`
             : `<b title="${esc(fmtTime(r.at * 1000))}">${esc(ago(r.at))}</b>`} <span class="pill cvagent" title="the coding agent this conversation is with">${esc(agentAsker(r))}</span> <span class="dim">${esc(size(r.bytes))}${
-          theirs ? ` · ${esc(r.by || "")}'s` : ""}</span>${r.kept ? ` <span class="pill" title="${r.gone ? "its agent no longer has it: this is the copy kept on the controller" : "a copy is kept on the controller, past its agent's own cleanup"}">${r.gone ? "kept copy" : "kept"}</span>` : ""}${
+          theirs ? ` · ${esc(r.by || "")}'s` : ""}</span>${r.gone ? ` <span class="pill" title="its agent no longer has it: read from the archive on the controller">archived</span>` : ""}${r.kept ? ` <span class="pill" title="never trimmed when the archive is over its size">kept</span>` : ""}${
           r.shared ? ` <span class="pill">visible to every session</span>` : ""}</div>
         ${r.first ? `<div class="dim first">${esc(r.first)}</div>` : ""}
         ${r.note ? `<div class="sub cvnote">${esc(r.note)}</div>` : ""}</div>
       <div class="acts actbar">${theirs ? "" : `<button type="button" data-cvresume="${esc(r.id)}" data-cvat="${esc(String(r.at))}" data-cvagent="${esc(agentOr(r.agent).id)}">Resume</button>`}<button type="button" data-cvread="${esc(r.id)}">Read</button>${
-        theirs ? "" : `<button type="button" data-cvedit="${esc(r.id)}" title="its label, its note, and whether a copy is kept">Edit</button>`}<a class="btn" href="/api/transcript?project=${encodeURIComponent(project)}&id=${encodeURIComponent(r.id)}&tz=${encodeURIComponent(tz)}" download>Download</a>${
+        theirs ? "" : `<button type="button" data-cvedit="${esc(r.id)}" title="its label, its note, and whether it is kept">Edit</button>`}<a class="btn" href="/api/transcript?project=${encodeURIComponent(project)}&id=${encodeURIComponent(r.id)}&tz=${encodeURIComponent(tz)}" download>Download</a>${
         theirs ? "" : actMore([
           `<button type="button" data-cvshare="${esc(r.id)}" data-on="${r.shared ? "" : "1"}">${r.shared ? "Make private" : "Make visible"}</button>`,
           `<button type="button" class="danger" data-cvdel="${esc(r.id)}">Delete</button>`], true)}</div>

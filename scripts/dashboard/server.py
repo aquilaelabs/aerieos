@@ -837,11 +837,30 @@ def log_sweep_loop():
             r["job_rows"] = nodes.prune_jobs()
             r["job_secrets"] = nodes.forget_secrets()
             r["audit"] = db.prune_audit()
+            r["conversations"] = _archive_conversations()
             unlocks.sweep()
             if any(r.values()):
                 print(f"dashboard: log sweep: {', '.join(f'{k} {v}' for k, v in r.items() if v)}", flush=True)
         except Exception as e:                                # noqa: BLE001 (the loop outlives one bad pass)
             print(f"dashboard: log sweep skipped: {type(e).__name__}: {e}", flush=True)
+
+
+def _archive_conversations():
+    """Every account's conversations on every space given their place in the
+    archive (transcripts.archive_all), from the hourly sweep: each account's
+    own folders only; then each account's archive trimmed to the size the
+    Conversations setting gives. The count newly archived."""
+    try:
+        here = sorted(WORKSPACE.iterdir()) if WORKSPACE.is_dir() else []
+    except OSError:
+        here = []
+    names = [d.name for d in here if _listed(d, projects.busy_name())] + list(repos.empty_keys())
+    uids = [u["uid"] for u in users.all_users() if u.get("uid")]
+    n = transcripts.archive_all(uids, names)
+    gone = transcripts.trim_all(uids, names, settings.get("conv_archive_gb"), settings.get("conv_archive_days"))
+    if gone:
+        print(f"dashboard: conversations: {gone} let go of, the archive over its size", flush=True)
+    return n
 
 
 def _compat_loop():

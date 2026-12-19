@@ -26,7 +26,10 @@ Where they differ is how each takes those, in its own form:
   are trusted for each launch by the hashes Codex reports for them.
 - **The conversations**: each agent keeps its own transcripts, listed on a
   space's Sessions view with the agent named, where each can be given a
-  label and a note and be kept past its agent's own cleanup; Start agent's
+  label and a note; every one is archived on the controller past its
+  agent's own cleanup (each account's archive held to the size Controller
+  settings' Conversations section gives, the oldest its agent no longer has
+  going first), and one kept is never trimmed from it; Start agent's
   menu offers them all in one pulldown to resume.
 - **The sign-in**: each agent's, per account and per node, on the Agents
   page (see [below](#the-agents-on-a-node-and-their-sign-in)).

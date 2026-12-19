@@ -178,6 +178,11 @@ KEYS = {
     "room_floor_gb": {"default": 10, "kind": "number", "min": 1, "max": 1000, "applied": "now"},
     "room_mem_pct": {"default": 92, "kind": "number", "min": 50, "max": 99, "applied": "now"},
     "container_mem_gb": {"default": 0, "kind": "number", "min": 0, "max": 1024, "applied": "now"},
+    # Each account's conversation archive (transcripts.trim): the size past
+    # which its oldest conversations the agents no longer have go, 0 for
+    # never, and the days within which none goes whatever the size.
+    "conv_archive_gb": {"default": 10, "kind": "number", "min": 0, "max": 10000, "applied": "now"},
+    "conv_archive_days": {"default": 30, "kind": "number", "min": 0, "max": 3650, "applied": "now"},
 }
 
 

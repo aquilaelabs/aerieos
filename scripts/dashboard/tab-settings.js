@@ -1040,6 +1040,17 @@ const SETTING_GROUPS = [
      hint: "A node or a VM using more than this share of its memory over ten minutes is on the bell, before the system starts killing processes."},
     {key: "container_mem_gb", label: "Default container memory (GB, 0 for none)", type: "number",
      hint: "A container whose compose file sets no memory limit gets this one when it starts, so one runaway app cannot take the node's memory. A limit the compose file sets is kept."}]},
+  // Each account's conversation archive: every conversation of every
+  // coding agent is kept past the agent's own cleanup, and past this size
+  // the oldest the agents no longer have go (transcripts.trim), never a kept
+  // one and never one younger than the days below.
+  {key: "convs", title: "Conversations", status: () => "each account's own archive; at the next hourly sweep",
+   heading: s => { const gb = s?.settings?.conv_archive_gb?.value ?? 10; return gb ? `${gb} GB an account` : "kept whole"; },
+   fields: [
+    {key: "conv_archive_gb", label: "Archive size an account (GB, 0 for no limit)", type: "number",
+     hint: "Every conversation with every coding agent is archived on the controller, past the agent's own cleanup. Past this size an account's oldest ones its agent no longer has go first; one marked Keep never does."},
+    {key: "conv_archive_days", label: "Always keep the last (days)", type: "number",
+     hint: "A conversation written to within this many days stays whatever the size."}]},
   // Maintenance mode, the owner's alone (state.can.maintenance): every
   // other account is told why and kept out until it is off, and a band on
   // every page reminds the owner it is on.
