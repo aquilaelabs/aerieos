@@ -288,11 +288,13 @@ await section("A row's ⋯ opens its menu and keeps it open", async () => {
   // shut a row's menu on the same press that opened it. The machine's
   // answer carries a snapshot, so every redraw draws its row.
   await page.route('**/api/storage', async r => {
-    const res = await r.fetch(); const j = await res.json();
-    (j.nodes || []).forEach(n => { if (n.name === 'diskbox') Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
-      pools: [{ name: 'vault', health: 'online', size_mb: 100, alloc_mb: 10, free_mb: 90, vdevs: [] }],
-      snapshots: { vault: { count: 1, used_mb: 0, kinds: {}, newest: [{ name: 'manual-1', at: 1797640000 }] } } }); });
-    return r.fulfill({ json: j });
+    try {
+      const res = await r.fetch(); const j = await res.json();
+      (j.nodes || []).forEach(n => { if (n.name === 'diskbox') Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
+        pools: [{ name: 'vault', health: 'online', size_mb: 100, alloc_mb: 10, free_mb: 90, vdevs: [] }],
+        snapshots: { vault: { count: 1, used_mb: 0, kinds: {}, newest: [{ name: 'manual-1', at: 1797640000 }] } } }); });
+      return await r.fulfill({ json: j });
+    } catch { /* a read still on its way when the route is taken off is let go */ }
   });
   await page.evaluate(() => { openStorageTab(); loadStorage?.(); });
   const sel = '.storagetab .stsnap[data-snap="manual-1"] .more > button';
@@ -315,11 +317,13 @@ await section("A saved snapshot schedule is read back at once", async () => {
   // nothing is kept; what is measured is that the press reads storage again.
   let reads = 0;
   await page.route('**/api/storage', async r => {
-    reads++;
-    const res = await r.fetch(); const j = await res.json();
-    (j.nodes || []).forEach(n => { if (n.name === 'diskbox') Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
-      pools: [{ name: 'vault', health: 'online', size_mb: 100, alloc_mb: 10, free_mb: 90, vdevs: [] }] }); });
-    return r.fulfill({ json: j });
+    try {
+      reads++;
+      const res = await r.fetch(); const j = await res.json();
+      (j.nodes || []).forEach(n => { if (n.name === 'diskbox') Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
+        pools: [{ name: 'vault', health: 'online', size_mb: 100, alloc_mb: 10, free_mb: 90, vdevs: [] }] }); });
+      return await r.fulfill({ json: j });
+    } catch { /* a read still on its way when the route is taken off is let go */ }
   });
   await page.route('**/api/schedules', r => r.request().method() === 'POST'
     ? r.fulfill({ json: { ok: true, schedule: { id: 's_x', words: 'daily at 4:00' } } }) : r.fallback());

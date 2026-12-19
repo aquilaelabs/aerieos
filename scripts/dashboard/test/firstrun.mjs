@@ -674,10 +674,12 @@ await section("a bare-metal install's first run", async () => {
   const lacked = await page.evaluate(() => !setupDisks.own?.zfs);
   let tools = false;
   await page.route('**/api/storage', async r => {
-    if (!tools) return r.fallback();
-    const res = await r.fetch(); const j = await res.json();
-    (j.nodes || []).forEach(n => { if (n.own) Object.assign(n, { zfs: true, mergerfs: true, snapraid: true }); });
-    return r.fulfill({ json: j });
+    try {
+      if (!tools) return await r.fallback();
+      const res = await r.fetch(); const j = await res.json();
+      (j.nodes || []).forEach(n => { if (n.own) Object.assign(n, { zfs: true, mergerfs: true, snapraid: true }); });
+      return await r.fulfill({ json: j });
+    } catch { /* a read still on its way when the route is taken off is let go */ }
   });
   await page.route('**/api/v1/nodes', async r => {
     const b = r.request().postDataJSON?.() || {};
@@ -733,9 +735,11 @@ await section("a bare-metal install's first run", async () => {
     const shareSent = []; let samba = false, jobOpen = false;
     await page.route('**/api/v1/jobs?id=j_s', r => { jobOpen = false; return r.fulfill({ json: { id: 'j_s', state: 'succeeded' } }); });
     await page.route('**/api/storage', async r => {
-      const res = await r.fetch(); const j = await res.json();
-      (j.nodes || []).forEach(n => { if (n.own) Object.assign(n, { pools: [{ name: 'tank', mount: '/mnt/tank' }], smb: samba }); });
-      return r.fulfill({ json: j });
+      try {
+        const res = await r.fetch(); const j = await res.json();
+        (j.nodes || []).forEach(n => { if (n.own) Object.assign(n, { pools: [{ name: 'tank', mount: '/mnt/tank' }], smb: samba }); });
+        return await r.fulfill({ json: j });
+      } catch { /* a read still on its way when the route is taken off is let go */ }
     });
     await page.route('**/api/v1/nodes', async r => {
       const b = r.request().postDataJSON?.() || {};
