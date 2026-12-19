@@ -175,6 +175,7 @@ class Notes(unittest.TestCase):
         self.homes["ann"].symlink_to(real)
         was = self.homes["ann"].parent / "kept" / "web" / "claude" / "gone-1.jsonl"
         was.parent.mkdir(parents=True)
+        shutil.copy2(self.folder("ann") / "ann-2.jsonl", was.parent / "ann-2.jsonl")
         was.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "from before"}}) + "\n")
         self.assertIn("gone-1", {r["id"] for r in transcripts.mine("ann", ["web"])}, "found at the old place meanwhile")
         transcripts.archive("ann", "web")
@@ -182,6 +183,8 @@ class Notes(unittest.TestCase):
         self.assertTrue((new / "claude" / "ann-1.jsonl").samefile(self.folder("ann") / "ann-1.jsonl"), "a hard link, not a copy")
         self.assertEqual((new / "claude" / "gone-1.jsonl").read_text().count("from before"), 1)
         self.assertFalse(was.exists(), "moved, not left twice")
+        self.assertTrue((new / "claude" / "ann-2.jsonl").samefile(self.folder("ann") / "ann-2.jsonl"),
+                        "a copy of one the agent still has, moved over, is made the link")
         self.assertIn("gone-1", {r["id"] for r in transcripts.mine("ann", ["web"])})
 
     def test_unkeep_takes_the_pin_off_and_leaves_the_archived_copy(self):

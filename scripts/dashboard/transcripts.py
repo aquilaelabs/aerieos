@@ -232,7 +232,11 @@ def archive(uid, project):
             if f.stat().st_size == 0:
                 continue
             if dest.exists():
-                _kept_current(f, dest)
+                # A copy (moved from the archive's earlier place, or made
+                # where no link could be) of a file the agent still has, no
+                # newer than it: made the link it can be, so it costs nothing.
+                if not dest.samefile(f) and f.stat().st_mtime >= dest.stat().st_mtime:
+                    _keep(f, dest)
                 continue
             _keep(f, dest)
             n += 1
