@@ -36,6 +36,7 @@
 - A pool on the Storage page shows what it can hold, its parity and copies left out; a raidz1 of three 15 GB disks read 44.5 GB where 28.7 GB can hold files (f8d1b27)
 - First run's line over Finish names only the steps still open; with the pool made it said steps 2 to 3 could wait (0eb283e)
 - The ⋯ on a row of the Storage page and on a VM opens its menu; it opened nothing, so a snapshot's Roll back and Delete, a pool's Export and Destroy and a VM's Restart, Force stop and Remove could not be reached (003af0b)
+- A saved configuration restored onto the machine it came from (after a reinstall, or onto a new stick in the same machine) brings the machine back as it was: its own node answers again under the restored key, as the same node, and its shares are served again; the machine could not reach its own controller, showed as two nodes, and served no shares (738185a, e3cfa5b, 188a4b7)
 - A fresh install's first page leads where its links say; Restoring a saved configuration and Land it now each opened the same first page again, so neither a backup nor a move could be brought onto a new install (0d14fa9)
 - A backup password applied turns Back up now on at once; it stayed off, and the copies said no password was set, until the page was opened again (37e0369)
 - A save on the Storage page shows at once; a snapshot schedule, the array's schedule or a backup was saved but the page went on showing it missing until it was opened again (a521966)
