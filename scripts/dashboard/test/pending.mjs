@@ -63,6 +63,9 @@ ok(opts.join(',') === 'auto,ask,deny' && sopts.join(',') === 'inherit,auto,ask,d
    && await page.$eval('#rnGateDesign', e => e.value) === 'auto'
    && await page.$eval('#rnGateSettings', e => e.value) === 'inherit',
    `the dialog shows the space's notebook gates as they stand, and build and test as the space (auto) until set (${opts.join(',')}; ${sopts.join(',')}; ${inh})`);
+const mayLine = await page.$eval('#rnGateMayLabel', e => e.textContent);
+ok(/"as the space" choice is this repository's own/.test(mayLine) && /for every repository in it/.test(mayLine),
+   `...and the line over the dials says which are the repository's and that a change to the others is the space's (${mayLine})`);
 await page.selectOption('#rnGateRoadmap', 'ask');
 await page.selectOption('#rnGateBugs', 'ask');
 await page.selectOption('#rnGateRules', 'deny');

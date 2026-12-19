@@ -1512,6 +1512,8 @@ Applies to: scripts/dashboard/nb-permissions.js, scripts/dashboard/page-projsett
 
 For a notebook. The Permissions view's dials that act on the repository itself (its tree, its git host, its releases and version: Fill in build and test, Run its container, Deploy to Kubernetes, Sign a build, Manage signing keys, Tag and publish a release, Pushing, On the git host) are the repository's overrides of its space's (the operator, 3 Nov): each select's first choice reads 'as the space (word)', the word being what the space's own door (the card's Settings) sets, and a new repository starts on it; picking a value sets that repository apart, picking 'as the space' gives it back, and the glance counts an inherited dial as the word it inherits. The rest are the space's alone (the operator, 18 Dec: the agent runs in the space, not in one repository): Add to roadmap, File bugs, Add rules, Add to the design, Write the wiki, Make VMs, Manage Discord (a service attached to the space, used by its session), Set schedules, Install a tool pack, Report AerieOS bugs and Use a lent PC read as the space has them, with no 'as the space' choice, and a change made there is the space's, for every repository. The space's door draws every dial without that choice: what it sets is the default for every repository in the space.
 
+ In a repository's notebook the line over the dials says so: one with an 'as the space' choice is this repository's own, and a change to any other is the space's, for every repository in it.
+
 ### the dashboard on a phone (Web app)
 
 Platform: a responsive web app: the layout holds at phone and desktop widths, and every tap target is at least 44px on a coarse pointer.

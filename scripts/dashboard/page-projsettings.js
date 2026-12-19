@@ -801,6 +801,11 @@ function rnFillPrefsRest(p){
   $("rnDevTest").value = p?.prefs?.tests_in || "node";
   rnFillTestNode(p);
   rnFillTests(canDevTest);
+  // In a repository's notebook the space's dials and its own sit side by
+  // side; the line over them says which is which, so a change to one of the
+  // space's is not mistaken for this repository's alone.
+  $("rnGateMayLabel").textContent = "Auto lands it, Ask holds it for your approval, Deny refuses it."
+    + (rnDialMode(p) === "inherit" ? " One with an \"as the space\" choice is this repository's own; the others are the space's, and a change to one here is the space's, for every repository in it." : "");
   // The test-run pick inherits too: its "as the project"
   // option is drawn here, the two words being the markup's own.
   {
