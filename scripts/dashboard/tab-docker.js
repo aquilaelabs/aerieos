@@ -2216,6 +2216,7 @@ function dmState(d, job, mine, busy, blind){
       d.built_rev ? `; still on ${esc(d.built_rev)}` : ", and nothing was built"}`;
   // The pill on the name says it is running; this says how many, worded.
   if (d.running) return `${d.containers} container${d.containers === 1 ? "" : "s"} up`;
+  if (d.restarting) return "stops as it starts, and docker keeps starting it again: its Log says why";
   if (d.exists) return "stopped: its containers are still there";
   if (d.built_rev) return `${dmBuilt(d)}, not running`;
   return "never built";
@@ -2309,7 +2310,7 @@ function dmRowsHtml(ins, job, blind, list = dockerList){
       : d.running && hl.includes("unhealthy") ? ["unhealthy", "bad"]
       : d.running && hl.includes("starting") ? ["starting", "warn"]
       : d.running && hl.length && hl.every(h => h === "healthy") ? ["healthy", "ok"]
-      : d.running ? ["running", "ok"] : d.exists ? ["stopped", "off"] : ["down", "off"];
+      : d.running ? ["running", "ok"] : d.restarting ? ["restarting", "bad"] : d.exists ? ["stopped", "off"] : ["down", "off"];
     // Its running containers, for the Shell, and why one
     // cannot open, said under the row.
     const shellAt = !blind && mayShell() && mayDocker() && !dmHostOnly(list) && (d.services || []).filter(c => c.state === "running").length

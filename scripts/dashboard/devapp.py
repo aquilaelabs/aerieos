@@ -3103,6 +3103,9 @@ def _overview_here(picked):
                 "owner_gone": owner_gone(owner_of(project, inst, rec)),
                 "owner_label": owner_label(owner_of(project, inst, rec)),
                 "running": any(c["state"] == "running" for c in mine),
+                # ...or one that stops as it starts, which docker starts
+                # again and again: said, where the row read stopped.
+                "restarting": any(c["state"] == "restarting" for c in mine),
                 "exists": bool(mine),
                 "containers": len(mine),
                 # Start on boot, as the daemon says for this instance's own

@@ -5630,6 +5630,15 @@ await section("A one-shot service that ran and exited 0 is finished, not down", 
   ok(/^healthy(, as last seen)?$/.test(seededPill) && !/partly up/.test(seeded) && /seed finished/.test(seeded) && /partly up: 2 of 3/.test(broken),
      `a one-shot that exited 0 leaves the row healthy and reads finished, while one that failed still reads partly up (${
        seededPill} | ${(broken.match(/partly up: \d of \d/) || [''])[0]})`);
+  // One that stops as it starts, which docker keeps starting again, says
+  // so on the pill and the line, where it read stopped (Jellyfin unable to
+  // write its config folder on an own machine).
+  const looping = await page.evaluate(r => { const el = document.createElement('div');
+    el.innerHTML = dmRowsHtml([r], null, false); return [el.querySelector('.dmpill')?.textContent.trim(), el.textContent.replace(/\s+/g, ' ')]; },
+    { project: 'delta', instance: 'delta-dev', name: 'delta-dev', running: false, restarting: true, exists: true, containers: 1, source: 'project', ports: [],
+      services: [{ service: 'app', name: 'app', state: 'restarting', status: 'Restarting (139) 5 seconds ago' }] });
+  ok(/^restarting/.test(looping[0] || '') && /keeps starting it again/.test(looping[1]) && !/stopped: its containers/.test(looping[1]),
+     `a container docker keeps starting again reads restarting, not stopped (${looping[0]})`);
 });
 
 // ---- where a new container goes: one of its project's nodes -------------
