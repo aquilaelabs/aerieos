@@ -428,6 +428,16 @@ if (await page.$('.doc .librarytab [data-libkind="app"][data-libact="install"]')
     cAppRunsAs = ''; cAppDraw({...cAppCur, own: ['PUID', 'PGID']}); at.other = $('cAppIds')?.value;
     cAppRunsAs = was; cAppDraw(cAppCur); return at; });
   ok(runs.own === '65534:65534' && runs.other === '1000:1000', `...and Runs as starts at the shares' account where the node names one (${JSON.stringify(runs)})`);
+  // A remake, under the name a removed one of this app had, starts from the
+  // settings it was removed with and says so; with none kept, from defaults.
+  const remake = await page.evaluate(() => { const was = cAppKept, name = cAppFreeName(cAppCur.id), at = {};
+    cAppKept = { [name]: { PUID: '1000', PGID: '1000', DATA: '/mnt/tank/apps/kept' } };
+    cAppDraw({...cAppCur, own: ['PUID', 'PGID'], fields: [{ var: 'DATA', kind: 'folder', label: 'Its settings', default: 'apps/x' }]});
+    at.ids = $('cAppIds')?.value; at.data = document.querySelector('#cAppFields [data-avar="DATA"]')?.value; at.said = $('cAppKeptSay')?.textContent || '';
+    cAppKept = {}; cAppDraw({...cAppCur, own: ['PUID', 'PGID']}); at.none = !$('cAppKeptSay');
+    cAppKept = was; cAppDraw(cAppCur); return at; });
+  ok(remake.ids === '1000:1000' && remake.data === '/mnt/tank/apps/kept' && /was removed with/.test(remake.said) && remake.none,
+     `...a remake starts from the settings its name was removed with, and says so (${JSON.stringify(remake)})`);
   // Create lands on the Docker page, where the new row and its Build are,
   // not on the Library the panel was opened from (the server's answer stubbed).
   await page.evaluate(() => { for (const e of document.querySelectorAll('#cAppFields input')) if (!e.value) e.value = '/mnt/x'; });

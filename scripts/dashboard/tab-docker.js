@@ -1728,6 +1728,7 @@ let cApps = null;
 let cAppRoots = [];       // the node's pools and shares a folder field suggests
 let cAppRootsAt = null;   // ...read for this node
 let cAppRouters = [];     // the model routers a router field can be given a key at
+let cAppKept = {};       // the settings an app's removed container was kept with, by its name
 let cAppRunsAs = "";     // the account an app is offered to run as on the node: its shares' on the controller's own machine
 let cAppWant = "";        // the app the Library asked New container to open on
 let cAppCur = null;       // the app on the panel: the Library's, or a container's own copy on Configure
@@ -1746,7 +1747,7 @@ function openNewContainerApp(id, node = ""){
 async function loadNasApps(node = "", fresh = false){
   if (fresh || !cApps || cAppRootsAt !== node) await reading("nasapps", async () => {
     const j = await getJSON("/api/nasapps" + (node ? "?node=" + encodeURIComponent(node) : ""));
-    cApps = j.apps || []; cAppRoots = j.roots || []; cAppRootsAt = node; cAppRouters = j.routers || []; cAppRunsAs = j.runs_as || "";
+    cApps = j.apps || []; cAppRoots = j.roots || []; cAppRootsAt = node; cAppRouters = j.routers || []; cAppRunsAs = j.runs_as || ""; cAppKept = j.kept || {};
     cAppTaken = j.taken || {names: [], ports: [], apps: []};
   });
   return cApps;
@@ -1813,7 +1814,11 @@ function cAppFieldHtml(f, v, i){
 // default and a folder at the first place the node offers.
 function cAppDraw(a, vals = null){
   cAppCur = a; cAppHand = false;
-  const v = vals || {}, own = a.own || [];
+  // A new one under the name a removed one of this app had starts from the
+  // settings that one was removed with, as Remove promises: the data it
+  // kept is its account's, on its ports and folders.
+  const kept = !vals ? cAppKept[cAppFreeName(a.id)] || null : null;
+  const v = vals || kept || {}, own = a.own || [];
   const fresh = !vals;
   const row = {...a, kind: "app", label: a.name};
   drawHTML($("cAppHead"), `${libIcon(row)}<div class="aptitle"><b>${esc(a.name)}</b><span class="apby">${libPills(row)}</span></div>`);
@@ -1828,7 +1833,7 @@ function cAppDraw(a, vals = null){
   // A port starts at the app's own, or the next free one where another
   // container holds it.
   const given = new Set();
-  const start = f => !fresh ? (v[f.var] ?? (f.kind === "folder" ? "" : f.default ?? ""))
+  const start = f => !fresh || kept?.[f.var] !== undefined ? (v[f.var] ?? (f.kind === "folder" ? "" : f.default ?? ""))
     : f.kind === "folder" ? (f.default && cAppFolders(f)[0] || "") : f.kind === "router" ? (cAppRouters[0]?.node || "")
     : f.kind === "port" ? cAppFreePort(f.default, given) : f.default ?? "";
   const ids = v.PUID !== undefined ? `${v.PUID}:${v.PGID ?? v.PUID}` : cAppRunsAs || "1000:1000";
@@ -1838,7 +1843,8 @@ function cAppDraw(a, vals = null){
       {help: "uid:gid, the user that owns its folders: a share's files are written as it"}) : "")
     + (own.includes("TZ") ? formField("cAppTz", "Time zone", `<select id="cAppTz">${tzOptions(tz)}</select>`) : "")
     + (own.includes("PORT") ? formField("cAppPort", "Its port", `<input id="cAppPort" type="number" min="1" max="65535" value="${esc(v.PORT || (fresh ? cAppFreePort(a.port, given) : a.port))}">`,
-      {help: "what it answers on, on the node; a hostname and a certificate for it are the node's nginx page", short: true}) : ""));
+      {help: "what it answers on, on the node; a hostname and a certificate for it are the node's nginx page", short: true}) : "")
+    + (kept ? `<div class="fcell fwide sub dim" id="cAppKeptSay">Starts from the settings ${esc(cAppFreeName(a.id))} was removed with, so it finds its kept data as its own.</div>` : ""));
   // What a new one was offered, so a node or a name picked after moves
   // only what the person has not changed.
   if (fresh) $("cAppFields").querySelectorAll('input[data-avar], #cAppPort').forEach(e => { e.dataset.auto = e.value; });

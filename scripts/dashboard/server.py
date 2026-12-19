@@ -14370,8 +14370,12 @@ class Handler(BaseHTTPRequestHandler):
         # folders are, which an app is offered to run as there: the node's
         # own accounts are no person's, and 1000 may be nobody at all.
         ids = ((n or {}).get("reported") or {}).get("share_ids") if n and nodes.own_machine(n) else None
-        return self._json({"apps": nasapps.catalog(), "roots": roots, "routers": router.routers(),
+        apps_now = nasapps.catalog()
+        return self._json({"apps": apps_now, "roots": roots, "routers": router.routers(),
                            "runs_as": f"{ids[0]}:{ids[1]}" if ids else "",
+                           # ...and the settings an app's container was
+                           # removed with, where its name is free again.
+                           "kept": containers.kept_settings(a.get("id", "") for a in apps_now),
                            "taken": containers.apps_held(nid if nid and not why else "")})
 
     def _nasapps(self, req):

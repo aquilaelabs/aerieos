@@ -285,6 +285,27 @@ def build_refusal(name, compose_text, env_text=""):
             "own compose file to Docker from its Artifacts view")
 
 
+def kept_settings(names):
+    """The env each of `names` was removed with, where the name is free
+    again and its env file is kept ({name: {VAR: value}}): what New
+    container starts a remake from, as Remove promises ("its env file and
+    data stay for a remake"), so the remade one runs as the account that
+    owns the data it finds, on the ports and folders it had."""
+    out = {}
+    for n in names:
+        slug = devapp._slug(n) or ""
+        if not slug or slug in out or name_free(slug):
+            continue
+        vals = {}
+        for line in devapp.read_env(slug).splitlines()[:200]:
+            k, eq, v = line.partition("=")
+            if eq and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", k.strip()):
+                vals[k.strip()] = v.strip().strip("'\"")[:500]
+        if vals:
+            out[slug] = vals
+    return out
+
+
 def create_container(name, compose_text, env_text="", node="", for_project="", app=None):
     """A container from a compose file written here, with no project behind it.
 
