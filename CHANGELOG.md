@@ -4,6 +4,7 @@
 
 ### Changed
 
+- A VM can have seven further disks, vdb to vdh, where it had three (7880993)
 - Install on any Library card asks first, saying what the entry is, who it is by and what installing does on that node; some cards started the install at once (8e45720)
 - An install used with no coding agent says nothing of one: the doctor counts the nodes answering instead of warning that none can run a session, and Machines, People and your profile leave out the coding-agent lines they showed empty (11fbd8c)
 - First run asks only for your first node; a space and a coding agent are offered after it, and your name and email for commits are asked in New space the first time they are missing (7a1830e)
