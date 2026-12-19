@@ -1382,6 +1382,12 @@ export async function kubeApi({ token = 'good', namespaces = [] } = {}){
         if (req.url === '/apis/metrics.k8s.io/v1beta1/nodes') return send(200, { items: [{ usage: { cpu: '500m', memory: '1Gi' } }, { usage: { cpu: '250m', memory: '512Mi' } }] });
         if (req.url === '/api/v1/namespaces')
           return send(200, { items: [{ metadata: { name: 'default' } }, ...[...api.objs].filter(([p]) => /^\/api\/v1\/namespaces\/[^/]+$/.test(p)).map(([, o]) => o)] });
+        // A kind's workloads across every namespace, as the Kubernetes page
+        // reads what runs on a cluster: each with its namespace from its path.
+        const every = /^\/apis\/apps\/v1\/(deployments|statefulsets|daemonsets)$/.exec(req.url);
+        if (every)
+          return send(200, { items: [...api.objs].map(([p, o]) => [new RegExp(`^/apis/apps/v1/namespaces/([^/]+)/${every[1]}/[^/]+$`).exec(p), o])
+            .filter(([m]) => m).map(([m, o]) => ({ ...o, metadata: { ...(o.metadata || {}), namespace: m[1] } })) });
         const o = api.objs.get(req.url);
         return o ? send(200, o) : send(404, { message: 'not found' });
       }

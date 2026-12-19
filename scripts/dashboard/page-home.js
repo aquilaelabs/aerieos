@@ -117,7 +117,7 @@ function homeHref(key){
           // The updates due are toolchains, images, nginx and agents on every
           // node, which no one node's page holds: they are listed
           // on Home's own Attention card, so the tile brings that into view.
-          updates: "#/home", backups: "#/machines/storage", clusters: "#/machines/clusters",
+          updates: "#/home", backups: "#/machines/storage", clusters: "#/containers/clusters",
           ci: c ? `#/spaces/${encodeURIComponent(c.project)}/git` : "#/spaces", sessions: "#"}[key] || "#";
 }
 function homeTilesHtml(tiles){

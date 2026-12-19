@@ -1,5 +1,5 @@
 """The Kubernetes clusters this install may deploy to: a
-cluster an administrator adds once on the Clusters page, under Machines, from
+cluster an administrator adds once on the Kubernetes page, under Containers, from
 a kubeconfig pasted or uploaded, kept here with its credential sealed under
 the install key, never shown again and never handed to a session.
 
@@ -181,7 +181,8 @@ def _row(cid, c):
     namespace with the space this install made it for."""
     f = dict(c.get("facts") or {})
     if isinstance(f.get("namespaces"), list):
-        f["namespaces"] = [{"name": n.get("name", ""), "space": owner_of(n.get("labels")) if owner_of else ""}
+        f["namespaces"] = [{"name": n.get("name", ""), "space": owner_of(n.get("labels")) if owner_of else "",
+                            **({"workloads": n["workloads"]} if isinstance(n.get("workloads"), list) else {})}
                            for n in f["namespaces"] if isinstance(n, dict)]
     return {"id": cid, "name": c.get("name", cid), "server": c.get("server", ""), "context": c.get("context", ""),
             "auth": "token" if c.get("token") else "certificate", "insecure": bool(c.get("insecure")),
@@ -275,7 +276,7 @@ def doctor(now=None, soon_days=14):
         r = test(cid)
         if r.get("error"):
             out.append({"level": "warn", "text": f"cluster {name} does not answer: {r['error']}",
-                        "detail": "Test on the Clusters page asks again; Forget it there where it is gone for good"})
+                        "detail": "Test on the Kubernetes page asks again; Forget it there where it is gone for good"})
             continue
         ends = cert_ends(c.get("cert", ""))
         if ends and ends - now < soon_days * 86400:

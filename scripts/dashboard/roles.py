@@ -51,7 +51,7 @@ AREAS = (
     ("nodes", "Nodes", "global", "the Nodes page", "configure nodes, and what a space's sessions reach"),
     # The Kubernetes clusters a space may deploy to: Read sees
     # them and their namespaces, Write adds, tests and forgets one.
-    ("clusters", "Clusters", "global", "the Clusters page", "add, test and forget clusters"),
+    ("clusters", "Clusters", "global", "the Kubernetes page", "add, test and forget clusters"),
     # What the Library and the Installed page do:
     # Install and Configure on a node, each grantable node by node,
     # and Curate, the catalog's own entries, which every node shares.

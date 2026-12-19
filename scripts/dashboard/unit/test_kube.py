@@ -137,7 +137,7 @@ class Environments(unittest.TestCase):
         self.assertEqual((e["name"], e["cluster_name"], e["by"], e["when"]), ("staging", "lab", "ada", "hand"))
         self.assertTrue(e["ready_at"])
         self.assertEqual(kube.using(self.cid), ["shop"])
-        # The Clusters page reads it as the space's, after its next Test.
+        # The Kubernetes page reads it as the space's, after its next Test.
         clusters.test(self.cid)
         got = {n["name"]: n["space"] for n in clusters.listing()["clusters"][0]["facts"]["namespaces"]}
         self.assertEqual(got["shop-staging"], "shop")
@@ -170,7 +170,7 @@ class Environments(unittest.TestCase):
                ({"namespace": "default"}, "cluster's own"), ({"namespace": "A_B"}, "namespace is"),
                ({"registry": "not a registry"}, "registry"), ({"when": "nightly"}, "by hand"),
                ({"when": "push", "branch": ""}, "branch"), ({"when": "push", "branch": "a..b"}, "branch"),
-               ({"cluster": "k_nothere"}, "Clusters page")]
+               ({"cluster": "k_nothere"}, "Kubernetes page")]
         for kw, said in bad:
             self.assertIn(said, kube.save("shop", self.env(**kw)).get("error", ""), kw)
         self.assertEqual(Api.calls.count(("POST", "/api/v1/namespaces")), 0, "nothing reaches the cluster")

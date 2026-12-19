@@ -68,7 +68,7 @@ await section("an environment saved makes its namespace ready", async () => {
     const spaces = (await (await fetch('/api/clusters')).json()).clusters[0].spaces;
     return { space, key: reposOf('alpha'), shown: projLabel(space), spaces };
   });
-  ok(owner.space === owner.key && owner.shown === 'alpha', `the Clusters page reads it as the space's, by its key, shown by its name (${JSON.stringify(owner)})`);
+  ok(owner.space === owner.key && owner.shown === 'alpha', `the Kubernetes page reads it as the space's, by its key, shown by its name (${JSON.stringify(owner)})`);
   ok(JSON.stringify(owner.spaces) === '["alpha"]', `...and names the spaces deploying to it, which its Forget says (${owner.spaces})`);
 });
 
@@ -243,7 +243,7 @@ await section("Home's clusters tile and the bell's row for an environment that i
   ok(home.body.clusters?.all === 1 && home.body.clusters?.ready === 0, `Home counts the clusters kept and how many are ready (${JSON.stringify(home.body.clusters)})`);
   const tile = await page.evaluate(() => { homeData = {...(homeData || {}), clusters: {ready: 0, all: 1}};
     const t = homeTiles().find(x => x.key === 'clusters'); return t && `${t.value} ${t.label} ${t.sub} ${t.tone} ${homeHref('clusters')}`; });
-  ok(tile === '0 clusters ready of 1 kept warn #/machines/clusters', `its tile says so, in the warn tone, and opens the Clusters page (${tile})`);
+  ok(tile === '0 clusters ready of 1 kept warn #/containers/clusters', `its tile says so, in the warn tone, and opens the Kubernetes page (${tile})`);
   const row = await page.evaluate(() => attRow({kind: 'deploy', space: 'alpha', env: 'qa', repo: 'alpha', active: true, why: 'web: CrashLoopBackOff', at: Date.now() / 1000 - 120}));
   ok(/qa in alpha is not healthy/.test(row) && /CrashLoopBackOff/.test(row) && /data-bkube="alpha"/.test(row) && !/data-bdismiss/.test(row),
      'the bell\'s row names the environment and what is stuck, opens the Kubernetes view, and has no Dismiss: it leaves when it recovers');

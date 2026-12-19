@@ -130,6 +130,12 @@ const PAGE_KINDS = {
       return Array.isArray(hs) && hs.length && !hs.some(h => h.id === nid) ? "VM host is not installed on this node" : "";
     }},
 
+  // Kubernetes is a place things run, as a node's Docker and its VMs are:
+  // every cluster a space may deploy to and what runs on each. A page about
+  // no one node, so it wears the group's name where the picker stands. It
+  // was Machines' Clusters page, and #/machines/clusters still opens it.
+  clusters: {group: "containers", label: "Kubernetes", open: () => openClustersTab(), may: a => !!a.clusters},
+
   // This machine: a bare-metal install's own, drawn only
   // where the install has one; the container edition shows Settings first.
   machine: {group: "controller", label: "This controller", open: () => openMachineTab(), may: a => !!a.controller && !!state?.own_node},
@@ -144,9 +150,6 @@ const PAGE_KINDS = {
 
   nodes: {group: "machines", label: "Nodes", open: () => openNodesTab(), may: a => !!a.nodes,
     node: () => nodesPick, setNode: v => { nodesPick = v; }, moved: "nodes"},
-  // The Kubernetes clusters a space may deploy to, beside
-  // the nodes: infrastructure the install keeps, an area of its own.
-  clusters: {group: "machines", label: "Clusters", open: () => openClustersTab(), may: a => !!a.clusters},
   // Storage has an area of its own.
   storage: {group: "machines", label: "Storage", open: () => openStorageTab(), may: a => !!a.storage,
     node: () => storageNode, setNode: v => { storageNode = v; }, keep: "bb.stnode", moved: "storage"},
@@ -607,7 +610,7 @@ function shellBar(t, i){
   // A group that wears one header over its sub-nav: the node
   // picked once for every page of the group, the group's actions on the
   // sub-nav's line at its right.
-  // A page of the group about no one node (Clusters) wears the group's name
+  // A page of the group about no one node (Kubernetes) wears the group's name
   // where the picker stands, as a space's header wears the space's.
   // The group's actions wait on the node list, which the picker's header
   // reads; a page with none still asks for it.

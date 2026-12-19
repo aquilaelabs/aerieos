@@ -135,6 +135,26 @@ class Kept(unittest.TestCase):
         self.assertTrue(clusters.forget(c["id"])["ok"])
         self.assertEqual(clusters.listing()["clusters"], [])
 
+    def test_what_runs_in_each_namespace(self):
+        # The Kubernetes page's table: each namespace's workloads with ready
+        # of wanted, read across the cluster at once; a credential that may
+        # not list them leaves the key out (above), never an empty list.
+        runs = {"/apis/apps/v1/deployments": {"items": [
+                    {"metadata": {"name": "web", "namespace": "shop-staging"}, "spec": {"replicas": 2}, "status": {"readyReplicas": 1}},
+                    {"metadata": {"name": "idle", "namespace": "shop-staging"}, "spec": {"replicas": 0}, "status": {}}]},
+                "/apis/apps/v1/statefulsets": {"items": [{"metadata": {"name": "db", "namespace": "theirs"}, "spec": {}, "status": {"readyReplicas": 1}}]},
+                "/apis/apps/v1/daemonsets": {"items": [{"metadata": {"name": "log", "namespace": "shop-staging"},
+                                                        "status": {"numberReady": 2, "desiredNumberScheduled": 3}}]}}
+        Stub.answers.update(runs)
+        self.addCleanup(lambda: [Stub.answers.pop(k) for k in runs])
+        ns = {n["name"]: n for n in clusters.add(kubeconfig(self.url, "    token: good\n"), "lab", "ada")["cluster"]["facts"]["namespaces"]}
+        self.assertEqual(ns["shop-staging"], {"name": "shop-staging", "space": "shop", "workloads": [
+            {"kind": "deployment", "name": "web", "ready": 1, "desired": 2},
+            {"kind": "deployment", "name": "idle", "ready": 0, "desired": 0},
+            {"kind": "daemonset", "name": "log", "ready": 2, "desired": 3}]})
+        self.assertEqual(ns["theirs"]["workloads"], [{"kind": "statefulset", "name": "db", "ready": 1, "desired": 1}])
+        self.assertEqual(ns["default"]["workloads"], [], "a namespace with nothing in it says nothing runs")
+
     def test_a_credential_the_cluster_refuses_is_not_kept(self):
         r = clusters.add(kubeconfig(self.url, "    token: wrong\n"), "lab", "ada")
         self.assertIn("401", r["error"])

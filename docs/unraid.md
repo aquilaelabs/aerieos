@@ -254,8 +254,8 @@ and browser terminals backed by tmux.
 
 Every tool is a page on the rail down the left edge, in groups: Home,
 Spaces (with Analysis), Build (Library, Emulator, Phone),
-Containers (Containers, VMs), Controller (Settings, Network, Keys, Audit),
-Machines (Nodes, Clusters, Storage, Installed, CI runner, Files), Sessions,
+Containers (Containers, VMs, Kubernetes), Controller (Settings, Network, Keys, Audit),
+Machines (Nodes, Storage, Installed, CI runner, Files), Sessions,
 Jobs (with Schedules), People (Users, Roles), You (Profile) and Help. A page your account's grants forbid is not drawn. On a phone the
 rail is a bar of five across the foot in the same order (Home, Spaces,
 Build, Containers, More), and

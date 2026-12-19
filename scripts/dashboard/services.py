@@ -61,7 +61,7 @@ TABLE = {
                            {"label": "Trivy (Apache 2.0)", "url": "https://github.com/aquasecurity/trivy/blob/main/LICENSE"},
                            {"label": "mobsfscan (LGPL 3.0)", "url": "https://github.com/MobSF/mobsfscan/blob/main/LICENSE"}]},
     # A one-node Kubernetes cluster: installed and removed from its
-    # card, and added to the Clusters page from there.
+    # card, and added to the Kubernetes page from there.
     "k3s": {"module": "k3s", "grant": "configure", "page": False,
             "terms": [{"label": "k3s (Apache 2.0)", "url": "https://github.com/k3s-io/k3s/blob/main/LICENSE"}]},
 }

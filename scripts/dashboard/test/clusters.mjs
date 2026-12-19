@@ -1,4 +1,4 @@
-// The Clusters page: a Kubernetes cluster added from a
+// The Kubernetes page, under Containers: a cluster added from a
 // kubeconfig against the stub API server lib.mjs runs (kubeApi, as agent-stub stands
 // in for a node), its facts and namespaces drawn, Test, Rename and Forget,
 // a cloud CLI's sign-in refused with the way out, the credential never in
@@ -8,6 +8,9 @@ import { writeFileSync, rmSync } from 'node:fs';
 
 // One a hand made for a space of the same name, without this install's mark.
 const api = await kubeApi({ namespaces: [{ metadata: { name: 'alpha-staging', labels: { 'aerieos.io/space': 'alpha' } } }] });
+// What runs there: a deployment half up and a daemonset whole.
+api.objs.set('/apis/apps/v1/namespaces/alpha-staging/deployments/web', { metadata: { name: 'web' }, spec: { replicas: 2 }, status: { readyReplicas: 1 } });
+api.objs.set('/apis/apps/v1/namespaces/alpha-staging/daemonsets/queue', { metadata: { name: 'queue' }, status: { numberReady: 1, desiredNumberScheduled: 1 } });
 const kubeconfig = user => api.kubeconfig(user);
 
 const browser = await launch();
@@ -16,8 +19,13 @@ await page.goto(URL);
 await ready(page);
 
 await section("a cluster added from a kubeconfig", async () => {
-  const rail = await page.evaluate(() => RAIL.find(g => g.key === 'machines').tools.map(([k]) => k));
-  ok(rail.indexOf('clusters') === rail.indexOf('nodes') + 1, `Clusters is a Machines page beside Nodes (${rail.join(',')})`);
+  const rail = await page.evaluate(() => RAIL.find(g => g.key === 'containers').tools);
+  ok(JSON.stringify(rail.slice(-1)) === '[["clusters","Kubernetes"]]' && rail.some(([k]) => k === 'vms'),
+     `Kubernetes is a Containers page after Containers and VMs (${JSON.stringify(rail)})`);
+  // Its address from when it was Machines' Clusters page still opens it.
+  await page.evaluate(() => { location.hash = '#/machines/clusters'; });
+  const moved = await page.waitForFunction(() => !!document.querySelector('.clusterstab') && /^#\/containers\/clusters/.test(location.hash), null, { timeout: 10000 }).then(() => true, () => false);
+  ok(moved, `#/machines/clusters opens it, at its new address (${await page.evaluate(() => location.hash)})`);
   await page.evaluate(() => openClustersTab());
   await page.waitForSelector('.clusterstab #clName', { timeout: 15000 });
   const asleep = await page.$eval('.clusterstab #clAdd', b => b.disabled);
@@ -35,8 +43,9 @@ await section("a cluster added from a kubeconfig", async () => {
   await page.click('.clusterstab details[data-sect^="clusters:c:"] > summary');
   await page.waitForSelector('.clusterstab [data-clact="test"]', { state: 'visible', timeout: 10000 });
   const body = await page.$eval('.clusterstab details[data-sect^="clusters:c:"]', d => d.textContent.replace(/\s+/g, ' '));
-  ok(/default, alpha-staging/.test(body) && !/\(alpha\)/.test(body) && /a token/.test(body),
-     `opened, it says its namespaces, one this install did not make nobody's, and how it signs in (${body.slice(0, 160)})`);
+  const ns = await page.$$eval('.clusterstab .clns .tline', ls => ls.map(l => [...l.querySelectorAll('.td')].map(c => c.textContent.trim())));
+  ok(JSON.stringify(ns) === JSON.stringify([['default', 'none here', 'nothing', ''], ['alpha-staging', 'none here', 'web 1/2, queue', '1 of 2']]) && /a token/.test(body),
+     `opened, its namespaces are a table: one this install did not make nobody's, what runs in each with ready of wanted, and how it signs in (${JSON.stringify(ns)})`);
   ok(/CPU ?0\.75 of 8 cores in use/.test(body) && /Memory ?[0-9.]+ ?[A-Za-z]+ of [0-9.]+ ?[A-Za-z]+ in use/.test(body),
      `and what its nodes hold and use, as metrics-server says (${(body.match(/CPU.{0,60}/) || [''])[0]})`);
 });

@@ -366,7 +366,7 @@ const TABKINDS = {
               icon: TOOL_ICONS.audit,
               render: (i) => renderAuditInto(i), live: () => readRev("audit"),
               open: () => loadAudit() },
-  clusters: { multi: false, label: () => "Clusters",
+  clusters: { multi: false, label: () => "Kubernetes",
               render: (i) => renderClustersInto(i), live: () => readRev("clusters"),
               open: () => loadClusters() },
   network:  { multi: false, label: () => "Network",

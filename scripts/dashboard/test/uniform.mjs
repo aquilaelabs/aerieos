@@ -112,7 +112,7 @@ const DRIVERS = {
     open: () => page.evaluate(() => openSettingsTab()),
     readyWhen: '.settingstab .snav .rrow',
   },
-  // The Clusters page: Add cluster while none is kept.
+  // The Kubernetes page: Add cluster while none is kept.
   clusters: {
     open: () => page.evaluate(() => openClustersTab()),
     readyWhen: '.clusterstab details.sect',

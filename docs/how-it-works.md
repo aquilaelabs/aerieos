@@ -23,7 +23,8 @@ edge:
 | Machines, a space's page | CI runner, builds, tests, the scanner's findings, signing and releases | [building.md](building.md) |
 | Containers, Machines | The Docker manager and its System section; nginx, the Scanners and k3s, services installed from the Library | [containers.md](containers.md) |
 | Containers | VMs | [vms.md](vms.md) |
-| Controller, Machines, Jobs | This controller, Controller settings, Network, Nodes, Clusters, Storage, Installed, Files and the job queue | [machines.md](machines.md) |
+| Containers | Kubernetes: the clusters spaces deploy to, and each space's environments on them | [kubernetes.md](kubernetes.md) |
+| Controller, Machines, Jobs | This controller, Controller settings, Network, Nodes, Storage, Installed, Files and the job queue | [machines.md](machines.md) |
 | Sessions | each agent's sessions: starting one, what it sees, what it is told | [sessions.md](sessions.md) |
 | People, You | Users, Roles, and your Profile | [people.md](people.md) |
 | Build > Library, Phone | The companion app for an Android phone | [companion-app.md](companion-app.md) |

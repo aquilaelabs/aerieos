@@ -31,7 +31,7 @@ import toolpacks   # noqa: E402
 
 NGINX_REMOVES = "Its routes and certificates are kept here; the hostnames it answers for stop answering."
 SCANNERS_REMOVES = "What they found is kept; nothing scans the spaces on this node until they are installed again."
-K3S_REMOVES = "The cluster and everything deployed to it go with it, and it leaves the Clusters page."
+K3S_REMOVES = "The cluster and everything deployed to it go with it, and it leaves the Kubernetes page."
 
 
 def write_json(path, d, mode=0o644):

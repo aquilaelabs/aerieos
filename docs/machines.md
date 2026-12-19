@@ -1,8 +1,7 @@
 # Machines: the controller, nodes and storage
 
 The Machines group on the rail: **Nodes**, every machine work runs on,
-**Clusters**, the Kubernetes clusters spaces deploy to
-([kubernetes.md](kubernetes.md)), **Storage**, what a node's disks hold,
+**Storage**, what a node's disks hold,
 **Installed**, what the Library put on a node, **CI runner**
 ([building.md](building.md)), and **Files**, what is on a node's disks. Beside it, the **Controller** group holds what the
 controller owns: **This controller** on a bare-metal install, **Settings**
@@ -293,46 +292,6 @@ record beside what the node reports, and the runner and a funnel, which
 are AerieOS's own footprint: are unaffected. For a node whose fstab and
 address are managed by hand, or by something else. Nothing here is
 offered to a node that did not enroll as a sandbox.
-
-## Clusters
-
-The Kubernetes clusters a space may deploy to, beside the nodes under
-Machines: infrastructure the install keeps, read on Clusters Read and
-tested, renamed and forgotten on Clusters Write, each asked of the cluster
-itself where a role holds the area on some clusters alone (as Nodes is of
-each node); adding one is Clusters Write on every cluster. **Add cluster** takes
-a kubeconfig, pasted or read from its file, and keeps its current context:
-the API server, its certificate authority, and a token or a client
-certificate, sealed under the install key, never shown again and never
-handed to a session. One that signs in through a cloud CLI (an `exec`
-plugin or an `auth-provider`: EKS, GKE, AKS, kubelogin) is refused, saying
-how to make a token-based one; a path where data belongs is refused,
-`kubectl config view --raw --flatten --minify` writing the files in. A
-cluster is added only once its API answers. Each is a section that opens on
-its facts as its API last said (the version, nodes ready of all, the CPU
-and memory its nodes hold and, where it runs metrics-server as k3s does,
-how much of each is in use), its namespaces with the space that owns each,
-and Test, Rename and Forget; Forget changes nothing on the cluster. Each is
-a connection too, on Controller settings' Connected services. The Doctor
-asks each cluster again when it runs and warns of one that does not answer
-or whose client certificate ends within two weeks.
-
-**k3s on a node.** The Library's **k3s** card installs a one-node cluster on
-the node picked, as a System container (the rancher/k3s image its entry
-names by digest, privileged as k3s in a container is, its state in a volume
-Update keeps). Where the node runs AerieOS's nginx, k3s's own Traefik and
-load balancer are left off so nginx stays the front door on 80 and 443;
-elsewhere the cluster answers there itself. Once it is up, the Clusters
-page offers **Add k3s on NODE** (Clusters Write on every cluster, and
-Configure on that node): the controller's way in is a bootstrap token
-AerieOS made and wrote as a manifest k3s applies as it starts, kept sealed
-here, and the cluster's certificate authority is read from the container.
-Removing k3s takes the cluster and what was deployed to it, and forgets it
-on the Clusters page.
-
-**What a space does with one.** A space's environments on these clusters,
-what it deploys there and how, the notebook's Kubernetes view and `aerie
-k8s` are [kubernetes.md](kubernetes.md)'s.
 
 ## Storage
 

@@ -1,7 +1,7 @@
 "use strict";
 // ---- a space's Deploy section --------------------------------
 // Where the space's software goes: its Kubernetes environments, each a
-// cluster from the Clusters page, a namespace on it that AerieOS makes ready
+// cluster from the Kubernetes page, a namespace on it that AerieOS makes ready
 // (the namespace, and a deployer confined to it), the registry its builds
 // are pushed to, and when it deploys. The space's, for every repository in
 // it (RN_SPACE_SECTS), in its settings dialog. A list of records (the
@@ -82,9 +82,9 @@ function rnDrawDeploy(focus){
   // The reason on the row (a dead control says why): who may, or that no
   // cluster is kept to pick from.
   $("rnEnvHint").textContent = ro ? `Changing them is ${d.why || "Space settings Write"}.`
-    : !(d.clusters || []).length ? "No cluster is kept yet: an administrator adds one on the Clusters page, under Machines."
+    : !(d.clusters || []).length ? "No cluster is kept yet: an administrator adds one on the Kubernetes page, under Containers."
     : (d.envs || []).length ? "Saving one makes its namespace ready on its cluster, with a deployer that reaches that namespace alone."
-    : "Each environment is a cluster from the Clusters page and a namespace on it this space alone deploys to.";
+    : "Each environment is a cluster from the Kubernetes page and a namespace on it this space alone deploys to.";
   const keep = () => {
     if (!rnEnvEdit) return;
     const o = box.querySelector(".rnenv.open");

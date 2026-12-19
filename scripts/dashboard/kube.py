@@ -1,7 +1,7 @@
 """A space's Kubernetes environments: where its software goes.
 
 An environment is a name (staging, production, any), one of the clusters an
-administrator added on the Clusters page (clusters.py), a namespace on it,
+administrator added on the Kubernetes page (clusters.py), a namespace on it,
 the image registry its builds are pushed to, and when it deploys: by hand,
 on every push to a branch, or on a release. One marked production always
 asks a person before a session's deploy lands there (step 6).
@@ -186,7 +186,7 @@ def save(space, env, was="", by=""):
     if why:
         return {"error": why}
     if e["cluster"] not in _cluster_names():
-        return {"error": "pick one of the clusters on the Clusters page"}
+        return {"error": "pick one of the clusters on the Kubernetes page"}
     with _lock:
         rows = list(_load()["spaces"].get(space, []))
         mark = _mark()

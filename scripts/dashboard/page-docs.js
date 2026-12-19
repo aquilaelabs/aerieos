@@ -467,7 +467,7 @@ function comboWire(box, inp, options){
 // page answers at, so a press goes there as the rail does and Back returns.
 const PAGE_AT = {nodes: "#/machines/nodes", installed: "#/machines/installed", storage: "#/machines/storage", docker: "#/containers", jobs: "#/jobs",
   library: "#/build/library", users: "#/people/users", roles: "#/people/roles", machine: "#/controller/machine",
-  clusters: "#/machines/clusters"};
+  clusters: "#/containers/clusters"};
 // A page this account may not open is its words and no link: the
 // address of one a grant forbids landed on the group's first page instead.
 function pageLink(page, words, hash = PAGE_AT[page]){
