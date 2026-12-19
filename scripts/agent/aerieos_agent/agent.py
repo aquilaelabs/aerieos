@@ -16,6 +16,7 @@ from .coverage import _COV_OUT, _cov_write
 from .base import BEAT_S, CHANNEL, REFUSED, RUNNER_DIAG_KEEP, SESSION_WALL, TRIAL_S
 from .base import FS_REFUSED, NotHeld, cap_file, fs_holds, log, log_once, own_digest, own_path, prune_dir
 from .base import back_note, selfcheck, test_lock_ready, trial_begin, trial_give_way, trial_note, trial_passed
+from . import controller
 from .controller import CA_PIN, KEY_PIN, Controller, address_ok
 from .stores import STATE_LOCK, console_said, load_state, pin_release, pin_spare, save_state, tc_root, use_scope
 from .toolchains import share_images, tc_replace
@@ -237,6 +238,10 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         # the coding agents' rows on a node whose root keeps none.
         base.store_bundle = lambda: os.path.join(tc_root(self.state), ".bb", "current") if tc_root(self.state) else ""
         self.legacy_sweep()
+        # The controller on this very machine met under another key (a
+        # restore or a move landed here) is taken and kept (controller.py
+        # own_controller_key), where this node refused it from then on.
+        controller.on_repin = self.took_own_key
         self.ctl = Controller(state["controller"], state["token"], state.get("pin", ""))
         self.quiet = 0                    # hellos in a row the controller did not answer (a move's knock)
         self.jobs = {}
@@ -825,6 +830,16 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         if cut or trimmed:
             log(f"logs: kept to size: {', '.join(os.path.basename(f) for f in cut) or 'nothing'} cut, "
                 f"{trimmed} old runner diagnostics removed")
+
+    def took_own_key(self, url, pin):
+        """This machine's own controller presented the key its state came
+        with: kept in node.json, said once."""
+        with STATE_LOCK:
+            if self.state.get("controller", "").rstrip("/") != url.rstrip("/") or self.state.get("pin") == pin:
+                return
+            self.state["pin"] = pin
+            save_state(self.state)
+        log(f"this machine's own controller came back under the key its state carries ({pin[:19]}…): this node follows it")
 
     def reread_state(self):
         """node.json read again while the controller stays quiet: a follow

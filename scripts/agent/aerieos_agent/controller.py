@@ -93,6 +93,40 @@ def key_pin_of(der):
     return KEY_PIN + base64.b64encode(hashlib.sha256(spki).digest()).decode() if spki else ""
 
 
+# The installer's marker on a machine that runs its controller itself, and
+# where that controller's settings name its state.
+OWN_MARK = "/etc/aerieos-controller/own-node"
+OWN_ENV = "/etc/aerieos-controller/controller.env"
+OWN_STATE = "/var/lib/aerieos-controller/config"
+# (url, new pin) -> None: the agent's, told when its own controller's key was taken.
+on_repin = None
+
+
+def own_controller_key():
+    """The key of the controller this very machine runs, from its certificate
+    on this disk: "" on any other machine, or where it cannot be read.
+
+    A restore or a move landed on this machine brings that controller's key
+    with its state, and every other node follows it; this machine's own
+    agent had pinned the key the fresh install made, and refused its own
+    controller from then on. Read here, the file is root's on this machine,
+    as the agent is, so it says nothing a holder of this machine could not
+    say anyway."""
+    if not os.path.isfile(os.environ.get("AERIE_OWN_MARK", OWN_MARK)):
+        return ""
+    state = OWN_STATE
+    try:
+        with open(os.environ.get("AERIE_CONTROLLER_ENV", OWN_ENV), encoding="utf-8") as f:
+            for line in f:
+                k, _, v = line.partition("=")
+                if k.strip() == "DASHBOARD_STATE" and v.strip().strip('"'):
+                    state = v.strip().strip('"')
+        with open(os.path.join(state, "tls", "cert.pem"), encoding="ascii") as f:
+            return key_pin_of(ssl.PEM_cert_to_DER_cert(f.read()))
+    except (OSError, ValueError):
+        return ""
+
+
 # The controller's address, the one shape taken from another's word (a
 # move's answer) and the only one written where a shell reads it
 # (/etc/profile.d): http or https, a host of letters, digits, dots and
@@ -191,6 +225,12 @@ class Controller:
         self.seen_key = key_pin_of(der)
         if self.pin.startswith(KEY_PIN):
             # The key pinned: any certificate over it passes, no other does.
+            if self.seen_key != self.pin and self.seen_key and self.seen_key == own_controller_key():
+                # The controller on this machine, under the key a restore or
+                # a move brought: taken, and kept (on_repin) from here on.
+                self.pin = self.seen_key
+                if on_repin:
+                    on_repin(self.url, self.seen_key)
             if self.seen_key != self.pin:
                 c.close()
                 raise ssl.SSLError(f"controller key changed: pinned {self.pin[:19]}…, "
