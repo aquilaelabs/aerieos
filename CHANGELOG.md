@@ -29,6 +29,12 @@
 - A session in a space of several repositories is told each repository's own Agents may settings where they differ; it was told one repository's as the whole space's, and could say a thing was refused that another repository allowed (926c9ac)
 - Make VMs, Deploy to Kubernetes, Manage Discord and what a space's VMs may hold are kept when they are the only thing changed on a space; such a change was lost on save and read as the default again (3c6e3a2)
 - First run's Make it on a machine installed with its own system (not the AerieOS image) installs the storage tools first and then makes the pool; it was refused after the erase was confirmed, naming a Features section on another page, in a message that was gone in seconds (2c9352f)
+- First run's shares, exported on a machine installed with its own system, install Samba first in the same press and say so; the press was refused in a message that was gone in seconds and made nothing (11f79a4)
+- A share password made when you sign in reaches the machine serving the shares at once; it waited up to ten minutes, and the share refused your password meanwhile (09c8d59)
+- An NFS client's own user can open a share's folder; only the client's root could, since the folder is the shares' own account's and the export mapped root alone to it (929a7a8)
+- Removing AerieOS from a machine stops serving the shares it made, their folders kept; they were left served under accounts the removal deleted, and an install there again showed them as done (f1597d1)
+- A pool on the Storage page shows what it can hold, its parity and copies left out; a raidz1 of three 15 GB disks read 44.5 GB where 28.7 GB can hold files (f8d1b27)
+- First run's line over Finish names only the steps still open; with the pool made it said steps 2 to 3 could wait (0eb283e)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
