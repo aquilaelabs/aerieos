@@ -164,6 +164,26 @@ class Notes(unittest.TestCase):
         self.assertNotIn("new-3", {r["id"] for r in transcripts.mine("ann", ["web"])})
         self.assertIn("old-1", {r["id"] for r in transcripts.mine("ann", ["web"])}, "a kept one never goes")
 
+    def test_the_archive_is_beside_the_folder_the_agents_write_and_moves_there(self):
+        # The account's projects folder a link onto the share, as a home's
+        # .claude/projects is: the archive goes beside where the files are,
+        # so it is a hard link and costs nothing, and what was archived beside
+        # the link before is moved over.
+        real = self.tmp / "share-real" / "projects"
+        real.parent.mkdir(parents=True)
+        self.homes["ann"].rename(real)
+        self.homes["ann"].symlink_to(real)
+        was = self.homes["ann"].parent / "kept" / "web" / "claude" / "gone-1.jsonl"
+        was.parent.mkdir(parents=True)
+        was.write_text(json.dumps({"type": "user", "message": {"role": "user", "content": "from before"}}) + "\n")
+        self.assertIn("gone-1", {r["id"] for r in transcripts.mine("ann", ["web"])}, "found at the old place meanwhile")
+        transcripts.archive("ann", "web")
+        new = real.parent / "kept" / "web"
+        self.assertTrue((new / "claude" / "ann-1.jsonl").samefile(self.folder("ann") / "ann-1.jsonl"), "a hard link, not a copy")
+        self.assertEqual((new / "claude" / "gone-1.jsonl").read_text().count("from before"), 1)
+        self.assertFalse(was.exists(), "moved, not left twice")
+        self.assertIn("gone-1", {r["id"] for r in transcripts.mine("ann", ["web"])})
+
     def test_unkeep_takes_the_pin_off_and_leaves_the_archived_copy(self):
         transcripts.annotate("ann", "web", "ann-1", kept=True)
         (self.folder("ann") / "ann-1.jsonl").unlink()

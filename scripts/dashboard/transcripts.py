@@ -136,16 +136,56 @@ def notes_of(uid, project):
 
 
 def _kept_dir(uid, project):
-    """Where this account's kept conversations on the project are: beside
-    its projects folder on the share, where no agent's own cleanup looks."""
-    return Path(root_for(uid)).parent / "kept" / project
+    """Where this account's archive of its conversations on the project is:
+    beside the folder the agents really write in, where no agent's own
+    cleanup looks. Resolved, since the projects folder is often a link onto
+    the share: beside the link it was on another filesystem, where no hard
+    link can be made, and every conversation was archived as a whole copy."""
+    return Path(root_for(uid)).resolve().parent / "kept" / project
+
+
+def _kept_was(uid, project):
+    """Where the archive was before (beside the projects folder's link), when
+    that is another place: what is there is moved by archive()."""
+    was = Path(root_for(uid)).parent / "kept" / project
+    return None if was == _kept_dir(uid, project) else was
+
+
+def _move_kept(uid, project):
+    """What the archive held at its earlier place moved to its own, one file
+    at a time (a copy where the two are on different filesystems), so a
+    conversation is never in neither; one already at the new place is the
+    one kept. The count moved."""
+    was = _kept_was(uid, project)
+    if was is None or not was.is_dir():
+        return 0
+    n = 0
+    for f in was.glob("*/*.jsonl"):
+        dest = _kept_dir(uid, project) / f.parent.name / f.name
+        try:
+            if not dest.exists():
+                dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                tmp = dest.with_name(f".{dest.name}.new")
+                shutil.copy2(f, tmp)
+                os.replace(tmp, dest)
+                n += 1
+            f.unlink()
+        except OSError:
+            continue
+    for d in sorted(was.glob("*"), reverse=True):
+        with contextlib.suppress(OSError):
+            d.rmdir()
+    with contextlib.suppress(OSError):
+        was.rmdir()
+    return n
 
 
 def _kept_find(uid, project, sid):
-    for agent in (OWN_AGENT, *others()):
-        f = _kept_dir(uid, project) / agent / f"{sid}.jsonl"
-        if f.is_file():
-            return f
+    for base in (_kept_dir(uid, project), _kept_was(uid, project)):
+        for agent in (OWN_AGENT, *others()) if base is not None else ():
+            f = base / agent / f"{sid}.jsonl"
+            if f.is_file():
+                return f
     return None
 
 
@@ -184,6 +224,7 @@ def archive(uid, project):
     30 days unless told otherwise), brought up to the original where the
     agent wrote a new file in its place. The count newly archived."""
     n = 0
+    _move_kept(uid, project)
     base = _kept_dir(uid, project)
     for f, agent in _files(uid, project):
         dest = base / agent / f"{f.stem}.jsonl"
@@ -217,11 +258,17 @@ def archive_all(uids, projects):
 def _archived(uid, project):
     """(sid, file) for each conversation in the account's archive on the
     project."""
-    try:
-        found = list(_kept_dir(uid, project).glob("*/*.jsonl"))
-    except OSError:
-        return []
-    return [(f.stem, f) for f in found if f.is_file() and not f.name.startswith(".")]
+    found, seen = [], set()
+    for base in (_kept_dir(uid, project), _kept_was(uid, project)):
+        try:
+            got = list(base.glob("*/*.jsonl")) if base is not None else []
+        except OSError:
+            continue
+        for f in got:
+            if f.is_file() and not f.name.startswith(".") and f.stem not in seen:
+                seen.add(f.stem)
+                found.append((f.stem, f))
+    return found
 
 
 def trim(uid, projects, budget_gb, floor_days, now=None):
