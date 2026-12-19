@@ -603,7 +603,9 @@ def _plan_spec(project, instance, action, extra=None):
         for k in ("docker-compose.yml", "override.yml"):
             if k in files:
                 files[k] = devapp.env_to_instance(files[k], "${AERIE_INSTANCE_ENV}")
-    make, _cannot = devapp.missing_dirs(project, devapp._config(project, instance), instance)
+    cfg = devapp._config(project, instance)
+    make, _cannot = devapp.missing_dirs(project, cfg, instance)
+    make = list(make) + devapp.present_dirs(project, cfg)
     d = devapp.dev_data_dir(project, instance, make=False)
     return {"project": project, "instance": instance, "action": action,
             "name": devapp._pname(project, instance), "files": files,

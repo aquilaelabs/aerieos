@@ -4141,6 +4141,18 @@ def _binds(sv, project):
     return out
 
 
+def present_dirs(project, cfg):
+    """Bind sources that are directories here already: sent with the
+    missing ones so the agent on the controller's own machine can hand one
+    an earlier build made for its own account to the account the container
+    runs as (work.py). Directories alone: a file or a socket bound is never
+    a folder to make."""
+    if cfg is None:
+        return []
+    return sorted({src for _, sv in sorted(_services(cfg).items()) for src in _binds(sv, project)
+                   if Path(src).is_dir()})
+
+
 def missing_dirs(project, cfg, instance=MAIN):
     """Bind sources that do not exist yet, split by whether we can make them.
 
