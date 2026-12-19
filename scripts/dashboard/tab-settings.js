@@ -1473,6 +1473,10 @@ function wireSettingsSections(el){
         else if (j.tunnel?.error) notify(`saved; the tunnel: ${j.tunnel.error}`, true);
         else notify("saved");
         refresh();
+        // The backup password turns the copies on or off: their section reads
+        // its own record, so it is read again, or Back up now stayed dead
+        // after a password was set.
+        if ("backup_password" in set || "backup_also" in set) loadBackup();
       }catch(e){ notify("settings: " + failWords(e), true); }
       finally{ if (btn.isConnected) unbusy(btn, "Apply"); }
     };

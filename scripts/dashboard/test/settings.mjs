@@ -961,6 +961,21 @@ await section("a split page's head on a phone", async () => {
 // Every credential the install holds for an outside service, on Controller
 // settings, with who added it; Open goes where it lives, and Forget, an
 // administrator's, takes it away at once.
+await section("A backup password set turns Back up now on at once", async () => {
+  // The copies' section read its own record once: with a password applied
+  // it went on saying none was set, and Back up now stayed dead until the
+  // page was opened again.
+  await page.evaluate(() => { document.querySelectorAll('.modal:not(.inline)').forEach(m => { m.hidden = true; }); openSettingsTab(); });
+  await page.waitForSelector('.settingstab .snav [data-spick="backup"]', { timeout: 15000 });
+  await splitPick(page, 'backup');
+  const was = await page.evaluate(() => { const b = document.querySelector('.settingstab [data-backupnow]'); return b ? b.disabled : null; });
+  await page.fill('.settingstab input[data-set="backup_password"]', 'a backup password here');
+  await page.evaluate(() => [...document.querySelectorAll('.settingstab button')].find(b => b.textContent.trim() === 'Apply' && b.closest('[data-sect="backup"], details')?.querySelector('input[data-set="backup_password"]'))?.click());
+  const live = await until(() => page.evaluate(() => { const b = document.querySelector('.settingstab [data-backupnow]'); return !!b && !b.disabled; }), 8000);
+  ok(was === true && !!live, `Back up now comes alive once a backup password is applied, without the page opened again (${JSON.stringify({ was, live })})`);
+  await post('/api/settings', { set: { backup_password: '' } });
+});
+
 await section("Connected services", async () => {
   const set = await post('/api/settings', { set: { smtp_password: 'hunter2-not-real' } });
   await page.evaluate(() => { connData = null; connAsked = false; openSettingsTab(); });
