@@ -416,7 +416,21 @@ if (await page.$('.doc .librarytab [data-libkind="app"][data-libact="install"]')
      `an app's press reads New container, and opens that dialog on ${id}'s panel`);
   const data = await page.evaluate(() => { const e = document.querySelector('#cAppFields [data-avar="DATA"]'); return e ? e.value || e.placeholder : null; });
   ok(data === null || data.endsWith(`apps/${id}`), `...a data folder, where it asks for one, is that app's own, not one app's for every one (${data})`);
-  await page.evaluate(() => { $('cmodal').hidden = true; });
+  // The panel names who stands behind it as the card does: the catalog's
+  // stored word for its own packs is aerie, never shown as it is stored.
+  const tier = await page.evaluate(() => { cAppDraw({...cAppCur, tier: 'aerie'}); return document.querySelector('#cAppHead .pill')?.textContent || ''; });
+  ok(tier === 'packaged by aerie', `...its tier pill says the card's words for the catalog's own (${tier})`);
+  // Create lands on the Docker page, where the new row and its Build are,
+  // not on the Library the panel was opened from (the server's answer stubbed).
+  await page.evaluate(() => { for (const e of document.querySelectorAll('#cAppFields input')) if (!e.value) e.value = '/mnt/x'; });
+  await page.route('**/api/container', r => r.request().method() === 'POST'
+    ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, name: id }) }) : r.fallback());
+  await page.click('#cGo');
+  const landed = await page.waitForFunction(() => document.getElementById('cmodal').hidden && tabOf(panes[0])?.kind === 'docker' && 'docker', null, { timeout: 10000 })
+    .then(h => h.jsonValue()).catch(() => '');
+  await page.unroute('**/api/container');
+  ok(landed === 'docker', `...and Create shows the Docker page with the new row on it (${landed || 'the panel stayed, or the Library did'})`);
+  await page.evaluate(() => { $('cmodal').hidden = true; openLibrary(); });
 }
 
 // ---- the bar's Check for updates (step 5) ------------------------------------

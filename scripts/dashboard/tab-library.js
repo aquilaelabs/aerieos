@@ -107,7 +107,9 @@ async function libSkillPress(name, pack = ""){
 // its maintainers wrote, a verified vendor's own pack, anybody's pack the
 // maintainers reviewed, and what a person added themselves.
 const LIB_TIERS = [["official", "Packaged by Aerie"], ["verified", "Verified"], ["vetted", "Vetted"], ["sideloaded", "Sideloaded"]];
-function libTierWord(t){ return (LIB_TIERS.find(([k]) => k === t) || [t, t])[1]; }
+// ...and the catalog's stored word for the first, aerie (a kept short tag),
+// as an app's record from the server carries it, says the same.
+function libTierWord(t){ const k = t === "aerie" ? "official" : t; return (LIB_TIERS.find(([x]) => x === k) || [t, t])[1]; }
 // Every row the page holds now: a list's page so far, or the front page's
 // shelves and what is on the node, and the entry page's own.
 function libKnown(){

@@ -2135,7 +2135,9 @@ async function cSubmit(){
       // off the one on screen.
       const made = $("cNodeField").hidden ? "" : $("cNode").value;
       if (made && made !== dockerNode){ openDockerOn(made); return; }
-      dockerList = null; readMoved("docker"); loadDocker();
+      // ...and on the Docker page, where its Build is, when the panel was
+      // opened from elsewhere (the Library's New container).
+      dockerList = null; readMoved("docker"); openDocker();
       return;
     }
     if (j.job && j.name && j.name !== editing){
