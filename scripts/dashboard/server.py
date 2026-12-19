@@ -9920,8 +9920,8 @@ class Handler(BaseHTTPRequestHandler):
         with timing.timed("home:read"):
             got = home.read(rows, names, machines, light)
         # Clusters ready of those kept, once one is, for an
-        # account whose roles read the Clusters page: ready is every node
-        # ready at its last read, which the Clusters page's Test asks again.
+        # account whose roles read the Kubernetes page: ready is every node
+        # ready at its last read, which the Kubernetes page's Test asks again.
         if got[1] == 200 and not users.may(self._who(), "clusters-read"):
             kept = [c for c in clusters.listing()["clusters"]
                     if not users.may_instance(self._who(), "clusters-read", c["id"])]

@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Kubernetes is a page of the Containers group, beside Containers and VMs, where it was Machines' Clusters; each cluster's namespaces are a table of the space that owns each, what runs there and how much of it is ready, asked again when the page is read (5dcae4a, cdede13)
 - A VM can have seven further disks, vdb to vdh, where it had three (7880993)
 - Install on any Library card asks first, saying what the entry is, who it is by and what installing does on that node; some cards started the install at once (8e45720)
 - An install used with no coding agent says nothing of one: the doctor counts the nodes answering instead of warning that none can run a session, and Machines, People and your profile leave out the coding-agent lines they showed empty (11fbd8c)
@@ -16,6 +17,7 @@
 
 ### Fixed
 
+- A deploy of plain manifests in deploy/k8s applies them; the list AerieOS wrote beside them named itself among them, and kubectl refused every such deploy (2297ab4)
 - A session reaches a VM made in another repository of its own space, where aerie vm ssh said there was no route to it (fbd7135)
 - A link to a git host that fails says why in the repository's Settings, where Link was pressed, and says what it is doing while it runs; the reason was shown only on the Spaces list (c85e981)
 - A node's switch that lets its VMs reach the LAN works: the node's agent left it out of what it kept from the controller, so a VM never reached the LAN whatever the page said. The tick is staged and the row has Save and Revert, where it wrote on the click (ef227ec)
