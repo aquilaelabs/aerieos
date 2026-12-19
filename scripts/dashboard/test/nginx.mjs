@@ -25,9 +25,9 @@ const base = URL.replace(/\/$/, '');
 // A service's page, beside Installed in the Machines group
 // (it was the Containers group's), for an account that
 // reads the Nodes tab.
-ok(await page.evaluate(() => railGroups().some(g => g.key === 'containers' && g.tools.map(([k]) => k).join() === 'docker,vms')
+ok(await page.evaluate(() => railGroups().some(g => g.key === 'containers' && g.tools.map(([k]) => k).join() === 'docker,vms,clusters')
                               && groupOf('nginx')?.key === 'machines' && groupOf('scanners')?.key === 'machines' && railAllows('nginx')),
-   'nginx and the Scanners are pages of the Machines group, beside Installed, and Containers holds Containers and VMs');
+   'nginx and the Scanners are pages of the Machines group, beside Installed, and Containers holds Containers, VMs and Kubernetes');
 await page.evaluate(() => openNginxTab());
 await page.waitForSelector('.nginxtab [data-ngnode]', { timeout: 15000 });
 const sandbox = await page.evaluate(() => (nginxList || []).find(n => n.name === 'sandbox'));
