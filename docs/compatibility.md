@@ -459,8 +459,10 @@ Three rules follow from that and are held on their own:
   and fixed for good. The token prefixes `bbe_`, `bbn_`, `bbd_` and `bbs_`;
   the `bb_session` cookie and the `X-BB-` headers; a pack's `bbtool.json`
   and an app's `bbapp.json`; the marks `BBSEAL2`, `BBMOVE1`, `BBBACKUP1`
-  and `BB-MIRROR-1`; the node's `bb` and `bbu-` accounts; and the `.bb-`
-  marker files. With them, the words made under today's name that are
+  and `BB-MIRROR-1`; the node's `bb` and `bbu-` accounts; the `.bb-`
+  marker files; the `bb-` names of the snapshots AerieOS takes (by which
+  it knows its own from a person's and prunes them); and a backup copy's
+  `.bbbackup` suffix, by which a restore finds the copies on a pool. With them, the words made under today's name that are
   already stored or on a disk: a space repository's `.aerie/` folder, a
   bundle's `.aeriemove` suffix, the marker files `.aerie-project`,
   `.aerie-snapraid` and `.aerie-modes`, the catalog's tier `aerie` and its
