@@ -84,6 +84,12 @@ def pools_now():
         row = {"name": f[0], "size_mb": int(f[1]) // 1048576 if f[1].isdigit() else 0,
                "alloc_mb": int(f[2]) // 1048576 if f[2].isdigit() else 0, "free_mb": int(f[3]) // 1048576 if f[3].isdigit() else 0,
                "health": f[4][:16].lower(), "mount": "", "vdevs": [], "scrub": "", "errors": "", "encrypted": False, "locked": False}
+        # What it holds and can still take, as its datasets see it: zpool
+        # list's size counts a raidz's parity and a mirror's copies, so a
+        # raidz1 of three 15 GB disks read as 44.5 GB where 28.7 GB is there to use.
+        space = _out([shutil.which("zfs") or "zfs", "get", "-Hp", "-o", "value", "used,available", f[0]]).split("\n")
+        if len(space) > 1 and space[0].strip().isdigit() and space[1].strip().isdigit():
+            row["used_mb"], row["avail_mb"] = int(space[0]) // 1048576, int(space[1]) // 1048576
         props = _out([shutil.which("zfs") or "zfs", "get", "-H", "-o", "value", "mountpoint,encryption,keystatus", f[0]]).split("\n")
         mp = (props[0] if props else "").strip()
         row["mount"] = mp[:120] if mp.startswith("/") else ""

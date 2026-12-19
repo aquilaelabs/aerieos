@@ -124,6 +124,8 @@ class TheAgent(unittest.TestCase):
             return STATUS
         if argv[1:3] == ["get", "-H"]:
             return "/mnt/tank\n"
+        if argv[1:3] == ["get", "-Hp"] and "used,available" in argv:
+            return "1073741824\n2147483648\n"
         return ""
 
     def test_the_census_reads_each_pool_whole(self):
@@ -135,6 +137,8 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(p["vdevs"], [{"type": "mirror", "state": "online", "disks": [{"id": "ata-WDC_WD20EFRX_WD-A", "state": "online"}, {"id": "ata-WDC_WD20EFRX_WD-B", "state": "online"}]}])
         self.assertIn("scrub repaired 0B", p["scrub"])
         self.assertEqual(p["errors"], "No known data errors")
+        # What can be stored, beside the raw size zpool list counts.
+        self.assertEqual((p["used_mb"], p["avail_mb"]), (1024, 2048))
 
     def run_job(self, cfg):
         job = Job()

@@ -370,7 +370,11 @@ function storagePools(n){
   const used = (n.disks || []).filter(d => !d.system && !d.mounted && !free.includes(d));
   const diskLine = d => `${esc(d.name)}: ${esc(d.model || "unnamed")}, ${esc(humanBytes((d.size_mb || 0) * 1048576))}, serial ${esc(d.serial || "none")}`;
   const rows = pools.map(p => {
-    const pct = p.size_mb ? (p.alloc_mb || 0) / p.size_mb * 100 : 0;
+    // What can be stored, where the machine says: the raw size counts a
+    // raidz's parity and a mirror's copies, which nothing can be written to.
+    const room = typeof p.avail_mb === "number" && typeof p.used_mb === "number";
+    const usedMb = room ? p.used_mb : p.alloc_mb || 0, sizeMb = room ? p.used_mb + p.avail_mb : p.size_mb, freeMb = room ? p.avail_mb : p.free_mb;
+    const pct = sizeMb ? usedMb / sizeMb * 100 : 0;
     const bad = !["online", ""].includes(p.health);
     return `<div class="row stack2 stpool${bad ? " bad" : ""}" data-pool="${esc(p.name)}"><div class="grow">
       <div class="name">${esc(p.name)} <span class="pill${bad ? " bad" : " ok"}">${esc(p.health || "unknown")}</span>${p.mount ? ` <span class="pill">${esc(p.mount)}</span>` : ""}${
@@ -379,7 +383,7 @@ function storagePools(n){
           formField(`stUnlock-${p.name}`.replace(/[^\w-]/g, "_"), "Passphrase", `<input type="password" id="${`stUnlock-${p.name}`.replace(/[^\w-]/g, "_")}" data-stunlock="${esc(p.name)}" autocomplete="off">`,
             {hint: "Its shares wait until it is unlocked; the passphrase goes to the machine once and is not kept."})],
         foot: [`<button type="button" data-stkey="unlock" data-name="${esc(p.name)}">Unlock</button>`]})}</div>` : ""}
-      <div class="ndmeters">${meter("used", pct, `${sgb(p.alloc_mb)} / ${sgb(p.size_mb)}`, `${sgb(p.free_mb)} free`)}</div>
+      <div class="ndmeters">${meter("used", pct, `${sgb(usedMb)} / ${sgb(sizeMb)}`, `${sgb(freeMb)} free`)}</div>
       ${(p.vdevs || []).map(v => `<div class="sub">${esc(v.type === "single" ? "disk" : v.type)}: ${v.disks.map(d => `<code>${esc(d.id.replace(/^\/dev\/disk\/by-id\//, ""))}</code>${d.state && d.state !== "online" ? ` <span class="pill bad">${esc(d.state)}</span>` : ""}`).join(", ")}</div>`).join("")}
       ${p.scrub ? `<div class="sub dim">${esc(p.scrub)}</div>` : ""}${p.errors && !/no known data errors/i.test(p.errors) ? `<div class="sub bad">${esc(p.errors)}</div>` : ""}
       </div>${admin && !why ? `<span class="acts"><button type="button" data-stpool="scrub" data-name="${esc(p.name)}">Scrub</button>${actMore([

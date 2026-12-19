@@ -269,6 +269,20 @@ await section("The array's parity check", async () => {
 // Destroy on a pool's row asks for the pool's name typed, as a rollback
 // does: a yes with nothing typed destroys nothing, and the name typed sends
 // it with that name as the server's guard.
+await section("A pool's meter says what can be stored, not its raw size", async () => {
+  // A raidz1 of three 15 GB disks: zpool list counts 44.5 GB, of which 28.7 GB can hold files.
+  const got = await page.evaluate(async () => {
+    const lay = () => { const n = (storageList || []).find(x => x.name === 'diskbox'); if (!n) return; Object.assign(n, { own: true, zfs: true, live: true,
+      pools: [{ name: 'roomy', health: 'online', size_mb: 45568, alloc_mb: 1, free_mb: 45567, used_mb: 1, avail_mb: 29388, vdevs: [] }] }); readMoved('storage'); drawPanes(); };
+    openStorageTab();
+    let m = null;
+    for (let i = 0; i < 30 && !m; i++){ lay(); await new Promise(r => setTimeout(r, 100)); m = document.querySelector('.storagetab .stpool[data-pool="roomy"] .ndmeters'); }
+    return { text: m?.textContent.replace(/\s+/g, ' ') || '', room: sgb(29389), raw: sgb(45568) };
+  });
+  ok(got.text.includes(got.room) && !got.text.includes(got.raw),
+     `a pool's meter counts what its datasets can hold, not zpool's raw size (${got.text}; ${got.room} not ${got.raw})`);
+});
+
 await section("Destroy on a pool asks for its name typed", async () => {
   const asked = page.dialogs.length;
   page.answers.push(0, { index: 0, text: 'vault' });

@@ -2003,6 +2003,9 @@ def _c_pools(c, out):
                 continue
             out["pools"].append({"name": pl["name"],
                                  **{k: int(pl[k]) if isinstance(pl.get(k), int) else 0 for k in ("size_mb", "alloc_mb", "free_mb")},
+                                 # What its datasets hold and can still take, where the agent says
+                                 # (a raidz's parity and a mirror's copies left out).
+                                 **{k: int(pl[k]) for k in ("used_mb", "avail_mb") if isinstance(pl.get(k), int) and not isinstance(pl.get(k), bool)},
                                  "health": pw(pl.get("health"), 16), "mount": pw(pl.get("mount"), 120),
                                  "encrypted": pl.get("encrypted") is True, "locked": pl.get("locked") is True,
                                  "scrub": pw(pl.get("scrub"), 160), "errors": pw(pl.get("errors"), 120),
