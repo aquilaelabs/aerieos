@@ -863,6 +863,15 @@ def _archive_conversations():
     return n
 
 
+def _archive_conversations_safely():
+    try:
+        n = _archive_conversations()
+        if n:
+            print(f"dashboard: conversations: {n} archived", flush=True)
+    except Exception as e:                                # noqa: BLE001 (a sweep must not take the start with it)
+        print(f"dashboard: conversations: archive skipped: {type(e).__name__}: {e}", flush=True)
+
+
 def _compat_loop():
     while True:
         try:
@@ -17181,6 +17190,11 @@ def main():
         apps.start()          # the apps from this controller's release, a while after the start, then daily
     threading.Thread(target=_compat_loop, name="compat", daemon=True).start()
     threading.Thread(target=log_sweep_loop, name="log-sweep", daemon=True).start()
+    # The archive's first pass a minute in, not an hour: a controller
+    # restarted more often than hourly would otherwise never take one.
+    _first = threading.Timer(60, _archive_conversations_safely)
+    _first.daemon = True
+    _first.start()
     threading.Thread(target=_kube_watch_loop, name="kube-watch", daemon=True).start()
     if BARE_METAL and "internet" not in featuresoff.off():
         releasecheck.start()      # a newer release, asked of GitHub a while after the start, then daily
