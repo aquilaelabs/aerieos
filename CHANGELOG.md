@@ -41,6 +41,7 @@
 - A backup password applied turns Back up now on at once; it stayed off, and the copies said no password was set, until the page was opened again (37e0369)
 - A container builds and runs on an install on its own machine; every Build there failed, refused, so no app from the Library and no space's container could be brought up, and the folders made for an app were not the account it runs as, so it could not write its own settings (fa72c17, e6df94f, 7937ab1, 38bd569)
 - A container that keeps restarting says so on its Docker row; it read stopped (2ba9533)
+- Open on a container goes to its page: an app's own port, else the first port over TCP; it could open a UDP port, such as Syncthing's discovery port (fb11890)
 - An app made from the Library on an install on its own machine starts out running as the account the shares are, so it can read and write them; it started as 1000:1000, which could not open a share's folder (9832f8b)
 - New container on an app whose container was removed starts from the settings it was removed with, so it finds the data it kept as its own; it started from the defaults and could fail to start, and Remove says what it keeps (e831594, 7fa3e16)
 - New container on an app in the Library ends on the Docker page, where the new row and its Build are, and the app's panel says packaged by aerie as its card does (be9908f)
