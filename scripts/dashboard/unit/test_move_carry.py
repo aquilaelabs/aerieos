@@ -119,9 +119,11 @@ class Carry(unittest.TestCase):
         os.makedirs(aside)
         os.makedirs(state)
         db(os.path.join(aside, "aerieos.db"), [("n_fresh", "nas", True, "online")], [("t_fresh", "n_fresh")])
-        db(os.path.join(state, "aerieos.db"), [("n_was", "nas", True, "online"), ("n_far", "draconis", False, "online")], [("t_far", "n_far")])
+        db(os.path.join(state, "aerieos.db"), [("n_was", "nas", True, "online"), ("n_twice", "nas", True, "online"), ("n_far", "draconis", False, "online")],
+           [("t_far", "n_far")])
         share = {"name": "Media", "path": "/mnt/tank/Media", "smb": {"on": True, "users": ["bbu-0a1b2c3d"]}, "nfs": {"on": True, "clients": ["10.0.0.5"]}}
         for path, nid, rep in ((os.path.join(aside, "aerieos.db"), "n_fresh", {"machine": "abc123"}),
+                               (os.path.join(state, "aerieos.db"), "n_twice", {"machine": "abc123"}),
                                (os.path.join(state, "aerieos.db"), "n_was", {"machine": "abc123", "shares": [share]})):
             c = sqlite3.connect(path)
             c.execute("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps(rep), nid))
@@ -129,7 +131,8 @@ class Carry(unittest.TestCase):
             c.close()
         said = move.carry_here(aside, state, source_bare_metal=True)
         c = sqlite3.connect(os.path.join(state, "aerieos.db"))
-        self.assertEqual(dict(c.execute("SELECT id, state FROM nodes").fetchall()), {"n_was": "online", "n_far": "online"})
+        # A second record of the machine (an earlier restore's) is retired; the one with its shares is kept.
+        self.assertEqual(dict(c.execute("SELECT id, state FROM nodes").fetchall()), {"n_was": "online", "n_twice": "retired", "n_far": "online"})
         self.assertEqual(dict(c.execute("SELECT id, node_id FROM tokens").fetchall()), {"t_far": "n_far", "t_fresh": "n_was"})
         kept = json.load(open(os.path.join(state, move.RESHARE)))
         self.assertEqual((kept["node"], [s["name"] for s in kept["shares"]]), ("n_was", ["Media"]))

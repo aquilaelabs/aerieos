@@ -2115,6 +2115,11 @@ def carry_here(aside, state_dir, source_bare_metal=True):
                         for t in src.execute(f"SELECT {', '.join(scols)} FROM tokens WHERE node_id = ? AND kind = 'node'", (nid,)):
                             row = {c: v for c, v in zip(scols, t, strict=True) if c in dcols} | {"node_id": same[0]}
                             dst.execute(f"INSERT OR IGNORE INTO tokens ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+                        # Any other record of this machine (one a restore from
+                        # before left beside it) is retired: one row, the one
+                        # that answers.
+                        for oid in same[3]:
+                            dst.execute("UPDATE nodes SET state = 'retired' WHERE id = ?", (oid,))
                         kept = [s for s in (same[1].get("shares") or []) if isinstance(s, dict) and s.get("name")]
                         if kept:
                             write_json_at(Path(state_dir) / RESHARE, {"node": same[0], "shares": kept})
@@ -2158,8 +2163,10 @@ RESHARE = "reshare.json"
 
 def _same_machine(dst, r, ncols):
     """The restored own node that is this very machine (the same fingerprint
-    of /etc/machine-id its census reports), as (id, its report, its name), or
-    None: a fresh own node with no fingerprint is never matched."""
+    of /etc/machine-id its census reports), as (id, its report, its name, the
+    ids of any other record of the same machine), or None: a fresh own node
+    with no fingerprint is never matched. The one with shares is taken where
+    there are two."""
     if "reported" not in ncols:
         return None
     try:
@@ -2168,14 +2175,18 @@ def _same_machine(dst, r, ncols):
         return None
     if not mine:
         return None
+    hits = []
     for oid, ocfg, orep, oname in dst.execute("SELECT id, config, reported, name FROM nodes WHERE state != 'retired'").fetchall():
         try:
             cfg, rep = json.loads(ocfg or "{}") or {}, json.loads(orep or "{}") or {}
         except ValueError:
             continue
         if cfg.get("own") and rep.get("machine") == mine:
-            return oid, rep, oname
-    return None
+            hits.append((oid, rep, oname))
+    if not hits:
+        return None
+    hits.sort(key=lambda h: not h[1].get("shares"))
+    return (*hits[0], [h[0] for h in hits[1:]])
 
 
 def write_json_at(path, doc):

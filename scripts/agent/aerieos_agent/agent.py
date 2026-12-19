@@ -848,6 +848,10 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
                 return
             self.state["pin"] = pin
             save_state(self.state)
+        # A hello at once: the restored record it may be (the id the
+        # hello names) and what it serves are the controller's to say now,
+        # not ten minutes on.
+        self.hello_at = 0
         log(f"this machine's own controller came back under the key its state carries ({pin[:19]}…): this node follows it")
 
     def reread_state(self):
