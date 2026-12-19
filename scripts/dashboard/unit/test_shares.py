@@ -109,6 +109,18 @@ class TheAgent(unittest.TestCase):
         self.assertNotIn("[media]", open(self.smb).read())
         self.assertNotIn("/mnt/tank/media", open(self.nfs).read())
 
+    def test_an_nfs_client_works_in_a_folder_made_for_the_share_as_nobody(self):
+        # Mounted from a real client, its user was refused the folder: only
+        # the client's root, squashed to nobody, could open it.
+        nfs_on = {"on": True, "ro": False, "clients": ["10.0.0.5"]}
+        off = {"on": False, "guest": False, "ro": False, "users": []}
+        with mock.patch.object(self.sm, "_nobodys", lambda p: p.endswith("/made")), \
+                mock.patch.object(self.sm, "_nobody_ids", lambda: (65534, 65534)):
+            _smb, nfs = self.sm.render([{"name": "made", "path": "/mnt/tank/made", "smb": off, "nfs": nfs_on},
+                                        {"name": "theirs", "path": "/mnt/tank/theirs", "smb": off, "nfs": nfs_on}])
+        self.assertIn("/mnt/tank/made 10.0.0.5(rw,sync,no_subtree_check,all_squash,anonuid=65534,anongid=65534)", nfs)
+        self.assertIn("/mnt/tank/theirs 10.0.0.5(rw,sync,no_subtree_check,root_squash)", nfs, "a folder that was somebody's keeps its owners")
+
     def test_a_share_with_a_space_in_its_name_is_served_and_read_back(self):
         # Another NAS names one TV Shows; a doubled space, a
         # quote or a newline is still refused.

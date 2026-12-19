@@ -145,6 +145,16 @@ def _nobodys(path):
         return False
 
 
+def _nobody_ids():
+    """The nobody account's user and group ids, which an NFS client is mapped to."""
+    try:
+        import pwd
+        n = pwd.getpwnam("nobody")
+        return n.pw_uid, n.pw_gid
+    except KeyError:
+        return 65534, 65534
+
+
 def _make_folder(path):
     """A share's missing folder made where it is on a disk the machine has: one
     level under a mounted pool or array or deeper, never on the root's tmpfs.
@@ -260,8 +270,15 @@ def render(shares):
                        + ("    fruit:time machine = yes\n" if s["smb"].get("tm") else "") + "\n")
         if s["nfs"]["on"]:
             opts = "ro" if s["nfs"]["ro"] else "rw"
+            # A folder made for the share is nobody's, and every client user
+            # works in it as nobody, as each person over SMB does: with root
+            # squashed alone, only a client's root could open it (found from
+            # a real client: mounted, and Permission denied to its user).
+            squash = "root_squash"
+            if _nobodys(s["path"]):
+                squash = f"all_squash,anonuid={_nobody_ids()[0]},anongid={_nobody_ids()[1]}"
             # A path with a space is quoted, as exportfs reads one.
-            nfs.append((f'"{s["path"]}" ' if " " in s["path"] else f"{s['path']} ") + " ".join(f"{c}({opts},sync,no_subtree_check,root_squash)" for c in s["nfs"]["clients"]) + "\n")
+            nfs.append((f'"{s["path"]}" ' if " " in s["path"] else f"{s['path']} ") + " ".join(f"{c}({opts},sync,no_subtree_check,{squash})" for c in s["nfs"]["clients"]) + "\n")
     return "".join(smb), "".join(nfs)
 
 
