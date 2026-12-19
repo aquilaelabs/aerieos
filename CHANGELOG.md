@@ -36,6 +36,7 @@
 - A pool on the Storage page shows what it can hold, its parity and copies left out; a raidz1 of three 15 GB disks read 44.5 GB where 28.7 GB can hold files (f8d1b27)
 - First run's line over Finish names only the steps still open; with the pool made it said steps 2 to 3 could wait (0eb283e)
 - The ⋯ on a row of the Storage page and on a VM opens its menu; it opened nothing, so a snapshot's Roll back and Delete, a pool's Export and Destroy and a VM's Restart, Force stop and Remove could not be reached (003af0b)
+- A save on the Storage page shows at once; a snapshot schedule, the array's schedule or a backup was saved but the page went on showing it missing until it was opened again (a521966)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
