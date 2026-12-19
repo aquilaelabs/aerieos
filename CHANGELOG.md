@@ -42,6 +42,7 @@
 - A container builds and runs on an install on its own machine; every Build there failed, refused, so no app from the Library and no space's container could be brought up, and the folders made for an app were not the account it runs as, so it could not write its own settings (fa72c17, e6df94f, 7937ab1, 38bd569)
 - A container that keeps restarting says so on its Docker row; it read stopped (2ba9533)
 - An app made from the Library on an install on its own machine starts out running as the account the shares are, so it can read and write them; it started as 1000:1000, which could not open a share's folder (9832f8b)
+- New container on an app whose container was removed starts from the settings it was removed with, so it finds the data it kept as its own; it started from the defaults and could fail to start (e831594)
 - New container on an app in the Library ends on the Docker page, where the new row and its Build are, and the app's panel says packaged by aerie as its card does (be9908f)
 - A save on the Storage page shows at once; a snapshot schedule, the array's schedule or a backup was saved but the page went on showing it missing until it was opened again (a521966)
 
