@@ -54,6 +54,10 @@ function storageJobSaid(n, what, runs){
   return ahead ? queuedSaid(what, `${ahead} on the machine`) : `${what}: ${runs}`;
 }
 // A node's schedules as this page draws them, less any removed on the way.
+// After a press: the status read, and the storage read the page draws from
+// (the machine's record, with its schedules and backups), so what was saved
+// shows at once; refreshed alone, a saved schedule's pill went on saying none.
+const storageAgain = () => { refresh(); loadStorage(); };
 const storageScheds = n => (n.snapshot_schedules || []).filter(x => !going(`storage:sched:${x.id}`));
 
 // The node the tab opens on: the one it showed last (remembered in this
@@ -438,7 +442,7 @@ function wireStoragePools(root, n){
     } else if (!await askYes(`Stop keeping ${b.dataset.name}'s key here? It is asked for on this page after every boot from now on, and the pool and its shares wait until then.`, {title: "Forget the key here?", verb: "Forget", danger: true})) return;
     await sayPost(b, act === "unlock" ? "Unlocking" : "Saving", "/api/v1/nodes", body,
       {unlock: "the passphrase goes to the machine at its next check-in; the pool opens within a minute", keep: "kept: the pool unlocks at boot from now on", forget: "forgotten here: asked after every boot from now on"}[act],
-      () => refresh());
+      storageAgain);
   }));
   root.querySelectorAll("[data-stpool]").forEach(b => b.onclick = () => pressing(b, async () => {
     const act = b.dataset.stpool, body = {action: "storage-pool", id: n.node, pool: act, name: b.dataset.name || ""};
@@ -477,7 +481,7 @@ function wireStoragePools(root, n){
     // A pool exported cleanly is imported with no question (a press asks only where its yes costs something): it
     // is taken as it is, never upgraded, and Export lets it go again.
     busyFor(b, act);
-    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; the page follows its next check-in"), () => refresh());
+    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; the page follows its next check-in"), storageAgain);
   }));
 }
 
@@ -530,7 +534,7 @@ function wireStorageSnapshots(root, n){
       const body = {action: "save", ...(was ? {id: was.id} : {}), name: `Snapshots of ${pool}, ${kind}`, cron: SNAP_KINDS.find(k => k[0] === kind)[2],
                     node: n.node, on: true, system: {apply: "storage-snapshot", config: {pool, kind, keep}}};
       await sayPost(b, "Saving", "/api/schedules", body,
-        j => `${pool}: ${kind} snapshots, ${keep} kept (${j.schedule?.words || ""}); the row is on the Schedules page too`, () => refresh());
+        j => `${pool}: ${kind} snapshots, ${keep} kept (${j.schedule?.words || ""}); the row is on the Schedules page too`, storageAgain);
       return;
     }
     const body = {action: "storage-snapshot", id: n.node, snapshot: act, pool: b.dataset.pool || "", name: b.dataset.name || "", dataset: b.dataset.pool || ""};
@@ -544,7 +548,7 @@ function wireStorageSnapshots(root, n){
       body.kind = "manual"; body.keep = 50;
     }
     busyFor(b, act);
-    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; the page follows its next check-in"), () => refresh());
+    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; the page follows its next check-in"), storageAgain);
   }));
   root.querySelectorAll("[data-stsnapsched]").forEach(b => b.onclick = () => pressing(b, async () => {
     const x = (n.snapshot_schedules || []).find(y => y.id === b.dataset.stsnapsched);
@@ -649,7 +653,7 @@ function wireStorageArray(root, n){
       const was = (n.snapshot_schedules || []).find(x => x.array === kind);
       const body = {action: "save", ...(was ? {id: was.id} : {}), name: `Array ${kind}`, cron: k[2], node: n.node, on: true, system: {apply: "storage-array", config: {array: kind}}};
       await sayPost(b, "Saving", "/api/schedules", body,
-        j => `the array's ${kind}: ${j.schedule?.words || ""}; the row is on the Schedules page too`, () => refresh());
+        j => `the array's ${kind}: ${j.schedule?.words || ""}; the row is on the Schedules page too`, storageAgain);
       return;
     }
     const body = {action: "storage-array", id: n.node, array: act};
@@ -684,7 +688,7 @@ function wireStorageArray(root, n){
       body.confirm = "array";
     }
     busyFor(b, act);
-    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; its log is on the Jobs page and the page follows the next check-in"), () => refresh());
+    await sayPost(null, "", "/api/v1/nodes", body, storageJobSaid(n, act, "the job runs on the machine; its log is on the Jobs page and the page follows the next check-in"), storageAgain);
   }));
 }
 
@@ -755,7 +759,7 @@ function wireStorageOther(root, n){
     busyFor(b, act);
     await sayPost(null, "", "/api/extmounts", body,
       {set: "recorded: the machine mounts it within a minute", remove: "forgotten", off: "unmounted within a minute: the row says when it is safe to pull", on: "mounted within a minute"}[act],
-      () => refresh());
+      storageAgain);
   }));
 }
 
@@ -810,7 +814,7 @@ function wireStorageBackups(root, n){
     if (act === "set"){
       const body = {action: "set", name: ($("stBackupName")?.value || "").trim(), source: ($("stBackupSrc")?.value || "").trim(), dest: ($("stBackupDest")?.value || "").trim(), keep: parseInt($("stBackupKeep")?.value || "7", 10)};
       if (!body.name || !body.source || !body.dest){ notify("a backup takes a name, a folder to copy and where its runs go", true); return; }
-      await sayPost(b, "Adding", "/api/storebackups", body, "added: Run now copies it, or give it a schedule", () => refresh());
+      await sayPost(b, "Adding", "/api/storebackups", body, "added: Run now copies it, or give it a schedule", storageAgain);
       return;
     }
     if (act === "remove"){
@@ -835,11 +839,11 @@ function wireStorageBackups(root, n){
       const body = {action: "save", ...(was ? {id: was.id} : {}), name: `Backup ${b.dataset.name}`, cron: act === "daily" ? "0 4 * * *" : "0 4 * * 0", node: n.node, on: true,
                     system: {apply: "storage-backup", config: {name: b.dataset.name}}};
       await sayPost(b, "Saving", "/api/schedules", body,
-        j => `${b.dataset.name}: ${j.schedule?.words || act}; the row is on the Schedules page too`, () => refresh());
+        j => `${b.dataset.name}: ${j.schedule?.words || act}; the row is on the Schedules page too`, storageAgain);
       return;
     }
     await sayPost(b, "Copying", "/api/v1/nodes", {action: "storage-backup", id: n.node, name: b.dataset.name},
-      storageJobSaid(n, "copying", "the job runs on the machine; its log is on the Jobs page and the row follows the next check-in"), () => refresh());
+      storageJobSaid(n, "copying", "the job runs on the machine; its log is on the Jobs page and the row follows the next check-in"), storageAgain);
   }));
 }
 

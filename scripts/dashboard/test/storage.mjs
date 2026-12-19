@@ -308,6 +308,36 @@ await section("A row's ⋯ opens its menu and keeps it open", async () => {
   await page.keyboard.press('Escape');
 });
 
+await section("A saved snapshot schedule is read back at once", async () => {
+  // The pill reads the machine's record, which the storage read carries:
+  // after Save the page refreshed the status alone and went on saying
+  // "daily: none" until it was opened again. The save is answered here, so
+  // nothing is kept; what is measured is that the press reads storage again.
+  let reads = 0;
+  await page.route('**/api/storage', async r => {
+    reads++;
+    const res = await r.fetch(); const j = await res.json();
+    (j.nodes || []).forEach(n => { if (n.name === 'diskbox') Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
+      pools: [{ name: 'vault', health: 'online', size_mb: 100, alloc_mb: 10, free_mb: 90, vdevs: [] }] }); });
+    return r.fulfill({ json: j });
+  });
+  await page.route('**/api/schedules', r => r.request().method() === 'POST'
+    ? r.fulfill({ json: { ok: true, schedule: { id: 's_x', words: 'daily at 4:00' } } }) : r.fallback());
+  await page.evaluate(() => { openStorageTab(); loadStorage(); });
+  const D = '.storagetab ';
+  await page.waitForSelector(D + '#stSnapPool', { state: 'attached', timeout: 15000 });
+  await page.evaluate(() => { const d = document.querySelector('.storagetab #stSnapPool').closest('details'); if (d && !d.open) d.querySelector(':scope > summary').click(); });
+  await page.selectOption(D + '#stSnapPool', 'vault');
+  await page.fill(D + '#stSnapKeep', '7');
+  await page.waitForTimeout(500);
+  const before = reads;
+  await page.click(D + '[data-stsnap="schedule"]');
+  const again = await until(() => reads > before, 4000);
+  await page.unroute('**/api/schedules');
+  await page.unroute('**/api/storage');
+  ok(!!again, `saving a snapshot schedule reads the machine's record again, so its pill shows it at once (${reads - before} read after the press)`);
+});
+
 await section("Destroy on a pool asks for its name typed", async () => {
   const asked = page.dialogs.length;
   page.answers.push(0, { index: 0, text: 'vault' });
@@ -350,8 +380,8 @@ await section("Each share's places on an array taken over", async () => {
     ownMachine = () => ({ id: 'x', reported: { adopted: { mounts: [{ where: '/mnt/disk1' }, { where: '/mnt/cache' }, { where: '/mnt/fast' }] } } });
     // Only the presses under test: the page posts its own things too (its layout).
     postJSON = async (url, body) => { if (/^storage-/.test(body?.action || "")) posted.push(body); else return keepPost(url, body); return { ok: true }; };
-    const n = (storageList || []).find(x => x.name === 'diskbox');
-    const lay = () => { Object.assign(n, { own: true, smb: true, nfs: false, live: true, may_measure: true, mergerfs: true, snapraid: true,
+    // Found each time it is laid: a storage read that lands meanwhile makes the list anew.
+    const lay = () => { const n = (storageList || []).find(x => x.name === 'diskbox'); if (!n) return; Object.assign(n, { own: true, smb: true, nfs: false, live: true, may_measure: true, mergerfs: true, snapraid: true,
       array: { mount: '/mnt/user', mounted: true, adopted: true, policy: 'adopted', data: [{ slot: 1, id: 'ata-A', mounted: true }], parity: [{ slot: 1, id: 'ata-P', mounted: true }],
                moves: [{ share: 'TV Shows', land: 'cache', from: 'cache', to: 'array' }, { share: 'isos', land: 'array', from: '', to: '' }] },
       shares: [{ name: 'TV Shows', path: '/mnt/user/TV Shows', smb: { on: true, guest: true }, nfs: { on: false } }] }); readMoved('storage'); drawPanes(); };
