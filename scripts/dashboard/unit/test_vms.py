@@ -335,6 +335,17 @@ class Controller(unittest.TestCase):
         vms.vm_done({"node": "n1", "spec": {"action": "disk-add", "domain": "bbvm-web-db", "gb": 50}}, "succeeded")
         self.assertEqual([v for v in vms.view() if v["name"] == "db"][0]["disks"], [50])
 
+    def test_a_vm_takes_seven_further_disks(self):
+        # Room for a NAS made in a VM: a pool of several disks and one for
+        # its backups; it was three, and a fourth could not be added.
+        self.new()
+        vms.vm_done({"node": "n1", "spec": {"action": "create", "domain": "bbvm-web-db"}}, "succeeded")
+        for _ in range(7):
+            self.assertTrue(vms.act("user:test", "web", "db", "disk-add", {"gb": 8}).get("ok"))
+            vms.vm_done({"node": "n1", "spec": {"action": "disk-add", "domain": "bbvm-web-db", "gb": 8}}, "succeeded")
+        self.assertEqual(len([v for v in vms.view() if v["name"] == "db"][0]["disks"]), 7)
+        self.assertIn("8 disks already", vms.act("user:test", "web", "db", "disk-add", {"gb": 8})["error"])
+
     def test_who_is_on_a_vm_is_on_its_row_while_it_lasts(self):
         self.new()
         before = vms.rev()

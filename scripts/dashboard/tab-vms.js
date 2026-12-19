@@ -365,7 +365,7 @@ function wireVms(el){
         body.snapshot = name.trim();
       }
       if (action === "disk-grow"){
-        const devs = ["vda", "vdb", "vdc", "vdd"].slice(0, 1 + (v.disks || []).length);
+        const devs = [..."abcdefgh"].map(c => `vd${c}`).slice(0, 1 + (v.disks || []).length);
         const sizes = [v.disk_gb, ...(v.disks || [])];
         const dev = devs.length > 1 ? await ask({text: `Which disk of ${v.name} grows?`,
           choices: devs.map((d, i) => ({label: `${d}, ${sizes[i]} GB`, value: d}))}) : "vda";
@@ -447,7 +447,7 @@ function openNewVm(forProject = ""){
     <details class="vmmore chev"><summary>More: disks, network, screen password, hardware</summary>
       <div class="field">${formBox({fields: [
         formField("vmDisks", "Further disks, GB", `<input id="vmDisks" spellcheck="false" autocomplete="off" placeholder="none">`,
-          {help: "up to three more, each its own virtio disk (vdb, vdc, vdd), comma-separated: 100, 500", wide: true}),
+          {help: "up to seven more, each its own virtio disk (vdb to vdh), comma-separated: 100, 500", wide: true}),
         formField("vmMac", "MAC address", `<input id="vmMac" spellcheck="false" autocomplete="off" placeholder="52:54:00:…">`,
           {help: "kept for good, so a DHCP reservation holds; libvirt picks one when empty"}),
         formField("vmPw", "Screen password", `<input id="vmPw" type="password" maxlength="8" autocomplete="new-password">`,

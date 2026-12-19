@@ -765,7 +765,7 @@ aerie vm start|stop|restart|remove NAME [--force]
 aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-remove NAME SNAP
                    its state saved under a name and gone back to; a running
                    VM's memory is kept too, so a revert lands mid-program
-aerie vm grow NAME [vda|vdb|vdc|vdd] GB | disk-add NAME GB | eject NAME
+aerie vm grow NAME [vda..vdh] GB | disk-add NAME GB | eject NAME
                    a stopped VM's disk made larger or another added, and an
                    installer's ISO taken out of its drive
 aerie vm hardware NAME [--pin 2,3|none] [--share-cpus] [--mem-max 8G|none] [--share PATH|none] [--ro]

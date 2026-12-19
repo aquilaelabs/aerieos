@@ -183,13 +183,13 @@ Once the system is on its disk, **Eject ISO** under More empties the drive
 so it boots from the disk. Making one is a person's: a session has no screen
 to install from, and is refused.
 
-**More** at New VM gives any VM up to three further disks (vdb to vdd), a
+**More** at New VM gives any VM up to seven further disks (vdb to vdh), a
 MAC address kept for good (so a DHCP reservation holds) and the screen's
 password; every disk hands freed space back to the pool (discard) and has
 a serial of its own, the same every boot, for `/dev/disk/by-id`. **Grow
 disk** on a stopped VM makes one of its disks larger, never smaller; the
 partition inside is the system's own to grow. **Add disk** gives a stopped
-VM the next of vdb to vdd, there at its next start.
+VM the next of vdb to vdh, there at its next start.
 
 ## Hardware
 

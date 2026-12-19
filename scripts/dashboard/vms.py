@@ -45,7 +45,9 @@ ISO_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,100}\.iso")
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 MAC_RE = re.compile(r"[0-9a-f][02468ace](:[0-9a-f]{2}){5}")
 VNC_PW_RE = re.compile(r"[A-Za-z0-9._-]{1,8}")
-DISK_DEVS = ("vda", "vdb", "vdc", "vdd")
+# A system disk and seven more: room for a NAS made in a VM (a pool of
+# several disks and one for its backups), well inside what virtio offers.
+DISK_DEVS = tuple(f"vd{c}" for c in "abcdefgh")
 # Room a node keeps for itself: memory beyond what its VMs are given, and
 # disk in the VM pool beyond theirs.
 NODE_KEEP_MB = 2048

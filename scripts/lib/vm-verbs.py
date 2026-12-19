@@ -26,7 +26,7 @@ USAGE = """usage: aerie vm [list]
                  [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "what it is for"
        aerie vm start|stop|restart|remove NAME [--force]
        aerie vm snapshot NAME SNAP [--note "..."] | revert NAME SNAP | snapshot-remove NAME SNAP
-       aerie vm grow NAME [vda|vdb|vdc|vdd] GB | disk-add NAME GB | eject NAME
+       aerie vm grow NAME [vda..vdh] GB | disk-add NAME GB | eject NAME
        aerie vm hardware NAME [--pin 2,3|none] [--share-cpus] [--mem-max 8G|none] [--share PATH|none] [--ro]
        aerie vm autostart NAME on|off
        aerie vm devices [NODE]

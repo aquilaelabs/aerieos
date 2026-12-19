@@ -44,7 +44,9 @@ SHA256_RE = re.compile(r"[0-9a-f]{64}")
 MAC_RE = re.compile(r"[0-9a-f]{2}(:[0-9a-f]{2}){5}")
 # VNC takes a password of eight characters at most.
 VNC_PW_RE = re.compile(r"[A-Za-z0-9._-]{1,8}")
-DISK_DEVS = ("vda", "vdb", "vdc", "vdd")
+# A system disk and seven more: room for a NAS made in a VM (a pool of
+# several disks and one for its backups), well inside what virtio offers.
+DISK_DEVS = tuple(f"vd{c}" for c in "abcdefgh")
 # The marker every domain this agent makes carries, beside its name prefix:
 # libvirt's own <metadata>, so a domain somebody else made is never ours.
 # The namespace of AerieOS's own metadata in a domain's XML, as the first
@@ -961,7 +963,7 @@ class VmsMixin:
         except (TypeError, ValueError):
             gb = 0
         if dev not in DISK_DEVS or not 2 <= gb <= MAX_DISK_GB:
-            job.say("refused: a disk is vda to vdd and a size in GB\n")
+            job.say(f"refused: a disk is {DISK_DEVS[0]} to {DISK_DEVS[-1]} and a size in GB\n")
             return "failed", 64
         if not self._vm_off(job, name, who, "refused: stop the VM first; a disk grows while it is off\n"):
             return "failed", 75
@@ -977,7 +979,7 @@ class VmsMixin:
         return "succeeded", 0
 
     def _vm_disk_add(self, job, spec, name, who):
-        """A further disk on a stopped VM, the next of vdb to vdd."""
+        """A further disk on a stopped VM, the next of vdb to vdh."""
         try:
             gb = int(spec.get("gb") or 0)
         except (TypeError, ValueError):
