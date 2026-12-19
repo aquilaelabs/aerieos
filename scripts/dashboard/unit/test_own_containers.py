@@ -3,6 +3,7 @@ accounts stay off docker, so the root agent runs docker itself, with the
 system's programs alone and its compose files where the job account cannot
 touch them; what a compose reads of the host is put in front of a person, and
 a session's build there waits for one."""
+import contextlib
 import os
 import shutil
 import stat
@@ -108,6 +109,40 @@ class ComposeHere(unittest.TestCase):
         self.assertNotIn("docker", co)
         self.assertEqual(co["cwd"], "/tmp", "a folder that account may enter")
         self.assertIn("/store", co["env"]["PATH"])
+
+    def folders(self, by_root, made_before):
+        # The app's folders: one new, one this agent made for its job
+        # account before (owned by it), one a person's (owned by another).
+        top = tempfile.mkdtemp(dir=self.tmp)
+        new, ours, theirs = (os.path.join(top, "apps", x) for x in ("new", "ours", "theirs"))
+        owner = {}
+        for d in (ours, theirs):
+            os.makedirs(d)
+        owner[ours], owner[theirs] = WHO["user"], 4321
+        real_stat, given = os.stat, []
+        fake_stat = lambda p, *a, **k: type("S", (), {"st_uid": owner.get(p, real_stat(p).st_uid), "st_mode": real_stat(p).st_mode})()  # noqa: E731
+        spec = dict(SPEC, dirs=[new] + ([ours, theirs] if made_before else []),
+                    files={**SPEC["files"], "instance.env": "PUID=1000\nPGID=1000\n"})
+        with mock.patch.object(work.os, "geteuid", lambda: 0), mock.patch.object(work.os, "chown", lambda p, u, g: given.append((p, u, g))), \
+                mock.patch.object(work.os, "stat", fake_stat), mock.patch.object(work, "fs_holds", lambda who: contextlib.nullcontext()):
+            box, job = Box(self.tmp, by_root), Job()
+            self.assertEqual(box.compose(job, spec), ("succeeded", 0))
+        return {os.path.basename(p): (u, g) for p, u, g in given if "/apps/" in p}
+
+    def test_an_apps_folders_are_the_account_it_runs_as(self):
+        # On the own machine: a new folder and one this agent made for its
+        # job account before are the app's; a person's folder is left.
+        self.assertEqual(self.folders(True, True), {"new": (1000, 1000), "ours": (1000, 1000)})
+        # On any other node the job account is a person's, so only the new one moves.
+        self.assertEqual(self.folders(False, True), {"new": (1000, 1000)})
+
+    def test_a_stamped_step_runs_its_docker_alone_here(self):
+        stamped = ["sh", "-c", 'r="$(git -C "$1" rev-parse HEAD 2>/dev/null)" && export AERIE_BUILD_REV="$r"; shift 2; exec "$@"', "sh", self.tmp, "",
+                   "docker", "compose", "-f", "{cdir}/docker-compose.yml", "pull"]
+        box, job = Box(self.tmp, True), Job()
+        self.assertEqual(box.compose(job, dict(SPEC, plan=[{"name": "pulling", "argv": stamped, "env": {}}])), ("succeeded", 0))
+        self.assertEqual(job.execs[0]["argv"][:2], ["docker", "compose"])
+        self.assertTrue(job.execs[0]["docker"])
 
     def test_any_other_node_is_as_it_was(self):
         box, job = self.run_it(False)

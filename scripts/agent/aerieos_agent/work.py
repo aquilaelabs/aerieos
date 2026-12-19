@@ -209,6 +209,16 @@ class WorkMixin:
                 if not had and (runs or who):
                     with contextlib.suppress(OSError):
                         os.chown(d, *(runs or (who["user"], who["group"])))
+                # One there already that this agent made for its job account
+                # before it knew whose it was (that account owns it) is
+                # handed on too, on the controller's own machine alone, where
+                # that account is AerieOS's own and owns no person's files;
+                # elsewhere it is a person's account, and their folder.
+                elif by_root and had and runs and who and (runs[0], runs[1]) != (who["user"], who["group"]):
+                    with contextlib.suppress(OSError):
+                        if os.stat(d).st_uid == who["user"]:
+                            os.chown(d, *runs)
+                            job.say(f"bind directory {d} given to {runs[0]}:{runs[1]}, the account the container runs as\n")
                 job.say(f"bind directory {d}" + (" (already there, left as it is)" if had else "") + "\n")
             except OSError as e:
                 # A bind source this machine cannot make. Whether that ends
