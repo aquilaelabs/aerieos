@@ -6336,6 +6336,22 @@ def reshare_due(nid, rep):
         os.replace(tmp, f)
 
 
+def twins_retired(nid, rep):
+    """This machine's own node, saying hello with its fingerprint of
+    /etc/machine-id: any other record of the controller's own machine with
+    the same fingerprint is one a restore made before it took its record
+    back (move._same_machine) left beside it, which no agent answers for.
+    Retired, as Remove does, so no page picks it for the machine and says
+    the machine is not answering."""
+    m = str(rep.get("machine") or "")
+    if not m:
+        return
+    for o in node_list():
+        if o["id"] != nid and own_machine(o) and o.get("state") != "retired" \
+                and str((o.get("reported") or {}).get("machine") or "") == m:
+            node_state("system", o["id"], "retired")
+
+
 def hello(nid, census, addr, version="", digest="", running=None, keep=None, rotates=False, back=None):
     """The agent on connect: refresh the census, record the version it is
     running, and answer with what the controller expects of it: the
@@ -6419,6 +6435,7 @@ def hello(nid, census, addr, version="", digest="", running=None, keep=None, rot
     # ...and a restored own machine's shares, served again (reshare_due).
     if own_machine(n):
         reshare_due(nid, rep)
+        twins_retired(nid, rep)
     # The id this machine's system pool is marked with, kept in the state
     # once the pool is set so a backup carries it.
     st = rep.get("os_stick") or {}

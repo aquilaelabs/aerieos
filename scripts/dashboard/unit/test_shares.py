@@ -400,6 +400,27 @@ class TheController(unittest.TestCase):
                 nodes.reshare_due("n_was", {"shares": []})
         self.assertFalse(os.path.exists(f))
 
+    def test_a_second_record_of_this_machine_is_retired_at_its_hello(self):
+        # A restore from before the machine took its record back left two:
+        # at the live one's hello, the other own record with its fingerprint
+        # is retired; another machine's, a node of no fingerprint and one
+        # already retired are left.
+        import nodes
+        nodes.configure(state=tempfile.mkdtemp())
+        own = {"kind": "agent", "config": {"own": True}, "state": "online"}
+        rows = [{**own, "id": "n_live", "reported": {"machine": "abc"}},
+                {**own, "id": "n_twin", "reported": {"machine": "abc"}},
+                {**own, "id": "n_gone", "state": "retired", "reported": {"machine": "abc"}},
+                {**own, "id": "n_blank", "reported": {}},
+                {**own, "id": "n_far", "config": {}, "reported": {"machine": "abc"}},
+                {**own, "id": "n_else", "reported": {"machine": "xyz"}}]
+        done = []
+        with mock.patch.object(nodes, "node_list", lambda all=False: rows), \
+                mock.patch.object(nodes, "node_state", lambda who, nid, st: done.append((who, nid, st)) or {"ok": True}):
+            nodes.twins_retired("n_live", {"machine": "abc"})
+            nodes.twins_retired("n_live", {})
+        self.assertEqual(done, [("system", "n_twin", "retired")])
+
 
 if __name__ == "__main__":
     unittest.main()
