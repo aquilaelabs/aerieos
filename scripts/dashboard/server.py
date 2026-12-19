@@ -13666,6 +13666,9 @@ class Handler(BaseHTTPRequestHandler):
         if self._refused("clusters-read"):
             return None
         who = self._who()
+        # What runs on each is asked again where it is older than a minute,
+        # and the page redraws as the answers land.
+        clusters.refresh_stale()
         got = clusters.listing()
         got["clusters"] = [c for c in got["clusters"] if not users.may_instance(who, "clusters-read", c["id"])]
         for c in got["clusters"]:

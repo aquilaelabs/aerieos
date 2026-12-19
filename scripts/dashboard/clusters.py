@@ -247,6 +247,36 @@ def test(cid):
     return {"ok": not facts["error"], "cluster": _row(cid, d[cid]), **({"error": facts["error"]} if facts["error"] else {})}
 
 
+# What runs on a cluster changes with every deploy: the page reading one
+# whose facts are older than this asks it again, in the background, and
+# redraws when they land (the record's revision moves).
+FRESH_S = 60
+_asking = set()
+
+
+def refresh_stale(max_age=FRESH_S, now=None):
+    """Each cluster whose facts are older than `max_age` asked again in a
+    thread of its own, one ask a cluster at a time; the ids started."""
+    now = time.time() if now is None else now
+    started = []
+    for cid, c in _load().items():
+        at = (c.get("facts") or {}).get("at") or 0
+        with _lock:
+            if now - at < max_age or cid in _asking:
+                continue
+            _asking.add(cid)
+
+        def ask(cid=cid):
+            try:
+                test(cid)
+            finally:
+                with _lock:
+                    _asking.discard(cid)
+        threading.Thread(target=ask, name=f"cluster-{cid}", daemon=True).start()
+        started.append(cid)
+    return started
+
+
 def cert_ends(pem):
     """When a client certificate stops being good, as seconds since the
     epoch, or 0 where it is not one this can read."""

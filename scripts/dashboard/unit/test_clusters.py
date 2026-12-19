@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -154,6 +155,25 @@ class Kept(unittest.TestCase):
             {"kind": "daemonset", "name": "log", "ready": 2, "desired": 3}]})
         self.assertEqual(ns["theirs"]["workloads"], [{"kind": "statefulset", "name": "db", "ready": 1, "desired": 1}])
         self.assertEqual(ns["default"]["workloads"], [], "a namespace with nothing in it says nothing runs")
+
+    def test_the_page_reading_a_stale_cluster_asks_it_again(self):
+        # Added with nothing running; something deployed since; the page's
+        # read a minute on asks again in the background, and its record
+        # says what runs now. A fresh one is not asked.
+        cid = clusters.add(kubeconfig(self.url, "    token: good\n"), "lab", "ada")["cluster"]["id"]
+        self.assertEqual(clusters.refresh_stale(), [], "just asked")
+        runs = {"/apis/apps/v1/deployments": {"items": [{"metadata": {"name": "web", "namespace": "shop-staging"},
+                                                         "spec": {"replicas": 1}, "status": {"readyReplicas": 1}}]},
+                "/apis/apps/v1/statefulsets": {"items": []}, "/apis/apps/v1/daemonsets": {"items": []}}
+        Stub.answers.update(runs)
+        self.addCleanup(lambda: [Stub.answers.pop(k) for k in runs])
+        self.assertEqual(clusters.refresh_stale(now=time.time() + 61), [cid])
+        for _ in range(100):
+            ns = {n["name"]: n for n in clusters.listing()["clusters"][0]["facts"]["namespaces"]}
+            if ns["shop-staging"].get("workloads"):
+                break
+            time.sleep(0.05)
+        self.assertEqual([w["name"] for w in ns["shop-staging"]["workloads"]], ["web"])
 
     def test_a_credential_the_cluster_refuses_is_not_kept(self):
         r = clusters.add(kubeconfig(self.url, "    token: wrong\n"), "lab", "ada")
