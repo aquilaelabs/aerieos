@@ -64,5 +64,18 @@ class Stamp(unittest.TestCase):
         self.assertEqual(work.head_of(tempfile.mkdtemp()), "")
 
 
+class RunsAs(unittest.TestCase):
+    # A bind folder a compose step makes is the container's account's where
+    # its env names one (an app's Runs as), not the job account's, which the
+    # app could not write: Jellyfin on an own machine stopped at /config/log.
+    def test_the_env_names_the_account(self):
+        env = lambda s: {"files": {"instance.env": s}}  # noqa: E731
+        self.assertEqual(work.runs_as(env("DATA=/x\nPUID=1000\nPGID=1000\nTZ=UTC\n")), (1000, 1000))
+        self.assertEqual(work.runs_as(env("PUID='568'\n")), (568, 568))
+        for s in ("", "TZ=UTC\n", "PUID=0\nPGID=0\n", "PUID=abc\n", "PUID=1000\nPGID=x\n", "PUID=99999999999\n"):
+            self.assertIsNone(work.runs_as(env(s)), s)
+        self.assertIsNone(work.runs_as({}))
+
+
 if __name__ == "__main__":
     unittest.main()

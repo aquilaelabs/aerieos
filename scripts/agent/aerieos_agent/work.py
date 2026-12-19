@@ -94,6 +94,22 @@ def head_of(tree):
     return ""
 
 
+def runs_as(spec):
+    """(uid, gid) an instance's env names its container to run as (PUID and
+    PGID, as an app's Runs as writes them), or None: numbers alone, and
+    never root's."""
+    vals = {}
+    for line in str((spec.get("files") or {}).get("instance.env") or "").splitlines():
+        k, eq, v = line.partition("=")
+        if eq and k.strip() in ("PUID", "PGID"):
+            vals[k.strip()] = v.strip().strip("'\"")
+    u = vals.get("PUID", "")
+    g = vals.get("PGID", u)
+    if not (u.isdigit() and g.isdigit()) or int(u) == 0 or int(g) == 0 or int(u) > 4294967294 or int(g) > 4294967294:
+        return None
+    return int(u), int(g)
+
+
 def unstamped(argv, env):
     """A step run by the root agent, which runs docker and nothing else:
     the controller's stamp before it is done here instead (the commit read
@@ -186,9 +202,13 @@ class WorkMixin:
                 # the containers that owned it.
                 had = os.path.isdir(d)
                 os.makedirs(d, exist_ok=True)
-                if who and not had:
+                # ...to the account the container runs as, where its env
+                # names one (an app's Runs as) and this agent may give it:
+                # the job account's folder was one the app could not write.
+                runs = runs_as(spec) if os.geteuid() == 0 else None
+                if not had and (runs or who):
                     with contextlib.suppress(OSError):
-                        os.chown(d, who["user"], who["group"])
+                        os.chown(d, *(runs or (who["user"], who["group"])))
                 job.say(f"bind directory {d}" + (" (already there, left as it is)" if had else "") + "\n")
             except OSError as e:
                 # A bind source this machine cannot make. Whether that ends
