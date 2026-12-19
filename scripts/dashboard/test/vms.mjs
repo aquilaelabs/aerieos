@@ -375,7 +375,13 @@ await call('/api/prefs', { project: 'alpha', makevms: 'deny' });
 // Remove asks, says what goes, and its job's success takes the record.
 page.dialogs.length = 0;
 await page.evaluate(async () => { await loadVms(); });
-await page.click('.vmtab [data-vm-key="alpha/db"] .actbar .more > button, .vmtab [data-vm-key="alpha/db"] [data-more]').catch(() => {});
+await page.click('.vmtab [data-vm-key="alpha/db"] .actbar .more > button');
+const vmMenu = await page.evaluate(() => { const m = document.querySelector('.vmtab [data-vm-key="alpha/db"] .actbar .more > .actmenu');
+  return { open: !!m && !m.hidden, items: m ? [...m.querySelectorAll('button')].map(b => b.textContent.trim()) : [] }; });
+// Its page wired none of its menus, so the ⋯ opened nothing and Restart,
+// Force stop and Remove were out of reach.
+ok(vmMenu.open && vmMenu.items.length > 0, `a VM's ⋯ opens its menu (${JSON.stringify(vmMenu)})`);
+await page.keyboard.press('Escape');
 const removed = await page.evaluate(async () => (await postJSON('/api/vms', { action: 'remove', project: 'alpha', name: 'db' })));
 ok(removed.ok, 'Remove queues its vm job');
 for (let i = 0; i < 4; i++){

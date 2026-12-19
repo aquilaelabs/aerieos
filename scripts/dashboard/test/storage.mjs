@@ -283,6 +283,31 @@ await section("A pool's meter says what can be stored, not its raw size", async 
      `a pool's meter counts what its datasets can hold, not zpool's raw size (${got.text}; ${got.room} not ${got.raw})`);
 });
 
+await section("A row's ⋯ opens its menu and keeps it open", async () => {
+  // A snapshot's Roll back is under its row's ⋯: the page's click listener
+  // shut a row's menu on the same press that opened it. The machine's
+  // answer carries a snapshot, so every redraw draws its row.
+  await page.route('**/api/storage', async r => {
+    const res = await r.fetch(); const j = await res.json();
+    (j.nodes || []).forEach(n => { if (n.name === 'diskbox') Object.assign(n, { own: true, zfs: true, live: true, may_measure: true,
+      pools: [{ name: 'vault', health: 'online', size_mb: 100, alloc_mb: 10, free_mb: 90, vdevs: [] }],
+      snapshots: { vault: { count: 1, used_mb: 0, kinds: {}, newest: [{ name: 'manual-1', at: 1797640000 }] } } }); });
+    return r.fulfill({ json: j });
+  });
+  await page.evaluate(() => { openStorageTab(); loadStorage?.(); });
+  const sel = '.storagetab .stsnap[data-snap="manual-1"] .more > button';
+  await page.waitForSelector(sel, { state: 'attached', timeout: 15000 });
+  await page.evaluate(s => { const d = document.querySelector(s)?.closest('details'); if (d && !d.open) d.querySelector(':scope > summary').click(); }, sel);
+  await page.click(sel);
+  await page.waitForTimeout(300);
+  const got = await page.evaluate(s => { const m = document.querySelector(s)?.nextElementSibling;
+    const rb = m?.querySelector('[data-stsnap="rollback"]');
+    return { open: m ? !m.hidden : false, rollback: !!rb && rb.getClientRects().length > 0 }; }, sel);
+  await page.unroute('**/api/storage');
+  ok(got.open && got.rollback, `a row's ⋯ opens its menu, Roll back in it, and the press does not shut it again (${JSON.stringify(got)})`);
+  await page.keyboard.press('Escape');
+});
+
 await section("Destroy on a pool asks for its name typed", async () => {
   const asked = page.dialogs.length;
   page.answers.push(0, { index: 0, text: 'vault' });

@@ -1025,13 +1025,13 @@ function actMore(items, always = false, {glyph = DOTS, said = "More", title = "t
       title="${esc(title)}"${dead ? " disabled" : ""}>${glyph}</button>
     <div class="actmenu" hidden role="menu">${have.join("")}</div></span>`;
 }
-function wireMore(root){
-  root.querySelectorAll(".actbar .more > button, .acts .more > button").forEach(b => b.onclick = () => {
+function wireMore(root, unwired = false){
+  root.querySelectorAll(".actbar .more > button, .acts .more > button").forEach(b => (unwired && b.onclick) || (b.onclick = () => {
     const m = b.nextElementSibling;
     const open = m.hidden;
     closeMore();
     if (open){ m.hidden = false; b.setAttribute("aria-expanded", "true"); floatAt(m, b); }
-  });
+  }));
 }
 // A menu over the page, never inside what holds its button
 // (a card's ⋯ in Archived was cut off at the fold's foot): at a desk

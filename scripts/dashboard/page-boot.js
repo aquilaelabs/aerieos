@@ -260,7 +260,10 @@ function bootMoreMenus(){
   // A menu with a box to type in (the Git view's branch picker) keeps a press
   // in its box, and its opener ([data-menuopen]) opens and shuts it itself.
   document.addEventListener("click", e => {
-    if (!e.target.closest(".actbar .more > button, [data-menuopen], .actmenu input")) closeMore();
+    // The buttons wireMore opens a menu from, a row's (.acts) as well as a
+    // bar's: left out, a row's ⋯ opened its menu and this shut it on the
+    // same press (a snapshot's Roll back could not be reached).
+    if (!e.target.closest(".actbar .more > button, .acts .more > button, [data-menuopen], .actmenu input")) closeMore();
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeMore(); });
   document.addEventListener("scroll", floatSoon, {capture: true, passive: true});
