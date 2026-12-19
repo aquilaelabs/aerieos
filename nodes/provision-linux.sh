@@ -3115,6 +3115,27 @@ account_users_go() {
     say "the accounts' own users are gone"
 }
 
+# The shares AerieOS served, no longer served: each named the accounts'
+# users, which go with it (account_users_go), so a share left behind was a
+# door nobody could open, and a controller installed here again read it as
+# its own, done, under an account that no longer exists. Its files are
+# emptied, not removed, so the Samba include and the feature stay as they
+# were; the folders and everything in them stay.
+shares_config_go() {
+    local s f any=0
+    for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do
+        for f in "/etc/samba/smb.conf.d/$s.conf" "/etc/exports.d/$s.exports"; do
+            [ -s "$f" ] || continue
+            : > "$f"; any=1
+        done
+        rm -f "/etc/samba/$s-users.map"
+    done
+    [ "$any" = 1 ] || return 0
+    if have smbcontrol; then smbcontrol smbd reload-config >/dev/null 2>&1 || true; fi
+    if have exportfs; then exportfs -ra >/dev/null 2>&1 || true; fi
+    say "the shares are no longer served; their folders and what is in them stay"
+}
+
 # uninstall: take AerieOS's software off this machine and leave the rest.
 # What goes is what provision-linux.sh put here for AerieOS alone: the
 # agent and its unit, the session-ports rule, the two accounts and their
@@ -3162,8 +3183,9 @@ cmd_uninstall() {
     done
     say "uninstall AerieOS from this machine"
     printf '   goes:  the agent and its unit, the session firewall rules and the sessions'"'"' own networks,\n'
-    printf '          the account%s %s with their homes (those AerieOS made), each person'"'"'s own user, /etc/aerieos, and this tool\n' \
+    printf '          the account%s %s with their homes (those AerieOS made), each person'"'"'s own user, /etc/aerieos, and this tool,\n' \
         "${session_user:+s}" "${DOCKER_USER}${session_user:+ and ${session_user}}"
+    printf '          and the serving of the shares AerieOS made (their folders stay)\n'
     [ "$stores" = 1 ] && printf '   also:  the stores on this disk (%s), /workspace, /var/lib/aerieos\n' "${store_dirs:- none}"
     [ "$configured" = 1 ] && printf '   also:  the mounts AerieOS used (%s), the runners, the GPU display\n' "${mounts:- none}"
     [ "$doors" = 1 ] && printf '   also:  cloudflared and its token, Tailscale'"'"'s login, the port 22 rule, the hosting firewall, the nginx container\n'
@@ -3297,6 +3319,7 @@ cmd_uninstall() {
     done
     have systemctl && systemctl daemon-reload >/dev/null 2>&1 || true
     say "removing the accounts and their homes"
+    shares_config_go
     account_users_go
     for u in "$session_user" "$DOCKER_USER"; do
         account_goes "$u" say || continue

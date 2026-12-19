@@ -146,6 +146,36 @@ groupdel() { echo "groupdel $*" >> "$D/ran"; }
         self.assertFalse([x for x in ran if x.startswith("pdbedit")])
         self.assertEqual(len([x for x in ran if x.startswith("userdel")]), 2)
 
+    def test_the_shares_it_served_are_no_longer_served_and_their_folders_stay(self):
+        # Left behind, each named an account's user that went with the
+        # uninstall, and a controller installed again read them as its own.
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        etc = os.path.join(d, "etc")
+        for sub in ("samba/smb.conf.d", "exports.d"):
+            os.makedirs(os.path.join(etc, sub))
+        files = {"samba/smb.conf.d/aerieos.conf": "[Media]\n    path = /mnt/tank/media\n    valid users = bbu-0123abcd\n",
+                 "exports.d/aerieos.exports": "/mnt/tank/media 10.0.0.5(rw,sync)\n",
+                 "samba/aerieos-users.map": "bbu-0123abcd = \"ann\"\n",
+                 "samba/smb.conf": "[global]\ninclude = /etc/samba/smb.conf.d/aerieos.conf\n"}
+        for name, body in files.items():
+            with open(os.path.join(etc, name), "w", encoding="utf-8") as f:
+                f.write(body)
+        src = core()
+        a = src.index("shares_config_go() {")
+        fn = src[a:src.index("\n}\n", a) + 3].replace("/etc/", etc + "/")
+        tools = 'say() { echo "said: $*"; }\nhave() { true; }\nsmbcontrol() { echo "smbcontrol $*" >> "$D/ran"; }\nexportfs() { echo "exportfs $*" >> "$D/ran"; }\n'
+        r = subprocess.run(["bash", "-c", "set -euo pipefail\nPRODUCT_SLUG=aerieos\nPRODUCT_EARLIER_SLUGS=\n" + tools + fn + "shares_config_go"],
+                           capture_output=True, text=True, timeout=30, check=False, env={**os.environ, "D": d})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        read = lambda n: open(os.path.join(etc, n), encoding="utf-8").read()  # noqa: E731
+        self.assertEqual((read("samba/smb.conf.d/aerieos.conf"), read("exports.d/aerieos.exports")), ("", ""))
+        self.assertFalse(os.path.exists(os.path.join(etc, "samba/aerieos-users.map")))
+        self.assertIn("include = /etc/samba/smb.conf.d/aerieos.conf", read("samba/smb.conf"), "the include stays with the feature")
+        self.assertEqual(open(os.path.join(d, "ran"), encoding="utf-8").read().split("\n")[:2], ["smbcontrol smbd reload-config", "exportfs -ra"])
+        self.assertIn("their folders and what is in them stay", r.stdout)
+        self.assertLess(uninstall().index("    shares_config_go\n"), uninstall().index("    account_users_go\n"))
+
     def test_the_uninstall_takes_them_and_what_the_agent_left_beside_its_unit(self):
         text = uninstall()
         self.assertEqual(text.count("    account_users_go\n"), 1)
