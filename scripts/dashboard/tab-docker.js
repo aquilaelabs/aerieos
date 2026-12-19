@@ -1728,6 +1728,7 @@ let cApps = null;
 let cAppRoots = [];       // the node's pools and shares a folder field suggests
 let cAppRootsAt = null;   // ...read for this node
 let cAppRouters = [];     // the model routers a router field can be given a key at
+let cAppRunsAs = "";     // the account an app is offered to run as on the node: its shares' on the controller's own machine
 let cAppWant = "";        // the app the Library asked New container to open on
 let cAppCur = null;       // the app on the panel: the Library's, or a container's own copy on Configure
 let cAppHand = false;     // its definition was edited by hand, so its panel no longer applies
@@ -1745,7 +1746,7 @@ function openNewContainerApp(id, node = ""){
 async function loadNasApps(node = "", fresh = false){
   if (fresh || !cApps || cAppRootsAt !== node) await reading("nasapps", async () => {
     const j = await getJSON("/api/nasapps" + (node ? "?node=" + encodeURIComponent(node) : ""));
-    cApps = j.apps || []; cAppRoots = j.roots || []; cAppRootsAt = node; cAppRouters = j.routers || [];
+    cApps = j.apps || []; cAppRoots = j.roots || []; cAppRootsAt = node; cAppRouters = j.routers || []; cAppRunsAs = j.runs_as || "";
     cAppTaken = j.taken || {names: [], ports: [], apps: []};
   });
   return cApps;
@@ -1830,7 +1831,7 @@ function cAppDraw(a, vals = null){
   const start = f => !fresh ? (v[f.var] ?? (f.kind === "folder" ? "" : f.default ?? ""))
     : f.kind === "folder" ? (f.default && cAppFolders(f)[0] || "") : f.kind === "router" ? (cAppRouters[0]?.node || "")
     : f.kind === "port" ? cAppFreePort(f.default, given) : f.default ?? "";
-  const ids = v.PUID !== undefined ? `${v.PUID}:${v.PGID ?? v.PUID}` : "1000:1000";
+  const ids = v.PUID !== undefined ? `${v.PUID}:${v.PGID ?? v.PUID}` : cAppRunsAs || "1000:1000";
   const tz = v.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   drawHTML($("cAppFields"), (a.fields || []).map((f, i) => cAppFieldHtml(f, start(f), i)).join("")
     + (own.includes("PUID") || own.includes("PGID") ? formField("cAppIds", "Runs as", `<input id="cAppIds" value="${esc(ids)}" autocomplete="off" spellcheck="false">`,

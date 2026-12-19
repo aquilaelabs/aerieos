@@ -14366,7 +14366,12 @@ class Handler(BaseHTTPRequestHandler):
         # ...and the model routers a router field can be given a key at,
         # and the names and the node's ports the containers already
         # made hold, so another of the same app is offered its own.
+        # ...and, on the controller's own machine, the account its shares'
+        # folders are, which an app is offered to run as there: the node's
+        # own accounts are no person's, and 1000 may be nobody at all.
+        ids = ((n or {}).get("reported") or {}).get("share_ids") if n and nodes.own_machine(n) else None
         return self._json({"apps": nasapps.catalog(), "roots": roots, "routers": router.routers(),
+                           "runs_as": f"{ids[0]}:{ids[1]}" if ids else "",
                            "taken": containers.apps_held(nid if nid and not why else "")})
 
     def _nasapps(self, req):

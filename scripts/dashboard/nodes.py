@@ -1974,7 +1974,11 @@ def _c_disks(c, out):
 
 
 def _c_shares(c, out):
-    # ...and its shares: a name, a path, SMB's and NFS's halves.
+    # ...and its shares: a name, a path, SMB's and NFS's halves; and the
+    # account their folders are, two ids.
+    ids = c.get("share_ids")
+    if isinstance(ids, list) and len(ids) == 2 and all(isinstance(i, int) and not isinstance(i, bool) and 0 < i < 4294967295 for i in ids):
+        out["share_ids"] = ids
     if isinstance(c.get("shares"), list):
         sw = lambda v, n: re.sub(r"[^\w .,:/()*@+-]", "", str(v or ""))[:n]  # noqa: E731
         out["shares"] = []
@@ -2727,7 +2731,7 @@ CENSUS = (
     (("store_noexec",), _c_store_noexec),
     (("features",), _c_features),
     (("disks",), _c_disks),
-    (("shares",), _c_shares),
+    (("shares", "share_ids"), _c_shares),
     (("pools",), _c_pools),
     (("pools_importable",), _c_pools_importable),
     (("snapshots",), _c_snapshots),

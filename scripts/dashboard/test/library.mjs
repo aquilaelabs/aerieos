@@ -420,6 +420,14 @@ if (await page.$('.doc .librarytab [data-libkind="app"][data-libact="install"]')
   // stored word for its own packs is aerie, never shown as it is stored.
   const tier = await page.evaluate(() => { cAppDraw({...cAppCur, tier: 'aerie'}); return document.querySelector('#cAppHead .pill')?.textContent || ''; });
   ok(tier === 'packaged by aerie', `...its tier pill says the card's words for the catalog's own (${tier})`);
+  // Runs as starts at the account the node's shares are, where the server
+  // names one (the controller's own machine), so the app reads what is put
+  // in them; elsewhere at 1000:1000.
+  const runs = await page.evaluate(() => { const was = cAppRunsAs, at = {};
+    cAppRunsAs = '65534:65534'; cAppDraw({...cAppCur, own: ['PUID', 'PGID']}); at.own = $('cAppIds')?.value;
+    cAppRunsAs = ''; cAppDraw({...cAppCur, own: ['PUID', 'PGID']}); at.other = $('cAppIds')?.value;
+    cAppRunsAs = was; cAppDraw(cAppCur); return at; });
+  ok(runs.own === '65534:65534' && runs.other === '1000:1000', `...and Runs as starts at the shares' account where the node names one (${JSON.stringify(runs)})`);
   // Create lands on the Docker page, where the new row and its Build are,
   // not on the Library the panel was opened from (the server's answer stubbed).
   await page.evaluate(() => { for (const e of document.querySelectorAll('#cAppFields input')) if (!e.value) e.value = '/mnt/x'; });

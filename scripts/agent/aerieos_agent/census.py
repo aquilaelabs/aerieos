@@ -51,7 +51,7 @@ from . import storage
 from . import vmhw
 from .disks import disks_now
 from .osimage import install_medium, kept_boot, kept_list, os_release, stick_status
-from .shares import shares_now
+from .shares import _nobody_ids, shares_now
 from .pools import importable_now, pools_now, snapshots_now
 from .array import array_now
 from .adopt import adopted_now, apps_now
@@ -461,6 +461,9 @@ def census(state):
         "disks": disks_now(),
         # ...and its shares, as AerieOS's own files say them.
         "shares": shares_now(),
+        # ...and the account its shares' folders are, which an app run on
+        # this machine is offered to run as, so it reads what is put there.
+        "share_ids": list(_nobody_ids()),
         # ...and its ZFS pools, as zpool says them.
         "pools": pools_now(),
         # ...and the pools on its disks another machine made, not imported here.
