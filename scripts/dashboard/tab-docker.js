@@ -1270,7 +1270,13 @@ async function dmAction(project, instance, act, btn, at = {}){
       + (dmBlind(list)
           ? `Docker is not answering, so it is not taken down; only the row goes. `
           : `It is taken down first. `)
-      + `Its env file and data stay for a remake.`)) return;
+      // ...and what stays, which differs by kind: a space's instance keeps
+      // its env and data; one made from an app keeps its settings for New
+      // container on that app; one written by hand keeps only its folders.
+      + (() => { const r = (list?.instances || []).find(d => d.project === project && d.instance === instance) || {};
+          return r.source !== "file" ? `Its env file and data stay for a remake.`
+            : r.app ? `Its folders stay, and its settings are kept: New container on ${r.app} makes it again as it was.`
+            : `Its compose file and env go; the folders it wrote to stay.`; })())) return;
   let ack = "", beside = "";
   if (act === "up" || act === "rebuild"){
     // The full state for this one instance, asked now rather than computed
@@ -2411,7 +2417,7 @@ function dmRowsHtml(ins, job, blind, list = dockerList){
           // Live while a job runs: the server queues it behind that one.
           !mayDocker() ? "" : `<button type="button" class="danger" data-dm="remove" ${
             going === "remove" ? "disabled" : ""}
-            title="take it down and drop it from this list; its env and data stay for a remake">Remove</button>`])}
+            title="take it down and drop it from this list">Remove</button>`])}
         </div>
         </div>
         ${

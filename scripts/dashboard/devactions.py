@@ -993,7 +993,7 @@ def _remove_records(project, instance):
     and the agent's completion hook, so the two cannot drift on which of a
     container's traces survive it."""
     if devapp.is_file_source(project, instance):
-        devapp.forget_container(project)
+        devapp.forget_container(project, keep_app_env=True)
         devapp._bump()
         # ...and a key of its own at a model router goes with it,
         # asked behind the remove: one the router misses goes at its

@@ -29,5 +29,33 @@ class Kept(unittest.TestCase):
         self.assertEqual(self.kept(["jellyfin"], used=("jellyfin",)), {})
 
 
+class Remove(unittest.TestCase):
+    # Remove keeps the env of one made from an app, which its remake reads;
+    # one written by hand, and a create that failed, lose theirs as before.
+    def forget(self, from_app, keep):
+        import tempfile
+        from pathlib import Path
+        d = Path(tempfile.mkdtemp())
+        cdir, env = d / "containers" / "jellyfin", d / "devenv" / "jellyfin.env"
+        cdir.mkdir(parents=True)
+        env.parent.mkdir()
+        env.write_text("PUID=1000\n")
+        if from_app:
+            (cdir / containers.APP_FILE).write_text("{}")
+        dv = containers.devapp
+        with mock.patch.object(dv, "containers_dir", lambda n: d / "containers" / n), \
+                mock.patch.object(dv, "env_path", lambda n, i="main": d / "devenv" / f"{n}.env"), \
+                mock.patch.object(dv, "_load", lambda: {"jellyfin": {}}), mock.patch.object(dv, "write_json", lambda *a: None):
+            dv.forget_container("jellyfin", keep_app_env=keep)
+        return cdir.exists(), env.exists()
+
+    def test_an_apps_env_stays_for_its_remake(self):
+        self.assertEqual(self.forget(True, True), (False, True))
+
+    def test_a_written_ones_env_and_a_failed_creates_go(self):
+        self.assertEqual(self.forget(False, True), (False, False))
+        self.assertEqual(self.forget(True, False), (False, False))
+
+
 if __name__ == "__main__":
     unittest.main()

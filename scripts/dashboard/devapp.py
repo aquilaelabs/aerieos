@@ -3230,8 +3230,13 @@ def _overview_here(picked):
 PENDING_S = 120                  # how long a container being checked stays unlisted
 
 
-def forget_container(name):
+def forget_container(name, keep_app_env=False):
     """Drop the record and the files. Only ever for one this wrote.
+
+    With `keep_app_env` (Remove's), one made from an app keeps its env:
+    New container on that app starts its remake from it
+    (containers.kept_settings), so the remade one runs as the account that
+    owns the data it finds, which stays too.
 
     Including the env, which it did not before. For a PROJECT's instance
     Remove deliberately keeps the env and the data (the promise is that
@@ -3243,6 +3248,8 @@ def forget_container(name):
 
     Returns the env files it removed, for the log.
     """
+    # Made from an app: its record beside the compose file (containers.APP_FILE).
+    from_app = keep_app_env and (containers_dir(name) / "app.json").is_file()
     with _lock:
         d = _load()
         if name in d:
@@ -3254,7 +3261,7 @@ def forget_container(name):
         pass
     gone = []
     f = env_path(name, MAIN)
-    if f.is_file():
+    if f.is_file() and not from_app:
         with contextlib.suppress(OSError):
             f.unlink()
             gone.append(f.name)
