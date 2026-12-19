@@ -543,7 +543,7 @@ function setupDiskPlan(disks, {lose = 1, layout = ""} = {}){
 // What the step has been told, for this page's life: how many disks may
 // fail, an Advanced layout, the disks holding something a person said to
 // use, and the storage read it draws from (the own machine's row).
-const setupDisks = {lose: 1, layout: "", use: new Set(), adv: false, own: null, at: 0, made: false, why: ""};
+const setupDisks = {lose: 1, layout: "", use: new Set(), adv: false, own: null, at: 0, made: false, why: "", shareWhy: ""};
 function setupDisksLoad(){
   return reading("setup.disks", async () => {
     setupDisks.at = Date.now();
@@ -625,7 +625,9 @@ function setupSharesCard(num){
     `<p>A share is a folder on your pool. It stays on this machine until you export it, and then other computers open it over the network, like a NAS's. Skip this if you do not want any: the Storage page makes them any time.</p>
      <div class="setshares"><label class="ndcap"><input type="checkbox" data-setsharename="Media" checked> Media</label>
        <label class="ndcap"><input type="checkbox" data-setsharename="Backups" checked> Backups</label></div>
-     <label class="ndcap"><input type="checkbox" id="setShareExport"> Export them, so <b>${esc(me)}</b> can open them, with the same name and password as here</label>`,
+     <label class="ndcap"><input type="checkbox" id="setShareExport"> Export them, so <b>${esc(me)}</b> can open them, with the same name and password as here${
+       n.smb ? "" : " (this installs Samba, the sharing service, on this machine first)"}</label>
+     ${setupDisks.shareWhy ? `<div class="sub bad setwhy">${esc(setupDisks.shareWhy)}</div>` : ""}`,
     `<button type="button" data-setshares>Make these shares</button>`, "optional");
 }
 
@@ -696,10 +698,26 @@ function wireSetupDisks(el){
     const names = [...el.querySelectorAll("[data-setsharename]:checked")].map(c => c.dataset.setsharename);
     const exported = !!el.querySelector("#setShareExport")?.checked;
     if (!names.length){ unbusy(sh, "Make these shares"); return notify("tick a share to make, or leave this step", true); }
-    const why = await setupInTurn(names.map(name => ({action: "storage-share", id: n.node, share: "set", name, path: `${base}/${name.toLowerCase()}`,
+    setupDisks.shareWhy = "";
+    let why = "";
+    // An export needs Samba, which a system of its own does not carry until
+    // the Shares feature is installed: it is installed first, in the same
+    // press, as Make it does the storage tools, and the shares wait for the
+    // machine to say so, since the server reads that before making one.
+    if (exported && !n.smb){
+      why = await setupInTurn([{action: "feature", id: n.node, feature: "shares", op: "install"}], sh, "Installing Samba");
+      for (let t = 0; !why && t < 60; t++){
+        const me = ((await getJSON("/api/storage")).nodes || []).find(x => x.own);
+        if (me?.smb) break;
+        if (t === 59) why = "Samba was installed and the machine has not said so yet: press Make these shares again in a minute";
+        await new Promise(r => setTimeout(r, 3000));
+      }
+    }
+    if (!why) why = await setupInTurn(names.map(name => ({action: "storage-share", id: n.node, share: "set", name, path: `${base}/${name.toLowerCase()}`,
       smb: exported ? {on: true, guest: false, ro: false, tm: false, users: [state?.me || ""]} : {on: false},
       nfs: {on: false, ro: false, clients: []}})), sh, "Making");
-    if (why){ notify(why, true); unbusy(sh, "Make these shares"); return; }
+    // Kept on the card as well as said, as Make it's is.
+    if (why){ notify(why, true); setupDisks.shareWhy = why; unbusy(sh, "Make these shares"); setupSig = ""; drawSetup(); return; }
     await setupDisksLoad();
     setupSig = ""; drawSetup();
   });

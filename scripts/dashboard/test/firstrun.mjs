@@ -725,6 +725,35 @@ await section("a bare-metal install's first run", async () => {
   const shareLine = withPool ? await waitLine() : '';
   ok(/^Step 3 can wait: Home keeps it/.test(poolLine) && !/Steps? 2/.test(poolLine) && /^That is all AerieOS needs/.test(shareLine),
      `the line over Finish names only the steps still open, never one already done (${poolLine.slice(0, 50)} | ${shareLine.slice(0, 40)})`);
+  // Shares exported on a machine without Samba: the card says it installs
+  // Samba first, and the press does, before any share.
+  if (withPool){
+    await page.evaluate(() => { setupDisks.own = { ...setupDisks.own, shares: [], smb: false }; setupSig = ""; drawSetup(); });
+    const said = await page.$eval('#setupPanel label:has(#setShareExport)', e => e.textContent);
+    const shareSent = []; let samba = false, jobOpen = false;
+    await page.route('**/api/v1/jobs?id=j_s', r => { jobOpen = false; return r.fulfill({ json: { id: 'j_s', state: 'succeeded' } }); });
+    await page.route('**/api/storage', async r => {
+      const res = await r.fetch(); const j = await res.json();
+      (j.nodes || []).forEach(n => { if (n.own) Object.assign(n, { pools: [{ name: 'tank', mount: '/mnt/tank' }], smb: samba }); });
+      return r.fulfill({ json: j });
+    });
+    await page.route('**/api/v1/nodes', async r => {
+      const b = r.request().postDataJSON?.() || {};
+      if (r.request().method() === 'POST' && (b.action === 'feature' || b.action === 'storage-share')){
+        shareSent.push(b); if (b.action === 'feature') samba = true; jobOpen = true;
+        return r.fulfill({ json: { ok: true, job: 'j_s' } });
+      }
+      return r.fallback();
+    });
+    await page.check('#setShareExport');
+    await page.click('#setupPanel [data-setshares]');
+    await until(() => shareSent.filter(b => b.action === 'storage-share').length >= 2 && !jobOpen, 30000);
+    await page.unroute('**/api/v1/nodes'); await page.unroute('**/api/storage'); await page.unroute('**/api/v1/jobs?id=j_s');
+    ok(/installs Samba, the sharing service, on this machine first/.test(said)
+       && shareSent[0]?.action === 'feature' && shareSent[0]?.feature === 'shares' && shareSent[0]?.op === 'install'
+       && shareSent.slice(1).every(b => b.action === 'storage-share' && b.smb?.on),
+       `exporting shares on a machine without Samba says so and installs it first, then makes each share exported (${JSON.stringify(shareSent.map(b => b.feature || b.name))})`);
+  }
   const fin2 = await bm.finish();
   ok(!fin2.error, `a bare-metal first run finishes with only its own node (${fin2.error || 'ok'})`);
   // This controller (split the operator): the rail's
