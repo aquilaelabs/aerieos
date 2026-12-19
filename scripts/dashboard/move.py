@@ -2102,6 +2102,25 @@ def carry_here(aside, state_dir, source_bare_metal=True):
                     nid = r[ncols.index("id")]
                     if dst.execute("SELECT 1 FROM nodes WHERE id = ?", (nid,)).fetchone():
                         continue
+                    # The same machine the state came from (a saved
+                    # configuration restored where it was made, or onto a
+                    # new stick in the same box): its own record there is
+                    # this machine, with its spaces, schedules and shares
+                    # keyed to it. The fresh agent takes that record back
+                    # (its tokens point there, and the hello names it), and
+                    # the shares it served are kept to be served again, where
+                    # a second record of the machine never answered.
+                    same = _same_machine(dst, r, ncols)
+                    if same:
+                        for t in src.execute(f"SELECT {', '.join(scols)} FROM tokens WHERE node_id = ? AND kind = 'node'", (nid,)):
+                            row = {c: v for c, v in zip(scols, t, strict=True) if c in dcols} | {"node_id": same[0]}
+                            dst.execute(f"INSERT OR IGNORE INTO tokens ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+                        kept = [s for s in (same[1].get("shares") or []) if isinstance(s, dict) and s.get("name")]
+                        if kept:
+                            write_json_at(Path(state_dir) / RESHARE, {"node": same[0], "shares": kept})
+                        said.append(f"this machine's own node ({same[2]}) is the restored one again"
+                                    + (f", its {len(kept)} share{'' if len(kept) == 1 else 's'} served again once it answers" if kept else ""))
+                        continue
                     # The old home's own machine, where it was bare metal, is
                     # that machine's, not this one: retired here (step 5 of
                     # Moving a controller in docs/install.md).
@@ -2130,6 +2149,39 @@ def carry_here(aside, state_dir, source_bare_metal=True):
         shutil.copyfile(str(fb_old), str(fb_new))
         said.append("the stick's plan (its disks, shares, containers and VMs) is still offered on the Nodes page")
     return said
+
+
+# The shares a restored own machine served, kept for its next hello to serve
+# again (nodes.reshare_due): {node, shares: [the share records as it reported them]}.
+RESHARE = "reshare.json"
+
+
+def _same_machine(dst, r, ncols):
+    """The restored own node that is this very machine (the same fingerprint
+    of /etc/machine-id its census reports), as (id, its report, its name), or
+    None: a fresh own node with no fingerprint is never matched."""
+    if "reported" not in ncols:
+        return None
+    try:
+        mine = (json.loads(r[ncols.index("reported")] or "{}") or {}).get("machine") or ""
+    except ValueError:
+        return None
+    if not mine:
+        return None
+    for oid, ocfg, orep, oname in dst.execute("SELECT id, config, reported, name FROM nodes WHERE state != 'retired'").fetchall():
+        try:
+            cfg, rep = json.loads(ocfg or "{}") or {}, json.loads(orep or "{}") or {}
+        except ValueError:
+            continue
+        if cfg.get("own") and rep.get("machine") == mine:
+            return oid, rep, oname
+    return None
+
+
+def write_json_at(path, doc):
+    tmp = Path(str(path) + ".new")
+    tmp.write_text(json.dumps(doc), encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def _own_node_handed_on(state_dir, old, new):

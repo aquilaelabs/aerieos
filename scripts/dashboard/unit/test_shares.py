@@ -375,6 +375,31 @@ class TheController(unittest.TestCase):
         nodes.configure(state=tempfile.mkdtemp())
         self.assertEqual(nodes.node_storage_share("user:t", "n_none", {"share": "remove", "name": "x"})["error"], "no such node")
 
+    def test_a_restored_machines_shares_are_served_again_at_its_hello(self):
+        # A configuration restored onto the machine it came from: the shares
+        # it served (kept by the restore's carry) are served again, in one
+        # job, at its first hello as itself; one it serves already is left.
+        import nodes
+        state = tempfile.mkdtemp()
+        nodes.configure(state=state)
+        kept = [{"name": "Media", "path": "/mnt/tank/Media", "smb": {"on": True, "users": ["bbu-0a1b2c3d"]}, "nfs": {"on": False}},
+                {"name": "Backups", "path": "/mnt/tank/Backups", "smb": {"on": True, "users": ["bbu-0a1b2c3d"]}, "nfs": {"on": False}}]
+        f = os.path.join(state, nodes.RESHARE)
+        open(f, "w").write(json.dumps({"node": "n_was", "shares": kept}))
+        sent = []
+        with mock.patch.object(nodes, "node_storage_share", lambda who, nid, req: sent.append((who, nid, req)) or {"ok": True}):
+            nodes.reshare_due("n_other", {"shares": []})
+            self.assertEqual(sent, [], "another node's hello is not this one's")
+            nodes.reshare_due("n_was", {"shares": [{"name": "Backups"}]})
+        self.assertEqual([(w, n, r["share"], [s["name"] for s in r["shares"]]) for w, n, r in sent], [("restore", "n_was", "set-many", ["Media"])])
+        self.assertFalse(os.path.exists(f), "served once")
+        # A job that could not be queued is tried at the next hello, three times at most.
+        open(f, "w").write(json.dumps({"node": "n_was", "shares": kept}))
+        with mock.patch.object(nodes, "node_storage_share", lambda *a: {"error": "not reachable"}):
+            for _ in range(3):
+                nodes.reshare_due("n_was", {"shares": []})
+        self.assertFalse(os.path.exists(f))
+
 
 if __name__ == "__main__":
     unittest.main()

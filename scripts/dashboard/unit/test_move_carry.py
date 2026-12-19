@@ -109,6 +109,51 @@ class Carry(unittest.TestCase):
         self.assertEqual(json.load(open(os.path.join(state, "claude-prefs.json")))["projects"]["demo"]["node"], "n_vm")
         self.assertFalse(any("space" in x for x in said), said)
 
+    def test_a_configuration_restored_onto_the_machine_it_came_from_takes_its_record_back(self):
+        # The same machine (its fingerprint of /etc/machine-id): its record in
+        # the restored state is this machine, with what is keyed to it. The
+        # fresh agent's tokens point there; no second record is made; the
+        # shares it served are kept to be served again at its first hello.
+        d = tempfile.mkdtemp()
+        aside, state = os.path.join(d, "aside"), os.path.join(d, "state")
+        os.makedirs(aside)
+        os.makedirs(state)
+        db(os.path.join(aside, "aerieos.db"), [("n_fresh", "nas", True, "online")], [("t_fresh", "n_fresh")])
+        db(os.path.join(state, "aerieos.db"), [("n_was", "nas", True, "online"), ("n_far", "draconis", False, "online")], [("t_far", "n_far")])
+        share = {"name": "Media", "path": "/mnt/tank/Media", "smb": {"on": True, "users": ["bbu-0a1b2c3d"]}, "nfs": {"on": True, "clients": ["10.0.0.5"]}}
+        for path, nid, rep in ((os.path.join(aside, "aerieos.db"), "n_fresh", {"machine": "abc123"}),
+                               (os.path.join(state, "aerieos.db"), "n_was", {"machine": "abc123", "shares": [share]})):
+            c = sqlite3.connect(path)
+            c.execute("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps(rep), nid))
+            c.commit()
+            c.close()
+        said = move.carry_here(aside, state, source_bare_metal=True)
+        c = sqlite3.connect(os.path.join(state, "aerieos.db"))
+        self.assertEqual(dict(c.execute("SELECT id, state FROM nodes").fetchall()), {"n_was": "online", "n_far": "online"})
+        self.assertEqual(dict(c.execute("SELECT id, node_id FROM tokens").fetchall()), {"t_far": "n_far", "t_fresh": "n_was"})
+        kept = json.load(open(os.path.join(state, move.RESHARE)))
+        self.assertEqual((kept["node"], [s["name"] for s in kept["shares"]]), ("n_was", ["Media"]))
+        self.assertTrue(any("is the restored one again" in x and "1 share" in x for x in said), said)
+
+    def test_another_machine_is_not_taken_for_this_one(self):
+        # A fingerprint that differs, or none: the restored record is
+        # another machine's, retired as a moved-from machine is.
+        d = tempfile.mkdtemp()
+        aside, state = os.path.join(d, "aside"), os.path.join(d, "state")
+        os.makedirs(aside)
+        os.makedirs(state)
+        db(os.path.join(aside, "aerieos.db"), [("n_fresh", "nas", True, "online")], [("t_fresh", "n_fresh")])
+        db(os.path.join(state, "aerieos.db"), [("n_was", "oldbox", True, "online")], [])
+        for path, nid, m in ((os.path.join(aside, "aerieos.db"), "n_fresh", "abc"), (os.path.join(state, "aerieos.db"), "n_was", "xyz")):
+            c = sqlite3.connect(path)
+            c.execute("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps({"machine": m}), nid))
+            c.commit()
+            c.close()
+        move.carry_here(aside, state, source_bare_metal=True)
+        c = sqlite3.connect(os.path.join(state, "aerieos.db"))
+        self.assertEqual(dict(c.execute("SELECT id, state FROM nodes").fetchall()), {"n_fresh": "online", "n_was": "retired"})
+        self.assertFalse(os.path.exists(os.path.join(state, move.RESHARE)))
+
     def test_nothing_the_moved_state_has_is_replaced(self):
         d = tempfile.mkdtemp()
         aside, state = os.path.join(d, "aside"), os.path.join(d, "state")

@@ -746,6 +746,15 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
                     save_state(self.state)
                 self.apply_ports_local(pl)
             n = r.get("node") or {}
+            # The record the controller knows this machine by: another than
+            # the one this agent enrolled as where a configuration restored
+            # onto this machine took its own record back (move.carry_here).
+            # Taken, so its stores and what it reports are that record's.
+            if isinstance(n.get("id"), str) and re.fullmatch(r"n_[0-9a-f]{8}", n["id"]) and n["id"] != self.state.get("node_id"):
+                with STATE_LOCK:
+                    was, self.state["node_id"] = self.state.get("node_id"), n["id"]
+                    save_state(self.state)
+                log(f"the controller knows this machine as {n['id']} now (was {was}): this node is that record")
             # ...and again, a store the Nodes tab moved being made there too.
             use_scope((self.state.get("stores") or {}).get("toolchains") or "", self.state.get("node_id"))
             self.own_toolchains()

@@ -17048,7 +17048,7 @@ def wire():
     backup.configure(state=STATE, bundle_fn=move.write_bundle, restore_fn=move.restore, manifest_fn=move.read_manifest,
                      password_fn=lambda: settings.secret("backup_password") or "", dirs_fn=_backup_dirs,
                      version_fn=lambda: image_stamp().get("version") or "", state_version_fn=stateversion.current, write_json_fn=write_json,
-                     host_fn=lambda: socket.gethostname())
+                     host_fn=lambda: socket.gethostname(), bare_metal_fn=lambda: move.bare_metal())
     give(nodes,
          move_for_node=move.for_node,
          move_here=move.node_here,

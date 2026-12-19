@@ -6300,6 +6300,42 @@ install_id_seen = lambda iid: None  # noqa: E731
 install_id_kept = lambda: ""  # noqa: E731
 
 
+# The shares a restored own machine served (move.RESHARE, written by the
+# restore's carry): {node, shares, tries}.
+RESHARE = "reshare.json"
+
+
+def reshare_due(nid, rep):
+    """A configuration restored onto the machine it came from brought the
+    shares it served, which the machine no longer serves (its removal took
+    them, or it is a new stick): at the machine's first hello as itself,
+    each one it does not report is served again, as an adopted system's
+    are, in one job. Kept for the next hello where the job could not be
+    queued, three times at most."""
+    if not db.STATE:
+        return
+    f = Path(db.STATE) / RESHARE
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(d, dict) or d.get("node") != nid:
+        return
+    have = {s.get("name") for s in (rep.get("shares") or []) if isinstance(s, dict)}
+    missing = [{"name": s.get("name"), "path": s.get("path"), "smb": s.get("smb") or {}, "nfs": s.get("nfs") or {}}
+               for s in d.get("shares") or [] if isinstance(s, dict) and s.get("name") not in have]
+    r = node_storage_share("restore", nid, {"share": "set-many", "shares": missing}) if missing else {"ok": True}
+    tries = int(d.get("tries") or 0) + 1
+    if r.get("ok") or tries >= 3:
+        with contextlib.suppress(OSError):
+            f.unlink()
+        return
+    with contextlib.suppress(OSError):
+        tmp = f.with_name(f.name + ".new")
+        tmp.write_text(json.dumps({**d, "tries": tries}), encoding="utf-8")
+        os.replace(tmp, f)
+
+
 def hello(nid, census, addr, version="", digest="", running=None, keep=None, rotates=False, back=None):
     """The agent on connect: refresh the census, record the version it is
     running, and answer with what the controller expects of it: the
@@ -6380,6 +6416,9 @@ def hello(nid, census, addr, version="", digest="", running=None, keep=None, rot
     ours = agent_file()
     # A node here after a move landed: off the not-yet-here list.
     move_here(nid)
+    # ...and a restored own machine's shares, served again (reshare_due).
+    if own_machine(n):
+        reshare_due(nid, rep)
     # The id this machine's system pool is marked with, kept in the state
     # once the pool is set so a backup carries it.
     st = rep.get("os_stick") or {}

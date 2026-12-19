@@ -102,6 +102,7 @@ NOT_IN_SNAPSHOT = {
     **dict.fromkeys(("poolkeys.json", "extmounts.json"), "the machine's own disks, on an installed system"),
     **dict.fromkeys(("firstboot.json", "firstboot-people.json"), "a stick's first boot"),
     **dict.fromkeys(("move.json", "backup.json", "held.json"), "a move or a backup under way, which no bundle carries"),
+    **dict.fromkeys(("reshare.json",), "a restore onto its own machine, until that machine's first hello serves its shares again"),
     **dict.fromkeys(("devapps.json", "docker-lan.json", "docker-owners.json", "app.json", "sideapps.json", "old-apps.json",
                      "nginx.json", "nginx-hostnames.json", "scanners.json"), "Docker, and containers made on it"),
     **dict.fromkeys(("forge-releases.json", "release-files.json", "release-signing.json"), "a git host's releases"),
