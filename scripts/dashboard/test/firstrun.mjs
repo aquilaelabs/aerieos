@@ -716,6 +716,15 @@ await section("a bare-metal install's first run", async () => {
   ok(sent.length === 2 && sent[0].pool === 'create' && sent[0].layout === 'raidz1' && sent[0].disks.join() === 'sdb,sdc,sdd'
      && sent[1].name === 'fast' && sent[1].layout === 'single' && sent[1].disks.join() === 'nvme0n1',
      `...and makes it with the Storage page's own calls: the raidz1 and the fast pool (${JSON.stringify(sent)})`);
+  // The line over Finish names only the steps still open: with the pool made
+  // the disks are done and shares alone can wait; with a share, nothing.
+  const waitLine = () => page.evaluate(() => { drawSetup(); return document.querySelector('#setupPanel .setfinish p')?.textContent.replace(/\s+/g, ' ') || ''; });
+  const withPool = await page.evaluate(() => { const was = setupDisks.own; setupDisks.own = { ...was, pools: [{ name: 'tank' }], shares: [] }; return !!was; });
+  const poolLine = withPool ? await waitLine() : '';
+  await page.evaluate(() => { setupDisks.own = { ...setupDisks.own, shares: [{ name: 'Media' }] }; });
+  const shareLine = withPool ? await waitLine() : '';
+  ok(/^Step 3 can wait: Home keeps it/.test(poolLine) && !/Steps? 2/.test(poolLine) && /^That is all AerieOS needs/.test(shareLine),
+     `the line over Finish names only the steps still open, never one already done (${poolLine.slice(0, 50)} | ${shareLine.slice(0, 40)})`);
   const fin2 = await bm.finish();
   ok(!fin2.error, `a bare-metal first run finishes with only its own node (${fin2.error || 'ok'})`);
   // This controller (split the operator): the rail's

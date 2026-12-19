@@ -100,6 +100,15 @@ function drawSetup(){
   const stick = setupStickOf(s);
   const placed = !stick || !!stick.ready || !!stick.projects_bound;
   let next = 2;
+  // The steps after the first that are drawn, and of them the ones still
+  // open: the line over Finish names only those, never a step already done.
+  const disksDone = s.own && setupDisksDone(setupDisks.own);
+  const steps = [s.own && !disksDone, stick && !placed, disksDone && !(setupDisks.own?.shares || []).length]
+    .filter((open, i) => [s.own, stick, disksDone][i]);
+  const open = steps.map((o, i) => o ? i + 2 : 0).filter(Boolean);
+  const waits = !open.length ? "That is all AerieOS needs."
+    : open.length === 1 ? `Step ${open[0]} can wait: Home keeps it until it is done.`
+    : `Steps ${open.slice(0, -1).join(", ")} and ${open[open.length - 1]} can wait: Home keeps them until they are done.`;
   patch(el, `<div class="setuppage">
     <div class="setuphead">
       <div class="setuptitle"><h2>Set up AerieOS</h2>${setupTopActs(s)}</div>
@@ -125,9 +134,7 @@ function drawSetup(){
     ${stick ? setupPlaceCard(next++, s, false) : ""}
     ${s.own && setupDisksDone(setupDisks.own) ? setupSharesCard(next++) : ""}
     <div class="setfinish">
-      <p class="dim">${s.node ? (next > 3 ? `Steps 2 to ${next - 1} can wait: Home keeps them until they are done.`
-        : next === 3 ? "Step 2 can wait: Home keeps it until it is done." : "That is all AerieOS needs.")
-          : "Finish opens once your node answers."}
+      <p class="dim">${s.node ? waits : "Finish opens once your node answers."}
         Storage and the idle timeout have working defaults, under Controller settings.</p>
       <p class="dim">The rest is yours to add when you want it, here or later: a <button type="button" class="link" data-setproject${placed ? "" : " disabled"}>space</button>
         for software work, whose sessions a coding agent from <button type="button" class="link" data-setagents>the Library</button> can run;
