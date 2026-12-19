@@ -158,6 +158,29 @@ class FollowsTheSignIn(unittest.TestCase):
                 u.smb_take_up("mia", "correct-horse")
             self.assertEqual(saves, [])
 
+    def test_the_machine_serving_the_shares_is_told_at_once_when_one_moves(self):
+        # Made at a sign-in after the share named the account, it waited for
+        # the machine's ten-minute hello, so the share did not open meanwhile.
+        u = self.users
+        told = []
+        self.d["users"]["mia"] = {"uid": "u_11112222", "password": "x"}
+        self.named = {"bbu-0a1b2c3d", "bbu-11112222"}
+        with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}), \
+                mock.patch.object(u, "smb_moved", lambda: told.append(1)):
+            u.smb_take_up("mia", "correct-horse")
+            self.assertEqual(told, [1], "made at a sign-in")
+            u.smb_take_up("mia", "correct-horse")
+            self.assertEqual(told, [1], "the same sign-in again tells nothing")
+            u.set_smb_password("mia", "a-separate-one")
+            self.assertEqual(told, [1, 1], "set apart")
+            self.named = {"bbu-0a1b2c3d"}
+            u.set_smb_password("mia", "")
+            told.clear()
+            u.smb_take_up("sean", "correct-horse")
+            self.named = set()
+            self.assertEqual(u.smb_prune(), 1)
+            self.assertEqual(told, [1, 1], "made, then taken away")
+
     def test_one_that_followed_goes_when_no_share_names_the_account_any_more(self):
         u = self.users
         with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}):

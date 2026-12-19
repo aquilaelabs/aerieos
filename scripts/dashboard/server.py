@@ -16370,6 +16370,9 @@ def wire():
          smb_resolve=users.smb_resolve)
     # ...and who a share names, which is whose share password is kept.
     give(users, share_named=nodes.smb_named)
+    # ...and a share password made, changed or taken away reaches the
+    # machine serving the shares on its next poll, not its ten-minute hello.
+    give(users, smb_moved=lambda: [nodes.ask_hello(n["id"]) for n in nodes.node_list() if nodes.own_machine(n)])
     # ...and whether setup has ended, which closes a screen's open login.
     # A landing cut midway is not an end: its setting came with the
     # bundle, and the way in is wanted most then.

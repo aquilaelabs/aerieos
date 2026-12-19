@@ -1184,8 +1184,10 @@ def claim(name, password):
                             "password": hash_password(password),
                             "created": int(time.time()), "seen": 0,
                             "prefs": {}}
-        _smb_follow(d["users"][name], password)
+        moved = _smb_follow(d["users"][name], password)
         _save(d)
+    if moved:
+        _smb_tell()
     return {"ok": True, "name": name}
 
 
@@ -1209,8 +1211,10 @@ def add(name, password, role="user", projects=None):
                             "password": hash_password(password),
                             "created": int(time.time()), "seen": 0,
                             "prefs": {}}
-        _smb_follow(d["users"][name], password)
+        moved = _smb_follow(d["users"][name], password)
         _save(d)
+    if moved:
+        _smb_tell()
     # Its own key made now, as every account's is at the start.
     import accountkeys
     if accountkeys.STATE is not None:
@@ -1417,8 +1421,10 @@ def smb_take_up(name, password):
     with _lock:
         d = load()
         u = d["users"].get(str(name))
-        if u and _smb_follow(u, password):
-            _save(d)
+        if not (u and _smb_follow(u, password)):
+            return
+        _save(d)
+    _smb_tell()
 
 
 # An account's share password is kept as Samba keeps it, the NT hash, which
@@ -1431,6 +1437,18 @@ def smb_take_up(name, password):
 seal = None
 unseal = None
 sealing = None
+
+
+# () -> None: the machine that serves the shares asked to say hello now, so
+# a share password made, changed or taken away reaches its Samba on the next
+# poll rather than the next ten-minute hello (the server's to hand over).
+smb_moved = None
+
+
+def _smb_tell():
+    """A share password moved: the machine serving the shares told at once."""
+    if smb_moved:
+        smb_moved()
 
 
 def _nt_kept(nt):
@@ -1493,6 +1511,8 @@ def smb_prune():
                    if smb_user_of(u.get("uid") or "") not in named and _smb_drop(u))
         if gone:
             _save(d)
+    if gone:
+        _smb_tell()
     return gone
 
 
@@ -1504,7 +1524,7 @@ def smb_user_of(uid):
 def set_smb_password(name, password):
     """Set (8 characters at least) or, with "", clear the account's SMB
     password: {ok} or {error}. The own machine's agent takes it up at its
-    next hello."""
+    next poll, asked to say hello (_smb_tell)."""
     if password and len(password) < 8:
         return {"error": "an SMB password is at least 8 characters"}
     with _lock:
@@ -1518,6 +1538,7 @@ def set_smb_password(name, password):
         else:
             u.pop("smb_nt", None); u.pop("smb_at", None)
         _save(d)
+    _smb_tell()
     return {"ok": True, "name": name, "set": bool(password)}
 
 
@@ -1581,9 +1602,11 @@ def set_password(name, password):
         # When, for what was signed in under the old one and holds no
         # cookie to stop verifying: a phone's device token (devices.py).
         d["users"][name]["password_at"] = int(time.time())
-        _smb_follow(d["users"][name], password)
+        moved = _smb_follow(d["users"][name], password)
         uid = d["users"][name].get("uid") or ""
         _save(d)
+    if moved:
+        _smb_tell()
     # Every browser's cookie stops verifying with the stamp; the sign-ins
     # they named go too, so the tokens they kept in use are not.
     _signed_out_everywhere(uid)
