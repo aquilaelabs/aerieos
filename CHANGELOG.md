@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Every conversation with every coding agent is archived on the controller past the agent's own cleanup (Claude Code removes its own after 30 days), and one the agent no longer has is still listed, read and resumed, with an archived pill; each account's archive is held to a size set in Controller settings' new Conversations section (10 GB by default, the last 30 days always kept), the oldest going first and never one marked Keep, which now means exactly that (50c3083, 4fa80ac)
+
 ### Changed
 
 - Kubernetes is a page of the Containers group, beside Containers and VMs, where it was Machines' Clusters; each cluster's namespaces are a table of the space that owns each, what runs there and how much of it is ready, asked again when the page is read (5dcae4a, cdede13)
