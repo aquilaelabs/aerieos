@@ -1155,6 +1155,14 @@ await section("a bare-metal install's first run", async () => {
       ok(/moving a controller here from somewhere else/.test(ask.legend || '') && ask.checked === 'fresh' && ask.now === '/login/move' && ask.nobody,
          `the first page asks whether a controller is moving here, and anywhere but a stick can land it at once (${JSON.stringify(ask)})`);
       if (process.env.AERIE_SHOTS) await lp.screenshot({ path: `${process.env.AERIE_SHOTS}/landing-desk.png` });
+      // Both of its links lead where they say: with nobody's account made,
+      // every address was answered with this same page, so neither did.
+      const follow = async href => { await Promise.all([lp.waitForNavigation(), lp.click(`a[href="${href}"]`)]);
+        const got = { url: new globalThis.URL(lp.url()).pathname, title: await lp.title(), first: await lp.locator('#setupGo').count() };
+        await lp.goto(lan.base); await lp.waitForSelector('input[name="walk"]', { timeout: 15000 }); return got; };
+      const toMove = await follow('/login/move'), toRestore = await follow('/login/restore');
+      ok(toMove.url === '/login/move' && toMove.first === 0 && toRestore.url === '/login/restore' && toRestore.first === 0 && /restore a saved configuration/.test(toRestore.title),
+         `the first page's Land it now and Restoring a saved configuration open their own pages, not the first page again (${JSON.stringify([toMove, toRestore])})`);
       await lp.check('input[name="walk"][value="move"]');
       const swap = await lp.evaluate(() => ({ acct: document.querySelector('#forNew').hidden, tok: !document.querySelector('#forMove').hidden, btn: document.querySelector('#setupGo').textContent }));
       ok(swap.acct && swap.tok && swap.btn === 'Continue', `...yes asks for the move token in place of an account (${JSON.stringify(swap)})`);

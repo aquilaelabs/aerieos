@@ -9165,7 +9165,11 @@ class Handler(BaseHTTPRequestHandler):
         # An accounts file that cannot be read is not a fresh install.
         if users.unreadable() and path not in ("/favicon.ico", "/favicon.svg"):
             return self._login_page(ACCOUNTS_UNREADABLE)
-        if not users.all_users() and path not in ("/favicon.ico", "/favicon.svg"):
+        # The two pages a fresh install's first page links to (landing a move,
+        # restoring a saved configuration) are for exactly this moment, and
+        # each refuses itself once an account exists: sent the first page in
+        # their place, both of its links led back to it.
+        if not users.all_users() and path not in ("/favicon.ico", "/favicon.svg", "/login/move", "/login/restore"):
             return self._login_page(setup=True)
         if path == "/login":
             return self._login_page()
