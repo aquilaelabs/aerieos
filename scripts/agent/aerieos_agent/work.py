@@ -49,6 +49,72 @@ def _sign_work(kind, jid):
     return os.path.join(root, re.sub(r"[^A-Za-z0-9_-]", "_", jid))
 
 
+# The words the controller puts before a compose step's own command
+# (devactions._stamped): `sh -c SCRIPT sh DIR NOTE CMD...`, the tree's commit
+# and the time exported, and on a build the commit, the version and NOTE said.
+STAMP_SAYS = "building commit"
+
+
+def head_of(tree):
+    """The commit a tree's HEAD names, read from its .git files alone (a
+    worktree's pointer, a branch's file, packed-refs), or "": no program
+    runs, so the root agent may read it in a tree a space's files are in."""
+    g = os.path.join(tree, ".git")
+    with contextlib.suppress(OSError, UnicodeError):
+        if os.path.isfile(g):
+            with open(g, encoding="utf-8") as f:
+                line = f.read(4096).strip()
+            if not line.startswith("gitdir: "):
+                return ""
+            g = os.path.join(tree, line[8:].strip())
+        with open(os.path.join(g, "HEAD"), encoding="utf-8") as f:
+            head = f.read(4096).strip()
+        if re.fullmatch(r"[0-9a-f]{40,64}", head):
+            return head
+        if not head.startswith("ref: refs/"):
+            return ""
+        ref = head[5:].strip()
+        if ".." in ref:
+            return ""
+        common = g
+        with contextlib.suppress(OSError):
+            with open(os.path.join(g, "commondir"), encoding="utf-8") as f:
+                common = os.path.join(g, f.read(4096).strip())
+        for base in (g, common):
+            with contextlib.suppress(OSError):
+                with open(os.path.join(base, ref), encoding="utf-8") as f:
+                    v = f.read(128).strip()
+                if re.fullmatch(r"[0-9a-f]{40,64}", v):
+                    return v
+        with open(os.path.join(common, "packed-refs"), encoding="utf-8") as f:
+            for line in f:
+                v, _, name = line.strip().partition(" ")
+                if name == ref and re.fullmatch(r"[0-9a-f]{40,64}", v):
+                    return v
+    return ""
+
+
+def unstamped(argv, env):
+    """A step run by the root agent, which runs docker and nothing else:
+    the controller's stamp before it is done here instead (the commit read
+    by head_of, the time, what a build says), and the docker command it
+    wraps is what runs. (argv, env, words to say); argv unchanged where it
+    is no stamp."""
+    if len(argv) < 7 or argv[:2] != ["sh", "-c"] or argv[3] != "sh" or "exec \"$@\"" not in argv[2] \
+            or "AERIE_BUILD_REV" not in argv[2]:
+        return argv, env, ""
+    rev = head_of(argv[4])
+    env = {**env, "AERIE_BUILD_AT": time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime())}
+    if rev:
+        env["AERIE_BUILD_REV"] = rev
+    said = ""
+    if STAMP_SAYS in argv[2]:
+        said = (f"{STAMP_SAYS} {rev}\n" if rev else "") \
+            + (f"stamped as version {env['AERIE_BUILD_VERSION']}\n" if env.get("AERIE_BUILD_VERSION") else "") \
+            + (f"{argv[5]}\n" if argv[5] else "")
+    return argv[6:], env, said
+
+
 class WorkMixin:
     """Agent's project-work jobs: one of the parts class Agent (agent.py) is made of."""
 
@@ -200,6 +266,10 @@ class WorkMixin:
                 env.update(sdk_env(self.state))
             env.update({k: str(v).replace("{cdir}", cdir)
                         for k, v in (stp.get("env") or {}).items()})
+            if as_root:
+                argv, env, said = unstamped(argv, env)
+                if said:
+                    job.say(said)
             st_, code = job.exec({"argv": argv, "cwd": cdir if as_root or not by_root else "/tmp", "env": env,
                                   "timeout": stp.get("timeout") or 1800, **({"docker": True} if as_root else {})})
             if st_ != "succeeded":
