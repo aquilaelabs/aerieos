@@ -59,7 +59,12 @@ die() { printf '[dashboard-test] ERROR: %s\n' "$*" >&2; exit 1; }
 # would run here.
 SCRUB=(AERIE_ROLE AERIE_CONTROLLER AERIE_CONTROLLER_PIN AERIE_NODE AERIE_NODE_ID
        AERIE_ACCOUNT_NAME AERIE_ACCOUNT_UID AERIE_PROJECT AERIE_TREE AERIE_TREE_OWNER AERIE_CI_LOG_DIR
-       AERIE_NODE_TOOLCHAINS AERIE_EMU_LOCAL)
+       AERIE_NODE_TOOLCHAINS AERIE_EMU_LOCAL
+       # The session's space's other repositories: a run started from one of
+       # them kept these, and the checkout's aerie took a suite's call, made
+       # from that tree, as one for that repository, dropping the suite's own
+       # token for the session's kept copy.
+       AERIE_WORKS AERIE_WORK_DIRS)
 # ...and each of them under every name it had before (the table's): a session
 # an agent from before started sets those, and the checkout's aerie would
 # take them over under today's.
