@@ -960,15 +960,15 @@ function drawBell(){
             a.kind === "phone"
               ? `<a href="#" data-ballow="${a.id}" data-bsession="1">Approve for this session</a>` : ""}
             <a href="#" data-ballow="${a.id}">Approve</a></span></div></div>`),
-    ...invites.map(i => `<div class="bnote ask">
-        <div class="btag">${i.kind === "owner" ? `${esc(projLabel(i.project))} offered to you` : `invited to ${esc(projLabel(i.project))}`}</div>
+    ...invites.map(i => { const nm = i.label || projLabel(i.project); return `<div class="bnote ask">
+        <div class="btag">${i.kind === "owner" ? `${esc(nm)} offered to you` : `invited to ${esc(nm)}`}</div>
         <div class="bwhy">${i.kind === "owner"
-          ? `${esc(i.by || "Somebody")} offers you ownership of ${esc(projLabel(i.project))}`
-          : `${esc(i.by || "Somebody")} invited you to work on ${esc(projLabel(i.project))}${
+          ? `${esc(i.by || "Somebody")} offers you ownership of ${esc(nm)}`
+          : `${esc(i.by || "Somebody")} invited you to work on ${esc(nm)}${
               i.role ? ` as ${esc(i.role)}` : ""}`}</div>
         <div class="bfoot"><span>${esc(ago(i.at))}</span>
           <span class="acts"><a href="#" data-binvite="${i.id}" data-yes="0">Decline</a>
-            <a href="#" data-binvite="${i.id}" data-yes="1">Accept</a></span></div></div>`),
+            <a href="#" data-binvite="${i.id}" data-yes="1">Accept</a></span></div></div>`; }),
     // ...and beside them, what a session has waiting in each project's
     // notebook. One row per project, not per change: the notebook is where
     // the changes are read, so the row's only job is to take you there.
@@ -1047,8 +1047,9 @@ function drawBell(){
     const yes = a.dataset.yes === "1";
     const j = await postJSON("/api/members", {action: yes ? "accept" : "decline",
                                                      id: Number(a.dataset.binvite)});
-    notify(j.error || (yes ? (j.owner ? `you own ${projLabel(j.project)} now` : `you are on ${projLabel(j.project)} now`)
-                           : `declined ${projLabel(j.project)}`), !!j.error);
+    const nm = j.label || projLabel(j.project);
+    notify(j.error || (yes ? (j.owner ? `you own ${nm} now` : `you are on ${nm} now`)
+                           : `declined ${nm}`), !!j.error);
     refresh();
   });
   panel.querySelectorAll("[data-bask]").forEach(a => a.onclick = e => {

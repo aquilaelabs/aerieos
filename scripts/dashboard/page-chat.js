@@ -109,7 +109,7 @@ function drawChatList(el){
   const mine = ps.filter(p => !notMine(p)).length;
   if (!patch(el, `<div class="sub chathead">people</div>`
       + (people.length ? people.join("") : `<div class="hint">no other accounts</div>`)
-      + (projs.length ? `<div class="sub chathead">projects${
+      + (projs.length ? `<div class="sub chathead">spaces${
            mine < ps.length ? `, yours first` : ""}</div>` + projs.join("") : ""))) return;
   el.querySelectorAll("[data-who]").forEach(b =>
     b.onclick = e => { e.stopPropagation(); chatOpen({ who: b.dataset.who }); });

@@ -219,6 +219,15 @@ def two_factor(me, act, req, origin):
             audit(who, "2fa-recovery", name, {})
             return {"ok": True, "recovery": mfa.recovery_make(uid)}, 200
         what = str(req.get("what") or "")
+        # The last factor of an account whose role requires one is kept:
+        # removed, the account was let on in a dashboard its every read then
+        # refused, until a sign-in sent it to set one up again.
+        r = mfa.record(uid)
+        keys = [p.get("id") for p in r.get("passkeys") or []]
+        left = int(bool((r.get("totp") or {}).get("on")) and what != "totp") \
+            + len([k for k in keys if not (what.startswith("passkey:") and k == what[8:])])
+        if not left and two_factor_required and two_factor_required(users.get(name) or {}):
+            return {"error": "a role of yours requires a second factor: add another before removing this one"}, 409
         if what == "totp":
             mfa.totp_remove(uid)
         elif what.startswith("passkey:"):
