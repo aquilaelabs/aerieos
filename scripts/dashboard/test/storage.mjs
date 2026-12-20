@@ -464,7 +464,9 @@ await section("Check on the old system's disks answers in its section", async ()
       out.drawn = !!sect();
       if (sect()) sect().open = true;
       sect()?.querySelector('[data-adopt="dry"]')?.click();
-      for (let i = 0; i < 50 && !sect()?.querySelector('.adcheck pre'); i++) await new Promise(r => setTimeout(r, 100));
+      // The job's end is read when the jobs revision moves or, as here where
+      // the job is the page's own fake, on the follow's retry a few seconds on.
+      for (let i = 0; i < 200 && !sect()?.querySelector('.adcheck pre'); i++) await new Promise(r => setTimeout(r, 100));
       out.said = sect()?.querySelector('.adcheck')?.textContent.replace(/\s+/g, ' ').trim() || '';
       out.toast = [...document.querySelectorAll('.tst .tmsg')].map(t => t.textContent).filter(t => /old system's disks/.test(t));
       out.posted = posted.map(b => b.adopt);
