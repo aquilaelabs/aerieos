@@ -1,7 +1,5 @@
 # The design language
 
-**A feature's settings are on the feature's own page (20 Dec).** A node's Features section installs and removes a feature and links to its page; what the feature does once installed (whether a VM host's VMs reach the LAN, a VM's start with its host) is set where the feature is used, the VMs page for VM host, so a machine without the feature shows none of its settings. A setting of a thing that is already a row with its own presses (a VM) is in that thing's settings dialog, one Save for all of it, never a tick on the row. Something armed once (Hold the next start) is an action, its row saying while it is armed and its button taking it back. `test/uniform.mjs` reads the page's scripts and fails on a change handler that posts; a file picked is a press, and the Start menu's Model and Effort are the session about to start's.
-
 What this space looks like, in one place. Written by AerieOS's Design view from the notebook, so edit it there, or edit here and say so in the notebook. Every surface follows it; a change to the look is a change to this file first.
 
 It governs the dashboard (scripts/dashboard: index.html and the scripts beside it), which the companion app mirrors.
@@ -713,6 +711,8 @@ are actions, not settings, and act on the press.
 A section's Save answers on its press: the button it was turns busy and the section's verbs go dead before anything is read or sent, and once the save is in, the bar says Saved in the muted voice until the next change in that section.
 
 **A list of things to tick whose rows carry parts is one list, the parts set in under their row.** In a listbox (`.lbox`), a row that gathers several things a person may want one at a time (a pack and each skill it carries) is followed by a row for each (`.lrow.lskill`): set in from its parent's name, its own tick, what it is for under its name, and its one press at the row's right. The parts are rows on the page, never behind a fold. A part's tick answers while its parent's is on and is held, not cleared, while it is off (`.held`, in the quiet voice). A listbox whose rows' notes are read whole (`.lnames`) keeps each row's own height and scrolls: a row is never squeezed to fit the box. `test/toolchains.mjs` holds both on a space's skills.
+
+**A feature's settings are on the feature's own page (20 Dec).** A node's Features section installs and removes a feature and links to its page; what the feature does once installed (whether a VM host's VMs reach the LAN, a VM's start with its host) is set where the feature is used, the VMs page for VM host, so a machine without the feature shows none of its settings. A setting of a thing that is already a row with its own presses (a VM) is in that thing's settings dialog, one Save for all of it, never a tick on the row. Something armed once (Hold the next start) is an action, its row saying while it is armed and its button taking it back. `test/uniform.mjs` reads the page's scripts and fails on a change handler that posts; a file picked is a press, and the Start menu's Model and Effort are the session about to start's.
 
 ### files
 
