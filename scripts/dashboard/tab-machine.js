@@ -375,6 +375,22 @@ function adoptDegradedSaid(){
   const d = state?.firstboot?.adopt?.degraded || [];
   return `The old system's array is degraded: ${d.slice(0, 4).map(x => `${x.slot || x.id} (${x.status})`).join(", ")}. Its files may live only in the parity, so nothing writes to the array until that disk is rebuilt or replaced on the old system and the stick made again.`;
 }
+// What Check last said, drawn above the presses where it was asked: the
+// job's lines once it ends, a word while it runs. Null until Check is
+// pressed, and again once Adopt or Release is.
+let adoptChecked = null;
+function adoptCheckedHTML(){
+  const c = adoptChecked;
+  if (!c) return "";
+  if (c.running) return `<div class="hint adcheck">Checking each disk against the plan; nothing is mounted.</div>`;
+  const lines = String(c.log || "").split("\n").filter(l => l.trim()).slice(-40);
+  const head = c.state === "succeeded" ? "Checked: each disk can be adopted as planned, and nothing was mounted"
+    : c.state === "failed" ? "Checked: what is refused below stops the adoption, and nothing was mounted"
+    : `The check ${c.state || "ended"}`;
+  return `<div class="field adcheck"><div class="hint${c.state === "failed" ? " warn" : ""}">${esc(head)}</div>${
+    lines.length ? `<pre class="dmlog">${esc(lines.join("\n"))}</pre>` : ""}</div>`;
+}
+
 function adoptParts(n, {take = true} = {}){
   const had = n.reported?.adopted;
   if (had && (had.mounts || []).length){
@@ -425,6 +441,7 @@ function adoptParts(n, {take = true} = {}){
         <label class="ndcap"><input type="radio" name="adoptMode" value="rw"${adoptWritable ? " checked" : ""}${deg ? " disabled" : ""}> Writable: going back to the old system then takes a parity sync${deg ? " (not while the array is degraded)" : ""}</label>
       </div>
       <div class="hint">Each disk is mounted as it is, at the path it had, and never formatted.</div>
+      ${adoptCheckedHTML()}
       <div class="actbar"><button type="button" data-adopt="dry">Check</button><button type="button" class="primary" data-adopt="adopt">Adopt</button></div></div>`, opts: {open: true}};
 }
 
@@ -697,8 +714,26 @@ function wireAdopt(root){
     if (gone.length && act === "adopt" && !await askYes(`Adopt without ${gone.map(x => x.slot).join(", ")}?\n\n${gone.length === 1 ? "It is" : "They are"} not on this machine. The other disks are adopted read only, and the files on the missing ${gone.length === 1 ? "disk" : "disks"} are not in the merged shares until ${gone.length === 1 ? "it is" : "they are"} found; nothing is written to any disk.`,
         {title: "Adopt the rest?", verb: "Adopt the rest"})) return;
     const want = act === "release" ? undefined : {...plan, data: (plan.data || []).filter(x => !gone.includes(x)), writable: adoptWritable};
-    await sayPost(b, act === "dry" ? "Checking" : act === "adopt" ? "Adopting" : "Releasing", "/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: act, ...(want ? {want} : {})},
-      machineSaid(act === "dry" ? "checking: its job says each mount, on the node's Jobs" : act === "adopt" ? "adopting: the Nodes page shows each mount as it lands" : "releasing"), () => loadNodes());
+    // Each is a job on the machine: its toast follows it to its end, and
+    // the section is drawn again then. Check's lines land in the section,
+    // above the presses, where it was asked.
+    busy(b, act === "dry" ? "Checking" : act === "adopt" ? "Adopting" : "Releasing");
+    const j = await postJSON("/api/v1/nodes", {action: "storage-adopt", id: n.id, adopt: act, ...(want ? {want} : {})});
+    if (j.error){ notify(j.error, true); return; }
+    adoptChecked = act === "dry" ? {running: true} : null;
+    notifyJob(j.job, act === "dry" ? "Checking the old system's disks" : act === "adopt" ? "Adopting the old system's disks" : "Releasing the old system's disks",
+      async d => {
+        if (act === "dry"){
+          const full = await getJSON(`/api/v1/jobs?id=${encodeURIComponent(j.job)}`);
+          adoptChecked = {state: d.state, log: full.log || ""};
+        }
+        await loadNodes();
+        // Drawn again whether or not the read moved anything: what Check
+        // said is the page's own, on Nodes and on Storage alike.
+        readMoved("nodes"); readMoved("storage"); drawPanes();
+      });
+    await loadNodes();
+    readMoved("nodes"); readMoved("storage"); drawPanes();
   }));
 }
 

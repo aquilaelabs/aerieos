@@ -444,6 +444,38 @@ await section("Each share's places on an array taken over", async () => {
      && JSON.stringify(got.posted[1]) === JSON.stringify({ action: 'storage-array', id: got.posted[1].id, array: 'moves', moves: [{ share: 'TV Shows', land: 'fast', from: 'fast', to: 'array' }] }),
      `Save sends the share, then its places (${JSON.stringify(got.posted)})`);
 });
+// The old system's disks: Check is a job on the machine, and what it says
+// lands in the section above the presses, where it was asked, rather than
+// only on the Jobs page.
+await section("Check on the old system's disks answers in its section", async () => {
+  const got = await page.evaluate(async () => {
+    const keepOwn = ownMachine, keepPost = postJSON, keepGet = getJSON, keepFb = state.firstboot, posted = [];
+    const box = (storageList || []).find(x => x.name === 'diskbox');
+    ownMachine = () => ({ id: box.node, reported: {} });
+    state.firstboot = { adopt: { want: { data: [{ slot: 'disk1', fs: 'xfs', id: 'ata-OLD1' }], parity: [], pools: [] } } };
+    const log = 'disk1 (xfs, ata-OLD1): not on this machine\nrefused: disk1 is not here\na dry run: what is refused above stops the adoption\n';
+    postJSON = async (url, body) => { if (body?.action === 'storage-adopt'){ posted.push(body); return { ok: true, job: 'jcheck' }; } return keepPost(url, body); };
+    getJSON = async url => /jobs\?id=jcheck/.test(url) ? { id: 'jcheck', state: 'failed', error: 'refused: disk1 is not here', log } : keepGet(url);
+    const sect = () => document.querySelector('.storagetab details[data-sect="storage:adopt"]');
+    const out = {};
+    try {
+      readMoved('storage'); drawPanes();
+      for (let i = 0; i < 50 && !sect()?.querySelector('[data-adopt="dry"]'); i++) await new Promise(r => setTimeout(r, 100));
+      out.drawn = !!sect();
+      if (sect()) sect().open = true;
+      sect()?.querySelector('[data-adopt="dry"]')?.click();
+      for (let i = 0; i < 50 && !sect()?.querySelector('.adcheck pre'); i++) await new Promise(r => setTimeout(r, 100));
+      out.said = sect()?.querySelector('.adcheck')?.textContent.replace(/\s+/g, ' ').trim() || '';
+      out.toast = [...document.querySelectorAll('.tst .tmsg')].map(t => t.textContent).filter(t => /old system's disks/.test(t));
+      out.posted = posted.map(b => b.adopt);
+    } finally { ownMachine = keepOwn; postJSON = keepPost; getJSON = keepGet; state.firstboot = keepFb; adoptChecked = null; }
+    return out;
+  });
+  ok(got.drawn && JSON.stringify(got.posted) === '["dry"]', `Check under The old system's disks on Storage sends a dry run (${JSON.stringify(got)})`);
+  ok(/what is refused below stops the adoption/.test(got.said) && /refused: disk1 is not here/.test(got.said),
+     `...and when its job ends, the section says what it found, the job's lines with it (${got.said.slice(0, 200)})`);
+  ok(got.toast.some(t => /^Checking the old system's disks: failed/.test(t)), `...and its toast follows the job to its end (${JSON.stringify(got.toast)})`);
+});
 await api('/api/v1/nodes', { action: 'retire', id: minted.id });
 
 await done(browser);
