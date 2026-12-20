@@ -329,8 +329,8 @@ serving plain http to whoever speaks that (`scripts/dashboard/tls.py`).
 What a node pins is the key and not the certificate: the sha256 of the
 key's public half, the form `curl --pinnedpubkey` takes. The Enroll script
 and the Nodes page's token-only commands name the controller as https at
-the address given and carry that pin, for a node on the LAN or behind
-WireGuard: the provisioner makes every fetch from the controller under it,
+the address given and carry that pin, for a node on the LAN: the
+provisioner makes every fetch from the controller under it,
 so the enroll token and the first agent go to nobody else, and the agent
 pins it as it enrolls (`--pin`) and refuses any other key before it sends
 anything. The controller checks first that its own port answers a
@@ -552,8 +552,8 @@ says from where) or open
 ([Declared downloads](tool-packs.md#declared-downloads)).
 
 **A door's program comes from a source the machine's package manager
-verifies.** A node enrolled with a door in for SSH has cloudflared or
-Tailscale installed by root. It comes from its vendor's own package
+verifies.** A node enrolled with a door in for SSH has cloudflared
+installed by root. It comes from its vendor's own package
 repository, held to the vendor's signing key the provisioner itself
 carries (`door_key` in `nodes/provision-linux.sh`, which a release signs
 with root's other tools) and never to a key fetched while installing, or

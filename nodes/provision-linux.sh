@@ -156,17 +156,13 @@ STORE_APPDATA=/var/lib/aerieos/appdata
 REMOVE=0; YES=""
 declare -a SHARES=() NFS=()
 CHECK_ONLY=0
-# --wg-conf FILE: the node reaches the controller through WireGuard,
-# with the config the Nodes tab's enroll script carries.
-WG_CONF=""
 # --reach public: the controller is a hostname a tunnel from home publishes;
 # the agent verifies it by the system's CAs.
 REACH=""
-# --door cloudflared|tailscale: a door in for SSH, switched on and
-# off from the node's row: cloudflared publishing port 22 at --door-host
-# with the tunnel token in --door-secret, or Tailscale joining a tailnet
-# with the auth key in it and answering ssh there. --door-close22 drops
-# public port 22 once the door is up.
+# --door cloudflared: a door in for SSH, switched on and off from the
+# node's row: cloudflared publishing port 22 at --door-host with the
+# tunnel token in --door-secret. --door-close22 drops public port 22
+# once the door is up.
 DOOR=""; DOOR_HOST=""; DOOR_SECRET=""; DOOR_CLOSE22=0
 # --firewall: a hosting-only box takes in 80 and 443 and nothing else,
 # its containers' published ports included; port 22 as the door
@@ -280,11 +276,6 @@ it, which is a paste rather than a questionnaire.
                        and which the node pins as it enrolls; or `ca`, for a
                        hostname whose certificate the system's authorities
                        vouch for.
-  --wg-conf FILE       reach the controller through WireGuard: the config
-                       (from the Nodes page's enroll script, which carries
-                       it) goes in as wg-quick@bb before anything else, the
-                       controller is checked through it, and the session
-                       ports listen on the tunnel's address alone.
   --reach public       the controller is a hostname a tunnel publishes from
                        home (https://bb.example.com; Cloudflare Tunnel,
                        Tailscale Funnel or another): checked before
@@ -300,21 +291,18 @@ it, which is a paste rather than a questionnaire.
                        here and the controller's state is on this disk. The
                        node runs builds and sessions, not containers.
   --door cloudflared   a door in for SSH, switched on and off from the
-  --door tailscale     node's row on the Nodes page. cloudflared publishes
+                       node's row on the Nodes page: cloudflared publishes
                        this machine's port 22 at --door-host HOST (a
                        public hostname set on the tunnel in Zero Trust,
-                       with the tunnel's token in --door-secret FILE);
-                       Tailscale joins the tailnet with the auth key in
-                       --door-secret FILE and answers ssh there (tailscale
-                       ssh), with no public name. --door-close22 drops
-                       port 22 from anywhere but the loopback afterwards:
-                       off unless asked, since the person running this is
-                       usually on that port. Either program is installed by
-                       this machine's package manager from a source it
-                       verifies (the vendor's signed repository, or the
-                       distribution's own package), one already installed
-                       is left as it is, and a system with no such source
-                       is told so.
+                       with the tunnel's token in --door-secret FILE).
+                       --door-close22 drops port 22 from anywhere but the
+                       loopback afterwards: off unless asked, since the
+                       person running this is usually on that port.
+                       cloudflared is installed by this machine's package
+                       manager from a source it verifies (the vendor's
+                       signed repository, or the distribution's own
+                       package), one already installed is left as it is,
+                       and a system with no such source is told so.
   --firewall           for a hosting-only node (--session-user none): drop
                        everything coming in but 80 and 443, a container's
                        published port included (Docker's ports pass the
@@ -406,7 +394,6 @@ while [ $# -gt 0 ]; do
         --agent-digest) AGENT_DIGEST="$2"; shift 2 ;;
         --agent-sig) AGENT_SIG="$2"; shift 2 ;;
         --controller-pin) CONTROLLER_PIN="$2"; shift 2 ;;
-        --wg-conf) WG_CONF="$2"; shift 2 ;;
         --reach) REACH="$2"; shift 2 ;;
         --door) DOOR="$2"; shift 2 ;;
         --door-host) DOOR_HOST="$2"; shift 2 ;;
@@ -448,14 +435,8 @@ fi
 if { [ -n "$CONTROLLER" ] && [ -z "$TOKEN" ]; } || { [ -z "$CONTROLLER" ] && [ -n "$TOKEN" ]; }; then
     echo "--controller and --token go together" >&2; exit 1
 fi
-if [ -n "$WG_CONF" ]; then
-    [ -n "$CONTROLLER" ] || { echo "--wg-conf is the tunnel an enrollment dials through: it goes with --controller and --token" >&2; exit 1; }
-    [ "${GUEST:-0}" != 1 ] || { echo "--wg-conf needs root to bring a tunnel up, and a guest node runs without it" >&2; exit 1; }
-    [ -r "$WG_CONF" ] || { echo "cannot read the WireGuard config ${WG_CONF}" >&2; exit 1; }
-fi
 if [ -n "$REACH" ]; then
     [ "$REACH" = public ] || { echo "--reach takes public" >&2; exit 1; }
-    [ -z "$WG_CONF" ] || { echo "--reach public and --wg-conf are two ways to the controller: one or the other" >&2; exit 1; }
     [ -n "$CONTROLLER" ] || { echo "--reach goes with --controller and --token" >&2; exit 1; }
     case "$CONTROLLER" in https://*) ;; *) echo "through a public hostname the controller is an https hostname, not ${CONTROLLER}" >&2; exit 1 ;; esac
 fi
@@ -468,9 +449,9 @@ if [ "$FIREWALL" = 1 ]; then
     [ "$SESSION_NAME" = none ] || { echo "--firewall is for a hosting-only node (--session-user none): it would shut the session port the controller reaches" >&2; exit 1; }
 fi
 if [ -n "$DOOR" ]; then
-    case "$DOOR" in cloudflared|tailscale) ;; *) echo "--door takes cloudflared or tailscale" >&2; exit 1 ;; esac
+    [ "$DOOR" = cloudflared ] || { echo "--door takes cloudflared" >&2; exit 1; }
     [ "${GUEST:-0}" != 1 ] || { echo "--door installs a service, which needs root, and a guest node runs without it" >&2; exit 1; }
-    [ "$DOOR" != cloudflared ] || [ -n "$DOOR_HOST" ] || { echo "--door cloudflared needs --door-host HOST, the public hostname set on the tunnel" >&2; exit 1; }
+    [ -n "$DOOR_HOST" ] || { echo "--door cloudflared needs --door-host HOST, the public hostname set on the tunnel" >&2; exit 1; }
 fi
 # The machine this script was made for: the same fingerprint the
 # agent reports, so a script copied to another box stops here, before it
@@ -771,7 +752,7 @@ agents_back() {
 }
 
 # node_record_set KEY VALUE: one thing this script writes into an enrolled
-# node's record on a later run, session-user NAME or tunnel ADDR, written
+# node's record on a later run (session-user NAME), written
 # the way the agent saves the record: by the agent's own verb (record),
 # under its lock and in one step, and kept by a running agent's next save.
 # A machine that kept its record and lost its agent has none to ask: the
@@ -782,8 +763,8 @@ node_record_set() {
     python3 - "$NODE_RECORD" "$1" "$2" <<'PY'
 import fcntl, json, os, sys, tempfile
 path, what, value = sys.argv[1:4]
-key = {"session-user": "session_user", "tunnel": "tunnel"}[what]
-want = ({"kind": "wireguard", "iface": "bb", "addr": value} if what == "tunnel" else value) or None
+key = {"session-user": "session_user"}[what]
+want = value or None
 d = os.path.dirname(path)
 with open(os.path.join(d, ".node.json.lock"), "a") as held:
     fcntl.flock(held.fileno(), fcntl.LOCK_EX)
@@ -1706,39 +1687,7 @@ if is_vm; then
         || warn "the qemu guest agent did not install, so the host will pull the plug instead of shutting this VM down"
 fi
 
-# --- the tunnel to the controller ------------------------------------
-# Before anything that has to reach the controller, and before an hour of
-# Docker: a tunnel that does not come up is said now. The config is the one
-# the person's router made, narrowed by the Nodes tab to route the
-# controller's address alone, so this machine's own traffic is untouched.
-# The home end (the router) is what keeps it one-way; nothing done here
-# could, since root here could undo it.
-WG_ADDR=""
-if [ -n "$WG_CONF" ]; then
-    say "tunnel: WireGuard to the controller"
-    [ "$INIT" = systemd ] || { warn "the tunnel is brought up by wg-quick@ under systemd, and this machine runs ${INIT:-no init this knows}"; exit 1; }
-    # shellcheck disable=SC2046
-    command -v wg-quick >/dev/null 2>&1 || pkg $(pkg_names wg) \
-        || { warn "wireguard-tools did not install, so there is no tunnel to enroll through"; exit 1; }
-    install -d -m 0700 /etc/wireguard
-    install -m 0600 "$WG_CONF" /etc/wireguard/bb.conf
-    WG_ADDR="$(awk -F= 'tolower($1) ~ /^ *address *$/ {gsub(/ /, "", $2); n = split($2, a, ","); for (i = 1; i <= n; i++) if (a[i] !~ /:/) { sub(/\/.*/, "", a[i]); print a[i]; exit }}' /etc/wireguard/bb.conf)"
-    systemctl enable wg-quick@bb >/dev/null 2>&1 || true
-    systemctl restart wg-quick@bb || { warn "wg-quick@bb did not start: journalctl -u wg-quick@bb says why"; exit 1; }
-    # Through the tunnel or not at all: any HTTP answer is the controller
-    # answering. A handshake can take a few seconds after the interface.
-    reached=""
-    pinned_at "$CONTROLLER" "${CTL_KEY:-}"
-    for _ in $(seq 1 15); do
-        code="$(curl -s ${CTL_KEY:+-k --pinnedpubkey "$CTL_KEY"} ${PIN_HOST[@]+"${PIN_HOST[@]}"} -o /dev/null -m 4 -w '%{http_code}' "${PIN_URL%/}/api/v1/agent/download" || true)"
-        case "$code" in 000|"") sleep 2 ;; *) reached=1; break ;; esac
-    done
-    if [ -z "$reached" ]; then
-        warn "the tunnel is up (${WG_ADDR}) but ${CONTROLLER} does not answer through it. On the router: is this peer enabled, does it route the tunnel to the LAN, and is TCP to the controller's port allowed from ${WG_ADDR}? \`wg show bb\` says whether a handshake happened"
-        exit 1
-    fi
-    printf '   up as %s; %s answers through it\n' "$WG_ADDR" "$CONTROLLER"
-fi
+# --- the way to the controller ---------------------------------------
 # Through a public hostname: nothing to bring up here, since the
 # tunnel is at home; that the hostname answers, with a certificate the
 # system trusts, is checked now rather than after an hour of Docker.
@@ -1795,10 +1744,6 @@ door_secret() { [ -n "$DOOR_SECRET" ] && [ -r "$DOOR_SECRET" ] && tr -d '\r\n' <
 #                https://pkg.cloudflare.com/cloudflare-ascii-pubkey.gpg, the
 #                armored form of the cloudflare-public-v2.gpg its apt
 #                instructions name
-#   tailscale    Tailscale Inc. (Package repository signing key) <info@tailscale.com>
-#                2596 A99E AAB3 3821 893C  0A79 458C A832 957F 5868
-#                https://pkgs.tailscale.com/stable/fedora/repo.gpg, the file
-#                its repositories for every distribution name
 door_key() {
     case "$1" in
         cloudflared) cat <<'DOORKEY'
@@ -1856,61 +1801,6 @@ K7vjJOTAR+ty9S7V8cnajnIWAlcTDg4=
 -----END PGP PUBLIC KEY BLOCK-----
 DOORKEY
             ;;
-        tailscale) cat <<'DOORKEY'
------BEGIN PGP PUBLIC KEY BLOCK-----
-
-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
-=AIVM
------END PGP PUBLIC KEY BLOCK-----
-DOORKEY
-            ;;
         *) return 1 ;;
     esac
 }
@@ -1960,19 +1850,6 @@ if [ "$DOOR" = cloudflared ]; then
         svc_install cloudflared "AerieOS: the door in for SSH (cloudflared)" "${cfbin} --no-autoupdate tunnel run" "EnvironmentFile=/etc/cloudflared/env"
         printf '   up; in Zero Trust the tunnel'"'"'s public hostname %s goes to ssh://localhost:22, and Cloudflare Access decides who reaches it\n' "$DOOR_HOST"
     fi
-elif [ "$DOOR" = tailscale ]; then
-    say "door: Tailscale, this machine on your tailnet with ssh"
-    if ! command -v tailscale >/dev/null 2>&1; then
-        door_fetch tailscale
-    fi
-    if [ -n "$(door_secret)" ]; then
-        # The key by its file, which tailscale reads itself: on the command
-        # line it is there for every account of the machine to read.
-        tailscale up --ssh --auth-key="file:${DOOR_SECRET}" || { warn "tailscale up did not join the tailnet: is the auth key still valid?"; exit 1; }
-    else
-        tailscale status >/dev/null 2>&1 || { warn "no auth key: the door's secret left the enroll script once it ran; make a new script on the Nodes page"; exit 1; }
-    fi
-    printf '   up; ssh reaches this machine on the tailnet, and its ACLs decide who\n'
 fi
 
 say "docker"
@@ -3150,10 +3027,10 @@ shares_config_go() {
 # project copies) and /var/lib/aerieos; --configured undoes what was set
 # up from the dashboard after enrolling (the mounts and their fstab lines,
 # the runners' units, the GPU display); --doors shuts what a hosting node
-# was given (cloudflared and its token, Tailscale's login, the port 22
-# rule, the nginx container written for it). Without them a node can be
-# enrolled again, here or on another controller, with its stores and its
-# mounts as they were.
+# was given (cloudflared and its token, the port 22 rule, the nginx
+# container written for it, and a Tailscale login an earlier build made).
+# Without them a node can be enrolled again, here or on another
+# controller, with its stores and its mounts as they were.
 cmd_uninstall() {
     local yes=0 stores=0 configured=0 doors=0 a p u f mounts="" session_user="" store_dirs=""
     for a in "$@"; do
@@ -3380,8 +3257,9 @@ cmd_uninstall() {
             rm -f /usr/local/bin/ttyd
         fi
     fi
-    # The tunnel to the controller last: an uninstall pressed on the
-    # Nodes tab arrived through it, and the job reports back through it.
+    # A WireGuard tunnel to the controller an earlier build brought up,
+    # last: an uninstall pressed on the Nodes tab arrived through it, and
+    # the job reports back through it.
     if [ -f /etc/wireguard/bb.conf ]; then
         say "taking down the WireGuard tunnel to the controller"
         have systemctl && systemctl disable --now wg-quick@bb >/dev/null 2>&1 || true
@@ -4278,7 +4156,8 @@ feature_firewall() {
             ssh_ports="$(sshd_ports)"
             ssh_rule="tcp dport { ${ssh_ports} } accept"
             if for s in $PRODUCT_SLUG $PRODUCT_EARLIER_SLUGS; do nft list table inet "${s}_door" >/dev/null 2>&1 && break; false; done; then
-                ssh_rule="tcp dport { ${ssh_ports} } ip saddr 100.64.0.0/10 accept"
+                # The door's way in is the loopback, which the table takes already.
+                ssh_rule=""
                 printf '   SSH (port %s): through the door only, as it was closed\n' "$ssh_ports"
             else
                 printf '   SSH (port %s): open, as no door closed it\n' "$ssh_ports"
@@ -4307,8 +4186,6 @@ table inet NFT_TABLE {
         udp sport 547 udp dport 546 accept
         iifname "docker0" accept
         iifname "br-*" accept
-        iifname "tailscale0" accept
-        udp dport 41641 accept
         tcp dport { 80, 443 } accept
         udp dport 443 accept
         ${ssh_rule}
@@ -4819,11 +4696,6 @@ if [ -n "$enroll_now" ]; then
              [ "${#AGENTS_STOPPED[@]}" = 0 ] || warn "the enrollment did not go through; the agent this machine was running is started again, as the node it was"
              exit 1; }
     rm -f "$tokf"
-    # The tunnel into the node's own record: the agent binds the
-    # screen relay to its address there, and reports it.
-    if [ -n "$WG_ADDR" ]; then
-        node_record_set tunnel "$WG_ADDR" >/dev/null
-    fi
     svc_install aerieos-agent "$AGENT_DESC" "${AGENT} run" "$AGENT_KILLMODE"
     names_old_service
 elif [ -f /etc/aerieos/node.json ]; then
@@ -4904,7 +4776,7 @@ fi
 # Public port 22 shut only now, with the node enrolled and the door's client
 # up: a run that closed it first and then could not enroll left the person
 # coming back in through the KVM (11 Oct). The loopback (cloudflared's
-# path) and a tailnet address are left alone; its own table, re-applied at
+# path) is left alone; its own table, re-applied at
 # boot by a unit where this machine has systemd. After both ways a run with
 # a controller ends up enrolled (enrolled now, or already this controller's
 # node with its token spent), and never on a run that names no controller.
@@ -4913,7 +4785,6 @@ door_close="$DOOR_CLOSE22"
 door_up=""
 case "$DOOR" in
     cloudflared) systemctl is-active --quiet cloudflared 2>/dev/null && door_up=1 ;;
-    tailscale)   tailscale status >/dev/null 2>&1 && door_up=1 ;;
 esac
 if [ -n "$DOOR" ] && [ "$door_close" = 1 ] && [ -z "$door_up" ]; then
     warn "port 22 stays open: the door (${DOOR}) is not up yet, and closing 22 without it would lock this machine"
@@ -4925,7 +4796,7 @@ if [ -n "$DOOR" ] && [ "$door_close" = 1 ] && [ -n "$door_up" ]; then
     command -v nft >/dev/null 2>&1 || pkg $(pkg_names nft) >/dev/null 2>&1 || true
     install -d -m 0755 /etc/aerieos
     cat > /etc/aerieos/door-22.nft <<'NFT'
-# Written by AerieOS's provision-linux.sh: port 22 from the loopback and the tailnet only.
+# Written by AerieOS's provision-linux.sh: port 22 from the loopback only.
 NFT_GONE
 table inet NFT_TABLE
 delete table inet NFT_TABLE
@@ -4933,7 +4804,6 @@ table inet NFT_TABLE {
     chain input {
         type filter hook input priority -10; policy accept;
         tcp dport 22 iifname "lo" accept
-        tcp dport 22 ip saddr 100.64.0.0/10 accept
         tcp dport 22 ct state established,related accept
         tcp dport 22 drop
     }

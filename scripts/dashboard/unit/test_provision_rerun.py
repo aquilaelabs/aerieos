@@ -157,8 +157,12 @@ class TheRecord(Bash):
         self.assertEqual(self.read(), dict(RECORD, session_user="builder"))
         self.assertEqual(stat.S_IMODE(os.stat(self.record).st_mode), 0o600)
         self.assertEqual(self.set(agent, "session-user", "builder")[1].strip(), "", "nothing changed, nothing said")
-        rc, said, _ = self.set(agent, "tunnel", "10.44.0.7")
-        self.assertEqual(self.read()["tunnel"], {"kind": "wireguard", "iface": "bb", "addr": "10.44.0.7"})
+        # A tunnel an earlier build's enrollment wrote is the file's too.
+        with open(self.record) as f:
+            cur = json.load(f)
+        cur["tunnel"] = {"kind": "wireguard", "iface": "bb", "addr": "10.44.0.7"}
+        with open(self.record, "w") as f:
+            json.dump(cur, f)
         # The running agent's own save, from the copy it read before the
         # provisioner wrote: the record's two keys are the file's.
         a = agentpkg.load("aerieos_agent_rerun")
@@ -173,7 +177,7 @@ class TheRecord(Bash):
     def test_what_is_not_a_name_or_an_address_is_refused_by_the_verb(self):
         self.write(RECORD)
         agent = self.an_agent()
-        for what, value in (("session-user", "a b"), ("session-user", "$(id)"), ("tunnel", "not-an-address"), ("token", "x")):
+        for what, value in (("session-user", "a b"), ("session-user", "$(id)"), ("tunnel", "10.44.0.7"), ("token", "x")):
             r = subprocess.run([agent, "record", what, value], capture_output=True, text=True, timeout=60, check=False)
             self.assertNotEqual(r.returncode, 0, (what, value))
         self.assertEqual(self.read(), RECORD)

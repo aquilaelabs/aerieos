@@ -24,7 +24,7 @@ how it boots, and how it is built. The decisions behind it are in
   install read, `config/controller-packages.tsv`.
 - **Everything the node half needs**: what `nodes/provision-linux.sh`
   installs on a Debian node (python, tmux, git, the reel's X tools,
-  WireGuard, nftables), Debian's own docker, the VM host's qemu and
+  nftables), Debian's own docker, the VM host's qemu and
   libvirt, Samba and NFS, NUT for a UPS, and the disk tools the Storage
   page uses (smartmontools, ZFS, mergerfs, SnapRAID).
 - **No apt.** `apt` and `apt-get` are diverted to a stub that says why: the

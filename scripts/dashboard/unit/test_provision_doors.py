@@ -1,4 +1,4 @@
-"""The provisioner's doors (cloudflared, Tailscale) come from a source the
+"""The provisioner's door (cloudflared) comes from a source the
 machine's package manager verifies, on every family: the vendor's own
 repository held to the vendor's key this repository carries, or the
 distribution's own package, and a system with neither is told so. The
@@ -25,8 +25,7 @@ FAMILIES = ("alpine", "arch", "deb", "gentoo", "rhel", "suse", "void")
 REAL = ("bash", "sh", "cat", "grep", "seq", "sleep", "install", "chmod", "mkdir", "tr", "cut", "rm", "env")
 # The keys' fingerprints as each vendor's own instructions state them
 # (door_key's comment says where each was read, and when).
-FINGERPRINTS = {"cloudflared": "CC94B39C77AE7342A68B89628A682D308D4E5E73",
-                "tailscale": "2596A99EAAB33821893C0A79458CA832957F5868"}
+FINGERPRINTS = {"cloudflared": "CC94B39C77AE7342A68B89628A682D308D4E5E73"}
 REFUSAL = "install {0} yourself and run this script again, which leaves an installed door as it is"
 
 
@@ -90,7 +89,7 @@ class NothingUnchecked(unittest.TestCase):
             self.assertNotIn(gone, doors)
         # ...and the only program a door's block fetches is fetched by door_fetch.
         self.assertEqual(re.findall(r"^\s*(?:curl|wget)\b.*$", doors, re.M), [])
-        self.assertEqual(len(re.findall(r"^\s+door_fetch (?:cloudflared|tailscale)$", doors, re.M)), 2)
+        self.assertEqual(len(re.findall(r"^\s+door_fetch cloudflared$", doors, re.M)), 1)
 
     def test_no_family_fetches_a_key(self):
         """A key comes from door_key and from nowhere else: no family's door
@@ -123,7 +122,6 @@ class CarriedKeys(unittest.TestCase):
             self.assertIn(spaced[:24] + " " + spaced[24:], said, f"{name}: the comment states the fingerprint")
         self.assertIn("20 Nov 2026", said)
         self.assertIn("https://pkg.cloudflare.com/", said)
-        self.assertIn("https://pkgs.tailscale.com/", said)
 
     @unittest.skipUnless(shutil.which("gpg"), "no gpg here")
     def test_gpg_reads_each_as_one_key_with_that_fingerprint(self):
@@ -216,38 +214,6 @@ class Doors(unittest.TestCase):
         self.assertFalse([ln for ln in ran if ln.startswith(("curl", "svc_enable"))], ran)
         self.assert_fetched_no_key(ran)
 
-    def test_deb_tailscale_names_the_distribution_and_the_release(self):
-        for os_release, dist, suite in (
-                ({"ID": "ubuntu", "ID_LIKE": "debian", "VERSION_CODENAME": "noble", "UBUNTU_CODENAME": "noble"}, "ubuntu", "noble"),
-                ({"ID": "linuxmint", "ID_LIKE": "ubuntu debian", "VERSION_CODENAME": "wilma", "UBUNTU_CODENAME": "noble"}, "ubuntu", "noble"),
-                ({"ID": "debian", "VERSION_CODENAME": "trixie"}, "debian", "trixie"),
-                ({"ID": "raspbian", "ID_LIKE": "debian", "VERSION_CODENAME": "bookworm"}, "raspbian", "bookworm")):
-            code, out, ran = self.fetch("deb", "tailscale", os_release)
-            self.assertEqual(code, 0, out)
-            self.assertEqual(self.read("keys", "tailscale.asc"), carried_key("tailscale"))
-            self.assertEqual(self.read("sources", "tailscale.list"),
-                             f"deb [arch=amd64 signed-by={self.keys}/tailscale.asc] https://pkgs.tailscale.com/stable/{dist} {suite} main\n")
-            self.assertIn(f"curl -fs -o /dev/null --max-time 15 https://pkgs.tailscale.com/stable/{dist}/dists/{suite}/InRelease", ran)
-            self.assertTrue([ln for ln in ran if ln.startswith("apt-get") and ln.endswith(" install -y -qq tailscale")], ran)
-            self.assertEqual(ran[-1], "svc_enable tailscaled")
-            self.assert_fetched_no_key(ran)
-
-    def test_deb_tailscale_falls_back_to_a_suite_the_repository_has(self):
-        self.tool("curl", 'case "$*" in *"/dists/trixie/"*) exit 0 ;; *) exit 22 ;; esac')
-        code, out, ran = self.fetch("deb", "tailscale", {"ID": "kali", "ID_LIKE": "debian", "VERSION_CODENAME": "kali-rolling"})
-        self.assertEqual(code, 0, out)
-        self.assertIn("https://pkgs.tailscale.com/stable/debian trixie main", self.read("sources", "tailscale.list"))
-        self.assertEqual([ln.rsplit("/dists/", 1)[1] for ln in ran if ln.startswith("curl")], ["kali-rolling/InRelease", "trixie/InRelease"])
-
-    def test_deb_with_no_suite_answering_says_so_and_installs_nothing(self):
-        self.tool("curl", "exit 22")
-        code, out, ran = self.fetch("deb", "tailscale", {"ID": "debian", "VERSION_CODENAME": "trixie"})
-        self.assertEqual(code, 1)
-        self.assertIn("answers for none of the suites tried (trixie, trixie bookworm)", out)
-        self.assertIn("!! tailscale did not install from the package source this system verifies it by", out)
-        self.assertFalse([ln for ln in ran if ln.startswith("apt-get")], ran)
-        self.assertFalse(os.path.exists(os.path.join(self.sources, "tailscale.list")))
-
     def test_an_aerieos_disk_is_refused_with_what_a_person_can_do(self):
         code, out, ran = self.fetch("deb", "cloudflared", {"ID": "debian", "VERSION_CODENAME": "trixie"}, image=True)
         self.assertEqual(code, 1)
@@ -274,21 +240,6 @@ class Doors(unittest.TestCase):
                           "gpgcheck=1", "repo_gpgcheck=0", f"gpgkey=file://{self.keys}/RPM-GPG-KEY-cloudflared"])
         self.assertEqual(ran, ["dnf -y -q install cloudflared"])
 
-    def test_rhel_tailscale_names_the_repository_its_vendor_lays_out(self):
-        for os_release, at in (({"ID": "rocky", "ID_LIKE": "rhel centos fedora", "VERSION_ID": "9.8"}, "fedora"),
-                               ({"ID": "almalinux", "ID_LIKE": "rhel centos fedora", "VERSION_ID": "10.1"}, "fedora"),
-                               ({"ID": "fedora", "VERSION_ID": "44"}, "fedora"),
-                               ({"ID": "rhel", "ID_LIKE": "fedora", "VERSION_ID": "9.6"}, "rhel/9"),
-                               ({"ID": "centos", "ID_LIKE": "rhel fedora", "VERSION_ID": "10"}, "centos/10")):
-            code, out, ran = self.fetch("rhel", "tailscale", os_release)
-            self.assertEqual(code, 0, out)
-            self.assertEqual(self.read("keys", "RPM-GPG-KEY-tailscale"), carried_key("tailscale"))
-            repo = self.read("sources", "tailscale.repo").splitlines()
-            self.assertIn(f"baseurl=https://pkgs.tailscale.com/stable/{at}/$basearch", repo)
-            for line in ("gpgcheck=1", "repo_gpgcheck=1", f"gpgkey=file://{self.keys}/RPM-GPG-KEY-tailscale"):
-                self.assertIn(line, repo)
-            self.assertEqual(ran, ["dnf -y -q install tailscale", "svc_enable tailscaled"])
-
     # -- openSUSE and SLES --------------------------------------------------------
     def test_suse_takes_the_distributions_own_package_where_it_carries_one(self):
         code, out, ran = self.fetch("suse", "cloudflared", {"ID": "opensuse-tumbleweed", "ID_LIKE": "opensuse suse", "VERSION_ID": "20261118"})
@@ -299,11 +250,7 @@ class Doors(unittest.TestCase):
     def test_suse_takes_the_vendors_repository_where_the_distribution_has_none(self):
         self.tool("zypper", 'case "$*" in *search*) exit 104 ;; esac; exit 0')
         for door, os_release, base, index in (
-                ("tailscale", {"ID": "opensuse-leap", "ID_LIKE": "suse opensuse", "VERSION_ID": "15.6"},
-                 "https://pkgs.tailscale.com/stable/opensuse/leap/15.6/$basearch", "1"),
-                ("tailscale", {"ID": "opensuse-tumbleweed", "ID_LIKE": "opensuse suse", "VERSION_ID": "20261118"},
-                 "https://pkgs.tailscale.com/stable/opensuse/tumbleweed/$basearch", "1"),
-                ("cloudflared", {"ID": "sles", "ID_LIKE": "suse", "VERSION_ID": "15.6"}, "https://pkg.cloudflare.com/cloudflared/rpm", "0")):
+                ("cloudflared", {"ID": "sles", "ID_LIKE": "suse", "VERSION_ID": "15.6"}, "https://pkg.cloudflare.com/cloudflared/rpm", "0"),):
             code, out, ran = self.fetch("suse", door, os_release)
             self.assertEqual(code, 0, out)
             self.assertEqual(self.read("keys", f"RPM-GPG-KEY-{door}"), carried_key(door))
@@ -319,15 +266,8 @@ class Doors(unittest.TestCase):
     def test_the_distributions_own_package_is_asked_for_by_its_manager(self):
         for fam, os_release, door, want in (
                 ("arch", {"ID": "arch"}, "cloudflared", ["pacman -S --noconfirm --needed --quiet cloudflared"]),
-                ("arch", {"ID": "arch"}, "tailscale", ["pacman -S --noconfirm --needed --quiet tailscale", "svc_enable tailscaled"]),
                 ("void", {"ID": "void", "INIT": "runit"}, "cloudflared", ["xbps-install -y cloudflared"]),
-                ("void", {"ID": "void", "INIT": "runit"}, "tailscale", ["xbps-install -y tailscale", "svc_enable tailscaled"]),
-                ("alpine", {"ID": "alpine", "INIT": "openrc"}, "tailscale", ["apk add -q tailscale", "svc_enable tailscale"]),
-                ("gentoo", {"ID": "gentoo", "INIT": "openrc"}, "cloudflared", ["emerge --quiet --noreplace --getbinpkg net-vpn/cloudflared"]),
-                ("gentoo", {"ID": "gentoo", "INIT": "openrc"}, "tailscale",
-                 ["emerge --quiet --noreplace --getbinpkg net-vpn/tailscale", "svc_enable tailscale"]),
-                ("gentoo", {"ID": "gentoo", "INIT": "systemd"}, "tailscale",
-                 ["emerge --quiet --noreplace --getbinpkg net-vpn/tailscale", "svc_enable tailscaled"])):
+                ("gentoo", {"ID": "gentoo", "INIT": "openrc"}, "cloudflared", ["emerge --quiet --noreplace --getbinpkg net-vpn/cloudflared"])):
             code, out, ran = self.fetch(fam, door, os_release)
             self.assertEqual((code, ran), (0, want), f"{fam} {door}: {out}")
             self.assertFalse(os.path.exists(self.keys), f"{fam} {door}: a distribution's package needs no vendor's key")
@@ -340,16 +280,17 @@ class Doors(unittest.TestCase):
                       "publishes no package for apk): " + REFUSAL.format("cloudflared"), out)
         self.assertEqual(out.count("\n!! "), 1, "one sentence")
 
-    def test_every_family_answers_for_both_doors(self):
+    def test_every_family_refuses_a_door_it_does_not_know(self):
         """Each family's file has the function, and a door it does not know
         is a refusal, never a download."""
         for fam in FAMILIES:
             self.assertRegex(family(fam), r"(?m)^door_install\(\) \{$", fam)
-            code, out, ran = self.fetch(fam, "sshuttle", {"ID": fam})
-            self.assertEqual(code, 1, fam)
-            self.assertIn("this system has no verified source for sshuttle: " + REFUSAL.format("sshuttle"), out)
-            self.assertEqual(ran, [], fam)
-            self.assertFalse(os.path.exists(self.keys), fam)
+            for door in ("sshuttle", "tailscale"):
+                code, out, ran = self.fetch(fam, door, {"ID": fam})
+                self.assertEqual(code, 1, f"{fam} {door}")
+                self.assertIn(f"this system has no verified source for {door}: " + REFUSAL.format(door), out)
+                self.assertEqual(ran, [], f"{fam} {door}")
+                self.assertFalse(os.path.exists(self.keys), f"{fam} {door}")
 
 
 if __name__ == "__main__":

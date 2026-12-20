@@ -1370,14 +1370,13 @@ def row_answers(n, origin=""):
     secrets are the node's (enrollscript.check with again)."""
     cfg = n.get("config") or {}
     t = cfg.get("tunnel") if isinstance(cfg.get("tunnel"), dict) else {}
-    reach = t.get("kind") if t.get("kind") in ("public", "wireguard") else "lan"
-    door = cfg.get("door") if isinstance(cfg.get("door"), dict) else {}
+    reach = "public" if t.get("kind") == "public" else "lan"
+    door = cfg.get("door") if isinstance(cfg.get("door"), dict) and cfg["door"].get("kind") == "cloudflared" else {}
     return {"node": n["id"], "name": n.get("name") or "", "script": True,
             "user": cfg.get("user") or "bb", "system": system_of(n),
             "sessions": not cfg.get("host_only"), "host_only": bool(cfg.get("host_only")),
             "nginx": bool(cfg.get("nginx")), "reach": reach,
             "controller": f"https://{t['host']}" if reach == "public" and t.get("host") else origin,
-            "tunnel_addr": str(t.get("addr") or "") if reach == "wireguard" else "",
             "door": str(door.get("kind") or ""), "door_host": str(door.get("host") or "")}
 
 
@@ -1411,33 +1410,21 @@ def enroll_script(principal, req):
     ans = enrollscript.check(req | ({"sessions": False} if ho else {}), again=enrolled)
     if ans.get("error"):
         return ans
-    # On the LAN or behind WireGuard the node dials this controller's own
+    # On the LAN the node dials this controller's own
     # port: named as https with the pin of its key where that port answers
     # a handshake under it at the address given. A public
     # hostname is the name's certificate, by the system's authorities.
     if ans["reach"] != "public":
         url, pin = tls_reach(ans["controller"])
         ans = ans | {"controller": url, "controller_pin": pin}
-    # No walk on record yet: reaching the controller through WireGuard
-    # and a Tailscale SSH door are dev features until each is proved and
-    # written down. A public hostname and the cloudflared door are in daily
-    # use.
-    if (ans["reach"] == "wireguard" or ans.get("door") == "tailscale") \
-            and not (forges and forges.unvetted_ok and forges.unvetted_ok()):
-        return {"error": "reaching the controller through WireGuard, and a Tailscale SSH door, are dev features: "
-                         "turn on Offer dev features under Controller settings to use them"}
     prov = HERE.parent.parent / "nodes" / "provision-linux.sh"
     if not prov.is_file():
         return {"error": "this controller ships no provisioner"}
     user = re.sub(r"[^a-z0-9_-]", "", (field(req, "user") or "bb").lower())[:32] or "bb"
-    tunnel = ({"kind": "wireguard", "addr": ans["tunnel_addr"]} if ans["reach"] == "wireguard"
-              else {"kind": "public", "host": ans["tunnel_host"]} if ans["reach"] == "public"
-              else None)
+    tunnel = {"kind": "public", "host": ans["tunnel_host"]} if ans["reach"] == "public" else None
     # Through a public hostname the node is hosting only, whatever was
     # ticked (enrollscript.check): the session ports cannot be reached back.
     ho = ho or ans["reach"] == "public"
-    if enrolled and ans["reach"] == "wireguard" and not tunnel:
-        tunnel = ((again.get("config") or {}).get("tunnel") or None)
     m = enroll_mint(principal, field(req, "name"), req.get("capabilities"), user, tunnel=tunnel, host_only=ho,
                     nginx=req.get("nginx") is True,
                     door={"kind": ans["door"], "host": ans.get("door_host", "")} if ans.get("door") else None,
@@ -1460,8 +1447,7 @@ def enroll_script(principal, req):
                                               again=enrolled, machine=machine, stores=stores,
                                               agent=agent_carried()),
                 "filename": enrollscript.filename(name, m["id"]), "reach": ans["reach"],
-                "home": enrollscript.home_rules(ans, port),
-                "tunnel_addr": ans.get("tunnel_addr", "")}
+                "home": enrollscript.home_rules(ans, port)}
 
 
 # What runs once a node has enrolled, each handed its id (the nginx tab's
@@ -2574,7 +2560,7 @@ def _c_door(c, out):
     # The door in for SSH, as the machine has it: its kind, its
     # name, whether the client is there and whether it is up.
     dr = c.get("door") if isinstance(c.get("door"), dict) else {}
-    if dr.get("kind") in ("cloudflared", "tailscale"):
+    if dr.get("kind") == "cloudflared":
         out["door"] = {"kind": dr["kind"], "host": re.sub(r"[^a-z0-9.-]", "", str(dr.get("host") or "").lower())[:253],
                        "installed": bool(dr.get("installed")), "active": bool(dr.get("active"))}
 
@@ -3497,9 +3483,10 @@ def node_runner(principal, node_id, slot, want, labels=None, token=False, pins=N
 
 
 def tunnel_addr(n):
-    """A node's address in the tunnel it reaches the controller through,
-    '' for one on the LAN: what its enroll script was made with.
-    Never what the node reports: every address here is refused all but the
+    """A node's address in the WireGuard tunnel an earlier build enrolled
+    it through, '' for any other: what its enroll script was made with.
+    Such a node keeps working, refused all but the agent's API from that
+    address and reached there for its sessions. Never what the node reports: every address here is refused all but the
     agent's API, and a node that named loopback would lock out every bb
     call."""
     t = ((n.get("config") or {}).get("tunnel") or {}).get("addr") or ""
@@ -5807,13 +5794,13 @@ def reset_unenroll(principal, ids, stores=False):
 
 def node_door(principal, node_id, on):
     """The door in for SSH on or off: a system job the agent answers
-    by starting or stopping the door's client (cloudflared's service, or
-    the node on its tailnet). Only a node provisioned with one."""
+    by starting or stopping the door's client, cloudflared's service.
+    Only a node provisioned with one."""
     n = node(node_id)
     if not n:
         return {"error": "no such node"}
     kind = ((n.get("reported") or {}).get("door") or (n.get("config") or {}).get("door") or {}).get("kind")
-    if kind not in ("cloudflared", "tailscale"):
+    if kind != "cloudflared":
         return {"error": f"{n['name']} was provisioned with no door in: Enroll node's SSH door sets one up"}
     why = _reachable(n)
     if why:

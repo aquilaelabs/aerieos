@@ -237,7 +237,7 @@ scripts/
     updates.py                   what an Update is, for the one dialog every Update press opens: the version on the node and the one served, what it interrupts there, and the entry's own history between the two, read at the pin the signed index names
     catalogmirror.py             the vetted catalog's mirror: an archive tools/catalog-mirror.py made, imported under Controller settings once its index is the maintainers', answering when the catalog does not and holding each pinned repository as a git bundle
     emulator.py                  everything behind the Emulator page: a node's Android system images
-    enrollscript.py              Enroll node as one script: the answers, the token, what the controller's https is held to and a WireGuard tunnel inside the provisioner
+    enrollscript.py              Enroll node as one script: the answers, the token, what the controller's https is held to and a door's secret inside the provisioner
     memory.py                    everything behind the memory book: what Claude remembers per project
     rules.py                     house rules: what has been decided about working on a project
     preamble.py                  what every session on a project starts with, assembled once

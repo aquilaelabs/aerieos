@@ -313,7 +313,7 @@ REACH_TIMEOUT = 2.0
 
 def node_reach(url):
     """(address, pin): what an enrollment names the controller as for a
-    node on the LAN or behind WireGuard, where `url` is the address the
+    node on the LAN, where `url` is the address the
     node is to dial. This controller asks that address for a handshake
     itself, now: answered under its own key, the enrollment names https at
     the same host and port with the key's pin (key_pin), whatever scheme

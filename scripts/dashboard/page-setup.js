@@ -24,7 +24,7 @@ function setupNeeded(){
 // list. Not a hosting-only one: it holds no code and runs no sessions, so a
 // project has nowhere to work or to build its container.
 // That is also why the first node reaches the controller over the
-// LAN or WireGuard, never only through a public hostname.
+// LAN, never only through a public hostname.
 function setupNode(){
   const own = setupOwn();
   return (nodesList || []).find(n => n.kind === "agent" && n.state === "online" && n.live !== false

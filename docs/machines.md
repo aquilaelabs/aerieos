@@ -632,7 +632,7 @@ AerieOS has none of this: its updates are whole images.
 this controller is reached, in every edition: the address the
 page is at and its port, what it is served over, and which nodes dial in,
 each with where it dials in from, when it was last seen and how it reaches
-the controller (this network, the public hostname, WireGuard). Under them,
+the controller (this network, or the public hostname). Under them,
 two groups moved here out of Controller settings: **Connection** (http, or
 https with the install's own certificate or a Let's Encrypt one for the
 hostname; the certificate's fingerprint a phone or the companion pins, and

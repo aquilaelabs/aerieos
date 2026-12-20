@@ -63,7 +63,7 @@ Runs anywhere Python 3.8+ is, with nothing installed:
     aerieos-agent release-key add|drop HEX  # trust, or stop trusting, the key a build of your own is signed with
     aerieos-agent unsigned on|off     # take an agent no release signed, or not
     aerieos-agent older on|off        # take a signed agent older than the one running, or not
-    aerieos-agent record session-user NAME | tunnel ADDR   # what the provisioner writes into node.json on a later run
+    aerieos-agent record session-user NAME   # what the provisioner writes into node.json on a later run
     aerieos-agent check-update FILE [SIG]   # would this node take FILE as its agent: exit 0, or 77 refused
     aerieos-agent root-asks [on|off]  # run a root command the controller sends, or refuse every one
     aerieos-agent run            # the loop; what the unit runs
@@ -88,4 +88,4 @@ Runs anywhere Python 3.8+ is, with nothing installed:
 # that "which of these two is newer" always has an answer. A reset would put
 # the same number on two different agents, and a number that cannot say which
 # is newer is the reason the flat protocol number this replaced was useless.
-AGENT_VERSION = "0.9.620"
+AGENT_VERSION = "0.9.621"

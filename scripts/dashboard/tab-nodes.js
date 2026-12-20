@@ -1055,8 +1055,8 @@ function nodeSessionsSection(n){
   // the sessions, with what, how far each sees, how the node reaches the
   // controller, and its SSH door, the machine's own way in.
   const t = n.config?.tunnel;
-  const reach = n.kind !== "agent" ? "" : !t ? "over the LAN" : t.kind === "wireguard" ? `over WireGuard, as ${t.addr || "its tunnel address"}`
-    : `through ${t.host || "the public hostname"}, the controller's tunnel`;
+  const reach = n.kind !== "agent" ? "" : !t ? "over the LAN" : t.kind === "public" ? `through ${t.host || "the public hostname"}, the controller's tunnel`
+    : `through its tunnel, as ${t.addr || "its tunnel address"}`;
   const d = n.kind === "agent" ? (n.reported?.door || n.config?.door) : null;
   const door = !d?.kind ? "none" : `${d.kind}${d.host ? ` at ${d.host}` : ""}, ${!n.reported?.door ? "not reported yet" : !d.installed ? "not installed" : d.active ? "open" : "shut"}`;
   const ready = !host && se && typeof se === "object" && se.up;
@@ -2136,7 +2136,6 @@ function ndRowHtml(n, lead = ""){
     const picks = c => [`jobs run as ${esc(c.user || "bb")}`,
       c.host_only ? "hosting only" : "runs sessions",
       c.tunnel?.kind === "public" ? `reaches the controller at https://${esc(c.tunnel.host || "?")}`
-        : c.tunnel?.kind === "wireguard" ? `reaches the controller through WireGuard as ${esc(c.tunnel.addr || "?")}`
         : "reaches the controller on this network",
       c.door?.kind ? `SSH door: ${esc(c.door.kind)}${c.door.host ? ` at ${esc(c.door.host)}` : ""}` : "",
       c.nginx ? "nginx once enrolled" : ""].filter(Boolean).join(" · ");
@@ -2433,7 +2432,7 @@ function ndDialogs(){
   // does not want 760px, and a shell line that wraps lies about what runs.
   const boxWidth = wide => modal.querySelector(".box").classList.toggle("wide", wide);
   // The questions, and one script as the answer: the provisioner
-  // with the answers, the token and (behind WireGuard) the tunnel inside,
+  // with the answers and the token inside,
   // built on the press and kept nowhere but the file the browser saves.
   // "Just a token" is the old way: the commands to paste.
   // `again` is a node already here: the form opens on its answers,
@@ -2443,9 +2442,6 @@ function ndDialogs(){
     // A node that has a machine: a pending one never ran its script,
     // so its new one is a first enrollment, worded and checked as one.
     const enrolled = !!again && again.state !== "pending";
-    // WireGuard reach and the Tailscale door have no walk on record:
-    // offered with Offer dev features on, marked so.
-    const dev = !!state?.settings?.settings?.offer_unvetted?.value;
     document.getElementById("ndTitle").textContent = again ? `Enroll ${again.name} again` : "Enroll a node";
     boxWidth(false);
     // One form: the machine and what runs on it; its SSH door; what
@@ -2467,15 +2463,14 @@ function ndDialogs(){
       {head: "SSH door", fields: [
         formField("ndEnDoor", "Door", `<select id="ndEnDoor">
             <option value="">none</option>
-            <option value="cloudflared">cloudflared: port 22 at a hostname</option>${dev ? `
-            <option value="tailscale">${devOpt("Tailscale: ssh on the tailnet")}</option>` : ""}
-          </select>`, {wide: true, help: "a way in for ssh, switched on and off from the node's row. cloudflared publishes the machine's port 22 at a hostname of its own, with a tunnel token from Zero Trust" + (dev ? "; Tailscale joins the machine to your tailnet with an auth key and answers ssh there, with no public name" : "")}),
+            <option value="cloudflared">cloudflared: port 22 at a hostname</option>
+          </select>`, {wide: true, help: "a way in for ssh, switched on and off from the node's row. cloudflared publishes the machine's port 22 at a hostname of its own, with a tunnel token from Zero Trust"}),
         formField("ndEnDoorHost", "The door's hostname", `<input id="ndEnDoorHost" autocomplete="off" spellcheck="false" placeholder="ssh-vps.example.com">`,
           {hidden: true, attrs: `id="ndEnDoorHostRow"`, help: "a public hostname of its own on the tunnel (not the controller's), set in Zero Trust to go to ssh://localhost:22"}),
         formField("ndEnDoorSecret", "The door's secret", `<input id="ndEnDoorSecret" type="password" autocomplete="off" spellcheck="false">`,
-          {hidden: true, attrs: `id="ndEnDoorSecretRow"`, help: (dev ? "cloudflared's tunnel token, or a Tailscale auth key." : "cloudflared's tunnel token.") + " It rides in the script until the script has run, then leaves it; the node keeps it"}),
+          {hidden: true, attrs: `id="ndEnDoorSecretRow"`, help: "cloudflared's tunnel token. It rides in the script until the script has run, then leaves it; the node keeps it"}),
         `<div class="fcell fwide" id="ndEnDoorCloseRow" hidden><label class="ndcap"><input type="checkbox" id="ndEnDoorClose"> Close port 22 to the internet once the door is up</label>
-          <div class="hint" id="ndEnDoorHint" hidden>Who gets to the door is the tunnel's own say (Cloudflare Access${dev ? ", or the tailnet's ACLs" : ""}); the machine's keys decide after that. Leave port 22 open until you have come in through the door once.</div></div>`]},
+          <div class="hint" id="ndEnDoorHint" hidden>Who gets to the door is the tunnel's own say (Cloudflare Access); the machine's keys decide after that. Leave port 22 open until you have come in through the door once.</div></div>`]},
       {head: "Once it enrolls", fields: [
         `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="ndEnVm"> VM host: run virtual machines on it</label>
           <div class="hint" id="ndEnVmHint" hidden>KVM through libvirt, installed once it has enrolled. It needs /dev/kvm: on a VM, its host passes virtualization through (CPU mode host-passthrough). Its Features section on this page installs and removes it later too.</div></div>`,
@@ -2483,18 +2478,14 @@ function ndDialogs(){
           <div class="hint" id="ndEnNginxHint" hidden>AerieOS's own reverse proxy, deployed the moment the node enrolls, with the routes and certificate the nginx page holds for it (set them there first or after).</div></div>`]},
       {head: "Reaches the controller", fields: [
         formField("ndEnReach", "Through", `<select id="ndEnReach">
-            <option value="lan">on this network</option>${dev ? `
-            <option value="wireguard">${devOpt("WireGuard")}</option>` : ""}
+            <option value="lan">on this network</option>
             <option value="public">a public hostname (a tunnel from home)</option>
-          </select>`, {wide: true, help: "how the machine dials in. " + (dev ? "Through WireGuard, the config your router made for it goes inside the script, and only the controller is routed through the tunnel. " : "") + "Through a public hostname, a tunnel at home (Cloudflare Tunnel, Tailscale Funnel, ngrok, frp) publishes the controller at a name and the machine dials that: nothing on your router changes and it never learns your address"}),
+          </select>`, {wide: true, help: "how the machine dials in. Through a public hostname, a tunnel at home (Cloudflare Tunnel, Tailscale Funnel, ngrok, frp) publishes the controller at a name and the machine dials that: nothing on your router changes and it never learns your address"}),
         formField("ndEnCtl", "Controller's address", `<input id="ndEnCtl" autocomplete="off" spellcheck="false" value="${esc(location.origin)}">`,
-          {wide: true, help: "the URL the machine dials. " + (dev ? "Behind WireGuard, the controller's address on your network, which the tunnel routes to. " : "") + "Through a public hostname, the name the tunnel publishes, as https://bb.example.com"}),
-        `<div class="fcell fwide" id="ndEnCfHint" hidden><div class="hint">Hosting only, and no sessions: the controller cannot reach back through the tunnel. The machine verifies the hostname's public certificate and never sees your home address.</div></div>`,
-        formField("ndEnWgText", "WireGuard config", `<input type="file" id="ndEnWg" accept=".conf,text/plain" aria-label="choose the WireGuard config file">
-          <textarea id="ndEnWgText" rows="7" spellcheck="false" autocomplete="off" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = 10.6.0.5/32&#10;&#10;[Peer]&#10;PublicKey = …&#10;Endpoint = home.example.net:51820"></textarea>`,
-          {wide: true, hidden: true, attrs: `id="ndEnWgRow"`, help: "the .conf your router made for this machine: choose the file, or paste what is in it. Only the controller's address is routed through it on the machine"})]}]})}</div>
+          {wide: true, help: "the URL the machine dials. Through a public hostname, the name the tunnel publishes, as https://bb.example.com"}),
+        `<div class="fcell fwide" id="ndEnCfHint" hidden><div class="hint">Hosting only, and no sessions: the controller cannot reach back through the tunnel. The machine verifies the hostname's public certificate and never sees your home address.</div></div>`]}]})}</div>
       <div class="field"><div class="hint">${enrolled
-        ? "A new script for this node: run it again on the same machine, as root, to set it up afresh or change what it reaches the controller through. It carries no secret (the node keeps its WireGuard config and its door's); a secret pasted here replaces the node's. It refuses to run on another machine, and so does the controller."
+        ? "A new script for this node: run it again on the same machine, as root, to set it up afresh or change what it reaches the controller through. It carries no secret (the node keeps its door's); a secret pasted here replaces the node's. It refuses to run on another machine, and so does the controller."
         : "The script carries a token good once, for a day, and runs as root on a Linux machine."}</div></div>
       ${dlgFoot(`<button type="button" id="ndEnCancel">Cancel</button>`,
         `<button type="button" id="ndEnTok">Just a token</button><button type="button" class="primary" id="ndEnGo">Make the script</button>`)}`);
@@ -2503,9 +2494,9 @@ function ndDialogs(){
       const c = again.config || {};
       was = {"#ndEnName": again.name, "#ndEnUser": c.user || "bb", "#ndEnSystem": c.system,
              "#ndEnSess": !c.host_only, "#ndEnHost": !!c.host_only, "#ndEnNginx": !!c.nginx,
-             "#ndEnReach": c.tunnel?.kind === "public" ? "public" : c.tunnel?.kind === "wireguard" ? "wireguard" : "lan",
+             "#ndEnReach": c.tunnel?.kind === "public" ? "public" : "lan",
              "#ndEnCtl": c.tunnel?.kind === "public" && c.tunnel.host ? `https://${c.tunnel.host}` : location.origin,
-             "#ndEnDoor": c.door?.kind || "", "#ndEnDoorHost": c.door?.host || "", ...was};
+             "#ndEnDoor": c.door?.kind === "cloudflared" ? "cloudflared" : "", "#ndEnDoorHost": c.door?.host || "", ...was};
     }
     for (const [k, v] of Object.entries(was)) if ($b(k) && v !== undefined)
       $b(k)[typeof v === "boolean" ? "checked" : "value"] = v;
@@ -2546,8 +2537,7 @@ function ndDialogs(){
     };
     door.onchange = () => showDoor();
     showDoor(false);
-    const showWg = (slide = true) => {
-      showBlock($b("#ndEnWgRow"), reach.value === "wireguard", slide);
+    const showReach = (slide = true) => {
       const ctl = $b("#ndEnCtl");
       if (reach.value === "public" && /^https?:\/\/(\d+\.|localhost|\[)/.test(ctl.value)) ctl.value = "https://";
       else if (reach.value !== "public" && ctl.value === "https://") ctl.value = location.origin;
@@ -2557,22 +2547,9 @@ function ndDialogs(){
       if (reach.value === "public" && own && ctl.value === "https://") ctl.value = `https://${own}`;
       showHost(slide);
     };
-    // Make the script wakes once a WireGuard way in has its config:
-    // chosen or pasted.
-    const goReady = () => { const g = $b("#ndEnGo");
-      if (g && !g.dataset.busy) g.disabled = reach.value === "wireguard" && !$b("#ndEnWgText").value.trim() && !enrolled; };
-    reach.onchange = () => { showWg(); goReady(); };
+    reach.onchange = () => showReach();
     host.onchange = () => showHost();
-    $b("#ndEnWgText").addEventListener("input", goReady);
-    showWg(false);
-    goReady();
-    // A file chosen lands in the box, which is what is sent: one place to
-    // read it, change it, or paste it instead.
-    $b("#ndEnWg").onchange = async e => {
-      const f = e.target.files?.[0];
-      if (f) $b("#ndEnWgText").value = await f.text();
-      goReady();
-    };
+    showReach(false);
     // No focus, like every other dialog here: on a phone it would raise the
     // keyboard over the box it just opened.
     $b("#ndEnCancel").onclick = shut;
@@ -2587,15 +2564,10 @@ function ndDialogs(){
     const keep = () => ({"#ndEnName": $b("#ndEnName").value, "#ndEnUser": $b("#ndEnUser").value, "#ndEnSystem": $b("#ndEnSystem")?.value,
       "#ndEnSess": $b("#ndEnSess").checked, "#ndEnHost": $b("#ndEnHost").checked, "#ndEnFw": $b("#ndEnFw").checked, "#ndEnVm": $b("#ndEnVm").checked, "#ndEnNginx": ngx.checked,
       "#ndEnDoor": door.value, "#ndEnDoorHost": $b("#ndEnDoorHost").value, "#ndEnDoorClose": $b("#ndEnDoorClose").checked,
-      "#ndEnReach": reach.value, "#ndEnCtl": $b("#ndEnCtl").value,
-      "#ndEnWgText": $b("#ndEnWgText").value});
+      "#ndEnReach": reach.value, "#ndEnCtl": $b("#ndEnCtl").value});
     const go = $b("#ndEnGo");
     go.onclick = () => pressing(go, async () => {
       const kept = keep();
-      const conf = $b("#ndEnWgText").value;
-      if (reach.value === "wireguard" && !conf.trim() && !enrolled){
-        notify("choose the WireGuard config your router made for this machine, or paste it in", true); return;
-      }
       busy(go, "Making");
       const r = await nodeAct({action: "enroll", script: true, ...answers(), ...(again ? {node: again.id} : {}),
         sessions: $b("#ndEnSess").checked && !$b("#ndEnHost").checked, reach: reach.value,
@@ -2604,8 +2576,7 @@ function ndDialogs(){
         features: $b("#ndEnVm").checked ? ["vmhost"] : [],
         door: door.value, door_host: $b("#ndEnDoorHost").value.trim(),
         door_secret: $b("#ndEnDoorSecret").value.trim(), door_close22: $b("#ndEnDoorClose").checked,
-        controller: $b("#ndEnCtl").value.trim(),
-        wg_conf: reach.value === "wireguard" ? conf : ""});
+        controller: $b("#ndEnCtl").value.trim()});
       if (r.error){ mintForm(kept, again); return; }
       mintScript(r);
       readMoved("nodes"); drawPanes();              // the pending row joins the picker
@@ -2640,14 +2611,12 @@ function ndDialogs(){
     const url = URL.createObjectURL(new Blob([r.script], {type: "text/x-shellscript"}));
     drawHTML(body, `<div class="field ndtoken">
         <div class="hint">Copy it to the machine and run it once, as root; the row goes live when it is done${
-          helpIcon(`It ${r.reach === "wireguard" ? `brings the tunnel up as ${r.tunnel_addr}, checks the controller answers through it, `
-            : r.reach === "public" ? "checks the controller answers at its hostname, " : ""}provisions the machine and enrolls it.`)}</div>
+          helpIcon(`It ${r.reach === "public" ? "checks the controller answers at its hostname, " : ""}provisions the machine and enrolls it.`)}</div>
         <pre class="ndcmd">sudo bash ${esc(r.filename)}</pre>
-        <div class="hint">It holds a token good once, until ${esc(fmtTime(r.expires * 1000))}${
-          r.reach === "wireguard" ? helpIcon("It also holds the machine's WireGuard private key until it has run: once the node has enrolled it takes the WireGuard config out of itself and keeps the rest, to change and run again.") : ""}</div>
+        <div class="hint">It holds a token good once, until ${esc(fmtTime(r.expires * 1000))}</div>
       </div>${r.home ? `
       <div class="field ndtoken">
-        <label class="lbl">${r.reach === "public" ? "At home, on the tunnel" : "On your router"}</label>
+        <label class="lbl">At home, on the tunnel</label>
         <pre class="ndcmd" id="ndHome">${esc(r.home)}</pre>
       </div>` : ""}
       ${dlgFoot(`<button type="button" id="ndTokDone">Done</button>`, `<button type="button" class="primary" id="ndScriptGet">Download ${esc(r.filename)}</button>`)}`);

@@ -122,21 +122,11 @@ def door_now(state):
     node with none."""
     d = state.get("door") if isinstance(state.get("door"), dict) else {}
     kind = str(d.get("kind") or "")
-    if kind not in ("cloudflared", "tailscale"):
+    if kind != "cloudflared":
         return {}
-    out = {"kind": kind, "host": str(d.get("host") or "")[:253], "installed": False, "active": False}
-    if kind == "cloudflared":
-        out["installed"] = bool(shutil.which("cloudflared") or os.access("/usr/local/bin/cloudflared", os.X_OK))
-        out["active"] = _run(["systemctl", "is-active", "cloudflared"], timeout=10) == "active"
-    else:
-        out["installed"] = bool(shutil.which(TAILSCALE_BIN) or os.access(TAILSCALE_BIN, os.X_OK))
-        try:
-            st = json.loads(_run([TAILSCALE_BIN, "status", "--json"], timeout=15) or "{}")
-            out["active"] = str(st.get("BackendState") or "") == "Running"
-            out["host"] = str((st.get("Self") or {}).get("DNSName") or "").rstrip(".")[:253] or out["host"]
-        except (ValueError, AttributeError):
-            pass
-    return out
+    return {"kind": kind, "host": str(d.get("host") or "")[:253],
+            "installed": bool(shutil.which("cloudflared") or os.access("/usr/local/bin/cloudflared", os.X_OK)),
+            "active": _run(["systemctl", "is-active", "cloudflared"], timeout=10) == "active"}
 
 
 def machine_now():

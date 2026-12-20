@@ -317,23 +317,19 @@ class ConfigPlaneMixin:
 
     def _apply_door(self, job, cfg):
         """The door in for SSH on or off: cloudflared's service
-        started or stopped (and kept so across a boot), or the node brought
-        up on its tailnet or taken down. Root's, like every system job; the
-        census that follows is what the row's switch reads."""
+        started or stopped, and kept so across a boot. Root's, like every
+        system job; the census that follows is what the row's switch reads."""
         d = self.state.get("door") if isinstance(self.state.get("door"), dict) else {}
         kind = str(d.get("kind") or "")
-        if kind not in ("cloudflared", "tailscale"):
+        if kind != "cloudflared":
             job.say("refused: this node was provisioned with no door in (the Enroll dialog's SSH door)\n")
             return "failed", 77
         on = cfg.get("on", True)
-        if kind == "cloudflared":
-            sc = shutil.which("systemctl")
-            if not sc:
-                job.say("refused: cloudflared's service is systemd's, and this machine has none\n")
-                return "failed", 77
-            code = self._sh(job, [sc, "enable" if on else "disable", "--now", "cloudflared"], timeout=120)
-        else:
-            code = self._sh(job, [TAILSCALE_BIN, "up", "--ssh"] if on else [TAILSCALE_BIN, "down"], timeout=120)
+        sc = shutil.which("systemctl")
+        if not sc:
+            job.say("refused: cloudflared's service is systemd's, and this machine has none\n")
+            return "failed", 77
+        code = self._sh(job, [sc, "enable" if on else "disable", "--now", "cloudflared"], timeout=120)
         self.hello_again("the SSH door was opened or shut")
         if code != 0:
             return "failed", code
@@ -401,7 +397,8 @@ class ConfigPlaneMixin:
         d = self.state.get("door") if isinstance(self.state.get("door"), dict) else {}
         if d.get("kind") == "cloudflared" and shutil.which("systemctl"):
             bad += self._sh(job, ["systemctl", "disable", "--now", "cloudflared"], timeout=120) != 0
-        elif d.get("kind") == "tailscale":
+        elif d.get("kind") == "tailscale" and shutil.which(TAILSCALE_BIN):
+            # A Tailscale door an earlier build set up is shut too.
             bad += self._sh(job, [TAILSCALE_BIN, "down"], timeout=120) != 0
         job.say("locked down: this node's credential is revoked as this job ends\n" if not bad
                 else f"locked down with {bad} step(s) failing, above; this node's credential is revoked as this job ends\n")

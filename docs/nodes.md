@@ -1189,7 +1189,7 @@ for nothing (10 Oct).** For a cloud VPS that should run a space's
 workers and web-facing containers and never be a way into the home network,
 the pieces stack:
 
-1. *Enroll it through a one-way tunnel.* Two kinds. Through a public
+1. *Enroll it through a one-way tunnel*, through a public
    hostname: a tunnel at home (Cloudflare Tunnel, Tailscale Funnel,
    ngrok, frp, or another) publishes the controller at a name
    (`bb.example.com`), forwarding `/api/v1/agent/` and answering
@@ -1298,15 +1298,15 @@ the pieces stack:
    (`door_key` in `nodes/provision-linux.sh`, never a key fetched while
    installing); otherwise it is the distribution's own package:
 
-   | System | cloudflared | Tailscale |
-   |---|---|---|
-   | Debian, Ubuntu | Cloudflare's apt repository | Tailscale's apt repository |
-   | RHEL and its rebuilds, CentOS Stream, Fedora | Cloudflare's rpm repository | Tailscale's rpm repository |
-   | openSUSE, SLES | the distribution's package where it carries one (Tumbleweed), else Cloudflare's rpm repository | the distribution's package where it carries one (Tumbleweed), else Tailscale's rpm repository |
-   | Arch | Arch's package | Arch's package |
-   | Alpine | none, and the script says so | Alpine's package (community) |
-   | Void | Void's package | Void's package |
-   | Gentoo | Gentoo's package | Gentoo's package |
+   | System | cloudflared |
+   |---|---|
+   | Debian, Ubuntu | Cloudflare's apt repository |
+   | RHEL and its rebuilds, CentOS Stream, Fedora | Cloudflare's rpm repository |
+   | openSUSE, SLES | the distribution's package where it carries one (Tumbleweed), else Cloudflare's rpm repository |
+   | Arch | Arch's package |
+   | Alpine | none, and the script says so |
+   | Void | Void's package |
+   | Gentoo | Gentoo's package |
 
    A system with no verified source for a door is told so in one line and
    nothing is downloaded: install the program yourself and run the script
@@ -1417,7 +1417,7 @@ provisioner `--firewall`, which it refuses on a node with sessions. It
 writes its own nftables table (`aerieos_hosting`, re-applied at boot by
 `aerieos-hosting-fw`): what comes in is 80 and 443, ICMP, DHCP and what
 the box itself opened, and port 22 as the door left it (open, or from the
-tailnet and the loopback once `--door-close22` closed it). Docker's
+loopback alone once `--door-close22` closed it). Docker's
 published ports are rewritten before the input hook and never reach it, so
 the table's forward chain drops any rewritten connection from outside the
 box's own bridges but on 80 and 443: a compose that publishes
@@ -1700,10 +1700,10 @@ caches, the artifacts, a dev instance's data, the synced space copies,
 dashboard after enrolling (the mounts AerieOS used, `/workspace` and
 whatever a store sits on, taken out of fstab; the runners' units; the GPU
 display); `--doors`, ticked by default for a hosting node, shuts what it was
-given as a host (cloudflared and its token, Tailscale's login, the port 22
-rule, the nginx container written for it). Without them the machine keeps
-those and can be enrolled again, here or on another controller, from Enroll
-node. What stays is shared with the rest of the machine:
+given as a host (cloudflared and its token, the port 22 rule, the nginx
+container written for it, and a Tailscale login an earlier build made).
+Without them the machine keeps those and can be enrolled again, here or on
+another controller, from Enroll node. What stays is shared with the rest of the machine:
 docker and the packages the provisioner installed (nfs-common, python3,
 tmux, jq, curl), the empty mountpoint directories, and
 everything on the shares, which other nodes may be using. The row's verb

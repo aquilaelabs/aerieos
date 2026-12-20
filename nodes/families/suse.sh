@@ -32,7 +32,6 @@ pkg_names() {
         pycrypto) echo "python3-cryptography" ;;
         session) echo "tmux jq git" ;;
         reel) echo "xorg-x11-server-Xvfb xdotool xdpyinfo" ;;
-        wg) echo "wireguard-tools" ;;
         nft) echo "nftables" ;;
         docker) echo "docker docker-buildx docker-compose" ;;
     esac
@@ -51,7 +50,7 @@ docker_install() {
 zypp_carries() {
     zypper -n -q search --match-exact "$1" >/dev/null 2>&1
 }
-# door_install NAME: a door's program (cloudflared, tailscale) from the
+# door_install NAME: a door's program (cloudflared) from the
 # distribution's own repositories where they carry it, as Tumbleweed's do,
 # and otherwise from its vendor's own rpm repository, each package held by
 # rpm to the vendor's key. The key is the copy the core carries (door_key),
@@ -62,8 +61,8 @@ zypp_carries() {
 DOOR_KEYS=/etc/pki/rpm-gpg
 DOOR_SOURCES=/etc/zypp/repos.d
 door_install() {
-    local at base index
-    case "$1" in cloudflared|tailscale) ;; *) return 2 ;; esac
+    local base index
+    case "$1" in cloudflared) ;; *) return 2 ;; esac
     if ! zypp_carries "$1"; then
         case "$1" in
             cloudflared)
@@ -73,15 +72,6 @@ door_install() {
                 # are held (pkg_gpgcheck), and one the key did not sign is
                 # refused.
                 base="https://pkg.cloudflare.com/cloudflared/rpm"; index=0 ;;
-            tailscale)
-                # A repository a release, as Tailscale lays them out:
-                # Tumbleweed's, or Leap's by its version, which SLES of the
-                # same version takes too.
-                case " ${ID:-} ${ID_LIKE:-} " in
-                    *tumbleweed*|*slowroll*) at=tumbleweed ;;
-                    *)                       at="leap/${VERSION_ID:-}" ;;
-                esac
-                base="https://pkgs.tailscale.com/stable/opensuse/${at}/\$basearch"; index=1 ;;
         esac
         install -d -m 0755 "$DOOR_KEYS" || return 1
         door_key "$1" > "$DOOR_KEYS/RPM-GPG-KEY-$1" || return 1
@@ -92,5 +82,4 @@ door_install() {
         zypper -n -q refresh "$1-stable" >/dev/null || return 1
     fi
     pkg "$1" || return 1
-    [ "$1" != tailscale ] || svc_enable tailscaled
 }

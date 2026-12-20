@@ -1,7 +1,7 @@
 """An enrollment names its controller as https, with the pin of the
 controller's own key.
 
-On the LAN and behind WireGuard a node dials the controller's own port,
+On the LAN a node dials the controller's own port,
 which answers a handshake under the install's own key in every Connection
 mode. The controller asks the address the node is to dial for a handshake
 itself (tls.node_reach): answered under its own key, the Enroll script and
@@ -36,15 +36,6 @@ import signing  # noqa: E402
 import tls  # noqa: E402
 
 PIN_RE = r"sha256//[A-Za-z0-9+/]{43}="
-ROUTER = """[Interface]
-PrivateKey = cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA=
-Address = 10.6.0.5/32
-
-[Peer]
-PublicKey = cHVibGlja2V5cHVibGlja2V5cHVibGlja2V5cHViMDA=
-AllowedIPs = 0.0.0.0/0
-Endpoint = home.example.net:51820
-"""
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -175,10 +166,6 @@ class TheWords(unittest.TestCase):
         self.assertIn("--controller 'http://192.168.1.10:7680' --token-file \"$dir/token\"", run)
         self.assertNotIn("bbe_x", run)
         self.assertNotIn("--controller-pin", run)
-        wg = es.check({"reach": "wireguard", "controller": "http://192.168.1.16:7680", "wg_conf": ROUTER})
-        run, _ = self.run_line(wg | {"controller": "https://192.168.1.16:7680", "controller_pin": self.PIN})
-        self.assertIn(f"--controller 'https://192.168.1.16:7680' --token-file \"$dir/token\" --controller-pin '{self.PIN}'", run)
-        self.assertIn('--wg-conf "$dir/bb.conf"', run)
         run, _ = self.run_line(es.check({"reach": "lan", "controller": "https://bb.example.test:7680"}) | {"controller_pin": "ca"})
         self.assertIn("--controller 'https://bb.example.test:7680' --token-file \"$dir/token\" --controller-pin 'ca'", run)
         public = es.check({"reach": "public", "controller": "https://bb.example.com"})
@@ -204,11 +191,6 @@ class FromTheController(unittest.TestCase):
 
     def setUp(self):
         nodes.configure(state=tempfile.mkdtemp())
-        # Reaching the controller through WireGuard is offered behind dev features.
-        import forges
-        was = nodes.forges, forges.unvetted_ok
-        nodes.forges, forges.unvetted_ok = forges, lambda: True
-        self.addCleanup(lambda: (setattr(nodes, "forges", was[0]), setattr(forges, "unvetted_ok", was[1])))
         self.asked = []
 
     def reach(self, answer):
@@ -224,17 +206,15 @@ class FromTheController(unittest.TestCase):
         self.assertNotIn("error", r, r)
         return next(x for x in r["script"].splitlines() if x.startswith('bash "$dir/provision-linux.sh"'))
 
-    def test_the_script_for_the_lan_and_for_wireguard_names_https_and_the_pin(self):
+    def test_the_script_for_the_lan_names_https_and_the_pin(self):
         with self.reach(self.moved):
             run = self.run_line(nodes.enroll_script("user:test", {"name": "lanbox", "reach": "lan", "controller": "http://192.168.1.10:7680"}))
             self.assertIn("--controller 'https://192.168.1.10:7680' --token-file ", run)
             self.assertIn(f"--controller-pin '{self.PIN}'", run)
-            r = nodes.enroll_script("user:test", {"name": "wgbox", "reach": "wireguard", "controller": "http://192.168.1.16:7680", "wg_conf": ROUTER})
-            run = self.run_line(r)
-            self.assertIn("--controller 'https://192.168.1.16:7680'", run)
-            self.assertIn(f"--controller-pin '{self.PIN}'", run)
-            self.assertIn("tcp dport 7680 accept", r["home"], "the router's rule names the same port")
-        self.assertEqual(self.asked, ["http://192.168.1.10:7680", "http://192.168.1.16:7680"])
+            # A tunnel the node brings up itself is refused before anything is minted.
+            r = nodes.enroll_script("user:test", {"name": "wgbox", "reach": "wireguard", "controller": "http://192.168.1.16:7680"})
+            self.assertIn("no such way", r.get("error", ""))
+        self.assertEqual(self.asked, ["http://192.168.1.10:7680"])
 
     def test_a_public_hostname_is_not_asked_about_and_carries_no_pin(self):
         with self.reach(self.moved):

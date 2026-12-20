@@ -298,7 +298,6 @@ class FirstAgent(Bash):
         self.assertNotIn('--token "$TOKEN"', src)
         self.assertEqual(src.count('enroll --controller "$CONTROLLER" --token-file "$tokf"'), 1)
         self.assertEqual(src.count('--controller "$CONTROLLER" --token-file "$tokf" --user "$(id -un)"'), 1)
-        self.assertIn('tailscale up --ssh --auth-key="file:${DOOR_SECRET}"', src)
         self.assertNotIn('--auth-key="$(door_secret)"', src)
         tok = os.path.join(self.d, "token")
         for body, args, word in (("not-a-token\n", [], "not an enrollment token"),

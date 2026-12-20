@@ -102,13 +102,11 @@ const AB_CREDITS = [
     ["cloud-init", "a cloud image's first boot", "Apache-2.0 or GPL-3.0", "https://cloud-init.io/"],
     ["nftables", "the session, hosting and VM firewalls", "GPL-2.0", "https://netfilter.org/projects/nftables/"],
     ["nginx", "a node's hostnames and certificates", "BSD-2-Clause", "https://nginx.org/"],
-    ["Tailscale", "the SSH door, where a node uses it", "BSD-3-Clause", "https://tailscale.com/"],
     ["LiteLLM", "the model router a node runs for any model", "MIT", "https://github.com/BerriAI/litellm"],
     ["Ollama", "local models beside the router, where you turn it on", "MIT", "https://ollama.com/"],
     ["OpenCode", "a session on any model through the router", "MIT", "https://opencode.ai/"],
     ["Matt Pocock's Skills for Real Engineers", "the agent skills a space switches on, where the node has his pack from the Library", "MIT", "https://github.com/mattpocock/skills"],
     ["Semgrep, Trivy and mobsfscan", "the static analysis scanners a node runs over its spaces", "LGPL-2.1, Apache-2.0, LGPL-3.0", "https://semgrep.dev/"],
-    ["WireGuard", "a node's tunnel to the controller, where it enrolls through one", "GPL-2.0", "https://www.wireguard.com/"],
   ]],
   ["In AerieOS and the bare-metal install", [
     ["Debian", "the image's base, pinned to one dated snapshot", "various, free", "https://www.debian.org/"],

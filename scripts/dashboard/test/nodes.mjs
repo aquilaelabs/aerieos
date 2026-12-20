@@ -1961,7 +1961,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     // Said as the Sessions section's facts: how it
     // reaches the controller, and its door, the machine's own way in.
     const facts = await page.$eval(`${ROW} .ndsessfacts`, e => e.textContent.replace(/\s+/g, ' '));
-    ok(/Reaches the controller ?(over the LAN|over WireGuard|through )/.test(facts),
+    ok(/Reaches the controller ?(over the LAN|through )/.test(facts),
        `the Sessions section says how the node reaches the controller, as it was enrolled (${facts.slice(0, 120)})`);
     const doorRow = await page.$eval(`${ROW} .nddoor`, e => ({ text: e.textContent, on: e.querySelector('[data-nd="door"]').dataset.on,
       cmd: e.querySelector('.ndcmd')?.textContent || '' }));
@@ -3371,64 +3371,35 @@ await page.evaluate(async () => {
 });
 
 // Enroll node asks its questions and answers with one script: the
-// provisioner, the answers and the token inside, and behind WireGuard the
-// router's config narrowed to the controller, with the router's one-way
-// rules on the dialog. A config that cannot be used is refused before a
-// pending row is made.
+// provisioner, the answers and the token inside. The ways in it offers are
+// the LAN and a public hostname, and the one SSH door cloudflared; a
+// tunnel the node brings up itself, or a Tailscale door, is refused by the
+// server before a pending row is made.
 await section("Enroll node asks its questions and answers with one script", async () => {
-  const WG = ['[Interface]', 'PrivateKey = cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MDA=',
-    'Address = 10.6.0.5/32', 'DNS = 192.168.1.1', '', '[Peer]',
-    'PublicKey = cHVibGlja2V5cHVibGlja2V5cHVibGlja2V5cHViMDA=', 'AllowedIPs = 0.0.0.0/0',
-    'Endpoint = home.example.net:51820', ''].join('\n');
   const rows = async () => (await page.evaluate(async () => { await loadNodes(); return nodesList.length; }));
-  // WireGuard and the Tailscale door have no walk on record: with dev
-  // features off they are not offered, and the server refuses them.
-  const devSet = v => page.evaluate(async on => { await fetch('/api/settings', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { offer_unvetted: on } }) });
-    await refresh(); }, v);
-  await devSet(false);
   await page.click('.pane .bar #ndEnroll');
   await page.waitForSelector('#ndBody #ndEnReach', { timeout: 10000 });
-  const offeredOff = await page.evaluate(() => ({ reach: [...$('ndEnReach').options].map(o => o.value),
+  const offered = await page.evaluate(() => ({ reach: [...$('ndEnReach').options].map(o => o.value),
     door: [...$('ndEnDoor').options].map(o => o.value) }));
   // What a person can see or open: the shown text and the help of shown
-  // rows (Tailscale Funnel, a tunnel of one's own at home, is not the door).
-  const namedOff = await page.evaluate(() => {
+  // rows (Tailscale Funnel, a tunnel of one's own at home, is not a door).
+  const named = await page.evaluate(() => {
     const seen = [$('ndBody').innerText, ...[...$('ndBody').querySelectorAll('[data-help]')]
       .filter(e => e.offsetParent).map(e => e.dataset.help)].join(' ');
     return seen.match(/WireGuard|Tailscale(?! Funnel)|tailnet/g) || [];
   });
-  ok(!namedOff.length, `...and nothing shown in the dialog, its help included, names them (${namedOff.join(', ')})`);
-  const refusedOff = await page.evaluate(wg => nodeAct({ action: 'enroll', script: true, name: 'wgoff', reach: 'wireguard',
-    controller: location.origin, wg_conf: wg }), WG);
-  ok(offeredOff.reach.join() === 'lan,public' && offeredOff.door.join() === ',cloudflared'
-     && /WireGuard, and a Tailscale SSH door, are dev features/.test(refusedOff.error || ''),
-     `with dev features off, Enroll node offers the LAN, a public hostname and the cloudflared door, and the server refuses WireGuard and Tailscale (${JSON.stringify(offeredOff)}; ${refusedOff.error})`);
-  await page.click('#ndBody #ndEnCancel');
-  await devSet(true);
-  await page.click('.pane .bar #ndEnroll');
-  await page.waitForSelector('#ndBody #ndEnReach', { timeout: 10000 });
-  ok(await page.$eval('#ndBody #ndEnWgRow', r => r.hidden) && await page.$eval('#ndBody #ndEnCtl', i => i.value) === new globalThis.URL(URL).origin,
-     'Enroll node asks how the machine reaches the controller, at this page\'s address, with no config to choose on the LAN');
-  await fillHeld(page, '#ndBody #ndEnName', 'cloudbox');
-  await page.selectOption('#ndBody #ndEnReach', 'wireguard');
-  ok(!await page.$eval('#ndBody #ndEnWgRow', r => r.hidden), '...and asks for the router\'s config once WireGuard is picked');
-  // A name, not an address: nothing resolves names through the tunnel.
   const before = await rows();
-  await fillHeld(page, '#ndBody #ndEnCtl', 'http://aerieos.lan:7680');
-  await page.setInputFiles('#ndBody #ndEnWg', { name: 'cloudbox.conf', mimeType: 'text/plain', buffer: Buffer.from(WG) });
-  await page.waitForFunction(w => document.querySelector('#ndBody #ndEnWgText')?.value === w, WG, { timeout: 5000 });
-  ok(true, 'a chosen config file lands in the box beside it, to read or change before it is sent');
-  await page.click('#ndBody #ndEnGo');
-  await page.waitForFunction(() => document.querySelector('#ndBody #ndEnGo') && !document.querySelector('#ndBody #ndEnGo').disabled
-    && document.querySelector('#ndBody #ndEnName')?.value === 'cloudbox', null, { timeout: 15000 });
-  ok(await rows() === before && await page.$eval('#ndBody #ndEnReach', s => s.value) === 'wireguard'
-     && await page.$eval('#ndBody #ndEnCtl', i => i.value) === 'http://aerieos.lan:7680',
-     'a controller named rather than addressed is refused, no pending row made, and the answers are still there');
+  const refused = await page.evaluate(async () => ({
+    wg: (await nodeAct({ action: 'enroll', script: true, name: 'wgoff', reach: 'wireguard', controller: location.origin })).error || '',
+    ts: (await nodeAct({ action: 'enroll', script: true, name: 'tsoff', reach: 'lan', controller: location.origin,
+                         door: 'tailscale', door_secret: 'tskey-auth-x' })).error || '' }));
+  ok(offered.reach.join() === 'lan,public' && offered.door.join() === ',cloudflared' && !named.length
+     && /no such way/.test(refused.wg) && /no such door/.test(refused.ts) && await rows() === before,
+     `Enroll node offers the LAN, a public hostname and the cloudflared door, names no other, and the server refuses the rest with no row made (${JSON.stringify({ offered, named, refused })})`);
+  ok(await page.$eval('#ndBody #ndEnCtl', i => i.value) === new globalThis.URL(URL).origin,
+     'Enroll node asks how the machine reaches the controller, at this page\'s address');
+  await fillHeld(page, '#ndBody #ndEnName', 'cloudbox');
   await fillHeld(page, '#ndBody #ndEnCtl', 'http://192.168.1.16:7680');
-  // Pasted this time, into the box the refusal kept filled.
-  ok(await page.$eval('#ndBody #ndEnWgText', t => t.value) === WG, '...and a refusal keeps it there');
-  await fillHeld(page, '#ndBody #ndEnWgText', WG);
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('#ndBody #ndEnGo')]);
   const file = dl.suggestedFilename();
   const script = readFileSync(await dl.path(), 'utf8');
@@ -3441,19 +3412,14 @@ await section("Enroll node asks its questions and answers with one script", asyn
   // Debian family's, sourced by the core from $dir/provision-family.sh.
   ok(part('FAMILY') === readFileSync(`${REPO}/nodes/families/deb.sh`, 'utf8') && /base64 -d > "\$dir\/provision-family\.sh"/.test(script),
      'the script carries the picked system\'s provisioner family beside the core');
-  const conf = part('WGCONF');
-  ok(/AllowedIPs = 192\.168\.1\.16\/32/.test(conf) && !/0\.0\.0\.0\/0|DNS/.test(conf) && /PersistentKeepalive = 25/.test(conf),
-     `...with the router's config routing the controller alone (${conf.split('\n').filter(l => /Allowed|Keep/.test(l)).join('; ')})`);
   const run = script.split('\n').find(l => l.startsWith('bash "$dir/provision-linux.sh"')) || '';
-  ok(/--controller 'http:\/\/192\.168\.1\.16:7680' --token-file "\$dir\/token"/.test(run) && !/bbe_/.test(run)
-     && /printf '%s\\n' 'bbe_[^']+' > "\$dir\/token"/.test(script) && /--wg-conf "\$dir\/bb\.conf"/.test(run),
-     `...and runs it with the controller, the token and the tunnel (${run.replace(/bbe_[^']+/, 'bbe_…').slice(0, 140)})`);
-  const home = await page.$eval('#ndBody #ndHome', e => e.textContent);
-  ok(/ip saddr 10\.6\.0\.5 ip daddr 192\.168\.1\.16 tcp dport 7680 accept/.test(home) && /ip saddr 10\.6\.0\.5 drop/.test(home),
-     'the dialog gives the router\'s half: the node may open the controller\'s port and nothing else');
+  ok(/--controller '[^']*192\.168\.1\.16:7680' --token-file "\$dir\/token"/.test(run) && !/bbe_/.test(run)
+     && /printf '%s\\n' 'bbe_[^']+' > "\$dir\/token"/.test(script) && !/wg-conf/.test(script),
+     `...and runs it with the controller and the token (${run.replace(/bbe_[^']+/, 'bbe_…').slice(0, 140)})`);
+  ok(!await page.$('#ndBody #ndHome'), 'on the LAN nothing at home changes, so the dialog names no rule for it');
   const row = await page.evaluate(async () => { await loadNodes(); return nodesList.find(n => n.name === 'cloudbox'); });
-  ok(row?.state === 'pending' && row.config?.tunnel?.addr === '10.6.0.5',
-     `...and the pending row knows its tunnel address before the machine exists (${JSON.stringify(row?.config)})`);
+  ok(row?.state === 'pending' && !row.config?.tunnel,
+     `...and the pending row is made, reaching the controller on the LAN (${JSON.stringify(row?.config)})`);
   await page.click('#ndBody #ndTokDone');
   if (row) await page.evaluate(id => nodeAct({ action: 'retire', id }), row.id);
   // Through a public hostname: the dialog holds Hosting only on,
@@ -3466,9 +3432,9 @@ await section("Enroll node asks its questions and answers with one script", asyn
   await fillHeld(page, '#ndBody #ndEnName', 'vpsbox');
   await page.selectOption('#ndBody #ndEnReach', 'public');
   const cf = await page.evaluate(() => ({ host: $('ndEnHost').checked, held: $('ndEnHost').disabled,
-    sess: $('ndEnSess').checked, ctl: $('ndEnCtl').value, hint: !$('ndEnCfHint').hidden, wg: $('ndEnWgRow').hidden,
+    sess: $('ndEnSess').checked, ctl: $('ndEnCtl').value, hint: !$('ndEnCfHint').hidden,
     fw: !$('ndEnFwRow').hidden && $('ndEnFw').checked }));
-  ok(cf.host && cf.held && !cf.sess && cf.ctl === 'https://' && cf.hint && cf.wg && cf.fw,
+  ok(cf.host && cf.held && !cf.sess && cf.ctl === 'https://' && cf.hint && cf.fw,
      `a public hostname holds Hosting only on, takes sessions off, offers the firewall ticked, and asks for the name (${JSON.stringify(cf)})`);
   await fillHeld(page, '#ndBody #ndEnCtl', 'https://192.168.1.16');
   await page.click('#ndBody #ndEnGo');
@@ -3564,8 +3530,6 @@ await section("Enroll node asks its questions and answers with one script", asyn
      `...and the pending row knows the door (${JSON.stringify(row3?.config?.door)})`);
   await page.click('#ndBody #ndTokDone');
   if (row3) await page.evaluate(id => nodeAct({ action: 'retire', id }), row3.id);
-  // Off again, for what follows: dev features were on for WireGuard above.
-  await devSet(false);
 });
 
 // What is offered: with unvetted features off the
