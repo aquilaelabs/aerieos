@@ -20,6 +20,8 @@
 
 - AerieOS sends no mail: Controller settings no longer has Mail, and the bell no longer reaches a person by email. A webhook, ntfy, Gotify, Pushover, Telegram, Discord or Slack carry the bell's rows as before. Upgrading: nothing to do. The mail server's settings and its password, and each person's email destinations, are no longer kept; the Notifications page says so once to each person who had one, and to the administrators where a mail server was set.
 - A space no longer connects a Discord server: the Discord view, the Discord section of a space's settings, the Manage Discord permission and `aerie discord` are gone. A notification to a Discord webhook, under Where the bell reaches you, stays. Upgrading: nothing to do. A space's connection and its bot's token are taken off the controller, and each administrator is told once on the Notifications page which spaces had one. The layout file in each repository stays where it is. The bot's token still works at Discord until you reset it in Discord's developer portal.
+- A container is given the machine's NVIDIA card or no GPU: an AMD card or APU through its render devices is no longer offered (bc24195)
+- A Mac can no longer be enrolled as a node: its provisioner, its command in Enroll node and the Xcode helper (xcodes) toolchain are gone; a node is a Linux machine (c38dc69)
 - No coding agent comes with AerieOS any more: Claude Code, ChatGPT (Codex), Copilot, Grok and Any model are each the catalog's, installed from the Library's coding agents by your choice, and an install used without any never asks for one. First run and Home's Getting started no longer count a coding agent among their steps, and the Library says when no agent can be installed because the catalog cannot be read. Upgrading: nothing to do. The agents an earlier release installed stay installed and signed in, each now the catalog's entry, so a newer pin of it is offered as an ordinary Software update. One that no node of yours ever installed is no longer kept, and is added from the Library like any other entry if you want it. (bbca338)
 
 ### Fixed
@@ -56,6 +58,11 @@
 - New container on an app whose container was removed starts from the settings it was removed with, so it finds the data it kept as its own; it started from the defaults and could fail to start, and Remove says what it keeps (e831594, 7fa3e16)
 - New container on an app in the Library ends on the Docker page, where the new row and its Build are, and the app's panel says packaged by aerie as its card does (be9908f)
 - A save on the Storage page shows at once; a snapshot schedule, the array's schedule or a backup was saved but the page went on showing it missing until it was opened again (a521966)
+
+### Upgrading
+
+- A container that was given an AMD card has that setting taken off at the first start of this release, and runs without the card from its next build; its administrators are told on the Notifications page (bc24195)
+- A Mac enrolled as a node is named on the Notifications page at the first start of this release: remove it on the Nodes page, and take the agent off the Mac with the provisioner it was enrolled by, run with --remove (c38dc69)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
