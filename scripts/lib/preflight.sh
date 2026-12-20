@@ -202,7 +202,7 @@ cmd_tests_preflight() {
     # the changed functions and puts it in the suites when it does: 16 of 20
     # commits paid the whole of uniform on top of one suite, 9 of them with
     # no style changed (30 Sep). Without a covered run, as before.
-    # Which checks there are is this repository's own rules' (B13): a
+    # Which checks there are is this repository's own rules': a
     # repository with no rule called lint is not failed for lacking one.
     local have_checks c2
     have_checks=" $(bash "$0" rules check --names 2>/dev/null | tr '\n' ' ') "
