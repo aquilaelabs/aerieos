@@ -492,13 +492,11 @@ def work_tree(project, instance):
 # A deployment is an instance up on a node plus a ROUTE: how somebody reaches
 # it. The record is uniform ({mode, port, url}) and the modes are tiers of
 # one thing: `lan` is a published port on the node's LAN address, which is
-# what the manager always offered; `funnel` is Tailscale Funnel on the node,
-# a public HTTPS URL with no DNS or certificate to arrange, applied by the
-# agent as a system job; `public` is the reverse-proxy mode the record is
-# shaped for and this does not build. The traffic never transits the
-# controller in any mode, which is what keeps every one of them cheap.
+# what the manager always offered; `public` is the reverse-proxy mode the
+# record is shaped for and this does not build. The traffic never transits
+# the controller in any mode, which is what keeps every one of them cheap.
 
-ROUTE_MODES = ("lan", "funnel", "public")
+ROUTE_MODES = ("lan", "public")
 
 
 def _published(ports, local=False):
@@ -540,8 +538,8 @@ def routes_to(node_id, ports):
 
 def route_view(project, instance, ports, prefer=None):
     """The instance's route as the row draws it: the mode and port on the
-    record (lan on the first published port when nothing was chosen), the
-    URL that follows from the node, and whether a funnel is actually up."""
+    record (lan on the first published port when nothing was chosen), and
+    the URL that follows from the node."""
     rec = _read_rec(project, instance)
     r = rec.get("route") if isinstance(rec.get("route"), dict) else {}
     mode = r.get("mode") if r.get("mode") in ROUTE_MODES else "lan"
@@ -550,14 +548,8 @@ def route_view(project, instance, ports, prefer=None):
     port = (r.get("port") if isinstance(r.get("port"), int) and r.get("port") > 0
             else liked[0] if liked else pub[0] if pub else None)
     nid = _instance_node(project, instance)
-    n = queue.node(nid) if queue is not None and nid else None
-    out = {"mode": mode, "port": port, "ports": pub, "url": "", "ready": False, "why": "",
-           "funnel_ok": False}
+    out = {"mode": mode, "port": port, "ports": pub, "url": "", "ready": False, "why": ""}
     out["routes"] = routes_to(nid, _published(ports, local=True) + pub)
-    if n:
-        ts = ((n.get("reported") or {}).get("services") or {}).get("tailscale") or {}
-        out["funnel_ok"] = bool(n["kind"] == "agent" and ts.get("installed")
-                                and (n.get("reported") or {}).get("sandbox"))
     if mode == "lan":
         host = queue.route_host(nid) if queue is not None and nid else ""
         # A port bound to the loopback alone has no address of the
@@ -572,17 +564,6 @@ def route_view(project, instance, ports, prefer=None):
             out["ready"] = port in pub
         if not out["url"] and not out["why"]:
             out["why"] = "no published port" if not port else "no node address"
-    elif mode == "funnel":
-        ts = (((n or {}).get("reported") or {}).get("services") or {}).get("tailscale") or {}
-        dns = ts.get("dns") or ""
-        fwd = (ts.get("funnel") or {}).get("443")
-        if dns:
-            out["url"] = f"https://{dns}/"
-        out["ready"] = bool(dns and port and fwd == port)
-        out["why"] = ("" if out["ready"] else
-                      "the node reports no tailscale" if not ts.get("installed") else
-                      f"the node's funnel forwards to {fwd}, not {port}" if fwd and fwd != port else
-                      "asked for; waiting for the node to report it")
     else:
         out["why"] = "public is not built; the record is shaped for it (docs/nodes.md §7)"
     return out

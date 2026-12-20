@@ -48,7 +48,7 @@ from .controller import address_ok
 from .toolchains import extract_sandbox_tool, netcut_sudoers
 from .sessnet import session_conf, session_sudoers
 from .runners import runner_dirs, runner_slot
-from .census import FEATURES, _os_release, boot_id, export_gaps, mounts_now, network_now, services_now
+from .census import FEATURES, _os_release, boot_id, export_gaps, mounts_now, network_now
 from .disks import disks_now
 from .jobs import watched
 
@@ -145,7 +145,7 @@ class ConfigPlaneMixin:
     # more). Needing the sandbox is per verb, not one stamp for all of them
     # (roadmap #23): storage and network edit fstab and netplan, which only
     # a machine provisioned as a sandbox (a MANAGED node) hands over. A
-    # runner needs only its tarball and a funnel only tailscale, and a
+    # runner needs only its tarball, and a
     # container node (this image in the node role) or a guest machine has
     # neither the stamp nor any reason to be refused either of those.
     APPLIES = {
@@ -153,7 +153,6 @@ class ConfigPlaneMixin:
         "storage": ("_apply_storage", True, "cfg"),
         "network": ("_apply_network", True, "cfg"),
         "runner": ("_apply_runner", False, "cfg"),
-        "funnel": ("_apply_funnel", False, "cfg"),
         "uninstall": ("_apply_uninstall", False, "cfg"),
         "reboot": ("_apply_power", False, "what"),
         "poweroff": ("_apply_power", False, "what"),
@@ -1445,28 +1444,3 @@ class ConfigPlaneMixin:
         job.say("reverted to the previous network config\n")
         return "failed", 68
 
-    def _apply_funnel(self, job, cfg):
-        """Tailscale Funnel for one local port on https 443 (docs/nodes.md
-        §7): tailscale's own CLI does the certificate, the DNS and the
-        firewall, and its status is what the census reports afterwards."""
-        if not (shutil.which(TAILSCALE_BIN) or os.access(TAILSCALE_BIN, os.X_OK)):
-            job.say("refused: tailscale is not installed on this node\n")
-            return "failed", 77
-        try:
-            port = int(cfg.get("port") or 0)
-        except (TypeError, ValueError):
-            port = 0
-        if not 1 <= port <= 65535:
-            job.say("refused: a funnel forwards to a port number\n")
-            return "failed", 65
-        if cfg.get("on", True):
-            code = self._sh(job, [TAILSCALE_BIN, "funnel", "--bg", "--https=443",
-                                  f"http://127.0.0.1:{port}"])
-        else:
-            code = self._sh(job, [TAILSCALE_BIN, "funnel", "--https=443", "off"])
-        self.hello()
-        if code != 0:
-            return "failed", code
-        job.say(("funnel on: https://" + (services_now().get("tailscale") or {}).get("dns", "?")
-                 + f" -> 127.0.0.1:{port}\n") if cfg.get("on", True) else "funnel off\n")
-        return "succeeded", 0

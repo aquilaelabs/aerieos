@@ -1004,6 +1004,11 @@ Modes `lan` and `funnel`; the `route` record shaped for `public`.
 *Where phase 8 landed it:* §7's closing paragraph. Agent 6 adds
 `apply: funnel` and tailscale to the census.
 
+*Amended 20 Dec 2026:* `funnel` is gone, with its job and the census's
+tailscale part: it needs a tailnet of the person's own to prove, and a
+public release carries what has been used for real. A container is
+reached at `lan`, and `public` stays the record's unbuilt mode.
+
 **Phase 9: device hosts.** Required, not optional, since §18.
 
 *Where phase 9 landed it:* `aerie emu` goes to the space's node when it has

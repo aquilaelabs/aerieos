@@ -292,25 +292,13 @@ case "$1" in
   daemon) sleep 300 ;;
 esac
 `, { mode: 0o755 });
-// Tailscale, stood in for: `funnel` calls are recorded and reflected in the
-// serve status the census reads, so the funnel that is reported is the one
-// that was asked for.
+// Tailscale, stood in for: installed on the node and logged in, which the
+// census no longer reports, every call it is asked recorded.
 writeFileSync(`${DIR}/bin/tailscale`, `#!/usr/bin/env python3
-import json, os, sys
-st = os.environ.get("AERIE_TS_STATE", "") or "${DIR}/ts.json"
-try: d = json.load(open(st))
-except Exception: d = {"funnel": {}}
-a = sys.argv[1:]
-if a[:2] == ["status", "--json"]:
+import json, sys
+open("${DIR}/ts-calls.log", "a").write(" ".join(sys.argv[1:]) + "\\n")
+if sys.argv[1:3] == ["status", "--json"]:
     print(json.dumps({"Self": {"DNSName": "agentbox.tail1234.ts.net."}})); sys.exit(0)
-if a[:3] == ["serve", "status", "--json"]:
-    web = {f"agentbox.tail1234.ts.net:{k}": {"Handlers": {"/": {"Proxy": v}}} for k, v in d["funnel"].items()}
-    print(json.dumps({"AllowFunnel": {k: True for k in web}, "Web": web})); sys.exit(0)
-if a[0] == "funnel":
-    open("${DIR}/ts-calls.log", "a").write(" ".join(a) + "\\n")
-    if a[-1] == "off": d["funnel"].pop("443", None)
-    else: d["funnel"]["443"] = a[-1]
-    json.dump(d, open(st, "w")); sys.exit(0)
 sys.exit(2)
 `, { mode: 0o755 });
 // The node's screen relay: its terminals' one port, a free one of
@@ -2936,25 +2924,15 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
        `aerie emu from a shell goes to the space's node and streams the answer back (${cli.replace(/\s+/g, ' ').slice(0, 120)})`);
   }
 
-  // ---- Tailscale Funnel, the route's second mode (phase 8) ---------------------
+  // ---- no Tailscale Funnel ------------------------------------------------
+  // A node with tailscale installed reports nothing of it, and the funnel
+  // verb is gone: a container is published on its node's address.
   {
     const n0 = await nodeById(minted.id);
-    ok(n0.reported.services.tailscale.installed && n0.reported.services.tailscale.dns === 'agentbox.tail1234.ts.net',
-       'the census reports tailscale and the node\'s MagicDNS name');
-    const bad = await api('/api/v1/nodes', { action: 'funnel', id: minted.id, port: 'x' });
-    ok(/port number/.test(bad.error || ''), 'a funnel wants a port');
     const fj = await api('/api/v1/nodes', { action: 'funnel', id: minted.id, port: 8080 });
-    const ffin = await jobEnd(fj.job, { ms: 30000, step: 200 });
-    ok(ffin && ffin.state === 'succeeded' && /funnel on: https:\/\/agentbox\.tail1234\.ts\.net -> 127\.0\.0\.1:8080/.test(ffin.log)
-       && /funnel --bg --https=443 http:\/\/127\.0\.0\.1:8080/.test(readFileSync(`${DIR}/ts-calls.log`, 'utf8')),
-       `funnel on is tailscale's own CLI, and the job names the URL (${ffin?.state})`);
-    const n1 = await until(async () => { const n = await nodeById(minted.id);
-      return n.reported.services.tailscale.funnel?.['443'] === 8080 ? n : null; });
-    ok(n1 !== null, '...and the census reports 443 forwarding to it');
-    const off = await api('/api/v1/nodes', { action: 'funnel', id: minted.id, port: 8080, on: false });
-    const ofin = await jobEnd(off.job, { ms: 30000, step: 200 });
-    ok(ofin && ofin.state === 'succeeded' && /funnel --https=443 off/.test(readFileSync(`${DIR}/ts-calls.log`, 'utf8')),
-       'off is off, through the same CLI');
+    const asked = existsSync(`${DIR}/ts-calls.log`) ? readFileSync(`${DIR}/ts-calls.log`, 'utf8') : '';
+    ok(!('tailscale' in (n0.reported.services || {})) && !!fj.error && !fj.job && !/funnel/.test(asked),
+       `the census carries no tailscale part, and a funnel is refused with no job and nothing asked of tailscale (${fj.error})`);
   }
 
   // ---- the console half does not drift from the agent's -------------------

@@ -621,9 +621,10 @@ takes work.
 
 Optional at every tier, exactly as the brief says: a way for the controller to
 be reachable without a public port, and a way for the operator to reach a
-node's own services. Nothing in the model may require it. Where it earns its
-place is **Funnel for preview URLs** (§7) and controller reachability for a
-homelab with off-LAN nodes.
+node's own services. Nothing in the model may require it, and nothing in
+it does: what it offers a homelab (a preview URL by Funnel, an SSH door on
+the tailnet) is the person's own to set up on a machine, and AerieOS neither
+installs nor drives it.
 
 ## 5. Storage
 
@@ -1096,7 +1097,7 @@ plus a route. What must be uniform is the *record*, not the implementation:
 
 ```jsonc
 { "id": "d_04", "project": "…", "node": "n_…", "compose": "…",
-  "route": { "mode": "lan | funnel | public", "url": "https://…", "port": 8080 },
+  "route": { "mode": "lan | public", "url": "https://…", "port": 8080 },
   "state": "up | down | failed" }
 ```
 
@@ -1104,10 +1105,7 @@ The modes are tiers of the same thing, built in this order:
 
 1. **`lan`**: publish a port, show `http://<node-ip>:<port>`. What the Docker
    manager does today; most of the homelab value.
-2. **`funnel`**, Tailscale Funnel on the node: a public HTTPS URL with no
-   DNS, no certificate, no firewall change. For "show someone a build", this
-   is the answer, and it is a small agent feature.
-3. **`public`**: a reverse proxy (Caddy, for zero-config ACME) on nodes with
+2. **`public`**: a reverse proxy (Caddy, for zero-config ACME) on nodes with
    a public IP and a wildcard record: `<project>-<id>.preview.example.com`.
    **This is the enterprise mode, not an over-engineered homelab mode**: the
    first pass cut it; this pass sequences it last instead. The traffic never
@@ -1118,15 +1116,8 @@ The modes are tiers of the same thing, built in this order:
 manager's row as the URL plus a picker. `lan` is the published port at the
 instance's node's address (`nodes.route_host`: an ssh node's address, an
 agent node's the one it last dialed in from): what the manager always
-linked, now a record. `funnel` is a `system` job with `apply: funnel` on the
-instance's node: the agent runs `tailscale funnel --bg --https=443
-http://127.0.0.1:<port>`, and the census reports tailscale: installed, the
-MagicDNS name, and which https ports forward where, read from `tailscale
-serve status` so a funnel set by hand reports the same, which is what
-makes the row's `https://<name>/` say *ready* rather than *asked for*. One
-funnel per node on 443; switching the route back to lan turns it off. The
-picker grays funnel on a node without tailscale and names `public` as
-unbuilt rather than hiding it; the Artifacts row's Open uses the route's
+linked, now a record. The picker names `public` as unbuilt rather than
+hiding it; the Artifacts row's Open uses the route's
 URL when it is ready. No deployment record of its own: an instance up on a
 node with a route IS the deployment, and the compose job is its long-lived
 job. The unhardwiring this phase owes: deploy targets touch no environment
@@ -1922,7 +1913,7 @@ so nobody is asked to allow what the node would refuse. A node can be LOCKED (`c
 `root_wait` refuse with `node_locked`'s sentence, a root ask is refused at
 ask time, and the Nodes page ghosts both Apply buttons saying why, for a machine
 whose fstab, address and root are managed at its own console. The runner
-and funnel jobs are not covered. The controller offers system jobs only to an
+job is not covered. The controller offers system jobs only to an
 online agent node whose census says sandbox, one at a time per node; the
 agent refuses them without bb-sandbox whatever the row says. On the Nodes
 page these are the Storage and Network sections: the editor is a draft that

@@ -843,9 +843,8 @@ async function openDevEnv(project, instance){
 }
 
 // The instance's route (docs/nodes.md §7): the URL it is reached at, and
-// the picker for how: lan on a published port, or Tailscale Funnel when
-// the node has tailscale. public is named as unbuilt rather than hidden, so
-// the record's third mode is visible for what it is. Drawn only for an
+// the picker for how: lan on a published port. public is named as unbuilt
+// rather than hidden, so the record's other mode is visible for what it is. Drawn only for an
 // instance that publishes something or already has a route set.
 // A route picked and not yet applied, per instance: the tab redraws when
 // the daemon answers, and a pick a redraw put back could never be applied.
@@ -868,7 +867,6 @@ function dmRouteLine(d){
     ? `<a href="${esc(r.url)}" target="_blank" rel="noreferrer"${r.ready ? "" : ' class="dim"'}>${esc(r.url)}</a>`
     : `<span class="dim">no address</span>`;
   const modes = [["lan", "lan: the node's address"],
-                 ["funnel", r.funnel_ok ? "public link (Tailscale Funnel)" : "public link: needs Tailscale on the node"],
                  ["public", "public (not available yet)"]];
   // A cell of the row's settings form: the address it answers at,
   // then how it is reached and, for a stack, through which port; the
@@ -878,7 +876,7 @@ function dmRouteLine(d){
   return `<div class="fcell dmroute"><span class="lbl dmreach">Reached at ${link}${r.why ? ` <span class="dim">· ${esc(r.why)}</span>` : ""}</span>
     <div class="ctl"><select data-route="mode" data-was="${esc(r.mode)}" aria-label="route" title="how this instance is reached">${
       modes.map(([v, l]) => `<option value="${v}"${v === mode ? " selected" : ""}${
-        v === "public" || (v === "funnel" && !r.funnel_ok) ? " disabled" : ""}>${esc(l)}</option>`).join("")}</select>${
+        v === "public" ? " disabled" : ""}>${esc(l)}</option>`).join("")}</select>${
     r.ports?.length > 1 ? `<select data-route="port" data-was="${esc(String(r.port))}" aria-label="port" title="which published port">${
       r.ports.map(p => `<option value="${p}"${String(p) === port ? " selected" : ""}>:${p}${
         whose[p] ? ` ${esc(whose[p])}` : ""}</option>`).join("")}</select>` : ""}</div></div>`;
@@ -1145,7 +1143,7 @@ function dmSetPills(pills){
 // starts on boot, what an agent may do and where tests run.
 function dmInstPills(d, managed, list = dockerList){
   const r = d.route;
-  const mode = {lan: "LAN", funnel: "public link", public: "public"}[r?.mode] || "";
+  const mode = {lan: "LAN", public: "public"}[r?.mode] || "";
   const url = r?.url ? `<a href="${esc(r.url)}" target="_blank" rel="noreferrer"${r.ready ? "" : ' class="dim"'}>${esc(r.url.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</a>` : "";
   const refs = list?.refs?.[d.project] || [];
   return [
@@ -3084,10 +3082,6 @@ const DM_STAGED = [
      const sel = row.querySelector('[data-route="mode"]');
      const mode = sel?.value || "lan";
      const port = row.querySelector('[data-route="port"]')?.value || "";
-     if (mode === "funnel" && sel.dataset.was !== "funnel" && !await askYes(
-         `Open ${called} to the internet?\n\nAnyone with the link can reach the port until the route goes back to lan.`)){
-           row.querySelectorAll("[data-route]").forEach(x => { x.value = x.dataset.was; });
-           delete dmRouteDraft[k]; return; }
      delete dmRouteDraft[k];
      const j = await postJSON("/api/devapp", {project, instance, action:"route", mode, port});
      if (j.error) notify(j.error, true);

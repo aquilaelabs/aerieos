@@ -882,36 +882,22 @@ def state_ports(project, instance):
 
 
 def route_set(project, instance, mode, port=None):
-    """Choose how an instance is reached. lan is a record; funnel is a
-    record and a system job on the node (and leaving funnel turns the
-    node's funnel off); public is refused, named as unbuilt."""
+    """Choose how an instance is reached. lan is a record; public is
+    refused, named as unbuilt."""
     if mode not in devapp.ROUTE_MODES:
         return {"error": f"a route is {', '.join(devapp.ROUTE_MODES)}"}
     if mode == "public":
-        return {"error": "public routes are not built; lan and funnel are (docs/nodes.md §7)"}
+        return {"error": "public routes are not built; lan is (docs/nodes.md §7)"}
     try:
         port = int(port) if port not in (None, "") else None
     except (TypeError, ValueError):
         return {"error": "a port is a number"}
     if port is not None and not 1 <= port <= 65535:
         return {"error": "a port is a number between 1 and 65535"}
-    nid = devapp._instance_node(project, instance)
-    was = (devapp._read_rec(project, instance).get("route") or {}).get("mode", "lan")
-    job = None
-    if mode == "funnel" or was == "funnel":
-        if devapp.queue is None or not nid:
-            return {"error": "no node to apply a funnel on"}
-        fport = port or (devapp.route_view(project, instance, state_ports(project, instance)).get("port"))
-        if not fport:
-            return {"error": "a funnel needs a port, and the instance publishes none"}
-        r = devapp.queue.node_funnel(_by.get(), nid, fport, on=(mode == "funnel"))
-        if r.get("error"):
-            return r
-        job = r.get("job")
     with devapp.edit_rec(project, instance, create=True) as rec:
         rec["route"] = {"mode": mode, "port": port}
     devapp._bump()
-    return {"ok": True, "job": job}
+    return {"ok": True, "job": None}
 
 
 def abort_job(project, instance):
@@ -1745,8 +1731,8 @@ def act(project, instance, action, req, *, test_cmd="", gate=True):
         import containers
         r = containers.rename_container(project, f(req, "name"), instance)
     elif action == "route":
-        # How the instance is reached (docs/nodes.md §7): lan or funnel,
-        # on which published port.
+        # How the instance is reached (docs/nodes.md §7): lan, on which
+        # published port.
         r = route_set(project, instance, f(req, "mode"), req.get("port"))
     else:
         return {"error": f"unknown action: {action}"}, 400

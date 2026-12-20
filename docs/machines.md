@@ -288,8 +288,8 @@ refused at Save. **Lock system changes**,
 under the node's Advanced section, keeps all of that at the machine's own
 console: while it is on, Apply storage, Apply network and a root command
 are refused here with the reason, the desired configuration stays on the
-record beside what the node reports, and the runner and a funnel, which
-are AerieOS's own footprint: are unaffected. For a node whose fstab and
+record beside what the node reports, and the runner, which is AerieOS's
+own footprint, is unaffected. For a node whose fstab and
 address are managed by hand, or by something else. Nothing here is
 offered to a node that did not enroll as a sandbox.
 

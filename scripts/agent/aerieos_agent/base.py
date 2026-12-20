@@ -446,8 +446,9 @@ RUNNER_TARBALL = os.environ.get("AERIE_RUNNER_TARBALL", "")
 ACT_RUNNER_BIN = os.environ.get("AERIE_ACT_RUNNER_BIN", "")
 
 
-# Tailscale, for Funnel (docs/nodes.md §7, phase 8): a seam so the tests can
-# stand in for it, like the rest of the tools the agent drives.
+# Tailscale, which a lockdown logs out where an earlier build set up its
+# SSH door: a seam so the tests can stand in for it, like the rest of the
+# tools the agent drives.
 TAILSCALE_BIN = os.environ.get("AERIE_TAILSCALE_BIN", "tailscale")
 
 

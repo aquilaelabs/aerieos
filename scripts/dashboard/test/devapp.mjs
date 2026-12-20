@@ -676,30 +676,22 @@ ok(!r.rebuild && /the code has moved since/.test(r.text) === false,
 // ---- the route (phase 8) --------------------------------------------------
 // The instance is up on the sandbox and publishes 7475: its route is lan on
 // that port at the node's address, drawn on the row with the picker beside
-// it. funnel is offered only when the node has tailscale (the sandbox is an
-// ssh node and has none), and public is named as unbuilt.
+// it, and public is named as unbuilt. No other mode is offered.
 await section("the route (phase 8)", async () => {
   await openManager();
   await dmEditAll();
   await page.waitForFunction(sel => /http:\/\/127\.0\.0\.2:7475\//.test(
     document.querySelector(sel + ' .dmroute')?.textContent || ''), DM, { timeout: 20000 });
   const opts = await page.$$eval(`${DM} [data-route="mode"] option`, os => os.map(o => [o.value, o.disabled]));
-  ok(opts.some(([v, d]) => v === 'lan' && !d) && opts.some(([v, d]) => v === 'funnel' && d)
+  ok(opts.map(([v]) => v).join() === 'lan,public' && opts.some(([v, d]) => v === 'lan' && !d)
      && opts.some(([v, d]) => v === 'public' && d),
-     'the route picker offers lan, grays funnel without tailscale, and names public as unbuilt');
+     `the route picker offers lan and names public as unbuilt (${JSON.stringify(opts)})`);
   const H = OWNER;
   const rapi = async body => (await fetch(URL.replace(/\/$/, '') + '/api/devapp', { method: 'POST', headers: H, body: JSON.stringify(body) })).json();
   const pub = await rapi({ project: 'ep.silon', instance: 'main', action: 'route', mode: 'public' });
   ok(/not built/.test(pub.error || ''), 'public is refused by name');
   const fun = await rapi({ project: 'ep.silon', instance: 'main', action: 'route', mode: 'funnel', port: 7475 });
-  // The reason is tailscale, not the sandbox stamp (roadmap #23): a funnel
-  // is tailscale's own CLI doing the certificate, the DNS and the firewall,
-  // so it is offered to any node that HAS tailscale, a container node or
-  // somebody's own machine included. What still needs the stamp is storage
-  // and network, which edit fstab and netplan. The harness's node has no
-  // tailscale, so that is what it says.
-  ok(/no tailscale/.test(fun.error || ''),
-     `a funnel says what it actually lacks: tailscale, not a provisioner (${fun.error})`);
+  ok(/a route is lan, public/.test(fun.error || ''), `a mode that is not one is refused, naming the ones there are (${fun.error})`);
   const lan = await rapi({ project: 'ep.silon', instance: 'main', action: 'route', mode: 'lan', port: 7475 });
   ok(lan.ok && lan.state.route.mode === 'lan' && lan.state.route.url === 'http://127.0.0.2:7475/' && lan.state.route.ready,
      'lan on a published port is a record with the URL that follows from the node');

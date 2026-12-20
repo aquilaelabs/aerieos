@@ -394,14 +394,9 @@ hand, and still be right about which of them it is driving.
 **How an instance is reached.** Each running instance on the Containers page
 carries its route: the URL, a picker for the mode, and Apply, which is what
 writes the pick: a pick alone changes nothing. **lan** is the
-published port at the node's own address.
-**funnel** is Tailscale Funnel on the node: a public https URL at the node's
-MagicDNS name with no DNS, certificate or firewall change: applied by the
-agent, so it is offered only on an agent node that has tailscale logged in;
-the row says *asked for* until the node reports the funnel is up, and
-switching back to lan closes it. **public**, a reverse proxy with a wildcard
-record, is named in the picker as not built so the third mode is visible for
-what it is (docs/nodes.md §7).
+published port at the node's own address. **public**, a reverse proxy
+with a wildcard record, is named in the picker as not built so the other
+mode is visible for what it is (docs/nodes.md §7).
 
 ## nginx
 

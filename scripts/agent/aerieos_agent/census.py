@@ -22,7 +22,6 @@ from .base import (
     SCREEN_PORT,
     SESSION,
     SHARE,
-    TAILSCALE_BIN,
     _mem,
     _run,
     fs_said,
@@ -572,29 +571,6 @@ def services_now():
     out = {}
     # Every runner on this node, one per git host.
     out["runners"] = [_runner_state(d, rec) for d, rec in runner_dirs()]
-    # Tailscale: whether it is here, this node's MagicDNS name (the funnel
-    # URL is https://<that>), and which https ports are funnelled to which
-    # local ports, read from tailscale's own status, so a funnel set by
-    # hand reports the same as one set from the tab.
-    ts = {"installed": bool(shutil.which(TAILSCALE_BIN) or os.access(TAILSCALE_BIN, os.X_OK)),
-          "dns": "", "funnel": {}}
-    if ts["installed"]:
-        try:
-            st = json.loads(_run([TAILSCALE_BIN, "status", "--json"], timeout=15) or "{}")
-            ts["dns"] = str((st.get("Self") or {}).get("DNSName") or "").rstrip(".")
-            sv = json.loads(_run([TAILSCALE_BIN, "serve", "status", "--json"], timeout=15) or "{}")
-            allow = sv.get("AllowFunnel") or {}
-            for hostport, web in (sv.get("Web") or {}).items():
-                if not allow.get(hostport):
-                    continue
-                https = hostport.rsplit(":", 1)[-1]
-                for h in (web.get("Handlers") or {}).values():
-                    m = re.search(r":(\d+)/?$", str(h.get("Proxy") or ""))
-                    if m:
-                        ts["funnel"][https] = int(m.group(1))
-        except (ValueError, AttributeError):
-            pass
-    out["tailscale"] = ts
     return out
 
 

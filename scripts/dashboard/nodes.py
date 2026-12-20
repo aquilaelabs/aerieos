@@ -829,8 +829,7 @@ def node_lock(principal, node_id, lock):
     OS level only. For a node somebody manages by hand, or one whose fstab
     and netplan are not the dashboard's to rewrite. The desired config is
     kept and still shown beside what the node reports; only applying it
-    stops. The runner and a funnel are AerieOS's own footprint and are
-    not covered."""
+    stops. The runner is AerieOS's own footprint and is not covered."""
     n = node(node_id)
     if not n:
         return {"error": "no such node"}
@@ -2587,13 +2586,6 @@ def _c_services(c, out):
     listed = sv.get("runners") if isinstance(sv.get("runners"), list) else []
     runners = [one_runner(x) for x in listed[:16] if isinstance(x, dict)]
     out["services"] = {"runners": runners}
-    ts = sv.get("tailscale") if isinstance(sv.get("tailscale"), dict) else {}
-    fun = ts.get("funnel") if isinstance(ts.get("funnel"), dict) else {}
-    out["services"]["tailscale"] = {
-        "installed": bool(ts.get("installed")),
-        "dns": re.sub(r"[^A-Za-z0-9.-]", "", str(ts.get("dns") or ""))[:200],
-        # https port -> the local port it forwards to, as the node reports it
-        "funnel": {str(k)[:6]: _mb(v) for k, v in list(fun.items())[:8]}}
 
 
 def _c_files(c, out):
@@ -3569,36 +3561,6 @@ def route_host(node_id):
     a = re.sub(r"^[a-z][a-z0-9+.-]*://", "", a)
     a = a.split("@")[-1].split("/")[0].split(":")[0]
     return a
-
-
-def node_funnel(principal, node_id, port, on=True):
-    """Tailscale Funnel on a node (docs/nodes.md §7, mode `funnel`): a
-    public HTTPS URL for one published port, with no DNS, certificate or
-    firewall change. It is a system job the agent applies with tailscale's
-    own CLI. One funnel per node, on 443: the node's MagicDNS name is the
-    URL, and a second instance asking replaces the first, said plainly."""
-    n = node(node_id)
-    if not n:
-        return {"error": "no such node"}
-    if n["kind"] != "agent":
-        return {"error": "a funnel needs the agent; this node runs none"}
-    # Like the runner, no sandbox stamp: tailscale's own CLI does the work.
-    ts = ((n.get("reported") or {}).get("services") or {}).get("tailscale") or {}
-    if not ts.get("installed"):
-        return {"error": f"{n['name']} has no tailscale; install and log it in on the node first"}
-    if n["state"] != "online":
-        return {"error": f"the node is {n['state']}; system jobs go to an online node"}
-    try:
-        port = int(port)
-    except (TypeError, ValueError):
-        return {"error": "a funnel forwards to a port number"}
-    if not 1 <= port <= 65535:
-        return {"error": "a funnel forwards to a port number"}
-    r = job_add(principal, {"node": node_id}, "system",
-                {"apply": "funnel", "config": {"port": port, "on": bool(on)}, "timeout": 300})
-    if r.get("ok"):
-        audit(principal, "node-funnel", node_id, {"port": port, "on": bool(on)})
-    return r
 
 
 def agent_back(b):
@@ -9230,12 +9192,6 @@ def verb(principal, req):
         # question it asks is about what is really there.
         return node_path_state(principal, nid, req.get("paths"))
 
-    def funnel():
-        # Tailscale Funnel for a port on the node, raw: the manager's
-        # route picker goes through the instance's record; this is the
-        # same job by hand, for a port that is not an instance's.
-        return node_funnel(principal, nid, req.get("port"), bool(req.get("on", True)))
-
     def update_agent():
         return node_update_agent(principal, nid)
 
@@ -9323,7 +9279,7 @@ def verb(principal, req):
              "storage": lambda: node_storage_measure(principal, nid),
              "sync-resume": sync_resume, "sync-clean": sync_clean, "runner": runner,
              "runner-token": runner_token, "runner-forget": runner_forget,
-             "paths": paths, "path-state": path_state, "funnel": funnel,
+             "paths": paths, "path-state": path_state,
              "update-agent": update_agent, "cache-clear": cache_clear,
              "exec": exec_, "test": test}
     if act not in verbs:
