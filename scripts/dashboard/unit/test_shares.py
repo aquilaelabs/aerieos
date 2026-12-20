@@ -192,6 +192,35 @@ class TheAgent(unittest.TestCase):
         self.assertIn("vfs objects = catia\n", smb)
         self.assertNotIn("fruit:", smb)
 
+    def test_an_older_agent_s_share_file_is_written_again_as_this_one_writes(self):
+        # An agent before samba-vfs-modules was known named all three modules
+        # on a machine without them; today's writes them again at its start,
+        # so the share opens with nothing for the person to do.
+        novfs = os.path.join(self.d, "novfs2")
+        os.makedirs(novfs)
+        old = ("# Written by AerieOS (the Storage page): every share here is one it makes. Do not edit; the page writes it whole.\n"
+               "[Media]\n    path = /mnt/tank/Media\n    browseable = yes\n    read only = no\n    guest ok = no\n"
+               "    valid users = bbu-0a1b2c3d\n    vfs objects = catia fruit streams_xattr\n    fruit:metadata = stream\n\n")
+        open(self.smb, "w").write(old)
+        open(self.nfs, "w").write("# Written by AerieOS (the Storage page): do not edit; the page writes it whole.\n")
+        with mock.patch.dict(os.environ, {**self.env, "AERIE_SAMBA_VFS": novfs}):
+            self.assertTrue(self.sm.shares_again())
+            now = open(self.smb).read()
+            self.assertNotIn("vfs objects", now)
+            self.assertIn("valid users = bbu-0a1b2c3d", now)
+            self.assertIn("path = /mnt/tank/Media", now)
+            self.assertFalse(self.sm.shares_again(), "written as today's agent writes it, it is left alone after")
+
+    def test_a_doubled_include_is_made_one(self):
+        main = os.path.join(self.d, "smb2.conf")
+        with open(main, "w") as f:
+            f.write("[global]\n   username map = /m/map\n\n[printers]\n   path = /x\n\n# AerieOS: the shares the Storage page makes.\ninclude = /s/file\n   include = /s/file\n")
+        with mock.patch.dict(os.environ, {"AERIE_SMB_MAP": "/m/map", "AERIE_SMB_FILE": "/s/file"}):
+            self.assertTrue(self.sm._samba_hooks(main))
+        text = open(main).read()
+        self.assertEqual(text.count("include = /s/file"), 1, text)
+        self.assertIn("[printers]", text)
+
     def test_the_accounts_smb_passwords_are_imported_once_per_change_and_the_gone_removed(self):
         sm = self.sm
         a = self.A(); a.state = {}

@@ -235,11 +235,16 @@ def _samba_hooks(main=None):
     # written beside it had Samba read every share twice.
     have = {" ".join(x.split()) for x in text.split("\n")}
     missing = [w for w in want if " ".join(w.split()) not in have]
-    if not missing:
+    # A machine that took the second include before keeps one of them.
+    inc = " ".join(want[1].split())
+    lines = text.rstrip("\n").split("\n")
+    seen = [i for i, x in enumerate(lines) if " ".join(x.split()) == inc]
+    if not missing and len(seen) < 2:
         return True
+    if len(seen) > 1:
+        lines = [x for i, x in enumerate(lines) if i not in seen[1:]]
     # The map is [global]'s, right under its head; the include goes last, since
     # what it brings starts sections of its own.
-    lines = text.rstrip("\n").split("\n")
     if want[0] in missing:
         at = next((i for i, x in enumerate(lines) if x.strip().lower() == "[global]"), None)
         if at is None:
@@ -252,6 +257,24 @@ def _samba_hooks(main=None):
         write_atomic(main, "\n".join(lines) + "\n", mode=0o644)
     except OSError:
         return False
+    return True
+
+
+def shares_again():
+    """The share files written again from the shares they serve, where what
+    this agent writes for them differs from what is there (an older agent
+    named a VFS module this machine has not got, and Samba refused the share
+    to every client): served as they were, by today's agent, with nothing
+    for a person to do. True when it wrote."""
+    smb_file, nfs_file = env_or("AERIE_SMB_FILE", SMB_FILE), env_or("AERIE_NFS_FILE", NFS_FILE)
+    smb_was, nfs_was = _read(smb_file), _read(nfs_file)
+    if not smb_was.strip() and not nfs_was.strip():
+        return False
+    smb_text, nfs_text = render(shares_now())
+    if smb_text == smb_was and nfs_text == nfs_was:
+        return False
+    for f, text in ((smb_file, smb_text), (nfs_file, nfs_text)):
+        write_atomic(f, text, mode=0o644)
     return True
 
 
@@ -308,6 +331,24 @@ def render(shares):
 
 class SharesMixin:
     """Agent's share jobs: one of the parts class Agent (agent.py) is made of."""
+
+    def shares_again_once(self):
+        """shares_again once per start of this agent, Samba and NFS told
+        when it wrote; on the machine that serves shares, as its hello says."""
+        if getattr(self, "_shares_again_done", False):
+            return
+        self._shares_again_done = True
+        try:
+            _samba_hooks()
+            if not shares_again():
+                return
+        except OSError as e:
+            log(f"the share files could not be written again: {e}")
+            return
+        for argv in (["smbcontrol", "all", "reload-config"], ["exportfs", "-ra"]):
+            if shutil.which(argv[0]):
+                subprocess.run([shutil.which(argv[0]), *argv[1:]], capture_output=True, check=False, timeout=30)
+        log("the share files are written again as this agent writes them, and served")
 
     def smb_users_want(self, rows):
         """The accounts' SMB passwords as the hello hands them:

@@ -683,6 +683,8 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
             # imported into Samba once per change.
             if isinstance(r.get("smb_users"), list):
                 self.smb_users_want(r["smb_users"])
+                # ...and its shares as this agent writes them, once a start.
+                self.shares_again_once()
             # What each added pack is configured with here: its env
             # written into the store for its verbs, once per change.
             if isinstance(r.get("pack_config"), list):
