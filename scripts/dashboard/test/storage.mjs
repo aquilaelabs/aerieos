@@ -452,7 +452,8 @@ await section("Check on the old system's disks answers in its section", async ()
     const keepOwn = ownMachine, keepPost = postJSON, keepGet = getJSON, keepFb = state.firstboot, posted = [];
     const box = (storageList || []).find(x => x.name === 'diskbox');
     ownMachine = () => ({ id: box.node, reported: {} });
-    state.firstboot = { adopt: { want: { data: [{ slot: 'disk1', fs: 'xfs', id: 'ata-OLD1' }], parity: [], pools: [] } } };
+    const fb = { adopt: { want: { data: [{ slot: 'disk1', fs: 'xfs', id: 'ata-OLD1' }], parity: [], pools: [] } } };
+    state.firstboot = fb;
     const log = 'disk1 (xfs, ata-OLD1): not on this machine\nrefused: disk1 is not here\na dry run: what is refused above stops the adoption\n';
     postJSON = async (url, body) => { if (body?.action === 'storage-adopt'){ posted.push(body); return { ok: true, job: 'jcheck' }; } return keepPost(url, body); };
     getJSON = async url => /jobs\?id=jcheck/.test(url) ? { id: 'jcheck', state: 'failed', error: 'refused: disk1 is not here', log } : keepGet(url);
@@ -466,9 +467,18 @@ await section("Check on the old system's disks answers in its section", async ()
       sect()?.querySelector('[data-adopt="dry"]')?.click();
       // The job's end is read when the jobs revision moves or, as here where
       // the job is the page's own fake, on the follow's retry a few seconds on.
-      for (let i = 0; i < 200 && !sect()?.querySelector('.adcheck pre'); i++) await new Promise(r => setTimeout(r, 100));
+      // The page's own polls read the fixture's real first boot back (none)
+      // while it waits, which takes the section away: the plan is put back
+      // each pass. The toast is read as it changes, since an ended one fades.
+      const toasts = new Set();
+      for (let i = 0; i < 200 && !sect()?.querySelector('.adcheck pre'); i++){
+        document.querySelectorAll('.tst .tmsg').forEach(t => toasts.add(t.textContent));
+        if (!state.firstboot?.adopt){ state.firstboot = fb; ownMachine = () => ({ id: box.node, reported: {} }); readMoved('storage'); drawPanes(); }
+        await new Promise(r => setTimeout(r, 100));
+      }
+      document.querySelectorAll('.tst .tmsg').forEach(t => toasts.add(t.textContent));
       out.said = sect()?.querySelector('.adcheck')?.textContent.replace(/\s+/g, ' ').trim() || '';
-      out.toast = [...document.querySelectorAll('.tst .tmsg')].map(t => t.textContent).filter(t => /old system's disks/.test(t));
+      out.toast = [...toasts].filter(t => /old system's disks/.test(t));
       out.posted = posted.map(b => b.adopt);
     } finally { ownMachine = keepOwn; postJSON = keepPost; getJSON = keepGet; state.firstboot = keepFb; adoptChecked = null; }
     return out;
