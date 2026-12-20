@@ -83,6 +83,9 @@ const PAGE_KINDS = {
 
   projects: {group: "projects", label: "Spaces", open: () => openProjectsTab()},
   findings: {group: "projects", label: "Analysis", open: () => openFindingsTab()},
+  // A space's own page (tab-space.js), opened by a press: its card's
+  // Settings, a repository's Open the space's settings.
+  space: {group: "projects", label: "Space", back: "projects"},
 
   // The Library: the toolchains and the coding agents as one, so
   // either area draws it; what each row offers is the server's to gate.
@@ -366,6 +369,8 @@ function routeOf(t){
   if (t.kind === "home") return "#/home";
   // An installed thing's page names its node and itself under Installed's.
   if (t.kind === "thing") return `#/machines/installed/${encodeURIComponent(instNode || "")}/${encodeURIComponent(thingKey)}`;
+  // ...and a space's page the space's key under Spaces.
+  if (t.kind === "space") return `#/spaces/space/${encodeURIComponent(spaceKeyOf(spaceArg))}`;
   // ...and a Library entry's page its node and itself under the Library's.
   if (t.kind === "entry") return `#/build/library/${encodeURIComponent(libNode || "")}/${encodeURIComponent(entryKey)}`;
   const node = NODE_PICKED[t.kind]?.() || "";
@@ -395,6 +400,14 @@ function openRoute(hash){
   const m = /^#\/([a-z]+)(?:\/([^/]+))?(?:\/([^/]+))?(?:\/([^/]+))?(?:\/([^/]+))?/.exec(hash || "");
   if (!m) return false;
   const [, key, a, b, c, d] = m;
+  // A space's page: #/spaces/space/KEY.
+  if (key === "projects" && a === "space" && b){
+    railWant = "projects";
+    const name = spaceNameOf(routeDecode(b));
+    if (name !== spaceArg && !spaceFormFree(name, "project")) return true;
+    spaceGo(name);
+    return true;
+  }
   if (key === "projects" && a && !RAIL[1].tools.some(([k]) => k === a)){
     const name = routeDecode(a);
     if (!(state?.projects || []).some(p => p.name === name)) return false;
@@ -639,6 +652,7 @@ function kindOfRoute(hash){
   if (!m) return "";
   if (m[1] === "machines" && m[2] === "installed" && m[4]) return "thing";
   if (m[1] === "build" && m[2] === "library" && m[4]) return "entry";
+  if (m[1] === "projects" && m[2] === "space" && m[3]) return "space";
   if (m[1] === "projects" && m[2] && !RAIL[1].tools.some(([k]) => k === m[2])) return "notebook";
   const g = RAIL.find(x => x.key === m[1]);
   // A page that moved group is still named by its old address (openRoute).

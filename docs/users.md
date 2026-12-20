@@ -78,8 +78,8 @@ That is not a project-scoped act however it is reached, so it does not belong
 to a project-scoped role. Enrollment, revocation, retiring, runner installs
 and agent updates were never in question and stay with an admin too.
 
-In the space's settings dialog this is a field, not a page: a user opens the
-dialog and edits the build command, and the node select is not theirs to
+In a repository's Settings this is a field, not a page: a user opens them
+and edits the build command, and the node select is not theirs to
 change.
 
 The deny list is short and stated as a deny list on purpose. An allow list

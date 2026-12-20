@@ -106,7 +106,7 @@ function nbDiscordDraw(nb){
     drawHTML($("dcList"), may ? "" : `<div class="field"><div class="hint nbempty">No Discord server connected: `
       + `a person with this space's settings connects one.</div></div>`);
     const go = $("dcHint").closest(".nbview")?.querySelector("[data-dcsettings]");
-    if (go) go.onclick = () => renameProject(project, "project");
+    if (go) go.onclick = () => openSpaceSettings(project, "discord");
     return;
   }
   viewGlance($("dcHint"), [], esc(d.guild_name || d.guild || ""));

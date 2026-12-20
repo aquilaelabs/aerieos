@@ -137,62 +137,62 @@ await section("projects first", async () => {
      `the list carries a row for it: no git, nothing wrong, named as the space (${JSON.stringify(workRow)})`);
   const nb = await page.evaluate(async k => (await (await fetch('/api/roadmap?project=' + encodeURIComponent(k))).json()).error || '', key);
   ok(/has no repository, so it has no notebook/.test(nb), `its notebook routes are refused with why (${nb})`);
-  const tabsWas = await page.evaluate(() => tabs.length);
   await page.evaluate(k => openNotebook(k), key);
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 5000 });
-  ok(await page.evaluate(() => tabs.length) === tabsWas, 'opening its notebook opens its settings dialog instead, no tab');
-  await page.click('#rnCancel');
-  await page.waitForFunction(() => $('rnmodal').hidden, null, { timeout: 5000 });
-  // The card's Settings is the project's own dialog: on a project
-  // with no repository the sections and dials that need code are not drawn.
+  await page.waitForSelector('.doc.on .spsettings > .box', { timeout: 5000 });
+  ok(await page.evaluate(k => !tabs.some(t => t.kind === 'notebook' && t.arg === k), key),
+     'opening its notebook opens its settings page instead, no notebook');
+  const backToCard = async c => {
+    await page.evaluate(() => openProjectsTab());
+    await page.waitForSelector(c, { timeout: 10000 });
+    if (await page.$eval(c, el => el.classList.contains('flipped'))){
+      await page.click(`${c} .pcback [data-pedit]`);
+      await page.waitForFunction(x => !document.querySelector(x).classList.contains('flipped'), c, { timeout: 5000 });
+    }
+  };
+  await backToCard(card);
+  // The card's Settings is the space's own page: on a space with no
+  // repository the sections and dials that need code are not drawn.
   await page.click(`${card} .pcfront [data-pedit]`);
   await page.waitForSelector(`${card}.flipped .pcback [data-rn]`, { timeout: 5000 });
   ok(!await page.$(`${card} .pcback [data-bug]`), 'its back offers no Report bug: there is no tracker');
   await page.click(`${card} .pcback [data-rn]`);
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 5000 });
+  await page.waitForSelector('.doc.on .spsettings > .box', { timeout: 5000 });
   await rnAtRest();
-  const dlg = await page.evaluate(() => {
-    const vis = sel => !!document.querySelector(sel)?.offsetParent;
-    const box = document.querySelector('#rnmodal > .box');
-    return { title: $('rnTitle').textContent, cls: [box.classList.contains('rnproject'), box.classList.contains('rnwork')],
-      note: $('rnProjectNote').textContent.trim(), name: vis('#rnNameField'), del: vis('#rnDelete'),
-      repo: vis('details[data-sect="rn:repo"]'), build: vis('details[data-sect="rn:build"]'), files: vis('details[data-sect="rn:files"]'),
-      snaps: vis('details[data-sect="rn:snapshots"]'), runs: vis('details[data-sect="rn:runs"]'), people: vis('details[data-sect="rn:people"]'),
-      roadmapDial: vis('#rnGateRoadmap'), signDial: vis('#rnGateSign'), dockerDial: vis('#rnGateDocker'), vmsDial: vis('#rnGateVms'),
-      commit: vis('#rnGitName'), jump: [...document.querySelectorAll('#rnmodal .sectjump a')].map(a => a.textContent) };
+  // What a page of settings shows: its list, and each section's fields once
+  // it is picked from it.
+  const look = () => page.evaluate(async () => {
+    const root = document.querySelector('.doc.on .spsettings > .box');
+    const list = [...root.querySelectorAll(':scope > .snav [data-spick]')].map(b => b.dataset.spick);
+    const vis = {};
+    for (const k of list){
+      root.querySelector(`:scope > .snav [data-spick="${k}"]`).click();
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      for (const id of ['rnNameField', 'rnDelete', 'rnGateRoadmap', 'rnGateSign', 'rnGateDocker', 'rnGateVms', 'rnGitName'])
+        vis[id] = vis[id] || !!$(id)?.checkVisibility?.();
+    }
+    return { list, vis, cls: [root.classList.contains('rnproject'), root.classList.contains('rnwork')], note: $('rnProjectNote').textContent.trim(),
+             inherit: !!document.querySelector('#rnGateDocker option[value="inherit"]'),
+             head: document.querySelector('.doc.on .sphead')?.textContent.replace(/\s+/g, ' ').trim() || '' };
   });
-  ok(dlg.title === 'Web shop, v2 settings' && dlg.cls[0] && dlg.cls[1] && /no repository/.test(dlg.note) && !dlg.name && !dlg.del
-     && !dlg.repo && !dlg.build && !dlg.files && !dlg.snaps && dlg.runs
-     && !dlg.roadmapDial && !dlg.signDial && dlg.dockerDial && dlg.vmsDial && !dlg.commit
-     && !dlg.jump.includes('Repository') && !dlg.jump.includes('Build and test'),
-     `Settings opens the space's dialog: no repository, build, files or snapshots, no notebook or shipping dial, no commit identity (${JSON.stringify(dlg)})`);
-  await page.click('#rnCancel');
-  await page.waitForFunction(() => $('rnmodal').hidden, null, { timeout: 5000 });
-  await page.click(`${card} .pcback [data-pedit]`);
-  await page.waitForFunction(c => !document.querySelector(c).classList.contains('flipped'), card, { timeout: 5000 });
-  // ...and on a project with a repository the same door holds what is the
-  // project's as a whole, the dials included, and says where the rest is.
+  const dlg = await look();
+  ok(/Web shop, v2/.test(dlg.head) && dlg.cls[0] && dlg.cls[1] && /no repository/.test(dlg.note) && !dlg.vis.rnNameField && !dlg.vis.rnDelete
+     && !['repo', 'build', 'files', 'snapshots', 'project', 'deploy'].some(k => dlg.list.includes(k)) && dlg.list.includes('runs')
+     && !dlg.vis.rnGateRoadmap && !dlg.vis.rnGateSign && dlg.vis.rnGateDocker && dlg.vis.rnGateVms && !dlg.vis.rnGitName,
+     `Settings opens the space's page: no repository, build, files or snapshots, no notebook or shipping dial, no commit identity (${JSON.stringify(dlg)})`);
+  await backToCard(card);
+  // ...and on a space with a repository the same door holds what is the
+  // space's as a whole, the dials included, and says where the rest is.
   const alpha = '.pgrid .pcard[data-row="alpha"]';
   await page.click(`${alpha} .pcfront [data-pedit]`);
   await page.waitForSelector(`${alpha}.flipped .pcback [data-rn]`, { timeout: 5000 });
   await page.click(`${alpha} .pcback [data-rn]`);
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 5000 });
+  await page.waitForSelector('.doc.on .spsettings > .box', { timeout: 5000 });
   await rnAtRest();
-  const adlg = await page.evaluate(() => {
-    const vis = sel => !!document.querySelector(sel)?.offsetParent;
-    const box = document.querySelector('#rnmodal > .box');
-    return { cls: [box.classList.contains('rnproject'), box.classList.contains('rnwork')], note: $('rnProjectNote').textContent.trim(),
-      repo: vis('details[data-sect="rn:repo"]'), build: vis('details[data-sect="rn:build"]'), roadmapDial: vis('#rnGateRoadmap'),
-      signDial: vis('#rnGateSign'), commit: vis('#rnGitName'), runs: vis('details[data-sect="rn:runs"]'),
-      inherit: !!document.querySelector('#rnGateDocker option[value="inherit"]') };
-  });
-  ok(adlg.cls[0] && !adlg.cls[1] && /each repository's/.test(adlg.note) && !adlg.repo && !adlg.build && adlg.roadmapDial && adlg.signDial
-     && adlg.commit && adlg.runs && !adlg.inherit,
-     `on alpha the dialog keeps every dial and the space's sections, and says the repository's are in its notebook (${JSON.stringify(adlg)})`);
-  await page.click('#rnCancel');
-  await page.waitForFunction(() => $('rnmodal').hidden, null, { timeout: 5000 });
-  await page.click(`${alpha} .pcback [data-pedit]`);
-  await page.waitForFunction(c => !document.querySelector(c).classList.contains('flipped'), alpha, { timeout: 5000 });
+  const adlg = await look();
+  ok(adlg.cls[0] && !adlg.cls[1] && /each repository's/.test(adlg.note) && !adlg.list.includes('repo') && !adlg.list.includes('build')
+     && adlg.vis.rnGateRoadmap && adlg.vis.rnGateSign && adlg.vis.rnGitName && adlg.list.includes('runs') && !adlg.inherit,
+     `on alpha the page keeps every dial and the space's sections, and says the repository's are in its notebook (${JSON.stringify(adlg)})`);
+  await backToCard(alpha);
   await page.click(`${card} .pcfront [data-repadd]`);
   await page.waitForSelector('#pmodal:not([hidden])', { timeout: 5000 });
   const into = await page.evaluate(() => ({ title: $('pTitle').textContent, node: $('pNodeField').hidden, gate: $('pGateField').hidden }));

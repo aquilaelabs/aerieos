@@ -87,6 +87,11 @@ const DRIVERS = {
     }),
     readyWhen: '.thingtab details.sect, .thingtab .notice',
   },
+  // A space's own page: alpha's, its settings as a page of settings.
+  space: {
+    open: () => page.evaluate(() => openSpacePage('alpha')),
+    readyWhen: '.spacetab .spsettings > .box .snav',
+  },
   emulator: {
     // The harness's sandbox node reports a store, so the tab draws its head.
     open: () => page.evaluate(() => openEmulator()),

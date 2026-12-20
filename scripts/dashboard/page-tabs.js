@@ -248,6 +248,10 @@ const TABKINDS = {
               icon: TOOL_ICONS.toolchains,
               render: (i) => renderEntryInto(i), live: () => `${readRev("entry")}/${readRev("nodes")}/${entryKey}`,
               open: () => { if (!entryLib) loadEntry(); } },
+  // A space's own page: the state's, opened by a press and named for
+  // the space; its form keeps itself between draws.
+  space:     { multi: false, label: () => spaceLabel(),
+              render: (i) => renderSpaceInto(i), live: "always" },
   // An installed thing's own page: Installed's read, one row
   // of it, opened by a press and named for the thing.
   thing:     { multi: false, label: () => thingLabel(),

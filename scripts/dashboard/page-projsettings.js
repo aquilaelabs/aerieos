@@ -1269,12 +1269,12 @@ function settingsOut(){
   rnHost = null;
   $("rnCancel").hidden = false;
 }
-function settingsInto(name, host){
+function settingsInto(name, host, mode = "all"){
   if (!host) return;
   // Already here for this project: nothing to move, and redoing it would
   // put every field back and hide People until its read lands again
   // (People there one time and not the next).
-  if (rnHost === host && rnFor === name && host.querySelector(":scope > .box")){
+  if (rnHost === host && rnFor === name && rnMode === mode && host.querySelector(":scope > .box")){
     // ...but what others may have changed is read again, in place: the
     // days kept, who is on it, the sessions running.
     rnLoadSnapshots(name, true);
@@ -1289,7 +1289,7 @@ function settingsInto(name, host){
   // Lent to another view still: taken back first, so the form is the
   // dialog's again before it moves here.
   if (rnHost && rnHost !== host) settingsOut();
-  renameProject(name);
+  renameProject(name, mode);
   $("rnmodal").hidden = true;
   const box = $("rnmodal").querySelector(":scope > .box");
   // The scroll hints mark a dialog's box that can scroll, and the class
@@ -1305,7 +1305,7 @@ function settingsInto(name, host){
   $("rnCancel").hidden = true;
   // On a phone it opens on the list, or on the section asked for.
   if (box){
-    const s = SPLIT["rn:" + name] || (SPLIT["rn:" + name] = {pick: "", open: false});
+    const k = rnSplitKey(name), s = SPLIT[k] || (SPLIT[k] = {pick: "", open: false});
     if (rnOpenAsked !== name) s.open = false;
     rnSplit(box, name);
   }
@@ -1320,6 +1320,7 @@ function settingsInto(name, host){
 // The dialog (the Git view's remote door) keeps them open under a jump bar.
 const RN_LIST = {
   project: "the name it is shown under", people: "owner, who is on it, invitations",
+  deploy: "the Kubernetes environments its software goes to",
   agents: "what its sessions do on their own, ask about, or may not",
   yours: "your replies, questions and commit name here",
   repo: "how it pushes and pulls", runs: "the space's nodes, and where its containers go",
@@ -1331,10 +1332,20 @@ const RN_LIST = {
   sessions: "every account's sessions here, to end",
 };
 
+// A repository's sections are kept apart from its space's (the same name
+// names both when the space is one repository).
+const rnSplitKey = name => (rnMode === "project" ? "sp:" : "rn:") + name;
+// What the space's page lists: its own sections, never a repository's
+// (General, Repository, Build and test, Releases, File access, Snapshots),
+// and on a space with no repository neither Deploy.
+const RN_SPACE_LEAVES = ["project", "repo", "build", "releases", "files", "snapshots"];
 function rnSplit(box, name){
-  // Agents may is the Permissions view's, and not
-  // listed here; the dialog still carries it under its jump bar.
-  splitSects(box, "rn:" + name, {says: RN_LIST, sel: ':scope > details.rngroup:not([data-sect="rn:agents"])', back: "Settings",
+  const space = rnMode === "project";
+  // Agents may is the Permissions view's on a repository, and not
+  // listed there; the space's page lists it, the space's dials being its own.
+  const leave = space ? [...RN_SPACE_LEAVES, ...(box.classList.contains("rnwork") ? ["deploy"] : [])] : ["agents"];
+  splitSects(box, rnSplitKey(name), {says: RN_LIST, back: "Settings",
+    sel: `:scope > details.rngroup${leave.map(k => `:not([data-sect="rn:${k}"])`).join("")}`,
     marks: k => RN_SECTS.includes(k) && rnSectChanges(k).said.length > 0});
 }
 // A project's settings: its notebook's Settings view, at one of its sections
@@ -1345,16 +1356,11 @@ function openProjectSettings(name, sect = ""){
   if (sect){ SPLIT["rn:" + name] = {pick: sect, open: true}; rnOpenAsked = name; }
   openNotebook(name, "settings");
 }
-// ...and the space's own settings, the dialog its card's Settings opens, at
-// one of its sections (a node's Spaces opens Nodes), which
-// the dialog shows open under its jump bar as a jump does. `name` is any
-// repository of the space, or the space's own key.
+// ...and the space's own settings, its page's Settings (tab-space.js) its
+// card's Settings opens, at one of its sections (a node's Spaces opens
+// Nodes). `name` is any repository of the space, or the space's own key.
 function openSpaceSettings(name, sect = ""){
-  renameProject(name, "project");
-  if (!sect) return;
-  requestAnimationFrame(() => {
-    sectGoTo(document.querySelector(`#rnmodal:not([hidden]) details[data-sect="rn:${CSS.escape(sect)}"]`), {smooth: false});
-  });
+  openSpacePage(name, sect);
 }
 
 // The Agents may section, lent to a notebook's Permissions view
@@ -1541,7 +1547,7 @@ function rnSpaceMarks(name, door){
     d.className = "field rnspaceband";
     drawHTML(d, `<div class="actbar"><span class="state">The space's, for every repository in ${esc(projectName(name))}: changed in its settings.</span>
       <span class="sp"></span><button type="button" data-rnspacego>Open the space's settings</button></div>`);
-    d.querySelector("[data-rnspacego]").onclick = () => renameProject(name, "project");
+    d.querySelector("[data-rnspacego]").onclick = () => openSpaceSettings(name);
     return d;
   };
   for (const sect of RN_SPACE_SECTS){
@@ -1692,9 +1698,12 @@ function rnLoadFtp(name){
     .catch(() => {});
 }
 
+// Where FTPS answers: what the node said once it is up, else the node's own
+// address and the saved port, so the machine to connect to is named from
+// the moment it is switched on, not only once it runs.
 function rnFtpWhere(v){
-  const st = v.status || {};
-  return st.addr && st.port ? `${st.addr}:${st.port}` : "";
+  const st = v.status || {}, addr = st.addr || v.addr || "", port = st.port || v.port || 0;
+  return addr && port ? `${addr}:${port}` : "";
 }
 
 // How an account signs in over FTPS: its AerieOS name and password, and for
@@ -1706,8 +1715,8 @@ function rnFtpSignIn(v){
 // Where FTPS answers, as a value to copy, under its own tick: the space's
 // node, which is not the address in the browser's bar when the node is
 // another machine.
-function rnFtpAt(where){
-  return where ? `<div class="hint" data-ftpat>At <code>${esc(where)}</code>, the space's node and not this controller's address. <button type="button" class="link" data-ftpcopy>Copy</button></div>` : "";
+function rnFtpAt(where, node = ""){
+  return where ? `<div class="hint" data-ftpat>At <code>${esc(where)}</code>, ${node ? `${esc(node)}, ` : ""}the space's node and not this controller's address. <button type="button" class="link" data-ftpcopy>Copy</button></div>` : "";
 }
 
 function rnDrawFtp(){
@@ -1730,7 +1739,7 @@ function rnDrawFtp(){
   }
   if (!v.may_set){
     $("rnFtpField").hidden = !v.on && !v.editor;
-    drawHTML(box, `${v.on ? `<div>Served over FTPS.</div>${rnFtpAt(where)}` : ""}
+    drawHTML(box, `${v.on ? `<div>Served over FTPS.</div>${rnFtpAt(where, v.node_name)}` : ""}
       ${v.editor ? `<div>Open from your own machine: AerieOS for VS Code and the Windows companion.</div>` : ""}
       <div class="hint">Sign in with ${rnFtpSignIn(v)}, if you were given access.
         Who may is set by AerieOS's owner, or a role that grants ftp.</div>`);
@@ -1741,7 +1750,7 @@ function rnDrawFtp(){
   const port = d.port ?? v.port;
   drawHTML(box, `
     <label class="ndcap"><input type="checkbox" id="rnFtpOn"${on ? " checked" : ""}> Serve this space's files over FTPS</label>
-    ${on && v.on ? rnFtpAt(where) : ""}
+    ${on && v.on ? rnFtpAt(where, v.node_name) : ""}
     <label class="ndcap"><input type="checkbox" id="rnFtpEditor"${editor ? " checked" : ""}> Open them from people's own machines: AerieOS for VS Code and the Windows companion</label>
     ${editor ? `<div class="hint">Through this controller, as each person's own account: everyone on the space gets what their roles' File access gives, and a choice on the list below narrows it.</div>` : ""}
     ${v.node || !on ? "" : `<div class="hint bad">It has no node to run on: pick one under Nodes.</div>`}`);
@@ -2316,11 +2325,11 @@ function closeRename(){
   // In place, closing is reading again: the saved values, once the poll has
   // them (or Revert's, the ones it had).
   if (rnHost){
-    const n = rnFor, h = rnHost;
+    const n = rnFor, h = rnHost, mode = rnMode;
     settingsOut();
     rnFor = null;
     Promise.resolve(refresh()).finally(() => {
-      if (h.isConnected && (state?.projects || []).some(p => p.name === n)) settingsInto(n, h);
+      if (h.isConnected && (mode === "project" || (state?.projects || []).some(p => p.name === n))) settingsInto(n, h, mode);
     });
     return;
   }

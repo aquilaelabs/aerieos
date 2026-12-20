@@ -8,7 +8,7 @@
 // answers a toolchain job at once, failing it), the Installed page's rows,
 // and the tool pack dialog the Library's Add your own and a card's Edit
 // open. Then the shell libraries a session on a node reads its store with.
-import { launch, newPage, ok, done, ready, sectSave, URL, DIR, until as untilTrue, section, libraryShow, REPO } from './lib.mjs';
+import { launch, newPage, ok, done, ready, sectSave, URL, DIR, until as untilTrue, section, libraryShow, REPO, spaceSettings } from './lib.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 
 const browser = await launch();
@@ -797,7 +797,7 @@ await section("tool packs (R77)", async () => {
   // off, since adding a pack hands it to no project, and switched on and
   // saved it is among the packs the project's sessions use.
   // The space's toolchains are set on its own dialog.
-  await page.evaluate(() => renameProject('alpha', 'project'));
+  await spaceSettings(page, 'alpha');
   await page.waitForSelector('#rnTools input[data-pack][value="hexkit"]', { timeout: 20000 });
   ok(!await page.$eval('#rnTools input[data-pack][value="hexkit"]', i => i.checked),
      'a space\'s Toolchains group offers the new pack switched off');
@@ -1021,7 +1021,7 @@ await section("tool packs (R77)", async () => {
   // unchanged: the saved list still names the pack, which the form cannot
   // draw.
   // The space's toolchains are set on its own dialog.
-  await page.evaluate(() => renameProject('alpha', 'project'));
+  await spaceSettings(page, 'alpha');
   await page.waitForFunction(() => rnToolsList !== null, null, { timeout: 20000 });
   const group = await page.evaluate(() => ({ dirty: !document.querySelector('.rnbar[data-rnbar="tools"] [data-rnsave]')?.disabled,
     said: document.querySelector('.rnbar[data-rnbar="tools"]')?.textContent.replace(/\s+/g, ' ').trim() || '' }));
@@ -1203,7 +1203,7 @@ await section("A skills pack is a card that names its skills, and a row of a spa
   // A space's settings: AerieOS's own skills are one ticked row that names
   // each, the pack a row left off, and neither is a row of the toolchains.
   await api('/api/prefs', { project: 'alpha', packs_on: '', tc_off: '' });
-  await page.evaluate(() => renameProject('alpha', 'project'));
+  await spaceSettings(page, 'alpha');
   await page.waitForSelector('#rnSkills input[data-pack][value="reviewkit"]', { timeout: 20000 });
   const rows = await page.evaluate(() => {
     const row = i => i?.closest('.lrow, label')?.textContent.replace(/\s+/g, ' ').trim() || '';

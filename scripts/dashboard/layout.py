@@ -52,6 +52,8 @@ TAB_KINDS = {"term", "library", "installed", "files", "emulator", "notebook", "p
              "sessions", "chat", "schedules", "debug", "keys", "audit", "scanners", "machine", "network",
              # An installed thing's own page, a press's.
              "thing",
+             # A space's own page of settings, its card's Settings.
+             "space",
              # A Library entry's own page, a press's.
              "entry"}
 

@@ -4,7 +4,7 @@
 // as a field), the session token widened to the reads on every
 // request, every write refused by name, the relayed words kept to reads,
 // the grant carrying the reads for the view, and the briefing naming them.
-import { launch, newPage, ok, done, ready, settled, refreshUntil, saveDialog, sectSave, URL, DIR, prefsOf, projectKey, OWNER as H, asSession, section, REPO, aerie } from './lib.mjs';
+import { launch, newPage, ok, done, ready, settled, refreshUntil, saveDialog, sectSave, URL, DIR, prefsOf, projectKey, OWNER as H, asSession, section, REPO, aerie, spaceSettings } from './lib.mjs';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
@@ -26,8 +26,7 @@ await ready(page);
 // The Debug grants are drawn only with debug mode on, which is the
 // controller started with DEBUG_MODE=1 (run.sh does).
 await refreshUntil(page, () => !!state?.settings?.settings?.debug_mode?.value, { timeout: 20000 });
-await page.evaluate(() => renameProject('alpha', 'project'));
-await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+await spaceSettings(page, 'alpha');
 await page.waitForSelector('#rnReadsField:not([hidden])', { timeout: 10000 });
 const rows = await page.$$eval('#rnReads label.lrow', ls => ls.map(l => [l.querySelector('input').value, l.querySelector('input').checked]));
 ok(rows.length >= 2 && !rows.some(([n]) => n === 'alpha') && rows.map(([n]) => n).join() === rows.map(([n]) => n).sort().join()
@@ -55,8 +54,7 @@ await page.evaluate(k => { window.__betaKey = k; }, betaKey);
 await refreshUntil(page, () => (state?.projects || []).find(p => p.name === 'alpha')?.prefs?.reads?.join() === window.__betaKey, { timeout: 20000 });
 ok((prefsOf('alpha').reads || []).join() === projectKey('beta'),
    'Save keeps the ticked spaces as the reads, in the settings store');
-await page.evaluate(() => renameProject('alpha', 'project'));
-await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+await spaceSettings(page, 'alpha');
 ok(await page.$eval(`#rnReads input[value="${betaKey}"]`, i => i.checked), '...and the dialog opens with it ticked');
 await page.keyboard.press('Escape');
 const self = await api('/api/prefs', { project: 'alpha', reads: ['alpha', 'beta', 'nowhere/x', 'gamma'] });
@@ -204,8 +202,8 @@ await section("the places on its node a project is shown", async () => {
   // from a moment ago still carried the off this file had just set.
   await refreshUntil(page, () => { const p = (state?.projects || []).find(p => p.name === 'alpha')?.prefs;
     return p?.sees?.join() === '/mnt/media,/srv/samples' && (p.gpu || 'on') === 'on'; }, { timeout: 20000 });
-  await page.evaluate(() => { nodesList = [{ id: 'n_0000test', name: 'box', kind: 'agent', state: 'ready', reported: {} }]; renameProject('alpha', 'project'); });
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+  await page.evaluate(() => { nodesList = [{ id: 'n_0000test', name: 'box', kind: 'agent', state: 'ready', reported: {} }]; });
+  await spaceSettings(page, 'alpha');
   await page.waitForSelector('#rnSeesField:not([hidden])', { timeout: 10000 });
   const field = await page.$eval('#rnSees', e => ({ value: e.value, label: document.querySelector('label[for=rnSees]').firstChild.textContent,
     help: document.querySelector('label[for=rnSees] .help')?.dataset.help || '', hint: !!document.querySelector('#rnSeesField .hint') }));
@@ -227,15 +225,14 @@ await section("the places on its node a project is shown", async () => {
   await refreshUntil(page, () => (state?.projects || []).find(p => p.name === 'alpha')?.prefs?.sees?.join() === '/mnt/media', { timeout: 20000 });
   ok((prefsOf('alpha').sees || []).join() === '/mnt/media',
      '...and Save keeps what the field says');
-  await page.evaluate(() => renameProject('alpha', 'project'));
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+  await spaceSettings(page, 'alpha');
   await page.fill('#rnSees', '/etc/ssh');
   // The section's own Save (Save, keep it running where a session of this
   // account's is running, since Also sees is taken at its start), and the
   // refusal on that section's bar.
   const err = await sectSave(page, 'sees');
-  ok(/\/etc\/ssh is the machine's own or AerieOS's/.test(err) && await page.$eval('#rnmodal', e => !e.hidden),
-     `a place it cannot be shown is refused on its section's bar, the dialog open with the reason (${err.trim().slice(0, 90)})`);
+  ok(/\/etc\/ssh is the machine's own or AerieOS's/.test(err) && !!await page.$('.doc.on .spsettings > .box'),
+     `a place it cannot be shown is refused on its section's bar, the settings still on show with the reason (${err.trim().slice(0, 90)})`);
   await page.keyboard.press('Escape');
   // The refusal is the one error the page logged, and it was asked for.
   ok(page.errors.every(e => /400/.test(e) && /api\/prefs/.test(e)), `...and nothing else went wrong on the way (${page.errors.join(' | ').slice(0, 120) || 'none'})`);
@@ -269,8 +266,7 @@ await section("what its sessions may still reach where the node filters", async 
   // In the dialog: a row per address under Also sees, and Add an address.
   await refreshUntil(page, () => (state?.projects || []).find(p => p.name === 'alpha')?.prefs?.reaches?.length === 2, { timeout: 20000 });
   // What sessions reach is the space's: its own dialog, the card's door.
-  await page.evaluate(() => renameProject('alpha', 'project'));
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+  await spaceSettings(page, 'alpha');
   // As records (the record-lists rule): an address a read-only row with
   // Edit, Add an address over them, and a record's Save or Delete written at
   // once.
@@ -405,15 +401,15 @@ await section("and the space's dialog says under a dial which repository sets it
     await fetch('/api/prefs', { method: 'POST', headers: H, body: JSON.stringify({ project: 'alpha', scope: 'repository', release: 'deny' }) });
     for (let i = 0; i < 30 && !((state?.projects || []).find(p => p.name === 'alpha')?.prefs?.overrides || []).includes('release'); i++){
       await refresh(); await new Promise(r => setTimeout(r, 300)); }
-    renameProject('alpha', 'project');
   });
+  await spaceSettings(page, 'alpha');
   await settled(page);
   const apart = await page.evaluate(async () => {
     const H = { 'Content-Type': 'application/json' };
     // Under the dial, in its cell (formField).
     const line = $('rnGateRelease').nextElementSibling;
     const said = line?.classList.contains('rnapart') ? line.textContent : '';
-    const others = document.querySelectorAll('#rnmodal .rnapart').length;
+    const others = document.querySelectorAll('.spsettings .rnapart').length;
     await fetch('/api/prefs', { method: 'POST', headers: H, body: JSON.stringify({ project: 'alpha', scope: 'repository', release: 'inherit' }) });
     $('rnmodal').hidden = true;
     return { said, others };

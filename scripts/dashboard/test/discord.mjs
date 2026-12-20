@@ -4,7 +4,7 @@
 // planned with each change a person allows marked, applied by a person,
 // and a session's apply under its Manage Discord dial, what asks always
 // waiting on a person.
-import { launch, newPage, ok, done, ready, URL, DIR, REPO, section, call, asSession } from './lib.mjs';
+import { launch, newPage, ok, done, ready, URL, DIR, REPO, section, call, asSession, spaceSettings } from './lib.mjs';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
@@ -16,8 +16,7 @@ await page.goto(URL);
 await ready(page);
 
 const settings = async () => {
-  await page.evaluate(() => renameProject('alpha', 'project'));
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+  await spaceSettings(page, 'alpha');
   await page.waitForFunction(() => rnDc !== null, null, { timeout: 10000 });
 };
 

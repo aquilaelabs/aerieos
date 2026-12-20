@@ -62,6 +62,11 @@ const TOUR_STEPS = {
     {say: "One installed thing on one node: what it is there, and what you set for it. Back, at the top, returns to the page you opened it from."},
     {say: "Its sections are its kind's: an agent's facts, your sign-in and what you added to it; a toolchain's path and system packages; a pack's or a service's Configure, saved with Save."},
   ],
+  // A space's own page, reached from its card's Settings.
+  space: [
+    {say: "One space's settings: its repositories, how it builds and tests, its releases, its files and snapshots, and what its agents may do. Back, at the top, returns to the page you opened it from."},
+    {say: "Pick a section from the list beside them. Save at each section's foot keeps what you changed there, and Revert puts it back."},
+  ],
   library: [
     {say: "The Library is everything an AerieOS installs or runs on a node: the coding agents, the toolchains for builds and tests, the tool packs, the services a node runs for the others, the apps a NAS runs, and the apps for your own machines."},
     {at: TOUR_MHEAD, say: "Pick the node here; it holds across the Library, the Emulator and the Phone. Check for updates reads what is newer; Add your own brings in a tool pack or an app of yours, looked at before it is kept."},

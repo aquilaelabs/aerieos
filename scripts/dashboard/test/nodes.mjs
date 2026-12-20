@@ -4,7 +4,7 @@
 // the DOCKER_HOST mirror are seeded, work stamps the node it belongs to,
 // every mutation grows an audit row, and the page the operator sees is
 // exactly the page it was.
-import { URL, launch, newPage, ok, done, ready, sleep, DIR, tmuxNew, animatedDuring, openFold, openArchived, closeFold, patience, saveDialog, sectSave, openSection, splitPick, refreshUntil, prefsOf, until, OWNER, api, usersPy, section, libraryShow, libraryFront, libraryRowsWrong, REPO , holdsAgents } from './lib.mjs';
+import { URL, launch, newPage, ok, done, ready, sleep, DIR, tmuxNew, animatedDuring, openFold, openArchived, closeFold, patience, saveDialog, sectSave, openSection, splitPick, refreshUntil, prefsOf, until, OWNER, api, usersPy, section, libraryShow, libraryFront, libraryRowsWrong, REPO , holdsAgents, spaceSettings } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs';
 
@@ -1623,14 +1623,9 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     ok(/primary/.test(repoRow.text) && repoRow.link && repoRow.btn === 'Settings' && repoRow.head === 'Spaces',
        `the node's Spaces section lists gamma as its primary, its name a link, with Settings and no Remove (${JSON.stringify(repoRow)})`);
     await page.click(projBtn);
-    // The dialog shows its sections open under a jump bar: at Nodes is that
-    // section open and scrolled to the top of the box, as its jump does.
-    const onNodes = () => {
-      const d = document.querySelector('#rnmodal:not([hidden]) details[data-sect="rn:runs"]'), box = d?.closest('.box');
-      if (!d?.open || !box) return false;
-      const top = d.getBoundingClientRect().top - box.getBoundingClientRect().top;
-      return top >= -2 && top < box.clientHeight / 2;
-    };
+    // The space's page opens with Nodes picked from its list of sections.
+    const onNodes = () => !!document.querySelector('.doc.on .spsettings details.scur[data-sect="rn:runs"]')
+      && location.hash.startsWith('#/spaces/space/');
     await page.waitForFunction(onNodes, null, { timeout: 15000 }).catch(() => {});
     ok(await page.evaluate(onNodes), '...and Settings opens the space\'s own settings at its Nodes, in one press');
     await page.evaluate(() => closeRename());
@@ -1653,15 +1648,14 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     // Oct): it is a row under Also works on, marked Hosting only, and
     // nothing else.
     await page.evaluate(async () => { nodesList = null; await loadNodes(); });
-    await page.evaluate(n => renameProject(n, 'project'), 'gamma');   // Also works on is the space's
-    await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+    await spaceSettings(page, 'gamma');   // Also works on is the space's
     await page.waitForFunction(id => [...document.querySelectorAll('#rnNodesMore [data-moreadd] option')].some(o => o.value === id), minted.id, { timeout: 10000 })
       .catch(async e => { console.log('[diag] Also works on: ' + JSON.stringify(await page.evaluate(() => ({ space: rnSpaceOn, node: state?.can?.node, mode: rnMode,
         html: $('rnNodesMore')?.outerHTML.slice(0, 600), primary: $('rnNode')?.value })))); throw e; });
     ok(!(await page.$$eval('#rnNode option', (os, id) => os.some(o => o.value === id), minted.id))
        && await page.$eval(`#rnNodesMore [data-moreadd] option[value="${minted.id}"]`, o => /\(Hosting only\)$/.test(o.textContent)),
        'a hosting-only node is not offered as a space\'s primary, only under Also works on\'s Add a node, marked Hosting only');
-    await page.click('#rnCancel');
+    await page.evaluate(() => { closeRename(); openNodesTab(); });   // the space's page left for the Nodes page again
     // Nothing on it runs Claude Code: no section on
     // its row, and no Claude Code among its coding agents (the Library's
     // cards and the Installed page's rows).
@@ -1837,11 +1831,10 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
        && /disabled/.test(await page.$eval(`#pane0 .bar .mchead [data-ndgo="${minted.id}"]`, e => e.textContent))
        && /disabled on the Nodes page/.test(dis.error || ''),
        `Disable asks nothing (it costs nothing: Enable is on the same row), says the node is disabled in its header's pill, and a space may not add it until Enable (${dis.error})`);
-    await page.evaluate(n => renameProject(n, 'project'), 'gamma');   // Also works on is the space's
-    await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+    await spaceSettings(page, 'gamma');   // Also works on is the space's
     ok(!(await page.$$eval('#rnNode option', (os, id) => os.some(o => o.value === id), minted.id)),
        '...and the space settings\' node picker does not offer it');
-    await page.click('#rnCancel');
+    await page.evaluate(() => { closeRename(); openNodesTab(); });   // the space's page left for the Nodes page again
     // What it does is said on its row (Advanced's
     // actions a row each, the words beside the button, not in a tooltip).
     const unro = await page.$eval(`${ROW} [data-nd="unenroll"]`, b => ({ text: b.textContent, title: b.closest('.ndact')?.querySelector('.sub')?.textContent || '' }));
@@ -1883,7 +1876,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     const hostsNow = await gammaHosts(minted.id);
     ok(!hosted.error && hostsNow.join() === minted.id,
        `...but a space may name it under Hosts its containers on (${hosted.error || hostsNow.join()})`);
-    await page.evaluate(n => renameProject(n, 'project'), 'gamma');   // Also works on is the space's
+    await spaceSettings(page, 'gamma');   // Also works on is the space's
     await page.waitForSelector(`#rnNodesMore:not([hidden]) .rnmore[data-id="${minted.id}"]`, { timeout: 10000 });
     ok(/Hosting only/.test(await page.$eval(`#rnNodesMore .rnmore[data-id="${minted.id}"]`, r => r.textContent))
        && await page.$eval('.rnbar[data-rnbar="runs"] [data-rnsave]', b => b.disabled),
@@ -1892,7 +1885,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     await page.click(`#rnNodesMore .rnmore[data-id="${minted.id}"] [data-morerm]`);
     const left = await until(async () => (await gammaHosts('')).length === 0 || null, 15000, 300);
     ok(left === true, `...and its bin there takes it off at once (${left})`);
-    await page.click('#rnCancel');
+    await page.evaluate(() => { closeRename(); openNodesTab(); });   // the space's page left for the Nodes page again
     await napi('/api/prefs', { project: 'gamma', hosts: [] });
     await page.click(`${ROW} [data-nd="host-off"]`);
     await page.waitForSelector(`${ROW} [data-nd="host-only"]`, { timeout: 10000 });
@@ -2688,8 +2681,7 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   await page.evaluate(() => { nodesList = null; });
   // The node is the space's: its own dialog, the card's door; the
   // build command and outputs are the repository's, in its settings after.
-  await page.evaluate(n => renameProject(n, 'project'), 'alpha');
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+  await spaceSettings(page, 'alpha');
   await page.waitForSelector('#rnNodeField:not([hidden])', { timeout: 10000 });
   ok(true, 'the node picker appears on the first opening after a load, when the list arrives, not on the next one');
   await page.waitForFunction(id => [...document.querySelectorAll('#rnNode option')].some(o => o.value === id),

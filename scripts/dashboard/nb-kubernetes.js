@@ -36,14 +36,7 @@ function nbKubeLoad(nb){
 // The space's settings opened at its Deploy section, where environments
 // are added and changed.
 function nbKubeSettings(project){
-  renameProject(project, "project");
-  const at = Date.now();
-  const look = () => {
-    const d = document.querySelector('#rnmodal:not([hidden]) details[data-sect="rn:deploy"]:not([hidden])');
-    if (d){ d.open = true; d.scrollIntoView({block: "start"}); return; }
-    if (Date.now() - at < 5000) requestAnimationFrame(look);
-  };
-  requestAnimationFrame(look);
+  openSpaceSettings(project, "deploy");
 }
 
 function nbKubeDraw(nb){

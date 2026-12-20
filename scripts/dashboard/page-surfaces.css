@@ -1514,15 +1514,21 @@ body.firstrun #panes{display:none}
 /* Agents may is the Permissions view's; the Settings view leaves it out of
    its page while the form is there (nb-permissions.js). */
 .nbsettings details[data-sect="rn:claude"]{display:none}
+/* A space's page (tab-space.js) says the space's id in its own head, so the
+   form's line saying it is not drawn there. */
+.spsettings #rnProjectHead{display:none}
+/* ...and its line saying where a repository's own settings are is under the
+   page's head, not in the column of sections beside the list. */
+.spsettings #rnProjectNote{display:none}
 /* A card's door on the project's settings: the repository's own
    sections are each notebook's, and a project with no repository has no
    dial, test-run pick or commit identity that needs code. */
-#rnmodal .box.rnproject details.rngroup:is([data-sect="rn:repo"],[data-sect="rn:build"],[data-sect="rn:releases"],[data-sect="rn:files"],[data-sect="rn:snapshots"]){display:none}
-#rnmodal .box.rnwork details.rngroup:is([data-sect="rn:releases"],[data-sect="rn:deploy"]){display:none}
-#rnmodal .box.rnwork [data-rncode]{display:none}
+.box.rnproject details.rngroup:is([data-sect="rn:repo"],[data-sect="rn:build"],[data-sect="rn:releases"],[data-sect="rn:files"],[data-sect="rn:snapshots"]){display:none}
+.box.rnwork details.rngroup:is([data-sect="rn:releases"],[data-sect="rn:deploy"]){display:none}
+.box.rnwork [data-rncode]{display:none}
 /* ...and General holds nothing to save on that door (its name is the
    card's back's), so its bar is not drawn. */
-#rnmodal .box.rnproject details[data-sect="rn:project"] .rnbar{display:none}
+.box.rnproject details[data-sect="rn:project"] .rnbar{display:none}
 /* The lent phone's screen as a session last saw it (tab-phone.js): a
    picture at a phone's proportions, never wider than a row wants. */
 .phshot{display:block;max-width:min(260px,60vw);height:auto;margin:8px 0 4px;

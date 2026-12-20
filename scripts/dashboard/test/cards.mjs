@@ -4,7 +4,7 @@
 // project on several nodes, and dialogs that scroll.
 import { launch, newPage, ok, done, ready, patience, openArchived, doctorFixture, animatedDuring, refreshUntil,
          holdPoll, freePoll, tmuxNew, tmuxKill, tmuxFmt, nbShown, URL, DIR, unfold, registerProject,
-         saveDialog, sectSave, splitPick, until, quiet, settled, sleep, OWNER, section, REPO, SLUG } from './lib.mjs';
+         saveDialog, sectSave, splitPick, until, quiet, settled, sleep, OWNER, section, REPO, SLUG, spaceSettings } from './lib.mjs';
 import { writeFileSync, readFileSync, existsSync, rmSync, utimesSync,
          mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -2020,22 +2020,23 @@ await section("Sections, every one open by default at every width, with a jump b
   await phone.waitForFunction(() => [...document.querySelectorAll('#rnmodal details.rngroup')]
     .filter(d => getComputedStyle(d).display !== 'none' && d.open).map(d => d.dataset.sect).join() === 'rn:agents', null, { timeout: 5000 }).catch(() => {});
   ok(await openNow() === 'rn:agents', `...and a chip on its bar opens that one alone (${await openNow()})`);
-  // A space's own settings have no General: its name is the card's back's,
-  // and its id is a line under the title, the space's and not its first
-  // repository's folder's.
+  // A space's own settings are its own page, with no General: its name is
+  // the card's back's, and its id is in the page's head, the space's and
+  // not its first repository's folder's. On a phone the page opens on its
+  // list of sections, which names those whose reads land late too (People,
+  // Nodes).
   await phone.evaluate(() => { closeRename(); openSpaceSettings('alpha'); });
-  await phone.waitForSelector('#rnmodal:not([hidden])');
-  const door = await phone.evaluate(() => ({ general: getComputedStyle(document.querySelector('details[data-sect="rn:project"]')).display,
-    head: $('rnProjectHead').checkVisibility() ? $('rnProjectHead').textContent.trim() : '', want: String(state.repos?.[reposOf('alpha')]?.pid || '') }));
-  ok(door.general === 'none' && door.head === `Space P${door.want.replace(/^P?/, '')}.`,
-     `a space's own settings have no General, the space's id a line under its title (${JSON.stringify(door)})`);
-  // ...and its bar names the sections that show once their reads land
-  // (People, Nodes): drawn once at the opening, it had none for them.
-  const chips = await phone.waitForFunction(() => {
-    const said = [...document.querySelectorAll('#rnmodal .sectjump a')].map(a => a.textContent);
-    return said.includes('People') && said.includes('Nodes') ? said : false;
-  }, null, { timeout: 10000 }).then(h => h.jsonValue()).catch(async () => phone.$$eval('#rnmodal .sectjump a', as => as.map(a => a.textContent)));
-  ok(chips.includes('People') && chips.includes('Nodes'), `...and its bar names every section that shows, those whose reads land late too (${chips.join(', ')})`);
+  await phone.waitForSelector('.doc.on .spsettings > .box');
+  const listed = () => phone.$$eval('.doc.on .spsettings .snav [data-spick]', bs => bs.map(b => b.dataset.spick));
+  await phone.waitForFunction(() => { const k = [...document.querySelectorAll('.doc.on .spsettings .snav [data-spick]')].map(b => b.dataset.spick);
+    return k.includes('people') && k.includes('runs'); }, null, { timeout: 10000 }).catch(() => {});
+  const door = await phone.evaluate(() => ({ head: document.querySelector('.doc.on .sphead')?.textContent.replace(/\s+/g, ' ').trim() || '',
+    back: document.querySelector('.backhead [data-shellback]')?.textContent.trim() || '', at: location.hash,
+    want: String(state.repos?.[reposOf('alpha')]?.pid || '') }));
+  const keys = await listed();
+  ok(!keys.includes('project') && keys.includes('people') && keys.includes('runs') && keys.includes('agents')
+     && door.head.includes(`Space P${door.want.replace(/^P?/, '')}`) && !!door.back && /^#\/spaces\/space\//.test(door.at),
+     `a space's own settings are its page under Spaces, Back to where it was opened from, its id in its head, its list with no General and every section that shows (${JSON.stringify({ ...door, keys })})`);
   await phone.close();
 });
 ok(await page.evaluate(() => document.activeElement?.tagName) !== 'INPUT',
@@ -2044,8 +2045,8 @@ ok(await page.$eval('#rnTokenField', el => !el.hidden && el.closest('details')?.
    '...and its credential is in its Repository section, where the chain opens too (the operator, 23 Nov)');
 // Its people (membership.py): the owner, who may hand it on and make it
 // invite only, staged until Save, and an Invite that acts on the press;
-// the space's, so on its own dialog.
-await page.evaluate(() => renameProject('alpha', 'project'));
+// the space's, so on its own page.
+await spaceSettings(page, 'alpha');
 await page.waitForSelector('#rnPeopleField:not([hidden]) #rnOwner', { timeout: 10000 });
 // What Invite only allows is the ? help on Space owner, the field it sits
 // under, and who may add people the one on People, not prose drawn
@@ -2093,7 +2094,7 @@ await section("a space's coding agents, one of which stays on", async () => {
   for (const b of two.filter(x => !x.on)) await page.click(`#rnAgents input[value="${b.id}"]`);
   await page.selectOption('#rnAgentDefault', opened);
 });
-await page.click('#rnCancel');
+await page.evaluate(() => closeRename());
 
 // Its Android signing keys are a view of the notebook's own, Signing,
 // in Ship after VMs, and no longer a section of
@@ -2502,9 +2503,17 @@ await section("The editor's and the apps' door is on unless a project closed it"
                said: document.getElementById('rnFtpSaid').textContent.replace(/\s+/g, ' ').trim() };
     };
     const plain = read(false), two = read(true);
+    // Before the node has said it runs: its own address and the saved port,
+    // with its name, so the machine to connect to is said from the start.
+    rnFtp = { ...was, on: true, editor: false, node: 'n_far', node_name: 'farbox', addr: '192.0.2.17', port: 2141, status: {} };
+    rnFtpDraft = {};
+    rnDrawFtp();
+    const early = document.querySelector('#rnFtp [data-ftpat]')?.textContent.replace(/\s+/g, ' ').trim() || '';
     rnFtp = was; rnFtpDraft = draft; rnDrawFtp();
-    return { plain, two };
+    return { plain, two, early };
   });
+  ok(/^At 192\.0\.2\.17:2141, farbox, the space's node and not this controller's address\. Copy$/.test(at.early),
+     `...and before the node says it is running, the node's own address, the port and the node's name are said already (${at.early})`);
   ok(at.plain.order.join() === '0,1,2,3' && at.plain.copy && /^At 192\.0\.2\.16:2122, the space's node and not this controller's address\. Copy$/.test(at.plain.at),
      `the FTPS address is under the FTPS tick, to copy, saying it is the node's; the editor's hint is under the editor's tick (${JSON.stringify(at.plain)})`);
   ok(/^Running\. Use FTPS/.test(at.plain.said) && !/six digits/.test(at.plain.said) && /your authenticator's six digits typed right after the password/.test(at.two.said),
@@ -2722,18 +2731,26 @@ ok(true, '...and none takes it off again');
 // Back to the projects tab, which the notebook pushed out of the pane.
 await page.evaluate(() => openProjectsTab());
 await page.waitForSelector('.doc .projtab .pcard', { timeout: 15000 });
-// A card's Settings is the project's own dialog,
-// over the Projects page, whether or not its notebook was open a moment ago
-// (the Settings view once turned the notebook behind the page): the form
-// comes back from the notebook's view to the dialog for it.
+// A card's Settings opens the space's own page, nested under Spaces with
+// Back to it, whether or not its notebook was open a moment ago (the
+// Settings view once turned the notebook behind the page): the form comes
+// back from the notebook's view to the page for it.
 await pjMenu('alpha');
 await page.click('.doc .projtab .pcard[data-row="alpha"] [data-rn]');
-await page.waitForSelector('#rnmodal:not([hidden]) > .box.rnproject', { timeout: 10000 });
-ok(await page.evaluate(() => !!document.querySelector('.doc.on .projtab') && $('rnTitle').textContent === 'alpha settings'
-     && !document.querySelector('#rnmodal .rnwork') && !$('rnProjectNote').hidden),
-   `a card's Settings opens the space's dialog over the Spaces page, its notebook opened before or not (${await page.evaluate(() => location.hash)})`);
-await page.click('#rnCancel');
-await page.waitForFunction(() => $('rnmodal').hidden, null, { timeout: 5000 });
+await page.waitForSelector('.doc.on .spsettings > .box.rnproject', { timeout: 10000 });
+const spPage = await page.evaluate(() => ({ at: location.hash, back: document.querySelector('.backhead [data-shellback]')?.textContent.trim(),
+  of: document.querySelector('.backhead .backof')?.textContent.trim(), head: document.querySelector('.doc.on .sphead .name')?.textContent.trim(),
+  dialog: !$('rnmodal').hidden, work: !!document.querySelector('.spsettings .rnwork'), note: !$('rnProjectNote').hidden }));
+ok(/^#\/spaces\/space\//.test(spPage.at) && spPage.back === 'Spaces' && spPage.of === 'alpha' && spPage.head === 'alpha'
+     && !spPage.dialog && !spPage.work && spPage.note,
+   `a card's Settings opens the space's own page under Spaces, its notebook opened before or not (${JSON.stringify(spPage)})`);
+// Back is to Spaces, and the page's address alone opens it again.
+await page.click('.backhead [data-shellback]');
+await page.waitForSelector('.doc.on .projtab .pcard', { timeout: 10000 });
+ok(await page.evaluate(() => location.hash) === '#/spaces', '...and its Back goes to Spaces');
+await page.evaluate(at => { location.hash = at; }, spPage.at);
+await page.waitForSelector('.doc.on .spsettings > .box', { timeout: 10000 });
+ok(true, '...and its address alone opens it');
 await page.evaluate(() => openProjectsTab());
 await page.waitForSelector('.doc .projtab .pcard', { timeout: 15000 });
 await page.evaluate(n => renameProject(n), 'alpha');  // the settings form (the row's gear went)

@@ -487,6 +487,13 @@ export async function newPage(browser, { tour = false, ...opts } = {}){
       if (!d) return 'done';
       // Mid-slide either way: wait for it to land (page-motion.js's fold).
       if (d.getAnimations().some(a => a.id === 'fold' && a.playState === 'running')) return 'wait';
+      // On a page of settings (a space's page, a notebook's Settings view) a
+      // section is picked from the list beside it, not unfolded.
+      const split = d.parentElement?.classList.contains('ssplit') ? d.parentElement : null;
+      if (split && !d.classList.contains('scur')){
+        split.querySelector(`:scope > .snav [data-spick="${d.dataset.sect.split(':')[1]}"]`)?.click();
+        return 'wait';
+      }
       if (!d.open){ d.querySelector(':scope > summary').click(); return 'wait'; }
       if (getComputedStyle(d).display === 'none' || el.closest('[hidden]')) return 'done';
       return el.checkVisibility?.() ?? el.offsetParent !== null ? 'done' : 'wait';
@@ -743,6 +750,18 @@ export const faded = page => page.waitForFunction(() => !document.querySelector(
   null, { timeout: 5000 });
 export const rnSect = splitPick;
 
+// A space's settings, on its own page (tab-space.js), as its card's Settings
+// opens them: filled afresh from what is stored unless `fresh` is false, and
+// at a section when `sect` names one.
+export async function spaceSettings(page, name, { sect = '', fresh = true, timeout = 10000 } = {}){
+  await page.evaluate(([n, s, f]) => {
+    if (f && rnHost && rnMode === 'project'){ settingsOut(); rnFor = null; }
+    openSpaceSettings(n, s);
+    drawPanes();
+  }, [name, sect, fresh]);
+  await page.waitForSelector('.doc.on .spsettings > .box', { timeout: patience(timeout) });
+}
+
 // A section bar's own verbs: a form's foot holds others beside them (the
 // Repository section's Unlink), as the page's RN_VERBS says.
 const RN_VERBS = '[data-rnsave],[data-rnkeep],[data-rnrevert],[data-rnend]';
@@ -777,7 +796,7 @@ export async function saveDialog(page, { end = false, timeout = 15000 } = {}){
     const err = await sectSave(page, sect, { end, timeout });
     if (err) return err;
     // A rename closes the form and draws it again under the new name.
-    if (await page.$eval('#rnmodal', e => e.hidden) && !(await page.$('.nbsettings .rnbar'))) break;
+    if (await page.$eval('#rnmodal', e => e.hidden) && !(await page.$('.nbsettings .rnbar, .spsettings .rnbar'))) break;
   }
   if (await page.$eval('#rnmodal', e => !e.hidden) && await page.$eval('#rnCancel', e => !e.hidden)){
     await page.click('#rnCancel');

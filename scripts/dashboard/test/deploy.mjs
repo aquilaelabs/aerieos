@@ -8,7 +8,7 @@
 // repository deploys, Draft from the compose writing a chart into its tree
 // uncommitted, and a deploy refused where it has nowhere to build (step 4).
 // Against the stub API server lib.mjs runs (kubeApi).
-import { launch, newPage, ok, done, ready, URL, DIR, REPO, section, until, kubeApi, call, asSession } from './lib.mjs';
+import { launch, newPage, ok, done, ready, URL, DIR, REPO, section, until, kubeApi, call, asSession, spaceSettings } from './lib.mjs';
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
@@ -19,8 +19,7 @@ await page.goto(URL);
 await ready(page);
 
 const open = async () => {
-  await page.evaluate(() => renameProject('alpha', 'project'));
-  await page.waitForSelector('#rnmodal:not([hidden])', { timeout: 10000 });
+  await spaceSettings(page, 'alpha', { sect: 'deploy' });
 };
 const rows = () => page.$$eval('#rnEnvRows .rnenv:not(.open) .tline', ls => ls.map(l => l.textContent.replace(/\s+/g, ' ').trim()));
 
@@ -28,14 +27,14 @@ await section("no cluster kept, no Deploy section", async () => {
   await open();
   await page.waitForFunction(() => rnDeploy !== null, null, { timeout: 10000 });
   ok(await page.$eval('details[data-sect="rn:deploy"]', d => d.hidden), 'with no cluster kept and no environment, the space\'s settings draw no Deploy');
-  await page.click('#rnCancel');
+  await page.evaluate(() => closeRename());
   await page.evaluate(async k => postJSON('/api/clusters', { action: 'add', name: 'lab', kubeconfig: k }), api.kubeconfig());
 });
 
 await section("an environment saved makes its namespace ready", async () => {
   await open();
   await page.waitForSelector('details[data-sect="rn:deploy"]:not([hidden])', { timeout: 10000 });
-  const at = await page.$$eval('#rnmodal details.rngroup', ds => ds.filter(d => getComputedStyle(d).display !== 'none' && !d.hidden).map(d => d.dataset.sect));
+  const at = await page.$$eval('.doc.on .spsettings .snav [data-spick]', bs => bs.map(b => 'rn:' + b.dataset.spick));
   ok(at.indexOf('rn:deploy') > at.indexOf('rn:runs') && at.indexOf('rn:deploy') < at.indexOf('rn:sees'),
      `Deploy is the space's, after where it runs and before what its sessions reach (${at.join(',')})`);
   ok(!await page.$('details[data-sect="rn:deploy"] [data-rnbar]'), 'a list of records has no Save at its foot');
@@ -123,7 +122,7 @@ await section("what each repository deploys, Draft from the compose, and a deplo
   const st = execFileSync('git', ['-C', `${DIR}/ws/alpha`, 'status', '--porcelain', '--', 'deploy']).toString();
   ok(drew && /\.Values\.image\.repository/.test(web) && /^\?\? deploy\//m.test(st) && !await page.$('[data-shipdraft]'),
      `the press writes the chart into the tree, uncommitted, its built service on the deploy's image, and the line says so (${await line()} | ${st.trim()})`);
-  await page.click('#rnCancel');
+  await page.evaluate(() => closeRename());
   const cl = await page.evaluate(async () => ((await getJSON('/api/clusters')).clusters || [])[0]?.id);
   await page.evaluate(c => postJSON('/api/deploy', { project: 'alpha', action: 'save', was: '',
     env: { name: 'qa', cluster: c, namespace: 'alpha-qa', registry: '', when: 'hand' } }), cl);

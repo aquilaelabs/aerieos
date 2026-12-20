@@ -182,7 +182,7 @@ scripts/
     index.html                   the markup, and the head's script that reads the theme before the first paint
     page-*.css                   the stylesheet, a cascade layer a file: page-skin.css (the tokens, the schemes, bare elements), page-components.css, page-surfaces.css, page-overrides.css
     terminal.html                one terminal on a page of its own: a tab popped out of the dock, and the Android app's session screen
-    tab-*.js                     one per document tab (Docker, Nodes, Kubernetes, Jobs, Schedules, nginx, Scanners, Storage, Library, a Library entry's own page, Installed, an installed thing's own page, Files, Toolchains, Agents, Emulator, Phone, Apps, Settings, Keys, Audit, Users, Profile, Findings, Projects)
+    tab-*.js                     one per document tab (Docker, Nodes, Kubernetes, Jobs, Schedules, nginx, Scanners, Storage, Library, a Library entry's own page, Installed, an installed thing's own page, a space's own page, Files, Toolchains, Agents, Emulator, Phone, Apps, Settings, Keys, Audit, Users, Profile, Findings, Projects)
     nb-*.js                      one per notebook view; nb-core.js is the notebook itself
     page-*.js                    one per part of the page that is neither: the state, the tabs, the panes and the dock, a project's rows, the polls, the bell, the doctor and the rest
     page-packbuilder.js          the pack builder: its table of fields (held to packformat.KEYS by unit/test_packbuilder.py), its core (plain data in and out: the form's state, the pack's files, their zip, the pointer file) and its form, drawn with the page's own form parts; nothing of the dashboard is in it, since the website serves the same file, and unit/packbuilder-core.mjs runs it with node alone
