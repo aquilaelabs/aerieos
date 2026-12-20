@@ -979,6 +979,23 @@ def _remove_records(project, instance):
     and the agent's completion hook, so the two cannot drift on which of a
     container's traces survive it."""
     if devapp.is_file_source(project, instance):
+        # A copy of a written container is an instance beside it under its
+        # name, run from the same compose file: the one removed goes alone,
+        # its env with it, and the file the others run from stays. Forgetting
+        # the name took every copy's record and their compose file with it,
+        # and left them running on their nodes as nobody's.
+        with devapp._lock:
+            d = devapp._load()
+            mine = d.get(project) or {}
+            others = [i for i in mine if i != instance]
+            if others:
+                mine.pop(instance, None)
+                devapp.write_json(devapp.FILE, d)
+        if others:
+            with contextlib.suppress(OSError):
+                devapp.env_path(project, instance).unlink()
+            devapp._bump()
+            return
         devapp.forget_container(project, keep_app_env=True)
         devapp._bump()
         # ...and a key of its own at a model router goes with it,
@@ -1711,8 +1728,13 @@ def act(project, instance, action, req, *, test_cmd="", gate=True):
         # Seeded only when the box opens on an example: a tree with none
         # opens empty, and was said to have started from one (the website's,
         # 22 Nov).
+        # ...and whether a copy or move pulls its image wherever it goes (a
+        # written container whose compose file builds nothing), which Copy
+        # or move's dialog says rather than that its image is shipped.
+        rec = devapp._read_rec(project, instance)
         return {"text": stored or start,
                 "seeded": bool(start),
+                "pulls": rec.get("source") == "file" and not relocate.builds_image(project, instance),
                 "missing": devapp.missing_env(project, instance)}, 200
     elif action == "env-set":
         r = devapp.write_env(project, req.get("text") or "", instance)

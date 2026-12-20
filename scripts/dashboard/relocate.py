@@ -625,6 +625,9 @@ def unpack_start(project, instance):
         devapp.queue.job_refuse(r["job"], f"could not prepare it: {e}")
         return {"error": f"could not prepare it: {e}"}
     pname = devapp._pname(project, instance)
+    # Whether it ran, kept with the plan: an unpack that fails starts it
+    # again, as the confirm promised, where it had stayed stopped.
+    plan["was_up"] = up
     devapp.queue.job_release(r["job"], spec | {
         "action": "relocate-unpack", "dirs": [data] if data else [], "gate": False,
         "relocate": plan, "plan": [*stop, _unpack_step(project, instance, pname, data), *start_]})
@@ -646,6 +649,26 @@ def _queue_on(project, instance, nid, action):
     devapp.queue.job_release(r["job"], spec | {"relocate": {"stage": "after"}, "gate": False})
 
 
+def _clear_arrival(job):
+    """The archive a failed arrival fetched, and the folder it was opened
+    into, removed from the new node's compose directory: through the
+    helper's docker run, a step the controller's own machine runs as root
+    as readily as any other node runs it."""
+    spec = (job or {}).get("spec") or {}
+    nid = (job or {}).get("node") or ""
+    if not nid or not spec.get("name"):
+        return
+    held = {"project": spec.get("project", ""), "instance": spec.get("instance", ""),
+            "action": "relocate-clear", "hold": True, "relocate": {"stage": "after"}}
+    r = devapp.queue.job_add("operator", {"node": nid}, "compose", held, spec.get("project", ""))
+    if r.get("error"):
+        return
+    devapp.queue.job_release(r["job"], held | {
+        "name": spec["name"], "files": {}, "dirs": [], "gate": False,
+        "plan": [{"name": "clearing", "argv": ["docker", "run", "--rm", "-v", "{cdir}:/c", HELPER,
+                                              "rm", "-rf", "/c/data.tar", "/c/in"], "timeout": 600}]})
+
+
 def _undo(project, plan, why):
     """A move that failed goes back where it was, started there; a copy that
     failed before it was built is taken away, the original untouched."""
@@ -660,6 +683,11 @@ def _undo(project, plan, why):
         else:
             _set(project, dest, relocating=None, relocate_why=why or None,
                  relocate_at=int(time.time()) if why else None)
+        # The original, stopped for its packing, started again when the
+        # packing failed: its start was the out job's last step, never
+        # reached, and the copy's failure left it down at home.
+        if plan.get("stage") == "out" and plan.get("was_up") and plan.get("data") != "none":
+            _queue_on(project, plan["from"], plan["old"], "up")
         return
     old_env = devapp._read_rec(project, dest).get("relocate_env")
     if isinstance(old_env, str):
@@ -704,6 +732,8 @@ def done(job, state):
             said = _last_said(job)
             why = "unpacking its data failed" + (f": {said}" if said else "")
             _set(project, plan["to"], relocating=None, relocate_why=why, relocate_at=int(time.time()))
+            if plan.get("was_up"):
+                _queue_on(project, plan["to"], plan["new"], "up")
             return why
         _set(project, plan["to"], relocating=None, archive=None)
         return ""
@@ -728,6 +758,11 @@ def done(job, state):
         _data_file(project, plan["to"]).unlink(missing_ok=True)
         if state != "succeeded":
             said = _last_said(job)
+            # What arrived on the new node before the failure (the archive,
+            # and the parts it was opened into) goes too: the unpacking
+            # removes them only when it ends well, and a move that went back
+            # left the whole of its data on the node it never reached.
+            _clear_arrival(job)
             _undo(project, plan | {"stage": "in"}, "the data could not be unpacked on the new node")
             return "unpacking its data on the new node failed" + (f": {said}" if said else "")
         return _arrived(project, plan)

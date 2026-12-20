@@ -695,6 +695,8 @@ function openRelocate(project, instance){
       $("rlEnv").value = j.text || "";
       rlFor.envWas = j.text || "";
       rlFor.seeded = !!j.seeded;
+      rlFor.pulls = !!j.pulls;
+      rlSay();
       $("rlEnvHint").textContent = j.seeded
         ? "It has no env of its own: this is its space's .env.example, written as its env only if you change it."
         : "Its env as it is now: change what the new node needs (a port, an address) before it starts there.";
@@ -712,13 +714,16 @@ function rlSay(){
   // said before the press; kept as the archive for the row's Unpack later;
   // or nothing, the container alone.
   const data = document.querySelector('input[name="rlData"]:checked')?.value || "unpack";
+  // It arrives built and down: the person starts it there with Up on its
+  // row, so nothing serves from the new node before they say.
   $("rlModeHint").textContent = move
-    ? (data === "none" ? `It stops, and it is built and started on ${where} with empty volumes. `
-        : `It stops, its volumes and data directory go with it, and it is built and started on ${where}. `)
-      + "Once it is up there its containers here come down; this node keeps its volumes until you remove them. "
-      + "If it does not come up there, it comes back up here."
-    : data === "none" ? `Nothing here changes; the copy is built and started on ${where} with empty volumes.`
-    : `If it is running it stops for as long as its data takes to copy, then starts again here; the copy is built and started on ${where} with that data.`;
+    ? (data === "none" ? `It stops, and it is built on ${where} with empty volumes, `
+        : `It stops, its volumes and data directory go with it, and it is built on ${where}, `)
+      + "down there until you press Up on its row. Once it is built there its containers here come down; "
+      + "this node keeps its volumes until you remove them. If it does not build there, it comes back up here."
+    : data === "none" ? `Nothing here changes; the copy is built on ${where} with empty volumes, down until you press Up on its row there.`
+    : data === "archive" ? `If it is running it stops for as long as its data takes to pack, then starts again here; the copy is built on ${where} with empty volumes, its data beside it as an archive, down until you press Up on its row there.`
+    : `If it is running it stops for as long as its data takes to copy, then starts again here; the copy is built on ${where} with that data, down until you press Up on its row there.`;
   $("rlDataHint").className = data === "unpack" ? "hint warn" : "hint";
   $("rlDataHint").textContent = data === "archive"
     ? `The archive lands in its compose directory on ${where} and stays there; it starts on empty volumes, and its row there offers Unpack when you are ready.`
@@ -727,6 +732,9 @@ function rlSay(){
   const own = (state?.projects?.find(p => p.name === rlFor.whose)?.prefs?.nodes || []);
   const node = $("rlNode").value;
   $("rlNodeHint").textContent = !node ? "There is no other node to send it to."
+    // A written container that builds nothing pulls its image there, as it
+    // did here: nothing is built or shipped, and it has no codebase.
+    : rlFor.pulls ? `Its image is pulled on ${where}, as it was here.`
     : own.includes(node)
       ? `One of ${projLabel(rlFor.whose)}'s nodes: built and run there, where its sessions can work on it.`
       : `Not one of ${projLabel(rlFor.whose)}'s nodes: its image is built on ${projLabel(rlFor.whose)}'s node and shipped, `

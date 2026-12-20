@@ -241,13 +241,21 @@ function openAbout(which){
   abShow(which || abPage);
   $("aboutModal").hidden = false;
 }
+// The build an account is told it was updated to, by the revision the
+// server keeps for it (hex alone): a build that says none, or says
+// "unstamped" (one installed from an archive of the tree), notes nothing,
+// where it posted a word the server refused on every load.
+function welcomeRev(){
+  const rev = state?.image?.rev || "";
+  return /^[0-9a-f]{1,40}$/.test(rev) ? rev : "";
+}
 function closeAbout(){
   $("aboutModal").hidden = true;
   // The page behind it toured now, when Show the tours again was pressed
   // here: no tour stands over a dialog, so none was started under it.
   tourSoon(tabOf(panes[0])?.kind);
   // Read once: closing the panel is the acknowledgement, for both pages.
-  const w = state?.welcome, rev = state?.image?.rev || "";
+  const w = state?.welcome, rev = welcomeRev();
   if (!state?.me || !w) return;
   const patch = {};
   if (!w.seen) patch.welcome_seen = true;
@@ -288,7 +296,7 @@ function welcomeOnce(){
   // the poll after Finish.
   if (welcomed || !state?.me || !state.welcome || setupNeeded()) return;
   welcomed = true;
-  const w = state.welcome, rev = state.image?.rev || "";
+  const w = state.welcome, rev = welcomeRev();
   // An administrator has Home's Getting started for this, and a
   // guide over it would be two at once; a person invited later has none.
   // Closing the guide notes the build with it.
@@ -329,7 +337,7 @@ function updatedHide(){
   const band = $("updatedBand");
   if (!band || band.hidden) return;
   band.hidden = true;
-  const w = state?.welcome, rev = state?.image?.rev || "";
+  const w = state?.welcome, rev = welcomeRev();
   if (!state?.me || !w || !rev || w.image_seen === rev) return;
   w.image_seen = rev;
   postJSON("/api/users", {action: "prefs", prefs: {image_seen: rev}}).catch(() => {});

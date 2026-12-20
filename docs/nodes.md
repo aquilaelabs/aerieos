@@ -1160,7 +1160,9 @@ over anything a volume of that name there already holds, which the dialog
 warns of) or keep it as the archive it came as, `data.tar` in the
 instance's compose directory on the node, the row then saying so and
 offering *unpack it now* (one job: stop, unpack over what is there, start;
-`relocate.unpack_start`); then the new instance's ordinary rebuild. The
+`relocate.unpack_start`); then the new instance's build, which leaves it
+down there: the person starts it with Up on its row when it is to serve
+from the new node (`devactions._plan`, arriving). The
 third choice, *Leave it here*, sends the container alone: nothing is
 packed, it starts on the new node with empty volumes, and the old node
 keeps its volumes and data directory. One that is running is stopped
@@ -1169,10 +1171,10 @@ stopped is left as it is, and a failed move brings it back up at home
 only if it was up. A
 copy starts the original again after packing and is a new record carrying
 the original's ref, compose file, space and risk acknowledgement; a move
-keeps its name, takes its old node's containers down only once it is up
+keeps its name, takes its old node's containers down only once it is built
 there (`down`, so the old node keeps a copy of its volumes until somebody
-removes them), and goes back and starts there again if it does not come
-up. The row says each step, and why the last one did not happen. A
+removes them), and goes back and starts there again if it does not
+build. The row says each step, and why the last one did not happen. A
 person's only: a session cannot copy or move one.
 
 **A hosting-only node: a public box that runs containers and reaches back
@@ -1221,7 +1223,8 @@ the pieces stack:
    volumes and data, its image built on the space's own node at home and
    shipped, its env changed on the way where the VPS needs another port or
    address. A service that runs a registry image (mariadb) is pulled on the
-   VPS. One that does not come up goes back where it was, and why is
+   VPS. Each arrives built and down, and Up on its row there starts it.
+   One that does not build goes back where it was, and why is
    a note in the bell, not a line on the row. Its name is its own and can be
    changed in Edit while it is down, the node carrying its volumes and data
    directory to the new one. Its registry images keep up to date
