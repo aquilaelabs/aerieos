@@ -427,13 +427,7 @@ def _why(e):
         return "the address answered with a redirect, which is not followed" if 300 <= e.code < 400 else f"HTTP {e.code}"
     if isinstance(e, urllib.error.URLError):
         return str(e.reason)[:120]
-    # The mail server's own refusal, in its words: smtplib's repr of it
-    # (a class name, a tuple, a bytes literal) is no sentence for a person.
-    if isinstance(e, smtplib.SMTPResponseException):
-        said = e.smtp_error.decode(errors="replace") if isinstance(e.smtp_error, bytes) else str(e.smtp_error)
-        return f"the mail server answered {e.smtp_code}: {' '.join(said.split())}"[:160]
-    if isinstance(e, smtplib.SMTPException):
-        return f"the mail server: {e}"[:160]
+    # A connection that failed, in words rather than its class and tuple.
     if isinstance(e, OSError) and e.strerror:
         return f"could not reach it: {e.strerror.lower()}"[:160]
     return f"{type(e).__name__}: {e}"[:160]
