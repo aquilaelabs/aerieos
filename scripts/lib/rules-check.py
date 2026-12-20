@@ -47,6 +47,12 @@ def patch_scope(files):
     if not bad and not any(str(r.get("name") or "") == "patch" or str(r.get("name") or "").startswith("patch-") for r in rules):
         print("  no patch rule here: aerie rules add patch \"...\" --files GLOBS says what a patch may not change")
     return bad
+if argv and argv[0] == "--names":
+    # The names of this repository's rules that carry a check, one a line:
+    # what aerie tests preflight runs, so a repository is gated by its own
+    # rules and never by another's names.
+    print("\n".join(str(r.get("name")) for r in rules if r.get("check") and r.get("name")))
+    sys.exit(0)
 if argv and argv[0] == "--patch":
     # The files a patch line's branch changed, judged by patch_scope once
     # covers() is defined below.

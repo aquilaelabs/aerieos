@@ -202,15 +202,24 @@ cmd_tests_preflight() {
     # the changed functions and puts it in the suites when it does: 16 of 20
     # commits paid the whole of uniform on top of one suite, 9 of them with
     # no style changed (30 Sep). Without a covered run, as before.
-    checks=(lint voice)
-    local cov_ok=""; [ -f "${AERIE_REPO:-$PWD}/.bb-map/coverage.json" ] && cov_ok=1
-    for f in "${files[@]}"; do
-        case "$f" in
-            scripts/dashboard/index.html|scripts/dashboard/*.css|scripts/dashboard/static/*|docs/design-language.md|scripts/dashboard/test/uniform*.mjs)
-                checks+=(design); break ;;
-            scripts/dashboard/*) [ -n "$cov_ok" ] || { checks+=(design); break; } ;;
-        esac
+    # Which checks there are is this repository's own rules' (B13): a
+    # repository with no rule called lint is not failed for lacking one.
+    local have_checks c2
+    have_checks=" $(bash "$0" rules check --names 2>/dev/null | tr '\n' ' ') "
+    checks=()
+    for c2 in $have_checks; do
+        case "$c2" in design|patch|patch-*) ;; *) checks+=("$c2") ;; esac
     done
+    local cov_ok=""; [ -f "${AERIE_REPO:-$PWD}/.bb-map/coverage.json" ] && cov_ok=1
+    case "$have_checks" in *" design "*)
+        for f in "${files[@]}"; do
+            case "$f" in
+                scripts/dashboard/index.html|scripts/dashboard/*.css|scripts/dashboard/static/*|docs/design-language.md|scripts/dashboard/test/uniform*.mjs)
+                    checks+=(design); break ;;
+                scripts/dashboard/*) [ -n "$cov_ok" ] || { checks+=(design); break; } ;;
+            esac
+        done ;;
+    esac
     # The design check is uniform's three parts, a, b and c, run among the
     # suites rather than after them: as the rule's check it was part a
     # alone, leaving the contrast in each scheme, the phone pass and the
@@ -226,7 +235,7 @@ cmd_tests_preflight() {
     printf '  files:   %s\n' "${files[*]}"
     printf '  suites:  %s\n' "${suites[*]:-none}"
     [ -z "$harness_only" ] || printf '  flakes:  every suite runs because the harness changed; one fails the gate only in %s\n' "${touched[*]:-none of them (the change touches no suite by itself)}"
-    printf '  checks:  %s\n' "${checks[*]}"
+    printf '  checks:  %s\n' "${checks[*]:-none: no rule here carries a check}"
     # The account, when the covered run chose: which function and which
     # drawn thing named each suite, and what fell back to a file.
     [ -z "$by" ] || cmd_map affected --base "$mb_ref" "${mapped[@]}" | sed 's/^/  /'
