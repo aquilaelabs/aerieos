@@ -2122,14 +2122,13 @@ def override_ok(project, rel, instance=MAIN):
     return ""
 
 
-# A container given the machine's GPU: a setting of the
-# instance, "nvidia" or "amd", laid over its compose as a small file AerieOS
-# writes beside the instance's env copies, naming every service of the
-# compose: NVIDIA through the container toolkit (a device reservation of
-# driver nvidia, which gpu_asks sees and gpu_gate judges), AMD through the
-# render devices under /dev/dri, which is how a media server transcodes on
-# an APU. Never kept as text a person edits: the setting is the record.
-GPU_KINDS = ("nvidia", "amd")
+# A container given the machine's NVIDIA card: a setting of the instance,
+# "nvidia", laid over its compose as a small file AerieOS writes beside the
+# instance's env copies, naming every service of the compose: a device
+# reservation of driver nvidia through the container toolkit, which
+# gpu_asks sees and gpu_gate judges. Never kept as text a person edits: the
+# setting is the record.
+GPU_KINDS = ("nvidia",)
 
 
 def gpu_of(project, instance=MAIN):
@@ -2137,10 +2136,10 @@ def gpu_of(project, instance=MAIN):
 
 
 def set_gpu(project, instance, kind):
-    """Give the instance the GPU ("nvidia" or "amd"), or none with ""."""
+    """Give the instance the NVIDIA card ("nvidia"), or none with ""."""
     kind = str(kind or "").strip()
     if kind and kind not in GPU_KINDS:
-        return {"error": f"a container's GPU is nvidia or amd, not {kind}"}
+        return {"error": f"a container's GPU is nvidia, not {kind}"}
     set_field(project, instance, "gpu", kind, create=True)
     _bump()
     return {"ok": True, "gpu": kind}
@@ -2148,10 +2147,7 @@ def set_gpu(project, instance, kind):
 
 def gpu_text(kind, services):
     """The compose laid over the instance's for its GPU, naming `services`."""
-    if kind == "nvidia":
-        body = "    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              count: all\n              capabilities: [gpu]\n"
-    else:
-        body = "    devices:\n      - /dev/dri:/dev/dri\n"
+    body = "    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              count: all\n              capabilities: [gpu]\n"
     return "# Written by AerieOS: this container's GPU setting; change it on the Containers page.\nservices:\n" + "".join(f"  {n}:\n{body}" for n in services)
 
 

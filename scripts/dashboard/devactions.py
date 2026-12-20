@@ -1713,7 +1713,7 @@ def act(project, instance, action, req, *, test_cmd="", gate=True):
         # takes it, and what it adds meets the gates as the base file's does.
         r = devapp.set_override(project, instance, f(req, "file"))
     elif action == "gpu":
-        # The machine's GPU given to it, nvidia or amd, or none:
+        # The machine's NVIDIA card given to it, or none:
         # the next build takes it, through a file laid over its compose.
         r = devapp.set_gpu(project, instance, f(req, "kind"))
     elif action == "env-get":

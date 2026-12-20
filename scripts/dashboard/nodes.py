@@ -2406,7 +2406,7 @@ def _c_file_work(c, out):
 def _c_gpu(c, out):
     # The GPU: the NVIDIA card by its PCI id, before any driver, and
     # what the display's unit last said; absent where there is no card.
-    for k in ("gpu_card", "gpu_display", "gpu_amd"):
+    for k in ("gpu_card", "gpu_display"):
         if c.get(k):
             out[k] = str(c[k])[:200]
 
@@ -2758,7 +2758,7 @@ CENSUS = (
     (("bundle_refused",), _c_bundle_refused),
     (("channel",), _c_channel),
     (("root_off",), _c_root_off),
-    (("gpu_card", "gpu_display", "gpu_amd"), _c_gpu),
+    (("gpu_card", "gpu_display"), _c_gpu),
     (("gpu_driver", "gpu_card"), _c_gpu_driver),
     (("gpu_container", "gpu_card"), _c_gpu_container),
     (("sound",), _c_sound),

@@ -967,25 +967,23 @@ function dmOverrideLine(d, list = dockerList){
     {cls: "dmov", help: "Another compose file from the tree, laid over this one for this container alone: its ports, env, volumes or an extra service. The next build takes it."});
 }
 
-// The machine's GPU given to the container: NVIDIA through
-// the container toolkit, AMD through its render devices; offered only on
-// a node that reports a card, staged and written by the grid's Apply, and
-// taken by the next build.
+// The machine's NVIDIA card given to the container through the container
+// toolkit; offered only on a node that reports a card, staged and written
+// by the grid's Apply, and taken by the next build.
 const dmGpuDraft = {};
 function dmGpuLine(d){
   if (!mayDocker()) return "";
   const node = (nodesList || []).find(x => x.id === d.node);
   const r = node?.reported || {};
-  if (!r.gpu_card && !r.gpu_amd && !d.gpu) return "";
+  if (!r.gpu_card && !d.gpu) return "";
   const key = `${d.project}|${d.instance}`;
   const saved = d.gpu || "";
   const pick = dmGpuDraft[key] ?? saved;
   const opts = [["", "none"],
-    ...(r.gpu_card || saved === "nvidia" ? [["nvidia", `NVIDIA card${r.gpu_card ? ` (${r.gpu_card})` : ""}, through the container toolkit`]] : []),
-    ...(r.gpu_amd || saved === "amd" ? [["amd", `AMD card or APU${r.gpu_amd ? ` (${r.gpu_amd})` : ""}, its render devices (/dev/dri)`]] : [])];
+    ...(r.gpu_card || saved === "nvidia" ? [["nvidia", `NVIDIA card${r.gpu_card ? ` (${r.gpu_card})` : ""}, through the container toolkit`]] : [])];
   const held = node?.reported?.features?.gpuvm?.installed ? `<div class="sub dim">The NVIDIA card is marked for a VM under its node's Features: a container does not get it while it is.</div>` : "";
   return formField("dmg-" + key, "GPU", `<select id="${esc("dmg-" + key)}" data-dmgpu="${esc(key)}">${optionList(opts, pick || "")}</select>${held}`,
-    {cls: "dmgpu", help: "The machine's card, given to every service of this container from the next build: an NVIDIA card through the container toolkit, an AMD card or APU through /dev/dri, which is how a media server transcodes."});
+    {cls: "dmgpu", help: "The machine's NVIDIA card, given to every service of this container from the next build through the container toolkit."});
 }
 
 function dmClaudeSaid(d, other = false){
@@ -1155,7 +1153,7 @@ function dmInstPills(d, managed, list = dockerList){
     d.source !== "file" && d.owner && d.project !== d.owner ? ["Built from", esc(projLabel(d.project))] : null,
     d.source !== "file" && refs.length ? ["Branch", d.ref ? esc(d.ref) : "follows space"] : null,
     d.override ? ["Override", esc(d.override)] : null,
-    d.gpu ? ["GPU", d.gpu === "nvidia" ? "NVIDIA card" : "AMD card or APU"] : null,
+    d.gpu ? ["GPU", "NVIDIA card"] : null,
     r && (mode || url) ? ["Reached via", [esc(mode), url].filter(Boolean).join(" · ")] : null,
     dmRoutesOf(d, list).length ? ["nginx", dmRoutesOf(d, list).map(dmRouteLink).join(" · ")] : null,
     d.exists && !managed ? ["", d.boot ? "✓ Starts on boot" : "not on boot", d.boot ? "ok" : ""] : null,
@@ -3064,7 +3062,7 @@ const DM_STAGED = [
    saved: dmInstSaved("gpu"),
    post: (key, kind, {project, instance}) => ["/api/devapp", {project, instance, action: "gpu", kind}],
    said: (key, kind, j, {called}) => kind
-     ? `${called} gets the ${kind === "nvidia" ? "NVIDIA card" : "AMD card"} from the next build`
+     ? `${called} gets the NVIDIA card from the next build`
      : `${called} gets no GPU from the next build`},
   // The route does both itself: its draft is two controls' picks (how it is
   // reached, and through which port), dropped when both are back at what is
