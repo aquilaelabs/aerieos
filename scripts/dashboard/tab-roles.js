@@ -502,9 +502,11 @@ function wireRoles(el){
     for (const b of el.querySelectorAll("#rolesSave, #rolesRevert")) if (!b.dataset.busy) b.disabled = !dirty;
   };
   // Requiring a second factor is the role's setting like its areas: the
-  // tick stages it, and Save writes it with the rest.
+  // tick stages it, and Save writes it with the rest. Drawn again as the
+  // areas' ticks are, so Revert's draw differs from it and puts the box back
+  // (a draw the same as the last one is skipped, and left it ticked).
   const tf = el.querySelector("#rolesTf");
-  if (tf) tf.onchange = () => { rolesDraft.two_factor = tf.checked; dirtyBar(); };
+  if (tf) tf.onchange = () => { rolesDraft.two_factor = tf.checked; rolesRedraw(); };
   const note = el.querySelector("#rolesNote");
   if (note) note.oninput = () => { rolesDraft.note = note.value; dirtyBar(); };
   // The area's own boxes say it for every instance: Read ticked reads on

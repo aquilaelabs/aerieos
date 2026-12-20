@@ -130,7 +130,7 @@ const SURFACE = [ 'adoptLayout', 'adoptMode', 'adoptMotion', 'applyMotion', 'ado
   // A press drawn on the click: the spaces' marks and
   // deletes, a session ended, a report, a profile row, a sent message.
   'projHeldLay', 'projMarkNow', 'trashList', 'sessEndNow', 'sessEndRead', 'sessShown', 'agentTab',
-  'reportsGone', 'pfReachNow', 'pfGone', 'pfDeviceGone', 'pfTfNow', 'chatShown',
+  'reportsGone', 'pfReachNow', 'pfGone', 'pfDeviceGone', 'pfTfNow', 'chatShown', 'maintAway', 'scannersEdited', 'scannersGoing', 'welcomeRev',
   // ...and a press the server queues behind a running job says so.
   'sysJobAhead', 'sysSaid', 'setupAhead',
   // The controller's own update, one press for every door that offers it,
