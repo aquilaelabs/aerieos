@@ -653,7 +653,7 @@ await section("an update written to the other slot is a restart to press", async
     row.innerHTML = attRow({ kind: 'release', id: 'n_own', from: '0.9.0', to: '0.9.1', waits: true, key: 'release-restart:0.9.1' });
     return { word: updatesWord(), state: el.querySelector('[data-relwaits]')?.textContent.trim() || '',
              runs: el.querySelector('.sub').textContent.replace(/\s+/g, ' ').trim(),
-             foot: [...el.querySelectorAll('.ffoot button')].map(b => `${b.textContent.trim()}${b.classList.contains('primary') ? '*' : ''}${b.disabled ? ' (dead)' : ''}`),
+             foot: [...el.querySelectorAll('.fbox:not(.relchannelbox) .ffoot button')].map(b => `${b.textContent.trim()}${b.classList.contains('primary') ? '*' : ''}${b.disabled ? ' (dead)' : ''}`),
              bell: { title: row.querySelector('.bt').textContent.trim(), sum: row.querySelector('.bsum').textContent.trim(),
                      update: !!row.querySelector('[data-brelease]'), link: row.querySelector('[data-bmachine]')?.dataset.bmachine || '' } };
   }, [nextVersion, newer]);

@@ -2760,7 +2760,7 @@ await section("the document and the framework are one thing", async () => {
 // ---- no setting takes effect on its tick ---------------------
 // A tick, a pick or a field stages; Save or Apply writes it (the settings
 // rule). Read from the page's own scripts: a change handler that posts is
-// a setting written on its tick, which six were until R350. A file picked
+// a setting written on its tick. A file picked
 // is a press (the picker is the button), and the Start menu's Model and
 // Effort are the session about to start's, kept as its default.
 await section("no setting takes effect on its tick", async () => {
