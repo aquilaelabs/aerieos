@@ -286,18 +286,26 @@ const PF_TERM = [
   ["scheme", "Colors", [["default", "default"], ["amber", "amber"], ["blue", "blue"], ["dashboard", "the dashboard's scheme"],
                         ["green", "green"], ["light", "light"], ["red", "red"]], "default"],
 ];
+// The look picked and not yet saved, or null: drawn over the saved one
+// through a repaint, and only Save writes it.
+let pfTermStaged = null;
+// Two looks compared as what they say, whatever order their keys are in.
+const termLookKey = t => JSON.stringify([String(t?.size ?? 13), t?.cursor || "block", t?.scheme || "default", t?.blink !== false,
+  Object.entries(t?.colors || {}).filter(([, v]) => Object.keys(v || {}).length).sort().map(([k, v]) => [k, Object.entries(v).sort()])]);
 function profileTerminal(){
-  const look = state?.term_look || {}, scheme = look.scheme || "default";
+  const look = pfTermStaged || state?.term_look || {}, scheme = look.scheme || "default";
   const mine = (look.colors || {})[scheme] || {}, pal = termPalette(scheme, mine);
   // Under the preset, each of its colors with its own swatch:
   // a change is this person's to that preset, Reset takes it away.
   const swatch = ([k, name]) => `<label class="tcolor${k in mine ? " mine" : ""}">
       <input type="color" data-pftcolor="${k}" value="${esc(pal[k] || "#000000")}" aria-label="${esc(name)}">
       <span>${esc(name)}</span></label>`;
-  // A form whose fields take effect as they change, as the color scheme
-  // does: a look is looked at, so its foot is Reset alone, there when some
-  // of the colors are this person's own.
+  // A setting, as every one is: the fields change the preview as they
+  // change, and Save writes the look, Revert putting the saved one back;
+  // Reset to the preset, there when some of the colors are this person's
+  // own, takes them away and stages that too.
   const n = Object.keys(mine).length;
+  const staged = !!pfTermStaged && termLookKey(pfTermStaged) !== termLookKey(state?.term_look || {});
   return formBox({groups: [
       {fields: [...PF_TERM.map(([k, label, opts, dflt]) => formField("pfTerm_" + k, label, `<select id="pfTerm_${k}" data-pfterm="${k}">${opts.map(([v, w]) =>
           `<option value="${v}"${String(look[k] ?? dflt) === v ? " selected" : ""}>${esc(w)}</option>`).join("")}</select>`)),
@@ -305,12 +313,13 @@ function profileTerminal(){
       {fields: [formField("pfTermColors", `The colors of ${PF_TERM[2][2].find(([v]) => v === scheme)?.[1] || scheme}`,
           `<div class="tcolors" id="pfTermColors">${TERM_COLOR_NAMES.map(swatch).join("")}</div>`, {wide: true}),
         formField("pfTermPreview", "How it looks", `<div id="pfTermPreview">${termPreview(pal, look)}</div>`, {wide: true})]}],
-    state: n ? `<span class="state">${n} of them yours</span>` : "",
-    foot: n ? [`<button type="button" data-pftreset>Reset to the preset</button>`] : []});
+    state: `<span class="state">${[staged ? "unsaved" : "", n ? `${n} of them yours` : ""].filter(Boolean).join(" · ")}</span>`,
+    foot: [n ? `<button type="button" class="lead" data-pftreset>Reset to the preset</button>` : "",
+           ...saveVerbs({save: "data-pftsave", revert: "data-pftrevert", dead: !staged})]});
 }
 // The look as the fields say it now, the colors changed of the scheme picked.
 function termLookPicked(root){
-  const term = {}, was = state?.term_look || {};
+  const term = {}, was = pfTermStaged || state?.term_look || {};
   root.querySelectorAll("[data-pfterm]").forEach(x => {
     const k = x.dataset.pfterm;
     term[k] = k === "blink" ? x.checked : k === "size" ? Number(x.value) : x.value;
@@ -326,26 +335,40 @@ function termLookPicked(root){
   return term;
 }
 function wireTerminalLook(root){
-  const save = async term => {
-    const j = await postJSON("/api/users", {action: "prefs", prefs: {term}});
-    if (j.error) return notify(j.error, true);
-    refresh();
+  const redraw = () => { readMoved("profile"); drawPanes(); };
+  // Staged, and the form drawn again for it: a new scheme brings its swatches.
+  const stage = term => {
+    pfTermStaged = termLookKey(term) === termLookKey(state?.term_look || {}) ? null : term;
+    redraw();
   };
   const preview = () => {
     const t = termLookPicked(root), box = root.querySelector("#pfTermPreview");
     if (box) drawHTML(box, termPreview(termPalette(t.scheme, t.colors[t.scheme]), t));
   };
-  root.querySelectorAll("[data-pfterm]").forEach(el => el.onchange = () => { preview(); save(termLookPicked(root)); });
-  // A swatch redraws the preview as it is dragged and saves when it is let go.
+  root.querySelectorAll("[data-pfterm]").forEach(el => el.onchange = () => stage(termLookPicked(root)));
+  // A swatch redraws the preview as it is dragged and stages when it is let go.
   root.querySelectorAll("[data-pftcolor]").forEach(el => {
     el.oninput = preview;
-    el.onchange = () => save(termLookPicked(root));
+    el.onchange = () => stage(termLookPicked(root));
   });
   root.querySelectorAll("[data-pftreset]").forEach(b => b.onclick = () => {
     const t = termLookPicked(root);
     delete t.colors[t.scheme];
-    save(t);
+    stage(t);
   });
+  root.querySelectorAll("[data-pftrevert]").forEach(b => b.onclick = () => { pfTermStaged = null; redraw(); });
+  root.querySelectorAll("[data-pftsave]").forEach(b => b.onclick = () => pressing(b, async () => {
+    const term = pfTermStaged;
+    if (!term) return;
+    busy(b, "Saving");
+    const j = await postJSON("/api/users", {action: "prefs", prefs: {term}});
+    if (j.error) return notify(j.error, true);
+    if (state) state.term_look = term;
+    pfTermStaged = null;
+    notify("Saved: the terminal's look, on every tab of it");
+    redraw();
+    refresh();
+  }));
 }
 
 // Disconnect: asked, then that device signed out; the app finds its token

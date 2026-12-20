@@ -39,10 +39,10 @@ let nodesPick = "";              // which node the tab is showing, "" until the 
 // the DOM because the tab repaints on every heartbeat: a field that lived
 // only in the row would lose its text every 25 seconds.
 const nodesConf = {};
-// A node's "its VMs may reach the LAN" tick as staged and not yet saved: {node id: true|false}.
-const ndVmLan = {};
 // When Update agent was pressed per node, so the button stays busy until the
 // agent comes back with the new digest (see renderNodesInto).
+// A node's version check cadence picked and not yet saved: {node id: cadence}.
+const ndCheckStaged = {};
 const nodesUpdating = {};
 
 // `nid`, when given, is the node to show, and `what` the part of it the
@@ -611,7 +611,7 @@ function nodeUsbSection(n){
         esc(on.length ? on.join(", ") : "nothing")])}${cant ? `<div class="sub dim">${cant}</div>` : ""}</div>`;
   });
   const ctlSaid = !hw.iommu ? "The IOMMU is off here, so none can go to a VM: the Features section turns it on."
-    : "Each is given whole to a stopped VM under Hardware… on the VMs page, with everything on it.";
+    : "Each is given whole to a stopped VM under Settings… on the VMs page, with everything on it.";
   const body = `<div class="field"><div class="sub">A device given to a VM is attached now if it runs, and from its next start if not${
       helpIcon("It is kept in the VM's definition and found again by its serial after a replug or a reboot, by its port when two are alike. A device the host boots from, serves storage on or has in a pool stays the host's.")}</div></div>
     ${why ? `<div class="sub dim">${why}</div>` : ""}
@@ -816,16 +816,9 @@ function nodeFeaturesSection(n){
   const rows = [...ownRows, row("vmhost", "VM host", !!vm.installed,
       `Runs virtual machines here with KVM through libvirt${vm.libvirt ? ` (libvirt ${esc(vm.libvirt)})` : ""}, as the jobs account and never a session.`,
       fe && !vm.kvm && !vm.installed ? "No /dev/kvm here, so a VM would run in software. On a VM, its host passes virtualization through: CPU mode host-passthrough and nested KVM on." : "",
-      // Where its VMs may go: the internet, the controller and
-      // their own project's network, and the LAN only when ticked, inside
-      // the row it is about.
-      // A setting: the tick stages, and the row's Save and Revert, asleep
-      // until the tick differs from what is saved, write it or put it back
-      // (ndVmLan keeps a tick not yet saved through a repaint).
-      (vm.installed ? `<label class="ndcap ndvmlan"><input type="checkbox" data-ndvmlan${(n.id in ndVmLan ? ndVmLan[n.id] : !!n.config?.vm_lan) ? " checked" : ""}${why ? " disabled" : ""}>
-        its VMs may reach this machine's LAN too</label>${
-        saveBar({save: "data-ndvmlansave", revert: "data-ndvmlanrevert", cls: "ndvmlanbar",
-                 state: n.id in ndVmLan ? "unsaved" : "", dead: !(n.id in ndVmLan)})}` : "")
+      // Its settings (what its VMs may reach) are VM host's own, on the
+      // VMs page for this node: this row installs and removes it.
+      (vm.installed ? `<div class="sub">Its settings are on the ${pageLink("vms", "VMs page", `#/containers/vms/${encodeURIComponent(n.id)}`)}.</div>` : "")
       // A shared folder needs virtiofsd, which an install from before it did
       // not bring; installing again adds what is missing and keeps the rest.
       + (vm.installed && vm.virtiofs === false ? `<div class="sub">A VM's shared folder needs virtiofsd and VM host's wrapper for it, which are not all here yet.
@@ -849,7 +842,7 @@ function nodeFeaturesSection(n){
   const gv = fe?.gpuvm || {};
   if (n.reported?.gpu_card || gv.installed)
     rows.push(row("gpuvm", "NVIDIA card to a VM", !!gv.installed,
-      `Gives the card${n.reported?.gpu_card ? ` (${esc(n.reported.gpu_card)})` : ""} to vfio-pci from boot, so one VM takes it under Hardware… on the VMs page; this machine and its containers do without it meanwhile.${
+      `Gives the card${n.reported?.gpu_card ? ` (${esc(n.reported.gpu_card)})` : ""} to vfio-pci from boot, so one VM takes it under Settings… on the VMs page; this machine and its containers do without it meanwhile.${
         gv.installed ? (gv.bound ? " Held by vfio-pci now." : " Not yet: restart the machine.") : " This machine's now."}`,
       ""));
   // The features installed elsewhere on the page: each said as
@@ -1378,7 +1371,11 @@ function nodeAdvancedSection(n, stale, inflight){
         `<button type="button" data-nd="${n.state === "draining" ? "online" : "drain"}">${n.state === "draining" ? "Undrain" : "Drain"}</button>`)}
     ${n.kind !== "agent" || !n.reported?.stores?.toolchains ? "" : act("Version check",
         "How often the Library asks what is newer for what this node holds; Check for updates on the Library asks at once.",
-        `<select data-ndcheck aria-label="version check">${optionList([["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["off", "Off"]], n.config?.check_versions || "weekly")}</select>`)}
+        // A setting: the pick stages, Save and Revert beside it asleep until
+        // it differs from what is saved.
+        `<select data-ndcheck aria-label="version check">${optionList([["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["off", "Off"]],
+          n.id in ndCheckStaged ? ndCheckStaged[n.id] : n.config?.check_versions || "weekly")}</select>${
+          saveVerbs({save: "data-ndchecksave", revert: "data-ndcheckrevert", dead: !(n.id in ndCheckStaged)}).join("")}`)}
     ${act("Clear cache", stale ? esc(staleWhy(n)) : "Drops every space's build cache here; the next build fetches again.",
         `<button type="button" data-nd="cache-clear"${stale && !inflight("cache-clear") ? " disabled" : ""}${runAttr(inflight("cache-clear"), "Clearing")}>Clear cache</button>`)}
     ${act(n.state === "disabled" ? "Enable" : "Disable",
@@ -1392,11 +1389,12 @@ function nodeAdvancedSection(n, stale, inflight){
         ? "Takes AerieOS off the machine (its agent, accounts, mounts, runners and files; Docker and the shares stay) and removes the node here."
         : `Removes the node here; AerieOS's pieces stay on the machine, since ${n.live ? "AerieOS did not provision it" : "it is not answering"}.`,
         `<button type="button" class="danger" data-nd="unenroll"${!inflight("uninstall") && n.live && n.reported?.sandbox && inUse ? " disabled" : ""}${runAttr(inflight("uninstall"), "Un-enrolling")}>Un-enroll</button>`)}
+    ${n.id === state?.own_node && state?.bare_metal ? act("Hold the next start", holdNextSaid(), holdNextButton()) : ""}
     ${n.kind !== "agent" ? "" : act("Reboot or shut down",
         !n.live ? `<span class="bad">They need the machine answering, and it is not: power the machine from its console or its hypervisor.</span>`
         : installing ? `<span class="warn">${esc(installing[0].toUpperCase() + installing.slice(1))} is running here: one pressed now waits for it to end.</span>`
         : "Reboot ends every session there and the machine comes back on its own; Shut down does not come back until somebody switches it on.",
-        (n.id === state?.own_node ? holdNextBox() : "") + ["reboot", "poweroff"].map(w =>
+        ["reboot", "poweroff"].map(w =>
           `<button type="button" class="caution" data-nd="${w}"${!n.live && !inflight(w) ? " disabled" : ""}${runAttr(inflight(w), w === "reboot" ? "Rebooting" : "Shutting down")}>${
             w === "reboot" ? "Reboot" : "Shut down"}</button>`).join(""))}
     </div>`;
@@ -2906,15 +2904,35 @@ function ndQueuedSay(n, ahead, what){
 }
 
 function wireNodesTab(root){
-  // A node's own version check's cadence, saved on its pick: the
-  // pick shows as made, and a refusal puts the saved one back and says why
-  // (drawNow), where a redraw saying what it said before would leave it.
-  root.querySelectorAll("[data-ndcheck]").forEach(s => s.onchange = async () => {
-    const id = s.closest("[data-node]")?.dataset.node || "", now = s.value;
-    const was = [...s.options].find(o => o.defaultSelected)?.value ?? now;
-    const j = await drawNow(() => () => { s.value = was; },
-                            () => postJSON("/api/v1/nodes", {action: "update", id, fields: {check_versions: now}}));
-    if (!j.error) notify(`its versions are checked ${now === "off" ? "only when asked" : now}`);
+  // A node's own version check's cadence, a setting: the pick stages, Save
+  // writes it and Revert puts the saved one back; a refusal says why and
+  // leaves the pick staged.
+  const checkSaved = id => nodeOf(id)?.config?.check_versions || "weekly";
+  const checkBar = (row, id) => row?.querySelectorAll("[data-ndchecksave], [data-ndcheckrevert]").forEach(b => { b.disabled = !(id in ndCheckStaged); });
+  root.querySelectorAll("[data-ndcheck]").forEach(s => s.onchange = () => {
+    const id = s.closest("[data-node]")?.dataset.node || "";
+    if (s.value === checkSaved(id)) delete ndCheckStaged[id]; else ndCheckStaged[id] = s.value;
+    checkBar(s.closest(".ndact"), id);
+  });
+  root.querySelectorAll("[data-ndcheckrevert]").forEach(b => b.onclick = () => {
+    const id = b.closest("[data-node]")?.dataset.node || "", row = b.closest(".ndact");
+    delete ndCheckStaged[id];
+    row?.querySelectorAll("[data-ndcheck]").forEach(s => { s.value = checkSaved(id); });
+    checkBar(row, id);
+  });
+  root.querySelectorAll("[data-ndchecksave]").forEach(b => b.onclick = async () => {
+    const id = b.closest("[data-node]")?.dataset.node || "", row = b.closest(".ndact");
+    if (!(id in ndCheckStaged) || b.getAttribute("aria-busy")) return;
+    const now = ndCheckStaged[id];
+    busy(b, "Saving");
+    const j = await postJSON("/api/v1/nodes", {action: "update", id, fields: {check_versions: now}});
+    unbusy(b);
+    if (j.error){ notify(j.error, true); checkBar(row, id); return; }
+    const n = nodeOf(id);
+    if (n) n.config = {...(n.config || {}), check_versions: now};
+    delete ndCheckStaged[id];
+    checkBar(row, id);
+    notify(`Saved: its versions are checked ${now === "off" ? "only when asked" : now}`);
     await loadNodes();
   });
   // The own machine's hold-next checkbox beside Reboot.
@@ -3105,32 +3123,6 @@ function wireNodesTab(root){
       if (!j.error && j.waits) notify(`queued: ${j.waits}`);
       else if (!j.error && ahead) ndQueuedSay(nodeOf(id), ahead, named);
     }));
-    // The tick stages; Save writes it and Revert puts the tick back. A
-    // refusal says why and leaves the tick staged.
-    const lanBar = on => {
-      box.querySelectorAll("[data-ndvmlansave], [data-ndvmlanrevert]").forEach(b => { b.disabled = !on; });
-      box.querySelectorAll(".ndvmlanbar .state").forEach(st => { st.textContent = on ? "unsaved" : ""; });
-    };
-    box.querySelectorAll("[data-ndvmlan]").forEach(c => c.onchange = () => {
-      const saved = !!nodeOf(id)?.config?.vm_lan;
-      if (c.checked === saved) delete ndVmLan[id]; else ndVmLan[id] = c.checked;
-      lanBar(id in ndVmLan);
-    });
-    box.querySelectorAll("[data-ndvmlanrevert]").forEach(b => b.onclick = () => {
-      delete ndVmLan[id];
-      box.querySelectorAll("[data-ndvmlan]").forEach(c => { c.checked = !!nodeOf(id)?.config?.vm_lan; });
-      lanBar(false);
-    });
-    box.querySelectorAll("[data-ndvmlansave]").forEach(b => b.onclick = async () => {
-      if (!(id in ndVmLan)) return;
-      const on = ndVmLan[id];
-      busy(b, "Saving");
-      const j = await postJSON("/api/v1/nodes", {action: "vm-lan", id, on});
-      if (j.error){ notify(j.error, true); await loadNodes(); return; }
-      delete ndVmLan[id];
-      notify(on ? "Saved: its VMs may reach this machine's LAN" : "Saved: its VMs are kept off this machine's LAN");
-      await loadNodes();
-    });
     wireNodeConf(box, id);
     wireNodePaths(box, id);
     // ...and the name under Advanced: without it a heartbeat's repaint

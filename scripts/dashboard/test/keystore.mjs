@@ -6,7 +6,7 @@
 // is locked), a passkey that answers PRF holds it too where this Chrome's
 // virtual authenticator does PRF, and Give the key back moves it under the
 // install key again.
-import { URL as BASE, launch, newPage, done, ok, settled, patience, ENGINE, skip } from './lib.mjs';
+import { URL as BASE, launch, newPage, done, ok, settled, patience, ENGINE, skip, until } from './lib.mjs';
 
 const browser = await launch();
 const page = await newPage(browser);
@@ -35,6 +35,31 @@ const drawn = await page.evaluate(() => ({
   uses: !!document.querySelector('.doc details[data-sect="profile:uses"]'),
 }));
 ok(drawn.held && drawn.pick && drawn.lock && drawn.own && drawn.uses, `Profile shows who holds the key, the window, Lock, Hold the key yourself and the uses (${JSON.stringify(drawn)})`);
+
+// The window is a setting: its pick stages, writing nothing, with Save and
+// Revert asleep until it differs; Revert puts it back and Save writes it.
+{
+  const bar = () => page.evaluate(() => ({ v: document.querySelector('#ksFor').value, save: !document.querySelector('[data-ksforsave]').disabled,
+    revert: !document.querySelector('[data-ksforrevert]').disabled, state: document.querySelector('.ksforbox .state')?.textContent || '' }));
+  const asleep = await bar();
+  await page.selectOption('#ksFor', '900');
+  await page.waitForFunction(() => !document.querySelector('[data-ksforsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+  const staged = await bar();
+  const unwritten = (await keys({ action: 'mine' })).for;
+  await page.click('[data-ksforrevert]');
+  await page.waitForFunction(() => document.querySelector('[data-ksforsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+  const back = await bar();
+  await page.selectOption('#ksFor', '28800');
+  await page.waitForFunction(() => !document.querySelector('[data-ksforsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+  await page.click('[data-ksforsave]');
+  const wrote = await until(async () => (await keys({ action: 'mine' })).for === 28800, 10000, 250);
+  await page.waitForFunction(() => document.querySelector('[data-ksforsave]')?.disabled, null, { timeout: 5000 }).catch(() => {});
+  const after = await bar();
+  ok(!asleep.save && !asleep.revert && staged.v === '900' && staged.save && staged.revert && staged.state === 'unsaved' && unwritten === 3600
+     && back.v === '3600' && !back.save && wrote && after.v === '28800' && !after.save && after.state === '',
+     `Unlock for is a setting: the pick stages with Save and Revert, writing nothing until Save (${JSON.stringify({ asleep, staged, unwritten, back, wrote, after })})`);
+  await keys({ action: 'unlock-for', for: 3600 });
+}
 
 // The window picked is kept; Lock lets go.
 ok((await keys({ action: 'unlock-for', for: 900 })).for === 900, 'the window picked is kept with the key');

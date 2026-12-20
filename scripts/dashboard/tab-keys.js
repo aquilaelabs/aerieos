@@ -195,6 +195,9 @@ function wireKeys(root){
 // yourself moves the store under a passkey's PRF secret or a key they keep,
 // which the controller never holds, so it opens only while they unlock it.
 let keyMine = null;
+// The unlock window picked and not yet saved, or null: a setting, written by
+// its own Save (Unlock takes the pick as it stands too).
+let ksForStaged = null;
 let keyMineAsked = false;
 let keyMineUses = null;
 
@@ -245,7 +248,10 @@ function keyMineSection(){
       ? `<div class="notice">Locked: nothing of yours opens until you unlock it, your pushes and pulls wait, and a terminal you open on a node asks for it first.</div>`
       : m.own ? `<div class="hint">Not even this AerieOS's owner opens what is here without ${m.how === "passkey" ? "your passkey" : "the key you keep"}. Forgetting it means signing in to every agent again and giving each space a token again; Purge still works without it.</div>` : ""}
     ${forgesHtml}
-    ${formBox({fields: [formField("ksFor", "Unlock for", `<select id="ksFor">${KS_FOR.map(([v, l]) => `<option value="${v}"${v === m.for ? " selected" : ""}>${l}</option>`).join("")}</select>`)],
+    ${formBox({cls: "ksforbox", fields: [formField("ksFor", "Unlock for", `<select id="ksFor">${KS_FOR.map(([v, l]) => `<option value="${v}"${v === (ksForStaged ?? m.for) ? " selected" : ""}>${l}</option>`).join("")}</select>`)],
+      state: `<span class="state">${ksForStaged !== null ? "unsaved" : ""}</span>`,
+      foot: saveVerbs({save: "data-ksforsave", revert: "data-ksforrevert", dead: ksForStaged === null})})}
+    ${formBox({
       foot: [`<button type="button" class="danger lead" id="bKsPurge">Purge</button>`,
         m.own ? `<button type="button" id="bKsOwnBack"${locked ? " disabled" : ""}>Give the key back</button>`
               : `${m.has ? `<button type="button" id="bKeyMine">Change key</button>` : ""}<button type="button" id="bKsOwn">Hold the key yourself</button>`,
@@ -295,6 +301,7 @@ async function keyStoreUnlock(said = "Unlock your key store?"){
   if (!got) return false;
   const j = await postKeys({action: "unlock", ...got, for: Number(document.getElementById("ksFor")?.value ?? m.for)});
   if (j.error) return false;
+  ksForStaged = null;
   notify("your key store is unlocked");
   if (state?.store) state.store.locked = false;
   await loadKeyMine();
@@ -373,8 +380,22 @@ function wireKeyMine(root){
     if (!j.error) notify("your key store is under this AerieOS's key again");
     loadKeyMine();
   });
+  // The window is a setting: the pick stages, Save writes it and Revert puts
+  // the saved one back.
+  const redraw = () => { readMoved("profile"); drawPanes(); };
   const sel = root.querySelector("#ksFor");
-  if (sel) sel.onchange = async () => { await postKeys({action: "unlock-for", for: Number(sel.value)}); };
+  if (sel) sel.onchange = () => { const v = Number(sel.value); ksForStaged = v === keyMine?.for ? null : v; redraw(); };
+  root.querySelectorAll("[data-ksforrevert]").forEach(b => b.onclick = () => { ksForStaged = null; redraw(); });
+  root.querySelectorAll("[data-ksforsave]").forEach(b => b.onclick = () => pressing(b, async () => {
+    if (ksForStaged === null) return;
+    busy(b, "Saving");
+    const j = await postKeys({action: "unlock-for", for: ksForStaged});
+    if (j.error) return;
+    if (keyMine) keyMine.for = ksForStaged;
+    ksForStaged = null;
+    notify(`Saved: an unlock lasts ${KS_FOR.find(([v]) => v === keyMine?.for)?.[1] || "as picked"}`);
+    redraw();
+  }));
   on("bKeyMine", async b => {
     const how = await ask({title: "Change your key?",
       text: "What your key store keeps is sealed again under the new key at once. Your sign-ins on the nodes move to it the next time you open a terminal there.",

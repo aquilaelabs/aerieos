@@ -822,15 +822,25 @@ await section("a bare-metal install's first run", async () => {
   await bmApi('/api/v1/nodes', { action: 'hold-next', on: false });
   const started = await bmApi('/api/v1/nodes', { action: 'start-held' });
   ok(started.ok && /not held/.test(started.note || ''), `Start with nothing held says so (${JSON.stringify(started)})`);
-  // ...and holding the next start is a checkbox beside Reboot and Shut down,
-  // ticked while armed, the head's button gone.
+  // ...and holding the next start is an action of its own in Advanced, as
+  // Reboot is: its row says while it is armed and its button takes it back,
+  // with no tick that writes on its click and nothing in the page's head.
   {
     await bmApi('/api/v1/nodes', { action: 'hold-next', on: true });
     await page.evaluate(async () => { await refresh(); readMoved('nodes'); drawPanes(); });
-    const box = await page.evaluate(() => ({
-      row: !!document.querySelector('.nodestab details[data-sect="nodes:advanced"] [data-holdnextbox]:checked'),
-      head: !!document.querySelector('.nodestab .pghead [data-holdnext]') }));
-    ok(box.row && !box.head, `hold the next start is a checkbox in the Reboot or shut down row, ticked while armed (${JSON.stringify(box)})`);
+    const ADV = '.nodestab details[data-sect="nodes:advanced"]';
+    await page.waitForSelector(`${ADV} [data-holdnext="off"]`, { state: 'attached', timeout: 15000 }).catch(() => {});
+    const box = await page.evaluate(adv => {
+      const b = document.querySelector(adv + ' [data-holdnext]');
+      const row = b?.closest('.ndact');
+      return { verb: b?.dataset.holdnext || '', label: b?.textContent.trim() || '', said: row?.textContent.replace(/\s+/g, ' ') || '',
+               ticks: row ? row.querySelectorAll('input[type=checkbox]').length : -1,
+               head: !!document.querySelector('.nodestab .pghead [data-holdnext]') };
+    }, ADV);
+    await page.evaluate(adv => document.querySelector(adv + ' [data-holdnext]')?.click(), ADV);
+    const off = await until(async () => (await bmApi('/api/status')).held?.armed === false, 10000, 250);
+    ok(box.verb === 'off' && box.label === "Don't hold it" && /next start is held/.test(box.said) && box.ticks === 0 && !box.head && off,
+       `hold the next start is an action row in Advanced: armed, it says so and its button takes it back (${JSON.stringify({ ...box, off })})`);
     await bmApi('/api/v1/nodes', { action: 'hold-next', on: false });
   }
   // A stick boot: The stick section says where docker and the
@@ -1092,6 +1102,27 @@ await section("a bare-metal install's first run", async () => {
     });
     ok(picked.was === true && picked.label === 'Define the ticked' && picked.dead,
        `a VM untaken is left out and Define waits for one ticked (${JSON.stringify(picked)})`);
+    // A defined VM's Starts with the machine is a setting: its tick stages,
+    // posting nothing, with Save and Revert under the list asleep until it
+    // differs, and Revert puts it back.
+    const auto = await page.evaluate(() => {
+      const posts = [], was = window.postJSON;
+      window.postJSON = (u, b) => { posts.push(b?.action); return was(u, b); };
+      const q = s => document.querySelector('.dmtab ' + s);
+      const bar = () => ({ save: !q('[data-adoptvmautosave]')?.disabled, revert: !q('[data-adoptvmautorevert]')?.disabled,
+                           state: q('.adoptvmautobar .state')?.textContent || '' });
+      const asleep = bar();
+      const c = q('[data-adoptvmauto="Windows 11"]');
+      c.checked = true; c.dispatchEvent(new Event('change'));
+      const staged = bar();
+      q('[data-adoptvmautorevert]').click();
+      const back = { ...bar(), on: q('[data-adoptvmauto="Windows 11"]').checked };
+      window.postJSON = was;
+      return { asleep, staged, back, posts };
+    });
+    ok(!auto.asleep.save && !auto.asleep.revert && auto.staged.save && auto.staged.revert && auto.staged.state === 'unsaved'
+       && !auto.back.save && !auto.back.on && auto.back.state === '' && !auto.posts.length,
+       `a defined VM's Starts with the machine tick stages behind a Save and Revert under the list, writing nothing, and Revert puts it back (${JSON.stringify(auto)})`);
     // The zip waits for a read's settings, and the controller makes no
     // container of them on a press any more.
     const own0 = await page.evaluate(() => ownMachine()?.id);

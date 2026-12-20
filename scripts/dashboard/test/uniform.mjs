@@ -2756,6 +2756,48 @@ await section("the document and the framework are one thing", async () => {
   ok(undocumented.length === 0,
      `...and names the classes the page is measured on${undocumented.length ? `; not: ${undocumented.join(', ')}` : ''}`);
 });
+
+// ---- no setting takes effect on its tick ---------------------
+// A tick, a pick or a field stages; Save or Apply writes it (the settings
+// rule). Read from the page's own scripts: a change handler that posts is
+// a setting written on its tick, which six were until R350. A file picked
+// is a press (the picker is the button), and the Start menu's Model and
+// Effort are the session about to start's, kept as its default.
+await section("no setting takes effect on its tick", async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const { dirname, join } = await import('node:path');
+  const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const POSTS = /\b(postJSON|postKeys|sayPost|nodeAct|poster)\s*\(|method:\s*["']POST/;
+  const AS_PRESS = [/\.files\[/, /rmStartModel/];
+  // The handler's own body: an arrow's or a function's, braces balanced, or
+  // an arrow's expression to the end of its statement. A handler named by
+  // reference (x.onchange = wake) is not followed.
+  const bodyAt = (s, at) => {
+    const head = /^\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>|^\s*(?:async\s+)?function\b[^{]*/.exec(s.slice(at));
+    if (!head) return '';
+    let k = at + head[0].length;
+    while (/\s/.test(s[k])) k++;
+    let d = 0, j = k;
+    for (; j < s.length; j++){
+      const c = s[j];
+      if ('{(['.includes(c)) d++;
+      else if ('})]'.includes(c)){ if (--d < 0) break; if (d === 0 && s[k] === '{'){ j++; break; } }
+      else if ((c === ';' || c === '\n') && d === 0 && s[k] !== '{') break;
+    }
+    return s.slice(k, j);
+  };
+  const bad = [];
+  for (const f of readdirSync(dir).filter(f => /^(tab|page|nb)-.*\.js$/.test(f))){
+    const s = readFileSync(join(dir, f), 'utf8');
+    for (const m of s.matchAll(/\.onchange\s*=|addEventListener\(\s*["']change["']\s*,/g)){
+      const b = bodyAt(s, m.index + m[0].length);
+      if (POSTS.test(b) && !AS_PRESS.some(r => r.test(b) || r.test(s.slice(Math.max(0, m.index - 160), m.index))))
+        bad.push(`${f}:${s.slice(0, m.index).split('\n').length}`);
+    }
+  }
+  ok(bad.length === 0, `no change handler posts: a setting stages, and Save or Apply writes it${bad.length ? `; these post on their change: ${bad.join(', ')}` : ''}`);
+});
 }
 
 if (runs('c')) {

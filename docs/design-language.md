@@ -1,5 +1,7 @@
 # The design language
 
+**A feature's settings are on the feature's own page (20 Dec).** A node's Features section installs and removes a feature and links to its page; what the feature does once installed (whether a VM host's VMs reach the LAN, a VM's start with its host) is set where the feature is used, the VMs page for VM host, so a machine without the feature shows none of its settings. A setting of a thing that is already a row with its own presses (a VM) is in that thing's settings dialog, one Save for all of it, never a tick on the row. Something armed once (Hold the next start) is an action, its row saying while it is armed and its button taking it back. `test/uniform.mjs` reads the page's scripts and fails on a change handler that posts; a file picked is a press, and the Start menu's Model and Effort are the session about to start's.
+
 What this space looks like, in one place. Written by AerieOS's Design view from the notebook, so edit it there, or edit here and say so in the notebook. Every surface follows it; a change to the look is a change to this file first.
 
 It governs the dashboard (scripts/dashboard: index.html and the scripts beside it), which the companion app mirrors.

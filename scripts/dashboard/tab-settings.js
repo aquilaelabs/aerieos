@@ -296,6 +296,9 @@ const reportsCount = () => reportsList === null ? null : reportsList.length;
 // The channel picked and not yet answered for, drawn over every read until
 // the read after the answer has it (wireUpdates).
 let relChannelHeld = "";
+// ...and the channel picked and not yet saved: a setting, written by the
+// channel's own Save, "" while the pick is the saved one.
+let relChannelStaged = "";
 // The Updates head's word: an update at work, a newer one out, or up to date once the channel
 // in force has named its newest (the dev channel's is a dev build, with no
 // release yet to be up to date with).
@@ -347,9 +350,10 @@ function updatesSection(){
   // The release channel, on any install.
   // A form: the channel, the version to install (debug mode), and a
   // folder of an update file on an AerieOS machine, its verbs at the foot.
+  const ch = relChannelStaged || r.channel;
   const channel = formField("relChannel", "Channel", `<select id="relChannel" data-relchannel>
-        <option value="normal"${r.channel !== "dev" ? " selected" : ""}>Releases</option><option value="dev"${r.channel === "dev" ? " selected" : ""}>Dev builds</option></select>
-      <div class="hint">${r.channel === "dev" ? `The dev channel takes every pre-release CI publishes${r.dev_latest ? `; the newest is ${esc(r.dev_latest)}${r.dev_draft ? " (a draft, seen with this controller's token)" : ""}` : ""}${
+        <option value="normal"${ch !== "dev" ? " selected" : ""}>Releases</option><option value="dev"${ch === "dev" ? " selected" : ""}>Dev builds</option></select>
+      <div class="hint">${ch === "dev" ? `The dev channel takes every pre-release CI publishes${r.dev_latest ? `; the newest is ${esc(r.dev_latest)}${r.dev_draft ? " (a draft, seen with this controller's token)" : ""}` : ""}${
         r.draft_fetch?.tag ? `. ${r.draft_fetch.error ? `The draft ${esc(r.draft_fetch.tag)}: ${esc(r.draft_fetch.error)}` : r.draft_fetch.done ? `The draft ${esc(r.draft_fetch.tag)}'s files are here; Update runs from them` : `Fetching the draft ${esc(r.draft_fetch.tag)}'s files`}` : ""}${
         helpIcon("A dev build is not a release: it may not come up, and on AerieOS the other slot's fallback is what brings the machine back. A draft not published yet is seen with this controller's token for AerieOS's repository, under Unpublished builds.")}`
         : `Published releases alone${helpIcon("The dev channel takes every dev build as it is published, which may not come up.")}`}</div>`, {wide: true});
@@ -363,7 +367,9 @@ function updatesSection(){
       ${back ? `<div class="sub" data-relback>${esc(back)}.${r.newer_went_back ? " Update tries it again." : ""}</div>` : ""}
       ${r.uncheckable ? `<div class="sub dim" data-relbeyond>A newer release, ${esc(r.uncheckable)}, is out that this build cannot check${r.newer ? `: ${esc(r.newer)} is the one to take first` : ", and nothing it can check is out yet"}.</div>` : ""}
       <div class="sub dim">${how}</div>
-      ${formBox({fields: [channel, pick,
+      ${formBox({fields: [channel], cls: "relchannelbox", state: `<span class="state">${relChannelStaged ? "unsaved" : ""}</span>`,
+        foot: saveVerbs({save: "data-relchannelsave", revert: "data-relchannelrevert", dead: !relChannelStaged})})}
+      ${formBox({fields: [pick,
         os ? formField("osFrom", "From a folder here", `<input type="text" id="osFrom" placeholder="/mnt/stick/aerieos-os" autocomplete="off" spellcheck="false">`, {wide: true}) : ""],
         // A slot written and waiting is the section's state, with the
         // restart that finishes it beside it (the machine's own, asked
@@ -775,21 +781,32 @@ function sysSaid(ahead, words){
     : typeof words === "function" ? words(j) : words);
 }
 function wireUpdates(root){
-  // The channel's pick: saved, then the newest asked for again.
-  // The section says the channel picked at once, and
-  // puts the one before it back, saying why, on a refusal.
-  root.querySelectorAll("[data-relchannel]").forEach(s => s.onchange = async () => {
-    const to = s.value, redraw = () => { readMoved("settings"); drawPanes(); };
+  // The channel is a setting: its pick stages, and its own Save writes it
+  // and asks for the newest again, Revert putting the saved one back. The
+  // section says the channel saved at once, and puts the one before it
+  // back, saying why, on a refusal.
+  const redraw = () => { readMoved("settings"); drawPanes(); };
+  const savedChannel = () => (state?.release || {}).channel === "dev" ? "dev" : "normal";
+  root.querySelectorAll("[data-relchannel]").forEach(s => s.onchange = () => {
+    relChannelStaged = s.value === savedChannel() ? "" : s.value;
+    redraw();
+  });
+  root.querySelectorAll("[data-relchannelrevert]").forEach(b => b.onclick = () => { relChannelStaged = ""; redraw(); });
+  root.querySelectorAll("[data-relchannelsave]").forEach(b => b.onclick = () => pressing(b, async () => {
+    const to = relChannelStaged;
+    if (!to) return;
+    busy(b, "Saving");
     const j = await drawNow(() => {
-      relChannelHeld = to;
+      relChannelHeld = to; relChannelStaged = "";
       redraw();
-      return () => { relChannelHeld = ""; redraw(); };
+      return () => { relChannelHeld = ""; relChannelStaged = to; redraw(); };
     }, () => postJSON("/api/settings", {set: {release_channel: to}}));
     if (j.error) return;
+    notify(to === "dev" ? "Saved: this install follows dev builds" : "Saved: this install follows releases");
     await postJSON("/api/v1/nodes", {action: "release-check"}).catch(() => {});
     await refresh();
     if (relChannelHeld === to) relChannelHeld = "";
-  });
+  }));
   root.querySelectorAll("[data-hostupdate]").forEach(b => b.onclick = () => pressing(b, async () => {
     const reboot = !!$("hostReboot")?.checked;
     if (!await askYes(`Update the system's own packages?\n\napt brings every package to its newest with the configuration files kept as they are${reboot ? ", and the machine restarts after if the update asks for it" : "; a restart, if one is needed, is yours to press after"}. The log is on the Jobs page.`, {title: "Apply updates?", verb: "Update"})) return;

@@ -361,6 +361,9 @@ def payload(projects=None):
                        "pool": (n.get("reported") or {}).get("vm_pool") or {},
                        "isos": (n.get("reported") or {}).get("vm_isos") or [],
                        "hw": (n.get("reported") or {}).get("vm_host") or {},
+                       # Whether its VMs may reach its LAN: VM host's
+                       # setting, set on the VMs page.
+                       "lan": bool((n.get("config") or {}).get("vm_lan")),
                        "mem_mb": (n.get("reported") or {}).get("mem_mb") or 0} for n in hosts()]}
 
 

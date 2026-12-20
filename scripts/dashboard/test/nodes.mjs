@@ -2028,27 +2028,12 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
       await hello({ ...CENSUS, features: feats({ installed: true }) });
       await page.evaluate(async () => { await refresh(); await loadNodes(); });
       await page.waitForFunction(sel => document.querySelector(sel + ' [data-nd="feature"]')?.textContent === 'Uninstall', VM, { timeout: 10000 });
-      // Where its VMs may go is a setting: the tick stages, the row's Save and Revert are asleep until the tick
-      // differs from what is saved, Revert puts the tick back, and only Save writes; a repaint keeps a staged tick.
-      const lanOf = async () => ((await napi('/api/v1/nodes')).nodes || []).find(x => x.id === minted.id)?.config?.vm_lan === true;
-      const lanSaid = () => page.$eval(VM, e => ({ on: e.querySelector('[data-ndvmlan]').checked, save: !e.querySelector('[data-ndvmlansave]').disabled,
-        revert: !e.querySelector('[data-ndvmlanrevert]').disabled, state: e.querySelector('.ndvmlanbar .state').textContent }));
-      const lan0 = await lanSaid();
-      await page.click(`${VM} [data-ndvmlan]`);
-      const staged = await lanSaid();
-      await page.click(`${VM} [data-ndvmlanrevert]`);
-      const back = await lanSaid();
-      await page.click(`${VM} [data-ndvmlan]`);
-      const unsaved = await lanOf();
-      await page.evaluate(async () => { await loadNodes(); });
-      const kept = await lanSaid();
-      await page.click(`${VM} [data-ndvmlansave]`);
-      const wrote = await until(lanOf, 10000, 250);
-      await page.waitForFunction(sel => document.querySelector(sel + ' [data-ndvmlansave]')?.disabled === true, VM, { timeout: 10000 }).catch(() => {});
-      const after = await lanSaid();
-      ok(!lan0.on && !lan0.save && !lan0.revert && staged.on && staged.save && staged.revert && staged.state === 'unsaved'
-         && !back.on && !back.save && !unsaved && kept.on && kept.save && wrote && after.on && !after.save && !after.revert && after.state === '',
-         `...its VMs' reach of the LAN is a tick that stages with a Save and a Revert: nothing is written on the tick, Revert puts it back, a repaint keeps it, and both sleep again once it is saved (${JSON.stringify({ lan0, staged, back, unsaved, kept, wrote, after })})`);
+      // Its settings are VM host's own, on the VMs page for this node (vms.mjs walks them): the row links there
+      // and carries no setting of its own.
+      const link = await page.$eval(VM, e => ({ href: e.querySelector('a.pagelink[href^="#/containers/vms/"]')?.getAttribute('href') || '',
+        ticks: e.querySelectorAll('input[type=checkbox]').length }));
+      ok(link.href === `#/containers/vms/${encodeURIComponent(minted.id)}` && link.ticks === 0,
+         `...and once installed its settings are a link to the VMs page for this node, with no tick on the row (${JSON.stringify(link)})`);
       page.dialogs.length = 0;
       await page.click(`${VM} [data-nd="feature"]`);
       const rm = await featJob();

@@ -167,7 +167,6 @@ header>button:not(#bAbout){padding-inline:6px}
    ring around that part; a sheet from the bottom on a phone. Over the page
    and a toast; a tour never starts over a dialog. */
 /* A feature's own switch, under its sentence in its row. */
-.ndfeat .ndvmlan{margin-top:8px}
 /* A USB device's row: its picker and Give to a VM are a wide pair, so
    under 600px they go under the words rather than squeezing the name into a
    column beside them. */
@@ -2525,8 +2524,6 @@ body.firstrun #panes{display:none}
   .machinetab .ndrow>.ndsections>.sectjump{margin:var(--card-gap) 0 0;padding-left:0;padding-right:0;border:0}
 }
 .ndrow .actbar.ndagent{margin-top:4px}
-.holdnext{white-space:nowrap;flex:0 0 auto}
-.holdnext input[type=checkbox]{width:15px;height:15px;min-height:0;margin:0}
 /* A node's Advanced actions: a row each, its name and
    what it does at the left and its button at the right, divided by a
    hairline, as a list of things to do reads. A phone stacks the button
@@ -2556,6 +2553,9 @@ body.firstrun #panes{display:none}
    reaching you takes, the spaces a service serves): wrapped with room
    between them, never a row that scrolls as a filter's chips do. */
 .fticks{display:flex;flex-wrap:wrap;gap:0 18px}
+/* A VM's hardware in its Settings dialog: one group, asleep while it runs. */
+.vmhwset{border:0;margin:0;padding:0;min-width:0}
+.vmhwset[disabled]{opacity:.6}
 /* A form after the lines that introduce it keeps room from them. */
 .grow>*+.fbox{margin-top:12px}
 /* A tick that qualifies the field above it (a shared folder's read-only)

@@ -78,6 +78,47 @@ await section('The header picks the node, as on Containers', async () => {
      `picked, the header says the node's state beside it and the Containers page follows the same node (${JSON.stringify(head)})`);
 });
 
+// VM host's settings are on its own page: a section for the node picked,
+// a tick that stages with Save and Revert asleep until it differs from what
+// is saved, Revert putting it back, a repaint keeping it, and only Save
+// writing it.
+await section("VM host's settings are on the VMs page, staged behind Save", async () => {
+  const S = `.vmtab [data-vmhost="${minted.id}"]`;
+  await page.waitForSelector(`${S} [data-vmhostlan]`, { timeout: 15000 });
+  const lanOf = async () => ((await call('/api/v1/nodes')).nodes || []).find(x => x.id === minted.id)?.config?.vm_lan === true;
+  const said = () => page.$eval(S, e => ({ on: e.querySelector('[data-vmhostlan]').checked, save: !e.querySelector('[data-vmhostsave]').disabled,
+    revert: !e.querySelector('[data-vmhostrevert]').disabled, state: e.querySelector('.ffoot .state').textContent }));
+  const head = await page.$eval(S, e => e.querySelector('.dmgroup').textContent.replace(/\s+/g, ' ').trim());
+  const lan0 = await said();
+  await page.click(`${S} [data-vmhostlan]`);
+  const staged = await said();
+  await page.click(`${S} [data-vmhostrevert]`);
+  const back = await said();
+  await page.click(`${S} [data-vmhostlan]`);
+  const unsaved = await lanOf();
+  await page.evaluate(async () => { await loadVms(); drawPanes(); });
+  const kept = await said();
+  await page.click(`${S} [data-vmhostsave]`);
+  const wrote = await until(lanOf, 10000, 250);
+  await page.waitForFunction(sel => document.querySelector(sel + ' [data-vmhostsave]')?.disabled === true, S, { timeout: 10000 }).catch(() => {});
+  const after = await said();
+  await shot(page, 'vms-host-settings');
+  ok(/VM host on kvmbox/.test(head) && !lan0.on && !lan0.save && !lan0.revert && staged.on && staged.save && staged.revert && staged.state === 'unsaved'
+     && !back.on && !back.save && !unsaved && kept.on && kept.save && wrote && after.on && !after.save && !after.revert && after.state === '',
+     `its VMs' reach of the LAN is a tick that stages with a Save and a Revert: nothing is written on the tick, Revert puts it back, a repaint keeps it, and both sleep again once it is saved (${JSON.stringify({ head, lan0, staged, back, unsaved, kept, wrote, after })})`);
+  // A node without VM host has no such section.
+  const other = await page.$$eval('.pane .bar #ndPick option', (os, id) => os.map(o => o.value).find(v => v && v !== id) || '', minted.id);
+  if (other){
+    await page.selectOption('.pane .bar #ndPick', other);
+    await page.waitForSelector('.vmtab .vmnohost', { timeout: 15000 });
+    ok(!await page.$('.vmtab [data-vmhost]'), 'a node without VM host shows no VM host settings');
+    await page.selectOption('.pane .bar #ndPick', minted.id);
+    await page.waitForSelector(S, { timeout: 15000 });
+  }
+  await call('/api/v1/nodes', { action: 'vm-lan', id: minted.id, on: false });
+  await page.evaluate(async () => { await loadVms(); drawPanes(); });
+});
+
 // One pick carries across the rail's groups: the node picked on Containers
 // is the one Build and Machines open on, a pick there comes back here, and
 // a reload keeps it.
@@ -429,9 +470,10 @@ const inst = await until(async () => ((await call('/api/v1/jobs?active=1')).jobs
 ok(inst?.spec?.installer?.iso === 'ubuntu-26.04-live-server-amd64.iso' && inst.spec.boot === 'uefi' && !inst.spec.image,
    `...and Make it queues a create from the ISO, UEFI, with no image (${JSON.stringify(inst?.spec?.installer)})`);
 
-// A VM's hardware beyond size: the row says what it was given and
-// carries the autostart switch; Hardware… on a stopped VM draws the host's
-// thread pairs and devices, and Save queues the node's hardware job.
+// A VM's settings: the row says what it was given and that it starts with
+// its host; Settings… on a stopped VM draws the starts-with-its-host tick
+// and the host's thread pairs and devices, and one Save writes them all; a
+// running VM's hardware is drawn asleep while its tick stays live.
 const took2 = await agent('work', { running: [], wait: 0 });
 await agent('result', { job: took2.id, state: 'succeeded', exit: 0 });
 await agent('hello', { census: { ...CENSUS, vm_host: { cpus: [[0, 4], [1, 5]], iommu: true,
@@ -441,19 +483,33 @@ await agent('hello', { census: { ...CENSUS, vm_host: { cpus: [[0, 4], [1, 5]], i
           hw: { cpuset: [0, 4], net: 'project', devices: [] } }] }, version: shipped.version, digest: shipped.digest });
 await page.evaluate(async () => { await loadVms(); });
 await page.waitForFunction(() => /pinned to threads 0, 4/.test(document.querySelector('.vmtab [data-vm-key="alpha/inst"]')?.textContent || ''), null, { timeout: 15000 });
-ok(await page.$eval('.vmtab [data-vm-key="alpha/inst"] [data-vmauto]', c => c.checked),
-   'a VM pinned to host threads says so on its row, and its starts-with-its-host switch is on');
+ok(await page.$eval('.vmtab [data-vm-key="alpha/inst"]', r => /starts with its host/.test(r.querySelector('.vmauto')?.textContent || '') && !r.querySelector('input[type=checkbox]')),
+   'a VM pinned to host threads says so on its row, and that it starts with its host, with no tick on the row to write it');
 await page.evaluate(() => openVmHardware(vmsData.vms.find(v => v.name === 'inst')));
 await page.waitForSelector('#vmhwmodal:not([hidden]) #vmHwCpus', { timeout: 10000 });
 const hwd = await page.$eval('#vmhwmodal', m => ({ pairs: [...m.querySelectorAll('[data-cpus]')].map(c => c.dataset.cpus + (c.checked ? '*' : '')),
   usb: !!m.querySelector('[data-usb="0x046d:0xc52b"]'), dump: !!m.querySelector('[data-vbios="0000:01:00.0"]') }));
-ok(hwd.pairs.join() === '0,4*,1,5' && hwd.usb && hwd.dump,
-   `Hardware… draws the host's thread pairs with its own ticked, its USB device, and Dump vBIOS beside the GPU (${JSON.stringify(hwd)})`);
+ok(hwd.pairs.join() === '0,4*,1,5' && hwd.usb && hwd.dump && await page.$eval('#vmSetAuto', c => c.checked),
+   `Settings… draws its starts-with-its-host tick, the host's thread pairs with its own ticked, its USB device, and Dump vBIOS beside the GPU (${JSON.stringify(hwd)})`);
+await page.click('#vmSetAuto');
+const noAuto = ((await call('/api/v1/jobs?active=1')).jobs || []).some(x => x.type === 'vm' && x.spec?.action === 'autostart');
 await page.click('#vmhwmodal [data-cpus="0,4"]');
 await page.fill('#vmHwMemMax', '4');
 await page.click('#vmHwGo');
 const hwj = await until(async () => ((await call('/api/v1/jobs?active=1')).jobs || []).find(x => x.type === 'vm' && x.spec?.action === 'hardware'), 10000, 250);
-ok(hwj && hwj.spec.hw.cpuset.length === 0 && hwj.spec.hw.mem_max_mb === 4096 && hwj.spec.hw.net === 'project',
-   `Save queues the hardware job: unpinned, a 4 GB ceiling, its space's network (${JSON.stringify(hwj?.spec?.hw)})`);
+const autoj = ((await call('/api/v1/jobs?active=1')).jobs || []).find(x => x.type === 'vm' && x.spec?.action === 'autostart');
+ok(!noAuto && hwj && hwj.spec.hw.cpuset.length === 0 && hwj.spec.hw.mem_max_mb === 4096 && hwj.spec.hw.net === 'project' && autoj?.spec?.on === false,
+   `the tick writes nothing, and Save queues both: it no longer starts with its host, and the hardware job unpinned, a 4 GB ceiling, its space's network (${JSON.stringify({ hw: hwj?.spec?.hw, auto: autoj?.spec })})`);
+await agent('hello', { census: { ...CENSUS, vms: [{ name: 'bbvm-alpha-inst', state: 'running', vcpus: 2, mem_mb: 2048, snapshots: [], autostart: false,
+  hw: { cpuset: [], net: 'project', devices: [] } }] }, version: shipped.version, digest: shipped.digest });
+await page.evaluate(async () => { await loadVms(); });
+await page.waitForFunction(() => vmsData.vms.find(v => v.name === 'inst')?.state === 'running', null, { timeout: 15000 });
+await page.evaluate(() => openVmHardware(vmsData.vms.find(v => v.name === 'inst')));
+await page.waitForSelector('#vmhwmodal:not([hidden]) #vmSetAuto', { timeout: 10000 });
+const run = await page.$eval('#vmhwmodal', m => ({ asleep: !!m.querySelector('.vmhwset')?.disabled, tick: !m.querySelector('#vmSetAuto').disabled,
+  said: /changes once it is shut down/.test(m.textContent) }));
+await shot(page, 'vms-settings-running');
+ok(run.asleep && run.tick && run.said, `a running VM's Settings… keeps its tick live and its hardware asleep, saying why (${JSON.stringify(run)})`);
+await page.click('#vmHwCancel');
 await call('/api/v1/nodes', { action: 'retire', id: minted.id });
 await done(browser);

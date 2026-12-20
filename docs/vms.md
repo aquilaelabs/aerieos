@@ -193,9 +193,10 @@ VM the next of vdb to vdh, there at its next start.
 
 ## Hardware
 
-New VM's **More**, and **Hardware…** under a stopped VM's More, set what
-a VM has beyond its size; a change lands at its next start, and the row
-says what it was given.
+New VM's **More**, and **Settings…** under a VM's More, set what a VM has
+beyond its size; a change lands at its next start, and the row says what it
+was given. Settings… shows a running VM's hardware asleep: it changes once
+the VM is shut down.
 
 - **CPU threads**: its vCPUs pinned to host threads, picked in each core's
   pair as the node reports them. A thread another VM on the node is pinned
@@ -232,8 +233,8 @@ says what it was given.
   instead. libvirt hands a passed-through PCI device to vfio-pci when its VM
   starts and gives it back when it stops.
 
-**Starts with its host**, on the row and at New VM, starts the VM whenever
-its node boots; a VM made a node always does.
+**Starts with its host**, in a VM's Settings… and at New VM, starts the VM
+whenever its node boots; a VM made a node always does.
 
 ## USB devices
 
@@ -256,7 +257,7 @@ disk or a key; the section draws no press for anyone else.
 
 The section's **Controllers** list the machine's USB controllers with what
 hangs off each and its IOMMU group: a controller goes to a VM whole, with
-everything on it, through the VM's **Hardware…** dialog (VFIO, the VM
+everything on it, through the VM's **Settings…** dialog (VFIO, the VM
 stopped), for a device that misbehaves over USB passthrough. One sharing
 its group with something the host needs says so and stays. The IOMMU
 itself is a feature on the node's Features section: **Install** puts
