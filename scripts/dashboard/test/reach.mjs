@@ -3,7 +3,7 @@
 // a line the harness's own receiver gets, the row says it was sent, the
 // Keys page lists the destination's address as sealed, and Remove takes
 // it away. The minute loop itself is unit-tested (reach.tick).
-import { URL as BASE, launch, newPage, done, ok, patience, settled } from './lib.mjs';
+import { URL as BASE, launch, newPage, done, ok, patience, settled, sleep } from './lib.mjs';
 import { createServer } from 'node:http';
 import { networkInterfaces } from 'node:os';
 
@@ -56,23 +56,32 @@ const row = await page.$eval('details[data-sect="profile:reach-webhook"] .row[da
 ok(/the harness/.test(row) && /session asking/.test(row) && !/two places/.test(row) && !/sent/.test(row),
    `the destination is listed with what it takes and never sent (${row.slice(0, 120)})`);
 
-// The switch: off keeps the destination with its settings and says
-// so; on brings it back; more than one kind is on at once, each its own block.
-// The row reads off on the press (a press must never
-// look as if nothing happened), and the switch's answer is waited for before
-// the next press, so a Test is never sent ahead of it.
-const switched = () => page.waitForResponse(r => r.url().endsWith('/api/profile') && /"reach-on"/.test(r.request().postData() || ''), { timeout: patience(15000) });
-let answer = switched();
-await page.evaluate(() => document.querySelector('details[data-sect="profile:reach-webhook"] [data-reachon]').click());
-ok(await page.evaluate(() => /\boff\b/.test(document.querySelector('details[data-sect="profile:reach-webhook"] .row[data-reach]')?.textContent || '')),
-   'switched off, the row reads off on the press');
-await answer;
+// On or off is the destination's setting, in its Edit form with the rest:
+// unticked there nothing is sent until Save, which writes it with the
+// others, and off keeps the destination with its settings and says so.
+const reachOn = async on => {
+  await page.evaluate(() => document.querySelector('details[data-sect="profile:reach-webhook"] [data-reachedit]').click());
+  await page.waitForSelector('[data-reachform="webhook"] #pfReachOn', { timeout: patience(10000) });
+  let sent = 0;
+  const count = r => { if (/"reach-(set|on)"/.test(r.postData() || '')) sent++; };
+  page.on('request', count);
+  await page.evaluate(v => { const i = document.querySelector('#pfReachOn'); if (i.checked !== v) i.click(); }, on);
+  await sleep(400);
+  const staged = sent;
+  const saved = page.waitForResponse(r => r.url().endsWith('/api/profile') && /"reach-set"/.test(r.request().postData() || ''), { timeout: patience(15000) });
+  await page.click('[data-reachsave]');
+  const body = JSON.parse((await saved).request().postData());
+  page.off('request', count);
+  await page.waitForFunction(v => (pfReach?.dest || []).length === 1 && pfReach.dest[0].on === v, on, { timeout: patience(15000) });
+  return { staged, on: body.on, name: body.name };
+};
+const off = await reachOn(false);
 await page.waitForFunction(() => /\boff\b/.test(document.querySelector('details[data-sect="profile:reach-webhook"] .row[data-reach]')?.textContent || ''), null, { timeout: patience(15000) });
-ok(await page.evaluate(() => (pfReach.dest || []).every(d => d.on === false) && pfReach.dest.length === 1), '...and once answered it stays with its settings and reads off');
-answer = switched();
-await page.evaluate(() => document.querySelector('details[data-sect="profile:reach-webhook"] [data-reachon]').click());
-await answer;
-await page.waitForFunction(() => (pfReach?.dest || []).some(d => d.on === true), null, { timeout: patience(15000) });
+ok(off.staged === 0 && off.on === false && off.name === 'the harness' && !(await page.$('[data-reachon]')),
+   `off is the Edit form's tick, written by Save with the rest and not on the tick, and the row has no switch of its own (${JSON.stringify(off)})`);
+ok(await page.evaluate(() => (pfReach.dest || []).every(d => d.on === false) && pfReach.dest.length === 1), '...and once saved it stays with its settings and reads off');
+const back = await reachOn(true);
+ok(back.staged === 0 && back.on === true, `...and ticked again and saved, it is on (${JSON.stringify(back)})`);
 ok(await page.$$eval('details[data-sect^="profile:reach-"]', ds => ds.length >= 7 && ds.every(d => d.querySelector('[data-reachadd]'))),
    `every kind is a block of its own with Set up or Add another, so more than one is on at once (${await page.$$eval('details[data-sect^="profile:reach-"]', ds => ds.length)} blocks)`);
 

@@ -2769,7 +2769,11 @@ await section("no setting takes effect on its tick", async () => {
   const { dirname, join } = await import('node:path');
   const dir = join(dirname(fileURLToPath(import.meta.url)), '..');
   const POSTS = /\b(postJSON|postKeys|sayPost|nodeAct|poster)\s*\(|method:\s*["']POST/;
-  const AS_PRESS = [/\.files\[/, /rmStartModel/];
+  // ...and a change the device makes (its light or dark following the
+  // system's), drawn with {save: false}, is nobody's tick and writes nothing.
+  // The gear's Appearance is the scheme's exception: Reduce motion beside
+  // dark and light is looked at, not decided, as a swatch is.
+  const AS_PRESS = [/\.files\[/, /rmStartModel/, /\{\s*save:\s*false\s*\}/, /applyMotion\(/];
   // The handler's own body: an arrow's or a function's, braces balanced, or
   // an arrow's expression to the end of its statement. A handler named by
   // reference (x.onchange = wake) is not followed.
@@ -2787,12 +2791,35 @@ await section("no setting takes effect on its tick", async () => {
     }
     return s.slice(k, j);
   };
+  // A handler that posts through a function of the page's (pfTf, which is
+  // postJSON; applyMotion, which saves the account's prefs) posts all the
+  // same: every page-level function whose body posts, or calls one that
+  // does, is followed to a fixed point, and a call to one counts.
+  const files = readdirSync(dir).filter(f => /^(tab|page|nb)-.*\.js$/.test(f)).map(f => [f, readFileSync(join(dir, f), 'utf8')]);
+  // A declared function's body: past its parameters, braces balanced, so a
+  // default like `{save = true} = {}` is not read as the body.
+  const declBody = (s, at) => {
+    let k = s.indexOf('(', at), d = 0;
+    for (; k < s.length; k++){ if (s[k] === '(') d++; else if (s[k] === ')' && --d === 0) break; }
+    const open = s.indexOf('{', k);
+    for (d = 0, k = open; k < s.length; k++){ if (s[k] === '{') d++; else if (s[k] === '}' && --d === 0) break; }
+    return s.slice(open, k + 1);
+  };
+  const fns = new Map();
+  for (const [, s] of files){
+    for (const m of s.matchAll(/^(?:async\s+)?function\s+(\w+)\s*\(/gm)) fns.set(m[1], declBody(s, m.index));
+    for (const m of s.matchAll(/^const\s+(\w+)\s*=\s*(?=(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>)/gm)) fns.set(m[1], bodyAt(s, m.index + m[0].length));
+  }
+  // Only a helper whose own work is the post: one that draws and wires
+  // buttons posts from inside their presses, not on its call, and a chain
+  // of calls reached every drawing function through the layout's save.
+  const posting = new Set([...fns].filter(([, b]) => POSTS.test(b) && b.length < 800 && !/\.on(?:click|change)\s*=|addEventListener\(/.test(b)).map(([n]) => n));
+  const posts = b => POSTS.test(b) || [...posting].some(p => new RegExp(`\\b${p}\\s*\\(`).test(b));
   const bad = [];
-  for (const f of readdirSync(dir).filter(f => /^(tab|page|nb)-.*\.js$/.test(f))){
-    const s = readFileSync(join(dir, f), 'utf8');
+  for (const [f, s] of files){
     for (const m of s.matchAll(/\.onchange\s*=|addEventListener\(\s*["']change["']\s*,/g)){
       const b = bodyAt(s, m.index + m[0].length);
-      if (POSTS.test(b) && !AS_PRESS.some(r => r.test(b) || r.test(s.slice(Math.max(0, m.index - 160), m.index))))
+      if (posts(b) && !AS_PRESS.some(r => r.test(b) || r.test(s.slice(Math.max(0, m.index - 160), m.index))))
         bad.push(`${f}:${s.slice(0, m.index).split('\n').length}`);
     }
   }

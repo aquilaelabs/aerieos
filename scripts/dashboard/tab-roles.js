@@ -252,7 +252,7 @@ async function rolesAccessOpen(name, saved = () => {}){
 const ROLE_AREA_COLS = [{label: "Area"}, {label: "Read", w: "4.5rem"}, {label: "Write", w: "4.5rem"}];
 function rolesFrom(r){
   return r ? {name: r.name, scope: r.scope, perms: {...(r.perms || {})}, note: r.note || "", fresh: false,
-              builtin: !!r.builtin, only: JSON.parse(JSON.stringify(r.only || {}))} : null;
+              builtin: !!r.builtin, only: JSON.parse(JSON.stringify(r.only || {})), two_factor: !!r.two_factor} : null;
 }
 
 // ---- an area instance by instance ----
@@ -365,7 +365,7 @@ function rolesRoleBody(){
       ro ? "" : formField("rolesNote", "What this role is for", `<input id="rolesNote" value="${esc(r.note)}" autocomplete="off">`),
       `<div class="fcell fwide">${areas}${r.builtin ? `<div class="sub rbuiltin">${esc(r.note)}. Built in, every area to write, and not changed here.</div>` : ""}</div>`,
       r.fresh ? "" : `<div class="fcell fwide"><label class="ndcap rtwofactor"><input type="checkbox" id="rolesTf"${
-        d.roles[r.name]?.two_factor ? " checked" : ""}${d.admin ? "" : " disabled"}> Require two-factor sign-in of everybody holding it${
+        r.two_factor ? " checked" : ""}${d.admin ? "" : " disabled"}> Require two-factor sign-in of everybody holding it${
         helpIcon("each holder without an authenticator app or a passkey is sent to set one up at their next sign-in, and reaches nothing else until they have")}</label></div>`],
       state: ro ? "" : `<span class="state">${rolesRoleDirty() ? "unsaved" : ""}</span>`,
       foot: ro ? [] : saveVerbs({save: 'id="rolesSave"', revert: 'id="rolesRevert"', dead: !rolesRoleDirty()})})}
@@ -495,28 +495,18 @@ function wireRoles(el){
     if (rolesExp.has(k)) rolesExp.delete(k); else rolesExp.add(k);
     rolesRedraw();
   });
-  // The box is the role's on the press, held there
-  // through any draw until the answer, and put back saying why on a refusal.
-  const tf = el.querySelector("#rolesTf");
-  if (tf) tf.onchange = () => {
-    const name = rolesDraft.name, on = tf.checked, role = rolesData.roles[name];
-    return rolesAct({action: "two-factor", name, on},
-      on ? `${name}: two-factor sign-in required` : `${name}: two-factor sign-in no longer required`,
-      () => {
-        const was = role?.two_factor;
-        if (role) role.two_factor = on;
-        rolesRedraw();
-        return () => { if (role) role.two_factor = was; rolesRedraw(); };
-      });
-  };
-  const note = el.querySelector("#rolesNote");
-  if (note) note.oninput = () => {
-    rolesDraft.note = note.value;
-    // Save and Revert awake only while the role is unsaved.
+  // Save and Revert awake only while the role is unsaved.
+  const dirtyBar = () => {
     const dirty = rolesRoleDirty(), st = el.querySelector("#rolesSave")?.closest(".actbar")?.querySelector(".state");
     if (st) st.textContent = dirty ? "unsaved" : "";
     for (const b of el.querySelectorAll("#rolesSave, #rolesRevert")) if (!b.dataset.busy) b.disabled = !dirty;
   };
+  // Requiring a second factor is the role's setting like its areas: the
+  // tick stages it, and Save writes it with the rest.
+  const tf = el.querySelector("#rolesTf");
+  if (tf) tf.onchange = () => { rolesDraft.two_factor = tf.checked; dirtyBar(); };
+  const note = el.querySelector("#rolesNote");
+  if (note) note.oninput = () => { rolesDraft.note = note.value; dirtyBar(); };
   // The area's own boxes say it for every instance: Read ticked reads on
   // every one (keeping Write where it was), cleared reads on none; Write
   // ticked writes on every one, cleared leaves each reading.
@@ -548,11 +538,13 @@ function wireRoles(el){
   const rs = el.querySelector("#rolesSave");
   if (rs) rs.onclick = async () => {
     busy(rs, "Saving");
-    const r = rolesDraft;
-    if (await rolesAct({action: "set", name: r.name, scope: r.scope, perms: r.perms, note: r.note,
-                        only: r.scope === "global" ? r.only : {}}, `${r.name} saved`)){
-      rolesPick = r.name; rolesDraft = null;
-    }
+    const r = rolesDraft, tfWas = !!rolesData.roles[r.name]?.two_factor;
+    let saved = await rolesAct({action: "set", name: r.name, scope: r.scope, perms: r.perms, note: r.note,
+                                only: r.scope === "global" ? r.only : {}}, `${r.name} saved`);
+    if (saved && !r.fresh && r.two_factor !== tfWas)
+      saved = await rolesAct({action: "two-factor", name: r.name, on: r.two_factor},
+        r.two_factor ? `${r.name}: two-factor sign-in required` : `${r.name}: two-factor sign-in no longer required`);
+    if (saved){ rolesPick = r.name; rolesDraft = null; }
     rolesRedraw();
   };
   const rm = el.querySelector("#rolesRemove");

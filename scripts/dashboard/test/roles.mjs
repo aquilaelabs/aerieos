@@ -335,4 +335,39 @@ await section("Accounts and roles Read alone", async () => {
      `a plain account sent to a space not theirs by link is not left on a notebook loading forever (${JSON.stringify(nb)})`);
 });
 
+// ---- requiring a second factor is the role's setting ---------------------
+// Its tick stages like the role's areas: nothing is written on the tick,
+// Save and Revert wake, Revert drops it, and Save writes it with the rest.
+await section("a role's two-factor tick stages behind Save", async () => {
+  const owner = await pageFor(CAST[0]);
+  const made = await api(owner, '/api/roles', { action: 'set', name: 'tfstage', scope: 'projects', perms: {}, note: 'staged two-factor' });
+  ok(!made.error, `a role to tick on (${made.error || 'made'})`);
+  await owner.evaluate(() => { rolesData = null; openRolesTab(); });
+  await owner.waitForSelector('.rolestab [data-rpick="tfstage"]', { timeout: 15000 });
+  await owner.click('.rolestab [data-rpick="tfstage"]');
+  await owner.waitForSelector('.rolestab #rolesTf', { timeout: 15000 });
+  const posts = [];
+  const count = r => { if (r.method() === 'POST' && /\/api\/roles/.test(r.url())) posts.push(r.postData() || ''); };
+  owner.on('request', count);
+  const bar = () => owner.evaluate(() => ({ tick: document.querySelector('#rolesTf').checked, save: !document.querySelector('#rolesSave').disabled,
+    revert: !document.querySelector('#rolesRevert').disabled, state: document.querySelector('#rolesSave').closest('.actbar')?.querySelector('.state')?.textContent || '' }));
+  await owner.click('.rolestab #rolesTf');
+  await settled(owner);
+  const staged = await bar(), wroteOnTick = posts.length;
+  await owner.click('.rolestab #rolesRevert');
+  await settled(owner);
+  const back = await bar();
+  await owner.click('.rolestab #rolesTf');
+  await owner.click('.rolestab #rolesSave');
+  await owner.waitForFunction(() => rolesData?.roles?.tfstage?.two_factor === true, null, { timeout: 15000 }).catch(() => {});
+  owner.off('request', count);
+  const kept = (await api(owner, '/api/roles')).roles?.tfstage?.two_factor === true;
+  ok(staged.tick && staged.save && staged.revert && staged.state === 'unsaved' && wroteOnTick === 0
+     && !back.tick && !back.save && kept && posts.some(b => /"two-factor"/.test(b)),
+     `the tick stages with Save and Revert, writing nothing until Save, which writes it (${JSON.stringify({ staged, wroteOnTick, back, kept, posts: posts.length })})`);
+  await api(owner, '/api/roles', { action: 'two-factor', name: 'tfstage', on: false });
+  await api(owner, '/api/roles', { action: 'remove', name: 'tfstage' });
+  await owner.close();
+});
+
 await done(browser);

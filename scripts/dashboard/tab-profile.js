@@ -405,8 +405,7 @@ function profileReach(){
           d.last?.at ? ` <span class="pill ${d.last.ok ? "ok" : "bad"}">${d.last.ok ? "sent" : "failed"} ${esc(ago(d.last.at))}</span>` : ""}</div>
         <div class="sub">Takes ${esc((d.kinds || []).map(x => (kinds.find(y => y[0] === x) || [x, x])[1].replace(/^(a |an )/, "")).join(", ") || "nothing")}${
           d.quiet ? `; quiet ${esc(d.quiet.from)} to ${esc(d.quiet.to)}` : ""}${d.last?.why ? `; ${esc(d.last.why)}` : ""}</div></div>
-        <div class="acts"><label class="ndcap"><input type="checkbox" data-reachon="${esc(d.id)}"${d.on ? " checked" : ""}> on</label>
-          <button type="button" data-reachedit="${esc(d.id)}">Edit</button><button type="button" data-reachtest="${esc(d.id)}">Test</button>
+        <div class="acts"><button type="button" data-reachedit="${esc(d.id)}">Edit</button><button type="button" data-reachtest="${esc(d.id)}">Test</button>
           <button type="button" class="danger" data-reachrm="${esc(d.id)}">Remove</button></div></div>`).join("");
     const form = pfReachForm && pfReachForm.kind === k ? profileReachForm(pfReachForm, ch, kinds) : "";
     const status = on ? `${on} on` : mine.length ? "off" : "";
@@ -425,6 +424,9 @@ function profileReachForm(f, ch, kinds){
   return `<div class="reachform" data-reachform="${esc(f.kind)}">${formBox({fields: [
     `<div class="fcell fwide"><div class="hint">${esc(c.label)}</div></div>`,
     formField("pfReachName", "Name", `<input id="pfReachName" type="text" value="${esc(was.name || c.label)}" autocomplete="off">`),
+    // On or off is the destination's setting like the rest, saved with them:
+    // off keeps them, so it is turned on again as it was.
+    `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="pfReachOn"${was.on === false ? "" : " checked"}> On: the bell reaches you here</label></div>`,
     ...c.fields.map(([n, label, secret]) => formField("pfReachF_" + n, label, `<input id="pfReachF_${esc(n)}" data-reachf="${esc(n)}" type="${secret ? "password" : "text"}" value="${esc(secret ? "" : (was.fields || {})[n] || "")}" placeholder="${secret && (was.fields || {})[n] ? "set: type to replace" : ""}" autocomplete="off" spellcheck="false">`)),
     formField("pfReachKinds", "Takes", `<div class="fticks" id="pfReachKinds">${kinds.map(([k, w]) => `<label class="ndcap"><input type="checkbox" data-reachk="${esc(k)}" ${!was.kinds || was.kinds.includes(k) ? "checked" : ""}> ${esc(w)}</label>`).join("")}</div>`, {wide: true}),
     formField("pfReachQf", "Quiet from", `<input id="pfReachQf" type="time" value="${esc(was.quiet?.from || "")}">`),
@@ -440,14 +442,6 @@ function wireReach(root){
     const d = (pfReach?.dest || []).find(x => x.id === b.dataset.reachedit);
     if (d){ pfReachForm = {kind: d.kind, id: d.id}; readMoved("profile"); drawPanes(); }
   });
-  // The switch: off keeps its settings, so a kind is turned on again as it was.
-  // The row says it on the press (pfReachNow), and the list is read after.
-  root.querySelectorAll("[data-reachon]").forEach(i => i.onchange = async () => {
-    const id = i.dataset.reachon, on = i.checked;
-    await drawNow(() => pfReachNow(dest => dest.map(d => d.id === id ? {...d, on} : d)),
-                  () => pfTf({action: "reach-on", id, on}));
-    loadReach();
-  });
   root.querySelectorAll("[data-reachcancel]").forEach(b => b.onclick = () => { pfReachForm = null; readMoved("profile"); drawPanes(); });
   root.querySelectorAll("[data-reachsave]").forEach(b => b.onclick = async () => {
     const form = root.querySelector("[data-reachform]");
@@ -457,7 +451,7 @@ function wireReach(root){
     const qf = form.querySelector("#pfReachQf")?.value || "", qt = form.querySelector("#pfReachQt")?.value || "";
     busy(b, "Saving");
     const r = await pfTf({action: "reach-set", id: pfReachForm?.id || "", kind: pfReachForm?.kind, name: form.querySelector("#pfReachName")?.value || "",
-                          fields, kinds, quiet: qf && qt ? {from: qf, to: qt} : null});
+                          fields, kinds, quiet: qf && qt ? {from: qf, to: qt} : null, on: !!form.querySelector("#pfReachOn")?.checked});
     if (r.error){ const s = form.querySelector("#pfReachSaid"); if (s){ s.textContent = r.error; s.classList.add("bad"); } unbusy(b, "Save"); return; }
     pfReachForm = null;
     notify(`the bell reaches you at ${r.dest.name}`);
