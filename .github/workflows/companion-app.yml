@@ -1,8 +1,7 @@
 # The apps a person installs, for each release (R272 step 2): the Windows
 # companion (R270) as an .exe, built with PyInstaller on a hosted Windows
 # runner from apps/windows/bbcompanion and the four node-agent modules its sync
-# is, and as a .pyz for any machine with Python; and the VS Code extension
-# as a .vsix. Each attached to the release with its sha256 beside it, as
+# is, and as a .pyz for any machine with Python. Each attached to the release with its sha256 beside it, as
 # the Android app's APK is (android-app.yml), named for the release's
 # version, for every controller on that version to fetch, check and offer
 # on its card in the Library (apps.py).
@@ -96,25 +95,24 @@ jobs:
           [ -n "$v" ] || { echo "::error::no version to name the files for"; exit 1; }
           echo "v=$v" >> "$GITHUB_OUTPUT"
 
-      - name: Build the .pyz and the .vsix
+      - name: Build the .pyz
         env:
           VER: ${{ steps.name.outputs.v }}
         run: |
           set -eo pipefail
           v="$VER"
           python3 tools/companion-build.py --version "$v" --out "dist/aerieos-companion-$v.pyz"
-          python3 tools/vscode-vsix.py --version "$v" --out "dist/aerieos-vscode-$v.vsix"
 
       - name: Write each one's sha256 beside it
         run: |
           set -eo pipefail
           cd dist
-          for f in aerieos-companion-*.pyz aerieos-vscode-*.vsix; do
+          for f in aerieos-companion-*.pyz; do
             sha256sum "$f" > "$f.sha256"
           done
 
       # For a release alone: a rehearsal's files are no release's.
-      - name: Attest the .pyz and the .vsix
+      - name: Attest the .pyz
         id: attest-portable
         if: env.TAG != ''
         continue-on-error: true
@@ -122,21 +120,19 @@ jobs:
         with:
           subject-path: |
             dist/aerieos-companion-*.pyz
-            dist/aerieos-vscode-*.vsix
       # The transparency log answers 404 for a while after an attestation
       # is made, on and off (v0.9.0-dev.6094, twice in one run): once more,
       # after a wait, and the run goes red only where that fails too.
       - name: Wait for the transparency log
         if: env.TAG != '' && steps.attest-portable.outcome == 'failure'
         run: sleep 60
-      - name: Attest the .pyz and the .vsix, again
+      - name: Attest the .pyz, again
         id: attest-portable-again
         if: env.TAG != '' && steps.attest-portable.outcome == 'failure'
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be   # v2.4.0, pinned by commit (R206)
         with:
           subject-path: |
             dist/aerieos-companion-*.pyz
-            dist/aerieos-vscode-*.vsix
 
       - name: Attach them to the release that exists
         if: env.TAG != '' && !inputs.hand-on
@@ -144,8 +140,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eo pipefail
-          bash tools/release-attach.sh "$TAG" dist/aerieos-companion-*.pyz dist/aerieos-companion-*.pyz.sha256 \
-            dist/aerieos-vscode-*.vsix dist/aerieos-vscode-*.vsix.sha256
+          bash tools/release-attach.sh "$TAG" dist/aerieos-companion-*.pyz dist/aerieos-companion-*.pyz.sha256
 
       # A day, the shortest there is: read by the last job of the same run.
       - name: Hand them to the run's last job
@@ -156,8 +151,6 @@ jobs:
           path: |
             dist/aerieos-companion-*.pyz
             dist/aerieos-companion-*.pyz.sha256
-            dist/aerieos-vscode-*.vsix
-            dist/aerieos-vscode-*.vsix.sha256
           if-no-files-found: error
           retention-days: 7
 

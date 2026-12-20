@@ -8111,7 +8111,7 @@ def _job_next_scan(node_id, runner):
             return {"console_close": True}
         # ...and the synced projects that moved (wssync.py):
         # the agent asks what changed, so a save on another node or
-        # in VS Code reaches this one in a second, not at its next
+        # on the controller reaches this one in a second, not at its next
         # look of its own.
         with _wake:
             moved = _sync_hints.pop(node_id, None)

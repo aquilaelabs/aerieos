@@ -458,14 +458,6 @@ class Copies(unittest.TestCase):
             for k in read:
                 self.assertEqual(types[f"agents_table.agents[].{k}"], kinds[type(row[k])], (row["id"], k))
 
-    def test_the_vscode_extension_s_copy_is_the_live_rows(self):
-        # Its session terminal opens any live agent's session.
-        with open(os.path.join(HERE, "..", "..", "..", "apps", "vscode", "extension.js")) as f:
-            js = f.read()
-        body = js[js.index("const AGENTS = ["):js.index("];", js.index("const AGENTS = ["))]
-        rows = re.findall(r"\{ id: '(\w+)', name: '([^']+)', product: '([^']+)' \}", body)
-        self.assertEqual(rows, [(a.id, a.name, a.product) for a in agents.live()])
-
     def a_node(self):
         """A node handed this controller's rows in its bundle."""
         d = tempfile.mkdtemp()

@@ -60,49 +60,9 @@
         {"method": "POST", "path": "/api/v1/device/ask", "sends": {"id": "number", "allow": "boolean"},
          "reads": {"ok?": "boolean", "error?": "string"}}
       ]
-    },
-    "vscode": {
-      "source": "apps/vscode/extension.js and apps/vscode/lib/client.js",
-      "says": {"Authorization": "Bearer bbd_..., the editor's own token from the device door's signin (an extension from before the editor signed in as a device says Cookie: bb_session from /login, and is answered as it was)",
-               "X-BB-Api": "the Files API it speaks (files.API)", "X-BB-App": "vscode/VERSION"},
-      "handshake": "the controller refuses a Files API older than files.API_MIN with 426 and the way to update; its projects answer says api and api_min, and the extension says plainly when the controller's api is older than its own",
-      "endpoints": [
-        {"method": "POST", "path": "/login", "form": {"username": "string", "password": "string", "next": "string"},
-         "answer": "303 with Set-Cookie bb_session"},
-        {"method": "POST", "path": "/api/v1/device/signin",
-         "sends": {"username": "string", "password": "string", "code": "string", "name": "string", "kind": "editor"},
-         "reads": {"token": "string", "device": "object", "account": "string"}},
-        {"method": "POST", "path": "/api/v1/device/signout", "sends": {}, "reads": {"ok": "boolean"}},
-        {"method": "POST", "path": "/api/v1/files", "sends": {"action": "projects"},
-         "reads": {"api": "number", "api_min": "number", "projects": "array",
-                   "projects[].name": "string", "projects[].access": "string",
-                   "projects[].archived": "boolean", "projects[].locked": "boolean", "projects[].locked_why": "string"}},
-        {"method": "POST", "path": "/api/v1/files", "sends": {"action": "stat", "project": "string", "path": "string"},
-         "reads": {"type": "string", "size": "number", "mtime": "number", "ctime": "number", "readonly?": "boolean"}},
-        {"method": "POST", "path": "/api/v1/files", "sends": {"action": "list", "project": "string", "path": "string"},
-         "reads": {"entries": "array", "entries[]": ["string", "string"]}},
-        {"method": "POST", "path": "/api/v1/files", "sends": {"action": "read", "project": "string", "path": "string"},
-         "reads": {"data": "string", "mtime": "number"}},
-        {"method": "POST", "path": "/api/v1/files",
-         "sends": {"action": "write", "project": "string", "path": "string", "data": "string", "create": "boolean", "overwrite": "boolean", "mtime?": "number"},
-         "reads": {"mtime": "number"}},
-        {"method": "POST", "path": "/api/v1/files", "sends": {"action": "mkdir", "project": "string", "path": "string"}, "reads": {}},
-        {"method": "POST", "path": "/api/v1/files",
-         "sends": {"action": "rename", "project": "string", "path": "string", "to": "string", "overwrite": "boolean"}, "reads": {}},
-        {"method": "POST", "path": "/api/v1/files",
-         "sends": {"action": "delete", "project": "string", "path": "string", "recursive": "boolean"}, "reads": {}},
-        {"method": "POST", "path": "/api/v1/files", "sends": {"action": "search", "project": "string", "path": "string", "query": "string"},
-         "reads": {"matches": "array", "complete": "boolean", "matches[].path": "string", "matches[].line": "number",
-                   "matches[].col": "number", "matches[].len": "number", "matches[].text": "string"}},
-        {"method": "POST", "path": "/api/v1/files",
-         "sends": {"action": "changes", "project": "string", "path": "string", "since": "number", "wait": "number"},
-         "reads": {"rev": "number", "changes": "array", "reset?": "boolean",
-                   "changes[].path": "string", "changes[].type": "string"}},
-        {"method": "GET", "path": "/api/status", "sends": {},
-         "reads": {"boot": "string", "tmux_prefix": "string", "projects": "array", "sessions": "array",
-                   "projects[].name": "string", "projects[].session_boot": "string"}},
-        {"method": "GET", "path": "/termws?arg=", "upgrade": "websocket", "needs": "a terminal, which test/editor.mjs opens and drives"}
-      ]
     }
-  }
+  },
+  "dropped": [
+    "apps.vscode is gone"
+  ]
 }

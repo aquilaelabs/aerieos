@@ -142,20 +142,6 @@ Three rules follow from that and are held on their own:
   `scripts/dashboard/test/device-api.json` (every endpoint and field an app
   reads), `scripts/dashboard/unit/test_app_compat.py`.
 
-### The Files API
-
-- **Who depends on it**: the editor extension, signed in as a device of
-  its person's (a token of the kind editor from the device door, which
-  opens a space's files, the status and an agent's session, and nothing
-  else of the dashboard). An extension from before that kept the cookie a
-  browser's sign-in gives, and is answered as it was.
-- **Versioned by**: `API` and `API_MIN` in `scripts/dashboard/files.py`,
-  refused the same way.
-- **Held by**: `scripts/dashboard/test/deviceapi.mjs`,
-  `scripts/dashboard/test/editor.mjs`,
-  `scripts/dashboard/unit/test_app_compat.py`,
-  `scripts/dashboard/unit/test_editor_token.py`.
-
 ### The phone app's API
 
 - **Who depends on it**: the Android app, which a person updates on their
@@ -466,7 +452,7 @@ Three rules follow from that and are held on their own:
   already stored or on a disk: a space repository's `.aerie/` folder, a
   bundle's `.aeriemove` suffix, the marker files `.aerie-project`,
   `.aerie-snapraid` and `.aerie-modes`, the catalog's tier `aerie` and its
-  folder `packs/aerie/`, and the editor extension's `aerieosApi` key. A
+  folder `packs/aerie/`. A
   rename of the product touches none of them.
 - **Held by**: `scripts/dashboard/unit/test_session_token_ends.py`,
   `scripts/dashboard/unit/test_packformat.py`.

@@ -16,7 +16,7 @@ listed; an `exact` one takes its path alone. The companion app's own contract is
 `apps/android/api-surface.json`.
 
 Called by says who each route is for, read off the code that names its path: the page's own
-scripts, the `aerie` command a session runs, the phone app's contract, the editor and the Windows
+scripts, the `aerie` command a session runs, the phone app's contract and the Windows
 companion. A route none of them names says who it is for in the route record, and one that is
 nobody's fails `aerie lint`. A route only the page calls may change with the page, in the same
 release; one a session's command or an app calls is read by a copy that may be a release behind,
@@ -28,7 +28,7 @@ so it only ever gains fields ([compatibility.md](compatibility.md)).
 | GET | `/api/live` | exact | `_get_live` | GET /api/live: who has a Claude session on each project this account sees, which of them are working and which asking, the maps the status payload also carries (projsessions.maps), alone and cheap. | `seen` | the page |
 | GET | `/api/audit` | exact | `_get_audit` | GET /api/audit: who did what to this install (db.audit_page) for the Audit page, newest first, a page at a time (before=TIME), by one person (person=NAME) or one machine (machine=NODE_ID); with the people and the machine | `controller-read` | the page |
 | GET | `/api/trace` | prefix | `_get_trace` | GET /api/trace?since=T: what this server was asked since T, grouped by endpoint. | `admin`, `debug` | a session's command |
-| GET | `/api/status` | prefix | `_get_status` | GET /api/status. | `seen` | the page, the phone app, the editor |
+| GET | `/api/status` | prefix | `_get_status` | GET /api/status. | `seen` | the page, the phone app |
 | GET | `/api/reset` | exact | `_get_reset` | GET /api/reset: how a Reset that un-enrolls its nodes first is getting on: each node, done or why not, and the error that stopped it. | `controller-read` | the page |
 | GET | `/api/move` | exact | `_get_move` | GET /api/move: a move armed here (and, asked with ?pieces=1, what a bundle may carry with each piece's size), or this controller moved, or this state arrived by a move with the nodes not yet here; an administrator's. | an administrator's, held by the dispatcher; then `owner` | the page |
 | GET | `/api/move-bundle` | exact | `_get_move_bundle` | GET /api/move-bundle[?name=]: the bundle as a download, packed fresh under the armed move's key at this moment, or the one just packed by name; the owner's. | the owner's alone, held by the dispatcher | the page |
@@ -212,7 +212,6 @@ so it only ever gains fields ([compatibility.md](compatibility.md)).
 | POST | `/api/nodelog` | prefix | `_nodelog` | A machine's own log, for a session that has been granted it. | `space`, `debug` | a session's command |
 | POST | `/api/diag` | exact | `_diag` | The controller's diagnostics (diag.py). | `debug` | a session's command |
 | POST | `/api/reports` | exact | `_reports` | Problems with AerieOS itself, reported by any project's session (reports.py, aerie report). | `space`, `controller`, `controller-read`, `debug` | the page, a session's command |
-| POST | `/api/v1/files` | exact | `_files` | A project's files for a person's own editor (files.py): the account this request proved, a project it sees, and the file access its settings give it through the editor's door, asked on this request (ftp.access_for), so t | a person's own sign-in, never a session's token, held by the dispatcher; then `space` | the editor |
 | POST | `/api/phone` | prefix | `_phone` | Pair, connect, and push an extension, and the asking: a session's ask for adb, root or a container, and a person's answer. | `admin`, `node`, `space` | the page, a session's command, the phone app |
 | POST | `/api/findings` | prefix | `_findings_log` | The Analysis view's log. | `space` | the page |
 | POST | `/api/tests` | prefix | `_tests` | The hand-written half of the registry: testreg.verb. | `space`, `unlocked` | the page, a session's command, the phone app |

@@ -977,13 +977,11 @@ const SETTING_GROUPS = [
     {key: "catalog_test_key", label: "Test catalog key", type: "text", wide: true, dev: true, when: () => !!state?.catalog_test_ok, placeholder: "64 characters of 0-9 and a-f",
      hint: "the public key of a test catalog: an index signed with it is read beside the maintainers', on a build from a branch only, and said as a test catalog wherever it is in use"}]},
   {key: "apps", title: "Apps", off: "apps", intro: appsIntro, status: appsStatus,
-   heading: s => `${["apps_android", ...(s?.settings?.offer_unvetted?.value ? ["apps_vscode", "apps_companion"] : [])]
+   heading: s => `${["apps_android", ...(s?.settings?.offer_unvetted?.value ? ["apps_companion"] : [])]
      .filter(k => s?.settings?.[k]?.value).length} offered`,
    fields: [
     {key: "apps_android", label: "Android app", type: "bool",
      hint: "The notebook, the bell and your sessions on a phone."},
-    {key: "apps_vscode", label: "VS Code extension", type: "bool", dev: true,
-     hint: "A space's files and terminal in VS Code."},
     {key: "apps_companion", label: "Windows companion", type: "bool", dev: true,
      hint: "A folder on a Windows PC kept in step with a space, for a tool that only runs there."}]},
   // The home tunnel the controller runs itself: the public hostname

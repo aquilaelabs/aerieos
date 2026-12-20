@@ -5596,9 +5596,8 @@ import ftp                                                       # noqa: E402
 import diag                                                      # noqa: E402
 
 import reports                                                   # noqa: E402
-import files                                                     # noqa: E402
 # A node's projects as a synced copy: the nodes in sync mode a
-# project is bound to, and VS Code's writes reaching them at once.
+# project is bound to.
 import wssync                                                    # noqa: E402
 import claudesync                                                # noqa: E402
 
@@ -6742,9 +6741,6 @@ ROUTES = (
     Route("POST", "prefix", "/api/nodelog", "_nodelog", ("handler", "space", "debug"), session=True),
     Route("POST", "exact", "/api/diag", "_diag", ("handler", "debug"), session=True),
     Route("POST", "exact", "/api/reports", "_reports", ("handler", "space", "controller", "controller-read", "debug"), session=True),
-    # A file saved from a person's editor: files.MAX_READ as base64.
-    Route("POST", "exact", "/api/v1/files", "_files",
-          ("person", "a session has its space's tree already: this is a person's editor's"), max_body=28 * 1024 * 1024, asks=("space",)),
     Route("POST", "prefix", "/api/phone", "_phone", ("handler", "admin", "node", "space"), session=("ask", "outcome", "use"),
           instead="a session asks; a person answers", quiet=("action", ("outcome",))),
     Route("POST", "prefix", "/api/findings", "_findings_log", ("handler", "space"), needs_repo=True),
@@ -6779,9 +6775,6 @@ SESSION_REFUSED = ("a session's token does not reach this: it opens what a sessi
 # space's files, the status its Open Session reads, and an agent's session
 # in a terminal (_termws). The person's rights decide each, as they do in a
 # browser; the rest of the dashboard is not an editor's.
-EDITOR_ROUTES = frozenset(("_files", "_get_status"))
-EDITOR_REFUSED = ("an editor's sign-in opens a space's files and its agents' sessions, "
-                  "and the rest of the dashboard is a browser's")
 SESSION_NOT_THE_PAGE = ("the dashboard is a person's: a session's token opens none of its page, its terminals or its screens. "
                         "A session reads and changes its space through aerie")
 # The POSTs whose bodies are streamed, each with a door of its own ahead of
@@ -6836,8 +6829,6 @@ def route_gate(name, me, action=None):
     if g is None:
         return "this route names no permission (ROUTE_GATES), so it is not served"
     me = me or {}
-    if me.get("editor") and name not in EDITOR_ROUTES:
-        return EDITOR_REFUSED
     if me.get("session") and name not in SESSION_ROUTES:
         instead = g[1] if g[0] != "handler" else SESSION_INSTEAD.get(name, "")
         return SESSION_REFUSED + (". " + instead[0].upper() + instead[1:] if instead else "")
@@ -7169,14 +7160,12 @@ class Handler(BaseHTTPRequestHandler):
             # The phone app's device token: what it traded the
             # password for once, at sign-in, its second factor with it. It
             # is that person, as the password was, and Profile's Disconnect
-            # ends it. An editor's is that person for what an editor does
-            # and nothing else of the dashboard (EDITOR_ROUTES); a PC's
-            # speaks only to its own door.
+            # ends it. A PC's speaks only to its own door.
             d = devices.authenticate(hdr[7:].strip())
-            if d.get("error") or d.get("kind") not in ("phone", "editor"):
+            if d.get("error") or d.get("kind") != "phone":
                 return None
             u = users.get((d.get("account") or {}).get("name") or "")
-            return dict(u, device=d["device"], **({"editor": True} if d["kind"] == "editor" else {})) if u else None
+            return dict(u, device=d["device"]) if u else None
         if hdr.startswith("Bearer "):
             # A session's scoped token: one project, user rights, an expiry.
             # Never a person, so it can do what a user can do on that project
@@ -8645,7 +8634,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _term_own(self):
         """/termws?arg=...&cols=&rows=: AerieOS's own terminal, a
-        websocket the page, the Android app and the VS Code extension open
+        websocket the page and the Android app open
         directly. Decided by _term_decide and _scoped_arg; a refusal is the
         socket closing with why. On this controller bb-tty runs in a pty
         here; on a node the socket is carried to its screen relay's /term,
@@ -8659,10 +8648,6 @@ class Handler(BaseHTTPRequestHandler):
             return None
         if (odd := term_args_refused(q.get("arg", []))):
             return self._json({"error": odd}, 400)
-        # An editor's sign-in opens an agent's session, which is what its
-        # Open Session asks for: no shell, log, container or VM console.
-        if (self._who() or {}).get("editor") and not agents.of_arg(_term_arg(args))[0]:
-            return self._json({"error": "an editor's sign-in opens an agent's session and no other terminal"}, 403)
         # A log, read-only and followed: no program runs.
         if _term_arg(args).startswith("log:"):
             return self._log_own(_term_arg(args), args, dims)
@@ -9210,9 +9195,6 @@ class Handler(BaseHTTPRequestHandler):
         # app's file or the metrics.
         if not path.startswith("/api/") and (self._who() or {}).get("session"):
             return self._json({"error": SESSION_NOT_THE_PAGE}, 403)
-        # ...and an editor's sign-in none of it but a terminal's socket.
-        if not path.startswith("/api/") and path != "/termws" and (self._who() or {}).get("editor"):
-            return self._json({"error": EDITOR_REFUSED}, 403)
         if path == "/metrics":
             if NODES_DOWN:
                 return self._json({"error": NODES_DOWN}, 503)
@@ -13410,33 +13392,6 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return self._refused("debug")
 
-    def _files(self, req):
-        """A project's files for a person's own editor (files.py): the
-        account this request proved, a project it sees, and the file access
-        its settings give it through the editor's door, asked on this request
-        (ftp.access_for), so the extension can do nothing the account cannot.
-        A session's token does not reach this route (SESSION_ROUTES): it has
-        the tree, and it is never a person."""
-        me = self._who() or {}
-        if why := files.api_refused(self.headers.get("X-BB-Api"), self.headers.get("X-BB-App")):
-            return self._json({"error": why, "update": True}, 426)
-        if field(req, "action") == "projects":
-            # The ones this account may open, each with its access: asked
-            # project by project through the same gate as every call after.
-            mine = []
-            for name in project_names(me):
-                a, _ = ftp.access_for(me, name, "editor")
-                if a:
-                    mine.append({"name": name, "access": a, **projects.app_flags(name, users.uid_of(me))})
-            return self._json({"api": files.API, "api_min": files.API_MIN, "projects": mine})
-        if not (project := self._project_asked(req, files=True)):
-            return None
-        access, why = ftp.access_for(me, project, "editor")
-        if not access:
-            return self._json({"error": why}, 403)
-        return self._json(*files.verb(field(req, "action"), project, req, access,
-                                      by=self._principal()))
-
     def _reports(self, req):
         """Problems with AerieOS itself, reported by any project's session
         (reports.py, aerie report). Anybody signed in adds one for a project they
@@ -16818,15 +16773,12 @@ def wire():
          # The node's nginx container, for its log stream: named only where the nginx tab put one.
          nginx_for=lambda nid: nginxproxy.container_name(nid) if nginxproxy.deployed(devapp, nid) else "")
     give(devapp, redact=diag.redact)   # docker.log carries argvs and output tails
-    files.configure(workspace=WORKSPACE, audit=db.audit)
-    wssync.configure(workspace=WORKSPACE, nodes_module=nodes, bound_nodes=_sync_bound,
-                     changed=files._poke, audit_fn=db.audit)
+    wssync.configure(workspace=WORKSPACE, nodes_module=nodes, bound_nodes=_sync_bound, audit_fn=db.audit)
     wssync.configure_projects(lambda: list(prefs.all_projects()))
     wssync.configure_reads(prefs.reads_trees)
     snapshots.configure(workspace=WORKSPACE, days=lambda p: prefs.get(p)["snapshot_days"],
                         names=lambda: [p for p in prefs.all_projects() if (WORKSPACE / p).is_dir()],
                         audit_fn=lambda *row: None if NODES_DOWN else db.audit(*row))
-    give(files, on_change=wssync.changed)
     # A synced node writes the transcripts of the projects it holds and nothing
     # else: bound to it, never one it only reads.
     claudesync.configure(workspace=WORKSPACE, held=lambda nid: wssync.bound_projects(nid))
@@ -16944,7 +16896,7 @@ def wire():
     apps.configure(state=STATE, version=lambda: image_stamp().get("version") or "",
                    setting=settings.get, write_json=write_json, audit=db.audit,
                    container=lambda: not BARE_METAL, registry_digest=imagecheck.remote_digest)
-    give(apps, unvetted_ok=channel.unvetted_ok)   # the Windows companion and the VS Code extension are dev features
+    give(apps, unvetted_ok=channel.unvetted_ok)   # the Windows companion is a dev feature
     devices.configure_apps(apps)
     devices.configure_asks(phone, users.is_admin)
 

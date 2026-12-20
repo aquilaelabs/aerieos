@@ -1199,7 +1199,7 @@ function rnDrawForms(){
     // whether it is on and where. Filled by rnDrawFtp.
     files: formBox({state: RN_STATE, attrs: `id="rnFtpField" hidden`, fields: [
       `<div class="fcell fwide" id="rnFtpTop">
-        <label id="rnFtpLabel">Over FTP<span class="help" data-help="its tree over FTPS from the space's node, and in VS Code or the Windows companion through this controller; each account signs in with its own AerieOS name and password and gets the access picked below" tabindex="0">?</span></label>
+        <label id="rnFtpLabel">Over FTP<span class="help" data-help="its tree over FTPS from the space's node, and in the Windows companion through this controller; each account signs in with its own AerieOS name and password and gets the access picked below" tabindex="0">?</span></label>
         <div id="rnFtp" role="group" aria-labelledby="rnFtpLabel"></div></div>`,
       formField("rnFtpFor", "Keep it on", `<select id="rnFtpFor"></select>`, {hidden: true, attrs: `id="rnFtpForF"`}),
       formField("rnFtpPort", "Port", `<input id="rnFtpPort" type="number" min="1024" max="65526" step="1" inputmode="numeric">`,
@@ -1672,9 +1672,9 @@ async function rnSavePeople(name){
   return j.error || "";
 }
 
-// ---- file access over FTP and in an editor ----
-// The project's tree over FTPS on its node, and in a person's editor through
-// the controller (AerieOS for VS Code), each its own switch, for the
+// ---- file access over FTP and from people's own machines ----
+// The project's tree over FTPS on its node, and on a person's own machine
+// through the controller (the Windows companion), each its own switch, for the
 // accounts given read or read and write (ftp.py). Who may set it is the ftp
 // grant; anybody else is shown what is on and where. The switches, the port
 // and each account's access are a draft until Save.
@@ -1731,7 +1731,7 @@ function rnDrawFtp(){
   if (!v.may_set){
     $("rnFtpField").hidden = !v.on && !v.editor;
     drawHTML(box, `${v.on ? `<div>Served over FTPS.</div>${rnFtpAt(where, v.node_name)}` : ""}
-      ${v.editor ? `<div>Open from your own machine: AerieOS for VS Code and the Windows companion.</div>` : ""}
+      ${v.editor ? `<div>Open from your own machine: the Windows companion.</div>` : ""}
       <div class="hint">Sign in with ${rnFtpSignIn(v)}, if you were given access.
         Who may is set by AerieOS's owner, or a role that grants ftp.</div>`);
     rnFtpWireCopy(box);
@@ -1742,7 +1742,7 @@ function rnDrawFtp(){
   drawHTML(box, `
     <label class="ndcap"><input type="checkbox" id="rnFtpOn"${on ? " checked" : ""}> Serve this space's files over FTPS</label>
     ${on && v.on ? rnFtpAt(where, v.node_name) : ""}
-    <label class="ndcap"><input type="checkbox" id="rnFtpEditor"${editor ? " checked" : ""}> Open them from people's own machines: AerieOS for VS Code and the Windows companion</label>
+    <label class="ndcap"><input type="checkbox" id="rnFtpEditor"${editor ? " checked" : ""}> Open them from people's own machines: the Windows companion</label>
     ${editor ? `<div class="hint">Through this controller, as each person's own account: everyone on the space gets what their roles' File access gives, and a choice on the list below narrows it.</div>` : ""}
     ${v.node || !on ? "" : `<div class="hint bad">It has no node to run on: pick one under Nodes.</div>`}`);
   show(on, on || editor);

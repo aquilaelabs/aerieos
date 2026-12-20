@@ -76,7 +76,7 @@ never replaced.
 
     tools/companion-build.py --version X.Y.Z        # one .pyz, for any machine with Python 3.9+
 
-The `.exe`, the `.pyz` and the VS Code extension's `.vsix` are built by the
+The `.exe` and the `.pyz` are built by the
 `companion app` workflow on a published release (or by hand for one), and
 attached to the release with their sha256, for each controller on that
 version to fetch and offer. It uses the node agent's

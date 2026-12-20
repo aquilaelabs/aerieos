@@ -223,6 +223,9 @@ async function values(c, m, said){
   const st = await get('/api/status');
   const off = [], set = (st.settings || {}).settings || {};
   for (const [k, v] of Object.entries(m.values.settings || {})){
+    // A setting this build no longer has at all left with its feature, its
+    // migration taking it out of the file: there is nothing to read back.
+    if (!(k in set)) continue;
     // Each setting is served with where its value came from: one a person
     // set is from the settings file, never the default it would also equal.
     const has = set[k] || {};

@@ -139,7 +139,7 @@ def totp(secret, at=None):
 # suite's values()): settings, each space's settings off their defaults, and
 # the node as it enrolled.
 VALUES = {
-    "settings": {"apps_vscode": False, "apps_companion": False},
+    "settings": {"apps_android": False, "apps_companion": False},
     "prefs": {"alpha": {"color": "teal", "build": "make"},
               "beta": {"gate": {"roadmap": "ask"}},
               "gamma": {"snapshot_days": 30, "capture_days": 3}},

@@ -31,7 +31,6 @@ on:
       - "scripts/aerie"
       - "nodes/**"
       - "config/**"
-      - "apps/vscode/**"
       - "Dockerfile"
       - ".github/workflows/dashboard.yml"
   workflow_dispatch:

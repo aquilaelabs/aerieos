@@ -1,6 +1,6 @@
 // engines: chromium: it opens no browser, so one run of it is every engine's
 // The released apps' contract. test/device-api.json pins, per
-// app, every endpoint the Windows companion and the VS Code extension call
+// app, every endpoint the Windows companion calls
 // and the fields each reads, with their types; this drives every pinned
 // endpoint on this tree's controller, as the app would, and fails when one
 // is gone or a pinned field is missing or changes type. Then the version
@@ -11,10 +11,6 @@
 import { ok, done, DIR, URL, pinBreaks as breaks, OWNER as ADMIN, asSession, section, REPO, aerie } from './lib.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const client = require(`${REPO}/apps/vscode/lib/client.js`);
 const base = URL.replace(/\/$/, '');
 const pins = JSON.parse(readFileSync(new globalThis.URL('./device-api.json', import.meta.url), 'utf8'));
 const admin = async (path, body) => {
@@ -113,57 +109,8 @@ const COMPANION = {
   },
 };
 
-// ---- the extension, through its own client (apps/vscode/lib/client.js) ---------------------
-// The editor signs in as a device of its person's; the cookie a browser's
-// sign-in gives is what an extension from before that kept, and both are held.
-const edToken = await client.signIn(base, 'pin.rw', 'pinrwpass1', { device: 'pinned editor' });
-const ed = new client.Client(base, edToken);
-// Asked through the extension's own connection, as that extension did: a sign-in is bound to what made it.
-const loginAs = await client.request(base, '/login', { method: 'POST', body: new URLSearchParams({ username: 'pin.rw', password: 'pinrwpass1', next: '/' }).toString(),
-  headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-const cookie = ([].concat(loginAs.headers['set-cookie'] || []).map(c => /bb_session=([^;]+)/.exec(c)).find(Boolean) || [])[1] || '';
-const before = new client.Client(base, cookie);
-const files = async (action, extra = {}) => {
-  try { return { status: 200, json: await (action === 'projects' ? ed.post('/api/v1/files', { action }) : ed.files('alpha', action, extra)) }; }
-  catch (e) { return { status: e.status || 0, json: e.body || { error: e.message } }; }
-};
-const VSCODE = {
-  'POST /login': async () => ({ status: cookie ? loginAs.status : 0, json: {} }),
-  'POST /api/v1/device/signin': async () => {
-    const r = await fetch(`${base}/api/v1/device/signin`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'pin.rw', password: 'pinrwpass1', name: 'pinned editor two', kind: 'editor' }) });
-    const json = await r.json().catch(() => ({}));
-    globalThis.pinEditorToken = json.token || '';
-    return { status: r.status, json };
-  },
-  'POST /api/v1/device/signout': async () => {
-    const r = await fetch(`${base}/api/v1/device/signout`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${globalThis.pinEditorToken}` }, body: '{}' });
-    return { status: r.status, json: await r.json().catch(() => ({})) };
-  },
-  'POST /api/v1/files projects': () => files('projects'),
-  'POST /api/v1/files stat': () => files('stat', { path: 'pin-probe.txt' }),
-  'POST /api/v1/files list': () => files('list', { path: '' }),
-  'POST /api/v1/files read': () => files('read', { path: 'pin-probe.txt' }),
-  'POST /api/v1/files write': () => files('write', { path: 'pin-written.txt', data: Buffer.from('saved\n').toString('base64'),
-                                                     create: true, overwrite: true }),
-  'POST /api/v1/files mkdir': () => files('mkdir', { path: 'pin-dir' }),
-  'POST /api/v1/files rename': () => files('rename', { path: 'pin-written.txt', to: 'pin-dir/pin-renamed.txt', overwrite: false }),
-  'POST /api/v1/files delete': () => files('delete', { path: 'pin-dir', recursive: true }),
-  'POST /api/v1/files search': () => files('search', { path: '', query: 'needle' }),
-  // What opening an agent's session asks first: the boot it starts for.
-  'GET /api/status': async () => {
-    try { return { status: 200, json: await ed.status() }; }
-    catch (e) { return { status: e.status || 0, json: e.body || { error: e.message } }; }
-  },
-  'POST /api/v1/files changes': async () => {
-    const first = await files('changes', { since: 0, wait: 0 });
-    writeFileSync(`${tree}/pin-change.txt`, 'changed\n');
-    return files('changes', { since: first.json?.rev || 0, wait: 10 });
-  },
-};
-
 // ---- every pin driven, every pinned field present with its type --------------------------
-for (const [app, drivers] of [['companion', COMPANION], ['vscode', VSCODE]]) {
+for (const [app, drivers] of [['companion', COMPANION]]) {
   const problems = [], thin = [];
   let n = 0;
   for (const e of pins.apps[app].endpoints) {
@@ -216,26 +163,6 @@ await section("the handshake", async () => {
   const proj = await dev('projects', {});
   ok(proj.json?.door >= appDoor && proj.json?.door_min <= appDoor,
      `this tree's companion speaks a door the controller keeps (app ${appDoor}, controller ${proj.json?.door_min} to ${proj.json?.door})`);
-  // An extension from before the editor signed in as a device kept the
-  // cookie a browser's sign-in gives: every call it makes answers as it did.
-  const was = await before.projects().then(j => j, e => ({ error: e.message }));
-  const wasFile = await before.files('alpha', 'stat', { path: 'pin-probe.txt' }).then(j => j, e => ({ error: e.message }));
-  ok(Array.isArray(was.projects) && was.projects.some(p => p.name === 'alpha') && wasFile.type === 'file',
-     `an extension that signed in with the browser's cookie is answered as it was (${was.error || wasFile.error || 'projects and a file'})`);
-  // The extension: its headers on every call, and the same refusal.
-  const pkg = JSON.parse(readFileSync(`${REPO}/apps/vscode/package.json`, 'utf8'));
-  const h = ed.headers();
-  ok(h['X-BB-Api'] === String(client.API) && h['X-BB-App'] === `vscode/${pkg.version}` && pkg.aerieosApi === client.API,
-     `the extension says its Files API and its release on every call (${h['X-BB-Api']} ${h['X-BB-App']})`);
-  const r = await fetch(`${base}/api/v1/files`, { method: 'POST', body: JSON.stringify({ action: 'projects' }),
-    headers: { Cookie: `bb_session=${cookie}`, 'Content-Type': 'application/json', 'X-BB-Api': '0', 'X-BB-App': 'vscode/0.0.1' } });
-  const j = await r.json();
-  ok(r.status === 426 && /vscode\/0\.0\.1 speaks the Files API 0/.test(j.error || ''),
-     `an extension older than the Files API's window is told to update, by name (${r.status}: ${j.error})`);
-  const mine = await ed.projects();
-  ok(mine.tooOld === '' && /needs 1: update AerieOS on the controller/.test(client.controllerTooOld({ api: 0 }))
-     && client.controllerTooOld({ api: client.API }) === '',
-     'the extension says plainly when its controller is too old for it, and nothing when it is not');
 });
 
 await done();

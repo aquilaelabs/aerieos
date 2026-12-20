@@ -12,7 +12,7 @@ behind a one-way tunnel may open:
     put     one file the node changed, with the hash it changed it FROM
 
 Changes reach a node without the controller connecting to it: a put, a
-write from VS Code (files.py) or a change a scan finds bumps the project's
+write made here some other way or a change a scan finds bumps the project's
 revision and leaves a hint for each synced node of the project, which its
 held work request takes at once (nodes.sync_hint), and the agent asks
 `since` on its own every few seconds besides.
@@ -59,7 +59,6 @@ import agentids  # noqa: E402
 WORKSPACE = None
 nodes = None              # nodes.py: sync_hint, node
 bound = None              # (project) -> [node ids in sync mode the project is bound to]
-on_change = None          # (project) -> None: files.py's own scan, for VS Code
 audit = None
 
 # Not synced: what a node rebuilds for itself, and the map's own index.
@@ -115,9 +114,8 @@ def _who(nid):
     return (nodes.node(nid) or {}).get("name") or nid
 
 
-def configure(*, workspace, nodes_module, bound_nodes, changed=None, audit_fn=None):
-    globals().update(WORKSPACE=Path(workspace), nodes=nodes_module, bound=bound_nodes,
-                     on_change=changed, audit=audit_fn)
+def configure(*, workspace, nodes_module, bound_nodes, audit_fn=None):
+    globals().update(WORKSPACE=Path(workspace), nodes=nodes_module, bound=bound_nodes, audit=audit_fn)
 
 
 def _lock(project):
@@ -467,7 +465,8 @@ def held_changed():
 
 
 def changed(project):
-    """A write made here some other way (VS Code, files.py): seen now."""
+    """A write made here some other way (a snapshot's restore, a session's
+    relayed git or version verb): seen now."""
     with contextlib.suppress(ValueError):
         scan(project, force=True)
 
@@ -1002,8 +1001,6 @@ def put(nid, project, q, stream, length):
                 out = {"ok": True, "rev": rev_of(project), "sha": sha}
                 nid_told = nid            # it has this one already
         _wake(project, but=nid_told)
-        if on_change:
-            on_change(project)
         return out, 200
     except OSError as e:
         return {"error": f"{type(e).__name__}: {e}"}, 500

@@ -759,7 +759,7 @@ controller is.
   hundred to a call (the sync verb's `gone`), since a `git gc` that packs
   the loose objects removes thousands at once. One path that cannot be sent
   is that path's error, counted as waiting, and the rest go on.
-- **Down.** A put, a write from VS Code (files.py tells wssync.py) or a
+- **Down.** A put, a write made on the controller (wssync.changed) or a
   change a scan of the share finds bumps the space's revision and leaves
   a hint the node's held work request takes at once; the agent then asks
   what changed since its revision. It also asks every ten seconds, which is

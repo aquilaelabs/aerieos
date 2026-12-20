@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """A person's devices: an app a person signed in with on a
-machine of their own (the Windows companion today; the phone and an editor
-in time), each holding a token of its own that acts as that person for the
+machine of their own (the phone app and the Windows companion), each holding a token of its own that acts as that person for the
 app's calls and nothing else.
 
 A device token is `bbd_` and a secret, kept as its sha256 in the store's
@@ -25,7 +24,7 @@ import wssync
 from db import _exec, _rows, mint
 
 PREFIX = "bbd_"
-KINDS = ("pc", "phone", "editor")
+KINDS = ("pc", "phone")
 SEEN_EVERY = 60                 # seconds between writes of a device's last call
 NAME_MAX = 60
 
@@ -89,13 +88,11 @@ def _account(uid):
 
 def _cut(account, d):
     """Whether this device's sign-in ended with its account's password: a
-    phone's token is the whole person, as a browser's cookie is, and an
-    editor's is that person for a space's files and its agents' sessions,
-    so one made before the password last changed is signed out with the
-    browsers. A PC's speaks to its own door alone and stays until
+    phone's token is the whole person, as a browser's cookie is, so one
+    made before the password last changed is signed out with the browsers. A PC's speaks to its own door alone and stays until
     Disconnect. The second matters: a device signed in again in the same
     second as the change is the new password's."""
-    return d["kind"] in ("phone", "editor") and int(d["created"] or 0) < int((account or {}).get("password_at") or 0)
+    return d["kind"] == "phone" and int(d["created"] or 0) < int((account or {}).get("password_at") or 0)
 
 
 def mint_for(account, name, kind):
@@ -162,8 +159,8 @@ def revoke(account, did, by=""):
 
 # ---- the device's door: what its app may ask (/api/v1/device/VERB) ---------------
 # The server reads the token and the HTTP; each verb here answers
-# (payload, status). A device acts as its person through the same door the
-# editor uses: a project the person may edit there (ftp.access_for's
+# (payload, status). A device acts as its person through the space's
+# editor door: a project the person may edit there (ftp.access_for's
 # "editor" door) comes down and goes up, one they may read comes down only,
 # any other is not there. The sync is the node's (wssync), with the device in
 # a node's place.
@@ -219,8 +216,7 @@ def verb(name, auth, req):
         # The bell's asks that wait on this person (root, a rebuild, a
         # container, a signing, a release...), and the answer to one, from a
         # PC's notification, with no more right than the person has on the
-        # bell. A phone answers on the dashboard's own routes; an editor's
-        # token answers none.
+        # bell. A phone answers on the dashboard's own routes.
         if auth.get("kind") != "pc":
             return {"error": "only a PC's companion answers the bell's asks through this door"}, 403
         acct = auth["account"]

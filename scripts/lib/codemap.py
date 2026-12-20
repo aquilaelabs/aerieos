@@ -3004,8 +3004,8 @@ def q_functions_unused(idx, path=None, root="."):
         # object's, which the map does not follow either.
         # ...and a constructor, which `new` calls by its class's name...
         # ...nor a method, which is called through its object as well, often by
-        # a framework the tree only hands it to: VS Code calls a file system's
-        # createDirectory, and nothing here does.
+        # a framework the tree only hands it to, which calls it by its name
+        # where nothing here does.
         if (n.startswith("on") and n[2:3].islower()) or d.get("prop") or d.get("named_expr") \
                 or n == "constructor" or d["kind"] == "method":
             continue

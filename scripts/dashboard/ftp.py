@@ -219,7 +219,7 @@ def save(project, req, by):
         if not rec["on"]:
             rec["until"] = 0
         # The editor's door: the same people and access, through the
-        # controller's Files API rather than an FTPS server on the node.
+        # controller's device door rather than an FTPS server on the node.
         if "editor" in req:
             rec["editor"] = bool(req.get("editor"))
         if "port" in req:
@@ -410,8 +410,8 @@ def login(node, project, name, password, addr):
 
 def access_for(u, project, door):
     """(access, why): what this account may do with `project`'s files
-    through `door`, "ftp" (the node's FTPS server) or "editor" (the Files
-    API the VS Code extension uses). "r" or "rw", or "" with the
+    through `door`, "ftp" (the node's FTPS server) or "editor" (a person's
+    own machine through the device door). "r" or "rw", or "" with the
     sentence why not. The one answer both doors give, asked afresh on every
     login and every request, so access taken away holds from the next one.
     A session is never a person and has the tree already: none."""

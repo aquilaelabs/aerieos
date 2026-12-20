@@ -128,7 +128,6 @@ KEYS = {
     # neither fetched nor offered. Set first by the seed file a compose
     # generator writes (apps.seed), then here.
     "apps_android": {"default": True, "kind": "bool", "applied": "now"},
-    "apps_vscode": {"default": True, "kind": "bool", "applied": "now"},
     "apps_companion": {"default": True, "kind": "bool", "applied": "now"},
     # Maintenance mode: while on, the owner alone signs in and is answered,
     # from the page, a phone or a session; every other account is told why

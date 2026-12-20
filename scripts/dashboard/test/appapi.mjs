@@ -6,11 +6,12 @@
 // that is renamed, or a number moved on one side and not the others fails
 // here, before the app finds out by drawing blanks. Moving the surface is
 // fine; moving it without the app is what this catches.
-import { ok, done, URL, DIR, pinBreaks, OWNER as H, section, REPO, held as heldRun } from './lib.mjs';
+import { ok, done, URL, DIR, pinBreaks, OWNER as H, section, REPO, held as heldRun, until } from './lib.mjs';
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, utimesSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
 
 const base = URL.replace(/\/$/, '');
 const get = async p => { const r = await fetch(base + p, { headers: H }); return { status: r.status, body: await r.json() }; };
@@ -199,5 +200,29 @@ for (const e of surface.endpoints) {
   }
 }
 ok(unknown.length === 0, `every action the app posts is one the server names${unknown.length ? ': ' + unknown.join('; ') : ''}`);
+
+// ---- the terminal the app's WebView loads ----------------------------------------------
+// The contract's /terminal is the page a session's terminal is, on /termws
+// behind the same sign-in: the page answers a person signed in and nobody
+// else, and a shell opened on its socket with a browser's sign-in runs what
+// is typed into it.
+await section("the terminal the app's WebView loads", async () => {
+  const page = await fetch(`${base}/terminal?arg=sh%3A1%3Aalpha`, { headers: H });
+  const body = await page.text();
+  const anon = await fetch(`${base}/terminal?arg=sh%3A1%3Aalpha`, { redirect: 'manual' });
+  ok(page.status === 200 && /\/termws\?/.test(body) && /vendor\/xterm\.js/.test(body) && anon.status !== 200,
+     `/terminal is the terminal on a page of its own, for the app and a popped-out tab, behind the sign-in (${page.status}, signed out ${anon.status})`);
+  const { connect } = createRequire(import.meta.url)('./wsclient.cjs');
+  const sock = await connect(base.replace(/^http/, 'ws') + '/termws?arg=' + encodeURIComponent('sh:1:alpha') + '&cols=90&rows=20', { headers: H });
+  let out = '', why = null;
+  sock.on('message', b => { out += b.toString('utf8'); });
+  sock.on('close', (code, w) => { why = w; });
+  const plain = () => out.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\s+/g, ' ');
+  await until(() => why !== null || /[$#]/.test(plain()), 15000, 50);
+  sock.send(Buffer.concat([Buffer.from([0]), Buffer.from('echo walk-$((6*7))\r', 'utf8')]));
+  await until(() => why !== null || /walk-42/.test(plain()), 15000, 50);
+  sock.close();
+  ok(/walk-42/.test(plain()), `...and a shell on its socket runs what is typed (${plain().slice(-80)})`);
+});
 
 await done();

@@ -513,13 +513,13 @@ class Sync(unittest.TestCase):
 
     def test_a_write_on_the_controller_reaches_both_nodes(self):
         self.turn()
-        write(f"{self.ws}/alpha/a.txt", "from vs code\n")
+        write(f"{self.ws}/alpha/a.txt", "from the controller's copy\n")
         ctl_sync.changed("alpha")
         for k in self.n:
             self.n[k].nudge({"alpha": 0})
         self.turn(times=1)
-        self.assertEqual(read(self.at("n1", "a.txt")), "from vs code\n")
-        self.assertEqual(read(self.at("n2", "a.txt")), "from vs code\n")
+        self.assertEqual(read(self.at("n1", "a.txt")), "from the controller's copy\n")
+        self.assertEqual(read(self.at("n2", "a.txt")), "from the controller's copy\n")
 
     def test_the_same_file_changed_on_two_nodes_keeps_both(self):
         self.turn()

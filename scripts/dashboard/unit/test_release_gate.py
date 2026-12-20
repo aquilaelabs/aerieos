@@ -650,7 +650,7 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
         self.assertNotIn('"$img:$ver"', step["run"])
 
     def test_every_file_a_release_builds_is_attested_by_the_job_named_for_it(self):
-        # The two .exe, the .pyz and the .vsix had none; the seal takes
+        # The two .exe and the .pyz had none; the seal takes
         # each file from the workflow tools/release-sign.py names for it.
         import importlib.util
         spec = importlib.util.spec_from_file_location("release_sign_for_gate", os.path.join(WF, "..", "..", "tools", "release-sign.py"))

@@ -1,6 +1,5 @@
 """The apps a person installs, shipped with every controller and kept current
-by it: the Android app, the VS Code extension and the
-Windows companion, each built for every release and attached to it with its
+by it: the Android app and the Windows companion, each built for every release and attached to it with its
 sha256 (the android app and companion app workflows).
 
 Which of them this controller offers is chosen on the Settings page (the
@@ -70,10 +69,7 @@ APPS = {
                 "does": "The notebook, the bell and your sessions on a phone.",
                 "files": [("aerieos-app-", ".apk")]},
     # dev: offered only with Offer dev features on, until walked on a real
-    # Windows PC and a real VS Code.
-    "vscode": {"title": "VS Code extension", "setting": "apps_vscode", "dev": True,
-               "does": "A space's files and its terminal in VS Code, opened from the controller.",
-               "files": [("aerieos-vscode-", ".vsix")]},
+    # Windows PC.
     "companion": {"title": "Windows companion", "setting": "apps_companion", "dev": True,
                   "does": "A folder on a Windows PC kept in step with a space both ways, for a tool that only runs there.",
                   "files": [("aerieos-companion-", ".exe"), ("aerieos-companion-", ".pyz")]},

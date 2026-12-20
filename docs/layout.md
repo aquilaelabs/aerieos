@@ -261,7 +261,6 @@ scripts/
     paths.py                     where the controller keeps what grows (snapshots, the git relay, logs), as the Settings page's Storage section sets it, and the move between two
     claudesync.py                a synced node's agents' conversations: the listing, get and put (whole, a tail, gone) for its agent's mirror
     fileexplorer.py              the Files page: a machine's roots from its census, and each list, read, upload and change sent to its agent signed for that request
-    files.py                     a project's files for a person's editor: stat, list, read, write, rename, delete, search and changes, inside the project and never .git
     git.py                       the notebook's Git view: the repository read out, and its writes
     codebase.py                  the code base counted, by language, for the notebook's Overview
     logs.py                      what is kept, for how long, and the downloads behind the gear menu
@@ -377,7 +376,7 @@ scripts/
                                  what a run measured it costing
     notify.py                    getting a line into a running session, and knowing it landed
     signin.py                    each agent's sign-in and sign-out on one node, as jobs there
-    test/                        its Playwright suite: `aerie dashboard test`, isolated; catalog-apps.json in it is the two Docker apps its world offers, kept as from a made-up catalog since none is shipped; device-api.json in it pins what the released companion and VS Code extension read from the controller, each field's type, and deviceapi.mjs drives it; forms-baseline.json in it counts, per page file, the fields written outside formField, a number `aerie lint` lets fall and never rise
+    test/                        its Playwright suite: `aerie dashboard test`, isolated; catalog-apps.json in it is the two Docker apps its world offers, kept as from a made-up catalog since none is shipped; device-api.json in it pins what the released companion reads from the controller, each field's type, and deviceapi.mjs drives it; forms-baseline.json in it counts, per page file, the fields written outside formField, a number `aerie lint` lets fall and never rise
     unit/                        its python unit tier: `aerie tests unit`, the modules' rules without a server or a browser, run first by preflight (agentpkg.py loads the node agent for it; sdkstore.py is a store and a catalog of made-up rows for the installer's)
     roottier/                    the root tier: what the root agent and the root helpers do in a folder an account controls, with a link planted where root works, seen as root (world.py is what its modules stand on)
   agent/main.py                  the node agent's entry: runs the package beside it, and is the __main__.py of the zip a node runs
@@ -440,16 +439,9 @@ tools/catalog-mirror.py          makes the vetted catalog's mirror on a machine 
     official/                    one folder per shipped toolchain (a colon in its name a hyphen), its bbtool.json carrying the recipe config/toolchains.json has under shipped, and the icon its row names where it names one (a copy of the file under config/pack-icons)
     agents/                      one folder per coding agent, its bbtool.json carrying the adapter agents.py's table has under agent, and its maker's icon where the manifest names one (config/pack-icons/README.md keeps its record)
     services/                    one folder per deployed thing of AerieOS's that is a pack: the model router, its service block and its config block, what its Installed row asks for per node
-apps/                            the companions a person installs: the phone app, the editor extension and the
-                                 Windows companion, each released by its own workflow and offered as a card in the Library
+apps/                            the companions a person installs: the phone app and the Windows companion,
+                                 each released by its own workflow and offered as a card in the Library
   android/                         the companion app: api-surface.json is its contract with the dashboard, each field's type pinned, app/ the Kotlin, gradle/verification-metadata.xml the sha256 of every file its release build resolves
-  vscode/                          AerieOS for VS Code: plain JavaScript, no build step and no dependencies
-    package.json                   the extension's manifest: its commands, its settings, and aerieosApi, the Files API it speaks
-    extension.js                   the editor's file system, the sign-in, open project, search and the session's terminal
-    lib/client.js                  the controller as the extension speaks to it: sign-in as a device of the person's, the Files API, /term
-    lib/ws.js                      a websocket client in Node's own modules, for the terminal
-    lib/term.js                    AerieOS's own terminal on /termws, from VS Code: the frames the dashboard's dock speaks
-    README.md                      what VS Code shows on the extension's page: setting it up, installing and using it
   windows/                         the Windows companion app: a person's machine keeping a project's folder in step through the device door
     README.md                      what it does, signing in, picking a project and a folder, building it
     bbcompanion/__init__.py        the package: what the app is
@@ -576,7 +568,6 @@ test/agent-packs/                the coding agents' packs a test is handed (AERI
 tools/american-spelling.sh       the house rule spelling's check: no British spelling on a line this branch adds
 tools/upgrade-snapshot.py        a lived-in /config made by this tree's controller through its API, written to scripts/dashboard/test/upgrade/VERSION/ for the upgrade suite, one taken at an older state kept beside it as VERSION-stateN; a release runs it
 tools/upgrade-image.sh           the built image started on each release snapshot of /config through its own entrypoint: it answers, the stamp is the image's state, a copy was taken, the owner signs in (the image workflow's upgrade job)
-tools/vscode-vsix.py             packages apps/vscode/ as a .vsix with python's zipfile, AerieOS's version inside
 tools/companion-build.py         builds the Windows companion as one .pyz with the four agent modules its sync is
 tools/app-schemes.py             writes the Android app's twelve color schemes, both halves, from the design record (aerie design json | tools/app-schemes.py)
 pyrightconfig.json               how pyright (the pyright-lsp plugin, or the CLI) reads this repo: each directory's imports and Python
@@ -640,7 +631,7 @@ docs/design-language.md          what the dashboard's surfaces owe each other: h
   lint.yml                       aerie lint itself with nothing skipped, and the unit tier, on a pull request and before a release's tag publishes, on this runner; the root tier beside them, in a container on a hosted one
   dashboard.yml                  the dashboard's browser suites, on a pull request that changes what they test and before a release's tag publishes, on this runner
   android-app.yml                the companion app's build: on a push to main that touches it, as a job of a tag's run (the unsigned APK handed to the controller to sign), or by hand
-  companion-app.yml              the Windows companion's .exe, the .pyz and the VS Code extension: as a job of a tag's run, its files attested and handed to that run's last job, or by hand for a release that exists, attached to it
+  companion-app.yml              the Windows companion's .exe and the .pyz: as a job of a tag's run, its files attested and handed to that run's last job, or by hand for a release that exists, attached to it
   release-rehearsal.yml          every step a release's tag runs and every check it is held to, on a branch by hand or aerie version rehearse, publishing nothing, with the tag's own tools: the agent signed with a key made in the job, the container image built with it, pushed nowhere, started on each release's /config and its root tier run, the bundle packed and the notes written; and the seal's steps dry, with a key made in the job, the Android app among the files, signed with a key of the job's and held to it by the runner's apksigner
   runner-smoke-test.yml          proves this runner picks up jobs, carries its toolchain and cannot see the shielded PAT (manual)
 ```

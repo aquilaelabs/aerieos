@@ -1,8 +1,7 @@
 'use strict';
-// A websocket client in plain Node, for the terminal (RFC 6455, the client's
-// half): the extension carries no dependencies and no build step, and the
-// Node inside VS Code's extension host has no WebSocket of its own on every
-// version the extension supports.
+// A websocket client in plain Node (RFC 6455, the client's half), for the
+// suites that open a terminal on /termws as the page does: headers of the
+// suite's own on the upgrade, which a browser's WebSocket cannot send.
 const http = require('http');
 const https = require('https');
 const crypto = require('crypto');

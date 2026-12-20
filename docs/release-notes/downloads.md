@@ -9,7 +9,6 @@
 | `aerieos-app-@VER@.apk` | The Android app: your AerieOS on your phone, its spaces, approvals and notifications. |
 | `aerieos-companion-@VER@.exe` | The desktop companion for Windows: a space's files kept in a folder on your computer, and the computer lent to a space's sessions. |
 | `aerieos-companion-@VER@.pyz` | The same companion run with Python, on Linux, a Mac or Windows. |
-| `aerieos-vscode-@VER@.vsix` | The VS Code extension: a space's files and sessions in your editor. |
 | `aerieos-image-@VER@.digest` | One line naming this release's container image by its digest, `ghcr.io/@REPO@@sha256:...`: what `docker pull` takes to run exactly this release. |
 | `SHA256SUMS`, `SHA256SUMS.sig` | The list of this release's files with the checksum of each, and its signature: what every AerieOS install checks a file it takes against. Nothing to install. |
 | `*.sha256` | The checksum of the file of the same name, to check a download; nothing to install. |

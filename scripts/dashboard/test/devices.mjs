@@ -245,11 +245,11 @@ await section("the apps this controller offers, from its release", async () => {
     return [{ name, browser_download_url: `file://${rel}/${name}` },
             { name: `${name}.sha256`, browser_download_url: `file://${rel}/${name}.sha256` }];
   };
-  const assets = [...asset('aerieos-app-0.4.0.apk', 'an apk'), ...asset('aerieos-vscode-0.4.0.vsix', 'a vsix'),
+  const assets = [...asset('aerieos-app-0.4.0.apk', 'an apk'),
                   ...asset('aerieos-companion-0.4.0.exe', 'an exe'), ...asset('aerieos-companion-0.4.0.pyz', 'a pyz', '0'.repeat(64))];
   // ...and its list of files, by their own bytes, signed by the key this
   // world names (run.sh): an install that names no signer takes nothing.
-  const files = { 'aerieos-app-0.4.0.apk': 'an apk', 'aerieos-vscode-0.4.0.vsix': 'a vsix',
+  const files = { 'aerieos-app-0.4.0.apk': 'an apk',
                   'aerieos-companion-0.4.0.exe': 'an exe', 'aerieos-companion-0.4.0.pyz': 'a pyz' };
   writeFileSync(`${rel}/SHA256SUMS`, Object.entries(files).map(([n, b]) => `${createHash('sha256').update(b).digest('hex')}  ${n}\n`).join(''));
   rmSync(`${rel}/SHA256SUMS.sig`, { force: true });
@@ -257,14 +257,14 @@ await section("the apps this controller offers, from its release", async () => {
   assets.push({ name: 'SHA256SUMS', browser_download_url: `file://${rel}/SHA256SUMS` },
               { name: 'SHA256SUMS.sig', browser_download_url: `file://${rel}/SHA256SUMS.sig` });
   writeFileSync(`${DIR}/releases.json`, JSON.stringify([{ tag_name: 'v0.5.0', assets: [] }, { tag_name: 'v0.4.0', assets }]));
-  // The companion and the extension are dev features:
+  // The companion is a dev feature:
   // on for this block, and checked gone with them off at its end.
   await admin('/api/settings', { set: { offer_unvetted: true } });
   const started = await admin('/api/apps', { action: 'check' });
   let v = null;
   await until(async () => { v = await (await fetch(`${base}/api/apps`, { headers: ADMIN })).json(); return !v.checking && v.checked; }, 10000, 250);
   const by = Object.fromEntries((v.apps || []).map(x => [x.name, x]));
-  ok(started.ok && v.release === 'v0.4.0' && v.matched && by.android?.files.length === 1 && by.vscode?.files.length === 1,
+  ok(started.ok && v.release === 'v0.4.0' && v.matched && by.android?.files.length === 1,
      `Check for updates fetches each offered app from the release matching this controller (${v.release}, ${JSON.stringify((v.apps || []).map(x => [x.name, x.files.length]))})`);
   ok(by.companion?.files.map(f => f.file).join() === 'aerieos-companion-0.4.0.exe' && /does not match its sha256/.test(v.problem || ''),
      `...and keeps none that does not match its sha256, saying so (${v.problem})`);
@@ -286,20 +286,20 @@ await section("the apps this controller offers, from its release", async () => {
   ok(old.status === 426 && oldJ.update && /update the app/.test(oldJ.error || ''),
      `an app from before the door's window is told to update, not half served (${old.status}: ${oldJ.error})`);
   // A switch moved is looked at at once: what is off goes.
-  const off = await admin('/api/settings', { set: { apps_vscode: false } });
+  const off = await admin('/api/settings', { set: { apps_android: false } });
   // Waited for by what is checked: the look the switch starts is another
   // thread's, and "not checking" was also true in the moment before it began,
   // with the app still held (seen once under a whole run's load, 15 Nov).
   await until(async () => {
     v = await (await fetch(`${base}/api/apps`, { headers: ADMIN })).json();
-    const a = (v.apps || []).find(x => x.name === 'vscode');
+    const a = (v.apps || []).find(x => x.name === 'android');
     return !v.checking && !a?.offered && !a?.files.length;
   }, 15000, 250);
-  const vs = (v.apps || []).find(x => x.name === 'vscode');
-  const gone = await fetch(`${base}/apps/vscode/aerieos-vscode-0.4.0.vsix`, { headers: PERSON });
+  const vs = (v.apps || []).find(x => x.name === 'android');
+  const gone = await fetch(`${base}/apps/android/aerieos-app-0.4.0.apk`, { headers: PERSON });
   ok(!vs?.offered && !vs?.files.length && gone.status === 404,
      `an app switched off is no longer held or served (${JSON.stringify(off).slice(0, 60)}; ${gone.status})`);
-  await admin('/api/settings', { set: { apps_vscode: true } });
+  await admin('/api/settings', { set: { apps_android: true } });
   await admin('/api/settings', { set: { offer_unvetted: false } });
   const plain = await (await fetch(`${base}/api/apps`, { headers: ADMIN })).json();
   const hidden = await fetch(`${base}/apps/companion/aerieos-companion-0.4.0.exe`, { headers: PERSON });
@@ -310,7 +310,7 @@ await section("the apps this controller offers, from its release", async () => {
 // ---- the bell's asks, answered from a PC's notification ---------------------------------
 // What waits on the PC's person and nothing more: a root ask from a user's
 // session goes to the administrators, so an administrator's PC lists it and
-// answers it, a user's PC sees none, and an editor's token answers none.
+// answers it, a user's PC sees none, and a phone's token answers none here.
 await section("the bell's asks, answered from a PC's notification", async () => {
   // A root ask is about a machine: alpha bound to the harness's sandbox node for it.
   const sandbox = ((await (await fetch(`${base}/api/v1/nodes`, { headers: ADMIN })).json()).nodes || []).find(n => n.name === 'sandbox');
@@ -332,8 +332,8 @@ await section("the bell's asks, answered from a PC's notification", async () => 
     body: JSON.stringify({ action: 'outcome', id: asked.id }) }).then(r => r.json());
   ok(refused.status === 400 && denied.status === 200 && denied.ok && outcome.state === 'denied',
      `a user's PC cannot allow it, and the administrator's denies it from the door (${refused.status} ${denied.status} ${outcome.state})`);
-  const ed = await dev('', 'signin', { username: 'dv.rw', password: people['dv.rw'], name: 'AN-EDITOR', kind: 'editor' });
-  ok((await dev(ed.token, 'asks', {})).status === 403, "an editor's token answers none of the bell's asks");
+  const ph = await dev('', 'signin', { username: 'dv.rw', password: people['dv.rw'], name: 'A-PHONE', kind: 'phone' });
+  ok((await dev(ph.token, 'asks', {})).status === 403, "a phone's token answers none of the bell's asks through this door");
   await admin('/api/prefs', { project: 'alpha', node: '' });
 });
 

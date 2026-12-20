@@ -124,8 +124,7 @@ PRE_TAG = re.compile(r"v\d+\.\d+\.\d+-[a-z][a-z0-9]*\.\d+")
 WORKFLOWS = {
     "build-image.yml": ("aerieos-controller-*.tar.gz", "aerieos-os-*.iso", "aerieos-os-*.stick.raw.xz",
                         "aerieos-image-*.digest"),
-    "companion-app.yml": ("aerieos-companion-*.exe", "aerieos-usb-maker-*.exe", "aerieos-companion-*.pyz",
-                          "aerieos-vscode-*.vsix"),
+    "companion-app.yml": ("aerieos-companion-*.exe", "aerieos-usb-maker-*.exe", "aerieos-companion-*.pyz"),
 }
 LISTS = ("SHA256SUMS", "SHA256SUMS.sig")
 # How often a release that is not whole yet is looked at again, in seconds.

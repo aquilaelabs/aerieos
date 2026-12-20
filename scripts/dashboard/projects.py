@@ -2834,8 +2834,7 @@ def _here(name):
 
 def app_flags(name, uid):
     """What an app's project list says of a project's archive and lock:
-    the Windows companion's device door and the VS Code extension's
-    Files API, which carry neither otherwise. `locked_why` is the refusal
+    the Windows companion's device door, which carries neither otherwise. `locked_why` is the refusal
     when the lock holds this account out, "" when it does not."""
     held = locked_out(name, uid)
     return {"archived": _key(name) in set(load_archived(uid)), "locked": _key(name) in load_locks(),

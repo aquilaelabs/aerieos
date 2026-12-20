@@ -363,7 +363,6 @@ function devHow(name){
   const at = `<code>${esc(location.origin)}</code>`;
   return {
     android: `Install it, open it and sign in at ${at} with your name and password.`,
-    vscode: `In VS Code: Extensions, the ⋯ menu, Install from VSIX; then AerieOS: Connect, at ${at}.`,
     companion: `Run it, sign in at ${at} with your name and password, and pick a space and a folder.`,
   }[name] || "";
 }

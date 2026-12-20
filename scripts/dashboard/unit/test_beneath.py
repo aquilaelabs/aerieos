@@ -1,9 +1,8 @@
 """A write held inside a folder its caller names (beneath.py): a link that
 stays inside is followed, one that leads out is refused however it is
 spelled, and the file is made and renamed in the folder the walk ended in;
-and the three writers into a space's tree that go through it: a snapshot's
-restore, a job's upload into dist, the editor's save."""
-import base64
+and the writers into a space's tree that go through it: a snapshot's
+restore and a job's upload into dist."""
 import io
 import os
 import shutil
@@ -14,7 +13,6 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import beneath    # noqa: E402
-import files      # noqa: E402
 import paths      # noqa: E402
 import snapshots  # noqa: E402
 import workspace  # noqa: E402
@@ -123,7 +121,6 @@ class Writers(Tree):
         was = workspace.WORKSPACE, workspace.SNAPS
         workspace.configure(workspace=self.ws, state=self.tmp / "state")
         self.addCleanup(lambda: workspace.__dict__.update(WORKSPACE=was[0], SNAPS=was[1]))
-        files.configure(workspace=self.ws, audit=None)
 
     def test_a_restore_writes_nothing_through_a_folder_that_became_a_link_out(self):
         day = snapshots.take("alpha")["day"]
@@ -159,26 +156,6 @@ class Writers(Tree):
         r = workspace.artifact_put(job, "x.apk", io.BytesIO(b"apk"), 3)
         self.assertEqual(r.get("error"), "the space's dist leads outside the space, so nothing was written", r)
         self.nothing_outside()
-
-    def test_a_save_is_held_inside_the_space_as_it_is_written(self):
-        req = {"path": "src/a.py", "data": base64.b64encode(b"saved\n").decode(), "overwrite": True}
-        self.assertEqual(files.verb("write", "alpha", req, "rw", "ann")[1], 200)
-        self.assertEqual((self.root / "src" / "a.py").read_text(), "saved\n")
-        # The folder becomes a link out while the data is read, after the path was judged.
-        real = files._b64
-
-        def swapped(r):
-            raw = real(r)
-            os.rename(self.root / "src", self.root / "src.was")
-            os.symlink(self.outside, self.root / "src")
-            (self.outside / "a.py").write_text("theirs")
-            return raw
-        files._b64 = swapped
-        self.addCleanup(setattr, files, "_b64", real)
-        out, status = files.verb("write", "alpha", req, "rw", "ann")
-        self.assertEqual((status, out.get("error")), (403, "that path leads outside the space"), out)
-        self.assertEqual((self.outside / "a.py").read_text(), "theirs")
-        self.assertEqual(sorted(p.name for p in self.outside.iterdir()), ["a.py"])
 
 
 if __name__ == "__main__":
