@@ -324,7 +324,11 @@ def view(project, may_set, asker=""):
         why = missing_why(node)
         if why:
             st = {"up": False, "why": why}
+    # Where it answers before the node has said so: the node's own address,
+    # so the section names the machine to connect to from the start.
+    n = _node(node)
     return {"missing": missing_why(node), "on": rec["on"], "editor": rec["editor"], "until": rec["until"],
+            "addr": str(n.get("addr") or ""), "node_name": str(n.get("name") or ""),
             "port": rec["port"] or free_port(project, node),
             "node": node, "people": people, "status": st, "may_set": bool(may_set), "span": SPAN,
             "two_factor": bool(asker) and mfa is not None and bool(mfa.enabled(asker))}
