@@ -331,7 +331,7 @@ def fill(c):
     c.call("/api/toolpacks", {"action": "add", "staged": staged.get("staged") or staged.get("id")})
     # A device signed in on the device door.
     dev = c.call("/api/v1/device/signin", {"username": "bea", "password": PEOPLE["bea"]["password"],
-                                           "name": "BEA-LAPTOP", "kind": "pc"})
+                                           "name": "BEA-TABLET", "kind": "phone"})
     if not dev.get("token"):
         raise SystemExit(f"the device did not sign in: {dev}")
 

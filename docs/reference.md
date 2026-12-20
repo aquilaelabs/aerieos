@@ -1030,7 +1030,7 @@ How a verb ends, by its exit code, so a script tells them apart unread:
              run, tests, jobs, node, nodes, logs, ci-log, diag, doctor, lint, git, forge,
              devapp, vm, k8s, schedule, emu, browser, capture, tool, toolchains, sign, gpu,
              proc, tidy, map, users, findings
-  session    container, phone, tool install, report, root, pc, preamble
+  session    container, phone, tool install, report, root, preamble
   internal   tests unit, tests root, tests lab, tests keep, tests probe, tests coverage,
              tests preflight, tests bisect, login, token, router-key, shell, ci-labels,
              dashboard, drift

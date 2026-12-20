@@ -46,7 +46,10 @@ for (const chunk of serverPy.slice(serverPy.indexOf('\nROUTES = ('), serverPy.in
 
 await section('the contract is every route a session reaches, and every caller of each', async () => {
   ok(routes.length >= 40, `the route record names the routes a session's token reaches (${routes.length})`);
-  const unpinned = routes.filter(r => !pins.endpoints.some(e => e.method === r.method && e.path === r.path)).map(r => `${r.method} ${r.path}`);
+  // A route kept only to refuse an earlier release's command is in the
+  // contract's dropped list, not its endpoints.
+  const dropped = r => (pins.dropped || []).some(d => d.startsWith(`endpoints: ${r.method} ${r.path} `));
+  const unpinned = routes.filter(r => !dropped(r) && !pins.endpoints.some(e => e.method === r.method && e.path === r.path)).map(r => `${r.method} ${r.path}`);
   const strange = pins.endpoints.filter(e => !routes.some(r => e.method === r.method && e.path === r.path)).map(nameOf);
   ok(unpinned.length === 0 && strange.length === 0,
      `every one of them is in the contract, and the contract names no other${unpinned.length ? ': not pinned ' + unpinned.join(', ') : ''}${strange.length ? ': no such route ' + strange.join(', ') : ''}`);

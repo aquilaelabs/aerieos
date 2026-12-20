@@ -37,7 +37,7 @@ JSON_FIELDS = {
     "model": "string", "effort": "string", "build": "string", "test": "string", "outputs": "array", "build_local": "boolean",
     "gitpol": "object", "forgepol": "object", "gate": "object", "overrides": "array",
     "devbuild": "string", "makevms": "string", "kube": "string", "installpacks": "string", "schedules": "string",
-    "report": "string", "sign": "string", "keys": "string", "release": "string", "pc": "string", "vm_caps": "object",
+    "report": "string", "sign": "string", "keys": "string", "release": "string", "vm_caps": "object",
     "tests_in": "string", "test_change": "string", "gpu": "string", "release_gate": "string",
     "capture_days": "number", "snapshot_days": "number", "dev_keep": "number",
     "files_table": "boolean", "files": "array", "log_from": "array", "diag": "boolean",

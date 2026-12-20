@@ -363,8 +363,6 @@ COPY nodes/unraid-vm.xml /opt/aerieos/nodes/unraid-vm.xml
 # bb-sandbox (embedded in it) when a system job needs a newer verb.
 COPY nodes/provision-linux.sh /opt/aerieos/nodes/provision-linux.sh
 COPY nodes/families/ /opt/aerieos/nodes/families/
-# ...and the Mac's, which the Enroll dialog fetches from here the same way.
-COPY nodes/provision-macos.sh /opt/aerieos/nodes/provision-macos.sh
 # The root helper that builds a session's view, in the bundle a node fetches;
 # its agent installs it (R35).
 COPY nodes/bb-session /opt/aerieos/nodes/bb-session

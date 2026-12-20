@@ -66,7 +66,6 @@ users public
 findings public
 report session
 root session
-pc session
 preamble session
 login internal
 token internal
