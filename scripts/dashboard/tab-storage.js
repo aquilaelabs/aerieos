@@ -423,9 +423,19 @@ function storagePools(n){
       ${p.said ? `<div class="sub dim">${esc(p.said)}</div>` : ""}</div>${admin && !why
         ? `<span class="acts"><button type="button" data-stpool="import" data-name="${esc(p.name)}"${p.elsewhere ? ` data-elsewhere="1"` : ""} title="imported as it is, never upgraded">${p.elsewhere ? "Import anyway" : "Import"}</button></span>` : ""}</div>`).join("");
   const importBox = found.length ? `<div class="field"><div class="hint">Found on the disks: an import keeps it as it is, so the system that made it can take it back; one never exported is imported with its name typed.</div><div class="rows">${importRows}</div></div>` : "";
-  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No pool yet${n.zfs ? ": the form below makes one" : ""}.</div>`}${importBox}${form}`;
+  // The old system's pools adopted here (a btrfs cache, a ZFS pool it
+  // made), each as it is mounted: theirs to release under The old
+  // system's disks, never this section's to scrub or destroy.
+  const own = ownMachine();
+  const adopted = own && own.id === n.node ? ((own.reported?.adopted || {}).mounts || [])
+    .filter(m => m.where && !/^\/mnt\/disk\d+$/.test(m.where) && !pools.some(p => p.name === String(m.where).split("/").pop())) : [];
+  const adoptedRows = adopted.map(m => `<div class="row stack2 stpooladopted" data-pooladopted="${esc(m.where)}"><div class="grow">
+      <div class="name">${esc(String(m.where).split("/").pop())} <span class="pill">${esc(m.fs || "pool")}</span>${m.mounted ? "" : ` <span class="pill warn">not mounted</span>`}</div>
+      <div class="sub dim">Adopted from the old system at ${esc(m.where)}${m.ro ? ", read only" : ""}: released with its disks under The old system's disks.</div></div></div>`).join("");
+  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows || adoptedRows ? `<div class="rows">${rows}${adoptedRows}</div>` : `<div class="empty">No pool yet${n.zfs ? ": the form below makes one" : ""}.</div>`}${importBox}${form}`;
   const sick = pools.filter(p => !["online", ""].includes(p.health)).length;
-  return docSection("storage", "pools", "Pools", pools.length ? `${pools.length}${sick ? `, ${sick} not online` : ""}` : "", body, {cls: sick ? "bad" : ""});
+  const count = pools.length + adopted.length;
+  return docSection("storage", "pools", "Pools", count ? `${count}${sick ? `, ${sick} not online` : ""}` : "", body, {cls: sick ? "bad" : ""});
 }
 function wireStoragePools(root, n){
   const enc = $("stPoolEncrypt"), keyF = $("stPoolKeyF");

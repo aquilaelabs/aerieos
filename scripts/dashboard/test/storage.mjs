@@ -476,6 +476,29 @@ await section("Check on the old system's disks answers in its section", async ()
      `...and when its job ends, the section says what it found, the job's lines with it (${got.said.slice(0, 200)})`);
   ok(got.toast.some(t => /^Checking the old system's disks: failed/.test(t)), `...and its toast follows the job to its end (${JSON.stringify(got.toast)})`);
 });
+// An adopted pool is a pool here: listed under Pools as it is mounted,
+// never "No pool yet" beside it, and none of Pools' own presses on it.
+await section("An adopted pool is listed under Pools", async () => {
+  const got = await page.evaluate(async () => {
+    const keepOwn = ownMachine, box = (storageList || []).find(x => x.name === 'diskbox'), was = { own: box.own, pools: box.pools };
+    ownMachine = () => ({ id: box.node, reported: { adopted: { mounts: [
+      { where: '/mnt/disk1', fs: 'xfs', mounted: true }, { where: '/mnt/cache', fs: 'btrfs', mounted: true }] } } });
+    const sect = () => document.querySelector('.storagetab details[data-sect="storage:pools"]');
+    const out = {};
+    try {
+      for (let i = 0; i < 30 && !sect()?.querySelector('[data-pooladopted]'); i++){
+        Object.assign(box, { own: true, pools: [] }); readMoved('storage'); drawPanes(); await new Promise(r => setTimeout(r, 100)); }
+      out.rows = [...(sect()?.querySelectorAll('[data-pooladopted]') || [])].map(r => r.textContent.replace(/\s+/g, ' ').trim());
+      out.empty = !!sect()?.querySelector('.empty');
+      out.status = sect()?.querySelector('summary')?.textContent.replace(/\s+/g, ' ').trim() || '';
+      out.presses = sect()?.querySelectorAll('[data-pooladopted] button').length ?? -1;
+    } finally { ownMachine = keepOwn; Object.assign(box, was); readMoved('storage'); drawPanes(); }
+    return out;
+  });
+  ok(got.rows.length === 1 && /^cache btrfs Adopted from the old system at \/mnt\/cache/.test(got.rows[0]) && !got.empty && got.presses === 0,
+     `an adopted btrfs pool is a row under Pools, a data disk is not, and no "No pool yet" beside it (${JSON.stringify(got)})`);
+  ok(/Pools\s*1/.test(got.status), `...and the section's count includes it (${got.status})`);
+});
 await api('/api/v1/nodes', { action: 'retire', id: minted.id });
 
 await done(browser);
