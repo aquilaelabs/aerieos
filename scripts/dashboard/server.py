@@ -359,7 +359,7 @@ MFA_FIELDS = """  <!--ERR-->
 # The page an account whose role requires a second factor meets before
 # anything else: the authenticator's QR and secret, its first code, the
 # recovery codes once; or a passkey where the browser can make one.
-SETUP_2FA_FIELDS = """  <p class="note">A role of yours, <b><!--NAME--></b>, requires a second factor. Scan the code with an authenticator app (or type the secret), then the code it shows.</p>
+SETUP_2FA_FIELDS = """  <p class="note">Signing in as <b><!--NAME--></b>: a role of yours requires a second factor. Scan the code with an authenticator app (or type the secret), then the code it shows.</p>
   <div id="qr" class="qr"></div>
   <p class="note" id="sec"></p>
   <label for="c">Code</label>
@@ -1834,7 +1834,10 @@ def _att_words(a):
     if k == "room":
         return (f"{node} is running short of room", "; ".join(str(x) for x in (a.get("parts") or a.get("short") or [])))
     if k == "two-factor":
-        return ("A role of yours requires two-factor sign-in" if a.get("required") else "Turn on two-factor sign-in", "")
+        # Where to do it, since a message sent elsewhere has no page under it.
+        return ("A role of yours requires two-factor sign-in" if a.get("required") else "Turn on two-factor sign-in",
+                "on your Profile, Two-factor sign-in: an authenticator app or a passkey"
+                + (", before your next sign-in reaches anything else" if a.get("required") else ", so a password alone does not sign in as you"))
     if k == "token-read":
         return (f"A sign-in on {node} was read", f"{a.get('comm') or 'a process'} opened it")
     if k == "node-refused":
@@ -2822,12 +2825,19 @@ def _chat_summary(who, ps):
         return {}
     store = users.load()["users"]
     mine = (who or {}).get("name", "")
-    others = [u.get("uid") for n, u in store.items()
-              if u.get("uid") and n != mine]
+    others = {u.get("uid"): n for n, u in store.items()
+              if u.get("uid") and n != mine}
     seen = users.prefs(who).get("chat_seen") or {}
+    # A conversation is keyed by the other's uid where it is kept, and by
+    # their name where the page draws it (its rows are data-who=NAME): the
+    # count is handed over by name, so the person's row wears its pill.
+    # What was said before this account existed is not news to it.
+    since = (store.get(mine) or {}).get("created") or 0
+    got = chat.unread(uid, list(others), [p["name"] for p in ps], seen, since=since)
+    unread = {("dm:" + others.get(k[3:], k[3:]) if k.startswith("dm:") else k): n for k, n in got.items()}
     return {"online": [n for n in chat.online(_polls) if n != mine],
             "rev": chat.rev(),
-            "unread": chat.unread(uid, others, [p["name"] for p in ps], seen),
+            "unread": unread,
             # Everybody, not only who is here: a message waiting for somebody
             # who is away is most of what a history is for.
             "people": sorted(n for n in store if n != mine),
@@ -7755,8 +7765,10 @@ class Handler(BaseHTTPRequestHandler):
         cookies = [f"bb_session={make_token(u, self._mint_lid(u))}; Path=/; Max-Age={SESSION_DAYS * 86400}; HttpOnly; SameSite=Strict{sec}",
                    "bb_mfa=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"]
         if remember:
-            ua = re.sub(r"[^\w ./();,:-]", "", self.headers.get("User-Agent", ""))[:80]
-            tid, _ = mfa.trust_add(u["uid"], ua or "a browser")
+            # Named as Profile's sign-ins are, "Firefox on Linux", so the
+            # list of remembered browsers tells them apart in a person's words
+            # rather than as the raw User-Agent cut at 80 characters.
+            tid, _ = mfa.trust_add(u["uid"], logins.browser_words(self.headers.get("User-Agent", "")))
             cookies.append(f"bb_trust={purpose_token(u, 'trust', mfa.TRUST_DAYS * 86400, tid)}; Path=/; "
                            f"Max-Age={mfa.TRUST_DAYS * 86400}; HttpOnly; SameSite=Strict{sec}")
         body = json.dumps({"ok": True, "next": nxt}).encode() if json_answer else b""
@@ -16545,10 +16557,17 @@ def wire():
          pack_runner=lambda project, held, by: toolchains.session_do(
              held, f"user:{by} (for session:{project})", pack_by=f"session:{project} (allowed by {by})", may_root=True))
     give(devapp, nginx_routes=lambda nid: nginxproxy.record(nid).get("routes") or [])
+    # The scanners read trees: a repository, or a space with none (its
+    # folder). A space of repositories is its repositories, scanned each
+    # under its own name, so its key (hello-2 beside the repository hello)
+    # is never listed as a tree of its own.
+    def scanned(names):
+        return [p for p in names if not (repos.registry.is_repos(p) and repos.members(p))]
     scanners.configure(state=STATE, write_json=write_json, node_list=nodes.node_list,
                        node_name=lambda nid: (nodes.node(nid) or {}).get("name") or nid,
-                       project_nodes=lambda: nodes.project_nodes() if nodes.project_nodes else {},
-                       project_names=lambda: list(prefs.all_projects(WORKSPACE)),
+                       project_nodes=lambda: {p: nid for p, nid in (nodes.project_nodes() if nodes.project_nodes else {}).items()
+                                              if p in scanned([p])},
+                       project_names=lambda: scanned(list(prefs.all_projects(WORKSPACE))),
                        job_add=nodes.job_add, job_state=_job_state,
                        next_after=schedules.next_after, cron_words=schedules.words)
     give(findings, STATE_REPORTS=scanners.report_files)

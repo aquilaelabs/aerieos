@@ -226,6 +226,11 @@ async function refresh(){
     // A role of this account requires a second factor it has not set up:
     // the setup page before anything else.
     if (r.status === 403 && (await r.clone().json().catch(() => ({}))).two_factor_setup){ location.href = "/login/setup"; return; }
+    // Kept out while the owner works (maintenance mode): not a restart and
+    // not a failure. Said as what it is, the page left as it was, and
+    // asked again on the ordinary clock, so it is back by itself once
+    // maintenance ends; the cookie is kept, as the sign-in page says.
+    if (r.status === 503 && (await r.clone().json().catch(() => ({}))).maintenance){ maintAway(); return; }
     if (!r.ok) throw new Error("HTTP " + r.status);
     const got = await r.json();
     // An action's own answer was adopted while this poll was out: this
@@ -733,6 +738,15 @@ function awayQuiet(on){
     const band = $("awayBand");
     if (band){ band.hidden = true; band.textContent = ""; }
   }
+}
+// Kept out by maintenance mode: the calm look, with its own words and no
+// count of seconds, since it lasts as long as the owner's work does.
+function maintAway(){
+  awayQuiet(true);
+  const band = $("awayBand");
+  if (!band) return;
+  band.textContent = "AerieOS is down for maintenance: only its owner can use it until it is over. This page carries on where it is when it ends.";
+  band.hidden = false;
 }
 // Back: the reads land again, or the page starts over on a new run.
 function awayEnd(){

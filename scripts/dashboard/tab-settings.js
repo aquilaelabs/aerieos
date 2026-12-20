@@ -1453,7 +1453,13 @@ function wireSettingsSections(el){
       box.querySelectorAll("[data-set]").forEach(i => {
         // A secret left empty is left as it is; its tick takes it off.
         if (i.dataset.secret && !i.value.trim()) return;
-        set[i.dataset.set] = i.type === "checkbox" ? i.checked : i.dataset.num ? Number(i.value) : i.value.trim();
+        const v = i.type === "checkbox" ? i.checked : i.dataset.num ? Number(i.value) : i.value.trim();
+        // A field still at its default, untouched, is not written: an Apply
+        // for one field in the group pinned every other at the default's
+        // value, so a later default no longer reached it.
+        const was = state?.settings?.settings?.[i.dataset.set];
+        if (was?.source === "default" && String(was.value ?? "") === String(v)) return;
+        set[i.dataset.set] = v;
       });
       box.querySelectorAll("[data-clear]:checked").forEach(i => { set[i.dataset.clear] = ""; });
       busy(btn, "Applying");
@@ -1468,6 +1474,10 @@ function wireSettingsSections(el){
         }
         if (j.error) return notify(j.error, true);
         box.querySelectorAll("[data-set]").forEach(i => { delete settingsDraft[i.id]; });
+        // A secret once saved is sealed and never shown again: its field is
+        // emptied, so it is not held in the page nor sent again with the
+        // group's next Apply (it kept the typed password, masked).
+        box.querySelectorAll("[data-set][data-secret]").forEach(i => { i.value = ""; });
         // What the tunnel did with it: the record and rules written,
         // or why not, said here rather than only on the next poll's line.
         if (j.published?.error) notify(`saved; Cloudflare: ${j.published.error}`, true);
