@@ -79,7 +79,7 @@ and moves `:dev`, and for a stable release `:latest` and `:0.9` too.
 AerieOS's own dev builds are published by CI, not by a press, and in two
 runs. The tag's own run builds every file it can, attests each one, and
 its last job makes the draft with them: the controller bundle, the OS
-image and the stick's, the companion's files, and one line naming the
+image and the stick's, the USB Maker's .exe, and one line naming the
 container image the tag pushed by its digest (`aerieos-image-VER.digest`).
 The Android app is not among them: that run hands it over unsigned, and the
 controller signs it with the app's own key and attaches it afterwards,
@@ -195,7 +195,7 @@ the widest of them leaves it:
   `windows-signing`: **Deployment branches and tags**, Selected branches
   and tags, the tag pattern `v*`; then add `AERIE_WIN_CERT_PFX_B64` and
   `AERIE_WIN_CERT_PASSWORD` as its secrets and delete any repository secrets
-  of those names. The companion's Windows job names the environment on a
+  of those names. The USB Maker's Windows job names the environment on a
   tag's ref alone, so a run by hand from a branch, a rehearsal, and a
   branch that rewrites the workflow to name it are handed no certificate
   and build the `.exe` unsigned. A repository secret of either name would

@@ -9427,7 +9427,7 @@ class Handler(BaseHTTPRequestHandler):
     def _get_tls(self):
         """GET /api/tls: what the dashboard is served over (tls.status), for
         an account that reads the controller; with download=1 the
-        certificate itself, for a phone or the companion to pin."""
+        certificate itself, for a phone to pin."""
         if self._refused("controller-read"):
             return
         q = self._q()
@@ -11376,13 +11376,11 @@ class Handler(BaseHTTPRequestHandler):
         if NODES_DOWN:
             return self._nodes_down()
         verb = self.path.split("?")[0][len("/api/v1/device/"):]
-        q = self._q()
         if self._feature_off(self.command, "/api/v1/device/" + verb):
             return None
         # An app from before a break in the door is told so, whatever it
-        # asked; except where it asks what to update to.
-        if ((why := devices.door_refused(self.headers.get("X-BB-Door"), self.headers.get("X-BB-App")))
-                and verb not in ("apps", "app-file")):
+        # asked.
+        if (why := devices.door_refused(self.headers.get("X-BB-Door"), self.headers.get("X-BB-App"))):
             return self._json({"error": why, "update": True}, 426)
         if verb == "signin":
             if self.command != "POST":
@@ -11421,14 +11419,9 @@ class Handler(BaseHTTPRequestHandler):
         hdr = self.headers.get("Authorization", "")
         auth = devices.authenticate(hdr[7:]) if hdr.startswith("Bearer ") else {"error": "no token"}
         # A phone or a PC signed in as somebody else waits out maintenance
-        # mode; what to update to is still answered.
-        if verb not in ("apps", "app-file") and not auth.get("error") and kept_out(auth.get("account")):
+        # mode.
+        if not auth.get("error") and kept_out(auth.get("account")):
             return self._json({"error": MAINTENANCE_SAID, "maintenance": True}, 503)
-        if verb in ("sync-file", "sync-tar", "app-file"):
-            got, status = devices.file_verb(verb, auth, q)
-            return self._send_file(got) if status == 200 else self._json(got, status)
-        if verb == "sync-put":
-            return self._json(*devices.put(auth, q, self.rfile, self._content_length(bad=0)))
         if self.command != "POST":
             return self._json({"error": "POST"}, 405)
         req = self._read_json()
@@ -16793,11 +16786,7 @@ def wire():
     diag.configure(image_stamp=image_stamp, uptime=uptime, doctor_payload=doctor.payload,
                    settings=settings, nodes=nodes, db=db, log_dir=logs.log_dir,
                    plugins=plugins, users=users, reports=reports, state_dir=lambda: STATE, tunnel=tunnel)
-    devices.configure(users=users.load, access=lambda acct, p: ftp.access_for(acct, p, "editor"),
-                      unlock=lambda uid, key: (unlocks.unlock(uid, unlocks.secret_from_hex(key)) if unlocks.secret_from_hex(key)
-                                               else {"error": "the key is 64 hex characters"}),
-                      projects=lambda acct: project_names(acct),
-                      flags=lambda acct, p: projects.app_flags(p, users.uid_of(acct)))
+    devices.configure(users=users.load)
     profiletab.configure(devices=devices, logins=logins, reach=reach, mfa=mfa, audit=db.audit,
                          two_factor_required=lambda u: roles.two_factor_required(u),
                          smb_shares=lambda uid: None if NODES_DOWN else nodes.smb_shares_for(uid))
@@ -16896,9 +16885,7 @@ def wire():
     apps.configure(state=STATE, version=lambda: image_stamp().get("version") or "",
                    setting=settings.get, write_json=write_json, audit=db.audit,
                    container=lambda: not BARE_METAL, registry_digest=imagecheck.remote_digest)
-    give(apps, unvetted_ok=channel.unvetted_ok)   # the Windows companion is a dev feature
-    devices.configure_apps(apps)
-    devices.configure_asks(phone, users.is_admin)
+    give(apps, unvetted_ok=channel.unvetted_ok)   # an app marked dev is offered with dev features on alone
 
 
 def main():

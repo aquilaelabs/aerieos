@@ -635,7 +635,7 @@ each with where it dials in from, when it was last seen and how it reaches
 the controller (this network, or the public hostname). Under them,
 two groups moved here out of Controller settings: **Connection** (http, or
 https with the install's own certificate or a Let's Encrypt one for the
-hostname; the certificate's fingerprint a phone or the companion pins, and
+hostname; the certificate's fingerprint a phone pins, and
 its download) and **Reach from outside** (the home tunnel the controller
 runs itself, with its setup steps). On a bare-metal install the machine's
 own ports, addresses and bridge are the Network section of its row on the Nodes page.

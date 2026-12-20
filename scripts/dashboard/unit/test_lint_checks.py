@@ -220,7 +220,7 @@ class Verdicts(unittest.TestCase):
         # item's or bug's number in a Markdown file or a text file under
         # docs/, the commands' samples and the changelog aside.
         os.makedirs(os.path.join(self.d, "scripts"))
-        os.makedirs(os.path.join(self.d, "apps", "windows"))
+        os.makedirs(os.path.join(self.d, "apps", "android"))
         self.put("README.md", "Run `aerie roadmap show R4`, or `aerie bug fix B7 B8 \"...\"`; N is R12 or 12.\n")
         self.put("docs/storage.md", "A cloud store (S3, R2 or B2) is a share. A step is R4.2.\n")
         self.put("docs/notes.txt", "plain words\n")
@@ -232,12 +232,12 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(rc, 0, said)
         self.put("docs/security.md", "Written before it ships (R158), so each step\nnames B340's line and R56.9.\n")
         self.put("docs/notes.txt", "see R90 step 12\n")
-        self.put("apps/windows/README.md", "the companion (R319)\n")
+        self.put("apps/android/README.md", "the phone app (R319)\n")
         self.git("add", "-A")
         rc, said = self.run_check("docids")
         self.assertEqual(rc, 1, said)
         for line in ("docs/security.md:1: R158 is a number of the notebook's", "docs/security.md:2: B340", "docs/security.md:2: R56.9",
-                     "docs/notes.txt:1: R90", "apps/windows/README.md:1: R319"):
+                     "docs/notes.txt:1: R90", "apps/android/README.md:1: R319"):
             self.assertIn(line, said)
         self.assertNotIn("CHANGELOG.md", said)
         self.assertEqual(checks.doc_ids_in("an R2 bucket, RFC 2119, #B12, a path/R12x and `R4`"), [])

@@ -54,6 +54,7 @@ class Devices(unittest.TestCase):
         left = sorted(r[0] for r in db.execute("SELECT kind FROM devices"))
         self.assertIn("phone", left)
         self.assertNotIn("editor", left)
+        self.assertNotIn("pc", left)
 
 
 if __name__ == "__main__":

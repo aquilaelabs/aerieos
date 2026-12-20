@@ -92,7 +92,7 @@ const PF_DEVICE_KIND = {pc: "PC", phone: "Phone", editor: "Editor"};
 // whose Disconnect asks for that account.
 function profileDevices(rows, of = ""){
   if (!rows.length) return of ? `<div class="hint">No device is signed in as ${esc(of)}.</div>`
-    : `<div class="empty">No device yet. The Windows companion signs in here with your name and password, and is listed for you to disconnect.</div>`;
+    : `<div class="empty">No device yet. The phone app signs in here with your name and password, and is listed for you to disconnect.</div>`;
   return tblWrap(PF_DEVICE_COLS, rows.map(d => `<div class="row" data-device="${esc(d.id)}">${tblLine(PF_DEVICE_COLS, [
     esc(d.name), esc(PF_DEVICE_KIND[d.kind] || d.kind), esc(d.seen ? ago(d.seen) : "never"),
     `<button type="button" class="caution" data-pfdevout="${esc(d.id)}"${of ? ` data-devof="${esc(of)}"` : ""}>Disconnect</button>`])}</div>`).join(""), "pfdevices");

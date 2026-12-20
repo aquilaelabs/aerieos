@@ -708,11 +708,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The apps a person installs (companion-app.yml) and the Android app
+  # The USB Maker (companion-app.yml) and the Android app
   # (android-app.yml), as jobs of this run (R206 step 1): the bundle's job
   # started each by name once it had made the release, so a tag's files came
   # from three runs that each looked for "the release", and a run that
-  # failed was nobody's to notice. The companion's files are handed to the
+  # failed was nobody's to notice. The USB Maker's .exe is handed to the
   # last job; the Android app's unsigned APK is handed to the controller,
   # which signs it and attaches it once the release is there (releasesign.py).
   apps:
@@ -847,7 +847,7 @@ jobs:
         with:
           name: aerieos-os
           path: out
-      # The bundle with the notes, and the companion's files: every artifact
+      # The bundle with the notes, and the USB Maker's .exe: every artifact
       # this run named release-*, into one folder.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0, pinned by commit (R206)
         with:

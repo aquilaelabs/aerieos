@@ -69,11 +69,9 @@ CALLERS = (
     ("the page", ("scripts/dashboard/*.js", "scripts/dashboard/*.html")),
     ("a session's command", ("scripts/aerie", "scripts/lib/*.py", "scripts/lib/*.sh", "scripts/dashboard/bb-*", "nodes/bb-*",
                              "scripts/agent/aerieos_agent/*.py")),
-    ("the Windows companion", ("apps/windows/bbcompanion/*.py",)),
 )
-SAID = {"page": "the page", "session": "a session's command", "android": "the phone app",
-        "companion": "the Windows companion", "public": "a person's own script"}
-ORDER = ("the page", "a session's command", "the phone app", "the Windows companion", "a person's own script")
+SAID = {"page": "the page", "session": "a session's command", "android": "the phone app", "public": "a person's own script"}
+ORDER = ("the page", "a session's command", "the phone app", "a person's own script")
 
 
 def sources():
@@ -128,8 +126,8 @@ def render():
              "`apps/android/api-surface.json`.",
              "",
              "Called by says who each route is for, read off the code that names its path: the page's own",
-             "scripts, the `aerie` command a session runs, the phone app's contract and the Windows",
-             "companion. A route none of them names says who it is for in the route record, and one that is",
+             "scripts, the `aerie` command a session runs and the phone app's contract.",
+             "A route none of them names says who it is for in the route record, and one that is",
              "nobody's fails `aerie lint`. A route only the page calls may change with the page, in the same",
              "release; one a session's command or an app calls is read by a copy that may be a release behind,",
              "so it only ever gains fields ([compatibility.md](compatibility.md)).", "",

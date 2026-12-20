@@ -2832,15 +2832,6 @@ def _here(name):
     return _key(name) in _projects_here()
 
 
-def app_flags(name, uid):
-    """What an app's project list says of a project's archive and lock:
-    the Windows companion's device door, which carries neither otherwise. `locked_why` is the refusal
-    when the lock holds this account out, "" when it does not."""
-    held = locked_out(name, uid)
-    return {"archived": _key(name) in set(load_archived(uid)), "locked": _key(name) in load_locks(),
-            "locked_why": (held or {}).get("error", "")}
-
-
 def lock_verb(name, on, by="", admin=False):
     """Lock or unlock a project, once the server has said who may and which
     kind: a name-checked write. The sessions it ends are the server's to

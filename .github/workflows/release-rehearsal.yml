@@ -20,7 +20,7 @@
 #   made with (tools/release-notes.sh, at a tag made in this checkout alone);
 # - the OS image built with the signed agent and booted (os-image.yml), the
 #   Android APK built on the hosted runner a tag builds it on
-#   (android-app.yml), and the companion's .pyz and .exe built
+#   (android-app.yml), and the USB Maker's .exe built
 #   (companion-app.yml);
 # - the three checks a tag is held to before anything is built to publish
 #   (R206): where a release of each kind may be cut from, said for this
@@ -520,7 +520,7 @@ jobs:
             echo "| The agent signed with a key made here, checked, and refused by the committed key | $SIGNATURE |"
             echo "| The container image built with it, started on each release's /config, its root tier run in it | $IMAGE |"
             echo "| Controller bundle, with the signature, and the release's notes | $BUNDLE |"
-            echo "| Companion (.pyz, .exe) | $APPS |"
+            echo "| USB Maker (.exe) | $APPS |"
             echo "| Android APK (signed by the controller after a release) | $ANDROID |"
             echo "| AerieOS (built and booted) | $APPLIANCE |"
             echo

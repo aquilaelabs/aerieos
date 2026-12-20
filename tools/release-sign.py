@@ -117,14 +117,14 @@ PRE_TAG = re.compile(r"v\d+\.\d+\.\d+-[a-z][a-z0-9]*\.\d+")
 # that is the called file, with the caller in the certificate's other
 # claims, as GitHub documents for reusable workflows. So the release
 # workflow is named for what its own jobs attest (the bundle, the ISO, the
-# stick's image, the container image's digest), and the companion workflow
-# it calls for what that one builds. Each file is held to its own row; a
+# stick's image, the container image's digest), and the companion-app.yml
+# workflow it calls for what that one builds (the USB Maker). Each file is held to its own row; a
 # file no row names is taken from any workflow here and from no other: a
 # workflow that comes to attest a release's file is named here first.
 WORKFLOWS = {
     "build-image.yml": ("aerieos-controller-*.tar.gz", "aerieos-os-*.iso", "aerieos-os-*.stick.raw.xz",
                         "aerieos-image-*.digest"),
-    "companion-app.yml": ("aerieos-companion-*.exe", "aerieos-usb-maker-*.exe", "aerieos-companion-*.pyz"),
+    "companion-app.yml": ("aerieos-usb-maker-*.exe",),
 }
 LISTS = ("SHA256SUMS", "SHA256SUMS.sig")
 # How often a release that is not whole yet is looked at again, in seconds.

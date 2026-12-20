@@ -82,8 +82,7 @@ def _feature(method, path, req):
         return "phone"
     if path == "/api/v1/device/signin":
         return "devices"
-    if path in ("/api/v1/device/apps", "/api/v1/device/app-file") or path.startswith("/api/apps") \
-            or path.startswith("/apps/"):
+    if path.startswith("/api/apps") or path.startswith("/apps/"):
         return "apps"
     if path == "/api/images" and method == "POST":
         return "image-updates"

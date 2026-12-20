@@ -114,7 +114,7 @@ class Signing(unittest.TestCase):
 
     def test_the_exe_s_signature_asks_more_than_one_timestamp_server(self):
         wf = read(".github", "workflows", "companion-app.yml")
-        m = re.search(r"for ts in ([^;\n]+); do\n\s+if \"\$signtool\" sign [^\n]*\\\n\s+//tr \"\$ts\" //td sha256 \"\$EXE\" \"\$USBEXE\"; then", wf)
+        m = re.search(r"for ts in ([^;\n]+); do\n\s+if \"\$signtool\" sign [^\n]*\\\n\s+//tr \"\$ts\" //td sha256 \"\$USBEXE\"; then", wf)
         self.assertTrue(m, "signtool is given each server in turn")
         servers = m.group(1).split()
         self.assertGreaterEqual(len(servers), 3)

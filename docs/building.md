@@ -559,7 +559,7 @@ build step, pushed nowhere, started on each release's `/config`
 (`tools/root-tier.sh`); the controller bundle packed by
 `tools/release-pack.sh` and the notes written by `tools/release-notes.sh`;
 the OS image built with the signed agent and booted; the Android app and
-the companion built. Its last job gathers what was
+the USB Maker built. Its last job gathers what was
 built as a tag's does, and its summary says which of the files the release
 must carry were built. What only a tag proves is said at the top of the
 workflow: the release environment's approval and key, the attestations,

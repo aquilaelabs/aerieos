@@ -33,7 +33,7 @@ INDEX = {"packs": [{"name": "ghidra", "url": "https://example.com/g", "commit": 
                    {"name": "gone", "url": "https://example.com/x", "commit": "f" * 40, "sha256": "0" * 64, "tier": "vetted", "withdrawn": True}]}
 COMP = {"apps": [{"name": "android", "title": "AerieOS for Android", "does": "the phone app", "offered": True, "version": "0.9.0",
                   "files": [{"file": "a.apk", "sha256": "1" * 64, "size": 1, "url": "/apps/a.apk"}]},
-                 {"name": "companion", "title": "Windows companion", "does": "the companion", "offered": True, "version": "", "absent": "0.9.0", "files": []},
+                 {"name": "desk", "title": "Desk app", "does": "an app not in this release", "offered": True, "version": "", "absent": "0.9.0", "files": []},
                  {"name": "other", "title": "Not offered", "does": "not offered here", "offered": False, "version": "", "files": []}]}
 
 
@@ -184,7 +184,7 @@ class Rows(unittest.TestCase):
         # ...and its compose with the blanks New container fills, sorted (step 2).
         self.assertIn("image: jellyfin/jellyfin:10.9", j["compose"])
         self.assertEqual(j["blanks"], ["DATA", "MEDIA", "PORT"])
-        a, v = self.by[("companion", "android")], self.by[("companion", "companion")]
+        a, v = self.by[("companion", "android")], self.by[("companion", "desk")]
         self.assertEqual((a["verb"], a["download"]["url"], a["version"]), ("download", "/apps/a.apk", "0.9.0"))
         self.assertEqual((v["verb"], v["absent"], v["download"]), ("", "0.9.0", None))
 

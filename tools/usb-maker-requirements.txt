@@ -1,8 +1,8 @@
-# What the companion's Windows build installs to make its two .exe with:
+# What the Windows build installs to make the USB Maker's .exe with:
 # PyInstaller and what it needs, each pinned to a version and every file
 # PyPI published for it held to its sha256. The job that runs this
-# (.github/workflows/companion-app.yml, build) signs the files with the
-# Windows code-signing certificate and attests them, and `pip install
+# (.github/workflows/companion-app.yml, build) signs the .exe with the
+# Windows code-signing certificate and attests it, and `pip install
 # pyinstaller` took whatever PyPI served that day into it. Installed with
 # --require-hashes and --only-binary :all:, so a file under another hash,
 # a package this list does not name, or a source build stops the install.

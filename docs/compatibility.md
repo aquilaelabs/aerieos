@@ -134,13 +134,12 @@ Three rules follow from that and are held on their own:
 
 ### The device door
 
-- **Who depends on it**: the Windows companion and anything else that
-  signs in as a device.
+- **Who depends on it**: the Android app, which signs in through it and
+  makes its terminal's cookie there, and a PC lent to a space.
 - **Versioned by**: `DOOR` and `DOOR_MIN` in `scripts/dashboard/devices.py`.
   An app below the minimum is answered 426 with what to update.
-- **Held by**: `scripts/dashboard/test/deviceapi.mjs` against
-  `scripts/dashboard/test/device-api.json` (every endpoint and field an app
-  reads), `scripts/dashboard/unit/test_app_compat.py`.
+- **Held by**: `scripts/dashboard/test/devices.mjs`,
+  `scripts/dashboard/unit/test_app_compat.py`.
 
 ### The phone app's API
 
@@ -171,7 +170,7 @@ Three rules follow from that and are held on their own:
 
 ### The contracts themselves
 
-- **Who depends on it**: every released app, extension and command: each
+- **Who depends on it**: every released app and command: each
   reads the controller by the contract its release carried.
 - **Versioned by**: the newest release's copies of
   `apps/android/api-surface.json`, `scripts/dashboard/test/device-api.json`

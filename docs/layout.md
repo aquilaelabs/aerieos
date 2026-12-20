@@ -376,7 +376,7 @@ scripts/
                                  what a run measured it costing
     notify.py                    getting a line into a running session, and knowing it landed
     signin.py                    each agent's sign-in and sign-out on one node, as jobs there
-    test/                        its Playwright suite: `aerie dashboard test`, isolated; catalog-apps.json in it is the two Docker apps its world offers, kept as from a made-up catalog since none is shipped; device-api.json in it pins what the released companion reads from the controller, each field's type, and deviceapi.mjs drives it; forms-baseline.json in it counts, per page file, the fields written outside formField, a number `aerie lint` lets fall and never rise
+    test/                        its Playwright suite: `aerie dashboard test`, isolated; catalog-apps.json in it is the two Docker apps its world offers, kept as from a made-up catalog since none is shipped; wsclient.cjs in it is a websocket client in Node's own modules, for the suites that open /termws; forms-baseline.json in it counts, per page file, the fields written outside formField, a number `aerie lint` lets fall and never rise
     unit/                        its python unit tier: `aerie tests unit`, the modules' rules without a server or a browser, run first by preflight (agentpkg.py loads the node agent for it; sdkstore.py is a store and a catalog of made-up rows for the installer's)
     roottier/                    the root tier: what the root agent and the root helpers do in a folder an account controls, with a link planted where root works, seen as root (world.py is what its modules stand on)
   agent/main.py                  the node agent's entry: runs the package beside it, and is the __main__.py of the zip a node runs
@@ -439,39 +439,9 @@ tools/catalog-mirror.py          makes the vetted catalog's mirror on a machine 
     official/                    one folder per shipped toolchain (a colon in its name a hyphen), its bbtool.json carrying the recipe config/toolchains.json has under shipped, and the icon its row names where it names one (a copy of the file under config/pack-icons)
     agents/                      one folder per coding agent, its bbtool.json carrying the adapter agents.py's table has under agent, and its maker's icon where the manifest names one (config/pack-icons/README.md keeps its record)
     services/                    one folder per deployed thing of AerieOS's that is a pack: the model router, its service block and its config block, what its Installed row asks for per node
-apps/                            the companions a person installs: the phone app and the Windows companion,
-                                 each released by its own workflow and offered as a card in the Library
+apps/                            the companion a person installs: the phone app, released by its own workflow
+                                 and offered as a card in the Library
   android/                         the companion app: api-surface.json is its contract with the dashboard, each field's type pinned, app/ the Kotlin, gradle/verification-metadata.xml the sha256 of every file its release build resolves
-  windows/                         the Windows companion app: a person's machine keeping a project's folder in step through the device door
-    README.md                      what it does, signing in, picking a project and a folder, building it
-    bbcompanion/__init__.py        the package: what the app is
-    bbcompanion/__main__.py        its command line (sign in, add, remove, run, sign out) and the packaged app's start
-    bbcompanion/core.py            the node agent's own sync on the device door: the projects picked, a long poll per project, what Windows cannot hold left out
-    bbcompanion/names.py           Windows' rules for a file's name: device names, a trailing dot or space, the refused characters, two names one by case
-    bbcompanion/creds.py           the device token in Windows' credential store, or a file only its owner reads elsewhere
-    bbcompanion/settings.py        the projects kept and their folders, the controller's address
-    bbcompanion/pc.py              this PC lent to a project: the verbs its person set up, run on a session's ask, the folder written as the project's path
-    bbcompanion/update.py          kept current by its controller: what it holds asked at start and daily, a newer copy checked and swapped in at the next start
-    bbcompanion/app.py             the window: sign in, the projects and each one's state, Add, Remove, Open folder, Conflicts
-    companion/Core/Core.csproj     the companion in .NET, its own work apart from any window, built for any system so its command line and tests run on Linux
-    companion/Core/Door.cs         the device door with this machine's token: a call, a download into a file, an upload, TLS held to the pin met at sign-in
-    companion/Core/DeviceDoor.cs   the spaces this machine holds (the picked ones it may read) and what comes down cut to the names Windows holds
-    companion/Core/Sync.cs         the node agent's sync spoken on the device door: the record each space keeps, the first copy, what comes down and what goes up, a conflict taken in
-    companion/Core/Companion.cs    one machine kept in step: the sync's loop, a long poll per space, what the PC lends, the bell's asks that wait on its person, a look for a newer app; and the sign-in
-    companion/Core/Update.cs       kept current by its controller: the newer .exe fetched, held to its sha256, the release's signed list and a signature, swapped in at the next start
-    companion/Core/Lender.cs       this PC lent to a space: the verbs its person set up, run on a session's ask, the folder written as the space's path
-    companion/Core/Creds.cs        the device token in Windows' credential store under the entry the Python app used, or a file only its owner reads elsewhere
-    companion/Core/Settings.cs     the spaces kept and their folders, the controller's address and pin, what is lent and the tool each space opens in, in the file the Python app kept
-    companion/Core/Names.cs        Windows' rules for a file's name, as names.py has them
-    companion/Core/Json.cs         a flag read as python writes one: a boolean or a database's 0 and 1
-    companion/Cli/Cli.csproj       the companion from a command line, the Python app's commands, which test/devices.mjs drives on Linux
-    companion/Cli/Program.cs       sign in, add, remove, run, update, lend, sign out
-    companion/App/App.csproj       the window and the tray on Windows, one self-contained .exe (WPF on .NET 10)
-    companion/App/app.manifest     run as the person, never elevated, sharp on every display
-    companion/App/Program.cs       its start: an update swapped in, one copy a person, the tray and the window
-    companion/App/Tray.cs          the notification area: the state in its tooltip, Windows' notifications, Open and Quit
-    companion/App/Toasts.cs        Windows' own notifications, with Allow and Deny where a bell ask is answered from one
-    companion/App/MainWindow.cs    the window: sign in, every space with its state, lock and archive, keep in a folder, stop, open folder, open in a tool, conflicts, a session's ask to use the PC
 nodes/bb-session                    the root helper that runs a session in a view of its own project; the agent installs it
 nodes/bb-netcut                     the root helper that runs a pack's install step as the job account in a view of its own (its folder alone writable, the home and the workspace out of sight), and with no network for a declared pack where that account cannot make the namespace itself; the agent installs it
 nodes/provision-linux.sh                  turns a Linux machine into a node (the Docker sandbox, the stores, the session half) and enrolls it; Debian, RHEL, Arch and SUSE families, Alpine, Void, Gentoo
@@ -544,7 +514,7 @@ tools/release-signers.py         writes config/release-signers' dev lines from c
 tools/release-rehearsed.sh       whether a release rehearsal's browser suites passed on the very commit a dev build's tag names, so the tag does not run them a second time; nothing for any other tag or where it cannot be read, and they run
 tools/release-place.sh           where a release may be cut from: a dev build on a commit that is on a branch tools/release-branches lists, a stable release or a candidate only on main (the tag's first check, and asked again by the default branch's copy in each job that holds the release key)
 tools/release-branches           the branches a release may be cut from, a name or a pattern a line: main, and a release's working branch
-tools/companion-requirements.txt PyInstaller and what it needs for the companion's Windows build, each pinned and every file held to its sha256
+tools/usb-maker-requirements.txt PyInstaller and what it needs for the USB Maker's Windows build, each pinned and every file held to its sha256
 tools/iso-screen-walk.py         the ISO installed from the machine's own screen in a VM, as a person does it: the screen photographed, the page pressed through with the keyboard, the machine restarted (the image workflow's check)
 tools/root-tier.sh               the root tier as root in a throwaway container of the controller's image: the image's own copy, or a checkout's with --tree (the lint workflow's root job, the image workflow's upgrade job)
 tools/release-attach.sh          one release per tag, found among the drafts and made once, each file uploaded to it by id: what a tag's last job makes the release with, what the seal attaches the signed list with and publishes a dev build by once it is whole, and what a job run again by hand attaches with
@@ -568,7 +538,6 @@ test/agent-packs/                the coding agents' packs a test is handed (AERI
 tools/american-spelling.sh       the house rule spelling's check: no British spelling on a line this branch adds
 tools/upgrade-snapshot.py        a lived-in /config made by this tree's controller through its API, written to scripts/dashboard/test/upgrade/VERSION/ for the upgrade suite, one taken at an older state kept beside it as VERSION-stateN; a release runs it
 tools/upgrade-image.sh           the built image started on each release snapshot of /config through its own entrypoint: it answers, the stamp is the image's state, a copy was taken, the owner signs in (the image workflow's upgrade job)
-tools/companion-build.py         builds the Windows companion as one .pyz with the four agent modules its sync is
 tools/app-schemes.py             writes the Android app's twelve color schemes, both halves, from the design record (aerie design json | tools/app-schemes.py)
 pyrightconfig.json               how pyright (the pyright-lsp plugin, or the CLI) reads this repo: each directory's imports and Python
                                  version, with the None checks off, since a module's configure() fills what it declares as None
@@ -631,7 +600,7 @@ docs/design-language.md          what the dashboard's surfaces owe each other: h
   lint.yml                       aerie lint itself with nothing skipped, and the unit tier, on a pull request and before a release's tag publishes, on this runner; the root tier beside them, in a container on a hosted one
   dashboard.yml                  the dashboard's browser suites, on a pull request that changes what they test and before a release's tag publishes, on this runner
   android-app.yml                the companion app's build: on a push to main that touches it, as a job of a tag's run (the unsigned APK handed to the controller to sign), or by hand
-  companion-app.yml              the Windows companion's .exe and the .pyz: as a job of a tag's run, its files attested and handed to that run's last job, or by hand for a release that exists, attached to it
+  companion-app.yml              the USB Maker's .exe: as a job of a tag's run, its file attested and handed to that run's last job, or by hand for a release that exists, attached to it
   release-rehearsal.yml          every step a release's tag runs and every check it is held to, on a branch by hand or aerie version rehearse, publishing nothing, with the tag's own tools: the agent signed with a key made in the job, the container image built with it, pushed nowhere, started on each release's /config and its root tier run, the bundle packed and the notes written; and the seal's steps dry, with a key made in the job, the Android app among the files, signed with a key of the job's and held to it by the runner's apksigner
   runner-smoke-test.yml          proves this runner picks up jobs, carries its toolchain and cannot see the shielded PAT (manual)
 ```

@@ -28,7 +28,7 @@ tab, Report a vulnerability.
 | **Root on the controller** | everything the controller can read, the install key included | nothing is kept from root on the running controller; this is the host's own trust (`docker exec`, the machine's console) |
 | **A copy of a disk** (a backup, a stolen drive, a copy of `/config`) | nothing | the sealed stores open without the install key (kept outside `/config`), the node's sealed sign-ins open without the controller, the signing keys and git tokens are ciphertext |
 | **Someone on the LAN** | nothing | changing what the agent channel carries, or opening a terminal, a file request or a VM's screen on a node: each is signed with that node's own key, and a request to a node's relay is taken once. Reading what the relay carries (a shell's keys and output, a file, a VM's screen): it crosses in TLS to a certificate the node made for itself and reported over its channel, the only one the controller takes there; a node that could not make one (it has neither Python's cryptography library nor `openssl`) has no terminal, file or screen opened on it, and its page says so. The page's own traffic is theirs to read where the dashboard is served over http (step 2 below), and so is the channel of a node whose row says it is over plain http ([a node's channel](#a-nodes-channel-to-its-controller)) |
-| **The page's own code** | drawing what the controller answers and asking it to act | holding a key: the page never holds a key (a key of a person's own is a passkey's or a companion's), keeps no secret in local or session storage, and under the CSP of step 4 runs no script it did not ship |
+| **The page's own code** | drawing what the controller answers and asking it to act | holding a key: the page never holds a key (a key of a person's own is a passkey's), keeps no secret in local or session storage, and under the CSP of step 4 runs no script it did not ship |
 
 ## What each store protects, and what it does not
 
@@ -76,8 +76,7 @@ seals those under derive from it.
   sealed again, nothing on the nodes moves).
 - Does not protect against: the owner, who holds the install key the
   account's key is sealed under. What closes this is a key of the person's
-  own, held by a passkey or the companion, which the controller cannot
-  open.
+  own, held by a passkey, which the controller cannot open.
 
 **A person's key store** (`account-secrets.json`: their git tokens, each
 sealed under their account's key; the space's `gitcreds/NAME` names
@@ -181,8 +180,7 @@ the Profile moves the store under a key the controller never holds: a
 passkey's PRF secret (the authenticator derives it and the page only relays
 it to the controller, over https and under the page's policy, for the one
 request that unlocks), or a key the person keeps (64 hex characters shown
-once; the Windows companion or a password manager holds it, and a device
-signed in as them may unlock with it through the device door). The
+once; a password manager holds it). The
 controller keeps the X25519 public half of what the person holds and the
 account key sealed to it; the account key is in its memory only while the
 person has unlocked, and `Lock`, a restart or the window's end forgets it.

@@ -38,20 +38,15 @@ await post('/api/settings', { set: { offer_unvetted: true } });
 await page.waitForFunction(() => !document.querySelector('#devtag')?.hidden, null, { timeout: 30000 });
 ok(await page.$eval('#devtag', e => e.textContent.trim() === 'dev'),
    '...and says dev once it is on, so two dashboards are never confused');
-// ...and each dev feature it offers says so where it is offered
-// (a page hid two of them with it off and nothing said
-// why): the dev app's card in the Library's For you and its switch,
-// never the Android app.
+// ...and what is no dev feature says nothing of dev with them on: the
+// Android app's card in the Library's For you and its switch.
 await page.evaluate(() => { openLibrary(); loadLibrary(); });
-await page.waitForSelector('.pane .doc.on .librarytab .lcard[data-lrow="companion:companion"]', { timeout: 15000 });
-const marked = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.pane .doc.on .librarytab .lcard[data-lrow^="companion:"]')]
-  .map(c => [c.dataset.lrow.slice('companion:'.length), !!c.querySelector('.lcmeta .pill.devmark')])));
+await page.waitForSelector('.pane .doc.on .librarytab .lcard[data-lrow="companion:android"]', { timeout: 15000 });
+const marked = await page.evaluate(() => !!document.querySelector('.pane .doc.on .librarytab .lcard[data-lrow="companion:android"] .lcmeta .pill.devmark'));
 await page.evaluate(() => openSettingsTab());
-await page.waitForSelector('.settingstab [data-set="apps_companion"]', { state: 'attached', timeout: 15000 });
-const switches = await page.evaluate(() => ['apps_android', 'apps_companion']
-  .map(k => !!document.querySelector(`.settingstab [data-set="${k}"]`)?.closest('label')?.querySelector('.pill.devmark')));
-ok(marked.companion && !marked.android && switches.join() === 'false,true',
-   `...and a dev feature says dev where it is offered: the companion's card and switch, not Android's (${JSON.stringify({ marked, switches })})`);
+await page.waitForSelector('.settingstab [data-set="apps_android"]', { state: 'attached', timeout: 15000 });
+const switched = await page.evaluate(() => !!document.querySelector('.settingstab [data-set="apps_android"]')?.closest('label')?.querySelector('.pill.devmark'));
+ok(!marked && !switched, `...and the Android app, no dev feature, says nothing of dev on its card or its switch (${JSON.stringify({ marked, switched })})`);
 await post('/api/settings', { set: { offer_unvetted: false } });
 await page.waitForFunction(() => document.querySelector('#devtag')?.hidden, null, { timeout: 30000 });
 // Reset AerieOS: a red verb at the foot of the tab behind a typed word,

@@ -1,10 +1,10 @@
 {
   "_": [
-    "What each released app reads from its controller, pinned (R79 step 8): per app, every",
-    "endpoint it calls, the method, the request fields it sends, and the response fields it reads",
-    "with their types. test/deviceapi.mjs drives each endpoint on this tree's controller and fails",
-    "when one is gone or a pinned field is missing or changes type; the Android app's own surface is",
-    "apps/android/api-surface.json, held the same way by test/appapi.mjs. Adding a field or an endpoint",
+    "What each released app reads from its controller, pinned: per app, every endpoint it calls,",
+    "the method, the request fields it sends, and the response fields it reads with their types.",
+    "The Android app's own surface is apps/android/api-surface.json, held by test/appapi.mjs, which",
+    "drives each endpoint on this tree's controller and fails when one is gone or a pinned field is",
+    "missing or changes type. The apps that left are named in dropped. Adding a field or an endpoint",
     "is always allowed. A field or endpoint may be removed only in the release after the apps that",
     "read it were changed to stop reading it, and the pin is updated in the same change as that",
     "removal, with a changelog line saying which app releases it leaves behind.",
@@ -18,51 +18,10 @@
       "suite": "appapi.mjs",
       "says": {"User-Agent": "AerieOS-app/VERSION api/TARGET_API"},
       "handshake": "GET /api/meta answers api (server.py APP_API) and api_min (APP_API_MIN); the app says plainly when the controller's is older or newer than its TARGET_API, and the controller refuses an app older than api_min with 426 and the way to update, on every route but /api/meta"
-    },
-    "companion": {
-      "source": "apps/windows/bbcompanion, with the agent's sync (scripts/agent/aerieos_agent/wssync.py) on the device door",
-      "says": {"Authorization": "Bearer bbd_...", "X-BB-Door": "the door it speaks (devices.DOOR)",
-               "X-BB-App": "companion/VERSION"},
-      "handshake": "the controller refuses a door older than devices.DOOR_MIN with 426 and the way to update; its projects and apps answers say door and door_min, and the app says plainly when the controller's door is older than its NEEDS_DOOR",
-      "endpoints": [
-        {"method": "POST", "path": "/api/v1/device/signin",
-         "sends": {"username": "string", "password": "string", "name": "string", "kind": "string"},
-         "reads": {"token": "string", "device": "object", "device.id": "string", "account": "string", "error?": "string"}},
-        {"method": "POST", "path": "/api/v1/device/projects", "sends": {},
-         "reads": {"door": "number", "door_min": "number", "projects": "array",
-                   "projects[].project": "string", "projects[].access": "string", "projects[].rev": "number",
-                   "projects[].archived": "boolean", "projects[].locked": "boolean", "projects[].locked_why": "string"}},
-        {"method": "POST", "path": "/api/v1/device/apps", "sends": {},
-         "reads": {"door": "number", "door_min": "number", "version": "string", "apps": "array",
-                   "apps[].name": "string", "apps[].version": "string", "apps[].files": "array"}},
-        {"method": "GET", "path": "/api/v1/device/app-file?app=&file=", "binary": true,
-         "absent": "this controller holds no such app file"},
-        {"method": "POST", "path": "/api/v1/device/sync", "sends": {"action": "state", "project": "string"},
-         "reads": {"rev": "number", "files": "array",
-                   "files[]": ["string", "string", "number", "number", "string|null", "any"]}},
-        {"method": "POST", "path": "/api/v1/device/sync", "sends": {"action": "since", "project": "string", "rev": "number", "wait": "number"},
-         "reads": {"rev": "number", "changes": "array", "reset?": "boolean",
-                   "changes[]": ["string", "string", "number", "number", "string|null", "any"]}},
-        {"method": "GET", "path": "/api/v1/device/sync-file?project=&path=", "binary": true},
-        {"method": "GET", "path": "/api/v1/device/sync-tar?project=", "binary": true},
-        {"method": "POST", "path": "/api/v1/device/sync-put?project=&path=&base=", "sends": "the file's bytes; gone=1, link= or mode= in the query",
-         "reads": {"error?": "string", "conflict?": "boolean", "kept_as?": "string", "sha?": "string", "link?": "string|null"}},
-        {"method": "POST", "path": "/api/v1/device/sync", "sends": {"action": "gone", "project": "string", "paths": "array"},
-         "reads": {"results": "array", "results[].code": "number"}},
-        {"method": "POST", "path": "/api/v1/device/pc-work", "sends": {"projects": "object", "wait": "number"},
-         "reads": {"work": "array", "work[].id": "string", "work[].project": "string", "work[].verb": "string",
-                   "work[].mode": "string", "work[].args": "object", "work[].why": "string"}},
-        {"method": "POST", "path": "/api/v1/device/pc-result", "sends": {"id": "string", "ok": "boolean", "text": "string", "picture?": "string"},
-         "reads": {}},
-        {"method": "POST", "path": "/api/v1/device/asks", "sends": {},
-         "reads": {"asks": "array", "asks[].id": "number", "asks[].kind": "string", "asks[].why": "string",
-                   "asks[].project": "string|null", "asks[].node_name": "string|null", "asks[].left": "number"}},
-        {"method": "POST", "path": "/api/v1/device/ask", "sends": {"id": "number", "allow": "boolean"},
-         "reads": {"ok?": "boolean", "error?": "string"}}
-      ]
     }
   },
   "dropped": [
+    "apps.companion is gone",
     "apps.vscode is gone"
   ]
 }

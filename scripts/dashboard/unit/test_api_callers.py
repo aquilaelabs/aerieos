@@ -1,6 +1,6 @@
 """Every route says who it is for. docs/api.md's Called by column is read
 off the code that names each route's path (the page's scripts, the command
-a session runs, the phone app's contract, the Windows companion), with the route record's own word where none of them names it;
+a session runs, the phone app's contract), with the route record's own word where none of them names it;
 a route that is nobody's fails the page's check, which aerie lint runs."""
 import importlib.util
 import os
@@ -17,8 +17,7 @@ spec = importlib.util.spec_from_file_location("api_doc_under_test", TOOL)
 doc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(doc)
 
-PAGE = {"the page": 'getJSON("/api/git?project=" + p); postJSON("/api/gitignore", {})', "a session's command": 'bbapi.call("/api/v1/bb", body)',
-        "the Windows companion": "_post(self.base, '/api/status')"}
+PAGE = {"the page": 'getJSON("/api/git?project=" + p); postJSON("/api/gitignore", {})', "a session's command": 'bbapi.call("/api/v1/bb", body)'}
 
 
 class Callers(unittest.TestCase):
@@ -30,13 +29,13 @@ class Callers(unittest.TestCase):
 
     def test_the_phone_apps_contract_counts_and_the_routes_own_word_too(self):
         app = {"/api/status", "/api/phone/wait"}
-        self.assertEqual(doc.callers_of("/api/status", "prefix", (), PAGE, app), ["the phone app", "the Windows companion"])
+        self.assertEqual(doc.callers_of("/api/status", "prefix", (), PAGE, app), ["the phone app"])
         self.assertEqual(doc.callers_of("/api/phone", "prefix", (), PAGE, app), ["the phone app"], "a path under a prefix route")
         self.assertEqual(doc.callers_of("/api/phone", "exact", (), PAGE, app), [])
         self.assertEqual(doc.callers_of("/api/pack-icon", "prefix", ("page",), PAGE, set()), ["the page"])
         self.assertEqual(doc.callers_of("/api/of-nobodys", "prefix", ("public",), PAGE, set()), ["a person's own script"])
         self.assertEqual(doc.callers_of("/api/status", "prefix", ("public", "page"), PAGE, app),
-                         ["the page", "the phone app", "the Windows companion", "a person's own script"], "in the page's order")
+                         ["the page", "the phone app", "a person's own script"], "in the page's order")
 
     def test_a_route_nothing_calls_is_gone(self):
         """Every container on the daemon as one read, and the save of the

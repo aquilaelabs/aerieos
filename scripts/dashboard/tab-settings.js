@@ -977,13 +977,10 @@ const SETTING_GROUPS = [
     {key: "catalog_test_key", label: "Test catalog key", type: "text", wide: true, dev: true, when: () => !!state?.catalog_test_ok, placeholder: "64 characters of 0-9 and a-f",
      hint: "the public key of a test catalog: an index signed with it is read beside the maintainers', on a build from a branch only, and said as a test catalog wherever it is in use"}]},
   {key: "apps", title: "Apps", off: "apps", intro: appsIntro, status: appsStatus,
-   heading: s => `${["apps_android", ...(s?.settings?.offer_unvetted?.value ? ["apps_companion"] : [])]
-     .filter(k => s?.settings?.[k]?.value).length} offered`,
+   heading: s => `${["apps_android"].filter(k => s?.settings?.[k]?.value).length} offered`,
    fields: [
     {key: "apps_android", label: "Android app", type: "bool",
-     hint: "The notebook, the bell and your sessions on a phone."},
-    {key: "apps_companion", label: "Windows companion", type: "bool", dev: true,
-     hint: "A folder on a Windows PC kept in step with a space, for a tool that only runs there."}]},
+     hint: "The notebook, the bell and your sessions on a phone."}]},
   // The home tunnel the controller runs itself: the public hostname
   // a node off the LAN dials, the tunnel's token, and an API token that
   // writes the hostname's record and the tunnel's rules rather than having
@@ -1004,7 +1001,7 @@ const SETTING_GROUPS = [
   // The dashboard's own connection (tls.py): http, the
   // install's own certificate, or Let's Encrypt for the controller's own
   // hostname; its line says what is in force, with the fingerprint a phone
-  // or the companion pins and Download for the certificate itself.
+  // pins and Download for the certificate itself.
   {key: "connection", title: "Connection", status: connectionStatus, intro: connectionIntro,
    heading: s => !s?.tls ? "" : s.tls.on ? (s.tls.kind === "acme" ? "https, Let's Encrypt" : "https, own certificate") : "http",
    headingCls: s => s?.tls?.on ? "ok" : "warn",

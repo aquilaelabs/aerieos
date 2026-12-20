@@ -445,7 +445,7 @@ cosign verify "$(cat aerieos-image-${TAG#v}.digest)" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-The controller bundle, the OS image, the stick and the Windows companion also
+The controller bundle, the OS image, the stick and the USB Maker also
 carry a build attestation, which says which workflow built them from which
 commit; with the GitHub CLI:
 
@@ -454,7 +454,7 @@ gh attestation verify aerieos-controller-0.9.0-dev.6665.tar.gz --repo aquilaelab
   --signer-workflow aquilaelabs/aerieos/.github/workflows/build-image.yml --source-ref "refs/tags/$TAG"
 ```
 
-The companion's are `.github/workflows/companion-app.yml`'s. Each was built on
+The USB Maker's is `.github/workflows/companion-app.yml`'s. Each was built on
 GitHub's hosted runners; an attestation from any other workflow or ref is
 not a release's.
 

@@ -679,8 +679,8 @@ attests together share one attestation; the ISO and the stick's image are
 attested by the release job, held first to the sha256 the OS image's
 build put out): the controller bundle, the ISO,
 the stick's image and the line naming the container image by the release
-workflow (`build-image.yml`), the two `.exe` and the `.pyz` by
-the companion's workflow it calls (`companion-app.yml`), each run on the
+workflow (`build-image.yml`), the USB Maker's `.exe` by the workflow it
+calls (`companion-app.yml`), each run on the
 release's tag; the seal takes a file only from the workflow named for it
 (`tools/release-sign.py`'s `WORKFLOWS`). The Android app is the one file no
 build attests, since a controller signs it after the build: it is taken

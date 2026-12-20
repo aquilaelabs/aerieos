@@ -15,12 +15,12 @@ class Windows(unittest.TestCase):
         self.assertEqual(devices.door_refused(None), "")
 
     def test_one_inside_the_window_is_let_through(self):
-        self.assertEqual(devices.door_refused(str(devices.DOOR), "companion/1.0.0"), "")
+        self.assertEqual(devices.door_refused(str(devices.DOOR), "app/1.0.0"), "")
 
     def test_one_before_the_window_is_refused_by_name_with_the_way_to_update(self):
         with mock.patch.object(devices, "DOOR_MIN", 3):
-            why = devices.door_refused("2", "companion/0.9.0")
-        self.assertIn("companion/0.9.0 speaks the controller's door 2", why)
+            why = devices.door_refused("2", "app/0.9.0")
+        self.assertIn("app/0.9.0 speaks the controller's door 2", why)
         self.assertIn("needs 3 or newer", why)
 
     def test_a_garbled_version_is_refused(self):

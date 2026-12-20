@@ -28,9 +28,9 @@ class Bound(unittest.TestCase):
         self.assertTrue(logins.seen("u1", lid, FIREFOX), "and its own still")
 
     def test_one_made_with_no_user_agent_stays_bound_to_nothing(self):
-        # The editor's extension signs in and asks with no User-Agent; a
-        # request of its with one (a fetch) bound it, and the next bare one
-        # was refused as a stolen cookie (deviceapi.mjs, 26 Nov).
+        # A client that signs in and asks with no User-Agent: a request of
+        # its with one (a fetch) bound it, and the next bare one was refused
+        # as a stolen cookie.
         lid = logins.mint("u1", "web", ua="", ip="10.0.0.2")
         self.assertTrue(logins.seen("u1", lid, ""))
         self.assertTrue(logins.seen("u1", lid, "node"))

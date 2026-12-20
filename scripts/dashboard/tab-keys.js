@@ -339,7 +339,7 @@ async function keyStoreOwn(b){
     got = await keyStoreSecret("", "passkey");
   }else{
     const key = keyStoreNewKey();
-    const saved = await ask({title: "Your key", text: "Save this key where you keep secrets (a password manager, the Windows companion); it is shown once and never again:\n\n" + key,
+    const saved = await ask({title: "Your key", text: "Save this key where you keep secrets (a password manager); it is shown once and never again:\n\n" + key,
       choices: [{label: "I saved it", value: true}]});
     if (!saved) return;
     got = {key};

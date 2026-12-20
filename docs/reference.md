@@ -1052,13 +1052,12 @@ once.
 | You, Profile | the browsers signed in as you, each with **Sign out**, and the devices, each with **Disconnect** |
 | `GET /apps/NAME/FILE` | one file the controller holds (`android`), for anybody signed in |
 | `GET /api/apps` | what is offered and held: each app's files, their sha256 and size, the release, when it last looked |
-| `POST /api/v1/device/apps` | the same for a device's app (its own token), to update itself from; `GET /api/v1/device/app-file?app=NAME&file=FILE` fetches one |
 
 A device's app sends the door it speaks as `X-BB-Door` (none means 1) and
 which app and release it is as `X-BB-App`; one from
 before the controller's window is answered 426 with the way to update, by
-name. The device door's `projects` and `apps` answers say the controller's
-`door` and `door_min`, so an app newer than its controller says so plainly.
+name. The device door's `whoami` answer says the controller's `door` and
+`door_min`, so an app newer than its controller says so plainly.
 What each released app reads is pinned with its types (the Android app's
 in `apps/android/api-surface.json`): a field may be added at any time, and removed
 only in the release after the apps that read it stopped, with the pin moved
@@ -1070,7 +1069,7 @@ A compose generator (the website's) writes `/config/seed.json` beside the
 compose file to choose what a new controller offers before anybody signs in:
 
 ```json
-{"version": 1, "apps": ["android", "companion"]}
+{"version": 1, "apps": ["android"]}
 ```
 
 Read once, on the first start that finds it: each app named is offered and

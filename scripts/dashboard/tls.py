@@ -242,8 +242,8 @@ def _cert_text(kind=OWN):
 
 
 def fingerprint(cert_pem=""):
-    """The certificate's SHA-256 fingerprint, as the phone and the
-    companion pin it (colon-separated hex), or ""."""
+    """The certificate's SHA-256 fingerprint, as the phone pins it
+    (colon-separated hex), or ""."""
     pem = cert_pem or _cert_text()
     if "-----BEGIN CERTIFICATE-----" not in pem:
         return ""
@@ -489,7 +489,7 @@ def _key_sealed():
 
 def certificate_pem():
     """The certificate a browser meets, alone, for Download: what a phone
-    or the companion pins. The name's in the acme mode once it is kept,
+    pins. The name's in the acme mode once it is kept,
     else the install's own."""
     return _cert_text(_shown(_mode))
 

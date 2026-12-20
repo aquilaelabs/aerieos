@@ -107,7 +107,7 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 // language is test/device-api.json's: types are string, number, boolean,
 // object, array, null, any or a union like string|null; KEY? is checked
 // only when present, LIST[].FIELD on every row, LIST[] a row's columns by
-// position, and A.B a field of an object. Held by deviceapi.mjs and appapi.mjs.
+// position, and A.B a field of an object. Held by appapi.mjs.
 const pinKind = v => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
 const pinFits = (v, want) => want === 'any' || want.split('|').includes(pinKind(v));
 export function pinBreaks(body, reads, where){

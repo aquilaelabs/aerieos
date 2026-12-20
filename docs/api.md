@@ -16,8 +16,8 @@ listed; an `exact` one takes its path alone. The companion app's own contract is
 `apps/android/api-surface.json`.
 
 Called by says who each route is for, read off the code that names its path: the page's own
-scripts, the `aerie` command a session runs, the phone app's contract and the Windows
-companion. A route none of them names says who it is for in the route record, and one that is
+scripts, the `aerie` command a session runs and the phone app's contract.
+A route none of them names says who it is for in the route record, and one that is
 nobody's fails `aerie lint`. A route only the page calls may change with the page, in the same
 release; one a session's command or an app calls is read by a copy that may be a release behind,
 so it only ever gains fields ([compatibility.md](compatibility.md)).
@@ -46,7 +46,7 @@ so it only ever gains fields ([compatibility.md](compatibility.md)).
 | GET | `/api/project-sessions` | prefix | `_get_project_sessions` | GET /api/project-sessions?project=NAME: every account's sessions on the project, for its settings dialog. | `settings`, `space` | the page |
 | GET | `/api/changelog` | prefix | `_get_changelog` | GET /api/changelog: changelog.reading, for a project this account sees. | `space` | the page |
 | GET | `/api/version` | prefix | `_get_version` | GET /api/version. | `space` | the page, a session's command, the phone app |
-| GET | `/api/tls` | prefix | `_get_tls` | GET /api/tls: what the dashboard is served over (tls.status), for an account that reads the controller; with download=1 the certificate itself, for a phone or the companion to pin. | `controller-read` | the page |
+| GET | `/api/tls` | prefix | `_get_tls` | GET /api/tls: what the dashboard is served over (tls.status), for an account that reads the controller; with download=1 the certificate itself, for a phone to pin. | `controller-read` | the page |
 | GET | `/api/artifacts` | prefix | `_get_artifacts` | GET /api/artifacts: artifacts.tab_view, for a project this account sees. | `space` | the page, the phone app |
 | GET | `/api/artifact` | prefix | `_get_artifact` | GET /api/artifact: one file of a project's, as a download (artifacts.download). | `space` | the page, the phone app |
 | GET | `/api/signing-backup` | prefix | `_get_signing_backup` | GET /api/signing-backup: a project's keystore for an administrator's own copy (signing.backup), which marks it backed up. | `space`, `signing` | the page |
