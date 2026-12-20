@@ -12,7 +12,7 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MIG = os.path.join(os.path.dirname(HERE), "statemigrations")
-_spec = importlib.util.spec_from_file_location("m0049", os.path.join(MIG, "0049_desktop_apps_leave.py"))
+_spec = importlib.util.spec_from_file_location("m0049", os.path.join(MIG, "0055_desktop_apps_leave.py"))
 m0049 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(m0049)
 
@@ -48,7 +48,7 @@ class Devices(unittest.TestCase):
         for i, k in enumerate(kinds):
             db.execute("INSERT INTO devices (id, uid, name, kind, secret_hash, created) VALUES (?, 'u', ?, ?, ?, 0)",
                        (f"d{i}", k, k, f"h{i}"))
-        with open(os.path.join(MIG, "0050_desktop_apps_devices_go.sql"), encoding="utf-8") as f:
+        with open(os.path.join(MIG, "0056_desktop_apps_devices_go.sql"), encoding="utf-8") as f:
             sql = f.read()
         db.executescript(sql)
         left = sorted(r[0] for r in db.execute("SELECT kind FROM devices"))

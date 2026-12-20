@@ -9,7 +9,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 DASH = os.path.dirname(HERE)
 SCHEMA = os.path.join(DASH, "migrations", "0001_init.sql")
-MIGRATION = os.path.join(DASH, "statemigrations", "0049_doors_leave.sql")
+MIGRATION = os.path.join(DASH, "statemigrations", "0052_doors_leave.sql")
 
 
 class DoorsLeave(unittest.TestCase):

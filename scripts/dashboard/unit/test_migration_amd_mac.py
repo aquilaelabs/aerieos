@@ -12,7 +12,7 @@ from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location(
-    "m0049", os.path.join(os.path.dirname(HERE), "statemigrations", "0049_amd_mac_leave.py"))
+    "m0049", os.path.join(os.path.dirname(HERE), "statemigrations", "0051_amd_mac_leave.py"))
 m0049 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(m0049)
 
