@@ -93,9 +93,6 @@ deployer = None
 # (project, plan, asker_name, principal) -> (payload, status): an edit of a
 # published release, the controller's, with the project's token.
 release_editor = None
-# (project, layout text, principal, allowed by) -> {ok, done, left} or {error}:
-# a session's Discord layout applied, a person having allowed it.
-discorder = None
 # (project, plan, asker_name, principal) -> (payload, status): files taken
 # off a published release, its own ask.
 release_remover = None
@@ -751,9 +748,6 @@ def _req_public(r):
     # A release names the tag and the commit it would mark.
     if r.get("kind") == "release":
         out["tag"], out["sha"] = r.get("tag") or "", r.get("sha") or ""
-    # A Discord apply is read change by change, each that asks marked.
-    if r.get("kind") == "discord":
-        out["detail"] = r.get("detail") or ""
     # A deploy names its environment and what it would send there.
     if r.get("kind") == "deploy":
         out["env"], out["ref"], out["production"] = r.get("env") or "", r.get("ref") or "", bool(r.get("production"))
@@ -819,8 +813,8 @@ def _for(r, uid, admin):
         return r["to"] == uid
     # A held push is the asking account's to answer, and an
     # administrator's, since what it would send is the project's; a deploy
-    # and a Discord apply are the space's owner's, and an administrator's.
-    if r.get("kind") in ("push", "schedule", "deploy", "discord"):
+    # is the space's owner's, and an administrator's.
+    if r.get("kind") in ("push", "schedule", "deploy"):
         return admin or r["to"] == uid
     if r["to"] == "admins":
         return bool(admin)
@@ -1181,20 +1175,6 @@ def ask_deploy(why, project, action, env, ref, to_uid, to_name, asker_name="", p
         words, to_uid, to_name, asker_name,
         extra={"action": action, "env": str(env.get("name") or ""), "ref": str(ref or ""), "principal": principal,
                "uid": str(uid or ""), "asker_name": str(asker_name or ""), "production": bool(env.get("production"))})
-
-
-def ask_discord(why, project, text, changes, to_uid, to_name, asker_name="", principal=""):
-    """A session asking to apply its space's Discord layout where its
-    Manage Discord dial is `ask`, or where the plan removes something,
-    changes a permission or reaches members, which asks whatever the dial
-    says. It goes to the space's owner (and any administrator), who reads
-    each change before Allow; Allow applies all of them."""
-    asks = [c["said"] for c in changes if c.get("asks")]
-    return _owner_ask(
-        "discord", why, "say what it is for: --why \"...\" (the channels for the launch ...)", project,
-        ["discord", "apply", f"({len(changes)} change{'s' if len(changes) != 1 else ''}, {len(asks)} a person allows)"], to_uid, to_name, asker_name,
-        extra={"text": str(text or "")[:200000], "principal": principal, "asker_name": str(asker_name or ""),
-               "detail": "\n".join(("! " if c.get("asks") else "  ") + c["said"] for c in changes)[:20000]})
 
 
 def ask_release_edit(why, project, plan, to_uid, to_name, asker_name="", principal=""):
@@ -1588,13 +1568,6 @@ def decide(rid, allow, uid, name="", admin=False, session=False):
             r.update(state="done", code=1 if got.get("error") else 0,
                      out=str(got.get("error") or got.get("job") or "started"))
         return {"error": got["error"]} if got.get("error") else {"ok": True}
-    if r.get("kind") == "discord":
-        res = (discorder(r["project"], r.get("text") or "", r.get("principal") or "", name or "")
-               if discorder is not None else {"error": "nothing here reaches Discord"})
-        with _lock:
-            r.update(state="done", code=1 if res.get("error") else 0,
-                     out=str(res.get("error") or f"applied {len(res.get('done') or [])}"))
-        return {"error": res["error"]} if res.get("error") else {"ok": True}
     if r.get("kind") == "deploy":
         res = (deployer(r["project"], r.get("action") or "deploy", r.get("env") or "", r.get("ref") or "",
                         r.get("principal") or "", r.get("uid") or "", r.get("asker_name") or "", name or "")

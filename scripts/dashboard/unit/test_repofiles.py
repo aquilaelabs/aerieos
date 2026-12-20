@@ -32,14 +32,12 @@ class Places(unittest.TestCase):
     def test_the_new_place_is_read_first_and_the_old_one_still(self):
         d = self.tree()
         self.assertIsNone(repofiles.find(d, "version-stamp"))
-        self.assertEqual(repofiles.rel(d, "discord"), ".aerie/discord.yml", "where a new one is written")
+        self.assertEqual(repofiles.rel(d, "release-files"), ".aerie/release-files", "where a new one is written")
         (d / "tools").mkdir()
         (d / "tools" / "version-stamp").write_text("#!/bin/sh\n")
-        (d / "deploy").mkdir()
-        (d / "deploy" / "discord.yml").write_text("roles: []\n")
         (d / ".release-files").write_text("a.zip\n")
-        self.assertEqual((repofiles.rel(d, "version-stamp"), repofiles.rel(d, "discord"), repofiles.rel(d, "release-files")),
-                         ("tools/version-stamp", "deploy/discord.yml", ".release-files"), "a repository that has not moved its files is read where they are")
+        self.assertEqual((repofiles.rel(d, "version-stamp"), repofiles.rel(d, "release-files")),
+                         ("tools/version-stamp", ".release-files"), "a repository that has not moved its files is read where they are")
         (d / ".aerie").mkdir()
         (d / ".aerie" / "version-stamp").write_text("#!/bin/sh\n")
         self.assertEqual(repofiles.rel(d, "version-stamp"), ".aerie/version-stamp", "and once it has, the new place wins")
@@ -67,7 +65,7 @@ class Places(unittest.TestCase):
         named in the list, in the reader of a tag (git show, which cannot
         look in a tree) and nowhere else in the dashboard's or the
         command's code."""
-        old = {"tools/version-stamp": ("version.py",), ".release-files": ("releasefiles.py",), "deploy/discord.yml": ()}
+        old = {"tools/version-stamp": ("version.py",), ".release-files": ("releasefiles.py",)}
         found = {}
         for folder in (ROOT / "scripts" / "dashboard", ROOT / "scripts" / "lib"):
             for f in sorted(folder.glob("*.py")):

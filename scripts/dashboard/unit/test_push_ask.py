@@ -72,9 +72,8 @@ class PushAsk(unittest.TestCase):
         self.assertFalse([x for x in phone.requests_open("u_00000002", False) if x["id"] in ended], "none of them waits any more")
         self.assertFalse([x for x in phone.requests_ended("u_00000009", False) if x["id"] in ended], "another user's list has none")
 
-    def test_a_deploy_and_a_discord_apply_wait_on_the_owner_and_any_administrator(self):
-        asks = (phone.ask_deploy("the fix for testers", "alpha", "deploy", {"name": "staging"}, "v1", "u_00000002", "ada"),
-                phone.ask_discord("the channels for the launch", "alpha", "layout", [{"said": "add #launch", "asks": True}], "u_00000002", "ada"))
+    def test_a_deploy_waits_on_the_owner_and_any_administrator(self):
+        asks = (phone.ask_deploy("the fix for testers", "alpha", "deploy", {"name": "staging"}, "v1", "u_00000002", "ada"),)
         for r in asks:
             self.assertTrue(r.get("ok"), r)
             self.addCleanup(phone.decide, r["id"], False, "u_00000002", "ada")

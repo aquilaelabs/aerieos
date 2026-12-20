@@ -1,5 +1,5 @@
 """A space's settings are kept when the one thing set is Make VMs, Deploy
-to Kubernetes, Manage Discord or what its VMs may hold: the save dropped a
+to Kubernetes or what its VMs may hold: the save dropped a
 record whose only change was one of those, so the dial read as its default
 again."""
 import json
@@ -26,7 +26,6 @@ class KeptAlone(unittest.TestCase):
 
     def test_each_is_kept_when_it_is_the_only_thing_set(self):
         for kw, field, want in ((dict(makevms="auto"), "makevms", "auto"), (dict(kube="ask"), "kube", "ask"),
-                                (dict(discord="auto"), "discord", "auto"),
                                 (dict(vm_caps={"count": 2}), "vm_caps", 2)):
             with self.subTest(field):
                 name = f"p_{field}"

@@ -49,7 +49,6 @@ devapp public
 container session
 vm public
 k8s public
-discord public
 schedule public
 emu public
 phone session

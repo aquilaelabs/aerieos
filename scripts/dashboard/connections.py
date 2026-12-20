@@ -14,7 +14,7 @@ who and when, is this module's ledger, STATE/connections.json, written as
 each is added (`added`), used (`used`, at most once a minute) or measured
 (`expires`). A row the ledger has nothing on was added before it kept any.
 
-A new kind of connection (a cluster, a Discord server) is one `kind` call and
+A new kind of connection (a cluster, a git host) is one `kind` call and
 its own page; this list and its Forget come with it.
 """
 import json

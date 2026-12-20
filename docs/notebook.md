@@ -5,7 +5,7 @@ page or at `#/spaces/NAME`, and the page is the space's **notebook**: the
 one surface here that both you and a session write. This doc covers the
 page's header and its views, grouped on the view strip as **Overview**
 (Overview, Sessions, Permissions, Settings), **Plan** (Roadmap, Bugs), **Code** (Git, Tests,
-Analysis), **Ship** (Artifacts, Docker, VMs, Kubernetes, Discord, Signing) and **Docs** (Wiki, Design), and what
+Analysis), **Ship** (Artifacts, Docker, VMs, Kubernetes, Signing) and **Docs** (Wiki, Design), and what
 each one keeps.
 
 ## The page and its views
@@ -26,7 +26,7 @@ bug list lands on it.
 | Overview | Overview, Sessions, Permissions, Settings | The code base, the brief, the rules, what Claude remembers and what a session is sent; your sessions here ([sessions.md](sessions.md)); what a session may do ([projects.md](projects.md#push-rights), [git-hosts.md](git-hosts.md)); the space's settings |
 | Plan | Roadmap, Bugs | The shared list of work and the bug tracker |
 | Code | Git, Tests, Analysis | The repository, the test registry, the scanner's findings |
-| Ship | Artifacts, Docker, VMs, Kubernetes, Discord, Signing | What the space built and its containers; its VMs ([vms.md](vms.md)), its environments on a cluster ([kubernetes.md](kubernetes.md)), its Discord server ([discord.md](discord.md)) and its signing keys ([building.md](building.md#android-signing-keys)) |
+| Ship | Artifacts, Docker, VMs, Kubernetes, Signing | What the space built and its containers; its VMs ([vms.md](vms.md)), its environments on a cluster ([kubernetes.md](kubernetes.md)) and its signing keys ([building.md](building.md#android-signing-keys)) |
 | Docs | Wiki, Design | The space's wiki, and what it looks like |
 
 ## Overview: what Claude remembers here

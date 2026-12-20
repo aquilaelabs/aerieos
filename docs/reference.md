@@ -172,12 +172,11 @@ aerie version bump major|minor|patch    move the target, if the policy allows it
                    behind. A repo without one is unaffected. Everything a
                    repository carries for AerieOS is under .aerie/ at its
                    top: version-stamp, release-files (the files a release
-                   must carry), after-release, discord.yml, and release.json,
+                   must carry), after-release, and release.json,
                    where it asks to be held to a release rule by naming the
                    path the rule reads (upgrade_snapshots, catalog_floor,
                    rehearsal, accounted, proofs). The places some of these were read from
-                   before (tools/version-stamp, .release-files,
-                   deploy/discord.yml) are still read
+                   before (tools/version-stamp, .release-files) are still read
 aerie version init X.Y.Z  give this space (or --for DIR) its first VERSION
 aerie version set X.Y.Z   straight to a later version in one commit, allowed
                    when the policy allows the largest part it moves; from a
@@ -800,20 +799,6 @@ aerie k8s rollback ENV --why "..."
                    the space's *Agents may: Deploy to Kubernetes*: refused at
                    deny, asked at ask, started at auto, and an environment
                    marked production asks a person whatever it says
-aerie discord [status]
-                   this space's Discord server: the server its bot is
-                   in and the last plans, read through the controller, which
-                   holds the bot's token; a person connects it in the space's
-                   settings
-aerie discord pull    the server as it stands, written into .aerie/discord.yml
-                   in this repository, uncommitted, so a server is adopted
-aerie discord plan    what applying that layout would add, change and
-                   remove, each change that asks a person marked
-aerie discord apply --why "..."
-                   the layout made so, under the space's *Agents may: Manage
-                   Discord*: refused at deny, asked at ask, made at auto, and
-                   whatever removes, changes a permission or reaches members
-                   asks a person whatever it says
 aerie schedule [ls]
                    this space's own schedules: each one's timetable in words,
                    what a run does, its next run and its last
@@ -1074,8 +1059,8 @@ How a verb ends, by its exit code, so a script tells them apart unread:
   public     status, version, changelog, projects, work, catchup, history, roadmap, bug,
              rules, design, wiki, memory, undo, brief, transcripts, settings, build, test,
              run, tests, jobs, node, nodes, logs, ci-log, diag, doctor, lint, git, forge,
-             devapp, vm, k8s, discord, schedule, emu, browser, capture, tool, toolchains,
-             sign, gpu, proc, tidy, map, users, findings
+             devapp, vm, k8s, schedule, emu, browser, capture, tool, toolchains, sign, gpu,
+             proc, tidy, map, users, findings
   session    container, phone, tool install, report, root, pc, preamble
   internal   tests unit, tests root, tests lab, tests keep, tests probe, tests coverage,
              tests preflight, tests bisect, login, token, router-key, shell, ci-labels,

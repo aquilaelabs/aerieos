@@ -13,7 +13,8 @@
  "api": 2,
  "says": {"Authorization": "Bearer bbs_...", "X-Session-Api": "the session API it speaks (lib/bbapi.py CLI_API)"},
  "handshake": "the controller refuses a session API older than server.SESSION_API_MIN with 426 and what brings the command up to date",
- "endpoints": [
+ "dropped": ["endpoints: POST /api/discord status is gone", "endpoints: POST /api/discord pull is gone", "endpoints: POST /api/discord plan is gone", "endpoints: POST /api/discord apply is gone"],
+  "endpoints": [
   {"method": "GET", "path": "/api/trace", "sends": {"since": "number"}, "by": ["scripts/lib/trace-verbs.py"], "needs": "the diagnostics grant", "suite": "revs.mjs"},
   {"method": "GET", "path": "/api/transcripts", "by": ["scripts/lib/transcripts-verbs.py"], "ask": "?project=alpha", "reads": {"rows": "array", "rows[].id": "string", "rows[].at": "number", "rows[].bytes": "number", "rows[].first": "string", "rows[].agent": "string", "rows[].agent_name": "string", "rows[].label": "string", "rows[].note": "string", "rows[].kept": "boolean", "visible": "array"}},
   {"method": "GET", "path": "/api/transcripts", "by": ["scripts/lib/transcripts-verbs.py"], "ask": "?project=alpha&audit=7", "reads": {"audit": "object", "audit.days": "number", "audit.conversations": "number", "audit.partial": "number", "audit.bash": "number", "audit.guards": "object", "audit.examples": "object", "audit.map": "number", "audit.grep": "number", "audit.refused": "number"}},
@@ -80,10 +81,6 @@
   {"method": "POST", "path": "/api/k8s", "sends": {"action": "deploy", "project": "string", "env": "string", "ref": "string", "why": "string"}, "by": ["scripts/lib/k8s-verbs.py"], "needs": "a cluster", "suite": "deploy.mjs"},
   {"method": "POST", "path": "/api/k8s", "sends": {"action": "rollback", "project": "string", "env": "string", "ref": "string", "why": "string"}, "by": ["scripts/lib/k8s-verbs.py"], "needs": "a cluster", "suite": "deploy.mjs"},
   {"method": "POST", "path": "/api/k8s", "sends": {"action": "restart", "project": "string", "env": "string", "ref": "string", "why": "string"}, "by": ["scripts/lib/k8s-verbs.py"], "needs": "a cluster", "suite": "deploy.mjs"},
-  {"method": "POST", "path": "/api/discord", "sends": {"action": "status", "project": "string"}, "by": ["scripts/lib/discord-verbs.py"], "ask": {"action": "status", "project": "alpha"}, "reads": {"connected": "boolean"}},
-  {"method": "POST", "path": "/api/discord", "sends": {"action": "pull", "project": "string"}, "by": ["scripts/lib/discord-verbs.py"], "needs": "a Discord server", "suite": "discord.mjs"},
-  {"method": "POST", "path": "/api/discord", "sends": {"action": "plan", "project": "string", "text": "string"}, "by": ["scripts/lib/discord-verbs.py"], "needs": "a Discord server", "suite": "discord.mjs"},
-  {"method": "POST", "path": "/api/discord", "sends": {"action": "apply", "project": "string", "text": "string", "why": "string"}, "by": ["scripts/lib/discord-verbs.py"], "needs": "a Discord server", "suite": "discord.mjs"},
   {"method": "POST", "path": "/api/forge", "sends": {"project": "string", "verb": "string", "args": "object"}, "by": ["scripts/lib/forge-verbs.py", "scripts/lib/version-verbs.py"], "needs": "a git host", "suite": "git.mjs"},
   {"method": "POST", "path": "/api/toolpacks", "sends": {"action": "install", "name": "string", "why": "string", "node": "string"}, "by": ["scripts/lib/pack-verbs.py"], "needs": "an ask on the bell, which test/toolpacks.mjs makes", "suite": "toolchains.mjs"},
   {"method": "POST", "path": "/api/transcripts", "sends": {"action": "keep", "project": "string", "id": "string"}, "by": ["scripts/lib/transcripts-verbs.py"], "needs": "a conversation's id", "suite": "transcripts.mjs"},

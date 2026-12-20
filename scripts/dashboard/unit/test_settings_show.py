@@ -51,7 +51,7 @@ class AsData(unittest.TestCase):
 
     def test_it_says_its_format_and_only_the_fields_named_each_as_typed(self):
         doc = json.loads(Show.run_show(self, {"sign": "auto", "build": "make", "nodes": ["n_1"]}, AERIE_SETTINGS_JSON="1"))
-        self.assertEqual((list(doc)[:2], doc["format"], doc["kind"], doc["project"]), (["format", "kind"], 1, "settings", "app"))
+        self.assertEqual((list(doc)[:2], doc["format"], doc["kind"], doc["project"]), (["format", "kind"], 2, "settings", "app"))
         fields = self.fields()
         named = {k.rstrip("?"): t for k, t in fields.items()}
         self.assertEqual(sorted(k for k in set(doc) - set(named) - {"format", "kind"} if not k.endswith(("_model", "_effort"))), [],

@@ -317,7 +317,7 @@ asking, and the answer is the controller's alone.
 Which commands, in two kinds. The ones the controller decides: `aerie`
 followed by `version`, `changelog`, `roadmap`, `bug`, `rules`, `design`,
 `wiki`, `memory`, `report`, `git`, `forge`, `devapp`, `container`, `vm`,
-`k8s`, `discord`, `tool`, `sign`, `pc`, `root`, `phone`, `settings` or
+`k8s`, `tool`, `sign`, `pc`, `root`, `phone`, `settings` or
 `tidy`. And the ones that only read, or run a program AerieOS or the space
 names rather than one the session does: `status`, `help`, `catchup`,
 `preamble`, `brief`, `history`, `projects`, `work`, `map`, `drift`, `jobs`,

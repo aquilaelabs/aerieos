@@ -65,7 +65,7 @@ dialog holds what is the space's as a whole, and says that git, build and
 test, file access and snapshots are each repository's, in its notebook's
 Settings view. The dialog's Agents may dials are the space's. A session runs in its
 space and works in every repository of it, so a dial for something of the
-space's (the notebook's, Make VMs, Manage Discord, Set schedules, Install a
+space's (the notebook's, Make VMs, Set schedules, Install a
 tool pack, Report AerieOS bugs, Use a lent PC) is one switch: a
 repository's Permissions view shows it as the space has it, and a change
 made there is the space's. Only what acts on one repository (Fill in build

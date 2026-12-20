@@ -818,7 +818,7 @@ function sectJump(g){
   // chips for what changes, small pills for what does not).
   const titleOf = o => o.querySelector(":scope > summary .t")?.textContent || "";
   // Drawn again when one of its sections shows or goes: a section that
-  // shows once its read lands (a space's People, Nodes, Discord, Running
+  // shows once its read lands (a space's People, Nodes, Running
   // sessions) had no chip, the bar having been drawn at the door's opening.
   // A draw that changes nothing writes nothing, so this is quiet.
   if (!g._jumpObs && window.MutationObserver){

@@ -27,15 +27,16 @@ verb, here, proj = sys.argv[1], sys.argv[2], sys.argv[3]
 # the store gained was printed and whatever it renamed was gone from every
 # reader. A setting the record gains is printed once it is named here; one
 # named is not retyped or dropped within a format
-# (unit/test_settings_show.py holds the list to what is printed).
-JSON_FORMAT = 1
+# (unit/test_settings_show.py holds the list to what is printed). Format 2
+# has no discord, the space's Discord server having left the product.
+JSON_FORMAT = 2
 JSON_FIELDS = {
     "project": "string", "node": "string", "nodes": "array", "test_node": "string", "hosts": "array", "hosts_off": "array",
     "reads": "array", "sees": "array", "reaches": "array", "tc_off": "array", "toolchains_off": "array", "packs_on": "array",
     "packs_disabled": "array", "skills_on": "array", "skills_notes": "object", "skills_shipped": "array", "agents_off": "array", "agent_default": "string", "agent_slots": "number",
     "model": "string", "effort": "string", "build": "string", "test": "string", "outputs": "array", "build_local": "boolean",
     "gitpol": "object", "forgepol": "object", "gate": "object", "overrides": "array",
-    "devbuild": "string", "makevms": "string", "kube": "string", "discord": "string", "installpacks": "string", "schedules": "string",
+    "devbuild": "string", "makevms": "string", "kube": "string", "installpacks": "string", "schedules": "string",
     "report": "string", "sign": "string", "keys": "string", "release": "string", "pc": "string", "vm_caps": "object",
     "tests_in": "string", "test_change": "string", "gpu": "string", "release_gate": "string",
     "capture_days": "number", "snapshot_days": "number", "dev_keep": "number",

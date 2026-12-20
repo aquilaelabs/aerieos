@@ -280,7 +280,7 @@ const nv = await page.evaluate(() => {
   return { ship: [...document.querySelectorAll('.nbsub [data-in="ship"]')].map(b => b.dataset.v).join(),
            row: !!v.querySelector('[data-vm-key="alpha/db"]'), newVm: !v.querySelector('#nvNew').hidden };
 });
-ok(nv.ship === 'artifacts,docker,vms,kubernetes,discord,signing' && nv.row && nv.newVm,
+ok(nv.ship === 'artifacts,docker,vms,kubernetes,signing' && nv.row && nv.newVm,
    `a space's notebook has VMs beside Docker in Ship, its own VM's row and New VM in its head (${JSON.stringify(nv)})`);
 // ...in the Docker view's shape: Cards and List at the head of its control
 // row, the one choice the VMs page keeps, and the node its VMs are on said

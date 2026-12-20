@@ -52,7 +52,6 @@ works there ([notebook.md](notebook.md)).
 - **Docker**: the space's containers.
 - **VMs**: the space's virtual machines ([vms.md](vms.md)).
 - **Kubernetes**: its environments on a cluster, deployed from a chart in its tree ([kubernetes.md](kubernetes.md)).
-- **Discord**: a Discord server laid out from a file in its tree ([discord.md](discord.md)).
 - **Signing**: the keys its Android builds are signed with ([building.md](building.md#android-signing-keys)).
 - **Wiki** and **Design**: a wiki read like an encyclopedia, and the
   space's design language and pages, which sessions follow.

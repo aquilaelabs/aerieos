@@ -89,7 +89,6 @@ DIALS = (("gate.roadmap", "Add to roadmap", "auto", "aerie roadmap add"),
          ("devbuild", "Run its container", "deny", "aerie devapp"),
          ("makevms", "Make VMs", "deny", "aerie vm"),
          ("kube", "Deploy to Kubernetes", "deny", "aerie k8s"),
-         ("discord", "Manage Discord", "deny", "aerie discord"),
          ("schedules", "Set schedules", "ask", "aerie schedule"),
          ("installpacks", "Install a tool pack", "ask", "aerie tool install"),
          ("report", "Report AerieOS bugs", "auto", "aerie report"),
@@ -212,14 +211,13 @@ def configure(*, write_json, state):
 # session enters into its notebook) stays the repository's.
 GROUP_FIELDS = ("node", "nodes", "hosts", "reads", "sees", "reaches", "tc_off", "packs_on", "test_node",
                 "agents_off", "agent_default", "agent_slots", "gitpol", "forgepol", "devbuild", "makevms", "vm_caps", "installpacks",
-                "kube", "discord", "schedules", "test_change", "gpu", "report", "sign", "keys", "release", "pc", "log_from", "diag")
+                "kube", "schedules", "test_change", "gpu", "report", "sign", "keys", "release", "pc", "log_from", "diag")
 # The dials a repository may set apart from its project: only those that
 # act on the repository itself (its tree, its git host, its releases and
 # version), since a session runs in the space and works in every one of its
 # repositories, so a dial for something of the space's (its VMs, its
 # schedules, the tool packs it may install, its notebook) is one switch on
-# the space. A service the space is attached to (its
-# Discord server) is the space's too: the session uses it, not a repository.
+# the space.
 # The project's Agents may holds the defaults, and a repository inherits each
 # unless its record names the dial in `overrides`. A gate is named gate.KIND.
 # "inherit" written to one takes the override away.
@@ -231,7 +229,7 @@ INHERIT = "inherit"
 
 
 # What each dial reads as when nothing is set.
-DIAL_DEFAULTS = {"devbuild": "deny", "makevms": "deny", "kube": "deny", "discord": "deny", "schedules": "ask", "installpacks": "ask", "report": "auto", "sign": "ask",
+DIAL_DEFAULTS = {"devbuild": "deny", "makevms": "deny", "kube": "deny", "schedules": "ask", "installpacks": "ask", "report": "auto", "sign": "ask",
                  "keys": "ask", "release": "ask", "pc": "deny", "test_change": "wait", "test_node": ""}
 
 
@@ -661,10 +659,6 @@ def _clean(rec):
             # `deny` by default, `ask` puts each in front of a person, `auto`
             # lets it; an environment marked production asks whatever it says.
             "kube": _devbuild(rec.get("kube")),
-            # Whether a session may apply its space's Discord layout,
-            # read as kube is; a change that removes, changes a permission or
-            # reaches members asks a person whatever it says.
-            "discord": _devbuild(rec.get("discord")),
             # Whether a session may add a tool pack from the vetted catalog:
             # `ask` by default puts it to a person who may
             # curate, `auto` adds it at the index's pin, `deny` refuses.
@@ -1157,7 +1151,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
               test_change=None, capture_days=None, reads=None, sees=None, gpu=None, dev_keep=None,
               snapshot_days=None, release_gate=None, files_table=None, files=None,
               release=None, log_from=None, diag=None, build_local=None, reaches=None, hosts=None,
-              pc=None, tc_off=None, packs_on=None, makevms=None, kube=None, discord=None, vm_caps=None, installpacks=None, schedules=None, agents_off=None,
+              pc=None, tc_off=None, packs_on=None, makevms=None, kube=None, vm_caps=None, installpacks=None, schedules=None, agents_off=None,
               agent_default=None, agent_slots=None, overrides=None):
     """Change any of one project's settings; None leaves it, "" clears it.
     `overrides` is {dial name: True to set it apart from the project,
@@ -1308,10 +1302,6 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             if kube not in DEVBUILD_MODES:
                 return {"error": f"kube is one of {', '.join(DEVBUILD_MODES)}, not {kube}"}
             cur["kube"] = kube
-        if discord is not None:
-            if discord not in DEVBUILD_MODES:
-                return {"error": f"discord is one of {', '.join(DEVBUILD_MODES)}, not {discord}"}
-            cur["discord"] = discord
         if installpacks is not None:
             if installpacks not in DEVBUILD_MODES:
                 return {"error": f"installpacks is one of {', '.join(DEVBUILD_MODES)}, not {installpacks}"}
@@ -1436,7 +1426,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 or cur["release_gate"] != "refuse" or not cur["files_table"] or cur["files"]
                 or cur["sign"] != "ask" or cur["keys"] != "ask" or cur["release"] != "ask"
                 or cur["pc"] != "deny" or cur["installpacks"] != "ask" or cur["schedules"] != "ask"
-                or cur["makevms"] != "deny" or cur["kube"] != "deny" or cur["discord"] != "deny"
+                or cur["makevms"] != "deny" or cur["kube"] != "deny"
                 or cur["vm_caps"] != VM_CAPS
                 or cur["dev_keep"] != DEV_KEEP
                 or cur["overrides"]
@@ -1459,8 +1449,6 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 rec.pop("makevms", None)
             if cur["kube"] == "deny":
                 rec.pop("kube", None)
-            if cur["discord"] == "deny":
-                rec.pop("discord", None)
             if cur["installpacks"] == "ask":
                 rec.pop("installpacks", None)
             if cur["schedules"] == "ask":
@@ -1802,8 +1790,6 @@ SAVE_ASKS = (
     ("space:vms-write", _vm_change, None, None),
     # Deploy to Kubernetes: handing a session the space's deploys.
     ("space:deploy", _dial_change("kube"), None, None),
-    # Handing a session the space's Discord server: the connection's own.
-    ("space:settings", _dial_change("discord"), None, None),
     # Handing a session the space's own schedules, of what it may already do.
     ("space:settings", _dial_change("schedules"), None, None),
     # Then the rest: the space's own settings. What is the asker's own
@@ -1852,7 +1838,7 @@ def dialog_save(name, req, uid):
                   test=req.get("test"), outputs=req.get("outputs"),
                   gate=req.get("gate"), gitpol=req.get("gitpol"), forgepol=req.get("forgepol"),
                   devbuild=req.get("devbuild"),
-                  makevms=req.get("makevms"), kube=req.get("kube"), discord=req.get("discord"), vm_caps=req.get("vm_caps"), installpacks=req.get("installpacks"), schedules=req.get("schedules"),
+                  makevms=req.get("makevms"), kube=req.get("kube"), vm_caps=req.get("vm_caps"), installpacks=req.get("installpacks"), schedules=req.get("schedules"),
                   tests_in=req.get("tests_in"), test_node=req.get("test_node"),
                   test_change=req.get("test_change"), gpu=req.get("gpu"),
                   report=req.get("report"), capture_days=req.get("capture_days"),

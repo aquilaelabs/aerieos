@@ -98,7 +98,6 @@ LIVED = {
 NOT_IN_SNAPSHOT = {
     **dict.fromkeys(("vms.json",), "a node that hosts VMs"),
     **dict.fromkeys(("clusters.json", "environments.json", "k3s.json"), "a Kubernetes cluster"),
-    **dict.fromkeys(("discord.json",), "a Discord server"),
     **dict.fromkeys(("poolkeys.json", "extmounts.json"), "the machine's own disks, on an installed system"),
     **dict.fromkeys(("firstboot.json", "firstboot-people.json"), "a stick's first boot"),
     **dict.fromkeys(("move.json", "backup.json", "held.json"), "a move or a backup under way, which no bundle carries"),

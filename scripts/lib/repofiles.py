@@ -2,9 +2,8 @@
 
 A repository says a few things to AerieOS by carrying a file: a hook run
 when its version moves, the files a release must carry, what its other
-repositories owe after a release, the layout of its Discord server, and
-which of the release rules it asks to be held to. Each lives under .aerie/
-at the repository's top. The place a file was read from before there was
+repositories owe after a release, and which of the release rules it asks
+to be held to. Each lives under .aerie/ at the repository's top. The place a file was read from before there was
 one folder is still read, after the new one, so a repository moves its
 files when it likes and never has to.
 
@@ -25,8 +24,6 @@ FILES = {
     "release-files": (f"{HOME}/release-files", ".release-files"),
     # Run in each repository of a space after one of them releases.
     "after-release": (f"{HOME}/after-release",),
-    # The layout of the space's Discord server.
-    "discord": (f"{HOME}/discord.yml", "deploy/discord.yml"),
     # What the repository asks of its own releases (RULES).
     "release": (f"{HOME}/release.json",),
 }

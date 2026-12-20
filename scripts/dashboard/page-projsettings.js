@@ -864,7 +864,6 @@ function rnFillPrefsRest(p){
   fieldDial("makevms", GATE_MODES).closest(".fcell").hidden = state?.can?.["vms-write"] === false;
   // ...and its deploys, Deploy Write's to hand a session.
   fieldDial("kube", GATE_MODES).closest(".fcell").hidden = state?.can?.deploy === false;
-  fieldDial("discord", GATE_MODES);
   // A schedule of what a session may already do by hand: ask unless set.
   fieldDial("schedules", GATE_MODES);
   fieldDial("installpacks", GATE_MODES).closest(".fcell").hidden = state?.can?.curate === false;
@@ -949,9 +948,7 @@ function rnDrawForms(){
       // The space's container (devbuild: rebuild it, change its env, create it
       // where there is none, remove it), its VMs, its Kubernetes
       // environments (one marked production asks a person
-      // whatever this says), its Discord server (a removal, a permission
-      // changed or members reached asks a person whatever this says): deny by
-      // default. A tool on a session's node asks by default: a
+      // whatever this says): deny by default. A tool on a session's node asks by default: a
       // toolchain goes into a node's store and a pack joins every node's
       // catalog, so a person who may curate it answers. A person's lent
       // Windows PC is somebody's own machine: deny by default,
@@ -961,7 +958,6 @@ function rnDrawForms(){
         rnGate("rnGateDocker", "Run its container", "rebuilding, changing the env of, creating or removing this space's container, from a session"),
         rnGate("rnGateVms", "Make VMs", "making, starting, stopping, snapshotting and removing this space's VMs, from a session"),
         rnGate("rnGateKube", "Deploy to Kubernetes", "deploying to and rolling back this space's Kubernetes environments, from a session"),
-        rnGate("rnGateDiscord", "Manage Discord", "applying this space's Discord layout to its server, from a session"),
         rnGate("rnGateSched", "Set schedules", "putting a rebuild of its container or a deploy on a timetable, from a session, each run held to that action's own setting"),
         rnGate("rnGatePacks", "Install a tool pack", "installing a toolchain, or a tool pack from the vetted catalog, on a session's node, from a session"),
         rnGate("rnGatePc", "Use a lent PC", "asking a person's Windows PC to run its lent verbs, from a session")]},
@@ -1325,7 +1321,6 @@ const RN_LIST = {
   yours: "your replies, questions and commit name here",
   repo: "how it pushes and pulls", runs: "the space's nodes, and where its containers go",
   build: "commands, outputs, and what is kept", releases: "what a release waits for, and its files described",
-  discord: "the server it builds out, and its bot",
   sees: "other spaces, shares, addresses",
   tools: "the toolchains, tool packs and agent skills its sessions use",
   files: "its files over FTP and in an editor", snapshots: "the days kept, and putting one back",
@@ -1479,7 +1474,6 @@ function renameProject(name, mode = "all"){
   rnLoadPeople(name);
   if (!p?.work) rnLoadFtp(name);
   if (!p?.work) rnLoadDeploy(name);
-  if (!p?.work) rnLoadDiscord(name);
   rnFillPrefs(p);
   rnSpaceMarks(name, proj);
   rnFillHostsOwn(p);
@@ -1501,7 +1495,7 @@ function renameProject(name, mode = "all"){
 // controls dead, with one press to the space's own dialog; the repository's
 // own settings beside them stay live. A section wholly the space's, and the
 // parts of a section that are.
-const RN_SPACE_SECTS = ["rn:people", "rn:deploy", "rn:discord", "rn:sees", "rn:tools"];
+const RN_SPACE_SECTS = ["rn:people", "rn:deploy", "rn:sees", "rn:tools"];
 // (rnVmCapsRow: what the space's VMs may hold is the space's, and a
 // repository's view never sends it, so numbers typed there were saved
 // nowhere and the page said nothing.)
@@ -2416,7 +2410,6 @@ const RN_FIELDS = [
   {k: "devbuild", id: "rnGateDocker", sect: "agents", label: "Agents may", dial: "deny"},
   {k: "makevms", id: "rnGateVms", sect: "agents", label: "Agents may", dial: "deny"},
   {k: "kube", id: "rnGateKube", sect: "agents", label: "Agents may", dial: "deny"},
-  {k: "discord", id: "rnGateDiscord", sect: "agents", label: "Agents may", dial: "deny"},
   {k: "schedules", id: "rnGateSched", sect: "agents", label: "Agents may", dial: "ask"},
   {k: "vm_caps", sect: "agents", label: "Its VMs may hold"},
   {k: "installpacks", id: "rnGatePacks", sect: "agents", label: "Agents may", dial: "ask"},

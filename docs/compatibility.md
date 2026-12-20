@@ -325,7 +325,7 @@ Three rules follow from that and are held on their own:
 - **Versioned by**: the conventions themselves: `VERSION`, the changelog's
   headings, the tags' shapes, the names of builds in `dist/`, the lines a
   test run prints, and the files under `.aerie/` (`version-stamp`,
-  `release-files`, `after-release`, `discord.yml`, and `release.json`, where
+  `release-files`, `after-release`, and `release.json`, where
   a repository asks for a release rule by name). The one list of them is
   `scripts/lib/repofiles.py`; a place a file was read from before is still
   read, after the one under `.aerie/`.

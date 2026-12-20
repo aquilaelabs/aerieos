@@ -34,7 +34,7 @@ dashboard's rail.
 
 - [projects.md](projects.md): the Spaces page: making, cloning and linking a space, its menu and settings, archiving and deleting it
 - [git-hosts.md](git-hosts.md): what an agent can do on your git host (GitHub, GitLab, Gitea): each ability, the token permission it needs, and the space's Allow or Deny over it
-- [notebook.md](notebook.md): a space's page: Overview, Roadmap, Bugs, Git, Tests, Analysis, Artifacts, Docker, Wiki and Design, and where its other views (Sessions, Permissions, VMs, Kubernetes, Discord, Signing) are explained
+- [notebook.md](notebook.md): a space's page: Overview, Roadmap, Bugs, Git, Tests, Analysis, Artifacts, Docker, Wiki and Design, and where its other views (Sessions, Permissions, VMs, Kubernetes, Signing) are explained
 - [sessions.md](sessions.md): a coding agent's sessions: starting one, the Sessions page, what a session sees, what it is told and the rules it is held to
 
 ## Build, test and ship
@@ -48,7 +48,6 @@ dashboard's rail.
 - [submitting.md](submitting.md): submitting a toolchain, a tool pack, a coding agent or a Docker app to the vetted catalog: a complete example of each, trying it, the form, the review and its proof, and releasing later versions
 - [containers.md](containers.md): the Containers page and nginx: dev instances, how one is reached, their networks and image updates
 - [vms.md](vms.md): the VMs page and `aerie vm`: VM host on a node, the OS catalog, Make VMs, the network, snapshots, a VM made a node
-- [discord.md](discord.md): a space's Discord server built out from the layout in its repository: connecting its bot, Pull, Plan and Apply, `aerie discord` and Manage Discord
 - [kubernetes.md](kubernetes.md): a space's Kubernetes environments, what a deploy is, Draft from the compose, the Kubernetes view, `aerie k8s` and Deploy to Kubernetes, when it deploys by itself
 - [nas.md](nas.md): the installed edition as a NAS, its design: Python the management plane and never the data path, the two storage profiles, and what AerieOS does not build
 - [image.md](image.md): AerieOS, the appliance image the installed editions are made from: Debian pinned to a snapshot, two root slots, what persists, how it boots and how it is built

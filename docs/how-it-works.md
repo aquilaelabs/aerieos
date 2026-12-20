@@ -17,7 +17,7 @@ edge:
 |---|---|---|
 | Home, the top bar, the dock | The landing page, the bell, the search, the terminals and the chat | [dashboard.md](dashboard.md) |
 | Spaces | Every space as a card; making, linking, archiving and deleting one | [projects.md](projects.md) |
-| A space's page | Its notebook: Overview, Sessions, Permissions, Settings, Roadmap, Bugs, Git, Tests, Analysis, Artifacts, Docker, VMs, Kubernetes, Discord, Signing, Wiki, Design | [notebook.md](notebook.md) |
+| A space's page | Its notebook: Overview, Sessions, Permissions, Settings, Roadmap, Bugs, Git, Tests, Analysis, Artifacts, Docker, VMs, Kubernetes, Signing, Wiki, Design | [notebook.md](notebook.md) |
 | Build | Library, Emulator and Phone | [toolchains.md](toolchains.md) |
 | Build, Machines | The coding agents: installed from the Library, signed in to on the Installed page | [agents.md](agents.md) |
 | Machines, a space's page | CI runner, builds, tests, the scanner's findings, signing and releases | [building.md](building.md) |
