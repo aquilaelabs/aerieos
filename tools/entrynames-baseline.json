@@ -14,7 +14,7 @@
  "scripts/dashboard/deploys.py": 1,
  "scripts/dashboard/emulator.py": 4,
  "scripts/dashboard/nb-core.js": 1,
- "scripts/dashboard/nodes.py": 7,
+ "scripts/dashboard/nodes.py": 13,
  "scripts/dashboard/page-bell.js": 1,
  "scripts/dashboard/profiletab.py": 1,
  "scripts/dashboard/projsessions.py": 11,

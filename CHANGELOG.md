@@ -67,9 +67,9 @@
 
 ### Upgrading
 
-- A container that was given an AMD card has that setting taken off at the first start of this release, and runs without the card from its next build; its administrators are told on the Notifications page (bc24195)
-- A Mac enrolled as a node is named on the Notifications page at the first start of this release: remove it on the Nodes page, and take the agent off the Mac with the provisioner it was enrolled by, run with --remove (c38dc69)
-- Nothing to do for a phone or a PC that was lent: the lease and the Use a lent PC setting are taken off when this release starts. An Android app or a Windows companion from an earlier release is told in words that lending is not part of this one; the fields an earlier Android app reads about a lend are answered as nothing lent, and leave in the release after this one (ec39b63)
+- A container that was given an AMD card has that setting taken off at the first start of this release, and runs without the card from its next build; its administrators are told on the Notifications page (47de715)
+- A Mac enrolled as a node is named on the Notifications page at the first start of this release: remove it on the Nodes page, and take the agent off the Mac with the provisioner it was enrolled by, run with --remove (e3b8bc9)
+- Nothing to do for a phone or a PC that was lent: the lease and the Use a lent PC setting are taken off when this release starts. An Android app or a Windows companion from an earlier release is told in words that lending is not part of this one; the fields an earlier Android app reads about a lend are answered as nothing lent, and leave in the release after this one (86e6f4e)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
