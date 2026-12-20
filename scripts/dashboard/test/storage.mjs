@@ -511,6 +511,35 @@ await section("An adopted pool is listed under Pools", async () => {
      `an adopted btrfs pool is a row under Pools, a data disk is not, and no "No pool yet" beside it (${JSON.stringify(got)})`);
   ok(/Pools\s*1/.test(got.status), `...and the section's count includes it (${got.status})`);
 });
+await section("The old system's parity disk is offered only behind the wipe tick", async () => {
+  const got = await page.evaluate(async () => {
+    const keepOwn = ownMachine, keepFb = state.firstboot, box = (storageList || []).find(x => x.name === 'diskbox');
+    const was = { own: box.own, pools: box.pools, disks: box.disks, zfs: box.zfs, live: box.live, may_measure: box.may_measure };
+    const read = () => [...(document.querySelectorAll('.storagetab #stPoolDisks label') || [])].map(l => ({
+      t: l.textContent.replace(/\s+/g, ' ').trim(), held: !!l.querySelector('input[data-held]') }));
+    const draw = async taken => {
+      ownMachine = () => ({ id: box.node, reported: { adopted: { mounts: [], taken } } });
+      for (let i = 0; i < 30; i++){
+        Object.assign(box, { own: true, pools: [], zfs: true, live: true, may_measure: true, disks: [
+          { name: 'vdx', model: 'old', size_mb: 1000, serial: 'PARX1234' }, { name: 'vdy', model: 'new', size_mb: 1000, serial: 'FREEY5678' }] });
+        readMoved('storage'); drawPanes(); await new Promise(r => setTimeout(r, 100));
+        if (read().length === 2) break;
+      }
+      return read();
+    };
+    const out = {};
+    try {
+      state.firstboot = { adopt: { want: { data: [], parity: [{ slot: 'parity', id: 'PARX1234' }], pools: [] } } };
+      out.kept = await draw(false);
+      out.taken = await draw(true);
+    } finally { ownMachine = keepOwn; state.firstboot = keepFb; Object.assign(box, was); readMoved('storage'); drawPanes(); }
+    return out;
+  });
+  const par = l => (l || []).find(x => /vdx/.test(x.t)), fresh = l => (l || []).find(x => /vdy/.test(x.t));
+  ok(par(got.kept)?.held && /the old system's parity/.test(par(got.kept).t) && fresh(got.kept) && !fresh(got.kept).held,
+     `while the old system's parity is its own, its disk is offered held, named as its parity, and a blank disk stays free (${JSON.stringify(got.kept)})`);
+  ok(par(got.taken) && !par(got.taken).held, `...and once the array is taken over it is a disk like any other (${JSON.stringify(got.taken)})`);
+});
 await api('/api/v1/nodes', { action: 'retire', id: minted.id });
 
 await done(browser);

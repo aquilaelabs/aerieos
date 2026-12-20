@@ -336,7 +336,9 @@ function firstbootSection(){
 // dry run and Adopt; once adopted, what is mounted where and Release.
 let adoptWritable = false;
 function adoptFound(n, id){
-  const disks = n.reported?.disks || [];
+  return adoptFoundIn(n.reported?.disks || [], id);
+}
+function adoptFoundIn(disks, id){
   return disks.find(d => { const link = String(d.by_id || "").split("/").pop();
     return link === id || link.endsWith("-" + id) || link.endsWith("_" + id) || (d.serial && String(d.serial).length >= 4 && (id === d.serial || id.endsWith("_" + d.serial))); });
 }

@@ -361,13 +361,27 @@ function wireStorageShares(root, n){
 // Scrub, Export and Destroy on its row; and New pool, a form that names the
 // disks by model, size and serial before anything is written, every press
 // a system job the root agent runs from its table.
+// The old system's parity disk, until the array is taken over: it holds no
+// filesystem, so it reads as free, but erasing it ends the way back to the
+// old system. A picker offers it only behind the wipe tick, named as what
+// it is.
+function oldParityDisks(disks){
+  if (ownMachine()?.reported?.adopted?.taken) return [];
+  return (state?.firstboot?.adopt?.want?.parity || []).map(x => adoptFoundIn(disks, String(x.id || ""))).filter(Boolean);
+}
+function heldPill(d, old){
+  return old.includes(d) ? ` <span class="pill warn">the old system's parity</span>`
+    : ` <span class="pill warn">holds ${esc((d.parts || []).find(p => p.holds && p.holds !== "nothing")?.holds || d.holds)}</span>`;
+}
+
 function storagePools(n){
   if (!n.own) return "";
   const admin = !!state?.admin && n.may_measure;
   const why = !n.zfs ? `No zpool on this machine yet: Storage on its ${pageLink("nodes", "Features section", ownNodeAt())} installs it.`
     : !n.live ? ND_UNREACHED : "";
   const pools = n.pools || [];
-  const free = (n.disks || []).filter(d => !d.system && !(d.parts || []).some(p => p.holds && p.holds !== "nothing") && (!d.holds || d.holds === "nothing"));
+  const old = oldParityDisks(n.disks || []);
+  const free = (n.disks || []).filter(d => !d.system && !old.includes(d) && !(d.parts || []).some(p => p.holds && p.holds !== "nothing") && (!d.holds || d.holds === "nothing"));
   // A disk with something mounted on it is in use: the machine refuses it
   // for a pool whatever is ticked, so it is counted and never offered.
   const busy = (n.disks || []).filter(d => !d.system && d.mounted);
@@ -404,7 +418,7 @@ function storagePools(n){
           <option value="raidz2">raidz2: four or more disks, any two may fail</option>
           <option value="raidz1">raidz1: three or more disks, one may fail</option>
           <option value="single">single: one disk, nothing protects it</option></select>`),
-        `<div class="fcell fwide">${lbl("stPoolDisks", "Disks")}<div class="lbox" id="stPoolDisks">${[...free, ...used].map(d => `<label class="ndcap"><input type="checkbox" data-stdiskpick="${esc(d.name)}"${used.includes(d) ? ' data-held="1"' : ""}> ${diskLine(d)}${used.includes(d) ? ` <span class="pill warn">holds ${esc((d.parts || []).find(p => p.holds && p.holds !== "nothing")?.holds || d.holds)}</span>` : ""}</label>`).join("") || `<div class="empty">No disk to make a pool from.</div>`}</div></div>`,
+        `<div class="fcell fwide">${lbl("stPoolDisks", "Disks")}<div class="lbox" id="stPoolDisks">${[...free, ...used].map(d => `<label class="ndcap"><input type="checkbox" data-stdiskpick="${esc(d.name)}"${used.includes(d) ? ' data-held="1"' : ""}> ${diskLine(d)}${used.includes(d) ? heldPill(d, old) : ""}</label>`).join("") || `<div class="empty">No disk to make a pool from.</div>`}</div></div>`,
         `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="stPoolWipe"> wipe disks that hold something (what is on them is gone)</label></div>`,
         `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="stPoolEncrypt"> encrypt it (ZFS native encryption, a passphrase)</label></div>`]},
       // Its passphrase slides in under the tick that asks for it.
@@ -592,7 +606,8 @@ function storageArray(n){
   const why = !n.mergerfs || !n.snapraid ? `No mergerfs or SnapRAID on this machine yet: Storage on its ${pageLink("nodes", "Features section", ownNodeAt())} installs them.`
     : !n.live ? ND_UNREACHED : "";
   const a = n.array || {}, has = (a.data || []).length > 0, scheds = storageScheds(n).filter(x => x.array);
-  const free = (n.disks || []).filter(d => !d.system && !(d.parts || []).some(p => p.holds && p.holds !== "nothing") && (!d.holds || d.holds === "nothing"));
+  const old = oldParityDisks(n.disks || []);
+  const free = (n.disks || []).filter(d => !d.system && !old.includes(d) && !(d.parts || []).some(p => p.holds && p.holds !== "nothing") && (!d.holds || d.holds === "nothing"));
   const used = (n.disks || []).filter(d => !d.system && !free.includes(d) && !(d.parts || []).some(p => /^(xfs|btrfs) at \/mnt\/(disks|parity)\//.test(p.holds || "")) && !/^(xfs|btrfs) at \/mnt\/(disks|parity)\//.test(d.holds || ""));
   const diskLine = d => `${esc(d.name)}: ${esc(d.model || "unnamed")}, ${esc(humanBytes((d.size_mb || 0) * 1048576))}, serial ${esc(d.serial || "none")}`;
   const when = t => t ? ago(t) : "never";
@@ -603,7 +618,7 @@ function storageArray(n){
       ${x.mounted ? `<div class="ndmeters">${meter("used", pct, `${sgb(x.used_mb)} / ${sgb(x.size_mb)}`, `${sgb((x.size_mb || 0) - (x.used_mb || 0))} free`)}</div>` : ""}
       </div>${admin && !why && free.length && !a.adopted ? `<span class="acts">${actMore([`<button type="button" data-starray="replace" data-which="${kind}${x.slot}" title="a new disk takes this slot; ${kind === "d" ? "its files are rebuilt from parity" : "parity is rebuilt on it"}">Replace</button>`], true)}</span>` : ""}</div>`;
   };
-  const pick = (id, held) => `<div class="lbox" id="${id}">${[...free, ...(held ? used : [])].map(d => `<label class="ndcap"><input type="checkbox" data-${id}="${esc(d.name)}"${used.includes(d) ? ' data-held="1"' : ""}> ${diskLine(d)}${used.includes(d) ? ` <span class="pill warn">holds ${esc((d.parts || []).find(p => p.holds && p.holds !== "nothing")?.holds || d.holds)}</span>` : ""}</label>`).join("") || `<div class="empty">No disk free for it.</div>`}</div>`;
+  const pick = (id, held) => `<div class="lbox" id="${id}">${[...free, ...(held ? used : [])].map(d => `<label class="ndcap"><input type="checkbox" data-${id}="${esc(d.name)}"${used.includes(d) ? ' data-held="1"' : ""}> ${diskLine(d)}${used.includes(d) ? heldPill(d, old) : ""}</label>`).join("") || `<div class="empty">No disk free for it.</div>`}</div>`;
   let body;
   if (has){
     // An array taken over has the mover beside its schedules;
