@@ -195,6 +195,13 @@ await section("the top bar's search", async () => {
     null, { timeout: 10000 }).catch(() => {});
   ok(await page.$eval('#jumpList', l => l.hidden) && await page.$eval('#jump', i => i.value) === '',
      `...and Enter opens the marked row (${want})`);
+  // Every page row it offers is one a press opens by itself: a space's own
+  // page, a Library entry's or an installed thing's needs its subject, and
+  // a row for one left the person where they were.
+  const dead = await page.evaluate(() => [...'abcdefghijklmnopqrstuvwxyz'].flatMap(c => jumpItems(c))
+    .filter(r => / page$|^page$/.test(r[1]) && !Object.entries(PAGE_KINDS).some(([k, v]) => v.label === r[0] && OPENERS[k]))
+    .map(r => r[0]));
+  ok(!dead.length, `the search offers no page it cannot open by itself (${[...new Set(dead)].join(', ') || 'none'})`);
   await page.click('#rail [data-rail="home"]');
   await page.waitForSelector('.doc.on .homegrid', { timeout: 15000 });
 });

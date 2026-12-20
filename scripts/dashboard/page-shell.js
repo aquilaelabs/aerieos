@@ -1011,8 +1011,10 @@ function jumpItems(q){
   const needle = (q || "").trim().toLowerCase();
   if (!needle) return [];
   const rows = [];
+  // A page only a press opens (a space's own, a Library entry's, an
+  // installed thing's) has no opener of its own: a row for it went nowhere.
   for (const g of railGroups()){
-    for (const [k, label] of g.tools) if (railAllows(k))
+    for (const [k, label] of g.tools) if (railAllows(k) && OPENERS[k])
       rows.push([label, g.tools.length > 1 ? `${g.label} page` : "page", () => railGo(g.key, k)]);
   }
   for (const p of state?.projects || [])
