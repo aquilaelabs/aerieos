@@ -7,7 +7,6 @@ from . import names
 from .base import (
     APK_BIN,
     APT_BIN,
-    BREW_BIN,
     DHCPCD_CONF,
     DNF_BIN,
     DPKG_BIN,
@@ -82,11 +81,6 @@ def pkg_backend():
         # No query short of portage-utils: everything asked for is emerged
         # with --noreplace, which is portage's own "if missing".
         return "emerge", [], [EMERGE_BIN, "--quiet", "--noreplace"]
-    if _have(BREW_BIN) or os.path.exists("/opt/homebrew/bin/brew"):
-        # macOS: Homebrew, as the account that owns it. The agent runs as
-        # that account on a guest node, which is what brew wants.
-        brew = BREW_BIN if _have(BREW_BIN) else "/opt/homebrew/bin/brew"
-        return "brew", [brew, "list", "--versions"], [brew, "install", "--quiet"]
     return "", [], []
 
 

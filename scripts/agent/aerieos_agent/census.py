@@ -15,7 +15,6 @@ import time
 import urllib.request
 from . import legacy, names
 from .base import (
-    BREW_BIN,
     OS_RELEASE,
     SANDBOX_BIN,
     REFUSED,
@@ -551,9 +550,6 @@ def session_now(state):
 def uptime_s():
     """Seconds since this machine booted, or -1 when it cannot be read."""
     try:
-        if platform.system() == "Darwin":
-            m = re.search(r"sec\s*=\s*(\d+)", _run(["sysctl", "-n", "kern.boottime"]))
-            return int(time.time() - int(m.group(1))) if m else -1
         with open("/proc/uptime") as f:
             return int(float(f.read().split()[0]))
     except (OSError, ValueError, IndexError):
@@ -788,8 +784,6 @@ def controller_ip(url):
 
 def init_now():
     """Which init runs this machine: what a service of ours is, there."""
-    if platform.system() == "Darwin":
-        return "launchd"
     if os.path.isdir("/run/systemd/system"):
         return "systemd"
     if _have("rc-service"):
@@ -806,15 +800,6 @@ def distro_now():
     the row can say which tools a change would go through."""
     d = {"id": "", "family": "", "pretty": "", "pkg": "", "network": "", "init": ""}
     like = ""
-    if platform.system() == "Darwin":
-        # No os-release on a Mac; sw_vers is the same fact. Its own family:
-        # brew for packages, no network backend (a Mac's address is its
-        # owner's), launchd for a service.
-        brew = _have(BREW_BIN) or os.path.exists("/opt/homebrew/bin/brew")
-        d.update({"id": "macos", "family": "macos",
-                  "pretty": ("macOS " + _run(["sw_vers", "-productVersion"])).strip(),
-                  "pkg": "brew" if brew else "", "network": "", "init": "launchd"})
-        return d
     try:
         with open(OS_RELEASE, errors="replace") as f:
             for line in f:

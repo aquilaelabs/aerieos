@@ -893,10 +893,6 @@ agent_swap() {
 # changes nothing outside them: Storage and Network refuse on a guest node and
 # say why (the per-verb gate). No root is used or asked for, which is
 # also what stops this reaching anything it should not.
-#
-# Deliberately the same footprint provision-macos.sh lays down, in systemd's
-# words rather than launchd's, so "what is on my machine" has one answer
-# whichever kind of machine it is.
 # Under the names this home has them by, today's on a home that has none.
 guest_foot() {
     if [ -n "${AERIE_HOME:-}" ]; then printf '%s' "$AERIE_HOME"; return; fi

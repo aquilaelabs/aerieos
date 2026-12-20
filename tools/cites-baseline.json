@@ -34,7 +34,7 @@
  "scripts/dashboard/rules.py": 1,
  "scripts/dashboard/server.py": 2,
  "scripts/dashboard/tab-projects.js": 1,
- "scripts/dashboard/test/agent.mjs": 16,
+ "scripts/dashboard/test/agent.mjs": 15,
  "scripts/dashboard/test/artifacts.mjs": 1,
  "scripts/dashboard/test/auth.mjs": 11,
  "scripts/dashboard/test/bbsession.mjs": 3,

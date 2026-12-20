@@ -4,7 +4,5 @@
  ],
  "each_release": [],
  "recipes": "packs/official",
- "unproven": {
-  "xcodes": "xcodes installs on a Mac alone, and the dev pair has none: nobody has walked its install or a use of it"
- }
+ "unproven": {}
 }

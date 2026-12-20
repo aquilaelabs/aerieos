@@ -287,7 +287,7 @@ def sessnet_fill(ctl, dns, own, peers=(), hosts=(), vms=()):
     port, the resolvers, (session address, container address) for every
     container each session's project owns here, and what its project
     has on its other nodes: (session, node address, published port) for a
-    container there, (session, node address) for a Mac or Windows node,
+    container there, (session, node address) for a Windows node,
     which has no containers to narrow to and is reached whole."""
     t = f"inet {SESSNET_TABLE}"
     out = [f"flush set {t} ctl", f"flush set {t} dns", f"flush set {t} own",
@@ -416,8 +416,8 @@ def sessnet_peers(sessions, own):
 
 def sessnet_hosts(sessions, own):
     """(session address, node address) for every session and every node of
-    its project that is reached whole: a Mac or Windows node, or a
-    guest, which has no containers to narrow to."""
+    its project that is reached whole: a Windows node, or a guest, which
+    has no containers to narrow to."""
     out = set()
     for s in sessions:
         o = (own or {}).get(s["project"])

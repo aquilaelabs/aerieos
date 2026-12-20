@@ -820,7 +820,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
     def cap_logs(self):
         """The node's own log files kept bounded on every hello:
         the runners' in the data store, this agent's own output where it goes to a file (a
-        guest's and a Mac's unit, OpenRC's), and each runner's _diag to its
+        guest's unit, OpenRC's), and each runner's _diag to its
         newest RUNNER_DIAG_KEEP."""
         data = (self.state.get("stores") or {}).get("data") or "/tmp"
         files = [os.path.join(data, "runner.log")]

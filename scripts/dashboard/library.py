@@ -314,8 +314,8 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
                     "platforms": [], "installed": False, "version": c.get("version") or "", "latest": "", "update": False, "running": False,
                     "dev": bool(c.get("dev")), "download": first, "files": c.get("files") or [], "absent": c.get("absent") or "",
                     "verb": "download" if first else ""})
-    # A card not for this node (Xcode on
-    # a Linux node): judged here for every row with a platforms list, the
+    # A card not for this node (one made for
+    # another system): judged here for every row with a platforms list, the
     # toolchains' own verdict kept; the page leaves it out and counts it.
     # What each is about and when the catalog added it, where its
     # index entry says: a shipped toolchain's and a kept pack's as well as

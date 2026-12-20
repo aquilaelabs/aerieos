@@ -3045,9 +3045,8 @@ await section("A daemon that answers is not the same thing as the sandbox", asyn
   }, null, { timeout: 15000 }).then(h => h.jsonValue(), () => '');
   ok(/not an AerieOS sandbox/.test(note),
      'a daemon with no provisioner stamp is refused, and named as the reason');
-  // The provisioner's own name, which is provision-linux.sh since there is a
-  // macos one beside it. `provision\.sh` matched the name it had before that
-  // and nothing since.
+  // The provisioner's own name, provision-linux.sh: `provision\.sh` matched
+  // a name it had once and nothing since.
   ok(/provision-linux\.sh/.test(note),
      '...saying what to run on the VM, since re-running it is the whole fix');
   rmSync(`${DIR}/sandboxdata/census-extra.json`, { force: true });

@@ -535,7 +535,7 @@ def node_for():
                 return sorted(live, key=lambda nid: (-bound[nid], have[nid]["created"]))[0]
         # The newest node whose census says docker runs there, else the newest
         # the manager has somewhere to send to. An address is not a
-        # daemon: a Mac enrolled as a guest, with ssh and no docker, would
+        # daemon: a machine enrolled as a guest, with ssh and no docker, would
         # otherwise be the host of every instance nobody bound to a node. The
         # census is what the node last said about itself, so nothing is asked
         # on the status poll's path, and the choice holds still while a
@@ -4285,8 +4285,8 @@ def agent_carried():
 def enroll_pins(controller=""):
     """What a token-only enrollment carries beside the token, as the Enroll
     script does (enrollscript.pins): the words each of the Nodes page's
-    commands ends with. `provisioner` is for provision-linux.sh and
-    provision-macos.sh: the release key the node pins, and the digest and
+    commands ends with. `provisioner` is for provision-linux.sh: the
+    release key the node pins, and the digest and
     the signature the agent it fetches is held to. `agent` is for the agent
     fetched and enrolled by hand, which pins the key; nothing holds that
     file to anything but the person who fetched it. `words` is the first,

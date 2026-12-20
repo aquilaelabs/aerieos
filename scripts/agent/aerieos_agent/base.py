@@ -422,7 +422,6 @@ XBPS_QUERY_BIN = os.environ.get("AERIE_XBPS_QUERY_BIN", "xbps-query")
 APT_CACHE_BIN = os.environ.get("AERIE_APT_CACHE_BIN", "apt-cache")
 XBPS_INSTALL_BIN = os.environ.get("AERIE_XBPS_INSTALL_BIN", "xbps-install")
 EMERGE_BIN = os.environ.get("AERIE_EMERGE_BIN", "emerge")
-BREW_BIN = os.environ.get("AERIE_BREW_BIN", "brew")
 # The session ports' firewall rule the provisioner wrote, which names the
 # controller's address: the agent keeps it true when that address moves.
 NFT_BIN = os.environ.get("AERIE_NFT_BIN", "nft")

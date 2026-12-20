@@ -2595,7 +2595,7 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
       await hello({ ...ANDROID, system: 'darwin', arch: 'arm64', os: 'macOS 15.1' });
       const mac = await emuApi();
       ok(mac.wrong_platform === 'linux/*' && mac.missing.length === 0,
-         `a Mac node says the tools are packaged for linux, rather than offering an install (${
+         `a node of another system says the tools are packaged for linux, rather than offering an install (${
            mac.wrong_platform} / ${JSON.stringify(mac.missing)})`);
       const no = await napi('/api/emulator', { action: 'add', node: minted.id,
         image: 'system-images;android-31;google_apis;x86_64' });
@@ -3360,21 +3360,6 @@ await section("and the route hands the enroll token the provisioner itself", asy
      `...and the route hands the enroll token the provisioner itself (${r.status}, ${body.length} bytes)`);
   const no = await fetch(URL.replace(/\/$/, '') + '/api/v1/agent/download?what=provisioner');
   ok(no.status === 401, '...and nobody else');
-  // A Mac is a dev feature until one is proven: with
-  // dev features off the dialog names no Mac and the route serves no Mac
-  // provisioner; on, the route serves it.
-  const macAt = URL.replace(/\/$/, '') + '/api/v1/agent/download?what=provisioner-macos';
-  const off = await fetch(macAt, { headers: { Authorization: 'Bearer ' + tok } });
-  ok(!(await page.$eval('#ndBody .ndtoken', el => /provision-macos/.test(el.textContent))) && off.status === 404,
-     `...and with dev features off, no Mac is offered and its provisioner is not served (${off.status})`);
-  const dev = on => page.evaluate(async v => { await fetch('/api/settings', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { offer_unvetted: v } }) }); }, on);
-  await dev(true);
-  const mac = await fetch(macAt, { headers: { Authorization: 'Bearer ' + tok } });
-  const macBody = await mac.text();
-  await dev(false);
-  ok(mac.status === 200 && /launchd|LaunchAgents/.test(macBody) && !/BBSANDBOX/.test(macBody),
-     `...and with them on, the same route serves the macOS provisioner (${mac.status}, ${macBody.length} bytes)`);
 });
 ok(await page.evaluate(async () => { await loadNodes();
      return (nodesList.find(n => n.name === 'joesbox')?.config || {}).user; }) === 'joe',

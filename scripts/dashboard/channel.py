@@ -146,18 +146,11 @@ def fetch(verb, auth, q, authed):
     # the operator's own login, for reading it in a browser.
     if auth.get("error") and not authed():
         return {"error": auth["error"]}, 401
-    # A Mac is a dev feature until one has been proven end to end:
-    # its provisioner is served only with Offer dev
-    # features on, which is also when the Enroll dialog names it.
-    if what == "provisioner-macos" and not unvetted_ok():
-        return {"error": "enrolling a Mac is a dev feature: turn on Offer dev features in Settings"}, 404
-    if what in ("provisioner", "provisioner-macos"):
+    if what == "provisioner":
         # The provisioner too, from the copy this image carries: the
         # Enroll dialog's command names it, and a machine with an
-        # enroll token is what has to get it, a Mac's as well
-        # as a Linux machine's.
-        p = workspace.REPO / "nodes" / ("provision-macos.sh" if what == "provisioner-macos"
-                                        else "provision-linux.sh")
+        # enroll token is what has to get it.
+        p = workspace.REPO / "nodes" / "provision-linux.sh"
         body = p.read_bytes() if p.is_file() else b""
         if not body:
             return {"error": "this controller ships no provisioner"}, 404

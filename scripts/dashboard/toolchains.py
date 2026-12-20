@@ -2200,7 +2200,7 @@ def family_miss(tc, fam):
     names system packages, but none for that manager. "" when it fits, or
     when the node has not said its family."""
     sysd = tc.get("system") or {}
-    if not fam or not sysd or fam in sysd or fam == "macos":
+    if not fam or not sysd or fam in sysd:
         return ""
     return f"it names system packages for {', '.join(sorted(sysd))} only, and this node installs with {fam}"
 

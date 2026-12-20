@@ -4,7 +4,7 @@ paths around the release key, 20 Nov).
 A running agent takes an update only when the release key it pinned signed
 it. Around that check: the first agent, at enrollment, was fetched as root
 and held only to a digest the same answer named, with the release key in
-hand and unused, and the guest's and a Mac's path took an answer with no
+hand and unused, and the guest's path took an answer with no
 digest at all; and a provisioner run again swapped a newer agent in on the
 answer's digest alone, on a node that had pinned the key.
 
@@ -29,7 +29,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 LINUX = os.path.join(ROOT, "nodes", "provision-linux.sh")
-MAC = os.path.join(ROOT, "nodes", "provision-macos.sh")
 sys.path.insert(0, os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "lib"))
 sys.path.insert(0, HERE)
@@ -87,15 +86,13 @@ def section(script, until):
     return re.search(r"^RELEASE_KEYS_RE=.*$", script, re.M).group(0) + "\n" + script[i:script.index(until, i)]
 
 
-# The three ways an agent is first fetched, each as the script runs it.
+# The two ways an agent is first fetched, each as the script runs it.
 PATHS = {
     "a managed node": (LINUX, "# ---- a GUEST node", "AGENT",
                        ('    hdr="$(mktemp)"\n    # Tried again on a transient answer, as the own node',
                         '    chmod 755 "${AGENT}.new"; mv -f "${AGENT}.new" "$AGENT"\n    agents_stop')),
     "a guest": (LINUX, "# ---- a GUEST node", "agent",
                 ('    say "the agent, from ${CONTROLLER}"\n    local hdr want', '    chmod 755 "${agent}.new"; mv -f "${agent}.new" "$agent"')),
-    "a Mac": (MAC, "# ---- taking it away", "AGENT",
-              ('say "the agent, from ${CONTROLLER}"\nhdr="$(mktemp)"', 'chmod 755 "${AGENT}.new"; mv -f "${AGENT}.new" "$AGENT"')),
 }
 # curl, stood in for: the body and the headers the test laid down, to where
 # the script asked for them.
@@ -280,8 +277,8 @@ class FirstAgent(Bash):
         rc, there, said = self.enroll(path, body=b"", headers={}, digest=self.digest)
         self.assertEqual((rc, there), (1, False), f"nothing arriving is not the agent: {said}")
 
-    def test_the_arguments_are_read_by_both_provisioners_and_a_cut_one_is_said_at_once(self):
-        for script in (LINUX, MAC):
+    def test_the_arguments_are_read_by_the_provisioner_and_a_cut_one_is_said_at_once(self):
+        for script in (LINUX,):
             src = text(script)
             for flag, var in (("--release-key", "RELEASE_KEY"), ("--agent-digest", "AGENT_DIGEST"), ("--agent-sig", "AGENT_SIG")):
                 self.assertIn(f'{flag}) {var}="$2"; shift 2 ;;', src, script)
@@ -347,18 +344,13 @@ class FirstAgent(Bash):
             cli.cmd_enroll(["--controller", "http://c", "--token-file", tok])
         self.assertIn("not an enrollment token", str(e.exception))
 
-    def test_the_two_provisioners_make_the_same_check(self):
-        linux, mac = text(LINUX), text(MAC)
+    def test_the_provisioner_checks_what_the_release_signs(self):
+        linux = text(LINUX)
         py = re.compile(r"^RELEASE_VERIFY_PY='(.*?)^'$", re.S | re.M)
-        self.assertEqual(py.search(linux).group(1), py.search(mac).group(1))
         self.assertIn('b"aerieos agent v1\\n" + digest.encode()', py.search(linux).group(1))
-        for name in ("hex_bytes", "agent_sent"):
-            body = re.compile(rf"^{name}\(\) \{{\n.*?^\}}$", re.S | re.M)
-            self.assertEqual(body.search(linux).group(0), body.search(mac).group(0), name)
         # What the release signs, as the agent's own check has it.
         release = agentpkg.load("aerieos_agent_enroll_checked").module("release")
         self.assertEqual(release.MESSAGE, MESSAGE)
-        self.assertIn('"aerieos agent v1\\n" + a[3]', mac)
         self.assertEqual(release.verify(self.pub, self.digest, self.sig), "")
 
 
@@ -556,7 +548,7 @@ class Carried(unittest.TestCase):
 
 
 class EveryWayPins(Bash):
-    """The token-only commands, a Mac and the controller's own node carry
+    """The token-only commands and the controller's own node carry
     the release key as the Enroll script does, and what the agent they
     fetch is held to."""
 
@@ -587,26 +579,10 @@ class EveryWayPins(Bash):
         self.assertIn("pins: r.pins || {}", page)
         shown = between(page, "  const mintToken = (m) => {", '    body.querySelector("#ndTokDone").onclick = shut;')
         for command, words in (("sudo bash provision-linux.sh --controller", "m.pins.provisioner"),
-                               ("bash provision-macos.sh --controller", "m.pins.provisioner"),
                                ("aerieos-agent enroll --controller", "m.pins.agent")):
             line = shown[shown.index(command):]
             line = line[:line.index("</pre>")]
             self.assertIn("${" + words + " ? ` ${esc(" + words + ")}` : \"\"}", line, command)
-
-    def test_a_mac_pins_the_key_as_it_enrolls(self):
-        src = text(MAC)
-        enroll = between(src, 'say "enrolling as $(id -un)"', '    --store "cache=$FOOT/cache" --store "artifacts=$FOOT/artifacts"')
-        agent = os.path.join(self.d, "agent")
-        with open(agent, "w") as f:
-            f.write('#!/usr/bin/env bash\nprintf "%s\\n" "$*"\n')
-        os.chmod(agent, 0o755)
-        for key in (f"{self.pub},{self.spare_pub}", ""):
-            rc, said = self.bash(STUBS + "launchctl() { return 1; }\n"
-                                 + f"AGENT={agent!r}; NODE_JSON=n.json; FOOT=foot; TOOLCHAINS=tc; LABEL=l\n"
-                                 + f"CONTROLLER=http://controller.example:7680; TOKEN=bbe_x; RELEASE_KEY={key!r}\n" + enroll)
-            self.assertEqual(rc, 0, said)
-            self.assertIn("enroll --controller http://controller.example:7680 --token bbe_x", said)
-            self.assertEqual(f"--release-key {key} " in said, bool(key), said)
 
     def test_the_controllers_own_node_is_enrolled_with_them(self):
         src = text(os.path.join(ROOT, "nodes", "install-controller.sh"))

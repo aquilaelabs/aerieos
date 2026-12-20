@@ -16647,7 +16647,7 @@ def wire():
     channel.configure(home_for=home_for)
     give(channel,
          sessions_seen=guards_watch,
-         unvetted_ok=lambda: bool(settings.get("offer_unvetted")))   # a Mac's provisioner is a dev feature
+         unvetted_ok=lambda: bool(settings.get("offer_unvetted")))   # read by the apps the dev switch offers
     # A signing is a job on the project's node, of a build in its dist/.
     give(signing,
          ask_sign=phone.ask_sign, ask_keys=phone.ask_keys, owner_of=membership.owner_of, owner_name=membership.owner_name,

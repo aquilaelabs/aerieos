@@ -131,13 +131,13 @@ ok(/suites:\s+none/.test(pre('README.md')) && /checks:\s+lint voice$/m.test(pre(
 ok(/suites:.*\bphone\b/.test(pre('scripts/dashboard/page-bell.js')),
    'a file named outright is placed by the suites that reach it, changed lines or none');
 
-// A file no browser suite reaches but a unit file runs (the provisioner's
-// root helper, which test_sandbox_gpu.py runs as the bash it is) is placed
+// A file no browser suite reaches but a unit file runs (the session's
+// network cut, which test_netcut.py runs as the bash it is) is placed
 // by that unit file, since the unit tier is the first thing a preflight
 // runs: before this a change there could never come out clean.
 await section("A file no browser suite reaches but a unit file runs", async () => {
-  const prov = pre('nodes/provision-macos.sh');
-  ok(/unit:\s+nodes\/provision-macos\.sh is run by .*test_provision_rerun\.py/.test(prov) && !/no suite reaches/.test(prov),
+  const prov = pre('nodes/bb-netcut');
+  ok(/unit:\s+nodes\/bb-netcut is run by .*test_netcut\.py/.test(prov) && !/no suite reaches/.test(prov),
      `a change only the unit tier runs is placed by the unit file that names it (${prov.match(/unit:.*/)?.[0].slice(0, 80)})`);
   // ...and one a unit file and a suite both name is the suite's too
   // (config/toolchains.json, which a unit test names, planned no suite).

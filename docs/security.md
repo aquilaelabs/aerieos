@@ -440,14 +440,13 @@ never a node that quietly pinned nothing.
 
 **Nor the first agent, nor one a provisioner fetches later.** Every way of
 enrolling carries the key: the Enroll script, the token-only commands the
-Nodes page shows, a Mac's provisioner and the controller's own node on a
-bare-metal install. With it they carry the digest of the agent the
+Nodes page shows and the controller's own node on a bare-metal install. With it they carry the digest of the agent the
 controller shipped when the script or the command was made and, where its
 build has one, the release's signature over that digest. The provisioner
 holds the agent it fetches to the digest it was handed, where it had only
 the digest the same answer named, and checks the signature under the key
-before any of the agent runs (Python's cryptography library, OpenSSL 3, or
-Swift's CryptoKit on a Mac); another agent, a signature that is not the
+before any of the agent runs (Python's cryptography library or OpenSSL 3);
+another agent, a signature that is not the
 key's and one the machine cannot check are each refused with the reason,
 and so is an answer with no digest at all. A build with no signature
 enrolls on the digest alone and says so, with the key pinned for what

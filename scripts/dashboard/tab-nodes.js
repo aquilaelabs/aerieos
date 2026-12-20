@@ -2435,7 +2435,7 @@ function ndDialogs(){
   // The questions, and one script as the answer: the provisioner
   // with the answers, the token and (behind WireGuard) the tunnel inside,
   // built on the press and kept nowhere but the file the browser saves.
-  // "Just a token" is the old way: the commands to paste, a Mac's included.
+  // "Just a token" is the old way: the commands to paste.
   // `again` is a node already here: the form opens on its answers,
   // its name fixed, its secrets left out (the node keeps them), and the
   // script it makes carries that node's id and runs on its machine alone.
@@ -2664,10 +2664,6 @@ function ndDialogs(){
         <pre class="ndcmd">curl -fsSL${m.pins.curl ? ` ${esc(m.pins.curl)}` : ""} -H 'Authorization: Bearer ${esc(m.token)}' '${esc(m.url)}/api/v1/agent/download?what=provisioner' -o provision-linux.sh
 sudo bash provision-linux.sh --controller ${esc(m.url)} --token ${esc(m.token)}${
           m.user && m.user !== "bb" ? ` --user ${esc(m.user)}` : ""}${m.pins.provisioner ? ` ${esc(m.pins.provisioner)}` : ""}</pre>
-${state?.settings?.settings?.offer_unvetted?.value ? `
-        <div class="hint">On a Mac, as yourself <span class="pill">dev</span>:</div>
-        <pre class="ndcmd">curl -fsSL${m.pins.curl ? ` ${esc(m.pins.curl)}` : ""} -H 'Authorization: Bearer ${esc(m.token)}' '${esc(m.url)}/api/v1/agent/download?what=provisioner-macos' -o provision-macos.sh
-bash provision-macos.sh --controller ${esc(m.url)} --token ${esc(m.token)}${m.pins.provisioner ? ` ${esc(m.pins.provisioner)}` : ""}</pre>` : ""}
         <div class="hint">Or the agent alone, where python3 exists:</div>
         <pre class="ndcmd">curl -fsSL${m.pins.curl ? ` ${esc(m.pins.curl)}` : ""} -H 'Authorization: Bearer ${esc(m.token)}' ${esc(m.url)}/api/v1/agent/download -o /usr/local/sbin/aerieos-agent
 chmod 755 /usr/local/sbin/aerieos-agent

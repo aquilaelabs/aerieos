@@ -3655,9 +3655,8 @@ echo "Heron CLI is at $dir/bin/heron"
     await page.click('#ndEnTok');
     await page.waitForSelector('#ndmodal .ndtoken', { timeout: 15000 });
     const shown = await page.$eval('#ndmodal .ndtoken', e => e.textContent);
-    // Linux; a Mac's is a dev feature, named only with Offer dev features on.
-    ok(/bbe_/.test(shown) && /provision-linux\.sh/.test(shown) && !/provision-macos\.sh/.test(shown) && /--controller/.test(shown),
-       'Enroll node shows the one-time token inside the provisioner commands, and no Mac while dev features are off');
+    ok(/bbe_/.test(shown) && /provision-linux\.sh/.test(shown) && /--controller/.test(shown),
+       'Enroll node shows the one-time token inside the provisioner commands');
     // The backdrop does not close the one thing here shown once.
     await page.mouse.click(5, 5);
     ok(await page.$('#ndmodal .ndtoken') !== null,
@@ -4109,16 +4108,13 @@ print(json.dumps({'w_backend': w_backend, 'r1': r1, 'w_files': w_files, 'r2': r2
      '...and dhcp takes the block out again, leaving the file as it was');
 });
 
-// ---- the toolchain store, scoped by platform; and a Mac ----------------------------
+// ---- the toolchain store, scoped by node ----------------------------------------
 // The layout's standing rule: a scope's Android system images live once
 // under <store>/shared with the scope's own directory a link to them, and
-// a second run changes nothing. Then the Mac: with platform.system()
-// answering Darwin, the agent's family is macos, its packages Homebrew, its
-// init launchd, its scope darwin-<arch>.
+// a second run changes nothing; a node's toolchains are under its id.
 await section("the toolchain store, scoped by platform", async () => {
   const out = execFileSync('python3', ['-c', `
 import importlib.util, json, os, tempfile
-os.environ['AERIE_BREW_BIN'] = '/nonexistent/brew'
 ${LOAD_AGENT}
 m = agentpkg.load()
 store = tempfile.mkdtemp()
@@ -4134,21 +4130,15 @@ r1 = {'link': os.path.islink(img), 'target': os.path.realpath(img),
 said2 = []
 m.share_images(store, said2.append)
 r2 = {'said': said2, 'link': os.path.islink(img)}
-m.platform.system = lambda: 'Darwin'
-m.platform.machine = lambda: 'arm64'
-m._run = lambda argv, timeout=5: '15.1' if argv[:1] == ['sw_vers'] else ''
-mac = m.distro_now()
-print(json.dumps({'r1': r1, 'r2': r2, 'mac': mac, 'scope': m.tc_scope(), 'root': m.tc_root({'stores': {'toolchains': '/Volumes/SDK'}})}))
+print(json.dumps({'r1': r1, 'r2': r2, 'scope': m.tc_scope(), 'root': m.tc_root({'stores': {'toolchains': '/mnt/SDK'}})}))
 `], { encoding: 'utf8' });
   const R = JSON.parse(out.trim().split('\n').pop());
   ok(R.r1.link && R.r1.shared && /shared\/android\/system-images$/.test(R.r1.target),
      'a scope\'s android system images are moved once under shared/, with the scope\'s directory a link to them');
   ok(R.r1.said.some(t => /shared across platforms/.test(t)) && R.r2.said.length === 0 && R.r2.link,
      `...it says so once, and a second run says and moves nothing (${R.r1.said[0] || ''})`);
-  ok(R.mac.family === 'macos' && R.mac.init === 'launchd' && /macOS 15\.1/.test(R.mac.pretty) && R.mac.network === '' && R.mac.pkg === '',
-     `a Mac is its own family: macos, launchd, no network backend, and no package manager until Homebrew is there (${JSON.stringify(R.mac)})`);
-  ok(R.scope === 'n_00aa11bb' && R.root === '/Volumes/SDK/n_00aa11bb',
-     `...with its toolchains under its node id in the store, as every node's are (R196) (${R.root})`);
+  ok(R.scope === 'n_00aa11bb' && R.root === '/mnt/SDK/n_00aa11bb',
+     `...with its toolchains under its node id in the store, as every node's are (${R.root})`);
 });
 
 // ---- addresses that move ---------------------------------------------------

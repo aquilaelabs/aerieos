@@ -101,7 +101,6 @@ CARRIERS = {
     "scripts/agent/aerieos_agent/names.py": python_block,
     "nodes/bb-session": python_block,
     "nodes/provision-linux.sh": shell_block,
-    "nodes/provision-macos.sh": shell_block,
 }
 
 

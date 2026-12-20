@@ -486,7 +486,6 @@ apps/                            the companions a person installs: the phone app
     companion/App/MainWindow.cs    the window: sign in, every space with its state, lock and archive, keep in a folder, stop, open folder, open in a tool, conflicts, a session's ask to use the PC
 nodes/bb-session                    the root helper that runs a session in a view of its own project; the agent installs it
 nodes/bb-netcut                     the root helper that runs a pack's install step as the job account in a view of its own (its folder alone writable, the home and the workspace out of sight), and with no network for a declared pack where that account cannot make the namespace itself; the agent installs it
-nodes/provision-macos.sh            a provisioner for macOS, not offered by default takes it away
 nodes/provision-linux.sh                  turns a Linux machine into a node (the Docker sandbox, the stores, the session half) and enrolls it; Debian, RHEL, Arch and SUSE families, Alpine, Void, Gentoo
 nodes/families/                           the provisioner's family files, one per package family (deb, rhel, arch, suse, alpine, void, gentoo): package names and verbs, where docker comes from; the enroll script carries the picked system's beside the core
 nodes/install-controller.sh               installs the controller bare metal on the provisioner's core, lays the release out by the Dockerfile's COPY lines, and makes the machine a node of itself; --check, --update, --remove
@@ -614,7 +613,7 @@ docs/versions.md                 versions and release lines: aerie version line,
 docs/vms.md                      the VMs page and aerie vm: VM host, the OS catalog, the dial, the limits, the network, snapshots, a VM made a node
 docs/kubernetes.md               a space's Kubernetes environments: k3s and a cluster to start with, what a deploy is, Draft from the compose, the Kubernetes view, aerie k8s and its dial, when it deploys by itself
 docs/nas.md                      the installed edition's storage design: Python the management plane and never the data path, the two storage profiles, what is not built
-docs/machines.md                 Controller settings, Nodes, Storage, the logs, the Jobs page, a Mac as a node
+docs/machines.md                 Controller settings, Nodes, Storage, the logs, the Jobs page
 docs/people.md                   the first account, Users and Roles, owners and invitations, the chat, your Profile
 docs/aerie-command.md               the aerie verbs with more behind them: the test harness, the code map, capture, sound and documents
 docs/privacy.md                  data and privacy: what an install keeps, what it contacts, how to remove it

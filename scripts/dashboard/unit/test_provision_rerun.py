@@ -27,7 +27,6 @@ sys.path.insert(0, HERE)
 import agentpkg  # noqa: E402
 
 LINUX = os.path.join(ROOT, "nodes", "provision-linux.sh")
-MAC = os.path.join(ROOT, "nodes", "provision-macos.sh")
 ENTRY = os.path.join(ROOT, "scripts", "agent", "main.py")
 KEY = "sha256//" + "A" * 43 + "="
 RECORD = {"node_id": "n_1", "token": "bbn_the-nodes-own", "controller": "https://controller.example:7680", "stores": {}}
@@ -274,11 +273,9 @@ class TheAgent(unittest.TestCase):
 
 
 class TheWords(unittest.TestCase):
-    def test_a_mac_s_token_is_not_among_curl_s_words(self):
-        mac = text(MAC)
-        self.assertNotIn('-H "Authorization: Bearer ${TOKEN}"', mac)
-        self.assertIn("-H @<(printf 'Authorization: Bearer %s\\n' \"${TOKEN}\")", mac)
+    def test_the_token_is_not_among_curl_s_words(self):
         self.assertNotIn('-H "Authorization: Bearer', text(LINUX))
+        self.assertIn("-H @<(printf 'Authorization: Bearer %s\\n' \"${TOKEN}\")", text(LINUX))
 
     def test_the_header_says_how_the_script_reaches_a_machine(self):
         head = text(LINUX).split("set -euo pipefail", 1)[0]

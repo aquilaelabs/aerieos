@@ -30,7 +30,6 @@
   "rust": "cargo new --quiet app && test \"$(cd app && cargo run --quiet)\" = 'Hello, world!'",
   "swift": "printf 'print(6*7)\\n' > main.swift && test \"$(swift main.swift)\" = 42",
   "zig": "printf 'const std = @import(\"std\");\\npub fn main() void { std.debug.print(\"{d}\\\\n\", .{6*7}); }\\n' > main.zig && zig run main.zig 2>&1 | grep -q 42",
-  "xcodes": "xcodes version",
   "nginx": {
    "path": "/",
    "open": true
