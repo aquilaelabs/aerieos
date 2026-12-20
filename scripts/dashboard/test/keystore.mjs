@@ -6,7 +6,7 @@
 // is locked), a passkey that answers PRF holds it too where this Chrome's
 // virtual authenticator does PRF, and Give the key back moves it under the
 // install key again.
-import { URL as BASE, launch, newPage, done, ok, settled, patience, ENGINE, skip, until } from './lib.mjs';
+import { URL as BASE, launch, newPage, done, ok, settled, patience, ENGINE, skip, until, section } from './lib.mjs';
 
 const browser = await launch();
 const page = await newPage(browser);
@@ -38,7 +38,7 @@ ok(drawn.held && drawn.pick && drawn.lock && drawn.own && drawn.uses, `Profile s
 
 // The window is a setting: its pick stages, writing nothing, with Save and
 // Revert asleep until it differs; Revert puts it back and Save writes it.
-{
+await section('Unlock for is a setting', async () => {
   const bar = () => page.evaluate(() => ({ v: document.querySelector('#ksFor').value, save: !document.querySelector('[data-ksforsave]').disabled,
     revert: !document.querySelector('[data-ksforrevert]').disabled, state: document.querySelector('.ksforbox .state')?.textContent || '' }));
   const asleep = await bar();
@@ -59,7 +59,7 @@ ok(drawn.held && drawn.pick && drawn.lock && drawn.own && drawn.uses, `Profile s
      && back.v === '3600' && !back.save && wrote && after.v === '28800' && !after.save && after.state === '',
      `Unlock for is a setting: the pick stages with Save and Revert, writing nothing until Save (${JSON.stringify({ asleep, staged, unwritten, back, wrote, after })})`);
   await keys({ action: 'unlock-for', for: 3600 });
-}
+});
 
 // The window picked is kept; Lock lets go.
 ok((await keys({ action: 'unlock-for', for: 900 })).for === 900, 'the window picked is kept with the key');
