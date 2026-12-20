@@ -16939,7 +16939,7 @@ def wire():
                     turns=turns, nodes=nodes, seen_note=session_seen_note, turn_scope=turn_scope,
                     asking_set=asking_set, asking_clear=asking_clear, asked=projsessions.asked,
                     agent_state=agent_state_set, agent_conv=agent_conv_set, behind=session_behind_of,
-                    heard_from=guards_heard)
+                    heard_from=guards_heard, repos=repos)
     # The Doctor asks each Kubernetes cluster kept again, and says one that does
     # not answer or whose certificate ends soon.
     give(doctor,

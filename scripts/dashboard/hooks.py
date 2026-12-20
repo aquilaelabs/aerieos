@@ -43,6 +43,7 @@ pending = None
 turns = None
 nodes = None
 seen_note = None
+repos = None
 agent_state = None     # (project, uid, agent, state): another agent's working or waiting
 turn_scope = None
 # server.asking_set and asking_clear: a session on its permission prompt.
@@ -81,6 +82,14 @@ def stale_note(project, uid, agent, slot, told=()):
     return ("Your briefing is out of date: " + "; ".join(why) + ". What it says about those may no longer "
             "hold (what this space holds and reads, AerieOS's own rules), so check before acting on it, "
             "tell the person in your reply, and say that Restart under Manage agent starts you with a fresh one."), [key]
+
+
+def _same_space(project, repo):
+    """Whether `repo` is another repository of the space `project` is in."""
+    if repos is None:
+        return False
+    key = repos.key_of(project)
+    return bool(key) and repo in (repos.members(key) or [])
 
 
 def verb(kind, req, me, uid, project):
@@ -125,7 +134,12 @@ def verb(kind, req, me, uid, project):
         overlap.note(project, me_key, path, str(req.get("symbol") or "")[:120])
         by_uid = {u.get("uid"): n for n, u in store.items() if u.get("uid")}
         told = set(req.get("told") or []) if isinstance(req.get("told"), list) else set()
-        hit = [r for r in rules.matching(project, path=path) if r["name"] not in told]
+        # A file in another repository of the session's space (the hook
+        # names it) is judged by that repository's own rules, never this
+        # one's; a name outside the space is not taken.
+        repo = str(req.get("repo") or "")
+        judged = repo if repo and repo != project and _same_space(project, repo) else project
+        hit = [r for r in rules.matching(judged, path=path) if r["name"] not in told]
         return {"ok": True, "others": [overlap.said(o, by_uid) for o in others],
                 "rules": rules.said(hit, path=path), "names": [r["name"] for r in hit]}, 200
     if kind == "asked":

@@ -44,6 +44,17 @@ class Repos(unittest.TestCase):
             self.assertTrue(repos.add(got["key"], d).get("ok"))
         return got["key"]
 
+    def test_an_edit_in_another_repository_is_judged_by_its_own_rules(self):
+        import hooks  # noqa: PLC0415
+        shop = self.project("Shop", "app", "server")
+        self.project("Other", "docs")
+        hooks.configure(repos=repos)
+        self.addCleanup(lambda: hooks.configure(repos=None))
+        self.assertEqual(repos.key_of("app"), shop)
+        self.assertTrue(hooks._same_space("app", "server"))
+        self.assertFalse(hooks._same_space("app", "docs"), "a repository of another space is never taken")
+        self.assertFalse(hooks._same_space("app", "nowhere"))
+
     def test_a_project_is_made_with_a_name_alone(self):
         got = repos.create("Shop front, v2!")
         self.assertTrue(got["ok"], got)
@@ -218,6 +229,22 @@ class Briefing(unittest.TestCase):
             self.assertIn(want, text)
         self.assertNotIn("roadmap of app", text, "its own are the briefing's own parts")
         self.assertEqual(preamble.repos_part("other"), "")
+
+    def test_a_sessions_own_rules_say_whose_they_are_in_a_space_of_several(self):
+        import preamble  # noqa: PLC0415
+        fake = type("S", (), {})
+        rules = fake()
+        rules.fitted = lambda d, share: (f"House rules in effect here. rules of {d}", "")
+        preamble.configure(rules_mod=rules, roadmap_mod=fake(), bugs_mod=fake())
+        self.addCleanup(lambda: setattr(preamble, "repos_fn", None))
+        preamble.repos_fn = lambda p: ("Shop", "P9", [("app", "shop-app"), ("server", "server")])
+        text, _ = preamble.own_rules("app")
+        self.assertTrue(text.startswith("House rules in effect in shop-app, this session's own repository"), text)
+        self.assertIn("and only there", text)
+        self.assertTrue(text.endswith("rules of app"), text)
+        preamble.repos_fn = lambda p: ("Solo", "P1", [("app", "app")])
+        self.assertEqual(preamble.own_rules("app")[0], "House rules in effect here. rules of app",
+                         "a space of one repository keeps the plain lead")
 
     def test_each_repository_says_its_own_dials_where_they_differ(self):
         """A session told only its own repository's dials

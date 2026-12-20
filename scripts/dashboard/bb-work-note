@@ -124,6 +124,15 @@ def main():
     # name, and the whole point is comparing across them.
     root = os.environ.get("AERIE_TREE") or ""
     rel = os.path.relpath(path, root) if root and path.startswith(root) else path
+    # A file in another repository of the session's space is judged by
+    # THAT repository's rules, against its path there: matched against
+    # this one's, by its whole path, it fired neither's.
+    repo = ""
+    ws = os.environ.get("WORKSPACE", "/workspace").rstrip("/")
+    for d in (os.environ.get("AERIE_WORKS") or "").split():
+        if d and d != project and path.startswith(f"{ws}/{d}/"):
+            repo, rel = d, path[len(ws) + len(d) + 2:]
+            break
     symbol = symbol_for(path, spec.get("old_string"))
     rulehook = hooklib()
     if rulehook.on_node():
@@ -131,7 +140,7 @@ def main():
         # same record, posted with the session's own token, and the
         # answer is who else has the file, as names, since the
         # controller has the store this script does not.
-        r = rulehook.post_hook({"kind": "note", "path": rel, "symbol": symbol,
+        r = rulehook.post_hook({"kind": "note", "path": rel, "symbol": symbol, "repo": repo,
                                 "told": rulehook.fired(project, req.get("session_id"))[:200]})
         others = r.get("others") or []
         ruled, names = str(r.get("rules") or ""), list(r.get("names") or [])
@@ -145,7 +154,7 @@ def main():
         me = overlap.key(session, os.environ.get("AERIE_AGENT") or "")
         others = [overlap.said(o) for o in overlap.others_touching(project, me, rel)]
         overlap.note(project, me, rel, symbol)
-        ruled, names = house_rules(project, rel, rulehook.fired(project, req.get("session_id")))
+        ruled, names = house_rules(repo or project, rel, rulehook.fired(project, req.get("session_id")))
     # ...and any house rule this file fires (roadmap #7). Here rather than in
     # the prompt hook because this is the half that knows which file is about
     # to be written: a rule keyed to scripts/agent/** should arrive when the

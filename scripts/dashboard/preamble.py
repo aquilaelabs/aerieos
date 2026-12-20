@@ -741,7 +741,7 @@ def parts(project, reply="", asks="", uid="", agent=""):
         return (core if half == "core" else rest), ""
 
     for name, fn in (("core", lambda: brief("core")),
-                     ("rules", lambda: rules_mod.fitted(project, SHARES["rules"])),
+                     ("rules", lambda: own_rules(project)),
                      ("replies", lambda: (person_part(reply, asks), "")),
                      ("briefing", lambda: brief("rest")),
                      # What is running, as a fact rather than a guess:
@@ -766,6 +766,26 @@ def parts(project, reply="", asks="", uid="", agent=""):
         if text:
             out.append((name, text, left))
     return out
+
+
+_RULES_LEAD = "House rules in effect here."
+
+
+def own_rules(project):
+    """The session's own repository's rules, as rules.fitted gives them. In
+    a space of several repositories the lead names whose they are: the
+    others' come under their own headings further down, and a rule here
+    read as the whole space's was applied in a tree it was never written
+    for."""
+    text, left = rules_mod.fitted(project, SHARES["rules"])
+    got = repos_fn(project) if (text and repos_fn) else None
+    if got and len(got[2]) > 1 and text.startswith(_RULES_LEAD):
+        label = next((lb for d, lb in got[2] if d == project), project)
+        ws = os.environ.get("WORKSPACE", "/workspace")
+        text = (f"House rules in effect in {label}, this session's own repository ({ws}/{project}), and only "
+                f"there: each other repository of the space has its own under its heading in The space's "
+                f"repositories, below." + text[len(_RULES_LEAD):])
+    return text, left
 
 
 def repos_part(project):
