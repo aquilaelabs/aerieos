@@ -1349,8 +1349,6 @@ function projectActions(p){
     p.git_ok && !isBroken(p) && state?.can?.["git-auth"] !== false
       ? `<button type="button" data-l="${esc(name)}">${
           p.linked ? `${esc(p.forge_name || "Remote")} settings` : "Link to a git host"}</button>` : "",
-    p.phone?.mine ? `<button type="button" data-ph="${esc(name)}"${phoneWhy(p) ? " disabled" : ""}>${
-        p.phone?.lease?.project === name ? "Take your phone back" : "Lend your phone"}</button>` : "",
     p.mine === false ? "" : `<button type="button" data-bug="${esc(name)}">Report an AerieOS bug</button>`,
     // Archive is out of sight only: its card
     // folds away at the foot of the Projects page and leaves Home, and the

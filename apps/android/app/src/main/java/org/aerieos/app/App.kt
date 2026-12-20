@@ -23,12 +23,11 @@ class App : Application() {
         nm.createNotificationChannel(NotificationChannel(CH_NOTE, "Attention",
             NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Changes waiting for approval, a session finishing its turn, and nodes that need an update" })
-        // While it lasts: your phone lent, a session
-        // allowed. Quiet and no dot on the icon, which is what the watch's
+        // While it lasts: a session allowed to drive your phone. Quiet and no dot on the icon, which is what the watch's
         // old persistent note was taken out for.
         nm.createNotificationChannel(NotificationChannel(CH_HELD, "While it lasts",
             NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Your phone lent to a space, or a session allowed to drive it; tap to end it"
+            description = "A session allowed to drive your phone; tap to end it"
             setShowBadge(false) })
         // The live connection's own note, which Android requires while it
         // runs: as quiet as a note can be.

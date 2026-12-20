@@ -855,8 +855,6 @@ function rnFillPrefsRest(p){
   fieldDial("sign", GATE_MODES);
   fieldDial("release", GATE_MODES);
   fieldDial("keys", GATE_MODES);
-  // A lent PC: deny by default, it is somebody's own machine.
-  fieldDial("pc", GATE_MODES);
   pick("rnGateVersion", Object.entries(POLICY_LABEL), p?.version_policy || "locked");
   // docker-write's to change (the grant), so not offered otherwise.
   fieldDial("devbuild", GATE_MODES).closest(".fcell").hidden = state?.can?.["docker-write"] === false;
@@ -959,8 +957,7 @@ function rnDrawForms(){
         rnGate("rnGateVms", "Make VMs", "making, starting, stopping, snapshotting and removing this space's VMs, from a session"),
         rnGate("rnGateKube", "Deploy to Kubernetes", "deploying to and rolling back this space's Kubernetes environments, from a session"),
         rnGate("rnGateSched", "Set schedules", "putting a rebuild of its container or a deploy on a timetable, from a session, each run held to that action's own setting"),
-        rnGate("rnGatePacks", "Install a tool pack", "installing a toolchain, or a tool pack from the vetted catalog, on a session's node, from a session"),
-        rnGate("rnGatePc", "Use a lent PC", "asking a person's Windows PC to run its lent verbs, from a session")]},
+        rnGate("rnGatePacks", "Install a tool pack", "installing a toolchain, or a tool pack from the vetted catalog, on a session's node, from a session")]},
       // What its VMs may hold in all, whoever makes them: shown whatever
       // the dial above says (rnVmCapsShown).
       {head: "Its VMs may hold", says: "In all, whoever makes them: a VM that would pass one is refused with the limit named. Each node also keeps 2 GB of memory and 10 GB of disk for itself.",
@@ -2417,7 +2414,6 @@ const RN_FIELDS = [
   {k: "sign", id: "rnGateSign", sect: "agents", label: "Agents may", dial: "ask"},
   {k: "keys", id: "rnGateKeys", sect: "agents", label: "Agents may", dial: "ask"},
   {k: "release", id: "rnGateRelease", sect: "agents", label: "Agents may", dial: "ask"},
-  {k: "pc", id: "rnGatePc", sect: "agents", label: "Agents may", dial: "deny"},
   {k: "version", sect: "agents", label: "Move the version"},
   {k: "reply", id: "rnReply", sect: "yours", label: "Replies", atStart: true, of: p => p?.yours?.reply || ""},
   {k: "asks", id: "rnAsks", sect: "yours", label: "Questions", atStart: true, of: p => p?.yours?.asks || ""},

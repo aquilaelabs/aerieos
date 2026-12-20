@@ -61,8 +61,6 @@ const dev = async (verb, body, { method = 'POST', query = '', raw = null, header
 const signedIn = await dev('signin', { username: 'pin.rw', password: 'pinrwpass1', name: 'PIN-PC', kind: 'pc' });
 token = signedIn.json?.token || '';
 const stok = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', 'alpha', 'pin.rw'], { encoding: 'utf8', env }).trim();
-const pcApi = async body => (await fetch(`${base}/api/pc`, { method: 'POST',
-  headers: asSession(stok), body: JSON.stringify(body) })).json();
 
 // One driver per pinned call: the answer the app would get. A pin with no
 // driver fails, so a new pinned call cannot go undriven.
@@ -90,19 +88,10 @@ const COMPANION = {
   // Several removals in one call: a row an asked path, each with its own code.
   'POST /api/v1/device/sync gone': () => dev('sync', { action: 'gone', project: 'alpha',
     paths: [['pin-never-here.txt', '0'.repeat(64)], ['pin-nor-this.txt', '0'.repeat(64)]] }),
-  'POST /api/v1/device/pc-work': async () => {
-    // Lent, then a session's ask under Auto, then the PC's poll hands it over.
-    await dev('pc-work', { projects: { alpha: ['build'] }, wait: 0 });
-    await admin('/api/prefs', { project: 'alpha', pc: 'auto' });
-    const asked = await pcApi({ action: 'run', verb: 'build', why: 'the pin' });
-    globalThis.pinAsk = asked.id;
-    return dev('pc-work', { projects: { alpha: ['build'] }, wait: 2 });
-  },
-  'POST /api/v1/device/pc-result': async () => {
-    const r = await dev('pc-result', { id: globalThis.pinAsk || 'pc_none', ok: true, text: 'built' });
-    await admin('/api/prefs', { project: 'alpha', pc: 'deny' });
-    return r;
-  },
+  // A PC is not lent to a space: a companion that lent one still polls,
+  // held and handed no work, and its result is refused in words.
+  'POST /api/v1/device/pc-work': () => dev('pc-work', { projects: { alpha: ['build'] }, wait: 1 }),
+  'POST /api/v1/device/pc-result': () => dev('pc-result', { id: 'pc_none', ok: true, text: 'built' }),
   // The bell's asks as an administrator's PC has them: a root ask a session
   // made, listed and then denied through the door.
   'POST /api/v1/device/asks': async () => {

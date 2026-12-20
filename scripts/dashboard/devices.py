@@ -180,11 +180,6 @@ def _nid(auth):
 
 
 APPS = None
-PC = None               # pcwork.py: a PC lent to a project
-
-
-def configure_pc(mod):
-    globals()["PC"] = mod
 
 
 ASKS = None             # phone.py: the bell's asks a person answers (requests_open, decide)
@@ -209,19 +204,17 @@ def verb(name, auth, req):
     controller holds for the apps to update from)."""
     if auth.get("error"):
         return {"error": auth["error"]}, 401
-    if name == "pc-work" and PC:
-        # What the app lends, only on projects its person may edit, and the
-        # requests waiting for it, held as a long poll.
-        lends = req.get("projects") if isinstance(req.get("projects"), dict) else {}
-        PC.lend(auth["device"], auth["account"]["name"], auth["name"],
-                {p: v for p, v in lends.items() if _access(auth, p) == "rw"}, uid=auth["account"].get("uid", ""))
+    # A PC is not lent to a space. A companion release that lent one still
+    # holds this long poll and posts results: the poll is held as long as it
+    # asks and hands it no work, so it does not spin, and a result is refused.
+    if name == "pc-work":
         try:
-            wait = min(float(req.get("wait") or 0), WAIT_MAX)
+            time.sleep(max(0.0, min(float(req.get("wait") or 0), WAIT_MAX)))
         except (TypeError, ValueError):
-            wait = 0
-        return {"work": PC.work(auth["device"], wait)}, 200
-    if name == "pc-result" and PC:
-        return PC.result(auth["device"], req.get("id"), req)
+            pass
+        return {"work": []}, 200
+    if name == "pc-result":
+        return {"error": "lending a PC to a space is not part of this release"}, 400
     if name in ("asks", "ask") and ASKS:
         # The bell's asks that wait on this person (root, a rebuild, a
         # container, a signing, a release...), and the answer to one, from a

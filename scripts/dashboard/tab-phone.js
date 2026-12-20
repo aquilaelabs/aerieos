@@ -25,9 +25,6 @@ let phNode = "";                 // the picked node's id; "" until the first ans
 // Held outside the render, because the tab is rebuilt whole on every draw and
 // a field that emptied itself mid-sentence would be unusable.
 let phIp = "", phPort = "", phCode = "", phConnPort = "";
-let phFoot = "";                 // the lease, said at the page's foot
-// The lend controls' picks, kept across a redraw.
-let phLendTo = "", phLendFor = "1";
 
 // The Phone tab, on the node that holds a phone (or the first that can).
 function openPhoneTab(){
@@ -67,11 +64,10 @@ function renderPhoneInto(i){
   const picked = (nodesList || []).find(x => x.id === phNode);
   const n = nodes.find(x => x.id === phNode) || (!phNode ? nodes[0] : null);
   d.setBar("");
-  phFoot = "";
   patch(d.list, n ? phonePanel(n)
     : picked ? `<div class="hint">${esc(picked.name)} has no adb: install Android platform tools on it from the ${pageLink("library", "Library")}.</div>`
     : `<div class="hint">No node carries adb yet: install Android platform tools on one from the ${pageLink("library", "Library")}.</div>`);
-  d.setFoot(phFoot);
+  d.setFoot("");
   if (!tcDotsTimer && d.list.querySelector(".dots")) tcDotsTimer = setInterval(tcTickDots, 400);
   wirePhoneTab(d.el);
 }
@@ -164,7 +160,7 @@ const phWhyLine = (which, offWhy) => {
 };
 
 // The section's body for one node: its phone, connecting and pairing, the
-// lease, the phones it remembers, and what a session waits on. `n` is that
+// phones it remembers, and what a session waits on. `n` is that
 // node's row in the phone answer (ph.nodes).
 function phonePanel(n){
   if (!ph) return `${skel("rows", 3)}`;
@@ -189,8 +185,8 @@ function phonePanel(n){
     : dev ? `<span class="pill stat ok">connected</span> <span class="pill">${esc(dev.model || "phone")}</span>`
           : `<span class="pill stat">not connected</span>`;
   // The node-scoped tool's shape, the CI runner tab's too:
-  // the state row first, then the ways in, what it is lent to and what it
-  // remembers, and at the foot how a session reaches it.
+  // the state row first, then the ways in and what it remembers, and at the
+  // foot how a session reaches it.
   const rows = [
     `<div class="row toolstate">
        <div class="grow"><div class="name">Phone ${pill}${
@@ -245,46 +241,6 @@ function phonePanel(n){
         <div class="phcmd">${askCmd(a)}</div>
         <div class="sub">${esc(askWho(a))} on ${esc(a.node_name)} · ${askLeft(a)}</div></div>
       <span class="acts">${askActs({...a, kind: "phone"}, {deny: "data-deny", allow: "data-allow"})}</span></div>`));
-  // Lent to a project: its sessions drive that project's own app on
-  // the phone with no ask per command, and the owner watches and takes it
-  // back here. The lend controls are the owner's; everybody sees the lease.
-  const L = n.lease;
-  if (dev && L){
-    const left = L.left === null || L.left === undefined ? "until taken back"
-      : L.left > 3600 ? `${Math.floor(L.left / 3600)} h ${Math.round((L.left % 3600) / 60)} min left`
-      : `${Math.max(1, Math.round(L.left / 60))} min left`;
-    rows.push(`<div class="row phlease">
-       <div class="grow"><div class="name">Lent to ${esc(projLabel(L.project))} <span class="pill go">${esc(left)}</span></div>
-         <div class="sub">${(L.pkgs || []).length
-           ? `its sessions drive ${esc(L.pkgs.join(", "))}, and nothing else, without asking`
-           : "its sessions may install one of its builds; then that app, and nothing else, without asking"}</div>${
-         L.shot ? `<img class="phshot" alt="the phone's screen, as last seen" src="/api/artifact?project=${
-           encodeURIComponent(L.project)}&path=${encodeURIComponent(L.shot)}">
-           <div class="sub">${esc(L.shot.split("/").pop())}</div>` : ""}${
-         // The newest recording as its reel: the frames that changed, each
-         // with its time, in one picture, and the video itself a link away.
-         L.reel ? `<div class="phreelbox"><img class="phreel" alt="the newest recording, as the frames that changed with their times" src="/api/artifact?project=${
-           encodeURIComponent(L.project)}&path=${encodeURIComponent(L.reel)}"></div>
-           <div class="sub">${esc(L.reel.split("/").pop())}${L.video ? ` · <a href="/api/artifact?project=${
-             encodeURIComponent(L.project)}&path=${encodeURIComponent(L.video)}" target="_blank" rel="noopener">the video</a>` : ""}</div>` : ""}${
-         L.recording ? `<div class="sub"><span class="pill warn">recording</span> a session is recording the screen</div>` : ""}
-         ${n.mine ? `<div class="actbar"><span class="state">the screen updates as a session takes shots and recordings</span>
-           <button type="button" id="phLook">Check now</button>
-           <button type="button" class="caution" id="phTakeBack">Take back</button></div>` : ""}</div>
-     </div>`);
-  } else if (dev && n.mine && mayPhone()){
-    const ps = n.lendable || [];
-    rows.push(`<div class="row phlend">
-       <div class="grow">
-         <div class="name">Lend to a space</div>
-         ${formBox({fields: [
-           formField("phLendTo", "Space", `<select id="phLendTo"${ps.length ? "" : " disabled"}>${optionList(ps.map(p => [p, projLabel(p)]), phLendTo)}</select>`),
-           formField("phLendFor", "For", `<select id="phLendFor">${optionList([["1", "1 hour"], ["4", "4 hours"], ["0", "until taken back"]], phLendFor)}</select>`)],
-           state: `<span class="state">its sessions then install, run, see and touch its own app here without asking; anything else still asks you</span>`,
-           foot: [`<button type="button" id="phLend"${ps.length ? "" : " disabled"}>Lend</button>`]})}
-         ${ps.length ? "" : `<div class="sub bad">No space of yours runs on ${esc(n.name)}, so there is none to lend it to.</div>`}
-       </div></div>`);
-  }
   // The phones this node has paired or connected, newest first. The pairing
   // outlives everything (the key is in the node account's ~/.android), so a
   // remembered phone is one press: its address goes in the field above and
@@ -309,20 +265,14 @@ function phonePanel(n){
         </div></div>`));
   // What the owner allowed for a session: its
   // commands to this phone run without asking until this is taken back,
-  // the lease ends or the phone is disconnected.
+  // its hour ends or the phone is disconnected.
   for (const g of (n.trust || []).filter(g => !going(`phone:trust:${g.project}|${g.asker_uid || ""}`)))
     rows.push(`<div class="row phtrust">
       <div class="grow"><div class="name">Allowed for ${esc(g.asker || "a")}'s sessions in ${esc(projLabel(g.project))}</div>
-        <div class="sub">their commands to this phone run without asking ${g.until
-          ? `until ${esc(fmtTime(g.until * 1000, {hour: "2-digit", minute: "2-digit"}))}`
-          : "while it is lent to " + esc(g.project)}</div></div>
+        <div class="sub">their commands to this phone run without asking until ${
+          esc(fmtTime(g.until * 1000, {hour: "2-digit", minute: "2-digit"}))}</div></div>
       <span class="acts"><button type="button" data-untrust="${esc(g.project)}" data-asker="${esc(g.asker_uid || "")}">Ask every time</button></span>
     </div>`);
-  const L2 = n.lease;
-  // Refresh is the tab's bar's; a lease is said at the foot, and
-  // nothing else is (how it works is the docs' to say).
-  // At the page's foot, through setFoot.
-  phFoot = L2 ? `<span class="phbar">Lent to ${esc(projLabel(L2.project))}: each command its sessions run on its own app asks ${esc(n.owner?.name || "its owner")} first, unless allowed for the session.</span>` : "";
   if (!tcDotsTimer && rows.join("").includes('class="dots"')) tcDotsTimer = setInterval(tcTickDots, 400);
   return `<div class="phonetab">${rows.join("")}</div>`;
 }
@@ -365,10 +315,9 @@ function wirePhoneTab(root){
     phFetch({action: "connect", ip: phIp.trim(), port: phConnPort.trim()});
   });
   on("phDisconnect", async () => {
-    // An administrator ending somebody else's connection is told whose it
-    // is, and that its lease goes with it.
+    // An administrator ending somebody else's connection is told whose it is.
     const other = document.getElementById("phDisconnect")?.dataset.other;
-    if (other && !await askYes(`Disconnect ${other}'s phone? Its lease to a space ends too.`)) return;
+    if (other && !await askYes(`Disconnect ${other}'s phone?`)) return;
     phBusy = "disconnecting"; readMoved("phone"); drawPanes();
     phFetch({action: "disconnect"});
   });
@@ -397,15 +346,4 @@ function wirePhoneTab(root){
     phGone(`trust:${b.dataset.untrust}|${b.dataset.asker || ""}`, {action: "untrust", project: b.dataset.untrust, asker_uid: b.dataset.asker || ""}, b.closest(".row, tr")));
   root.querySelectorAll("[data-deny]").forEach(b => b.onclick = () =>
     phFetch({action: "deny", id: Number(b.dataset.deny)}));
-  const lt = $$("phLendTo"), lf = $$("phLendFor");
-  if (lt) lt.onchange = () => { phLendTo = lt.value; };
-  if (lf) lf.onchange = () => { phLendFor = lf.value; };
-  on("phLend", () => {
-    const project = lt?.value || "";
-    if (!project) return notify("pick the space to lend it to", true);
-    phBusy = "lending"; readMoved("phone"); drawPanes();
-    phFetch({action: "lend", project, hours: Number(lf?.value || 1)});
-  });
-  on("phTakeBack", () => { phBusy = "taking it back"; readMoved("phone"); drawPanes(); phFetch({action: "take-back"}); });
-  on("phLook", () => { phBusy = "looking"; readMoved("phone"); drawPanes(); phFetch({action: "look"}); });
 }

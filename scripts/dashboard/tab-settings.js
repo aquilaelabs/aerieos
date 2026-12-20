@@ -981,7 +981,7 @@ const SETTING_GROUPS = [
      .filter(k => s?.settings?.[k]?.value).length} offered`,
    fields: [
     {key: "apps_android", label: "Android app", type: "bool",
-     hint: "The notebook, the bell and your sessions on a phone, and the phone lent to a space."},
+     hint: "The notebook, the bell and your sessions on a phone."},
     {key: "apps_vscode", label: "VS Code extension", type: "bool", dev: true,
      hint: "A space's files and terminal in VS Code."},
     {key: "apps_companion", label: "Windows companion", type: "bool", dev: true,

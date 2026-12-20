@@ -223,7 +223,7 @@ def __getattr__(name):
 #
 # The verbs the controller decides by a dial, a rule or a person's answer.
 OWN_VERBS = ("version", "changelog", "roadmap", "bug", "rules", "design", "wiki", "memory", "report",
-             "git", "forge", "devapp", "container", "vm", "k8s", "schedule", "tool", "sign", "pc", "root", "phone",
+             "git", "forge", "devapp", "container", "vm", "k8s", "schedule", "tool", "sign", "root", "phone",
              "settings", "tidy")
 # Beside them, what only reads, and what runs a program AerieOS or the space
 # names rather than one the session does (the space's build and test

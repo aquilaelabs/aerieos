@@ -328,7 +328,7 @@ never by need. `aerie capture list` names them, and `aerie capture prune NAME` l
 one of yours go sooner; leave anybody else's.
 
 ## Asking a person
-<!-- BRIEFING:TOPIC asks: asking a person: aerie root run, aerie phone run, aerie container add, aerie pc, the project's dials and what ask, auto and deny mean -->
+<!-- BRIEFING:TOPIC asks: asking a person: aerie root run, aerie phone run, aerie container add, the project's dials and what ask, auto and deny mean -->
 
 A question for the person is asked in your reply: they read it in this
 session's pane and answer on their next prompt, and nothing else carries it.
@@ -342,22 +342,11 @@ run` for a phone connected here; `aerie container add --why "..." --name NAME
 space's dials (Agents may: add to the roadmap, file bugs, add rules, fill
 in build and test, add to the design, write the wiki, run its container,
 make VMs, report AerieOS bugs, sign a build, manage signing keys, tag and
-publish a release, use a lent PC) reads the same way: auto lands it, ask
-holds it for a person (the space's owner for the signing and release
-dials, the person at the PC for a lent one), deny
+publish a release) reads the same way: auto lands it, ask holds it for a
+person (the space's owner for the signing and release dials), deny
 refuses it and names the setting; `aerie settings` shows each dial as it
 stands, Move the version beside them as `aerie version policy` says it. Never
 route around a refusal.
-
-A person's Windows PC can be lent to the space by its Windows companion,
-for what only runs there (a game engine's editor, a Windows build): `aerie pc`
-lists the PCs lending it and their verbs, and `aerie pc VERB --why "..."` runs
-one there as its person set it up (editor-start and -stop, game-start and
--stop, build, log, shot, `editor-call METHOD PATH` to the editor's local
-interface) and waits for what it did, its paths written as the space's
-(/workspace/NAME) and a picture landing in dist/pc/. The files themselves
-are in step already: the companion keeps its folder synced both ways, so a
-change you commit reaches the editor there in seconds.
 
 <!-- BRIEFING:IF code repo:any -->
 ## The notebook
@@ -564,7 +553,7 @@ The same list holds `aerie git push`: a push that changes a file under
 
 <!-- BRIEFING:IF android *.gradle *.gradle.kts android AndroidManifest.xml -->
 ## Android
-<!-- BRIEFING:TOPIC android: the emulator, its images and touch, a real phone lent to the project, signing a release -->
+<!-- BRIEFING:TOPIC android: the emulator, its images and touch, a real phone, signing a release -->
 
 The emulator, the system images, the GPU and adb are this machine's: `aerie emu
 list|start|status|stop|log|gpu`, and `aerie emu shot|gfx PKG|install FILE`,
@@ -589,34 +578,24 @@ show_ime_with_hard_keyboard 1`; and a force-stop of an IME's package
 deselects it, so `ime set` again after one.
 
 A real phone is the person's who connected it (the Phone page, or the
-companion app's This phone), and only they lend it to a space, from the
-space's row. Lent, it reaches this space's own app only, and every
-command but `aerie phone lease` asks its owner and runs on their Approve: give
-each a `--why "..."` they can answer, and batch what you need rather than
+companion app's This phone). `aerie phone run --why "..." -- ADB ARGS` asks its
+owner for one command, of at most forty words, and runs it on their Approve:
+give each a reason they can answer, and batch what you need rather than
 asking for one tap at a time. The owner may answer Approve for this session,
-and the rest of yours then run at once until they take it back.
+and the rest of yours then run at once for an hour, or until they take it
+back.
 
-Working a phone is a method, the same on the emulator with `aerie emu` in place
-of `aerie phone`. `aerie phone lease` says whether it is lent and which apps the
-lease covers; `aerie phone install dist/APP.apk` adds a build's package to it.
-`aerie phone start PKG` puts the app in front (`ime PKG` makes it the keyboard;
-`log PKG` reads its logcat), and `aerie phone ui` reads the screen as text,
+Working an app is a method, on the emulator. `aerie emu install FILE` puts a
+build on it; `adb shell uiautomator dump /dev/tty` reads the screen as text,
 which is where an element's position comes from, not a guess over a picture.
-Then, for anything that moves: `aerie phone record start`, the touches, `aerie
-phone record stop`. A recording of a fixed length (`aerie phone record 10`)
-runs alone, so a touch sent during it lands after it ends. Every recording
-comes back with its reel, `record-...-sheet.png`, the frames that changed
-with their times in one picture: read that, not the video, before the next
-touch; a screenshot (`aerie phone shot`) says only where things ended up. `aerie
-phone touch tap|hold|glide|text|key` acts only while a lease app is in front
-or is the keyboard; `--any-app` asks the owner for that one touch on whatever
-is in front (another space's keyboard), each time. A glide moves like a hand (`--hand steady|normal|shaky`,
-`ruler` for the straight even stroke, `--seed N` to send the same stroke
-again), and a keyboard under test meets a normal hand, never a ruler: a
-stroke nobody makes proves nothing. Anything else on the phone is `aerie phone
-run --why`, one asked command at a time, of at most forty words. Say in your
-reply what the reel showed, with its path, and never a success you did not
-see.
+Then, for anything that moves, `aerie capture reel --emu PKG` while the
+touches go: its reel is the frames that changed with their times in one
+picture, and that is what is read before the next touch; a screenshot
+(`aerie emu shot`) says only where things ended up. A glide moves like a hand
+(`--hand steady|normal|shaky`, `ruler` for the straight even stroke, `--seed
+N` to send the same stroke again), and a keyboard under test meets a normal
+hand, never a ruler: a stroke nobody makes proves nothing. Say in your reply
+what the reel showed, with its path, and never a success you did not see.
 
 `aerie emu images` lists the API levels here and `aerie emu add <api>` fetches
 one; adding or removing one deliberately is the operator's, from the

@@ -112,7 +112,7 @@ roadmap, and it never reads your chat history.
 - **Build**: the Library, where everything a node installs or runs comes
   from (coding agents, toolchains, tool packs, agent skills, services and
   apps), its
-  emulator and a phone lent to it.
+  emulator and a phone connected to a node.
 - **Containers**: what runs on each node's Docker and its VMs; the nginx in
   front of them and the scanners are the System section's rows.
 - **People**: accounts, roles and which spaces each one sees.

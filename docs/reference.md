@@ -725,28 +725,6 @@ aerie phone run --why "..." -- adb args...
                    ask to reach it: the operator allows it on the dashboard
                    and the dashboard runs it, so a session never touches the
                    handset itself
-aerie phone lease     whether the phone is lent to this space, for how long, and
-                   which of its apps the lease covers. While lent, each of
-                   these asks the phone's owner and runs on their Approve
-                   (--why "..." is the sentence they read), or at once
-                   once they allowed this session's commands:
-aerie phone install dist/APP.apk   install one of this space's builds; its
-                   package joins the lease
-aerie phone start|stop|ime|log PKG   run, stop, pick as keyboard, or read the
-                   logcat of a lease app
-aerie phone shot      the screen, into dist/phone/
-aerie phone record [SECONDS] | record start [SECONDS] | record stop
-                   a video into dist/phone/, with its reel beside it (the
-                   frames that changed, with their times, in one picture);
-                   start leaves it running while touches work the phone,
-                   stop collects it
-aerie phone touch tap X Y | hold X Y [--ms N] | glide X Y X Y... [--hand NAME] [--seed N] |
-                   text "..." | key back|enter|del|tab|space|up|down|left|right
-                   only while a lease app is in front or is the keyboard;
-                   --any-app asks the owner for that one touch on whatever is
-                   in front (another space's keyboard), and Approve for this
-                   session does not cover it; aerie phone ui prints the screen's
-                   layout under the same rule
 aerie vm [list]       this space's VMs: state, OS, node, address, size, snapshots
 aerie vm os           the operating systems a VM is made from
 aerie vm add NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE] [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "..."
@@ -922,15 +900,6 @@ aerie report "..." [--area A] [--repro "..." --reproduces always|sometimes|once|
                    space, whose tracker those bugs belong in, has it off
 aerie report conversation N   the conversation a person sent with a report (the
                    end of it, redacted), behind the same gate
-aerie pc [VERB] [--why "..."]
-                   a person's Windows PC lent to this space by the Windows
-                   companion: bare, which PCs lend which verbs; a verb
-                   (editor-start, editor-stop, game-start, game-stop, build,
-                   shot, log, editor-call METHOD PATH) runs on the PC as its
-                   person set it up there and waits for what it did, a
-                   picture landing in dist/pc/. Under *Agents may: Use a lent
-                   PC* (Deny by default; Ask puts each use in front of the
-                   person at the PC); never a command string
 aerie doctor          check everything that usually goes wrong
 
 # developing AerieOS itself, from inside it

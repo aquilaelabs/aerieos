@@ -70,61 +70,8 @@ function wireProjectRows(root){
   // From any of a project's repositories, with the others to pick from.
   root.querySelectorAll("[data-bug]").forEach(b => b.onclick = () =>
     openReport(b.dataset.bug, state?.repos?.[reposOf(b.dataset.bug)]?.members || []));
-  root.querySelectorAll("[data-ph]").forEach(b => b.onclick = e => phoneRowPress(b, e));
   root.querySelectorAll("[data-del]").forEach(b => b.onclick = () =>
     deleteProject(b.dataset.del));
-}
-
-// ---- a phone, from a project's row -----------------------------------
-// A phone is the person's who connected it, and only they lend it to a
-// project: the row's Phone button is live for exactly them, on a project
-// whose node their phone is on. Lent here, it takes it back. Everybody else
-// sees why it is not theirs on its tip, and the lease on the row's line.
-function phoneWhy(p){
-  const ph = p.phone;
-  if (!p.node_name) return "no node: a phone is connected on a space's node, and this one has none";
-  if (!ph) return `no phone is connected on ${p.node_name}: connect yours in the Phone page, on that node`;
-  if (!ph.mine) return `the phone on ${p.node_name} is ${ph.owner}'s: only they lend it`;
-  if (ph.lease && ph.lease.project !== p.name) return `your phone is lent to ${projLabel(ph.lease.project)}: take it back there first`;
-  return "";
-}
-async function phoneRowPress(b, e){
-  e.stopPropagation();
-  const p = (state?.projects || []).find(x => x.name === b.dataset.ph);
-  if (!p?.phone?.mine) return;
-  const nid = p.phone.node || "";
-  const post = async body => {
-    busy(b, "");
-    try{
-      const j = await postJSON("/api/phone", body);
-      if (j.error) notify(j.error, true);
-      else notify(body.action === "lend" ? `your phone is lent to ${projLabel(p.name)}: each command asks you` : `your phone is back from ${projLabel(p.name)}`);
-    }catch(err){ notify("could not reach the controller: " + err, true); }
-    unbusy(b);
-    refresh();
-  };
-  if (p.phone.lease?.project === p.name){
-    if (await askYes(`Take your phone back from ${projLabel(p.name)}? Its session stops reaching it.`))
-      post({action: "take-back", node: p.phone.node || nid});
-    return;
-  }
-  openPhoneLend(p.name, hours => post({action: "lend", node: nid, project: p.name, hours}));
-}
-// The lend dialog: how long, and Lend. #phoneLendModal is index.html's.
-function openPhoneLend(name, lend){
-  const p = (state?.projects || []).find(x => x.name === name) || {name};
-  const m = $("phoneLendModal");
-  armModal(m);
-  $("phoneLendTitle").textContent = `Lend your phone to ${projLabel(p.name)}`;
-  $("phoneLendHint").textContent = `${p.phone?.model || "Your phone"} on ${p.node_name || "its node"}. Each command ${projLabel(p.name)}'s `
-    + "session runs on it asks you in your bell first, and only its own app is reachable.";
-  m.hidden = false;
-  m.onclick = ev => { if (ev.target === m) m.hidden = true; };
-  $("phoneLendCancel").onclick = () => { m.hidden = true; };
-  $("phoneLendGo").onclick = () => {
-    m.hidden = true;
-    lend?.(Number($("phoneLendFor").value));
-  };
 }
 
 // Projects by name, as a person reads a list: case aside and numbers as

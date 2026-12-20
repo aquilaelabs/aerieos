@@ -6,12 +6,10 @@ arguments. AERIE_PHONE_WHY is the sentence the operator reads, AERIE_PHONE_PROJE
 the project asking. The auth header is bbapi's own (AERIE_AUTH_HEADER, from
 api_py in aerie).
 """
-import json
 import os
 import sys
 
 import bbapi
-import hand
 import waits
 from say import SAY, need
 
@@ -32,15 +30,9 @@ def status():
               if p else ("not answering" if not n.get("live") else
                          "no phone connected: somebody connects theirs in the Phone page, on this node")))
         # What is missing for a session to use it, said rather than left to
-        # the next refusal (report #51).
-        lease = n.get("lease") or {}
+        # the next refusal.
         if p and who and proj:
-            if lease.get("project") == proj:
-                print(f"{'':<16} lent to {proj} by {lease.get('by_name') or who}: aerie phone install, start, shot and touch work")
-            elif lease.get("project"):
-                print(f"{'':<16} lent to {lease['project']}, not {proj}")
-            else:
-                print(f"{'':<16} not lent to {proj}: {who} lends it from the space's row or the Phone page; aerie phone run --why asks them for one command meanwhile")
+            print(f"{'':<16} aerie phone run --why asks {who} for each command")
         elif p and not who:
             print(f"{'':<16} seen by adb but connected outside the Phone page, so nobody answers for it: connect it there")
     for a in d.get("asks") or []:
@@ -70,122 +62,8 @@ def run():
     sys.exit(o.get("code") or 0)
 
 
-# ---- a phone lent to this project -------------------------------
-# The owner lent the phone to this project, and the controller allows only the
-# project's own app on it (phonelease.py). Every command but reading the lease
-# asks the phone's owner and runs on their Allow: whether a session
-# drives somebody's phone is theirs to say each time. AERIE_PHONE_WHY, from --why,
-# is the sentence they read.
+VERBS = {"status": status, "run": run}
 
-def use(op, args=None, quiet=False):
-    r = bbapi.call("/api/phone", {"action": "use", "op": op, "args": args or {},
-                                  "why": os.environ.get("AERIE_PHONE_WHY", ""),
-                                  "project": os.environ.get("AERIE_PHONE_PROJECT", "")},
-                   timeout=900)
-    if r.get("asked"):
-        if r.get("allowed"):
-            print(f"{SAY} #{r['asked']}: {r.get('to') or 'its owner'} allowed this session's commands "
-                  "to the phone", file=sys.stderr)
-        else:
-            print(f"{SAY} asked {r.get('to') or 'its owner'} (#{r['asked']}), waiting up to 15 minutes "
-                  "for Approve in their bell", file=sys.stderr)
-        o = waits.outcome("", r["asked"], f"{r.get('to') or 'its owner'} said no")
-        try:
-            r = json.loads(o.get("out") or "{}")
-        except ValueError:
-            r = {"error": o.get("out") or "no answer"}
-        if o.get("code") and not r.get("error"):
-            r["error"] = "it did not run"
-    need(r)
-    if not quiet and r.get("out"):
-        sys.stdout.write(r["out"] if r["out"].endswith("\n") else r["out"] + "\n")
-    if r.get("code"):
-        sys.exit(r["code"])
-    return r
-
-
-def flag(argv, name, default=None):
-    if name in argv:
-        i = argv.index(name)
-        if i + 1 >= len(argv):
-            sys.exit(f"{SAY} ERROR: {name} takes a value")
-        v = argv[i + 1]
-        del argv[i:i + 2]
-        return v
-    return default
-
-
-def lent():
-    argv = sys.argv[1:]
-    op = argv[0]
-    rest = argv[1:]
-    if op == "lease":
-        r = use("status", quiet=True)
-        left = r.get("left")
-        print(f"{r['model']}, lent to {os.environ.get('AERIE_PHONE_PROJECT')} by {r.get('by') or 'its owner'}"
-              + (f", {left // 60} min left" if left is not None else ", until taken back"))
-        print("apps: " + (", ".join(r.get("pkgs") or []) or "none yet: aerie phone install dist/APP.apk"))
-    elif op == "shot":
-        print(use("shot", quiet=True)["path"])
-    elif op == "record" and rest[:1] == ["start"]:
-        print(use("record", {"action": "start", "seconds": rest[1] if len(rest) > 1 else 60}, quiet=True)["out"])
-    elif op == "record" and rest[:1] == ["stop"]:
-        r = use("record", {"action": "stop"}, quiet=True)
-        print(r["path"])
-        if r.get("sheet"):
-            print(f"{r['sheet']}  (the frames that changed, with their times)")
-    elif op == "record":
-        r = use("record", {"seconds": rest[0] if rest else 10}, quiet=True)
-        print(r["path"])
-        if r.get("sheet"):
-            print(f"{r['sheet']}  (the frames that changed, with their times)")
-    elif op == "install":
-        if not rest:
-            sys.exit("usage: aerie phone install dist/APP.apk")
-        print(f"installed {use('install', {'file': rest[0]}, quiet=True)['pkg']}")
-    elif op in ("start", "stop", "ime"):
-        use(op, {"pkg": rest[0] if rest else ""})
-    elif op == "log":
-        lines = flag(rest, "--lines", 500)
-        use("log", {"pkg": rest[0] if rest else "", "lines": lines})
-    elif op == "ui":
-        use("ui")
-    elif op == "touch":
-        # --any-app: the one touch on whatever is in front, not only a lease
-        # app (another project's keyboard on a lent phone had no way to
-        # be glided on); its owner's ask says so, and their Allow for this
-        # session does not cover it.
-        anyapp = "--any-app" in rest
-        rest = [w for w in rest if w != "--any-app"]
-        if not rest:
-            sys.exit("usage: aerie phone touch tap X Y | hold X Y [--ms N] | glide X Y X Y... [--hand NAME] [--seed N] "
-                     "| text \"...\" | key NAME   [--any-app]")
-        kind = rest[0]
-        ms = flag(rest, "--ms")
-        a = {"kind": kind, **({"anyapp": True} if anyapp else {})}
-        if kind in ("tap", "hold"):
-            a.update(x=rest[1] if len(rest) > 1 else None, y=rest[2] if len(rest) > 2 else None)
-            if ms:
-                a["ms"] = ms
-        elif kind == "glide":
-            # The path is a hand's: its flags ride along, checked here
-            # and again on the controller.
-            try:
-                pts, hopts = hand.parse(rest[1:])
-            except ValueError as e:
-                sys.exit(f"{SAY} ERROR: {e}")
-            a.update(points=pts, hand=hopts)
-            if ms:
-                a["ms"] = ms
-        elif kind == "text":
-            a["text"] = " ".join(rest[1:])
-        elif kind == "key":
-            a["key"] = rest[1] if len(rest) > 1 else ""
-        use("touch", a)
-
-
-VERBS = {"status": status, "run": run, "lease": lent, "shot": lent, "record": lent, "install": lent,
-         "start": lent, "stop": lent, "ime": lent, "log": lent, "ui": lent, "touch": lent}
 
 if __name__ == "__main__":
     VERBS[sys.argv[1]]()

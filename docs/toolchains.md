@@ -7,7 +7,7 @@ it. **CI runner** is in [building.md](building.md#ci-runners), and the
 companions to install on your own machines are Library cards
 ([reference.md](reference.md#the-apps-a-person-installs)). This doc covers the
 store, the Library and the Installed page, the NVIDIA card, Android
-versions and the emulator, and a phone lent to a space.
+versions and the emulator, and a phone connected to a node.
 
 ## The toolchain store lives outside the image
 
@@ -932,21 +932,6 @@ phone's owner and waits; on **Allow** the node runs it and hands back the
 output. The reason is required, not optional: approving a command you did
 not write, with no sentence saying what it is for, is a guess.
 
-**Lent to a space, a phone is driven without asking, and only for that
-space's app.** Its owner lends it from the space's menu (**Lend your phone**) to one space on its
-node, for an hour, four hours or until taken back. That space's sessions
-then install one of its own builds (`aerie phone install dist/APP.apk`, whose
-package the lease learns), start, stop or pick it as the keyboard, read its
-logcat, take screenshots and recordings into `dist/phone/`, read the
-screen's layout, and tap, swipe, glide and type, the last two only while one
-of the lease's apps is in front or is the keyboard. Everything else, another
-app, Settings, a shell, still goes through `aerie phone run --why`. The section
-shows the lease, the newest screenshot a session took (it updates on the
-next poll as a session works), Check now and Take back; a lease also ends
-when its time is up or the phone disconnects. All of it is adb from the node,
-nothing on the phone's side, so the companion app gains no permission for it
-and looks to Play Protect as it did.
-
 **The companion app connects the phone it runs on.** Its *This phone*
 screen (under More) picks the node and the address the node reaches the
 phone on, its VPN address first when a VPN is up, and offers Open Developer
@@ -954,8 +939,7 @@ options, Connect and Pair. Pair waits for Android's *Pair device with
 pairing code* screen to announce its port on the phone's own network,
 then posts a notification whose reply box takes the six digits over that
 screen, since leaving it cancels it; the controller pairs the node and
-connects it on the port debugging announces. The same screen lends the
-phone to a space and takes it back. Android still wants Wireless
+connects it on the port debugging announces. Android still wants Wireless
 debugging switched on by hand: no app can read the code or turn it on. Over a VPN it is the same: pair and
 connect by the phone's VPN address, and the node finds the port; Android
 still wants the phone on Wi-Fi for wireless debugging.

@@ -60,13 +60,13 @@ out. The card's **Settings** opens the space's settings as a dialog: its
 name's hint, its people, where it runs, what its sessions reach, its
 toolchains, what is yours there, its running sessions and the Agents may
 dials that need no code (Run its container, Make VMs, Install a tool pack,
-Report AerieOS bugs, Use a lent PC). On a space with repositories the same
+Report AerieOS bugs). On a space with repositories the same
 dialog holds what is the space's as a whole, and says that git, build and
 test, file access and snapshots are each repository's, in its notebook's
 Settings view. The dialog's Agents may dials are the space's. A session runs in its
 space and works in every repository of it, so a dial for something of the
 space's (the notebook's, Make VMs, Set schedules, Install a
-tool pack, Report AerieOS bugs, Use a lent PC) is one switch: a
+tool pack, Report AerieOS bugs) is one switch: a
 repository's Permissions view shows it as the space has it, and a change
 made there is the space's. Only what acts on one repository (Fill in build
 and test, Run its container, Deploy to Kubernetes, signing, releases,
@@ -206,8 +206,7 @@ Start agent waits for one.
 front: the space's name with a pencil to rename it and **Settings**, a gear,
 at the top right where Edit stood; each repository with icons for a
 **shell** in it, its **git host** (linking it, or the host's settings once
-linked), lending it **your phone** when your phone is connected on its node,
-**rename**, **move** to another space and **delete**; and along the foot one
+linked), **rename**, **move** to another space and **delete**; and along the foot one
 line of icons, each named when hovered: **Color**, **Group**, **Lock** (its
 owner's or an administrator's), **Report bug** (which repository it is
 about, the first unless you pick another) and, last, **Back**, which turns

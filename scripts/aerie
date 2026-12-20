@@ -703,28 +703,6 @@ aerie phone run --why "..." -- adb args...
                    ask to reach it: the operator allows it on the dashboard
                    and the dashboard runs it, so a session never touches the
                    handset itself
-aerie phone lease     whether the phone is lent to this space, for how long, and
-                   which of its apps the lease covers. While lent, each of
-                   these asks the phone's owner and runs on their Approve
-                   (--why "..." is the sentence they read), or at once
-                   once they allowed this session's commands:
-aerie phone install dist/APP.apk   install one of this space's builds; its
-                   package joins the lease
-aerie phone start|stop|ime|log PKG   run, stop, pick as keyboard, or read the
-                   logcat of a lease app
-aerie phone shot      the screen, into dist/phone/
-aerie phone record [SECONDS] | record start [SECONDS] | record stop
-                   a video into dist/phone/, with its reel beside it (the
-                   frames that changed, with their times, in one picture);
-                   start leaves it running while touches work the phone,
-                   stop collects it
-aerie phone touch tap X Y | hold X Y [--ms N] | glide X Y X Y... [--hand NAME] [--seed N] |
-                   text "..." | key back|enter|del|tab|space|up|down|left|right
-                   only while a lease app is in front or is the keyboard;
-                   --any-app asks the owner for that one touch on whatever is
-                   in front (another space's keyboard), and Approve for this
-                   session does not cover it; aerie phone ui prints the screen's
-                   layout under the same rule
 aerie vm [list]       this space's VMs: state, OS, node, address, size, snapshots
 aerie vm os           the operating systems a VM is made from
 aerie vm add NAME --os OS [--vcpus N] [--mem 4G] [--disk 20] [--disks 100,500] [--node NODE] [--key FILE] [--pin 2,3] [--mem-max 8G] [--share PATH [--ro]] [--autostart] [--node-agent] --why "..."
@@ -900,15 +878,6 @@ aerie report "..." [--area A] [--repro "..." --reproduces always|sometimes|once|
                    space, whose tracker those bugs belong in, has it off
 aerie report conversation N   the conversation a person sent with a report (the
                    end of it, redacted), behind the same gate
-aerie pc [VERB] [--why "..."]
-                   a person's Windows PC lent to this space by the Windows
-                   companion: bare, which PCs lend which verbs; a verb
-                   (editor-start, editor-stop, game-start, game-stop, build,
-                   shot, log, editor-call METHOD PATH) runs on the PC as its
-                   person set it up there and waits for what it did, a
-                   picture landing in dist/pc/. Under *Agents may: Use a lent
-                   PC* (Deny by default; Ask puts each use in front of the
-                   person at the PC); never a command string
 aerie doctor          check everything that usually goes wrong
 
 # developing AerieOS itself, from inside it
@@ -2538,12 +2507,6 @@ cmd_diag() {
 # instead (aerie diag reports), a log a person reads and clears; nothing comes
 # back to the session that made it, since only this one install has
 # AerieOS's own tracker beside the sessions reporting to it.
-# A person's Windows PC lent to this project by the Windows companion:
-# lib/pc.py says the verbs.
-cmd_pc() {
-    AERIE_AUTH_HEADER="$(bb_auth_or_die)" python3 "$AERIE_LIB/pc.py" "$@"
-}
-
 cmd_report() {
     local auth proj sub="${1:-}"
     auth="$(bb_auth_or_die)"
@@ -3452,8 +3415,7 @@ cmd_phone() {
             # is a minefield and this shipped broken once, with a SyntaxError
             # where the phone's model should have been. What the program needs
             # arrives by environment, never by pipe.
-            # Told which space this is, so it can say whether the phone is
-            # lent to it: it never was, and those lines never printed.
+            # Told which space this is, so it can say who a command asks.
             AERIE_PHONE_PROJECT="$(need_project --soft 2>/dev/null)" \
                 api_py --auth "$auth" phone-verbs.py status
             ;;
@@ -3473,22 +3435,7 @@ cmd_phone() {
             AERIE_PHONE_WHY="$why" AERIE_PHONE_PROJECT="$(need_project --or-dir)" \
                 api_py --auth "$auth" phone-verbs.py run "$@"
             ;;
-        lease|shot|record|install|start|stop|ime|log|ui|touch)
-            # The phone lent to this project. Each command but lease
-            # asks the phone's owner, who allows it in their bell; an
-            # optional --why is the sentence they read.
-            local a=()
-            while [ $# -gt 0 ]; do
-                case "$1" in
-                    --why) [ $# -ge 2 ] || die "--why needs the sentence after it"; why="$2"; shift 2 ;;
-                    *) a+=("$1"); shift ;;
-                esac
-            done
-            set -- "${a[@]}"
-            AERIE_PHONE_WHY="$why" AERIE_PHONE_PROJECT="$(need_project --or-dir)" \
-                api_py --auth "$auth" phone-verbs.py "$sub" "$@"
-            ;;
-        *) die "usage: aerie phone [status | run --why \"...\" -- adb args... | lease | shot | record [S] | install FILE | start|stop|ime|log PKG | ui | touch ...]" ;;
+        *) die "usage: aerie phone [status | run --why \"...\" -- adb args...]" ;;
     esac
 }
 
@@ -7101,7 +7048,6 @@ case "${1:-help}" in
     logs)     shift; cmd_logs "$@" ;;
     diag)     shift; cmd_diag "$@" ;;
     report)   shift; cmd_report "$@" ;;
-    pc)       shift; cmd_pc "$@" ;;
     catchup)  shift; cmd_catchup "$@" ;;
     ci-log)   shift; cmd_ci_log "$@" ;;
     phone)    shift; dist_ignored; cmd_phone "$@" ;;

@@ -52,7 +52,10 @@ await section('the contract is every route a session reaches, and every caller o
      `every one of them is in the contract, and the contract names no other${unpinned.length ? ': not pinned ' + unpinned.join(', ') : ''}${strange.length ? ': no such route ' + strange.join(', ') : ''}`);
   const twice = pins.endpoints.map(nameOf).filter((n, i, all) => all.indexOf(n) !== i);
   ok(twice.length === 0, `each call is named once${twice.length ? ': twice ' + twice.join(', ') : ''}`);
-  const nobody = routes.filter(r => !callers(r.path).length).map(r => `${r.method} ${r.path}`);
+  // A route kept answering for the command of a release before this one,
+  // which no file of this command names, says so by naming no caller.
+  const kept = r => pins.endpoints.filter(e => e.method === r.method && e.path === r.path).every(e => !(e.by || []).length);
+  const nobody = routes.filter(r => !callers(r.path).length && !kept(r)).map(r => `${r.method} ${r.path}`);
   ok(nobody.length === 0, `each is a path some file of the command names${nobody.length ? ': nobody names ' + nobody.join(', ') : ''}`);
   const by = pins.endpoints.filter(e => JSON.stringify(e.by || []) !== JSON.stringify(callers(e.path))).map(e => `${nameOf(e)} (${callers(e.path).join(', ')})`);
   ok(by.length === 0, `...and its entry says which, by file${by.length ? ': not ' + by.slice(0, 6).join('; ') : ''}`);

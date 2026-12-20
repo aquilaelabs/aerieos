@@ -68,23 +68,13 @@ object Watch {
         }
         mem.notifiedAsks = seen.intersect(live)
 
-        // What stays on while it lasts: your phone lent
-        // to a project, and a session allowed to drive it without asking.
-        // Tapping either ends it: the lend taken back and adb disconnected,
-        // or the session asking every time again.
+        // What stays on while it lasts: a session allowed to drive your
+        // phone without asking. Tapping it ends it: the session asking every
+        // time again.
         val up = mutableSetOf<String>()
         for (n in ph.arr("nodes")) {
             if (!n.bool("mine")) continue
             val node = n.str("id")
-            val lease = n.optJSONObject("lease")
-            if (lease != null && lease.str("project").isNotBlank()) {
-                val key = "${p.id}|lend|$node"
-                up.add(key)
-                nm.notify(base + ongoingId(key), ongoingNote(context, key,
-                    from + "Your phone is lent to ${lease.str("project")}",
-                    "Tap to take it back and disconnect adb on ${n.str("name")}",
-                    EndReceiver.intent(context, p, key, "lend", node)))
-            }
             for (g in n.arr("trust")) {
                 val key = "${p.id}|trust|$node|${g.str("project")}|${g.str("asker_uid")}"
                 up.add(key)
@@ -265,7 +255,7 @@ object Watch {
             .setColor(0xFFD29922.toInt())
             .setContentIntent(end)
             .addAction(NotificationCompat.Action.Builder(0,
-                if (key.contains("|lend|")) "Take back" else "Ask every time", end)
+                "Ask every time", end)
                 .setAuthenticationRequired(true).build())
             .build()
 
@@ -296,7 +286,7 @@ object Watch {
                 .setAuthenticationRequired(true).build())
             .apply {
                 // The rest of this session's phone commands without asking.
-                if (kind == "phone" || kind == "phone-use")
+                if (kind == "phone")
                     addAction(NotificationCompat.Action.Builder(0, "This session",
                         DecideReceiver.intent(context, p, id, true, session = true))
                         .setAuthenticationRequired(true).build())
@@ -404,8 +394,6 @@ object Watch {
         "release-withdraw" -> "Withdraw the ${a.str("tag")} release of ${a.str("project").ifBlank { "a space" }} and its tag"
         // A push held for the lines in it that look like a secret.
         "push" -> "A push from ${a.str("project").ifBlank { "a space" }} looks sensitive"
-        // A session asking to use its person's own phone, lent or not.
-        "phone-use" -> "Your phone, from ${a.str("project").ifBlank { "a space" }}"
         // A session's suites on its space's test node.
         "tests" -> "Run the tests of ${a.str("project").ifBlank { "a space" }} on ${a.str("node_name")}"
         // A VM a session asks to make, start or remove, under its
@@ -526,9 +514,9 @@ class PendingReceiver : BroadcastReceiver() {
     }
 }
 
-// Ending what an ongoing note stands for, from the note: a lent phone taken
-// back and its adb disconnected, or a session allowed asking every time
-// again. One POST or two, the note gone, and a short note of the answer.
+// Ending what an ongoing note stands for, from the note: a session allowed
+// asking every time again. One POST, the note gone, and a short note of the
+// answer.
 class EndReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val key = intent.getStringExtra("key") ?: return
@@ -542,17 +530,12 @@ class EndReceiver : BroadcastReceiver() {
         Thread {
             val said = try {
                 runBlocking {
-                    if (what == "lend") {
-                        api.phoneTakeBack(node)
-                        api.phoneDisconnect(node)
-                    } else {
-                        api.phoneUntrust(node, intent.getStringExtra("project") ?: "",
-                                         intent.getStringExtra("asker") ?: "")
-                    }
+                    api.phoneUntrust(node, intent.getStringExtra("project") ?: "",
+                                     intent.getStringExtra("asker") ?: "")
                 }
                 nm.cancel(Watch.slotBase(p) + Watch.ongoingId(key))
                 store.memory(p.id).let { it.ongoing = it.ongoing - key }
-                if (what == "lend") "Taken back, and adb disconnected" else "Asking every time again"
+                "Asking every time again"
             } catch (e: Exception) {
                 "Could not end it: ${e.message}"
             }

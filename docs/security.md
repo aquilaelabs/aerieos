@@ -299,8 +299,8 @@ the request is read. And a session carries no account's id and no role of
 a person's: what the controller keeps by a caller's id (a layout, a key
 store, a sign-in) it keeps nothing of for a session, and the routes that
 do act for the person a session works for (their memories and
-conversations on the space, their git token for a push, the phone lent to
-them) ask for that person by name. What a session may ask of the
+conversations on the space, their git token for a push) ask for that
+person by name. What a session may ask of the
 permissions at all is a list of four (read its space, work in it, write
 to it, and the relayed verbs), each still held to the account behind it,
 and what a space's Agents may dials hand a session (a release, signing, its

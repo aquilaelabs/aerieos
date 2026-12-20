@@ -182,11 +182,6 @@ await section("the app itself", async () => {
   ok(si.code === 0 && ad.code === 0 && once.code === 0 && existsSync(`${folder}/device-probe.txt`)
      && readFileSync(`${folder}/device-probe.txt`, 'utf8') === 'from the controller\n' && !existsSync(`${folder}/.git`),
      `the app signs in, keeps alpha in a folder, and makes the first copy there without .git (${[si.out, ad.out, once.out].join(' | ').replace(/\s+/g, ' ').slice(0, 200)})`);
-  // This PC lent to alpha: a build and the editor's log, set
-  // up here by its person; {folder} is the project's folder on this PC.
-  writeFileSync(`${folder}/editor.log`, `opened ${folder}/Main.tscn\n`);
-  const lent = app('lend', 'alpha', 'build', '--', 'python3', '-c', 'import os; print("built in", os.getcwd())');
-  app('lend', 'alpha', 'log', '{folder}/editor.log');
   const daemon = spawn(BIN, ['run'], { env: appEnv, stdio: 'ignore' });
   try {
     writeFileSync(`${folder}/made-on-pc.txt`, 'from the folder\n');
@@ -197,38 +192,16 @@ await section("the app itself", async () => {
     const down = await until(() => readFileSync(`${folder}/made-elsewhere.txt`, 'utf8') === 'from another device\n', 30000, 500);
     ok(down && readFileSync(`${folder}/made-elsewhere.txt`, 'utf8') === 'from another device\n',
        '...and one made elsewhere comes down into the folder within seconds, woken by its long poll');
-    // A session on alpha asks for them with aerie pc, under the project's
-    // Agents may: Use a lent PC: refused on Deny, run on Auto with the PC's
-    // folder written as the project's path, and on Ask refused by an app
-    // with no window to ask in.
+    // A PC is not lent to a space: the command of a release that lent one
+    // still asks, and is told none is, and a verb is refused in words.
     const stok = execFileSync('bash', [`${REPO}/scripts/aerie`, 'users', 'token', 'alpha', 'dv.rw'], { encoding: 'utf8', env }).trim();
     const pcApi = async body => {
-      const r = await fetch(`${base}/api/pc`, { method: 'POST', headers: asSession(stok),
-                                                body: JSON.stringify(body) });
+      const r = await fetch(`${base}/api/pc`, { method: 'POST', headers: asSession(stok), body: JSON.stringify(body) });
       return { status: r.status, ...(await r.json()) };
     };
-    let pcs = { pcs: [] };
-    await until(async () => { pcs = await pcApi({ action: 'lent' }); return ['build', 'log'].every(x => pcs.pcs?.[0]?.verbs?.includes(x)); }, 20000, 500);
-    const denied = await pcApi({ action: 'run', verb: 'build' });
-    ok(/build/.test(lent.out) && pcs.pcs?.[0]?.verbs.includes('build') && pcs.pcs[0].verbs.includes('log')
-       && denied.status === 403 && /Use a lent PC/.test(denied.error || ''),
-       `a PC lends what its person set up, and a session is refused while the space says Deny (${JSON.stringify(pcs.pcs?.[0]?.verbs)}; ${denied.status})`);
-    await admin('/api/prefs', { project: 'alpha', pc: 'auto' });
-    const runPc = async verb => {
-      const asked = await pcApi({ action: 'run', verb, why: 'checking the build' });
-      let got = { state: 'waiting' };
-      for (let i = 0; i < 10 && asked.id && !['done', 'refused'].includes(got.state); i++) got = await pcApi({ action: 'result', id: asked.id, wait: 20 });
-      return { asked, got };
-    };
-    const build = await runPc('build'), log = await runPc('log');
-    ok(build.got.state === 'done' && build.got.result?.ok && /built in \/workspace\/alpha/.test(build.got.result.text || '')
-       && /opened \/workspace\/alpha\/Main\.tscn/.test(log.got.result?.text || ''),
-       `on Auto the PC runs them, its folder written as the space's path (${JSON.stringify([build.got.result?.text, log.got.result?.text]).slice(0, 160)})`);
-    await admin('/api/prefs', { project: 'alpha', pc: 'ask' });
-    const asked = await runPc('build');
-    ok(asked.got.state === 'refused' && /without a window/.test(asked.got.result?.text || ''),
-       `on Ask the person at the PC is asked, and an app with no window says no (${asked.got.state}: ${asked.got.result?.text})`);
-    await admin('/api/prefs', { project: 'alpha', pc: 'deny' });
+    const lent = await pcApi({ action: 'lent' }), run = await pcApi({ action: 'run', verb: 'build', why: 'checking' });
+    ok(Array.isArray(lent.pcs) && !lent.pcs.length && run.status === 400 && /not part of this release/.test(run.error || ''),
+       `an older command is told no PC is lent, and a verb is refused in words (${JSON.stringify({ pcs: lent.pcs, run: run.status })})`);
   } finally { daemon.kill(); }
 });
 

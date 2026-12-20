@@ -7,8 +7,8 @@
 // remembers is ordinary preferences.
 //
 // More than one AerieOS: each pairing has a name, an address and
-// an account, and one of them is current, which is the one the screens show
-// and the phone is lent from. The watch and the live connection cover every
+// an account, and one of them is current, which is the one the screens
+// show. The watch and the live connection cover every
 // pairing, each with its own memory of what it has already said, so a note
 // from one is never mistaken for another's.
 package org.aerieos.app
@@ -166,7 +166,7 @@ class Store(context: Context) {
         var notifiedAsks: Set<String>
             get() = plain.getStringSet(k("asks"), emptySet()) ?: emptySet()
             set(v) { plain.edit().putStringSet(k("asks"), v).apply() }
-        // The ongoing notes up now (a lent phone, a session allowed), by key,
+        // The ongoing notes up now (a session allowed), by key,
         // so one that ended elsewhere leaves the shade.
         var ongoing: Set<String>
             get() = plain.getStringSet(k("ongoing"), emptySet()) ?: emptySet()

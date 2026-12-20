@@ -118,7 +118,6 @@ scripts/
   lib/phone-verbs.py             `aerie phone`: status and run
   lib/root-verbs.py              `aerie root`: status and run
   lib/report.py                  `aerie report`, and file/close from AerieOS's side
-  lib/pc.py                      `aerie pc`: a person's Windows PC lent to the project, its verbs asked and their results read
   lib/diag.py                    `aerie diag`
   lib/node-log.py                `aerie logs --node`
   lib/login-check.py             `aerie login --check`: who this account is signed in to each agent as on this machine, told to the controller
@@ -244,7 +243,6 @@ scripts/
     brief.py                     a new project's brief: kept out of CLAUDE.md, handed to its first session through a dialog
     design.py                    the notebook's Design view: a project's design language and pages, the prompts a session is pointed at, and docs/design-language.md written from them
     cilogs.py                    a project's CI on GitHub's own runners: its runs and the end of a failed job's log, read with the controller's token for `aerie ci-log`
-    BbGlide.java                 a lent phone's glide as one held stroke: built on the node with javac and d8, run with app_process
     forgerelease.py              Release's forge half: the GitHub, Gitea or GitLab release beside a pushed tag, its notes the changelog's section and its builds attached
     ciwatch.py                   a project's CI watched once a day and at link: a moving runner label, an action a major behind, a red main branch and GitHub's notices on it, for the Git view, aerie catchup and the bell
     wiki.py                      the notebook's Wiki view: a project's wiki kept as a forge-shaped git repository of its own, exported as a zip and pushed to or pulled from the repository's wiki
@@ -258,7 +256,6 @@ scripts/
     ftp.py                       a project's file access over FTP and in an editor: the switches, the port, each account's access, and access_for, the one answer both doors give
     wssync.py                    a node's projects as a synced copy: the index, state, since, get and put for its agent, and conflicts
     devices.py                   a person's devices: the token an app signs in for, the Devices list and Disconnect, and the device door an app syncs a project through as a node does
-    pcwork.py                    a person's PC lent to a project: what the companion lends, a session's asks under Use a lent PC, the PC's long poll and its results
     apps.py                      the apps a person installs: fetched from the release matching this controller, checked against their sha256, kept under /config/apps and served at /apps; the seed file read once
     snapshots.py                 each project's tree as it was each day, stored once by content, pruned to the project's days, and restored whole or a file at a time
     paths.py                     where the controller keeps what grows (snapshots, the git relay, logs), as the Settings page's Storage section sets it, and the move between two
@@ -332,7 +329,6 @@ scripts/
     leanpage.py                  the page as it is served, without its comments: a tokenizer for its scripts, stylesheets and page, which keep theirs in the tree
     tls.py                       the dashboard's own TLS: one port serving https and http by the first byte, the install's own certificate in every mode (its key kept through each remake, which is what a node pins) and Let's Encrypt's for a name, each key sealed under the install key
     phone.py                     a paired handset on a node: install, push, and the asking
-    phonelease.py                a phone lent to a project: the lease, and what its sessions may do on the phone without asking
     db.py                        the controller's store: the SQLite connection, the migrations, ids and the audit trail
     nodes.py                     the node registry, the job queue and the agent's channel (docs/nodes.md); the Nodes page's verbs; a build job from the controller
     nodeset.py                   which rows of the node list are agent nodes work can go to, enrolled and not retired, for the modules handed the list

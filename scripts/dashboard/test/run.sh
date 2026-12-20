@@ -1564,22 +1564,21 @@ if [ "$3" = install ]; then
         *) printf 'Performing Streamed Install\nSuccess\n'; exit 0 ;;
     esac
 fi
-# adb -s SERIAL shell "a line": a lent phone's. A screenshot is a
-# one-pixel PNG in base64, and a guarded touch or a start answers quietly.
+# adb -s SERIAL shell "a line": a session's command on the phone. A
+# screenshot is a one-pixel PNG in base64, and a touch or a start answers quietly.
 if [ "$3" = shell ]; then
     case "$4" in
         *"screencap -p"*) printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='; exit 0 ;;
         *mCurrentFocus*|*"monkey -p"*|*"am force-stop"*) exit 0 ;;
     esac
 fi
-# adb -s SERIAL exec-out screencap -p: the same one-pixel PNG, as bytes, which
-# is how a lent phone's shot comes back now (report #53).
+# adb -s SERIAL exec-out screencap -p: the same one-pixel PNG, as bytes.
 if [ "$3 $4 $5" = "exec-out screencap -p" ]; then
     printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' | base64 -d; exit 0
 fi
-# adb -s SERIAL shell screenrecord ... FILE, then pull FILE DEST: a lent
-# phone's recording comes back as a pulled file (report #57). The stand-in
-# MP4 carries an ftyp and a moov box, which is what a whole one has.
+# adb -s SERIAL shell screenrecord ... FILE, then pull FILE DEST: a recording
+# comes back as a pulled file. The stand-in MP4 carries an ftyp and a moov
+# box, which is what a whole one has.
 # A recording left running (record start) and interrupted (record stop) too.
 if [ "$3" = shell ] && case "$4" in screenrecord*|"nohup screenrecord"*|"pkill -INT screenrecord"*) true ;; *) false ;; esac; then exit 0; fi
 if [ "$3" = pull ]; then printf '\0\0\0\x18ftypmp42\0\0\0\0mp42isom\0\0\0\x08moov' > "$5"; exit 0; fi

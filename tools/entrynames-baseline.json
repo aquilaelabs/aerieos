@@ -16,7 +16,6 @@
  "scripts/dashboard/nb-core.js": 1,
  "scripts/dashboard/nodes.py": 7,
  "scripts/dashboard/page-bell.js": 1,
- "scripts/dashboard/phonelease.py": 2,
  "scripts/dashboard/profiletab.py": 1,
  "scripts/dashboard/projsessions.py": 11,
  "scripts/dashboard/server.py": 11,

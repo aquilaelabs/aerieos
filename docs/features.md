@@ -135,7 +135,7 @@ The machines that do the work ([machines.md](machines.md), [nodes.md](nodes.md))
 ([toolchains.md](toolchains.md), [companion-app.md](companion-app.md))
 
 - Android SDK versions, system images and an **emulator** per space.
-- A **real phone** lent to a space through the Android app.
+- A **real phone** connected to a node, each command a session sends it asked of its owner.
 - **Release signing** with keys a session never sees.
 - **The Android app**: your spaces, the bell and your sessions on a phone.
 

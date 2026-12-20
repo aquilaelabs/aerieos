@@ -2,7 +2,7 @@
 // Android's alarm, which an idle phone stretches to nine minutes or more
 // against a fifteen-minute window to answer. This keeps one request open
 // to the dashboard instead (GET /api/phone/wait), which answers the moment
-// this account's phone asks, lease or grants change, and then runs the
+// this account's phone asks or grants change, and then runs the
 // watch's own round, so what is posted and how is the watch's. No push
 // service: the phone reaches its AerieOS directly, as the watch does.
 // Android requires a note while it runs; it sits in its own channel at the

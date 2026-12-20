@@ -413,7 +413,7 @@ fun ApprovalsScreen(store: Store) {
                         // A phone's commands come one after another: the rest
                         // from this session run without asking until taken
                         // back.
-                        if (kind == "phone" || kind == "phone-use") {
+                        if (kind == "phone") {
                             Spacer(Modifier.width(8.dp))
                             OutlinedButton(onClick = { scope.launch { said = answer(api, a.int("id"), true, session = true); reloadPh() } }) { Text("This session") }
                         }

@@ -229,8 +229,8 @@ def seat_of(u):
     """The id of the person a session works for, "" for anything that is not
     a session or was minted for nobody: whose terminal it is. Asked by name
     where a session's route acts for that person (their memories and
-    conversations on the space, their git token, the phone lent to them,
-    what a hook files as theirs) and nowhere else."""
+    conversations on the space, their git token, what a hook files as
+    theirs) and nowhere else."""
     u = u or {}
     return str(u.get("seat") or "") if u.get("session") else ""
 

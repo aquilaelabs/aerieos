@@ -34,9 +34,9 @@ class TheDialsOnce(unittest.TestCase):
         self.assertTrue(set(prefs.WORK_DIALS) <= set(keys))
 
     def test_a_record_reads_as_each_dial_stands(self):
-        rec = {"gate": {"roadmap": "ask", "wiki": "hidden"}, "devbuild": "auto", "pc": ""}
+        rec = {"gate": {"roadmap": "ask", "wiki": "hidden"}, "devbuild": "auto", "makevms": ""}
         got = {key: value for _label, value, key in prefs.dials_of(rec)}
-        self.assertEqual((got["gate.roadmap"], got["gate.wiki"], got["gate.bugs"], got["devbuild"], got["pc"], got["release"]),
+        self.assertEqual((got["gate.roadmap"], got["gate.wiki"], got["gate.bugs"], got["devbuild"], got["makevms"], got["release"]),
                          ("ask", "hidden", "auto", "auto", "deny", "ask"))
         self.assertEqual([key for _l, _v, key in prefs.dials_of(rec, work=True)], [k for k, *_ in prefs.DIALS if k in prefs.WORK_DIALS])
         self.assertEqual(len(prefs.dials_of(None)), len(prefs.DIALS))

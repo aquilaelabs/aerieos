@@ -276,26 +276,23 @@ nothing on one machine can be a wall. What it buys is that reaching the phone
 is a deliberate act rather than an incidental one, and that every deliberate
 one leaves a question on the owner's screen.
 
-**A phone is the person's who connected it** (4 Oct). Only they lend
-it to a project, from the project's row, and nobody else may, an
-administrator included: whose phone a session drives is not a role's to
-decide. A session never connects, lends or disconnects one. Lent, each
-command a session runs on it still asks its owner, in their bell alone,
-because a project's settings are everybody's on the project and whether a
-session drives somebody's phone is theirs to say each time. An
-administrator may disconnect it, since a connected, lent phone is a
-machine-wide fact somebody has to be able to end; nobody connects over it.
+**A phone is the person's who connected it** (4 Oct). Each command a
+session runs on it asks its owner, in their bell alone, and nobody else may
+answer, an administrator included: whose phone a session drives is not a
+role's to decide, and a project's settings are everybody's on the project.
+A session never connects or disconnects one. An administrator may
+disconnect it, since a connected phone is a machine-wide fact somebody has
+to be able to end; nobody connects over it.
 
 **Allow for this session** (the operator, 4 Oct). Answering every command
 was too much, so the owner has a second answer: this one and the rest from
 that account's sessions in that project, to that phone, run without asking
-for as long as it is lent there (an hour where it is not), until they take
-it back on the Phone tab or the companion app, take the phone back or
-disconnect it. A session token names its project and account and nothing
+for an hour, until they take it back on the Phone tab or the companion app,
+or disconnect the phone. A session token names its project and account and nothing
 finer, so "this session" is that account's sessions in that project. Each
 command so allowed is still an ask on the record, answered at once in the
 owner's name, and the companion app keeps a note in the shade for as long
-as a grant, or a lend, lasts; tapping it ends it.
+as a grant lasts; tapping it ends it.
 
 **An ask reaches the app in a second, by a held request** (4 Oct).
 The app asked on Android's alarm, which an idle phone stretches to nine

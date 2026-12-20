@@ -232,16 +232,13 @@ function cardFront(c){
       <button type="button" data-pedit="${esc(c.key)}" aria-expanded="false">Edit</button></div>`;
 }
 // What a space says besides its facts, from the repository a session runs
-// in: mapping, a phone lent, tests running, the one notice. Its card and its
+// in: mapping, tests running, the one notice. Its card and its
 // notebook's header draw the same lines; the header's notice is a band.
 function projNotes(p, band = false){
   const m = state?.mapping?.[p.name];
   return `${m ? (m.running ? `<div class="pnote dim">mapping the code<span class="dots"></span>${m.for > 4 ? ` · ${m.for}s` : ""}</div>`
         : m.error ? `<div class="pnote warn">the code map did not build: ${esc(m.error)}</div>`
         : `<div class="pnote dim">mapped ${m.files} file${m.files === 1 ? "" : "s"} in ${m.took}s</div>`) : ""}
-    ${p.phone?.lease?.project === p.name ? `<div class="pnote dim">${esc(p.phone.model || "a phone")} lent here by ${
-        esc(p.phone.lease.by_name || p.phone.owner)}${p.phone.lease.left != null ? `, ${Math.max(1, Math.round(p.phone.lease.left / 60))} min left` : ""}: each command asks ${
-        p.phone.mine ? "you" : esc(p.phone.owner)}</div>` : ""}
     ${p.testing ? `<div class="pnote dim ptesting">tests running, started ${esc(ago(p.testing.since))}</div>` : ""}
     ${projectNote(p, band)}`;
 }
@@ -257,8 +254,6 @@ function cardBack(c){
     return `<div class="pcrepo"><span class="name">${esc(n)}</span><span class="sp"></span>
       ${mayShell() && !notMine(p) ? ic("data-s", p.name, `A shell in ${n}`, TERM, gitReadyFor(p) ? "" : " disabled") : ""}
       ${p.git_ok && !isBroken(p) && state?.can?.["git-auth"] !== false ? ic("data-l", p.name, p.linked ? `${p.forge_name || "Remote"} settings for ${n}` : `Link ${n} to a git host`, LINK) : ""}
-      ${p.phone?.mine ? ic("data-ph", p.name, p.phone.lease?.project === p.name ? `Take your phone back from ${n}` : `Lend your phone to ${n}`,
-                           TOOL_ICONS.phone, phoneWhy(p) ? " disabled" : "") : ""}
       ${mine ? ic("data-rrn", p.name, `Rename ${n}`, PENCIL) : ""}
       ${may ? ic("data-rmove", p.name, `Move ${n} to another space`, MOVE) : ""}
       ${mine && !p.trash_why ? ic("data-del", p.name, `Delete ${n}: to the trash`, BIN, ' data-danger="1"') : ""}</div>`;

@@ -81,19 +81,15 @@ class Api(val base: String, private val user: String, private val password: Stri
     suspend fun status() = get("/api/status").also { Agents.adopt(agentRows(it)) }
     suspend fun meta() = get("/api/meta")
     suspend fun phone() = get("/api/phone")
-    // Held by the dashboard until this account's asks, lease or grants move,
+    // Held by the dashboard until this account's asks or grants move,
     // or about 45 s; `since` is the last token it answered.
     suspend fun phoneWait(since: String) = get("/api/phone/wait?since=${enc(since)}")
-    // This phone, connected and lent from the phone itself: the
+    // This phone, connected from the phone itself: the
     // Phone tab's own actions, for the node the person picks.
     suspend fun phonePair(node: String, ip: String, port: Int, code: String) =
         post("/api/phone", json("action" to "pair", "node" to node, "ip" to ip, "port" to port, "code" to code))
     suspend fun phoneConnect(node: String, ip: String, port: Int?) =
         post("/api/phone", json("action" to "connect", "node" to node, "ip" to ip, "port" to port))
-    suspend fun phoneLend(node: String, project: String, hours: Int) =
-        post("/api/phone", json("action" to "lend", "node" to node, "project" to project, "hours" to hours))
-    suspend fun phoneTakeBack(node: String) =
-        post("/api/phone", json("action" to "take-back", "node" to node))
     // An invitation to a project, answered (membership.py).
     suspend fun invite(id: Int, accept: Boolean) =
         post("/api/members", json("action" to (if (accept) "accept" else "decline"), "id" to id))
@@ -104,8 +100,6 @@ class Api(val base: String, private val user: String, private val password: Stri
                                 "session" to (allow && session)))
     suspend fun phoneUntrust(node: String, project: String, askerUid: String) =
         post("/api/phone", json("action" to "untrust", "node" to node, "project" to project, "asker_uid" to askerUid))
-    suspend fun phoneDisconnect(node: String) =
-        post("/api/phone", json("action" to "disconnect", "node" to node))
     suspend fun pending(project: String) = get("/api/pending?project=${enc(project)}")
     suspend fun pendingAct(project: String, allow: Boolean, ids: List<String>) =
         post("/api/pending", json("project" to project, "action" to (if (allow) "approve" else "deny"),

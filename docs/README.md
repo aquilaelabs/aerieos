@@ -42,7 +42,7 @@ dashboard's rail.
 - [building.md](building.md): builds and tests on a node, CI runners and their logs, the scanner's findings, signing and releases
 - [scanners.md](scanners.md): setting up the static analysis stack (Semgrep, Trivy, mobsfscan) and the script that runs it
 - [versions.md](versions.md): a space's version, release lines (two releases built at once), and moving fixes forward and back between them
-- [toolchains.md](toolchains.md): the Build pages: Toolchains, the NVIDIA card, Android versions and the Emulator, and a Phone lent to a space
+- [toolchains.md](toolchains.md): the Build pages: Toolchains, the NVIDIA card, Android versions and the Emulator, and a phone connected to a node
 - [agents.md](agents.md): the coding agents a session runs, each a catalog entry: installing one on a node from the Library and signing in to it there
 - [tool-packs.md](tool-packs.md): writing a pack and adding it to your own install from a git repository: every field of a manifest, the words these pages use, what an install's downloads are held to, and how an entry is proven
 - [submitting.md](submitting.md): submitting a toolchain, a tool pack, a coding agent or a Docker app to the vetted catalog: a complete example of each, trying it, the form, the review and its proof, and releasing later versions

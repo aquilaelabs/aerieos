@@ -18,7 +18,7 @@ from html import escape
 FEATURES = {
     "tunnel": "the controller's tunnel from home",
     "ftp": "FTP access to spaces",
-    "phone": "pairing and lending a phone",
+    "phone": "pairing a phone",
     "devices": "signing in from the apps on a person's own devices",
     "apps": "the apps' downloads",
     "image-updates": "checking for and pulling container image updates",

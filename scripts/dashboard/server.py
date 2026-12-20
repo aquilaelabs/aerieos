@@ -1414,7 +1414,7 @@ def _project_columns(who, facts):
                     node_gaps[n["id"]] = why
         timing.add("projects:setup:nodes", (time.monotonic() - _t1) * 1000)
     # ...and the phone each node has, from one read: a row's Phone
-    # button and the lease line it shows everybody on the project.
+    # button.
     with timing.timed("projects:setup:phones"):
         phones = phone.by_node(users.uid_of(who))
     # ...and the sharper answer for the Claude button: a node from another
@@ -1625,8 +1625,8 @@ def _project_columns(who, facts):
                     # The project's node was un-enrolled: the settings picker
                     # keeps it, marked, and the row says why Claude is off.
                     "node_removed": (project_prefs.get(d.name, {}).get("node") or "") in removed_nodes,
-                    # The phone on its node: whose, whether it is this
-                    # account's, and whom it is lent to.
+                    # The phone on its node: whose, and whether it is this
+                    # account's.
                     "phone": phones.get(project_prefs.get(d.name, {}).get("node") or ""),
                     # Why no Claude session may run here right now, or "":
                     # its own node's agent is from another compatibility
@@ -1863,7 +1863,7 @@ def _ask_words(a):
             "release-edit": f"edit the {a.get('tag') or ''} release of {label}", "release-sign": f"sign the release APKs of {label} again",
             "release-remove": f"remove files from the {a.get('tag') or ''} release of {label}",
             "release-withdraw": f"withdraw the {a.get('tag') or ''} release of {label} and its tag",
-            "phone-use": f"your phone, from {label}", "push": f"a push from {label} looks sensitive"}.get(k, "a session") + ": needs your answer"
+            "push": f"a push from {label} looks sensitive"}.get(k, "a session") + ": needs your answer"
 
 
 def _bell_rows_for(who):
@@ -4858,9 +4858,6 @@ import jobs                                                      # noqa: E402
 # macros.py. A node's session is typed into through its agent.
 import macros                                                    # noqa: E402
 
-# A phone lent to a project: its sessions drive the project's own app.
-import phonelease                                                # noqa: E402
-
 
 # ---- the Profile tab -------------------------------------------------------------
 # An account's own settings, read and saved: profiletab.py.
@@ -5803,11 +5800,6 @@ def _place_deploy_keys(folder):
             f"; {loaded} loaded now, the rest at the controller's next start (Restart under Controller settings)"))
 
 
-# A person's PC lent to a project: the companion lends a
-# table of verbs, a session asks with aerie pc under Agents may: Use a lent PC.
-import pcwork                                                    # noqa: E402
-
-
 # ---- revisions -------------------------------------------------------------
 # One token per thing a view can depend on. A view says what it watches and is
 # told when that moves; it never writes its own "should I re-read?" rule.
@@ -5932,8 +5924,6 @@ def _revisions(who=None, projects=None):
         # In memory, free to read.
         "phone.asks": len(phone.requests_open()),
         "phone.dev": phone.device_rev(),
-        # A phone lent to a project: the lease and its newest shot.
-        "phone.lease": phonelease.rev(),
         "toolchains": toolchains.job_rev(),
         # Google's image index read ending, landed or not; its start is not
         # news to the tab that asked. The images themselves ride the
@@ -6420,14 +6410,14 @@ def _snapshot(who):
 #   session's token.
 #   What a session reads: its briefing, its space's CI, design and wiki, its
 #   containers and VMs, its jobs and the nodes they run on, its person's
-#   memories and conversations on the space, the phone lent to it, the
+#   memories and conversations on the space, the
 #   catalog's search, and the diagnostics a grant allows. What it does: the
 #   relayed verbs (roadmap, bugs, rules, tests, git and the rest go through
 #   /api/v1/bb), the hooks, the terminal's grant and the sign-in check a
 #   node runs for it, its notebook's writes under the space's dials, its
 #   containers, VMs, jobs and git host, and what it asks a person for: a
-#   phone, root, a container, a signed build, a release, a tool pack, a lent
-#   PC, the diagnostics.
+#   phone, root, a container, a signed build, a release, a tool pack, the
+#   diagnostics.
 #   A tuple in place of True is the actions that are a session's where only
 #   some of the route's are, held by the dispatcher once the request's body
 #   is read, so the handler below it is asked for one of these or not at
@@ -6629,7 +6619,8 @@ ROUTES = (
     Route("POST", "prefix", "/api/project-group", "_project_group",
           ("person", "a session has no Spaces page: the groups are a person's own"), asks=("space",)),
     Route("POST", "prefix", "/api/apps", "_apps", ("handler", "controller")),
-    Route("POST", "prefix", "/api/pc", "_pc", ("handler", "seen"), session=True),
+    # A release's command before this one still asks it.
+    Route("POST", "prefix", "/api/pc", "_pc", ("handler", "seen"), session=True, callers=("session",)),
     Route("POST", "prefix", "/api/project-color", "_project_color",
           ("person", "a session has no Spaces page: a space's color is a person's own"), asks=("space",)),
     Route("POST", "prefix", "/api/project-auth", "_project_auth", ("handler", "space", "git-auth")),
@@ -9568,25 +9559,14 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"ok": True, "started": apps.check_now(), **apps.view()})
 
     def _pc(self, req):
-        """POST /api/pc: a session's word with a PC lent to its project
-        (pcwork.py, aerie pc): lent (which PCs lend which verbs), run (ask
-        one, under the project's Agents may: Use a lent PC) and result (an
-        ask's answer, held a while). A session's alone: its project is the
-        one its token was minted for."""
-        me = self._who() or {}
-        project = me.get("session") or ""
-        if not project:
-            return self._json({"error": "aerie pc is a session's: a person uses their PC themselves"}, 403)
-        act = field(req, "action")
-        if act == "lent":
-            return self._json({"pcs": pcwork.lent(project), "mode": (prefs.get(project) or {}).get("pc") or "deny",
-                               "verbs": list(pcwork.VERBS)})
-        if act == "run":
-            by = f"{me.get('name') or 'a session'}'s session on {project}"
-            return self._json(*pcwork.ask(project, field(req, "verb"), req.get("args"), field(req, "why"), by))
-        if act == "result":
-            return self._json(*pcwork.wait_result(project, field(req, "id"), req.get("wait") or 0))
-        return self._json({"error": "lent, run or result"}, 400)
+        """POST /api/pc: a PC is not lent to a space. The aerie command of a
+        release that lent one still asks: lent answers that none is, and a
+        verb is refused in words."""
+        if not (self._who() or {}).get("session"):
+            return self._json({"error": "aerie pc is a session's"}, 403)
+        if field(req, "action") == "lent":
+            return self._json({"pcs": [], "mode": "deny", "verbs": []})
+        return self._json({"error": "lending a PC to a space is not part of this release"}, 400)
 
     def _app_file(self, path):
         """GET /apps/NAME/FILE: an app this controller holds, as a download,
@@ -16406,10 +16386,7 @@ def wire():
          project_hosts=lambda p: prefs.get(p).get("hosts") or [],
          dial=lambda p: prefs.get(p)["devbuild"],
          on_project_node=devapp.on_project_node)
-    phonelease.configure(workspace=WORKSPACE, project_node_fn=lambda p: prefs.get(p)["node"],
-                         may_see_fn=users.may_see)
     give(phone,
-         leasing=phonelease,
          run_denied=devapp.RUN_DENIED,
          net_nudge=net_nudge,
          resolve_artifact=artifacts.resolve,
@@ -16969,10 +16946,6 @@ def wire():
                    container=lambda: not BARE_METAL, registry_digest=imagecheck.remote_digest)
     give(apps, unvetted_ok=channel.unvetted_ok)   # the Windows companion and the VS Code extension are dev features
     devices.configure_apps(apps)
-    pcwork.configure(workspace=WORKSPACE, mode_fn=lambda p: (prefs.get(p) or {}).get("pc") or "deny",
-                     notify_fn=lambda uid, text, level: notices.act(uid, {"action": "add", "text": text,
-                                                                          "level": level, "kind": "said"}))
-    devices.configure_pc(pcwork)
     devices.configure_asks(phone, users.is_admin)
 
 

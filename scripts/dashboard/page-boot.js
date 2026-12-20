@@ -691,8 +691,6 @@ function bootAway(){
   onRev("prefs", () => refresh());
   // Pull to refresh on a touch screen (page-pull.js): the header's ↻ it replaced.
   wirePull();
-  // A lent phone, live: a session's screenshot reaches the Phone tab.
-  onRev("phone.lease", () => { if (shown("phone")) phFetch(); });
   // Who has a session where, and whether it is working: the light fetch, so
   // the dot beside a name follows a session within seconds.
   onRev("live", () => liveRefresh());

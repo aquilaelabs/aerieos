@@ -779,7 +779,6 @@ function askTag(a){
           : a.kind === "release-sign" ? `sign the release APKs of ${esc(a.project ? projLabel(a.project) : "a project")} again: needs your answer`
           : a.kind === "release-remove" ? `remove files from the ${esc(a.tag || "")} release of ${esc(a.project ? projLabel(a.project) : "a project")}: needs your answer`
           : a.kind === "release-withdraw" ? `withdraw the ${esc(a.tag || "")} release of ${esc(a.project ? projLabel(a.project) : "a project")} and its tag: needs your answer`
-          : a.kind === "phone-use" ? `your phone, from ${esc(a.project ? projLabel(a.project) : "a project")}: needs your answer`
           // A session's suites on its space's test node, a job outside its view.
           : a.kind === "tests" ? `run the tests of ${esc(a.project ? projLabel(a.project) : "a space")} on ${esc(a.node_name || "its test node")}: needs your answer`
           : a.kind === "push" ? `a push from ${esc(a.project ? projLabel(a.project) : "a project")} looks sensitive: needs your answer`
@@ -797,7 +796,7 @@ function askTag(a){
 // aerie's verbs, adb's for a phone. The companion app's askCommand says the
 // same of the same kinds.
 function askCmd(a){
-  const pre = a.kind === "root" ? "# " : a.kind === "phone-use" ? "" : a.kind === "tests" ? "$ "
+  const pre = a.kind === "root" ? "# " : a.kind === "tests" ? "$ "
     : ["rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm", "schedule"].includes(a.kind) ? "aerie " : "adb ";
   return pre + esc((a.cmd || []).join(" "));
 }
@@ -818,7 +817,7 @@ function askWho(a){
 // Deny as destructive. `deny`, `allow` and `session` are the page's own
 // data keys, which its wiring reads.
 function askActs(a, {deny, allow, session = "data-session"}){
-  const many = a.kind === "phone" || a.kind === "phone-use";
+  const many = a.kind === "phone";
   return `<button type="button" ${deny}="${a.id}">Deny</button>${many ? `
     <button type="button" ${allow}="${a.id}" ${session}="1"
       title="this one, and the rest this session sends to the phone, without asking">Approve for this session</button>` : ""}
@@ -958,7 +957,7 @@ function drawBell(){
             // A phone's commands come one after another: the second answer
             // lets the rest from this session run without asking,
             // taken back on the Phone tab.
-            a.kind === "phone" || a.kind === "phone-use"
+            a.kind === "phone"
               ? `<a href="#" data-ballow="${a.id}" data-bsession="1">Approve for this session</a>` : ""}
             <a href="#" data-ballow="${a.id}">Approve</a></span></div></div>`),
     ...invites.map(i => `<div class="bnote ask">

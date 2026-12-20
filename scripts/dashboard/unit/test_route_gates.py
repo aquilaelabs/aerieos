@@ -45,7 +45,7 @@ REFUSE_NOBODY = {
         "POST /api/discord": "tells the command of an earlier release that a space's Discord server is no longer connected",
         "POST /api/v1/claude-login": "a session's token saying what its account is signed in to on its node",
         "POST /api/v1/hook": "a session's hooks, under the account its token names",
-        "POST /api/pc": "a session's word with a PC lent to its space",
+        "POST /api/pc": "an older command's ask of a PC, answered that none is lent",
     },
     "own": {
         "GET /api/notices": "what the page said to this account",

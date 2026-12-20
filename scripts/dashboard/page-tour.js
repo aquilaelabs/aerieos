@@ -83,7 +83,7 @@ const TOUR_STEPS = {
     {at: TOUR_MHEAD, say: "The node picked above is the one the images install on. A device starts from its row, and a session drives it with aerie emu."},
   ],
   phone: [
-    {say: "A real Android phone, lent to a space by plugging it into a node: a session can install its app and look at the screen, and every command waits for the phone's owner to allow it unless they trust it."},
+    {say: "A real Android phone, connected to a node over wireless debugging: every command a session sends it waits for the phone's owner to allow it, unless they trust that session."},
   ],
   runner: [
     {say: "CI runners: a node registered with GitHub or Gitea so your space's workflows run on it."},

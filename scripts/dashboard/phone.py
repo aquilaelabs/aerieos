@@ -116,7 +116,6 @@ pusher = None         # a held push run after Approve: (record, by) -> {code, ou
 # node held to its project's, the dial's refusal, and the sessions'
 # networks told when a container is made.
 users = None
-leasing = None        # phonelease, set by server.py: a phone lent to a project
 project_names = None
 project_node = None
 project_hosts = None  # a project -> the nodes it hosts containers on (prefs.hosts), set by server.py
@@ -175,20 +174,15 @@ def _rec(nid):
 
 
 def by_node(uid):
-    """{node id: {owner, mine, lease}} for every node with a phone connected,
+    """{node id: {owner, mine, model}} for every node with a phone connected,
     from one read of the store and no adb: what a project row says about its
-    node's phone. `lease` is {project, by_name, left} or None."""
-    out, now = {}, time.time()
+    node's phone."""
+    out = {}
     for nid, rec in (load().get("nodes") or {}).items():
         if not isinstance(rec, dict):
             continue
-        got = rec.get("lease") if isinstance(rec.get("lease"), dict) else None
-        if got and got.get("until") and now > got["until"]:
-            got = None
         out[nid] = {"node": nid, "owner": rec.get("owner_name") or "somebody", "mine": rec.get("owner") == uid,
-                    "model": rec.get("model") or "",
-                    "lease": ({"project": got.get("project") or "", "by_name": got.get("by_name") or "",
-                               "left": int(got["until"] - now) if got.get("until") else None} if got else None)}
+                    "model": rec.get("model") or ""}
     return out
 
 
@@ -479,9 +473,9 @@ def connect(nid, ip, port, uid, name):
 
 def disconnect(nid, uid, name, admin=False):
     """The owner ends it, or an administrator: a
-    phone left connected and lent is a machine-wide fact somebody has to be
+    phone left connected is a machine-wide fact somebody has to be
     able to end. Nobody else: a connection another person made is theirs to
-    drop, and the refusal names them. Its lease goes with it."""
+    drop, and the refusal names them."""
     held = None if admin else _held_by_other(nid, uid)
     if held:
         return {"error": held["error"].replace("only they can", "only they, or an administrator, can")}
@@ -520,14 +514,11 @@ def _node_row(n, uid, probe, who=None):
             "owner": owner_of(n["id"]) if rec else None,
             "mine": mine,
             "may_drive": may_drive(n["id"], uid),
-            # Who the phone is lent to, and (for its owner) which
-            # projects on this node it could be.
-            "lease": leasing.view(n["id"]) if leasing is not None else None,
             # Allowed for a session (the owner's to see and take back).
             "trust": trusts(n["id"]) if rec and rec.get("owner") == uid else [],
-            "lendable": (sorted(p for p in project_names(who) if project_node(p) == n["id"])
-                         if rec and rec.get("owner") == uid and who is not None
-                         and project_names and project_node else [])}
+            # A phone is not lent to a space: an app release that offered
+            # it still reads these two, so they answer as nothing lent.
+            "lease": None, "lendable": []}
 
 
 def payload(uid, node="", probe=False, admin=False, project="", who=None):
@@ -705,7 +696,6 @@ def stop_push(uid, by="phone"):
 _reqs = []
 _req_seq = 0
 MAX_REQS = 20
-USE_OUT_MAX = 256 * 1024     # a lent phone's command's answer, kept whole up to this
 
 # How long a session will wait before giving up. Fifteen minutes: the
 # ordinary case is that the tab is behind three others and the request is
@@ -888,9 +878,8 @@ def ask(why, argv, nid, node_name, project, by=agents.SESSION_WORD, asker="", as
 # Answering every command a session sends to a phone was too much: the
 # owner's second answer, "Allow for this session", lets the commands that
 # account's sessions in that project send to that phone run without asking
-# again, for as long as the phone is lent to the project (an hour where it
-# is not lent), until the owner takes it back from the Phone tab, the lease
-# ends or the phone is disconnected. Kept in memory with the asks, so a
+# again, for an hour, until the owner takes it back from the Phone tab or
+# the phone is disconnected. Kept in memory with the asks, so a
 # controller restart asks again. A command so allowed is still an ask on
 # the record, answered at once in the owner's name, so the log and the
 # session's own wait read the same as for a press.
@@ -899,9 +888,6 @@ _trust = {}             # (node id, project, asker uid) -> unix time it ends
 
 
 def _trust_end(nid, project):
-    got = leasing.lease(nid) if leasing is not None else None
-    if got and got.get("project") == project:
-        return got.get("until") or 0          # 0: until taken back
     return int(time.time()) + TRUST_S
 
 
@@ -913,10 +899,7 @@ def trusted(nid, project, asker_uid):
         if key not in _trust:
             return False
         end = _trust[key]
-    got = leasing.lease(nid) if leasing is not None else None
-    lent_here = bool(got and got.get("project") == project)
-    # A grant made under a lease lasts the lease, not past it.
-    if (end == 0 and not lent_here) or (end and end < time.time()):
+    if not end or end < time.time():
         with _lock:
             _trust.pop(key, None)
         return False
@@ -955,14 +938,12 @@ def untrust(nid, uid, project="", asker_uid="", all_=False):
 
 def wait_token(uid, admin=False):
     """What the companion app's live connection waits on: a short
-    hash of the asks waiting on this account, the lease revision and the
-    grants. It moves exactly when the app has something new to post or to
+    hash of the asks waiting on this account and the grants. It moves exactly when the app has something new to post or to
     take out of the shade."""
     ids = sorted(r["id"] for r in requests_open(uid, admin))
     with _lock:
         held = sorted([*k, v] for k, v in _trust.items())
-    lease = leasing.rev() if leasing is not None else ""
-    raw = json.dumps([ids, lease, held], default=str)
+    raw = json.dumps([ids, held], default=str)
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
@@ -980,9 +961,7 @@ def _allow_if_trusted(q):
         return q
     with _lock:
         r = _find(q["id"])
-    # A touch on whatever app is in front (--any-app) is asked every
-    # time: the owner trusted the session with the lease's apps, not the phone.
-    if r and r.get("kind") in ("phone", "phone-use") and not (r.get("args") or {}).get("anyapp") \
+    if r and r.get("kind") == "phone" \
             and trusted(r["node"], r["project"], r.get("asker_uid") or ""):
         with _lock:
             r["auto"] = True
@@ -1473,7 +1452,7 @@ def decide(rid, allow, uid, name="", admin=False, session=False):
         r["ended"] = int(time.time())
     # Allow for this session: this one runs, and the next ones from the same
     # account's sessions in this project to this phone do not ask.
-    if allow and session and r.get("kind") in ("phone", "phone-use"):
+    if allow and session and r.get("kind") == "phone":
         key = (r["node"], r["project"], r.get("asker_uid") or "")
         end = _trust_end(r["node"], r["project"])
         with _lock:
@@ -1697,25 +1676,6 @@ def decide(rid, allow, uid, name="", admin=False, session=False):
         if res.get("error"):
             return {"error": res["error"]}
         return {"ok": True, **{k: res[k] for k in ("job", "said") if res.get(k)}}
-    if r.get("kind") == "phone-use":
-        # A lent phone's command, allowed by its owner: run as the
-        # lease would have run it, on a thread (a recording takes its
-        # seconds), its answer kept as JSON for the session's verb to read.
-        def finish_use():
-            try:
-                res, st = leasing.use(r["project"], r.get("op") or "", r.get("args") or {})
-            except Exception as e:                                     # noqa: BLE001 (said, not raised)
-                res, st = {"error": str(e)}, 500
-            # The answer's own output is what is cut, never the JSON around
-            # it: cut at 8 KB, a layout dump stopped parsing and aerie phone ui
-            # printed its tail as an ERROR (report #56). 256 KB holds a
-            # screen's whole hierarchy.
-            if isinstance(res, dict) and isinstance(res.get("out"), str) and len(res["out"]) > USE_OUT_MAX:
-                res["out"] = res["out"][:USE_OUT_MAX]
-            with _lock:
-                r.update(state="done", out=json.dumps(res), code=0 if st == 200 else 1)
-        threading.Thread(target=finish_use, daemon=True, name=f"phone-use-{rid}").start()
-        return {"ok": True, "state": "running"}
     if r.get("kind") == "root":
         # Answered at once, run on a thread: a root command may take ten
         # minutes, and the browser's Allow, behind whatever proxy, must
@@ -1839,8 +1799,8 @@ def install_dest(node, project, rel):
     """Where the agent fetches a dist/ file for an install on this node: its
     artifacts store for the project, or its data store without one. A node's
     record keeps its stores under `reported`; a caller may hand them at the
-    top instead. Reading only the top sent a lease's install (which hands
-    the record) to /tmp while the agent fetched into the store (report #52)."""
+    top instead, and both are read: a caller handing the record had its
+    install sent to /tmp while the agent fetched into the store."""
     stores = node.get("stores") or (node.get("reported") or {}).get("stores") or {}
     root = (stores.get("artifacts") or {}).get("path") or (stores.get("data") or {}).get("path") or "/tmp"
     if (stores.get("artifacts") or {}).get("path"):
@@ -2048,66 +2008,10 @@ def verb(action, req, who, fresh):
         else:
             r = ask(field(req, "why"), req.get("cmd"), pnid if pn else "",
                     pn["name"] if pn else "", proj, asker=asker_name, asker_uid=str(asker_uid or ""))
-    elif act == "lend":
-        if not nid or not _rec(nid):
-            return {"error": "no phone is connected on that node"}, 400
-        r = leasing.lend(nid, who, field(req, "project"), req.get("hours"))
-    elif act == "take-back":
-        r = leasing.take_back(nid, who, admin=users.is_admin(who))
-        if r.get("ok"):
-            _forget_trust(nid)          # what was allowed for a session went with the lease
-    elif act == "look":
-        # The owner watching what a session does: a screenshot of the lent
-        # phone now, into the project's dist/phone/ beside the session's.
-        got = leasing.lease(nid) if nid else None
-        if not got or (_rec(nid) or {}).get("owner") != uid:
-            return {"error": "only the owner looks at a lent phone from here"}, 403
-        r, st = leasing.use(got["project"], "shot", {})
-        if st != 200:
-            return r, st
-    elif act == "use":
-        # A session's verb on the phone lent to its project: its own
-        # project only, and phonelease says what a lease allows.
-        # Every one but reading the lease ASKS the
-        # phone's owner, and runs on their Allow: whether a session drives a
-        # phone is its owner's call each time, not a project's setting.
-        proj = who.get("session") or field(req, "project")
-        if not proj or (not who.get("session") and not users.may_see(who, proj)):
-            return {"error": "which space's phone?"}, 400
-        op = field(req, "op")
-        # A person drives a lent phone only as its owner: anybody else who
-        # sees the space reads its status, and the rest is its owner's Allow
-        # on a session's ask (seeing the space
-        # drove the phone somebody lent it, with nobody asked).
-        if not who.get("session") and op != "status":
-            lnid, _got = leasing.leased_to(proj)
-            if not lnid or (_rec(lnid) or {}).get("owner") != uid:
-                return {"error": "a lent phone is driven by its owner, or by a session on its Allow"}, 403
-        if op == "status" or not who.get("session"):
-            # A touch beyond the lease's apps (anyapp) is only ever its
-            # owner's Allow on a session's ask, never asked for directly.
-            direct = {k: v for k, v in (req.get("args") or {}).items() if k != "anyapp"} \
-                if isinstance(req.get("args"), dict) else req.get("args")
-            return leasing.use(proj, op, direct)
-        lnid, got = leasing.leased_to(proj)
-        # What would be refused anyway is refused now, not after its owner
-        # was asked (report #52): no lease, a file outside dist/, an app
-        # that is not the lease's.
-        no = leasing.check(proj, op, req.get("args"))
-        if no:
-            return no
-        rec = _rec(lnid) or {}
-        args = req.get("args") if isinstance(req.get("args"), dict) else {}
-        shown = ["aerie", "phone", str(op)[:20]] + [f"{k}={str(v)[:120]}" for k, v in sorted(args.items())][:8]
-        why = _reason(req.get("why")) or f"{op} on the phone lent to {proj}"
-        nname = (nodes.node(lnid) or {}).get("name") if nodes is not None else lnid
-        acct = users.account_of(who) or {}
-        r = _allow_if_trusted(_queue("phone-use", why, shown, lnid, nname, proj, f"session:{proj}",
-                                     rec.get("owner") or "", rec.get("owner_name") or "its owner",
-                                     asker=acct.get("name") or who.get("name") or "",
-                                     extra={"op": str(op)[:20], "args": args,
-                                            "asker_uid": users.whose(who)}))
-        return {"asked": r["id"], "to": r["to"], "allowed": bool(r.get("allowed"))}, 200
+    elif act in ("lend", "take-back", "look", "use"):
+        # Asked by an app or a command of a release that lent a phone to a
+        # space, which this one does not.
+        return {"error": "lending a phone to a space is not part of this release"}, 400
     elif act == "allow" or act == "deny":
         r = decide(req.get("id"), act == "allow", uid, me, admin=users.is_admin(who),
                    session=act == "allow" and bool(req.get("session")))

@@ -94,11 +94,10 @@ DIALS = (("gate.roadmap", "Add to roadmap", "auto", "aerie roadmap add"),
          ("report", "Report AerieOS bugs", "auto", "aerie report"),
          ("sign", "Sign a build", "ask", "aerie sign"),
          ("keys", "Manage signing keys", "ask", "aerie sign key"),
-         ("release", "Tag and publish a release", "ask", "aerie version release"),
-         ("pc", "Use a lent PC", "deny", "aerie pc"))
+         ("release", "Tag and publish a release", "ask", "aerie version release"))
 # The dials a space with no repository keeps: what a session may run and ask
 # for, none of what it would enter into a notebook or ship.
-WORK_DIALS = ("devbuild", "makevms", "schedules", "installpacks", "report", "pc")
+WORK_DIALS = ("devbuild", "makevms", "schedules", "installpacks", "report")
 
 
 def dial_label(key):
@@ -211,7 +210,7 @@ def configure(*, write_json, state):
 # session enters into its notebook) stays the repository's.
 GROUP_FIELDS = ("node", "nodes", "hosts", "reads", "sees", "reaches", "tc_off", "packs_on", "test_node",
                 "agents_off", "agent_default", "agent_slots", "gitpol", "forgepol", "devbuild", "makevms", "vm_caps", "installpacks",
-                "kube", "schedules", "test_change", "gpu", "report", "sign", "keys", "release", "pc", "log_from", "diag")
+                "kube", "schedules", "test_change", "gpu", "report", "sign", "keys", "release", "log_from", "diag")
 # The dials a repository may set apart from its project: only those that
 # act on the repository itself (its tree, its git host, its releases and
 # version), since a session runs in the space and works in every one of its
@@ -230,7 +229,7 @@ INHERIT = "inherit"
 
 # What each dial reads as when nothing is set.
 DIAL_DEFAULTS = {"devbuild": "deny", "makevms": "deny", "kube": "deny", "schedules": "ask", "installpacks": "ask", "report": "auto", "sign": "ask",
-                 "keys": "ask", "release": "ask", "pc": "deny", "test_change": "wait", "test_node": ""}
+                 "keys": "ask", "release": "ask", "test_change": "wait", "test_node": ""}
 
 
 def _dict_dials():
@@ -692,10 +691,6 @@ def _clean(rec):
             # controller with the project's own credentials, which no session
             # holds. Ask by default.
             "release": rec.get("release") if rec.get("release") in SIGN_MODES else "ask",
-            # Agents may: Use a lent PC, one of SIGN_MODES (aerie pc):
-            # the verbs a person's Windows companion lends this
-            # project. Deny by default: it is somebody's own machine.
-            "pc": rec.get("pc") if rec.get("pc") in SIGN_MODES else "deny",
             # How long a capture (a reel's sheet, an emulator shot) stays in
             # dist/ before the Artifacts tab's sweep removes it. By
             # age and never by need: two sessions on one project may each
@@ -1151,7 +1146,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
               test_change=None, capture_days=None, reads=None, sees=None, gpu=None, dev_keep=None,
               snapshot_days=None, release_gate=None, files_table=None, files=None,
               release=None, log_from=None, diag=None, build_local=None, reaches=None, hosts=None,
-              pc=None, tc_off=None, packs_on=None, makevms=None, kube=None, vm_caps=None, installpacks=None, schedules=None, agents_off=None,
+              tc_off=None, packs_on=None, makevms=None, kube=None, vm_caps=None, installpacks=None, schedules=None, agents_off=None,
               agent_default=None, agent_slots=None, overrides=None):
     """Change any of one project's settings; None leaves it, "" clears it.
     `overrides` is {dial name: True to set it apart from the project,
@@ -1333,10 +1328,6 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             if release not in SIGN_MODES:
                 return {"error": f"release is one of {', '.join(SIGN_MODES)}, not {release}"}
             cur["release"] = release
-        if pc is not None:
-            if pc not in SIGN_MODES:
-                return {"error": f"pc is one of {', '.join(SIGN_MODES)}, not {pc}"}
-            cur["pc"] = pc
         if report is not None:
             if report not in REPORT_MODES:
                 return {"error": f"report is one of {', '.join(REPORT_MODES)}, not {report}"}
@@ -1425,7 +1416,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 or cur["snapshot_days"] != SNAPSHOT_DAYS
                 or cur["release_gate"] != "refuse" or not cur["files_table"] or cur["files"]
                 or cur["sign"] != "ask" or cur["keys"] != "ask" or cur["release"] != "ask"
-                or cur["pc"] != "deny" or cur["installpacks"] != "ask" or cur["schedules"] != "ask"
+                or cur["installpacks"] != "ask" or cur["schedules"] != "ask"
                 or cur["makevms"] != "deny" or cur["kube"] != "deny"
                 or cur["vm_caps"] != VM_CAPS
                 or cur["dev_keep"] != DEV_KEEP
@@ -1467,8 +1458,6 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 rec.pop("keys", None)
             if cur["release"] == "ask":
                 rec.pop("release", None)
-            if cur["pc"] == "deny":
-                rec.pop("pc", None)
             if cur["gpu"] == "on":
                 rec.pop("gpu", None)
             if cur["capture_days"] == CAPTURE_DAYS:
@@ -1847,7 +1836,7 @@ def dialog_save(name, req, uid):
                   files_table=req.get("files_table") if isinstance(req.get("files_table"), bool) else None,
                   files=req.get("files"),
                   dev_keep=req.get("dev_keep"), sign=req.get("sign"), keys=req.get("keys"),
-                  release=req.get("release"), pc=req.get("pc"),
+                  release=req.get("release"),
                   reads=req.get("reads"), sees=req.get("sees"),
                   reaches=req.get("reaches"), hosts=req.get("hosts"), hosts_off=req.get("hosts_off"),
                   tc_off=req.get("tc_off"), packs_on=req.get("packs_on"),

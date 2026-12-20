@@ -67,7 +67,7 @@ MAX_BYTES = 200 << 20
 # person downloads; the rest go beside it.
 APPS = {
     "android": {"title": "Android app", "setting": "apps_android",
-                "does": "The notebook, the bell and your sessions on a phone, and the phone lent to a space.",
+                "does": "The notebook, the bell and your sessions on a phone.",
                 "files": [("aerieos-app-", ".apk")]},
     # dev: offered only with Offer dev features on, until walked on a real
     # Windows PC and a real VS Code.
