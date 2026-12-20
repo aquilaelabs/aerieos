@@ -4379,7 +4379,9 @@ ups_pkgs() {
 }
 shares_pkgs() {
     case "$1" in
-        deb) echo "samba nfs-kernel-server" ;;
+        # samba-vfs-modules: catia, fruit and streams_xattr, which a share
+        # names (shares.py) and Debian and Ubuntu ship apart from samba.
+        deb) echo "samba samba-vfs-modules nfs-kernel-server" ;;
         *) echo "" ;;
     esac
 }

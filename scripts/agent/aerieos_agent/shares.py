@@ -12,6 +12,7 @@ the users made where they are missing and the ones gone removed; a share
 may be a Mac's Time Machine target.
 """
 import contextlib
+import glob
 import hashlib
 import json
 import os
@@ -136,6 +137,19 @@ def shares_now():
     return out[:64]
 
 
+# Where Samba's VFS modules are on the systems a node runs: Debian's and
+# Ubuntu's by architecture, the RPM families' lib64, and a plain build's.
+VFS_DIRS = ("/usr/lib/*/samba/vfs", "/usr/lib64/samba/vfs", "/usr/lib/samba/vfs")
+
+
+def _vfs_have(want):
+    """The modules of `want` this machine's Samba can load, in that order:
+    Debian and Ubuntu ship them apart from samba (samba-vfs-modules)."""
+    pats = [env_or("AERIE_SAMBA_VFS", "")] if env_or("AERIE_SAMBA_VFS", "") else VFS_DIRS
+    dirs = [d for p in pats for d in glob.glob(p)]
+    return [m for m in want if any(os.path.exists(os.path.join(d, m + ".so")) for d in dirs)]
+
+
 def _nobodys(path):
     """Whether a share's folder belongs to the nobody account."""
     try:
@@ -216,7 +230,11 @@ def _samba_hooks(main=None):
             text = f.read()
     except OSError:
         return False
-    missing = [w for w in want if w not in text.split("\n")]
+    # Matched by what the line says, however it is indented: the shares
+    # feature's install writes the include flush left, and a second one
+    # written beside it had Samba read every share twice.
+    have = {" ".join(x.split()) for x in text.split("\n")}
+    missing = [w for w in want if " ".join(w.split()) not in have]
     if not missing:
         return True
     # The map is [global]'s, right under its head; the include goes last, since
@@ -265,9 +283,15 @@ def render(shares):
                     smb.append("    force user = nobody\n    force group = nogroup\n    create mask = 0664\n    directory mask = 0775\n")
             # A Mac's Time Machine target: fruit says so to the
             # Finder, catia keeps the names it writes; the Mac finds it by
-            # mDNS, which Samba registers itself.
-            smb.append("    vfs objects = catia fruit streams_xattr\n    fruit:metadata = stream\n"
-                       + ("    fruit:time machine = yes\n" if s["smb"].get("tm") else "") + "\n")
+            # mDNS, which Samba registers itself. Only the modules this
+            # machine has are named: Samba refuses to open a share that
+            # names one it cannot load, so every share stood unopenable on
+            # a machine without them (found from a real client).
+            vfs = _vfs_have(("catia", "fruit", "streams_xattr"))
+            mac = "fruit" in vfs and "streams_xattr" in vfs
+            smb.append((f"    vfs objects = {' '.join(vfs)}\n" if vfs else "")
+                       + ("    fruit:metadata = stream\n" if mac else "")
+                       + ("    fruit:time machine = yes\n" if mac and s["smb"].get("tm") else "") + "\n")
         if s["nfs"]["on"]:
             opts = "ro" if s["nfs"]["ro"] else "rw"
             # A folder made for the share is nobody's, and every client user

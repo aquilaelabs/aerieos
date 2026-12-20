@@ -154,6 +154,13 @@ class TheAgent(unittest.TestCase):
         self.assertEqual(adopt.top_folders(os.path.join(d, "none")), [])
 
     def test_a_time_machine_target_is_said_to_the_finder_and_read_back(self):
+        vfs = os.path.join(self.d, "vfs")
+        os.makedirs(vfs)
+        for m in ("catia", "fruit", "streams_xattr"):
+            open(os.path.join(vfs, m + ".so"), "w").close()
+        patch = mock.patch.dict(os.environ, {"AERIE_SAMBA_VFS": vfs})
+        patch.start()
+        self.addCleanup(patch.stop)
         smb, _nfs = self.sm.render([{"name": "tm", "path": "/mnt/tank/tm", "smb": {"on": True, "guest": False, "ro": False, "tm": True, "users": ["bbu-0a1b2c3d"]},
                                      "nfs": {"on": False, "ro": False, "clients": []}}])
         self.assertIn("vfs objects = catia fruit streams_xattr", smb)
@@ -165,6 +172,25 @@ class TheAgent(unittest.TestCase):
         smb, _nfs = self.sm.render([{"name": "plain", "path": "/mnt/tank/p", "smb": {"on": True, "guest": True, "ro": False, "tm": False, "users": [], "readers": []},
                                      "nfs": {"on": False, "ro": False, "clients": []}}])
         self.assertNotIn("time machine", smb)
+
+    def test_a_machine_without_samba_s_vfs_modules_names_none_so_the_share_opens(self):
+        # Debian and Ubuntu ship them apart from samba: a share naming one
+        # Samba cannot load is refused to every client.
+        vfs = os.path.join(self.d, "novfs")
+        os.makedirs(vfs)
+        row = [{"name": "tm", "path": "/mnt/tank/tm", "smb": {"on": True, "guest": False, "ro": False, "tm": True, "users": ["bbu-0a1b2c3d"]},
+                "nfs": {"on": False, "ro": False, "clients": []}}]
+        with mock.patch.dict(os.environ, {"AERIE_SAMBA_VFS": vfs}):
+            smb, _nfs = self.sm.render(row)
+        self.assertNotIn("vfs objects", smb)
+        self.assertNotIn("fruit:", smb)
+        self.assertIn("valid users = bbu-0a1b2c3d", smb)
+        # catia alone: it is named, and fruit's settings are not.
+        open(os.path.join(vfs, "catia.so"), "w").close()
+        with mock.patch.dict(os.environ, {"AERIE_SAMBA_VFS": vfs}):
+            smb, _nfs = self.sm.render(row)
+        self.assertIn("vfs objects = catia\n", smb)
+        self.assertNotIn("fruit:", smb)
 
     def test_the_accounts_smb_passwords_are_imported_once_per_change_and_the_gone_removed(self):
         sm = self.sm
@@ -245,6 +271,13 @@ class TheAgent(unittest.TestCase):
         lines = once.split("\n")
         self.assertEqual(lines[1], "   username map = /m/map", "the map is [global]'s")
         self.assertEqual(lines[-2], "   include = /s/file", "the include comes last, since it starts sections of its own")
+        # The shares feature's install writes the include flush left: that
+        # one is the include, and no second is added beside it.
+        with open(main, "w") as f:
+            f.write("[global]\n   workgroup = WORKGROUP\n\n[printers]\n   path = /x\n\n# AerieOS: the shares the Storage page makes.\ninclude = /s/file\n")
+        with mock.patch.dict(os.environ, {"AERIE_SMB_MAP": "/m/map", "AERIE_SMB_FILE": "/s/file"}):
+            self.assertTrue(self.sm._samba_hooks(main))
+        self.assertEqual(open(main).read().count("include = /s/file"), 1, "an include written flush left is not written again")
 
     def test_a_shares_missing_folder_is_made_only_on_a_disk_the_machine_has(self):
         # The Storage page says it is made; never on the root's tmpfs.
