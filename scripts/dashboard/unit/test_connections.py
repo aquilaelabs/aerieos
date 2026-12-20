@@ -32,7 +32,7 @@ class Connections(unittest.TestCase):
                          lambda: [{"ref": p, "name": p, "uses": "push", "sealed": True, "go": ["project", p]} for p in self.tokens],
                          lambda ref, by: self.tokens.pop(ref) and {"ok": True})
         connections.kind("setting", "Controller setting", "install",
-                         lambda: [{"ref": "smtp_password", "name": "Mail server password", "sealed": True}])
+                         lambda: [{"ref": "cf_api_token", "name": "Cloudflare API token", "sealed": True}])
 
         def broken():
             raise OSError("unreadable")
@@ -59,7 +59,7 @@ class Connections(unittest.TestCase):
         self.assertNotIn("git:web", connections._load(), "its ledger row goes with it")
         self.assertEqual(self.audits[-1][:3], ("owner", "connection-forget", "git:web"))
         self.assertEqual(connections.forget("git", "web", "owner")[1], 404, "no longer kept")
-        self.assertEqual(connections.forget("setting", "smtp_password", "owner")[1], 400, "forgotten where it lives")
+        self.assertEqual(connections.forget("setting", "cf_api_token", "owner")[1], 400, "forgotten where it lives")
         self.assertEqual(connections.forget("cluster", "x", "owner")[1], 400)
 
 

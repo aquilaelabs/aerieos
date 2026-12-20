@@ -62,7 +62,7 @@
  "scripts/dashboard/test/rules.mjs": 3,
  "scripts/dashboard/test/run.sh": 1,
  "scripts/dashboard/test/sessions.mjs": 3,
- "scripts/dashboard/test/settings.mjs": 7,
+ "scripts/dashboard/test/settings.mjs": 6,
  "scripts/dashboard/test/signin.mjs": 2,
  "scripts/dashboard/test/term.mjs": 1,
  "scripts/dashboard/test/testreg.mjs": 3,

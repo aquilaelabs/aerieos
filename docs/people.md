@@ -266,9 +266,8 @@ one was opened and for what; **Your coding agents** is each agent with a
 sign-in of its own on each node they may sign in on, who it is signed in as
 there, with *Sign in*, its link and code drawn under the list while it runs,
 and *Sign out*; **Where the bell reaches you** is the places
-the bell's rows are sent as well as shown: one block per kind
-, email (through the server under Controller settings, Mail), a
-webhook, ntfy, Gotify, Pushover, Telegram, Discord and Slack, each with
+the bell's rows are sent as well as shown: one block per kind:
+a webhook, ntfy, Gotify, Pushover, Telegram, Discord and Slack, each with
 Set up (or Add another of that kind), its destinations under it with a
 switch each, so more than one kind is on at once and one switched off
 keeps its settings; a destination takes what you tick (an ask waiting on

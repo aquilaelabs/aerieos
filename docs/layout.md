@@ -310,7 +310,7 @@ scripts/
     installkey.py                the install key the install made itself: where it is kept, its fingerprint, shown to save, changed with everything kept under it sealed again
     accountkeys.py               each account's own key for its sign-ins on the nodes, in account-keys.json sealed under the install key, changed from Profile
     router.py                    a model router on a node: LiteLLM with the provider keys and Ollama as a written container, a key per allowed project, the models and the spend read at the router
-    reach.py                     the bell's rows sent elsewhere per person: email over SMTP, a webhook and its presets, each destination's kinds and quiet window, the minute loop holding a repeat while unchanged
+    reach.py                     the bell's rows sent elsewhere per person: a webhook and its presets, each destination's kinds and quiet window, the minute loop holding a repeat while unchanged
     releasecheck.py              a newer AerieOS release for a bare-metal install: asked of GitHub daily, said on the bell and under Controller settings, applied through the own node
     releasegaps.py               what a release owes the changelog: the bugs fixed since the last release that it carried, with no Fixed line or answer
     count.py                     this install counted on AerieOS's site: the release it runs, weekly, its first start on a release and an update that went back, nothing that names it; Count this install switches it off

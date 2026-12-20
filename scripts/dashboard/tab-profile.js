@@ -69,7 +69,7 @@ const PROFILE_SAYS = {
   terminal: "the size, cursor and colors of your terminals",
   shares: "the shares on this machine you may reach, the address of each, and your SMB password",
   devices: "your browsers and apps, to sign out",
-  reach: "email, a webhook, ntfy, Gotify, Pushover, Telegram, Discord or Slack, each with what it takes and a quiet window",
+  reach: "a webhook, ntfy, Gotify, Pushover, Telegram, Discord or Slack, each with what it takes and a quiet window",
 };
 // The apps signed in as this account on its own machines, the
 // last of Profile's sections: a table, a line a device (its name,
@@ -378,7 +378,7 @@ function wireTerminalLook(root){
 // with its kind, name, what it takes and its quiet window, Test and Remove;
 // Add opens the form for one kind, its fields the channel's own. A secret
 // field (a token, a webhook address) says only that it is set.
-let pfReach = null;              // {dest, kinds, channels, mail}, or null before the first read
+let pfReach = null;              // {dest, kinds, channels}, or null before the first read
 let pfReachAsked = false;
 let pfReachForm = null;          // {kind, id?} while the form is open
 
@@ -423,7 +423,7 @@ function profileReachForm(f, ch, kinds){
   // One form: what it is, its name and the channel's own fields, what
   // it takes, and the quiet window, Cancel and Save at the foot.
   return `<div class="reachform" data-reachform="${esc(f.kind)}">${formBox({fields: [
-    `<div class="fcell fwide"><div class="hint">${esc(c.label)}${f.kind === "email" && !pfReach?.mail ? ": no mail server is set yet (Controller settings, Mail), so nothing is sent until one is" : ""}</div></div>`,
+    `<div class="fcell fwide"><div class="hint">${esc(c.label)}</div></div>`,
     formField("pfReachName", "Name", `<input id="pfReachName" type="text" value="${esc(was.name || c.label)}" autocomplete="off">`),
     ...c.fields.map(([n, label, secret]) => formField("pfReachF_" + n, label, `<input id="pfReachF_${esc(n)}" data-reachf="${esc(n)}" type="${secret ? "password" : "text"}" value="${esc(secret ? "" : (was.fields || {})[n] || "")}" placeholder="${secret && (was.fields || {})[n] ? "set: type to replace" : ""}" autocomplete="off" spellcheck="false">`)),
     formField("pfReachKinds", "Takes", `<div class="fticks" id="pfReachKinds">${kinds.map(([k, w]) => `<label class="ndcap"><input type="checkbox" data-reachk="${esc(k)}" ${!was.kinds || was.kinds.includes(k) ? "checked" : ""}> ${esc(w)}</label>`).join("")}</div>`, {wide: true}),

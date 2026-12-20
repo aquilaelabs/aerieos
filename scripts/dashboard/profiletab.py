@@ -22,7 +22,6 @@ logs_of = None           # me -> the account's conversations with Claude (transc
 devices = None           # devices.py: the account's signed-in devices, listed and signed out
 logins = None            # logins.py: the account's browser sign-ins, listed and ended
 reach = None             # reach.py: where the bell reaches the person
-smtp_set = None          # () -> whether a mail server is set, for the email destination's hint
 mfa = None               # mfa.py: the account's second factors
 audit = None             # db.audit
 two_factor_required = None   # account -> whether a role of it requires a second factor
@@ -277,8 +276,7 @@ def verb(me, act, req, origin=""):
             return got[0], got[1], None
     if act == "reach-list":
         return {"dest": reach.list_for(me.get("uid") or ""), "kinds": [[k, reach.KIND_WORDS[k]] for k in reach.KINDS],
-                "channels": {k: {"label": v["label"], "fields": [[n, lb, sc] for n, lb, sc in v["fields"]]} for k, v in reach.CHANNELS.items()},
-                "mail": bool(smtp_set and smtp_set())}, 200, None
+                "channels": {k: {"label": v["label"], "fields": [[n, lb, sc] for n, lb, sc in v["fields"]]} for k, v in reach.CHANNELS.items()}}, 200, None
     if act == "reach-set":
         r = reach.set_dest(me.get("uid") or "", req)
         if not r.get("error") and audit:

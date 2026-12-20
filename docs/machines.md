@@ -718,10 +718,6 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   ([tool-packs.md](tool-packs.md)).
 - **Apps**: which of the apps a person installs this controller offers as
   Library cards ([reference.md](reference.md#the-apps-a-person-installs)).
-- **Mail**: the SMTP server AerieOS sends through (its port, security,
-  sign-in and the From address, the password sealed under the install key),
-  for a person who asked on their Profile for the bell by email
-  (`reach.py`); nothing is sent until a server is set.
 - **Maintenance**: the owner's alone. While *Maintenance mode* is on, only
   the owner signs in and is answered, from the page, the phone app or a
   session of theirs. Everybody else is told AerieOS is down for

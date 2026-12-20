@@ -18,17 +18,16 @@ class Shapes(unittest.TestCase):
         settings.configure(state=tempfile.mkdtemp(), write_json=lambda p, d: open(p, "w").write(json.dumps(d)))
 
     def test_each_text_keeps_its_own_shape(self):
-        good = {"tls_mode": "self", "tls_host": "bb.example.com", "tls_email": "me@example.com", "smtp_host": "smtp.example.com",
-                "smtp_port": "587", "smtp_security": "ssl", "smtp_user": "Me@Example.com", "smtp_from": "AerieOS <bb@example.com>",
+        good = {"tls_mode": "self", "tls_host": "bb.example.com", "tls_email": "me@example.com", "backup_also": "AerieOS <bb@example.com>",
                 "catalog_url": "https://example.com/catalog/", "tunnel_host": "bb.example.com"}
         for k, v in good.items():
             self.assertNotIn("error", settings.set_many({k: v}), k)
             self.assertEqual(settings.get(k), v, k)
 
     def test_and_refuses_what_is_not(self):
-        for k, v, said in (("smtp_port", "70000", "a port"), ("tls_email", "nobody", "an email address"),
+        for k, v, said in (("tls_email", "nobody", "an email address"),
                            ("catalog_url", "ftp://example.com/", "an address"), ("tunnel_host", "a b", "a hostname"),
-                           ("tls_mode", "self signed", "one of the choices"), ("smtp_from", "a\nb", "one line")):
+                           ("tls_mode", "self signed", "one of the choices"), ("backup_also", "a\nb", "one line")):
             self.assertIn(said, settings.set_many({k: v}).get("error", ""), k)
 
     def test_every_text_names_its_shape(self):

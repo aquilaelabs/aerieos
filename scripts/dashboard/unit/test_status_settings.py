@@ -11,9 +11,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import server  # noqa: E402
 
 FULL = {"settings": {"offer_unvetted": {"value": True, "source": "file"}, "setup_done": {"value": True, "source": "default"},
-                     "tunnel_host": {"value": "t.example", "source": "file"}, "smtp_host": {"value": "mail.example", "source": "file"},
+                     "tunnel_host": {"value": "t.example", "source": "file"}, "tls_host": {"value": "bb.example", "source": "file"},
                      "trusted_proxies": {"value": "10.0.0.1", "source": "file"}},
-        "debug_available": True, "meta": {"smtp_host": {"applied": "now"}}}
+        "debug_available": True, "meta": {"tls_host": {"applied": "now"}}}
 
 
 class StatusSettings(unittest.TestCase):

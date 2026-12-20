@@ -119,14 +119,6 @@ KEYS = {
     # by DNS-01 through the Cloudflare API token); "" is self where a
     # hostname is set and http otherwise. The hostname is the controller's
     # own public name; the email is the ACME account's.
-    # The mail server the bell's rows go out through (reach.py):
-    # Controller settings, Mail; the password sealed like the tokens.
-    "smtp_host": {"default": "", "kind": "text", "shape": "host", "applied": "now"},
-    "smtp_port": {"default": "", "kind": "text", "shape": "port", "applied": "now"},
-    "smtp_security": {"default": "starttls", "kind": "text", "shape": "word", "applied": "now"},
-    "smtp_user": {"default": "", "kind": "text", "shape": "line", "applied": "now"},
-    "smtp_password": {"default": "", "kind": "secret", "applied": "now"},
-    "smtp_from": {"default": "", "kind": "text", "shape": "line", "applied": "now"},
     "tls_mode": {"default": "", "kind": "text", "shape": "word", "applied": "now"},
     "tls_host": {"default": "", "kind": "text", "shape": "host", "applied": "now"},
     "tls_email": {"default": "", "kind": "text", "shape": "email", "applied": "now"},
@@ -258,7 +250,7 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?)+$")
 SECRET_MAX = 8000
 SHAPE_WORDS = {"host": "a hostname like bb.example.com", "url": "an address like https://example.com/catalog/",
-               "port": "a port from 1 to 65535", "word": "one of the choices the page offers",
+               "word": "one of the choices the page offers",
                "email": "an email address like you@example.com", "line": "one line",
                "key": "a public key as 64 characters of 0-9 and a-f"}
 
@@ -283,7 +275,7 @@ def _parse(key, raw):
         if isinstance(raw, bool) or raw is None:
             return None
         # Each text has its own shape: a hostname, an address, a
-        # port, a word, an email, or one line as typed.
+        # word, an email, or one line as typed.
         shape = spec.get("shape", "host")
         v = str(raw).strip()
         if v == "":
@@ -293,8 +285,6 @@ def _parse(key, raw):
             return v if HOST_RE.match(v) else None
         if shape == "url":
             return v if len(v) <= 400 and URL_RE.match(v) else None
-        if shape == "port":
-            return v if v.isdigit() and 0 < int(v) < 65536 else None
         if shape == "word":
             v = v.lower()[:40]
             return v if WORD_RE.match(v) else None

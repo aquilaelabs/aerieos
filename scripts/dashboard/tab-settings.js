@@ -147,7 +147,6 @@ const SETTINGS_SAYS = {
   idle: "when an idle session is ended", paths: "the shares and disks this controller uses",
   tunnel: "a hostname that reaches it from outside",
   apps: "the apps your people install, kept current",
-  mail: "the SMTP server the bell goes out through",
   move: "to another home, its nodes following",
   updates: "the release running, the newest, and Update",
   connections: "every outside service this install holds a credential for: who added it, its last use, its expiry, Forget",
@@ -1024,26 +1023,6 @@ const SETTING_GROUPS = [
      hint: "Where Let's Encrypt writes about the certificate. Optional."},
     {key: "trusted_proxies", label: "Reverse proxy in front", type: "text", placeholder: "192.168.1.20",
      hint: "Only if another machine's proxy stands in front of this page: its address, or several and networks parted by spaces. Wrong passwords are then counted against each visitor's own address, where without this the proxy is the one address everybody shares, and a hundred wrong passwords from anyone hold them all. The tunnel under Reach from outside needs no entry."}]},
-  // The mail server the bell's rows go out through (reach.py): each
-  // person picks where the bell reaches them on their Profile; email needs
-  // this server.
-  {key: "mail", title: "Mail", status: s => s?.settings?.smtp_host?.value ? "set" : "no server yet",
-   heading: s => s?.settings?.smtp_host?.value ? "set" : "",
-   headingCls: s => s?.settings?.smtp_host?.value ? "ok" : "",
-   fields: [
-    {key: "smtp_host", label: "SMTP server", type: "text", placeholder: "smtp.example.com",
-     hint: "The server AerieOS sends mail through, for a person who asked for the bell by email on their Profile. Nothing is sent until one is set."},
-    {key: "smtp_port", label: "Port", type: "text", placeholder: "587",
-     hint: "Empty takes 587 with STARTTLS and 465 with TLS."},
-    {key: "smtp_security", label: "Security", type: "select",
-     options: [["starttls", "STARTTLS (port 587)"], ["tls", "TLS from the start (port 465)"], ["none", "none: a server on this network only"]],
-     hint: "What the connection to the server is: STARTTLS and TLS encrypt it; none sends in the clear."},
-    {key: "smtp_user", label: "Sign-in name", type: "text", placeholder: "you@example.com",
-     hint: "Empty sends without signing in, which a server on this network may allow."},
-    {key: "smtp_password", label: "Password", type: "secret",
-     hint: "Kept sealed under the install key, as the tokens are."},
-    {key: "smtp_from", label: "From", type: "text", placeholder: "AerieOS <aerieos@example.com>",
-     hint: "The address the mail is from; the sign-in name when empty."}]},
   // The room a node keeps for itself: the numbers the bell, the
   // build gate, a rebuild's check and the hourly prune go by, and a memory
   // limit for a container whose compose file sets none. Every node's

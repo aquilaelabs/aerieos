@@ -4883,19 +4883,8 @@ def _node_seals():
 
 
 # The bell's rows sent elsewhere, per person (reach.py): the
-# destinations each keeps on Profile, the mail server from the settings.
+# destinations each keeps on Profile.
 import reach                                                     # noqa: E402
-
-
-def _smtp_settings():
-    """The mail server, read as the bell sends: its password's use is a
-    use of a connection (Connected services)."""
-    pw = settings.secret("smtp_password")
-    if pw:
-        connections.used("setting", "smtp_password")
-    return {"host": settings.get("smtp_host"), "port": settings.get("smtp_port"),
-            "security": settings.get("smtp_security") or "starttls", "user": settings.get("smtp_user"),
-            "password": pw, "from": settings.get("smtp_from")}
 
 
 # A model router on a node (router.py): LiteLLM with the
@@ -4909,13 +4898,12 @@ import connections                                               # noqa: E402
 # The install's own: the services Controller settings holds a token for.
 CONNECTED_SETTINGS = {"tunnel_token": ("Cloudflare tunnel token", "the tunnel that serves this controller"),
                       "cf_api_token": ("Cloudflare API token", "the tunnel's hostnames and DNS records"),
-                      "smtp_password": ("Mail server password", "the bell's email, through Controller settings' Mail"),
                       "release_token": ("Release check token", "reading the newest release from the git host")}
 
 
 def _conn_settings():
     d = settings.load()
-    go = {"tunnel_token": ["network", ""], "cf_api_token": ["network", ""], "smtp_password": ["controller", "mail"],
+    go = {"tunnel_token": ["network", ""], "cf_api_token": ["network", ""],
           "release_token": ["controller", "drafts"]}
     return [{"ref": k, "name": name, "uses": uses, "sealed": sealtext.is_sealed(str(d[k])), "go": go[k]}
             for k, (name, uses) in CONNECTED_SETTINGS.items() if d.get(k)]
@@ -16578,8 +16566,7 @@ def wire():
     logins.configure(state=STATE, days=SESSION_DAYS,
                      devices_of=lambda uid: devices.listed({"uid": uid}))
     reach.configure(state=STATE, write_json=write_json, seal=signing.seal, unseal=signing.unseal,
-                    sealing=lambda: signing.MASTER is not None,
-                    smtp_settings=lambda: _smtp_settings())
+                    sealing=lambda: signing.MASTER is not None)
     router.configure(state=STATE, write_json=write_json, seal=signing.seal, unseal=signing.unseal,
                      sealing=lambda: signing.MASTER is not None, node_list=nodes.node_list,
                      node_name=lambda nid: (nodes.node(nid) or {}).get("name") or nid,
@@ -17011,7 +16998,7 @@ def wire():
                                                else {"error": "the key is 64 hex characters"}),
                       projects=lambda acct: project_names(acct),
                       flags=lambda acct, p: projects.app_flags(p, users.uid_of(acct)))
-    profiletab.configure(devices=devices, logins=logins, reach=reach, smtp_set=lambda: bool(settings.get("smtp_host")), mfa=mfa, audit=db.audit,
+    profiletab.configure(devices=devices, logins=logins, reach=reach, mfa=mfa, audit=db.audit,
                          two_factor_required=lambda u: roles.two_factor_required(u),
                          smb_shares=lambda uid: None if NODES_DOWN else nodes.smb_shares_for(uid))
     releasecheck.configure(version=lambda: image_stamp().get("version") or "", bare_metal=lambda: BARE_METAL,

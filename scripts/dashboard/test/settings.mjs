@@ -95,8 +95,8 @@ print(json.dumps({"left": sorted(p.name for p in d.iterdir()), "moved": sorted(p
 });
 const groups = await page.$$eval('.settingstab [data-group]', gs => gs.map(g => g.dataset.group));
 // No Update window here: the fixture is the container edition, which cannot apply a release to itself.
-ok(groups.join('|') === 'Logs|Idle sessions|Storage|Update checks|Vetted catalog|Apps|Mail|Room on the nodes|Conversations|Backup|Backup copies|Maintenance|Move|Reset',
-   `the tab's groups are the ones that survived the question "does this need to exist": the logs, the idle rule, where what grows is kept (the operator, 10 Oct), how often each update check runs (R176), the vetted catalog's address and its mirror (R169), the apps offered (R272), the mail server the bell goes out through (R149), the room a node keeps (R110), how big each account's conversation archive grows, the terminal tabs open in (R133), maintenance mode (the owner's), and the reset (${groups.join(', ')})`);
+ok(groups.join('|') === 'Logs|Idle sessions|Storage|Update checks|Vetted catalog|Apps|Room on the nodes|Conversations|Backup|Backup copies|Maintenance|Move|Reset',
+   `the tab's groups are the ones that survived the question "does this need to exist": the logs, the idle rule, where what grows is kept (the operator, 10 Oct), how often each update check runs (R176), the vetted catalog's address and its mirror (R169), the apps offered (R272), the room a node keeps (R110), how big each account's conversation archive grows, the terminal tabs open in (R133), maintenance mode (the owner's), and the reset (${groups.join(', ')})`);
 await section("The room a node keeps", async () => {
   // The room a node keeps: whole numbers held to their
   // range by the server, the browser's own min and max beside them.
@@ -122,11 +122,11 @@ await section("The vetted catalog", async () => {
     headers: {'Content-Type': 'application/json'}, body: JSON.stringify({set: b})})).json(), v));
   const good = await set({catalog_url: 'https://example.com/catalog/'});
   const bad = await set({catalog_url: 'ftp://example.com/catalog/'});
-  const mail = await set({smtp_port: '587', smtp_from: 'AerieOS <bb@example.com>', tls_email: 'me@example.com'});
+  const mail = await set({tls_email: 'me@example.com'});
   const home = `https://${DOMAIN}/cgi-bin/at/catalog/`;
-  await set({catalog_url: home, smtp_port: '', smtp_from: '', tls_email: ''});
+  await set({catalog_url: home, tls_email: ''});
   ok(drawn.url === home && /No mirror imported/.test(drawn.said) && good.ok && /an address like/.test(bad.error || '') && mail.ok,
-     `Vetted catalog draws the catalog's address and says no mirror is held; an address saves, a port, a From line and an email too, and ftp is refused (${drawn.url}; ${bad.error}; ${mail.error || 'mail saved'})`);
+     `Vetted catalog draws the catalog's address and says no mirror is held; an address saves, an email too, and ftp is refused (${drawn.url}; ${bad.error}; ${mail.error || 'email saved'})`);
   // When the index in use was made, and a mirror held, are the status read's
   // own keys: drawn from there, where the groups are handed its settings part.
   const lines = await page.evaluate(() => {
@@ -977,23 +977,23 @@ await section("A backup password set turns Back up now on at once", async () => 
 });
 
 await section("Connected services", async () => {
-  const set = await post('/api/settings', { set: { smtp_password: 'hunter2-not-real' } });
+  const set = await post('/api/settings', { set: { cf_api_token: 'hunter2-not-real' } });
   await page.evaluate(() => { connData = null; connAsked = false; openSettingsTab(); });
   await page.waitForSelector('.settingstab .snav [data-spick="connections"]', { timeout: 15000 });
   await page.click('.settingstab .snav [data-spick="connections"]');
   const R = 'details[data-sect="settings:connections"] .conntbl .row';
-  await page.waitForFunction(sel => [...document.querySelectorAll(sel)].some(r => /Mail server password/.test(r.textContent)), R, { timeout: 15000 });
+  await page.waitForFunction(sel => [...document.querySelectorAll(sel)].some(r => /Cloudflare API token/.test(r.textContent)), R, { timeout: 15000 });
   const row = await page.$$eval(R, rs => rs.map(r => ({ text: r.textContent.replace(/\s+/g, ' '), forget: !!r.querySelector('[data-connforget]'), open: !!r.querySelector('[data-conngo]') }))
-    .find(r => /Mail server password/.test(r.text)));
+    .find(r => /Cloudflare API token/.test(r.text)));
   const hidden = !/hunter2/.test(await page.$eval('details[data-sect="settings:connections"]', e => e.innerHTML));
   ok(!set.error && row && /this install's/.test(row.text) && /by /.test(row.text) && row.open && row.forget && hidden,
-     `a mail password set is listed as this install's, with who added it, Open and Forget, and never its value (${JSON.stringify(row)})`);
+     `an API token set is listed as this install's, with who added it, Open and Forget, and never its value (${JSON.stringify(row)})`);
   page.dialogs.length = 0;
-  await page.$$eval(R, rs => rs.find(r => /Mail server password/.test(r.textContent))?.querySelector('[data-connforget]')?.click());
+  await page.$$eval(R, rs => rs.find(r => /Cloudflare API token/.test(r.textContent))?.querySelector('[data-connforget]')?.click());
   const gone = await until(async () => !(await page.evaluate(async () => (await (await fetch('/api/connections')).json()).rows || []))
-    .some(r => r.kind === 'setting' && r.ref === 'smtp_password'), 10000, 200);
-  const cleared = await page.evaluate(async () => !(await (await fetch('/api/status')).json()).settings?.smtp_password?.set);
-  ok(page.dialogs.some(d => /Forget Mail server password\?/.test(d)) && gone && cleared,
+    .some(r => r.kind === 'setting' && r.ref === 'cf_api_token'), 10000, 200);
+  const cleared = await page.evaluate(async () => !(await (await fetch('/api/status')).json()).settings?.cf_api_token?.set);
+  ok(page.dialogs.some(d => /Forget Cloudflare API token\?/.test(d)) && gone && cleared,
      `Forget asks, then takes it away where it was kept (${JSON.stringify({ asked: page.dialogs.slice(-1), gone, cleared })})`);
 });
 

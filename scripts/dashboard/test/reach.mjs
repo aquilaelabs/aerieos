@@ -73,7 +73,7 @@ answer = switched();
 await page.evaluate(() => document.querySelector('details[data-sect="profile:reach-webhook"] [data-reachon]').click());
 await answer;
 await page.waitForFunction(() => (pfReach?.dest || []).some(d => d.on === true), null, { timeout: patience(15000) });
-ok(await page.$$eval('details[data-sect^="profile:reach-"]', ds => ds.length >= 8 && ds.every(d => d.querySelector('[data-reachadd]'))),
+ok(await page.$$eval('details[data-sect^="profile:reach-"]', ds => ds.length >= 7 && ds.every(d => d.querySelector('[data-reachadd]'))),
    `every kind is a block of its own with Set up or Add another, so more than one is on at once (${await page.$$eval('details[data-sect^="profile:reach-"]', ds => ds.length)} blocks)`);
 
 // Test: a line arrives at the receiver, and the row says sent.

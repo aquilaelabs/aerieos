@@ -2,9 +2,8 @@
 (every NAS system has it).
 
 Each person keeps destinations on their Profile (Where the bell reaches
-you): email over SMTP (the server set in Controller settings' Mail
-section), a webhook, and ntfy, Gotify, Pushover, Telegram, Discord and
-Slack as presets of it. Each destination says which kinds of row it takes
+you): a webhook, and ntfy, Gotify, Pushover, Telegram, Discord and Slack
+as presets of it. Each destination says which kinds of row it takes
 (an ask waiting on you, what a node needs, a red CI run, an invitation, a
 file changed in two places) and a quiet window during which nothing is
 sent. The minute loop composes each person's bell on the server (the
@@ -12,20 +11,16 @@ server's bell_rows), sends each destination the rows it has not sent yet,
 one message per tick, holds a repeat while a row's key is unchanged, and
 forgets a key once its row has left, so the same thing said again later is
 sent again. What a destination holds that is a secret (a token, a webhook
-address, the SMTP password) is sealed under the install key.
+address) is sealed under the install key.
 
   STATE/reach.json   {uid: {"dest": [{id, kind, name, on, kinds, quiet,
                       fields}], "sent": {dest id: {row key: at}}}}
 """
-import os
-import sys
 import datetime
-import email.message
 import http.client
 import ipaddress
 import json
 import secrets
-import smtplib
 import socket
 import threading
 import time
@@ -34,15 +29,12 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 import sealtext
-sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))  # the product's names
-import product  # noqa: E402
 
 STATE = None
 write_json = None
 seal = None
 unseal = None
 sealing = None
-smtp_settings = None         # () -> {host, port, security, user, password, from}
 _lock = threading.Lock()
 TIMEOUT = 20
 MAX_DEST = 12
@@ -56,7 +48,6 @@ KIND_WORDS = {"asks": "a session asking for your answer", "needs": "what a node 
 # Each channel: the fields it takes (name, label, secret?) in the order the
 # page draws them.
 CHANNELS = {
-    "email": {"label": "Email", "fields": [("to", "Address", False)]},
     "webhook": {"label": "Webhook", "fields": [("url", "URL", True), ("header", "Header (optional, Name: value)", True)]},
     "ntfy": {"label": "ntfy", "fields": [("server", "Server", False), ("topic", "Topic", False), ("token", "Access token (optional)", True)]},
     "gotify": {"label": "Gotify", "fields": [("server", "Server", False), ("token", "App token", True)]},
@@ -373,27 +364,6 @@ def _send(dest, title, lines, url="", rows=None):
     kind = dest.get("kind")
     f = {k: _open(v) for k, v in (dest.get("fields") or {}).items()}
     text = "\n".join(lines)
-    if kind == "email":
-        s = smtp_settings() if smtp_settings else {}
-        if not s.get("host"):
-            raise RuntimeError("no mail server is set: Controller settings, Mail")
-        msg = email.message.EmailMessage()
-        msg["Subject"] = title
-        msg["From"] = s.get("from") or s.get("user") or f"{product.SLUG}@localhost"
-        msg["To"] = f.get("to", "")
-        msg.set_content(text + (f"\n\n{url}\n" if url else ""))
-        port = int(s.get("port") or (465 if s.get("security") == "tls" else 587))
-        if s.get("security") == "tls":
-            srv = smtplib.SMTP_SSL(s["host"], port, timeout=TIMEOUT)
-        else:
-            srv = smtplib.SMTP(s["host"], port, timeout=TIMEOUT)
-        with srv:
-            if s.get("security") == "starttls":
-                srv.starttls()
-            if s.get("user"):
-                srv.login(s["user"], s.get("password") or "")
-            srv.send_message(msg)
-        return
     if kind == "webhook":
         headers = {}
         if f.get("header") and ":" in f["header"]:
