@@ -565,5 +565,34 @@ class MadeHere(unittest.TestCase):
                          "nothing refused is left staged")
 
 
+class DumbHttp(unittest.TestCase):
+    """A host that serves a repository as plain files (git's dumb HTTP)
+    cannot answer a shallow fetch: it is fetched again whole, and anything
+    else that fails is said as git said it."""
+
+    def test_a_shallow_fetch_refused_is_made_again_whole(self):
+        calls = []
+
+        def git(args, cwd=None, timeout=0):
+            calls.append(list(args))
+            if "--depth" in args:
+                return subprocess.CompletedProcess(args, 128, "", "fatal: dumb http transport does not support shallow capabilities")
+            return subprocess.CompletedProcess(args, 0, "", "")
+        with mock.patch.object(toolpacks, "_git", git):
+            r = toolpacks._shallow_or_whole(["-C", "/t", "fetch", "-q", "--depth", "1", "https://h/x.git", "abc"])
+        self.assertEqual(r.returncode, 0)
+        self.assertEqual(calls[1], ["-C", "/t", "fetch", "-q", "https://h/x.git", "abc"])
+
+    def test_another_failure_is_not_tried_again(self):
+        calls = []
+
+        def git(args, cwd=None, timeout=0):
+            calls.append(list(args))
+            return subprocess.CompletedProcess(args, 128, "", "fatal: repository not found")
+        with mock.patch.object(toolpacks, "_git", git):
+            r = toolpacks._shallow_or_whole(["-C", "/t", "fetch", "-q", "--depth", "1", "https://h/x.git", "abc"])
+        self.assertEqual((r.returncode, len(calls)), (128, 1))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1268,6 +1268,17 @@ def _git(args, cwd=None, timeout=FETCH_TIMEOUT):
                           timeout=timeout, env=env, check=False)
 
 
+def _shallow_or_whole(args):
+    """git with `args`; a shallow fetch a host cannot serve (git's dumb
+    HTTP, a plain file server) is made again whole, which is all such a
+    host can give, rather than refused with git's own words."""
+    r = _git(args)
+    if r.returncode != 0 and "--depth" in args and "shallow" in (r.stderr or ""):
+        i = args.index("--depth")
+        r = _git(args[:i] + args[i + 2:])
+    return r
+
+
 PATH_IN = re.compile(r"[a-z0-9][\w./-]{0,120}")
 
 
@@ -1344,7 +1355,7 @@ def fetch(url, commit="", shipped=(), sha256="", path="", official=False, agains
     try:
         for args in (["init", "-q", tmp], ["-C", tmp, "fetch", "-q", *_source(url, commit)]):
             try:
-                r = _git(args)
+                r = _shallow_or_whole(args)
             except subprocess.TimeoutExpired:
                 return {"error": f"{url} did not answer within {FETCH_TIMEOUT}s"}
             if r.returncode != 0:
@@ -1413,7 +1424,7 @@ def fetch_folder(url, commit, sha256, path, files, cap=256 << 10, maybe=(), top=
     try:
         for args in (["init", "-q", tmp], ["-C", tmp, "fetch", "-q", *_source(url, commit)]):
             try:
-                r = _git(args)
+                r = _shallow_or_whole(args)
             except subprocess.TimeoutExpired:
                 return {"error": f"{url} did not answer within {FETCH_TIMEOUT}s"}
             if r.returncode != 0:

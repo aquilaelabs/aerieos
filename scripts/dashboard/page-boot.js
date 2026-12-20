@@ -779,6 +779,10 @@ function bootAway(){
     // ...and the jobs a toast is following.
     if (jobToasts.size) jobToastsCheck();
     if (shown("emulator")) loadEmulator();
+    // ...and the Scanners page while a node's deploy or run is going, so
+    // its section says done (and its reports, and Run now live again) when
+    // the job ends, as its header promises; quiet otherwise.
+    if (shown("scanners") && scannersGoing()) loadScanners();
     // ...and a page whose rows are a node's installs while one runs (the
     // Library, an entry's page, Installed, the node's store): each kept a
     // three-second timer of its own, which went on reading after the page

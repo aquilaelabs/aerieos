@@ -18,7 +18,7 @@
 
 let scannersData = null;          // {nodes, schedule, latest, uncovered}, or null before the first read
 let scannersErr = "";
-let scannersCustom = null;        // the Custom timetable being typed, or null
+let scannersStaged = null;        // {cron, custom} picked or typed and not saved yet, or null
 
 function openScannersTab(){
   openTab({kind: "scanners", arg: "__scanners", label: "Scanners"});
@@ -47,6 +47,13 @@ async function scannersAct(body, {queued = false} = {}){
   else if (body.action === "check") notify("the newest versions were read");
   await loadScanners();
   return j;
+}
+
+// Whether a node's deploy or scan is still going, as last read: what the
+// jobs revision re-reads the page for (page-boot.js).
+const SCAN_GOING = ["queued", "assigned", "running"];
+function scannersGoing(){
+  return (scannersData?.nodes || []).some(n => SCAN_GOING.includes(n.deploy_state) || SCAN_GOING.includes(n.last?.state));
 }
 
 const SCAN_WHEN = [["0 4 * * *", "Daily, at 4:00"], ["0 4 * * 0", "Weekly, Sundays at 4:00"], ["0 4 1 * *", "Monthly, on the 1st at 4:00"]];
@@ -107,10 +114,14 @@ function scannersNodeSection(n){
 }
 
 // The timetable is every node's, so its controls are Configure Write's on
-// every node (may_all); a reader reads it with them dead.
+// every node (may_all); a reader reads it with them dead. A pick of When
+// or a Custom line typed stages, and Save writes it (the settings rule);
+// Turn on and Turn off are presses.
 function scannersScheduleSection(s, deployed, ro = false){
-  const custom = scannersCustom !== null || !SCAN_WHEN.some(([c]) => c === s.cron);
-  const cron = scannersCustom ?? s.cron;
+  const st = scannersStaged;
+  const custom = st ? st.custom : !SCAN_WHEN.some(([c]) => c === s.cron);
+  const cron = st ? st.cron : s.cron;
+  const staged = scannersEdited(s);
   const dead = ro ? " disabled" : "";
   return docSection("scanners", "schedule", "Schedule", s.on ? s.words : "off", scannersRo(ro,
     `<div class="field"><div class="hint">One timetable for every node's scanners; each run is a job on its node, one at a time there, and a run missed while the controller was down runs once when it is back.</div></div>
@@ -118,14 +129,19 @@ function scannersScheduleSection(s, deployed, ro = false){
        formField("scanWhen", "When", `<select id="scanWhen"${dead}>${optionList([...SCAN_WHEN, ["", "Custom"]], custom ? "" : s.cron)}</select>`),
        formField("scanCron", "Timetable", `<input id="scanCron" type="text" value="${esc(cron)}" spellcheck="false" autocomplete="off" placeholder="0 4 * * 0"${dead}>`,
          {help: "cron's five fields: minute, hour, day of the month, month, weekday", hidden: !custom, attrs: `id="scanCronF"`})],
-       state: `<span class="state">${[
+       state: `<span class="state">${staged ? "unsaved" : [
        s.on && s.next_at ? `next ${esc(fmtTime(s.next_at * 1000, {weekday: "short", hour: "numeric", minute: "2-digit"}))}` : "",
        // On the bar's status line, in its voice, where it stood alone at body size.
        s.last?.at ? `last run ${esc(ago(s.last.at))}${s.last.by ? ` by ${esc(s.last.by)}` : ""}` : ""].filter(Boolean).join(" · ")}</span>`,
        foot: [`<button type="button" data-scanrunall${deployed ? "" : " disabled"}>Run now on every node</button>`,
-         `<button type="button" data-scansave${custom ? "" : " hidden"}>Save timetable</button>`,
-         `<button type="button" class="${s.on ? "" : "primary"}" data-scanon="${s.on ? "0" : "1"}">${s.on ? "Turn off" : "Turn on"}</button>`]})}`,
+         `<button type="button" class="${s.on ? "" : "primary"}" data-scanon="${s.on ? "0" : "1"}">${s.on ? "Turn off" : "Turn on"}</button>`,
+         ...saveVerbs({save: "data-scansave", revert: "data-scanrevert", dead: ro || !staged})]})}`,
     "read only: the timetable is Configure Write's on every node"), {sectCls: ro ? "svcro" : ""});
+}
+
+// Whether a timetable is staged that is not the one saved.
+function scannersEdited(s){
+  return !!scannersStaged && scannersStaged.cron.trim() !== (s?.cron || "");
 }
 
 function scannersUncovered(rows){
@@ -209,19 +225,43 @@ function wireScannersTab(root){
     }, () => postJSON("/api/scanners", {action: "schedule", on}));
     await loadScanners();
   });
-  act("[data-scansave]", () => scannersAct({action: "schedule", cron: scannersCustom ?? root.querySelector("#scanCron")?.value ?? ""}).then(() => { scannersCustom = null; }));
+  const redraw = () => { readMoved("scanners"); drawPanes(); };
+  act("[data-scansave]", async () => {
+    // What was saved is let go once it is written; a pick made while it
+    // went is kept, staged.
+    const sent = scannersStaged;
+    const j = await scannersAct({action: "schedule", cron: sent?.cron ?? root.querySelector("#scanCron")?.value ?? ""});
+    if (!j.error && scannersStaged === sent){ scannersStaged = null; redraw(); }
+  });
+  // Revert puts the fields back as saved: a select the person picked in
+  // keeps its pick across a redraw, so its value is set here.
+  root.querySelectorAll("[data-scanrevert]").forEach(b => b.onclick = () => {
+    scannersStaged = null;
+    const s = scannersData?.schedule || {}, w = root.querySelector("#scanWhen"), c = root.querySelector("#scanCron");
+    if (w) w.value = SCAN_WHEN.some(([k]) => k === s.cron) ? s.cron : "";
+    if (c) c.value = s.cron || "";
+    redraw();
+  });
   root.querySelectorAll("[data-scanremove]").forEach(b => b.onclick = async () => {
     const n = (scannersData?.nodes || []).find(x => x.node === b.dataset.scanremove);
     if (!await askYes(`Remove the scanners from ${n?.name || "this node"}? Its images and caches go, and the reports it sent are forgotten.`, {verb: "Remove", danger: true})) return;
     busy(b, "Removing");
     await scannersAct({action: "remove", node: b.dataset.scanremove});
   });
+  // A pick stages; Custom opens the line on the timetable as it stands.
   const when = root.querySelector("#scanWhen");
   if (when) when.onchange = () => {
-    if (when.value){ scannersCustom = null; scannersAct({action: "schedule", cron: when.value}); }
-    else { scannersCustom = root.querySelector("#scanCron")?.value || scannersData?.schedule?.cron || "0 4 * * 0"; readMoved("scanners"); drawPanes(); }
+    scannersStaged = when.value ? {cron: when.value, custom: false}
+      : {cron: root.querySelector("#scanCron")?.value || scannersData?.schedule?.cron || "0 4 * * 0", custom: true};
+    redraw();
   };
+  // Typing stages too, its Save and Revert woken in place so the field
+  // keeps its caret.
   const cron = root.querySelector("#scanCron");
-  if (cron) cron.oninput = () => { scannersCustom = cron.value; };
+  if (cron) cron.oninput = () => {
+    scannersStaged = {cron: cron.value, custom: true};
+    const dead = !scannersEdited(scannersData?.schedule);
+    root.querySelectorAll("[data-scansave],[data-scanrevert]").forEach(b => { b.disabled = dead; });
+  };
   root.querySelectorAll("[data-scanlog]").forEach(a => a.onclick = e => { e.preventDefault(); openJob(a.dataset.scanlog); });
 }
