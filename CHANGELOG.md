@@ -70,6 +70,7 @@
 - A machine started from the USB edition whose first try at enrolling itself did not finish tries again on the row it made, where every later try of that boot was refused and the machine stayed no node until the script was run from its row (1ddc0fe)
 - VM host on a machine started from the USB edition says it waits for the machine's system pool, with a link to the Storage page, where Install failed with a bare exit 1 (1753499)
 - A new node that refused a controller build nobody signed says so before anything is pressed: the Library says over its cards that no toolchain or coding agent installs there and no session starts, with what the node's console can do, and Install is dead, where the install was queued, ended with a bare exit 69 and the card went on offering Install (bbd1c30)
+- Install on a catalog entry's card in the Library installs it on the node in one press: the dialog that says what it is reads Install on the node's name, where the press only added it and the card went on saying Install for a second press and a second dialog (5943524)
 
 ### Upgrading
 
