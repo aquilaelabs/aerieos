@@ -921,7 +921,7 @@ async function libAct(b, act, kind, name){
       await tcAct("install", [r.name], {asked: true, ...(tcBehind() ? {now: () => libQueuedNow(kind, name)} : {})});
       await libReload();
     } : null;
-    await libWithToolchains(() => tpOpenCatalog({...r.catalog, name: r.name, tier: r.tier, about: r.about, platforms: r.platforms}, {then, on}));
+    await libWithToolchains(() => tpOpenCatalog({...r.catalog, name: r.name, label: r.label || r.name, tier: r.tier, about: r.about, platforms: r.platforms}, {then, on}));
     return;
   }
   // (on the pin the catalog serves, where the row knows a newer one: the

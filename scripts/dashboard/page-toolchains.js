@@ -617,7 +617,7 @@ function tpModalHtml(){
   const rm = p ? `<button type="button" class="danger" data-tprm="${esc(p.name)}">Remove</button>` : "";
   // What it is, in its own word: a coding agent is never called a pack.
   const what = p?.pack.kind === "agent" ? "a coding agent" : p?.pack.kind === "toolchain" ? "a toolchain" : "a tool pack";
-  return `<div class="box wide"><h3>${fresh ? (f.catalog ? `Install ${esc(f.catalog.name)} from the catalog` : "Add your own") : `${esc(p.label)}, ${what}`}</h3>
+  return `<div class="box wide"><h3>${fresh ? (f.catalog ? `Install ${esc(f.catalog.label || f.catalog.name)} from the catalog` : "Add your own") : `${esc(p.label)}, ${what}`}</h3>
     ${p ? `<div class="field"><div class="sub">${here ? "Made here" : `From <code>${esc(p.pack.url)}</code>`} at ${esc(p.pack.commit.slice(0, 12))}, added by ${
           esc(p.pack.by || "an administrator")}${p.pack.at ? ` ${ago(p.pack.at)}` : ""}.${(p.pack.verbs || []).length ? ` Verbs: ${esc(p.pack.verbs.join(", "))}.` : ""}</div></div>` : ""}
     ${f.catalog && (fresh || here) ? tpCatalogLine(f) : ""}
