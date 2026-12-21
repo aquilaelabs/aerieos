@@ -220,7 +220,12 @@ def make(principal, why="asked"):
                 _bundle(tmp, move_header(), manifest_of, key_from(pw, salt), carry_key=True)
             else:
                 shutil.copyfile(first, tmp)
-            os.chmod(tmp, 0o600)
+            # Kept to its account where the folder holds a mode at all: on
+            # another machine's share a file's mode is the mount's, and the
+            # refusal stopped the one copy that was off this machine. The
+            # copy is sealed with the backup password either way.
+            with contextlib.suppress(OSError):
+                os.chmod(tmp, 0o600)
             os.replace(tmp, d / name)
             first = first or d / name
             size = (d / name).stat().st_size

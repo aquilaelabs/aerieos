@@ -67,6 +67,16 @@ class Backup(unittest.TestCase):
         self.assertTrue(st["on"] and st["made_at"] and len(st["copies"]) == 10)
         self.assertEqual(st["copies"][0]["version"], "0.9.0")
 
+    def test_a_folder_that_holds_no_mode_still_takes_its_copy(self):
+        """Another machine's share shows every file with the mount's mode
+        and refuses a change of it: the copy landed nowhere off the
+        machine, refused at the chmod."""
+        from unittest import mock
+        with mock.patch.object(backup.os, "chmod", side_effect=PermissionError(1, "Operation not permitted")):
+            r = backup.make("user:ann", "asked")
+        self.assertTrue(r.get("ok"), r)
+        self.assertEqual((len(r["where"]), r.get("failed") or []), (2, []))
+
     def test_nothing_is_written_without_a_password(self):
         self.configure(self.state, password="short")
         r = backup.make("user:ann")
