@@ -172,6 +172,24 @@ await page.reload({ waitUntil: 'domcontentloaded' });
 await ready(page);
 const kept = await page.evaluate(() => panes[0]);
 ok(kept === front.was, `...and a reload keeps this browser's front tab (${kept})`);
+// The bare address come to afresh (typed, a bookmark, the app's icon) is
+// Home's, whatever this browser had in front; an address that names a page
+// still opens that page, and the reload above kept the front tab.
+{
+  const base = page.url().replace(/#.*$/, '');
+  await page.goto('about:blank');
+  await page.goto(base, { waitUntil: 'domcontentloaded' });
+  await ready(page);
+  await page.waitForFunction(() => routeOf(tabOf(panes[0])) === '#/home', null, { timeout: 10000 }).catch(() => {});
+  const came = await page.evaluate(() => ({ route: routeOf(tabOf(panes[0])), hash: location.hash }));
+  ok(came.route === '#/home' && came.hash === '#/home', `the bare address, come to afresh, opens Home (${JSON.stringify(came)})`);
+  await page.goto('about:blank');
+  await page.goto(base + '#/jobs', { waitUntil: 'domcontentloaded' });
+  await ready(page);
+  await page.waitForFunction(() => routeOf(tabOf(panes[0])) === '#/jobs', null, { timeout: 10000 }).catch(() => {});
+  const named = await page.evaluate(() => routeOf(tabOf(panes[0])));
+  ok(named === '#/jobs', `...and an address that names a page opens that page (${named})`);
+}
 const quiet = await page.evaluate(async () => {
   const rev = myRev, other = tabs.find(t => t.id !== panes[0]).id;
   focusTab(other);

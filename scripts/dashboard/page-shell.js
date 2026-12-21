@@ -509,11 +509,17 @@ function keepFront(to){
   frontKept = to;
   try{ localStorage.setItem(FRONT_KEY, to); }catch(e){ /* private mode */ }
 }
+// The bare address, come to rather than reloaded: typed, a bookmark, a link,
+// the app's icon. It opens Home, as a site's address opens its front page;
+// a reload, a tab the browser put back and Back keep what was in front.
+function freshVisit(){
+  try{ return performance.getEntriesByType("navigation")[0]?.type === "navigate"; }catch(e){ return false; }
+}
 // ...read by the boot, before anything is drawn: the address the page will
 // open on.
 function bootFront(hash){
   if (hash && hash !== "#/") return hash;
-  if (signedOut()) return "#/home";
+  if (signedOut() || freshVisit()) return "#/home";
   try{ return localStorage.getItem(FRONT_KEY) || ""; }catch(e){ return ""; }
 }
 function shellSync(){
@@ -532,14 +538,15 @@ function shellSync(){
   else if (!to && location.hash) history.replaceState(null, "", location.pathname + location.search);
 }
 // Once, on the first draw that had state: an address the page was opened on
-// wins over the strip's remembered front tab, unless it names that very tab.
+// wins over the strip's remembered front tab, unless it names that very tab,
+// and the bare address come to afresh is Home's (freshVisit).
 let shellBooted = false;
 function shellBoot(){
   if (shellBooted || !state) return;
   shellBooted = true;
   const h = location.hash, out = signedOut(true);
   if (h && h !== "#/" && h !== routeOf(tabOf(panes[0]))) openRoute(h);
-  else if (out && (!h || h === "#/") && routeOf(tabOf(panes[0])) !== "#/home") openRoute("#/home");
+  else if ((out || freshVisit()) && (!h || h === "#/") && routeOf(tabOf(panes[0])) !== "#/home") openRoute("#/home");
 }
 
 // A page on show in a visible pane: what a watch asks before fetching for it
