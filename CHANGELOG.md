@@ -66,6 +66,7 @@
 - A save on the Storage page shows at once; a snapshot schedule, the array's schedule or a backup was saved but the page went on showing it missing until it was opened again (a521966)
 - Copying or moving a container onto or off the controller's own machine carries its data: packing, unpacking and a rename there were refused, since that machine's agent runs Docker alone and the steps came as programs. They are the agent's own now (agent 0.9.625). (6ba0bc2)
 - A snapshot schedule takes its snapshots: every scheduled one was refused on the machine, since its job named no action. Snapshot now was not affected. (d8a5402)
+- Other disks and shares: a mount or a backup saved on the Storage page reaches the machine at once (it could take ten minutes), another machine's SMB share can be mounted (the helper for it was never installed; Shares brings it, and a share saved brings it to a machine that already has Shares), and a backup copy set to also go to a disk or share lands there, where it was refused (3783237)
 
 ### Upgrading
 
