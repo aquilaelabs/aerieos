@@ -20,6 +20,10 @@ import devactions  # noqa: E402
 import paths  # noqa: E402
 import relocate  # noqa: E402
 from test_devapp_ship import Queue as ShipQueue, write_json  # noqa: E402
+import agentpkg  # noqa: E402
+
+# The programs a node carries data by are the agent's own (carry.py).
+CARRY = agentpkg.load("aerieos_agent_carry_relocate").module("carry")
 
 
 class Queue(ShipQueue):
@@ -331,7 +335,9 @@ class Relocate(unittest.TestCase):
         self.assertIn("unpacking", names)
         self.assertLess(names.index("stopping"), names.index("unpacking"))
         self.assertLess(names.index("unpacking"), names.index("starting"))
-        self.assertEqual(ju["spec"]["plan"][names.index("unpacking")]["argv"][5], relocate.ARCHIVE)
+        step = ju["spec"]["plan"][names.index("unpacking")]
+        self.assertEqual((step["carry"], step["args"][2], "argv" in step), ("unpack", relocate.ARCHIVE, False),
+                         "the agent's own program by name, which the controller's own machine runs too")
         self.assertEqual(relocate.view("alpha", "main")["line"], "unpacking its data into its volumes on nodec")
         self.assertIn("being copied or moved", relocate.unpack_start("alpha", "main")["error"])
         self.end(ju["id"])
@@ -536,7 +542,7 @@ class UnpackTrustsNoManifest(unittest.TestCase):
         src = d / "data.tar"
         with tarfile.open(src, "w") as t:
             t.add(d / "manifest.json", arcname="manifest.json")
-        r = subprocess.run([sys.executable, "-c", relocate.UNPACK_PY, "web", "old", str(src), "", "busybox"],
+        r = subprocess.run([sys.executable, "-c", CARRY.UNPACK, "web", "old", str(src), "", "busybox"],
                            capture_output=True, text=True,
                            env={**os.environ, "PATH": f"{d / 'bin'}:{os.environ['PATH']}"})
         return r, (calls.read_text() if calls.exists() else "")

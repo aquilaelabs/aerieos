@@ -706,7 +706,10 @@ class Job(threading.Thread):
             forget(uid, agent)
         return ("succeeded" if p.returncode == 0 else "failed"), p.returncode
 
-    def exec(self, spec):
+    def exec(self, spec, own=False):
+        """`own`: the argv is one of this agent's own programs (carry.py),
+        said by the caller in this process and never by a job's spec, so
+        the root agent runs it where it runs docker alone."""
         need = spec.get("requires") or []
         if isinstance(need, str):
             need = [need]
@@ -735,7 +738,7 @@ class Job(threading.Thread):
         # ...and docker alone, held here and not only by what the controller
         # queues: the mark turned any argv into root's on this machine, and
         # a job's env could point PATH at another docker.
-        if by_root and (argv[:1] != ["docker"] or spec.get("bb")):
+        if by_root and ((argv[:1] != ["docker"] and not own) or spec.get("bb")):
             self.say("refused: a job run by the root agent here is docker itself, nothing else\n")
             return "failed", 77
         if by_root:

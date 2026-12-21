@@ -18,6 +18,10 @@ import paths  # noqa: E402
 import relocate  # noqa: E402
 from test_devapp_ship import write_json  # noqa: E402
 from test_relocate import Queue  # noqa: E402
+import agentpkg  # noqa: E402
+
+# The programs a node carries data by are the agent's own (carry.py).
+CARRY = agentpkg.load("aerieos_agent_carry_rename").module("carry")
 
 
 class Rename(unittest.TestCase):
@@ -46,7 +50,7 @@ class Rename(unittest.TestCase):
         self.addCleanup(setattr, devactions, "_active_job", real)
 
     def test_the_scripts_never_spell_the_placeholder(self):
-        self.assertNotIn("cdir", relocate.RENAME_PY)
+        self.assertNotIn("cdir", CARRY.RENAME)
 
     def test_renamed_while_down_the_node_carries_the_data_and_the_records_follow(self):
         r = containers.rename_container("radarr", "Plex Box")
@@ -56,7 +60,7 @@ class Rename(unittest.TestCase):
         spec = job["spec"]
         self.assertEqual(spec["rename"], {"to": "plex-box", "own": False})
         step = spec["plan"][0]
-        self.assertEqual(step["argv"][3:], ["radarr", "plex-box", "/d/radarr", "/d/plex-box", relocate.HELPER])
+        self.assertEqual((step["carry"], step["args"]), ("rename", ["radarr", "plex-box", "/d/radarr", "/d/plex-box", relocate.HELPER]))
         self.assertEqual(devapp._read_rec("radarr", "main").get("renaming"), "plex-box")
         self.assertIn("renaming it to plex-box", relocate.view("radarr", "main")["line"], "the row says it is renaming")
         self.assertIn("already being renamed", containers.rename_container("radarr", "other")["error"])
@@ -105,7 +109,7 @@ class Rename(unittest.TestCase):
         self.assertTrue(r.get("ok"), r)
         job = self.q.jobs[r["job"]]
         self.assertEqual(job["spec"]["rename"], {"to": "tundra-site", "own": True})
-        self.assertEqual(job["spec"]["plan"][0]["argv"][3:7], ["aquilaelabs", "tundra-site", "/d/aquilaeLabs", "/d/tundra-site"])
+        self.assertEqual(job["spec"]["plan"][0]["args"][:4], ["aquilaelabs", "tundra-site", "/d/aquilaeLabs", "/d/tundra-site"])
         self.assertEqual(relocate.rename_done(job, "succeeded"), "")
         rec = devapp._read_rec("aquilaeLabs", "main")
         self.assertEqual((rec.get("name"), rec.get("compose"), "renaming" in rec), ("tundra-site", "site/compose.yml", False))
@@ -121,7 +125,7 @@ class Rename(unittest.TestCase):
 
 
 class RenameScript(unittest.TestCase):
-    """RENAME_PY run for real against a stand-in docker: the data directory
+    """The rename program run for real against a stand-in docker: the data directory
     moves first, as the helper (root on a node), and goes back if carrying a
     volume fails, so a failed rename leaves the container as it was
     (aquilaeLabs, 11 Oct: the volume moved, the directory could not)."""
@@ -155,7 +159,7 @@ exit 0
 
     def run_script(self, **env):
         import subprocess
-        return subprocess.run([sys.executable, "-c", relocate.RENAME_PY, "aquilaelabs", "aquilaelabs-dev",
+        return subprocess.run([sys.executable, "-c", CARRY.RENAME, "aquilaelabs", "aquilaelabs-dev",
                                str(self.root / "aquilaelabs"), str(self.root / "aquilaelabs-dev"), "busybox"],
                               env={**os.environ, "PATH": f"{self.tmp}/bin:" + os.environ["PATH"], "LOG": str(self.log),
                                    "VOLS": "aquilaelabs_db_data", **env}, capture_output=True, text=True)

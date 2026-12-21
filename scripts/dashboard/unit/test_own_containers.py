@@ -29,7 +29,7 @@ class Job:
     canceled = False
 
     def __init__(self):
-        self.execs, self.outputs, self.said = [], [], []
+        self.execs, self.outputs, self.said, self.own = [], [], [], []
 
     def say(self, s):
         self.said.append(s)
@@ -37,8 +37,9 @@ class Job:
     def step(self, s):
         pass
 
-    def exec(self, spec):
+    def exec(self, spec, own=False):
         self.execs.append(spec)
+        self.own.append(own)
         return "succeeded", 0
 
 
@@ -153,6 +154,55 @@ class ComposeHere(unittest.TestCase):
         self.assertNotIn("docker", up)
         self.assertEqual(up["cwd"], cdir)
         self.assertIn("/store", up["env"]["PATH"])
+
+
+class DataCarried(ComposeHere):
+    """A container's data is packed, unpacked and renamed by the agent's
+    own programs, named by the step: the root agent here ran docker alone,
+    and refused the program the controller sent as text, so nothing was
+    copied or moved onto or off the controller's own machine."""
+
+    PLAN = {"name": "web", "files": {}, "plan": [
+        {"name": "packing", "carry": "pack", "args": ["web", "{cdir}/data.tar", "", "busybox:1.36"]}]}
+
+    def carried(self, by_root, plan=None):
+        box, job = Box(self.tmp, by_root), Job()
+        return box.compose(job, dict(plan or self.PLAN)), job
+
+    def test_the_root_agent_runs_its_own_program_and_says_so_to_exec(self):
+        got, job = self.carried(True)
+        self.assertEqual(got, ("succeeded", 0))
+        carry = AGENT.module("carry")
+        argv = job.execs[0]["argv"]
+        self.assertEqual((argv[1], argv[2], argv[3:]), ("-c", carry.PROGRAMS["pack"],
+                         ["web", os.path.join(self.own, "web", "data.tar"), "", "busybox:1.36"]))
+        self.assertEqual((job.own, job.execs[0].get("docker")), ([True], True))
+        self.assertIn("$ carry pack web", "".join(job.said))
+        self.assertNotIn("import json", "".join(job.said), "the log names the program, it does not print it")
+
+    def test_any_other_node_runs_it_as_the_job_account(self):
+        got, job = self.carried(False)
+        self.assertEqual(got, ("succeeded", 0))
+        self.assertEqual((job.own, "docker" in job.execs[0]), ([True], False))
+
+    def test_a_name_the_agent_does_not_hold_is_refused_and_nothing_runs(self):
+        plan = {"name": "web", "files": {}, "plan": [{"name": "packing", "carry": "sh", "args": ["-c", "id"]}]}
+        got, job = self.carried(True, plan)
+        self.assertEqual((got, job.execs), (("failed", 78), []))
+        self.assertIn("carries no data by 'sh'", "".join(job.said))
+
+    def test_a_program_sent_as_text_is_still_docker_or_nothing_for_root(self):
+        """Only the compose step's own lookup says `own`: a job's spec has
+        no word that does."""
+        with open(os.path.join(os.path.dirname(work.__file__), "jobs.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('(argv[:1] != ["docker"] and not own)', src)
+        self.assertNotIn('spec.get("own")', src)
+        self.assertNotIn('spec.get("carry")', src)
+
+    def test_no_program_spells_the_plans_placeholder(self):
+        for text in AGENT.module("carry").PROGRAMS.values():
+            self.assertNotIn("cdir", text)
 
 
 class TheWall(unittest.TestCase):

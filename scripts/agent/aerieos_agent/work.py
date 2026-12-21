@@ -8,10 +8,11 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import time
 import urllib.request
 import zipfile
-from . import jobs, keyops, storage
+from . import carry, jobs, keyops, storage
 from .base import DRIVER, OWN_COMPOSE, SANDBOX_BIN, SIGN_WORK, TOOLKIT, NotHeld, fs_holds, root_docker_env
 from .stores import tc_root, tc_scope
 from .backends import pkg_backend
@@ -271,14 +272,27 @@ class WorkMixin:
                     return st_, code
                 done += 1
                 continue
-            argv = [str(a).replace("{cdir}", cdir) for a in (stp.get("argv") or [])]
+            # A container's data carried (carry.py): the step names one of
+            # this agent's own programs and its arguments, and no program
+            # comes with the job. So the root agent runs it too, where a
+            # step's argv is docker and nothing else.
+            own = str(stp.get("carry") or "")
+            if own:
+                if own not in carry.PROGRAMS:
+                    job.say(f"refused: this agent carries no data by {own[:40]!r}\n")
+                    job.outputs.append({"kind": "compose", "steps_done": done, "failed_at": stp.get("name")})
+                    return "failed", 78
+                args = [str(a).replace("{cdir}", cdir) for a in (stp.get("args") or [])][:16]
+                argv = [sys.executable or "python3", "-c", carry.PROGRAMS[own], *args]
+            else:
+                argv = [str(a).replace("{cdir}", cdir) for a in (stp.get("argv") or [])]
             if not argv:
                 continue
             job.step(str(stp.get("name") or "working"))
             # The command, then its output: a log of output with no command
             # is unreadable, and the controller's own runner has always
             # written this line.
-            job.say("$ " + " ".join(argv) + "\n")
+            job.say("$ " + (" ".join(["carry", own, *args]) if own else " ".join(argv)) + "\n")
             # The agent's OWN environment is the base here, unlike an exec
             # job: docker on this node should behave as it does for the
             # account that runs it, since a proxy, a DOCKER_CONFIG, a rootless
@@ -296,12 +310,13 @@ class WorkMixin:
                 env.update(sdk_env(self.state))
             env.update({k: str(v).replace("{cdir}", cdir)
                         for k, v in (stp.get("env") or {}).items()})
-            if as_root:
+            if as_root and not own:
                 argv, env, said = unstamped(argv, env)
                 if said:
                     job.say(said)
-            st_, code = job.exec({"argv": argv, "cwd": cdir if as_root or not by_root else "/tmp", "env": env,
-                                  "timeout": stp.get("timeout") or 1800, **({"docker": True} if as_root else {})})
+            what = {"argv": argv, "cwd": cdir if as_root or not by_root else "/tmp", "env": env,
+                    "timeout": stp.get("timeout") or 1800, **({"docker": True} if as_root else {})}
+            st_, code = job.exec(what, own=True) if own else job.exec(what)
             if st_ != "succeeded":
                 job.outputs.append({"kind": "compose", "steps_done": done,
                                     "failed_at": stp.get("name")})

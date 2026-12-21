@@ -408,6 +408,7 @@ scripts/
     release.py                   whether an agent update is AerieOS's own release: the Ed25519 release key a node pins at enrollment or at its console, the signature over the update's digest it then requires, and the console's word that unsigned builds are taken
     runners.py                   the CI runners: their slots and state, Agent's runner verbs, and the download held to the pin the controller hands
     census.py                    the census and the sample every hello carries
+    carry.py                     the programs that pack, unpack and rename a container's data, which a compose plan's step names and the agent runs from its own copy, the root agent on the controller's own machine too
     jobs.py                      Job: one piece of the controller's work, on its own thread
     ftp.py                       the file-access servers a project's settings open
     wssync.py                    keeps a node's synced copy of its projects in step with the controller's

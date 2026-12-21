@@ -14,6 +14,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import devactions  # noqa: E402
 import devapp  # noqa: E402
 import relocate  # noqa: E402
+import agentpkg  # noqa: E402
+
+# The programs a node carries data by are the agent's own (carry.py).
+CARRY = agentpkg.load("aerieos_agent_carry_move").module("carry")
 
 
 def write_json(p, d, mode=0o644):
@@ -28,13 +32,13 @@ class Scripts(unittest.TestCase):
     what the job last wrote, not where to look."""
 
     def test_the_scripts_never_spell_the_placeholder(self):
-        for text in (relocate.PACK_PY, relocate.UNPACK_PY):
+        for text in (CARRY.PACK, CARRY.UNPACK):
             self.assertNotIn("{cdir}", text)
             self.assertNotIn("cdir", text, "not even as a name, so an edit cannot bring it back")
-        self.assertIn("filling the empty volume", relocate.UNPACK_PY, "an empty volume from a failed try is filled")
-        self.assertIn("writing over what the volume", relocate.UNPACK_PY,
+        self.assertIn("filling the empty volume", CARRY.UNPACK, "an empty volume from a failed try is filled")
+        self.assertIn("writing over what the volume", CARRY.UNPACK,
                       "one with files is written over, said in the log (the dialog warned; the operator, 14 Oct)")
-        self.assertNotIn("remove it first", relocate.UNPACK_PY, "no longer refused")
+        self.assertNotIn("remove it first", CARRY.UNPACK, "no longer refused")
 
     def test_a_failed_step_says_its_last_telling_line(self):
         """A compose step's row carries the last line that says something

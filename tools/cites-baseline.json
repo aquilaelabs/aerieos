@@ -29,7 +29,6 @@
  "scripts/dashboard/page-docs.js": 1,
  "scripts/dashboard/page-gear.js": 1,
  "scripts/dashboard/pending.py": 3,
- "scripts/dashboard/relocate.py": 1,
  "scripts/dashboard/roadmap.py": 10,
  "scripts/dashboard/rules.py": 1,
  "scripts/dashboard/server.py": 2,

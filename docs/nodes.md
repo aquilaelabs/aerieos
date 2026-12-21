@@ -1392,7 +1392,7 @@ hosting-only node is opened to a space's sessions only by its containers'
 ports, never whole (`devapp.reach`). A job placed by selector is taken only
 if it is one the node may run by name (`fits`). Data brought home from it is
 unpacked only into the moved instance's own volumes: a manifest naming
-another, or a part it could not have packed, is refused (`UNPACK_PY`).
+another, or a part it could not have packed, is refused (the agent's own `carry.py`, which holds the pack, unpack and rename programs a step names).
 Refused verbs are audited once an hour each, sixteen to a node an hour
 (`host_refused_audit`). A node enrolled through a public hostname stays
 hosting only. **Lock down**, first under the node's Advanced, is the press

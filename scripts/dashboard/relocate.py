@@ -39,97 +39,10 @@ import devapp
 # job's account can reach, so a container mounts it.
 HELPER = "busybox:1.36"
 
-# Run on the old node by python3 (the agent's interpreter): every volume of
-# the compose project, and the data directory, packed into one tar beside a
-# manifest naming them.
-PACK_PY = r"""
-import json, os, subprocess, sys, tarfile
-pname, out, data, helper = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-work = os.path.dirname(out)
-names = subprocess.run(["docker", "volume", "ls", "-q", "--filter",
-                        "label=com.docker.compose.project=" + pname],
-                       check=True, capture_output=True, text=True).stdout.split()
-vols, parts = [], []
-for i, v in enumerate(sorted(names)):
-    part = f"vol-{i}.tgz"
-    print(f"packing the volume {v}", flush=True)
-    subprocess.run(["docker", "run", "--rm", "-v", f"{v}:/v:ro", "-v", f"{work}:/o", helper,
-                    "tar", "czf", "/o/" + part, "-C", "/v", "."], check=True)
-    vols.append({"name": v, "part": part})
-    parts.append(part)
-has_data = bool(data) and os.path.isdir(data)
-if has_data:
-    print(f"packing the data directory {data}", flush=True)
-    subprocess.run(["docker", "run", "--rm", "-v", f"{data}:/v:ro", "-v", f"{work}:/o", helper,
-                    "tar", "czf", "/o/data.tgz", "-C", "/v", "."], check=True)
-    parts.append("data.tgz")
-with open(os.path.join(work, "manifest.json"), "w") as f:
-    json.dump({"project": pname, "volumes": vols, "data": has_data}, f)
-with tarfile.open(out, "w") as t:
-    for p in ["manifest.json", *parts]:
-        t.add(os.path.join(work, p), arcname=p)
-for p in ["manifest.json", *parts]:
-    os.remove(os.path.join(work, p))
-print(f"packed {len(vols)} volume(s)" + (" and the data directory" if has_data else ""), flush=True)
-"""
-
-# Run on the new node, at arrival or from the row's Unpack later: the
-# volumes made again under the new instance's name (labeled as compose
-# labels its own, so compose takes them as its), filled, and the data
-# directory filled. A volume already there with anything in it is written
-# over, file by file, and the log says so: the dialog warned before the
-# press (unpack it for me, but say it could write
-# over what is there), and a move back to a node that held this instance
-# before is exactly when the newer data should win. Neither script may spell the plan's {cdir}
-# placeholder in its text: the agent rewrites that wherever it stands in
-# argv, the python included, and the helper's mount pointed at the compose
-# directory while the tar had gone into in/.
-UNPACK_PY = r"""
-import json, os, re, subprocess, sys, tarfile
-pname, old, src, data, helper = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
-work = os.path.join(os.path.dirname(src), "in")
-os.makedirs(work, exist_ok=True)
-with tarfile.open(src) as t:
-    t.extractall(work, filter="data")
-m = json.load(open(os.path.join(work, "manifest.json")))
-have = set(subprocess.run(["docker", "volume", "ls", "-q"], check=True,
-                          capture_output=True, text=True).stdout.split())
-for v in m.get("volumes") or []:
-    name, part = str(v.get("name") or ""), str(v.get("part") or "")
-    # The manifest was written on the old node, which may not be trusted:
-    # a name or a part it did not pack is refused, and a volume already here
-    # is written over only when it is this instance's own.
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", name) or not re.fullmatch(r"vol-[0-9]{1,4}[.]tgz", part):
-        sys.exit(f"the archive names a volume or a part it could not have packed: {name[:80]!r} {part[:40]!r}")
-    key = name[len(old) + 1:] if name.startswith(old + "_") else name
-    new = f"{pname}_{key}" if name.startswith(old + "_") else name
-    if new in have:
-        owner = subprocess.run(["docker", "volume", "inspect", "-f", '{{index .Labels "com.docker.compose.project"}}', new],
-                               check=True, capture_output=True, text=True).stdout.strip()
-        if owner != pname:
-            sys.exit(f"the volume {new} here is not this instance's (it is {owner or 'no compose project'}'s), so it is not written over")
-        held = subprocess.run(["docker", "run", "--rm", "-v", f"{new}:/v:ro", helper, "sh", "-c", "ls -A /v | wc -l"],
-                              check=True, capture_output=True, text=True).stdout.strip()
-        if held and held != "0":
-            print(f"writing over what the volume {new} already holds ({held} entries at its top)", flush=True)
-        else:
-            print(f"filling the empty volume {new}", flush=True)
-    else:
-        print(f"making the volume {new}", flush=True)
-        subprocess.run(["docker", "volume", "create", "--label", "com.docker.compose.project=" + pname,
-                        "--label", "com.docker.compose.volume=" + key, new], check=True, capture_output=True)
-    subprocess.run(["docker", "run", "--rm", "-v", f"{new}:/v", "-v", f"{work}:/i:ro", helper,
-                    "tar", "xzf", "/i/" + part, "-C", "/v"], check=True)
-if m.get("data"):
-    if not data:
-        sys.exit("the old node had a data directory and this one has no place for it")
-    print(f"filling the data directory {data}", flush=True)
-    subprocess.run(["docker", "run", "--rm", "-v", f"{data}:/v", "-v", f"{work}:/i:ro", helper,
-                    "tar", "xzf", "/i/data.tgz", "-C", "/v"], check=True)
-subprocess.run(["rm", "-rf", work, src])
-print("unpacked", flush=True)
-"""
-
+# The programs that pack, unpack and rename are the agent's own
+# (aerieos_agent/carry.py): a step names one and its arguments, and the
+# node runs its copy. A program sent as text was refused by the root agent
+# on the controller's own machine, which runs docker alone.
 # What goes of its data: unpacked into its volumes
 # on arrival, kept there as the archive for the row's Unpack later, or
 # nothing at all (the container alone, starting on empty volumes; this
@@ -215,75 +128,6 @@ def _set(project, instance, **fields):
                 rec[k] = v
     devapp._bump()
 
-# Run on the node when a written container is renamed while down
-# (the name is editable in the Edit dialog once the
-# container is down): each volume of the old compose project made again
-# under the new name with compose's labels and filled through the helper,
-# the old one removed, and the data directory moved. Nothing in it spells
-# the plan's {cdir} placeholder.
-RENAME_PY = r"""
-import os, subprocess, sys
-old, new, data_old, data_new, helper = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
-# The data directory first, and as root inside the helper: the appdata root
-# is root's, so the jobs account can neither make nor rename a directory in
-# it (aquilaeLabs, 11 Oct: the volume had moved and the directory could
-# not, leaving the record on the old name). A rename in place, so it is
-# instant and is put back if a volume below fails.
-moved = False
-def dmove(a, b):
-    root = os.path.dirname(a)
-    subprocess.run(["docker", "run", "--rm", "-v", root + ":/r", helper, "sh", "-c",
-                    'if [ -e "/r/$2" ]; then rmdir "/r/$2" || exit 3; fi; mv "/r/$1" "/r/$2"',
-                    "sh", os.path.basename(a), os.path.basename(b)], check=True)
-if data_old and data_new and data_old != data_new and os.path.isdir(data_old):
-    if os.path.dirname(data_old) != os.path.dirname(data_new):
-        sys.exit("the data directory would leave its root: " + data_old + " to " + data_new)
-    print("moving the data directory to " + data_new, flush=True)
-    try:
-        dmove(data_old, data_new)
-    except subprocess.CalledProcessError:
-        sys.exit(data_new + " is already there with files in it: move it away first, or pick another name")
-    moved = True
-try:
-    names = subprocess.run(["docker", "volume", "ls", "-q", "--filter", "label=com.docker.compose.project=" + old],
-                           check=True, capture_output=True, text=True).stdout.split()
-    have = set(subprocess.run(["docker", "volume", "ls", "-q"], check=True, capture_output=True, text=True).stdout.split())
-    # Every target checked, then every volume copied, and only then the old
-    # ones removed: one at a time, a failure on the second left the first
-    # copied and removed, the instance back on an empty one (B554).
-    plan = []
-    for v in sorted(names):
-        key = v[len(old) + 1:] if v.startswith(old + "_") else v
-        target = f"{new}_{key}" if v.startswith(old + "_") else v
-        if target == v:
-            continue
-        if target in have:
-            raise SystemExit(f"a volume called {target} is already on this node: remove it first, or pick another name")
-        plan.append((v, key, target))
-    made = []
-    try:
-        for v, key, target in plan:
-            print(f"carrying the volume {v} to {target}", flush=True)
-            subprocess.run(["docker", "volume", "create", "--label", "com.docker.compose.project=" + new,
-                            "--label", "com.docker.compose.volume=" + key, target], check=True, capture_output=True)
-            made.append(target)
-            subprocess.run(["docker", "run", "--rm", "-v", f"{v}:/v:ro", "-v", f"{target}:/w", helper,
-                            "sh", "-c", "cp -a /v/. /w/"], check=True)
-    except BaseException:
-        for target in made:
-            print(f"taking off the copy {target}", flush=True)
-            subprocess.run(["docker", "volume", "rm", target], check=False, capture_output=True)
-        raise
-    for v, _key, _target in plan:
-        subprocess.run(["docker", "volume", "rm", v], check=True, capture_output=True)
-except BaseException:
-    if moved:
-        print("putting the data directory back at " + data_old, flush=True)
-        dmove(data_new, data_old)
-    raise
-print("renamed", flush=True)
-"""
-
 
 def rename_job(name, new, instance=None):
     """A container renamed while down: its volumes carried to the new
@@ -302,7 +146,7 @@ def rename_job(name, new, instance=None):
     with devapp.on_node(nid):
         data_old = devapp.dev_data_dir(name, inst, make=False) or ""
         data_new = (posixpath.join(devapp.appdata_root(), new) if data_old else "")
-    step = {"name": "renaming", "argv": ["python3", "-c", RENAME_PY, old, new, data_old, data_new, HELPER],
+    step = {"name": "renaming", "carry": "rename", "args": [old, new, data_old, data_new, HELPER],
             "timeout": 3600}
     spec = {"project": name, "instance": inst, "action": "rename", "name": old, "files": {},
             "dirs": [], "gate": False, "rename": {"to": new, "own": instance is not None}, "plan": [step]}
@@ -523,8 +367,8 @@ def start_(project, instance, mode, node, name="", env=None, data="unpack"):
                 ddir = devapp.dev_data_dir(project, instance, make=False) or ""
             carry = []
             if data != "none":
-                carry = [{"name": "packing", "argv": ["python3", "-c", PACK_PY, plan["old_pname"],
-                                                     "{cdir}/data.tar", ddir, HELPER], "timeout": 7200},
+                carry = [{"name": "packing", "carry": "pack", "args": [plan["old_pname"],
+                                                                       "{cdir}/data.tar", ddir, HELPER], "timeout": 7200},
                          {"name": "sending", "upload": "{cdir}/data.tar", "to": f"devdata-put?job={r['job']}",
                           "timeout": 7200}]
             devapp.queue.job_release(r["job"], spec | {
@@ -559,8 +403,8 @@ def _arrived(project, plan):
 
 
 def _unpack_step(project, instance, old_pname, data):
-    return {"name": "unpacking", "argv": ["python3", "-c", UNPACK_PY, devapp._pname(project, instance),
-                                          old_pname, ARCHIVE, data, HELPER],
+    return {"name": "unpacking", "carry": "unpack", "args": [devapp._pname(project, instance),
+                                                            old_pname, ARCHIVE, data, HELPER],
             "timeout": 7200}
 
 
