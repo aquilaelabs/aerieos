@@ -899,7 +899,7 @@ function reportsSection(){
   return `<div class="field"><div class="hint">What sessions and people reported about AerieOS. Delete any you do not want in the diagnostics before downloading them.</div></div>
     <div class="replist">${list}</div>
     <div class="field"><div class="actbar"><span class="sp"></span>
-      <a class="btnish" href="/logs/download?what=diag" download title="the controller's diagnostics as one file, with the reports listed here">Download diagnostics</a>
+      <a class="btnish" href="/logs/download?what=diag" download title="the controller's diagnostics as one file: the report, its own logs with secrets left out, and the reports listed here">Download diagnostics</a>
       ${mayDelete && rows.length ? `<button type="button" class="danger" id="setReportsClear">Clear reports</button>` : ""}</div></div>`;
 }
 

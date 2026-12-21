@@ -879,8 +879,11 @@ finished job's log without touching the ones being written. The AerieOS bug
 reports section lists every report made about AerieOS, each with its own
 delete, and under them **Download diagnostics**, the controller's
 diagnostics as one file (what `aerie diag` prints, with the reports left in the
-list, redacted and on the audit trail), so a report can be taken out before
-the diagnostics go to somebody. **Clear reports** deletes every one after a
+list and the last lines of the controller's own logs, redacted and on the
+audit trail), so a report can be taken out before
+the diagnostics go to somebody. Whoever is given the file reads it with
+`aerie diag read FILE`, which prints it as the live report is printed and asks
+nothing of any controller. **Clear reports** deletes every one after a
 confirmation that says how many; the numbers carry on, so a bug that names
 report #3 never meets a second one. Whoever reads Controller settings reads
 the reports there; a session reads them only where its space is granted

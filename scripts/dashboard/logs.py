@@ -42,6 +42,7 @@ import product
 diag_report = None
 audit = None
 conversation_text = None    # reports.conversation: a report's conversation, for the download
+diag_log = None             # diag.log: one of the controller's logs, its lines redacted, for the download
 
 STATE = None
 paths = None              # set by server.py: paths.py, where what grows is kept
@@ -372,6 +373,12 @@ def _ci_entries():
 # the file, or a tool that reads one, checks first. A key added keeps the
 # number; a key that changed its meaning would be the next.
 DIAG_FORMAT = 1
+# The controller's own logs that ride in the download beside the report,
+# each the last lines of this start's file as aerie diag log prints them
+# (redacted, a line cut where diag.log cuts it): what a person hands over
+# is read where the live controller is not (aerie diag read FILE).
+DIAG_LOGS = ("dashboard", "boot", "docker")
+DIAG_LOG_LINES = 5000
 
 
 def download(what, principal):
@@ -385,7 +392,8 @@ def download(what, principal):
         # as they always are, and on the audit trail as a read of them
         # through the API is.
         audit(principal, "diag-download", "diagnostics", {})
-        # A zip: the report as diagnostics.json, and each conversation a
+        # A zip: the report as diagnostics.json, the controller's own logs
+        # under logs/, and each conversation a
         # report carries as its own file under conversations/, named on the
         # report, so one with a long conversation does not make the JSON a
         # file nobody can open.
@@ -399,6 +407,10 @@ def download(what, principal):
                     text = conversation_text(r.get("id"))
                     if text:
                         z.writestr(f, text)
+            for stream in DIAG_LOGS if diag_log else ():
+                got = diag_log(lines=DIAG_LOG_LINES, stream=stream)
+                if isinstance(got, dict) and not got.get("error"):
+                    z.writestr(f"logs/{stream}.log", "\n".join(got.get("lines") or []) + "\n")
         return (time.strftime(f"{product.SLUG}-diagnostics-%Y%m%d-%H%M.zip"), buf.getvalue(), "application/zip"), 200
     if what == "archive":
         data, err = archive_bytes()

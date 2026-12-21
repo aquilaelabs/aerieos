@@ -865,6 +865,14 @@ aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]
                    or the Docker manager's compose calls; this start's, or
                    the one STARTS back. Asked for by name, never in the
                    whole report, under the diagnostics' own grants
+aerie diag read FILE [--json] [SECTION...]
+aerie diag read FILE log [N] [--grep WORDS] [--file dashboard|boot|docker]
+                   the same report out of a file: the diagnostics a person
+                   downloaded from a controller (Controller settings,
+                   **Download diagnostics**) and put where a session can
+                   read it, printed as the live one is, with the logs it
+                   carries. Nothing is asked of any controller, so it needs
+                   no grant: what the file holds was redacted when it was made
 aerie report "..." [--area A] [--repro "..." --reproduces always|sometimes|once|untried]
                    a problem with AerieOS itself, from a session on any
                    space: it goes into the controller's diagnostics rather
@@ -2479,11 +2487,20 @@ logs_are_the_controllers() {
 # and an account with the debug grant behind it. Read-only; secrets are redacted
 # there, not here.
 cmd_diag() {
-    local json=0 sections=() lines="" grep="" stream="" boot=""
+    local json=0 sections=() lines="" grep="" stream="" boot="" file=""
+    # aerie diag read FILE: the same report out of an archive a person
+    # downloaded from a controller (Controller settings, Download
+    # diagnostics), with nothing asked of this one.
+    if [ "${1:-}" = read ]; then
+        file="${2:-}"
+        [ -n "$file" ] || die "aerie diag read FILE: the diagnostics a person downloaded from a controller (Controller settings, Download diagnostics)"
+        [ -f "$file" ] || die "aerie diag read: there is no file $file"
+        shift 2
+    fi
     while [ $# -gt 0 ]; do
         case "$1" in
             --json) json=1 ;;
-            -h|--help) printf 'usage: aerie diag [--json] [controller|images|settings|tunnel|doctor|nodes|plugins|jobs|errors|audit|reports]...\n       aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]\n'; return 0 ;;
+            -h|--help) printf 'usage: aerie diag [--json] [controller|images|settings|tunnel|doctor|nodes|plugins|jobs|errors|audit|reports]...\n       aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]\n       aerie diag read FILE [--json] [SECTION...|log [N] [--grep WORDS] [--file dashboard|boot|docker]]\n'; return 0 ;;
             # The log section's own (diag.log): which lines, which log, which start.
             --grep) grep="${2:-}"; [ -n "$grep" ] || die "aerie diag log --grep takes the words to look for"; shift ;;
             --file) stream="${2:-}"; [ -n "$stream" ] || die "aerie diag log --file takes dashboard, boot or docker"; shift ;;
@@ -2496,6 +2513,11 @@ cmd_diag() {
     done
     if [ -n "$lines$grep$stream$boot" ] && [[ " ${sections[*]} " != *" log "* ]]; then
         die "aerie diag: a line count, --grep, --file and -p are the log section's: aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]"
+    fi
+    if [ -n "$file" ]; then
+        AERIE_DIAG_FILE="$file" AERIE_DIAG_JSON="$json" AERIE_DIAG_LINES="$lines" AERIE_DIAG_GREP="$grep" AERIE_DIAG_STREAM="$stream" AERIE_DIAG_BOOT="$boot" \
+            python3 "$AERIE_LIB/diag.py" "${sections[@]}"
+        return
     fi
     AERIE_DIAG_JSON="$json" AERIE_DIAG_LINES="$lines" AERIE_DIAG_GREP="$grep" AERIE_DIAG_STREAM="$stream" AERIE_DIAG_BOOT="$boot" \
         api_py diag.py "${sections[@]}"

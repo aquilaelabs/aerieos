@@ -887,6 +887,14 @@ aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]
                    or the Docker manager's compose calls; this start's, or
                    the one STARTS back. Asked for by name, never in the
                    whole report, under the diagnostics' own grants
+aerie diag read FILE [--json] [SECTION...]
+aerie diag read FILE log [N] [--grep WORDS] [--file dashboard|boot|docker]
+                   the same report out of a file: the diagnostics a person
+                   downloaded from a controller (Controller settings,
+                   **Download diagnostics**) and put where a session can
+                   read it, printed as the live one is, with the logs it
+                   carries. Nothing is asked of any controller, so it needs
+                   no grant: what the file holds was redacted when it was made
 aerie report "..." [--area A] [--repro "..." --reproduces always|sometimes|once|untried]
                    a problem with AerieOS itself, from a session on any
                    space: it goes into the controller's diagnostics rather

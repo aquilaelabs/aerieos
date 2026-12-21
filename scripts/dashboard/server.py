@@ -16163,6 +16163,7 @@ def wire():
     logs.configure(state=STATE, write_json=write_json)
     give(logs,
          diag_report=lambda: diag.report(),
+         diag_log=lambda **kw: diag.log(**kw),
          audit=lambda *row: db.audit(*row),
          conversation_text=lambda rid: reports.conversation(rid))
     idle.configure(state=STATE, write_json=write_json,

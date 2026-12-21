@@ -3,14 +3,60 @@ sections or as the JSON they came as.
 
 Arguments: the sections wanted, or none for all of them. The auth header
 is bbapi's own (AERIE_AUTH_HEADER, from api_py in aerie) and AERIE_DIAG_JSON is
-"1" for the JSON.
+"1" for the JSON. With AERIE_DIAG_FILE set (aerie diag read FILE) nothing is
+asked of a controller: the report is read from the archive a person
+downloaded from one (Controller settings, Download diagnostics) and printed
+the same way.
 """
 import json
 import os
 import sys
 from say import SAY
 
-import bbapi
+
+def from_file(path, sections, opts):
+    """The report out of a downloaded archive, shaped as /api/diag answers:
+    the sections asked for (all of them with none named), and `log` from
+    the archive's logs/ where it is asked for by name. A dict with only
+    `error` where the file is not such an archive."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = set(z.namelist())
+            if "diagnostics.json" not in names:
+                return {"error": f"{path} is not a diagnostics download: it holds no diagnostics.json"}
+            rep = json.loads(z.read("diagnostics.json").decode("utf-8", "replace"))
+            if not isinstance(rep, dict) or not isinstance(rep.get("format"), int):
+                return {"error": f"{path}'s diagnostics.json is not a report"}
+            if rep["format"] > 1:
+                return {"error": f"{path} was written in format {rep['format']}, which this aerie does not read: a newer AerieOS wrote it"}
+            held = [k for k in rep if k not in ("format", "at")]
+            kept = sorted(n[5:-4] for n in names if n.startswith("logs/") and n.endswith(".log"))
+            unknown = [x for x in sections if x != "log" and x not in held]
+            if unknown:
+                return {"error": f"no section {', '.join(unknown)} in {path}: it holds {', '.join(held + (['log'] if kept else []))}"}
+            out = {"at": rep.get("at")}
+            for k in (sections or held):
+                if k != "log":
+                    out[k] = rep[k]
+            if "log" in sections:
+                stream = opts.get("stream") or "dashboard"
+                if opts.get("boot"):
+                    return {"error": "a download holds the start it was taken in: an earlier start's log is not in it"}
+                if stream not in kept:
+                    return {"error": f"no log called {stream[:40]} in {path}: it holds {', '.join(kept) or 'none'}"}
+                try:
+                    n = max(1, int(opts.get("lines") or 300))
+                except ValueError:
+                    return {"error": "lines is a number"}
+                want = " ".join(str(opts.get("grep") or "").split())
+                lines = [x for x in z.read(f"logs/{stream}.log").decode("utf-8", "replace").split("\n") if x]
+                if want:
+                    lines = [x for x in lines if want.lower() in x.lower()]
+                out["log"] = {"file": f"{stream}.log", "written": "when the download was taken", "grep": want, "lines": lines[-n:]}
+            return out
+    except (OSError, zipfile.BadZipFile, ValueError) as e:
+        return {"error": f"{path} could not be read as a diagnostics download ({type(e).__name__})"}
 
 
 body = {"sections": sys.argv[1:]} if sys.argv[1:] else {}
@@ -19,7 +65,11 @@ body = {"sections": sys.argv[1:]} if sys.argv[1:] else {}
 for key, env in (("lines", "AERIE_DIAG_LINES"), ("grep", "AERIE_DIAG_GREP"), ("stream", "AERIE_DIAG_STREAM"), ("boot", "AERIE_DIAG_BOOT")):
     if os.environ.get(env):
         body[key] = os.environ[env]
-d = bbapi.call("/api/diag", body, timeout=60)
+if os.environ.get("AERIE_DIAG_FILE"):
+    d = from_file(os.environ["AERIE_DIAG_FILE"], sys.argv[1:], body)
+else:
+    import bbapi
+    d = bbapi.call("/api/diag", body, timeout=60)
 if d.get("error") and len(d) == 1:
     sys.exit(f"{SAY} ERROR: {d['error']}")
 if os.environ["AERIE_DIAG_JSON"] == "1":
@@ -34,6 +84,9 @@ def head(t):
 
 for name, v in d.items():
     if name == "at":
+        if os.environ.get("AERIE_DIAG_FILE") and v:
+            import time
+            print(f"read from {os.environ['AERIE_DIAG_FILE']}, taken {time.strftime('%d %b %Y %H:%M', time.localtime(v))}: the times below are as they were then")
         continue
     head(name)
     if isinstance(v, dict) and set(v) == {"error"}:
