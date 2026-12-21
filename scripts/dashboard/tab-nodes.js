@@ -1102,7 +1102,9 @@ function nodeSessionsSection(n){
   }
   // It refused this controller's bundle, said in its own
   // words: its terminals and jobs run the aerie it had before.
-  if (!host && n.bundle_held) notes.push([`Refused this controller's bundle: ${n.bundle_held}. Its terminals and jobs run the one it had.`, "warn"]);
+  if (!host && n.bundle_held) notes.push([n.bundle_bare
+    ? `Refused this controller's bundle: ${n.bundle_held}. It has none from before, so no toolchain or coding agent installs here and no session starts: its console can allow a build nobody signed (sudo aerieos-agent unsigned on).`
+    : `Refused this controller's bundle: ${n.bundle_held}. Its terminals and jobs run the one it had.`, "warn"]);
   const body = `<div class="field">${facts}${notes.map(([x, c]) => `<div class="sub ${c}">${esc(x)}</div>`).join("")}</div>
     ${nodeSessSettings(n)}
     <div class="ndactions">

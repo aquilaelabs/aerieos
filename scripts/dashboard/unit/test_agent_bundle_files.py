@@ -552,6 +552,7 @@ class Fetched(FetchWorld):
         self.a.hello_at = 5
         self.a.bundle(None, None)
         self.assertEqual(refused["digest"], bad, "the digest it refused")
+        self.assertNotIn("bare", refused, "it goes on with the bundle it had")
         # What was wrong, as one phrase: which keys this node takes and
         # what its console can do stay in the job's log and this node's.
         self.assertEqual(refused["why"], "scripts/lib/login-list.py is changed: its bytes are not the ones the release signed")
@@ -568,6 +569,26 @@ class Fetched(FetchWorld):
         self.a.bundle_named = "sha256:" + sha(self.serving)
         self.assertTrue(self.a.bundle(None, None))
         self.assertEqual((refused, self.a.hello_at), ({}, 0))
+
+    def test_a_node_with_no_bundle_from_before_reports_itself_bare(self):
+        refused = self.agent.REFUSED
+        bad = self.tampered()
+        self.assertEqual(self.a.bundle(None, None), "", "a clean machine: nothing to go on with")
+        self.assertEqual((refused["digest"], refused.get("bare")), (bad, True))
+        # Answered from memory, it is still bare.
+        self.a.bundle_named = bad
+        self.assertEqual(self.a.bundle(None, None), "")
+        self.assertIs(refused.get("bare"), True)
+        # A bundle taken, then the bad one again: refused, and no longer bare.
+        self.serve(FILES)
+        self.a.bundle_named = "sha256:" + sha(self.serving)
+        self.assertTrue(self.a.bundle(None, None))
+        self.assertEqual(refused, {})
+        again = self.tampered()
+        self.a.bundle_named = again
+        self.assertTrue(self.a.bundle(None, None))
+        self.assertEqual(refused["digest"], again)
+        self.assertNotIn("bare", refused)
 
     def test_the_report_is_cleared_when_the_trust_changes_and_the_bundle_is_then_taken(self):
         refused = self.agent.REFUSED

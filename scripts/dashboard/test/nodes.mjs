@@ -2909,6 +2909,14 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   ok(heldNote && heldNote.note === "Refused this controller's bundle: scripts/aerie is changed: its bytes are not the ones the release signed. Its terminals and jobs run the one it had."
      && !heldNote.plain,
      `the node's Sessions section says it refused the bundle, what was wrong, and that it runs the one it had, and says nothing without the refusal (${heldNote?.note})`);
+  // One with no bundle from before runs nothing: said in place of that.
+  const bareNote = await page.evaluate(id => { const n = nodesList.find(x => x.id === id); if (!n) return null;
+    const d = document.createElement('div');
+    d.innerHTML = nodeSessionsSection({ ...n, config: { ...(n.config || {}), host_only: false }, bundle_held: 'the controller sent no signature with it', bundle_bare: 'box refused' });
+    return [...d.querySelectorAll('.sub.warn')].map(e => e.textContent).find(t => /Refused this controller's bundle/.test(t)) || ''; }, minted.id);
+  ok(/the controller sent no signature with it\. It has none from before, so no toolchain or coding agent installs here and no session starts: its console can allow a build nobody signed/.test(bareNote || '')
+     && !/run the one it had/.test(bareNote || ''),
+     `...and one with no bundle from before is said to install nothing and start no session, with what its console can do (${bareNote})`);
   // A node that would refuse this build (it checks signatures, this build is
   // unsigned) is not told to press Update agent: the row says what
   // keeps it, once, and the button is dead; the Updates fact says only what
@@ -2997,6 +3005,15 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   ok(/Nothing installs here until it is/.test(await page.$eval('.doc .librarytab .libstale', e => e.textContent))
      && await page.$eval('.doc .librarytab [data-libcheck]', b => b.disabled),
      'the Library says so too over its cards, its Check held, and the server installs nothing onto a node that is behind');
+  // A node that refused the bundle and has none: the Library says it over its cards.
+  const bareLib = await page.evaluate(id => { const n = nodesList.find(x => x.id === id);
+    n.bundle_bare = "agentbox refused this controller's bundle (the controller sent no signature with it) and has none from before, so no toolchain or coding agent installs there and no session starts";
+    readMoved('library'); drawPanes();
+    const out = document.querySelector('.doc .librarytab .libbare')?.textContent || '';
+    delete n.bundle_bare; readMoved('library'); drawPanes();
+    return { out, after: !!document.querySelector('.doc .librarytab .libbare') }; }, minted.id);
+  ok(/^Agentbox refused this controller's bundle .* has none from before, so no toolchain or coding agent installs there and no session starts\.$/.test(bareLib.out) && !bareLib.after,
+     `...and one that refused the bundle with none from before is said over the cards, only while it is so (${bareLib.out.slice(0, 80)})`);
   // Its own update is the way out and is never held.
   const upd = await napi('/api/v1/nodes', { action: 'update-agent', id: minted.id });
   const uj = upd.job ? await napi(`/api/v1/jobs?id=${upd.job}`) : null;

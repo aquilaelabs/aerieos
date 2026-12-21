@@ -559,10 +559,11 @@ class WorkspaceMixin:
         if was and named and was["digest"] == named and was["trust"] == trusts:
             # Still said to the controller, which may have named another
             # bundle in between and come back to this one.
-            self._refusal_reported(was["digest"], was.get("cause") or was["why"])
             if job:
                 job.say(was["why"] + "\n")
-            return self._bundle_before(bbdir, job.say if job else None)
+            before = self._bundle_before(bbdir, job.say if job else None)
+            self._refusal_reported(was["digest"], was.get("cause") or was["why"], bare=not before)
+            return before
         # The tar lands where only root writes when this agent is root: a
         # path in the job's store is the job's to replace with a symlink.
         root = os.geteuid() == 0
@@ -603,8 +604,8 @@ class WorkspaceMixin:
             # this job's log and this node's own.
             cause = getattr(said, "cause", "") or said
             self.bundle_refused = {"digest": digest, "trust": trusts, "why": str(said), "cause": cause}
-            self._refusal_reported(digest, cause)
             before = self._bundle_before(bbdir, say)
+            self._refusal_reported(digest, cause, bare=not before)
             if before and not self.session_digest:
                 # What the terminals run is said to the controller by its
                 # digest. The one before is known here by its folder, the
@@ -649,24 +650,24 @@ class WorkspaceMixin:
         self.session_digest = digest
         return into
 
-    def _refusal_reported(self, digest, said):
+    def _refusal_reported(self, digest, said, bare=False):
         """What the census says of a refused bundle (REFUSED), kept in step:
         the digest and what was wrong with it as one phrase (a Refusal's
         cause; any other words without their leading "refused: "), bounded,
         with nothing of which keys this node takes; nothing once a bundle
-        is taken. A change is told with a hello now and not at the next
+        is taken. `bare` where this node has no bundle from before to go
+        on with: no toolchain or coding agent installs here then and no session starts, and the controller
+        says so before a person presses. A change is told with a hello now and not at the next
         one, up to ten minutes on: the controller says it to a person from
         the census."""
         why = said[len("refused: "):] if said.startswith("refused: ") else said
         if len(why) > REFUSED_MOST:
             why = why[:REFUSED_MOST - 1].rstrip() + "…"
-        now = {"digest": digest, "why": why} if digest else {}
+        now = {"digest": digest, "why": why, **({"bare": True} if bare else {})} if digest else {}
         if now == REFUSED:
             return
-        if now:
-            REFUSED.update(now)
-        else:
-            REFUSED.clear()
+        REFUSED.clear()
+        REFUSED.update(now)
         hello_again(self, "the controller's bundle was refused here" if now else "the controller's bundle is taken now")
 
     @staticmethod

@@ -2482,6 +2482,11 @@ def node_job(principal, nid, action, names, driver="", end=None):
     added = []
     if action not in ("install", "remove", "sysdeps", "check"):
         return {"error": f"a node takes install, remove, sysdeps or check, not {action!r}"}
+    # A node that refused this controller's bundle and has none from before
+    # runs no job: said here, where the job would end with a bare exit.
+    bare = nodes.bundle_bare(n)
+    if bare:
+        return {"error": bare}
     if action == "sysdeps" and not (n.get("reported") or {}).get("sandbox"):
         return {"error": f"{n['name']} was not provisioned as an AerieOS sandbox, so its "
                          "system packages are its owner's to install; the row names them"}

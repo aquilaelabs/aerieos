@@ -696,6 +696,9 @@ function renderLibraryInto(i){
   // read-only are read off it.
   const node = (nodesList || []).find(x => x.id === libNode) || {};
   const stale = nodeStale(node), pro = node.reported?.store_ro === true;
+  // A node that refused this controller's bundle and has none from before:
+  // a job there has nothing to run it.
+  const bare = node.bundle_bare || "";
   // The node is the Build group's header's, and the buttons sit on
   // the search's line under the head, so the bar carries nothing.
   d.setBar("");
@@ -733,12 +736,13 @@ function renderLibraryInto(i){
   // held recipes lack, with the one press that installs them.
   const unmet = Object.entries(lib.sysdeps?.unmet || {});
   const notes = `${stale ? `<div class="field"><div class="notice warn libstale">${esc(staleWhy(node))}. Nothing installs here until it is.</div></div>` : ""}${
+    bare ? `<div class="field"><div class="notice warn libbare">${esc(bare[0].toUpperCase() + bare.slice(1))}.</div></div>` : ""}${
     pro ? `<div class="field"><div class="notice warn libro">${esc(lib.name || "This node")}'s toolchain store is read-only to it, so nothing installs here: what is in it is what it has. Make it writable on the machine to install.</div></div>` : ""}${
     unmet.length ? `<div class="field"><div class="notice warn libsys">System packages ${esc(lib.name || "this node")} lacks for what its store holds (${esc(lib.sysdeps.family || "")}): ${
       unmet.map(([r, ps]) => `${esc(r)}: ${esc(ps.join(" "))}`).join("; ")}. ${lib.sandbox && may.install
         ? `<button type="button" data-libsysdeps${stale ? " disabled" : ""} title="install these on ${esc(lib.name || "the node")} without reinstalling the toolchains">Install system packages</button>`
         : "This node's owner installs them: the agent does not administer the machine."}</div></div>` : ""}`;
-  libHold = stale ? "this node is not reporting" : pro ? "this node's store is read-only to it" : "";
+  libHold = stale ? "this node is not reporting" : pro ? "this node's store is read-only to it" : bare ? "this node refused this controller's bundle and has none" : "";
   // Patched into what is there: the search being typed in keeps its
   // focus and its caret through the redraw its own key brings. A narrowing
   // whose read is out is its placeholder.

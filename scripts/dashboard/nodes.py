@@ -2384,7 +2384,8 @@ def _c_bundle_refused(c, out):
     # refuses none, and whenever what it sent names no digest.
     b = c.get("bundle_refused")
     if isinstance(b, dict) and re.fullmatch(r"sha256:[0-9a-f]{64}", str(b.get("digest") or "")):
-        out["bundle_refused"] = {"digest": b["digest"], "why": re.sub(r"[^ -~\u2026]", " ", str(b.get("why") or ""))[:600]}
+        out["bundle_refused"] = {"digest": b["digest"], "why": re.sub(r"[^ -~\u2026]", " ", str(b.get("why") or ""))[:600],
+                                 **({"bare": True} if b.get("bare") is True else {})}
 
 
 def _c_root_off(c, out):
@@ -3735,6 +3736,21 @@ def bundle_refused(n, serving=None):
     m = re.search(r"\(([^()]{1,200})\), so this node keeps", why)
     why = m.group(1) if m else why.split(", so this node keeps")[0].split(". ")[0]
     return why[:200] or "it is not signed by a key that node trusts"
+
+
+def bundle_bare(n, serving=None):
+    """Why no toolchain or coding agent installs on this node and no session
+    starts there, "" where they do:
+    it refused the bundle this controller serves (bundle_refused) and
+    reports none from before to go on with, a clean machine enrolled to a
+    build nobody signed. A job sent there ends at once with nothing to run
+    it, so the press that would queue one is refused with this, and the
+    pages say it before the press."""
+    why = bundle_refused(n, serving)
+    if not why or (((n or {}).get("reported") or {}).get("bundle_refused") or {}).get("bare") is not True:
+        return ""
+    return (f"{n.get('name') or 'this node'} refused this controller's bundle ({why}) and has none from before, "
+            "so no toolchain or coding agent installs there and no session starts: its console can allow a build nobody signed (sudo aerieos-agent unsigned on)")
 
 
 def bundle_attention():
@@ -9604,6 +9620,9 @@ def tab_view(rows, admin):
                 held = bundle_refused(n, serving)
                 if held:
                     n["bundle_held"] = held
+                    bare = bundle_bare(n, serving)
+                    if bare:
+                        n["bundle_bare"] = bare
             n["turns"] = turns_of(n)
             # What keeps it from taking this build, where it is behind and
             # would refuse it: Update agent is dead, and its row
