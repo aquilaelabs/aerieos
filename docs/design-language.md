@@ -1306,6 +1306,8 @@ A page is what a document tab was: a reading surface built by docSurface (the ba
 
 As built (step 2): a page is still a tab in the page's tab model, kept out of the strip (isToolKind), so the panes, the per-account layout and every opener work as before; its bar is the group's sub-nav (a .pseg of the tools), one button in the accent for a page that stands alone (the operator, 16 Oct: a bare word read as a different kind of page), with no close. The address is #/group, #/group/tool or #/projects/NAME, replaced on each draw and pushed on a rail press; the status read's split waits for step 3.
 
+The bare address is Home's (the operator, 21 Dec): the controller's address with no page named, come to afresh (typed, a bookmark, a link, the app's icon, a sign-in), opens Home whatever this browser last had in front, as a site's address opens its front page. A reload, a tab the browser puts back and Back keep what was in front, a document with no address included, and an address that names a page opens that page (freshVisit; test/mouse.mjs holds it).
+
 ##### the-dashboard/dock
 
 Applies to: scripts/dashboard/page-dock.js, scripts/dashboard/page-term.js; dock, terminal tab, shell

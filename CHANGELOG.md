@@ -15,6 +15,7 @@
 - First run asks only for your first node; a space and a coding agent are offered after it, and your name and email for commits are asked in New space the first time they are missing (7a1830e)
 - A space's permissions for what is the space's (Add to roadmap, File bugs, Add rules, Add to the design, Write the wiki, Make VMs, Manage Discord, Set schedules, Install a tool pack, Report AerieOS bugs) are one switch on the space; a repository sets apart only what acts on it: Fill in build and test, Run its container, Deploy to Kubernetes, signing, releases, pushing and its git host. Upgrading: nothing to do. In a space of one repository, what that repository set becomes the space's, so nothing changes. In a space of several, a repository's own setting for one of the space's is taken off and the space's stands; the Notifications page says once which went and what each was, to set on the space if it was meant. (4abcac0)
 - No setting takes effect on its tick or pick any more: each stages behind Save and Revert. Whether a VM host's VMs may reach the LAN is set on the VMs page for that machine, in its VM host section, and the node's Features row links there; a VM's Starts with its host is in the VM's Settings… (it was Hardware…), which opens while the VM runs too; Hold the next start is a button in Advanced that an armed hold's Don't hold it takes back; the release channel, a node's Version check, the key store's Unlock for and the terminal's look each have their own Save and Revert (bf5bd32)
+- The controller's address with no page named opens Home when you come to it afresh (typed, a bookmark, the app's icon), where it opened whatever this browser last had in front. A reload and Back still land where you were, and an address that names a page opens that page (33c99ac)
 
 ### Removed
 
@@ -71,6 +72,7 @@
 - VM host on a machine started from the USB edition says it waits for the machine's system pool, with a link to the Storage page, where Install failed with a bare exit 1 (1753499)
 - A new node that refused a controller build nobody signed says so before anything is pressed: the Library says over its cards that no toolchain or coding agent installs there and no session starts, with what the node's console can do, and Install is dead, where the install was queued, ended with a bare exit 69 and the card went on offering Install (bbd1c30)
 - Install on a catalog entry's card in the Library installs it on the node in one press: the dialog that says what it is reads Install on the node's name, where the press only added it and the card went on saying Install for a second press and a second dialog (5943524)
+- A node's page opened from a row that names a node just enrolled opens that node, where it could open the node this browser had picked before (d0953b3)
 
 ### Upgrading
 
