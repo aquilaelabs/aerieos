@@ -4040,6 +4040,13 @@ def trace_note(handler, ms=0, cpu=0, parts=None):
 _trace_said = []
 
 
+def sync_trace(req):
+    """What the trace says beside a node's sync call: its action and the
+    tree it is for, each only where it is a plain word."""
+    return "&".join(f"{k}={v}" for k, v in (("action", req.get("action")), ("project", req.get("project")))
+                    if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9._/-]{1,80}", v))
+
+
 def trace_since(since):
     now = time.time()
     with _trace_lock:
@@ -11388,6 +11395,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return None
             return self._json(*got)
+        if verb == "sync":
+            # Which of its actions and for which tree, beside the request in
+            # the trace: a node asking twice a second read as one line that
+            # named neither.
+            self.trace_extra = sync_trace(req)
         return self._json(*channel.verb(verb, auth, req, addr))
 
     def _device(self):
