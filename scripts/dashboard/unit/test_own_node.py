@@ -54,9 +54,26 @@ class OwnRow(unittest.TestCase):
 
     def test_there_is_one(self):
         self.assertEqual(mint(self.state, "nas", "--own").returncode, 0)
+        # Enrolled, the machine is a node: a second is refused.
+        self.nodes.configure(state=self.state)
+        self.nodes._exec("UPDATE nodes SET state = 'online' WHERE id = ?", (self.row("nas")["id"],))
         again = mint(self.state, "nas2", "--own")
         self.assertNotEqual(again.returncode, 0)
         self.assertIn("own machine is a node already", again.stderr)
+
+    def test_a_first_try_that_did_not_finish_is_tried_again_on_its_row(self):
+        first = mint(self.state, "nas", "--own")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        was = self.row("nas")["id"]
+        again = mint(self.state, "nas", "--own")
+        self.assertEqual(again.returncode, 0, again.stderr)
+        tok = again.stdout.strip().splitlines()[0]
+        self.assertTrue(tok.startswith("bbe_"))
+        self.assertNotEqual(tok, first.stdout.strip().splitlines()[0], "a new token, the first one revoked")
+        rows = [n for n in self.nodes.node_list(all=True) if self.nodes.own_machine(n)]
+        self.assertEqual([n["id"] for n in rows], [was], "the same row, and no second")
+        self.assertTrue(rows[0]["config"]["own"])
+        self.assertEqual(rows[0]["capabilities"], ["package-build"])
 
     def test_its_session_network_stays_on_and_it_hosts_no_containers(self):
         mint(self.state, "nas", "--own")

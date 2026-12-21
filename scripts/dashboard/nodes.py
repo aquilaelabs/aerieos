@@ -1284,9 +1284,18 @@ def enroll_mint(principal, name, capabilities=None, user="bb", tunnel=None, host
         return {"error": NODE_NAME_SAID}
     caps = [c for c in (capabilities or CAPABILITIES) if c in CAPABILITIES]
     if own and not existing:
-        if any(own_machine(o) and o.get("state") != "retired" for o in node_list()):
+        mine = next((o for o in node_list() if own_machine(o) and o.get("state") != "retired"), None)
+        # Its row still waiting is an enrollment that did not finish (the
+        # controller restarting under the machine's first boot): the row
+        # is given a new token, where every later try of that boot was
+        # refused and the machine never became a node until a person ran
+        # the script from its row.
+        if mine and mine.get("state") == "pending":
+            existing = mine["id"]
+        elif mine:
             return {"error": "this controller's own machine is a node already: Enroll script on its row runs it again"}
-        caps, host_only, nginx, tunnel, door = ["package-build"], False, False, None, None
+        else:
+            caps, host_only, nginx, tunnel, door = ["package-build"], False, False, None, None
     user = re.sub(r"[^a-z0-9_-]", "", (user or "bb").lower())[:32] or "bb"
     if existing:
         n = node(existing)
