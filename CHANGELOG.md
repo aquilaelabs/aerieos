@@ -67,6 +67,8 @@
 - Copying or moving a container onto or off the controller's own machine carries its data: packing, unpacking and a rename there were refused, since that machine's agent runs Docker alone and the steps came as programs. They are the agent's own now (agent 0.9.625). (6ba0bc2)
 - A snapshot schedule takes its snapshots: every scheduled one was refused on the machine, since its job named no action. Snapshot now was not affected. (d8a5402)
 - Other disks and shares: a mount or a backup saved on the Storage page reaches the machine at once (it could take ten minutes), another machine's SMB share can be mounted (the helper for it was never installed; Shares brings it, and a share saved brings it to a machine that already has Shares), and a backup copy set to also go to a disk or share lands there, where it was refused (3783237)
+- A machine started from the USB edition whose first try at enrolling itself did not finish tries again on the row it made, where every later try of that boot was refused and the machine stayed no node until the script was run from its row (1ddc0fe)
+- VM host on a machine started from the USB edition says it waits for the machine's system pool, with a link to the Storage page, where Install failed with a bare exit 1 (1753499)
 
 ### Upgrading
 
