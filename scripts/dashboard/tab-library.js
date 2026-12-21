@@ -910,7 +910,20 @@ async function libAct(b, act, kind, name){
   // Add, Edit and Update a pin open the pack's dialog once the store's rows
   // are read, which is a round trip where they are not held: awaited, so
   // the press wears its ring until the dialog is up (pressHold).
-  if (act === "add"){ await libWithToolchains(() => tpOpenCatalog({...r.catalog, name: r.name, tier: r.tier, about: r.about, platforms: r.platforms})); return; }
+  // (its dialog's press installs it on this node too, where there is one to
+  // install on: the card's word is Install, and one press is one install)
+  if (act === "add"){
+    const node = libNode, on = (nodesList || []).find(x => x.id === node)?.name || lib?.name || "";
+    const then = node && r.kind !== "app" ? async () => {
+      if (libNode !== node) return;
+      await libWithToolchains(() => {});
+      await tcOn(node);
+      await tcAct("install", [r.name], {asked: true, ...(tcBehind() ? {now: () => libQueuedNow(kind, name)} : {})});
+      await libReload();
+    } : null;
+    await libWithToolchains(() => tpOpenCatalog({...r.catalog, name: r.name, tier: r.tier, about: r.about, platforms: r.platforms}, {then, on}));
+    return;
+  }
   // (on the pin the catalog serves, where the row knows a newer one: the
   // dialog's own copy of the index may be from before it moved)
   if (act === "edit"){ await libWithToolchains(() => tpOpen(r.name, r.repin || undefined)); return; }

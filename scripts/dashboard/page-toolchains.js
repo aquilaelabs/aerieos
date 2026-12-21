@@ -613,7 +613,7 @@ function tpModalHtml(){
   const add = offer ? `<button type="button" class="primary" data-tpadd${f.busy && f.busy !== "add" ? " disabled" : ""}${runAttr(f.busy === "add", fresh ? "Adding" : "Updating")}>${
     // A pack already kept takes a newer manifest here, never a program on
     // a node: the press says so, as the card's does.
-    fresh && !seen?.kept ? "Add" : "Manifest update"}</button>` : "";
+    fresh && !seen?.kept ? (f.then ? `Install${f.on ? ` on ${esc(f.on)}` : ""}` : "Add") : "Manifest update"}</button>` : "";
   const rm = p ? `<button type="button" class="danger" data-tprm="${esc(p.name)}">Remove</button>` : "";
   // What it is, in its own word: a coding agent is never called a pack.
   const what = p?.pack.kind === "agent" ? "a coding agent" : p?.pack.kind === "toolchain" ? "a toolchain" : "a tool pack";
@@ -693,9 +693,12 @@ function tpBuildOpen(){
   m.querySelector("[data-pbhost] input")?.focus();
 }
 
-function tpOpenCatalog(entry){
+// `then`: where the press was Install on a node's card, what installs it
+// there once it is added, and the node's name for the button: one press and
+// one dialog, where the card went on saying Install after the Add.
+function tpOpenCatalog(entry, {then = null, on = ""} = {}){
   tpEdit = "";
-  tpForm = {...TP_BLANK(), url: entry.url, catalog: entry};
+  tpForm = {...TP_BLANK(), url: entry.url, catalog: entry, then, on};
   tpDraw(true);
   tpLook();
 }
@@ -904,6 +907,9 @@ function tpDraw(first){
                                                 ...(tpForm.catalog ? {sha256: tpForm.catalog.sha256, path: tpForm.catalog.path || ""}
                                                     : tpForm.seen?.path ? {path: tpForm.seen.path} : {})});
     if (j.error){ tpForm.busy = ""; tpForm.error = j.error; tpDraw(); return; }
+    // Asked for from a node's card: added, it goes on to that node.
+    const then = !j.replaced && tpForm.then;
+    if (then){ tpClose(); await then(); return; }
     notify(j.unchanged ? `${j.pack.name}: nothing changed, so it is kept as it was`
          : j.replaced ? `${j.pack.name} updated: where it is installed, uninstall it and install it again to take the new version`
          : `${j.pack.name} added: install it below like any toolchain`);
