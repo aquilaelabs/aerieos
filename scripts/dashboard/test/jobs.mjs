@@ -177,6 +177,9 @@ await section("The tab at a glance", async () => {
   ok(logRow, `a job this file queued is on the tab with a log to unfold (${ids.length} queued)`);
   await logRow.b.click();
   await page.waitForSelector(`.jobstab .jbrow[data-job="${logRow.id}"] .jblog`, { timeout: 10000 });
+  // The log is read after the row opens: wait for its words, not only its box.
+  await page.waitForFunction(id => (document.querySelector(`.jobstab .jbrow[data-job="${id}"] .jblog`)?.textContent || '').trim().length > 0,
+    logRow.id, { timeout: 15000 }).catch(() => {});
   const log = await page.$eval(`.jobstab .jbrow[data-job="${logRow.id}"] .jblog`, e => e.textContent);
   ok(/placed on local|hi from local/.test(log), `a press on the row unfolds what the job wrote (${log.trim().slice(0, 40)})`);
   // The row is what opens (rows-you-open): no Log button, the
