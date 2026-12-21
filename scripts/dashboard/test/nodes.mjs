@@ -3436,7 +3436,7 @@ await section("Enroll node asks its questions and answers with one script", asyn
   ok(part('FAMILY') === readFileSync(`${REPO}/nodes/families/deb.sh`, 'utf8') && /base64 -d > "\$dir\/provision-family\.sh"/.test(script),
      'the script carries the picked system\'s provisioner family beside the core');
   const run = script.split('\n').find(l => l.startsWith('bash "$dir/provision-linux.sh"')) || '';
-  ok(/--controller '[^']*192\.168\.1\.16:7680' --token-file "\$dir\/token"/.test(run) && !/bbe_/.test(run)
+  ok(/--controller '[^']*192\.168\.1\.77:7680' --token-file "\$dir\/token"/.test(run) && !/bbe_/.test(run)
      && /printf '%s\\n' 'bbe_[^']+' > "\$dir\/token"/.test(script) && !/wg-conf/.test(script),
      `...and runs it with the controller and the token (${run.replace(/bbe_[^']+/, 'bbe_…').slice(0, 140)})`);
   ok(!await page.$('#ndBody #ndHome'), 'on the LAN nothing at home changes, so the dialog names no rule for it');
