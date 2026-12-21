@@ -64,6 +64,8 @@
 - New container on an app whose container was removed starts from the settings it was removed with, so it finds the data it kept as its own; it started from the defaults and could fail to start, and Remove says what it keeps (e831594, 7fa3e16)
 - New container on an app in the Library ends on the Docker page, where the new row and its Build are, and the app's panel says packaged by aerie as its card does (be9908f)
 - A save on the Storage page shows at once; a snapshot schedule, the array's schedule or a backup was saved but the page went on showing it missing until it was opened again (a521966)
+- Copying or moving a container onto or off the controller's own machine carries its data: packing, unpacking and a rename there were refused, since that machine's agent runs Docker alone and the steps came as programs. They are the agent's own now (agent 0.9.625). (6ba0bc2)
+- A snapshot schedule takes its snapshots: every scheduled one was refused on the machine, since its job named no action. Snapshot now was not affected. (d8a5402)
 
 ### Upgrading
 
