@@ -230,7 +230,7 @@ class NodeState(unittest.TestCase):
         signing.set_backup_password("app", "", "a-backup-password")
         for k in ("node_of", "node_get", "node_tools", "node_refuses", "job_add"):
             self.addCleanup(setattr, signing, k, getattr(signing, k))
-        self.n = {"id": "n_1", "name": "bb-sandbox", "state": "online", "kind": "agent", "live": True}
+        self.n = {"id": "n_1", "name": "node-1", "state": "online", "kind": "agent", "live": True}
         self.have = {"jdk", "android-tools"}
         self.queued = []
         signing.node_of = lambda p: "n_1"
@@ -246,15 +246,15 @@ class NodeState(unittest.TestCase):
 
     def test_each_state_is_said(self):
         self.have = {"android-tools"}
-        self.assertEqual(self.said(), "app's node bb-sandbox has no jdk: install it on its Toolchains")
+        self.assertEqual(self.said(), "app's node node-1 has no jdk: install it on its Toolchains")
         self.assertIn("no jdk", signing.listing("app")[0]["node_why"])
-        self.assertEqual(signing.listing("app")[0]["node"], "bb-sandbox")
+        self.assertEqual(signing.listing("app")[0]["node"], "node-1")
         self.n["live"] = False
-        self.assertIn("app's node bb-sandbox is not answering", self.said())
+        self.assertIn("app's node node-1 is not answering", self.said())
         self.n["live"], self.n["state"] = True, "draining"
         self.assertIn("is draining", self.said())
         self.n["state"] = "online"
-        signing.node_refuses = lambda nid: "bb-sandbox runs agent 0.6.1 and this controller ships 0.6.2"
+        signing.node_refuses = lambda nid: "node-1 runs agent 0.6.1 and this controller ships 0.6.2"
         self.assertIn("runs agent 0.6.1", self.said())
         signing.node_of = lambda p: ""
         self.assertIn("app has no node to sign on", self.said())
@@ -264,7 +264,7 @@ class NodeState(unittest.TestCase):
         self.have = {"jdk", "android-tools"}
         self.assertEqual(signing.signer("app")[1], "")
         self.assertEqual(signing.signer("app", build_tools=True)[1],
-                         "app's node bb-sandbox has no Android SDK Build-Tools (apksigner): install them on its Toolchains")
+                         "app's node node-1 has no Android SDK Build-Tools (apksigner): install them on its Toolchains")
         # A node that has not said what its store holds is let try.
         self.have = set()
         self.assertEqual(signing.signer("app", build_tools=True)[1], "")
@@ -278,7 +278,7 @@ class NodeState(unittest.TestCase):
         signing.node_get = lambda nid: self.n
         r, st = signing.generate("app", "sideload")
         self.assertEqual(st, 409, r)
-        self.assertEqual(r["error"], "app's node bb-sandbox has no jdk: install it on its Toolchains")
+        self.assertEqual(r["error"], "app's node node-1 has no jdk: install it on its Toolchains")
 
 
 if __name__ == "__main__":

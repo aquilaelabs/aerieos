@@ -1373,7 +1373,7 @@ def _probe(argv, timeout=5):
     the status), so a binary that ABORTS on startup read as a tool that
     printed something odd, and _clean_version called that "present". The node
     then advertised a toolchain it cannot run, and the controller placed work
-    there that could only fail on arrival. Measured on bb-sandbox-redhat,
+    there that could only fail on arrival. Measured on a Rocky node,
     where the toolchain store's dotnet dies every census while the row said
     the node had .NET.
 

@@ -89,7 +89,7 @@ TimeoutStopSec=5min
 WantedBy=multi-user.target
 """
 # THE RUNNER'S SHARE OF THE MACHINE. On 22 Nov a CI run's suites, a
-# session's Gradle build and its emulator filled bb-sandbox's memory and
+# session's Gradle build and its emulator filled a node's memory and
 # swap together; the runner sat outside AerieOS's fence (the provisioner's
 # the provisioner's slice, which holds the agent, its sessions and their jobs short
 # of the machine), so the fence never acted, and the kernel killed CI
@@ -102,7 +102,7 @@ WantedBy=multi-user.target
 # slows or fails red; the node, its sessions and their network stay up. And
 # the runner goes on when a job of its own is killed for memory
 # (OOMPolicy=continue): systemd's default stops the whole unit, and this one
-# has no Restart=, so it stayed down (bb-sandbox's).
+# has no Restart=, so it stayed down (one node's did).
 # Under the slug this machine's slice has (today's on a new one).
 FENCE_SLICE = os.path.basename(names.found("/etc/systemd/system", "{slug}.slice"))
 RUNNER_MEMORY_HIGH = "50%"
@@ -374,7 +374,7 @@ class RunnersMixin:
         """Every runner kept as this agent writes it now: its .env (the node's
         toolchain and where CI logs are archived) and its unit (its share of
         the machine). _apply_runner writes both at install; a runner
-        installed before this agent knew a line ran with less (bb-sandbox's
+        installed before this agent knew a line ran with less (one node's
         .env did, and its unit, svc.sh's, held it to nothing). Rewritten
         where either differs, and the runner restarted to take them, only
         while it is idle: a restart under a running job would kill the job."""

@@ -528,7 +528,7 @@ fi
 # there that another account owns cannot be opened for writing whatever its
 # mode, so a lock a canceled CI job left as `aerie` could never be taken over
 # by a session, or the reverse, and every run died on "cannot take" until
-# somebody with that account removed it (measured on bb-sandbox, 9 Sep). A
+# somebody with that account removed it (measured on a node, 9 Sep). A
 # world-writable directory that is not sticky has no such rule: anyone can
 # overwrite or unlink the lock inside it, which is what a stale lock wants.
 LOCKDIR="${TMPDIR:-/tmp}/dashboard-test.d"
@@ -1205,7 +1205,7 @@ mkdir -p "$S"/{ws,reports,state,bin,sdk,androidsdk,devdata}
            # of these (a version bump, VERSION's first commit) does not lean
            # on the ACCOUNT's global config: the node's CI runner has none,
            # and two version tests went red there and green here for exactly
-           # that (measured on bb-sandbox's first real run of this suite).
+           # that (measured on a node's first real run of this suite).
            git -C "$d" config user.name "dashboard test" \
            && git -C "$d" config user.email "test@example.invalid"; done \
     && git -C alpha remote add origin git@github.com:owner/alpha.git \

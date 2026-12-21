@@ -2343,7 +2343,7 @@ otherwise. Put the session on the node and most of that is simply not needed.
 `aerie toolchains` on the node already answers for the node. `aerie build` is a build.
 
 It also settles a question §18 could not. The operator hit it on 4 September:
-this box's toolchain store and bb-sandbox's are **one store under two
+this box's toolchain store and one node's are **one store under two
 names**: `/sdk` here through the host's user-share layer, `/mnt/SDK` there over NFS,
 store id identical, so "the container has Flutter" and "the node has Flutter"
 were one fact, and nothing could be taken off the container without taking it

@@ -1600,7 +1600,7 @@ print(uid)`);
     // account's own, a launcher in the base home that reached its binary
     // through this account's .local is pointed at the base home's own copy
     // first, the crate cache is the account's, and Claude's updater
-    // is off. Staged the way bb-sandbox had it on 18 Sep.
+    // is off. Staged the way a node had it on 18 Sep.
     {
       const ah = join(HOMEDIR, 'users', otherUid);
       mkdirSync(join(HOMEDIR, '.gradle'), { recursive: true });

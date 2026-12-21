@@ -141,7 +141,7 @@ class GpuDriver(unittest.TestCase):
         self.assertEqual(self.read(), {"installed": "", "loaded": "580.95.05", "bound": "nvidia"})
 
     def test_an_update_built_for_the_newest_kernel_alone_is_installed_not_removed(self):
-        # bb-sandbox, 8 Oct: apt took 595.91.07's module off the running
+        # A node, 8 Oct: apt took 595.91.07's module off the running
         # kernel and put 595.99.02's on the newest one only.
         self.card("nvidia")
         self.loaded("595.91.07")

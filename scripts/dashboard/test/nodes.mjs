@@ -3126,8 +3126,8 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   await fetch(base + '/api/v1/agent/hello', { method: 'POST',
     headers: { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ census: { ...CENSUS, session: SE, mounts: [...CENSUS.mounts,
-      { path: '/devdata', source: 'nas:/mnt/user/bb-sandbox/devdata', type: 'nfs', ro: false, mounted: true,
-        real: 'nas:/mnt/user/bb-sandbox/devdata', stale: true,
+      { path: '/devdata', source: 'nas:/mnt/user/node-1/devdata', type: 'nfs', ro: false, mounted: true,
+        real: 'nas:/mnt/user/node-1/devdata', stale: true,
         error: 'mounted, but the handle is stale: the export was re-created under it on the host; re-export it there, then Apply storage here' }] },
       version: shipped.version, digest: shipped.digest }) });
   await page.evaluate(() => { nodesList = null; openNodesTab(); });
@@ -3147,7 +3147,7 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   const staleMounts = [{ path: '/mnt/old', source: 'nas:/mnt/user/old', type: 'nfs', ro: false },
                        { path: '/mnt/new2', source: 'nas:/mnt/user/new2', type: 'nfs', ro: false }];
   await napi('/api/v1/nodes', { action: 'config', id: minted.id, config: {
-    mounts: [...staleMounts, { path: '/devdata', source: 'nas:/mnt/user/bb-sandbox/devdata', type: 'nfs', ro: false }],
+    mounts: [...staleMounts, { path: '/devdata', source: 'nas:/mnt/user/node-1/devdata', type: 'nfs', ro: false }],
     stores: {}, network: { mode: 'dhcp' } } });
   await page.evaluate(async id => { await loadNodes(); delete nodesConf[id]; readMoved('nodes'); drawPanes(); }, minted.id);
   await page.waitForFunction(id => [...document.querySelectorAll(`.nodestab .ndrow[data-node="${id}"] .ndmount .ndmwhy`)]

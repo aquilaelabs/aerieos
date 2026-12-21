@@ -195,7 +195,7 @@ def _account_builds(home):
 # A project's virtual phones: each account's AVDs for it, in the
 # folder aerie emu keeps them in (~/.android/avd-projects/PROJECT), which
 # no store holds, so the emulator column read the data store's emu/ and
-# missed every one of them (bb-sandbox, 23 Oct: 20 GB of phones, none shown).
+# missed every one of them (a node, 23 Oct: 20 GB of phones, none shown).
 AVD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 UID_RE = re.compile(r"^u_[0-9a-f]{8}$")
 

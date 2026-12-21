@@ -5506,7 +5506,7 @@ def wait_for_nodes(limit=NODE_WAIT):
 
     The same race wait_for_boot closes, one step further out. An update
     restarts the controller and every agent reconnects on its own schedule
-    (bb-sandbox-redhat took over two minutes on 18 Sep), so a doctor run in
+    (a Rocky node took over two minutes on 18 Sep), so a doctor run in
     that window says "not dialing in" and "no node can run a session" about
     nodes that are fine, and keeps saying it for doctor.EVERY. Only nodes
     heard in the quarter hour before the controller went down are waited

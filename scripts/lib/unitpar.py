@@ -2,7 +2,7 @@
 """aerie tests unit, across the machine's cores.
 
 The unit tier ran as one unittest process, 1460 tests in about 155 s on
-bb-sandbox's eight cores with seven of them idle; its slowest module alone
+a node's eight cores with seven of them idle; its slowest module alone
 is under 30 s. Here each module is a unit of work: the modules are dealt,
 longest first by the seconds the last run measured, to the emptiest of N
 buckets, each bucket one process that runs its modules in turn and times

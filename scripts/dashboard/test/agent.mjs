@@ -1361,7 +1361,7 @@ print(json.dumps(sorted(os.listdir(d))))
       }
       // bb itself in the node role: a relayed verb is the controller's
       // answer and nothing else; the dispatch used to fall through and run
-      // the verb a second time locally, so `aerie bug` on bb-sandbox printed
+      // the verb a second time locally, so `aerie bug` on a node printed
       // the tracker and then died with "bugs.py is missing from this image".
       const bbOnNode = args => { try {
         return execFileSync('bash', [`${REPO}/scripts/aerie`, ...args],
@@ -2274,7 +2274,7 @@ print(json.dumps(sorted(os.listdir(d))))
       // version probe read stdout-or-stderr and dropped the status, so a
       // toolchain that aborted on launch was read as one that printed
       // something odd and went on the row as "present", which is how
-      // bb-sandbox-redhat advertised .NET while dumping core every ten
+      // a Rocky node advertised .NET while dumping core every ten
       // minutes. A tool that dies is not a tool this node has.
       {
         mkdirSync(`${PK}/swift/usr/bin`, { recursive: true });

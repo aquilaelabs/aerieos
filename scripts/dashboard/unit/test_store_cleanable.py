@@ -34,7 +34,7 @@ class Cleanable(unittest.TestCase):
 
     def test_a_retired_or_unknown_nodes_directory_and_nothing_else(self):
         roots = ["linux-x86_64", "n_aaaa1111", "n_cccc3333", "n_dddd4444", "n_eeee5555", "shared"]
-        self.nodes_ = [node("n_aaaa1111", "bb-sandbox", "n_aaaa1111", roots=roots),
+        self.nodes_ = [node("n_aaaa1111", "node-1", "n_aaaa1111", roots=roots),
                        node("n_cccc3333", "redhat", "n_cccc3333", roots=roots),
                        node("n_dddd4444", "gone", "n_dddd4444", state="retired")]
         got = {c["dir"]: c["what"] for c in toolchains.cleanable("n_aaaa1111")}
@@ -45,7 +45,7 @@ class Cleanable(unittest.TestCase):
         self.assertEqual({c["dir"] for c in toolchains.cleanable("n_cccc3333")}, set(got), "the same from any node on the share")
 
     def test_nothing_reported_offers_nothing(self):
-        self.nodes_ = [node("n_aaaa1111", "bb-sandbox", "n_aaaa1111")]
+        self.nodes_ = [node("n_aaaa1111", "node-1", "n_aaaa1111")]
         self.assertEqual(toolchains.cleanable("n_aaaa1111"), [])
 
 

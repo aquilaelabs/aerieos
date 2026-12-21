@@ -31,7 +31,7 @@ writeFileSync(`${stage}/manifest.json`,
   JSON.stringify({ manifest_version: 2, name: 'Companion', version: '0.2.0' }));
 writeFileSync(`${stage}/background.js`, 'console.log(1);');
 // python's zipfile rather than `zip`: the controller image carries zip, a
-// node running this suite (bb-sandbox) does not, and a fixture should not
+// node running this suite does not, and a fixture should not
 // decide which machines the suite runs on.
 execFileSync('python3', ['-c', `
 import sys, zipfile

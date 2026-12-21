@@ -379,7 +379,7 @@ class Job(threading.Thread):
                 # A recipe landed or left: the session environment is built
                 # from the store's layout when the session half is set up,
                 # so a session opened after this would still not find the
-                # new tool on PATH (lint-tools on bb-sandbox, measured). The
+                # new tool on PATH (lint-tools on a node, measured). The
                 # loop makes it again; tmux sessions are untouched. A check
                 # writes nothing, so nothing has moved.
                 if spec.get("action") != "check":

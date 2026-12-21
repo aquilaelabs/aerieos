@@ -2107,7 +2107,7 @@ else
 fi
 # ...and kvm, where the host exposes it. Without this the Android emulator on
 # this node runs with no hardware acceleration and is unusably slow, measured
-# on bb-sandbox, where /dev/kvm is present and root:kvm 0660, and a job as the
+# on a node, where /dev/kvm is present and root:kvm 0660, and a job as the
 # enrolled account got EACCES opening it. `aerie emu start` warns and carries on,
 # so the symptom is a boot that never finishes rather than an error naming the
 # group. Absent on a host without KVM, which is why it is conditional.
@@ -3655,7 +3655,7 @@ cmd_gpu_driver() {
                 # held the running kernel's prebuilt module, pinned to the old
                 # version with no newer build for that kernel, and refused a
                 # firmware package the new version names afresh, so apt
-                # solved nothing and the row kept offering the update (bb-sandbox,
+                # solved nothing and the row kept offering the update (a node,
                 # 8 Oct). Apt drops that kernel's module itself; the newest
                 # kernel's is the one the restart boots.
                 say "the NVIDIA driver $ver is installed; bringing it up to date"

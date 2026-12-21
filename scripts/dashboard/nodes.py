@@ -6531,7 +6531,7 @@ def store_merge(census, free, totals):
 def beat(nid):
     """The node is there, and nothing else: last_seen stamped in place, so a
     node whose loop is busy taking a census on the spot (a hello asked for
-    after a job changed the machine, a minute and more on bb-sandbox) is
+    after a job changed the machine, a minute and more on one node) is
     not read as not answering. One statement, so it
     cannot lose a hello's census written beside it."""
     n = node(nid)
@@ -7917,7 +7917,7 @@ def _requeue_unclaimed(node_id):
 # result before it is failed: a job whose end never came back held the
 # node's one slot for good. A lent phone's base64 screenshot did,
 # unseen because probes are not listed, and every sign and rebuild on
-# bb-sandbox queued behind it for hours while short execs went on the light
+# that node queued behind it for hours while short execs went on the light
 # lane (report #55). A job with no timeout gets the longest the agent gives
 # any kind, a build's.
 RUN_LOST_S = 300
@@ -8454,7 +8454,7 @@ def job_log(node_id, job_id, chunks, step=None):
     # (a probe forgotten once its row said finished). Refusing the post kept
     # it forever: the agent posts its log before its result and retries a
     # refused log for good, so the job never left the agent's count and every
-    # self-update on bb-sandbox failed "busy". Taken and stored
+    # self-update on that node failed "busy". Taken and stored
     # nowhere; the job is NOT told to stop (the operator: nothing is ended
     # unless it is stuck), so it runs to its own end, whose result is then
     # refused and dropped.
@@ -8630,7 +8630,7 @@ def job_result(node_id, job_id, state, exit_code=None, error="", outputs=None):
                 print(f"dashboard: nodes: measure after {job_id} skipped: {e}", file=sys.stderr, flush=True)
     # An update that installed its file is the agent this node runs from now:
     # recorded here, since the hello that says so waits on the new agent's
-    # census (a minute on bb-sandbox), and meanwhile the node still read as
+    # census (a minute on one node), and meanwhile the node still read as
     # behind, so a second update went out, was refused as busy behind the
     # first, and the bell asked for a press nothing needed (19 Oct).
     if got[0]["type"] == "self-update" and state == "succeeded":
@@ -9579,7 +9579,7 @@ def jobs_view(jid, q, mine, system=None, hidden=None):
         n = min(500, max(1, int(q.get("n", ["100"])[0])))
     except ValueError:
         n = 100
-    # A node by its id or its name: `aerie jobs --node bb-sandbox` is how a
+    # A node by its id or its name: `aerie jobs --node node-1` is how a
     # person or a session says it.
     nd = q.get("node", [""])[0] or None
     if nd and not nd.startswith("n_"):

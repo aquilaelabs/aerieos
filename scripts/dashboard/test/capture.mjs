@@ -402,7 +402,7 @@ await section("a page in every browser installed, as any device", async () => {
 });
 // This session's own token goes to the controller's origin alone. A
 // page on another host (here the same loopback under another port, as a dev
-// instance on bb-sandbox:7680 was beside the controller's :7680) is shot
+// instance on a node's :7680 was beside the controller's :7680) is shot
 // and recorded without it; the controller itself is shot with it.
 await section("B143: this session's own token goes to the controller's origin alone", async () => {
   const { spawn } = await import('node:child_process');

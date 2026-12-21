@@ -135,7 +135,7 @@ sdk_dir() { printf '%s/%s' "$(sdk_root)" "$1"; }
 # <store>/android-tools and links <store>/android/cmdline-tools/latest at
 # them, and the wrapper resolves that link PHYSICALLY, landing outside the
 # SDK tree entirely. ANDROID_HOME and ANDROID_SDK_ROOT are both set for the
-# job and both ignored; measured on bb-sandbox on 4 Sep, where the bare call
+# job and both ignored; measured on a node on 4 Sep, where the bare call
 # refused and the same call with this flag listed the store.
 #
 # That is why `aerie toolchains install android:platform-tools` failed on a node with a

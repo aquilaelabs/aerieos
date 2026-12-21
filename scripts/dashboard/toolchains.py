@@ -1357,7 +1357,7 @@ def levels_needed(nid):
     level has no image here. An image is the Emulator page's to pick,
     not a row on Toolchains: it exists at every level in several flavors,
     under names only Google's index knows (API 37 is android-37.0), and a
-    guessed id failed as a job on bb-sandbox beside the build-tools it had
+    guessed id failed as a job on a node beside the build-tools it had
     been ticked with."""
     if project_nodes is None or WORKSPACE is None:
         return {}

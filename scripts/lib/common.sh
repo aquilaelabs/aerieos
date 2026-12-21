@@ -167,7 +167,7 @@ heavy_first() {
 # jobs in. A cgroup's room is its ceiling (the lower of where it is slowed
 # and where it is killed) less what it holds, its pages cached from disk
 # left out (all but shared memory, which only swap could free), as
-# MemAvailable leaves them out. On 22 Nov a CI run on bb-sandbox counted the
+# MemAvailable leaves them out. On 22 Nov a CI run on a node counted the
 # machine's memory alone, beside a session's Gradle build and emulator, and
 # the node ran out with both sessions on it.
 # mem_ceiling_mb: the most this process could ever hold, in MB: the

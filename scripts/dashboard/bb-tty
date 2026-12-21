@@ -1455,7 +1455,7 @@ start_server_env() {
     # so on a node, once one session existed, every later one ran with
     # the environment the agent had back then: no NODE_PATH from a recipe
     # installed since, no AERIE_CI_LOG_DIR from an agent updated since,
-    # measured on bb-sandbox after the agent update that added it. Copied
+    # measured on a node after the agent update that added it. Copied
     # in before every session, minus what is one account's rather than the
     # machine's; those ride on -e below, per session, and must never sit
     # where another account's pane could inherit them.

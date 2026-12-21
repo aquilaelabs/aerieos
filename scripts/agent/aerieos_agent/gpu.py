@@ -274,7 +274,7 @@ def _gpu_driver(sys_root=None, modinfo=None, modules_root="/lib/modules", runnin
         # newest one: Ubuntu builds a new driver's module for the newest
         # kernel alone, and apt takes the old version's off the running one,
         # so the row read "removed" and the install failed while 595.99.02
-        # sat ready for the restart (bb-sandbox, 8 Oct). The newest kernel
+        # sat ready for the restart (a node, 8 Oct). The newest kernel
         # is the one a restart boots.
         running = running if running is not None else os.uname().release
         try:

@@ -1343,24 +1343,24 @@ const narrowRows = await page.evaluate(() => {
 });
 ok(narrowRows.over <= 1 && narrowRows.lines,
    `at a phone's width a runner row wraps rather than running off the edge (${JSON.stringify(narrowRows)})`);
-rc = await runnerCard([{ node: 'bb-sandbox', live: true, installed: true,
-  listening: true, busy: false, labels: ['bb-sandbox'] }]);
-ok(/bb-sandbox/.test(rc.body) && /listening, idle/.test(rc.body),
+rc = await runnerCard([{ node: 'node-1', live: true, installed: true,
+  listening: true, busy: false, labels: ['node-1'] }]);
+ok(/node-1/.test(rc.body) && /listening, idle/.test(rc.body),
    'a listening node runner leads with the node\'s name, which is the label a workflow uses');
-rc = await runnerCard([{ node: 'bb-sandbox', live: false, installed: true,
+rc = await runnerCard([{ node: 'node-1', live: false, installed: true,
   listening: true, busy: false, labels: [] }]);
 ok(/quiet/.test(rc.body) && rc.pills.some(c => /warn/.test(c)),
    '...and a runner on a node nobody has heard from lately is amber, not green');
-rc = await runnerCard([{ node: 'bb-sandbox-redhat', live: true, installed: false, listening: false,
+rc = await runnerCard([{ node: 'node-2', live: true, installed: false, listening: false,
   busy: false, labels: [], failed: { id: 'j_1', ended: 1789350000, why: "Libicu's dependencies is missing for Dotnet Core 6.0" } }]);
 ok(/install failed (?!: )\S/.test(rc.body) && /Libicu's dependencies is missing/.test(rc.body)
    && rc.pills.some(c => /\bbad\b/.test(c)) && !/not reported yet/.test(rc.body),
    `a runner install that failed says so with its reason and WHEN, in red, not as still waiting (${rc.body.slice(0, 60)})`);
-rc = await runnerCard([{ node: 'bb-sandbox-redhat', live: true, installed: true, listening: true,
+rc = await runnerCard([{ node: 'node-2', live: true, installed: true, listening: true,
   busy: false, labels: [], removing: true }]);
 ok(/removing now/.test(rc.body) && !/listening/.test(rc.body),
    '...and a runner being removed says that, ahead of the listening it was doing');
-rc = await runnerCard([{ node: 'bb-sandbox-redhat', live: true, installed: false, listening: false,
+rc = await runnerCard([{ node: 'node-2', live: true, installed: false, listening: false,
   busy: false, labels: [], installing: true }]);
 ok(/installing/.test(rc.body) && !/not reported yet/.test(rc.body),
    '...and one being installed right now says that instead');
@@ -1936,7 +1936,7 @@ ok(true, 'a dotted space name unpins too, animation and all');
 // Watched at the call rather than caught mid-flight: the tween is 170ms,
 // and a poll that evaluates in the page over CDP can take longer than that
 // on a loaded box; this passed on the controller and failed three times
-// out of four on bb-sandbox with the row rendered, motion allowed and no
+// out of four on a node with the row rendered, motion allowed and no
 // stub in the way. What is asserted is the same: the row was tweened rather
 // than snapped in.
 await page.evaluate(() => setProjectPinned('ep.silon', true));
@@ -3616,7 +3616,7 @@ await section("a project on several nodes", async () => {
     state.claude_where = {};
     // A project with no session of this account's, so its note is said.
     const p = { ...state.projects.find(x => x.name === 'alpha'), name: 'bandtest', held: '', locked_me: false, no_agent: '',
-                session_why: 'bb-sandbox-redhat was removed from the Nodes page. Pick another node in bandtest\'s settings, or enroll it again' };
+                session_why: 'node-2 was removed from the Nodes page. Pick another node in bandtest\'s settings, or enroll it again' };
     const has = h => /pband/.test(h) && /data-pnote-x/.test(h) && /was removed from the Nodes page/.test(h);
     pnoteOnShow('bandtest');
     const shown = projectNote(p, true), card = projectNote(p);
@@ -3627,7 +3627,7 @@ await section("a project on several nodes", async () => {
     pnoteOnShow('');
     pnoteOnShow('bandtest');
     // An error is red, a wait yellow.
-    const waiting = projectNote({ ...p, session_why: 'bb-sandbox is reconnecting after the controller restarted', session_waiting: true }, true);
+    const waiting = projectNote({ ...p, session_why: 'node-1 is reconnecting after the controller restarted', session_waiting: true }, true);
     return { band: has(shown), card: /pband/.test(card) ? 'band' : /pnote dim/.test(card) ? 'line' : card, away, sameVisit, back: has(projectNote(p, true)),
              red: /class="pnote bad pband"/.test(shown), yellow: /class="pnote warn pband"/.test(waiting) };
   });

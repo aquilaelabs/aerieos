@@ -1246,7 +1246,7 @@ cmd_login() {
 
 
 # The AVDs, read from their own files rather than from avdmanager, which
-# scans the whole SDK on the shared store first: 105 s on bb-sandbox for
+# scans the whole SDK on the shared store first: 105 s on a node for
 # what these .ini files say outright. The emulator reads the same
 # place, ANDROID_AVD_HOME or ~/.android/avd.
 avd_home() { printf '%s' "${ANDROID_AVD_HOME:-$HOME/.android/avd}"; }
@@ -1775,7 +1775,7 @@ cmd_emu() {
                 fi
                 # Hardware rendering that broke: an out-of-memory from
                 # glTexImage2D (0x505), a context preempted, a GLXBadContextTag.
-                # On bb-sandbox an Android 37 phone filled the card to 7.5 GB of
+                # On one node an Android 37 phone filled the card to 7.5 GB of
                 # 8 while it booted, past the 768 MB checked before it started,
                 # and died; the session that met it retried by hand in software.
                 # So once, in software, by itself.
@@ -1880,7 +1880,7 @@ cmd_emu() {
             printf 'default for `aerie emu start`: %s\n\n' "$(emu_avd)"
             # Read from the AVDs' own files, not avdmanager: it scans the
             # whole SDK on the shared store first and took 105 s on
-            # bb-sandbox to print these two lines per AVD.
+            # a node to print these two lines per AVD.
             local n any=""
             while IFS= read -r n; do
                 [ -n "$n" ] || continue
@@ -5514,7 +5514,7 @@ find_chromium() {
         # machine's: the image installs them (playwright install-deps), a
         # node gets them from the provisioner. Without them Chromium dies
         # at launch behind a Playwright stack that says "browser has been
-        # closed" (measured on bb-sandbox, libatk-1.0.so.0) so the missing
+        # closed" (measured on a node, libatk-1.0.so.0) so the missing
         # ones are named here, before the launch.
         local missing
         missing="$(ldd "$exe" 2>/dev/null | awk '/not found/{print $1}' | head -5 | tr '\n' ' ')"
@@ -5932,7 +5932,7 @@ img_file() { [ -f "$1" ] || die "no such file: $1"; }
 
 # A font file for magick to draw text with. The unpacked ImageMagick carries
 # no fonts and, given none, draws NOTHING and says nothing: an annotate that
-# succeeded with an image identical to its input, measured on bb-sandbox. So
+# succeeded with an image identical to its input, measured on a node. So
 # the file is named on every call: fontconfig's sans, then the usual files
 # under the system fonts, then the one the caller passed.
 img_font() {
