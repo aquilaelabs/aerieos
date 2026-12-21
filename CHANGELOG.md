@@ -69,6 +69,7 @@
 - Other disks and shares: a mount or a backup saved on the Storage page reaches the machine at once (it could take ten minutes), another machine's SMB share can be mounted (the helper for it was never installed; Shares brings it, and a share saved brings it to a machine that already has Shares), and a backup copy set to also go to a disk or share lands there, where it was refused (3783237)
 - A machine started from the USB edition whose first try at enrolling itself did not finish tries again on the row it made, where every later try of that boot was refused and the machine stayed no node until the script was run from its row (1ddc0fe)
 - VM host on a machine started from the USB edition says it waits for the machine's system pool, with a link to the Storage page, where Install failed with a bare exit 1 (1753499)
+- A new node that refused a controller build nobody signed says so before anything is pressed: the Library says over its cards that no toolchain or coding agent installs there and no session starts, with what the node's console can do, and Install is dead, where the install was queued, ended with a bare exit 69 and the card went on offering Install (bbd1c30)
 
 ### Upgrading
 
