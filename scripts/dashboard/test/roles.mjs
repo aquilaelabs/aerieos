@@ -378,7 +378,8 @@ await section("a built-in role's two-factor tick has a Save of its own", async (
   await owner.evaluate(() => { rolesData = null; openRolesTab(); });
   await owner.waitForSelector('.rolestab [data-rpick="admin"]', { timeout: 15000 });
   await owner.click('.rolestab [data-rpick="admin"]');
-  await owner.waitForSelector('.rolestab #rolesTf', { timeout: 15000 });
+  // The form the tab opened on has a tick too: wait for the one picked.
+  await owner.waitForFunction(() => document.querySelector('.rolestab .rhead b')?.textContent === 'Administrator' && document.querySelector('.rolestab #rolesTf'), null, { timeout: 15000 });
   const posts = [];
   const count = r => { if (r.method() === 'POST' && /\/api\/roles/.test(r.url())) posts.push(r.postData() || ''); };
   owner.on('request', count);
