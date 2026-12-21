@@ -53,6 +53,10 @@ AS = ("job", "root")
 # must have, checked here before the record and again on the node.
 SYSTEM_APPLIES = {"storage-snapshot": {"pool": str, "kind": str, "keep": int},
                   "storage-array": {"array": str}, "storage-backup": {"name": str}}
+# What a scheduled one always is, added to its config when it is queued: a
+# snapshot schedule takes one (the job also rolls back and destroys, by
+# hand alone), and the agent refuses a snapshot job that names no action.
+SYSTEM_FIXED = {"storage-snapshot": {"snapshot": "take"}}
 # How long each may run as a job: a snapshot is quick, a parity sync or
 # scrub of a large array takes hours.
 SYSTEM_TIMEOUT = {"storage-snapshot": 900, "storage-array": 86400, "storage-backup": 86400}
@@ -64,6 +68,12 @@ def system_timeout(sysj):
     if sysj.get("apply") == "storage-array" and (sysj.get("config") or {}).get("array") == "verify":
         return 172800
     return SYSTEM_TIMEOUT.get(sysj.get("apply"), 900)
+
+
+def system_config(sysj):
+    """The config a system schedule's job is queued with: what the record
+    holds and what such a job always is."""
+    return dict(sysj.get("config") or {}) | SYSTEM_FIXED.get(sysj.get("apply"), {})
 DAYS = ("Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays")
 DAY_NAMES = {d[:3].lower(): i for i, d in enumerate(DAYS)}
 MONTH_NAMES = {m.lower(): i for i, m in enumerate(calendar.month_abbr) if m}

@@ -2013,7 +2013,7 @@ def schedule_queue(s, argv, by):
         if not nodes.own_machine(n):
             return {"error": f"{n['name']} is not the controller's own machine, where the table's jobs run"}
         r = nodes.job_add(principal, {"node": nid}, "system",
-                          {"apply": s["system"]["apply"], "config": dict(s["system"].get("config") or {}),
+                          {"apply": s["system"]["apply"], "config": schedules.system_config(s["system"]),
                            "timeout": schedules.system_timeout(s["system"])})
     elif s.get("as") == "root":
         if not (n.get("reported") or {}).get("sandbox"):
