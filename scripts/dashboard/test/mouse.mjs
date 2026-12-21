@@ -175,7 +175,7 @@ ok(kept === front.was, `...and a reload keeps this browser's front tab (${kept})
 // The bare address come to afresh (typed, a bookmark, the app's icon) is
 // Home's, whatever this browser had in front; an address that names a page
 // still opens that page, and the reload above kept the front tab.
-{
+await section("the bare address is Home's", async () => {
   const base = page.url().replace(/#.*$/, '');
   await page.goto('about:blank');
   await page.goto(base, { waitUntil: 'domcontentloaded' });
@@ -189,7 +189,7 @@ ok(kept === front.was, `...and a reload keeps this browser's front tab (${kept})
   await page.waitForFunction(() => routeOf(tabOf(panes[0])) === '#/jobs', null, { timeout: 10000 }).catch(() => {});
   const named = await page.evaluate(() => routeOf(tabOf(panes[0])));
   ok(named === '#/jobs', `...and an address that names a page opens that page (${named})`);
-}
+});
 const quiet = await page.evaluate(async () => {
   const rev = myRev, other = tabs.find(t => t.id !== panes[0]).id;
   focusTab(other);
