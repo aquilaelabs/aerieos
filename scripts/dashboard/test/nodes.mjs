@@ -2025,6 +2025,12 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
       await page.waitForFunction(sel => /host-passthrough/.test(document.querySelector(sel)?.textContent || ''), VM, { timeout: 10000 });
       ok(!(await page.$(`${VM} [data-nd="feature"]`)),
          '...a machine with no /dev/kvm says why on the row and offers no Install');
+      // A stick's boot before its system pool: the row says what it waits for, with the Storage page's link.
+      await hello({ ...CENSUS, features: feats({ waits: 'pool' }) });
+      await page.evaluate(async () => { await refresh(); await loadNodes(); });
+      await page.waitForFunction(sel => /waits for this machine's system pool/.test(document.querySelector(sel)?.textContent || ''), VM, { timeout: 10000 }).catch(() => {});
+      const waits = await page.$eval(VM, e => ({ said: /waits for this machine's system pool/.test(e.textContent), link: !!e.querySelector('a.pagelink'), live: !!e.querySelector('[data-nd="feature"]') }));
+      ok(waits.said && waits.link && !waits.live, `...one started from the USB edition without its system pool says VM host waits for it, links Storage and offers no Install (${JSON.stringify(waits)})`);
       await hello({ ...CENSUS, features: feats({ installed: true }) });
       await page.evaluate(async () => { await refresh(); await loadNodes(); });
       await page.waitForFunction(sel => document.querySelector(sel + ' [data-nd="feature"]')?.textContent === 'Uninstall', VM, { timeout: 10000 });
