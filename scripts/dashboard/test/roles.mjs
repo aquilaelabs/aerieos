@@ -370,4 +370,37 @@ await section("a role's two-factor tick stages behind Save", async () => {
   await owner.close();
 });
 
+// A built-in role's areas are fixed, and its two-factor tick is still the
+// admin's to set: it has Save and Revert for that alone, and Save writes the
+// tick and nothing else (the tick once staged on a form with no Save).
+await section("a built-in role's two-factor tick has a Save of its own", async () => {
+  const owner = await pageFor(CAST[0]);
+  await owner.evaluate(() => { rolesData = null; openRolesTab(); });
+  await owner.waitForSelector('.rolestab [data-rpick="admin"]', { timeout: 15000 });
+  await owner.click('.rolestab [data-rpick="admin"]');
+  await owner.waitForSelector('.rolestab #rolesTf', { timeout: 15000 });
+  const posts = [];
+  const count = r => { if (r.method() === 'POST' && /\/api\/roles/.test(r.url())) posts.push(r.postData() || ''); };
+  owner.on('request', count);
+  const bar = () => owner.evaluate(() => ({ tick: document.querySelector('#rolesTf').checked, save: !!document.querySelector('#rolesSave') && !document.querySelector('#rolesSave').disabled,
+    revert: !!document.querySelector('#rolesRevert') && !document.querySelector('#rolesRevert').disabled }));
+  const idle = await bar();
+  await owner.click('.rolestab #rolesTf');
+  await settled(owner);
+  const staged = await bar();
+  await owner.click('.rolestab #rolesRevert');
+  await settled(owner);
+  const back = await bar();
+  await owner.click('.rolestab #rolesTf');
+  await owner.click('.rolestab #rolesSave');
+  await owner.waitForFunction(() => rolesData?.roles?.admin?.two_factor === true, null, { timeout: 15000 }).catch(() => {});
+  owner.off('request', count);
+  const kept = (await api(owner, '/api/roles')).roles?.admin?.two_factor === true;
+  await api(owner, '/api/roles', { action: 'two-factor', name: 'admin', on: false });
+  ok(!idle.tick && !idle.save && staged.tick && staged.save && staged.revert && !back.tick && !back.save && kept
+     && posts.length === 1 && /"two-factor"/.test(posts[0]),
+     `Save and Revert wake on the tick alone, and Save writes only the tick (${JSON.stringify({ idle, staged, back, kept, posts })})`);
+  await owner.close();
+});
+
 await done(browser);

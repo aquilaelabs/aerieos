@@ -319,7 +319,7 @@ function rolesRoleBody(){
   const who = r.fresh ? [] : holders(r.name);
   const pick = `<div class="rhead" data-rback><span class="shback" role="img" aria-label="Back to Roles">\u2039</span><b>${esc(r.fresh ? r.name : (d.roles[r.name]?.label || r.name))}</b>${
     r.fresh ? "" : ` <span class="dim">${who.length ? `held by ${esc(who.join(", "))}` : "held by nobody yet"}</span>`}</div>`;
-  const ro = r.builtin || !d.admin;
+  const ro = r.builtin || !d.admin, tfOnly = !!r.builtin && !!d.admin && !r.fresh;
   // A table: the area, with what Read and Write let one do
   // under its name, then its two boxes in their columns.
   const offOf = group => ro || (group === "global" && r.scope !== "global");
@@ -367,8 +367,10 @@ function rolesRoleBody(){
       r.fresh ? "" : `<div class="fcell fwide"><label class="ndcap rtwofactor"><input type="checkbox" id="rolesTf"${
         r.two_factor ? " checked" : ""}${d.admin ? "" : " disabled"}> Require two-factor sign-in of everybody holding it${
         helpIcon("each holder without an authenticator app or a passkey is sent to set one up at their next sign-in, and reaches nothing else until they have")}</label></div>`],
-      state: ro ? "" : `<span class="state">${rolesRoleDirty() ? "unsaved" : ""}</span>`,
-      foot: ro ? [] : saveVerbs({save: 'id="rolesSave"', revert: 'id="rolesRevert"', dead: !rolesRoleDirty()})})}
+      // A built-in role's areas are fixed, but its two-factor tick is the
+      // admin's to set, so it has Save and Revert for that alone.
+      state: ro && !tfOnly ? "" : `<span class="state">${rolesRoleDirty() ? "unsaved" : ""}</span>`,
+      foot: ro && !tfOnly ? [] : saveVerbs({save: 'id="rolesSave"', revert: 'id="rolesRevert"', dead: !rolesRoleDirty()})})}
     ${ro || r.fresh ? "" : `<div class="rfoot"><button type="button" class="danger" id="rolesRemove">Remove ${esc(d.roles[r.name]?.label || r.name)}</button></div>`}`);
 }
 
@@ -541,7 +543,8 @@ function wireRoles(el){
   if (rs) rs.onclick = async () => {
     busy(rs, "Saving");
     const r = rolesDraft, tfWas = !!rolesData.roles[r.name]?.two_factor;
-    let saved = await rolesAct({action: "set", name: r.name, scope: r.scope, perms: r.perms, note: r.note,
+    // A built-in role changes only its two-factor tick.
+    let saved = r.builtin ? true : await rolesAct({action: "set", name: r.name, scope: r.scope, perms: r.perms, note: r.note,
                                 only: r.scope === "global" ? r.only : {}}, `${r.name} saved`);
     if (saved && !r.fresh && r.two_factor !== tfWas)
       saved = await rolesAct({action: "two-factor", name: r.name, on: r.two_factor},
