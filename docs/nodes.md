@@ -1433,7 +1433,10 @@ before. The census reports each (`features`), and the section reads that.
 group and never by a session; it needs `/dev/kvm`, which a node that is
 itself a VM has only when its host passes virtualization through (CPU mode
 host-passthrough, nested KVM on), and without it the row says so rather
-than offering a software-emulated VM. Its remove is refused while any VM is
+than offering a software-emulated VM. On a machine started from the USB
+edition before first setup has made or adopted its system pool, where its
+VMs are kept, the row says VM host waits for that pool, with the Storage
+page's link, and offers no Install. Its remove is refused while any VM is
 there. The firewall above is the second feature, a hosting-only node's
 alone. The third is the **IOMMU**: `intel_iommu=on` or `amd_iommu=on`
 with `iommu=pt` on the kernel's command line, written as one marked block

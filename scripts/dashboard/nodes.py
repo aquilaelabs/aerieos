@@ -1924,6 +1924,9 @@ def _c_features(c, out):
                                   "libvirt": re.sub(r"[^0-9.]", "", str(vm.get("libvirt") or ""))[:20],
                                   # A kernel built without KVM (openSUSE).
                                   **({"nokvm": "kernel"} if vm.get("nokvm") == "kernel" else {}),
+                                  # A stick's boot whose system pool is
+                                  # not there yet: libvirtd waits on it.
+                                  **({"waits": "pool"} if vm.get("waits") == "pool" else {}),
                                   # A shared folder's virtiofsd, which an
                                   # install from before it did not bring.
                                   **({"virtiofs": vm["virtiofs"] is True} if "virtiofs" in vm else {})},
@@ -4564,6 +4567,9 @@ def node_feature(principal, node_id, fid, op):
     if op == "install" and fid == "vmhost" and (fe.get("vmhost") or {}).get("nokvm") == "kernel":
         return {"error": f"{n['name']}'s running kernel was built without KVM (openSUSE's minimal kernel-default-base "
                          "is one): install its full kernel (kernel-default), restart the machine, then VM host"}
+    if op == "install" and fid == "vmhost" and (fe.get("vmhost") or {}).get("waits") == "pool":
+        return {"error": f"VM host waits for {n['name']}'s system pool, where its VMs are kept: finish first setup "
+                         "(a pool made or adopted on the Storage page), then install it"}
     if op == "install" and fid == "vmhost" and not (fe.get("vmhost") or {}).get("kvm"):
         return {"error": f"{n['name']} has no /dev/kvm, so VMs would run in software, tens of times slower: on a VM, "
                          "its host passes virtualization through (CPU mode host-passthrough, nested KVM on)"}

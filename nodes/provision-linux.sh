@@ -4045,6 +4045,12 @@ feature_vmhost() {
             # No /dev/kvm is a machine that cannot run a VM at speed: a VM
             # whose host does not pass virtualization through, or a box with
             # it off in the firmware. Said, not emulated (tens of times slower).
+            # A stick's boot before its system pool: libvirtd is held until
+            # the pool is ready, so the packages' own start of it fails.
+            # Said before anything is added, where it ended as exit 1.
+            if [ -f /usr/lib/systemd/system/libvirtd.service.d/60-aerieos-stick.conf ] && [ ! -e /run/aerieos-os/system-pool-ready ]; then
+                die "VM host waits for this machine's system pool, where its VMs are kept: finish first setup (a pool made or adopted on the Storage page), then install it"
+            fi
             [ -e /dev/kvm ] || die "no /dev/kvm here, so VMs would run in software, tens of times slower. On a VM, its host must pass virtualization through: CPU mode host-passthrough (a NAS host: CPU Mode Host Passthrough; Proxmox: CPU type host) and nested KVM on in the host's kvm_intel or kvm_amd. On a machine of its own, turn VT-x or AMD-V on in its firmware"
             [ -n "$fam" ] || die "VM host is installed on the Debian, RHEL, Arch, openSUSE and Alpine families; this machine is none of them"
             pkgs="$(vmhost_pkgs "$fam")"

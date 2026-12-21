@@ -240,6 +240,11 @@ def _gpuvm_now():
             "bound": bool(drivers) and all(d == "vfio-pci" for d in drivers)}
 
 
+# What a stick's boot holds libvirtd on, and the mark its pool leaves once ready.
+STICK_HOLD = os.environ.get("AERIE_STICK_HOLD") or "/usr/lib/systemd/system/libvirtd.service.d/60-aerieos-stick.conf"
+POOL_READY = os.environ.get("AERIE_POOL_READY") or "/run/aerieos-os/system-pool-ready"
+
+
 def features_now():
     """What this machine has of each feature: installed by AerieOS
     or not (its marker, or the firewall's own file), and for a VM host what
@@ -256,9 +261,13 @@ def features_now():
                            for m in ("kvm.ko", "kvm.ko.xz", "kvm.ko.zst", "kvm.ko.gz")) \
             and not os.path.isdir("/sys/module/kvm"):
         nokvm = "kernel"
+    # A stick's boot before its system pool is there: libvirtd is held
+    # until the pool is (its VMs are kept on it), so an install now would
+    # fail at starting it. Said, so the row names the way on instead.
+    waits = "pool" if os.path.exists(STICK_HOLD) and not os.path.exists(POOL_READY) else ""
     return {
         "vmhost": {"installed": os.path.exists(os.path.join(FEATURES_DIR, "vmhost")),
-                   "kvm": kvm, **({"nokvm": nokvm} if nokvm else {}),
+                   "kvm": kvm, **({"nokvm": nokvm} if nokvm else {}), **({"waits": waits} if waits else {}),
                    "virtiofs": bool(vmhw.virtiofsd()),
                    "libvirt": _run([virsh, "--version"], timeout=10) if virsh else ""},
         "firewall": {"installed": os.path.exists(ETC + "/hosting-fw.nft")},

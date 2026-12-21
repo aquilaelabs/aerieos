@@ -810,7 +810,8 @@ function nodeFeaturesSection(n){
       "", fe ? `<div class="sub dim">nut: ${(fe.ups || {}).nut ? "here" : "not here"}</div>` : "")];
   const rows = [...ownRows, row("vmhost", "VM host", !!vm.installed,
       `Runs virtual machines here with KVM through libvirt${vm.libvirt ? ` (libvirt ${esc(vm.libvirt)})` : ""}, as the jobs account and never a session.`,
-      fe && !vm.kvm && !vm.installed ? "No /dev/kvm here, so a VM would run in software. On a VM, its host passes virtualization through: CPU mode host-passthrough and nested KVM on." : "",
+      fe && vm.waits === "pool" && !vm.installed ? `VM host waits for this machine's system pool, where its VMs are kept: finish first setup (a pool made or adopted on the ${pageLink("storage", "Storage page")}), then install it.`
+      : fe && !vm.kvm && !vm.installed ? "No /dev/kvm here, so a VM would run in software. On a VM, its host passes virtualization through: CPU mode host-passthrough and nested KVM on." : "",
       // Its settings (what its VMs may reach) are VM host's own, on the
       // VMs page for this node: this row installs and removes it.
       (vm.installed ? `<div class="sub">Its settings are on the ${pageLink("vms", "VMs page", `#/containers/vms/${encodeURIComponent(n.id)}`)}.</div>` : "")
