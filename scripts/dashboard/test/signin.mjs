@@ -316,7 +316,8 @@ await section("the Claude Code versions it is sent are those nodes", async () =>
   const auth = 'Basic ' + Buffer.from('s.user:s.user-pass-1').toString('base64');
   const up = await newPage(browser, { viewport: { width: 1280, height: 1000 },
     httpCredentials: { username: 's.user', password: 's.user-pass-1' }, extraHTTPHeaders: { Authorization: auth } });
-  await up.goto(URL);
+  // The Spaces page by its address: the bare one opens Home.
+  await up.goto(URL.replace(/\/?$/, '/') + '#/spaces');
   await ready(up);
   // A new account's first page opens the welcome panel over everything.
   await up.waitForSelector('#aboutModal:not([hidden])', { timeout: 15000 }).then(() => up.evaluate(() => closeAbout()), () => {});
