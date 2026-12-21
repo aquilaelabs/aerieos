@@ -31,9 +31,9 @@ WALK_NO_VM_HOST = WALK.replace("VM host installed and removed; ", "")
 # as the provisioner changed under them.
 SYSTEMS = [
     {"id": "ubuntu", "name": "Ubuntu 24.04 or later", "family": "deb", "ids": ["ubuntu"],
-     "vetted": "bb-sandbox and the dev pair's bb-dev-sandbox (Ubuntu 24.04 and 26.04), in daily use"},
+     "vetted": "two nodes on Ubuntu 24.04 and 26.04, in daily use"},
     {"id": "rocky", "name": "Rocky Linux 9", "family": "rhel", "ids": ["rocky"],
-     "walked": "a machine of its own on the dev pair: enroll, toolchains, storage, a synced space, a container, "
+     "walked": "a machine of its own on a test install: enroll, toolchains, storage, a synced space, a container, "
                "nginx, a Gitea runner, a shell and an agent's session"},
     {"id": "debian", "name": "Debian 12 or later", "family": "deb", "ids": ["debian", "raspbian"], "walked": WALK},
     {"id": "almalinux", "name": "AlmaLinux 9", "family": "rhel", "ids": ["almalinux"], "walked": WALK},

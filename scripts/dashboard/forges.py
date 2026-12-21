@@ -98,7 +98,7 @@ FORGES = (
      "about": "Repositories are created for you when the address names one "
               "that does not exist yet."},
     {"id": "gitea", "name": "Gitea", "host": "", "fixed": False,
-     "vetted": "2026-09-15: lab-forge.mjs against Gitea 1.24.7, and a runner registered from bb-dev-sandbox",
+     "vetted": "2026-09-15: lab-forge.mjs against Gitea 1.24.7, and a runner registered from a node",
      "user": "oauth2",
      "kind": "gitea", "nested": False, "registry": "{host}",
      "token": None, "hint": "a Gitea access token",
@@ -111,7 +111,7 @@ FORGES = (
               "your own account."},
     {"id": "forgejo", "name": "Forgejo", "host": "", "fixed": False,
      "vetted": "2026-10-13: lab-forge.mjs against the lab's Forgejo 16.0.6 (beside its Gitea, AERIE_LAB_FORGE=forgejo), "
-               "and act_runner v5.0.0 registered from bb-dev-sandbox",
+               "and act_runner v5.0.0 registered from a node",
      "user": "oauth2",
      "kind": "gitea", "nested": False, "registry": "{host}",
      "token": None, "hint": "a Forgejo access token",

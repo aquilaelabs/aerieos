@@ -225,14 +225,14 @@ await section("meeting each other", async () => {
   ok(models.every(m => m === 'sonnet'), `each person's own model on alpha is their own setting (${models.join(', ')})`);
 });
 
-// ---- found walking the dev pair ----------------------------------------------
+// ---- found walking a test install ----------------------------------------------
 // A member whose role reads Project settings and does not write them
 // (lib.mjs MEMBER) is refused the project's own settings, and keeps what is
 // their own there; the page is told, to lock them with the reason.
 // Such a member is not handed every account name by the People view.
 // A role removed is taken off every account that held it, so a role
 // made later under its name gives them nothing.
-await section("found walking the dev pair", async () => {
+await section("found walking a test install", async () => {
   const u2 = await pageFor(CAST.find(c => c.name === 'w.user2'));
   const own = await api(u2, '/api/prefs', { project: 'alpha', capture_days: 9 });
   ok(own.status === 403, `a member without Space settings is refused a space setting (${own.status} ${own.error || ''})`);

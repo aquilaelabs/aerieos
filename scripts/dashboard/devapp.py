@@ -1386,7 +1386,7 @@ def _run(argv, timeout=60, env_extra=None, sink=None, hold=None):
     # stop, restart) run there the same way, as one exec and never from a
     # kept answer: they fell through to DOCKER_HOST=ssh:// below, which on
     # an agent node is a path no controller holds a key
-    # for, so a session's aerie devapp log on the dev pair met "Host key
+    # for, so a session's aerie devapp log on a test install met "Host key
     # verification failed" from the VM.
     if sink is None and hold is None and argv[:1] == [DOCKER] \
             and len(argv) > 1 and (argv[1] in _CTL_OK | {"logs", "update"}

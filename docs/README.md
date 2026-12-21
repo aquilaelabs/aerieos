@@ -76,4 +76,3 @@ dashboard's rail.
 - [decisions.md](decisions.md): the design decisions, with their dates and reasons
 - [nodes.md](nodes.md): the design record for the controller and its nodes, from one machine at home to many
 - [users.md](users.md): the design record for accounts, roles and what each one may reach
-- [journeys.md](journeys.md): what a person does with AerieOS, walked for real rather than reasoned about

@@ -1,6 +1,6 @@
 """The image carries AerieOS's release key: the Dockerfile copies config
 files one by one, and a key the image lacked was a key no Enroll script
-carried (met on the dev pair, 10 Nov)."""
+carried (met on a test install, 10 Nov)."""
 import os
 import unittest
 

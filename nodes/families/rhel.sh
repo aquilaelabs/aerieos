@@ -4,7 +4,7 @@
 # package manager, where docker comes from, and what the packages are
 # called. The core sources this file from beside it (the enroll script
 # puts the picked system's there) and calls nothing of a distribution's
-# by name. Vetted: Rocky Linux 9.8 on the dev pair, 13 Oct 2026.
+# by name. Vetted: Rocky Linux 9.8 on a test install, 13 Oct 2026.
 FAMILY_PICKED=rhel
 FAMILY_NAME="RHEL, Rocky Linux, AlmaLinux, CentOS Stream and Fedora"
 # The os-release IDs (ID and ID_LIKE) this file is for.

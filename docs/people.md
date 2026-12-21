@@ -83,7 +83,7 @@ Storage) open on the nodes, CI runner on each runner and Clusters on each
 cluster, with Read and Write on each, every one ticked being every node,
 those added later included (a new cluster is added on Clusters Write held
 on every cluster): a
-role with New spaces to write on bb-sandbox alone lets an
+role with New spaces to write on node-1 alone lets an
 account make spaces there and nowhere else, a space made elsewhere or on
 no node being refused by name, and the account owns what it makes, so it
 holds PROJECT_owner on it. Write needs Read, and an area without Read is not shown. Terminal's

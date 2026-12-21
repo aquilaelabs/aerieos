@@ -2120,7 +2120,7 @@ button:has(> svg:only-child),a.btn:has(> svg:only-child){display:inline-flex;ali
 .tbl .thead{padding:var(--label-gap) var(--row-x);font:var(--f-note);color:var(--dim);border-bottom:var(--hair) solid var(--line)}
 .tbl .th,.tbl .td{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* A lead cell wraps between words and breaks one only when it is longer
-   than its column: anywhere cut 'nginx-bb-dev-sandbox' mid-word in a column
+   than its column: anywhere cut 'nginx-workshop-node' mid-word in a column
    that had room for it on the next line. */
 .tbl .td.lead{white-space:normal;overflow-wrap:break-word}
 .tbl .td{font:var(--f-data);color:var(--dim)}

@@ -390,7 +390,7 @@ def forget(uid):
 def _bare(host):
     """A host as a remote's URL names it: git's credential lines write a
     port's colon as %3a, and an entry kept from one never matched its
-    project's remote (192.168.1.16%3a3000 against 192.168.1.16:3000) and
+    project's remote (192.168.1.77%3a3000 against 192.168.1.77:3000) and
     read that way on the Keys page."""
     return urllib.parse.unquote(str(host or "")).lower()
 

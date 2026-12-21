@@ -770,7 +770,7 @@ ok(log.every(e => /^(claude|you)( · \S+)?$/.test(e.by)),
 // of them apart, and a session carries its account's because a session has
 // an author too. The audit on the Nodes tab has done this since accounts
 // existed, and the notebook's four logs had not.
-// This account's own is "you" and "claude", said once ("you · stencil"
+// This account's own is "you" and "claude", said once ("you · quinn"
 // named one person twice); another account's carries its name.
 ok(log.some(e => e.by === 'you') && log.some(e => e.by === 'claude') && !log.some(e => /· test$/.test(e.by)),
    '...this account\'s own said once, as you and claude');

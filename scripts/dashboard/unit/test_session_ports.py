@@ -24,7 +24,7 @@ OLD_NFT = f"""table inet {OLD}_session {{
     chain input {{
         type filter hook input priority -10; policy accept;
         tcp dport {{ 7681, 7682 }} iifname "lo" accept
-        tcp dport {{ 7681, 7682 }} ip saddr 192.168.1.16 accept
+        tcp dport {{ 7681, 7682 }} ip saddr 192.168.1.77 accept
         tcp dport {{ 7681, 7682 }} drop
     }}
 }}
@@ -43,7 +43,7 @@ class SessionPorts(unittest.TestCase):
         self.g = Fake.session_firewall_check.__globals__
         saved = {k: self.g[k] for k in ("SESSION_NFT", "NFT_BIN", "controller_ip", "_have", "_run")}
         self.addCleanup(self.g.update, saved)
-        self.g["controller_ip"] = lambda url: "192.168.1.16"
+        self.g["controller_ip"] = lambda url: "192.168.1.77"
         self.g["NFT_BIN"] = "true"
         p = mock.patch.object(os, "geteuid", return_value=0)
         p.start()
@@ -59,7 +59,7 @@ class SessionPorts(unittest.TestCase):
             text = f.read()
         self.assertEqual(text.count("tcp dport { 7684 }"), 3, text)
         self.assertNotIn("7681", text)
-        self.assertIn("ip saddr 192.168.1.16 accept", text)
+        self.assertIn("ip saddr 192.168.1.77 accept", text)
         before = os.stat(nft).st_mtime_ns
         a = Fake()
         a.session_firewall_check()
@@ -68,7 +68,7 @@ class SessionPorts(unittest.TestCase):
     def test_firewalld_trades_ttyds_rules_for_the_relays(self):
         self.g["SESSION_NFT"] = os.path.join(self.tmp, "none.nft")
         self.g["_have"] = lambda cmd: True
-        rules = "\n".join(f'rule family="ipv4" source address="192.168.1.16" port port="{p}" protocol="tcp" accept'
+        rules = "\n".join(f'rule family="ipv4" source address="192.168.1.77" port port="{p}" protocol="tcp" accept'
                           for p in (7681, 7682))
         self.g["_run"] = lambda argv, timeout=10: "running" if "--state" in argv else rules
         calls = []
@@ -77,7 +77,7 @@ class SessionPorts(unittest.TestCase):
             Fake().session_firewall_check()
         added = [a for c in calls for a in c if a.startswith("--add-rich-rule=")]
         removed = [a for c in calls for a in c if a.startswith("--remove-rich-rule=")]
-        self.assertTrue(any('port="7684"' in a and 'address="192.168.1.16"' in a for a in added), added)
+        self.assertTrue(any('port="7684"' in a and 'address="192.168.1.77"' in a for a in added), added)
         self.assertEqual(len(added), 1)
         self.assertEqual(len(removed), 2, removed)
 

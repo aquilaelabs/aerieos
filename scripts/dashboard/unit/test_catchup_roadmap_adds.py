@@ -33,16 +33,16 @@ RID, BID = "R" + "300", "B" + "9"
 
 class CatchupRoadmap(unittest.TestCase):
     def test_an_item_or_a_step_added_is_said(self):
-        for who in ("claude", "you", "claude stencil"):
+        for who in ("claude", "you", "claude quinn"):
             self.assertFalse(left_out(line("roadmap", who, "add", f" {RID}  A new plan from another session")), who)
             self.assertFalse(left_out(line("roadmap", who, "add-step", f" step 2 of {RID}  one more thing")), who)
 
     def test_an_item_that_left_is_said(self):
-        self.assertFalse(left_out(line("roadmap", "claude stencil", "done", f" {RID}  A plan")))
+        self.assertFalse(left_out(line("roadmap", "claude quinn", "done", f" {RID}  A plan")))
         self.assertFalse(left_out(line("roadmap", "you", "done-step", f" step 1 of {RID}  A step")))
 
     def test_details_and_rewording_are_left_out(self):
-        for who in ("claude", "you", "claude stencil"):
+        for who in ("claude", "you", "claude quinn"):
             self.assertTrue(left_out(line("roadmap", who, "info", f" {RID}  a page of decisions")), who)
             self.assertTrue(left_out(line("roadmap", who, "info-step", f" step 6 of {RID}  a page")), who)
             self.assertTrue(left_out(line("roadmap", who, "edit", f" {RID}  the same plan, reworded")), who)

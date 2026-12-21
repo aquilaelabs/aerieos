@@ -2615,7 +2615,7 @@ def _c_relay(c, out):
     # node made for itself, which is the only one the controller then takes
     # there (relay_of), and whether it takes a signed request once. A report
     # is kept key by key, so one not named here never reached relay_of: the
-    # first walk of this on the dev pair opened its terminal unencrypted.
+    # first walk of this on a test install opened its terminal unencrypted.
     if isinstance(c.get("relay"), dict):
         tls = str(c["relay"].get("tls") or "")
         out["relay"] = {"tls": tls if re.fullmatch(r"sha256:[0-9a-f]{64}", tls) else "",
@@ -3711,7 +3711,7 @@ def agent_stale(n):
     if mine == ours["version"]:
         # The same number and a different file: the agent moved without its
         # version constant. Said as such, since "runs 0.6.92 and ships 0.6.92"
-        # read as nonsense on a walk (docs/journeys.md, 23 Sep).
+        # read as nonsense on a walk (23 Sep).
         return f"{n['name']} runs an older build of agent {mine}: {todo}"
     return f"{n['name']} runs agent {mine} and this controller ships {ours['version']}: {todo}"
 

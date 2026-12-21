@@ -519,8 +519,8 @@ def repo_path_of(url):
 def push_holder(host, repo):
     """The project that already holds push on this repository, or "".
 
-    Keyed on the host as well as the path, because `sean/app` on GitHub and
-    `sean/app` on the Gitea in the cupboard are two repositories: mirroring
+    Keyed on the host as well as the path, because `robin/app` on GitHub and
+    `robin/app` on the Gitea in the cupboard are two repositories: mirroring
     one to the other is a reason somebody links a second project, not a
     collision to refuse.
     """

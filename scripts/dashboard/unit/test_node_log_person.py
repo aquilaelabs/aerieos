@@ -10,7 +10,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import nodes  # noqa: E402
 
-NODE = {"id": "n_1", "name": "draconis", "reported": {"stores": {"data": {"path": "/srv/data"}}}}
+NODE = {"id": "n_1", "name": "orion", "reported": {"stores": {"data": {"path": "/srv/data"}}}}
 
 
 class Log(unittest.TestCase):
@@ -31,7 +31,7 @@ class Log(unittest.TestCase):
         self.assertEqual(r.get("out"), "agent: hello\n", r)
         (principal, node_id, argv, why, light), = self.ran
         self.assertEqual((principal, node_id, light), ("user:ada", "n_1", True))
-        self.assertIn("user:ada reads draconis's agent log from its row", why)
+        self.assertIn("user:ada reads orion's agent log from its row", why)
         self.assertIn("Debug grant of their role", why)
 
     def test_the_controllers_debug_switch_still_holds_a_person(self):
@@ -49,11 +49,11 @@ class Log(unittest.TestCase):
         r = nodes.log_read_named("session:alpha", "", "n_1", "agent", 200, True, grants=("n_1",), project="alpha")
         self.assertIn("this session is not on a node", r["error"])
         r = nodes.log_read_named("session:alpha", "n_2", "n_1", "agent", 200, True, grants=(), project="alpha")
-        self.assertIn("alpha has not been granted draconis's machine logs", r["error"])
+        self.assertIn("alpha has not been granted orion's machine logs", r["error"])
         self.assertEqual(self.ran, [])
         r = nodes.log_read_named("session:alpha", "n_2", "n_1", "agent", 200, True, grants=("n_1",), project="alpha")
         self.assertEqual(r.get("out"), "agent: hello\n")
-        self.assertIn("alpha reads draconis's agent log, granted in its settings' Debug", self.ran[0][3])
+        self.assertIn("alpha reads orion's agent log, granted in its settings' Debug", self.ran[0][3])
 
 
 class Row(unittest.TestCase):

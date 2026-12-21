@@ -49,8 +49,8 @@ class Name(unittest.TestCase):
 
 
 class Script(unittest.TestCase):
-    def build(self, name, controller="http://192.168.1.16:7680"):
-        ans = es.check({"reach": "lan", "controller": "http://192.168.1.16:7680"})
+    def build(self, name, controller="http://192.168.1.77:7680"):
+        ans = es.check({"reach": "lan", "controller": "http://192.168.1.77:7680"})
         self.assertNotIn("error", ans, ans)
         ans["controller"] = controller
         return es.build(ans, name=name, user="bb", token="t", expires=1_800_000_000,
@@ -58,18 +58,18 @@ class Script(unittest.TestCase):
 
     def test_an_address_with_a_break_or_a_space_in_it_is_refused(self):
         said = "the controller's address is a URL the node dials, like http://192.168.1.10:7680"
-        for url in ("http://192.168.1.16:7680/\ntouch /tmp/x", "http://192.168.1.16\r:7680", "http://192.168.1.16:7680/a b",
-                    "http://192.168.1.16:7680/\ttab", "http://192.168.1.16:7680/\x00", "http://192.168.1.16:7680/ x"):
+        for url in ("http://192.168.1.77:7680/\ntouch /tmp/x", "http://192.168.1.77\r:7680", "http://192.168.1.77:7680/a b",
+                    "http://192.168.1.77:7680/\ttab", "http://192.168.1.77:7680/\x00", "http://192.168.1.77:7680/ x"):
             self.assertEqual(es.check({"reach": "lan", "controller": url}), {"error": said}, repr(url))
-        self.assertEqual(es.check({"reach": "lan", "controller": " http://192.168.1.16:7680/ "})["controller"], "http://192.168.1.16:7680")
+        self.assertEqual(es.check({"reach": "lan", "controller": " http://192.168.1.77:7680/ "})["controller"], "http://192.168.1.77:7680")
 
     def test_the_comment_is_one_line_whatever_the_name_and_the_address_hold(self):
         mark = os.path.join(tempfile.mkdtemp(), "ran")
         self.addCleanup(shutil.rmtree, os.path.dirname(mark), True)
-        s = self.build(f"box\ntouch {mark}\r touch {mark}", f"http://192.168.1.16:7680\ntouch {mark}")
+        s = self.build(f"box\ntouch {mark}\r touch {mark}", f"http://192.168.1.77:7680\ntouch {mark}")
         head = s.split("set -euo pipefail")[0].splitlines()
         self.assertTrue(all(ln.startswith("#") for ln in head), head)
-        self.assertIn(f"# AerieOS: enroll box touch {mark}  touch {mark} as a node of http://192.168.1.16:7680 touch {mark}.", head)
+        self.assertIn(f"# AerieOS: enroll box touch {mark}  touch {mark} as a node of http://192.168.1.77:7680 touch {mark}.", head)
         # Read by a shell as far as its comments go: nothing in them runs.
         r = subprocess.run(["bash", "-c", s.split("set -euo pipefail")[0]], capture_output=True, text=True, timeout=20, check=False)
         self.assertEqual((r.returncode, os.path.exists(mark)), (0, False), r.stderr)

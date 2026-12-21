@@ -11055,7 +11055,7 @@ class Handler(BaseHTTPRequestHandler):
             # where it is, inside its view; a job runs as the node's enrolled
             # account, outside every view and in the docker group, so a
             # session token that could queue one would read every project on
-            # the machine and be root on it. Measured on bb-dev-sandbox, 16 Sep.
+            # the machine and be root on it. Measured on a node, 16 Sep.
             # ...nor from an account without the right: the same job queued with
             # a password instead of a token is the same command in the same
             # docker group. Nothing on the page queues one for a plain user; bb
@@ -12032,7 +12032,7 @@ class Handler(BaseHTTPRequestHandler):
             # ...and one on a node its repository or its space works on or
             # hosts containers on (Also works on, set on the space's door),
             # however it got there: aerie devapp add --node, before the
-            # repository joined this space (the website on draconis, 7 Nov).
+            # repository joined this space.
             shipped_there = shipped_there or on in [n for w in (name, sess) for n in
                                                      (devapp.nodes_of(w) or []) + (prefs.get(w).get("hosts") or [])]
             if on and mine and on != mine and not shipped_there:

@@ -47,7 +47,7 @@ const seedReel = (name, at) => {
   mkdirSync(`${DIR}/ws/alpha/dist/reel/${name}`, { recursive: true });
   writeFileSync(`${DIR}/ws/alpha/dist/reel/${name}/sheet.png`, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   writeFileSync(`${DIR}/ws/alpha/dist/reel/${name}/frames.json`, JSON.stringify({
-    by: 'stencil', at, node: 'n_fixture', work: '/tmp/nowhere', frames: [{ t: 0 }, { t: 1.5 }, { t: 3 }] }));
+    by: 'quinn', at, node: 'n_fixture', work: '/tmp/nowhere', frames: [{ t: 0 }, { t: 1.5 }, { t: 3 }] }));
 };
 seedReel('walk', now - 120);
 seedReel('stale', now - 10 * 86400);
@@ -267,7 +267,7 @@ await section("the captures", async () => {
   ok(!existsSync(`${DIR}/ws/alpha/dist/reel/stale`),
      'the ten-day-old reel was swept on that read: by age, never by need');
   const walk = art.captures.find(c => c.name === 'walk'), loose = art.captures.find(c => c.name === 'loose.png');
-  ok(walk?.kind === 'reel' && walk.by === 'stencil' && walk.frames === 3 && walk.path === 'dist/reel/walk/sheet.png'
+  ok(walk?.kind === 'reel' && walk.by === 'quinn' && walk.frames === 3 && walk.path === 'dist/reel/walk/sheet.png'
      && loose?.kind === 'shot' && loose.by === '' && Math.abs(loose.at - now) < 120,
      `each says what it is, whose it is and where its picture is; one with no record goes by its file's time (${
         JSON.stringify({ walk, loose })})`);
@@ -280,7 +280,7 @@ await section("the captures", async () => {
   // By text, not by position: the one with no record goes by its file's
   // time, which is whenever this suite wrote it.
   const rows = await page.$$eval('#artCaptures .artrow', rs => rs.map(r => r.textContent.replace(/\s+/g, ' ').trim()));
-  ok(rows.length === 3 && rows.some(r => /reel walk by stencil · .* · 3 frames/.test(r)) && rows.some(r => /shot shot-1\.png by claude/.test(r))
+  ok(rows.length === 3 && rows.some(r => /reel walk by quinn · .* · 3 frames/.test(r)) && rows.some(r => /shot shot-1\.png by claude/.test(r))
      && rows.some(r => /loose\.png by nobody known/.test(r)),
      `...each row says whose it is (${rows.join(' | ')})`);
   const dl = await page.$$eval('#artCaptures .artrow a.btn', as => as.map(a => a.getAttribute('href')));

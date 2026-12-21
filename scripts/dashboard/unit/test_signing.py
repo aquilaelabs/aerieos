@@ -50,7 +50,7 @@ class Signing(unittest.TestCase):
         self.b64 = base64.b64encode(self.keystore).decode()
 
     def test_a_key_is_kept_once_keytool_reads_it(self):
-        r, st = signing.put("app", "sideload", self.b64, "s3cret-pass", by="sean")
+        r, st = signing.put("app", "sideload", self.b64, "s3cret-pass", by="robin")
         self.assertEqual(st, 200, r)
         self.assertEqual(r["key"]["alias"], "upload")
         self.assertRegex(r["key"]["sha256"], r"^([0-9A-F]{2}:){31}[0-9A-F]{2}$")
@@ -89,7 +89,7 @@ class Signing(unittest.TestCase):
         self.assertEqual(signing.remove("app", "play")[1], 404)
 
     def test_a_generated_key_and_an_app_mapped_to_it(self):
-        r, st = signing.generate("app", "sideload", "watch", by="sean")
+        r, st = signing.generate("app", "sideload", "watch", by="robin")
         self.assertEqual(st, 200, r)
         self.assertTrue(r["key"]["generated"])
         self.assertEqual(signing.generate("app", "sideload", "watch")[1], 409)
@@ -160,7 +160,7 @@ class Signing(unittest.TestCase):
         (name, data), _ = signing.backup("app", "sideload", "watch")
         signing.set_backup_password("other", "", "another-password")
         b64 = base64.b64encode(data).decode()
-        r, st = signing.import_backup("other", "", b64, filename=name, by="sean")
+        r, st = signing.import_backup("other", "", b64, filename=name, by="robin")
         self.assertEqual(st, 200, r)
         got = signing.listing("other")[0]["keys"]["watch"]["sideload"]
         self.assertEqual(got["sha256"], sha)
@@ -303,7 +303,7 @@ class Start(unittest.TestCase):
         signing.job_add = lambda pr, pl, t, spec, project="": (self.queued.append((pl, t, spec, project)) or {"ok": True, "job": "j_1"})
 
     def test_it_queues_the_job_with_no_secret_in_it(self):
-        r, st = signing.start("user:sean", "app", "dist/app-release.apk", "sideload")
+        r, st = signing.start("user:robin", "app", "dist/app-release.apk", "sideload")
         self.assertEqual(st, 200, r)
         pl, t, spec, project = self.queued[0]
         self.assertEqual((pl, t, project), ({"node": "n_1"}, "sign", "app"))
@@ -378,7 +378,7 @@ class Rotate(unittest.TestCase):
         signing.set_map("app", "com.example.phone", "default")
 
     def test_the_proof_is_kept_the_old_key_retired_and_the_apps_moved(self):
-        r, st = signing.rotate("app", "default", "watch2", by="sean")
+        r, st = signing.rotate("app", "default", "watch2", by="robin")
         self.assertEqual(st, 200, r)
         self.assertGreater(len(signing.lineage("app", "watch2")), 0)
         self.assertEqual(r["keys"]["default"]["sideload"]["retired_for"], "watch2")

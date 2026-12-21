@@ -49,7 +49,7 @@ await section("what is offered", async () => {
   const hosts = async () => (await page.evaluate(async () => (await (await fetch('/api/pubkeys')).json()))).forges || [];
   const off = await hosts();
   // Forgejo joined the proven ones on 13 Oct (lab-forge.mjs against the
-  // lab's Forgejo, a runner registered with it from bb-dev-sandbox).
+  // lab's Forgejo, a runner registered with it from a node).
   ok(off.map(f => f.name).join(', ') === 'Forgejo, Gitea, GitHub, Another git host' && off.every(f => !f.dev),
      `with unvetted features off, the hosts offered are the proven ones and the catch-all (${off.map(f => f.name).join(', ')})`);
   const refused = await postJson({ mode: 'clone', url: 'https://gitlab.com/group/thing', forge: 'gitlab', name: 'thing' });
@@ -1006,7 +1006,7 @@ out['issued'] = issued
 # A credential is filed under the host it is for. git matches a stored line on
 # the scheme and the host, so one written against the wrong server is a file it
 # reads and ignores: a token that looks stored and authenticates nothing.
-m.write_token('gitea', 'abc123def456', 'git.home.lan:3000', 'http', 'sean')
+m.write_token('gitea', 'abc123def456', 'git.home.lan:3000', 'http', 'robin')
 out['gitea_line'] = open(os.path.join(d, 'gitcreds', 'gitea')).read().strip()
 print(json.dumps(out))
 `], { encoding: 'utf8' });
@@ -1019,7 +1019,7 @@ ok(aj.opts_on_key.now === 'ssh' && aj.opts_on_key.token && aj.opts_on_key.ssh,
    'with both credentials present the dialog is offered a real choice');
 ok(aj.issued[0] === 'https://github.com/Owner/Repo.git',
    'switching to the token rewrites origin to https, with the repository still spelled the way it is spelled');
-ok(aj.gitea_line === 'http://sean:abc123def456@git.home.lan:3000',
+ok(aj.gitea_line === 'http://robin:abc123def456@git.home.lan:3000',
    'a token is filed under the host, the port and the scheme its remote uses');
 ok(aj.now_https === 'https' && aj.token_kept,
    '...and the token file it now uses is still the space\'s own');

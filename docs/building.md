@@ -391,7 +391,7 @@ choose therefore needs the **jdk** and **Android SDK Build-Tools** (with
 android-tools, which installs them) from its Library. When it cannot do the
 work, because there is no node, it is offline or its agent is behind, or a
 toolchain is missing, the Signing view and the answer say which node and
-what, for instance "alpha's node bb-sandbox has no jdk: install it from its
+what, for instance "alpha's node node-1 has no jdk: install it from its
 Library". A session never
 receives the key or a password, and is refused even the list of which keys
 exist: it signs with `aerie sign`, which runs on the space's node as a job the

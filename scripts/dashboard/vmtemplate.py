@@ -74,7 +74,7 @@ unvetted_ok = None
 
 HYPERVISORS = {
     "unraid": {
-        "label": "Unraid", "vetted": "bb-sandbox, bb-sandbox-redhat and bb-dev-sandbox were all made from it (2026-09-15)",
+        "label": "Unraid", "vetted": "three nodes were made from it (2026-09-15)",
         "file": "unraid-vm.xml", "artifact": "domain XML", "lang": "xml",
         "mac_prefix": "52:54:00", "wants": ("uuid", "mac"),
         "steps": [

@@ -52,7 +52,7 @@ class Cleanable(unittest.TestCase):
 class HelloKeepsTheListing(unittest.TestCase):
     """The hello's whitelist of a node's census keeps store_dirs.roots, which
     cleanable reads: with top, android and incomplete alone nothing was ever
-    offered (bb-dev-sandbox, 12 Oct)."""
+    offered (a node, 12 Oct)."""
 
     def test_roots_come_through(self):
         import nodes

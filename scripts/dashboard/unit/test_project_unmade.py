@@ -30,7 +30,7 @@ class Unmade(unittest.TestCase):
         self.ws = self.tmp / "ws"
         (self.ws / "alpha").mkdir(parents=True)
         write_json(self.tmp / "users.json", {"users": {
-            "sean": {"role": "owner", "uid": "u_00000001", "projects": ["*"]},
+            "robin": {"role": "owner", "uid": "u_00000001", "projects": ["*"]},
             "ada": {"role": "admin", "uid": "u_00000002", "projects": []}}})
         users.configure(state=self.tmp, write_json=write_json)
         membership.configure(state=self.tmp, write_json=write_json)

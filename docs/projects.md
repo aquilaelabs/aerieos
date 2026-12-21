@@ -371,8 +371,8 @@ ssh push through a deploy key exactly as it catches an https one, and refuses
 with a sentence rather than an auth error. Like the sibling-project rule it is
 a guardrail, not a sandbox: a shell in the container can delete it.
 
-A grant names the **host as well as the path**, because `sean/app` on GitHub
-and `sean/app` on a Gitea in the cupboard are two repositories: mirroring one
+A grant names the **host as well as the path**, because `robin/app` on GitHub
+and `robin/app` on a Gitea in the cupboard are two repositories: mirroring one
 to the other is a reason to link a second space, not a collision to refuse.
 Grants written before there was more than one host are stamped as GitHub's
 once, at startup, since nothing else could be linked when they were made.

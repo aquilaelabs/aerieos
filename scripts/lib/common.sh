@@ -276,7 +276,7 @@ sdk_store_root() {
     # store is the agent's (root's) and the jobs account writes only its
     # node's directory, so judged on the store alone a local store read as
     # unwritable and every install went under BUILDER_HOME/.sdk, scoped
-    # again, where nothing looked (Rocky Linux on the dev pair).
+    # again, where nothing looked (Rocky Linux on a test install).
     if [ -d "$root" ] && { [ -w "$root" ] || [ -w "$root/$(sdk_scope)" ]; }; then
         # /sdk is the image's own default and exists in the image whether or
         # not anybody mapped a share there, so it has to prove it is a mount

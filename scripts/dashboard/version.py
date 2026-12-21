@@ -1494,7 +1494,7 @@ def unproven_carried(project, comp):
     if not owed:
         return ""
     return ("a carried pack is not proven as it stands: " + "; ".join(f"{name} ({words})" for name, words in owed)
-            + f". Walk each on the dev pair and keep its result (tools/proof/carried.py stamp NAME RESULT.json), or name it "
+            + f". Walk each on a test install and keep its result (tools/proof/carried.py stamp NAME RESULT.json), or name it "
               f"under unproven in {PROOFS}/{proofs.SAID} with the reason, which keeps it to installs with dev features on")
 
 

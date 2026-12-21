@@ -16,7 +16,7 @@ import enrollscript as es  # noqa: E402
 import nodes  # noqa: E402
 
 def answers(**kw):
-    return {"reach": "lan", "controller": "http://192.168.1.16:7680"} | kw
+    return {"reach": "lan", "controller": "http://192.168.1.77:7680"} | kw
 
 
 def section(script, tag):
@@ -26,7 +26,7 @@ def section(script, tag):
 
 class Answers(unittest.TestCase):
     def test_the_controller_is_a_url_and_the_way_to_it_one_offered(self):
-        self.assertIn("URL", es.check(answers(controller="192.168.1.16"))["error"])
+        self.assertIn("URL", es.check(answers(controller="192.168.1.77"))["error"])
         self.assertIn("no such way", es.check(answers(reach="carrier-pigeon"))["error"])
         # A tunnel the node brings up itself is no longer one of them.
         self.assertIn("no such way", es.check(answers(reach="wireguard"))["error"])
@@ -72,7 +72,7 @@ class Script(unittest.TestCase):
         self.assertEqual(section(s, "PROVISIONER"), b"#!/usr/bin/env bash\necho provision\n")
         self.assertNotIn("wg-conf", s)
         run = next(x for x in s.splitlines() if x.startswith('bash "$dir/provision-linux.sh"'))
-        self.assertIn("--controller 'http://192.168.1.16:7680'", run)
+        self.assertIn("--controller 'http://192.168.1.77:7680'", run)
         # The token is handed over in a file of the script's own folder and
         # is on no command line: not the provisioner's, and written by the
         # shell's own printf.
@@ -158,7 +158,7 @@ class HostingFirewall(unittest.TestCase):
         return next(x for x in s.splitlines() if x.startswith('bash "$dir/provision-linux.sh"'))
 
     def test_a_feature_ticked_rides_as_its_flag(self):
-        base = {"reach": "lan", "controller": "http://192.168.1.16:7680"}
+        base = {"reach": "lan", "controller": "http://192.168.1.77:7680"}
         self.assertIn("--feature 'vmhost'", self.run_line(es.check(base | {"features": ["vmhost"]})))
         self.assertNotIn("--feature", self.run_line(es.check(base)))
         self.assertIn("no such feature", es.check(base | {"features": ["warpdrive"]})["error"])
@@ -167,7 +167,7 @@ class HostingFirewall(unittest.TestCase):
         pub = es.check({"reach": "public", "controller": "https://bb.example.com", "firewall": True})
         self.assertTrue(pub["firewall"])
         self.assertIn("--firewall", self.run_line(pub))
-        lan = {"reach": "lan", "controller": "http://192.168.1.16:7680", "firewall": True}
+        lan = {"reach": "lan", "controller": "http://192.168.1.77:7680", "firewall": True}
         self.assertFalse(es.check(lan)["firewall"])
         self.assertNotIn("--firewall", self.run_line(es.check(lan)))
         self.assertTrue(es.check(lan | {"sessions": False})["firewall"])
@@ -241,7 +241,7 @@ class Door(unittest.TestCase):
     the script until it has run and out of it after, the flags to the
     provisioner."""
     def test_the_answers_are_checked(self):
-        base = {"reach": "lan", "controller": "http://192.168.1.16:7680"}
+        base = {"reach": "lan", "controller": "http://192.168.1.77:7680"}
         self.assertIn("no such door", es.check(base | {"door": "pigeon"})["error"])
         self.assertIn("hostname of its own", es.check(base | {"door": "cloudflared", "door_secret": "tok"})["error"])
         self.assertIn("one line", es.check(base | {"door": "cloudflared", "door_host": "ssh.example.com", "door_secret": "two\nlines"})["error"])
@@ -251,7 +251,7 @@ class Door(unittest.TestCase):
                          ("cloudflared", "ssh-vps.example.com", "eyJ.tok", True))
 
     def test_the_script_carries_the_secret_until_it_has_run(self):
-        ans = es.check({"reach": "lan", "controller": "http://192.168.1.16:7680", "door": "cloudflared",
+        ans = es.check({"reach": "lan", "controller": "http://192.168.1.77:7680", "door": "cloudflared",
                         "door_host": "ssh-vps.example.com", "door_secret": "eyJ.tok", "door_close22": True})
         s = es.build(ans, name="vps", user="bb", token="bbe_x", expires=0, provisioner=b'echo "provisioned with $*"\n')
         self.assertEqual(section(s, "DOORSECRET"), b"eyJ.tok")
@@ -288,7 +288,7 @@ class Again(unittest.TestCase):
     """A node enrolling again: the script bound to its machine, with
     no secret in it, the node's own door left as it is."""
     def test_the_script_is_bound_and_carries_no_secret(self):
-        ans = es.check({"reach": "lan", "controller": "http://192.168.1.16:7680",
+        ans = es.check({"reach": "lan", "controller": "http://192.168.1.77:7680",
                         "door": "cloudflared", "door_host": "door.example.com"}, again=True)
         self.assertNotIn("error", ans)
         self.assertEqual(ans["door_secret"], "")
@@ -301,7 +301,7 @@ class Again(unittest.TestCase):
         self.assertIn("the node keeps it", s)
         self.assertIn("enroll vps again", s)
         # Without `again`, the same answers are refused for what they lack.
-        self.assertIn("one line", es.check({"reach": "lan", "controller": "http://192.168.1.16:7680",
+        self.assertIn("one line", es.check({"reach": "lan", "controller": "http://192.168.1.77:7680",
                                             "door": "cloudflared", "door_host": "door.example.com"})["error"])
 
 
@@ -365,7 +365,7 @@ class StoreFlags(unittest.TestCase):
     """A node's stores ride in a script made again for it, as the
     provisioner's flags; a first enrollment names none."""
     def test_the_nodes_stores_ride_as_flags(self):
-        ans = es.check({"reach": "lan", "controller": "http://192.168.1.16:7680", "name": "shed"}, again=True)
+        ans = es.check({"reach": "lan", "controller": "http://192.168.1.77:7680", "name": "shed"}, again=True)
         prov = b"#!/bin/sh\necho provisioner\n"
         text = es.build(ans, name="shed", user="bb", token="bbe_x", expires=1, provisioner=prov, again=True, machine="a" * 32,
                         stores={"toolchains": "/mnt/SDK/n_1", "data": "/var/lib/aerieos/data", "cache": "", "odd": "/x",

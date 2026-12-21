@@ -1,5 +1,5 @@
 // An account whose only role on a project gives Projects Read, found
-// walking the dev pair on 20 Oct: every control on the project's page that
+// walking a test install on 20 Oct: every control on the project's page that
 // would change it is dead, with the server's own reason written under it in
 // red, rather than live and refused at the press.
 // Also: Start Claude says why it is dead; New project and the trash

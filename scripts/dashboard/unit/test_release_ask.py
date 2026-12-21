@@ -25,7 +25,7 @@ class ReleaseAsk(unittest.TestCase):
 
     def test_it_names_the_tag_and_waits_on_the_projects_owner_alone(self):
         r = phone.ask_release("0.5.4 for testers", "app", "", PLAN, "u_00000002", "ada",
-                              asker_name="sean", principal="session:app")
+                              asker_name="robin", principal="session:app")
         self.assertTrue(r.get("ok"), r)
         mine = [x for x in phone.requests_open("u_00000002", False) if x["id"] == r["id"]]
         self.assertEqual(mine[0]["kind"], "release")
@@ -37,10 +37,10 @@ class ReleaseAsk(unittest.TestCase):
 
     def test_approve_runs_the_release_and_says_what_it_made(self):
         r = phone.ask_release("0.5.4 for testers", "app", "", PLAN, "u_00000002", "ada",
-                              asker_name="sean", principal="session:app")
+                              asker_name="robin", principal="session:app")
         got = phone.decide(r["id"], True, "u_00000002", name="ada", admin=False)
         self.assertTrue(got.get("ok"), got)
-        self.assertEqual(self.ran, [("app", "", "sean", "session:app")])
+        self.assertEqual(self.ran, [("app", "", "robin", "session:app")])
         out = phone.outcome(r["id"])["out"]
         self.assertIn("v0.5.4 tagged on eb9d75f and pushed", out)
         self.assertIn("releases/tag/v0.5.4", out)
@@ -48,9 +48,9 @@ class ReleaseAsk(unittest.TestCase):
     def test_a_dev_ask_runs_the_dev_release(self):
         # Approve on a --dev ask cut the plain release.
         r = phone.ask_release("the dev build", "app", "", dict(PLAN, tag="v0.5.4-dev.9"), "u_00000002", "ada",
-                              asker_name="sean", principal="session:app", dev=True)
+                              asker_name="robin", principal="session:app", dev=True)
         phone.decide(r["id"], True, "u_00000002", name="ada", admin=False)
-        self.assertEqual(self.ran, [("app", "", "sean", "session:app", "dev")])
+        self.assertEqual(self.ran, [("app", "", "robin", "session:app", "dev")])
 
     def test_deny_runs_nothing(self):
         r = phone.ask_release("0.5.4", "app", "", PLAN, "u_00000002", "ada")

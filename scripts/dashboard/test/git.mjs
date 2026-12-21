@@ -985,7 +985,7 @@ await section("step 3: the policy, and Send to Claude", async () => {
   // okays those exact lines, Deny drops it, and a line that changes is
   // asked about again. The Git view's Push asks the same in a confirm.
   const cur = git('rev-parse', '--abbrev-ref', 'HEAD');
-  writeFileSync(`${B}/secrets.env`, 'GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789ABCD\nHOME_IP=192.168.1.16\n');
+  writeFileSync(`${B}/secrets.env`, 'GITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789ABCD\nHOME_IP=192.168.1.77\n');
   git('add', 'secrets.env'); git('commit', '-q', '-m', 'with a token');
   const held = await relay(['git', 'push', 'origin', cur]);
   ok(held.status === 200 && held.held && held.code === 1 && /held: 2 lines look sensitive/.test(held.err || ''),

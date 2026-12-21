@@ -469,7 +469,7 @@ Oct)** is the same idea for the containers themselves, for a node two
 web-facing spaces share. Docker already keeps compose networks apart,
 but a container reached another space's container by the node's address
 (its published port, after Docker's DNAT) and the node's own ports, measured
-on the dev pair. The agent's keeper runs a second table,
+on a test install. The agent's keeper runs a second table,
 `aerieos_ctrnet`: forward from a compose bridge passes to its own
 bridge, the bridges of the spaces its owner reads, the controller, DNS
 and the internet, and is dropped to any other bridge and rejected to the

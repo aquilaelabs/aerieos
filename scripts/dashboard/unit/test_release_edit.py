@@ -275,7 +275,7 @@ class Ask(unittest.TestCase):
 
     def test_the_owner_reads_the_notes_whole_and_each_file(self):
         r = phone.ask_release_edit("screenshots for the page", "app", self.plan, "u_00000002", "ada",
-                                   asker_name="sean", principal="session:app")
+                                   asker_name="robin", principal="session:app")
         self.assertTrue(r.get("ok"), r)
         mine = [x for x in phone.requests_open("u_00000002", False) if x["id"] == r["id"]][0]
         self.assertEqual(mine["kind"], "release-edit")

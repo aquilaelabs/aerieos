@@ -38,7 +38,10 @@ if (!BASE || !USER || !OUT){
   process.exit(2);
 }
 const browser = await chromium.launch();
-const scrub = page => page.evaluate(() => {
+// Names a picture should not show (a machine's own, say), each drawn as a
+// stand-in: README_SHOT_HIDE=name,name.
+const HIDE = (process.env.README_SHOT_HIDE || '').split(',').map(x => x.trim()).filter(x => /^[A-Za-z0-9._-]{2,60}$/.test(x));
+const scrub = page => page.evaluate(hide => {
   const mail = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
   // Every IPv4 address becomes one of the documentation range (RFC 5737),
   // the same real address always the same example one, so a page that names
@@ -49,7 +52,7 @@ const scrub = page => page.evaluate(() => {
   // A dev instance built from its space's synced copy is stamped .dirty by
   // what the copy holds beside the commit, which is the instance's and not
   // the build's: the version is the commit's.
-  const clean = s => s.replace(mail, 'you@example.com').replace(ip, fake).replace(/bb-dev-sandbox/g, 'workshop-1')
+  const clean = s => s.replace(mail, 'you@example.com').replace(ip, fake).split('\n').map(l => hide.reduce((t, h, i) => t.split(h).join(`workshop-${i + 1}`), l)).join('\n')
     .replace(/(\d+\.\d+\.\d+-dev\.\d+\+[0-9a-f]{7,40})\.dirty\b/g, '$1');
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n; n = w.nextNode()){ const c = clean(n.nodeValue); if (c !== n.nodeValue) n.nodeValue = c; }
@@ -58,7 +61,7 @@ const scrub = page => page.evaluate(() => {
   const text = document.body.innerText;
   return [...(text.match(mail) || []).filter(a => a !== 'you@example.com'),
           ...(text.match(ip) || []).filter(a => !a.startsWith('192.0.2.') && a !== '127.0.0.1')];
-});
+}, HIDE);
 const open = async (opts, view) => {
   const ctx = await browser.newContext(opts);
   // No first-use tour in any picture.

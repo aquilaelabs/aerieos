@@ -1015,7 +1015,8 @@ _UNSAID_TIGHT = frozenset((
     "d3014d162f7cad1e", "ec17d0de05966bdc", "fbc4b01f101953ce",
 ))
 _UNSAID_LOOSE = frozenset((
-    "54e6c93c5cdce0ba", "59b888d269ed5825", "6e87fdb2c1f245a2", "944691f4069f15df", "f29540481bc5888e",
+    "2a4061834f079991", "54e6c93c5cdce0ba", "59b888d269ed5825", "6e87fdb2c1f245a2", "944691f4069f15df",
+    "f29540481bc5888e", "fdae6654b87780f1",
 ))
 _UNSAID_LENGTHS = frozenset((7, 8, 9, 10, 11, 12, 15, 16, 18))
 _UNSAID_PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")

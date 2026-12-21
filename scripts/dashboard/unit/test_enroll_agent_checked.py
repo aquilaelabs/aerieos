@@ -504,7 +504,7 @@ class Carried(unittest.TestCase):
         self.assertEqual(es.pins({"digest": self.digest, "sig": self.sig}), ["--agent-digest", self.digest])
 
     def test_the_enroll_script_carries_them_to_the_provisioner(self):
-        ans = es.check({"reach": "lan", "controller": "http://192.168.1.16:7680"})
+        ans = es.check({"reach": "lan", "controller": "http://192.168.1.77:7680"})
 
         def run(**kw):
             s = es.build(ans, name="box", user="bb", token="bbe_x", expires=0, provisioner=b"x", **kw)

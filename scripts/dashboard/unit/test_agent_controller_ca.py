@@ -38,7 +38,7 @@ class CaMode(unittest.TestCase):
         self.assertEqual(c.seen_pin, "ca")
 
     def test_a_pinned_controller_still_skips_the_ca(self):
-        c = agent.Controller("https://192.168.1.16:7680", "tok", "sha256:abc")
+        c = agent.Controller("https://192.168.1.77:7680", "tok", "sha256:abc")
         with self.assertRaises(AttributeError):      # no socket here: the pin read needs one
             c._conn(5)
         _, _, ctx = Made.calls[0]

@@ -89,8 +89,8 @@ class FollowsTheSignIn(unittest.TestCase):
         self.patch = mock.patch.object(users, "load", self._load), mock.patch.object(users, "_save", self._save)
         for p in self.patch:
             p.start()
-        self.d = {"users": {"sean": {"uid": "u_0a1b2c3d", "password": "x"}}}
-        # A share names sean, unless a test says otherwise.
+        self.d = {"users": {"robin": {"uid": "u_0a1b2c3d", "password": "x"}}}
+        # A share names robin, unless a test says otherwise.
         self.named = {"bbu-0a1b2c3d"}
         named = mock.patch.object(users, "share_named", lambda: self.named)
         named.start()
@@ -109,34 +109,34 @@ class FollowsTheSignIn(unittest.TestCase):
     def test_a_password_set_opens_the_shares_on_a_machine_that_serves_them(self):
         u = self.users
         with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}):
-            u._smb_follow(self.d["users"]["sean"], "correct-horse")
-        got = self.d["users"]["sean"]
+            u._smb_follow(self.d["users"]["robin"], "correct-horse")
+        got = self.d["users"]["robin"]
         self.assertEqual(got["smb_nt"], u.nt_hash("correct-horse"))
         self.assertTrue(got["smb_follows"])
-        self.assertEqual(u.smb_users(), [{"user": "bbu-0a1b2c3d", "nt": got["smb_nt"], "name": "sean"}])
+        self.assertEqual(u.smb_users(), [{"user": "bbu-0a1b2c3d", "nt": got["smb_nt"], "name": "robin"}])
 
     def test_nothing_is_kept_where_no_shares_are_served(self):
         with mock.patch.dict(os.environ, {"AERIE_INSTALL": ""}):
-            self.users._smb_follow(self.d["users"]["sean"], "correct-horse")
-            self.users.smb_take_up("sean", "correct-horse")
-        self.assertNotIn("smb_nt", self.d["users"]["sean"])
+            self.users._smb_follow(self.d["users"]["robin"], "correct-horse")
+            self.users.smb_take_up("robin", "correct-horse")
+        self.assertNotIn("smb_nt", self.d["users"]["robin"])
 
     def test_a_password_set_apart_is_not_followed(self):
         u = self.users
         with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}):
-            u._smb_follow(self.d["users"]["sean"], "correct-horse")
-            u.set_smb_password("sean", "a-separate-one")
-            apart = self.d["users"]["sean"]["smb_nt"]
-            u._smb_follow(self.d["users"]["sean"], "another-sign-in")
+            u._smb_follow(self.d["users"]["robin"], "correct-horse")
+            u.set_smb_password("robin", "a-separate-one")
+            apart = self.d["users"]["robin"]["smb_nt"]
+            u._smb_follow(self.d["users"]["robin"], "another-sign-in")
         self.assertEqual(apart, u.nt_hash("a-separate-one"))
-        self.assertEqual(self.d["users"]["sean"]["smb_nt"], apart)
-        self.assertNotIn("smb_follows", self.d["users"]["sean"])
+        self.assertEqual(self.d["users"]["robin"]["smb_nt"], apart)
+        self.assertNotIn("smb_follows", self.d["users"]["robin"])
 
     def test_a_person_who_came_by_a_move_is_taken_up_when_they_sign_in(self):
         u = self.users
         with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}):
-            u.smb_take_up("sean", "proved-just-now")
-        self.assertEqual(self.d["users"]["sean"]["smb_nt"], u.nt_hash("proved-just-now"))
+            u.smb_take_up("robin", "proved-just-now")
+        self.assertEqual(self.d["users"]["robin"]["smb_nt"], u.nt_hash("proved-just-now"))
 
     def test_an_account_no_share_names_has_no_share_password(self):
         # The NT hash is far weaker than the password's own hash, and was
@@ -176,7 +176,7 @@ class FollowsTheSignIn(unittest.TestCase):
             self.named = {"bbu-0a1b2c3d"}
             u.set_smb_password("mia", "")
             told.clear()
-            u.smb_take_up("sean", "correct-horse")
+            u.smb_take_up("robin", "correct-horse")
             self.named = set()
             self.assertEqual(u.smb_prune(), 1)
             self.assertEqual(told, [1, 1], "made, then taken away")
@@ -184,46 +184,46 @@ class FollowsTheSignIn(unittest.TestCase):
     def test_one_that_followed_goes_when_no_share_names_the_account_any_more(self):
         u = self.users
         with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}):
-            u.smb_take_up("sean", "correct-horse")
-            self.assertIn("smb_nt", self.d["users"]["sean"])
+            u.smb_take_up("robin", "correct-horse")
+            self.assertIn("smb_nt", self.d["users"]["robin"])
             self.named = set()
             # The machine is never handed it, and it is off the record.
             self.assertEqual(u.smb_users(), [])
             for k in ("smb_nt", "smb_at", "smb_follows"):
-                self.assertNotIn(k, self.d["users"]["sean"])
+                self.assertNotIn(k, self.d["users"]["robin"])
             # At a sign-in too, and a second pass finds nothing.
             self.named = {"bbu-0a1b2c3d"}
-            u.smb_take_up("sean", "correct-horse")
+            u.smb_take_up("robin", "correct-horse")
             self.named = set()
-            u.smb_take_up("sean", "correct-horse")
-            self.assertNotIn("smb_nt", self.d["users"]["sean"])
+            u.smb_take_up("robin", "correct-horse")
+            self.assertNotIn("smb_nt", self.d["users"]["robin"])
             self.assertEqual(u.smb_prune(), 0)
 
     def test_one_set_apart_stays_whoever_is_named(self):
         u = self.users
         self.named = set()
         with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}):
-            u.set_smb_password("sean", "a-separate-one")
-            u.smb_take_up("sean", "correct-horse")
+            u.set_smb_password("robin", "a-separate-one")
+            u.smb_take_up("robin", "correct-horse")
             self.assertEqual(u.smb_prune(), 0)
-            self.assertEqual(u.smb_users(), [{"user": "bbu-0a1b2c3d", "nt": u.nt_hash("a-separate-one"), "name": "sean"}])
+            self.assertEqual(u.smb_users(), [{"user": "bbu-0a1b2c3d", "nt": u.nt_hash("a-separate-one"), "name": "robin"}])
 
     def test_while_nobody_can_say_who_is_named_what_is_there_is_kept_and_nothing_is_made(self):
         u = self.users
         self.d["users"]["mia"] = {"uid": "u_11112222", "password": "x"}
         with mock.patch.dict(os.environ, {"AERIE_INSTALL": "bare-metal"}):
-            u.smb_take_up("sean", "correct-horse")
+            u.smb_take_up("robin", "correct-horse")
             self.named = None
             u.smb_take_up("mia", "correct-horse")
             self.assertNotIn("smb_nt", self.d["users"]["mia"])
             self.assertEqual(u.smb_prune(), 0)
             # A password changed meanwhile keeps the one that is there in step.
-            self.assertTrue(u._smb_follow(self.d["users"]["sean"], "a-new-password"))
-            self.assertEqual(self.d["users"]["sean"]["smb_nt"], u.nt_hash("a-new-password"))
+            self.assertTrue(u._smb_follow(self.d["users"]["robin"], "a-new-password"))
+            self.assertEqual(self.d["users"]["robin"]["smb_nt"], u.nt_hash("a-new-password"))
             # The question failing is nobody's sign-in failing.
             with mock.patch.object(u, "share_named", lambda: 1 / 0):
-                u.smb_take_up("sean", "a-new-password")
-            self.assertEqual(self.d["users"]["sean"]["smb_nt"], u.nt_hash("a-new-password"))
+                u.smb_take_up("robin", "a-new-password")
+            self.assertEqual(self.d["users"]["robin"]["smb_nt"], u.nt_hash("a-new-password"))
 
     def test_who_is_named_is_a_shares_users_and_readers_on_the_own_machine(self):
         import nodes

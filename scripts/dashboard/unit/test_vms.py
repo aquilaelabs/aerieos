@@ -250,9 +250,9 @@ class Controller(unittest.TestCase):
         vms.node_retire = lambda by, nid: retired.append(nid)
         vms.node_mark = lambda nid, host: marked.append((nid, host))
         try:
-            r = self.new(node_agent=True, ctl="http://192.168.1.16:7680")
+            r = self.new(node_agent=True, ctl="http://192.168.1.77:7680")
             self.assertTrue(r.get("ok"), r)
-            self.assertEqual((made[0]["system"], made[0]["controller"], made[0]["sessions"]), ("debian", "http://192.168.1.16:7680", True))
+            self.assertEqual((made[0]["system"], made[0]["controller"], made[0]["sessions"]), ("debian", "http://192.168.1.77:7680", True))
             self.assertTrue(self.f.jobs[-1][2]["enroll"].startswith("#!/usr/bin/env bash\n# AerieOS: enroll"))
             self.assertEqual(marked, [("n_vm", "n1")])
             # Its own account is not the sessions', which cloud-init would give sudo.
@@ -898,9 +898,9 @@ class Agent(unittest.TestCase):
                 self.assertTrue(self.av.DOMAIN_RE.fullmatch(spec["domain"]) and self.av.NETWORK_RE.fullmatch(spec["network"]), spec)
 
     def test_a_vm_reaches_the_internet_the_controller_and_its_own(self):
-        t = self.av.vmnet_table([("192.168.1.16", 7680)])
+        t = self.av.vmnet_table([("192.168.1.77", 7680)])
         self.assertIn('iifname "bbvm-n*" oifname "bbvm-n*" drop', t)
-        self.assertIn("elements = { 192.168.1.16 . 7680 }", t)
+        self.assertIn("elements = { 192.168.1.77 . 7680 }", t)
         self.assertIn("192.168.0.0/16", t)
         self.assertLess(t.index("@ctl accept"), t.index("192.168.0.0/16"), "the controller before the LAN's drop")
         self.assertIn('udp dport { 53, 67 } accept', t)

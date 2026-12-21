@@ -413,7 +413,7 @@ await section("aerie jobs reads the same listing the tab does, through the API a
 await section("An address set by hand while a draw runs before its hashchange", async () => {
   // An address set by hand while a draw runs before its hashchange (a poll
   // landing between them) still opens its page, not the one being left
-  // (#/jobs opened Build > Phone on the dev pair).
+  // (#/jobs opened Build > Phone on a test install).
   for (const to of ['#/home', '#/jobs']) {
     await page.evaluate(t => { location.hash = t; render(); }, to);
     await page.waitForFunction(t => routeOf(tabOf(panes[0])) === t, to, { timeout: 10000 }).catch(() => {});

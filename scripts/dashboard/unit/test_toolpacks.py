@@ -398,7 +398,7 @@ class Repository(unittest.TestCase):
         git("commit", "-q", "-am", "gone", cwd=self.repo)
         self.assertIn("has no bbtool.json", toolpacks.fetch(self.url)["error"])
         self.assertIn("a pack is a git repository's address", toolpacks.fetch("ftp://x/y")["error"])
-        self.assertTrue(toolpacks.URL.fullmatch("http://192.168.1.16:3000/lab/hexkit.git"), "a LAN git host over http")
+        self.assertTrue(toolpacks.URL.fullmatch("http://192.168.1.77:3000/lab/hexkit.git"), "a LAN git host over http")
 
     def test_remove(self):
         toolpacks.add(self.url, toolpacks.fetch(self.url)["commit"], "operator")
@@ -408,18 +408,18 @@ class Repository(unittest.TestCase):
 
     def test_a_recipe_removed_while_a_node_holds_it_leaves_the_copy_and_installs_nowhere(self):
         toolpacks.add(self.url, toolpacks.fetch(self.url)["commit"], "operator")
-        self.assertEqual(toolpacks.where_said("hexkit", ["bb-dev-sandbox"]), {"installed": ["bb-dev-sandbox"]})
-        self.assertEqual(toolpacks.remove("hexkit", ["bb-dev-sandbox"]), {"ok": True, "kept_on": ["bb-dev-sandbox"]})
+        self.assertEqual(toolpacks.where_said("hexkit", ["devbox"]), {"installed": ["devbox"]})
+        self.assertEqual(toolpacks.remove("hexkit", ["devbox"]), {"ok": True, "kept_on": ["devbox"]})
         self.assertTrue(toolpacks.removed("hexkit"))
         row = toolpacks.recipes()[0]
         self.assertEqual((row["name"], row["pack"]["removed"]), ("hexkit", True), "its row stays, with what Uninstall needs")
         # While a node holds it the record stays; once none does, it goes for good.
-        self.assertEqual(toolpacks.purge(lambda name: ["bb-dev-sandbox"]), [])
+        self.assertEqual(toolpacks.purge(lambda name: ["devbox"]), [])
         self.assertEqual(toolpacks.purge(lambda name: []), ["hexkit"])
         self.assertEqual(toolpacks.recipes(), [])
         # Added again while a copy is still out, it is a pack like any other.
         toolpacks.add(self.url, toolpacks.fetch(self.url)["commit"], "operator")
-        toolpacks.remove("hexkit", ["bb-dev-sandbox"])
+        toolpacks.remove("hexkit", ["devbox"])
         toolpacks.add(self.url, toolpacks.fetch(self.url)["commit"], "operator")
         self.assertFalse(toolpacks.removed("hexkit"))
 

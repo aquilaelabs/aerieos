@@ -32,7 +32,7 @@
 // that cannot be picked for this tab says why in its option, and a quiet one
 // says so. `why(n)` is "" for one that can. `stated`: the page says the
 // node's state beside the picker (a group header's pill), so the node on
-// show is its name alone there, where "draconis (qui..." was cut off beside
+// show is its name alone there, where "orion (qui..." was cut off beside
 // a pill already saying NOT ANSWERING; the others in
 // the list still say so, which is where it helps the choice.
 // `nodes` null is the page's placeholder (a

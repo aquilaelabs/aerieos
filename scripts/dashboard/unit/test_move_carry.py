@@ -42,7 +42,7 @@ class Carry(unittest.TestCase):
         os.makedirs(aside)
         os.makedirs(state)
         db(os.path.join(aside, "aerieos.db"), [("n_here", "tower", True, "online")], [("t_here", "n_here")])
-        db(os.path.join(state, "aerieos.db"), [("n_old", "oldbox", True, "online"), ("n_far", "draconis", False, "online")],
+        db(os.path.join(state, "aerieos.db"), [("n_old", "oldbox", True, "online"), ("n_far", "orion", False, "online")],
            [("t_far", "n_far")])
         open(os.path.join(aside, "firstboot.json"), "w").write('{"config": {"pools": []}}')
         said = move.carry_here(aside, state)
@@ -65,7 +65,7 @@ class Carry(unittest.TestCase):
             os.makedirs(state)
             db(os.path.join(aside, "aerieos.db"), [("n_here", "tower", True, "online")],
                [("t_live", "n_here", 0), ("t_pending", "n_here", 2), ("t_retired", "n_here", 3), ("t_gone", "n_here", 1)], now=not old_aside)
-            db(os.path.join(state, "aerieos.db"), [("n_far", "draconis", False, "online")], [], now=not old_state)
+            db(os.path.join(state, "aerieos.db"), [("n_far", "orion", False, "online")], [], now=not old_state)
             move.carry_here(aside, state)
             c = sqlite3.connect(os.path.join(state, "aerieos.db"))
             col = "revoked" if old_state else "state"
@@ -80,7 +80,7 @@ class Carry(unittest.TestCase):
         os.makedirs(aside)
         os.makedirs(state)
         db(os.path.join(aside, "aerieos.db"), [("n_here", "tower", True, "online")], [("t_here", "n_here")])
-        db(os.path.join(state, "aerieos.db"), [("n_old", "oldbox", True, "online"), ("n_far", "draconis", False, "online")], [])
+        db(os.path.join(state, "aerieos.db"), [("n_old", "oldbox", True, "online"), ("n_far", "orion", False, "online")], [])
         with open(os.path.join(state, "claude-prefs.json"), "w") as f:
             json.dump({"projects": {"web": {"node": "n_old", "nodes": ["n_old", "n_far"]}, "api": {"node": "n_far", "nodes": ["n_far"]}}, "users": {}}, f)
         with open(os.path.join(state, "move.json"), "w") as f:
@@ -119,7 +119,7 @@ class Carry(unittest.TestCase):
         os.makedirs(aside)
         os.makedirs(state)
         db(os.path.join(aside, "aerieos.db"), [("n_fresh", "nas", True, "online")], [("t_fresh", "n_fresh")])
-        db(os.path.join(state, "aerieos.db"), [("n_was", "nas", True, "online"), ("n_twice", "nas", True, "online"), ("n_far", "draconis", False, "online")],
+        db(os.path.join(state, "aerieos.db"), [("n_was", "nas", True, "online"), ("n_twice", "nas", True, "online"), ("n_far", "orion", False, "online")],
            [("t_far", "n_far")])
         share = {"name": "Media", "path": "/mnt/tank/Media", "smb": {"on": True, "users": ["bbu-0a1b2c3d"]}, "nfs": {"on": True, "clients": ["10.0.0.5"]}}
         for path, nid, rep in ((os.path.join(aside, "aerieos.db"), "n_fresh", {"machine": "abc123"}),

@@ -2382,7 +2382,7 @@ each is a real fork rather than a detail:
    problem arriving somewhere new.
 6. **The shielding.** The sibling-project deny list, the shielded ssh keys and
    the PAT stash are all mechanisms of this image. They have to exist on the
-   node or the bargain quietly changes. And measured on bb-sandbox on 4 Sep:
+   node or the bargain quietly changes. And measured on a node on 4 Sep:
    a job runs as `aerie`, which has no sudo and cannot read `/etc/aerieos`
    (0700 root, so the node token is out of reach), but it IS in the `docker`
    group, which is root-equivalent on any machine running a daemon. That is
@@ -2572,7 +2572,7 @@ that is not a sandbox VM.
 
 ## 20. Three rules from 6 September
 
-Set by the operator after a session ran on bb-sandbox for the first time and
+Set by the operator after a session ran on a node for the first time and
 the bill for it came in (roadmap #24, step 4). They bound §19 rather than
 replace it.
 

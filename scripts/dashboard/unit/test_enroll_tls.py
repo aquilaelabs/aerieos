@@ -212,7 +212,7 @@ class FromTheController(unittest.TestCase):
             self.assertIn("--controller 'https://192.168.1.10:7680' --token-file ", run)
             self.assertIn(f"--controller-pin '{self.PIN}'", run)
             # A tunnel the node brings up itself is refused before anything is minted.
-            r = nodes.enroll_script("user:test", {"name": "wgbox", "reach": "wireguard", "controller": "http://192.168.1.16:7680"})
+            r = nodes.enroll_script("user:test", {"name": "wgbox", "reach": "wireguard", "controller": "http://192.168.1.77:7680"})
             self.assertIn("no such way", r.get("error", ""))
         self.assertEqual(self.asked, ["http://192.168.1.10:7680"])
 

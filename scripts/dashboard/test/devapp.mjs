@@ -2504,7 +2504,7 @@ await section("what a project's sessions on one node may reach on its others", a
 import importlib.util, json
 spec = importlib.util.spec_from_file_location('d', ${JSON.stringify(new globalThis.URL('../devapp.py', import.meta.url).pathname)})
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-NODES = {'n1': {'agent': {'addr': '192.168.1.16'}, 'reported': {'sandbox': True, 'published': {'alpha-aux': [9000]}}},
+NODES = {'n1': {'agent': {'addr': '192.168.1.77'}, 'reported': {'sandbox': True, 'published': {'alpha-aux': [9000]}}},
          'n2': {'agent': {'addr': '192.168.1.17'}, 'reported': {'sandbox': True, 'published': {'alpha': [8088, 8443], 'plex': [32400], 'other': [1234]}}},
          'n3': {'agent': {'addr': '192.168.1.40'}, 'reported': {'sandbox': False, 'published': {}}},
          'n4': {'agent': {'addr': '192.168.1.99'}, 'reported': {'sandbox': True, 'published': {'gamma': [5000]}}}}

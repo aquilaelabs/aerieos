@@ -274,7 +274,7 @@ jobs:
   # that does not see the setup page answer within ten minutes fails here,
   # so appliance-publish never runs. What the lab suite adds (a pool and an
   # array on virtual disks, a share over SMB, a node and a container) lands
-  # with the storage work, and the canary on the dev pair with it.
+  # with the storage work, and the canary on a test install with it.
   appliance-boot:
     needs: appliance
     runs-on: ubuntu-24.04

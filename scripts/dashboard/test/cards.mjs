@@ -198,7 +198,7 @@ await section("the doctor: a dot in the top bar, its checks in a panel", async (
   // no tooltip says the rest.
   const long = await page.evaluate(() => {
     const keep = state.doctor.checks;
-    state.doctor.checks = [...keep, { level: 'warn', text: 'a node cannot run a session: bb-dev-sandbox, bb-dev-sandbox-rh, a third node with a long name and a fourth whose name is longer still' }];
+    state.doctor.checks = [...keep, { level: 'warn', text: 'a node cannot run a session: devbox, devbox-rh, a third node with a long name and a fourth whose name is longer still' }];
     drawDoctor();
     const lines = [...document.querySelectorAll('#doctor .probs .sub')];
     const panel = document.getElementById('docPanel').getBoundingClientRect();
@@ -1332,7 +1332,7 @@ ok(rc.body === '', 'with no runner anywhere there is no list: the node\'s own se
 // than running off the edge.
 const narrowRows = await page.evaluate(() => {
   const keep = state.node_runners;
-  state.node_runners = [{ id: 'n_x', node: 'bb-dev-sandbox-rh', url: 'http://192.168.1.16:3000/lab/hello', live: true,
+  state.node_runners = [{ id: 'n_x', node: 'devbox-rh', url: 'http://192.168.1.77:3000/lab/hello', live: true,
                           installed: true, listening: true, busy: false, labels: [] }];
   const box = document.createElement('div'); box.style.width = '300px'; box.style.position = 'absolute';
   box.innerHTML = runnerRows(); document.body.append(box);
@@ -2428,7 +2428,7 @@ ok(v.onNone && !v.bad,
 // it is, and the tokens' rows say each person pushes with their own.
 await authState({ now: 'none', token: true, ssh: true, deploy: null, owner: { me: false, name: 'ada' },
   givers: [{ id: 'f1', name: 'ada', host: 'github.com', login: 'ada', mine: false, live: true },
-           { id: 'f2', name: 'stencil', host: 'github.com', login: 'me', mine: true, live: true }], store: [] }, 'none');
+           { id: 'f2', name: 'quinn', host: 'github.com', login: 'me', mine: true, live: true }], store: [] }, 'none');
 const other = await page.evaluate(() => { rnDrawKey(); rnDrawStore('alpha'); return {
   sw: ['rnAuthNone', 'rnAuthKey', 'rnAuthToken'].map(id => document.getElementById(id).disabled),
   hint: document.getElementById('rnAuthHint').textContent,

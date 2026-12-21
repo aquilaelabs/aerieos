@@ -473,7 +473,7 @@ def sessnet_ctl(url):
 
 # ---- each project's containers kept to their own network ------------
 #
-# Measured on the dev pair: a container reaches another project's
+# Measured on a test install: a container reaches another project's
 # container through the node's address (its published port, after Docker's
 # DNAT: forward from one bridge to the other), and the node's own ports
 # (sshd); its bridge address is already dropped by Docker's isolation. So a

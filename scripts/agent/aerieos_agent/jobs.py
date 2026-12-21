@@ -522,7 +522,7 @@ class Job(threading.Thread):
         fetched now, since what an agent's manifest says of its sign-in is
         in the controller's bundle the moment its pack is added or updated
         and in the copy kept here only once something fetches it (a sign-in
-        ran a flow from before its pack's update, met on the dev pair);
+        ran a flow from before its pack's update, met on a test install);
         `into`, the copy here, when the controller's cannot be had. ''
         with the refusal said when neither carries the agent's sign-in."""
         fresh = self.store_bundle()

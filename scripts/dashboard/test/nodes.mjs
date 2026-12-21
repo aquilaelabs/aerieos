@@ -513,14 +513,14 @@ m._exec("UPDATE nodes SET agent = ? WHERE id = ?", (json.dumps(ag), "${added.id}
 // ---- phase 2: the docker manager's picker ----------------------------------
 // A group header says its node's state as a pill beside the picker, so the
 // node on show is its name alone in the picker
-// ("draconis (qui..." beside NOT ANSWERING); the others in its list still say
+// ("orion (qui..." beside NOT ANSWERING); the others in its list still say
 // they are quiet, where it helps the choice, and a picker with no pill says
 // it for every node.
 await section("a group header's picker leaves the quiet word to its pill", async () => {
   await page.evaluate(() => openNodesTab());
   await page.waitForSelector('.pane .bar #ndPick', { timeout: 15000 });
   const opts = await page.evaluate(() => {
-    const nodes = [{ id: 'a', name: 'draconis', live: false }, { id: 'b', name: 'vega', live: false }];
+    const nodes = [{ id: 'a', name: 'orion', live: false }, { id: 'b', name: 'vega', live: false }];
     const read = html => { const d = document.createElement('div'); d.innerHTML = html; return d; };
     const names = d => [...d.querySelectorAll('option')].map(o => o.textContent).join('|');
     // The Nodes page's own header drawn with its node gone quiet, and put
@@ -533,7 +533,7 @@ await section("a group header's picker leaves the quiet word to its pill", async
     return { stated: names(read(nodePick('x', nodes, 'a', undefined, { stated: true }))), plain: names(read(nodePick('x', nodes, 'a'))),
              picked: head.querySelector('#ndPick')?.selectedOptions[0]?.textContent || '', pill: head.querySelector('.ndstate')?.textContent.trim() || '' };
   });
-  ok(opts.stated === 'draconis|vega (quiet)' && opts.plain === 'draconis (quiet)|vega (quiet)' && !/quiet/.test(opts.picked) && /not answering/.test(opts.pill),
+  ok(opts.stated === 'orion|vega (quiet)' && opts.plain === 'orion (quiet)|vega (quiet)' && !/quiet/.test(opts.picked) && /not answering/.test(opts.pill),
      `a group header's picker names its node alone beside the pill, the others quiet as they are (${JSON.stringify(opts)})`);
   // ...and is as wide as the name it shows, measured rather than left to
   // the browser, which cut it short with room beside it (bb-sand… on a
@@ -1753,7 +1753,7 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
        `...and its row says so under the box, in the color of a thing switched off, with the limit on a node that runs containers (${JSON.stringify(offLine)})`);
     // The limit is said wherever the node runs containers, by what the
     // census reports of Docker or the capability it was enrolled with, and
-    // not only on a hosting-only node (walked on the dev pair, 15 Nov: a
+    // not only on a hosting-only node (walked on a test install, 15 Nov: a
     // node reporting Docker 29.8.1 was not told it).
     const lines = await page.evaluate(() => [
       nodeRootOffLine({ reported: { root_off: true, docker: '29.8.1' }, config: {}, capabilities: [] }),
@@ -2984,7 +2984,7 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
      `...and the server refuses the same jobs, not only the buttons (${(refused.error || 'no error').slice(0, 60)})`);
   // The same number and a different file: the agent moved without its
   // version constant, and the row said "runs 0.6.92 and ships 0.6.92" on a
-  // walk (docs/journeys.md, 23 Sep). It names the files now.
+  // walk (23 Sep). It names the files now.
   await fetch(base + '/api/v1/agent/hello', { method: 'POST',
     headers: { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ census: CENSUS, version: shipped.version, digest: 'sha256:' + '0'.repeat(64) }) });
@@ -3422,7 +3422,7 @@ await section("Enroll node asks its questions and answers with one script", asyn
   ok(await page.$eval('#ndBody #ndEnCtl', i => i.value) === new globalThis.URL(URL).origin,
      'Enroll node asks how the machine reaches the controller, at this page\'s address');
   await fillHeld(page, '#ndBody #ndEnName', 'cloudbox');
-  await fillHeld(page, '#ndBody #ndEnCtl', 'http://192.168.1.16:7680');
+  await fillHeld(page, '#ndBody #ndEnCtl', 'http://192.168.1.77:7680');
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click('#ndBody #ndEnGo')]);
   const file = dl.suggestedFilename();
   const script = readFileSync(await dl.path(), 'utf8');
@@ -3459,7 +3459,7 @@ await section("Enroll node asks its questions and answers with one script", asyn
     fw: !$('ndEnFwRow').hidden && $('ndEnFw').checked }));
   ok(cf.host && cf.held && !cf.sess && cf.ctl === 'https://' && cf.hint && cf.fw,
      `a public hostname holds Hosting only on, takes sessions off, offers the firewall ticked, and asks for the name (${JSON.stringify(cf)})`);
-  await fillHeld(page, '#ndBody #ndEnCtl', 'https://192.168.1.16');
+  await fillHeld(page, '#ndBody #ndEnCtl', 'https://192.168.1.77');
   await page.click('#ndBody #ndEnGo');
   await page.waitForFunction(() => document.querySelector('#ndBody #ndEnGo') && !document.querySelector('#ndBody #ndEnGo').disabled
                                    && document.querySelector('#ndBody #ndEnName'), null, { timeout: 10000 });
@@ -3483,7 +3483,7 @@ await section("Enroll node asks its questions and answers with one script", asyn
   // refused rather than a second waiting row; the row shows what its
   // script was made with, its id, and offers the script again or Discard.
   const napi = api;
-  const dup = await napi('/api/v1/nodes', { action: 'enroll', script: true, name: 'vpsbox', user: 'bb', reach: 'lan', controller: 'http://192.168.1.16:7680' });
+  const dup = await napi('/api/v1/nodes', { action: 'enroll', script: true, name: 'vpsbox', user: 'bb', reach: 'lan', controller: 'http://192.168.1.77:7680' });
   ok(/already a node called vpsbox/.test(dup.error || '') && /Discard/.test(dup.error || ''),
      `a second script with a waiting row's name is refused, pointing at the row (${dup.error})`);
   await page.click('#ndBody #ndTokDone');

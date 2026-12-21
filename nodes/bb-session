@@ -882,7 +882,7 @@ def plan(c, a, uid, wall=None):
     # session drop a `git` into jdk/bin that the next job ran as the job
     # account, which is in the docker group. Installing and updating a
     # toolchain is a job the agent runs outside every view, so a session loses
-    # nothing it should have. Measured on bb-dev-sandbox, 18 Sep, as the
+    # nothing it should have. Measured on a node, 18 Sep, as the
     # session account under a read-only store: a clean Android build and a
     # Playwright Chromium launch both work.
     #
@@ -1318,7 +1318,7 @@ def _apply(step, uid, gid):
     elif kind == "bindrw":
         # A writable bind INSIDE a read-only one. A bind copies the flags
         # of the mount it is taken from, read-only included (measured on
-        # bb-dev-sandbox: a plain bind of flutter under the read-only store
+        # a node: a plain bind of flutter under the read-only store
         # came out read-only), so the flag is cleared with a remount of its
         # own. The file system underneath is writable; only this mount was not.
         src = step[1]
