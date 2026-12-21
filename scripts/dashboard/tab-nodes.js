@@ -41,8 +41,6 @@ let nodesPick = "";              // which node the tab is showing, "" until the 
 const nodesConf = {};
 // When Update agent was pressed per node, so the button stays busy until the
 // agent comes back with the new digest (see renderNodesInto).
-// A node's version check cadence picked and not yet saved: {node id: cadence}.
-const ndCheckStaged = {};
 const nodesUpdating = {};
 
 // `nid`, when given, is the node to show, and `what` the part of it the
@@ -1366,13 +1364,6 @@ function nodeAdvancedSection(n, stale, inflight){
     ${act(n.state === "draining" ? "Undrain" : "Drain",
         n.state === "draining" ? "Draining: it finishes what is running and takes nothing new. Undrain takes new work again." : "Finishes what is running and takes nothing new, so the machine can reboot.",
         `<button type="button" data-nd="${n.state === "draining" ? "online" : "drain"}">${n.state === "draining" ? "Undrain" : "Drain"}</button>`)}
-    ${n.kind !== "agent" || !n.reported?.stores?.toolchains ? "" : act("Version check",
-        "How often the Library asks what is newer for what this node holds; Check for updates on the Library asks at once.",
-        // A setting: the pick stages, Save and Revert beside it asleep until
-        // it differs from what is saved.
-        `<select data-ndcheck aria-label="version check">${optionList([["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["off", "Off"]],
-          n.id in ndCheckStaged ? ndCheckStaged[n.id] : n.config?.check_versions || "weekly")}</select>${
-          saveVerbs({save: "data-ndchecksave", revert: "data-ndcheckrevert", dead: !(n.id in ndCheckStaged)}).join("")}`)}
     ${act("Clear cache", stale ? esc(staleWhy(n)) : "Drops every space's build cache here; the next build fetches again.",
         `<button type="button" data-nd="cache-clear"${stale && !inflight("cache-clear") ? " disabled" : ""}${runAttr(inflight("cache-clear"), "Clearing")}>Clear cache</button>`)}
     ${act(n.state === "disabled" ? "Enable" : "Disable",
@@ -2866,37 +2857,6 @@ function ndQueuedSay(n, ahead, what){
 }
 
 function wireNodesTab(root){
-  // A node's own version check's cadence, a setting: the pick stages, Save
-  // writes it and Revert puts the saved one back; a refusal says why and
-  // leaves the pick staged.
-  const checkSaved = id => nodeOf(id)?.config?.check_versions || "weekly";
-  const checkBar = (row, id) => row?.querySelectorAll("[data-ndchecksave], [data-ndcheckrevert]").forEach(b => { b.disabled = !(id in ndCheckStaged); });
-  root.querySelectorAll("[data-ndcheck]").forEach(s => s.onchange = () => {
-    const id = s.closest("[data-node]")?.dataset.node || "";
-    if (s.value === checkSaved(id)) delete ndCheckStaged[id]; else ndCheckStaged[id] = s.value;
-    checkBar(s.closest(".ndact"), id);
-  });
-  root.querySelectorAll("[data-ndcheckrevert]").forEach(b => b.onclick = () => {
-    const id = b.closest("[data-node]")?.dataset.node || "", row = b.closest(".ndact");
-    delete ndCheckStaged[id];
-    row?.querySelectorAll("[data-ndcheck]").forEach(s => { s.value = checkSaved(id); });
-    checkBar(row, id);
-  });
-  root.querySelectorAll("[data-ndchecksave]").forEach(b => b.onclick = async () => {
-    const id = b.closest("[data-node]")?.dataset.node || "", row = b.closest(".ndact");
-    if (!(id in ndCheckStaged) || b.getAttribute("aria-busy")) return;
-    const now = ndCheckStaged[id];
-    busy(b, "Saving");
-    const j = await postJSON("/api/v1/nodes", {action: "update", id, fields: {check_versions: now}});
-    unbusy(b);
-    if (j.error){ notify(j.error, true); checkBar(row, id); return; }
-    const n = nodeOf(id);
-    if (n) n.config = {...(n.config || {}), check_versions: now};
-    delete ndCheckStaged[id];
-    checkBar(row, id);
-    notify(`Saved: its versions are checked ${now === "off" ? "only when asked" : now}`);
-    await loadNodes();
-  });
   // The own machine's hold-next checkbox beside Reboot.
   wireHoldNext(root);
   wireSignin(root);

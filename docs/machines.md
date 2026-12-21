@@ -689,7 +689,7 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   toolchains' and coding agents' newest versions and the vetted catalog's
   index). nginx, the model router, the scanners and k3s are not among them:
   each runs the images this AerieOS names by digest. Off leaves only Check for updates. A node's own check of what it holds is
-  its **Version check** on its row's Advanced section, weekly unless set.
+  its **Version check** at the foot of the Library page for that node, weekly unless set.
 - **Idle sessions**: the idle rule, which ends any agent's session after N minutes
   with nothing typed or written, here and on every node, where the node
   itself enforces it so the rule holds while this container is down.

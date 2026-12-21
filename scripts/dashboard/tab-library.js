@@ -38,6 +38,8 @@ const LIB_PAGE = 30;
 // once every catalog entry was Packaged by Aerie).
 let libHadTiers = false;
 const libSeen = {};            // what a pack's Look brought back, by row key ("looking" while it is asked)
+// The node's version check picked and not saved yet: {node, value}.
+let libCheckStaged = null;
 let libWantAgent = "";         // the agent whose card a door asked to open, until the rows land
 // The sections, in the page's order: what a session runs first, then what
 // it builds with, then what a person adds, then what the box hosts, then
@@ -746,7 +748,7 @@ function renderLibraryInto(i){
   // by its shelf and its entry, since one entry stands on two shelves.
   reflow(d.list, ".lcard[data-lrow]", e => `${e.closest("[data-libgroup]")?.dataset.libgroup || ""}:${e.dataset.lrow}`,
     () => patch(d.list, `<div data-libnode="${esc(libNode)}">${notes}${head}${libFilterBand(acts)}<div class="field libgroups">${
-      waiting ? libListSkel() : libNarrowed() || !lib.shelves ? libList(may) : libShelves(may)}${libMakersNote()}</div></div>`));
+      waiting ? libListSkel() : libNarrowed() || !lib.shelves ? libList(may) : libShelves(may)}${libMakersNote()}</div>${libCheckForm(node, may)}</div>`));
   // A list a page at a time (the long-lists rule): its foot says how much
   // of how many, and the next page comes as the foot scrolls into view. The
   // placeholder a narrowing draws on its press has no foot: the total is
@@ -762,6 +764,43 @@ function renderLibraryInto(i){
   // each pulldown is held to its longest answer again.
   fitPickersSoon();
   wireLibrary(d.el);
+}
+
+// How often the Library asks what is newer for what this node holds: the
+// Library's own setting for the node, so it is here, under the store, and
+// not among the machine's on its Advanced section. A setting: the pick
+// stages, Save writes it and Revert puts the saved one back.
+const LIB_CHECKS = [["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["off", "Off"]];
+function libCheckForm(node, may){
+  if (!may.install || node.kind !== "agent") return "";
+  const saved = node.config?.check_versions || "weekly";
+  const staged = libCheckStaged?.node === node.id && libCheckStaged.value !== saved ? libCheckStaged.value : null;
+  return `<div class="field libcheckset" data-libcheckset="${esc(node.id)}">${formBox({fields: [
+    formField("libCheckEvery", "Version check", `<select id="libCheckEvery">${optionList(LIB_CHECKS, staged ?? saved)}</select>`,
+      {help: `How often the Library asks what is newer for what ${node.name || "this node"} holds. Check for updates asks at once`})],
+    state: `<span class="state">${staged !== null ? "unsaved" : ""}</span>`,
+    foot: saveVerbs({save: 'id="libCheckSave"', revert: 'id="libCheckRevert"', dead: staged === null})})}</div>`;
+}
+function wireLibCheck(root){
+  const box = root.querySelector("[data-libcheckset]"), sel = root.querySelector("#libCheckEvery");
+  if (!box || !sel) return;
+  const id = box.dataset.libcheckset, again = () => { readMoved("library"); drawPanes(); };
+  sel.onchange = () => { libCheckStaged = {node: id, value: sel.value}; again(); };
+  const rv = root.querySelector("#libCheckRevert"), sv = root.querySelector("#libCheckSave");
+  if (rv) rv.onclick = () => { libCheckStaged = null; again(); };
+  if (sv) sv.onclick = () => pressing(sv, async () => {
+    const now = libCheckStaged?.node === id ? libCheckStaged.value : "";
+    if (!now) return;
+    busy(sv, "Saving");
+    const j = await postJSON("/api/v1/nodes", {action: "update", id, fields: {check_versions: now}});
+    unbusy(sv);
+    if (j.error){ notify(j.error, true); return; }
+    const n = (nodesList || []).find(x => x.id === id);
+    if (n) n.config = {...(n.config || {}), check_versions: now};
+    libCheckStaged = null;
+    notify(`Saved: its versions are checked ${now === "off" ? "only when asked" : now}`);
+    again();
+  });
 }
 
 // A card's glyph, or the pack's or app's own icon in its square, drawn
@@ -780,6 +819,7 @@ function wireLibrary(root){
   });
   wireSections(root);
   wireSignin(root);
+  wireLibCheck(root);
   // Each narrowing asks the server again, the address following it,
   // and a list starts from its first page.
   // The list under it becomes its placeholder on the press, and the read is

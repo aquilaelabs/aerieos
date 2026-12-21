@@ -469,6 +469,38 @@ await section("the bar's Check for updates", async () => {
   ok(when.said === !!when.checked, `...and the head says when versions were checked only once the node has a time (${when.checked ? 'said' : 'none yet, not drawn'})`);
 });
 
+// How often the Library asks what is newer for what the node holds is the
+// Library's setting for that node, at the foot of its page: it stood among
+// the machine's own on the node's Advanced section. A setting: the pick
+// stages, Save writes it, Revert puts the saved one back.
+await section("the node's version check is the Library's setting", async () => {
+  await page.waitForSelector('.doc .librarytab #libCheckEvery', { timeout: 15000 });
+  const posts = [];
+  const count = r => { if (r.method() === 'POST' && r.url().endsWith('/api/v1/nodes')) posts.push(r.postData() || ''); };
+  page.on('request', count);
+  const bar = () => page.evaluate(() => ({ pick: document.querySelector('#libCheckEvery').value, save: !document.querySelector('#libCheckSave').disabled,
+    revert: !document.querySelector('#libCheckRevert').disabled, state: document.querySelector('.libcheckset .state')?.textContent || '' }));
+  const idle = await bar();
+  await page.selectOption('.doc .librarytab #libCheckEvery', 'daily');
+  await page.waitForFunction(() => !document.querySelector('#libCheckSave').disabled, null, { timeout: 5000 });
+  const staged = await bar(), wroteOnPick = posts.length;
+  await page.click('.doc .librarytab #libCheckRevert');
+  await page.waitForFunction(() => document.querySelector('#libCheckSave').disabled, null, { timeout: 5000 });
+  const back = await bar();
+  await page.selectOption('.doc .librarytab #libCheckEvery', 'monthly');
+  await page.waitForFunction(() => !document.querySelector('#libCheckSave').disabled, null, { timeout: 5000 });
+  await page.click('.doc .librarytab #libCheckSave');
+  await page.waitForFunction(() => nodesList?.find(n => n.id === libNode)?.config?.check_versions === 'monthly'
+    && document.querySelector('#libCheckSave')?.disabled, null, { timeout: 15000 });
+  page.off('request', count);
+  const kept = await bar();
+  ok(idle.pick === 'weekly' && !idle.save && staged.pick === 'daily' && staged.save && staged.revert && staged.state === 'unsaved' && wroteOnPick === 0
+     && back.pick === 'weekly' && !back.save && kept.pick === 'monthly' && !kept.save && posts.length === 1 && /"check_versions":"monthly"/.test(posts[0]),
+     `it stages, Revert puts it back, and Save writes it once (${JSON.stringify({ idle, staged, wroteOnPick, back, kept, posts: posts.length })})`);
+  const onNode = await page.evaluate(() => !!document.querySelector('[data-ndcheck]'));
+  ok(!onNode, '...and the node page carries no copy of it');
+});
+
 // A press on the Library acts on the Library's node, whatever node the
 // store's verbs were last pointed at: the Installed page beside it in a
 // split, on another node, had read last, and Install or Check pressed here
