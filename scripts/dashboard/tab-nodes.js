@@ -34,6 +34,10 @@ let nodesMove = null;            // after a move landed here: {arrived, not_here
 let nodesDefault = "";           // the node work nobody bound to one lands on
 let nodesSystems = [];           // what Enroll node's System pulldown offers
 let nodesPick = "";              // which node the tab is showing, "" until the first draw
+// A node the tab was opened on (openNodesTab), until the read made after the
+// ask lands: a list read before the node enrolled does not hold it yet, and
+// the pick is not given to the first node for that.
+let nodesAsked = "";
 // The configuration plane's editor state, per node (docs/nodes.md §12): the
 // fold's open flag and the DRAFT the operator is typing. Kept here and not in
 // the DOM because the tab repaints on every heartbeat: a field that lived
@@ -50,15 +54,15 @@ const nodesUpdating = {};
 let nodesReveal = null;
 function openNodesTab(nid, what){
   if (nid){
-    nodesPick = nid;
+    nodesPick = nid; nodesAsked = nid;
     if (what && what !== "agent") sectOpen["nodes:" + what] = true;
     nodesReveal = what === "agent" ? '[data-nd="update-agent"], .ndagent'
                 : what ? `[data-sect="nodes:${what}"]` : null;
     readMoved("nodes");
   }
   openTab({kind: "nodes", arg: "__nodes", label: "Nodes"});
-  loadNodes();
-  if (nid) drawPanes();
+  const read = loadNodes();
+  if (nid){ drawPanes(); Promise.resolve(read).then(() => { if (nodesAsked === nid){ nodesAsked = ""; drawPanes(); } }, () => {}); }
 }
 
 // One read at a time (reading), so an answer asked for before a later one (a
@@ -2267,8 +2271,9 @@ function renderNodesInto(i){
   // #16), takes no toolchains (#26), and every section on this tab is about
   // something it does not have. So it is registry plumbing, not a row.
   const live = nodesList.filter(n => n.state !== "retired" && n.kind !== "local");
-  if (!live.some(n => n.id === nodesPick)) nodesPick = live[0]?.id || "";
-  const n = live.find(x => x.id === nodesPick);
+  const asked = !!nodesAsked && nodesAsked === nodesPick;
+  if (!live.some(n => n.id === nodesPick) && !asked) nodesPick = live[0]?.id || "";
+  const n = live.find(x => x.id === nodesPick) || (asked ? live[0] : undefined);
   // Picked as every node-scoped page picks one (nodePick).
   d.setBar(ndBar(live));
   const rows = n ? ndRowHtml(n, state?.bare_metal && n.config?.own ? machineNodeSections(n) : "") : "";

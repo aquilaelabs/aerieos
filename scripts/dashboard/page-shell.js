@@ -832,7 +832,10 @@ function groupKeep(g, nid, picked = false){
 }
 function groupNode(g, kind){
   const live = machinesLive(kind);
-  const ok = id => !!id && live.some(n => n.id === id);
+  // A node a door just opened the Nodes page on counts while the list read
+  // after the ask is out (nodesAsked): a list from before it enrolled does
+  // not hold it, and the pick is not handed to another node for that.
+  const ok = id => !!id && (live.some(n => n.id === id) || id === nodesAsked);
   const page = machinesNode(kind);
   let cur = ok(NODE_CUR) ? NODE_CUR : ok(GROUP_CUR[g.key]) ? GROUP_CUR[g.key] : groupKept(g);
   const sent = kind in PAGE_SEEN && ok(page) && page !== PAGE_SEEN[kind];
