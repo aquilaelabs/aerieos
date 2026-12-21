@@ -6,27 +6,84 @@
 // is locked), a passkey that answers PRF holds it too where this Chrome's
 // virtual authenticator does PRF, and Give the key back moves it under the
 // install key again.
-import { URL as BASE, launch, newPage, done, ok, settled, patience, ENGINE, skip, until, section } from './lib.mjs';
+import { launch, newPage, done, ok, settled, patience, ENGINE, skip, until, section, DIR, sleep, MEMBER } from './lib.mjs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, rmSync, openSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
 
-const browser = await launch();
-const page = await newPage(browser);
-await page.goto(BASE);
+// A controller of its own beside the harness's, as keys.mjs starts one: the
+// harness's has no install key, and with none nothing is sealed into a
+// person's store, so there is nothing here to walk on it.
+const DASH = fileURLToPath(new globalThis.URL('..', import.meta.url));
+const LIB = fileURLToPath(new globalThis.URL('../../lib', import.meta.url));
+const freePort = () => new Promise(res => {
+  const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
+});
+const OWNER = { username: 'storeowner', password: 'longenough1' };
+const AUTH = 'Basic ' + Buffer.from(`${OWNER.username}:${OWNER.password}`).toString('base64');
+const w = `${DIR}/keystore-own`;
+rmSync(w, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+for (const d of ['config', 'workspace/alpha', 'home', 'secrets/install-key']) mkdirSync(`${w}/${d}`, { recursive: true });
+const KEYF = `${w}/secrets/install-key/key`;
+writeFileSync(KEYF, 'e'.repeat(64), { mode: 0o600 });
+execFileSync('git', ['init', '-q', `${w}/workspace/alpha`]);
+execFileSync('git', ['-C', `${w}/workspace/alpha`, 'remote', 'add', 'origin', 'https://github.com/o/alpha.git']);
+const env = { ...process.env, DASHBOARD_STATE: `${w}/config`, WORKSPACE: `${w}/workspace`,
+              AERIE_INSTALL_KEY_DIR: `${w}/secrets/install-key`, AERIE_INSTALL_KEY_IN: 'secrets',
+              AERIE_SIGNING_SECRET_FILE: KEYF, AERIE_INSTALL_KEY_PREVIOUS_FILE: `${w}/secrets/install-key/key-previous` };
+execFileSync('python3', [`${LIB}/users-verbs.py`, 'claim', `${DASH}/users.py`, OWNER.username],
+             { env: { ...env, AERIE_USERS_PW: OWNER.password } });
+const port = await freePort();
+const out = openSync(`${w}/server.log`, 'a');
+const proc = spawn('python3', ['-u', `${DASH}/server.py`], { stdio: ['ignore', out, out], env: {
+  ...env, DASHBOARD_PORT: String(port), BUILDER_HOME: `${w}/home`, TC_AUTOCHECK: '0', AERIE_NODE_POLL: '3',
+  AERIE_NGINX_CHECK_DELAY: '3600', AERIE_APPS_RELEASES_URL: 'file:///nonexistent', AERIE_APPS_BOOT_DELAY: '3600',
+  AERIE_IMAGE_CHECK_DELAY: '3600', AERIE_ROLE: 'controller', AERIE_TOKEN: '', AERIE_COVERAGE_OUT: '' } });
+// The page is asked for by name, not by number: a passkey's site is a name.
+const BASE = `http://localhost:${port}`;
+for (let i = 0; i < patience(120); i++){
+  try { if ((await fetch(`${BASE}/login`)).status === 200) break; } catch { /* not up yet */ }
+  await sleep(250);     // the loop's own period
+}
+await fetch(BASE + '/api/settings', { method: 'POST', headers: { Authorization: AUTH, 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ set: { setup_done: true } }) });
+// The owner takes the space on, as a fresh install's owner does on the Users
+// page: a role on it that may give it a token.
+const H = { Authorization: AUTH, 'Content-Type': 'application/json' };
+await fetch(BASE + '/api/roles', { method: 'POST', headers: H,
+  body: JSON.stringify({ action: 'set', name: 'storerole', scope: 'projects', perms: { ...MEMBER, gitauth: 'write', settings: 'write' }, note: 'the suite' }) });
+await fetch(BASE + '/api/roles', { method: 'POST', headers: H,
+  body: JSON.stringify({ action: 'assign', name: OWNER.username, project_roles: { alpha: ['storerole'] } }) });
+
+let browser;
+try {
+browser = await launch();
+// Signed in at the form, a session's cookie and no password on each request:
+// a password alone stops opening the account once it holds a passkey.
+const page = await newPage(browser, { httpCredentials: undefined, extraHTTPHeaders: {} });
+await page.goto(BASE + '/login');
+await page.fill('#u', OWNER.username);
+await page.fill('#p', OWNER.password);
+await Promise.all([page.waitForNavigation().catch(() => {}), page.click('button[type=submit]')]);
 await page.waitForFunction(() => typeof state !== 'undefined' && state && state.repos);
 const keys = body => page.evaluate(async b => (await postJSON('/api/keys', b)), body);
 
-// A token of the person's, given to alpha (the fixture's project).
+// A token of the person's, given to alpha (this controller's one space).
 const given = await page.evaluate(async () => {
   return postJSON('/api/rename', { name: 'alpha', token: 'ghp_suiteTokenValue0123' });
-}).catch(() => ({}));
+}).catch(e => ({ error: String(e) }));
 let mine = await keys({ action: 'mine' });
-// With no install key nothing can be sealed into a person's store: the token
-// is the project's own, and the store has nothing to unlock.
-if (!mine.sealing){ ok(!given.error, `this fixture has no install key: the token is the space's own, and the store has nothing to unlock (skipped; ${given.error || 'given'})`); await done(browser); process.exit(0); }
+ok(mine.sealing === true, `this controller has an install key, so a person's store is sealed (${JSON.stringify(mine).slice(0, 120)})`);
 ok(!given.error && (mine.forges || []).length >= 1, `a token given to alpha is in the store (${given.error || (mine.forges || []).length + ' entries'})`);
 ok(mine.own === false && mine.locked === false && mine.for === 3600, `the store is under the install key, open, an hour's window (${JSON.stringify({ own: mine.own, locked: mine.locked, for: mine.for })})`);
 
 // Profile draws it: Held by, the window picker, Lock, Hold the key yourself.
 await page.evaluate(() => openProfileTab());
+// Profile shows one section at a time beside its list: Your key store picked.
+await page.waitForSelector('.doc details[data-sect="profile:mykey"]', { state: 'attached', timeout: patience(20000) });
+await page.evaluate(() => [...document.querySelectorAll('.doc.on .snav [role="tab"], .doc.on .snav button')]
+  .find(b => /Your key store/.test(b.textContent))?.click());
 await page.waitForSelector('.doc details[data-sect="profile:mykey"]', { timeout: patience(20000) });
 await settled(page);
 const drawn = await page.evaluate(() => ({
@@ -103,13 +160,17 @@ else try {
 } catch (e) { ok(true, `this Chrome's virtual authenticator does no PRF, so the passkey half is not proved here (${String(e.message || e).slice(0, 60)})`); }
 if (prfOk){
   await page.evaluate(() => openProfileTab());
+  // A passkey is added in Two-factor sign-in, picked from the page's list.
+  await page.waitForSelector('.doc [data-tf="passkey-add"]', { state: 'attached', timeout: patience(20000) });
+  await page.evaluate(() => [...document.querySelectorAll('.doc.on .snav [role="tab"], .doc.on .snav button')]
+    .find(b => /Two-factor sign-in/.test(b.textContent))?.click());
   await page.waitForSelector('.doc [data-tf="passkey-add"]', { timeout: patience(20000) });
   await page.click('.doc [data-tf="passkey-add"]');
-  await page.waitForSelector('.modal:not([hidden]) input', { timeout: patience(15000) });
-  await page.fill('.modal:not([hidden]) input', 'prf key');
-  await page.click('.modal:not([hidden]) button:has-text("Save")');
-  await page.waitForFunction(() => (profile?.two_factor?.passkeys || []).some(k => k.name === 'prf key'), null, { timeout: patience(15000) });
-  const pk = await page.evaluate(() => (profile?.two_factor?.passkeys || []).find(k => k.name === 'prf key'));
+  // The question for its name is answered by the suite's page as it stands
+  // (lib's newPage accepts the page's questions), so the passkey is the one
+  // the profile lists once the page has read it again.
+  await page.waitForFunction(() => typeof profile !== 'undefined' && (profile?.two_factor?.passkeys || []).length === 1, null, { timeout: patience(30000) });
+  const pk = await page.evaluate(() => profile.two_factor.passkeys[0]);
   if (!pk.prf){ ok(true, 'the virtual authenticator made a passkey without PRF: the passkey half is not proved here'); }
   else {
     // The move with the passkey, driven as the page does it: the PRF answer relayed with the passkey's proof.
@@ -129,3 +190,6 @@ if (prfOk){
   }
 }
 await done(browser);
+} finally {
+  proc.kill('SIGTERM');
+}
