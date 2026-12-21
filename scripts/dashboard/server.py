@@ -2585,6 +2585,16 @@ def _arg_project(arg):
 _hello_asked = {}
 
 
+def _own_machine_hello():
+    """The controller's own machine asked for a hello now: a record its
+    agent follows (the other mounts, the backups) changed."""
+    if NODES_DOWN:
+        return
+    for n in nodes.node_list():
+        if nodes.own_machine(n):
+            nodes.ask_hello(n["id"])
+
+
 def _ask_hello(nid):
     """A fresh census from a node a session was just refused on, at most
     once a minute: the census rides hello every ten minutes, and the retry
@@ -13912,6 +13922,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "action is set or remove"}, 400)
         if not r.get("error"):
             db.audit(by, "storebackup-" + act, field(req, "id") or (r.get("backup") or {}).get("id", ""), {"name": (r.get("backup") or {}).get("name", "")})
+            # ...told now, so Run now right after a save finds the record there.
+            _own_machine_hello()
         return self._result(r)
 
     def _get_pack_icon(self):
@@ -14296,6 +14308,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "action is set, remove, on or off"}, 400)
         if not r.get("error"):
             db.audit(by, "extmount-" + act, field(req, "id") or (r.get("mount") or {}).get("id", ""), {"name": (r.get("mount") or {}).get("name", "")})
+            # The machine is told now: its agent takes the record with a
+            # hello, and one it was not asked for comes minutes later,
+            # where the page says within a minute.
+            _own_machine_hello()
+            # ...and an SMB share is mounted by a part of Shares that a
+            # machine set up by an earlier release lacks: Shares' install
+            # run again brings it and changes nothing else, so nobody has
+            # to know. A machine without Shares is told on the mount's row.
+            if act == "set" and (r.get("mount") or {}).get("kind") == "smb" and not NODES_DOWN:
+                for n in nodes.node_list():
+                    if nodes.own_machine(n) and (((n.get("reported") or {}).get("features") or {}).get("shares") or {}).get("installed"):
+                        nodes.node_feature(by, n["id"], "shares", "install")
         return self._result(r)
 
     def _get_storage(self):

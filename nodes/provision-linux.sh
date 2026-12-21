@@ -4381,7 +4381,9 @@ shares_pkgs() {
     case "$1" in
         # samba-vfs-modules: catia, fruit and streams_xattr, which a share
         # names (shares.py) and Debian and Ubuntu ship apart from samba.
-        deb) echo "samba samba-vfs-modules nfs-kernel-server" ;;
+        # cifs-utils: the helper that mounts another machine's SMB share
+        # (Other disks and shares), as nfs-common is for an NFS export.
+        deb) echo "samba samba-vfs-modules nfs-kernel-server cifs-utils" ;;
         *) echo "" ;;
     esac
 }

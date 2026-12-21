@@ -37,6 +37,13 @@ def _df(path):
         return 0, 0
 
 
+def _cifs_helper():
+    """The program mount hands an SMB share to, or "" where the machine
+    has none (AERIE_MOUNT_CIFS names one for a test)."""
+    return env_or("AERIE_MOUNT_CIFS", "") or shutil.which("mount.cifs") \
+        or next((p for p in ("/sbin/mount.cifs", "/usr/sbin/mount.cifs") if os.path.exists(p)), "")
+
+
 def disk_dev(source):
     """The device for a disk's by-id link: its first partition's link
     where one exists (a disk with a table), else the disk's own."""
@@ -169,6 +176,14 @@ class ExtMountsMixin:
             argv = self._ext_argv(m, path)
             if not argv:
                 continue
+            # An SMB share is mounted by a helper the machine may lack, and
+            # mount's own words for that name neither the share nor the cure.
+            if m.get("kind") == "smb" and not _cifs_helper():
+                why = "this machine cannot mount an SMB share yet: Shares, on its Features section, brings what mounts one"
+                if errors.get(m.get("id")) != why:
+                    log(f"other mounts: {name} did not mount: {why}")
+                errors[m.get("id")] = why
+                continue
             os.makedirs(path, exist_ok=True)
             try:
                 p = subprocess.run(argv, capture_output=True, text=True, timeout=120, check=False)
@@ -208,7 +223,14 @@ class ExtMountsMixin:
             return [shutil.which("mount") or "mount", "-o", "nosuid,nodev" + (",ro" if m.get("ro") else ""), dev, path] if dev else None
         if kind == "smb":
             creds = os.path.join(env_or("AERIE_CREDS", CREDS), m["name"])
-            opts = f"credentials={creds},uid=0,gid=0,file_mode=0664,dir_mode=0775,vers=3.0,soft,nosuid,nodev" + (",ro" if m.get("ro") else "")
+            # Its group is the controller's account where the machine has
+            # one: a share shows every file as the mount's owner, and root's
+            # alone left the controller, which writes its backup copies as
+            # its own account, refused on the one place that is off this
+            # machine.
+            from .pools import controller_account
+            gid = (controller_account() or (0, 0))[1]
+            opts = f"credentials={creds},uid=0,gid={gid},file_mode=0664,dir_mode=0775,vers=3.0,soft,nosuid,nodev" + (",ro" if m.get("ro") else "")
             return [shutil.which("mount") or "mount", "-t", "cifs", f"//{m.get('host')}/{m.get('path')}", path, "-o", opts]
         if kind == "nfs":
             # retry=0: one try a pass, not mount.nfs's two minutes of its own
