@@ -111,6 +111,16 @@ class Sealed(unittest.TestCase):
         self.assertFalse(gitcreds.names_helper(f"!/opt/{OLD}/scripts/dashboard/other-helper {gitcreds.path('web')}", "web"))
         self.assertFalse(gitcreds.names_helper("!'unbalanced", "web"))
 
+    def test_a_givers_handout_for_the_project_is_its_helper_too(self):
+        # What a link by a person's token left in a repository: read as no
+        # credential, its Authentication said Off and its pushes were refused.
+        run = str(gitcreds.unlocks.RUN_DIR).rstrip("/")
+        mine = f"!/opt/aerieos/scripts/dashboard/{gitcreds.HELPER.name} {run}/u_0123abcd/web"
+        self.assertTrue(gitcreds.names_helper(mine, "web"))
+        self.assertFalse(gitcreds.names_helper(mine, "shop"), "another project's handout")
+        self.assertFalse(gitcreds.names_helper(f"!/opt/aerieos/scripts/dashboard/{gitcreds.HELPER.name} /elsewhere/u_0123abcd/web", "web"))
+        self.assertFalse(gitcreds.names_helper(f"!/opt/aerieos/scripts/dashboard/{gitcreds.HELPER.name} {run}/a/b/web", "web"))
+
 
 if __name__ == "__main__":
     unittest.main()

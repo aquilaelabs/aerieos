@@ -481,12 +481,19 @@ def names_helper(value, project):
     under the earlier path, a link to the same file, and asked for the resolved
     path it read as no credential at all, its pushes refused."""
     f = str(path(project))
+    # ...or on a giver's handout for this project (RUN_DIR/<uid>/<project>):
+    # what a link by a person's token wrote into the repository before the
+    # space's own helper was kept there, and such a repository authenticates
+    # by token as much as any.
+    run = str(unlocks.RUN_DIR).rstrip("/") + "/"
     for line in value.splitlines():
         try:
             words = shlex.split(line.strip().lstrip("!"))
         except ValueError:
             continue
-        if words and Path(words[0]).name == HELPER.name and f in words[1:]:
+        if not words or Path(words[0]).name != HELPER.name:
+            continue
+        if f in words[1:] or any(w.startswith(run) and w[len(run):].count("/") == 1 and Path(w).name == project for w in words[1:]):
             return True
     return False
 
