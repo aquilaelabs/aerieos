@@ -266,7 +266,7 @@ function nodeTools(n){
 // (whether it takes new work) and whether its agent is answering, said
 // together, since two pills read online and live as one word twice. Set to
 // take work and answering is online; set to take work and gone quiet is not
-// answering, in --bad; draining or disabled as set, not answering after it
+// answering, in --bad; paused (stored as draining) as set, not answering after it
 // only when that is true too.
 function nodeState(n){
   if (n.state === "pending") return {word: "waiting for enrollment", cls: "note", means: ""};
@@ -274,7 +274,7 @@ function nodeState(n){
   if (n.state === "online") return quiet
     ? {word: "not answering", cls: "bad", means: "its agent has stopped checking in, so nothing from here reaches the machine"}
     : {word: "online", cls: "ok", means: `takes new work${n.kind === "agent" ? ", and its agent is checking in" : ""}`};
-  return {word: `${n.state}${quiet ? " · not answering" : ""}`, cls: {draining: "warn", disabled: "warn"}[n.state] || "", means: ""};
+  return {word: `${n.state === "draining" ? "paused" : n.state}${quiet ? " · not answering" : ""}`, cls: {draining: "warn"}[n.state] || "", means: ""};
 }
 function nodeStatePill(n){
   const s = nodeState(n);
@@ -1333,6 +1333,47 @@ function nodeTurnsRow(n){
 // not a setting, so it lives under Advanced with the actions that are rarely
 // pressed, and says why it is there. Still read by devapp.host_map for
 // every node addressed, so it is not gone.
+// ---- restart and shut down ------------------------------------------
+// A machine's restart and its shut down are a section of their own, not
+// among Advanced's rarely pressed actions: an orderly stop each (no new
+// work from the press, what runs waited for with Go now beside the wait,
+// the sessions ended, the VMs shut down, then the machine), and Force shut
+// down, the one press here in the danger color, for a machine that is
+// stuck. The page's own Power section is the UPS's.
+function nodeOnOffSection(n, inflight){
+  const power = (n.jobs || []).find(j => j.type === "system" && ["reboot", "poweroff"].includes(j.apply));
+  const others = (n.jobs || []).filter(j => j !== power);
+  const running = others.filter(j => j.state !== "queued").length;
+  const verb = power?.apply === "reboot" ? "restart" : "shut down";
+  const act = (title, say, btn) => `<div class="ndact"><div class="grow"><div class="name">${esc(title)}</div>
+      <div class="sub">${say}</div></div><div class="acts actbar">${btn}</div></div>`;
+  const dead = !n.live ? " disabled" : "";
+  // An install or a change being applied on the machine holds both: a
+  // restart in the middle of apt, or of a storage or network apply, leaves
+  // it half done, so one pressed now waits for it, and says so.
+  const applying = (n.jobs || []).find(j => j.type === "system" && !["reboot", "poweroff"].includes(j.apply) && j.apply);
+  const installing = inflight("toolchain") ? "a toolchain install or removal"
+    : inflight("image") ? "a system image install"
+    : applying ? `a change to this node (${applying.apply})` : "";
+  const held = installing && !power ? `<span class="warn">${esc(installing[0].toUpperCase() + installing.slice(1))} is running here: one pressed now waits for it to end.</span> ` : "";
+  // On its way: what it waits for, and the press that stops waiting.
+  const going = !power ? "" : power.state === "queued"
+    ? `<div class="field"><div class="notice">${esc(n.name)} takes no new work and will ${verb} once what it is running has ended${
+        running ? `: ${running} job${running === 1 ? "" : "s"}` : ""}.
+        <span class="actbar"><button type="button" data-nd="power-now">Go now</button></span></div></div>`
+    : `<div class="field"><div class="notice">${esc(n.name)} is ending its sessions and shutting its VMs down, then it will ${verb}.</div></div>`;
+  const body = `${going}<div class="ndacts">
+    ${!n.live ? `<div class="field"><div class="notice bad">These need the machine answering, and it is not: power it from its console or its hypervisor.</div></div>` : ""}
+    ${act("Reboot", held + "Takes no new work, waits for the jobs running here, ends every session, shuts its VMs down, then restarts. Its containers stop with the machine, and the ones set to restart come back with it. It takes work again by itself.",
+        `<button type="button" class="caution" data-nd="reboot"${dead || power ? " disabled" : ""}${runAttr(inflight("reboot"), "Rebooting")}>Reboot</button>`)}
+    ${act("Shut down", "The same orderly stop, and the machine stays off until somebody switches it on.",
+        `<button type="button" class="caution" data-nd="poweroff"${dead || power ? " disabled" : ""}${runAttr(inflight("poweroff"), "Shutting down")}>Shut down</button>`)}
+    ${act("Force shut down", "For a machine that is stuck: powers it off at once. Running jobs are cut, sessions are not ended, and VMs and containers are not shut down cleanly.",
+        `<button type="button" class="danger" data-nd="poweroff-force"${dead}>Force shut down</button>`)}
+    </div>`;
+  return docSection("nodes", "onoff", ndTitle("onoff"), power ? (power.apply === "reboot" ? "restarting" : "shutting down") : "", body, {cls: power ? "warn" : ""});
+}
+
 function nodeAdvancedSection(n, stale, inflight){
   // An install or a change being applied on the machine holds Reboot and
   // Shut down: a restart in the middle of apt, or of a storage or network
@@ -1368,33 +1409,22 @@ function nodeAdvancedSection(n, stale, inflight){
     ${!n.reported?.sandbox ? "" : act(n.config?.lock ? "Unlock system changes" : "Lock system changes",
         n.config?.lock ? "Locked: storage, network and root changes are refused from here." : "Refuses storage, network and root changes from here, keeping them to the machine's own console.",
         `<button type="button" data-nd="${n.config?.lock ? "unlock" : "lock"}">${n.config?.lock ? "Unlock" : "Lock"}</button>`)}
-    ${act(n.state === "draining" ? "Undrain" : "Drain",
-        n.state === "draining" ? "Draining: it finishes what is running and takes nothing new. Undrain takes new work again." : "Finishes what is running and takes nothing new, so the machine can reboot.",
-        `<button type="button" data-nd="${n.state === "draining" ? "online" : "drain"}">${n.state === "draining" ? "Undrain" : "Drain"}</button>`)}
+    ${act(n.state === "draining" ? "Take work again" : "Pause new work",
+        n.state === "draining" ? "Paused: no new job and no new session starts here. What is running goes on: its jobs, its sessions, its containers and its VMs."
+        : "No new job and no new session starts here until it takes work again. What is running goes on: its jobs, its sessions, its containers and its VMs.",
+        `<button type="button" data-nd="${n.state === "draining" ? "online" : "drain"}">${n.state === "draining" ? "Take work again" : "Pause new work"}</button>`)}
     ${act("Clear cache", stale ? esc(staleWhy(n)) : "Drops every space's build cache here; the next build fetches again.",
         `<button type="button" data-nd="cache-clear"${stale && !inflight("cache-clear") ? " disabled" : ""}${runAttr(inflight("cache-clear"), "Clearing")}>Clear cache</button>`)}
-    ${act(n.state === "disabled" ? "Enable" : "Disable",
-        n.state === "disabled" ? "Disabled: off every picker and handed no work or session. Enable offers it again."
-        : inUse ? `<span class="warn">It is in use: ${esc(inUse)} first.</span>`
-        : "Keeps it enrolled and configured, but off every picker and handed no work or session until Enable.",
-        `<button type="button" data-nd="${n.state === "disabled" ? "enable" : "disable"}"${n.state !== "disabled" && inUse ? " disabled" : ""}>${n.state === "disabled" ? "Enable" : "Disable"}</button>`)}
+    ${n.id === state?.own_node && state?.bare_metal ? act("Hold the next start", holdNextSaid(), holdNextButton()) : ""}
     ${act("Un-enroll", n.live && n.reported?.sandbox && inUse
         ? `<span class="warn">It is in use: ${esc(inUse)} first.</span>`
         : n.live && n.reported?.sandbox
         ? "Takes AerieOS off the machine (its agent, accounts, mounts, runners and files; Docker and the shares stay) and removes the node here."
         : `Removes the node here; AerieOS's pieces stay on the machine, since ${n.live ? "AerieOS did not provision it" : "it is not answering"}.`,
         `<button type="button" class="danger" data-nd="unenroll"${!inflight("uninstall") && n.live && n.reported?.sandbox && inUse ? " disabled" : ""}${runAttr(inflight("uninstall"), "Un-enrolling")}>Un-enroll</button>`)}
-    ${n.id === state?.own_node && state?.bare_metal ? act("Hold the next start", holdNextSaid(), holdNextButton()) : ""}
-    ${n.kind !== "agent" ? "" : act("Reboot or shut down",
-        !n.live ? `<span class="bad">They need the machine answering, and it is not: power the machine from its console or its hypervisor.</span>`
-        : installing ? `<span class="warn">${esc(installing[0].toUpperCase() + installing.slice(1))} is running here: one pressed now waits for it to end.</span>`
-        : "Reboot ends every session there and the machine comes back on its own; Shut down does not come back until somebody switches it on.",
-        ["reboot", "poweroff"].map(w =>
-          `<button type="button" class="caution" data-nd="${w}"${!n.live && !inflight(w) ? " disabled" : ""}${runAttr(inflight(w), w === "reboot" ? "Rebooting" : "Shutting down")}>${
-            w === "reboot" ? "Reboot" : "Shut down"}</button>`).join(""))}
     </div>`;
   return docSection("nodes", "advanced", ndTitle("advanced"),
-                    n.state === "draining" ? "draining" : n.config?.lock ? "locked" : "",
+                    n.state === "draining" ? "paused" : n.config?.lock ? "locked" : "",
                     body, {cls: n.state === "draining" ? "warn" : ""});
 }
 // A node whose agent is not the one this controller ships, and not a newer
@@ -1444,9 +1474,9 @@ function staleWhy(n){
       n.update_way ? `; ${n.update_way}` : ""}`;
   // Draining or disabled, it is handed nothing, its own update included:
   // the row says so where it would have said to press Update agent.
-  if (n.state === "draining" || n.state === "disabled")
+  if (n.state === "draining")
     return `${n.name} runs ${mine === ship ? `an older build of agent ${mine}` : `agent ${mine} and this controller ${windowGap(n) ? "needs" : "ships"} ${ship}`
-      }: no update is sent while it is ${n.state}`;
+      }: no update is sent while it is paused`;
   return windowGap(n)
     ? `${n.name} runs agent ${mine} and this controller needs ${ship}: press Update agent before using this node`
     : mine === ship
@@ -1970,7 +2000,7 @@ function nodeCharts(n){
 // is a change to both; given null, each draws the placeholder's.
 // A node's sections, in their order, by the titles they are drawn under.
 const ND_SECTS = [["health", "Health"], ["report", "Reporting"], ["machine", "Name and time"], ["power", "Power"], ["projects", "Spaces"], ["sessions", "Sessions"], ["gpu", "GPU"], ["usb", "USB"],
-                  ["features", "Features"], ["storage", "Storage"], ["network", "Network"], ["advanced", "Advanced"]];
+                  ["features", "Features"], ["storage", "Storage"], ["network", "Network"], ["onoff", "Restart and shut down"], ["advanced", "Advanced"]];
 function ndTitle(k){ return (ND_SECTS.find(s => s[0] === k) || [k, k])[1]; }
 // Why New VM and Enroll node are dead, when this install switched
 // enrolling off: under the bar, since a reason in a tooltip is nothing
@@ -2154,7 +2184,7 @@ function ndRowHtml(n, lead = ""){
               : `Updating to agent ${esc(nodesAgent?.version || "")}. This row refreshes when the node reports back.`)
             : stale ? `${windowGap(n) ? "out of window" : "behind"}: ${esc(staleWhy(n))}`
             : ""}</span>
-          ${stale && (n.update_held || n.state === "draining" || n.state === "disabled") && !updating ? `<button type="button" disabled>Update agent</button>`
+          ${stale && (n.update_held || n.state === "draining") && !updating ? `<button type="button" disabled>Update agent</button>`
             : stale ? `<button type="button" data-nd="update-agent"${runAttr(updating, "Updating the agent")}
             title="${updating ? "Update queued: this row refreshes when the node reports back"
               : `Update the agent to ${esc(nodesAgent.version)} once its running jobs finish`}">Update agent</button>` : ""}
@@ -2220,6 +2250,7 @@ function ndRowHtml(n, lead = ""){
         ${n.kind === "agent" && !pending ? nodeUsbSection(n) : ""}
         ${n.kind === "agent" && !pending ? nodeFeaturesSection(n) : ""}
         ${plane ? nodeConfSections(n) : ""}
+        ${n.kind === "agent" && !pending ? nodeOnOffSection(n, inflight) : ""}
         ${n.kind === "agent" && !pending ? nodeAdvancedSection(n, stale, inflight) : ""}
       </div>
     </div>`;
@@ -2770,7 +2801,7 @@ function ndPowerSaid(id){
 // word: Lock down revokes the node's credential and shuts its door for good,
 // so its yes is the row's own words in red, where "Lock" alone reads as the
 // lock that is taken off again.
-const ND_ASK_AS = {lockdown: {verb: "Lock down", danger: true}};
+const ND_ASK_AS = {lockdown: {verb: "Lock down", danger: true}, "poweroff-force": {verb: "Force shut down", danger: true}};
 // What a node's verb (data-nd) asks before it is sent: the question's words
 // for that node and that button, or "" where this press costs nothing. A
 // verb that is not here asks nothing (a press asks only where its yes
@@ -2795,6 +2826,8 @@ const ND_ASK = {
   // machine does not come back by itself.
   reboot: id => `Reboot ${nodeNameOf(id)}?\n\n${ndPowerSaid(id)}Whatever is running there stops; the agent dials in again when the machine is back up.`,
   poweroff: id => `Shut down ${nodeNameOf(id)}?\n\n${ndPowerSaid(id)}It does not come back on its own: switch it on from its console or its hypervisor.`,
+  "poweroff-force": id => `Force ${nodeNameOf(id)} to shut down now?\n\nNothing is waited for and nothing is stopped first: the jobs running there are cut, `
+    + "its sessions are not ended, and its VMs and containers are not shut down cleanly. It does not come back on its own.",
   "gpu-display": id => `Set up the GPU display on ${nodeNameOf(id)}?\n\n`
     + "This installs the NVIDIA driver and a headless X server on the card, which "
     + "takes minutes, and the driver takes the card only after a reboot: the row "
@@ -2824,11 +2857,11 @@ const ND_ASK = {
 };
 // The word a verb's button wears on this page where it is not the shared
 // table's (BUSY_WORDS, page-motion.js).
-const ND_BUSY = {disable: "Disabling", enable: "Enabling", "reenroll-now": "Making", "sess-save": "Saving"};
+const ND_BUSY = {drain: "Pausing", online: "Resuming", "reenroll-now": "Making", "sess-save": "Saving", "poweroff-force": "Forcing", "power-now": "Going"};
 
 // The verbs this page sends as a system job on the node, which queue behind
 // one already at work there (nodes.system_job_for).
-const ND_SYSTEM_VERBS = new Set(["feature", "reboot", "poweroff", "door", "lockdown"]);
+const ND_SYSTEM_VERBS = new Set(["feature", "reboot", "poweroff", "door", "lockdown"]);   // a forced shut down waits behind nothing
 // A system job's apply, as a sentence names it.
 const ND_APPLY_WORD = {storage: "a storage apply", network: "a network apply", runner: "a runner's install or removal",
   machine: "a change of its name and time", gpu: "the GPU display's setup", "gpu-off": "the GPU display's removal",

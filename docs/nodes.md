@@ -1558,14 +1558,22 @@ engines is a one-way door for a cosmetic gain.
 The **Nodes page**, under Machines on the rail, is the screen: one node at
 a time, picked in its bar, with state, the toolchains
 its census reports (capabilities stopped being toggles on 2 Sep, §2),
-services, labels, pool, concurrency, last seen, and Enroll, Test, Drain,
+services, labels, pool, concurrency, last seen, and Enroll, Test, Pause new work,
 Un-enroll, Reboot and Shut down, plus the approval queue when a bulk
-token is in play. Drain means "finish what you are running, accept nothing
-new", and it is what makes a node safe to patch, at home and in a fleet alike.
-Reboot and Shut down are the machine's own, asked for from its Advanced
-section: a system
-job the agent answers by scheduling `systemctl reboot` or `poweroff` a few
-seconds out, so the job reports before the agent goes with it. The press
+token is in play. Pause new work means "what runs here goes on, nothing new
+starts": no new job and no new session, stored as the state draining, until
+Take work again. Reboot and Shut down are the machine's own, asked for from
+its Restart and shut down section, and each is an orderly stop by itself:
+from the press the node is handed nothing new, what it is running is waited
+for (the section says the wait, and Go now ends it), and then a system
+job has the agent end the sessions, ask its VMs to shut down and wait for
+them, and schedule `systemctl reboot` or `poweroff` a few
+seconds out, so the job reports before the agent goes with it. Its
+containers are stopped by Docker as the machine goes down, and the ones set
+to restart come back at the boot. A node that was taking work takes it again
+when it is back. Force shut down, the section's one press in the danger
+color, is for a machine that is stuck: a power-off that waits for nothing
+and stops nothing first. The press
 names the sessions open there, since a reboot ends them; the buttons are
 dead, with the reason under them, while the agent is away (nothing from the
 controller reaches the machine then: its console or its hypervisor does),
@@ -2004,7 +2012,7 @@ list on 2 Sep; see §2): the
 **Nodes tab**, a document tab opened from the Tools card beside Docker manager
 and Analysis. Row anatomy in the house language: name, state as a pill
 (online / offline / draining / pending: the severity-pill palette already
-says how), the toolchains its census reports, labels, last-seen, and per-row Test / Drain /
+says how), the toolchains its census reports, labels, last-seen, and per-row Test / Pause new work /
 Un-enroll; Enroll at the top; the pending-approval strip above the list when a
 bulk token is in play, in the same held-above-the-fold shape the Phone tab's
 asks use. *Where it stands (19 Oct):* the **Nodes page**, under Machines

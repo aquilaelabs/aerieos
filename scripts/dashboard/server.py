@@ -2684,8 +2684,17 @@ def session_target(project, claude=False, node="", uid=""):
         why = (f"{name} was removed from the Nodes page. Pick another node in {said}'s settings, "
                "or enroll it again")
         passing = True          # its own sentence says the way on
-    elif n.get("state") == "disabled":
-        why = f"{name} is disabled on the Nodes page: Enable it there, or pick another node in {said}'s settings"
+    elif n.get("state") == "draining":
+        # Paused: what runs there goes on, and nothing new starts.
+        why = (f"{name} is paused and takes no new work: Take work again on its row on the Nodes page, "
+               f"or pick another node in {said}'s settings")
+    elif n.get("state") == "online" and (pw := nodes.power_pending(nid)):
+        # On its way down: no session starts on a machine about to go.
+        going = "restarting" if pw["what"] == "reboot" else "shutting down"
+        why = (f"{name} is {going}" + (f", once what it is running has ended ({', '.join(pw['waiting'])})" if pw["waiting"] else "")
+               + (f"; {said}'s session starts when it is back" if pw["what"] == "reboot" else ""))
+        passing = True
+        waiting = pw["what"] == "reboot"
     elif n.get("state") != "online":
         why = f"{said}'s sessions run on {name}, which is {n.get('state') or 'not online'}"
     elif n.get("live") is False and _reconnecting(n):
@@ -2714,6 +2723,14 @@ def session_target(project, claude=False, node="", uid=""):
                + (f": {se['why']}" if se.get("why") else
                   "; provision it with --session-user"))
         _ask_hello(nid)
+        # A node that has just come back says what it runs a minute or two
+        # after it is online (its first census is taken before its session
+        # half is up): a wait, said as one, where the row read as a node
+        # that cannot run a session and gave no sign it would.
+        if isinstance(se.get("up_s"), int) and 0 <= se["up_s"] < 600:
+            why = (f"{name} has just come back and is still saying what it runs; "
+                   f"{said}'s session starts once it has, in a minute or two")
+            passing = waiting = True
     elif (n.get("config") or {}).get("leaving") or ((n.get("config") or {}).get("workspace") or "sync") != "sync":
         # Off its synced copy, or on the way off it: nothing to open a
         # session on, and its row on the Nodes tab is the way back.

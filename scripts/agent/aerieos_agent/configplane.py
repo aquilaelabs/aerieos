@@ -503,6 +503,22 @@ class ConfigPlaneMixin:
             job.say(f"refused: a {verb} is root's, and this agent does not run as root: on the "
                     f"machine, sudo {'reboot' if what == 'reboot' else 'poweroff'}\n")
             return "failed", 77
+        spec = job.job.get("spec") if isinstance(getattr(job, "job", None), dict) else {}
+        cfg = (spec or {}).get("config") if isinstance((spec or {}).get("config"), dict) else {}
+        if cfg.get("force") and what == "poweroff":
+            # For a machine that is stuck: nothing is waited for and nothing
+            # is stopped first. The system's own forced power-off, which
+            # kills what runs and writes the disks' buffers out.
+            cmd = ([shutil.which("systemctl"), "--force", "poweroff"] if shutil.which("systemctl") else ["poweroff", "-f"])
+            try:
+                subprocess.Popen(["sh", "-c", 'sleep 2; exec "$@"', "sh", *cmd],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            except OSError as e:
+                job.say(f"could not start the forced power off: {e}\n")
+                return "failed", 69
+            job.say("forced power off in 2 seconds: its sessions are not ended, its VMs not shut down and its containers not "
+                    "stopped first; somebody switches the machine on again\n")
+            return "succeeded", 0
         # Every session here ended first, as End does, and said to the
         # controller before the machine goes: cut off
         # by the power-off they were left open on the record, and a Restart
@@ -519,6 +535,13 @@ class ConfigPlaneMixin:
                 time.sleep(0.5)
                 if getattr(self, "hello_at", 1):
                     break
+        # Its VMs asked to shut down, as their own power button would, and
+        # waited for: left to the machine's shutdown they are cut off, each
+        # a disk pulled from a running system. Its containers are Docker's
+        # to stop as the machine goes down, one by one with their own stop
+        # time, and Docker starts again at the boot the ones that restart:
+        # stopped from here, the ones that restart unless stopped would not.
+        self._vms_down(job)
         cmd = ([shutil.which("systemctl"), what] if shutil.which("systemctl")
                else ["shutdown", "-r" if what == "reboot" else "-h", "now"])
         try:
@@ -532,6 +555,44 @@ class ConfigPlaneMixin:
                 + ("" if what == "reboot" else ", which after a power off takes somebody switching the machine on")
                 + "\n")
         return "succeeded", 0
+
+    # How long a machine going down waits for its VMs to shut themselves down.
+    VMS_DOWN_S = 90
+
+    def _vms_down(self, job, limit=None):
+        """Every running VM on this machine asked to shut down (ACPI, as a
+        press of its power button) and waited for, VMS_DOWN_S at most; said
+        on the job, the ones that did not go named. Nothing where the
+        machine has no libvirt. A VM that starts with its host starts again
+        at the boot, as it always did."""
+        virsh = shutil.which("virsh")
+        if not virsh:
+            return []
+        limit = self.VMS_DOWN_S if limit is None else limit
+
+        def running():
+            try:
+                out = subprocess.run([virsh, "-c", "qemu:///system", "list", "--name", "--state-running"],
+                                     capture_output=True, text=True, timeout=20, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                return []
+            return [ln.strip() for ln in out.stdout.splitlines() if ln.strip()] if out.returncode == 0 else []
+        up = running()
+        if not up:
+            return []
+        job.say(f"shutting down {len(up)} VM{'' if len(up) == 1 else 's'} first: {', '.join(up)}\n")
+        for name in up:
+            with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                subprocess.run([virsh, "-c", "qemu:///system", "shutdown", name], capture_output=True, timeout=20, check=False)
+        end = time.monotonic() + limit
+        while up and time.monotonic() < end:
+            time.sleep(min(3, max(0.05, limit / 30)))
+            up = running()
+        if up:
+            job.say(f"{', '.join(up)} did not shut down in {int(limit)}s and {'is' if len(up) == 1 else 'are'} cut off with the machine\n")
+        else:
+            job.say("its VMs are down\n")
+        return up
 
     def refresh_sandbox_tool(self, job):
         """The machine's bb-sandbox brought up to the bundle's copy before a

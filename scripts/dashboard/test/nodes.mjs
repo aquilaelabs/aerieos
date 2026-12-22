@@ -500,7 +500,7 @@ m._exec("UPDATE nodes SET agent = ? WHERE id = ?", (json.dumps(ag), "${added.id}
   await page.waitForFunction(id =>
     nodesList.find(n => n.id === id)?.state === 'draining', added.id,
     { timeout: 10000 });
-  ok(true, 'Drain marks it draining');
+  ok(true, 'Pause new work marks it draining, the word it is stored under');
   // the audit trail followed
   const acts = readStore(
     `m.db._rows("SELECT action, principal FROM audit WHERE target = ?", ("${added.id}",))`);
@@ -1806,9 +1806,9 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
     if (dps.job) await napi('/api/v1/jobs', { action: 'cancel', id: dps.job });
     const bind = await napi('/api/prefs', { project: 'gamma', nodes: [minted.id] });
     ok(/hosts containers only/.test(bind.error || ''), `and no space may list it (${bind.error})`);
-    // Disable: kept and configured, off every picker
-    // and refused to a project's set until Enable; Un-enroll is the one
-    // way off, cleaning the machine where it can.
+    // Pause new work: kept and configured, still listed in every picker,
+    // marked paused, and starting nothing new until it takes work again;
+    // Un-enroll is the one way off, cleaning the machine where it can.
     await page.click(`${ROW} [data-nd="host-off"]`);
     await page.waitForSelector(`${ROW} [data-nd="host-only"]`, { timeout: 10000 });
     // Neither while anything runs there: a session
@@ -1817,26 +1817,31 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
       headers: { Authorization: 'Bearer ' + en.token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ sample: { cpu_pct: 1, mem_mb: 4096, mem_used_mb: 512, ...s }, running: [], wait: 0 }) });
     await beatIn({ sessions: [{ name: 'u_0000abcd~claude-beta' }, { name: 'somebody-else' }], published: { 'beta-web': [8080] } });
-    const inUse = await napi('/api/v1/nodes', { action: 'disable', id: minted.id });
     const inUseUn = await napi('/api/v1/nodes', { action: 'uninstall', id: minted.id });
-    ok(/in use: 1 session running there .* and 1 container running there \(beta-web/.test(inUse.error || '')
-       && /in use: 1 session/.test(inUseUn.error || ''),
-       `Disable and Un-enroll refuse while a session or a container runs there, naming them (${inUse.error} | ${inUseUn.error})`);
-    await beatIn({ sessions: [], published: {} });
+    ok(/in use: 1 session/.test(inUseUn.error || ''), `Un-enroll refuses while a session or a container runs there, naming them (${inUseUn.error})`);
+    // Pause asks nothing and refuses nothing: what runs there goes on.
     page.dialogs.length = 0;
-    await page.click(`${ROW} [data-nd="disable"]`);
-    await page.waitForSelector(`${ROW} [data-nd="enable"]`, { timeout: 10000 });
-    const dis = await napi('/api/prefs', { project: 'gamma', nodes: [minted.id] });
-    ok(page.dialogs.length === 0
-       && /disabled/.test(await page.$eval(`#pane0 .bar .mchead [data-ndgo="${minted.id}"]`, e => e.textContent))
-       && /disabled on the Nodes page/.test(dis.error || ''),
-       `Disable asks nothing (it costs nothing: Enable is on the same row), says the node is disabled in its header's pill, and a space may not add it until Enable (${dis.error})`);
+    await page.click(`${ROW} [data-nd="drain"]`);
+    await page.waitForSelector(`${ROW} [data-nd="online"]`, { timeout: 10000 });
+    await beatIn({ sessions: [], published: {} });
+    const paused = await page.evaluate(sel => { const b = document.querySelector(sel + ' [data-nd="online"]');
+      return { text: b.textContent.trim(), says: b.closest('.ndact').querySelector('.sub').textContent, name: b.closest('.ndact').querySelector('.name').textContent,
+               gone: !document.querySelector(sel + ' [data-nd="disable"], ' + sel + ' [data-nd="enable"]') }; }, ROW);
+    const old = await napi('/api/v1/nodes', { action: 'disable', id: minted.id });
+    ok(page.dialogs.length === 0 && paused.text === 'Take work again' && paused.name === 'Take work again' && paused.gone
+       && /no new job and no new session/.test(paused.says) && /its jobs, its sessions, its containers and its VMs/.test(paused.says)
+       && /paused/.test(await page.$eval(`#pane0 .bar .mchead [data-ndgo="${minted.id}"]`, e => e.textContent))
+       && old.ok,
+       `Pause new work asks nothing, says what goes on and what does not, reads paused in the header's pill, and Disable is no button (its old action pauses) (${JSON.stringify({ paused, old })})`);
     await spaceSettings(page, 'gamma');   // Also works on is the space's
-    ok(!(await page.$$eval('#rnNode option', (os, id) => os.some(o => o.value === id), minted.id)),
-       '...and the space settings\' node picker does not offer it');
+    const opt = await page.$$eval('#rnNode option', (os, id) => (os.find(o => o.value === id)?.textContent || ''), minted.id);
+    ok(/paused: takes no new work/.test(opt), `...and the space settings' node picker lists it, marked paused (${opt})`);
     await page.evaluate(() => { closeRename(); openNodesTab(); });   // the space's page left for the Nodes page again
     // What it does is said on its row (Advanced's
     // actions a row each, the words beside the button, not in a tooltip).
+    // (once the row has heard that nothing runs there any more)
+    await page.waitForFunction(sel => /Takes AerieOS off the machine/.test(document.querySelector(sel + ' [data-nd="unenroll"]')?.closest('.ndact')?.querySelector('.sub')?.textContent || ''),
+      ROW, { timeout: 15000 }).catch(() => {});
     const unro = await page.$eval(`${ROW} [data-nd="unenroll"]`, b => ({ text: b.textContent, title: b.closest('.ndact')?.querySelector('.sub')?.textContent || '' }));
     ok(/Un-enroll/.test(unro.text) && /Takes AerieOS off the machine/.test(unro.title) && !(await page.$(`${ROW} [data-nd="retire"]`)),
        'Un-enroll is the one way off, cleaning the machine where it can; Remove and Uninstall are gone');
@@ -1854,10 +1859,10 @@ print(f"{before} {kept} {rows} {other} {other_after} {m.JOB_LOG_KEEP}")`);
        `Un-enroll asks whether you are sure and says what goes and what stays, three rings to tick, none ticked (${JSON.stringify(dlg.ticks)})`);
     await page.click('#ndBody #ndUnCancel');
     await page.waitForFunction(() => document.getElementById('ndmodal').hidden, null, { timeout: 5000 });
-    await page.click(`${ROW} [data-nd="enable"]`);
-    await page.waitForSelector(`${ROW} [data-nd="disable"]`, { timeout: 10000 });
+    await page.click(`${ROW} [data-nd="online"]`);
+    await page.waitForSelector(`${ROW} [data-nd="drain"]`, { timeout: 10000 });
     // Its state is the header's pill over the row.
-    ok(/online/.test(await page.$eval(`#pane0 .bar .mchead [data-ndgo="${minted.id}"]`, e => e.textContent)), '...and Enable puts it back online');
+    ok(/online/.test(await page.$eval(`#pane0 .bar .mchead [data-ndgo="${minted.id}"]`, e => e.textContent)), '...and Take work again puts it back online');
     await page.click(`${ROW} [data-nd="host-only"]`);
     await page.waitForSelector(`${ROW} [data-nd="host-off"]`, { timeout: 10000 });
     // ...except as where its containers may also go (prefs.hosts),
@@ -2862,19 +2867,19 @@ m._exec("INSERT INTO jobs (id, type, project, requested_by, placement, source,"
   ok(/refuses this controller's \S+: it trusts a different key than the one this build is signed under; its Enroll script, run again on that machine, pins this controller's key$/.test(keyRow.lead || '')
      && keyRow.dead && keyRow.enroll,
      `...and its row says the same, with Update agent dead and the Enroll script live beside it (${JSON.stringify(keyRow).slice(0, 260)})`);
-  // A node draining or disabled is handed nothing, its update included:
+  // A paused node is handed nothing, its update included:
   // neither its bell row nor its own promises one, and Update agent is dead.
   const pausedRow = await page.evaluate(id => { const d = document.createElement('div');
     d.innerHTML = attRow({ kind: 'agent', node: 'box', id: 'n_paused', from: '0.9.1', to: '0.9.2', window: false, auto: false, back: '', failed: '',
-      projects: [], held: '', way: '', paused: 'draining' });
+      projects: [], held: '', way: '', paused: 'paused' });
     const bell = d.textContent.replace(/\s+/g, ' ');
     const n = nodesList.find(x => x.id === id); if (!n) return { bell };
-    d.innerHTML = ndRowHtml({ ...n, state: 'disabled' });
+    d.innerHTML = ndRowHtml({ ...n, state: 'draining' });
     const upd = [...d.querySelectorAll('.ndagent button')].find(b => b.textContent === 'Update agent');
     return { bell, lead: d.querySelector('.ndagent .lead')?.textContent || '', dead: !!upd?.disabled && !upd.dataset.nd }; }, minted.id);
-  ok(/no update is sent while it is draining/.test(pausedRow.bell) && !/updates itself/.test(pausedRow.bell)
-     && /: no update is sent while it is disabled$/.test(pausedRow.lead || '') && !/press Update agent/.test(pausedRow.lead || '') && pausedRow.dead,
-     `a draining or disabled node behind is promised no update on its bell row or its own, with Update agent dead (${JSON.stringify(pausedRow).slice(0, 260)})`);
+  ok(/no update is sent while it is paused/.test(pausedRow.bell) && !/updates itself/.test(pausedRow.bell)
+     && /: no update is sent while it is paused$/.test(pausedRow.lead || '') && !/press Update agent/.test(pausedRow.lead || '') && pausedRow.dead,
+     `a paused node behind is promised no update on its bell row or its own, with Update agent dead (${JSON.stringify(pausedRow).slice(0, 260)})`);
   // A node that refused this controller's bundle keeps the one it had, and
   // that is said: a row of its own in the same voice, with
   // what was wrong as one phrase and nothing of the keys that node takes
@@ -3717,8 +3722,7 @@ await section("Uninstall from the row", async () => {
     const rj = await napi(`/api/v1/jobs?id=${rb.job}`);
     ok(rj.spec?.apply === 'reboot' && rj.node === plain.id, 'the job asks the agent for the reboot');
     const twice = await napi('/api/v1/nodes', { action: 'poweroff', id: plain.id });
-    ok(twice.ok && /^j_/.test(twice.job || ''), `...and a shutdown pressed meanwhile is queued behind it (${twice.error || twice.job})`);
-    if (twice.job) await napi('/api/v1/jobs', { action: 'cancel', id: twice.job });
+    ok(/already on its way/.test(twice.error || ''), `...and a shutdown pressed meanwhile is told one is on its way (${twice.error || twice.job})`);
     // The tab shows one node at a time, the picker's; laptop is picked
     // for the row, and the controller's own after it.
     await page.evaluate(() => openNodesTab());
@@ -3735,6 +3739,25 @@ await section("Uninstall from the row", async () => {
     // In flight, Reboot keeps its word and wears the ring, saying so (runAttr).
     ok(drawn && drawn[0] && drawn[1] && /Rebooting/.test(drawn[2]) && drawn[3] === 'Reboot' && drawn[4],
        `the row carries Reboot and Shut down, and says the reboot is in flight (${JSON.stringify(drawn)})`);
+    // Restart and shut down are a section of their own: the wait said with
+    // Go now beside it, and Force shut down the one press in the danger
+    // color, asked first.
+    const onoff = await page.evaluate(id => { const sec = document.querySelector(`.ndrow[data-node="${CSS.escape(id)}"] details[data-sect="nodes:onoff"]`);
+      const force = sec?.querySelector('[data-nd="poweroff-force"]');
+      return sec ? { title: sec.querySelector('summary')?.textContent.replace(/\s+/g, ' ').trim(), waits: sec.querySelector('.notice')?.textContent.replace(/\s+/g, ' ').trim() || '',
+        now: !!sec.querySelector('[data-nd="power-now"]'), force: !!force, red: force?.classList.contains('danger'), off: sec.querySelector('[data-nd="poweroff"]')?.disabled,
+        caution: sec.querySelector('[data-nd="reboot"]')?.classList.contains('caution'),
+        advanced: !!document.querySelector(`.ndrow[data-node="${CSS.escape(id)}"] details[data-sect="nodes:advanced"] [data-nd="reboot"]`) } : null; }, plain.id);
+    ok(onoff && /Restart and shut down/.test(onoff.title) && /takes no new work and will restart/.test(onoff.waits) && onoff.now && onoff.force && onoff.red
+       && onoff.caution && onoff.off && !onoff.advanced,
+       `Restart and shut down is its own section: the wait with Go now, Shut down held while a reboot is on its way, Force shut down in the danger color, none of it under Advanced (${JSON.stringify(onoff)})`);
+    const went = await napi('/api/v1/nodes', { action: 'power-now', id: plain.id });
+    const rj2 = await napi(`/api/v1/jobs?id=${rb.job}`);
+    ok(went.ok && rj2.spec?.config?.now === true, `Go now ends the wait (${JSON.stringify(went)})`);
+    const forced = await napi('/api/v1/nodes', { action: 'poweroff-force', id: plain.id });
+    const fj = forced.job ? await napi(`/api/v1/jobs?id=${forced.job}`) : {};
+    ok(forced.ok && fj.spec?.apply === 'poweroff' && fj.spec?.config?.force === true, `a forced shut down is a power-off that waits for nothing (${forced.error || forced.job})`);
+    if (forced.job) await napi('/api/v1/jobs', { action: 'cancel', id: forced.job });
     await napi('/api/v1/jobs', { action: 'cancel', id: rb.job });
     // The controller's own row, drawn as the tab draws it: neither verb.
     const local = await page.evaluate(() => /data-nd="(reboot|poweroff)"/.test(
@@ -3773,13 +3796,13 @@ await section("Uninstall from the row", async () => {
       why: r.querySelector('[data-nd="reboot"]')?.closest('.ndact')?.querySelector('.sub')?.textContent || '' }));
     ok(held.dead.every(d => !d) && /A change to this node \(gpu\) is running here: one pressed now waits for it to end/.test(held.why),
        `while a change is applying on the node, Reboot and Shut down say a press waits for it (${held.why})`);
-    // A node with sessions or containers running: Disable and Un-enroll are
-    // ghosted, the row saying what to end first, as the server refuses them.
+    // A node with sessions or containers running: Un-enroll is ghosted, the
+    // row saying what to end first, as the server refuses it.
     const inUse = await page.evaluate(() => ndInUse({ reported: {
       sessions: [{ name: 'u_0123abcd~claude-web' }, { name: 'harness-own' }], published: { 'web-main': [80] } } }));
     ok(inUse === 'end its 1 session on the Sessions card and bring down its 1 container on the Containers page'
        && await page.evaluate(() => ndInUse({ reported: {} })) === '',
-       `a node in use says what to end before Disable and Un-enroll (${inUse})`);
+       `a node in use says what to end before Un-enroll (${inUse})`);
     await napi('/api/v1/jobs', { action: 'cancel', id: g.job });
     // ...and the tab read again, so the canceled set-up is not what the
     // section below is drawn from.

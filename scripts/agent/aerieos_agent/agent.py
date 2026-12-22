@@ -921,13 +921,24 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         if done:
             self.hello_again("the LAN card is in a bridge now")
 
-    def hello_again(self, why):
+    def hello_again(self, why, changed=True):
         """Ask the loop for a fresh hello, saying why in the journal: a node
         was saying hello every hundred seconds with nothing in its log to
-        say which of the dozen askers it was."""
-        log(f"hello again: {why}")
+        say which of the dozen askers it was. `changed` is whether the
+        machine is different from a moment ago (a job ended, a card was
+        bridged): the census on its way then predates the ask and is taken
+        again. An ask that changed nothing (the controller wanting the
+        state said again) is answered by the one on its way: taken as
+        stale, a controller asking once a minute of a node whose census
+        takes longer than that (one that has just booted) had every census
+        thrown away as it landed and none said, and no session started
+        there for as long as it asked."""
         if getattr(self, "census_asked", False):
-            self.census_stale = True         # the one on its way predates this ask
+            if changed:
+                self.census_stale = True     # the one on its way predates this ask
+            else:
+                return                       # ...and this ask is what it answers
+        log(f"hello again: {why}")
         self.hello_at = 0
 
     def running(self):
@@ -1254,7 +1265,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
                 # operator is about to make reasons about this machine as it
                 # is rather than as it was. Logged, so a controller asking
                 # every minute is on the box's own record.
-                self.hello_again("the controller asked for a fresh census")
+                self.hello_again("the controller asked for a fresh census", changed=False)
                 continue
             if st == 200 and r.get("console_close"):
                 # ...or setup has ended on a machine whose screen still

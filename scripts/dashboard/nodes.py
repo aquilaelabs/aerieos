@@ -788,12 +788,16 @@ def node_state(principal, node_id, state):
     """Drain and undrain, plus retire, which is what Remove means: rows
     are history and an id is never reused, so a removed node keeps its row
     and leaves every list (door 1)."""
-    # disabled: enrolled and configured still, its
-    # agent dialing in, but off every picker, refused to a project's set,
-    # and handed no work or session until Enable; what Drain is for a
-    # reboot, this is for a machine kept but not offered.
-    if state not in ("online", "draining", "retired", "disabled"):
-        return {"error": "state is online, draining, disabled or retired"}
+    # draining is Pause new work on the page: the node's agent dials in and
+    # what runs there goes on, and it is handed no new work and no new
+    # session until it takes work again. A node could also be disabled,
+    # off every picker; the two were one intent under two names, and a
+    # node stored as disabled is paused (its migration), as one asked to
+    # be is.
+    if state == "disabled":
+        state = "draining"
+    if state not in ("online", "draining", "retired"):
+        return {"error": "state is online, draining or retired"}
     n = node(node_id)
     if not n:
         return {"error": "no such node"}
@@ -802,10 +806,6 @@ def node_state(principal, node_id, state):
                          "removed, only left with nothing to do"}
     if state == "online" and n["state"] == "pending":
         return {"error": "a pending node comes online by enrolling"}
-    if state == "disabled":
-        busy = node_in_use(n)
-        if busy:
-            return {"error": f"{n['name']} is in use: {busy} first"}
     _exec("UPDATE nodes SET state = ? WHERE id = ?", (state, node_id))
     if state == "retired":
         # A retired node's agent keeps dialing in until somebody stops the
@@ -3848,9 +3848,9 @@ def attention(project_nodes):
         known, way = build_held(n)
         if way:
             held = known
-        # Draining or disabled, it is handed nothing, its update included:
-        # no promise of one, and the row says what keeps it.
-        paused = n.get("state") if n.get("state") in ("draining", "disabled") else ""
+        # Paused, it is handed nothing, its update included: no promise of
+        # one, and the row says what keeps it.
+        paused = "paused" if n.get("state") == "draining" else ""
         auto = auto and not back and not held and not paused
         out.append({"kind": "agent", "node": n["name"], "id": n["id"],
                     "from": (n.get("agent") or {}).get("version") or "?",
@@ -5843,20 +5843,40 @@ def node_gpu_compute(principal, node_id, on):
 
 # The jobs a Reboot or a Shut down waits for, and how the refusal names each.
 POWER_WAITS = {"toolchain": "a toolchain install or removal", "image": "a system image install"}
+# How long a Reboot or a Shut down waits for what the node is running to
+# end before it says so and gives up; Go now on the row ends the wait.
+POWER_QUIET_S = 1800
 
 
-def node_power(principal, node_id, what):
-    """Reboot or shut a node down from its row: a system job the agent
-    answers by scheduling the machine's own reboot or power-off a few
-    seconds out, so the job's result reaches here before the agent goes
-    with it. Refused where nothing from here would reach the machine (its
-    agent away), where the machine is this controller's own (rebooted from
-    its host, not from the dashboard it runs), and on a locked node."""
+def _power_job(j):
+    """A Reboot or a Shut down: it takes the node's new work away from the
+    press and waits for what is running there to end (_update_gate)."""
+    sp = j.get("spec") or {}
+    return j.get("type") == "system" and sp.get("apply") in ("reboot", "poweroff")
+
+
+def node_power(principal, node_id, what, force=False):
+    """Reboot or shut a node down from its row, as an orderly stop: from the
+    press the node is handed nothing new, what it is running is waited for
+    (power_pending says the wait, node_power_now ends it), and then the
+    agent ends the sessions, shuts its VMs down cleanly and powers the
+    machine off or restarts it a few seconds out, so the job's result
+    reaches here before the agent goes with it. Its containers are stopped
+    by Docker's own shutdown, which stops each in turn and starts again at
+    the boot the ones that restart. A node that was paused stays paused; one
+    that was taking work takes it again when it is back, with nothing to
+    press. `force` is a shut down that waits for nothing and stops nothing
+    first, for a machine that is stuck. Refused where nothing from here
+    would reach the machine (its agent away), where the machine is this
+    controller's own (rebooted from its host, not from the dashboard it
+    runs), and on a locked node."""
     n = node(node_id)
     if not n:
         return {"error": "no such node"}
     if what not in ("reboot", "poweroff"):
         return {"error": "power is reboot or poweroff"}
+    if force and what != "poweroff":
+        return {"error": "only a shut down is forced"}
     verb = "reboot" if what == "reboot" else "shut down"
     if n.get("kind") != "agent":
         return {"error": f"{n['name']} is the controller's own machine: {verb} it from its host, "
@@ -5864,6 +5884,14 @@ def node_power(principal, node_id, what):
     why = _reachable(n, also=f": {verb} it from its console or its hypervisor")
     if why:
         return {"error": why}
+    if force:
+        # A wait already under way is ended by it: the one job that goes.
+        for j in (_job_out(r) for r in _rows("SELECT * FROM jobs WHERE node = ? AND type = 'system' AND state = 'queued'", (node_id,))):
+            if _power_job(j):
+                job_cancel(principal, j["id"])
+        return _queue_system(principal, n, "poweroff", {"force": True}, 60, "node-poweroff-forced")
+    if power_pending(node_id):
+        return {"error": f"{n['name']} is already on its way to a {verb if what == 'reboot' else 'shut down'}: Go now on its row ends the wait"}
     # ...nor under an install: a restart in the middle of apt, or of a
     # toolchain being unpacked, leaves it half on the machine,
     # so it waits for one to end (job_waits), saying so.
@@ -5873,6 +5901,44 @@ def node_power(principal, node_id, what):
     if r.get("ok") and busy:
         r["waits"] = f"{POWER_WAITS[busy[0]]} is running on {n['name']}: it {verb}s once that has finished"
     return r
+
+
+def power_pending(node_id):
+    """{what, job, since, waiting: [words], force} while a Reboot or a Shut
+    down is queued for this node or running on it, else None: what its row
+    says, and why no session starts there meanwhile."""
+    for j in (_job_out(r) for r in _rows("SELECT * FROM jobs WHERE node = ? AND type = 'system' AND "
+                                          "state IN ('queued', 'assigned', 'running') ORDER BY queued, id", (node_id,))):
+        if not _power_job(j):
+            continue
+        busy = _rows("SELECT type, COUNT(*) AS n FROM jobs WHERE node = ? AND state IN ('assigned', 'running') AND id != ? "
+                     "GROUP BY type", (node_id, j["id"])) if j["state"] == "queued" else []
+        return {"what": (j.get("spec") or {}).get("apply"), "job": j["id"], "since": int(j.get("queued") or 0),
+                "state": "waiting" if j["state"] == "queued" else "going",
+                "waiting": [f"{b['n']} {b['type']}" for b in busy],
+                "force": bool(((j.get("spec") or {}).get("config") or {}).get("force"))}
+    return None
+
+
+def node_power_now(principal, node_id):
+    """Go now: the Reboot or Shut down that is waiting for the node's work
+    to end stops waiting. What is still running there is cut, as it was by
+    every power-off before the wait existed; the sessions are still ended
+    and the VMs still shut down first."""
+    n = node(node_id)
+    if not n:
+        return {"error": "no such node"}
+    for j in (_job_out(r) for r in _rows("SELECT * FROM jobs WHERE node = ? AND type = 'system' AND state = 'queued' "
+                                          "ORDER BY queued, id", (node_id,))):
+        if _power_job(j):
+            spec = dict(j.get("spec") or {})
+            spec["config"] = dict(spec.get("config") or {}) | {"now": True}
+            if _exec("UPDATE jobs SET spec = ? WHERE id = ? AND state = 'queued'", (json.dumps(spec), j["id"])).rowcount:
+                _jstate_bump()
+                audit(principal, "node-power-now", node_id, {"job": j["id"]})
+                _notify()
+                return {"ok": True, "job": j["id"]}
+    return {"error": f"nothing on {n['name']} is waiting to reboot or shut down"}
 
 
 def os_install(n, disk, features):
@@ -7084,8 +7150,10 @@ def job_add(principal, placement, type, spec, project="", source=None):
         n = node(pl["node"])
         if not n:
             return {"error": "no such node"}
-        if n["state"] != "online":
-            return {"error": f"node is {n['state']}; it takes no new work"}
+        # A paused node takes its own Reboot or Shut down, and nothing else.
+        if n["state"] != "online" and not (n["state"] == "draining" and _power_job(probe)):
+            return {"error": f"{n['name']} is paused and takes no new work: Take work again on its row"
+                    if n["state"] == "draining" else f"node is {n['state']}; it takes no new work"}
         if host_only(n) and type not in HOST_JOBS and not host_exec_ok(type, spec):
             return {"error": f"{n['name']} hosts containers only, and a {type} job is not one of those"}
         if n["kind"] == "agent" and type != "compose" and not n.get("live"):
@@ -8013,6 +8081,14 @@ def _job_next_scan(node_id, runner):
     only while it is still queued (two nodes' polls may look at an unplaced
     one at once)."""
     n = node(node_id)
+    if n and n["state"] == "draining" and runner == "node":
+        # Paused, it is handed nothing but its own Reboot or Shut down.
+        upd = _update_gate(node_id, power_only=True)
+        if upd and _exec("UPDATE jobs SET state = 'assigned', node = ?, started = ? WHERE id = ? AND state = 'queued'",
+                         (node_id, int(time.time()), upd["id"])).rowcount == 1:
+            _jstate_bump()
+            return upd | {"state": "assigned", "node": node_id}
+        return None
     if n and n["state"] == "online":
         _requeue_unclaimed(node_id)
         _fail_overdue(node_id)
@@ -8164,33 +8240,42 @@ def _quiet_storage(j):
     return j.get("type") == "system" and sp.get("apply") == "storage" and bool(sp.get("quiet"))
 
 
-def _update_gate(node_id):
-    """None when no agent update and no store move is queued for this node;
+def _update_gate(node_id, power_only=False):
+    """None when no agent update, no store move and no Reboot or Shut down
+    is queued for this node (`power_only`: the last alone, which is all a
+    paused node is handed);
     else the job to hand over now (the node is quiet), or {} while it waits
     for the node's running jobs to finish, and for a store move its sessions'
     turns too (working_on). One that has waited too long is failed with what
     kept the node busy, and the node works on."""
     rows = [_job_out(r) for r in _rows("SELECT * FROM jobs WHERE state = 'queued' AND node = ? "
                                        "AND type IN ('self-update', 'system') ORDER BY queued, id", (node_id,))]
-    rows = [j for j in rows if j["type"] == "self-update" or _quiet_storage(j)]
+    rows = [j for j in rows if j["type"] == "self-update" or _quiet_storage(j) or _power_job(j)]
+    if power_only:
+        rows = [j for j in rows if _power_job(j)]
     if not rows:
         return None
     j = rows[0]
     store = _quiet_storage(j)
+    power = _power_job(j)
+    # A shut down that is forced, or one told to go now, waits for nothing.
+    if power and (((j.get("spec") or {}).get("config") or {}).get("force") or ((j.get("spec") or {}).get("config") or {}).get("now")):
+        return j
     busy = _rows("SELECT type, COUNT(*) AS n FROM jobs WHERE node = ? AND state IN ('assigned', 'running') "
                  "GROUP BY type", (node_id,))
     turning = working_on(node_id) if store and working_on else 0
     if not busy and not turning:
         return j
-    wait = STORAGE_QUIET_S if store else UPDATE_QUIET_S
+    wait = STORAGE_QUIET_S if store else POWER_QUIET_S if power else UPDATE_QUIET_S
     if time.time() - int(j.get("queued") or 0) > wait:
         what = ", ".join([f"{b['n']} {b['type']}" for b in busy]
                          + ([f"{turning} session{'' if turning == 1 else 's'} working"] if turning else []))
         # Guarded on the state: one canceled since the read above stays canceled.
         cur = _exec("UPDATE jobs SET state = 'failed', ended = ?, step = '', error = ? WHERE id = ? AND state = 'queued'",
-                    (int(time.time()), f"the node never went quiet for the {'store move' if store else 'update'} in "
+                    (int(time.time()), f"the node never went quiet for the {'store move' if store else 'restart or shut down' if power else 'update'} in "
                                        f"{wait // 60} minutes: still running {what}; press "
-                                       f"{'Apply' if store else 'Update agent'} again when they finish",
+                                       + ("it again, and Go now to stop waiting" if power else
+                                          f"{'Apply' if store else 'Update agent'} again when they finish"),
                      j["id"]))
         if cur.rowcount:
             _jstate_bump()
@@ -9055,7 +9140,7 @@ def verb(principal, req):
     def state():
         return node_state(principal, nid,
                           {"drain": "draining", "online": "online",
-                           "retire": "retired", "disable": "disabled", "enable": "online"}[act])
+                           "retire": "retired", "disable": "draining", "enable": "online"}[act])
 
     def lock():
         # System changes locked to the node's own console: Apply
@@ -9076,7 +9161,10 @@ def verb(principal, req):
         return m if m.get("error") else m | {"pins": enroll_pins(field(req, "controller"))}
 
     def power():
-        return node_power(principal, nid, act)
+        return node_power(principal, nid, "poweroff" if act == "poweroff-force" else act, force=act == "poweroff-force")
+
+    def power_now():
+        return node_power_now(principal, nid)
 
     def gpu_display():
         # The emulator on the card, on or off: each a system job.
@@ -9256,7 +9344,7 @@ def verb(principal, req):
     verbs = {"vm-xml": vm_xml, "add": add, "update": update, "uninstall": uninstall,
              "drain": state, "online": state, "retire": state,
              "lock": lock, "unlock": lock, "enroll": enroll,
-             "reboot": power, "poweroff": power, "gpu-display": gpu_display,
+             "reboot": power, "poweroff": power, "poweroff-force": power, "power-now": power_now, "gpu-display": gpu_display,
              "gpu-compute": gpu_compute,
              "config": config, "turns": turns,
              "test-workers": test_workers, "ports-local": ports_local,

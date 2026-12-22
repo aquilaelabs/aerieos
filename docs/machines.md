@@ -67,16 +67,14 @@ the pickers, the space cards and the label a runner installed from then on regis
 with; a runner already installed keeps the label it registered with until
 it is reinstalled), the path
 mapping and the rarely pressed verbs: **Lock down** (a hosting-only node's: every container
-there stopped, its door shut and its credential revoked, docs/nodes.md), **Drain** (finish what is running,
-accept nothing new: what makes a node safe to reboot), **Clear cache**,
-**Revoke**, **Disable** (the operator, 11 Oct: kept and configured, its agent
-dialing in, but off every picker, refused to a space's set and handed no
-work or session until **Enable**), and **Un-enroll**, which on a node
+there stopped, its door shut and its credential revoked, docs/nodes.md), **Pause new work** (no new job and no new session starts there until
+**Take work again**; what is running goes on: its jobs, its sessions, its
+containers and its VMs), **Clear cache**,
+**Revoke**, and **Un-enroll**, which on a node
 provisioned as a sandbox that is dialing in uninstalls AerieOS from the
 machine and then removes the node here (retire: off every list, its record kept as
 history, and an id is never reused), and on any other removes the node here
-only, saying AerieOS's pieces stay on the machine. Neither Disable nor
-Un-enroll goes through while a session or a container is running on
+only, saying AerieOS's pieces stay on the machine. Un-enroll does not go through while a session or a container is running on
 the node: the refusal counts them and says where to end them (the Sessions
 page, Down on the Containers page). Un-enroll opens a dialog, since what goes is
 in rings (the operator, 11 Oct), with a box saying what un-enrolling takes

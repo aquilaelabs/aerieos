@@ -48,6 +48,23 @@ class CensusStale(unittest.TestCase):
         a.hello_step()
         self.assertEqual(a.ctl.said, [{"driver": "absent"}, {"driver": "absent"}])
 
+    def test_the_controllers_repeated_ask_is_answered_by_the_census_on_its_way(self):
+        # Asked once a minute of a node whose census takes longer than that,
+        # each ask let the one on its way go: none was ever said.
+        a = Agent.__new__(Agent)
+        a.hello_at, a.census_asked, a.census_stale = 5.0, True, False
+        a.hello_again("the controller asked for a fresh census", changed=False)
+        self.assertFalse(a.census_stale)
+        self.assertEqual(a.hello_at, 5.0, "nor is another hello asked for: this one answers it")
+        a.hello_again("a job changed the machine")
+        self.assertTrue(a.census_stale, "what changed the machine still takes it again")
+        self.assertEqual(a.hello_at, 0)
+        # With none on its way, the controller's ask starts one.
+        a.hello_at, a.census_asked, a.census_stale = 5.0, False, False
+        a.hello_again("the controller asked for a fresh census", changed=False)
+        self.assertEqual((a.hello_at, a.census_stale), (0, False))
+
+
 
 if __name__ == "__main__":
     unittest.main()

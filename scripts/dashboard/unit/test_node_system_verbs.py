@@ -33,6 +33,8 @@ class Verbs(unittest.TestCase):
         def job_add(*a):
             self.added.append(a)
             return dict(add or {"ok": True, "job": "j1"})
+        # No Reboot or Shut down already on its way (power_pending reads the store).
+        patches.setdefault("power_pending", lambda node_id: None)
         with mock.patch.multiple(nodes, node=lambda node_id: n, job_add=job_add,
                                  audit=lambda *a: self.audited.append(a), **patches):
             return getattr(nodes, verb)("user:t", "n1", *args)

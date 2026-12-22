@@ -128,11 +128,11 @@ class AutoUpdate(World):
         self.runs("harness")
         self.assertRegex(nodes.agent_stale(nodes.node(self.nid)), r": press Update agent on its row first$")
 
-    def test_a_draining_or_disabled_node_is_promised_no_update(self):
+    def test_a_paused_node_is_promised_no_update(self):
         # It is handed nothing, its own update included: none is queued,
         # and its bell row does not say it updates itself.
         self.runs(self.ours["version"])
-        for state in ("draining", "disabled"):
+        for state in ("draining",):
             nodes._exec("UPDATE nodes SET state = ? WHERE id = ?", (state, self.nid))
             self.assertFalse(nodes.auto_due(nodes.node(self.nid)), state)
             self.assertIsNone(nodes.auto_update(self.nid), state)
@@ -140,7 +140,7 @@ class AutoUpdate(World):
             self.assertEqual(nodes._auto_tried, {}, "and no try is counted against it")
             with mock.patch.object(nodes, "node_list", lambda: [{**nodes.node(self.nid), "live": True}]):
                 row = next(a for a in nodes.attention({}) if a.get("id") == self.nid)
-            self.assertEqual((row["auto"], row["paused"]), (False, state))
+            self.assertEqual((row["auto"], row["paused"]), (False, "paused"))
         nodes._exec("UPDATE nodes SET state = 'online' WHERE id = ?", (self.nid,))
         with mock.patch.object(nodes, "node_list", lambda: [{**nodes.node(self.nid), "live": True}]):
             row = next(a for a in nodes.attention({}) if a.get("id") == self.nid)

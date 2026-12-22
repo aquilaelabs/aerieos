@@ -762,7 +762,7 @@ function liveAgents(){
 function primaryNodes(own = ""){
   const removed = new Set((state?.projects || []).filter(p => p.node_removed).map(p => p.prefs?.node).filter(Boolean));
   return (nodesList || []).filter(n => n.kind !== "local" && n.state !== "retired"
-    && (n.state !== "disabled" || n.id === own) && !removed.has(n.id) && !n.config?.host_only);
+    && !removed.has(n.id) && !n.config?.host_only);
 }
 // The node a page opens on: the one it shows now (`cur`) while that is among
 // the nodes there are (`have`, each named by `idOf`), else the one this

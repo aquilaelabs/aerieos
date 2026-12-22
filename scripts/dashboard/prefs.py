@@ -1617,10 +1617,6 @@ def _nodes_fit(name, req):
         return {"error": f"{', '.join(host)} hosts containers only: no space's code "
                          "or sessions go there. Send a container to it from the "
                          "Containers page instead"}, 400
-    # A disabled node is kept but not offered.
-    off = _named([n for n in want if n and (node_of(n) or {}).get("state") == "disabled"])
-    if off:
-        return {"error": f"{', '.join(off)} is disabled on the Nodes page: Enable it there first"}, 400
     return None
 
 

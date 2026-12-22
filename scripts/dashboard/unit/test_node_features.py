@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -322,6 +323,7 @@ class PowerEndsSessions(unittest.TestCase):
         a.kill_sessions = lambda names, why="": order.append(("end", tuple(names), why))
         a.hello_at = 5.0
         a.hello_again = lambda why: order.append(("hello", why))
+        a._vms_down = lambda job: order.append(("vms",))
         said = []
 
         class Job:
@@ -339,7 +341,75 @@ class PowerEndsSessions(unittest.TestCase):
         finally:
             cp.os.geteuid, cp.subprocess.Popen = was
         self.assertEqual(got, ("succeeded", 0))
-        self.assertEqual([o[0] for o in order], ["end", "hello", "power"])
+        self.assertEqual([o[0] for o in order], ["end", "hello", "vms", "power"], "its VMs are shut down after its sessions and before the machine")
         self.assertEqual(order[0][1], ("u_12345678~claude-alpha", "sh-alpha"))
         self.assertIn("before a power off", order[0][2])
         self.assertTrue(any("ending 2 sessions first" in x for x in said))
+
+    def test_a_forced_power_off_ends_and_stops_nothing_first(self):
+        # For a machine that is stuck: no session ended, no VM shut down,
+        # the system's own forced power-off and nothing before it.
+        import agentpkg
+        agent = agentpkg.load("aerieos_agent_power_force")
+        cp = sys.modules[agent.Agent.__module__.rsplit(".", 1)[0] + ".configplane"]
+        a = object.__new__(agent.Agent)
+        order, said = [], []
+        a.sessions_now = lambda: [{"name": "sh-alpha"}]
+        a.kill_sessions = lambda names, why="": order.append(("end",))
+        a._vms_down = lambda job: order.append(("vms",))
+
+        class Job:
+            job = {"spec": {"apply": "poweroff", "config": {"force": True}}}
+
+            def say(self, x):
+                said.append(x)
+        was = (cp.os.geteuid, cp.subprocess.Popen, cp.shutil.which)
+        cp.os.geteuid = lambda: 0
+        cp.shutil.which = lambda name: "/usr/bin/" + name
+        me, real = threading.get_ident(), was[1]
+        cp.subprocess.Popen = lambda argv, **kw: (order.append(("power", argv[-3:])) if threading.get_ident() == me else real(argv, **kw))
+        try:
+            got = a._apply_power(Job(), "poweroff")
+            # A reboot is never forced: the word is a shut down's alone.
+            order.clear()
+            a.hello_at = 5.0
+            a.hello_again = lambda why: None
+            a._apply_power(Job(), "reboot")
+            orderly = [o[0] for o in order]
+        finally:
+            cp.os.geteuid, cp.subprocess.Popen, cp.shutil.which = was
+        self.assertEqual(got, ("succeeded", 0))
+        self.assertTrue(any("forced power off" in x and "not ended" in x for x in said), said)
+        self.assertEqual(orderly, ["end", "vms", "power"])
+
+    def test_its_vms_are_asked_to_shut_down_and_waited_for(self):
+        import agentpkg
+        agent = agentpkg.load("aerieos_agent_power_vms")
+        cp = sys.modules[agent.Agent.__module__.rsplit(".", 1)[0] + ".configplane"]
+        a = object.__new__(agent.Agent)
+        up, ran, said = ["web", "db"], [], []
+
+        def run(argv, **kw):
+            ran.append(argv[3:])
+            if argv[3] == "shutdown" and argv[4] == "web":
+                up.remove("web")                    # one goes down, one does not
+            return types.SimpleNamespace(returncode=0, stdout="\n".join(up) + "\n", stderr="")
+
+        class Job:
+            def say(self, x):
+                said.append(x)
+        was = (cp.shutil.which, cp.subprocess.run)
+        cp.shutil.which = lambda name: "/usr/bin/virsh" if name == "virsh" else None
+        cp.subprocess.run = run
+        try:
+            left = a._vms_down(Job(), limit=0.2)
+            cp.shutil.which = lambda name: None
+            none = a._vms_down(Job(), limit=0.2)
+        finally:
+            cp.shutil.which, cp.subprocess.run = was
+        self.assertEqual(left, ["db"])
+        self.assertIn(["shutdown", "web"], ran)
+        self.assertIn(["shutdown", "db"], ran)
+        self.assertTrue(any("shutting down 2 VMs first: web, db" in x for x in said))
+        self.assertTrue(any("db did not shut down" in x for x in said))
+        self.assertEqual(none, [], "a machine with no libvirt has none to shut down")

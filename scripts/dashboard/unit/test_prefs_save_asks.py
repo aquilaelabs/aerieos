@@ -87,19 +87,14 @@ class Asks(unittest.TestCase):
             met, no = self.walk({"project": "app", **req})
             self.assertEqual((met, no), (want, None), req)
 
-    def test_a_node_that_only_hosts_or_is_disabled_holds_no_space(self):
+    def test_a_node_that_only_hosts_holds_no_space_and_a_paused_one_may(self):
         _, no = self.walk({"project": "app", "node": "h1"})
         self.assertEqual(no[1], 400)
         self.assertIn("host hosts containers only", no[0]["error"])
+        # A paused node (it was Disable's to refuse) may be a space's: it
+        # is listed, marked paused, and starts nothing until it takes work.
         _, no = self.walk({"project": "app", "nodes": ["n1", "n2"], "node": "n1"})
-        self.assertEqual((no[1], no[0]["error"]), (400, "two is disabled on the Nodes page: Enable it there first"))
-        # Sent with the value it has, a node is still looked at: the dialog
-        # sends it on every save, and a node disabled since is said.
-        prefs.set_prefs("app", node="n1", workspace=prefs.WORKSPACE)
-        self.nodes["n1"]["state"] = "disabled"
-        met, no = self.walk({"project": "app", "node": "n1"})
-        self.assertEqual(met, [])
-        self.assertIn("one is disabled", no[0]["error"])
+        self.assertIsNone(no)
         # With no node store, nothing of a node is known to refuse.
         self.up = False
         self.assertIsNone(self.walk({"project": "app", "node": "h1"})[1])
