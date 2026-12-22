@@ -10,7 +10,7 @@
 // job's log and reads the code coming back down. No job here ever runs on a
 // real agent, which would find the machine's real Claude Code.
 import { launch, newPage, ok, done, ready, until, refreshUntil, URL, DIR, OWNER as H, section, holdsAgents } from './lib.mjs';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 const BASE = URL.replace(/\/$/, '');
 const call = async (path, body, hdrs) => {
@@ -138,6 +138,15 @@ ok(/You are not signed in to Claude on signbox: your Claude sessions will not st
    'the section says this account is not signed in on this node, with Sign in as its one press');
 
 // ---- signing in, on this node ---------------------------------------------
+// The record holds this node's sign-in as one the provider refused (the
+// agent's own program said no at a session's start), under the account the
+// new sign-in will be as. The node then reports that same account, which is
+// no news to its heartbeat: the sign-in's success is what takes the mark
+// off, or the row would read the account for good.
+const grantFile = `${DIR}/home/.claude/.bb-grant.json`;
+const grantRec = JSON.parse(readFileSync(grantFile, 'utf8'));
+grantRec.nodes = { ...(grantRec.nodes || {}), [box.id]: { email: 'me@example.invalid', plan: '', at: 1, refused: 1 } };
+writeFileSync(grantFile, JSON.stringify(grantRec));
 await page.click(`[data-signin="${box.id}"] [data-si="in"]`);
 await page.waitForFunction(id => state?.signin?.running && state.signin.node === id, box.id, { timeout: 20000 });
 const job = await take('agent-login');          // the agent takes it
@@ -176,6 +185,8 @@ await page.waitForFunction(id => /You are signed in here as me@example\.invalid/
 ok(await page.$eval(`[data-signin="${box.id}"] [data-si="out"]`, b => !b.disabled)
    && !await page.$('#authCode'),
    'signed in, the row names the Anthropic account this node reported and offers Sign out');
+ok(await page.evaluate(id => !!agentOn('claude', id) && !state.agent_auth.claude.nodes[id].refused, box.id),
+   '...and a sign-in that took lifts the refusal the record held for the same account on that node');
 ok(await page.evaluate(([a, b]) => agentOn('claude', a)?.email === 'tester@example.com' && agentOn('claude', b)?.email === 'me@example.invalid', [sandbox.id, box.id]),
    '...and another node\'s sign-in is its own: a different Anthropic account there is not this one\'s business');
 // The page is drawn while it is on show: brought to the front, it reads the
