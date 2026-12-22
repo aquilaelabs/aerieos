@@ -76,6 +76,7 @@
 - A node's page opened from a row that names a node just enrolled opens that node, where it could open the node this browser had picked before (d0953b3)
 - A coding agent's row no longer says Signed in, reading the account for good after you sign in again as the same account on a node whose sign-in the provider had refused 4f8ac02)
 - aerie login --check reports a sign-in from any of a space's repositories, where it said nothing outside the one the session started in 1f5a0f2)
+- A node no longer asks the controller what changed in a worktree made on it every few seconds for as long as the worktree stands: with several such worktrees a controller spent most of one core answering, and its pages were slow to draw (cfb7cb0)
 
 ### Upgrading
 
