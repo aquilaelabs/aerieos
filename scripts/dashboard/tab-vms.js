@@ -223,7 +223,7 @@ function vmBar(ghost){
   return `<div class="field docbarrow dmpick"><input${ghost ? "" : ` id="vmSearch"`} type="search"
       placeholder="name, OS or space" data-ph-short="search" autocomplete="off" aria-label="narrow the VMs: name, OS or space" value="${esc(vmsSearch)}"${dead}><span class="sp"></span>
       ${vmViewSeg(dead)}${
-      (any || ghost) && !featureOff("vms") ? `<span class="actbar"><button type="button"${ghost ? "" : ` id="bVmNew"`} class="primary"${
+      (any || ghost) && !featureOff("vms") ? `<span class="actbar">${vmHostGear(ghost)}<button type="button"${ghost ? "" : ` id="bVmNew"`} class="primary"${
         dead || !(vmsData?.hosts || []).length ? " disabled" : ""}>${barSaid("New VM", "New")}</button></span>` : ""}</div>`;
 }
 
@@ -302,8 +302,7 @@ function renderVmsInto(i){
   // AerieOS's own VMs.
   const others = off ? [] : (vmsData.others || []).filter(v => !vmsNode || v.node === vmsNode)
     .filter(v => !q || [v.name, v.node_name].some(x => String(x || "").toLowerCase().includes(q)));
-  const host = off ? null : hosts.find(h => h.id === vmsNode);
-  const html = `<div class="doctab vmtab">${vmBar(false)}${head}${empty || vmGroupsHtml(rows)}${others.length ? vmOthersHtml(others) : ""}${vmHostHtml(host)}</div>`;
+  const html = `<div class="doctab vmtab">${vmBar(false)}${head}${empty || vmGroupsHtml(rows)}${others.length ? vmOthersHtml(others) : ""}</div>`;
   // Rows the redraw puts elsewhere (one arriving on top, one whose state
   // sorts it anew) slide there, and a new one fades in (reflow).
   if (!reflow(el, "[data-vm-key]", e => e.dataset.vmKey, () => patch(el, html)) && el.querySelector(":scope > .vmtab")) return;
@@ -314,53 +313,47 @@ function renderVmsInto(i){
 // What VM host on the node picked lets its VMs do, on the VMs page and
 // not on the node's Features row, which installs and removes it: a feature's
 // settings are on its own page, and a node without VM host has none to show.
-// An administrator's. A setting: the tick stages, Save writes it and Revert
-// puts it back (vmHostLan keeps a tick not yet saved through a repaint).
+// An administrator's. Behind the page's gear (pageGear), beside Cards and
+// List: the tick stages, Apply writes it, and the card shut without Apply
+// drops it (vmHostLan keeps a tick not yet applied through a repaint).
 const vmHostLan = {};
-function vmHostHtml(h){
-  if (!h || !state?.can?.admin) return "";
+function vmHostGear(ghost){
+  const h = ghost || !state?.can?.admin ? null : (vmsData?.hosts || []).find(x => x.id === vmsNode);
+  if (!h) return "";
   const staged = h.id in vmHostLan;
   const on = staged ? vmHostLan[h.id] : !!h.lan;
-  return `<section class="dmcard vmhost" data-vmhost="${esc(h.id)}"><div class="field dmgroup"><b>VM host on ${esc(h.name)}</b><span class="sub"> · what its VMs may reach</span></div>
-    ${formBox({fields: [`<div class="fcell fwide"><label class="ndcap"><input type="checkbox" data-vmhostlan${on ? " checked" : ""}> Its VMs may reach this machine's LAN too</label>
-        <div class="hint">Off, they reach the internet, the controller and their own space's network.</div></div>`],
-      state: `<span class="state">${staged ? "unsaved" : ""}</span>`,
-      foot: saveVerbs({save: "data-vmhostsave", revert: "data-vmhostrevert", dead: !staged})})}</section>`;
+  return pageGear("vmhost", {title: `VM host on ${h.name}`, staged,
+    body: `<label class="ndcap" data-vmhost="${esc(h.id)}"><input type="checkbox" data-vmhostlan${on ? " checked" : ""}> Its VMs may reach this machine's LAN too</label>
+      <div class="hint">Off, they reach the internet, the controller and their own space's network.</div>`});
 }
 function wireVmHost(el){
-  el.querySelectorAll("[data-vmhost]").forEach(sec => {
-    const id = sec.dataset.vmhost;
-    const saved = () => !!(vmsData?.hosts || []).find(h => h.id === id)?.lan;
-    const bar = () => {
-      const on = id in vmHostLan;
-      sec.querySelectorAll("[data-vmhostsave], [data-vmhostrevert]").forEach(b => { b.disabled = !on; });
-      sec.querySelectorAll(".ffoot .state").forEach(s => { s.textContent = on ? "unsaved" : ""; });
-    };
-    sec.querySelectorAll("[data-vmhostlan]").forEach(c => c.onchange = () => {
-      if (c.checked === saved()) delete vmHostLan[id]; else vmHostLan[id] = c.checked;
-      bar();
-    });
-    sec.querySelectorAll("[data-vmhostrevert]").forEach(b => b.onclick = () => {
-      delete vmHostLan[id];
-      sec.querySelectorAll("[data-vmhostlan]").forEach(c => { c.checked = saved(); });
-      bar();
-    });
-    // A refusal says why and leaves the tick staged.
-    sec.querySelectorAll("[data-vmhostsave]").forEach(b => b.onclick = async () => {
-      if (!(id in vmHostLan) || b.getAttribute("aria-busy")) return;
+  const box = el.querySelector("[data-vmhost]");
+  if (!box) return;
+  const id = box.dataset.vmhost;
+  const saved = () => !!(vmsData?.hosts || []).find(h => h.id === id)?.lan;
+  const tick = box.querySelector("[data-vmhostlan]");
+  const ok = () => el.querySelector('[data-pgear="vmhost"] [data-pgapply]');
+  tick.onchange = () => {
+    if (tick.checked === saved()) delete vmHostLan[id]; else vmHostLan[id] = tick.checked;
+    ok().disabled = !(id in vmHostLan);
+  };
+  wirePageGear(el, "vmhost", {
+    drop: () => { delete vmHostLan[id]; tick.checked = saved(); const b = ok(); if (b) b.disabled = true; },
+    // A refusal says why and leaves the tick staged, the card open.
+    apply: async b => {
+      if (!(id in vmHostLan)) return false;
       const on = vmHostLan[id];
-      busy(b, "Saving");
+      busy(b, "Applying");
       const j = await postJSON("/api/v1/nodes", {action: "vm-lan", id, on});
       unbusy(b);
-      if (j.error){ notify(j.error, true); bar(); return; }
+      if (j.error){ notify(j.error, true); return false; }
       const h = (vmsData?.hosts || []).find(x => x.id === id);
       if (h) h.lan = on;
       delete vmHostLan[id];
-      bar();
-      notify(on ? "Saved: its VMs may reach this machine's LAN" : "Saved: its VMs are kept off this machine's LAN");
-      await loadVms();
-    });
-  });
+      notify(on ? "Applied: its VMs may reach this machine's LAN" : "Applied: its VMs are kept off this machine's LAN");
+      loadVms();
+      return true;
+    }});
 }
 
 function wireVms(el){

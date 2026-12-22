@@ -263,7 +263,8 @@ function bootMoreMenus(){
     // The buttons wireMore opens a menu from, a row's (.acts) as well as a
     // bar's: left out, a row's ⋯ opened its menu and this shut it on the
     // same press (a snapshot's Roll back could not be reached).
-    if (!e.target.closest(".actbar .more > button, .acts .more > button, [data-menuopen], .actmenu input")) closeMore();
+    // ...and a page's gear card (pageGear) keeps every press inside it.
+    if (!e.target.closest(".actbar .more > button, .acts .more > button, [data-menuopen], .actmenu input, .pgearpop")) closeMore();
   });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeMore(); });
   document.addEventListener("scroll", floatSoon, {capture: true, passive: true});

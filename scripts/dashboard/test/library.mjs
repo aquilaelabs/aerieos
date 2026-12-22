@@ -460,33 +460,35 @@ await section("the bar's Check for updates", async () => {
 });
 
 // How often the Library asks what is newer for what the node holds is the
-// Library's setting for that node, at the foot of its page: it stood among
-// the machine's own on the node's Advanced section. A setting: the pick
-// stages, Save writes it, Revert puts the saved one back.
-await section("the node's version check is the Library's setting", async () => {
-  await page.waitForSelector('.doc .librarytab #libCheckEvery', { timeout: 15000 });
+// Library's setting for that node, behind the gear in its control row: it
+// stood among the machine's own on the node's Advanced section, and then at
+// the page's foot. The pick stages, a press elsewhere drops it, Apply writes it.
+await section("the node's version check is the Library's setting, behind its gear", async () => {
+  const G = '.doc .librarytab .libsearchrow [data-pgear="libcheck"]';
+  await page.waitForSelector(`${G} > button`, { timeout: 15000 });
   const posts = [];
   const count = r => { if (r.method() === 'POST' && r.url().endsWith('/api/v1/nodes')) posts.push(r.postData() || ''); };
   page.on('request', count);
-  const bar = () => page.evaluate(() => ({ pick: document.querySelector('#libCheckEvery').value, save: !document.querySelector('#libCheckSave').disabled,
-    revert: !document.querySelector('#libCheckRevert').disabled, state: document.querySelector('.libcheckset .state')?.textContent || '' }));
+  const bar = () => page.$eval(G, e => ({ open: !e.querySelector('.pgearpop').hidden, pick: e.querySelector('#libCheckEvery').value,
+    apply: !e.querySelector('[data-pgapply]').disabled }));
+  const shut = await bar();
+  await page.click(`${G} > button`);
   const idle = await bar();
-  await page.selectOption('.doc .librarytab #libCheckEvery', 'daily');
-  await page.waitForFunction(() => !document.querySelector('#libCheckSave').disabled, null, { timeout: 5000 });
+  await page.selectOption(`${G} #libCheckEvery`, 'daily');
   const staged = await bar(), wroteOnPick = posts.length;
-  await page.click('.doc .librarytab #libCheckRevert');
-  await page.waitForFunction(() => document.querySelector('#libCheckSave').disabled, null, { timeout: 5000 });
+  await page.click('.doc .librarytab #libFind');
   const back = await bar();
-  await page.selectOption('.doc .librarytab #libCheckEvery', 'monthly');
-  await page.waitForFunction(() => !document.querySelector('#libCheckSave').disabled, null, { timeout: 5000 });
-  await page.click('.doc .librarytab #libCheckSave');
-  await page.waitForFunction(() => nodesList?.find(n => n.id === libNode)?.config?.check_versions === 'monthly'
-    && document.querySelector('#libCheckSave')?.disabled, null, { timeout: 15000 });
+  await page.click(`${G} > button`);
+  await page.selectOption(`${G} #libCheckEvery`, 'monthly');
+  await page.click(`${G} [data-pgapply]`);
+  await page.waitForFunction(() => nodesList?.find(n => n.id === libNode)?.config?.check_versions === 'monthly', null, { timeout: 15000 });
+  await page.waitForFunction(sel => document.querySelector(sel + ' .pgearpop')?.hidden === true, G, { timeout: 10000 }).catch(() => {});
   page.off('request', count);
   const kept = await bar();
-  ok(idle.pick === 'weekly' && !idle.save && staged.pick === 'daily' && staged.save && staged.revert && staged.state === 'unsaved' && wroteOnPick === 0
-     && back.pick === 'weekly' && !back.save && kept.pick === 'monthly' && !kept.save && posts.length === 1 && /"check_versions":"monthly"/.test(posts[0]),
-     `it stages, Revert puts it back, and Save writes it once (${JSON.stringify({ idle, staged, wroteOnPick, back, kept, posts: posts.length })})`);
+  ok(!shut.open && idle.open && idle.pick === 'weekly' && !idle.apply && staged.pick === 'daily' && staged.apply && wroteOnPick === 0
+     && !back.open && back.pick === 'weekly' && !back.apply && !kept.open && kept.pick === 'monthly' && !kept.apply
+     && posts.length === 1 && /"check_versions":"monthly"/.test(posts[0]) && !await page.$('.librarytab .ffoot #libCheckSave'),
+     `it stages in the gear's card, a press elsewhere drops it, and Apply writes it once (${JSON.stringify({ shut, idle, staged, wroteOnPick, back, kept, posts: posts.length })})`);
   const onNode = await page.evaluate(() => !!document.querySelector('[data-ndcheck]'));
   ok(!onNode, '...and the node page carries no copy of it');
 });

@@ -78,42 +78,56 @@ await section('The header picks the node, as on Containers', async () => {
      `picked, the header says the node's state beside it and the Containers page follows the same node (${JSON.stringify(head)})`);
 });
 
-// VM host's settings are on its own page: a section for the node picked,
-// a tick that stages with Save and Revert asleep until it differs from what
-// is saved, Revert putting it back, a repaint keeping it, and only Save
-// writing it.
-await section("VM host's settings are on the VMs page, staged behind Save", async () => {
-  const S = `.vmtab [data-vmhost="${minted.id}"]`;
-  await page.waitForSelector(`${S} [data-vmhostlan]`, { timeout: 15000 });
+// VM host's settings are behind the page's gear, in its control row: a card
+// under the gear with the tick and Apply, asleep until the tick differs from
+// what is saved; a repaint keeps the card and the tick, a press elsewhere
+// shuts it and drops the tick, and only Apply writes it.
+await section("VM host's settings are behind the VMs page's gear, written by Apply", async () => {
+  const G = '.vmtab .docbarrow [data-pgear="vmhost"]';
+  const S = `${G} [data-vmhost="${minted.id}"]`;
+  await page.waitForSelector(`${G} > button`, { timeout: 15000 });
   const lanOf = async () => ((await call('/api/v1/nodes')).nodes || []).find(x => x.id === minted.id)?.config?.vm_lan === true;
-  const said = () => page.$eval(S, e => ({ on: e.querySelector('[data-vmhostlan]').checked, save: !e.querySelector('[data-vmhostsave]').disabled,
-    revert: !e.querySelector('[data-vmhostrevert]').disabled, state: e.querySelector('.ffoot .state').textContent }));
-  const head = await page.$eval(S, e => e.querySelector('.dmgroup').textContent.replace(/\s+/g, ' ').trim());
+  const said = () => page.$eval(G, e => ({ open: !e.querySelector('.pgearpop').hidden, on: e.querySelector('[data-vmhostlan]').checked,
+    apply: !e.querySelector('[data-pgapply]').disabled }));
+  const shut0 = await said();
+  ok(!await page.$('.vmtab section.vmhost'), 'no section of settings under the list of VMs');
+  await page.click(`${G} > button`);
+  const head = await page.$eval(`${G} .pgtitle`, e => e.textContent.trim());
   const lan0 = await said();
+  const box = await page.$eval(`${G} .pgearpop`, e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, in: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; });
   await page.click(`${S} [data-vmhostlan]`);
   const staged = await said();
-  await page.click(`${S} [data-vmhostrevert]`);
-  const back = await said();
-  await page.click(`${S} [data-vmhostlan]`);
   const unsaved = await lanOf();
   await page.evaluate(async () => { await loadVms(); drawPanes(); });
   const kept = await said();
-  await page.click(`${S} [data-vmhostsave]`);
-  const wrote = await until(lanOf, 10000, 250);
-  await page.waitForFunction(sel => document.querySelector(sel + ' [data-vmhostsave]')?.disabled === true, S, { timeout: 10000 }).catch(() => {});
-  const after = await said();
   await shot(page, 'vms-host-settings');
-  ok(/VM host on kvmbox/.test(head) && !lan0.on && !lan0.save && !lan0.revert && staged.on && staged.save && staged.revert && staged.state === 'unsaved'
-     && !back.on && !back.save && !unsaved && kept.on && kept.save && wrote && after.on && !after.save && !after.revert && after.state === '',
-     `its VMs' reach of the LAN is a tick that stages with a Save and a Revert: nothing is written on the tick, Revert puts it back, a repaint keeps it, and both sleep again once it is saved (${JSON.stringify({ head, lan0, staged, back, unsaved, kept, wrote, after })})`);
+  // On a phone the card is under its gear still, inside the screen.
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.waitForTimeout(400);
+  const phone = await page.$eval(`${G} .pgearpop`, e => { const r = e.getBoundingClientRect(); return { shown: !e.hidden, in: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, w: Math.round(r.width) }; });
+  await shot(page, 'vms-host-settings-393');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.waitForTimeout(400);
+  ok(phone.shown && phone.in && phone.w >= 200, `at a phone's width the card is inside the screen (${JSON.stringify(phone)})`);
+  await page.click('.vmtab #vmSearch');
+  const dropped = await said();
+  await page.click(`${G} > button`);
+  await page.click(`${S} [data-vmhostlan]`);
+  await page.click(`${G} [data-pgapply]`);
+  const wrote = await until(lanOf, 10000, 250);
+  await page.waitForFunction(sel => document.querySelector(sel + ' .pgearpop')?.hidden === true, G, { timeout: 10000 }).catch(() => {});
+  const after = await said();
+  ok(/VM host on kvmbox/.test(head) && !shut0.open && lan0.open && !lan0.on && !lan0.apply && box.in && box.w > 150 && staged.on && staged.apply
+     && !unsaved && kept.open && kept.on && kept.apply && !dropped.open && !dropped.on && !dropped.apply && wrote && !after.open && after.on && !after.apply,
+     `its VMs' reach of the LAN is a tick in the gear's card: nothing is written on the tick, a repaint keeps the card, a press elsewhere drops it, and Apply writes it and shuts the card (${JSON.stringify({ head, shut0, lan0, box, staged, unsaved, kept, dropped, wrote, after })})`);
   // A node without VM host has no such section.
   const other = await page.$$eval('.pane .bar #ndPick option', (os, id) => os.map(o => o.value).find(v => v && v !== id) || '', minted.id);
   if (other){
     await page.selectOption('.pane .bar #ndPick', other);
     await page.waitForSelector('.vmtab .vmnohost', { timeout: 15000 });
-    ok(!await page.$('.vmtab [data-vmhost]'), 'a node without VM host shows no VM host settings');
+    ok(!await page.$('.vmtab [data-pgear]'), 'a node without VM host shows no gear');
     await page.selectOption('.pane .bar #ndPick', minted.id);
-    await page.waitForSelector(S, { timeout: 15000 });
+    await page.waitForSelector(`${G} > button`, { timeout: 15000 });
   }
   await call('/api/v1/nodes', { action: 'vm-lan', id: minted.id, on: false });
   await page.evaluate(async () => { await loadVms(); drawPanes(); });

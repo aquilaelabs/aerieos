@@ -745,8 +745,8 @@ function renderLibraryInto(i){
   // anew, one installed joins On this node) sliding there (reflow), named
   // by its shelf and its entry, since one entry stands on two shelves.
   reflow(d.list, ".lcard[data-lrow]", e => `${e.closest("[data-libgroup]")?.dataset.libgroup || ""}:${e.dataset.lrow}`,
-    () => patch(d.list, `<div data-libnode="${esc(libNode)}">${notes}${head}${libFilterBand(acts)}<div class="field libgroups">${
-      waiting ? libListSkel() : libNarrowed() || !lib.shelves ? libList(may) : libShelves(may)}${libMakersNote()}</div>${libCheckForm(node, may)}</div>`));
+    () => patch(d.list, `<div data-libnode="${esc(libNode)}">${notes}${head}${libFilterBand(libCheckGear(node, may) + (acts || ""))}<div class="field libgroups">${
+      waiting ? libListSkel() : libNarrowed() || !lib.shelves ? libList(may) : libShelves(may)}${libMakersNote()}</div></div>`));
   // A list a page at a time (the long-lists rule): its foot says how much
   // of how many, and the next page comes as the foot scrolls into view. The
   // placeholder a narrowing draws on its press has no foot: the total is
@@ -765,40 +765,45 @@ function renderLibraryInto(i){
 }
 
 // How often the Library asks what is newer for what this node holds: the
-// Library's own setting for the node, so it is here, under the store, and
-// not among the machine's on its Advanced section. A setting: the pick
-// stages, Save writes it and Revert puts the saved one back.
+// Library's own setting for the node, so it is here and not among the
+// machine's on its Advanced section, behind the page's gear (pageGear) in
+// the control row. The pick stages, Apply writes it, and the card shut
+// without Apply drops it.
 const LIB_CHECKS = [["daily", "Daily"], ["weekly", "Weekly"], ["monthly", "Monthly"], ["off", "Off"]];
-function libCheckForm(node, may){
+function libCheckGear(node, may){
   if (!may.install || node.kind !== "agent") return "";
   const saved = node.config?.check_versions || "weekly";
   const staged = libCheckStaged?.node === node.id && libCheckStaged.value !== saved ? libCheckStaged.value : null;
-  return `<div class="field libcheckset" data-libcheckset="${esc(node.id)}">${formBox({fields: [
-    formField("libCheckEvery", "Version check", `<select id="libCheckEvery">${optionList(LIB_CHECKS, staged ?? saved)}</select>`,
-      {help: `How often the Library asks what is newer for what ${node.name || "this node"} holds. Check for updates asks at once`})],
-    state: `<span class="state">${staged !== null ? "unsaved" : ""}</span>`,
-    foot: saveVerbs({save: 'id="libCheckSave"', revert: 'id="libCheckRevert"', dead: staged === null})})}</div>`;
+  return pageGear("libcheck", {title: `The Library on ${node.name || "this node"}`, staged: staged !== null,
+    body: `<div class="libcheckset" data-libcheckset="${esc(node.id)}" data-saved="${esc(saved)}">${
+      formField("libCheckEvery", "Version check", `<select id="libCheckEvery">${optionList(LIB_CHECKS, staged ?? saved)}</select>`,
+        {help: `How often the Library asks what is newer for what ${node.name || "this node"} holds. Check for updates asks at once`})}</div>`});
 }
 function wireLibCheck(root){
   const box = root.querySelector("[data-libcheckset]"), sel = root.querySelector("#libCheckEvery");
   if (!box || !sel) return;
-  const id = box.dataset.libcheckset, again = () => { readMoved("library"); drawPanes(); };
-  sel.onchange = () => { libCheckStaged = {node: id, value: sel.value}; again(); };
-  const rv = root.querySelector("#libCheckRevert"), sv = root.querySelector("#libCheckSave");
-  if (rv) rv.onclick = () => { libCheckStaged = null; again(); };
-  if (sv) sv.onclick = () => pressing(sv, async () => {
-    const now = libCheckStaged?.node === id ? libCheckStaged.value : "";
-    if (!now) return;
-    busy(sv, "Saving");
-    const j = await postJSON("/api/v1/nodes", {action: "update", id, fields: {check_versions: now}});
-    unbusy(sv);
-    if (j.error){ notify(j.error, true); return; }
-    const n = (nodesList || []).find(x => x.id === id);
-    if (n) n.config = {...(n.config || {}), check_versions: now};
-    libCheckStaged = null;
-    notify(`Saved: its versions are checked ${now === "off" ? "only when asked" : now}`);
-    again();
-  });
+  const id = box.dataset.libcheckset, saved = box.dataset.saved;
+  const ok = () => root.querySelector('[data-pgear="libcheck"] [data-pgapply]');
+  sel.onchange = () => {
+    libCheckStaged = sel.value === saved ? null : {node: id, value: sel.value};
+    ok().disabled = !libCheckStaged;
+  };
+  wirePageGear(root, "libcheck", {
+    drop: () => { libCheckStaged = null; sel.value = saved; const b = ok(); if (b) b.disabled = true; },
+    apply: async b => {
+      const now = libCheckStaged?.node === id ? libCheckStaged.value : "";
+      if (!now) return false;
+      busy(b, "Applying");
+      const j = await postJSON("/api/v1/nodes", {action: "update", id, fields: {check_versions: now}});
+      unbusy(b);
+      if (j.error){ notify(j.error, true); return false; }
+      const n = (nodesList || []).find(x => x.id === id);
+      if (n) n.config = {...(n.config || {}), check_versions: now};
+      libCheckStaged = null;
+      notify(`Applied: its versions are checked ${now === "off" ? "only when asked" : now}`);
+      readMoved("library"); drawPanes();
+      return true;
+    }});
 }
 
 // A card's glyph, or the pack's or app's own icon in its square, drawn

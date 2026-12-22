@@ -2643,6 +2643,17 @@ label.pick.nodepick{display:inline-flex;align-items:center;gap:var(--field-gap)}
    page's control cap leaves every menu's contents to the menu. */
 .actmenu>:is(input,select,textarea){width:100%;flex:0 0 auto}
 .floatm.up{animation-name:menuRise}
+/* A page's gear card (pageGear): the page's few settings, under the gear in
+   its control row. A menu's surface, wide enough to read a sentence, its
+   title in the label voice, each setting a tick or a field with its hint
+   under it, and Apply at its foot's right, as an action bar's main action. */
+.pgearpop{width:min(22rem,calc(100vw - 16px));padding:12px;gap:8px;overflow:auto}
+.pgearpop .pgtitle{font:var(--f-sect);color:var(--ink)}
+.pgearpop .ndcap{display:flex;align-items:center;gap:8px;min-height:var(--tap)}
+.pgearpop .hint{margin:0}
+.pgearpop .pgfoot{display:flex;justify-content:flex-end;margin-top:4px}
+.pgearpop .pgfoot button{width:auto;flex:0 0 auto}
+.pgear > .moreb svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linejoin:round}
 /* The finger height on a phone, from 900px down as every tap target's is
    (consistency batch 6: a bar's buttons got it only under 600px). */
 @media(max-width:900px){ .actbar button,.actbar select{min-height:var(--tap)}
