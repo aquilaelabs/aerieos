@@ -323,7 +323,7 @@ class Sync(unittest.TestCase):
         # Made on the node: its worktree directory, and git's record of it in
         # the project's own .git, which reaches the controller with alpha.
         mine = os.path.join(self.tmp, "n1", "workspace", ".worktrees", "alpha", "u_87654321")
-        write(f"{mine}/.git", "gitdir: somewhere the node chose\n")
+        write(f"{mine}/.git", f"gitdir: {self.at('n1', '.git/worktrees/u_87654321')}\n")
         write(f"{mine}/work.py", "x = 1\n")
         write(self.at("n1", ".git/worktrees/u_87654321/HEAD"), "ref: refs/heads/claude/dev2\n")
         self.n["n1"].asked_at = 0
