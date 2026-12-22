@@ -21,6 +21,8 @@
 - The Log button on a node's row reads that machine's log for an account whose role holds Controller Write, with no switch to turn on first (42573a0)
 - A page's own settings are behind a gear button beside its view switch: what a VM host lets its VMs reach, and how often the Library checks for versions. Each was a section at the very bottom of its page. The gear opens a small card with the setting and Apply. (090966e)
 - A space's Memory view no longer lists a note's link to a note that is not written yet as a problem under Index. Such links are normal, and there was nothing to do about them. (dd99984)
+- A machine's Reboot and Shut down are an orderly stop by themselves, in their own Restart and shut down section: the machine takes no new work from the press, waits for the jobs it is running (Go now ends the wait), ends its sessions, shuts its VMs down, then goes. A reboot comes back taking work. Force shut down, in red, powers a stuck machine off at once. (0d345f7)
+- A machine's Drain is now Pause new work (and Take work again): nothing new starts there, jobs or sessions, and what is running goes on. (0d345f7)
 
 ### Removed
 
@@ -36,6 +38,7 @@
 - Enroll node no longer offers reaching the controller through a WireGuard tunnel, or Tailscale as a node's SSH door: a node is reached on this network or through a public hostname, and its SSH door is cloudflared. The image and the node installer no longer install wireguard-tools. Upgrading: a node enrolled through WireGuard goes on working as it is, through its tunnel; to change how it reaches the controller, enroll it again on this network or through a public hostname. A node enrolled with the Tailscale door keeps Tailscale as it is on the machine, logged in to your tailnet, and its row no longer shows a switch for it: `tailscale down` on the machine shuts it, and an uninstall with its doors still logs it out. (e9f4bc6)
 - A container is no longer published through Tailscale Funnel: the Containers page's route offers the node's address (lan), and a node no longer reports tailscale. Upgrading: a container whose route was Funnel is reached at its node's address on the same port, and every administrator is told once on the Notifications page which containers those were. The funnel itself is Tailscale's and stays up on the node, still publishing the port, until you run `tailscale funnel --https=443 off` there. (652d50c)
 - A session no longer reads the controller's diagnostics, its log, the trace of what it was asked, the reports or a node's machine log (aerie diag, aerie diag log, aerie diag reports, aerie logs --node, aerie dashboard trace): a person downloads them under Controller settings, Download diagnostics, and aerie diag read FILE reads the file. Upgrading: nothing to do. A space's grants of them are taken off when this release starts, and its administrators are told once on the Notifications page (42573a0)
+- A machine's Disable is gone: Pause new work does what it did, and a paused machine stays listed where a machine is picked, marked paused. (0d345f7)
 
 ### Fixed
 
@@ -90,12 +93,15 @@
 - The Android app could be reported as not responding while a slow controller answered its background check or an Approve pressed from a notification. It gives the request up after eight seconds instead. (91bf725)
 - A repository linked to a git host with your own access token read Authentication: Off afterwards, and a session's push from it was refused, though the link itself had pushed. It reads Each person's token, as it is, and repositories linked before are put right by the update. The Repository section also shows the link as soon as it finishes. (d6a8c78)
 - The terminal's Links list cut an address short when the program had broken it onto a second line, as a sign-in or remote-control link often is. It lists the whole address. (a71f1a3)
+- After a machine restarted, no agent session could start on it for several minutes though it read as online, with nothing saying why: the machine kept throwing away its own status report. It lands at once, and the Start row says the machine has just come back. (0d345f7)
+- With two agent sessions of one account on one machine, a conversation begun in one space could be carried on by the other space's session, where the first space's files are not (seen with Gemini's remote control). A session now refuses a conversation that belongs to another space and says which one. (d5d520f)
 
 ### Upgrading
 
 - A container that was given an AMD card has that setting taken off at the first start of this release, and runs without the card from its next build; its administrators are told on the Notifications page (47de715)
 - A Mac enrolled as a node is named on the Notifications page at the first start of this release: remove it on the Nodes page, and take the agent off the Mac with the provisioner it was enrolled by, run with --remove (e3b8bc9)
 - Nothing to do for a phone or a PC that was lent: the lease and the Use a lent PC setting are taken off when this release starts. An Android app or a Windows companion from an earlier release is told in words that lending is not part of this one; the fields an earlier Android app reads about a lend are answered as nothing lent, and leave in the release after this one (86e6f4e)
+- A machine that was disabled is paused at the first start of this release, and is listed again where a machine is picked: press Take work again on its page when it should run things, or leave it paused. (0d345f7)
 
 ## 0.9.0-dev.7546: 2026-12-17
 
