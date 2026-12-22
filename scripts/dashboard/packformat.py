@@ -1124,7 +1124,7 @@ def files_checked(raw, what="source.files"):
 # that it can be used (a linker missing, and nothing builds). So a toolchain
 # or a tool pack carries its own proof of use, and a Docker app says how to
 # tell it is working: both read by the walk that proves an entry on a real
-# node (tools/proof), and by no install.
+# node, the maintainers' own, and by no install.
 #
 # `use`, at the top of a bbtool.json (framework 7.10): up to USE_MOST uses,
 # each
