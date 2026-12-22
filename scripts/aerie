@@ -5343,6 +5343,10 @@ cmd_dashboard() {
             exec bash "$here" "$@"
             ;;
         dev)
+            # The swap is done where the dashboard runs. On a node the old
+            # answer was "the dashboard is not running", which it is.
+            ! on_node || die "this is a node, and the dashboard is the controller's: aerie dashboard dev is" \
+                "run in the controller's own shell, by a person working on AerieOS there"
             local dir="${1:-$PWD/scripts/dashboard}" pid env_pid
             if [ "$dir" = "--off" ]; then dir=/opt/aerieos/scripts/dashboard; fi
             dir="$(cd "$dir" 2>/dev/null && pwd)" || die "no such directory: ${1:-$PWD/scripts/dashboard}"
@@ -5387,6 +5391,7 @@ is not running; see aerie logs."
             log "this lasts until the container restarts; 'aerie dashboard dev --off' puts the image's copy back"
             ;;
         status)
+            ! on_node || { echo "dashboard: the controller's, not this node's; aerie status says which build it runs"; return 0; }
             local d; d="$(dashboard_dir)" || { echo "dashboard: not running"; return 0; }
             if [ "$d" = /opt/aerieos/scripts/dashboard ]; then
                 echo "dashboard: serving the image's copy ($d)"
