@@ -923,6 +923,16 @@ class WorkspaceSync:
         st_, r = self.agent.ctl.call("sync", {"action": "since", "project": p.name, "rev": p.rev}, timeout=60)
         if st_ != 200:
             p.error = str(r.get("error") or f"the controller answered {st_}")
+            if 400 <= st_ < 500:
+                # Refused, which asking again does not change: asked at the
+                # slow pace and said once. Left as it was, a copy the
+                # controller refused had never been asked "at" any time, so
+                # it was asked on every pass for as long as it stood.
+                p.pulled_at = time.monotonic()
+                log_once(f"sync-since-{p.name}", f"sync: {p.name}: the controller refused to say what changed ({st_}: {p.error}): "
+                                                 f"asked again every {PULL_EVERY:.0f}s, not every pass")
+            else:
+                p.hinted = True                   # not reached: what it was asked for is still owed
             return
         p.pulled_at = time.monotonic()
         if r.get("reset"):

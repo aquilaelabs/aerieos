@@ -74,7 +74,8 @@ class MadeHere(unittest.TestCase):
         with open(os.path.join(self.top, ".git"), "w", encoding="utf-8") as out:
             out.write("gitdir: /workspace/web/.git/worktrees/u_0123abcd-2\n")
         self.answer = {"rev": 9, "changes": [[".git", "a" * 64, 52, 0o644, "", False]]}
-        ctl = types.SimpleNamespace(call=lambda verb, body, timeout=0: (200, self.answer))
+        self.status = 200
+        ctl = types.SimpleNamespace(call=lambda verb, body, timeout=0: (self.status, self.answer))
         self.s = wssync.WorkspaceSync(types.SimpleNamespace(state={"stores": {"data": os.path.join(self.d, "data")}}, ctl=ctl),
                                       root=self.d)
         self.s.fetch = lambda *a: self.fail("the controller's .git line was fetched over this one")
@@ -120,6 +121,20 @@ class MadeHere(unittest.TestCase):
         self.answer = {"rev": 9, "changes": []}
         self.s.pull(p, self.top)
         self.assertEqual((p.rev, p.held), (9, ()), "and it moves on once nothing holds it")
+
+    def test_a_copy_the_controller_refuses_asks_at_the_slow_pace_and_says_why(self):
+        p = self.unit(".worktrees/web/u_0123abcd-2")
+        self.status, self.answer = 403, {"error": "web is not a space this node holds as a synced copy"}
+        said = []
+        with mock.patch.object(wssync, "log_once", lambda key, msg: said.append(msg)):
+            self.s.pull(p, self.top)
+        self.assertFalse(p.hinted)
+        self.assertLess(wssync.time.monotonic() - p.pulled_at, wssync.PULL_EVERY, "asked: not asked again on the next pass")
+        self.assertIn("403: web is not a space", said[0])
+        self.assertEqual(p.rev, 4)
+        self.status, self.answer, p.pulled_at = 502, {}, 0.0
+        self.s.pull(p, self.top)
+        self.assertTrue(p.hinted, "a controller that was not reached is asked again")
 
     def test_a_space_s_own_tree_still_holds_what_changed_on_both_sides(self):
         p = self.unit("web")
