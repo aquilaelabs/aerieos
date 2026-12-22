@@ -560,6 +560,49 @@ def walled(call):
     return ""
 
 
+def _space_of(tree):
+    """The space a tree is of, by where it stands in the workspace: its own
+    folder's name, or the one its worktree is kept under. "" for a path
+    that is neither."""
+    ws = (os.environ.get("WORKSPACE") or "/workspace").rstrip("/")
+    parts = os.path.normpath(tree or "").split("/")
+    base = ws.split("/")
+    if parts[:len(base)] != base or len(parts) <= len(base):
+        return ""
+    rest = parts[len(base):]
+    if rest[0] == ".worktrees":
+        return rest[1] if len(rest) > 2 else ""
+    return rest[0]
+
+
+def elsewhere(agent, sid, proj):
+    """Why this conversation is not this session's to go on with, or "".
+
+    A conversation is its space's: the first hook that hears of one stamps
+    it with the tree of the session it is in, and a session of another
+    space that is handed it afterwards refuses the prompt and every tool
+    call, saying where it belongs. An agent keeps its conversations in the
+    account's one home, which every session of the account on a node
+    shares, and some will go on with any of them in whichever of their
+    processes is asked (a remote app's message for one space's conversation
+    was served by the session of another, in that one's view, where the
+    first one's files are not and the second one's are). Within a space a
+    conversation may move between its trees, as a resume does."""
+    tree = os.environ.get("AERIE_TREE", "") or os.getcwd()
+    if not sid or not tree:
+        return ""
+    was = mark_read(agent, sid, "tree")
+    if was is None:
+        mark_write(agent, sid, "tree", tree)
+        return ""
+    there, here = _space_of(was), _space_of(tree)
+    mine = {proj, here, *(os.environ.get("AERIE_WORKS") or "").split()} - {""}
+    if not there or not here or there in mine:
+        return ""
+    return (f"This conversation belongs to the session on {there}, and this session is on {proj or here}: "
+            f"nothing of {there} is here to work on. Go on with it in {there}'s own session, or start a new conversation here.")
+
+
 # What a session is told when its gate cannot be run at all.
 GUARD_GONE = ("AerieOS's guard could not be run in this session, so nothing runs here: its tools are gone "
               "from this node or damaged. Start the session again from its space; if that does not bring "
@@ -1449,9 +1492,9 @@ def main(argv):
         # go unchecked.
         mark_drop(agent, sid, "stop")
     said = []
-    why = walled(call) if event == "pre" else ""
+    why = (elsewhere(agent, sid, proj) if event in ("pre", "prompt") else "") or (walled(call) if event == "pre" else "")
     if why:
-        if proto == "decision":
+        if proto == "decision" and event == "pre":
             print(json.dumps({"permissionDecision": "deny", "permissionDecisionReason": why}))
             return 0
         print(why, file=sys.stderr)
@@ -1678,7 +1721,9 @@ def answered(agent, event, raw, call, proj, who):
         if isinstance(where, dict) and not where.get("stop_active"):
             call["stop_hook_active"] = mark_read(agent, sid, "stop") is not None
     said, refused = [], ""
-    if event == "pre":
+    if event in ("pre", "prompt"):
+        refused = elsewhere(agent, sid, proj)
+    if event == "pre" and not refused:
         refused = walled(call)
     if not refused:
         for cmd, timeout, payload in handed(event, call, proj, who):
