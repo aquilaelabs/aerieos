@@ -81,6 +81,7 @@
 - aerie login --check reports a sign-in from any of a space's repositories, where it said nothing outside the one the session started in 1f5a0f2)
 - A node no longer asks the controller what changed in a worktree made on it every few seconds for as long as the worktree stands: with several such worktrees a controller spent most of one core answering, and its pages were slow to draw (cfb7cb0)
 - A synced copy that a file changed on both sides held back asked the controller what changed on every pass, for as long as the file stood: it asks every two minutes now, and the node agent's log names the files once (76acd92)
+- A synced copy the controller refuses to answer for asked it again about once a second for as long as it stood, which kept the controller busy while nothing happened. It asks every two minutes now, and the node agent's log says the refusal once. (770c0da)
 
 ### Upgrading
 
