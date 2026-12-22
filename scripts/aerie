@@ -1160,7 +1160,10 @@ cmd_projects() {
 # that is restarting must cost a session nothing.
 claude_login_check() {
     on_node || return 0
-    [ -n "${AERIE_TOKEN:-}" ] || return 0
+    # The session's token wherever it is kept: in another of the space's
+    # repositories the environment's is not carried and the kept copy is the
+    # one, and a check that looked at the environment alone said nothing.
+    [ -n "$(bb_token_now)" ] || return 0
     api_py --auth "$(bb_auth_header)" login-check.py "${1:-}" "${2:-}" || true
 }
 
