@@ -9,6 +9,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agentpkg  # noqa: E402
@@ -100,6 +101,25 @@ class MadeHere(unittest.TestCase):
         self.s.pull(p, self.top)
         self.assertEqual(took, [".git"])
         self.assertEqual(p.rev, 9)
+
+    def test_a_copy_held_by_the_same_paths_asks_at_the_slow_pace_and_says_which(self):
+        p = self.unit("web")
+        self.s.fetch = lambda *a: self.fail("fetched over a change made here")
+        said = []
+        with mock.patch.object(wssync, "log", said.append):
+            self.s.pull(p, self.top)
+            self.assertTrue(p.hinted, "held for the first time: a push may send it, so the next pass asks")
+            self.assertEqual(said, [])
+            self.s.pull(p, self.top)
+            self.assertFalse(p.hinted, "the same path held again: asked about at the slow pace, not on every pass")
+            self.s.pull(p, self.top)
+        self.assertEqual(len(said), 1, "said once, not on every pass")
+        self.assertIn("'.git'", said[0])
+        self.assertIn("held at revision 4", said[0])
+        self.assertEqual(p.rev, 4)
+        self.answer = {"rev": 9, "changes": []}
+        self.s.pull(p, self.top)
+        self.assertEqual((p.rev, p.held), (9, ()), "and it moves on once nothing holds it")
 
     def test_a_space_s_own_tree_still_holds_what_changed_on_both_sides(self):
         p = self.unit("web")

@@ -334,6 +334,8 @@ class Project:
         self.moving = {}         # rel -> entry seen last tick, waiting to hold still
         self.pulled_at = 0.0
         self.hinted = False
+        self.held = ()            # the paths the last pull held, in its order
+        self.held_said = None     # the held paths last named in the log
         self.copying = 0
         self.error = ""
         self.watch = None         # its Watcher, once there is a tree to watch
@@ -971,8 +973,20 @@ class WorkspaceSync:
             moved |= p.rev != int(r.get("rev") or p.rev)
             p.rev = int(r.get("rev") or p.rev)
             p.error = ""
+            p.held = ()
         else:
-            p.hinted = True
+            # Asked again on the next pass only while what holds it is
+            # moving: a push that sends a held path brings the answer back
+            # by itself. The same paths held twice running are asked about
+            # at the slow pace, and said once, by name: held for as long as
+            # they stood, each such copy asked the controller on every pass.
+            same = tuple(held) == p.held
+            p.hinted = not same
+            if same and p.held_said != p.held:
+                p.held_said = p.held
+                log(f"sync: {p.name}: held at revision {p.rev} by {len(held)} path(s) changed on both sides and not sent "
+                    f"({', '.join(repr(x)[:60] for x in held[:3])}): asked again every {PULL_EVERY:.0f}s, not every pass")
+            p.held = tuple(held)
         if moved:
             p.save()
 
