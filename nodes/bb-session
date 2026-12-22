@@ -79,6 +79,7 @@ import json
 import os
 import pwd
 import re
+import shutil
 import signal
 import socket
 import stat
@@ -1812,6 +1813,9 @@ def worktree(c, argv):
     if not _own_repository(src):
         raise Refused(f"bb-session worktree: {project} is not a repository here")
     wt = f"{ws}/.worktrees/{project}/{account}" + ("" if agent == unnamed_agent(c) else f"-{agent}") + ("" if slot == "1" else f"-{slot}")
+    if worktree_left(wt):
+        # What a removed worktree left: taken away, and made again below.
+        shutil.rmtree(wt, ignore_errors=True)
     if not os.path.isdir(wt):
         st = os.stat(src)
         for d in (f"{ws}/.worktrees", f"{ws}/.worktrees/{project}"):
@@ -1868,6 +1872,34 @@ def _own_repository(src):
     admin = line[len("gitdir: "):]
     admin = os.path.realpath(admin if os.path.isabs(admin) else os.path.join(src, admin))
     return admin.startswith(os.path.realpath(src) + "/") and os.path.isdir(admin)
+
+
+# What the machine itself keeps in a tree, which is no work of anybody's.
+_LEFT_OK = (".git", ".bb-map", ".bbsync-state")
+
+
+def worktree_left(wt):
+    """Whether `wt` is what a removed worktree left behind: a real folder
+    whose .git file names a folder git no longer keeps, holding nothing else
+    but what the machine itself writes into a tree. A session started in one
+    was told its tree is broken, and nothing repaired it. A folder with
+    anything of a person's in it is never this."""
+    try:
+        if os.path.islink(wt) or not os.path.isdir(wt) or any(n not in _LEFT_OK for n in os.listdir(wt)):
+            return False
+        st = os.lstat(os.path.join(wt, ".git"))
+        if not stat.S_ISREG(st.st_mode) or st.st_size > 4096:
+            return False
+        with open(os.path.join(wt, ".git"), encoding="utf-8") as f:
+            line = f.readline().strip()
+    except (OSError, UnicodeDecodeError):
+        return False
+    if not line.startswith("gitdir: "):
+        return False
+    admin = line[len("gitdir: "):]
+    if not os.path.isabs(admin):
+        admin = os.path.normpath(os.path.join(wt, admin))
+    return not os.path.lexists(admin)
 
 
 def worktree_unfilled(wt):
