@@ -3470,14 +3470,19 @@ def _last_cached(kind, project_dir, uid, folders, read):
     key = (kind, str(project_dir), uid)
     now = time.monotonic()
     got = _last_kept.get(key)
-    if got and now - got[1] < _LAST_KEEP_S and _times(got[3]) == got[0]:
-        return got[2]
-    folders = {Path(f) for f in folders}
-    cands = folders | {f.parent for f in folders}
-    tops = {c.parent for c in cands} - cands
-    watch = sorted({str(t) for t in tops} | {str(c) for c in cands if c.is_dir()})
-    seen = _times(watch)
-    value = read()
+    if got and now - got[1] < _LAST_KEEP_S:
+        with timing.timed("last:kept"):
+            same = _times(got[3]) == got[0]
+        if same:
+            return got[2]
+    with timing.timed("last:watch"):
+        folders = {Path(f) for f in folders}
+        cands = folders | {f.parent for f in folders}
+        tops = {c.parent for c in cands} - cands
+        watch = sorted({str(t) for t in tops} | {str(c) for c in cands if c.is_dir()})
+        seen = _times(watch)
+    with timing.timed("last:read"):
+        value = read()
     if len(_last_kept) > 4096:
         _last_kept.clear()
     _last_kept[key] = (seen, now, value, watch)
@@ -3493,7 +3498,8 @@ def last_claude(project_dir, uid=""):
     is a link onto the projects share (lib/common.sh's claude_projects_link),
     so this reads what a session on a node wrote.
     """
-    folders = transcripts.dirs(uid, Path(str(project_dir)).name) if uid else [CLAUDE_PROJECTS / str(project_dir).replace("/", "-")]
+    with timing.timed("last:dirs"):
+        folders = transcripts.dirs(uid, Path(str(project_dir)).name) if uid else [CLAUDE_PROJECTS / str(project_dir).replace("/", "-")]
 
     def read():
         newest = newest_transcript(project_dir, uid)
@@ -3513,12 +3519,15 @@ def last_agents(project_dir, uid=""):
     folder its Stop hook copies a session's log into (transcripts.py)."""
     if not uid:
         return {}
-    roots = transcripts.dirs(uid, Path(str(project_dir)).name)
+    with timing.timed("last:dirs"):
+        roots = transcripts.dirs(uid, Path(str(project_dir)).name)
+    with timing.timed("last:others"):
+        others = transcripts.others()
 
     def read():
         out = {}
         for d in roots:
-            for a in transcripts.others():
+            for a in others:
                 try:
                     files = [f for f in (d / a).glob("*.jsonl") if f.is_file()]
                 except OSError:
@@ -3531,7 +3540,7 @@ def last_agents(project_dir, uid=""):
                     if when > (out.get(a) or {}).get("when", 0):
                         out[a] = {"id": f.stem, "when": when}
         return out
-    folders = [d / a for d in roots for a in transcripts.others()]
+    folders = [d / a for d in roots for a in others]
     return {k: dict(v) for k, v in _last_cached("agents", project_dir, uid, folders, read).items()}
 
 
