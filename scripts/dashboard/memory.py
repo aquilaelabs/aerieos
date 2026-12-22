@@ -410,20 +410,16 @@ def payload(project, live=(), home=None, prefix=""):
                 "text": f"{f} is not in the index: a coding agent sees it only when "
                         "recall surfaces it, not at the start of every session"}
                for f in sorted(present - listed)]
-    # The third kind (roadmap #4): a [[name]] inside a memory naming no
-    # memory here. The instructions allow one that is not written yet (it
-    # marks something worth writing), but the same shape is what a rename
-    # leaves behind, and it has bitten once: sole-operator.md pointed at a
-    # memory that had been renamed under it, and nothing said so. Named by
-    # file and by link, so the fix is one edit rather than a search.
+    # A [[name]] inside a memory naming no memory here is not a problem and
+    # is not listed as one: the instructions a session works to allow a link
+    # to a memory not written yet (it marks something worth writing), so a
+    # notebook in use has dozens, and a person reading "30 problems" over
+    # them had nothing to do about any. Each memory
+    # carries its own (`unwritten`), for whoever reads that memory.
     names = {m["name"] for m in memories} | {Path(m["file"]).stem for m in memories}
     for m in memories:
-        for slug in sorted({x.strip() for x in WIKI_RE.findall(m.get("text") or "")}):
-            if slug and slug not in names:
-                issues.append({"level": "warning",
-                               "text": f"{m['file']} links to [[{slug}]], which names "
-                                       "no memory here: one still to write, or one "
-                                       "that was renamed"})
+        m["unwritten"] = sorted({x.strip() for x in WIKI_RE.findall(m.get("text") or "")
+                                 if x.strip() and x.strip() not in names})[:32]
     if len(found) > MAX_FILES:
         issues.append({"level": "warning",
                        "text": f"{len(found) - MAX_FILES} more files here are not shown"})
