@@ -6,6 +6,7 @@
 
 - Every conversation with every coding agent is archived on the controller past the agent's own cleanup (Claude Code removes its own after 30 days), and one the agent no longer has is still listed, read and resumed, with an archived pill; each account's archive is held to a size set in Controller settings' new Conversations section (10 GB by default, the last 30 days always kept), the oldest going first and never one marked Keep, which now means exactly that (50c3083, 4fa80ac)
 - The diagnostics you download from Controller settings carry the controller's own logs, and a session reads such a file with aerie diag read FILE (a section, the JSON, or its logs) with nothing asked of a controller (efbef4a)
+- Download diagnostics carries each node's own agent log beside the controller's, as logs/node-NAME.log, and aerie diag read FILE log --file node-NAME reads one (72b7713)
 
 ### Changed
 
