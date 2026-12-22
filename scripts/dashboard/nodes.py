@@ -3283,6 +3283,25 @@ def turn_limit(node_id):
     return turns.limit_of(((n or {}).get("config") or {}).get("turns")) or 0
 
 
+def logs_for_download(principal, lines=400):
+    """Each agent node's own agent log, for the diagnostics a person
+    downloads: (name, text) a node, read side by side so the slowest is
+    the wait, never their sum. A node that could not be read answers with
+    the reason, so the file says why it holds nothing."""
+    got = {}
+
+    def one(n):
+        r = node_log_read(principal, n["id"], "agent", lines)
+        got[n["name"]] = str(r.get("out") or "") if not r.get("error") else "not read: " + str(r["error"])
+
+    ts = [threading.Thread(target=one, args=(n,), daemon=True) for n in node_list() if n.get("kind") == "agent"]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(LIGHT_S + 5)
+    return sorted(got.items())
+
+
 def node_log_read(principal, target_id, stream="agent", lines=200):
     """A machine log off `target_id`, for a person reading it from the
     node's row. Their grant is their role's Debug, which the caller has held

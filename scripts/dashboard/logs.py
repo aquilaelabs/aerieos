@@ -43,6 +43,8 @@ diag_report = None
 audit = None
 conversation_text = None    # reports.conversation: a report's conversation, for the download
 diag_log = None             # diag.log: one of the controller's logs, its lines redacted, for the download
+node_logs = None            # nodes.logs_for_download: each node's agent log as (name, text), for the download
+redact = None               # diag.redact: what leaves a node's log before it is written
 
 STATE = None
 paths = None              # set by server.py: paths.py, where what grows is kept
@@ -411,6 +413,13 @@ def download(what, principal):
                 got = diag_log(lines=DIAG_LOG_LINES, stream=stream)
                 if isinstance(got, dict) and not got.get("error"):
                     z.writestr(f"logs/{stream}.log", "\n".join(got.get("lines") or []) + "\n")
+            # Each node's own agent log beside them, as logs/node-NAME.log:
+            # no session reads a machine's log, so this file is how one
+            # reaches whoever is asked to look. A node that could not be
+            # read has the reason as its file.
+            for name, text in node_logs(principal) if node_logs else ():
+                safe = re.sub(r"[^A-Za-z0-9._-]", "-", str(name))[:60] or "node"
+                z.writestr(f"logs/node-{safe}.log", (redact(text) if redact else str(text)).rstrip("\n") + "\n")
         return (time.strftime(f"{product.SLUG}-diagnostics-%Y%m%d-%H%M.zip"), buf.getvalue(), "application/zip"), 200
     if what == "archive":
         data, err = archive_bytes()

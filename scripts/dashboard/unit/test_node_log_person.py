@@ -9,7 +9,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import nodes  # noqa: E402
 
-NODE = {"id": "n_1", "name": "orion", "reported": {"stores": {"data": {"path": "/srv/data"}}}}
+NODE = {"id": "n_1", "name": "orion", "kind": "agent", "reported": {"stores": {"data": {"path": "/srv/data"}}}}
 
 
 class Log(unittest.TestCase):
@@ -24,6 +24,11 @@ class Log(unittest.TestCase):
             p = mock.patch.object(nodes, name, stand)
             p.start()
             self.addCleanup(p.stop)
+
+    def test_the_download_reads_every_agent_node(self):
+        got = nodes.logs_for_download("user:ada")
+        self.assertEqual(got, [(NODE["name"], "agent: hello\n")])
+        self.assertEqual(self.ran[-1][:2], ("user:ada", "n_1"))
 
     def test_a_person_reads_it_from_the_row(self):
         r = nodes.log_read_named("user:ada", "n_1", "agent", 400)

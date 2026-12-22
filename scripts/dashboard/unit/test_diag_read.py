@@ -42,6 +42,22 @@ class Download(unittest.TestCase):
             self.assertEqual(json.loads(z.read("diagnostics.json"))["format"], logs.DIAG_FORMAT)
         self.assertEqual(self.asked, [(s, logs.DIAG_LOG_LINES) for s in logs.DIAG_LOGS], "each as aerie diag log reads it, redacted there")
 
+    def test_each_nodes_agent_log_rides_too(self):
+        said = []
+        for name, to in (("node_logs", lambda who: said.append(who) or [("node 1", "agent: hello\npassword=hunter22\n"),
+                                                                       ("node-2", "not read: the node is offline")]),
+                         ("redact", lambda t: t.replace("hunter22", "<redacted>"))):
+            was = getattr(logs, name)
+            setattr(logs, name, to)
+            self.addCleanup(setattr, logs, name, was)
+        (_, data, _), st = logs.download("diag", "user:a")
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            self.assertEqual([n for n in sorted(z.namelist()) if "node" in n], ["logs/node-node-1.log", "logs/node-node-2.log"])
+            self.assertEqual(z.read("logs/node-node-1.log").decode(), "agent: hello\npassword=<redacted>\n")
+            self.assertEqual(z.read("logs/node-node-2.log").decode(), "not read: the node is offline\n", "the reason, where one was not read")
+        self.assertEqual(said, ["user:a"], "read as the person who pressed, whose job it is on the node")
+
+
 
 class Read(unittest.TestCase):
     def setUp(self):

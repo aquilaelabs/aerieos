@@ -16209,7 +16209,7 @@ def wire():
          # The one log policy (the Logs section's days) reaches the job logs,
          # and Clear reaches them too.
          log_days=logs.days)
-    give(logs, clear_job_logs=nodes.clear_job_logs)
+    give(logs, clear_job_logs=nodes.clear_job_logs, node_logs=nodes.logs_for_download, redact=diag.redact)
     try:
         _gone = nodes.prune_job_logs()
         if _gone:
