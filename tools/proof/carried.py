@@ -3,7 +3,7 @@
 (packs/services). No coding agent comes with AerieOS: each is the
 catalog's, proven there by a walk per pin (the catalog's tools/prove.py).
 
-    tools/proof/carried.py                      each carried pack: proven, dev-only or unproven, and why;
+    tools/proof/carried.py                      each carried pack: proven, held or unproven, and why;
                                                 exit 1 while any is unproven
     tools/proof/carried.py stamp NAME RESULT.json
                                                 keep a walk's result as config/proofs/NAME.json

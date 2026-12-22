@@ -99,7 +99,7 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
     the card), apps, the catalog's offers, the companions. `services` is
     [{manifest, status, ready, all_projects}] and `pack_values` {pack name:
     its answers on this node} for the packs with a config block. `held`
-    names the shipped toolchains nobody has proven (proofs.dev_only): one
+    names the shipped toolchains nobody has proven (proofs.held_back): one
     is listed only on a node that holds it.
     `own_skills` is the agent skills this AerieOS ships, [{name, about}]:
     one row for all of them, among the skills packs."""

@@ -505,9 +505,8 @@ refreshes them itself.)
 
 **Enroll node is one script (9 Oct).** The dialog asks the name, the
 account jobs run as, which system the machine runs (a pulldown of the
-systems walked on a node, Ubuntu and Rocky Linux, the rest behind Offer dev
-features and tagged dev; `scripts/dashboard/systems.py` is the list and its
-vetting), whether sessions run there, how the machine reaches the controller
+systems walked on a node, Ubuntu and Rocky Linux;
+`scripts/dashboard/systems.py` is the list and its vetting), whether sessions run there, how the machine reaches the controller
 and at what address, and answers with a file: the provisioner core with the
 picked system's family file (`nodes/families/`) beside it, those answers and
 the token inside, built on the press and kept nowhere. The core sources the

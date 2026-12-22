@@ -83,8 +83,8 @@ def configure(*, run, state=None, write_json=None):      # noqa: A002 - injected
 
 # `vetted` is the evidence an entry has been proven against the real thing,
 # the date and what did it, or "" for one written to its documented API and
-# never run. With the setting off, only vetted hosts are offered and a link
-# or clone naming another is refused; on, the rest are offered tagged dev.
+# never run. Only vetted hosts are offered, and a link or clone naming
+# another is refused.
 FORGES = (
     {"id": "github", "name": "GitHub", "host": "github.com", "fixed": True,
      "vetted": "in daily use: every space here that pushes, and create.mjs against the harness",

@@ -69,10 +69,10 @@ class Carried(Tree):
         self.assertIn("walk it again", proofs.refused(result("harrier", d, rev=1), "harrier", d))
         self.assertEqual(proofs.refused(result("harrier", d), "harrier", d), "")
 
-    def test_one_named_as_unproven_is_dev_only_with_its_reason(self):
+    def test_one_named_as_unproven_is_held_with_its_reason(self):
         self.say(linnet="no account to walk it with yet")
-        self.assertEqual(self.standing()["linnet"], ("dev-only", "no account to walk it with yet"))
-        self.assertEqual(proofs.dev_only(self.kept), frozenset({"linnet"}))
+        self.assertEqual(self.standing()["linnet"], ("held", "no account to walk it with yet"))
+        self.assertEqual(proofs.held_back(self.kept), frozenset({"linnet"}))
         # ...and once it is walked, it is proven whatever the list says.
         self.keep("linnet")
         self.assertEqual(self.standing()["linnet"][0], "proven")
@@ -208,7 +208,7 @@ class Recipes(Tree):
         self.assertIn("is not proven", got["kite"][1])
         self.assertIn("not taken from a pin", got["tern"][1])
         (self.kept / "carried.json").write_text(json.dumps({"folders": [], "recipes": "packs/official", "unproven": {"tern": "it needs a machine nobody has"}}))
-        self.assertEqual(self.standing()["tern"], ("dev-only", "it needs a machine nobody has"))
+        self.assertEqual(self.standing()["tern"], ("held", "it needs a machine nobody has"))
         self.assertEqual([n for n, state, _w in proofs.carried_all(self.tmp, self.kept) if state == "unproven"], ["kite"])
 
     def test_the_digest_is_of_the_words_not_the_layout(self):

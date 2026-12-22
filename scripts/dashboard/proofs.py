@@ -12,7 +12,7 @@ holds, and a new one lists none. A release is cut only when each carried pack is
 (version.unproven_carried, the release rule `proofs`).
 
 Stdlib only, and nothing here has an effect: the server asks which names
-are dev-only, the release gate and tools/proof/carried.py ask the rest.
+are held back, the release gate and tools/proof/carried.py ask the rest.
 """
 import datetime
 import hashlib
@@ -61,7 +61,7 @@ def said(proofs=DIR):
             "unproven": {str(k): str(v) for k, v in un.items() if isinstance(v, str) and v.strip()} if isinstance(un, dict) else {}}
 
 
-def dev_only(proofs=DIR):
+def held_back(proofs=DIR):
     """The carried packs and recipes nobody has proven, by name: not
     offered."""
     return frozenset(said(proofs).get("unproven") or ())
@@ -137,7 +137,7 @@ def recipes(folder, proofs=DIR):
     recipe is the catalog's own (tools/packs-export.py --take writes the
     row from the pin and RECIPES says which pin, the recipe's digest and
     the pin's proof): `proven` where the folder still holds that recipe
-    and the pin was proven, `dev-only` where carried.json names it, else
+    and the pin was proven, `held` where carried.json names it, else
     `unproven` with why."""
     try:
         with open(os.path.join(proofs, RECIPES), encoding="utf-8") as f:
@@ -164,7 +164,7 @@ def recipes(folder, proofs=DIR):
         if not why:
             out.append((name, "proven", f"{proof.get('walk')} on {proof.get('aerieos')}"))
         elif name in un:
-            out.append((name, "dev-only", un[name]))
+            out.append((name, "held", un[name]))
         else:
             out.append((name, "unproven", why))
     return out
@@ -172,7 +172,7 @@ def recipes(folder, proofs=DIR):
 
 def carried(folder, proofs=DIR, since="", release=""):
     """Each carried pack's standing in one folder, [(name, state, words)]: `proven` with
-    the build its walk ran on, `dev-only` with the reason carried.json
+    the build its walk ran on, `held` with the reason carried.json
     gives, or `unproven` with why the kept result (or the want of one) does
     not prove the folder as it is."""
     out = []
@@ -193,7 +193,7 @@ def carried(folder, proofs=DIR, since="", release=""):
         if not why:
             out.append((name, "proven", f"{result['walk']}/{result['rev']} on {result['aerieos']}"))
         elif name in un:
-            out.append((name, "dev-only", un[name]))
+            out.append((name, "held", un[name]))
         else:
             out.append((name, "unproven", why))
     return out

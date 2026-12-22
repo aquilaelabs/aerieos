@@ -13098,7 +13098,7 @@ class Handler(BaseHTTPRequestHandler):
         # sentence.
         if req.get("action") == "install":
             held = sorted(str(n) for n in req.get("names") or []
-                          if isinstance(n, str) and n in toolchains.shipped_names() and n.replace(":", "-") in proofs.dev_only())
+                          if isinstance(n, str) and n in toolchains.shipped_names() and n.replace(":", "-") in proofs.held_back())
             if held:
                 return self._json({"error": f"{', '.join(held)} has not been proven on this release, so it is not installed"}, 409)
         # An agreement (Google's Android SDK terms, NVIDIA's CUDA license) is
@@ -13898,14 +13898,14 @@ class Handler(BaseHTTPRequestHandler):
         if toolpacks.purge(toolchains.installed_where):
             toolchains.refresh_packs()
         own = services.rows(nid, lambda grant: not users.may_node(who, grant, nid),
-                            held=proofs.dev_only()) if n else []
+                            held=proofs.held_back()) if n else []
         pack_values = {name: packconfig.get(nid, name, fields) for name, fields in toolpacks.configs().items()} if n and not users.may_node(who, "configure", nid) else {}
         # ...and this person's own, where they work on the node.
         yours_ok = bool(n) and self._works_on_node(who, nid) and bool(users.uid_of(who))
         pack_mine = {name: packconfig.get_mine(nid, name, fields, users.uid_of(who)) for name, fields in toolpacks.configs().items()
                      if packconfig.person_fields(fields)} if yours_ok else {}
         rows = library.rows(tc, napps, cat.get("index"), apps.view(), own, pack_values, pack_mine,
-                            held=proofs.dev_only(),
+                            held=proofs.held_back(),
                             own_skills=skillsshipped.said())
         # A hosting-only node runs services and apps alone: what a
         # space builds with is not offered there, its counts and chips with it.
