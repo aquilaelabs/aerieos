@@ -2643,6 +2643,11 @@ label.pick.nodepick{display:inline-flex;align-items:center;gap:var(--field-gap)}
    page's control cap leaves every menu's contents to the menu. */
 .actmenu>:is(input,select,textarea){width:100%;flex:0 0 auto}
 .floatm.up{animation-name:menuRise}
+/* A machine on its way down: what it waits for, and Go now at the line's
+   right end, never on a line of its own under it. */
+.notice.ndgoing{display:flex;align-items:center;gap:12px}
+.notice.ndgoing>.grow{flex:1 1 auto;min-width:0}
+.notice.ndgoing>.actbar{flex:0 0 auto}
 /* A page's gear card (pageGear): the page's few settings, under the gear in
    its control row. A menu's surface, wide enough to read a sentence, its
    title in the label voice, each setting a tick or a field with its hint

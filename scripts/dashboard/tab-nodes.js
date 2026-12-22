@@ -1358,8 +1358,8 @@ function nodeOnOffSection(n, inflight){
   const held = installing && !power ? `<span class="warn">${esc(installing[0].toUpperCase() + installing.slice(1))} is running here: one pressed now waits for it to end.</span> ` : "";
   // On its way: what it waits for, and the press that stops waiting.
   const going = !power ? "" : power.state === "queued"
-    ? `<div class="field"><div class="notice">${esc(n.name)} takes no new work and will ${verb} once what it is running has ended${
-        running ? `: ${running} job${running === 1 ? "" : "s"}` : ""}.
+    ? `<div class="field"><div class="notice ndgoing"><span class="grow">${esc(n.name)} takes no new work and will ${verb} once what it is running has ended${
+        running ? `: ${running} job${running === 1 ? "" : "s"}` : ""}.</span>
         <span class="actbar"><button type="button" data-nd="power-now">Go now</button></span></div></div>`
     : `<div class="field"><div class="notice">${esc(n.name)} is ending its sessions and shutting its VMs down, then it will ${verb}.</div></div>`;
   const body = `${going}<div class="ndacts">
