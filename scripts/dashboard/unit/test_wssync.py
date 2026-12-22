@@ -308,6 +308,21 @@ class Sync(unittest.TestCase):
         got = ctl_sync.projects("n1")
         self.assertEqual((sorted(got["projects"]), sorted(got["reads"])), (["alpha"], ["beta"]))
 
+    def test_a_worktree_with_no_file_to_send_is_held_all_the_same(self):
+        # Checked out to nothing: no file goes up to make its folder on the
+        # controller, which answered no such worktree for as long as it stood.
+        mine = os.path.join(self.tmp, "n1", "workspace", ".worktrees", "alpha", "u_87654321")
+        write(f"{mine}/.git", f"gitdir: {self.at('n1', '.git/worktrees/u_87654321')}\n")
+        write(self.at("n1", ".git/worktrees/u_87654321/HEAD"), "ref: refs/heads/claude/dev2\n")
+        self.n["n1"].asked_at = 0
+        self.turn("n1", times=4)
+        unit = ".worktrees/alpha/u_87654321"
+        self.assertEqual(ctl_sync.since("n1", unit, 0)[1], 200)
+        self.assertEqual(read(f"{self.ws}/{unit}/.git"), f"gitdir: {self.ws}/alpha/.git/worktrees/u_87654321\n")
+        self.assertEqual(ctl_sync.since("n1", ".worktrees/alpha/u_00000000", 0), ({"error": "no such worktree"}, 404),
+                         "one git has no record of is refused as ever")
+        self.assertFalse(os.path.exists(f"{self.ws}/.worktrees/alpha/u_00000000"))
+
     def test_a_second_accounts_worktree_goes_both_ways(self):
         # A worktree the controller holds comes down to the project's
         # nodes, one made on a node goes up, and its .git line is each

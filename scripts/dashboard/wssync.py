@@ -593,6 +593,17 @@ def configure_projects(fn):
     globals()["_names"] = fn
 
 
+def _held_worktree(project):
+    """A worktree git has that has no folder here is given one, with git's
+    own line, when a node asks about it: one checked out to nothing, or
+    whose folder here went, had no file for a node to send, and it is a
+    file's arrival that makes the folder. So the node was told no such
+    worktree for as long as it stood. One git has no record of is refused
+    as ever."""
+    if worktree_of(project):
+        _root(project, make=True)
+
+
 def projects(nid):
     """The projects this node holds as a synced copy, and each one's
     revision, for the agent to compare with its own."""
@@ -614,6 +625,7 @@ def state(nid, project):
     if (why := may(nid, project)):
         return {"error": why}, 403
     try:
+        _held_worktree(project)
         scan(project, force=True)
     except ValueError as e:
         return {"error": str(e)}, 404
@@ -626,6 +638,7 @@ def since(nid, project, rev):
     if (why := may(nid, project)):
         return {"error": why}, 403
     try:
+        _held_worktree(project)
         scan(project)
     except ValueError as e:
         return {"error": str(e)}, 404
