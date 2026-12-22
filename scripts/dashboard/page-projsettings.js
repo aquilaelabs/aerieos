@@ -383,12 +383,23 @@ function rnReachNow(){
 // poll's (state.project_job), which the Spaces list draws as a row of its
 // own, and a failure said only there was not said to whoever linked from
 // here. Read again whenever the job's poll lands (pJobSeen).
+let rnLinking = "";               // the repository whose link this form watched running
 function rnRepoJob(){
   const el = $("rnRepoJob");
   if (!el) return;
   const j = state?.project_job || null;
   const mine = !!rnFor && !!j && (j.name === rnFor || j.name === projLabel(rnFor)) && j.kind === "link";
   const failed = mine && !j.running && !!j.error;
+  // A link that ended well while this form watched it: the Repository
+  // section is read again, since it still said linked to no git host and
+  // its fields, filled for the link, read as an unsaved change that the
+  // next step out of the view asked about. Not while another section holds
+  // an unsaved change, which a redraw would drop.
+  if (mine && j.running) rnLinking = rnFor;
+  else if (rnLinking && rnLinking === rnFor && mine && !failed){
+    rnLinking = "";
+    if (rnDirty().every(s => s === "repo")) refresh().then(() => { if (rnFor && !rnDirty().some(s => s !== "repo")) renameProject(rnFor, rnMode); });
+  } else if (!mine || failed) rnLinking = "";
   el.hidden = !(mine && (j.running || failed));
   el.classList.toggle("bad", failed);
   if (el.hidden) return;
