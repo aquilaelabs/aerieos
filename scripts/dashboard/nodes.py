@@ -3291,7 +3291,7 @@ def logs_for_download(principal, lines=400):
     got = {}
 
     def one(n):
-        r = node_log_read(principal, n["id"], "agent", lines)
+        r = node_log_read(principal, n["id"], "agent", lines, where="for the diagnostics download")
         got[n["name"]] = str(r.get("out") or "") if not r.get("error") else "not read: " + str(r["error"])
 
     ts = [threading.Thread(target=one, args=(n,), daemon=True) for n in node_list() if n.get("kind") == "agent"]
@@ -3302,7 +3302,7 @@ def logs_for_download(principal, lines=400):
     return sorted(got.items())
 
 
-def node_log_read(principal, target_id, stream="agent", lines=200):
+def node_log_read(principal, target_id, stream="agent", lines=200, where="from its row"):
     """A machine log off `target_id`, for a person reading it from the
     node's row. Their grant is their role's Debug, which the caller has held
     them to. Past that it is root_wait: the same job, the same log in the
@@ -3342,7 +3342,7 @@ def node_log_read(principal, target_id, stream="agent", lines=200):
                              f"which is where that log is kept"}
         fills["data"] = str(path).rstrip("/")
     argv = [x.format(**fills) for x in spec["argv"]]
-    why = f"{principal} reads {tgt['name']}'s {stream} log from its row, by the Debug grant of their role, not asked for here"
+    why = f"{principal} reads {tgt['name']}'s {stream} log {where}, by the Debug grant of their role, not asked for here"
     # Light: a read of a few hundred lines, beside whatever holds the
     # node's slot, rather than behind it.
     return root_wait(principal, target_id, argv, why=why, timeout=LIGHT_S, light=True)
