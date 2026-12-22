@@ -2801,7 +2801,8 @@ function ndPowerSaid(id){
 // word: Lock down revokes the node's credential and shuts its door for good,
 // so its yes is the row's own words in red, where "Lock" alone reads as the
 // lock that is taken off again.
-const ND_ASK_AS = {lockdown: {verb: "Lock down", danger: true}, "poweroff-force": {verb: "Force shut down", danger: true}};
+const ND_ASK_AS = {lockdown: {verb: "Lock down", danger: true}, "poweroff-force": {verb: "Force shut down", danger: true},
+                   poweroff: {verb: "Shut down"}};
 // What a node's verb (data-nd) asks before it is sent: the question's words
 // for that node and that button, or "" where this press costs nothing. A
 // verb that is not here asks nothing (a press asks only where its yes
@@ -2824,8 +2825,8 @@ const ND_ASK = {
     + "If the box itself may be taken over, also power it off from its provider's console: that stop does not need the agent.",
   // Both name the sessions they end; a shutdown says as well that the
   // machine does not come back by itself.
-  reboot: id => `Reboot ${nodeNameOf(id)}?\n\n${ndPowerSaid(id)}Whatever is running there stops; the agent dials in again when the machine is back up.`,
-  poweroff: id => `Shut down ${nodeNameOf(id)}?\n\n${ndPowerSaid(id)}It does not come back on its own: switch it on from its console or its hypervisor.`,
+  reboot: id => `Reboot ${nodeNameOf(id)}?\n\nIt takes no new work and waits for the jobs running there. ${ndPowerSaid(id)}Its VMs are shut down, its containers stop with it, and it takes work again when it is back up.`,
+  poweroff: id => `Shut down ${nodeNameOf(id)}?\n\nIt takes no new work and waits for the jobs running there. ${ndPowerSaid(id)}Its VMs are shut down and its containers stop with it. It does not come back on its own: switch it on from its console or its hypervisor.`,
   "poweroff-force": id => `Force ${nodeNameOf(id)} to shut down now?\n\nNothing is waited for and nothing is stopped first: the jobs running there are cut, `
     + "its sessions are not ended, and its VMs and containers are not shut down cleanly. It does not come back on its own.",
   "gpu-display": id => `Set up the GPU display on ${nodeNameOf(id)}?\n\n`
