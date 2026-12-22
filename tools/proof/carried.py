@@ -8,7 +8,7 @@ catalog's, proven there by a walk per pin (the catalog's tools/prove.py).
     tools/proof/carried.py stamp NAME RESULT.json
                                                 keep a walk's result as config/proofs/NAME.json
 
-RESULT.json is what tools/proof/service-walk.sh wrote for a service. It is kept only when the walk
+RESULT.json is what a service-walk wrote for a service. It is kept only when the walk
 passed and was of this tree's own copy of the pack: the folder's digest as
 the walked install said it. A manifest edited after its walk is unproven
 again, and a release is refused while any carried pack is

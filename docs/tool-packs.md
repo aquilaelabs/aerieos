@@ -1540,17 +1540,17 @@ What is walked, and when, differs by what an entry is:
   replaces (an image by `tools/image-scan.py`, a download by
   `tools/download-scan.py`, both the catalog's).
 
-The walks are scripts of AerieOS's own, under `tools/proof/`, each run
-against a running install. Every step reads the outcome back, never the
+The walks are the maintainers' scripts, each run against a running
+install of the release. Every step reads the outcome back, never the
 absence of a symptom, and the result file names the pack that was walked
 (its commit, or the digest of the folder of a service a release carries).
 
 | Walk | For | What it does |
 |---|---|---|
-| `agent-walk.sh URL AGENT SPACE` | A coding agent | A session starts, a hook of it is heard during a turn, the turn is let end, the conversation is resumed beside a running session and the resumed agent is asked which directory it is in, and each session ends. The result names the program's version. |
-| `pack-walk.sh URL NAME SPACE` | A toolchain or a tool pack | The Library's own job installs it (after a removal with `--fresh`, or its Software update with `--update`), its row says how its download was checked, and each `use` its own manifest carries runs in an empty folder of a session on that node ([Showing that it works](#showing-that-it-works)). For one of AerieOS's own whose manifest carries none, the one use `config/proofs/uses.json` names for it runs. |
-| `app-walk.sh URL NAME SPACE` | A Docker app | The Library keeps it at its pin, New container makes a container from its panel as it stands, its Build brings it up, the app is asked as its own `check` says (one with no `check` is asked for `/` on its ports), and Remove takes it off again. |
-| `service-walk.sh URL NAME SPACE` | A service | The Library's own Install deploys it where it is not there, its container runs, and one real use of it passes (nginx and k3s answer on their ports, the model router says it is alive, the scanners finish a run asked for now). |
+| `agent-walk` | A coding agent | A session starts, a hook of it is heard during a turn, the turn is let end, the conversation is resumed beside a running session and the resumed agent is asked which directory it is in, and each session ends. The result names the program's version. |
+| `pack-walk` | A toolchain or a tool pack | The Library's own job installs it (after a removal, or its Software update), its row says how its download was checked, and each `use` its own manifest carries runs in an empty folder of a session on that node ([Showing that it works](#showing-that-it-works)). For one of AerieOS's own whose manifest carries none, the one use `config/proofs/uses.json` names for it runs. |
+| `app-walk` | A Docker app | The Library keeps it at its pin, New container makes a container from its panel as it stands, its Build brings it up, the app is asked as its own `check` says (one with no `check` is asked for `/` on its ports), and Remove takes it off again. |
+| `service-walk` | A service | The Library's own Install deploys it where it is not there, its container runs, and one real use of it passes (nginx and k3s answer on their ports, the model router says it is alive, the scanners finish a run asked for now). |
 
 So a pack of yours is proven by what its own manifest says: a toolchain's
 or a tool pack's `use`, a Docker app's `check`. That is why the catalog

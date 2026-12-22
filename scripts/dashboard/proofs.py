@@ -3,8 +3,8 @@ with AerieOS: each is the catalog's, proven there by a walk per pin).
 
 A carried pack (a folder of packs/services) is proven when
 a walk of it on a running install passed and its result is kept:
-config/proofs/NAME.json is the walk's own result file
-(tools/proof/service-walk.sh), held to the
+config/proofs/NAME.json is the walk's own result file (a
+service-walk's), held to the
 folder by its digest, so a manifest edited after its walk is unproven
 again. One nobody has proven is named in config/proofs/carried.json with
 the reason, and is then not offered: an install stays on the copy it
