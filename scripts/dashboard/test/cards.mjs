@@ -2119,9 +2119,24 @@ await section("Its Android signing keys", async () => {
      && where.head === '' && /no key yet/.test(where.empty),
      `the keys are the notebook's Signing view, last in Ship, at its own address, no tiles over its head, and the settings have no signing section (${JSON.stringify(where)})`);
   const signRows = await page.$$eval(`${V} .rnsign[data-key]`, rs => rs.map(r => r.firstElementChild.textContent.trim()));
+  // On a phone the group's six views scroll under a finger, and the one
+  // opened is brought into view: Signing, the last, opened by its address,
+  // stood on with two letters of its tab showing at the strip's edge.
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.evaluate(() => openNotebook('alpha', 'artifacts'));
+  await page.waitForTimeout(500);
+  await page.evaluate(() => openNotebook('alpha', 'signing'));
+  await page.waitForTimeout(900);
+  const tab = await page.evaluate(() => { const b = document.querySelector('.pane .nb .nbsub [data-v="signing"]'), box = b?.parentElement;
+    const r = b?.getBoundingClientRect(), o = box?.getBoundingClientRect();
+    return b ? { on: b.classList.contains('on'), scrolls: box.scrollWidth > box.clientWidth + 1, inside: r.left >= o.left - 1 && r.right <= o.right + 1 } : null; });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(500);
+  ok(tab && tab.on && (!tab.scrolls || tab.inside), `at a phone's width the view opened has its tab whole in the strip (${JSON.stringify(tab)})`);
   // ...under the backup password's line, the project's owner's to set (the
   // fixture's owner owns alpha).
-  ok(/Backup password: none/.test(await page.$eval(`${V} .rnsignlock`, e => e.textContent))
+  const lockSays = () => page.$eval(`${V} details.sect:has(.rnsignlock) > summary`, e => e.textContent.replace(/\s+/g, ' ').trim());
+  ok(/Backup password\s*none\s*$/.test(await lockSays()) && !/Backup password:/.test(await page.$eval(`${V} .rnsignlock`, e => e.textContent))
      && /No key can be added or made until it has one: set it first/.test(await page.$eval(`${V} .rnsignlock .notice.warn`, e => e.textContent))
      && await page.$(`${V} #sgLockOpen`) !== null && await page.$(`${V} [data-signopen]`) === null,
      'the signing keys open on whether their backups have a password, and with none no key can be added, the owner told to set it first');
@@ -2129,7 +2144,7 @@ await section("Its Android signing keys", async () => {
   await page.fill(`${V} #sgLockNew`, 'a-backup-password');
   await page.fill(`${V} #sgLockAgain`, 'a-backup-password');
   await page.click(`${V} #sgLockGo`);
-  await page.waitForFunction(v => /Backup password: set/.test(document.querySelector(`${v} .rnsignlock`)?.textContent || ''), V, { timeout: 10000 });
+  await page.waitForFunction(v => /Backup password\s*set\s*$/.test([...document.querySelectorAll(`${v} details.sect > summary`)].find(x => x.parentElement.querySelector('.rnsignlock'))?.textContent || ''), V, { timeout: 10000 });
   await page.waitForSelector(`${V} .rnsign[data-route="sideload"] [data-signopen]`, { timeout: 10000 });
   ok(true, '...and once the owner sets one, Upload one is offered');
   ok(signRows.length === 2 && /^Play upload key: none$/.test(signRows[0]) && /^Sideload signing key: none$/.test(signRows[1]),

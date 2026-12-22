@@ -761,6 +761,16 @@ function slideMark(box, key, vertical = false){
   if (m.style[dim] !== `${size}px`) m.style[dim] = `${size}px`;
   const was = SLIDE_MARKS[key];
   SLIDE_MARKS[key] = {at, size, el: m, vertical};
+  // A strip that scrolls under a finger (a phone's six views in a group)
+  // brings the item now on into view when it moves there: opened by a link
+  // or a jump, a notebook's last view was on with its tab past the edge,
+  // two letters of it showing. Only when the item on changed, so a row a
+  // person has scrolled to read the rest is not pulled back by a redraw.
+  if (!vertical && (!was || was.at !== at) && box.scrollWidth > box.clientWidth + 1){
+    const left = on.offsetLeft, right = left + on.offsetWidth, room = 24;
+    if (right > box.scrollLeft + box.clientWidth) box.scrollLeft = Math.min(box.scrollWidth - box.clientWidth, right - box.clientWidth + room);
+    else if (left < box.scrollLeft) box.scrollLeft = Math.max(0, left - room);
+  }
   // Transform alone, so the compositor runs it (the
   // notebook's line stuttered): the marker takes its new size at once and
   // its old size is a scale that eases to 1, rather than a width animated

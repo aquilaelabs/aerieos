@@ -164,9 +164,9 @@ function nbSigningView({$, nb, project}){
           foot: [`<button type="button" id="sgAddCancel">Cancel</button>`, `<button type="button" class="primary" id="sgImpGo" disabled>Import</button>`]})}</div>`
       : "");
     // The backup password: the project's owner's to
-    // set, and every download's to give, AerieOS's owner's included.
+    // set, and every download's to give, AerieOS's owner's included. Whether
+    // there is one is its section's own heading (set, none), said once.
     const lock = `<div class="field"><div class="rnsign rnsignlock">
-      <div>Backup password: ${locked ? "set" : "none"}</div>
       <div class="sub dim">${locked ? "Every key backup asks for it, whoever downloads it."
         : "Every key backup will ask for it, whoever downloads it."}${mayLock ? "" : " The space's owner sets it."}</div>
       ${locked ? "" : `<div class="notice warn">No key can be added or made until it has one${mayLock ? ": set it first" : ""}.</div>`}
