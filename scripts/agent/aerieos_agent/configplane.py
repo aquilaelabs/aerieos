@@ -66,8 +66,7 @@ JOURNAL_DROPIN = ("# Written by AerieOS (R185): keep the journal across boots, a
 # ships this profile itself from 25.04; 24.04 ships none, so there every
 # program that sandboxes with bwrap is denied the namespace's capabilities
 # and a coding agent's own sandbox cannot start (Codex asked to run every
-# command outside it; the alpha bed's fresh 24.04 node, 18 Dec, the
-# operator's decision the same day). The same two profiles under the same
+# command outside it on a fresh 24.04 node, 18 Dec). The same two profiles under the same
 # names and at the same path, so a system that later carries its own is
 # left with its own: bwrap may make the namespace and hold capabilities in
 # it, and what it runs is stacked under one that denies every capability,
