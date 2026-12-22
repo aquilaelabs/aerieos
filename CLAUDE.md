@@ -65,9 +65,9 @@ ci-log` reads either.
   A probe is a scratch Playwright script importing `./lib.mjs` that asks the
   page a question. The kept world's server is the kept copy's, so a change
   to the dashboard's python needs `aerie tests keep stop` and a new keep.
-- **What the page asks for:** `aerie dashboard trace [SECONDS]` prints what the
-  server was asked over that window, by endpoint and by who asked;
-  `uniform.mjs` holds the invariant (an idle page issues only its polls).
+- **What the page asks for:** `uniform.mjs` holds the invariant (an idle
+  page issues only its polls), read from the server's own trace of what it
+  was asked.
 - **What the suite covers:** `aerie tests coverage [SUITE...]` counts every
   function the copy's page, server and agent reach and merges it into
   `.bb-map/coverage.json`; `aerie map covered NAME`, `aerie map uncovered [FILE]`
@@ -81,9 +81,10 @@ ci-log` reads either.
   `--files F...` names the files, `--base HEAD` measures the working tree. A
   suite that fails in its run and passes run again is flaky: recorded
   (`aerie tests flakes` counts them), and the gate fails on one it ran.
-- **What other projects' sessions report:** `aerie diag reports` lists what
-  sessions elsewhere said with `aerie report`; one worth fixing is added here
-  with `aerie bug add`. Nothing goes back to the reporter.
+- **A controller's diagnostics:** no session reads them live. A person
+  downloads them (Controller settings, Download diagnostics) and `aerie diag
+  read FILE` reads the file, the reports sessions made with `aerie report`
+  among it; one worth fixing is added here with `aerie bug add`.
 
 ## Finding your way
 

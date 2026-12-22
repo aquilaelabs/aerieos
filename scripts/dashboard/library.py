@@ -99,8 +99,8 @@ def rows(node_payload, apps, catalog_index, companions, services=(), pack_values
     the card), apps, the catalog's offers, the companions. `services` is
     [{manifest, status, ready, all_projects}] and `pack_values` {pack name:
     its answers on this node} for the packs with a config block. `held`
-    names the shipped toolchains nobody has proven (proofs.dev_only, where
-    dev features are off): one is listed only on a node that holds it.
+    names the shipped toolchains nobody has proven (proofs.dev_only): one
+    is listed only on a node that holds it.
     `own_skills` is the agent skills this AerieOS ships, [{name, about}]:
     one row for all of them, among the skills packs."""
     out = []
@@ -366,9 +366,7 @@ def _past(e, index):
     why = _too_new(e, index)
     if why:
         return {"too_new": why, "verb": ""}
-    # ...and one listed here only because dev features are on: its pin has
-    # no proof the catalog keeps (packformat.taken), said on the card.
-    return {**({"ahead": packformat.ahead(e)} if packformat.ahead(e) else {}), **({"unproven": True} if e.get("unproven") else {})}
+    return {"ahead": packformat.ahead(e)} if packformat.ahead(e) else {}
 
 
 def _repin(pack, e):

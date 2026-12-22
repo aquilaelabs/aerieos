@@ -146,10 +146,6 @@ const PAGE_KINDS = {
   network: {group: "controller", label: "Network", open: () => openNetworkTab(), may: a => !!a.controller},
   keys: {group: "controller", label: "Keys", open: () => openKeysTab(), may: a => !!a.controller},
   audit: {group: "controller", label: "Audit", open: () => openAuditTab(), may: a => !!a.controller},
-  // The Debug page only where DEBUG_MODE=1 started the controller,
-  // and for an account with the debug grant, whatever its areas say.
-  debug: {group: "controller", label: "Debug", open: () => openDebugTab(), early: true,
-    may: () => !!state?.settings?.debug_available && state?.can?.debug !== false},
 
   nodes: {group: "machines", label: "Nodes", open: () => openNodesTab(), may: a => !!a.nodes,
     node: () => nodesPick, setNode: v => { nodesPick = v; }, moved: "nodes"},

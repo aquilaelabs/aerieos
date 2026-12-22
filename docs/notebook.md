@@ -494,8 +494,7 @@ sometimes`. Beside how to make it happen, a report says whether that works:
 which is what every report from before the question says. A session that
 gives the steps answers it; the form asks it under the steps, the opened row
 says it as *Happens*, a chip narrows the list by it, and the Sort orders by
-it. `aerie bug add --report N` files AerieOS's diagnostics report N (`aerie
-diag reports`) with its words, area, repro and that answer. It is
+it. `aerie bug add --report N` files AerieOS's diagnostics report N with its words, area, repro and that answer. It is
 write-through, not staged: a report is a form submitted once. Each report
 is stamped with the space's version as `aerie version` prints it, on filing
 (*in 0.4.0-dev.390+045bb5a* on the row) and again on closing (*closed in*),

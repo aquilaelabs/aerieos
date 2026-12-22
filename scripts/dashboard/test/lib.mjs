@@ -1042,7 +1042,7 @@ export function projectKey(name){
 // prefs.GROUP_FIELDS: what the project's record lays over a repository's.
 const GROUP_FIELDS = ['node', 'nodes', 'hosts', 'reads', 'sees', 'reaches', 'tc_off', 'packs_on', 'agents_off',
   'agent_default', 'agent_slots', 'gitpol', 'color', 'devbuild', 'makevms', 'vm_caps', 'test_change', 'gpu', 'report', 'sign',
-  'keys', 'release', 'log_from', 'diag'];
+  'keys', 'release'];
 export function prefsOf(name){
   const all = stateFile('claude-prefs.json').projects || {}, key = projectKey(name);
   const proj = key !== name ? all[key] || {} : {};

@@ -251,11 +251,7 @@ function libPills(r){
   const by = r.maker ? `<span class="lcby" title="who ${esc(r.label)} is by">${esc(r.maker)}</span>` : "";
   const tier = `${by}<span class="pill${r.tier === "vetted" || r.tier === "verified" ? " ok" : ""}">${esc(libTierWord(r.tier).toLowerCase())}</span>`;
   const pill = packVersionPill(r), ver = pill && ` ${pill}`;
-  const dev = r.dev ? devMark() : "";
-  // One the catalog keeps no proof for yet, listed because this install
-  // has dev features on: no other install is offered it.
-  const unproven = r.unproven ? ` <span class="pill warn" title="No proof is recorded for this version yet: only an install with dev features on lists it">unproven</span>` : "";
-  return `${tier}${ver}${packOutPill(r)}${unproven}${dev}`;
+  return `${tier}${ver}${packOutPill(r)}`;
 }
 
 // Where the row stands on the node, in a few words at its right.
@@ -402,7 +398,6 @@ function libDetail(r){
     if (r.wrong_platform) lines.push(`<span class="sub warn">${esc(r.wrong_platform)}</span>`);
     if (r.pack?.disabled) lines.push(`<span class="sub warn">It is ${esc(r.pack.disabled)}. No session uses it, and it offers no agent, until a version that names this AerieOS is kept; where it is installed it stays.</span>`);
     if (r.too_new) lines.push(`<span class="sub">This one ${esc(r.too_new)}. Nothing is fetched or added until then.</span>`);
-    if (r.unproven) lines.push(`<span class="sub warn">No proof is recorded for this version yet: a walk that installs it, uses it and reads the result back has not been kept for it in the catalog. It is listed here because this install has dev features on; an install without them stays on the last proven version, or does not list it.</span>`);
     if (r.pack && !r.pack.here || r.catalog){
       const seen = libSeen[key];
       lines.push(seen === "looking" ? `<span class="sub">Looking at the repository<span class="dots"></span></span>`
@@ -599,8 +594,7 @@ function libPackNote(may){
   const submit = lib.catalog_repo && may.packs
     ? `<div class="hint">Made a pack worth sharing? <a href="${esc(lib.catalog_repo)}" target="_blank" rel="noopener">Submit it to the vetted catalog ↗</a>: a pull request there, reviewed and signed by the maintainers.</div>` : "";
   const past = lib.catalog_past ? `<div class="hint warn">The catalog lists ${lib.catalog_past.toLocaleString()} more than this AerieOS reads; a newer AerieOS reads them all.</div>` : "";
-  const test = lib.catalog_test ? `<div class="hint warn" data-libtest>This is a test catalog, signed with this install's test key and not the maintainers': nobody reviewed what it offers.</div>` : "";
-  return (lib.catalog_error ? `<div class="hint warn">${esc(lib.catalog_error)}</div>` : "") + test + past + submit;
+  return (lib.catalog_error ? `<div class="hint warn">${esc(lib.catalog_error)}</div>` : "") + past + submit;
 }
 
 // A hosting-only node: its Library offers the

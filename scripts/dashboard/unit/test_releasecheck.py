@@ -77,7 +77,7 @@ class ReleaseCheck(unittest.TestCase):
         releasecheck.configure(version=lambda: "1.0.0", bare_metal=lambda: True, channel=lambda: "normal")
         self.assertEqual(releasecheck.latest_asked(), (), "a stand-in is one file: nothing else is asked")
         self.assertIn("no published release", releasecheck.check()["error"])
-        with mock.patch.object(releasecheck, "latest_asked", lambda direct=False: ("file://" + os.path.join(d, "latest.json"),)):
+        with mock.patch.object(releasecheck, "latest_asked", lambda: ("file://" + os.path.join(d, "latest.json"),)):
             got = releasecheck.check()
             self.assertEqual((got["version"], got["url"], got["error"]), ("1.0.3", "https://example/v1.0.3", ""))
             self.assertEqual(got["dev"]["version"], "1.1.0-dev.9000", "and the dev channel's newest is the page's, as before")
@@ -88,16 +88,15 @@ class ReleaseCheck(unittest.TestCase):
         # A page that is not full is the whole list: nothing more is asked.
         with open(os.path.join(d, "releases.json"), "w") as f:
             json.dump(rows[:5], f)
-        with mock.patch.object(releasecheck, "latest_asked", lambda direct=False: (_ for _ in ()).throw(AssertionError("asked"))):
+        with mock.patch.object(releasecheck, "latest_asked", lambda: (_ for _ in ()).throw(AssertionError("asked"))):
             self.assertIn("no published release", releasecheck.check()["error"])
-        # On the default addresses it is the site's and then the far one, and the far one alone with a token.
+        # On the default addresses it is the site's and then the far one.
         with mock.patch.object(releasecheck, "RELEASES_URL", releasecheck.RELEASES_FAR):
             self.assertEqual(releasecheck.latest_asked(), releasecheck.addresses.RELEASE_LATEST)
-            self.assertEqual(releasecheck.latest_asked(direct=True), releasecheck.addresses.RELEASE_LATEST[1:])
 
     def test_a_registry_that_does_not_answer_is_said(self):
         releasecheck.RELEASES_URL = "file:///nonexistent/releases.json"
-        releasecheck.configure(version=lambda: "0.8.2", bare_metal=lambda: True, channel=lambda: "normal", debug=lambda: False)
+        releasecheck.configure(version=lambda: "0.8.2", bare_metal=lambda: True, channel=lambda: "normal")
         got = releasecheck.check()
         # One plain sentence: the library's own reason is the log's.
         self.assertEqual(got["error"], "the releases did not answer")
@@ -171,7 +170,7 @@ class ReleaseCheck(unittest.TestCase):
             self.assertEqual(releasecheck.newer(), "")
 
 
-    def test_the_dev_channel_takes_pre_releases_and_debug_mode_picks_any(self):
+    def test_the_dev_channel_takes_pre_releases(self):
         # The normal channel passes a pre-release over; the dev
         # channel takes the newest dev build's and ranks it against the releases.
         releasecheck.configure(version=lambda: "0.9.0", bare_metal=lambda: True, channel=lambda: "dev")
@@ -180,18 +179,14 @@ class ReleaseCheck(unittest.TestCase):
                          "the newest pre-release whose tag is a dev build's, never a draft")
         self.assertEqual(releasecheck.newer(), "0.9.1-dev.4500", "on the dev channel a release moves to the dev build past it")
         self.assertEqual(releasecheck.status()["channel"], "dev")
-        releasecheck.configure(version=lambda: "0.9.1-dev.4450+abc1234", bare_metal=lambda: True, channel=lambda: "dev", debug=lambda: True)
+        releasecheck.configure(version=lambda: "0.9.1-dev.4450+abc1234", bare_metal=lambda: True, channel=lambda: "dev")
         self.assertEqual(releasecheck.newer(), "0.9.1-dev.4500", "a dev build moves to a later dev build")
-        releasecheck.configure(version=lambda: "0.9.1-dev.4600+abc1234", bare_metal=lambda: True, channel=lambda: "dev", debug=lambda: True)
+        releasecheck.configure(version=lambda: "0.9.1-dev.4600+abc1234", bare_metal=lambda: True, channel=lambda: "dev")
         self.assertEqual(releasecheck.newer(), "", "...and not to an earlier one")
-        releasecheck.configure(version=lambda: "0.9.1-dev.4600+abc1234", bare_metal=lambda: True, channel=lambda: "normal", debug=lambda: True)
+        releasecheck.configure(version=lambda: "0.9.1-dev.4600+abc1234", bare_metal=lambda: True, channel=lambda: "normal")
         self.assertEqual(releasecheck.newer(), "", "the normal channel never offers a dev build")
         releasecheck.configure(version=lambda: "0.9.0", bare_metal=lambda: True, channel=lambda: "dev")
-        self.assertEqual(releasecheck.status()["pick"], [], "only debug mode picks a version")
-        releasecheck.configure(version=lambda: "0.9.0", bare_metal=lambda: True, channel=lambda: "dev", debug=lambda: True)
-        tags = [v["tag"] for v in releasecheck.status()["pick"]]
-        self.assertIn("v0.9.1-dev.4500", tags)
-        self.assertEqual(tags, sorted(tags, key=lambda t: releasecheck.rank(t.lstrip("v")), reverse=True), "newest first")
+        self.assertNotIn("pick", releasecheck.status(), "no version is picked by hand")
         self.assertEqual(releasecheck.rank("0.9.0"), (0, 9, 0, 10 ** 9))
         self.assertEqual(releasecheck.rank("v0.9.0-dev.12+abcdef0"), (0, 9, 0, 12))
         # Any name is a pre-release on the dev channel, ordered by the

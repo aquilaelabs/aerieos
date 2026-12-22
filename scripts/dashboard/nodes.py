@@ -3012,21 +3012,14 @@ def node_config_set(principal, node_id, cfg):
 
 
 # ---- debug: which machine's logs a node's sessions may read ---------------
-# A session on a node reads the logs of its own WORK by default (the CI runs
-# for its project, what its test runs left), and nothing of the machine. The
+# A session on a node reads the logs of its own WORK (the CI runs for its
+# project, what its test runs left), and nothing of the machine. The
 # machine's own logs are root's there: the enrolled account is in neither
 # `adm` nor `systemd-journal`, so `journalctl -u aerieos-agent` from a
 # session answers "No journal files were opened due to insufficient
-# permissions". That is a real boundary and not a convention.
-#
-# This opens it deliberately, per node, and only while the controller's
-# `debug_mode` setting is on. The grant is stored beside `desired` rather
-# than in it: nothing applies it to the machine, it is read at the moment a
-# log is asked for.
-#
-# A node is NOT implicitly granted ITSELF. Its own journal is as much system
-# level as any other machine's, and "it is only looking at itself" is the
-# reasoning that makes a boundary stop meaning anything.
+# permissions". That is a real boundary and not a convention, and no session
+# is let past it: a machine's log is read by a person whose role holds the
+# Debug grant, from the node's row.
 #
 # What can be read is a TABLE, the way everything the web UI can execute is:
 # a stream name resolves to an argv here, and nothing else is reachable
@@ -3290,37 +3283,17 @@ def turn_limit(node_id):
     return turns.limit_of(((n or {}).get("config") or {}).get("turns")) or 0
 
 
-def node_log_read(principal, asking_id, target_id, stream="agent", lines=200,
-                  debug_on=False, grants=(), project="", person=False):
-    """A machine log off `target_id`, for a session running on `asking_id`,
-    or for a `person` reading it from the node's row.
-
-    The gate, in order, each refusal saying what would change it: the
-    controller's debug switch, then for a session the project's grant for
-    that node (`grants`, its settings' Debug, per project since 6 Oct). A
-    person's grant is their role's Debug, which the caller has held them
-    to: they are on no node and in no space, and were refused as a session
-    on neither is. Past the gate it is root_wait: the same job, the same
-    log in the Jobs page, the same refusal on a machine that did not enroll
-    as a sandbox. What stands in for the approval is the grant, and the
-    job's log says so.
+def node_log_read(principal, target_id, stream="agent", lines=200):
+    """A machine log off `target_id`, for a person reading it from the
+    node's row. Their grant is their role's Debug, which the caller has held
+    them to. Past that it is root_wait: the same job, the same log in the
+    Jobs page, the same refusal on a machine that did not enroll as a
+    sandbox. What stands in for the approval is the grant, and the job's log
+    says so.
     """
-    if not debug_on:
-        return {"error": "debug mode is off, so a machine's logs are not read from here. Controller settings turns it on"
-                         if person else
-                         "debug mode is off, so a machine's logs are not offered "
-                         "to any session. Controller settings turns it on, and "
-                         "each space is then granted the nodes it may read"}
-    if not person and not asking_id:
-        return {"error": "this session is not on a node, and the grant is a "
-                         "node's; a controller session reads its own log with "
-                         "`aerie logs`"}
     tgt = node(target_id)
     if not tgt:
         return {"error": "no such node"}
-    if not person and target_id not in (grants or ()):
-        return {"error": f"{project or 'this space'} has not been granted {tgt['name']}'s "
-                         "machine logs: Debug in its settings grants them"}
     spec = LOG_STREAMS.get(stream)
     if not spec:
         return {"error": "no such log: " + ", ".join(sorted(LOG_STREAMS))}
@@ -3350,10 +3323,7 @@ def node_log_read(principal, asking_id, target_id, stream="agent", lines=200,
                              f"which is where that log is kept"}
         fills["data"] = str(path).rstrip("/")
     argv = [x.format(**fills) for x in spec["argv"]]
-    why = (f"{principal} reads {tgt['name']}'s {stream} log from its row, by the Debug grant of their role, not asked for here"
-           if person else
-           f"{project or asking_id} reads {tgt['name']}'s "
-           f"{stream} log, granted in its settings' Debug, not asked for here")
+    why = f"{principal} reads {tgt['name']}'s {stream} log from its row, by the Debug grant of their role, not asked for here"
     # Light: a read of a few hundred lines, beside whatever holds the
     # node's slot, rather than behind it.
     return root_wait(principal, target_id, argv, why=why, timeout=LIGHT_S, light=True)
@@ -5494,10 +5464,6 @@ def node_machine(principal, node_id, hostname="", timezone="", spindown=None):
     return _queue_system(principal, n, "machine", cfg, 120, "machine", cfg)
 
 
-# A draft release: the controller fetches its files
-# itself and the update is taken from that folder (server._draft_update);
-# None where the tag is no draft it can see. Configured by the server.
-draft_update = lambda principal, node_id, tag, os_image: None  # noqa: E731
 # An update of the controller's own machine asked for, said to the count
 # (count.update_asked, server's): the release named, "" for the newest.
 update_asked = lambda tag: None  # noqa: E731
@@ -5552,10 +5518,6 @@ def node_os_update(principal, node_id, release="", from_dir=""):
         return {"error": "the folder is a path on the machine, from /"}
     if not tag and not src:
         return {"error": "name the release (vX.Y.Z), or a folder on the machine holding its files"}
-    if tag:
-        d = draft_update(principal, node_id, tag, True)
-        if d is not None:
-            return d
     r = _queue_system(principal, n, "os-update", {**({"release": tag} if tag else {"from": src}), "keep": keep_versions()}, 3600,
                       "os-update", {"release": tag, "from": src})
     if tag and not r.get("error"):
@@ -5714,10 +5676,6 @@ def node_controller_update(principal, node_id, release=""):
     tag = str(release or "").strip()
     if tag and not re.fullmatch(r"v?\d+\.\d+\.\d+(?:-[a-z][a-z0-9]*\.\d+)?", tag):
         return {"error": "a release is named as its tag, vX.Y.Z or a dev build's vX.Y.Z-dev.N"}
-    if tag:
-        d = draft_update(principal, node_id, tag, False)
-        if d is not None:
-            return d
     r = _queue_system(principal, n, "controller-update", {"release": tag} if tag else {}, 3600,
                       "controller-update", {"release": tag})
     if not r.get("error"):
@@ -9664,12 +9622,8 @@ def tab_view(rows, admin):
             "systems": systems.offered() if admin else []}
 
 
-def log_read_named(principal, asking_id, want, stream, lines, debug_on, grants=(), project="", person=False):
-    """node_log_read with the target named by id or by name, for a session
-    the server has placed on `asking_id`, whose project may read `grants`,
-    or for a `person` the server has held to their role's Debug grant.
-    {..} or {error}."""
+def log_read_named(principal, want, stream, lines):
+    """node_log_read with the target named by id or by name, for a person
+    the server has held to their role's Debug grant. {..} or {error}."""
     tgt = node(want) or next((n for n in node_list() if n["name"] == want), None)
-    return node_log_read(principal, asking_id, (tgt or {}).get("id") or want,
-                         stream or "agent", lines or 200, debug_on=debug_on,
-                         grants=grants, project=project, person=person)
+    return node_log_read(principal, (tgt or {}).get("id") or want, stream or "agent", lines or 200)

@@ -80,9 +80,6 @@ def configure(*, run, state=None, write_json=None):      # noqa: A002 - injected
 # "{host}" for one that serves them on its own address; absent where it is
 # not known from the address (a GitLab's is its own setting).
 
-# Whether unvetted hosts may be offered, from the controller's settings
-# (server.py sets it); None reads as no.
-unvetted_ok = None
 
 # `vetted` is the evidence an entry has been proven against the real thing,
 # the date and what did it, or "" for one written to its documented API and
@@ -176,7 +173,7 @@ def image_of(url):
 
 def catalog():
     """What the link dialog draws: everything but the compiled regex, and
-    only what may be offered; an unvetted host that may be carries `dev`.
+    only what may be offered: the vetted hosts.
 
     ALPHABETICAL, because a list of choices with no order anybody can name is
     a list you read twice. `git` is the one exception and is last: it is not a
@@ -185,23 +182,21 @@ def catalog():
     """
     rows = [{"id": f["id"], "name": f["name"], "host": f["host"],
              "fixed": f["fixed"], "hint": f["hint"], "about": f["about"],
-             "nested": f["nested"], "creates": bool(f["kind"]),
-             "dev": not f.get("vetted")}
+             "nested": f["nested"], "creates": bool(f["kind"])}
             for f in FORGES if allowed(f)]
     return sorted(rows, key=lambda f: (f["id"] == "git", f["name"].lower()))
 
 
 def allowed(f):
-    """May this host be offered and linked: vetted, or unvetted with the
-    setting on. A project already linked to an unvetted host keeps
-    working either way: this gates what is offered, not what exists."""
-    return bool(f.get("vetted")) or bool(unvetted_ok and unvetted_ok())
+    """May this host be offered and linked: a vetted one. A project already
+    linked to an unvetted host keeps working: this gates what is offered,
+    not what exists."""
+    return bool(f.get("vetted"))
 
 
 def not_offered(f):
     """The sentence a refusal carries for an unvetted host."""
-    return (f"{f['name']} is dev, not yet vetted, so it is not offered here: "
-            "Debug settings on the Settings page, 'Offer dev features' puts it back, tagged dev")
+    return f"{f['name']} is not yet vetted, so it is not offered here"
 
 
 def slug(host):

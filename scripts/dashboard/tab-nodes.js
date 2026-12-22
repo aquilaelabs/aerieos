@@ -27,7 +27,7 @@ let ndHistory = {};              // the own machine's reporting per node: {span,
 let nodesStale = false;
 // The pages that draw the list: a node picker each, or the rows themselves.
 // A page that wears a group's header draws it there too (nodeHeadShown).
-const NODE_READERS = ["nodes", "toolchains", "agents", "library", "entry", "installed", "thing", "emulator", "docker", "projects", "settings", "debug"];
+const NODE_READERS = ["nodes", "toolchains", "agents", "library", "entry", "installed", "thing", "emulator", "docker", "projects", "settings"];
 let nodesErr = "";
 let nodesAgent = null;           // the agent this controller ships: {digest, version}
 let nodesMove = null;            // after a move landed here: {arrived, not_here: [{id, name, line}]}
@@ -2452,8 +2452,8 @@ function ndDialogs(){
         formField("ndEnUser", "Jobs run as", `<input id="ndEnUser" maxlength="32" autocomplete="off" spellcheck="false" value="bb">`,
           {help: "the account the provisioner makes and every job runs as. bb unless that name is taken on the machine"}),
         formField("ndEnSystem", "System", `<select id="ndEnSystem">${optionList((nodesSystems.length ? nodesSystems : [{id: "ubuntu", name: "Ubuntu 24.04 or later", vetted: true}])
-            .map(s => [s.id, s.vetted ? s.name : devOpt(s.name)]))}</select><div class="hint" id="ndEnSysWhy" hidden></div>`,
-          {wide: true, help: "what the machine runs. The script is built for it and refuses another machine by name. A system tagged dev is untested, and is offered only with Offer dev features on"}),
+            .map(s => [s.id, s.name]))}</select>`,
+          {wide: true, help: "what the machine runs. The script is built for it and refuses another machine by name."}),
         `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="ndEnSess" checked> Sessions run on it</label></div>`,
         `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="ndEnHost"> Hosting only: it runs containers sent to it, and nothing of it comes back</label>
           <div class="hint" id="ndEnHostHint" hidden>No space's code, no sessions and no aerie go to it; its agent may ask the controller for its own jobs and nothing else. For a public box such as a cloud VPS.</div></div>`,
@@ -2504,15 +2504,6 @@ function ndDialogs(){
     // Hosting only takes sessions with it: the box is to run containers.
     // Through a public hostname it is so by construction: the
     // switch is ticked and held, and the address field asks for the name.
-    // A system marked dev says so under the pulldown, with why it is not
-    // walked where it cannot be here.
-    const sysWhy = (slide = true) => {
-      const s = nodesSystems.find(x => x.id === $b("#ndEnSystem")?.value);
-      const dev = s && !s.vetted;
-      drawHTML($b("#ndEnSysWhy"), dev ? `${devMark().trim()} ${esc(s.why || "not walked on a real machine yet: it may need a hand")}` : "");
-      showBlock($b("#ndEnSysWhy"), dev, slide);
-    };
-    if ($b("#ndEnSystem")){ $b("#ndEnSystem").addEventListener("change", () => sysWhy()); sysWhy(false); }
     const host = $b("#ndEnHost"), sess = $b("#ndEnSess");
     const showHost = (slide = true) => {
       const cf = reach.value === "public";
@@ -2674,7 +2665,7 @@ aerieos-agent enroll --controller ${esc(m.url)} --token ${esc(m.token)}${
         ${formBox({groups: [
           {fields: [
             formField("vm_hv", "Runs on", `<select id="vm_hv" data-vk="hv">${kinds.map(k =>
-              `<option value="${esc(k.id)}"${k.id === kind.id ? " selected" : ""}>${k.dev ? devOpt(esc(k.label)) : esc(k.label)}</option>`).join("")}</select>`),
+              `<option value="${esc(k.id)}"${k.id === kind.id ? " selected" : ""}>${esc(k.label)}</option>`).join("")}</select>`),
             f("name", "Name", "the machine's name, and the folder its disk goes in")]},
           {grid: "three", fields: [
             f("cores", "Cores", "", ' type="number" min="1" max="64"', {short: true}),

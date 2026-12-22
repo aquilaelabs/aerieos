@@ -40,13 +40,13 @@ class Asks(unittest.TestCase):
         prefs.configure_repos(project_of=repos.project_of, members=repos.members, is_repos=registry.is_repos)
         self.nodes = {"n1": {"name": "one", "agent": {"addr": "10.0.0.5"}}, "n2": {"name": "two", "state": "disabled"},
                       "h1": {"name": "host"}}
-        self.up, self.debug, self.told = True, True, []
+        self.up, self.told = True, []
         was = {k: getattr(prefs, k) for k in ("WORKSPACE", "pin_instances", "end_agents", "net_nudge", "node_of", "host_only", "nodes_up",
-                                              "debug_available", "held_changed")}
+                                              "held_changed")}
         self.addCleanup(lambda: prefs.__dict__.update(was, _repos=None))
         prefs.configure_dialog(WORKSPACE=ws, pin_instances=lambda name: [], end_agents=lambda *a, **k: None,
                                net_nudge=lambda: self.told.append("net"), node_of=self.nodes.get, host_only=lambda n: n == "h1",
-                               nodes_up=lambda: self.up, debug_available=lambda: self.debug, held_changed=lambda: self.told.append("held"))
+                               nodes_up=lambda: self.up, held_changed=lambda: self.told.append("held"))
 
     def walk(self, req, allowed=True):
         """The rows this save meets, as the handler meets them: [(ask, the
@@ -64,7 +64,7 @@ class Asks(unittest.TestCase):
     def test_a_save_that_changes_nothing_asks_nothing(self):
         cur = prefs.get("app")
         same = {"project": "app", **{k: cur[k] for k in ("node", "nodes", "hosts", "reads", "sees", "reaches", "devbuild", "installpacks",
-                                                         "makevms", "vm_caps", "kube", "diag", "log_from", "build")}}
+                                                         "makevms", "vm_caps", "kube", "build")}}
         met, no = self.walk(same)
         self.assertEqual((met, no), ([], None))
         # ...and what is the asker's own on the space is anybody's on it.
@@ -78,8 +78,6 @@ class Asks(unittest.TestCase):
                 ({"reads": ["lib"]}, [("owner", None), ("space:settings", None)]),
                 ({"sees": ["/mnt/x"]}, [("node", [""]), ("space:settings", None)]),
                 ({"reaches": ["10.9.9.9:443"]}, [("nodes-write", None), ("space:settings", None)]),
-                ({"diag": True}, [("debug", None), ("space:settings", None)]),
-                ({"log_from": ["n1"]}, [("debug", None), ("space:settings", None)]),
                 ({"devbuild": "ask"}, [("docker-write", None), ("space:settings", None)]),
                 ({"installpacks": "auto"}, [("curate", None), ("space:settings", None)]),
                 ({"makevms": "ask"}, [("space:vms-write", None), ("space:settings", None)]),
@@ -115,18 +113,6 @@ class Asks(unittest.TestCase):
         self.assertEqual(met, [("nodes-write", None)])
         self.assertEqual((no[1], no[0]["error"][:28]), (400, "10.0.0.5:8080 is one itself:"))
         self.assertIsNone(self.walk({"project": "app", "reaches": ["10.0.0.6:8080"]})[1])
-
-    def test_a_debug_grant_is_refused_where_debug_mode_cannot_be_on_before_anybody_is_asked(self):
-        self.debug = False
-        met, no = self.walk({"project": "app", "diag": True})
-        self.assertEqual((met, no), ([], ({"error": "the debug options are not available on this controller"}, 403)))
-        # A grant taken off is always allowed.
-        self.debug = True
-        prefs.set_prefs("app", diag=True, workspace=prefs.WORKSPACE)
-        self.debug = False
-        self.assertEqual(self.walk({"project": "app", "diag": False}), ([("debug", None), ("space:settings", None)], None))
-        self.assertTrue(prefs.debug_only({"project": "app", "diag": False, "log_from": []}))
-        self.assertFalse(prefs.debug_only({"project": "app", "diag": False, "build": "make"}))
 
     def test_what_follows_a_change_is_told_once_it_is_saved(self):
         got, status = prefs.dialog_saved("app", {"project": "app", "reaches": ["10.9.9.9:443"]}, "u_0000aaaa")
@@ -164,10 +150,10 @@ class Handler(unittest.TestCase):
 
     def test_the_route_record_s_names_are_the_table_s(self):
         self.assertEqual(routegates.table_asks("prefs", "SAVE_ASKS"),
-                         ["node:node", "node:node", "owner", "node:node", "nodes-write", "debug", "docker-write", "curate", "vms-write",
+                         ["node:node", "node:node", "owner", "node:node", "nodes-write", "docker-write", "curate", "vms-write",
                           "deploy", "settings", "settings"])
         self.assertEqual(routegates.asks(self.fns["_prefs_post"], self.fns),
-                         ["space", "unlocked", "node:node", "owner", "nodes-write", "debug", "docker-write", "curate", "vms-write", "deploy", "settings"])
+                         ["space", "unlocked", "node:node", "owner", "nodes-write", "docker-write", "curate", "vms-write", "deploy", "settings"])
         self.assertEqual(routegates.table_asks("prefs", "NO_SUCH_ASKS"), [])
         self.assertEqual(routegates.table_asks("no_such_module", "SAVE_ASKS"), [])
 

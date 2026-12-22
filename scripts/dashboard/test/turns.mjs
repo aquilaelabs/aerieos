@@ -211,35 +211,10 @@ await section("A session told the controller moved", async () => {
   const afterMemRead = await sess({ node: 'nodeA' });
   ok(/somebody else changed this space's bugs/.test(afterMemRead.line || ''),
      `...and a session's own memory read does not swallow the operator's bug as seen (${(afterMemRead.line || 'no line').slice(0, 90)})`);
-  // New diagnostics reports, for a project whose house rule asks its
-  // sessions to watch them (watch-diagnostics): named
-  // once, on the next prompt, only to a project that carries the rule, and
-  // only where reading them is allowed: debug mode on, the project granted
-  // the diagnostics, an account with the debug grant (the owner here). It
-  // named report #68 to a session refused reading it, the same evening.
-  const rep = text => call('/api/reports', { action: 'add', text });
-  const asOwner = body => call('/api/v1/hook', { kind: 'seen', ...body }, bearer(toks[0]));
-  await rep('the first report');
-  const noRule = await asOwner({ node: 'nodeA' });
-  ok(!/diagnostics/.test(noRule.line || ''), `a space without the rule hears nothing of reports (${(noRule.line || 'no line').slice(0, 60)})`);
-  await relay(['rules', 'add', 'watch-diagnostics', 'After each prompt, read aerie diag reports for new ones.']);
-  await rep('a report while the space may not read them');
-  const ungranted = await asOwner({ node: 'nodeA' });
-  ok(!/diagnostics/.test(ungranted.line || ''),
-     `with the rule but no grant, the notice names nothing (${(ungranted.line || 'no line').slice(0, 60)})`);
-  await call('/api/prefs', { project: 'alpha', diag: true });
-  await asOwner({ node: 'nodeA' });
-  const r2 = await rep('the second report');
-  const told = await asOwner({ node: 'nodeA' });
-  ok(new RegExp(`report #${r2.id} from the dashboard`).test(told.line || '') && /aerie diag reports/.test(told.line || ''),
-     `with the rule and the grant, a new report is named on the next prompt (${(told.line || 'no line').slice(0, 100)})`);
-  const once = await asOwner({ node: 'nodeA' });
-  ok(!/diagnostics/.test(once.line || ''), `...once (${(once.line || 'no line').slice(0, 60)})`);
-  await rep('a third report');
-  const plain = await sess({ node: 'nodeA' });
-  ok(!/diagnostics/.test(plain.line || ''),
-     `...and a plain account's session on the same space is told nothing (${(plain.line || 'no line').slice(0, 60)})`);
-  await call('/api/prefs', { project: 'alpha', diag: false });
+  // A report made about AerieOS is named to no session: none reads them.
+  await call('/api/reports', { action: 'add', text: 'a report no session is told of' });
+  const untold = await call('/api/v1/hook', { kind: 'seen', node: 'nodeA' }, bearer(toks[0]));
+  ok(!/diagnostics|report #/.test(untold.line || ''), `a new report is named to no session, the owner's included (${(untold.line || 'no line').slice(0, 60)})`);
 });
 await section("with no limit set, four prompts at once all go", async () => {
   const free = await Promise.all([0, 1, 2, 3].map(i => hook(i, 'turn')));

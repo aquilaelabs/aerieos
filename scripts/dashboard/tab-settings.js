@@ -186,7 +186,7 @@ function renderSettingsInto(i){
   if (!state?.settings){
     const titles = [["controller", "Controller"], ["logs", "Logs"], ["reports", "AerieOS bug reports"], ["idle", "Idle sessions"], ["paths", "Storage on this controller"],
       ...(state?.can?.["controller-read"] === false ? [] : [["connections", "Connected services"]]),
-      ...SETTING_GROUPS.filter(g => !g.debug && !g.bare && !NETWORK_GROUPS.includes(g.key)).map(g => [g.key, g.title]),
+      ...SETTING_GROUPS.filter(g => !g.bare && !NETWORK_GROUPS.includes(g.key)).map(g => [g.key, g.title]),
       ["copies", "Backup copies"], ["move", "Move this controller"], ["reset", "Reset AerieOS"]];
     drawHTML(d.list, `${head}<div class="sectjump" data-sects></div>
       ${titles.map(([k, t]) => sect(k, t, "", `<div class="field loading">${skRows(2)}</div>`)).join("")}`);
@@ -347,20 +347,14 @@ function updatesSection(){
         foot: [h.reboot ? `<button type="button" data-hostreboot="${esc(r.node || "")}">Restart now</button>` : "",
           `<button type="button" data-hostupdate="${esc(r.node || "")}"${r.node && h.pending ? "" : " disabled"}>Apply updates</button>`]})}`;
   // The release channel, on any install.
-  // A form: the channel, the version to install (debug mode), and a
-  // folder of an update file on an AerieOS machine, its verbs at the foot.
+  // A form: the channel, and a folder of an update file on an AerieOS
+  // machine, its verbs at the foot.
   const ch = relChannelStaged || r.channel;
   const channel = formField("relChannel", "Channel", `<select id="relChannel" data-relchannel>
         <option value="normal"${ch !== "dev" ? " selected" : ""}>Releases</option><option value="dev"${ch === "dev" ? " selected" : ""}>Dev builds</option></select>
-      <div class="hint">${ch === "dev" ? `The dev channel takes every pre-release CI publishes${r.dev_latest ? `; the newest is ${esc(r.dev_latest)}${r.dev_draft ? " (a draft, seen with this controller's token)" : ""}` : ""}${
-        r.draft_fetch?.tag ? `. ${r.draft_fetch.error ? `The draft ${esc(r.draft_fetch.tag)}: ${esc(r.draft_fetch.error)}` : r.draft_fetch.done ? `The draft ${esc(r.draft_fetch.tag)}'s files are here; Update runs from them` : `Fetching the draft ${esc(r.draft_fetch.tag)}'s files`}` : ""}${
-        helpIcon("A dev build is not a release: it may not come up, and on AerieOS the other slot's fallback is what brings the machine back. A draft not published yet is seen with this controller's token for AerieOS's repository, under Unpublished builds.")}`
+      <div class="hint">${ch === "dev" ? `The dev channel takes every pre-release CI publishes${r.dev_latest ? `; the newest is ${esc(r.dev_latest)}` : ""}${
+        helpIcon("A dev build is not a release: it may not come up, and on AerieOS the other slot's fallback is what brings the machine back.")}`
         : `Published releases alone${helpIcon("The dev channel takes every dev build as it is published, which may not come up.")}`}</div>`, {wide: true});
-  // Debug mode alone: any version, the unpublished ones with the token,
-  // older ones too, since a test goes both ways.
-  const pick = r.pick?.length ? formField("relPick", "Version", `<select id="relPick">${
-      r.pick.map(v => `<option value="${esc(v.tag)}">${esc(v.tag)}${v.draft ? " (not published)" : ""}</option>`).join("")}</select>`)
-    + `<div class="fcell fcellbtn"><button type="button" data-relpick="${esc(r.node || "")}" data-os="${os ? "1" : ""}"${r.node ? "" : " disabled"}>Install this version</button></div>` : "";
   return `<div class="row stack2" data-group="Updates"><div class="grow">
       <div class="sub">This install runs ${runs}; the newest ${r.channel === "dev" ? "on the dev channel" : "release"} is ${newest ? esc(newest) : r.at ? "not known" : "asked for a little after a start"} (${when}${r.error ? `; ${esc(r.error)}` : ""}).${notes}</div>
       ${back ? `<div class="sub" data-relback>${esc(back)}.${r.newer_went_back ? " Update tries it again." : ""}</div>` : ""}
@@ -368,7 +362,7 @@ function updatesSection(){
       <div class="sub dim">${how}</div>
       ${formBox({fields: [channel], cls: "relchannelbox", state: `<span class="state">${relChannelStaged ? "unsaved" : ""}</span>`,
         foot: saveVerbs({save: "data-relchannelsave", revert: "data-relchannelrevert", dead: !relChannelStaged})})}
-      ${formBox({fields: [pick,
+      ${formBox({fields: [
         os ? formField("osFrom", "From a folder here", `<input type="text" id="osFrom" placeholder="/mnt/stick/aerieos-os" autocomplete="off" spellcheck="false">`, {wide: true}) : ""],
         // A slot written and waiting is the section's state, with the
         // restart that finishes it beside it (the machine's own, asked
@@ -836,14 +830,6 @@ function wireUpdates(root){
     await sayPost(b, "Updating", "/api/v1/nodes", {action: "os-update", id: b.dataset.osfrom, from},
       sysSaid(ahead, "updating: the job writes the other slot, and Restart here finishes it once it is done"));
   }));
-  root.querySelectorAll("[data-relpick]").forEach(b => b.onclick = () => pressing(b, async () => {
-    const tag = $("relPick")?.value;
-    if (!tag || !await askYes(`Install ${tag} on this machine?\n\nIt is fetched and checked as any update is. An older build may refuse this machine's state, and a dev build may not come up.`, {title: "Install this version?", verb: "Install"})) return;
-    const ahead = await sysJobAhead(b.dataset.relpick);
-    await sayPost(b, "Installing", "/api/v1/nodes", {action: b.dataset.os ? "os-update" : "controller-update", id: b.dataset.relpick, release: tag},
-      sysSaid(ahead, `installing ${tag}: its job is on the Jobs page`));
-    unbusy(b, "Install this version");
-  }));
   root.querySelectorAll("[data-relupdate]").forEach(b => b.onclick = () => pressing(b, () => controllerUpdate(b)));
 }
 // Whether this controller's machine runs the AerieOS image, which takes an
@@ -964,18 +950,13 @@ const SETTING_GROUPS = [
   // The vetted catalog: where its signed index is read, and a mirror
   // of it imported for a controller that cannot reach it (step 6).
   {key: "catalog", title: "Vetted catalog", intro: catalogIntro, status: catalogStatus,
-   heading: s => `${state?.catalog_index?.test ? "a test catalog, under this install's test key"
-     : /aerieos\.org\/cgi-bin\/at\/catalog\/|aquilaelabs\/[a-z]+-catalog\//.test(s?.settings?.catalog_url?.value || "") ? "the public catalog" : "another catalog"}${s?.catalog_mirror ? ", a mirror held" : ""}`,
+   heading: s => `${/aerieos\.org\/cgi-bin\/at\/catalog\/|aquilaelabs\/[a-z]+-catalog\//.test(s?.settings?.catalog_url?.value || "") ? "the public catalog" : "another catalog"}${s?.catalog_mirror ? ", a mirror held" : ""}`,
    // An address is as long as an address is: the whole row, so it reads
    // whole and the form's buttons end where its one field does.
    fields: [{key: "catalog_url", label: "Address", type: "text", wide: true, placeholder: "https://aerieos.org/cgi-bin/at/catalog/",
      hint: "where the Library reads the catalog's index.json and index.sig, checked against the maintainers' key this install ships"},
     {key: "sideload_agents", label: "Offer coding agents from packs added here", type: "bool",
-     hint: "A pack you added yourself may bring a coding agent. Off, its program installs and its agent is not offered: an agent's adapter decides what runs in every session of it, and nobody vetted this one. On, for trying an agent of your own before you submit it to the catalog."},
-    // A dev option: for proving a catalog branch here before it is signed
-    // for everyone. A release's build refuses it.
-    {key: "catalog_test_key", label: "Test catalog key", type: "text", wide: true, dev: true, when: () => !!state?.catalog_test_ok, placeholder: "64 characters of 0-9 and a-f",
-     hint: "the public key of a test catalog: an index signed with it is read beside the maintainers', on a build from a branch only, and said as a test catalog wherever it is in use"}]},
+     hint: "A pack you added yourself may bring a coding agent. Off, its program installs and its agent is not offered: an agent's adapter decides what runs in every session of it, and nobody vetted this one. On, for trying an agent of your own before you submit it to the catalog."}]},
   {key: "apps", title: "Apps", off: "apps", intro: appsIntro, status: appsStatus,
    heading: s => `${["apps_android"].filter(k => s?.settings?.[k]?.value).length} offered`,
    fields: [
@@ -1053,14 +1034,6 @@ const SETTING_GROUPS = [
    fields: [
     {key: "backup_password", label: "Backup password", type: "secret",
      hint: "Eight characters at least. With one set, a sealed copy of the configuration (accounts, nodes, spaces, settings, the stores) is written after every change onto every pool of this machine and under the state, the five newest kept; a fresh install's first page restores one with this password. A copy carries the install key, so whoever holds a copy and this password holds everything the controller keeps: keep the password where you keep the owner's. A copy without it is a sealed file."}]},
-  // Unpublished builds: in debug mode alone, a GitHub
-  // token that may read AerieOS's repository, with which the dev channel and
-  // the version picker see the drafts not published yet.
-  {key: "drafts", title: "Unpublished builds", debug: true,
-   heading: s => s?.settings?.release_token?.set ? "token set" : "no token",
-   fields: [
-    {key: "release_token", label: "GitHub token", type: "secret",
-     hint: "A personal access token that may read AerieOS's repository (contents, read). With it, and the dev channel picked under Updates, this controller also sees the builds not published yet, and Update on AerieOS fetches one's files with it and takes the update from them, checked as a folder's are. Kept sealed here, never shown again, and cleared at any start out of debug mode."}]},
   // The update window: a newer release applied by itself at
   // the hour named, daily or one weekday; off by default, so nothing moves
   // the install without a press or this choice.
@@ -1164,11 +1137,9 @@ function catalogIntro(){
   // When the index in use was made: an address that keeps answering an
   // old one shows here, where nothing else would say it.
   const made = i ? `The index in use was made ${esc(i.made || "at an unknown time")}${i.read ? `, read ${esc(ago(i.read))}` : ""}.` : "No index has been read yet.";
-  // One under the test key, never the maintainers': said, in the warning's voice.
-  const test = i?.test ? `<div class="sub warn" data-catalogtest>This is a test catalog, signed with this install's test key and not the maintainers'.</div>` : "";
   return `<div class="sub">The Library lists the packs and apps AerieOS's maintainers reviewed, from the signed index at this address${
     helpIcon("Another address can only mirror the same files: index.json and index.sig are checked against the maintainers' key this install ships, so no other catalog passes as vetted. A controller that cannot reach the address imports a mirror instead: tools/catalog-mirror.py makes one on a machine with the network, and the Library installs from it with nothing fetched.")}</div>
-    <div class="sub" data-catalogmade>${made}</div>${test}
+    <div class="sub" data-catalogmade>${made}</div>
     <div class="field">${m
       ? `<div class="row stack2"><div class="grow"><span class="name">Mirror</span> <span class="sub">${m.packs} entr${m.packs === 1 ? "y" : "ies"} from ${m.repos} repositor${m.repos === 1 ? "y" : "ies"}, made ${esc(m.generated || "at an unknown time")}, imported ${esc(ago(m.imported_at))}</span></div>
           <button type="button" data-mirrorforget>Forget</button></div>`
@@ -1381,7 +1352,7 @@ function settingsSections(){
   const offSect = offs.length ? [{key: "off", title: "Switched off", status: String(offs.length), cls: "",
     html: `<div class="row stack2"><div class="grow"><div class="sub">Set where this container starts (FEATURES_OFF), so nothing here turns them back on.</div>${
       offs.map(w => `<div class="setrow">${esc(w)}</div>`).join("")}</div></div>`}] : [];
-  return offSect.concat(SETTING_GROUPS.filter(g => (!g.can || state?.can?.[g.can]) && (!g.debug || state?.release?.dev_ok)
+  return offSect.concat(SETTING_GROUPS.filter(g => (!g.can || state?.can?.[g.can])
                                                 && (!g.bare || state?.bare_metal)).map(g => {
     const field = f => {
             const v = s.settings[f.key]?.value;
@@ -1391,7 +1362,7 @@ function settingsSections(){
             // left empty it is left alone, and its own tick takes it off.
             if (f.type === "text" || f.type === "secret"){
               const isSet = f.type === "secret" ? !!s.settings[f.key]?.set : !!v;
-              const tail = `${f.dev ? devMark() : ""}${f.type === "secret" ? (isSet ? ` <span class="pill ok">set</span>` : ` <span class="pill">not set</span>`) : src(f.key)}`;
+              const tail = `${f.type === "secret" ? (isSet ? ` <span class="pill ok">set</span>` : ` <span class="pill">not set</span>`) : src(f.key)}`;
               const value = esc(f.type === "secret" ? "" : sdVal(id, v || ""));
               const ph = esc(f.type === "secret" ? (isSet ? "set: paste a new one to replace it" : "paste it") : (f.placeholder || ""));
               return formField(id, f.label, `<input id="${id}" type="${f.type === "secret" ? "password" : "text"}" data-set="${f.key}"${f.type === "secret" ? ' data-secret="1"' : ""} value="${value}" placeholder="${ph}" autocomplete="off" spellcheck="false">${
@@ -1416,7 +1387,7 @@ function settingsSections(){
             // does beside its label: after the label, a cell's column
             // stretched it across a line of its own.
             return `<div class="fcell fwide"><label class="ndcap">
-                <input id="${id}" type="checkbox" data-set="${f.key}"${sdVal(id, !!v) ? " checked" : ""}> ${esc(f.label)}${f.dev ? devMark() : ""}${helpIcon(f.hint)}${src(f.key)}</label>
+                <input id="${id}" type="checkbox" data-set="${f.key}"${sdVal(id, !!v) ? " checked" : ""}> ${esc(f.label)}${helpIcon(f.hint)}${src(f.key)}</label>
               </div>`;
     };
     // A group whose feature this install switched off: its sentence
@@ -1428,7 +1399,7 @@ function settingsSections(){
       <div class="grow">
         <div class="logset">
           ${g.intro ? g.intro(s) : ""}
-          ${formBox({fields: g.fields.filter(f => (!f.dev || s.settings.offer_unvetted?.value) && (!f.when || f.when(s))).map(field),
+          ${formBox({fields: g.fields.filter(f => !f.when || f.when(s)).map(field),
             state: `<span class="state">${g.status ? g.status(s) : "applies at once"}</span>`,
             foot: [`<button type="button" class="setApply" title="save">Apply</button>`]})}
         </div>

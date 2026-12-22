@@ -467,7 +467,8 @@ rather than about the dashboard, so it is not taken on your behalf.
 ## Reporting a problem with AerieOS
 
 A problem with AerieOS itself goes to the **diagnostics**, where whoever
-looks after this AerieOS reads it (`aerie diag reports`). It is a log, not a
+looks after this AerieOS reads it (Controller settings, **AerieOS bug
+reports**). It is a log, not a
 conversation: nothing goes back to whoever sent it, and **Clear reports**
 empties it. A session sends one with `aerie report "what happened"`, under the
 space's **Agents may: Report AerieOS bugs**. A person sends one from a

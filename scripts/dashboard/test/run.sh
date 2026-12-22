@@ -2035,7 +2035,6 @@ rm -rf "$S/agentsrc"; cp -r "$DASH/../agent" "$S/agentsrc"
     AERIE_CLOUDFLARED="$DASH/test/cloudflared-stub.sh" \
     AERIE_TUNNEL_ROUTE_BASE="http://127.0.0.1:$PORT" \
     AERIE_ROLE=controller AERIE_TOKEN= \
-    DEBUG_MODE=1 \
     python3 "$DASH/server.py" >> "$S/server.log" 2>&1 &
   echo $! > "$PIDF" )
 pid="$(cat "$PIDF")"

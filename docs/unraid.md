@@ -549,7 +549,7 @@ not host-root.
 | Startup + supervisor | `/mnt/user/appdata/Aerie-Workshop/config/logs/aerieos.log` (also `docker logs Aerie-Workshop` / WebUI **Log** button) | ✅ file yes; `docker logs` no |
 | ...or your own location | Map the optional **Logs directory** path (template, advanced view) / the `/logs` volume (compose) to any share, e.g. on the array, and the log moves there automatically | ✅ |
 | CI job output | GitHub → repo → *Actions* → the run | ✅ (kept by GitHub) |
-| A node's own logs (its agent and its terminals, CI runner, its nginx, the system journal, the kernel ring, the previous boot) | on the node: `aerie logs --node NAME` from a session granted it, or the machine's journal | ✅ |
+| A node's own logs (its agent and its terminals, CI runner, its nginx, the system journal, the kernel ring, the previous boot) | on the node: read from its row by a person whose role holds the Debug grant, or the machine's journal | ✅ |
 
 Inside the container, `aerie logs` tails the persistent startup log (`aerie logs -f`
 to follow, `aerie logs 500` for more lines), and `aerie doctor` is the first thing to

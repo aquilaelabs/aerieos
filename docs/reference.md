@@ -844,57 +844,21 @@ aerie forge pr|issue|run|release ACTION [ARGS]
                    option no verb takes is refused. Each needs what the
                    token allows and the space's Permissions, On the git
                    host, permit (docs/git-hosts.md)
-aerie logs [-f] [N]   this boot's log; on a node the controller's, read
-                   through its diagnostics (aerie diag log), and not followed
+aerie logs [-f] [N]   this boot's log, on the controller
 aerie logs -p [N]     a previous boot's log
 aerie logs --list     the kept boot logs, newest first
-aerie logs --node NAME [--agent|--runner|--nginx|--system|--kernel|--crash] [N]
-                   a machine's own log: the agent's journal (its terminals'
-                   among it), the CI runner's, its nginx's where the nginx
-                   page put one, this boot's system journal, its kernel ring, and the
-                   previous boot's last lines (--crash: what the box said
-                   before it went). Root's on that box: the enrolled
-                   account is in neither `adm` nor `systemd-journal`, so a
-                   session cannot read them at all. Offered only while **debug
-                   mode** is on in Controller settings, the session's space
-                   has been granted that node's logs under **Debug** in its
-                   settings, its own node included, and the session's account
-                   has **Controller** Write on its roles (the owner's and an
-                   administrator's, and a role's that gives it). The space is the session's own, proved by its
-                   token. What can be read is a table of three streams;
-                   anything else is refused, not run
-aerie diag [--json] [SECTION...]
-                   the controller's diagnostics, read-only: its build and the
-                   images it ran, its switches, the home tunnel (running,
-                   registered, whether its name reaches here, its last lines),
-                   the doctor's every check, each
-                   node's agent and session half, the Claude plugins each
-                   account installed on each node, the last day's jobs and the
-                   failures, error lines from its own logs and the audit
-                   trail, with anything shaped like a credential redacted. The
-                   **Controller** Write's: the owner's, an administrator's, or
-                   a role's that gives it.
-                   A session reads it only while **debug mode** is on, its
-                   space is granted **the controller's diagnostics** on
-                   the Debug page, and its account has Controller Write.
-                   Its `reports` section is what sessions on any space
-                   reported about AerieOS, kept until a person clears them
-aerie diag log [N] [--grep WORDS] [--file dashboard|boot|docker] [-p [STARTS]]
-                   the controller's own log whole, redacted as the rest: the
-                   last N lines (300, at most 5000), or the last of those
-                   holding WORDS in any case; the dashboard's own output
-                   (the default), the boot log with every warning after it,
-                   or the Docker manager's compose calls; this start's, or
-                   the one STARTS back. Asked for by name, never in the
-                   whole report, under the diagnostics' own grants
 aerie diag read FILE [--json] [SECTION...]
 aerie diag read FILE log [N] [--grep WORDS] [--file dashboard|boot|docker]
-                   the same report out of a file: the diagnostics a person
+                   the controller's diagnostics out of a file: what a person
                    downloaded from a controller (Controller settings,
                    **Download diagnostics**) and put where a session can
-                   read it, printed as the live one is, with the logs it
-                   carries. Nothing is asked of any controller, so it needs
-                   no grant: what the file holds was redacted when it was made
+                   read it: its build and the images it ran, its switches,
+                   the doctor's every check, each node's agent and session
+                   half, the last day's jobs and the failures, error lines
+                   from its logs and the audit trail, and the logs it
+                   carries. Nothing is asked of any controller: a session
+                   reads no controller's diagnostics and no machine's log
+                   live, and what the file holds was redacted when it was made
 aerie report "..." [--area A] [--repro "..." --reproduces always|sometimes|once|untried]
                    a problem with AerieOS itself, from a session on any
                    space: it goes into the controller's diagnostics rather
@@ -922,7 +886,6 @@ aerie dashboard test [SUITE...] [--at REF] [--loaded] [--engine NAME]  browser-t
                    gate fails on demand; aerie tests probe FILE takes --engine the same way
 aerie dashboard dev   serve the live dashboard from ./scripts/dashboard (--off reverts)
 aerie dashboard status  which copy of the dashboard is serving
-aerie dashboard trace [SECONDS]  what the dashboard was asked over the last SECONDS, by endpoint and who asked, with how long each took
 aerie drift           what this checkout changed that the container is not serving
 aerie map VERB ...    the code map, which a session asks before grepping: find NAME,
                    show NAME|FILE:LINE (the definition whole), who-calls NAME,

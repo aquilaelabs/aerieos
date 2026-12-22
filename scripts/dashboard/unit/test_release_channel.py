@@ -1,59 +1,48 @@
-"""A session's release from a branch other than the one builds ship from is
-a dev pre-release unless --stable is said, and the channel is named:
-a stable release cut from claude/0.9.0 had to be pulled."""
+"""The release channel is any install's to pick, and a boot may ask for the
+dev channel (a stick's aerieos.env): taken once at the start, and found so
+at the next."""
+import json
 import os
-import subprocess
+import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import version  # noqa: E402
-
-
-def git(d, *a):
-    subprocess.run(["git", "-C", str(d), *a], check=True, capture_output=True,
-                   env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t.invalid",
-                        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t.invalid"})
+import settings  # noqa: E402
 
 
 class Channel(unittest.TestCase):
     def setUp(self):
-        ws = Path(tempfile.mkdtemp())
-        up, d = ws / "up.git", ws / "app"
-        git(ws, "init", "-q", "--bare", "-b", "main", str(up))
-        git(ws, "clone", "-q", str(up), str(d))
-        (d / "VERSION").write_text("1.2.3\n")
-        git(d, "add", "VERSION")
-        git(d, "commit", "-q", "-m", "v")
-        git(d, "push", "-q", "origin", "HEAD:main")
-        git(d, "remote", "set-head", "origin", "main")
-        self.d = d
-        self.p = mock.patch.object(version, "root", lambda _p: d)
-        self.p.start()
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        saved = (settings.FILE, settings.write_json)
 
-    def tearDown(self):
-        self.p.stop()
+        def back():
+            settings.FILE, settings.write_json = saved
+        self.addCleanup(back)
+        settings.FILE, settings.write_json = self.tmp / "settings.json", lambda p, d: Path(p).write_text(json.dumps(d))
 
-    def test_on_main_a_release_is_stable(self):
-        dev, said = version.channel_of("app")
-        self.assertFalse(dev)
-        self.assertIn("becomes Latest", said)
+    def test_a_boot_that_asks_for_the_dev_channel_gets_it(self):
+        # A stick's aerieos.env says AERIE_RELEASE_CHANNEL=dev.
+        was = os.environ.get("AERIE_RELEASE_CHANNEL")
+        self.addCleanup(lambda: os.environ.pop("AERIE_RELEASE_CHANNEL", None) if was is None else os.environ.__setitem__("AERIE_RELEASE_CHANNEL", was))
+        os.environ["AERIE_RELEASE_CHANNEL"] = "dev"
+        self.assertTrue(settings.boot_channel())
+        self.assertEqual(settings.get("release_channel"), "dev")
+        self.assertFalse(settings.boot_channel(), "the next start finds it so and writes nothing")
 
-    def test_off_main_a_release_is_dev(self):
-        git(self.d, "checkout", "-q", "-b", "claude/1.3.0")
-        dev, said = version.channel_of("app")
-        self.assertTrue(dev)
-        self.assertIn("Latest stays", said)
+    def test_any_install_picks_the_channel_and_keeps_it(self):
+        self.assertEqual(settings.channel_picked(), "")
+        self.assertTrue(settings.set_many({"release_channel": "dev"}).get("ok"))
+        self.assertEqual(settings.channel_picked(), "dev")
 
-    def test_off_main_stable_is_said_in_so_many_words(self):
-        git(self.d, "checkout", "-q", "-b", "claude/1.3.0")
-        self.assertFalse(version.channel_of("app", stable=True)[0])
-
-    def test_dev_and_stable_together_are_refused(self):
-        self.assertIn("not both", version.release_plan("app", dev=True, stable=True)["error"])
+    def test_there_is_no_debug_or_dev_switch_to_set(self):
+        for gone in ("debug_mode", "offer_unvetted", "release_token", "catalog_test_key"):
+            self.assertIn("not a setting", settings.set_many({gone: True}).get("error", ""), gone)
+            self.assertNotIn(gone, settings.effective())
+        self.assertNotIn("debug_available", settings.payload())
 
 
 if __name__ == "__main__":

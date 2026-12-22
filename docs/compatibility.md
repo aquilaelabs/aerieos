@@ -421,8 +421,7 @@ Three rules follow from that and are held on their own:
 - **Who depends on it**: every install's Library.
 - **Versioned by**: the index's `version`, the moment it was made (never
   an older one after a newer), and the key in `config/catalog.pub`.
-- **Held by**: `scripts/dashboard/unit/test_catalogindex.py`,
-  `scripts/dashboard/unit/test_catalog_test_key.py`.
+- **Held by**: `scripts/dashboard/unit/test_catalogindex.py`.
 
 ### Labels made under the first name
 

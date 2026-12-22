@@ -45,20 +45,9 @@ class Script(unittest.TestCase):
         self.assertEqual(ans["system"], "ubuntu", "the default system when the dialog names none")
         self.assertEqual(es.check(answers(system="rocky"))["system"], "rocky")
         self.assertIn("no such system", es.check(answers(system="haiku"))["error"])
-        # A system nobody has walked is offered behind Offer dev features alone.
-        import forges
-        was = forges.unvetted_ok
-        try:
-            forges.unvetted_ok = lambda: False
-            self.assertIn("Offer dev features", es.check(answers(system="gentoo"))["error"])
-            forges.unvetted_ok = lambda: True
-            self.assertEqual(es.check(answers(system="gentoo"))["system"], "gentoo")
-            # ...and its script passes --dev, which a family the provisioner
-            # has not run on needs, where a walked system's does not.
-            self.assertIn("--dev", self.build(system="gentoo")[1])
-            self.assertNotIn("--dev", self.build(system="ubuntu")[1])
-        finally:
-            forges.unvetted_ok = was
+        # A system nobody has walked is not offered.
+        self.assertIn("has not been walked on a node yet, so it is not offered", es.check(answers(system="gentoo"))["error"])
+        self.assertNotIn("--dev", self.build(system="ubuntu")[1])
         self.assertEqual(systems.family_file("rocky").name, "rhel.sh")
         self.assertTrue(systems.family_file("rocky").is_file())
         s = es.build(ans, name="cloudbox", user="joe", token="t", expires=1_800_000_000,

@@ -39,9 +39,9 @@ class Apps(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.settings = {"apps_android": True, "apps_desk": True}
-        # A second app of two files, offered with dev features on alone: what
-        # the table may hold beside the Android app.
-        desk = mock.patch.dict(apps.APPS, {"desk": {"title": "Desk app", "setting": "apps_desk", "dev": True,
+        # A second app of two files: what the table may hold beside the
+        # Android app.
+        desk = mock.patch.dict(apps.APPS, {"desk": {"title": "Desk app", "setting": "apps_desk",
                                                     "does": "an app of two files",
                                                     "files": [("aerieos-desk-", ".exe"), ("aerieos-desk-", ".pyz")]}})
         desk.start()
@@ -52,8 +52,6 @@ class Apps(unittest.TestCase):
             Path(path).write_text(json.dumps(data))
         apps.configure(state=self.tmp, version=lambda: "0.7.0-dev.12+abc", setting=self.settings.get,
                        write_json=write)
-        self.dev = True
-        apps.unvetted_ok = lambda: self.dev
         # An install that names the stable key, every release here signed by
         # it over its files' own bytes: these are the sha256's own rules, and
         # the signed list's are test_release_signing.py's.
@@ -173,20 +171,6 @@ class Apps(unittest.TestCase):
         self.assertEqual([f["file"] for f in rows["desk"]["files"]], ["aerieos-desk-0.7.0.exe"])
         self.assertEqual((rows["android"]["files"], rows["android"]["absent"]), ([], "v0.7.0"))
         self.assertIsNone(apps.path("android", "aerieos-app-0.6.9.apk"))
-
-    def test_an_app_marked_dev_is_a_dev_feature(self):
-        # Offered, fetched and served only with Offer
-        # dev features on; the Android app is not one.
-        rel = self.release("v0.7.0", ["aerieos-app-0.7.0.apk", "aerieos-desk-0.7.0.exe"])
-        (self.tmp / "releases.json").write_text(json.dumps([rel]))
-        apps.RELEASES_URL = f"file://{self.tmp / 'releases.json'}"
-        apps.check()
-        self.assertTrue(apps.path("desk", "aerieos-desk-0.7.0.exe"))
-        self.dev = False
-        self.assertEqual([a["name"] for a in apps.view()["apps"]], ["android"])
-        self.assertFalse(apps.offered("desk"))
-        self.assertIsNone(apps.path("desk", "aerieos-desk-0.7.0.exe"))
-        self.assertTrue(apps.path("android", "aerieos-app-0.7.0.apk"))
 
     def test_the_seed_is_read_once_and_put_aside(self):
         (self.tmp / "seed.json").write_text(json.dumps({"version": 1, "apps": ["desk"]}))

@@ -166,14 +166,6 @@ const DRIVERS = {
     open: () => page.evaluate(() => openJobsTab()),
     readyWhen: '.jobstab .jbrow, .jobstab .empty',
   },
-  // The Debug page, the harness starting the controller with
-  // DEBUG_MODE=1: ready once its grants section says how many are granted,
-  // which it says once the node list its rows offer has landed (its heading
-  // shows on a phone, where every fold starts shut).
-  debug: {
-    open: () => page.evaluate(() => openDebugTab()),
-    readyWhen: '.debugtab details[data-sect="debug:grants"] > summary .sst',
-  },
   // The Schedules page: the built-in scan's row is always there.
   schedules: {
     open: () => page.evaluate(() => openSchedulesTab()),

@@ -3329,8 +3329,8 @@ await page.waitForSelector('.pane .bar #ndVm', { timeout: 20000 });
 // somebody having to remember the flag.
 await page.click('.pane .bar #ndEnroll');
 await page.waitForSelector('#ndBody #ndEnUser', { timeout: 10000 });
-// The machine's system: the vetted ones by name, nothing tagged dev
-// while Offer dev features is off, Ubuntu first as the default.
+// The machine's system: the vetted ones by name, nothing tagged dev,
+// Ubuntu first as the default.
 const sysOpts = await page.$$eval('#ndBody #ndEnSystem option', os => os.map(o => `${o.value}:${o.textContent}`));
 ok(sysOpts.length >= 2 && sysOpts[0].startsWith('ubuntu:') && sysOpts.some(o => o.startsWith('rocky:')) && !sysOpts.some(o => /\(dev\)/.test(o)),
    `the dialog asks which system the machine runs, the walked ones only (${sysOpts.join(', ')})`);
@@ -3555,21 +3555,15 @@ await section("Enroll node asks its questions and answers with one script", asyn
   if (row3) await page.evaluate(id => nodeAct({ action: 'retire', id }), row3.id);
 });
 
-// What is offered: with unvetted features off the
-// generator knows one hypervisor, the one every sandbox here was made on,
-// and refuses the rest with the sentence that names the switch. The rest
-// of this section runs with the switch on, as a dev instance does.
+// What is offered: the generator knows one hypervisor, the one a node has
+// been made on, and refuses the rest in a sentence.
 await section("What is offered", async () => {
   const probe = await page.evaluate(() => nodeAct({ action: 'vm-xml', name: 'probe' }));
-  ok((probe.catalog || []).map(h => h.id).join() === 'unraid' && !probe.catalog[0].dev,
-     `with unvetted features off the generator offers Unraid alone (${(probe.catalog || []).map(h => h.id).join(', ')})`);
-  await page.evaluate(async () => { await fetch('/api/settings', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { offer_unvetted: false } }) }); });
+  ok((probe.catalog || []).map(h => h.id).join() === 'unraid' && !('dev' in probe.catalog[0]),
+     `the generator offers Unraid alone (${(probe.catalog || []).map(h => h.id).join(', ')})`);
   const no = await page.evaluate(() => nodeAct({ action: 'vm-xml', name: 'probe', hv: 'proxmox' }));
-  ok(/Proxmox VE is dev, not yet vetted/.test(no.error || '') && /Offer dev features/.test(no.error || ''),
-     `...and refuses another, naming the switch (${no.error})`);
-  await page.evaluate(async () => { await fetch('/api/settings', { method: 'POST',
-    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { offer_unvetted: true } }) }); });
+  ok(/Proxmox VE is not yet vetted, so it is not offered here/.test(no.error || ''),
+     `...and refuses another, saying why (${no.error})`);
 });
 // A VM catalog that lands after its dialog closed paints over nothing else:
 // Render a VM, closed before the answer, Enroll opened in the same
@@ -3600,16 +3594,12 @@ await page.click('.pane .bar #ndVm');
 await page.waitForSelector('#ndBody .vmform', { timeout: 10000 });
 ok(await page.$eval('#ndBody', b => !b.querySelector('.vmmade')),
    'New VM opens on the machine\'s sizes, with nothing rendered yet');
-// Every hypervisor with a template here is offered, and the list is the
-// server's: the templates that actually ship, not a copy of them in the page.
-await page.waitForFunction(() => (document.querySelectorAll('#ndBody #vm_hv option') || []).length > 1,
+// The picker's list is the server's: what is vetted, with no mark on it.
+await page.waitForFunction(() => (document.querySelectorAll('#ndBody #vm_hv option') || []).length > 0,
                            null, { timeout: 15000 });
-const kinds = await page.$$eval('#ndBody #vm_hv option', os => os.map(o => o.value));
-ok(kinds.includes('unraid') && kinds.includes('proxmox') && kinds.length >= 5,
-   `the picker offers every hypervisor a template ships for (${kinds.join(', ')})`);
-ok(await page.$$eval('#ndBody #vm_hv option', os => os.filter(o => o.value !== 'unraid').every(o => / \(dev\)$/.test(o.textContent))
-                                                     && !/dev/.test(os.find(o => o.value === 'unraid').textContent)),
-   '...the unproven ones tagged dev and Unraid not');
+const kinds = await page.$$eval('#ndBody #vm_hv option', os => os.map(o => [o.value, o.textContent]));
+ok(kinds.map(k => k[0]).join() === 'unraid' && !/dev/.test(kinds[0][1]),
+   `the picker offers the vetted hypervisor, unmarked (${kinds.map(k => k[1]).join(', ')})`);
 await fillHeld(page, '#ndBody #vm_name', 'bb-sandbox-2');
 await fillHeld(page, '#ndBody #vm_memory_gb', '24');
 await page.click('#ndBody #vmGo');
@@ -3664,111 +3654,36 @@ ok(/<uuid>b091db01-cbdd-07b7-c797-79ca40d31a00<\/uuid>/.test(kept)
 const badId = await page.evaluate(() => nodeAct({ action: 'vm-xml', uuid: 'nope' }));
 ok(!!badId.error && !badId.text, '...and something that is not a uuid is refused');
 
-// ---- and the same machine on somebody else's hypervisor ---------------------
-// A node is a machine, not an Unraid machine. The picker switches template,
-// and what changes with it is the artifact, the steps, and the MAC range.
-// The last is the one nobody gets right by hand: VMware refuses a static
-// address outside its own, Hyper-V and VirtualBox hand out their own, and a
-// machine wearing the wrong prefix is the one that collides.
-await page.selectOption('#ndBody #vm_hv', 'proxmox');
-await page.waitForFunction(() => !!document.querySelector('#ndBody #vm_vmid'),
-                           null, { timeout: 10000 });
-ok(true, 'switching to Proxmox asks for the VM id it numbers machines with');
-await page.click('#ndBody #vmGo');
-await page.waitForFunction(() => /qm create/.test(document.querySelector('#ndBody .vmxml')?.textContent || ''),
-                           null, { timeout: 15000 });
-await section("Proxmox comes back as a qm create with the same machine in it", async () => {
-  const pve = await page.$eval('#ndBody .vmxml', p => p.textContent);
-  ok(/qm create 9000/.test(pve) && /--cores 6/.test(pve) && /--memory 24576/.test(pve)
-     && /--smbios1 uuid=[0-9a-f-]{36}/.test(pve),
-     'Proxmox comes back as a qm create with the same machine in it');
-  ok(/virtio=52:54:00:/.test(pve), '...on QEMU\'s MAC range, which is what Proxmox is');
-  ok(await page.$eval('#ndBody .vmsteps', ol => /Proxmox host as root/.test(ol.textContent)),
-     '...and the steps are that manager\'s, not Unraid\'s');
-});
-for (const [hv, want, mark] of [['vmware', /^00:50:56:/, /ethernet0\.address/],
-                                ['hyperv', /^00:15:5d:/, /Set-VMNetworkAdapter/],
-                                ['virtualbox', /^08:00:27:/, /VBoxManage createvm/]]){
-  const r = await page.evaluate(h => nodeAct({ action: 'vm-xml', hv: h, name: 'bb-node' }), hv);
-  ok(!r.error && mark.test(r.text) && want.test(r.mac),
-     `${hv} renders its own kind of file, with a MAC in its own range (${r.mac})`);
-  const wrong = await page.evaluate(h => nodeAct({ action: 'vm-xml', hv: h, mac: '52:54:00:11:22:33' }), hv);
-  ok(!!wrong.error && /MAC in/.test(wrong.error),
-     `...and refuses one from another vendor's range rather than writing a machine that collides`);
-}
 ok(!!(await page.evaluate(() => nodeAct({ action: 'vm-xml', hv: 'bhyve' }))).error,
    'a hypervisor with no template here says so rather than guessing');
-await page.evaluate(async () => { await fetch('/api/settings', { method: 'POST',
-  headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ set: { offer_unvetted: false } }) }); });
 page.errors = [];
 await page.click('#ndBody #vmCancel');
 
-// ---- debug: whose machine logs a node's sessions may read -------------------
+// ---- a machine's own log --------------------------------------------------
 // A session on a node reads the logs of its own WORK (its project's CI runs,
-// what its test runs left) and nothing of the machine. The agent's journal
-// is root's there: the enrolled account is in neither adm nor
-// systemd-journal, so journalctl from a session answers "insufficient
-// permissions". This opens that deliberately, per node, and only while the
-// controller's debug switch is on.
-await section("debug: whose machine logs a node's sessions may read", async () => {
+// what its test runs left) and nothing of the machine: the agent's journal
+// is root's there. A person whose role holds the Debug grant reads one from
+// the node's row, and what can be read is a table: nothing else is run. No
+// space is granted one (diag.mjs holds a session's refusal).
+await section("a machine's own log", async () => {
   const n = (await page.evaluate(async () =>
     (await (await fetch('/api/v1/nodes')).json()).nodes))
     .find(x => x.kind === 'agent');
-  // The asking node is derived from the session's PROJECT, never from the
-  // request and never from a node session's AERIE_NODE, which is a variable a
-  // session can set. So alpha has to be on this node for the question to
-  // have an asker at all.
-  await page.evaluate(async id => {
-    await fetch('/api/prefs', { method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: 'alpha', node: id }) });
-  }, n.id);
   const read = (node, extra = {}) => page.evaluate(async ([nd, ex]) => {
     const r = await fetch('/api/nodelog', { method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ node: nd, ...ex }) });
     return { status: r.status, ...(await r.json()) };
   }, [node, extra]);
-
-  // Debug mode is on here: the harness starts the controller with
-  // DEBUG_MODE=1, which is what turns it on; off is a
-  // controller started without it, which reset_debug's unit test holds.
-  let r;
-
-  // On, and still refused: the switch grants nothing. The grant is the
-  // PROJECT's since 6 Oct (its settings' Debug), not the node's, so another
-  // project on the same node is not handed it.
-  r = await read(n.name, { project: 'alpha' });
-  ok(r.status === 403 && /alpha has not been granted/.test(r.error || ''),
-     `...and on, a space still reads nothing until it is granted it (${
-       (r.error || '').slice(0, 56)})`);
-
-  const grant = from => page.evaluate(async f => (await (await fetch('/api/prefs', { method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: 'alpha', log_from: f }) })).json()), from);
-  ok(!(await grant([n.id])).error, 'a space can be granted a node\'s machine logs');
-  const back = (await page.evaluate(async () =>
-    (await (await fetch('/api/status')).json()).projects)).find(x => x.name === 'alpha');
-  ok((back?.prefs?.log_from || []).join() === n.id,
-     '...and the grant is on the space\'s settings, where its dialog reads it');
-  ok(!(await grant([])).error
-     && !((await page.evaluate(async () =>
-          (await (await fetch('/api/status')).json()).projects))
-          .find(x => x.name === 'alpha')?.prefs?.log_from || []).length,
-     'and the grant comes back off, which is the way out');
-
-  // A stream this table does not have is not reachable however it is asked
-  // for: what can be read is a lookup, like everything else the web can run.
-  await grant([n.id]);
-  r = await read(n.name, { project: 'alpha', stream: 'passwd' });
+  let r = await read(n.name, { stream: 'passwd' });
   ok(!!r.error && /no such log/.test(r.error),
      `a log this table does not name is refused, not run (${(r.error || '').slice(0, 40)})`);
-  await grant([]);
-  await page.evaluate(async () => {
-    await fetch('/api/prefs', { method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project: 'alpha', node: '' }) });
-  });
+  r = await read('no-such-node', { stream: 'agent' });
+  ok(r.status === 403 && /no such node/.test(r.error || ''), `...and a node that is not there is said (${r.error})`);
+  const back = (await page.evaluate(async () =>
+    (await (await fetch('/api/status')).json()).projects)).find(x => x.name === 'alpha');
+  ok(!('log_from' in (back?.prefs || {})) && !('diag' in (back?.prefs || {})),
+     'a space\'s settings carry no grant of machine logs or diagnostics');
   page.errors = [];
 });
 

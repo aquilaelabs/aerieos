@@ -256,7 +256,7 @@ its vendor's until the pin moves. No vendor's installer script is run.
 agent's pack as it reads the toolchains' rows ([Moving a pin](toolchains.md#moving-a-pin)),
 each under its pack's name, and proposes a moved pin in the catalog: the
 new version and digest written into its `packs/agents/NAME/bbtool.json`,
-walked on a node before installs without dev features take it.
+walked on a node before an install takes it.
 
 **A node set up by an earlier release.** Such a release installed an agent
 into the session account's home with a copy the node's root kept. A node

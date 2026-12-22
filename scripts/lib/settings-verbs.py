@@ -40,7 +40,7 @@ JSON_FIELDS = {
     "report": "string", "sign": "string", "keys": "string", "release": "string", "vm_caps": "object",
     "tests_in": "string", "test_change": "string", "gpu": "string", "release_gate": "string",
     "capture_days": "number", "snapshot_days": "number", "dev_keep": "number",
-    "files_table": "boolean", "files": "array", "log_from": "array", "diag": "boolean",
+    "files_table": "boolean", "files": "array",
     "locked": "boolean", "push": "object", "git_name": "string", "git_email": "string", "git_ready?": "boolean",
     # A repository of a space of several: the space's own beside it.
     "project_dials?": "object", "space_hosts?": "array", "repos_of?": "string", "space_repos?": "array",

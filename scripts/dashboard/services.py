@@ -183,7 +183,7 @@ def rows(nid, may=None, held=()):
     deployed there, what its Remove says, and its pack's digest. `may` is
     asked each one's grant and leaves out a service it refuses; a pack
     that does not validate is left out too, and one named in `held` (a
-    service nobody has proven, where dev features are off) is listed only
+    service nobody has proven) is listed only
     on a node that holds it already."""
     import toolpacks                                        # noqa: PLC0415 (it reads this table as it loads)
     out = []

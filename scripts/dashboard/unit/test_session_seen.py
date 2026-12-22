@@ -23,7 +23,7 @@ class Seen(unittest.TestCase):
         self.addCleanup(d.cleanup)
         self.state, self.build, self.revs = Path(d.name), "1.0", {"bug": "a"}
         for name, value in (("STATE", self.state), ("_build_now", lambda: self.build), ("_seen_now", lambda p, w: dict(self.revs)),
-                            ("_diag_watch", lambda *a: []), ("_start_only", lambda p: {}),
+                            ("_start_only", lambda p: {}),
                             ("write_json", lambda p, d, sync=True: Path(p).write_text(json.dumps(d)))):
             m = mock.patch.object(server, name, value)
             m.start()

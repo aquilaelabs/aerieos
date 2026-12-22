@@ -509,10 +509,9 @@ issue. Fix your repository, close the issue and reopen it.
   is held by the checksum or the signature your manifest carries and by
   the wait. So the new version reaches ordinary installs as soon as it is
   signed.
-- **A coding agent is walked at every pin.** Its newer version is listed
-  only on an install with dev features on, marked unproven, until the
-  maintainers' walk of that exact pin passes. Every other install stays on
-  the last proven pin until then.
+- **A coding agent is walked at every pin.** Its newer version is not
+  listed until the maintainers' walk of that exact pin passes. An install
+  stays on the last proven pin until then.
 - **Editing the recipe is a review, not a release.** A change to anything
   but a version and its checksum (a step, a download's host, a script, the
   guidance, any other file in the pack's folder) is more than a moved pin.

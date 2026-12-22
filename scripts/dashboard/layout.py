@@ -49,7 +49,7 @@ def configure(*, state, write_json, lock):
 # report as a document tab beside the notebook's own view of it.
 TAB_KINDS = {"term", "library", "installed", "files", "emulator", "notebook", "projects", "docker", "findings", "roles", "nginx", "vms", "storage",
              "nodes", "clusters", "settings", "jobs", "users", "profile", "phone", "runner", "home", "notices", "help",
-             "sessions", "chat", "schedules", "debug", "keys", "audit", "scanners", "machine", "network",
+             "sessions", "chat", "schedules", "keys", "audit", "scanners", "machine", "network",
              # An installed thing's own page, a press's.
              "thing",
              # A space's own page of settings, its card's Settings.

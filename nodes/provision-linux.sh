@@ -1269,7 +1269,7 @@ supervisor=supervise-daemon
 command="${cmd%% *}"
 command_args="${cmd#* }"
 # Kept, where OpenRC has no journal: supervise-daemon sent it to /dev/null.
-# The agent keeps the file to its size (cap_logs) and aerie logs --node reads it.
+# The agent keeps the file to its size (cap_logs), and a person reads it from the node's row.
 output_log="/var/log/${name}.log"
 error_log="/var/log/${name}.log"
 respawn_delay=5
@@ -2010,7 +2010,7 @@ if [ -n "$stamped" ]; then
 fi
 
 # The journal kept across boots: a fresh VPS keeps it in memory only,
-# so after a crash `aerie logs --node NAME --crash` met "No journal boot entry
+# so after a crash the read of the boot before it met "No journal boot entry
 # found for the specified boot (-1)" on a hosting node. A drop-in rather
 # than an edit of journald.conf, so the distribution's own file is left as it
 # was; journald restarted only when the drop-in is new.

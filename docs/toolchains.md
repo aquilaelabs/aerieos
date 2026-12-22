@@ -856,7 +856,7 @@ free renders that phone in software.
   `.claude/settings.json` can name plugins everybody on it is offered. Each
   person's, and the MCP servers they added to each coding agent, are listed
   on that agent's row of the **Installed** page with the node picked, and every account's in
-  `aerie diag plugins`, since a plugin adds its own hooks and instructions beside
+  the downloaded diagnostics (`aerie diag read FILE plugins`), since a plugin adds its own hooks and instructions beside
   AerieOS's and a session that behaves oddly may be carrying one. The
   language-server plugins run a server a session cannot `npm install -g`
   into the store, so the Library carries them: **language-servers** (pyright

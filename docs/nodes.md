@@ -1202,7 +1202,7 @@ the pieces stack:
    through the tunnel.
 1a. *Its journal is kept across boots*: the provisioner writes a
    journald drop-in (`Storage=persistent`), and the agent does the same on
-   a managed node enrolled before, so `aerie logs --node NAME --crash` has the
+   a managed node enrolled before, so the node's crash log has the
    boot before a crash to read; a fresh VPS keeps its journal in memory.
 2. *Make it hosting only*, ticked in the Enroll dialog or later on its page
    (`nodes.host_only`): no space may list it, so no code, synced copy or

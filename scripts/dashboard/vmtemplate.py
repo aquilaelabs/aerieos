@@ -66,11 +66,9 @@ TEMPLATE = Path(__file__).resolve().parents[2] / "nodes" / "unraid-vm.xml"
 #
 # `wants` says which identity fields the dialog offers. All of them take a
 # MAC; only the ones that let a machine keep an id take a uuid.
-# Whether unvetted hypervisors may be offered, from the controller's
-# settings (server.py sets it); None reads as no. `vetted` on an entry is
-# the evidence: a VM made from it and used, or "" for a template written to
-# the hypervisor's documented shape and never run.
-unvetted_ok = None
+# `vetted` on an entry is the evidence: a VM made from it and used, or ""
+# for a template written to the hypervisor's documented shape and never
+# run, which is not offered.
 
 HYPERVISORS = {
     "unraid": {
@@ -231,15 +229,14 @@ def catalog():
     return sorted(
         [{"id": k, "label": v["label"], "artifact": v["artifact"],
           "lang": v["lang"], "wants": list(v["wants"]),
-          "mac_prefix": v["mac_prefix"], "dev": not v.get("vetted")}
+          "mac_prefix": v["mac_prefix"]}
          for k, v in HYPERVISORS.items() if allowed(v)],
         key=lambda h: h["label"].lower())
 
 
 def allowed(v):
-    """May this hypervisor be offered and rendered: vetted, or unvetted
-    with the setting on."""
-    return bool(v.get("vetted")) or bool(unvetted_ok and unvetted_ok())
+    """May this hypervisor be offered and rendered: a vetted one."""
+    return bool(v.get("vetted"))
 
 
 def render(name="", cores=None, memory_gb=None, iso="", uid="", hw="",
@@ -254,8 +251,7 @@ def render(name="", cores=None, memory_gb=None, iso="", uid="", hw="",
     hv = str(hv or DEFAULT_HV)
     spec = HYPERVISORS.get(hv)
     if spec and not allowed(spec):
-        return {"error": f"{spec['label']} is dev, not yet vetted, so it is not offered here: "
-                         "Debug settings on the Settings page, 'Offer dev features' puts it back, tagged dev"}
+        return {"error": f"{spec['label']} is not yet vetted, so it is not offered here"}
     if not spec:
         return {"error": f"no template for {hv}; "
                          f"{', '.join(HYPERVISORS)} are the ones here"}

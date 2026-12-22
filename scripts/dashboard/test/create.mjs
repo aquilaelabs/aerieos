@@ -42,26 +42,18 @@ const postJson = (body, api = '/api/create') => page.evaluate(async ([b, u]) => 
 }, [body, api]);
 
 // ---- what is offered --------------------------------
-// Off, the dialog's host list is the vetted hosts and the catch-all, and a
-// clone naming another is refused with the sentence that names the switch;
-// on, every host is listed and the unvetted ones carry `dev`.
+// The dialog's host list is the vetted hosts and the catch-all, and a clone
+// naming another is refused in a sentence.
 await section("what is offered", async () => {
   const hosts = async () => (await page.evaluate(async () => (await (await fetch('/api/pubkeys')).json()))).forges || [];
   const off = await hosts();
   // Forgejo joined the proven ones on 13 Oct (lab-forge.mjs against the
   // lab's Forgejo, a runner registered with it from a node).
-  ok(off.map(f => f.name).join(', ') === 'Forgejo, Gitea, GitHub, Another git host' && off.every(f => !f.dev),
-     `with unvetted features off, the hosts offered are the proven ones and the catch-all (${off.map(f => f.name).join(', ')})`);
+  ok(off.map(f => f.name).join(', ') === 'Forgejo, Gitea, GitHub, Another git host' && off.every(f => !('dev' in f)),
+     `the hosts offered are the proven ones and the catch-all, none marked (${off.map(f => f.name).join(', ')})`);
   const refused = await postJson({ mode: 'clone', url: 'https://gitlab.com/group/thing', forge: 'gitlab', name: 'thing' });
-  ok(refused.status === 400 && /GitLab is dev, not yet vetted/.test(refused.body.error || '')
-     && /Offer dev features/.test(refused.body.error || ''),
-     `a clone naming an unvetted host is refused, and the sentence names the switch (${refused.body.error})`);
-  await postJson({ set: { offer_unvetted: true } }, '/api/settings');
-  const on = await hosts();
-  ok(on.length === 7 && on.filter(f => f.dev).map(f => f.name).join(', ') === 'Bitbucket, Codeberg, GitLab'
-     && on[on.length - 1].name === 'Another git host',
-     `on, every host is offered, the unproven three tagged dev, the catch-all still last (${on.map(f => f.name + (f.dev ? '*' : '')).join(', ')})`);
-  await postJson({ set: { offer_unvetted: false } }, '/api/settings');
+  ok(refused.status === 400 && /GitLab is not yet vetted, so it is not offered here/.test(refused.body.error || ''),
+     `a clone naming an unvetted host is refused in a sentence (${refused.body.error})`);
 });
 
 // ---- the dialog --------------------------------------------------------

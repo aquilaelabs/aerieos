@@ -14,7 +14,7 @@ the walked install said it. A manifest edited after its walk is unproven
 again, and a release is refused while any carried pack is
 (scripts/dashboard/proofs.py; the release rule `proofs`). One nobody can
 walk yet is named under `unproven` in config/proofs/carried.json with the
-reason, and an install then offers it only with its dev features on.
+reason, and an install then does not offer it.
 """
 import json
 import os

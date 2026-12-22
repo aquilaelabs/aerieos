@@ -34,8 +34,6 @@ from fields import field
 # The server's, set by configure(): an account's home (home_for).
 home_for = None
 sessions_seen = None     # (node id, a heartbeat's session rows): server's, for turns.watch
-# Whether dev features are offered (settings' offer_unvetted), set by server.py.
-unvetted_ok = lambda: False  # noqa: E731
 
 # The sign jobs a key has been handed to: once per job, so a node
 # that asks twice is refused the second time rather than given it again.

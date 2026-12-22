@@ -46,7 +46,6 @@ write_json = None
 seal = None               # bytes -> bytes, signing.seal
 unseal = None             # bytes -> bytes, or raises signing.Locked
 sealing = None            # () -> whether an install key is loaded now
-released = None           # () -> whether this build carries a release's signature (workspace.release_signed)
 # What reset() forgets beside the state it moves aside: the runner tokens,
 # which are root's, behind the helper (runners.reset), set by server.py.
 forget_runners = None
@@ -56,27 +55,6 @@ FILE = None
 # set_many. A switch, a text, a secret, or a whole number between its min
 # and max.
 KEYS = {
-    # Off, the pickers offer only what has been proven: the git hosts, the
-    # hypervisors and the provisioner's OS families that carry a vetting
-    # note (the date and what proved them) in their catalog: the alpha
-    # tier. On, every entry is offered, the unproven ones tagged dev, and
-    # the header says dev. One tree behaves as two products: production
-    # leaves this off, a dev instance turns it on, and an entry crosses
-    # over when a lab suite or a real run proves it.
-    "offer_unvetted": {"default": False, "kind": "bool", "applied": "now"},
-    # Off, a session on a node reads only logs belonging to the work it is
-    # doing: the CI runs for its project, and what its own test runs left.
-    # The machine's own logs (the agent's journal, the runner's, the
-    # terminal server's) are root's on that box and are not offered at all.
-    #
-    # On (DEBUG_MODE=1 where the controller starts; set here it is refused),
-    # Controller's Debug page appears for an account with the debug grant,
-    # where each space is granted the controller's diagnostics and the nodes
-    # whose machine logs its sessions may read (prefs diag, log_from).
-    # Nothing is granted by the mode itself: it only puts the question on
-    # the screen. A node is not implicitly granted its own logs, because its
-    # own journal is as much system level as any other machine's.
-    "debug_mode": {"default": False, "kind": "bool", "applied": "now"},
     # First run: False from the moment the
     # owner is made until Finish on the setup page, which needs a node
     # enrolled and answering. While False the page shows only the setup
@@ -100,12 +78,6 @@ KEYS = {
     "trusted_proxies": {"default": "", "kind": "text", "shape": "line", "applied": "now"},
     # The vetted catalog's address: where index.json and index.sig are read from.
     "catalog_url": {"default": f"https://{product.DOMAIN}/cgi-bin/at/catalog/", "kind": "text", "shape": "url", "applied": "now"},
-    # A test catalog's public key, for proving a catalog branch on a dev
-    # instance before the maintainers sign it for everyone: an index under
-    # this key is read beside one under theirs. A dev option, taken only
-    # in debug mode and only by a build from a branch: a release's build
-    # refuses it here and reads no index under it (server.catalog_test_keys).
-    "catalog_test_key": {"default": "", "kind": "text", "shape": "key", "applied": "now"},
     # Whether a pack a person added themselves (sideloaded) may offer the
     # coding agent it brings: off, since an agent's
     # adapter decides what runs in every session of it and nobody vetted
@@ -138,10 +110,6 @@ KEYS = {
     # machine's pools are sealed under a key it derives; eight characters
     # at least, sealed here like every secret.
     "backup_password": {"default": "", "kind": "secret", "applied": "now"},
-    # A GitHub token that may read AerieOS's repository, with which a
-    # controller in debug mode sees and fetches unpublished (draft) builds;
-    # debug mode's alone, cleared at a start without it.
-    "release_token": {"default": "", "kind": "secret", "applied": "now"},
     "update_window": {"default": "", "kind": "choice", "applied": "now",
                       "choices": ["", "daily", "mon", "tue", "wed", "thu", "fri", "sat", "sun"]},
     # The release channel: normal is the releases as published; dev
@@ -176,39 +144,9 @@ KEYS = {
 }
 
 
-# The debug and dev options exist only on a controller started with
-# DEBUG_MODE=1: a switch for those who know, kept out
-# of the env example, the template and the README on purpose. Without it the
-# two switches read off and cannot be turned on, the Settings tab offers
-# neither, and at start every option they opened (these two, and each
-# project's Debug grants) is put back off, so setting it to 1 again starts
-# from nothing granted.
-DEBUG_KEYS = ("debug_mode", "offer_unvetted")
-# ...and what only those allow, put back at a start without them: the
-# token that reads unpublished builds, and the catalog's test key.
-DEBUG_ONLY = ("release_token", "catalog_test_key")
-
-
-def debug_available():
-    return os.environ.get("DEBUG_MODE", "").strip() == "1"
-
-
 def channel_picked():
     """The release channel someone picked, or "" where none has been."""
     return str(load().get("release_channel") or "")
-
-
-def reset_debug():
-    """Every debug and dev switch off, on a controller started without
-    DEBUG_MODE=1. Whether anything was on."""
-    with _lock:
-        d = load()
-        on = [k for k in DEBUG_KEYS if d.get(k) is True] + [k for k in DEBUG_ONLY if d.get(k) not in (None, KEYS[k]["default"])]
-        for k in DEBUG_KEYS + DEBUG_ONLY:
-            d.pop(k, None)
-        if on:
-            write_json(FILE, d)
-    return bool(on)
 
 
 def boot_channel():
@@ -366,16 +304,8 @@ def effective():
     what the tab says beside a field that has never been saved."""
     d = load()
     out = {}
-    off = not debug_available()
     for key, spec in KEYS.items():
-        if off and key in DEBUG_KEYS:
-            out[key] = {"value": False, "source": "locked"}
-        # Debug mode is the environment's: on exactly
-        # when the controller was started with DEBUG_MODE=1, with nothing to
-        # switch on in the page as well.
-        elif key == "debug_mode":
-            out[key] = {"value": True, "source": "env"}
-        elif key in d and _parse(key, d[key]) is not None:
+        if key in d and _parse(key, d[key]) is not None:
             out[key] = {"value": _parse(key, d[key]), "source": "settings"}
         else:
             out[key] = {"value": spec["default"], "source": "default"}
@@ -402,17 +332,6 @@ def set_many(changes):
     for key, raw in changes.items():
         if key not in KEYS:
             return {"error": f"not a setting: {key}"}
-        if key in DEBUG_KEYS and not debug_available() and _parse(key, raw) is True:
-            return {"error": "the debug and dev options are not available on this controller"}
-        if key == "debug_mode":
-            return {"error": "debug mode is on while the controller is started with DEBUG_MODE=1, and off otherwise"}
-        if key == "release_token" and str(raw or "").strip() and not debug_available():
-            return {"error": "a token for unpublished builds is taken only on a controller in debug mode"}
-        if key == "catalog_test_key" and str(raw or "").strip():
-            if not debug_available():
-                return {"error": "a test catalog's key is taken only on a controller in debug mode"}
-            if released and released():
-                return {"error": "a test catalog's key is never taken by a released build: it reads the maintainers' catalog alone"}
         v = _parse(key, raw)
         if v is None:
             kind = KEYS[key]["kind"]
@@ -430,7 +349,7 @@ def set_many(changes):
 
 
 def payload():
-    return {"settings": effective(), "debug_available": debug_available(),
+    return {"settings": effective(),
             "meta": {k: {"applied": s["applied"]} | ({"min": s["min"], "max": s["max"]} if s["kind"] == "number" else {})
                      for k, s in KEYS.items()}}
 

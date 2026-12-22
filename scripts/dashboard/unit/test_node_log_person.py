@@ -1,7 +1,6 @@
 """A node's log read from its row by a person with the Debug grant: they are
-on no node and in no space, so the gates a session's read is held to (the
-node it runs on, its space's grant) are not theirs; the controller's debug
-switch still is, and a session is held as before."""
+on no node and in no space, and the read is a light job on the node. No
+session reads one."""
 import os
 import sys
 import unittest
@@ -27,33 +26,20 @@ class Log(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def test_a_person_reads_it_from_the_row(self):
-        r = nodes.log_read_named("user:ada", "", "n_1", "agent", 400, True, person=True)
+        r = nodes.log_read_named("user:ada", "n_1", "agent", 400)
         self.assertEqual(r.get("out"), "agent: hello\n", r)
         (principal, node_id, argv, why, light), = self.ran
         self.assertEqual((principal, node_id, light), ("user:ada", "n_1", True))
         self.assertIn("user:ada reads orion's agent log from its row", why)
         self.assertIn("Debug grant of their role", why)
 
-    def test_the_controllers_debug_switch_still_holds_a_person(self):
-        r = nodes.log_read_named("user:ada", "", "n_1", "agent", 400, False, person=True)
-        self.assertIn("debug mode is off", r["error"])
-        self.assertNotIn("session", r["error"], "said to a person, not as a session's refusal")
-        self.assertEqual(self.ran, [])
+    def test_it_is_read_by_the_nodes_name_too(self):
+        self.assertEqual(nodes.log_read_named("user:ada", "orion", "agent", 400).get("out"), "agent: hello\n")
 
     def test_a_node_or_a_log_that_is_not_there_is_said(self):
-        self.assertEqual(nodes.log_read_named("user:ada", "", "n_9", "agent", 400, True, person=True)["error"], "no such node")
-        self.assertIn("no such log", nodes.log_read_named("user:ada", "", "n_1", "passwords", 400, True, person=True)["error"])
+        self.assertEqual(nodes.log_read_named("user:ada", "n_9", "agent", 400)["error"], "no such node")
+        self.assertIn("no such log", nodes.log_read_named("user:ada", "n_1", "passwords", 400)["error"])
         self.assertEqual(self.ran, [])
-
-    def test_a_session_is_held_to_its_node_and_its_spaces_grant_as_before(self):
-        r = nodes.log_read_named("session:alpha", "", "n_1", "agent", 200, True, grants=("n_1",), project="alpha")
-        self.assertIn("this session is not on a node", r["error"])
-        r = nodes.log_read_named("session:alpha", "n_2", "n_1", "agent", 200, True, grants=(), project="alpha")
-        self.assertIn("alpha has not been granted orion's machine logs", r["error"])
-        self.assertEqual(self.ran, [])
-        r = nodes.log_read_named("session:alpha", "n_2", "n_1", "agent", 200, True, grants=("n_1",), project="alpha")
-        self.assertEqual(r.get("out"), "agent: hello\n")
-        self.assertIn("alpha reads orion's agent log, granted in its settings' Debug", self.ran[0][3])
 
 
 class Row(unittest.TestCase):

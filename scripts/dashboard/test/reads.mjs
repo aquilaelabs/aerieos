@@ -23,9 +23,6 @@ await page.goto(URL);
 await ready(page);
 
 // ---- the dialog: two listboxes -----------------------------------------------------
-// The Debug grants are drawn only with debug mode on, which is the
-// controller started with DEBUG_MODE=1 (run.sh does).
-await refreshUntil(page, () => !!state?.settings?.settings?.debug_mode?.value, { timeout: 20000 });
 await spaceSettings(page, 'alpha');
 await page.waitForSelector('#rnReadsField:not([hidden])', { timeout: 10000 });
 const rows = await page.$$eval('#rnReads label.lrow', ls => ls.map(l => [l.querySelector('input').value, l.querySelector('input').checked]));
@@ -43,9 +40,9 @@ const look = await page.$eval('#rnReads', e => ({ overflow: getComputedStyle(e).
   tap: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tap')) }));
 ok(look.overflow === 'auto' && look.border === '1px' && look.tap > 0 && look.row >= look.tap && look.display === 'flex',
    `a listbox is a bordered box that scrolls, its rows a thumb high (${JSON.stringify(look)})`);
-// ...and no Debug grants beside them: every project's are the Debug page's
-// (settings.mjs). diag.mjs holds the refusals.
-ok(!(await page.$('#rnDebugField')), 'the space\'s settings carry no Debug grants: they are the Debug page\'s');
+// ...and no Debug grants beside them: no space is granted any (diag.mjs
+// holds the refusals).
+ok(!(await page.$('#rnDebugField')), 'the space\'s settings carry no Debug grants');
 // A read is a project's: beta's project, ticked by its key.
 const betaKey = await page.evaluate(() => reposOf('beta'));
 await page.check(`#rnReads input[value="${betaKey}"]`);

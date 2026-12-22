@@ -78,7 +78,7 @@ scripts/
   lib/sealfile.py                what a root helper in shell keeps, sealed and opened under the install key by the controller's own seal (the deploy keys)
   lib/syncwait.py                a session's aerie on a synced node waits for its copy to be in step with the controller's
   lib/codemap.py                 the code map aerie map answers from: an index over the tree, rebuilt when a source is newer
-  lib/trace-verbs.py             aerie dashboard trace: what the server was asked over a window, by endpoint and asker
+  lib/trace-verbs.py             aerie dashboard trace: asks the server's trace of what it was asked, which no session is given
   lib/pin-fetch                  one file a table pins (config/image-tools.json), kept only when it is the pinned bytes: the image and the bare-metal installer fetch their own tools with it
   lib/sdkmeta.py                 reads config/toolchains.json for aerie (on a node, the catalog's newer rows beside it where the bundle carries them), with the tool packs beside it: fields, argv, versions, what a download is held to (its publisher's word, a pin, a signature), the files a row carries into its directory and an install's receipt
   lib/toolpack-run.py            `aerie tool PACK VERB`: a tool pack's verb from its manifest, the caller's words in place of {args}
@@ -119,7 +119,7 @@ scripts/
   lib/root-verbs.py              `aerie root`: status and run
   lib/report.py                  `aerie report`, and file/close from AerieOS's side
   lib/diag.py                    `aerie diag`
-  lib/node-log.py                `aerie logs --node`
+  lib/node-log.py                `aerie logs --node`: asks a machine's log, which no session is given
   lib/login-check.py             `aerie login --check`: who this account is signed in to each agent as on this machine, told to the controller
   lib/login-flow.py              `aerie login --flow` and `--out` for every coding agent, shipped or a pack's: its sign-in's own screens worked from what its row or its pack says of them, the link sent up and the code typed in
   lib/emu-job.py                 `aerie emu` as a job on the project's node
@@ -461,7 +461,7 @@ config/apk-signers               the certificates a release's Android app may be
 config/catalog.pub               the catalog maintainers' Ed25519 public key: what every install checks the catalog's index.sig against, with its spare on a second line
 config/github-known-hosts        GitHub's SSH host keys as GitHub publishes them: in the image, and what a start writes into the account's known_hosts in place of a scan of whatever answered
 config/catalog-floor             the oldest catalog index this release takes, one moment as an index says its own: an install that holds none yet refuses an index made before it; moved forward at a release, never back
-config/proofs/carried.json       the folder the carried services are in, which of those are walked again for each release (none), the folder of the shipped toolchains' recipes, and the ones nobody has proven, each with its reason: an install offers those only with its dev features on; a walk's result for each proven agent or service is kept beside it as NAME.json (tools/proof/carried.py stamp)
+config/proofs/carried.json       the folder the carried services are in, which of those are walked again for each release (none), the folder of the shipped toolchains' recipes, and the ones nobody has proven, each with its reason: an install does not offer those; a walk's result for each proven agent or service is kept beside it as NAME.json (tools/proof/carried.py stamp)
 config/proofs/recipes.json       the catalog pin each shipped toolchain's recipe was taken from, the recipe's digest and that pin's proof, written by tools/packs-export.py --catalog DIR --take: a recipe edited since, or one from a pin nobody walked, is unproven
 config/proofs/uses.json          one real use of each toolchain and tool pack whose manifest carries no `use` of its own, and of each service (a hello world compiled and run, a file converted), which the pack walk runs in a session on the node after the install: what proves an entry beyond its own verify
 config/proofs/nginx.json         nginx's proof as this tree carries it: the walk, the build, the pack's digest and each step's verdict
@@ -496,7 +496,6 @@ tools/proof/app-walk.sh          walks one Docker app of the catalog on a runnin
 tools/proof/app-walk.mjs         that walk itself, a drive for `aerie capture shot`, writing the result file a proof keeps
 tools/proof/service-walk.sh      walks one service a release carries on a running install: `[--fresh] URL NAME SPACE`; the Library lists it, its own Install deploys it where it is not there, its container runs and its use from config/proofs/uses.json passes (the scanners' is a run asked for now); prints each step and exits with the verdict
 tools/proof/service-walk.mjs     that walk itself, a drive for `aerie capture shot`, writing the result file a proof keeps
-tools/proof/catalog-point.mjs    points a dev instance at a test catalog (its address and the test key's public half) or back at the vetted one, and says what the index then is: a drive for `aerie capture shot`, for proving a catalog branch before it merges
 tools/proof/catalog-take.mjs     keeps each named pack at the pin the catalog in use serves and installs it on a space's node, as the Library's Update does: what a walk of a catalog pin needs first
 tools/sign-agent.py              the release's signatures over what a build sends its nodes: --keygen makes the key pair once, a release build signs the agent's digest and the list of the bundle's files (root's tools among them) into scripts/agent/agent.sig with the key from its secret, --check holds both to the committed public key, --digests prints what a tree would be signed as
 tools/cites-baseline.json       what aerie lint's cites check allows: each source file's count of tracker numbers and dated citations, which only falls (a file not named has none)

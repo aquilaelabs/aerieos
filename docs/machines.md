@@ -878,12 +878,12 @@ and **Clear** deletes the kept generations, the archived CI runs and every
 finished job's log without touching the ones being written. The AerieOS bug
 reports section lists every report made about AerieOS, each with its own
 delete, and under them **Download diagnostics**, the controller's
-diagnostics as one file (what `aerie diag` prints, with the reports left in the
+diagnostics as one file (what `aerie diag read` prints, with the reports left in the
 list and the last lines of the controller's own logs, redacted and on the
 audit trail), so a report can be taken out before
 the diagnostics go to somebody. Whoever is given the file reads it with
-`aerie diag read FILE`, which prints it as the live report is printed and asks
-nothing of any controller. **Clear reports** deletes every one after a
+`aerie diag read FILE`, which prints it and asks nothing of any controller:
+no session reads a controller's diagnostics any other way. **Clear reports** deletes every one after a
 confirmation that says how many; the numbers carry on, so a bug that names
 report #3 never meets a second one. Whoever reads Controller settings reads
 the reports there; a session reads them only where its space is granted
@@ -912,10 +912,8 @@ fact. The checkbox in the bar narrows the list to what is running or waiting.
 session can see what became of the work it asked for, and `aerie jobs ID
 [--all]` prints one job's log. Both ask the controller as the caller, so
 they are narrowed the way the page is: a session sees its own space's jobs
-and its reads', and the nodes' own jobs (a toolchain install, a system
-change) only where the space's settings grant it the diagnostics, which is
-also what `aerie diag` needs; a node's machine logs (`aerie logs --node NAME`) are
-a grant of their own. The log is the only copy:
+and its reads', and never the nodes' own jobs (a toolchain install, a system
+change) or a node's machine logs, which a person reads on the page. The log is the only copy:
 a node buffers it and posts it here, and keeps nothing. `/api/v1/healthz` answers without a credential with
 the queue's counts, and `/metrics` answers with one in Prometheus text.
 

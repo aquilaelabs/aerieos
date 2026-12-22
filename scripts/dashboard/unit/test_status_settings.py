@@ -10,10 +10,10 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import server  # noqa: E402
 
-FULL = {"settings": {"offer_unvetted": {"value": True, "source": "file"}, "setup_done": {"value": True, "source": "default"},
+FULL = {"settings": {"count_install": {"value": True, "source": "file"}, "setup_done": {"value": True, "source": "default"},
                      "tunnel_host": {"value": "t.example", "source": "file"}, "tls_host": {"value": "bb.example", "source": "file"},
                      "trusted_proxies": {"value": "10.0.0.1", "source": "file"}},
-        "debug_available": True, "meta": {"tls_host": {"applied": "now"}}}
+        "meta": {"tls_host": {"applied": "now"}}}
 
 
 class StatusSettings(unittest.TestCase):
@@ -35,7 +35,7 @@ class StatusSettings(unittest.TestCase):
     def test_anybody_else_gets_what_the_page_draws_from(self):
         out = self.read(False)
         self.assertEqual(set(out["settings"]), set(server.PAGE_SETTINGS))
-        self.assertTrue(out["debug_available"])
+        self.assertNotIn("debug_available", out)
         self.assertNotIn("tunnel", out)
         self.assertNotIn("tls", out)
         self.assertEqual(out["meta"], {})

@@ -1,7 +1,6 @@
 """The apps a person installs, shipped with every controller and kept current
 by it: the Android app, built for every release and attached to it with its
-sha256 (the android app workflow). An app marked dev is offered only with
-Offer dev features on.
+sha256 (the android app workflow).
 
 Which of them this controller offers is chosen on the Settings page (the
 apps_* switches, settings.py), or by the seed file a generator writes beside
@@ -163,15 +162,9 @@ def image_attention(own_node_id):
              "key": f"image-signed:{im.get('version')}:{str(im.get('registry') or '')[7:19]}"}]
 
 
-# Whether dev features are offered (settings' offer_unvetted), set by server.py.
-unvetted_ok = lambda: False  # noqa: E731
-
-
 def offered(name):
-    """On in Settings, and for a dev app, dev features on too: neither
-    fetched, listed nor served otherwise."""
-    a = APPS[name]
-    return bool(_setting(a["setting"])) and (not a.get("dev") or bool(unvetted_ok()))
+    """On in Settings: neither fetched, listed nor served otherwise."""
+    return bool(_setting(APPS[name]["setting"]))
 
 
 def _index():
@@ -198,9 +191,7 @@ def view():
     out = []
     for name, a in APPS.items():
         h = held.get(name) or {}
-        if a.get("dev") and not unvetted_ok():
-            continue
-        out.append({"name": name, "title": a["title"], "does": a["does"], "offered": offered(name), "dev": bool(a.get("dev")),
+        out.append({"name": name, "title": a["title"], "does": a["does"], "offered": offered(name),
                     "version": h.get("version", ""), "absent": (idx.get("absent") or {}).get(name, ""),
                     "files": [{"file": f["file"], "sha256": f["sha256"], "size": f["size"],
                                "url": f"/apps/{name}/{f['file']}"}

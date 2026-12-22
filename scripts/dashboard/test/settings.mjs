@@ -29,26 +29,10 @@ await page.waitForSelector('.settingstab .snav [data-spick="idle"]', { timeout: 
 // The section on show, pressed again at a desk, is no change: no fade.
 await page.click('.settingstab .snav [data-spick="idle"]');
 ok(await page.evaluate(() => !document.querySelector('.fghost')), 'the section on show, pressed again, fades nothing');
-// One tree, two products: the switch that offers the
-// unvetted git hosts, hypervisors and OS families is a developer's (on the
-// Debug page, below), off by default, and the header carries the word while
-// it is on.
-ok(!(await read()).offer_unvetted && await page.$eval('#devtag', e => e.hidden), 'dev features start off, and the header says nothing while they are');
-await post('/api/settings', { set: { offer_unvetted: true } });
-await page.waitForFunction(() => !document.querySelector('#devtag')?.hidden, null, { timeout: 30000 });
-ok(await page.$eval('#devtag', e => e.textContent.trim() === 'dev'),
-   '...and says dev once it is on, so two dashboards are never confused');
-// ...and what is no dev feature says nothing of dev with them on: the
-// Android app's card in the Library's For you and its switch.
-await page.evaluate(() => { openLibrary(); loadLibrary(); });
-await page.waitForSelector('.pane .doc.on .librarytab .lcard[data-lrow="companion:android"]', { timeout: 15000 });
-const marked = await page.evaluate(() => !!document.querySelector('.pane .doc.on .librarytab .lcard[data-lrow="companion:android"] .lcmeta .pill.devmark'));
-await page.evaluate(() => openSettingsTab());
-await page.waitForSelector('.settingstab [data-set="apps_android"]', { state: 'attached', timeout: 15000 });
-const switched = await page.evaluate(() => !!document.querySelector('.settingstab [data-set="apps_android"]')?.closest('label')?.querySelector('.pill.devmark'));
-ok(!marked && !switched, `...and the Android app, no dev feature, says nothing of dev on its card or its switch (${JSON.stringify({ marked, switched })})`);
-await post('/api/settings', { set: { offer_unvetted: false } });
-await page.waitForFunction(() => document.querySelector('#devtag')?.hidden, null, { timeout: 30000 });
+// One product: no header pill tells two dashboards apart, and no card or
+// switch carries a dev mark.
+ok(await page.evaluate(() => !document.querySelector('#devtag') && !document.querySelector('.pill.devmark')),
+   'the header carries no dev pill, and nothing on the page is marked dev');
 // Reset AerieOS: a red verb at the foot of the tab behind a typed word,
 // refused without it, and never pressed here, since it re-executes the
 // server this whole suite is talking to. The move itself is proved at the
@@ -133,18 +117,17 @@ await section("The vetted catalog", async () => {
     state.catalog_index = { made: '2026-10-29T00:00:00Z', read: Math.floor(Date.now() / 1000) - 7200 };
     state.catalog_mirror = { packs: 3, repos: 2, generated: '2026-10-28T00:00:00Z' };
     const some = read();
-    // One read under the install's test key: said in the section, and on its line in the list before it is opened.
+    // No index is a test catalog's: nothing in the section or on its line says one.
     const head = () => SETTING_GROUPS.find(g => g.key === 'catalog').heading({ settings: { catalog_url: { value: 'http://192.0.2.1/c/' } } });
     const plain = [!!d.querySelector('[data-catalogtest]'), head()];
     state.catalog_index = { ...state.catalog_index, test: true };
     read();
-    const test = [d.querySelector('[data-catalogtest]')?.textContent || '', head()];
+    const test = [!!d.querySelector('[data-catalogtest]'), head()];
     [state.catalog_index, state.catalog_mirror] = keep;
     return { none, some, plain, test };
   });
-  ok(lines.plain[0] === false && /^another catalog/.test(lines.plain[1]) && /test catalog, signed with this install's test key and not the maintainers'/.test(lines.test[0])
-     && /^a test catalog, under this install's test key/.test(lines.test[1]),
-     `an index read under the install's test key is said in the section and on its line in the list, and no other is (${lines.plain[1]} | ${lines.test[1]})`);
+  ok(lines.plain[0] === false && /^another catalog/.test(lines.plain[1]) && lines.test[0] === false && /^another catalog/.test(lines.test[1]),
+     `no index is said to be a test catalog's, in the section or on its line in the list (${lines.plain[1]} | ${lines.test[1]})`);
   ok(lines.none[0] === 'No index has been read yet.' && /No mirror imported/.test(lines.none[1]) && lines.none[2] === 'applies at once'
      && /^The index in use was made 2026-10-29T00:00:00Z, read 2 ?h/.test(lines.some[0]) && /3 entries from 2 repositories, made 2026-10-28/.test(lines.some[1])
      && /a mirror made 2026-10-28T00:00:00Z answers/.test(lines.some[2]),
@@ -267,54 +250,37 @@ await section("The home tunnel", async () => {
 ok(await page.$('.settingstab [data-set="claude_autoupdate"]') === null,
    'no switch updates Claude Code before a session starts');
 
-// ---- the Debug page -------------------------------------------------
-// Beside Controller settings on a controller started with DEBUG_MODE=1 (the
-// harness's), for an account with the debug grant: debug mode said as on,
-// Offer dev features, and every project's grants, which a project's settings
-// held before. Not advertised: it has no tour.
-await post('/api/settings', { set: { offer_unvetted: false } });
-await page.evaluate(() => openDebugTab());
-await page.waitForSelector('.debugtab #dbgDev', { timeout: 15000 });
-await page.waitForSelector('.debugtab [data-dbgproj] input[value="@diag"]', { timeout: 15000 });
-const dbg = await page.evaluate(() => ({ head: document.querySelector('.debugtab .pghead')?.textContent.replace(/\s+/g, ' ') || '',
-  group: groupOf('debug')?.key, hash: location.hash, tour: !!TOUR_STEPS.debug, dev: $('dbgDev').checked,
-  settings: SETTING_GROUPS.some(g => g.key === 'debug'), projSettings: !!document.getElementById('rnDebugField') }));
-ok(/Debug mode on/.test(dbg.head) && /DEBUG_MODE=1/.test(dbg.head) && dbg.group === 'controller' && dbg.hash === '#/controller/debug'
-   && !dbg.tour && !dbg.dev && !dbg.settings && !dbg.projSettings,
-   `the Debug page is the Controller group's beside Settings, saying debug mode is on from DEBUG_MODE, with no tour, Settings and a space's settings carrying none of it (${JSON.stringify(dbg)})`);
+// ---- no Debug page ---------------------------------------------------
+// Nothing beside Controller settings for debugging: no page, no rail entry,
+// no switch a save could turn on.
+const dbg = await page.evaluate(() => ({ kind: !!TABKINDS.debug, rail: !!groupOf('debug'), opens: typeof openDebugTab !== 'undefined',
+  settings: SETTING_GROUPS.some(g => g.key === 'debug' || g.key === 'drafts'), said: 'debug_available' in (state?.settings || {}) }));
+ok(!dbg.kind && !dbg.rail && !dbg.opens && !dbg.settings && !dbg.said,
+   `there is no Debug page, on the rail or among the tabs, and Controller settings has no group for it (${JSON.stringify(dbg)})`);
+for (const gone of ['debug_mode', 'offer_unvetted', 'release_token', 'catalog_test_key']){
+  const r = await post('/api/settings', { set: { [gone]: true } });
+  ok(r.status === 400 && /not a setting/.test(r.body?.error || JSON.stringify(r)), `${gone} is no setting: a save of it is refused (${r.status})`);
+}
 
 // ---- saving ----------------------------------------------------------------
-await page.check('.debugtab #dbgDev');
-await page.click('.debugtab #dbgDevSave');
-await page.waitForFunction(() => state?.settings?.settings?.offer_unvetted?.value === true, null, { timeout: 30000 });
-ok(read().offer_unvetted === true,
-   'Save writes Offer dev features under /config and the poll carries it');
-// A project's grant, ticked on its row and saved with the section's Save, is
-// the project's own setting, as its settings saved it.
-const alphaRow = '.debugtab [data-dbgproj] input[value="@diag"]';
-const key = await page.$eval(alphaRow, i => i.closest('[data-dbgproj]').dataset.dbgproj);
-const was = await page.$eval(alphaRow, i => i.checked);
-await page.click(alphaRow);
-await page.click('.debugtab #dbgSave');
-await page.waitForFunction(([k, w]) => !!projectList().find(c => c.key === k)?.first?.prefs?.diag === !w, [key, was], { timeout: 30000 });
-ok(true, `...and a space's grant ticked on its row is saved with the section's Save (${key}: diagnostics ${!was})`);
-await page.click(alphaRow);
-await page.click('.debugtab #dbgSave');
-await page.waitForFunction(([k, w]) => !!projectList().find(c => c.key === k)?.first?.prefs?.diag === w, [key, was], { timeout: 30000 });
-const bad = await post('/api/settings', { set: { offer_unvetted: 'maybe' } });
+await post('/api/settings', { set: { count_install: false } });
+await page.waitForFunction(() => state?.settings?.settings?.count_install?.value === false, null, { timeout: 30000 });
+ok(read().count_install === false,
+   'a save writes the switch under /config and the poll carries it');
+const bad = await post('/api/settings', { set: { count_install: 'maybe' } });
 ok(bad.status === 400, 'a value that is not the setting\'s shape is refused');
 ok((await post('/api/settings', { set: { claude_channel: 'stable' } })).status === 400
    && (await post('/api/settings', { set: { claude_autoupdate: true } })).status === 400,
    '...and a key that stopped being a setting is refused too');
-// Back off: the rest of this file reads the settings as they started.
-await post('/api/settings', { set: { offer_unvetted: false } });
 
 // ---- what the boot script reads ------------------------------------------------
 const setting = (key, dflt) => execFileSync('bash', ['-c',
   `. ${JSON.stringify(join(HERE, '..', '..', 'lib', 'common.sh'))}; bb_setting ${key} ${JSON.stringify(dflt)}`],
   { encoding: 'utf8', env: { ...process.env, DASHBOARD_STATE: `${DIR}/state` } });
-ok(setting('offer_unvetted', 'true') === 'false',
+ok(setting('count_install', 'true') === 'false',
    'bb_setting hands a boot hook the saved value, a false as the word false so is_true reads it');
+// Back on: the rest of this file reads the settings as they started.
+await post('/api/settings', { set: { count_install: true } });
 ok(setting('nothing_saved', 'dflt') === 'dflt', '...and the default when nothing is saved; no environment variable is read any more');
 
 // ---- the commit identity is the account's ----------------------------------

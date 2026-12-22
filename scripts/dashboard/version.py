@@ -1473,7 +1473,7 @@ def no_upgrade_snapshot(project, comp, tgt):
 # A tree that carries packs with their proofs (the rule proofs, naming the
 # folder a walk's results are kept in) releases only when each carried pack
 # is proven as its folder stands, or is named there as one nobody has
-# proven, which an install then keeps only with its dev features on: a
+# proven, which an install then does not offer: a
 # manifest edited after its walk went out unwalked otherwise.
 def unproven_carried(project, comp):
     """Why this tree may not be released for a carried pack nobody has
@@ -1495,7 +1495,7 @@ def unproven_carried(project, comp):
         return ""
     return ("a carried pack is not proven as it stands: " + "; ".join(f"{name} ({words})" for name, words in owed)
             + f". Walk each on a test install and keep its result (tools/proof/carried.py stamp NAME RESULT.json), or name it "
-              f"under unproven in {PROOFS}/{proofs.SAID} with the reason, which keeps it to installs with dev features on")
+              f"under unproven in {PROOFS}/{proofs.SAID} with the reason, which keeps it from being offered")
 
 
 # A tree that ships a catalog floor (the rule catalog_floor, naming the

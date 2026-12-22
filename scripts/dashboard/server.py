@@ -4234,37 +4234,13 @@ def session_mark_own(project, uid, who, since=None):
         print(f"[dashboard] session seen: {type(e).__name__}: {e}", flush=True)
 
 
-# The house rule that asks a project's sessions to watch the diagnostics
-# reports (check for new ones after every prompt). A
-# rule is text read at a session's start; this is what makes it hold: a
-# project that carries the rule is told on its next prompt when a report
-# newer than any it was told of is open. Keyed by the rule rather than by
-# who may read diagnostics, since every project of an administrator's on a
-# granted node may, and only AerieOS's own work answers them.
-WATCH_DIAG_RULE = "watch-diagnostics"
-
-
-def _diag_watch(project, uid):
-    """The open reports, newest first, when this project carries the rule
-    and its session may read the diagnostics; else None. The same gate as
-    _diag_refused (debug mode on, the project granted them, an account with
-    the debug grant): the notice named report #68 and its project to a
-    session that was refused reading it."""
-    try:
-        if not any(r.get("name") == WATCH_DIAG_RULE for r in rules.rules(project)):
-            return None
-        if not settings.get("debug_mode") or not prefs.get(project)["diag"]:
-            return None
-        me = users.account_of({"session": project, "seat": uid})
-        if not me.get("name") or users.may(me, "debug"):
-            return None
-        return reports.listing()
-    except Exception:                                                     # noqa: BLE001
-        return None
-
-
-# The Debug page's switches, the debug action's (Controller Write).
-DEBUG_SETTINGS = ("debug_mode", "offer_unvetted")
+# What a session is told where it asks for the controller's diagnostics, the
+# trace of what it was asked, the reports or a machine's log: none of them is
+# read by a session, on any install. A person downloads them and hands the
+# file over, and the same verb reads the file.
+DIAG_ELSEWHERE = ("a session reads no controller's diagnostics and no machine's log: a person downloads them "
+                  "(Controller settings, AerieOS bug reports, Download diagnostics) and puts the file in the "
+                  "space's tree, and aerie diag read FILE reads it there")
 
 
 # A Reset that un-enrolls its nodes first: their uninstalls run, and the
@@ -4368,8 +4344,6 @@ def session_seen_note(project, uid, node, who=None, begin=False, agent="", slot=
     key = f"{earlier}|{agent}|{slot}"
     try:
         revs_now = _seen_now(project, who) if who is not None else {}
-        watched = _diag_watch(project, uid)
-        top = max((int(r.get("id") or 0) for r in watched or []), default=0)
         with _seen_lock:
             d = _seen_load()
             rec = d.get(key) if isinstance(d.get(key), dict) else {}
@@ -4380,7 +4354,6 @@ def session_seen_note(project, uid, node, who=None, begin=False, agent="", slot=
             if began and rec.get("began") != began:
                 rec, begin = {}, True
             was_build, was_revs = str(rec.get("build") or ""), rec.get("revs") or {}
-            was_diag = int(rec.get("diag") or 0)
             start_now = _start_only(project)
             started = start_now if begin or not isinstance(rec.get("start"), dict) else rec["start"]
             # A key the start did not record (a session from before it was
@@ -4389,7 +4362,7 @@ def session_seen_note(project, uid, node, who=None, begin=False, agent="", slot=
             # Said once for each change, not on every prompt after it.
             new_stale = stale and rec.get("stale_said") != start_now
             now = {"build": build or was_build, "revs": revs_now or was_revs,
-                   "diag": max(top, was_diag), "start": started,
+                   "start": started,
                    "stale_said": start_now if new_stale else rec.get("stale_said")}
             if began:
                 now["began"] = began
@@ -4420,13 +4393,6 @@ def session_seen_note(project, uid, node, who=None, begin=False, agent="", slot=
                         "a session takes those when it starts: end it and start a new one to have "
                         "them (a space added to Reads answers aerie -p already; its tree is mounted "
                         "by the new session).")
-        fresh = [r for r in watched or [] if int(r.get("id") or 0) > was_diag]
-        if fresh:
-            said.append("New in diagnostics since your last prompt: "
-                        + ", ".join(f"report #{r['id']} from {r.get('project') or 'the dashboard'}"
-                                    for r in reversed(fresh[:5]))
-                        + (f" and {len(fresh) - 5} more" if len(fresh) > 5 else "")
-                        + f". `aerie diag reports` reads them (the house rule {WATCH_DIAG_RULE}).")
         return " ".join(said)
     except Exception as e:                                                # noqa: BLE001
         print(f"[dashboard] session seen: {type(e).__name__}: {e}", flush=True)
@@ -4680,16 +4646,7 @@ def _catalog_rows_refresh(index):
     threading.Thread(target=run, name="catalog-rows", daemon=True).start()
 
 
-def catalog_test_keys():
-    """The test catalog key this build may hold, as a list of its bytes: the
-    one Controller settings names, on a build from a branch with dev
-    features on. A release's build (workspace.release_signed) holds none
-    whatever its settings say, so nothing but the maintainers' key is ever
-    trusted there."""
-    if workspace.release_signed() or not settings.get("offer_unvetted"):
-        return []
-    k = str(settings.get("catalog_test_key") or "")
-    return [bytes.fromhex(k)] if re.fullmatch(r"[0-9a-f]{64}", k) else []
+
 
 
 def _catalog_apps_refresh(index):
@@ -4921,14 +4878,12 @@ import router                                                    # noqa: E402
 import connections                                               # noqa: E402
 # The install's own: the services Controller settings holds a token for.
 CONNECTED_SETTINGS = {"tunnel_token": ("Cloudflare tunnel token", "the tunnel that serves this controller"),
-                      "cf_api_token": ("Cloudflare API token", "the tunnel's hostnames and DNS records"),
-                      "release_token": ("Release check token", "reading the newest release from the git host")}
+                      "cf_api_token": ("Cloudflare API token", "the tunnel's hostnames and DNS records")}
 
 
 def _conn_settings():
     d = settings.load()
-    go = {"tunnel_token": ["network", ""], "cf_api_token": ["network", ""],
-          "release_token": ["controller", "drafts"]}
+    go = {"tunnel_token": ["network", ""], "cf_api_token": ["network", ""]}
     return [{"ref": k, "name": name, "uses": uses, "sealed": sealtext.is_sealed(str(d[k])), "go": go[k]}
             for k, (name, uses) in CONNECTED_SETTINGS.items() if d.get(k)]
 
@@ -5691,35 +5646,6 @@ def _own_host():
     return dict(((n or {}).get("reported") or {}).get("host_updates") or {})
 
 
-def _own_repo_token():
-    """In debug mode, the GitHub token Controller settings' Unpublished
-    builds holds, with which the update check sees AerieOS's draft
-    releases; "" otherwise."""
-    return settings.secret("release_token") if settings.debug_available() else ""
-
-
-def _draft_update(principal, nid, tag, os_image):
-    """An update to a draft (nodes.draft_update): its AerieOS files
-    fetched here with the token, then the update taken from that folder,
-    checked as any folder's is; None when `tag` is no draft seen here."""
-    if not releasecheck.is_draft(tag):
-        return None
-    if not os_image:
-        return {"error": f"{tag} is a draft: a draft reaches AerieOS alone, from its files; publish it for this install to take it"}
-    dest = Path(STATE) / "os-draft"
-    shutil.rmtree(dest, ignore_errors=True)
-
-    def go():
-        why = releasecheck.fetch_draft(tag, str(dest / tag))
-        if why:
-            print(f"[dashboard] the draft {tag}: {why}", flush=True)
-            return
-        r = nodes.node_os_update(principal, nid, "", str(dest / tag))
-        print(f"[dashboard] the draft {tag}: {r.get('job') or r.get('error')}", flush=True)
-    threading.Thread(target=go, name="draft-update", daemon=True).start()
-    return {"ok": True, "fetching": True, "said": f"{tag} is a draft: its files are fetched here first, then the update runs from them"}
-
-
 def _update_in_window(version):
     """The update window's press (releasecheck.window_pass): the image on
     AerieOS, the installer elsewhere, queued on the own node under the
@@ -6066,9 +5992,8 @@ _polls = {}
 _seen_written = {}
 SEEN_WRITE_S = 600
 
-# The settings every signed-in page draws from: the dev features' tag and
-# the first-run page.
-PAGE_SETTINGS = ("offer_unvetted", "setup_done")
+# The setting every signed-in page draws from: the first-run page's.
+PAGE_SETTINGS = ("setup_done",)
 
 
 def _settings_for(who):
@@ -6081,8 +6006,7 @@ def _settings_for(who):
     if not users.may(who, "controller-read"):
         return full | {"tunnel": tunnel.status(), "tls": tls.status(settings.get)}
     keys = PAGE_SETTINGS + (("tunnel_host",) if who and not users.may_instance(who, "nodes-write", "") else ())
-    return {"settings": {k: full["settings"][k] for k in keys if k in full["settings"]},
-            "debug_available": full["debug_available"], "meta": {}}
+    return {"settings": {k: full["settings"][k] for k in keys if k in full["settings"]}, "meta": {}}
 
 
 def snapshot(who):
@@ -6203,9 +6127,6 @@ def _snapshot(who):
         "catalog_mirror": catalogmirror.held() if users.is_admin(who) else None,
         # When the catalog's index in use was made and read, said beside it.
         "catalog_index": catalogindex.said(settings.get("catalog_url") or None) if users.is_admin(who) else None,
-        # Whether this build may be told a test catalog's key at all: a
-        # build from a branch, never a release's (the dev field is drawn by it).
-        "catalog_test_ok": bool(users.is_admin(who)) and not workspace.release_signed(),
         # The coding agents a session may run, the shipped and the ones
         # installed packs bring: the page's whole table, sent with the page
         # and again here, where a pack added or gone since changes it.
@@ -6309,8 +6230,8 @@ def _snapshot(who):
                  # ...and what a space's card and the dialogs offer (step 4):
                  # drawn from the same grants the server refuses on.
                  "lock", "rename", "trash", "version", "create", "command-pin",
-                 # ...and the debug options, which a page without the grant
-                 # does not show at all.
+                 # ...and a machine's logs, which a node's row does not offer
+                 # without the grant.
                  "debug",
                  # ...and Controller settings' own writes (deleting a bug
                  # report among them), for a reader who may not.
@@ -6523,7 +6444,7 @@ ROUTES = (
     # earlier release still asks, and is told so rather than not found.
     Route("POST", "exact", "/api/discord", "_discord_gone", ("handler", "seen"), session=True, callers=("session",)),
     Route("GET", "exact", "/api/audit", "_get_audit", ("handler", "controller-read")),
-    Route("GET", "prefix", "/api/trace", "_get_trace", ("handler", "admin", "debug"), session=True),
+    Route("GET", "prefix", "/api/trace", "_get_trace", ("handler", "admin"), session=True),
     Route("GET", "prefix", "/api/status", "_get_status", ("handler", "seen")),
     Route("GET", "exact", "/api/reset", "_get_reset", ("handler", "controller-read")),
     Route("GET", "exact", "/api/move", "_get_move", ("admin", "moving the controller is an administrator's"), asks=("owner",)),
@@ -6735,7 +6656,7 @@ ROUTES = (
     Route("POST", "exact", "/api/transcripts", "_transcripts", ("handler", "own", "space"), session=("label", "note", "keep", "unkeep"),
           instead="a conversation is deleted or shared by its person, from the space's Sessions view, "
                   "not by a session"),
-    Route("POST", "prefix", "/api/settings", "_settings_post", ("handler", "controller", "debug", "owner")),
+    Route("POST", "prefix", "/api/settings", "_settings_post", ("handler", "controller", "owner")),
     Route("POST", "exact", "/api/checks", "_checks_post", ("handler", "controller")),
     Route("POST", "exact", "/api/catalog-mirror", "_catalog_mirror_post", ("handler", "controller")),
     Route("POST", "prefix", "/api/rules", "_rules", ("handler", "space", "unlocked", "rules"),
@@ -6751,7 +6672,7 @@ ROUTES = (
     Route("POST", "prefix", "/api/prefs", "_prefs_post",
           ("person", "a space's settings are the operator's: say what should change in your reply"),
           instead="a space's settings are the operator's: a session reads them with aerie settings", own_write=True,
-          asks=("space", "unlocked", "node:node", "owner", "nodes-write", "debug", "docker-write", "curate", "vms-write", "deploy", "settings")),
+          asks=("space", "unlocked", "node:node", "owner", "nodes-write", "docker-write", "curate", "vms-write", "deploy", "settings")),
     Route("POST", "prefix", "/api/brief", "_brief", ("handler", "space", "unlocked"), session=True, needs_repo=True),
     # The one body that is a document: a project's whole design, which its
     # own limits let run to megabytes (forty pages, sixty rules of twenty
@@ -6778,7 +6699,7 @@ ROUTES = (
     Route("POST", "prefix", "/api/artifacts", "_artifacts", ("handler", "space", "unlocked"),
           instead="a session lets a capture go with aerie capture prune NAME, and a pin is a person's",
           needs_repo=True),
-    Route("POST", "prefix", "/api/nodelog", "_nodelog", ("handler", "space", "debug"), session=True),
+    Route("POST", "prefix", "/api/nodelog", "_nodelog", ("handler", "debug"), session=True),
     Route("POST", "exact", "/api/diag", "_diag", ("handler", "debug"), session=True),
     Route("POST", "exact", "/api/reports", "_reports", ("handler", "space", "controller", "controller-read", "debug"), session=True),
     Route("POST", "prefix", "/api/phone", "_phone", ("handler", "admin", "node", "space"), session=("ask", "outcome", "use"),
@@ -8793,7 +8714,7 @@ class Handler(BaseHTTPRequestHandler):
             def read():
                 if time.time() - held["at"] >= 10:
                     held["at"] = time.time()
-                    r = nodes.log_read_named(self._principal(), "", nid, stream, 400, bool(settings.get("debug_mode")), person=True)
+                    r = nodes.log_read_named(self._principal(), nid, stream, 400)
                     if r.get("error"):
                         raise ValueError(r["error"])
                     held["text"] = str(r.get("out") or "")
@@ -9352,11 +9273,11 @@ class Handler(BaseHTTPRequestHandler):
         query KEYS only, never values: a project's name in a query is the
         one thing here that is somebody's."""
         who = self._who()
-        # A session's only with the diagnostics grant: the trace is every
-        # request the controller answered, every project's paths among them.
-        if not who or not (users.is_admin(who) or (who.get("session") and not self._diag_why())):
-            return self._json({"error": "the trace is for an administrator, or a session whose space "
-                                        "has the diagnostics grant (the Debug page)"}, 403)
+        # Never a session's: the trace is every request the controller
+        # answered, every project's paths among them.
+        if not who or who.get("session") or not users.is_admin(who):
+            return self._json({"error": DIAG_ELSEWHERE if (who or {}).get("session")
+                               else "the trace is for an administrator"}, 403)
         q = self._q()
         try:
             since = float((q.get("since") or ["0"])[0])
@@ -10893,11 +10814,7 @@ class Handler(BaseHTTPRequestHandler):
         # and applied by the store; the answer is the tab's next drawing.
         if self._refused("controller"):
             return
-        # The Debugging group (debug mode and what it opens) is the debug
-        # grant's, named only; only a change is asked.
         want = req.get("set") if isinstance(req.get("set"), dict) else {}
-        if any(k in DEBUG_SETTINGS and want[k] != settings.get(k) for k in want) and self._refused("debug"):
-            return
         # Finish on the setup page: the first node is the one step
         # that cannot wait, so it is checked here and not only on the page.
         # Maintenance mode is the owner's alone: an administrator who switched
@@ -10970,10 +10887,7 @@ class Handler(BaseHTTPRequestHandler):
         # Nobody may change a project they cannot see or have not taken on.
         if self._not_project(name):
             return
-        # The Debug page's grants alone ask the debug grant, never Spaces
-        # Write: an administrator grants a space's sessions its diagnostics
-        # without working on it.
-        if not prefs.debug_only(req) and self._readonly(name):
+        if self._readonly(name):
             return None
         for ask, changes, on, fits in prefs.SAVE_ASKS:
             if not changes(name, req):
@@ -13179,14 +13093,14 @@ class Handler(BaseHTTPRequestHandler):
             gone = sorted(str(n) for n in req.get("names") or [] if isinstance(n, str) and toolpacks.removed(n))
             if gone:
                 return self._json({"error": f"{', '.join(gone)} was removed from the Library: add it again to install it"}, 409)
-        # A shipped toolchain nobody has proven installs only where dev
-        # features are on: the Library does not list it elsewhere, and a
-        # name asked for by hand is refused in a sentence.
-        if req.get("action") == "install" and not settings.get("offer_unvetted"):
+        # A shipped toolchain nobody has proven is not installed: the Library
+        # does not list it, and a name asked for by hand is refused in a
+        # sentence.
+        if req.get("action") == "install":
             held = sorted(str(n) for n in req.get("names") or []
                           if isinstance(n, str) and n in toolchains.shipped_names() and n.replace(":", "-") in proofs.dev_only())
             if held:
-                return self._json({"error": f"{', '.join(held)} has not been proven on this release: it installs only with dev features on"}, 409)
+                return self._json({"error": f"{', '.join(held)} has not been proven on this release, so it is not installed"}, 409)
         # An agreement (Google's Android SDK terms, NVIDIA's CUDA license) is
         # a person's to accept, by name, before anything installs under it;
         # the page asks, and the acceptance is on the record.
@@ -13350,48 +13264,22 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(out, code)
 
     def _nodelog(self, req):
-        """A machine's own log, for a session that has been granted it.
-
-        Which node is ASKING is not taken from the request and never from the
-        session's environment: a node session's AERIE_NODE is a variable it can
-        set. It is the node of the session's own project, which the token
-        proves, by the same derivation the phone's ask uses, for the same
-        reason.
-        """
+        """A machine's own log, for a person whose role holds the Debug
+        grant. A session reads none (DIAG_ELSEWHERE)."""
         if NODES_DOWN:
             return self._nodes_down()
         who = self._who() or {}
-        proj = who.get("session") or field(req, "project")
-        if proj and not who.get("session") and not users.may_see(who, proj):
-            return self._json({"error": refusals.NO_SPACE}, 400)
-        asking = prefs.get(proj)["node"] if proj else ""
-        # The debug grant's, named only: the session's
-        # account, or the person asking, must hold it as well as the project
-        # its grant for the node.
         if who.get("session"):
-            me = users.account_of(who)
-            if me is who or users.may(me, "debug"):
-                return self._json({"error": "a machine's logs are for an account with the debug "
-                                            "grant, and this session's account has not got it: "
-                                            "a role with it is picked in their settings on the Users page"}, 403)
-        elif self._refused("debug"):
+            return self._json({"error": DIAG_ELSEWHERE}, 403)
+        if self._refused("debug"):
             return None
-        r = nodes.log_read_named(self._principal(), asking, field(req, "node"),
-                                 field(req, "stream"), req.get("lines"),
-                                 bool(settings.get("debug_mode")),
-                                 grants=prefs.get(proj)["log_from"] if proj else [],
-                                 project=proj)
-        # Redacted for a session, as the same text read through the Jobs
-        # API already is: a machine's journal names tokens as it goes.
-        if (self._who() or {}).get("session") and isinstance(r.get("out"), str):
-            r["out"] = diag.redact(r["out"])
+        r = nodes.log_read_named(self._principal(), field(req, "node"), field(req, "stream"), req.get("lines"))
         return self._result(r, 403)
 
     def _diag(self, req):
-        """The controller's diagnostics (diag.py). An administrator's, and a
-        session's only when the debug switch is on, its project's settings
-        grant it the diagnostics, and the session's account holds the debug
-        grant (_diag_why). POST, so each read is in the audit trail."""
+        """The controller's diagnostics (diag.py), for a person whose role
+        holds the Debug grant; a session reads none (_diag_why). POST, so
+        each read is in the audit trail."""
         if self._diag_refused():
             return None
         want = req.get("sections") if isinstance(req.get("sections"), list) else None
@@ -13406,17 +13294,7 @@ class Handler(BaseHTTPRequestHandler):
         see _diag. Asked, never written: _diag_refused writes it."""
         who = self._who() or {}
         if who.get("session"):
-            if not settings.get("debug_mode"):
-                return "debug mode is off, so the controller's diagnostics are not offered to any session"
-            me = users.account_of(who)
-            if me is who or users.may(me, "debug"):
-                return ("the controller's diagnostics are for an account with the debug grant, "
-                        "and this session's account has not got it: a role with it is given "
-                        "in their settings on the Users page")
-            if not prefs.get(who["session"])["diag"]:
-                return (f"{who['session']} has not been granted the controller's "
-                        "diagnostics: the Debug page grants them")
-            return ""
+            return DIAG_ELSEWHERE
         return users.may(who, "debug")
 
     def _diag_refused(self):
@@ -13486,8 +13364,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "deleting reports is a person's, from "
                                         "Controller settings"}, 403)
         # A person's are Controller settings' (reading them its read, deleting
-        # its write); only a session reading them is debug's:
-        # debug mode, the debug grant and its project's grant.
+        # its write); a session reads none (DIAG_ELSEWHERE).
         if not sess:
             if self._refused("controller" if act in ("clear", "delete") else "controller-read"):
                 return None
@@ -14016,19 +13893,19 @@ class Handler(BaseHTTPRequestHandler):
         # containers there, as their own pages ask: each deployed or not,
         # its page what Open on Installed leads to. Each one's grant is
         # services.py's table's, asked of this node.
-        # (a service nobody has proven is offered only where dev features are on)
+        # (a service nobody has proven is not offered)
         # A pack whose recipe was removed and that no node holds any more goes for good.
         if toolpacks.purge(toolchains.installed_where):
             toolchains.refresh_packs()
         own = services.rows(nid, lambda grant: not users.may_node(who, grant, nid),
-                            held=() if settings.get("offer_unvetted") else proofs.dev_only()) if n else []
+                            held=proofs.dev_only()) if n else []
         pack_values = {name: packconfig.get(nid, name, fields) for name, fields in toolpacks.configs().items()} if n and not users.may_node(who, "configure", nid) else {}
         # ...and this person's own, where they work on the node.
         yours_ok = bool(n) and self._works_on_node(who, nid) and bool(users.uid_of(who))
         pack_mine = {name: packconfig.get_mine(nid, name, fields, users.uid_of(who)) for name, fields in toolpacks.configs().items()
                      if packconfig.person_fields(fields)} if yours_ok else {}
         rows = library.rows(tc, napps, cat.get("index"), apps.view(), own, pack_values, pack_mine,
-                            held=() if settings.get("offer_unvetted") else proofs.dev_only(),
+                            held=proofs.dev_only(),
                             own_skills=skillsshipped.said())
         # A hosting-only node runs services and apps alone: what a
         # space builds with is not offered there, its counts and chips with it.
@@ -14075,8 +13952,6 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"node": nid, "name": tc.get("name") or (n or {}).get("name") or "", "live": bool(tc.get("live", (n or {}).get("live"))),
                            "rows": rows, **look, **({"host_only": True} if host else {}),
                            "job": tc.get("job") or {"running": False}, "catalog_error": cat.get("error", ""),
-                           # An index read under this install's test key: said over the packs to whoever reads the Library.
-                           **({"catalog_test": True} if (cat.get("index") or {}).get("test") else {}),
                            # With no app kept and no index read, the Apps say so in a line.
                            "apps_note": library.apps_note(napps, cat.get("index")) if may_apps else "",
                            "agents_note": agents_said,
@@ -16011,8 +15886,6 @@ def wire():
                          project_nodes=lambda: {p: (pr.get("node") or "") for p, pr in prefs.all_projects().items()},
                          workspace=WORKSPACE)
     catalogindex.configure(state=STATE, write_json=write_json)
-    give(catalogindex, test_keys=catalog_test_keys)
-    give(settings, released=workspace.release_signed)
     catalogrows.configure(state=STATE, write_json=write_json, audit=lambda *a: db.audit(*a))   # db is imported below
     toolpacks.configure(state=STATE, write_json=write_json,
                         unpack=lambda aid, dest: projects.unpack_archive(aid, dest))
@@ -16030,8 +15903,6 @@ def wire():
     # A sideloaded pack's coding agent is offered where this install says so.
     # (Asked for the first time before the settings are loaded, further down.)
     give(toolpacks, sideload_agents=lambda: bool("settings" in globals() and settings.get("sideload_agents")))
-    # A pack with no repository behind it (pasted, uploaded) is a dev feature.
-    give(toolpacks, made_here=lambda: bool("settings" in globals() and settings.get("offer_unvetted")))
     give(toolchains, packs_rows=toolpacks.recipes, packs_changed=prefs.retable)
     toolchains.refresh_packs()
     # ...and what the last check found is read against the catalog with
@@ -16064,13 +15935,9 @@ def wire():
     # identity lands.
     settings.configure(write_json=write_json, state=STATE)
     give(settings, forget_runners=lambda: runners.reset())
-    # What may be offered: the catalogs gate their unvetted entries on this
-    # one switch, read live so a save takes at once.
-    give(forges, unvetted_ok=lambda: bool(settings.get("offer_unvetted")))
-    # ...and the same switch says whether a catalog entry with no proof is
-    # listed here at all (packformat.taken): a tool reads a whole index, a
-    # controller lists what is proven unless its dev features are on.
-    give(packformat, unproven_ok=lambda: bool(settings.get("offer_unvetted")))
+    # A catalog entry with no proof is not listed here (packformat.taken):
+    # a tool reads a whole index, a controller lists what is proven.
+    give(packformat, unproven_ok=lambda: False)
     bugs.configure(write_json=write_json, state=STATE, tell=notify.tell,
                    tmux_name=tmux_name, workspace=WORKSPACE, actor=writer_name,
                    releases=lambda p: roadmap.releases(p),
@@ -16187,21 +16054,11 @@ def wire():
     # On boot, because that is when a generation was just rotated in and the oldest
     # one fell off the end of the policy; then every hour (log_sweep_loop below).
     logs.prune()
-    # Debug and dev options only on a controller started with DEBUG_MODE=1; at a
-    # start without it every one of them is put back off, so turning it on
-    # again starts from nothing granted.
-    if not settings.debug_available():
-        try:
-            if settings.reset_debug() | bool(prefs.reset_debug()):
-                print("dashboard: DEBUG_MODE is not 1, so every debug and dev option was turned off", flush=True)
-        except Exception as e:                                # noqa: BLE001 (a start must not fail on this)
-            print(f"dashboard: debug options not reset: {e}", flush=True)
-    else:
-        try:
-            if settings.boot_channel():
-                print("dashboard: the boot asked for the dev channel: the dev switch is on and updates follow the pre-releases", flush=True)
-        except Exception as e:                                # noqa: BLE001
-            print(f"dashboard: the boot's channel not taken: {e}", flush=True)
+    try:
+        if settings.boot_channel():
+            print("dashboard: the boot asked for the dev channel: updates follow the pre-releases", flush=True)
+    except Exception as e:                                # noqa: BLE001 (a start must not fail on this)
+        print(f"dashboard: the boot's channel not taken: {e}", flush=True)
     # The briefing reads a project's own settings for its "While tests run"
     # section (what a change asked for during a run does); prefs is imported
     # after preamble is configured, so it is handed over here.
@@ -16416,7 +16273,7 @@ def wire():
     prefs.configure_dialog(WORKSPACE=WORKSPACE, pin_instances=devapp.pin_to_current_node,
                            end_agents=end_agents, net_nudge=net_nudge,
                            node_of=nodes.node, host_only=nodes.host_only, nodes_up=lambda: not NODES_DOWN,
-                           debug_available=settings.debug_available, held_changed=wssync.held_changed)
+                           held_changed=wssync.held_changed)
     mfa.configure(STATE=STATE, seal=signing.seal, unseal=signing.unseal,
                   sealing=lambda: signing.MASTER is not None)
     try:
@@ -16640,9 +16497,7 @@ def wire():
          mint=users.mint_session)
     give(claudegrant, home_for=home_for)
     channel.configure(home_for=home_for)
-    give(channel,
-         sessions_seen=guards_watch,
-         unvetted_ok=lambda: bool(settings.get("offer_unvetted")))   # read by the apps the dev switch offers
+    give(channel, sessions_seen=guards_watch)
     # A signing is a job on the project's node, of a build in its dist/.
     give(signing,
          ask_sign=phone.ask_sign, ask_keys=phone.ask_keys, owner_of=membership.owner_of, owner_name=membership.owner_name,
@@ -16666,7 +16521,6 @@ def wire():
          keymaker=signing.change,
          release_signer=releasesign.sign_now)
     give(artifacts, sign_routes=signing.routes_held)
-    give(vmtemplate, unvetted_ok=forges.unvetted_ok)   # the same switch
     # The Nodes tab's verbs are nodes.verb's, and these are what they compose
     # with (a runner's forge and token, a daemon probe, Claude Code's update).
     nodes.configure_verbs(vmtemplate=vmtemplate, forges=forges, devapp=devapp,
@@ -16864,11 +16718,8 @@ def wire():
                            window=lambda: (str(settings.get("update_window") or ""), int(settings.get("update_hour") or 4)),
                            apply=lambda v: _update_in_window(v), waiting=_slot_waits,
                            # The release channel: the one picked, else a dev build
-                           # follows the dev builds; debug mode alone picks a version, and
-                           # sees the drafts with AerieOS's own repository's token.
+                           # follows the dev builds.
                            channel=lambda: settings.channel_picked() or ("dev" if "-dev." in (image_stamp().get("version") or "") else "normal"),
-                           debug=settings.debug_available,
-                           draft_token=lambda: _own_repo_token(),
                            # An update this install went back from: the installer's
                            # note of it, AerieOS's own word, and the release its last update named.
                            went_back=count.went_back, fell_back=lambda: str(_own_os().get("fell_back") or ""),
@@ -16888,7 +16739,6 @@ def wire():
                      run={**({"release": lambda: (releasecheck.check(), checks.stamp("release"))} if BARE_METAL else {}),
                           "images": imagecheck.check,
                           "catalog": lambda: toolchains.start_job("check", [p["name"] for p in toolchains.TOOLCHAINS], auto=True)})
-    give(nodes, draft_update=_draft_update)
     # What an earlier draft update fetched: the slot has taken it by now.
     shutil.rmtree(Path(STATE) / "os-draft", ignore_errors=True)
     give(nodes, keep_versions=lambda: int(settings.get("os_keep") or 0))
@@ -16955,7 +16805,6 @@ def wire():
     apps.configure(state=STATE, version=lambda: image_stamp().get("version") or "",
                    setting=settings.get, write_json=write_json, audit=db.audit,
                    container=lambda: not BARE_METAL, registry_digest=imagecheck.remote_digest)
-    give(apps, unvetted_ok=channel.unvetted_ok)   # an app marked dev is offered with dev features on alone
 
 
 def main():

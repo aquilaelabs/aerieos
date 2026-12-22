@@ -70,11 +70,8 @@ ok(await page.evaluate(async () => {
   const gone = !document.querySelector(pack);
   lib = {...lib, catalog_error: 'no index'}; readMoved('library'); drawPanes(); await drawn(() => document.querySelector(pack + ' .hint'));
   const said = /no index/.test(document.querySelector(pack)?.textContent || '');
-  // ...and an index read under the install's test key is said there too.
-  lib = {...lib, catalog_error: '', catalog_test: true}; readMoved('library'); drawPanes(); await drawn(() => document.querySelector(pack + ' [data-libtest]'));
-  const test = /test catalog, signed with this install's test key and not the maintainers'/.test(document.querySelector(pack + ' [data-libtest]')?.textContent || '');
   lib = keep; readMoved('library'); drawPanes();
-  return gone && said && test;
+  return gone && said;
 }), 'with no tool pack the Tool packs shelf is not drawn, and the catalog\'s trouble is still said where it would be, a test catalog in use included');
 const shape = ALL.map(r => [r.kind, r.tier, typeof r.label, typeof r.about, typeof r.installed, typeof r.verb]);
 ok(shape.length > 0 && shape.every(([k, t, l, a, i, v]) => KINDS.includes(k)
@@ -283,23 +280,16 @@ if (HERE.some(r => r.update || r.repin)){
 } else ok(!(await page.$('.doc .librarytab [data-libkind="update"]')), 'no update due here, so no Updates chip');
 
 // ---- an entry nobody has proven ---------------------------------------
-// The server lists one only where dev features are on (packformat.taken,
-// unit/test_catalog_proofs.py holds the choice); the page marks it on its
-// card and says what is not proven in its Details. One that is proven
-// carries neither.
-await section("an unproven entry says so on its card and in its Details", async () => {
+// The server lists none (packformat.taken, unit/test_catalog_proofs.py),
+// so no card or Details carries a word for one.
+await section("no card says unproven", async () => {
   const said = await page.evaluate(() => {
-    const r = (lib.rows || lib.shelves?.flatMap(sh => sh.rows || []) || []).find(x => x.kind === 'toolchain') || { kind: 'toolchain', name: 'walked', label: 'Walked', tier: 'official', maker: 'Somebody' };
+    const r = (lib.rows || lib.shelves?.flatMap(sh => sh.rows || []) || []).find(x => x.kind === 'toolchain') || { kind: 'toolchain', name: 'walked', label: 'Walked', tier: 'official', maker: 'Somebody', version: '1.0' };
     const read = html => { const d = document.createElement('div'); d.innerHTML = html; return d; };
-    const pills = x => [...read(libPills(x)).querySelectorAll('.pill')].map(p => ({ text: p.textContent.trim(), warn: p.classList.contains('warn'), title: p.title }));
-    const lines = x => [...read(libDetail(x)).querySelectorAll('.sub.warn')].map(e => e.textContent.trim());
-    return { marked: pills({ ...r, unproven: true }).filter(p => p.text === 'unproven'), plain: pills({ ...r, unproven: false }).filter(p => p.text === 'unproven').length,
-             detail: lines({ ...r, unproven: true }).filter(t => /No proof is recorded/.test(t)), none: lines({ ...r, unproven: false }).filter(t => /No proof is recorded/.test(t)).length };
+    return { pills: [...read(libPills({ ...r, unproven: true })).querySelectorAll('.pill')].filter(p => /unproven|^dev$/.test(p.textContent.trim())).length,
+             lines: [...read(libDetail({ ...r, unproven: true })).querySelectorAll('.sub.warn')].filter(e => /No proof is recorded/.test(e.textContent)).length };
   });
-  ok(said.marked.length === 1 && said.marked[0].warn && /only an install with dev features on lists it/.test(said.marked[0].title) && said.plain === 0,
-     `the card of an entry with no proof carries one warn pill, unproven, that says who is shown it, and a proven one's carries none (${JSON.stringify(said.marked)}; ${said.plain})`);
-  ok(said.detail.length === 1 && /dev features on/.test(said.detail[0]) && /stays on the last proven version, or does not list it/.test(said.detail[0]) && said.none === 0,
-     `...and its Details say what is not proven and what an install without dev features gets (${said.detail[0] || ''}; ${said.none})`);
+  ok(said.pills === 0 && said.lines === 0, `a card carries no unproven or dev pill and its Details no line for one (${JSON.stringify(said)})`);
 });
 
 // ---- Details opens the entry's own page ------------------------------

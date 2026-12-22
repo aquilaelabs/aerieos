@@ -2097,12 +2097,10 @@ print(json.dumps(sorted(os.listdir(d))))
          '...and this container\'s into everybody else\'s');
       // A session is of a coding agent the node's store holds: the one this
       // release carries that the harness stands in for is installed for
-      // this check by the job every pack is, and taken away after it. It is
-      // one no walk has proven, so the install offers it with dev features on.
+      // this check by the job every pack is, and taken away after it.
       const none = await term('claude:alpha');
       ok(none.status === 409 && /is not installed on agentbox: the Library installs it/.test(none.body),
          `a session of an agent the node does not hold is refused, saying where it is installed (${none.status}: ${none.body.slice(0, 120)})`);
-      await api('/api/settings', { set: { offer_unvetted: true } });
       const put = await api('/api/agents', { action: 'install', node: minted.id, agent: 'grok' });
       const putEnd = put.job ? await jobEnd(put.job, { ms: 180000, step: 300 }) : null;
       await until(async () => (await nodeById(minted.id))?.reported?.toolchain_versions?.grok || null, 60000, 500);
@@ -2112,7 +2110,6 @@ print(json.dumps(sorted(os.listdir(d))))
       const took = await api('/api/agents', { action: 'remove', node: minted.id, agent: 'grok' });
       if (took.job) await jobEnd(took.job, { ms: 120000, step: 300 });
       await until(async () => !(await nodeById(minted.id))?.reported?.toolchain_versions?.grok, 60000, 500);
-      await api('/api/settings', { set: { offer_unvetted: false } });
       // A project shell, opened on agentbox and typed into: bb-tty there has
       // the account, its name, that it is the owner and a session token, so
       // bb in that shell reaches the notebook with it, and the node's role
@@ -3175,7 +3172,7 @@ print(json.dumps(tc._node_errors("j_x", ["graphics"], "install")))`], { input: l
   {
     const nid = minted.id;
     const uid = JSON.parse(readFileSync(`${DIR}/state/users.json`, 'utf8')).users.test.uid;
-    // The developer's own: a folder of files, as somebody would upload it.
+    // The developer's own: a folder of files in a repository of its own.
     const HERON = { name: 'heron', label: 'Heron', about: 'A coding agent somebody packed.', format: 5, framework: '5.5',
       platforms: ['linux/amd64', 'linux/arm64'], terms: [],
       install: { fetch: [], steps: [['sh', '{dir}/install.sh']] }, layout: { bin: ['bin'], tool: 'bin/heron' },
@@ -3202,15 +3199,17 @@ cp "$dir/heron.sh" "$dir/bin/heron"
 chmod 0755 "$dir/bin/heron"
 echo "Heron CLI is at $dir/bin/heron"
 `, { mode: 0o755 });
-    execFileSync('tar', ['-czf', `${DIR}/heronpack.tgz`, '-C', `${DIR}/heronpack`, 'heron']);
-    // An uploaded pack has no repository behind it, which dev features allow.
-    await api('/api/settings', { set: { offer_unvetted: true } });
-    const sent = await (await fetch(URL.replace(/\/$/, '') + '/api/upload-archive?name=heronpack.tgz', { method: 'POST',
-      headers: { ...OWNER, 'Content-Type': 'application/octet-stream' }, body: readFileSync(`${DIR}/heronpack.tgz`) })).json();
-    const seen = sent.id ? await api('/api/toolpacks', { action: 'preview', archive: sent.id }) : sent;
-    const kept = seen.staged ? await api('/api/toolpacks', { action: 'add', staged: seen.staged }) : seen;
+    // A pack comes from a repository: its folder committed, and looked at
+    // and kept at that commit.
+    const hgit = (...a) => execFileSync('git', ['-C', src, '-c', 'user.name=heron', '-c', 'user.email=heron@example.invalid', ...a], { encoding: 'utf8' }).trim();
+    hgit('init', '-q');
+    hgit('add', '-A');
+    hgit('commit', '-q', '-m', 'heron as packed');
+    const heronAt = { url: `file://${src}`, commit: hgit('rev-parse', 'HEAD') };
+    const seen = await api('/api/toolpacks', { action: 'preview', ...heronAt });
+    const kept = seen.error ? seen : await api('/api/toolpacks', { action: 'add', ...heronAt });
     ok(!kept.error && seen.manifest?.kind === 'agent',
-       `a developer's own pack with an agent block, uploaded with its files, is kept as a coding agent (${kept.error || seen.manifest?.kind})`);
+       `a developer's own pack with an agent block, added from its repository with its files, is kept as a coding agent (${kept.error || seen.manifest?.kind})`);
     // A pack added here is offered to sessions once the install says so.
     await api('/api/settings', { set: { sideload_agents: true } });
     await api('/api/prefs', { project: 'beta', node: nid });
@@ -3346,7 +3345,7 @@ echo "Heron CLI is at $dir/bin/heron"
        `the node's toolchain read carries no coding agent among the machine's rows (${(tc.machine || []).map(m => m.name).join(', ')})`);
     await api('/api/prefs', { project: 'beta', node: '' });
     const off = await api('/api/toolpacks', { action: 'remove', name: 'heron' });
-    await api('/api/settings', { set: { sideload_agents: false, offer_unvetted: false } });
+    await api('/api/settings', { set: { sideload_agents: false } });
     ok(!off.error && !(await table()).some(x => x.id === 'heron'),
        `the developer's pack taken away, it is no agent a session may start (${off.error || 'removed'})`);
   }

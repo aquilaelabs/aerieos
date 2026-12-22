@@ -1,7 +1,7 @@
 """A carried coding agent is proven by a walk of its own folder as it
 stands: a result for another copy, an edited manifest or a walk that
-missed a step proves nothing; one named as unproven is kept only where
-dev features are on; and a release is refused while one is neither."""
+missed a step proves nothing; one named as unproven is not offered; and a
+release is refused while one is neither."""
 import datetime
 import json
 import os

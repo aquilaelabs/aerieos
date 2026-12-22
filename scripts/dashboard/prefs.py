@@ -210,7 +210,7 @@ def configure(*, write_json, state):
 # session enters into its notebook) stays the repository's.
 GROUP_FIELDS = ("node", "nodes", "hosts", "reads", "sees", "reaches", "tc_off", "packs_on", "test_node",
                 "agents_off", "agent_default", "agent_slots", "gitpol", "forgepol", "devbuild", "makevms", "vm_caps", "installpacks",
-                "kube", "schedules", "test_change", "gpu", "report", "sign", "keys", "release", "log_from", "diag")
+                "kube", "schedules", "test_change", "gpu", "report", "sign", "keys", "release")
 # The dials a repository may set apart from its project: only those that
 # act on the repository itself (its tree, its git host, its releases and
 # version), since a session runs in the space and works in every one of its
@@ -707,36 +707,11 @@ def _clean(rec):
             # How many dev builds of each kind the Artifacts tab keeps in
             # dist/ before it removes the older; 0 keeps them all.
             "dev_keep": _dev_keep(rec.get("dev_keep")),
-            # What this project's sessions may read for debugging, by an
-            # administrator's grant: the machine logs
-            # of these nodes, and the controller's diagnostics. Per project,
-            # not per node: a node's tick reached every project on it.
-            "log_from": _log_from(rec),
-            "diag": rec.get("diag") is True,
             # Gradle builds on the node's own disk rather than the projects
             # share: a build folder emptied on NFS while the daemon
             # holds a file in it keeps a .nfs file and will not go. On unless
             # the project says otherwise.
             "build_local": rec.get("build_local") is not False}
-
-
-def _log_from(rec):
-    """The node ids this project's sessions may read machine logs from."""
-    got = rec.get("log_from") if isinstance(rec.get("log_from"), list) else []
-    out = []
-    for n in got:
-        n = str(n or "")[:40]
-        if n and n not in out:
-            out.append(n)
-    return out[:32]
-
-
-def debug_changed(project, req):
-    """Whether the dialog's debug grants differ from the stored ones: the
-    dialog sends every field on every save, and only a change is gated."""
-    cur = get(project) or {}
-    return (("log_from" in req and _log_from({"log_from": req.get("log_from")}) != cur.get("log_from"))
-            or ("diag" in req and (req.get("diag") is True) != cur.get("diag")))
 
 
 CAPTURE_DAYS = 7
@@ -1145,7 +1120,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
               devbuild=None, tests_in=None, test_node=None, report=None, workspace=None, sign=None, keys=None,
               test_change=None, capture_days=None, reads=None, sees=None, gpu=None, dev_keep=None,
               snapshot_days=None, release_gate=None, files_table=None, files=None,
-              release=None, log_from=None, diag=None, build_local=None, reaches=None, hosts=None,
+              release=None, build_local=None, reaches=None, hosts=None,
               tc_off=None, packs_on=None, makevms=None, kube=None, vm_caps=None, installpacks=None, schedules=None, agents_off=None,
               agent_default=None, agent_slots=None, overrides=None):
     """Change any of one project's settings; None leaves it, "" clears it.
@@ -1394,10 +1369,6 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
             cur["hosts"] = _hosts_of({"hosts": hosts if isinstance(hosts, list) else str(hosts).split(",")})
         if hosts_off is not None:
             cur["hosts_off"] = _hosts_of({"hosts": hosts_off if isinstance(hosts_off, list) else str(hosts_off).split(",")})
-        if log_from is not None:
-            cur["log_from"] = _log_from({"log_from": log_from})
-        if diag is not None:
-            cur["diag"] = diag is True
         if build_local is not None:
             cur["build_local"] = build_local is not False
         # An empty pair is removed rather than stored: the file then says only
@@ -1406,7 +1377,6 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
         if (cur["node"] or cur["hosts"] or cur["hosts_off"] or cur["reads"] or cur["sees"] or cur["reaches"]
                 or cur["tc_off"] or cur["packs_on"] or cur["agents_off"] or cur["agent_default"] not in ("", agents.default_id())
                 or cur["agent_slots"] != AGENT_SLOTS
-                or cur["log_from"] or cur["diag"]
                 or not cur["build_local"]
                 or cur["build"] or cur["test"] or cur["outputs"]
                 or any(v != "auto" for v in cur["gate"].values())
@@ -1491,21 +1461,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
     return {"ok": True, "project": project} | cur
 
 
-def reset_debug():
-    """Every project's Debug grants (machine logs, the diagnostics) taken
-    off, on a controller started without DEBUG_MODE=1 (settings.reset_debug).
-    How many projects had any."""
-    n = 0
-    with _lock:
-        d = _load()
-        for rec in d["projects"].values():
-            if isinstance(rec, dict) and (rec.get("log_from") or rec.get("diag")):
-                rec.pop("log_from", None)
-                rec.pop("diag", None)
-                n += 1
-        if n:
-            write_json(FILE, d)
-    return n
+
 
 
 def forget(project):
@@ -1562,12 +1518,10 @@ end_agents = None
 net_nudge = None
 # ...and what its asks and refusals read: a node's row and whether it only
 # hosts (nodes.node, nodes.host_only), whether the node store opened,
-# whether debug mode can be on at all (settings.debug_available), and the
-# synced nodes told that a space's node set moved (wssync.held_changed).
+# and the synced nodes told that a space's node set moved (wssync.held_changed).
 node_of = None
 host_only = None
 nodes_up = None
-debug_available = None
 held_changed = None
 
 
@@ -1601,8 +1555,7 @@ def project_changes(name, req):
         if k in YOURS or k in ("project", "restart"):
             continue
         if k not in cur:
-            # A field the record does not keep under that name (diag,
-            # log_from and the like are kept; anything else is a change).
+            # A field the record does not keep under that name is a change.
             out.append(k)
             continue
         c = cur[k]
@@ -1634,9 +1587,7 @@ def project_changes(name, req):
 OWNER_ONLY = "which other spaces a space's sessions may read is set by AerieOS's owner alone"
 
 
-def debug_only(req):
-    """A save from the Debug page: its grants and nothing else."""
-    return set(req) <= {"project", "diag", "log_from"}
+
 
 
 def _nodes_sent(name, req):
@@ -1728,14 +1679,6 @@ def _reaches_fit(name, req):
     return None
 
 
-def _debug_fit(name, req):
-    # Granted only where debug mode can be on at all (DEBUG_MODE=1); a
-    # grant taken off is always allowed.
-    if not debug_available() and (req.get("diag") is True or req.get("log_from")):
-        return {"error": "the debug options are not available on this controller"}, 403
-    return None
-
-
 def _dial_change(key):
     return lambda name, req: req.get(key) is not None and str(req.get(key)) != get(name)[key]
 
@@ -1765,10 +1708,6 @@ SAVE_ASKS = (
     # The addresses its sessions may still reach where the node filters
     # their network: a hole in a shared node's firewall.
     ("nodes-write", _reaches_change, None, _reaches_fit),
-    # What its sessions may read for debugging (the machine logs of named
-    # nodes, the controller's diagnostics): the debug grant's.
-    ("", debug_changed, None, _debug_fit),
-    ("debug", debug_changed, None, None),
     # The dial that hands a session this space's container: it lets a
     # session create one and set its env, which is Docker configuration.
     ("docker-write", _dial_change("devbuild"), None, None),
@@ -1842,7 +1781,6 @@ def dialog_save(name, req, uid):
                   tc_off=req.get("tc_off"), packs_on=req.get("packs_on"),
                   agents_off=req.get("agents_off"), agent_default=req.get("agent_default"),
                   agent_slots=req.get("agent_slots"),
-                  log_from=req.get("log_from"), diag=req.get("diag") if isinstance(req.get("diag"), bool) else None,
                   build_local=req.get("build_local") if isinstance(req.get("build_local"), bool) else None,
                   workspace=WORKSPACE)
     # ...and what is the ASKING ACCOUNT's rather than the project's: the

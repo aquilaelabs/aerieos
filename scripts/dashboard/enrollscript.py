@@ -134,14 +134,14 @@ def check(answers, again=False):
         return {"error": "the controller's address is a URL the node dials, like http://192.168.1.10:7680"}
     out = {"reach": reach, "controller": url, "sessions": answers.get("sessions") is not False}
     # The machine's system: the built script carries that system's
-    # provisioner family and refuses another machine by name. Vetted ones,
-    # or any with dev features on; an unknown one is said back.
+    # provisioner family and refuses another machine by name. A vetted
+    # one; an unknown one is said back.
     import systems
     sid = str(answers.get("system") or systems.DEFAULT)
     if not systems.get(sid):
         return {"error": f"no such system: {sid}; one of {', '.join(x['id'] for x in systems.SYSTEMS)}"}
     if not systems.allowed(sid):
-        return {"error": f"{systems.get(sid)['name']} has not been walked on a node yet: it is offered behind Offer dev features (Settings), tagged dev"}
+        return {"error": f"{systems.get(sid)['name']} has not been walked on a node yet, so it is not offered"}
     out["system"] = sid
     # A door in for SSH: which recipe, its name, and its secret.
     door = str(answers.get("door") or "")
@@ -251,10 +251,9 @@ def build(ans, *, name, user, token, expires, provisioner, family=b"", again=Fal
             flags.append("--door-close22")
     if ans.get("firewall"):
         flags.append("--firewall")
-    # A system not walked yet, picked under Offer dev features: its family
-    # may be one the provisioner has never run on, which it refuses without
-    # --dev, and the script stopped there having changed nothing
-    # (Arch).
+    # A system not walked yet: its family may be one the provisioner has
+    # never run on, which it refuses without --dev, and the script stopped
+    # there having changed nothing (Arch).
     import systems
     if not (systems.get(ans.get("system") or "") or {}).get("vetted"):
         flags.append("--dev")

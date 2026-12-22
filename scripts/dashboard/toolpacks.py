@@ -1626,7 +1626,7 @@ def stage(text=None, archive="", shipped=()):
     files checked and held for Add, as {staged, manifest, guidance, files},
     or {error}. Nothing is kept as a pack until somebody presses Add."""
     # A pack is added from a repository: one with no repository behind it
-    # (pasted or uploaded) is kept only where dev features are on.
+    # (pasted or uploaded) is not kept.
     if not made_here():
         return {"error": "a pack is added from a repository here: put its files in one and give its address"}
     _staging().mkdir(parents=True, exist_ok=True)
@@ -2444,7 +2444,7 @@ def recipe(rec):
 # to; never, for a reader with no settings.
 sideload_agents = lambda: False    # noqa: E731
 # Whether a pack may be made here from a paste or an upload, with no
-# repository behind it (server.py: where dev features are on).
+# repository behind it: no.
 made_here = lambda: False    # noqa: E731
 
 

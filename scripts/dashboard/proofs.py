@@ -7,9 +7,8 @@ config/proofs/NAME.json is the walk's own result file
 (tools/proof/service-walk.sh), held to the
 folder by its digest, so a manifest edited after its walk is unproven
 again. One nobody has proven is named in config/proofs/carried.json with
-the reason, and is then offered only on an install whose dev features are
-on: every other install stays on the copy it holds, and a new one lists
-none. A release is cut only when each carried pack is one or the other
+the reason, and is then not offered: an install stays on the copy it
+holds, and a new one lists none. A release is cut only when each carried pack is one or the other
 (version.unproven_carried, the release rule `proofs`).
 
 Stdlib only, and nothing here has an effect: the server asks which names
@@ -63,8 +62,8 @@ def said(proofs=DIR):
 
 
 def dev_only(proofs=DIR):
-    """The carried packs and recipes nobody has proven, by name: offered
-    only where dev features are on."""
+    """The carried packs and recipes nobody has proven, by name: not
+    offered."""
     return frozenset(said(proofs).get("unproven") or ())
 
 

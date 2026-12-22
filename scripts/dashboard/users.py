@@ -865,7 +865,7 @@ def may(u, action, project=None):
             "docker-write": ("starting and stopping containers", "you can see what is running and open it"),
             "docker-any": ("changing a container of no space", "it is nobody's to answer for but the whole controller's"),
             "toolchains-write": ("installing on a node", "these are gigabytes on shared disk"),
-            "debug": ("the debug options", ""),
+            "debug": ("reading a machine's logs and the controller's diagnostics", ""),
             "ftp": ("setting up file access over FTP", "it hands the space's files to a server on the network"),
         }[action]
         return f"{what} {_needs(action, project)}" + (f" ({why})" if why else "")

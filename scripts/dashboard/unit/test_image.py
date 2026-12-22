@@ -665,10 +665,10 @@ class Workflow(unittest.TestCase):
             self.assertEqual(who(state), "the day the slot was written")
             self.assertEqual(len([x for x in os.listdir(os.path.join(d, "work")) if x.startswith("rolled-back-")]), 1)
 
-    def test_the_boots_own_settings_reach_the_controller_from_the_esp_and_the_command_line(self):
-        # aerieos.env on the ESP and aerieos.debug=1 on
-        # the command line land in /run/aerieos-os/env, a short list of
-        # names only, which the controller's unit reads if it is there.
+    def test_the_boots_own_settings_reach_the_controller_from_the_esp(self):
+        # aerieos.env on the ESP lands in /run/aerieos-os/env, a short list
+        # of names only, which the controller's unit reads if it is there;
+        # nothing on the command line switches anything on.
         tool = os.path.join(EXTRA, "usr", "lib", "aerieos-os", "env")
         with tempfile.TemporaryDirectory() as d:
             esp = os.path.join(d, "esp"); os.makedirs(esp)
@@ -678,7 +678,7 @@ class Workflow(unittest.TestCase):
             r = sh(f"bash {tool}", {"AERIE_ESP": esp, "AERIE_OS_RUN": run, "AERIE_CMDLINE": c})
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(open(os.path.join(run, "env")).read().splitlines(), ["TZ=Europe/Paris", "AERIE_RELEASE_LINE=0.9", "AERIE_RELEASE_CHANNEL=dev"],
-                             "the file's own DEBUG_MODE is never taken: whoever holds the stick can write it")
+                             "a name off the list is never taken: whoever holds the stick can write the file")
             self.assertEqual(open(os.path.join(run, "net")).read(), "", "a stick that names no network settings")
             with open(os.path.join(esp, "aerieos.env"), "a") as f:
                 f.write("AERIE_HOSTNAME=tower\nAERIE_NET_ADDRESS=192.0.2.20\nAERIE_NET_DNS=1.1.1.1,9.9.9.9;x\n")
@@ -688,10 +688,7 @@ class Workflow(unittest.TestCase):
             os.unlink(os.path.join(esp, "aerieos.env"))
             open(c, "w").write("aerieslot=a aerieos.debug=1\n")
             sh(f"bash {tool}", {"AERIE_ESP": esp, "AERIE_OS_RUN": run, "AERIE_CMDLINE": c})
-            self.assertEqual(open(os.path.join(run, "env")).read().splitlines(), ["DEBUG_MODE=1"])
-            open(c, "w").write("aerieslot=a\n")
-            sh(f"bash {tool}", {"AERIE_ESP": esp, "AERIE_OS_RUN": run, "AERIE_CMDLINE": c})
-            self.assertEqual(open(os.path.join(run, "env")).read(), "", "off at a start that did not ask")
+            self.assertEqual(open(os.path.join(run, "env")).read(), "", "a word on the command line switches nothing on")
         # ...and the stick is laid with the file at its fixed 4 KiB behind
         # the marker the stick maker writes --set into.
         lay = read(IMG, "lay-disk")

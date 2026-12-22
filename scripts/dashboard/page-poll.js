@@ -306,9 +306,6 @@ async function refresh(){
     // is shown only when it says something the title does not (the server
     // says which, host_is_name).
     setText($("host"), state.host_is_name ? "" : state.host || "");
-    // The word that tells two dashboards apart: on when dev features, the
-    // ones not yet vetted, are offered here, which production never has.
-    setHidden($("devtag"), !state.settings?.settings?.offer_unvetted?.value);
     drawSetup();
     setText($("uptime"), "up " + shortUptime(state.uptime));
     settingsPaintFacts();

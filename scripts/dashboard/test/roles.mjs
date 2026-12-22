@@ -123,13 +123,12 @@ for (const who of CAST) {
 
   // Settings that are not theirs: refused, with a reason, and nothing moved.
   // A real change: the value flipped from what it is now.
-  const was = !!(await api(page, '/api/settings')).settings?.offer_unvetted?.value;
-  const ctl = await api(page, '/api/settings', { set: { offer_unvetted: !was } });
+  const was = !!(await api(page, '/api/settings')).settings?.count_install?.value;
+  const ctl = await api(page, '/api/settings', { set: { count_install: !was } });
   if (who.role === 'owner' || isAdmin) {
-    // Admin is built in with everything the owner may do,
-    // the debug settings included.
+    // Admin is built in with everything the owner may do.
     ok(ctl.status === 200, `${tag} changes a controller setting (${ctl.status})`);
-    await api(page, '/api/settings', { set: { offer_unvetted: was } });
+    await api(page, '/api/settings', { set: { count_install: was } });
   } else {
     ok(ctl.status === 403, `${tag} is refused the controller's settings (${ctl.status})`);
     for (const [path, body] of [['/api/users', { action: 'add', name: 'x.nope', password: 'nopenope1', role: 'user' }],

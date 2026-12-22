@@ -544,12 +544,8 @@ function tpCatalogLine(f){
   return `<div class="field"><div class="sub">From the vetted catalog: <b>${esc(f.catalog.name)}</b> at <code>${esc(f.catalog.url)}</code>, commit ${esc(f.catalog.commit.slice(0, 12))}, its archive checked against the catalog's sha256 on the way in.</div></div>`;
 }
 function tpFromCells(f, here){
-  // A pack comes from a repository; one pasted or uploaded, with none
-  // behind it, is offered where dev features are on.
-  const dev = !!state?.settings?.settings?.offer_unvetted?.value;
-  const seg = here || !dev ? "" : `<div class="fcell fwide"><span class="lbl" id="tpFromLabel">From</span>
-    <div class="pseg tpfrom" role="group" aria-labelledby="tpFromLabel">${[["repo", "A repository"], ["paste", "Paste bbtool.json"], ["upload", "Upload files"]]
-      .map(([k, t]) => `<button type="button" data-tpfrom="${k}" class="${f.from === k ? "on" : ""}" aria-pressed="${f.from === k}">${t}</button>`).join("")}</div></div>`;
+  // A pack comes from a repository: there is nothing to choose between.
+  const seg = "";
   if (f.from === "repo") return [seg, formField("tpUrl", "Repository", `<input id="tpUrl" value="${esc(f.url)}" placeholder="https://github.com/owner/repo" data-ph-short="repository URL" autocomplete="off" spellcheck="false">`,
       {help: "a git repository with a bbtool.json, or a Docker app's bbapp.json and compose.yml, at its root or in one folder: https, ssh, or http for a git host on your network", wide: true}),
     formField("tpPath", "Folder", `<input id="tpPath" value="${esc(f.path)}" placeholder="packs/hexkit" data-ph-short="folder" autocomplete="off" spellcheck="false">`,

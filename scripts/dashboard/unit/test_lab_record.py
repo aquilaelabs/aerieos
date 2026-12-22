@@ -17,7 +17,6 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
-import forges  # noqa: E402
 import labrecord  # noqa: E402
 import systems  # noqa: E402
 
@@ -94,7 +93,6 @@ class Vetted(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.d, True)
         self.path = os.path.join(self.d, "lab-record.json")
         self.addCleanup(systems.vet)
-        self.addCleanup(setattr, forges, "unvetted_ok", forges.unvetted_ok)
 
     def test_a_walked_systems_line_is_dated_by_the_newest_walk_of_it(self):
         labrecord.add([("lab-systems", "debian-12", "linux x86_64 Debian GNU/Linux 12 (bookworm)")], "", "2026-10-21", self.path)
@@ -116,12 +114,9 @@ class Vetted(unittest.TestCase):
         labrecord.add([("lab-systems", "debian-13", "Debian 13")], "b", "2026-11-14", self.path)
         systems.vet(self.path)
         self.assertEqual(systems.get("alpine")["vetted"], "")
-        forges.unvetted_ok = lambda: False
         self.assertEqual({s["id"] for s in systems.offered()}, {"ubuntu", "debian"})
-        forges.unvetted_ok = lambda: True
-        got = {s["id"]: s for s in systems.offered()}
-        self.assertIn("the lab's record holds no walk of it", got["alpine"]["why"])
-        self.assertIn("subscription", got["rhel"]["why"], "one that cannot be walked keeps its own reason")
+        self.assertIn("the lab's record holds no walk of it", systems.get("alpine")["why"])
+        self.assertIn("subscription", systems.get("rhel")["why"], "one that cannot be walked keeps its own reason")
         # ...and walked again, it is vetted again and the reason goes.
         labrecord.add([("lab-systems", "alpine-3", "linux x86_64 Alpine Linux v3.24")], "b", "2026-11-15", self.path)
         systems.vet(self.path)
