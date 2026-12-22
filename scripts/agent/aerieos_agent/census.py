@@ -25,6 +25,7 @@ from .base import (
     _mem,
     _run,
     fs_said,
+    log,
     read_json,
 )
 from .stores import _stores, console_said, noexec, store_dirs, tc_root
@@ -621,12 +622,50 @@ def mounts_now():
                 os.statvfs(m["path"])
             except OSError as e:
                 if e.errno == errno.ESTALE:
+                    if remount_stale(m["path"]):
+                        continue
                     m["stale"] = True
-                    m["error"] = ("mounted, but the handle is stale: the export was re-created "
-                                  "under it on the host; re-export it there (on a NAS host: the share's "
-                                  "NFS setting off and on, or a pool the mover leaves alone), "
-                                  "then Apply storage here")
+                    m["error"] = ("mounted, but the handle is stale, and mounting it again here did not "
+                                  "cure it: the export was re-created under it on the host; re-export it "
+                                  "there (on a NAS host: the share's NFS setting off and on, or a pool "
+                                  "the mover leaves alone), then Apply storage here")
     return got
+
+
+# When each stale mount was last mounted again, so a host that keeps
+# answering stale is not asked on every census.
+_remounted = {}
+REMOUNT_EVERY = 600
+
+
+def remount_stale(path, now=None):
+    """A mount whose handle went stale, mounted again from fstab: the
+    server forgot the folder's handle (a NAS host's pooled share does, under
+    memory pressure or when the folder moves between its disks) while the
+    export itself still answers, and a new mount asks for it afresh. Taken
+    off lazily, so nothing holding it is killed; what held it was failing
+    on every read already. Whether it reads now. Root only, and at most
+    every REMOUNT_EVERY seconds a path. A container that bound the old
+    mount keeps the stale one until it is restarted."""
+    now = time.monotonic() if now is None else now
+    if os.geteuid() != 0 or now - _remounted.get(path, -1e9) < REMOUNT_EVERY:
+        return False
+    _remounted[path] = now
+    try:
+        subprocess.run(["umount", "-l", path], capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    err = mount_try(path)
+    if not err:
+        try:
+            os.statvfs(path)
+            log(f"storage: {path} answered with a stale handle and was mounted again; "
+                "a container that uses it needs a restart to see it")
+            return True
+        except OSError as e:
+            err = str(e)
+    log(f"storage: {path} answered with a stale handle, and mounting it again did not cure it: {err}")
+    return False
 
 
 def mount_try(path):

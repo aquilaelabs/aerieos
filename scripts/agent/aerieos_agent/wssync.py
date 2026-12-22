@@ -1163,6 +1163,10 @@ class WorkspaceSync:
         path = os.path.join(top, rel)
         if code != 200:
             p.error = f"{rel}: {r.get('error') or code}"[:200]
+            if 400 <= code < 500:
+                # A refusal, said once a unit and not once a path: it was
+                # kept as the unit's state and written nowhere.
+                log_once(f"sync-refused-{p.name}", f"sync: {p.name}: the controller refused a change sent up ({code}: {p.error})")
             return False
         if r.get("conflict"):
             # The controller kept another version; ours is beside it as
