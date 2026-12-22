@@ -335,6 +335,7 @@ class Project:
         self.pulled_at = 0.0
         self.hinted = False
         self.held = ()            # the paths the last pull held, in its order
+        self.resent = False       # sent whole once, to a controller that had no folder for it
         self.held_said = None     # the held paths last named in the log
         self.copying = 0
         self.error = ""
@@ -432,8 +433,11 @@ class WorkspaceSync:
             with contextlib.suppress(OSError):
                 for uid in sorted(os.listdir(d)):
                     name = f".worktrees/{proj}/{uid}"
+                    # One git still has a worktree for: a folder a removal
+                    # left, its .git line naming a record that is gone, is
+                    # nobody's worktree, and the controller refuses it.
                     if WT_UNIT.fullmatch(name) and os.path.isdir(os.path.join(d, uid)) \
-                            and os.path.exists(os.path.join(d, uid, ".git")):
+                            and worktree_git(os.path.join(d, uid, ".git")):
                         out.append(name)
         return out
 
@@ -929,6 +933,14 @@ class WorkspaceSync:
                 # controller refused had never been asked "at" any time, so
                 # it was asked on every pass for as long as it stood.
                 p.pulled_at = time.monotonic()
+                if st_ == 404 and p.wt and not p.resent and worktree_git(os.path.join(top, ".git")):
+                    # A worktree git has here and the controller has no
+                    # folder for: this copy's record says every file went
+                    # up, so nothing would. Started over, once: the first
+                    # copy finds nothing there and the tree goes up whole.
+                    p.resent, p.ready = True, False
+                    log(f"sync: {p.name}: the controller has no folder for this worktree, so it is sent whole")
+                    return
                 log_once(f"sync-since-{p.name}", f"sync: {p.name}: the controller refused to say what changed ({st_}: {p.error}): "
                                                  f"asked again every {PULL_EVERY:.0f}s, not every pass")
             else:
