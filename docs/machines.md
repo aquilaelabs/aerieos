@@ -879,15 +879,14 @@ finished job's log without touching the ones being written. The AerieOS bug
 reports section lists every report made about AerieOS, each with its own
 delete, and under them **Download diagnostics**, the controller's
 diagnostics as one file (what `aerie diag read` prints, with the reports left in the
-list and the last lines of the controller's own logs, redacted and on the
-audit trail), so a report can be taken out before
+list, the last lines of the controller's own logs and each node's agent
+log, redacted and on the audit trail), so a report can be taken out before
 the diagnostics go to somebody. Whoever is given the file reads it with
 `aerie diag read FILE`, which prints it and asks nothing of any controller:
 no session reads a controller's diagnostics any other way. **Clear reports** deletes every one after a
 confirmation that says how many; the numbers carry on, so a bug that names
 report #3 never meets a second one. Whoever reads Controller settings reads
-the reports there; a session reads them only where its space is granted
-the diagnostics, and never deletes one.
+the reports there; no session reads or deletes one.
 
 One deliberate omission from *this session*: the **CI logs stay where they are**, under `config/ci-logs/<repo>/`, one
 file per run: a CI run is not a container session, it belongs to a workflow

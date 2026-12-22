@@ -826,7 +826,7 @@ aerie logs [-f] [N]   this boot's log, on the controller
 aerie logs -p [N]     a previous boot's log
 aerie logs --list     the kept boot logs, newest first
 aerie diag read FILE [--json] [SECTION...]
-aerie diag read FILE log [N] [--grep WORDS] [--file dashboard|boot|docker]
+aerie diag read FILE log [N] [--grep WORDS] [--file dashboard|boot|docker|node-NAME]
                    the controller's diagnostics out of a file: what a person
                    downloaded from a controller (Controller settings,
                    **Download diagnostics**) and put where a session can
@@ -834,7 +834,7 @@ aerie diag read FILE log [N] [--grep WORDS] [--file dashboard|boot|docker]
                    the doctor's every check, each node's agent and session
                    half, the last day's jobs and the failures, error lines
                    from its logs and the audit trail, and the logs it
-                   carries. Nothing is asked of any controller: a session
+                   carries: its own and each node's agent log. Nothing is asked of any controller: a session
                    reads no controller's diagnostics and no machine's log
                    live, and what the file holds was redacted when it was made
 aerie report "..." [--area A] [--repro "..." --reproduces always|sometimes|once|untried]
