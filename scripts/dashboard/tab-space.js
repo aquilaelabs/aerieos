@@ -89,9 +89,12 @@ function renderSpaceInto(i){
   const host = d.list.querySelector(":scope > .spsettings");
   // The form is taken only when nothing on show is using it: a draw of this
   // page under a repository's dialog (the Git view's door) took it from
-  // there, emptying the dialog under the person's hand.
+  // there, emptying the dialog under the person's hand. A host in a page
+  // that is on its way out (.leaving, kept visible while it fades) is not
+  // on show: the press that brought this page came from it, and held to
+  // it, this page drew its head and nothing under it.
   const held = !host.querySelector(":scope > .box")
-    && (!$("rnmodal").hidden || (rnHost && rnHost !== host && rnHost.isConnected && rnHost.checkVisibility?.()));
+    && (!$("rnmodal").hidden || (rnHost && rnHost !== host && rnHost.isConnected && !rnHost.closest(".doc.leaving") && rnHost.checkVisibility?.()));
   if (held) return;
   // Drawn by a poll with the form already here: nothing is read again (an
   // idle page asks only its polls); opened by a press, it is, once.

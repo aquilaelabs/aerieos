@@ -390,6 +390,23 @@ await section("What every repository of a space shares is the space's", async ()
   ok(got.space.bands === 0 && !got.space.nodeLocked && / settings$/.test(got.space.title) && got.space.capsAtDeny,
      `...and the press opens the space's own dialog, where they are live (${JSON.stringify(got.space)})`);
 });
+
+// The same press in a repository's Settings view, a page and not a dialog,
+// opens the space's page with its sections: held to the view it had just
+// left, which is still on screen while it fades, the page drew its head and
+// nothing under it.
+await section("The press in a repository's Settings view opens the space's page whole", async () => {
+  await page.evaluate(() => openNotebook('alpha', 'settings'));
+  // The form is in the view now, not the dialog; its door is pressed wherever its section is folded.
+  await page.waitForFunction(() => $('rnmodal').hidden && rnHost?.isConnected && rnHost !== $('rnmodal') && !!rnHost.querySelector('[data-rnspacego]'), null, { timeout: 15000 });
+  await settled(page);
+  await page.evaluate(() => rnHost.querySelector('[data-rnspacego]').click());
+  const drew = await page.waitForFunction(() => document.querySelectorAll('.pane .doc.on .spsettings > .box details.rngroup').length > 3, null, { timeout: 8000 })
+    .then(() => true, () => false);
+  const said = await page.evaluate(() => ({ at: location.hash, head: !!document.querySelector('.pane .doc.on .sphead'),
+    sections: document.querySelectorAll('.pane .doc.on .spsettings > .box details.rngroup').length }));
+  ok(drew && said.head && /^#\/spaces\/space\//.test(said.at), `the space's page has its head and its sections (${JSON.stringify(said)})`);
+});
 // ...and the space's dialog says under a dial which repository sets it
 // apart, and nothing where none does.
 await section("and the space's dialog says under a dial which repository sets it", async () => {
