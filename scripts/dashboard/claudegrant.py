@@ -171,6 +171,25 @@ def report(home, node_id, email, plan="", signed_in=True, agent="", program="", 
     return {"ok": True, "plan": row["plan"], **({"refused": True} if row.get("refused") else {})}
 
 
+def accepted(home, node_id, agent=""):
+    """A sign-in made on a node just took (its job succeeded there): the
+    mark a refusal left on that node's row comes off. The node's reports say
+    the same account as before, which the heartbeat reads as no news, so
+    left to them the mark stood and the row went on reading the account
+    after every new sign-in. Whether a mark came off."""
+    if not home or not node_id:
+        return False
+    d = _read(home, agent)
+    rows = d.get("nodes") if isinstance(d.get("nodes"), dict) else {}
+    row = rows.get(str(node_id))
+    if not isinstance(row, dict) or not row.get("refused"):
+        return False
+    row.pop("refused", None)
+    row["at"] = int(time.time())
+    _write(home, {"nodes": rows}, agent)
+    return True
+
+
 def emails_of(home):
     """{agent id: "a@x, b@y"}: the accounts each live coding agent is signed
     in as on any node, for whoever is shown them (People, Profile), an agent

@@ -5203,6 +5203,19 @@ def _changelog_bugs(project, comp="", groups=None):
                       for b in fixed]}
 import claudegrant                                              # noqa: E402
 
+
+def _signin_done(j, state):
+    """A coding agent's sign-in job ended on a node (nodes.on_done): one
+    that succeeded takes the refused mark off that node's row for the
+    account, since the provider just took a sign-in there."""
+    spec = (j or {}).get("spec") or {}
+    if state != "succeeded":
+        return None
+    home = home_for(str(spec.get("uid") or ""))
+    if home:
+        claudegrant.accepted(home, (j or {}).get("node") or "", str(spec.get("agent") or ""))
+    return None
+
 # ---- the node agent's channel -----------------------------------------------------
 # The verbs behind /api/v1/agent/: channel.py.
 import channel                                                   # noqa: E402
@@ -16457,6 +16470,7 @@ def wire():
                       compose_of=lambda repo: devapp.compose_file(repo), tools_of=toolchains.node_has)
     give(workspace, own_git=gitview.own_dir)
     nodes.on_done("exec:deploy", deploys.done)
+    nodes.on_done(agents.LOGIN_JOB, _signin_done)
     give(phone, deployer=_session_deploy)
     kubeview.configure(clusters=clusters)
     connections.kind("cluster", "Kubernetes cluster", "shared",
