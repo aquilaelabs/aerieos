@@ -19,6 +19,8 @@
 - No setting takes effect on its tick or pick any more: each stages behind Save and Revert. Whether a VM host's VMs may reach the LAN is set on the VMs page for that machine, in its VM host section, and the node's Features row links there; a VM's Starts with its host is in the VM's Settings… (it was Hardware…), which opens while the VM runs too; Hold the next start is a button in Advanced that an armed hold's Don't hold it takes back; the release channel, a node's Version check, the key store's Unlock for and the terminal's look each have their own Save and Revert (bf5bd32)
 - The controller's address with no page named opens Home when you come to it afresh (typed, a bookmark, the app's icon), where it opened whatever this browser last had in front. A reload and Back still land where you were, and an address that names a page opens that page (33c99ac)
 - The Log button on a node's row reads that machine's log for an account whose role holds Controller Write, with no switch to turn on first (42573a0)
+- A page's own settings are behind a gear button beside its view switch: what a VM host lets its VMs reach, and how often the Library checks for versions. Each was a section at the very bottom of its page. The gear opens a small card with the setting and Apply. (090966e)
+- A space's Memory view no longer lists a note's link to a note that is not written yet as a problem under Index. Such links are normal, and there was nothing to do about them. (dd99984)
 
 ### Removed
 
@@ -85,6 +87,7 @@
 - A worktree with no files in it yet, made on a node, was never given a folder on the controller, and the node asked about it for good. The controller makes its folder when the node first asks, and a folder left behind by a removed worktree is no longer treated as one. (65d5f46)
 - A network share whose handle went stale on a node stayed unreadable until someone remounted it, and its row sent you to the host to re-export a share that was still answering. The node mounts it again by itself now; a container that was using the share needs a restart to see it. (2a65277)
 - The dashboard's status read waited about ten seconds, every half minute, while it looked for each space's newest conversation on slow storage. It answers from what it last found and looks again in the background, so a conversation in progress can show its time one refresh later. (02afc5d)
+- The Android app could be reported as not responding while a slow controller answered its background check or an Approve pressed from a notification. It gives the request up after eight seconds instead. (91bf725)
 
 ### Upgrading
 
