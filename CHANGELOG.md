@@ -88,6 +88,8 @@
 - A network share whose handle went stale on a node stayed unreadable until someone remounted it, and its row sent you to the host to re-export a share that was still answering. The node mounts it again by itself now; a container that was using the share needs a restart to see it. (2a65277)
 - The dashboard's status read waited about ten seconds, every half minute, while it looked for each space's newest conversation on slow storage. It answers from what it last found and looks again in the background, so a conversation in progress can show its time one refresh later. (02afc5d)
 - The Android app could be reported as not responding while a slow controller answered its background check or an Approve pressed from a notification. It gives the request up after eight seconds instead. (91bf725)
+- A repository linked to a git host with your own access token read Authentication: Off afterwards, and a session's push from it was refused, though the link itself had pushed. It reads Each person's token, as it is, and repositories linked before are put right by the update. The Repository section also shows the link as soon as it finishes. (d6a8c78)
+- The terminal's Links list cut an address short when the program had broken it onto a second line, as a sign-in or remote-control link often is. It lists the whole address. (a71f1a3)
 
 ### Upgrading
 
