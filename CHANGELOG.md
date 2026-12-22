@@ -74,6 +74,8 @@
 - A new node that refused a controller build nobody signed says so before anything is pressed: the Library says over its cards that no toolchain or coding agent installs there and no session starts, with what the node's console can do, and Install is dead, where the install was queued, ended with a bare exit 69 and the card went on offering Install (bbd1c30)
 - Install on a catalog entry's card in the Library installs it on the node in one press: the dialog that says what it is reads Install on the node's name, where the press only added it and the card went on saying Install for a second press and a second dialog (5943524)
 - A node's page opened from a row that names a node just enrolled opens that node, where it could open the node this browser had picked before (d0953b3)
+- A coding agent's row no longer says Signed in, reading the account for good after you sign in again as the same account on a node whose sign-in the provider had refused 4f8ac02)
+- aerie login --check reports a sign-in from any of a space's repositories, where it said nothing outside the one the session started in 1f5a0f2)
 
 ### Upgrading
 
