@@ -933,6 +933,13 @@ class WorkspaceSync:
                 continue
             path = os.path.join(top, rel)
             e = entry(path)
+            if p.wt and rel == ".git" and e is not None:
+                # A worktree's own .git line, which push never sends: the
+                # controller's is its own, and one made here has no record
+                # of it. Read as a change on both sides it was held, so this
+                # copy never reached the revision and asked again on every
+                # pass for as long as the worktree stood.
+                continue
             rec = p.files.get(rel)
             clean = (e is None and rec is None) or (rec is not None and e is not None and tuple(rec[1:]) == e)
             if not clean and not p.ro:

@@ -58,5 +58,56 @@ class Worktree(unittest.TestCase):
             self.assertEqual(os.listdir(away), [])
 
 
+
+class MadeHere(unittest.TestCase):
+    """A worktree made on a node goes up without its .git line, and the
+    controller writes its own. That line coming back as a change is not one
+    this copy takes or is behind for: held, it kept the copy's revision
+    where it was and the node asking again on every pass, for good."""
+
+    def setUp(self):
+        self.d = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.top = os.path.join(self.d, "tree")
+        os.makedirs(self.top)
+        with open(os.path.join(self.top, ".git"), "w", encoding="utf-8") as out:
+            out.write("gitdir: /workspace/web/.git/worktrees/u_0123abcd-2\n")
+        self.answer = {"rev": 9, "changes": [[".git", "a" * 64, 52, 0o644, "", False]]}
+        ctl = types.SimpleNamespace(call=lambda verb, body, timeout=0: (200, self.answer))
+        self.s = wssync.WorkspaceSync(types.SimpleNamespace(state={"stores": {"data": os.path.join(self.d, "data")}}, ctl=ctl),
+                                      root=self.d)
+        self.s.fetch = lambda *a: self.fail("the controller's .git line was fetched over this one")
+
+    def unit(self, name):
+        p = wssync.Project(name, os.path.join(self.d, "rec.json"))
+        p.ready, p.rev = True, 4
+        return p
+
+    def test_the_controllers_git_line_is_not_a_change_held(self):
+        p = self.unit(".worktrees/web/u_0123abcd-2")
+        self.s.pull(p, self.top)
+        self.assertEqual(p.rev, 9, "the copy is at the controller's revision")
+        self.assertFalse(p.hinted, "and does not ask again on the next pass")
+        with open(os.path.join(self.top, ".git"), encoding="utf-8") as f:
+            self.assertIn("u_0123abcd-2", f.read())
+
+    def test_a_worktree_without_one_takes_it(self):
+        os.remove(os.path.join(self.top, ".git"))
+        took = []
+        self.s.fetch = lambda p, top, rel, sha, mode: took.append(rel) or sha
+        self.s.agree = lambda *a: None
+        p = self.unit(".worktrees/web/u_0123abcd-2")
+        self.s.pull(p, self.top)
+        self.assertEqual(took, [".git"])
+        self.assertEqual(p.rev, 9)
+
+    def test_a_space_s_own_tree_still_holds_what_changed_on_both_sides(self):
+        p = self.unit("web")
+        self.s.fetch = lambda *a: self.fail("fetched over a change made here")
+        self.s.pull(p, self.top)
+        self.assertEqual(p.rev, 4)
+        self.assertTrue(p.hinted)
+
+
 if __name__ == "__main__":
     unittest.main()
