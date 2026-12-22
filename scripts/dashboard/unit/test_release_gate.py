@@ -157,7 +157,7 @@ class Gate(unittest.TestCase):
         self.assertIn("notes.md", ups[0]["path"])
         # A week: a release's last job can wait on its approval past a day,
         # and a re-run of it needs what was handed on.
-        self.assertEqual(ups[0]["retention-days"], 7)
+        self.assertEqual(ups[0]["retention-days"], 3)
         downs = [s["with"] for s in last["steps"] if str(s.get("uses", "")).startswith("actions/download-artifact@")]
         self.assertIn({"name": "aerieos-os", "path": "out"}, downs)
         self.assertIn({"pattern": "release-*", "path": "rel", "merge-multiple": True}, downs)
@@ -211,7 +211,7 @@ class Gate(unittest.TestCase):
         self.assertIn("python3 tools/sign-agent.py --check ||", text, "a tag whose agent is not signed fails")
         self.assertIn("exit 1", text)
         up = next(s["with"] for s in sig["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@"))
-        self.assertEqual((up["name"], up["path"], up["retention-days"]), ("agent-signature", "scripts/agent/agent.sig", 7))
+        self.assertEqual((up["name"], up["path"], up["retention-days"]), ("agent-signature", "scripts/agent/agent.sig", 3))
         # What packs the agent takes that signature and checks it, on a tag alone.
         jobs = load("build-image.yml")["jobs"]
         for name in ("build", "bundle"):
@@ -1018,17 +1018,20 @@ printf '{{"config": {{"Labels": {{"org.opencontainers.image.version": "%s"}}}}}}
                     if str(s.get("uses", "")).startswith("actions/upload-artifact@") and s["with"]["name"] == name:
                         return str(s["with"]["retention-days"])
             self.fail(f"{wf} uploads no {name}")
-        self.assertEqual(kept("build-image.yml", "agent-signature"), "7")
-        self.assertEqual(kept("build-image.yml", "release-bundle"), "7")
+        # Three days each: at seven, a month of dev releases held some thirty
+        # gigabytes of OS images at once, and the three are kept alike or a
+        # job run again finds one and not another.
+        self.assertEqual(kept("build-image.yml", "agent-signature"), "3")
+        self.assertEqual(kept("build-image.yml", "release-bundle"), "3")
         # A tag's run alone: a branch's push and the weekly rebuild keep theirs a day.
-        self.assertEqual(kept("os-image.yml", "aerieos-os"), "${{ startsWith(github.ref, 'refs/tags/v') && 7 || 1 }}")
+        self.assertEqual(kept("os-image.yml", "aerieos-os"), "${{ startsWith(github.ref, 'refs/tags/v') && 3 || 1 }}")
         for wf in ("build-image.yml", "os-image.yml"):
             with open(os.path.join(WF, wf), encoding="utf-8") as f:
                 lines = f.read().splitlines()
             for i, ln in enumerate(lines):
-                if ln.strip() == "retention-days: 7":
+                if ln.strip() == "retention-days: 3":
                     said = " ".join(x.strip() for x in lines[max(0, i - 12):i] if x.strip().startswith("#"))
-                    self.assertNotIn("A day, the shortest there is", said, f"{wf}:{i + 1} says a day beside seven")
+                    self.assertNotIn("A day, the shortest there is", said, f"{wf}:{i + 1} says a day beside three")
 
 
 if __name__ == "__main__":
