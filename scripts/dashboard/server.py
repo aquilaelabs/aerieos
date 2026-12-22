@@ -3466,15 +3466,28 @@ def _last_cached(kind, project_dir, uid, folders, read):
     under it that existed at the last read keep their times: a folder made
     moves the first, a conversation begun or removed moves its own. The
     candidates are a hundred or so per space (every agent and slot), on the
-    projects share, and statting each on every poll was the cost itself."""
+    projects share, and statting each on every poll was the cost itself.
+
+    A kept answer past its half minute whose folders have not moved is
+    still answered, and read again behind the poll (_last_refresh): read in
+    the poll, every space's at once, it was ten of a status read's fifteen
+    seconds on a slow share, every half minute. So a conversation being
+    written shows its time a poll later than it did."""
     key = (kind, str(project_dir), uid)
     now = time.monotonic()
     got = _last_kept.get(key)
-    if got and now - got[1] < _LAST_KEEP_S:
+    if got:
         with timing.timed("last:kept"):
             same = _times(got[3]) == got[0]
         if same:
+            if now - got[1] >= _LAST_KEEP_S:
+                _last_refresh(key, folders, read)
             return got[2]
+    return _last_read(key, folders, read)
+
+
+def _last_read(key, folders, read):
+    now = time.monotonic()
     with timing.timed("last:watch"):
         folders = {Path(f) for f in folders}
         cands = folders | {f.parent for f in folders}
@@ -3487,6 +3500,38 @@ def _last_cached(kind, project_dir, uid, folders, read):
         _last_kept.clear()
     _last_kept[key] = (seen, now, value, watch)
     return value
+
+
+# The kept answers being read again, one at a time on one thread that ends
+# when there are none: a status poll asks for every space's in a row.
+_last_due = {}
+_last_lock = threading.Lock()
+_last_worker = [None]
+
+
+def _last_refresh(key, folders, read):
+    with _last_lock:
+        if key in _last_due:
+            return
+        _last_due[key] = (list(folders), read)
+        if _last_worker[0] is None:
+            _last_worker[0] = threading.Thread(target=_last_work, name="last-read", daemon=True)
+            _last_worker[0].start()
+
+
+def _last_work():
+    while True:
+        with _last_lock:
+            key = next(iter(_last_due), None)
+            if key is None:
+                _last_worker[0] = None
+                return
+            folders, read = _last_due[key]
+        # A read that fails leaves the kept answer; the next poll asks again.
+        with contextlib.suppress(Exception):
+            _last_read(key, folders, read)
+        with _last_lock:
+            _last_due.pop(key, None)
 
 
 def last_claude(project_dir, uid=""):
