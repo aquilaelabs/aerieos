@@ -118,6 +118,9 @@ class Sealed(unittest.TestCase):
         mine = f"!/opt/aerieos/scripts/dashboard/{gitcreds.HELPER.name} {run}/u_0123abcd/web"
         self.assertTrue(gitcreds.names_helper(mine, "web"))
         self.assertFalse(gitcreds.names_helper(mine, "shop"), "another project's handout")
+        if gitcreds.unlocks.STATE:
+            kept = f"!/opt/aerieos/scripts/dashboard/{gitcreds.HELPER.name} {gitcreds.unlocks.STATE}/handouts/u_0123abcd/web"
+            self.assertTrue(gitcreds.names_helper(kept, "web"), "where a handout is kept when /run is not there")
         self.assertFalse(gitcreds.names_helper(f"!/opt/aerieos/scripts/dashboard/{gitcreds.HELPER.name} /elsewhere/u_0123abcd/web", "web"))
         self.assertFalse(gitcreds.names_helper(f"!/opt/aerieos/scripts/dashboard/{gitcreds.HELPER.name} {run}/a/b/web", "web"))
 
