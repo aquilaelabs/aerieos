@@ -29,6 +29,8 @@ import android.content.Intent
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 object Watch {
@@ -409,9 +411,21 @@ object Watch {
     } + a.strs("cmd").joinToString(" ")
 }
 
+// How long a receiver may hold its broadcast open for a request. Android
+// gives a broadcast ten seconds and then says the app is not responding
+// (wait or close, when the app is on screen): a dashboard that took fifteen
+// to answer was that dialog, on every round. Past this the round is given
+// up, as a dashboard that does not answer always was.
+const val HOLD_MS = 8_000L
+
+/** Why a held request did not go, in words: the cap above, or the error's own. */
+fun heldWhy(e: Exception): String =
+    if (e is kotlinx.coroutines.TimeoutCancellationException) "the dashboard took too long to answer; open the app to answer there"
+    else e.message ?: "no answer"
+
 // The alarm's other end: one round, then the next alarm. goAsync keeps the
-// process alive for the two requests; a dashboard that does not answer is
-// one missed round, not a stopped watch.
+// process alive for the two requests, for HOLD_MS at most; a dashboard that
+// does not answer in that is one missed round, not a stopped watch.
 class WatchReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val store = Store(context)
@@ -419,7 +433,7 @@ class WatchReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             try {
-                runBlocking { Watch.tickAll(context, store) }
+                runBlocking { withTimeoutOrNull(HOLD_MS) { Watch.tickAll(context, store) } }
             } finally {
                 Watch.startIfWanted(context)
                 pending.finish()
@@ -444,10 +458,10 @@ class DecideReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             val said = try {
-                runBlocking { api.decide(id, allow, session) }
+                runBlocking { withTimeout(HOLD_MS) { api.decide(id, allow, session) } }
                 if (session) "Allowed for this session" else if (allow) "Allowed: the node is running it" else "Denied"
             } catch (e: Exception) {
-                "Could not answer: ${e.message}"
+                "Could not answer: ${heldWhy(e)}"
             }
             nm.notify(base + Watch.ID_ASK_BASE + id, NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
@@ -487,10 +501,10 @@ class PendingReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             val said = try {
-                runBlocking { api.pendingAct(project, allow, ids) }
+                runBlocking { withTimeout(HOLD_MS) { api.pendingAct(project, allow, ids) } }
                 (if (allow) "Approved" else "Denied") + " in $project"
             } catch (e: Exception) {
-                "Could not answer: ${e.message}"
+                "Could not answer: ${heldWhy(e)}"
             }
             nm.notify(id, NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
@@ -529,15 +543,15 @@ class EndReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             val said = try {
-                runBlocking {
+                runBlocking { withTimeout(HOLD_MS) {
                     api.phoneUntrust(node, intent.getStringExtra("project") ?: "",
                                      intent.getStringExtra("asker") ?: "")
-                }
+                } }
                 nm.cancel(Watch.slotBase(p) + Watch.ongoingId(key))
                 store.memory(p.id).let { it.ongoing = it.ongoing - key }
                 "Asking every time again"
             } catch (e: Exception) {
-                "Could not end it: ${e.message}"
+                "Could not end it: ${heldWhy(e)}"
             }
             nm.notify(Watch.slotBase(p) + Watch.ongoingId(key) + 1, NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
