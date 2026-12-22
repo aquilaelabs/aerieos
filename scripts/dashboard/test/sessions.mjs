@@ -80,7 +80,7 @@ await section("The hot bar (the operator, 12 Nov)", async () => {
   // pane's width, wrapped by the terminal or broken there by the program.
   await page.evaluate(() => { const rec = [...TERMS.values()].find(r => sessionOf(r.t.arg) === 'shell-9');
     const type = t => termType(rec, new TextEncoder().encode(t));
-    type("clear; printf 'soft https://example.test/soft/%s end\\n' \"$(printf 'a%.0s' $(seq 1 400))\"; echo \"https://example.test/hard/$(printf 'b%.0s' $(seq 1 400))\" | fold -w \"$(tput cols)\"; echo done-links\r"); });
+    type("clear; printf 'soft https://example.test/soft/%s end\\n' \"$(printf 'a%.0s' $(seq 1 400))\"; echo \"https://example.test/hard/$(printf 'b%.0s' $(seq 1 400))\" | fold -w \"$(tput cols)\"; printf '    Open\\n    https://example.test/r/\\n    33ea687d-ac89-428b-v2\\n    on another device.\\n  https://example.test/plain/\\n  next words follow\\n'; echo done-links\r"); });
   await page.waitForFunction(() => { const rec = [...TERMS.values()].find(r => sessionOf(r.t.arg) === 'shell-9'); const b = rec?.term?.buffer?.active;
     for (let i = 0; b && i < b.length; i++) if (/^done-links/.test(b.getLine(i)?.translateToString(true) || '')) return true; return false; }, null, { timeout: 15000 }).catch(() => {});
   // Links is there whether or not the terminal shows one (the operator, 12
@@ -92,6 +92,9 @@ await section("The hot bar (the operator, 12 Nov)", async () => {
     return { shown: !l.hidden, hrefs: [...l.querySelectorAll('a')].map(a => a.getAttribute('href')), rel: [...l.querySelectorAll('a')].every(a => a.target === '_blank' && /noopener/.test(a.rel)),
              copies: l.querySelectorAll('[data-hcopy]').length, wide: l.getBoundingClientRect().right <= innerWidth + 1,
              over: l.getBoundingClientRect().bottom <= document.querySelector(sel).getBoundingClientRect().top + 1 }; }, HOT);
+  ok(links.hrefs.includes('https://example.test/r/33ea687d-ac89-428b-v2') && links.hrefs.includes('https://example.test/plain/')
+     && !links.hrefs.some(h => /next|another/.test(h)),
+     `a link the program broke after a slash, the rest on the next row under its start, is read whole, and the sentence after a link is not read into it (${links.hrefs.filter(h => h.length < 60).join(', ')})`);
   ok(links.shown && links.hrefs.includes('https://example.test/soft/' + 'a'.repeat(400)) && links.hrefs.includes('https://example.test/hard/' + 'b'.repeat(400))
      && links.rel && links.copies === links.hrefs.length && links.wide && links.over,
      `Links lists the terminal's links over the bar, to open or copy, each whole though it ran over several rows (${links.hrefs.map(h => h.slice(0, 34) + '… ' + h.length).join(', ')})`);
