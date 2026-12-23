@@ -252,6 +252,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         self.hello_said = False           # a hello has been answered once this process
         self.census_asked = False         # a hello asked for again has its census on the way
         self.census_stale = False         # ...and was asked for once more meanwhile
+        self.census_again = False         # ...or once more after it is said (hello_again)
         self.controller_digest = ""
         self.controller_sig = ""          # the release's signature over that digest, where the build has one
         self.controller_keys = []         # the release keys the controller's build names (release.first_pin)
@@ -544,7 +545,13 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         self.census_thread = None
         self.census_asked = False
         c, self.census_next = self.census_next, None
-        return self.hello(taken=c) if c is not None else self.hello()
+        again, self.census_again = getattr(self, "census_again", False), False
+        said = self.hello(taken=c) if c is not None else self.hello()
+        if again:
+            # Asked for while that one was on its way and nothing here had
+            # changed: it is said, and the one the ask is owed starts now.
+            self.hello_at = 0
+        return said
 
     def census_beating(self):
         """census_take on the loop, with the controller told every twenty
@@ -927,17 +934,22 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         say which of the dozen askers it was. `changed` is whether the
         machine is different from a moment ago (a job ended, a card was
         bridged): the census on its way then predates the ask and is taken
-        again. An ask that changed nothing (the controller wanting the
-        state said again) is answered by the one on its way: taken as
-        stale, a controller asking once a minute of a node whose census
-        takes longer than that (one that has just booted) had every census
-        thrown away as it landed and none said, and no session started
-        there for as long as it asked."""
+        again. An ask that changed nothing here (the controller wanting the
+        state said again) has the one on its way said when it lands and one
+        more taken after it: thrown away as stale, a controller asking once
+        a minute of a node whose census takes longer than that (one that
+        has just booted) had every census let go as it landed and none
+        said, and no session started there for as long as it asked; and
+        left to answer the ask alone, a census that had read the toolchains
+        before the ask said nothing of what the ask was about. Either way
+        the loop is woken: a census that landed after a job's own hello had
+        set the clock waited there for the ten-minute hello to collect it,
+        and a setting sent meanwhile waited with it."""
         if getattr(self, "census_asked", False):
             if changed:
                 self.census_stale = True     # the one on its way predates this ask
             else:
-                return                       # ...and this ask is what it answers
+                self.census_again = True     # ...said as it lands, and one more after it
         log(f"hello again: {why}")
         self.hello_at = 0
 

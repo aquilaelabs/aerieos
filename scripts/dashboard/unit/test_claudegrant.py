@@ -172,7 +172,7 @@ class WhichNode(unittest.TestCase):
 
     def test_one_that_is_not_answering(self):
         self.assertIn("not answering", signin.cannot(self.node(live=False)))
-        self.assertIn("draining and takes no new work", signin.cannot(self.node(state="draining")))
+        self.assertIn("paused and takes no new work", signin.cannot(self.node(state="draining")))
 
     def test_one_that_runs_no_sessions(self):
         self.assertIn("runs no sessions", signin.cannot(self.node(reported={})))

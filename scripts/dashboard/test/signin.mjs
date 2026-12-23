@@ -235,7 +235,7 @@ await call('/api/v1/nodes', { action: 'drain', id: box.id });
 await page.evaluate(() => loadNodes());
 await page.waitForFunction(id => document.querySelector(`[data-signin="${id}"] [data-si="in"]`)?.disabled, box.id, { timeout: 20000 });
 const drained = await call('/api/signin', { node: box.id });
-ok(/signbox is draining and takes no new work/.test(await block()) && drained.status === 400 && /draining/.test(drained.error || ''),
+ok(/signbox is paused and takes no new work/.test(await block()) && drained.status === 400 && /paused/.test(drained.error || ''),
    `a node that takes no work offers no sign-in, with the reason on the row, and the server says the same (${drained.error})`);
 await call('/api/v1/nodes', { action: 'online', id: box.id });
 

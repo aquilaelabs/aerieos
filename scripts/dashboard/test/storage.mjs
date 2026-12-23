@@ -131,7 +131,7 @@ await section("The group's header follows the nodes on a page that only wears it
   const says = (re, want) => page.waitForFunction(([src, w]) => new RegExp(src).test(document.querySelector('.pane .bar .ndstate')?.textContent.trim() || '') === w,
     [re.source, want], { timeout: 15000 }).then(() => true, () => false);
   await api('/api/v1/nodes', { action: 'drain', id: minted.id });
-  ok(await says(/^draining/, true), `a node drained while Storage is on show reads draining on the header's pill there (${await pill()})`);
+  ok(await says(/^paused/, true), `a node paused while Storage is on show reads paused on the header's pill there (${await pill()})`);
   // ...and one that changed while no page that draws the list was on show
   // is read again by the header the next time one wears it.
   await page.evaluate(() => openUsersTab());
@@ -139,7 +139,7 @@ await section("The group's header follows the nodes on a page that only wears it
   await api('/api/v1/nodes', { action: 'online', id: minted.id });
   const marked = await page.waitForFunction(() => nodesStale, null, { timeout: 15000 }).then(() => true, () => false);
   await page.evaluate(() => openStorageTab());
-  ok(marked && await says(/^draining/, false), `...and one put back online behind another page reads so when Storage is opened again (${await pill()}, the list marked stale: ${marked})`);
+  ok(marked && await says(/^paused/, false), `...and one put back online behind another page reads so when Storage is opened again (${await pill()}, the list marked stale: ${marked})`);
 });
 // The Files page, a folder deleted under it: the listing's refusal came with
 // the node's places and the page dropped them, leaving one red line and no

@@ -291,7 +291,7 @@ def cannot(n, agent=""):
     if not n or n.get("kind") != "agent":
         return f"which node? A {a.name} sign-in is made on one node, from its row on the Installed page"
     if n.get("state") != "online":
-        return f"{n['name']} is {n.get('state') or 'not online'} and takes no new work: sign in or out there when it is back online"
+        return f"{n['name']} is {'paused' if n.get('state') == 'draining' else n.get('state') or 'not online'} and takes no new work: sign in or out there when it takes work again"
     if n.get("live") is False:
         return f"{n['name']} is not answering: sign in or out there when it is back"
     if not ((n.get("reported") or {}).get("session") or {}).get("up"):

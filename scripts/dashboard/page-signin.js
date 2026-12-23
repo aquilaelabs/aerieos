@@ -43,7 +43,7 @@ let signinSaid = {};
 // Why a sign-in cannot be made on this node now, or "": the server's own
 // test (signin.cannot), said before the press.
 function signinCannot(n, id = ""){
-  if (n.state !== "online") return `${n.name} is ${n.state || "not online"} and takes no new work: sign in or out there when it is back online`;
+  if (n.state !== "online") return `${n.name} is ${n.state === "draining" ? "paused" : n.state || "not online"} and takes no new work: sign in or out there when it takes work again`;
   if (n.live === false) return `${n.name} is not answering: sign in or out there when it is back`;
   if (!n.reported?.session?.up) return `${n.name} runs no sessions, so there is nowhere for a ${agentOr(id)?.name || "coding agent's"} login to live`;
   return "";

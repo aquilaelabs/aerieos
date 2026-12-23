@@ -252,7 +252,7 @@ class NodeState(unittest.TestCase):
         self.n["live"] = False
         self.assertIn("app's node node-1 is not answering", self.said())
         self.n["live"], self.n["state"] = True, "draining"
-        self.assertIn("is draining", self.said())
+        self.assertIn("is paused", self.said())
         self.n["state"] = "online"
         signing.node_refuses = lambda nid: "node-1 runs agent 0.6.1 and this controller ships 0.6.2"
         self.assertIn("runs agent 0.6.1", self.said())

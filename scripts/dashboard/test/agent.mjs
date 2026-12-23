@@ -3536,12 +3536,12 @@ echo "Heron CLI is at $dir/bin/heron"
        `Test on an agent node runs uname there and shows the answer (${t.why})`);
   }
 
-  // drain: queued work waits
+  // paused: no new work is queued
   {
     await api('/api/v1/nodes', { action: 'drain', id: minted.id });
     const q = await api('/api/v1/nodes', { action: 'exec', id: minted.id, argv: ['true'] });
-    ok(q.error && /draining/.test(q.error),
-       'a draining node takes no new job: refused at the queue, not left waiting');
+    ok(q.error && /is paused and takes no new work/.test(q.error),
+       'a paused node takes no new job: refused at the queue, not left waiting');
     await api('/api/v1/nodes', { action: 'online', id: minted.id });
   }
 
