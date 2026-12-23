@@ -663,9 +663,14 @@ function bootWatches(){
   // shell or a session ran docker): read again in place, the rows kept on
   // screen until the answer replaces them. This is why the page has no
   // Refresh.
-  onRev("containers", () => {
-    if (shown("docker") && !readBusy("docker")) loadDocker();
-  });
+  // A change that lands while a read is out is read once that one is in:
+  // dropped, the page kept the older answer until the next change.
+  const dockerAgain = () => {
+    if (!shown("docker")) return;
+    if (readBusy("docker")) return void setTimeout(dockerAgain, 400);
+    loadDocker();
+  };
+  onRev("containers", dockerAgain);
   // Coming back to the tab is the common case, so it is the one that must be
   // instant: read immediately, before any timer has a chance to fire.
   document.addEventListener("visibilitychange", () => {

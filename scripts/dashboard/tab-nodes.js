@@ -1341,7 +1341,11 @@ function nodeTurnsRow(n){
 // down, the one press here in the danger color, for a machine that is
 // stuck. The page's own Power section is the UPS's.
 function nodeOnOffSection(n, inflight){
-  const power = (n.jobs || []).find(j => j.type === "system" && ["reboot", "poweroff"].includes(j.apply));
+  // Its power job, or what that job left: done a few seconds before the
+  // machine goes, and the machine is on its way until it is down or back
+  // (n.going, nodes.power_gone).
+  const power = (n.jobs || []).find(j => j.type === "system" && ["reboot", "poweroff"].includes(j.apply))
+    || (n.going ? {apply: n.going.what, state: "gone"} : null);
   const others = (n.jobs || []).filter(j => j !== power);
   const running = others.filter(j => j.state !== "queued").length;
   const verb = power?.apply === "reboot" ? "restart" : "shut down";
@@ -1361,6 +1365,8 @@ function nodeOnOffSection(n, inflight){
     ? `<div class="field"><div class="notice ndgoing"><span class="grow">${esc(n.name)} takes no new work and will ${verb} once what it is running has ended${
         running ? `: ${running} job${running === 1 ? "" : "s"}` : ""}.</span>
         <span class="actbar"><button type="button" data-nd="power-now">Go now</button></span></div></div>`
+    : power.state === "gone"
+    ? `<div class="field"><div class="notice">${esc(n.name)} is ${power.apply === "reboot" ? "restarting: it takes work again when it is back" : "shutting down"}.</div></div>`
     : `<div class="field"><div class="notice">${esc(n.name)} is ending its sessions and shutting its VMs down, then it will ${verb}.</div></div>`;
   const body = `${going}<div class="ndacts">
     ${!n.live ? `<div class="field"><div class="notice bad">These need the machine answering, and it is not: power it from its console or its hypervisor.</div></div>` : ""}

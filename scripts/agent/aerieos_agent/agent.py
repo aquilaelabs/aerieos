@@ -587,7 +587,13 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         if taken is None and getattr(self, "census_thread", None) is not None \
                 and self.census_thread.is_alive():
             self.census_stale = True
+        watch = getattr(self, "statewatch", None)
+        sent = watch.sent if watch is not None else 0
         c = taken if taken is not None else self.census_beating()
+        # A part the watch sent while this census was being taken may be
+        # newer than what the census read of it: said again after the hello.
+        if taken is None and watch is not None and watch.sent != sent:
+            watch.again()
         # This boot's public half and the seals here, in the census
         # the controller keeps of the node, while there are any.
         if isinstance(c, dict):

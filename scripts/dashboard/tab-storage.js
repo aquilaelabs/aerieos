@@ -731,7 +731,10 @@ function storageOther(n){
   const rows = recs.map(r => {
     const st = live.find(x => x.id === r.id) || {};
     const src = r.kind === "disk" ? r.source : r.kind === "smb" ? `\\\\${r.host}\\${r.path}` : `${r.host}:${r.path}`;
-    const pill = !r.on ? `<span class="pill">unmounted${r.kind === "disk" ? ", safe to pull" : ""}</span>` : st.mounted ? `<span class="pill ok">mounted</span>`
+    // Off in the record and still mounted on the machine is not unmounted
+    // yet: safe to pull is said only once the machine says it let go.
+    const pill = !r.on && st.mounted ? `<span class="pill note">unmounting</span>`
+      : !r.on ? `<span class="pill">unmounted${r.kind === "disk" ? ", safe to pull" : ""}</span>` : st.mounted ? `<span class="pill ok">mounted</span>`
       : r.kind === "disk" && st.present === false ? `<span class="pill warn">not plugged in</span>` : `<span class="pill warn">not mounted yet</span>`;
     const pct = st.size_mb ? (st.used_mb || 0) / st.size_mb * 100 : 0;
     return `<div class="row stack2 stother${st.error && r.on ? " bad" : ""}" data-extmount="${esc(r.id)}"><div class="grow">

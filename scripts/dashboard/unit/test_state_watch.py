@@ -46,7 +46,7 @@ class Node:
 class Watch(unittest.TestCase):
     def watch(self, node, marks, reads):
         marks, reads = iter(marks), iter(reads)
-        return statewatch.StateWatch(node, {"vms": (lambda: next(marks), lambda: next(reads))})
+        return statewatch.StateWatch(node, {"vms": (lambda: next(marks), lambda: next(reads), 0)})
 
     def test_a_part_is_sent_when_its_fingerprint_moves_and_only_then(self):
         n = Node()
@@ -104,10 +104,73 @@ class Watch(unittest.TestCase):
 
     def test_a_machine_without_the_part_is_asked_nothing(self):
         n = Node()
-        w = statewatch.StateWatch(n, {"vms": (lambda: None, lambda: self.fail("read"))})
+        w = statewatch.StateWatch(n, {"vms": (lambda: None, lambda: self.fail("read"), 0)})
         w.step()
         w.step()
         self.assertEqual(n.ctl.said, [])
+
+    def test_a_part_the_census_reads_asks_for_a_hello_and_no_more_than_one_in_a_while(self):
+        # Mounts while a pool imports its datasets: one census, and one
+        # more once they have stopped moving.
+        n = Node()
+        marks = iter(["a", "b", "c", "d", "d", "d"])
+        w = statewatch.StateWatch(n, {"mounts": (lambda: next(marks), None, 0)})
+        w.step(now=0)
+        w.step(now=2)
+        w.step(now=4)
+        w.step(now=6)
+        self.assertEqual(n.asked, ["mounts changed"])
+        w.step(now=2 + statewatch.HELLO_FLOOR_S)
+        self.assertEqual(n.asked, ["mounts changed", "mounts changed"], "the last move of the burst is said too")
+        w.step(now=90)
+        self.assertEqual(len(n.asked), 2)
+        self.assertEqual(n.ctl.said, [], "nothing of its own is sent")
+
+    def test_a_command_is_asked_less_often_than_a_look_and_at_once_when_a_job_says_look(self):
+        n = Node()
+        asked = []
+        w = statewatch.StateWatch(n, {"pools": (lambda: asked.append(1) or "a", None, 10)})
+        for t in (0, 2, 4, 6, 8):
+            w.step(now=t)
+        self.assertEqual(len(asked), 1)
+        w.step(now=10)
+        self.assertEqual(len(asked), 2)
+        w.step(now=11, force=True)
+        self.assertEqual(len(asked), 3)
+
+    def test_a_hello_whose_census_was_taken_across_a_part_has_the_part_said_again(self):
+        n = Node()
+        marks, reads = iter(["a", "b", "b"]), iter([({"vms": []}, True), ({"vms": []}, True)])
+        w = statewatch.StateWatch(n, {"vms": (lambda: next(marks), lambda: next(reads), 0)})
+        w.step()
+        w.step()
+        w.again()
+        w.step()
+        self.assertEqual([v for v, _ in n.ctl.said], ["part", "part"])
+
+    def test_the_mounts_that_are_news_are_the_ones_data_lives_on(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        p = os.path.join(d, "mounts")
+
+        def mark(lines):
+            with open(p, "w") as f:
+                f.write("\n".join(lines) + "\n")
+            return statewatch._mounts_mark(p)
+        base = ["/dev/sda2 / ext4 rw 0 0", "proc /proc proc rw 0 0", "tank /mnt/tank zfs rw 0 0"]
+        self.assertEqual(mark(base), mark([*base, "overlay /var/lib/docker/overlay2/x/merged overlay rw 0 0",
+                                           "nsfs /run/netns/s1 nsfs rw 0 0", "tmpfs /run/user/1000 tmpfs rw 0 0",
+                                           "tank@a /mnt/tank/.zfs/snapshot/a zfs ro 0 0"]))
+        self.assertNotEqual(mark(base), mark([*base, "nas:/media /mnt/other/media nfs4 rw 0 0"]))
+        self.assertNotEqual(mark(base), mark(base[:2]))
+        self.assertIsNone(statewatch._mounts_mark(os.path.join(d, "none")))
+
+    def test_the_disks_that_are_news_are_real_ones(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        for name in ("sda", "nvme0n1", "loop3", "zd16", "dm-0"):
+            os.mkdir(os.path.join(d, name))
+        self.assertEqual(statewatch._disks_mark(d), "nvme0n1 sda")
 
 
 class Part(unittest.TestCase):
@@ -142,6 +205,13 @@ class Part(unittest.TestCase):
         rep = nodes.node(self.nid)["reported"]
         self.assertEqual((rep["cpu"], rep["hostname"]), (2, "box"))
         self.assertIn("error", nodes.part(self.nid, ["vms"]))
+
+    def test_the_containers_fingerprint_moves_the_containers_page_s_token(self):
+        was = nodes._ctr_rev[0]
+        self.assertEqual(nodes.part(self.nid, {"ctr_digest": "0123abcd"})["took"], ["ctr_digest"])
+        self.assertEqual(nodes._ctr_rev[0], was + 1)
+        self.assertEqual(nodes.part(self.nid, {"ctr_digest": "0123abcd"})["took"], [])
+        self.assertEqual(nodes._ctr_rev[0], was + 1)
 
     def test_a_part_is_cleaned_as_the_census_is(self):
         nodes.part(self.nid, {"vms": [dict(VM, state="shut off<script>", name="bbvm-web-db"), {"name": "not ours"}]})

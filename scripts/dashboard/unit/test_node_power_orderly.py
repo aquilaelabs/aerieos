@@ -49,6 +49,30 @@ class Power(unittest.TestCase):
         got = self.next()
         self.assertEqual((got["id"], (got.get("spec") or {}).get("apply")), (r["job"], "reboot"), "the node quiet: the reboot, before the job queued after it")
 
+    def test_between_its_job_ending_and_the_machine_going_it_is_still_on_its_way(self):
+        # The agent says the job done a few seconds before the machine goes:
+        # the row had no power job and a node that still answered.
+        nodes.heartbeat(self.nid, {}, "box.lan")
+        r = nodes.node_power("user:ada", self.nid, "reboot")
+        ended = int(time.time())
+        nodes._exec("UPDATE jobs SET state = 'succeeded', ended = ? WHERE id = ?", (ended, r["job"]))
+        nodes._exec("UPDATE nodes SET reported = json_set(reported, '$.at', ?) WHERE id = ?", (ended - 30, self.nid))
+        pend = nodes.power_pending(self.nid)
+        self.assertEqual((pend["what"], pend["state"]), ("reboot", "gone"))
+        row = next(n for n in nodes._node_list() if n["id"] == self.nid)
+        self.assertEqual(row["going"], {"what": "reboot", "since": ended})
+        # Back: its agent said hello after the job.
+        nodes._exec("UPDATE nodes SET reported = json_set(reported, '$.at', ?) WHERE id = ?", (ended + 40, self.nid))
+        self.assertIsNone(nodes.power_pending(self.nid))
+        # ...or never back: after a while its row is its own again.
+        nodes._exec("UPDATE nodes SET reported = json_set(reported, '$.at', ?) WHERE id = ?", (ended - 30, self.nid))
+        n = nodes._node(self.nid)
+        self.assertIsNone(nodes.power_gone(n, now=ended + nodes.POWER_GONE_S["reboot"] + 1))
+        # A shut down is over once the machine has gone quiet.
+        self.assertEqual(nodes.power_gone(dict(n, live=True), {"what": "poweroff", "state": "succeeded", "ended": ended})["what"], "poweroff")
+        self.assertIsNone(nodes.power_gone(dict(n, live=False), {"what": "poweroff", "state": "succeeded", "ended": ended}))
+        self.assertIsNone(nodes.power_gone(dict(n, live=True), {"what": "poweroff", "state": "failed", "ended": ended}))
+
     def test_go_now_ends_the_wait(self):
         self.job("j_build", "exec", "running")
         r = nodes.node_power("user:ada", self.nid, "poweroff")

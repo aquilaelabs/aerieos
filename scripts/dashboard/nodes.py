@@ -208,6 +208,7 @@ def _node_list(all=False):
             la["current"] = la.pop("cfg", None) == apply_cfg(
                 (r.get("config") or {}).get("desired"), la["what"])
         r["last_apply"] = la
+        r["going"] = power_gone(r, done.get(r["id"]))
         r["runner_failed"] = _runner_failed(r, runner.get(r["id"]), r["applying"])
     return rows if all else [r for r in rows if r["state"] != "retired"]
 
@@ -5917,7 +5918,46 @@ def power_pending(node_id):
                 "state": "waiting" if j["state"] == "queued" else "going",
                 "waiting": [f"{b['n']} {b['type']}" for b in busy],
                 "force": bool(((j.get("spec") or {}).get("config") or {}).get("force"))}
+    # ...and after the job, until the machine is down or back.
+    n = _node(node_id)
+    gone = power_gone(n) if n else None
+    if gone:
+        return {"what": gone["what"], "job": "", "since": gone["since"], "state": "gone", "waiting": [], "force": False}
     return None
+
+
+# How long after its job a machine is still read as on its way: a restart
+# until its agent says hello again, a shut down until it has gone quiet.
+POWER_GONE_S = {"reboot": 600, "poweroff": 120}
+
+
+def power_gone(n, last=None, now=None):
+    """{what, since} between a Reboot's or a Shut down's job ending and the
+    machine being down or back, else None. The agent reports the job done
+    a few seconds before the machine goes, so its row had no power job and
+    a node that still read as answering, with nothing said, until it had
+    been quiet long enough to be read as away. `last` is the node's last
+    finished system job, where the caller has it."""
+    now = time.time() if now is None else now
+    if last is None:
+        rows = _rows("SELECT spec, state, ended FROM jobs WHERE node = ? AND type = 'system' AND state IN "
+                     "('succeeded', 'failed', 'canceled') ORDER BY ended DESC, rowid DESC LIMIT 1", (n["id"],))
+        if not rows:
+            return None
+        try:
+            last = {"what": json.loads(rows[0]["spec"]).get("apply", ""), "state": rows[0]["state"], "ended": rows[0]["ended"]}
+        except (ValueError, TypeError, AttributeError):
+            return None
+    what, ended = last.get("what"), int(last.get("ended") or 0)
+    if what not in POWER_GONE_S or last.get("state") != "succeeded" or now - ended > POWER_GONE_S[what]:
+        return None
+    # Said hello since: it is back (or never went).
+    if int((n.get("reported") or {}).get("at") or 0) > ended:
+        return None
+    # Shut down and quiet: off, which its row says in its own words.
+    if what == "poweroff" and not n.get("live"):
+        return None
+    return {"what": what, "since": ended}
 
 
 def node_power_now(principal, node_id):
@@ -6559,7 +6599,7 @@ def hello(nid, census, addr, version="", digest="", running=None, keep=None, rot
 # The census keys a node may send alone, between hellos (the agent's
 # statewatch): what changes on a machine by itself, with no job to ask for
 # a hello after it. A new one goes here and in the agent's PARTS.
-PART_KEYS = frozenset(("vms", "vms_other"))
+PART_KEYS = frozenset(("vms", "vms_other", "array"))
 
 
 def part(nid, said):
@@ -6582,6 +6622,9 @@ def part(nid, said):
         except (TypeError, ValueError, KeyError, AttributeError, IndexError):
             new.clear()
             new.update(was)
+    # ...and the fingerprint of its containers, which the heartbeat carries
+    # too: a change of it moves the Containers page's token, not the nodes'.
+    dig = re.sub(r"[^0-9a-f]", "", str(said.get("ctr_digest") or ""))[:32]
     # Read and written under the store's lock, the row read afresh, as
     # hello's is.
     with _lock:
@@ -6591,12 +6634,20 @@ def part(nid, said):
         rep = n.get("reported") or {}
         # Before its first hello there is no census to lay it over; that
         # hello is on its way and carries the same.
-        if not rep.get("at") or all(rep.get(k) == v for k, v in new.items()):
+        if not rep.get("at"):
+            return {"ok": True, "took": []}
+        new = {k: v for k, v in new.items() if rep.get(k) != v}
+        ctr = bool(dig) and dig != rep.get("ctr_digest")
+        if not new and not ctr:
             return {"ok": True, "took": []}
         rep.update(new)
+        if ctr:
+            rep["ctr_digest"] = dig
+            _ctr_rev[0] += 1
         _exec("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps(rep), nid))
-    _bump()
-    return {"ok": True, "took": sorted(new)}
+    if new:
+        _bump()
+    return {"ok": True, "took": sorted([*new, *(["ctr_digest"] if ctr else [])])}
 
 
 def store_merge(census, free, totals):
