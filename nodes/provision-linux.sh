@@ -4070,7 +4070,10 @@ feature_vmhost() {
             have systemctl && { systemctl enable --now libvirtd >/dev/null 2>&1 || systemctl enable --now virtqemud.socket >/dev/null 2>&1 || true; }
             # Alpine's OpenRC, which has no systemctl.
             have rc-update && { rc-update add libvirtd default >/dev/null 2>&1; rc-service libvirtd start >/dev/null 2>&1 || true; }
-            if [ "$BESIDE_CONTROLLER" = 1 ] || [ -s /etc/bb-session.wall ]; then
+            # (BESIDE_CONTROLLER is the provisioner's own, unset when this
+            # helper runs by itself from a node's page: read as 0 then, where
+            # the feature's install stopped on it as an unbound variable.)
+            if [ "${BESIDE_CONTROLLER:-0}" = 1 ] || [ -s /etc/bb-session.wall ]; then
                 getent group libvirt >/dev/null 2>&1 && gpasswd -d "$DOCKER_USER" libvirt >/dev/null 2>&1 || true
                 say "the VMs here run through the root agent: ${DOCKER_USER} stays out of libvirt's group, which is root on the controller's own machine"
             else
@@ -4082,7 +4085,7 @@ feature_vmhost() {
             # they are root's: the jobs account's, a link it left there had
             # root write over the file it named.
             vmown="$DOCKER_USER"
-            { [ "$BESIDE_CONTROLLER" = 1 ] || [ -s /etc/bb-session.wall ]; } && vmown=root
+            { [ "${BESIDE_CONTROLLER:-0}" = 1 ] || [ -s /etc/bb-session.wall ]; } && vmown=root
             install -d -m 0755 -o "$vmown" /var/lib/aerieos/vms /var/lib/aerieos/vms/images /var/lib/aerieos/vms/disks
             vmhost_virtiofsd
             # Run again on a machine that has it (a package the feature has
