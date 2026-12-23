@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import threading
 import time
-from . import names
+from . import accounts, names
 from .base import (
     daemon_json_with_ip,
     ROOT_BUNDLE_DIR,
@@ -344,6 +344,11 @@ class ConfigPlaneMixin:
             job.say(f"refused: {op or 'no verb'} {fid or 'no feature'} is not a feature verb (one of {', '.join(FEATURES)})\n")
             return "failed", 64
         rc = self._sh(job, [SANDBOX_BIN, "feature", op, fid], timeout=1800)
+        # A feature puts the jobs account in a group (VM host: libvirt's) or
+        # takes it out: the groups kept for a minute are read afresh, or the
+        # first VM made after the install ran without the group and was
+        # refused libvirt's socket.
+        accounts.accounts_moved()
         self.hello_again(f"the {fid} feature was {'installed' if op == 'install' else 'removed'}")
         return ("succeeded", 0) if rc == 0 else ("failed", rc)
 
