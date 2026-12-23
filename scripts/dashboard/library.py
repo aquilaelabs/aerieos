@@ -513,6 +513,14 @@ def browse(rows, q="", kind="", topic="", tier="", here=True, sort="", offset=0,
         # By name, the machine's own first in the order rows() gives them
         # (the driver before the toolkit that needs it).
         matched.sort(key=lambda rs: (not rs[0].get("machine"), "" if rs[0].get("machine") else str(rs[0].get("label") or rs[0].get("name")).lower()))
+    # A list is laid out as the front page is: under its kinds' headings, in
+    # the shelves' order, the sort asked for holding inside each. `groups`
+    # is how many of each kind the whole list has, for the headings.
+    order = {k: i for i, k in enumerate(kinds or KINDS)}
+    matched.sort(key=lambda rs: order.get(rs[0].get("kind"), len(order)))
+    out["groups"] = {}
+    for r, _ in matched:
+        out["groups"][r.get("kind")] = out["groups"].get(r.get("kind"), 0) + 1
     out["rows"] = [r for r, _ in matched[offset:offset + limit]]
     out["offset"] = offset
     return out

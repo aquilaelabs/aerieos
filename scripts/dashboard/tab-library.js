@@ -610,8 +610,17 @@ function libMakersNote(){
   return `<div class="hint libmakers">Entries install other makers' software from each maker's own source, and are not affiliated with or endorsed by those makers.</div>`;
 }
 
-function libCards(rows, may){
-  return `<div class="lgrid${libViewNow() === "list" ? " lrows" : ""}">${rows.map(r => libRow(r, may)).join("")}</div>`;
+// `groups` (a list's, {kind: how many}): each kind's cards under its
+// heading, as the front page's shelves are, in the one grid the list pages.
+function libCards(rows, may, groups = null){
+  let kind = null;
+  const cards = rows.map(r => {
+    const head = groups && r.kind !== kind
+      ? `<h3 class="libgname libsep" data-libsep="${esc(r.kind)}">${esc((LIB_KINDS.find(([k]) => k === r.kind) || [r.kind, r.kind])[1])} <span class="dim">${esc(String(groups[r.kind] ?? ""))}</span></h3>` : "";
+    kind = r.kind;
+    return head + libRow(r, may);
+  }).join("");
+  return `<div class="lgrid${libViewNow() === "list" ? " lrows" : ""}">${cards}</div>`;
 }
 
 // The front page (shelves, never the whole
@@ -662,7 +671,7 @@ function libList(may){
     : libAll ? `<div class="hint libhidden">Showing what runs on other systems too, each marked. <button type="button" class="link" data-liball="0">Hide them</button></div>` : "";
   const note = libKind === "pack" ? libPackNote(may) : libKind === "app" && lib.apps_note ? `<div class="hint warn">${esc(lib.apps_note)}</div>`
     : libKind === "agent" && lib.agents_note ? `<div class="hint warn">${esc(lib.agents_note)}</div>` : "";
-  const body = rows.length ? libCards(rows, may)
+  const body = rows.length ? libCards(rows, may, lib.groups || {})
     : `<div class="empty">${libQ.trim() ? `Nothing ${kindWord ? kindWord + " " : ""}matches ${esc(libQ.trim())}.` : "Nothing here matches."}</div>`;
   return `${libHostNote()}<div class="libgroup libone" data-libgroup="list">${note}${hidden}${body}</div>`;
 }

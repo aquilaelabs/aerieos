@@ -165,6 +165,50 @@ if (await page.$('.doc .librarytab [data-libkind="toolchain"]')){
      && document.querySelectorAll('.doc .librarytab .lcard').length === Math.min(n, 30) && lib.total === n
      && document.querySelector('.doc .librarytab [data-libkind="toolchain"]').classList.contains('on'), tcs.length),
      `a kind chip is that kind's list alone, a page of it, the chip wearing .on (${tcs.length})`);
+  // ...under its kind's heading with how many there are, as a shelf's.
+  const sep = await page.$$eval('.doc .librarytab .libone .lgrid > .libsep', hs => hs.map(h => h.textContent.replace(/\s+/g, ' ').trim()));
+  ok(sep.length === 1 && sep[0] === `Toolchains ${tcs.length}`, `...under that kind's heading and its count (${JSON.stringify(sep)})`);
+  // A list of several kinds (the installed ones) has each kind's heading
+  // over its own cards, in the one grid the list pages.
+  // (A source's list where nothing is installed here: every kind it has.)
+  const many = await page.evaluate(() => document.querySelector('.doc .librarytab .chips [data-libkind="installed"]') ? 'kind:installed'
+    : document.querySelector('.doc .librarytab [data-libtier]:not([data-libtier=""])') ? 'tier:' + document.querySelector('.doc .librarytab [data-libtier]:not([data-libtier=""])').dataset.libtier : 'q:e');
+  if (many){
+    const [how, what] = many.split(':');
+    await page.click(how === 'kind' ? `.doc .librarytab .chips [data-libkind="${what}"]` : `.doc .librarytab [data-libkind=""]`);
+    if (how === 'tier'){
+      await page.waitForFunction(() => libKind === '' && !readBusy('library'), null, { timeout: 15000 });
+      await page.click(`.doc .librarytab [data-libtier="${what}"]`);
+    }
+    if (how === 'q'){
+      await page.waitForFunction(() => libKind === '' && !readBusy('library'), null, { timeout: 15000 });
+      await page.fill('#libFind', what);
+    }
+    await page.waitForFunction(([h, w]) => (h === 'kind' ? libKind === w : h === 'q' ? libQ === w : libTier === w) && !readBusy('library') && !!document.querySelector('.doc .librarytab .libone .lcard'), [how, what], { timeout: 15000 });
+    const laid = await page.evaluate(() => {
+      const out = []; let cur = null;
+      for (const e of document.querySelectorAll('.doc .librarytab .libone .lgrid > *')){
+        if (e.classList.contains('libsep')){ cur = { kind: e.dataset.libsep, said: +(e.querySelector('.dim')?.textContent || 0), cards: [] }; out.push(cur); }
+        else if (e.classList.contains('lcard') && cur) cur.cards.push(e.dataset.lrow.split(':')[0]);
+        else if (e.classList.contains('lcard')) out.push({ kind: '', cards: [e.dataset.lrow] });
+      }
+      return { out, groups: lib.groups, total: lib.total, shown: document.querySelectorAll('.doc .librarytab .libone .lcard').length,
+               wide: [...document.querySelectorAll('.doc .librarytab .libone .lgrid > .libsep')].every(h => Math.abs(h.getBoundingClientRect().width - h.parentElement.getBoundingClientRect().width) < 2) };
+    });
+    ok(laid.out.length >= 1 && laid.out.every(g => g.kind && g.cards.length && g.said === laid.groups[g.kind]
+       && (laid.shown < laid.total || g.cards.length === g.said)) && new Set(laid.out.map(g => g.kind)).size === laid.out.length && laid.wide,
+       `a list of several kinds is laid out kind by kind, each heading once over its own cards with its count, the row's whole width (${many} ${JSON.stringify(laid.out.map(g => [g.kind, g.said, g.cards.length]))})`);
+    if (how === 'tier'){
+      await page.click('.doc .librarytab [data-libtier=""]');
+      await page.waitForFunction(() => libTier === '' && !readBusy('library'), null, { timeout: 15000 });
+    }
+    if (how === 'q'){
+      await page.fill('#libFind', '');
+      await page.waitForFunction(() => libQ === '' && !readBusy('library') && !document.querySelector('.doc .librarytab .libone'), null, { timeout: 15000 });
+    }
+    await page.click('.doc .librarytab [data-libkind="toolchain"]');
+    await page.waitForFunction(() => libKind === 'toolchain' && !readBusy('library') && !!document.querySelector('.doc .librarytab .libone'), null, { timeout: 15000 });
+  }
   // ...and the source chips count within it.
   const facet = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.doc .librarytab [data-libtier]')]
     .map(b => [b.dataset.libtier, +(b.querySelector('.pill')?.textContent || 0)])));
