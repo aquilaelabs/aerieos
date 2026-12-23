@@ -48,3 +48,4 @@ aa4c46f comments, docs and the repository's own tools: nothing that ships change
 0db12e9 the release's own upgrade snapshot and a pack's proof: nothing that ships changes for the person using it
 529dce5 the release's own upgrade snapshot and a pack's proof: nothing that ships changes for the person using it
 d8b7fe2 the release's own catalog floor, moved at each release: nothing for the person using it to notice
+18377cd mends two changes of this cycle that no release carried: the census ask dropped by the slow-start fix, and the word draining left after Pause new work
