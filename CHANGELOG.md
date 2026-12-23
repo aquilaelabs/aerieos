@@ -1,30 +1,8 @@
 # Changelog
 
-## Unreleased
-
-### Changed
-
-- What changes on a node by itself reaches its page within seconds, where it waited up to ten minutes for the node's next report: a container that exits, a disk plugged in or pulled, a mount that drops or comes back, a pool's health, an array sync's progress and a CI runner starting or finishing a job. An other disk you eject says unmounting until the machine has let go, and only then safe to pull; a machine you reboot or shut down keeps saying so until it is down or back (bc765fa)
-- Every list in the Library (Installed, Updates, one category, a source, a topic or a search) is laid out under each category's heading with its count, as the front page is (8bb82e2)
-- A Library entry's page is laid out under the questions it answers, in one order on every entry: Made by, In a session, Where it runs, What it asks for, Terms, Where it comes from. It was one column of sentences (722257b)
-
-### Fixed
-
-- A VM you stop, start or restart says so on its row from the press (stopping, starting, restarting) and shows its new state within seconds; one stopped read as running for up to ten minutes. A VM that shuts down or starts by itself shows as fast (c1b70cc)
-- Installing VM host from a node's Features section works again; it stopped at once on every node (8ef372e)
-- A VM is made on a Debian or Ubuntu node that had no dnsmasq: VM host installs it now, where every create there failed starting the VM's network (b82f681)
-- The first VM made right after installing VM host is no longer refused; it failed for the first minute (7198b48)
-- A Library entry's page no longer says its license and what it asks for twice, or an empty 'From at .' where it has no repository (7356d1e)
-
-## 0.9.0-dev.7804: 2026-12-23
+## 0.9.0-dev.7819: 2026-12-23
 
 - AerieOS is settling toward a stable 0.9.0, and from this release on a release carries only what has been tested through real use. That is why this one removes more than it adds: each feature under Removed was taken out because it has not been proven whole yet, not because it is abandoned, and each comes back in a later release once it has been tested further. Every removal says under its own line what happens to what you had set up. (a32791b)
-
-### Added
-
-- Every conversation with every coding agent is archived on the controller past the agent's own cleanup (Claude Code removes its own after 30 days), and one the agent no longer has is still listed, read and resumed, with an archived pill; each account's archive is held to a size set in Controller settings' new Conversations section (10 GB by default, the last 30 days always kept), the oldest going first and never one marked Keep, which now means exactly that (50c3083, 4fa80ac)
-- The diagnostics you download from Controller settings carry the controller's own logs, and a session reads such a file with aerie diag read FILE (a section, the JSON, or its logs) with nothing asked of a controller (efbef4a)
-- Download diagnostics carries each node's own agent log beside the controller's, as logs/node-NAME.log, and aerie diag read FILE log --file node-NAME reads one (72b7713)
 
 ### Changed
 
@@ -44,22 +22,9 @@
 - A space's settings are a page of their own, opened from its card, its notebook or a machine, with Back to where you were and its sections picked from a list beside them; a repository's settings stay a dialog (f3d4d87)
 - File access says the machine's address and the name to connect to as soon as it is on and saved (aab8171)
 - Accounts and chat read as a person reads them: a remembered browser by its browser and system, a space by its name in an invitation, chat's channels under Spaces, and a direct message's unread count on its sender's row (8152b90)
-
-### Removed
-
-- AerieOS sends no mail: Controller settings no longer has Mail, and the bell no longer reaches a person by email. A webhook, ntfy, Gotify, Pushover, Telegram, Discord or Slack carry the bell's rows as before. Upgrading: nothing to do. The mail server's settings and its password, and each person's email destinations, are no longer kept; the Notifications page says so once to each person who had one, and to the administrators where a mail server was set. (f6887d5)
-- A space no longer connects a Discord server: the Discord view, the Discord section of a space's settings, the Manage Discord permission and `aerie discord` are gone. A notification to a Discord webhook, under Where the bell reaches you, stays. Upgrading: nothing to do. A space's connection and its bot's token are taken off the controller, and each administrator is told once on the Notifications page which spaces had one. The layout file in each repository stays where it is. The bot's token still works at Discord until you reset it in Discord's developer portal. (f219478)
-- A container is given the machine's NVIDIA card or no GPU: an AMD card or APU through its render devices is no longer offered (47de715)
-- A Mac can no longer be enrolled as a node: its provisioner, its command in Enroll node and the Xcode helper (xcodes) toolchain are gone; a node is a Linux machine (e3b8bc9)
-- A phone is no longer lent to a space: the Phone page, a space's menu and the Android app's This phone have no Lend, and a session's aerie phone install, start, stop, shot, record, touch, ui and log are gone. A session asks the phone's owner for each command with aerie phone run --why, and Approve for this session lasts an hour (86e6f4e)
-- A PC is no longer lent to a space: aerie pc and Agents may: Use a lent PC are gone, and the Windows companion lends nothing (86e6f4e)
-- The VS Code extension is no longer part of AerieOS: no `.vsix` is built or attached to a release, the Library offers no card for it and Controller settings has no switch for it, and the controller no longer answers its file requests. Upgrading: nothing to do. The extension's switch leaves your settings, and every VS Code sign-in leaves Profile's Signed in as you; an extension installed before stops reaching this controller, so uninstall it from VS Code. (ed70034)
-- The Windows companion is no longer part of AerieOS: no `.exe` or `.pyz` of it is built or attached to a release, the Library offers no card for it and Controller settings has no switch for it, and the controller no longer keeps a folder on a PC in step with a space. A release carries AerieOS USB Maker as its one Windows program. Upgrading: nothing to do. The companion's switch leaves your settings, and every PC signed in through it leaves Profile's Signed in as you; a companion installed before stops syncing, and what its folders hold stays on that PC, so uninstall it from Windows. (1dcf252)
-- No coding agent comes with AerieOS any more: Claude Code, ChatGPT (Codex), Copilot, Grok and Any model are each the catalog's, installed from the Library's coding agents by your choice, and an install used without any never asks for one. First run and Home's Getting started no longer count a coding agent among their steps, and the Library says when no agent can be installed because the catalog cannot be read. Upgrading: nothing to do. The agents an earlier release installed stay installed and signed in, each now the catalog's entry, so a newer pin of it is offered as an ordinary Software update. One that no node of yours ever installed is no longer kept, and is added from the Library like any other entry if you want it. (bbca338)
-- Enroll node no longer offers reaching the controller through a WireGuard tunnel, or Tailscale as a node's SSH door: a node is reached on this network or through a public hostname, and its SSH door is cloudflared. The image and the node installer no longer install wireguard-tools. Upgrading: a node enrolled through WireGuard goes on working as it is, through its tunnel; to change how it reaches the controller, enroll it again on this network or through a public hostname. A node enrolled with the Tailscale door keeps Tailscale as it is on the machine, logged in to your tailnet, and its row no longer shows a switch for it: `tailscale down` on the machine shuts it, and an uninstall with its doors still logs it out. (e9f4bc6)
-- A container is no longer published through Tailscale Funnel: the Containers page's route offers the node's address (lan), and a node no longer reports tailscale. Upgrading: a container whose route was Funnel is reached at its node's address on the same port, and every administrator is told once on the Notifications page which containers those were. The funnel itself is Tailscale's and stays up on the node, still publishing the port, until you run `tailscale funnel --https=443 off` there. (652d50c)
-- A session no longer reads the controller's diagnostics, its log, the trace of what it was asked, the reports or a node's machine log (aerie diag, aerie diag log, aerie diag reports, aerie logs --node, aerie dashboard trace): a person downloads them under Controller settings, Download diagnostics, and aerie diag read FILE reads the file. Upgrading: nothing to do. A space's grants of them are taken off when this release starts, and its administrators are told once on the Notifications page (42573a0)
-- A machine's Disable is gone: Pause new work does what it did, and a paused machine stays listed where a machine is picked, marked paused. (0d345f7)
+- What changes on a node by itself reaches its page within seconds, where it waited up to ten minutes for the node's next report: a container that exits, a disk plugged in or pulled, a mount that drops or comes back, a pool's health, an array sync's progress and a CI runner starting or finishing a job. An other disk you eject says unmounting until the machine has let go, and only then safe to pull; a machine you reboot or shut down keeps saying so until it is down or back (bc765fa)
+- Every list in the Library (Installed, Updates, one category, a source, a topic or a search) is laid out under each category's heading with its count, as the front page is (8bb82e2)
+- A Library entry's page is laid out under the questions it answers, in one order on every entry: Made by, In a session, Where it runs, What it asks for, Terms, Where it comes from. It was one column of sentences (722257b)
 
 ### Fixed
 
@@ -124,6 +89,33 @@
 - aerie tests preflight runs the checks of the repository's own rules; a repository with no rule called lint or voice was failed for lacking it (9cbe039)
 - On a phone, a strip of tabs that scrolls brings the tab you opened into view; a notebook's last view could stay off the edge with two letters showing (5b356bf)
 - An update no longer starts the dashboard twice: the second waited thirty seconds, gave up and left a warning in the log that the dashboard had exited, though the first went on serving (125e73d)
+- A VM you stop, start or restart says so on its row from the press (stopping, starting, restarting) and shows its new state within seconds; one stopped read as running for up to ten minutes. A VM that shuts down or starts by itself shows as fast (c1b70cc)
+- Installing VM host from a node's Features section works again; it stopped at once on every node (8ef372e)
+- A VM is made on a Debian or Ubuntu node that had no dnsmasq: VM host installs it now, where every create there failed starting the VM's network (b82f681)
+- The first VM made right after installing VM host is no longer refused; it failed for the first minute (7198b48)
+- A Library entry's page no longer says its license and what it asks for twice, or an empty 'From at .' where it has no repository (7356d1e)
+
+### Added
+
+- Every conversation with every coding agent is archived on the controller past the agent's own cleanup (Claude Code removes its own after 30 days), and one the agent no longer has is still listed, read and resumed, with an archived pill; each account's archive is held to a size set in Controller settings' new Conversations section (10 GB by default, the last 30 days always kept), the oldest going first and never one marked Keep, which now means exactly that (50c3083, 4fa80ac)
+- The diagnostics you download from Controller settings carry the controller's own logs, and a session reads such a file with aerie diag read FILE (a section, the JSON, or its logs) with nothing asked of a controller (efbef4a)
+- Download diagnostics carries each node's own agent log beside the controller's, as logs/node-NAME.log, and aerie diag read FILE log --file node-NAME reads one (72b7713)
+
+### Removed
+
+- AerieOS sends no mail: Controller settings no longer has Mail, and the bell no longer reaches a person by email. A webhook, ntfy, Gotify, Pushover, Telegram, Discord or Slack carry the bell's rows as before. Upgrading: nothing to do. The mail server's settings and its password, and each person's email destinations, are no longer kept; the Notifications page says so once to each person who had one, and to the administrators where a mail server was set. (f6887d5)
+- A space no longer connects a Discord server: the Discord view, the Discord section of a space's settings, the Manage Discord permission and `aerie discord` are gone. A notification to a Discord webhook, under Where the bell reaches you, stays. Upgrading: nothing to do. A space's connection and its bot's token are taken off the controller, and each administrator is told once on the Notifications page which spaces had one. The layout file in each repository stays where it is. The bot's token still works at Discord until you reset it in Discord's developer portal. (f219478)
+- A container is given the machine's NVIDIA card or no GPU: an AMD card or APU through its render devices is no longer offered (47de715)
+- A Mac can no longer be enrolled as a node: its provisioner, its command in Enroll node and the Xcode helper (xcodes) toolchain are gone; a node is a Linux machine (e3b8bc9)
+- A phone is no longer lent to a space: the Phone page, a space's menu and the Android app's This phone have no Lend, and a session's aerie phone install, start, stop, shot, record, touch, ui and log are gone. A session asks the phone's owner for each command with aerie phone run --why, and Approve for this session lasts an hour (86e6f4e)
+- A PC is no longer lent to a space: aerie pc and Agents may: Use a lent PC are gone, and the Windows companion lends nothing (86e6f4e)
+- The VS Code extension is no longer part of AerieOS: no `.vsix` is built or attached to a release, the Library offers no card for it and Controller settings has no switch for it, and the controller no longer answers its file requests. Upgrading: nothing to do. The extension's switch leaves your settings, and every VS Code sign-in leaves Profile's Signed in as you; an extension installed before stops reaching this controller, so uninstall it from VS Code. (ed70034)
+- The Windows companion is no longer part of AerieOS: no `.exe` or `.pyz` of it is built or attached to a release, the Library offers no card for it and Controller settings has no switch for it, and the controller no longer keeps a folder on a PC in step with a space. A release carries AerieOS USB Maker as its one Windows program. Upgrading: nothing to do. The companion's switch leaves your settings, and every PC signed in through it leaves Profile's Signed in as you; a companion installed before stops syncing, and what its folders hold stays on that PC, so uninstall it from Windows. (1dcf252)
+- No coding agent comes with AerieOS any more: Claude Code, ChatGPT (Codex), Copilot, Grok and Any model are each the catalog's, installed from the Library's coding agents by your choice, and an install used without any never asks for one. First run and Home's Getting started no longer count a coding agent among their steps, and the Library says when no agent can be installed because the catalog cannot be read. Upgrading: nothing to do. The agents an earlier release installed stay installed and signed in, each now the catalog's entry, so a newer pin of it is offered as an ordinary Software update. One that no node of yours ever installed is no longer kept, and is added from the Library like any other entry if you want it. (bbca338)
+- Enroll node no longer offers reaching the controller through a WireGuard tunnel, or Tailscale as a node's SSH door: a node is reached on this network or through a public hostname, and its SSH door is cloudflared. The image and the node installer no longer install wireguard-tools. Upgrading: a node enrolled through WireGuard goes on working as it is, through its tunnel; to change how it reaches the controller, enroll it again on this network or through a public hostname. A node enrolled with the Tailscale door keeps Tailscale as it is on the machine, logged in to your tailnet, and its row no longer shows a switch for it: `tailscale down` on the machine shuts it, and an uninstall with its doors still logs it out. (e9f4bc6)
+- A container is no longer published through Tailscale Funnel: the Containers page's route offers the node's address (lan), and a node no longer reports tailscale. Upgrading: a container whose route was Funnel is reached at its node's address on the same port, and every administrator is told once on the Notifications page which containers those were. The funnel itself is Tailscale's and stays up on the node, still publishing the port, until you run `tailscale funnel --https=443 off` there. (652d50c)
+- A session no longer reads the controller's diagnostics, its log, the trace of what it was asked, the reports or a node's machine log (aerie diag, aerie diag log, aerie diag reports, aerie logs --node, aerie dashboard trace): a person downloads them under Controller settings, Download diagnostics, and aerie diag read FILE reads the file. Upgrading: nothing to do. A space's grants of them are taken off when this release starts, and its administrators are told once on the Notifications page (42573a0)
+- A machine's Disable is gone: Pause new work does what it did, and a paused machine stays listed where a machine is picked, marked paused. (0d345f7)
 
 ### Upgrading
 
