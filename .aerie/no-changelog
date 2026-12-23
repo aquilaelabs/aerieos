@@ -52,3 +52,4 @@ d8b7fe2 the release's own catalog floor, moved at each release: nothing for the 
 dd132cb the catalog floor moved for the release, and a reason file: neither changes what a person uses
 66d948e the catalog floor moved for the release, and a reason file: neither changes what a person uses
 f773c03 the gate's own suite and the planner's refusal, a developer's tools: nothing a person using an install meets
+4ca3a63 the image's package list following the provisioner's: the dnsmasq line already says it
