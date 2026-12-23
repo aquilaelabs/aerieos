@@ -65,11 +65,6 @@ PEOPLE = {
     "cy": {"password": "cy-pass-0.5", "role": "user", "full_name": "Cy Example"},
 }
 PROJECTS = ("alpha", "beta", "gamma")
-PACK = {"name": "wordy", "label": "Wordy", "about": "Counts words.",
-        "platforms": ["linux/amd64", "linux/arm64"],
-        "install": {"steps": [["sh", "-c", 'mkdir -p "$1/bin"', "x", "{dir}"]]},
-        "verbs": {"count": {"about": "Words in a file.", "usage": "FILE",
-                            "run": ["{dir}/bin/wordy", "{args}"]}}}
 
 
 # The install key of the snapshot's world: a fixture's, like its passwords.
@@ -326,9 +321,8 @@ def fill(c):
         c.call("/api/prefs", {"project": p, **{k: v for k, v in want.items() if k != "color"}})
         if want.get("color"):
             c.call("/api/project-color", {"name": p, "color": want["color"]})
-    # A tool pack made here, from a pasted bbtool.json.
-    staged = c.call("/api/toolpacks", {"action": "preview", "text": json.dumps(PACK)})
-    c.call("/api/toolpacks", {"action": "add", "staged": staged.get("staged") or staged.get("id")})
+    # No tool pack: one is added from a repository, never pasted, and the
+    # snapshot is made with no network to reach one.
     # A device signed in on the device door.
     dev = c.call("/api/v1/device/signin", {"username": "bea", "password": PEOPLE["bea"]["password"],
                                            "name": "BEA-TABLET", "kind": "phone"})

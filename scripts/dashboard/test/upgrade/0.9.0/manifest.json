@@ -22,7 +22,7 @@
  },
  "devices": {
   "bea": [
-   "BEA-LAPTOP"
+   "BEA-TABLET"
   ],
   "dee": [
    "DEE-PHONE"
@@ -125,8 +125,8 @@
    "name": "dee",
    "password": "dee-pass-0.9",
    "recovery": [
-    "f6gr8-nv3kh",
-    "ut5mw-kwf3v"
+    "cbxyt-7qgqg",
+    "brbmh-6wfc2"
    ]
   },
   "webhook": {
@@ -211,15 +211,8 @@
    "tests-first"
   ]
  },
- "state": 46,
- "toolpacks": [
-  "claude",
-  "codex",
-  "copilot",
-  "grok",
-  "open",
-  "wordy"
- ],
+ "state": 58,
+ "toolpacks": [],
  "values": {
   "nodes": [
    {
@@ -247,8 +240,7 @@
    }
   },
   "settings": {
-   "apps_companion": false,
-   "apps_vscode": false
+   "apps_android": false
   }
  },
  "version": "0.9.0",
