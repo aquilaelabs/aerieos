@@ -26,6 +26,16 @@ dashboard_pid() {
     printf '%s\n' "$pid"
 }
 
+# dashboard_pid_forget [STATE]: drop the pid the last server left where it
+# names no server now, before a new one is started: the start after an
+# update, when the number is the old container's. A server says its own only
+# once it is loaded, and until then the old number read as a dead dashboard;
+# with none left, a starting server is found by its command line, above.
+dashboard_pid_forget() {
+    local state="${1:-${DASHBOARD_STATE:-/config}}"
+    dashboard_pid "$state" >/dev/null 2>&1 || rm -f "$state/.server.pid"
+}
+
 # json_str TEXT: TEXT as the inside of a JSON string. A folder's name with a
 # quote or a backslash in it spoiled the whole saved-sessions file, which was
 # written with printf and nothing else.
