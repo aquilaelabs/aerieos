@@ -96,7 +96,10 @@ ok(names.includes('toolchains') && !names.some(n => n.startsWith('lab-')),
 // aerie tests preflight: the plan from named files (the copy this runs in has
 // no .git, so the branch half is not asked here).
 const RULES_STATE = mkdtempSync(join(tmpdir(), 'codemap-rules.'));
-const preEnv = { AERIE_TREE: REPO, DASHBOARD_STATE: RULES_STATE };
+// The space is named: the rules are a space's, and with none named the verb
+// took it from the directory the suite was started in, so the plans held
+// only where that was a space's own tree (not on a CI runner).
+const preEnv = { AERIE_TREE: REPO, DASHBOARD_STATE: RULES_STATE, AERIE_PROJECT: 'gate' };
 const pre = (...files) => aerie(['tests', 'preflight', '--dry', '--files', ...files], { env: preEnv });
 // The checks are the repository's own rules that carry one: with none,
 // none is planned, and a repository is never failed for lacking a lint.

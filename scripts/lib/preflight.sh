@@ -205,7 +205,11 @@ cmd_tests_preflight() {
     # Which checks there are is this repository's own rules': a
     # repository with no rule called lint is not failed for lacking one.
     local have_checks c2
-    have_checks=" $(bash "$0" rules check --names 2>/dev/null | tr '\n' ' ') "
+    # Rules that could not be read end the plan with the reason: it ended
+    # with none, between two lines of its own.
+    have_checks="$(bash "$0" rules check --names 2>&1)" \
+        || die "the checks could not be planned, since this repository's rules could not be read: ${have_checks:-no reason was given}"
+    have_checks=" $(printf '%s' "$have_checks" | tr '\n' ' ') "
     checks=()
     for c2 in $have_checks; do
         case "$c2" in design|patch|patch-*) ;; *) checks+=("$c2") ;; esac
