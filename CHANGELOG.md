@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0-dev.7819: 2026-12-23
+## 0.9.0-dev.7822: 2026-12-23
 
 - AerieOS is settling toward a stable 0.9.0, and from this release on a release carries only what has been tested through real use. That is why this one removes more than it adds: each feature under Removed was taken out because it has not been proven whole yet, not because it is abandoned, and each comes back in a later release once it has been tested further. Every removal says under its own line what happens to what you had set up. (a32791b)
 
