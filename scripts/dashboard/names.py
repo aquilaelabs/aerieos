@@ -54,8 +54,9 @@ def running_session(prefix, project, running, want=""):
     sessions there) when it is theirs, on this project and running; else
     the first live agent's that is running (`running`, a set of full
     names), Claude's when several are, or Claude's name when none is, so
-    a caller that says "not running" names the usual one."""
+    a caller that says "not running" names the usual one. "" on an install
+    with no coding agent, where there is no session to name."""
     names = [prefix + n for n in agent_sessions(project)]
     if want and want in running and want in names:
         return want
-    return next((n for n in names if n in running), names[0])
+    return next((n for n in names if n in running), names[0] if names else "")
