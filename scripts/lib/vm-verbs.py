@@ -54,7 +54,7 @@ def cmd_list(_args):
         return
     for v in rows:
         snaps = v.get("snapshots") or []
-        print(f"{v['name']:<20} {v.get('state', '?'):<9} {v.get('os', ''):<13} {v.get('node_name', ''):<16} "
+        print(f"{v['name']:<20} {v.get('doing') or v.get('state', '?'):<9} {v.get('os', ''):<13} {v.get('node_name', ''):<16} "
               f"{v.get('ip') or '-':<15} {v.get('vcpus')} vCPU {v.get('mem_mb')} MB {v.get('disk_gb')} GB"
               + (f"  snapshots: {', '.join(snaps)}" if snaps else "")
               + (f"\n    {said}" if (said := hw_said(v)) else "")

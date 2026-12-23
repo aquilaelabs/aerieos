@@ -29,6 +29,7 @@ from .wssync import WorkspaceSync
 from .claudesync import ClaudeMirror
 from .screen import ScreenRelay
 from .sessions import SessionWatch, SessionsMixin
+from .statewatch import StateWatch
 from .accounts import AccountsMixin, kept_lookup
 from .tokens import TokensMixin
 from .workspace import WorkspaceMixin
@@ -277,6 +278,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         self.tool_lock = threading.Lock()  # the session tool's files, written from two threads
         self.sessnet = SessionNet(self)    # each session kept to its own project's network
         self.sesswatch = SessionWatch(self)  # its sessions reported as they change
+        self.statewatch = StateWatch(self)  # ...and what else changes by itself (its VMs)
         self.ftp = FtpServers(self)        # a project's file access over FTP
         # The console's admin account made again from its kept hash: the
         # OS's root forgets it at every boot.
@@ -1086,6 +1088,7 @@ class Agent(WorkspaceMixin, SessionsMixin, WorkMixin, ConfigPlaneMixin, RunnersM
         self.bridging = threading.Thread(target=self._lan_bridge, name="lanbridge", daemon=True)
         self.bridging.start()
         self.sesswatch.start()
+        self.statewatch.start()
         self.wssync.start()
         self.claudesync.start()
         self.screen.start()

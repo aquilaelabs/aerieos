@@ -397,6 +397,23 @@ page.dialogs.length = 0;
 await page.click('.vmtab [data-vm-key="alpha/db"] .dmacts [data-vm="stop"]:not([data-force])');
 const stop = await until(async () => ((await call('/api/v1/jobs?active=1')).jobs || []).find(x => x.type === 'vm' && x.spec?.action === 'stop'), 10000, 250);
 ok(stop && !stop.spec.force, 'Stop queues a shutdown, not a pulled plug');
+// From the press the row says stopping, its Stop dead and Force stop not:
+// the job ends as soon as the guest is asked, long before it is off.
+await page.evaluate(async () => { await loadVms(); });
+await page.waitForFunction(() => /stopping/.test(document.querySelector('.vmtab [data-vm-key="alpha/db"] .dmpill')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+const going = await page.$eval('.vmtab [data-vm-key="alpha/db"]', e => ({ pill: e.querySelector('.dmpill')?.textContent,
+  stop: e.querySelector('[data-vm="stop"]:not([data-force])')?.disabled, force: e.querySelector('[data-vm="stop"][data-force]')?.disabled }));
+ok(going.pill === 'stopping' && going.stop === true && going.force === false,
+   `...and its row says stopping from the press, Stop dead and Force stop live (${JSON.stringify(going)})`);
+// The node says it is off the moment it is, with that part of its census
+// alone, and the row follows with no hello.
+const part = await agent('part', { part: { vms: [{ name: 'bbvm-alpha-db', state: 'shut off', vcpus: 2, mem_mb: 2048, snapshots: ['clean'] }] } });
+await page.evaluate(async () => { await loadVms(); });
+await page.waitForFunction(() => /shut off/.test(document.querySelector('.vmtab [data-vm-key="alpha/db"] .dmpill')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
+const off = await page.$eval('.vmtab [data-vm-key="alpha/db"]', e => ({ pill: e.querySelector('.dmpill')?.textContent, start: e.querySelector('[data-vm="start"]')?.disabled }));
+ok(JSON.stringify(part.took) === '["vms"]' && off.pill === 'shut off' && off.start === false,
+   `a node's part of its census (its VMs alone) lands on the row at once: off, with Start to press (${JSON.stringify({ part, off })})`);
+await agent('part', { part: { vms: [{ name: 'bbvm-alpha-db', state: 'running', ip: '10.232.0.12', vcpus: 2, mem_mb: 2048, snapshots: ['clean'] }] } });
 await call('/api/v1/jobs', { action: 'cancel', id: stop?.id });
 await page.evaluate(async () => { await loadVms(); });
 await page.waitForSelector('.vmtab [data-vm-key="alpha/db"] .vmsnap [data-vm="revert"]', { timeout: 10000 });

@@ -485,6 +485,9 @@ def verb(name, auth, req, addr):
         # Alive, while its loop is held by a census (nodes.beat).
         nodes.beat(nid)
         return {"ok": True}, 200
+    if name == "part":
+        # Some of its census, alone, the moment it changed (nodes.part).
+        return _answer(nodes.part(nid, req.get("part")))
     if name == "ftp-auth":
         # One FTP login on this node's bb-ftpd, relayed by its agent:
         # the name and password checked as a sign-in checks them, and the

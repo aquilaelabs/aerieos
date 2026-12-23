@@ -592,6 +592,11 @@ class VmsMixin:
             self._vm_seed_spent(job, name, who)
         state, code = getattr(self, "_vm_" + action.replace("-", "_"))(job, spec, name, who)
         self.hello_again(f"the VM {name}: {action}")
+        # What the action started and has not finished (a guest asked to
+        # shut down, one booting toward its address) is the watch's to say.
+        watch = getattr(self, "statewatch", None)
+        if watch is not None:
+            watch.look()
         return state, code
 
     def _vm_dirs_roots(self, job, account=None):

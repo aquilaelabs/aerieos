@@ -414,6 +414,7 @@ scripts/
     wssync.py                    keeps a node's synced copy of its projects in step with the controller's
     claudesync.py                keeps a synced node's agents' conversations and memories in step with the controller's
     sessions.py                  the session half (#24): what each terminal kind runs, tokens, firewall and upkeep, as Agent's methods
+    statewatch.py                what changes on a machine with no job to say so (its VMs), sent as it changes: the part of the census that moved
     workspace.py                 a job's source on disk, its artifacts, and the bundle of aerie
     work.py                      compose, toolchains, signing, images and system packages, as Agent's methods
     keyops.py                    the controller's signing key work on this node: a keystore checked, a key made or wrapped, a rotation's proof, a release's APK signed

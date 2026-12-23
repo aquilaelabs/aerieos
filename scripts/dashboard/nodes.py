@@ -6556,6 +6556,49 @@ def hello(nid, census, addr, version="", digest="", running=None, keep=None, rot
             **({"token": rotate_token(nid)} if rotates and not move_armed() else {})}
 
 
+# The census keys a node may send alone, between hellos (the agent's
+# statewatch): what changes on a machine by itself, with no job to ask for
+# a hello after it. A new one goes here and in the agent's PARTS.
+PART_KEYS = frozenset(("vms", "vms_other"))
+
+
+def part(nid, said):
+    """Some of a node's census, sent alone the moment it changed (a VM that
+    stopped, started or took its address): cleaned by the census's own
+    cleaners and laid over the record its last hello left, the rest of
+    which stands. Only PART_KEYS are taken; the whole census is hello's.
+    Nothing is written, and no page told, when what it says is what the
+    record says already."""
+    if not isinstance(said, dict):
+        return {"error": "part is the census keys that changed, by name"}
+    c = _finite({k: v for k, v in said.items() if k in PART_KEYS})
+    new = {}
+    for keys, clean in CENSUS:
+        if not any(k in c for k in keys) or not all(k in PART_KEYS for k in keys):
+            continue
+        was = dict(new)
+        try:
+            clean(c, new)
+        except (TypeError, ValueError, KeyError, AttributeError, IndexError):
+            new.clear()
+            new.update(was)
+    # Read and written under the store's lock, the row read afresh, as
+    # hello's is.
+    with _lock:
+        n = _node(nid)
+        if not n:
+            return {"error": "no such node"}
+        rep = n.get("reported") or {}
+        # Before its first hello there is no census to lay it over; that
+        # hello is on its way and carries the same.
+        if not rep.get("at") or all(rep.get(k) == v for k, v in new.items()):
+            return {"ok": True, "took": []}
+        rep.update(new)
+        _exec("UPDATE nodes SET reported = ? WHERE id = ?", (json.dumps(rep), nid))
+    _bump()
+    return {"ok": True, "took": sorted(new)}
+
+
 def store_merge(census, free, totals):
     """The heartbeat's store readings onto the census's rows, the free space
     and, when the agent sent it, the size with it. Free alone against the
@@ -7565,7 +7608,7 @@ def sync_node_ids():
 # shipped to it and carry a container's data in a copy or a move; nothing
 # else. No project may list it, no session runs there, and only container,
 # storage and network, self-update and cache-clearing jobs go to it.
-HOST_VERBS = frozenset(("hello", "beat", "work", "log", "result", "download",
+HOST_VERBS = frozenset(("hello", "beat", "part", "work", "log", "result", "download",
                         "devimage", "devdata", "devdata-put", "moved"))
 # ...and of those, what a node locked down (node_lockdown) still asks: its
 # one job, and saying how it went; and either knocks where its controller

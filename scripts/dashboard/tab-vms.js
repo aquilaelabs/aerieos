@@ -56,9 +56,11 @@ function vmReapConsoles(){
 
 // What a VM's state says, in its level's tone.
 function vmPill(v){
-  const st = v.state || "unknown";
+  // What was asked of it and is not so yet (vms.doing) is said first: the
+  // press's own word, from the press, until its node reports the rest.
+  const st = v.doing || v.state || "unknown";
   const tone = {running: "ok", made: "ok", failed: "bad", crashed: "bad", missing: "warn",
-                making: "note", removing: "note", stopping: "note"}[st] || "";
+                making: "note", removing: "note", stopping: "note", starting: "note", restarting: "note"}[st] || "";
   const word = {made: "starting", making: "being made", removing: "being removed", missing: "not on its node"}[st] || st;
   return `<span class="pill stat dmpill${tone ? " " + tone : ""}${st === "running" ? " live" : ""}">${esc(word)}</span>`;
 }
@@ -69,6 +71,10 @@ function vmRow(v){
   const may = vmMay(v.project);
   const busy = ["making", "removing"].includes(v.state);
   const up = v.state === "running";
+  // Starting, stopping or restarting at a person's word: Start, Stop and
+  // Restart are drawn dead until it is so; Force stop is not, since it is
+  // what ends a guest that does not answer.
+  const going = v.doing ? " disabled" : "";
   const disks = [v.disk_gb, ...(v.disks || [])];
   const size = `${v.vcpus} vCPU · ${v.mem_mb >= 1024 ? `${+(v.mem_mb / 1024).toFixed(1)} GB` : `${v.mem_mb} MB`} · ${
     disks.length > 1 ? `disks of ${disks.join(", ")} GB` : `${v.disk_gb} GB disk`}`;
@@ -114,12 +120,12 @@ function vmRow(v){
   const waitLine = v.state === "making" ? `<div class="sub dim vmwait">Its presses wait until it is made.</div>`
     : v.state === "removing" ? `<div class="sub dim vmwait">It is being removed: nothing else runs on it.</div>` : "";
   const acts = !may ? "" : `
-    ${!up && v.state !== "failed" ? `<button type="button" class="primary" data-vm="start"${held}>Start</button>` : ""}
+    ${!up && v.state !== "failed" ? `<button type="button" class="primary" data-vm="start"${held || going}>Start</button>` : ""}
     ${up && v.screen ? `<button type="button" data-vmscreen title="its screen, keyboard and mouse, in the dock">Screen</button>` : ""}
     ${up && v.os !== "installer" ? `<button type="button" data-vmcon title="its serial console, in the dock">Console</button>` : ""}
-    ${up ? `<button type="button" data-vm="stop" title="ask it to shut down, as its power button would">Stop</button>` : ""}
+    ${up ? `<button type="button" data-vm="stop"${going} title="ask it to shut down, as its power button would">Stop</button>` : ""}
     ${actMore([
-      up ? `<button type="button" data-vm="restart">Restart</button>` : "",
+      up ? `<button type="button" data-vm="restart"${going}>Restart</button>` : "",
       up ? `<button type="button" data-vm="stop" data-force="1" title="pull the plug: it stops at once, unsaved work in it lost">Force stop</button>` : "",
       v.state !== "failed" ? `<button type="button" data-vm="snapshot"${held} title="its state saved under a name; a running VM's memory too">Snapshot…</button>` : "",
       v.iso ? `<button type="button" data-vm="eject"${held} title="take ${esc(v.iso)} out of its drive, so it boots from its disk">Eject ISO</button>` : "",

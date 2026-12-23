@@ -99,6 +99,33 @@ def _why(job, fallback):
     return said or fallback
 
 
+# What a person asked of a VM that its node has not said is so yet, by the
+# VM's key: {"word", "at"}. A Stop's job ends as soon as the guest is asked
+# to shut down and a Start's before the guest is up, so the row says the
+# word from the press until the node's report agrees, the job fails, or
+# DOING_S passes (a guest that ignores its power button is running, and
+# the row says so again). In memory: a restart of the controller forgets
+# only a word.
+_doing = {}
+DOING = {"start": "starting", "stop": "stopping", "restart": "restarting"}
+DOING_S = 180
+
+
+def doing(key, state, now=None):
+    """The word for what was asked of this VM and is not so yet, or ""."""
+    now = time.time() if now is None else now
+    d = _doing.get(key)
+    if not d:
+        return ""
+    over = now - d["at"] > DOING_S \
+        or (d["word"] == "stopping" and state not in ("running", "unknown", "")) \
+        or (d["word"] == "starting" and state == "running")
+    if over:
+        _doing.pop(key, None)
+        return ""
+    return d["word"]
+
+
 def rev():
     """Moves when a record is written or a node's census says something new
     of its VMs: read again only when the nodes' own revision has moved, so
@@ -108,7 +135,9 @@ def rev():
         _seen["nodes"] = nr
         _seen["sig"] = hash(json.dumps([(n["id"], (n.get("reported") or {}).get("vms")) for n in node_list()],
                                        sort_keys=True, default=str))
-    return f"{_rev[0]}.{_seen['sig'] & 0xffffff:x}"
+    # ...or a word a row was saying has run out its time.
+    late = sum(1 for d in list(_doing.values()) if time.time() - d["at"] > DOING_S)
+    return f"{_rev[0]}.{_seen['sig'] & 0xffffff:x}" + (f".{late}" if late else "")
 
 
 def _file():
@@ -335,6 +364,9 @@ def view(projects=None):
         elif rec.get("state") not in ("making", "failed", "removing"):
             # Made, and the node's last report does not list it: not there.
             row.update(state="missing" if (n or {}).get("reported", {}).get("vms") is not None else "unknown")
+        word = doing(key, row.get("state") or "")
+        if word:
+            row["doing"] = word
         out.append(row)
     return out
 
@@ -921,6 +953,8 @@ def act(principal, project, name, action, req=None):
         rec["error"] = ""
         if action == "remove":
             rec["state"] = "removing"
+        if action in DOING:
+            _doing[key] = {"word": DOING[action], "at": time.time()}
         _save(d)
     audit(principal, f"vm-{action}", key, {"job": r["job"], **({"snapshot": spec["snapshot"]} if "snapshot" in spec else {})})
     return {"ok": True, "job": r["job"]}
@@ -1003,6 +1037,10 @@ def vm_done(job, state):
             return
         rec = d["vms"][key]
         ok = state == "succeeded"
+        # A restart is over when its job is; a start or a stop that failed
+        # never will be so.
+        if spec.get("action") in DOING and (not ok or spec.get("action") == "restart"):
+            _doing.pop(key, None)
         if spec.get("action") == "remove" and ok:
             gone = d["vms"].pop(key)
             # Its node goes with it, credential and all (step 14).
