@@ -377,7 +377,7 @@ function libDetail(r){
   const key = `${r.kind}:${r.name}`;
   // Each line under the question it answers, the questions in one order on
   // every entry's page: a run of two dozen sentences in one column read as
-  // none of them (the operator, 23 Dec).
+  // none of them.
   const groups = Object.fromEntries(LIB_DETAIL.map(([k]) => [k, []]));
   const put = (g, html) => { if (html) groups[g].push(html); };
   put("made", makerLine(r));
