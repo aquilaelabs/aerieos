@@ -44,3 +44,6 @@ aa4c46f comments, docs and the repository's own tools: nothing that ships change
 034f0b9 comments, docs and the repository's own tools: nothing that ships changes for the person using it
 9cbe039 the gate and its own suite; the line for 9cbe039 says what a person meets
 4536b0d the gate and its own suite; the line for 9cbe039 says what a person meets
+273acaf a fault of installs with no coding agent, which only this release makes: the release before never had it
+0db12e9 the release's own upgrade snapshot and a pack's proof: nothing that ships changes for the person using it
+529dce5 the release's own upgrade snapshot and a pack's proof: nothing that ships changes for the person using it
