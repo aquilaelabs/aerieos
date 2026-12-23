@@ -1362,6 +1362,8 @@ A container's update is the same dialog: Update on a row of the Containers page,
 
 **A list is laid out as the front page is: under its kinds' headings (the operator, 23 Dec).** Every list the Library draws (Installed, Updates, one kind's chip, a source, a topic, a search) puts each kind's cards under that kind's heading with how many the whole list has, the headings the shelves wear, in the shelves' order, so there is one way a page of cards is read and one piece of code that lays it out. The server orders a list by kind first and by the order asked for inside each (`library.browse`, `groups`), so a kind is never split by another across pages; the headings are rows of the one grid the list pages (`.libsep`, the grid's whole width), in cards and in rows alike. A list of one kind has its one heading.
 
+**An entry's page answers the same questions in the same order (the operator, 23 Dec: a run of sentences in one column is hard to read).** Under What it is, after the entry's own description, every line stands under the heading of the question it answers, the headings in the tag voice and always in this order, one left out when the entry has nothing to say under it: Made by, In a session, Where it runs, What it asks for, Terms, Where it comes from (`LIB_DETAIL`, `libDetail`). A new line is put under one of those, never loose in the column; a thing is said once however many kinds the entry is (a service that is a stored pack too), and a sentence that names a repository is left out where there is none.
+
 ##### the-dashboard/installed
 
 Applies to: scripts/dashboard/tab-installed.js, scripts/dashboard/test/installed.mjs; installed, configure, sign-in, remove, machines

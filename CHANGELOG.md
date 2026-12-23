@@ -6,6 +6,7 @@
 
 - What changes on a node by itself reaches its page within seconds, where it waited up to ten minutes for the node's next report: a container that exits, a disk plugged in or pulled, a mount that drops or comes back, a pool's health, an array sync's progress and a CI runner starting or finishing a job. An other disk you eject says unmounting until the machine has let go, and only then safe to pull; a machine you reboot or shut down keeps saying so until it is down or back (bc765fa)
 - Every list in the Library (Installed, Updates, one category, a source, a topic or a search) is laid out under each category's heading with its count, as the front page is (8bb82e2)
+- A Library entry's page is laid out under the questions it answers, in one order on every entry: Made by, In a session, Where it runs, What it asks for, Terms, Where it comes from. It was one column of sentences (722257b)
 
 ### Fixed
 
@@ -13,7 +14,7 @@
 - Installing VM host from a node's Features section works again; it stopped at once on every node (8ef372e)
 - A VM is made on a Debian or Ubuntu node that had no dnsmasq: VM host installs it now, where every create there failed starting the VM's network (b82f681)
 - The first VM made right after installing VM host is no longer refused; it failed for the first minute (7198b48)
-- A Library entry's page no longer says its licence and what it asks for twice, or an empty 'From at .' where it has no repository (7356d1e)
+- A Library entry's page no longer says its license and what it asks for twice, or an empty 'From at .' where it has no repository (7356d1e)
 
 ## 0.9.0-dev.7804: 2026-12-23
 
