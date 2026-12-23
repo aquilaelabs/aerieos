@@ -791,7 +791,8 @@ await section("tool packs (R77)", async () => {
     return { pills: [...c.querySelectorAll('.lcmeta .pill')].map(p => p.textContent.trim()),
              detail: d.textContent.replace(/\s+/g, ' ') || '' };
   });
-  ok(hcard.pills.includes('sideloaded') && /From .*packrepo at [0-9a-f]{12}, added by .*A session has aerie tool hexkit/.test(hcard.detail),
+  ok(hcard.pills.includes('sideloaded') && /In a session ?A session has aerie tool hexkit\./.test(hcard.detail)
+     && /Where it comes from.*From .*packrepo at [0-9a-f]{12}, added by /.test(hcard.detail),
      `its card wears sideloaded with Edit, its Details saying where it came from and what a session gets (${hcard.detail.slice(0, 120)})`);
   // A project's Toolchains group: the pack is offered switched
   // off, since adding a pack hands it to no project, and switched on and

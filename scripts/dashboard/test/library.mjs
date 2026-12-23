@@ -165,6 +165,28 @@ if (await page.$('.doc .librarytab [data-libkind="toolchain"]')){
      && document.querySelectorAll('.doc .librarytab .lcard').length === Math.min(n, 30) && lib.total === n
      && document.querySelector('.doc .librarytab [data-libkind="toolchain"]').classList.contains('on'), tcs.length),
      `a kind chip is that kind's list alone, a page of it, the chip wearing .on (${tcs.length})`);
+  // An entry's page answers the same questions in the same order: every
+  // line under the heading of the question it answers, none loose, none twice.
+  const grouped = await page.evaluate(() => {
+    const d = document.createElement('div');
+    const read = r => { d.innerHTML = libDetail(r); return { heads: [...d.querySelectorAll(':scope > .ldgroup > .ldhead')].map(h => h.textContent),
+      keys: [...d.querySelectorAll(':scope > .ldgroup')].map(g => g.dataset.ldgroup), loose: [...d.children].filter(c => !c.classList.contains('ldgroup')).length,
+      empty: [...d.querySelectorAll(':scope > .ldgroup')].filter(g => g.children.length < 2).length,
+      text: [...d.querySelectorAll('.sub')].map(e => e.textContent.replace(/\s+/g, ' ').trim()) }; };
+    const order = LIB_DETAIL.map(([k]) => k);
+    const tc = read(lib.rows[0]);
+    // A service that is a stored pack too, with no repository to name.
+    const svc = read({ kind: 'service', name: 'router', label: 'Router', maker: 'AerieOS', platforms: ['linux/amd64'], pack: { url: '', commit: '' },
+                       terms: [{ label: 'MIT', url: 'https://example.com/l' }], config: [{ label: 'A key' }] });
+    return { order, tc, svc };
+  });
+  const inOrder = g => g.keys.every((k, i) => i === 0 || grouped.order.indexOf(k) > grouped.order.indexOf(g.keys[i - 1]));
+  ok(grouped.tc.heads.length >= 2 && !grouped.tc.loose && !grouped.tc.empty && inOrder(grouped.tc),
+     `an entry's lines stand under the question each answers, in one order (${JSON.stringify(grouped.tc.heads)})`);
+  ok(!grouped.svc.loose && inOrder(grouped.svc) && grouped.svc.text.filter(t => /^Licensed:/.test(t)).length === 1
+     && grouped.svc.text.filter(t => /^Asks for/.test(t)).length === 1 && !grouped.svc.text.some(t => /From\s+at/.test(t))
+     && grouped.svc.text.some(t => /A session has aerie tool router/.test(t)),
+     `...a service that is a pack too says its terms and what it asks for once, and names no repository it has none of (${JSON.stringify(grouped.svc.heads)})`);
   // ...under its kind's heading with how many there are, as a shelf's.
   const sep = await page.$$eval('.doc .librarytab .libone .lgrid > .libsep', hs => hs.map(h => h.textContent.replace(/\s+/g, ' ').trim()));
   ok(sep.length === 1 && sep[0] === `Toolchains ${tcs.length}`, `...under that kind's heading and its count (${JSON.stringify(sep)})`);

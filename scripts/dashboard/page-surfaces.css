@@ -811,6 +811,7 @@ body.firstrun #panes{display:none}
 .librarytab .lgrid>.empty{grid-column:1/-1}
 .librarytab .lgrid>.libsep{grid-column:1/-1;margin:8px 0 -4px}
 .librarytab .lgrid>.libsep:first-child{margin-top:0}
+.librarytab .lgrid.lrows>.libsep{margin-bottom:2px}
 /* What narrows the list beside the search (a topic, the order, cards or
    rows), a shelf's All N at the right of its heading, and the line that says
    how many run only on other systems. */
@@ -1031,6 +1032,11 @@ body.firstrun #panes{display:none}
 /* An installed thing's page and a Library entry's: each line of
    what it is a line of its own, and the card's icon beside the name. */
 :is(.thingtab,.entrytab) .idetail,.entrytab .ldetail{display:flex;flex-direction:column;gap:6px}
+/* An entry's lines under the question each answers (libDetail's groups):
+   the heading in the label voice, its lines close under it, the groups a
+   step apart. */
+.ldetail .ldgroup{display:flex;flex-direction:column;gap:4px;margin-top:10px}
+.ldetail .ldhead{margin:0;font:var(--f-tag);letter-spacing:.6px;text-transform:uppercase;color:var(--dim)}
 :is(.thingtab,.entrytab) .pghead .name .lcicon{margin-right:4px}
 .installedtab .irow .idetail .agpart{margin-top:6px}
 /* A list setting's rows in its cell: each row's fields side by side and
