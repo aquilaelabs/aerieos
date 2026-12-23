@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AerieOS is settling toward a stable 0.9.0, and from this release on a release carries only what has been tested through real use. That is why this one removes more than it adds: each feature under Removed was taken out because it has not been proven whole yet, not because it is abandoned, and each comes back in a later release once it has been tested further. Every removal says under its own line what happens to what you had set up.
+
 ### Added
 
 - Every conversation with every coding agent is archived on the controller past the agent's own cleanup (Claude Code removes its own after 30 days), and one the agent no longer has is still listed, read and resumed, with an archived pill; each account's archive is held to a size set in Controller settings' new Conversations section (10 GB by default, the last 30 days always kept), the oldest going first and never one marked Keep, which now means exactly that (50c3083, 4fa80ac)
@@ -23,6 +25,9 @@
 - A space's Memory view no longer lists a note's link to a note that is not written yet as a problem under Index. Such links are normal, and there was nothing to do about them. (dd99984)
 - A machine's Reboot and Shut down are an orderly stop by themselves, in their own Restart and shut down section: the machine takes no new work from the press, waits for the jobs it is running (Go now ends the wait), ends its sessions, shuts its VMs down, then goes. A reboot comes back taking work. Force shut down, in red, powers a stuck machine off at once. (0d345f7)
 - A machine's Drain is now Pause new work (and Take work again): nothing new starts there, jobs or sessions, and what is running goes on. (0d345f7)
+- A space's settings are a page of their own, opened from its card, its notebook or a machine, with Back to where you were and its sections picked from a list beside them; a repository's settings stay a dialog (f3d4d87)
+- File access says the machine's address and the name to connect to as soon as it is on and saved (aab8171)
+- Accounts and chat read as a person reads them: a remembered browser by its browser and system, a space by its name in an invitation, chat's channels under Spaces, and a direct message's unread count on its sender's row (8152b90)
 
 ### Removed
 
@@ -82,8 +87,8 @@
 - A new node that refused a controller build nobody signed says so before anything is pressed: the Library says over its cards that no toolchain or coding agent installs there and no session starts, with what the node's console can do, and Install is dead, where the install was queued, ended with a bare exit 69 and the card went on offering Install (bbd1c30)
 - Install on a catalog entry's card in the Library installs it on the node in one press: the dialog that says what it is reads Install on the node's name, where the press only added it and the card went on saying Install for a second press and a second dialog (5943524)
 - A node's page opened from a row that names a node just enrolled opens that node, where it could open the node this browser had picked before (d0953b3)
-- A coding agent's row no longer says Signed in, reading the account for good after you sign in again as the same account on a node whose sign-in the provider had refused 4f8ac02)
-- aerie login --check reports a sign-in from any of a space's repositories, where it said nothing outside the one the session started in 1f5a0f2)
+- A coding agent's row no longer says Signed in, reading the account for good after you sign in again as the same account on a node whose sign-in the provider had refused (4f8ac02)
+- aerie login --check reports a sign-in from any of a space's repositories, where it said nothing outside the one the session started in (1f5a0f2)
 - A node no longer asks the controller what changed in a worktree made on it every few seconds for as long as the worktree stands: with several such worktrees a controller spent most of one core answering, and its pages were slow to draw (cfb7cb0)
 - A synced copy that a file changed on both sides held back asked the controller what changed on every pass, for as long as the file stood: it asks every two minutes now, and the node agent's log names the files once (76acd92)
 - A synced copy the controller refuses to answer for asked it again about once a second for as long as it stood, which kept the controller busy while nothing happened. It asks every two minutes now, and the node agent's log says the refusal once. (770c0da)
@@ -95,6 +100,14 @@
 - The terminal's Links list cut an address short when the program had broken it onto a second line, as a sign-in or remote-control link often is. It lists the whole address. (a71f1a3)
 - After a machine restarted, no agent session could start on it for several minutes though it read as online, with nothing saying why: the machine kept throwing away its own status report. It lands at once, and the Start row says the machine has just come back. (0d345f7)
 - With two agent sessions of one account on one machine, a conversation begun in one space could be carried on by the other space's session, where the first space's files are not (seen with Gemini's remote control). A session now refuses a conversation that belongs to another space and says which one. (d5d520f)
+- The old system's disks on the Storage page: Check says what it found in the section once its job ends, a pool adopted from the old system is listed under Pools as it is mounted, and the old system's parity disk is offered for a new pool only behind the wipe tick and named as parity, where it was offered as a free disk (0910bfe, a332045, c960fcb, efb4c59)
+- The top bar's search offers only pages a press can open, where a row for a page that needs a subject left you where you were; on a phone its list spans the screen, where it was the field's width and cut each row short (1a58d5e, 5c41ec7)
+- An SMB share opens on Debian and Ubuntu: Samba refused every client of a share that named a module the machine did not have. Shares made before are written again at the update, with nothing to do (f23707b, 7726407)
+- Copying or moving a container leaves the original as it was when anything fails: a copy whose packing fails starts the original again, and a failed arrival clears what it unpacked (17c62bc)
+- The install's own certificate keeps its fingerprint across starts; it was made again at every start, so a browser or a node that trusted it had to trust it again (27e2bc0)
+- aerie tests preflight runs the checks of the repository's own rules; a repository with no rule called lint or voice was failed for lacking it (9cbe039)
+- On a phone, a strip of tabs that scrolls brings the tab you opened into view; a notebook's last view could stay off the edge with two letters showing (5b356bf)
+- An update no longer starts the dashboard twice: the second waited thirty seconds, gave up and left a warning in the log that the dashboard had exited, though the first went on serving (125e73d)
 
 ### Upgrading
 
