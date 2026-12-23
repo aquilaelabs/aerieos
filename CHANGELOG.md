@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- What changes on a node by itself reaches its page within seconds, where it waited up to ten minutes for the node's next report: a container that exits, a disk plugged in or pulled, a mount that drops or comes back, a pool's health, an array sync's progress and a CI runner starting or finishing a job. An other disk you eject says unmounting until the machine has let go, and only then safe to pull; a machine you reboot or shut down keeps saying so until it is down or back (bc765fa)
+- Every list in the Library (Installed, Updates, one category, a source, a topic or a search) is laid out under each category's heading with its count, as the front page is (8bb82e2)
+
+### Fixed
+
+- A VM you stop, start or restart says so on its row from the press (stopping, starting, restarting) and shows its new state within seconds; one stopped read as running for up to ten minutes. A VM that shuts down or starts by itself shows as fast (c1b70cc)
+- Installing VM host from a node's Features section works again; it stopped at once on every node (8ef372e)
+- A VM is made on a Debian or Ubuntu node that had no dnsmasq: VM host installs it now, where every create there failed starting the VM's network (b82f681)
+- The first VM made right after installing VM host is no longer refused; it failed for the first minute (7198b48)
+- A Library entry's page no longer says its licence and what it asks for twice, or an empty 'From at .' where it has no repository (7356d1e)
+
 ## 0.9.0-dev.7804: 2026-12-23
 
 - AerieOS is settling toward a stable 0.9.0, and from this release on a release carries only what has been tested through real use. That is why this one removes more than it adds: each feature under Removed was taken out because it has not been proven whole yet, not because it is abandoned, and each comes back in a later release once it has been tested further. Every removal says under its own line what happens to what you had set up. (a32791b)
