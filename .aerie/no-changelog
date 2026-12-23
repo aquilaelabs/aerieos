@@ -47,3 +47,4 @@ aa4c46f comments, docs and the repository's own tools: nothing that ships change
 273acaf a fault of installs with no coding agent, which only this release makes: the release before never had it
 0db12e9 the release's own upgrade snapshot and a pack's proof: nothing that ships changes for the person using it
 529dce5 the release's own upgrade snapshot and a pack's proof: nothing that ships changes for the person using it
+d8b7fe2 the release's own catalog floor, moved at each release: nothing for the person using it to notice
