@@ -100,7 +100,7 @@ NOT_IN_SNAPSHOT = {
     **dict.fromkeys(("devapps.json", "docker-lan.json", "docker-owners.json", "app.json", "sideapps.json", "old-apps.json",
                      "nginx.json", "nginx-hostnames.json", "scanners.json"), "Docker, and containers made on it"),
     **dict.fromkeys(("forge-releases.json", "release-files.json", "release-signing.json"), "a git host's releases"),
-    **dict.fromkeys(("design-log.json",), "the design's saves, logged from this build on; read forgivingly, a missing or unreadable one is an empty log"),
+    **dict.fromkeys(("toolpacks.json",), "a pack added from a repository, which the snapshot's controller has no network to reach; the snapshots kept from earlier states hold one"),
     # Owed: each could be made through the API on a scratch controller and
     # is not yet. The list only shrinks.
     **dict.fromkeys(("archived-projects.json", "pinned-projects.json", "project-groups.json", "locked-projects.json",
