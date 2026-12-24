@@ -376,6 +376,7 @@ function launchAgent(id, name, node, model = "", effort = "", sessionId = "", sl
   if (!a) return;
   resumeFor = null;
   resumePick = null;
+  slotStarted(name, id, slot);
   if (state) drawProjects(state.projects);
   const p = (state?.projects || []).find(x => x.name === name);
   const nn = node ? (p?.session_nodes || []).find(x => x.id === node)?.name || node : "";
@@ -394,6 +395,7 @@ async function agentEnd(id, name, n, several, slot = 1){
   // Its tab and its row go on the press, and come back saying why on a
   // refusal (sessEndNow).
   const s = myAgentSession(id, name, slot);
+  delete slotStarts[slotKey(name, id, slot)];
   const j = await drawNow(() => sessEndNow(s, agentTab(id, name, several && n.id ? n.id : "", slot)),
                           () => endSession(s, n.id));
   if (j.error) return;

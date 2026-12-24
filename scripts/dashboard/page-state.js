@@ -454,12 +454,28 @@ function mySlots(proj){
     .map(({s, at}) => ({agent: at.agent, slot: at.slot, name: s.name, row: s}))
     .sort((x, y) => AGENTS.indexOf(x.agent) - AGENTS.indexOf(y.agent) || x.slot - y.slot);
 }
+// A slot this page started a session in a moment ago: its row is not in the
+// poll yet (the node says a new session within a couple of seconds, the
+// page reads that at its next poll), and until it is the slot would read
+// as free, so a second New would name the slot the first one took.
+const SLOT_STARTING_MS = 12000;
+let slotStarts = {};
+const slotKey = (proj, id, slot) => `${id}:${proj}:${slot}`;
+function slotStarted(proj, id, slot){ slotStarts[slotKey(proj, id, slot)] = Date.now(); }
+function slotStarting(proj, id, slot){
+  const at = slotStarts[slotKey(proj, id, slot)];
+  if (!at) return false;
+  if (Date.now() - at < SLOT_STARTING_MS) return true;
+  delete slotStarts[slotKey(proj, id, slot)];
+  return false;
+}
 // The slot a new session of an agent on a project takes: the lowest of
-// the project's cap not running, or 0 when every one is.
+// the project's cap not running or just started here, or 0 when every one is.
 function freeSlot(proj, id){
   const p = (state?.projects || []).find(x => x.name === proj);
   const cap = Math.min(AGENT_MAX_SLOTS, p?.prefs?.agent_slots || 3);
   const used = new Set(mySlots(proj).filter(x => x.agent.id === id).map(x => x.slot));
+  for (let n = 1; n <= cap; n++) if (slotStarting(proj, id, n)) used.add(n);
   for (let n = 1; n <= cap; n++) if (!used.has(n)) return n;
   return 0;
 }
@@ -470,7 +486,7 @@ function freeSlot(proj, id){
 function resumeSlot(proj, id, conv){
   const was = agentById(id)?.resumeSameTree ? (conv?.slot || 0) : 0;
   if (!was) return {slot: freeSlot(proj, id), held: 0};
-  const taken = mySlots(proj).some(x => x.agent.id === id && x.slot === was);
+  const taken = slotStarting(proj, id, was) || mySlots(proj).some(x => x.agent.id === id && x.slot === was);
   return {slot: taken ? 0 : was, held: taken ? was : 0};
 }
 // THIS account's running session on a project, whichever agent's (the

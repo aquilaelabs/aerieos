@@ -611,6 +611,18 @@ if (named){
   ok(bound.free.said >= 1 && bound.free.slot === '2' && bound.free.to.slot === 2 && !bound.held.press && /^goes on only in \S+ 2, where it was recorded: end that session to resume this$/.test(bound.held.says)
      && bound.held.to.slot === 0 && bound.held.to.held === 2 && bound.loose.slot === bound.lowest && bound.back === String(bound.lowest),
      `a conversation of an agent bound to its tree resumes in the slot it was recorded in, and says which session to end while that one runs; any other agent's takes the lowest free (${JSON.stringify(bound)})`);
+  // A slot this page just started a session in is taken before the poll
+  // says so: the next New names the one after it, and End gives it back.
+  const just = await phone.evaluate(() => {
+    const a = agentById(rmAgent.agent), proj = rmConvs.project, first = freeSlot(proj, a.id);
+    slotStarted(proj, a.id, first);
+    const next = freeSlot(proj, a.id), bound = (() => { const was = a.resumeSameTree; a.resumeSameTree = true; const r = resumeSlot(proj, a.id, { slot: first }); a.resumeSameTree = was; return r; })();
+    slotStarts[slotKey(proj, a.id, first)] = Date.now() - SLOT_STARTING_MS - 1;
+    const later = freeSlot(proj, a.id);
+    return { first, next, bound, later, kept: Object.keys(slotStarts).length };
+  });
+  ok(just.first >= 1 && just.next !== just.first && just.bound.slot === 0 && just.bound.held === just.first && just.later === just.first && just.kept === 0,
+     `a slot a session was just started in here is taken until the poll has its row: the next start names another, and it is free again once that time has passed (${JSON.stringify(just)})`);
 }
 // Resume lists the agent Start has picked: another agent picked never
 // offers Claude's conversations, only its own, or says it has none yet
