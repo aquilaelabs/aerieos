@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The dashboard's status read asked git about every space in use on each poll, which could add seconds to every page's refresh on a controller with many spaces; it now asks only when a space's branch or remotes change (0656697)
+
 ## 0.9.0-dev.7828: 2026-12-24
 
 - AerieOS is settling toward a stable 0.9.0, and from this release on a release carries only what has been tested through real use. That is why this one removes more than it adds: each feature under Removed was taken out because it has not been proven whole yet, not because it is abandoned, and each comes back in a later release once it has been tested further. Every removal says under its own line what happens to what you had set up. (a32791b)
