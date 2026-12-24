@@ -125,3 +125,44 @@ out["unnamed_beside"] = transcripts._own_shape(Path("/t/-ws-alpha/x.jsonl"))
 
 if __name__ == "__main__":
     unittest.main()
+
+
+SESSION_DIR = r"""
+set -u
+. "$1/common.sh"
+session_dir "$2" "$3" "$4"
+"""
+
+
+class Trees(unittest.TestCase):
+    """Where a session works (common.sh session_dir), by which agents the
+    install holds: another agent's tree is its own before and after the
+    unnamed one is installed, for the owner and for anybody else. It moved:
+    the first agent installed took the tree with no agent's name, and gave
+    it up to the unnamed one the day that one was added."""
+
+    def trees(self, ids):
+        with tempfile.TemporaryDirectory() as d:
+            ws = os.path.join(d, "ws")
+            repo = os.path.join(ws, "alpha")
+            os.makedirs(repo)
+            git = ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main"]
+            subprocess.run([*git, "init", "-q"], check=True)
+            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "first"], check=True)
+            rows = os.path.join(d, "agents.json")
+            with open(rows, "w", encoding="utf-8") as f:
+                json.dump({"agents": [{"id": i, "name": i} for i in ids]}, f)
+            env = {"PATH": os.environ["PATH"], "HOME": d, "WORKSPACE": ws, "AERIE_AGENTS_JSON": rows,
+                   "AERIE_OWNER_UID": "u_0000000a", "AERIE_WORKTREES": os.path.join(ws, ".worktrees")}
+            out = {}
+            for who, uid in (("owner", "u_0000000a"), ("other", "u_0000000b")):
+                p = subprocess.run(["bash", "-c", SESSION_DIR, "-", LIB, "alpha", uid, "codex"], env=env, capture_output=True, text=True, timeout=60, check=False)
+                self.assertEqual(p.returncode, 0, p.stderr[-600:])
+                out[who] = os.path.relpath(p.stdout.strip(), ws)
+            return out
+
+    def test_another_agents_tree_is_its_own_with_or_without_the_unnamed_one(self):
+        alone, beside = self.trees(["codex"]), self.trees(["claude", "codex"])
+        self.assertEqual(alone, beside, "the same trees before and after the unnamed agent is installed")
+        self.assertEqual(alone["owner"], os.path.join(".worktrees", "alpha", "u_0000000a-codex"), "the owner's is a worktree named for the agent, not the space's own tree")
+        self.assertEqual(alone["other"], os.path.join(".worktrees", "alpha", "u_0000000b-codex"))
