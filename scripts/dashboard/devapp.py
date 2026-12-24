@@ -3043,12 +3043,8 @@ def _overview_here(picked):
         # built from the same working copy, so the answer cannot differ
         # between them and asking git twice for it would be waste.
         filed = is_file_source(project)
-        head, dirty = ("", False) if filed else (_head(project), _dirty(project))
+        asked = None
         for inst in sorted(store[project]):
-            # ...except an instance pinned to a ref, which is built from its
-            # own tree and answers for that rather than for the working copy.
-            pin = str((store[project][inst] or {}).get("ref") or "").strip()
-            ihead, idirty = (_head(project, inst), False) if pin else (head, dirty)
             # The picker's node only, resolved exactly as the ACTIONS on
             # the row resolve it (_instance_node): the record's node, else
             # the PROJECT's, else the default. Those two chains used to
@@ -3063,6 +3059,17 @@ def _overview_here(picked):
             # may yet be refused.
             if time.time() - float((store[project][inst] or {}).get("pending") or 0) < PENDING_S:
                 continue
+            # Git is asked only for a project with a row on this page: the
+            # store holds every node's instances, and a status of each one's
+            # tree for a page that lists three of them was most of the read.
+            if asked is None:
+                with _timed("docker:git"):
+                    asked = ("", False) if filed else (_head(project), _dirty(project))
+            head, dirty = asked
+            # ...except an instance pinned to a ref, which is built from its
+            # own tree and answers for that rather than for the working copy.
+            pin = str((store[project][inst] or {}).get("ref") or "").strip()
+            ihead, idirty = (_head(project, inst), False) if pin else (head, dirty)
             pn = _pname(project, inst)
             mine = by_proj.get(pn, [])
             rec = _read_rec(project, inst)

@@ -31,6 +31,7 @@ _here = os.path.dirname(os.path.abspath(__file__))
 if _here not in sys.path:
     sys.path.insert(0, _here)
 import devapp  # noqa: E402
+import timing  # noqa: E402
 from fields import field  # noqa: E402
 
 # What the verbs at the foot need from the rest of the server, set by
@@ -1250,7 +1251,9 @@ def manager_view(nid, seen):
     # under) and the ports its routes already point at, whatever the node's
     # port setting.
     nrec = nginxproxy.record(got["node"]) if got.get("node") else {}
-    got["nginx"] = {"deployed": bool(got.get("node")) and nginxproxy.deployed(devapp, got["node"]),
+    with timing.timed("docker:nginx"):
+        deployed = bool(got.get("node")) and nginxproxy.deployed(devapp, got["node"])
+    got["nginx"] = {"deployed": deployed,
                     "certs": sorted(k for k, v in (nrec.get("certs") or {}).items() if (v or {}).get("set")),
                     "routed": sorted({int(r.get("port") or 0) for r in (nrec.get("routes") or [])}),
                     # ...and each route whole, so a row can say the address
@@ -1270,37 +1273,40 @@ def manager_view(nid, seen):
     for c in got.get("containers") or []:
         if c.get("project") and ours.get(c["project"]) == "scanners":
             c["owner"], c["system"] = devapp.SYSTEM, "scanners"
-    for i in got.get("instances") or []:
-        if i.get("owner") == devapp.SYSTEM:
-            i["system"] = ours.get(i.get("project", ""), "")
-        i["relocating"] = relocate.view(i.get("project", ""), i.get("instance", ""))
-        # Why a row publishes on every address of a node whose ports stay
-        # on it: 0.0.0.0 in its compose file, by name or through a
-        # variable defaulting to it, wins over the daemon's loopback default,
-        # and a down row with such a file will do the same when it comes up.
-        if got["ports_local"]:
-            i["open_from"] = devapp.every_address(i.get("project", ""), i.get("instance", "") or devapp.MAIN)
-        # A node's nginx behind the newest line says so on its row, with
-        # Update; "" for every other row.
-        if i.get("owner") == devapp.SYSTEM:
-            i["nginx_to"] = nginxproxy.behind_named(i.get("project", ""))
-            # ...and another of AerieOS's own whose entry names another
-            # image than its file runs, with Update as on every row.
-            i["images_behind"] = [move_said(m) for m in moves(i.get("project", ""), kept).values()]
-        # ...and any other's registry images behind what the registry serves
-        # (imagecheck): the row says which, with Update.
-        # AerieOS's own image is said by the digest its release's signed
-        # list names, and a tag that serves another image than the newest
-        # signed release names is said in a line of its own.
-        # A container made from an app says each image its Update would
-        # move, and which it would take: the catalog's pin, or the newer
-        # image its registry serves for the same tag (moves).
-        else:
-            checked = imagecheck.of(i.get("name", ""))
-            moved = moves(i.get("project", ""), kept) if (i.get("instance") or devapp.MAIN) == devapp.MAIN else {}
-            i["images_behind"] = [b["image"] + (f" ({b['signed']})" if b.get("signed") else "") for b in checked.get("behind") or []
-                                  if b["image"] not in moved] + [move_said(m) for m in moved.values()]
-            i["images_said"] = [str(s) for s in checked.get("said") or []]
+    # Each part timed by name (the request's trace): which of them a slow
+    # read waited on is then read off the trace, not guessed.
+    with timing.timed("docker:rows"):
+        for i in got.get("instances") or []:
+            if i.get("owner") == devapp.SYSTEM:
+                i["system"] = ours.get(i.get("project", ""), "")
+            i["relocating"] = relocate.view(i.get("project", ""), i.get("instance", ""))
+            # Why a row publishes on every address of a node whose ports stay
+            # on it: 0.0.0.0 in its compose file, by name or through a
+            # variable defaulting to it, wins over the daemon's loopback default,
+            # and a down row with such a file will do the same when it comes up.
+            if got["ports_local"]:
+                i["open_from"] = devapp.every_address(i.get("project", ""), i.get("instance", "") or devapp.MAIN)
+            # A node's nginx behind the newest line says so on its row, with
+            # Update; "" for every other row.
+            if i.get("owner") == devapp.SYSTEM:
+                i["nginx_to"] = nginxproxy.behind_named(i.get("project", ""))
+                # ...and another of AerieOS's own whose entry names another
+                # image than its file runs, with Update as on every row.
+                i["images_behind"] = [move_said(m) for m in moves(i.get("project", ""), kept).values()]
+            # ...and any other's registry images behind what the registry serves
+            # (imagecheck): the row says which, with Update.
+            # AerieOS's own image is said by the digest its release's signed
+            # list names, and a tag that serves another image than the newest
+            # signed release names is said in a line of its own.
+            # A container made from an app says each image its Update would
+            # move, and which it would take: the catalog's pin, or the newer
+            # image its registry serves for the same tag (moves).
+            else:
+                checked = imagecheck.of(i.get("name", ""))
+                moved = moves(i.get("project", ""), kept) if (i.get("instance") or devapp.MAIN) == devapp.MAIN else {}
+                i["images_behind"] = [b["image"] + (f" ({b['signed']})" if b.get("signed") else "") for b in checked.get("behind") or []
+                                      if b["image"] not in moved] + [move_said(m) for m in moved.values()]
+                i["images_said"] = [str(s) for s in checked.get("said") or []]
     if seen is not None:
         was = len(got.get("instances") or []) + len(got.get("containers") or [])
         got["instances"] = [i for i in got.get("instances") or []
@@ -1319,12 +1325,14 @@ def manager_view(nid, seen):
     # The branches each listed project could be built from. Here
     # rather than per row: they come from one `for-each-ref` per
     # project, and the picker needs them before anybody presses.
-    got["refs"] = {p: devapp.refs_of(p)
-                   for p in {i["project"] for i in got.get("instances") or []}
-                   if not devapp.is_file_source(p)}
+    with timing.timed("docker:refs"):
+        got["refs"] = {p: devapp.refs_of(p)
+                       for p in {i["project"] for i in got.get("instances") or []}
+                       if not devapp.is_file_source(p)}
     # ...and the compose files each could lay over an instance (its
     # Override picker), from the same walk Send's list comes from.
-    got["overrides"] = {p: devapp.override_files(p)
-                        for p in {i["project"] for i in got.get("instances") or []}
-                        if not devapp.is_file_source(p)}
+    with timing.timed("docker:overrides"):
+        got["overrides"] = {p: devapp.override_files(p)
+                            for p in {i["project"] for i in got.get("instances") or []}
+                            if not devapp.is_file_source(p)}
     return got
