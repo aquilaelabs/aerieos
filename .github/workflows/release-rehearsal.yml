@@ -397,9 +397,34 @@ jobs:
       # files, and every artifact this run named release-*.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0, pinned by commit (R206)
         if: needs.appliance.result == 'success'
+        # A download that stalls ends here, said as the download: one sat
+        # for over two hours and handed on half its files as a whole folder.
+        timeout-minutes: 30
         with:
           name: aerieos-os
           path: out
+      # As a tag's last job holds them: the ISO and the stick are the files
+      # the OS image's build made, by the sha256 that job put out, so a
+      # download that came short is said here, as the download, and not
+      # below as a release that would lack a file.
+      - name: The ISO and the stick are the files the OS image's build made
+        if: needs.appliance.result == 'success'
+        shell: bash
+        env:
+          ISO: ${{ needs.appliance.outputs.iso-sha256 }}
+          STICK: ${{ needs.appliance.outputs.stick-sha256 }}
+        run: |
+          set -euo pipefail
+          held() {   # held WHAT SHA256 FILE
+            printf '%s' "$2" | grep -Eqx '[0-9a-f]{64}' \
+              || { echo "::error::the OS image's build put out no sha256 for $1"; exit 1; }
+            [ -f "$3" ] || { echo "::error::the run's artifact came here without $1: the download fell short, run this job again"; exit 1; }
+            echo "$2  $3" | sha256sum -c - >/dev/null \
+              || { echo "::error::$3 is not $1 as the OS image's build made it (its sha256 is not the one that job put out): the download fell short, run this job again"; exit 1; }
+            echo "$3 is $1 as its build made it (sha256 ${2:0:12})"
+          }
+          held "the ISO" "$ISO" "$(find out -maxdepth 1 -name 'aerieos-os-*.iso' | head -1)"
+          held "the stick's image" "$STICK" "$(find out -maxdepth 1 -name 'aerieos-os-*.stick.raw.xz' | head -1)"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0, pinned by commit (R206)
         with:
           pattern: release-*

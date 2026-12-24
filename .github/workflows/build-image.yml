@@ -844,6 +844,9 @@ jobs:
             .release-files
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0, pinned by commit (R206)
+        # A download that stalls ends here, said as the download: one sat
+        # for over two hours and handed on half its files as a whole folder.
+        timeout-minutes: 30
         with:
           name: aerieos-os
           path: out
