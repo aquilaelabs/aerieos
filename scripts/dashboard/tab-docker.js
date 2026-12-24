@@ -692,6 +692,10 @@ function openRelocate(project, instance){
   $("rlmodal").hidden = false;
   postJSON("/api/devapp", {project, instance, action: "env-get"}).then(j => {
       if (!rlFor || rlFor.instance !== instance) return;
+      // A read the server refused answers {error}, not a throw: taken as an
+      // empty env, a Move then wrote nothing over the instance's own. Its
+      // env is left unread (envWas undefined), so it goes as it stands.
+      if (j.error){ $("rlEnvHint").textContent = `its env could not be read (${j.error}): it goes with it as it stands`; return; }
       $("rlEnv").value = j.text || "";
       rlFor.envWas = j.text || "";
       rlFor.seeded = !!j.seeded;
@@ -700,7 +704,7 @@ function openRelocate(project, instance){
       $("rlEnvHint").textContent = j.seeded
         ? "It has no env of its own: this is its space's .env.example, written as its env only if you change it."
         : "Its env as it is now: change what the new node needs (a port, an address) before it starts there.";
-    }).catch(() => { $("rlEnvHint").textContent = "its env could not be read: what is written here becomes it"; });
+    }).catch(() => { $("rlEnvHint").textContent = "its env could not be read: it goes with it as it stands"; });
 }
 
 function rlSay(){
@@ -1584,6 +1588,9 @@ async function openEditContainer(name){
   try{
     const j = await postJSON("/api/container", {action:"read", name}, {read: true});
     if (cEditing !== name) return;          // reopened on another one meanwhile
+    // Refused, not thrown: said as the read failing is, the editor not
+    // filled with nothing as though that were the container's own.
+    if (j.error) throw new Error(j.error);
     $("cYml").value = j.compose || "";
     $("cEnv").value = j.env || "";
     // Made from an app: Configure on its panel, each value
