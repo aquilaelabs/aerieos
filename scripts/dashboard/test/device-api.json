@@ -19,9 +19,5 @@
       "says": {"User-Agent": "AerieOS-app/VERSION api/TARGET_API"},
       "handshake": "GET /api/meta answers api (server.py APP_API) and api_min (APP_API_MIN); the app says plainly when the controller's is older or newer than its TARGET_API, and the controller refuses an app older than api_min with 426 and the way to update, on every route but /api/meta"
     }
-  },
-  "dropped": [
-    "apps.companion is gone",
-    "apps.vscode is gone"
-  ]
+  }
 }
