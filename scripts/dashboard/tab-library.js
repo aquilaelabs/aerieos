@@ -268,7 +268,10 @@ function libState(r){
   if (r.builtin) return w("comes with this AerieOS");
   // An app runs where Docker does: said when this node has none.
   // ...and a sideloaded one whose own repository has moved on says so, as a pack's card does.
-  if (r.kind === "app") return lib && !lib.docker ? w("this node runs no Docker: New container picks another", "warn")
+  // (With one node there is no other to pick: its Features is where Docker is put on it.)
+  if (r.kind === "app") return lib && !lib.docker
+    ? w((nodesList || []).filter(n => n.kind !== "local" && n.state !== "retired").length > 1
+        ? "this node runs no Docker: New container picks another" : "this node runs no Docker: its Features on the Nodes page installs it", "warn")
     : r.newer ? w("a newer commit is in its repository", "warn") : w("");
   if (r.kind === "service") return r.installed ? w("deployed", "ok") : r.ready ? w(esc(r.ready), "warn") : w("");
   if (r.kind === "companion") return r.download ? w(esc(r.version ? `held, ${r.version}` : "held")) : w(esc(r.absent ? `not in ${r.absent}` : "not fetched yet"), "warn");
