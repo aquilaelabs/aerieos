@@ -162,9 +162,19 @@ def ids():
 
 
 def first():
-    """The agent a record or an argument that names none is read as: the
-    one the stored word names, the first of them where it is not here, ""
-    with none."""
+    """The agent a record, a tree or an argument that names none is read
+    as: the one the stored word names, whether or not it is installed here
+    (agents.default_id on the controller). Never another agent standing in
+    for it: a session's tree and branch are named by this, and they would
+    move the day the stored word's agent was installed."""
+    got = ids()
+    return UNNAMED or (got[0] if got else "")
+
+
+def pick():
+    """The agent a command that names none is about, for a person: the
+    stored word's where it is installed here, the first of the others
+    where it is not, "" with none (agents.default on the controller)."""
     got = ids()
     return UNNAMED if UNNAMED in got else (got[0] if got else "")
 
@@ -213,3 +223,12 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--first"]:
         # The agent a session that names none is, for the shell library.
         print(first())
+    elif sys.argv[1:] == ["--pick"]:
+        # The agent a command that names none is about, for a person.
+        print(pick())
+    elif sys.argv[1:] == ["--programs"]:
+        # Every agent this install has, a line each for the shell: its id,
+        # the program a session of it runs, and its name as a person reads
+        # it (tabs between; nothing printed where there is none).
+        for r in rows():
+            print("\t".join((r["id"], str(r.get("command") or r["id"]), str(r.get("name") or r["id"]))))

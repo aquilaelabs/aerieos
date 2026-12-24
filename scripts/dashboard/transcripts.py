@@ -472,19 +472,27 @@ def _name(agent):
     return a.name if a else str(agent or "")
 
 
+# The shape the reader below reads: a line a message, its content in blocks.
+# The shape's own word, as a pack's manifest says it (agent.log), and not
+# "whatever the unnamed agent's row says": with that agent not installed
+# its row is not here to ask, and every other shape was then taken for it.
+OWN_LOG = "messages"
+
+
 def _own_shape(path):
-    """Whether a conversation's log is in the shape the first agent's
-    program writes (a line a message, its content in blocks), whichever
-    agent wrote it: read by the reader below, every other shape by
+    """Whether a conversation's log is in the shape the reader below reads
+    (OWN_LOG), whichever agent wrote it; every other shape is read by
     _agent_turns."""
-    return _log(agent_of(path)) == _log(OWN_AGENT)
+    return _log(agent_of(path)) == OWN_LOG
 
 
 def _log(agent):
     """The shape of the conversation log this agent's program writes, as its
-    row says (agents.py `log`)."""
+    row says (agents.py `log`). One with no row here: the unnamed agent's
+    is the reader's own shape, as its logs were before any pack said so;
+    any other's is read as events."""
     a = agents.get(agent)
-    return a.log if a else "events"
+    return a.log if a else OWN_LOG if agent in ("", OWN_AGENT) else "events"
 
 
 def _dirs(uid, project):

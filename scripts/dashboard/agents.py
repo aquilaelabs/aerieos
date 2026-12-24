@@ -530,19 +530,24 @@ def live():
 
 
 def default():
-    """The agent a record or an argument that names none is read as
-    (agent-words.json), the first of them where that one is not here, and
-    None where no agent is installed: nothing assumes one is wanted."""
+    """The agent a press that names none opens (a space whose Start names
+    none, a sign-in asked for with no agent said): the one the stored word
+    names where it is installed, the first of the others where it is not,
+    and None where no agent is installed: nothing assumes one is wanted.
+    A pick, for a person. What a record is filed under is default_id()."""
     got = rows()
     return next((a for a in got if a.id == UNNAMED), got[0] if got else None)
 
 
 def default_id():
-    """default()'s id, and the stored word (UNNAMED) where no agent is
-    installed: what a record that names no agent is filed under whether or
-    not one is here."""
-    a = default()
-    return a.id if a else UNNAMED
+    """The id a record, a file or an argument that names no agent is filed
+    under and read as: the stored word (agent-words.json), whichever agents
+    are installed. It was once "the first agent here" where that one was
+    not, and so another agent's id on an install without it: that agent's
+    sign-in was kept in the unnamed one's file, its briefing was written as
+    the unnamed one's, and all of it changed owner the day the unnamed one
+    was installed. An identity does not move with what is installed."""
+    return UNNAMED or (default().id if default() else "")
 
 
 # A second session of one agent on one project is a slot of its own:

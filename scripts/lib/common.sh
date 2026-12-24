@@ -833,12 +833,22 @@ AERIE_WORKTREES="${AERIE_WORKTREES:-${WORKSPACE:-/workspace}/.worktrees}"
 # or appear in the picker.
 
 # first_agent: the coding agent a session that names none is, by its id: the
-# stored word for it (lib/agentids.py first reads it). Its
-# sessions keep the owner's own tree and the worktree with no agent's name,
-# so nothing here names one. AERIE_FIRST_AGENT holds it once it is known.
+# stored word for it (lib/agentids.py first reads it), whether or not that
+# agent is installed here. Its sessions keep the owner's own tree and the
+# worktree with no agent's name, so nothing here names one, and no other
+# agent stands in for it where it is absent: a tree named by whichever
+# agent was installed first moved to another agent the day the stored
+# word's was added. AERIE_FIRST_AGENT holds it once it is known.
 first_agent() {
     [ -n "${AERIE_FIRST_AGENT:-}" ] || AERIE_FIRST_AGENT="$(python3 -I "${BASH_SOURCE[0]%/*}/agentids.py" --first 2>/dev/null)"
     printf '%s' "$AERIE_FIRST_AGENT"
+}
+
+# pick_agent: the coding agent a command that names none is about, for the
+# person typing it: the stored word's where it is installed here, else the
+# first of those that are (lib/agentids.py pick), "" with none.
+pick_agent() {
+    python3 -I "${BASH_SOURCE[0]%/*}/agentids.py" --pick 2>/dev/null
 }
 
 # session_dir PROJECT UID [AGENT]: where that account's session of that coding

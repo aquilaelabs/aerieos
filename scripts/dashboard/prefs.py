@@ -1170,7 +1170,7 @@ def _set_prefs(project, node=None, nodes=None, hosts_off=None, build=None, test=
                 return {"error": f"one coding agent stays on for {project}: leave at least one ticked"}
             cur["agents_off"] = _agents_off({"agents_off": got})
         if agent_default is not None and (agent_default or agents.live()):
-            a = agents.get(str(agent_default or agents.default_id()))
+            a = agents.get(str(agent_default)) if agent_default else agents.default()
             if not a:
                 return {"error": f"agent_default is one of {', '.join(x.id for x in agents.live())}, not {agent_default}"}
             if a.id in cur["agents_off"]:

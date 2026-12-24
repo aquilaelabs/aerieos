@@ -1037,9 +1037,12 @@ cmd_status() {
     # Only where a session runs: the controller carries no coding agent,
     # and a dash against one there reads as something missing rather than as
     # something that was never meant to be here. Every agent a session may be.
-    local agentv=()
-    on_node && agentv=("claude claude --version" "codex codex --version"
-                       "copilot copilot --version" "grok grok --version")
+    local agentv=() ag agcmd agname
+    if on_node; then
+        while IFS=$'\t' read -r ag agcmd agname; do
+            [ -n "$ag" ] && agentv+=("$ag $agcmd --version")
+        done < <(python3 -I "$AERIE_LIB/agentids.py" --programs 2>/dev/null)
+    fi
     versions "${agentv[@]}" "node node --version" "npm npm --version" "python python3 --version" \
              "uv uv --version" "git git --version" "gh gh --version" "docker docker --version" \
              "mise mise --version" "java java --version" "adb adb --version" "pw playwright --version"
@@ -1165,7 +1168,7 @@ cmd_login() {
     # now signed in as, so its row can name it.
     if [ "${1:-}" = --flow ] || [ "${1:-}" = --out ]; then
         local uid="${AERIE_ACCOUNT_UID:-}" ag
-        ag="$(first_agent)"
+        ag="$(pick_agent)"
         [ "${2:-}" = --agent ] && ag="${3:-}"
         python3 "$AERIE_LIB/login-flow.py" has "$ag" 2>/dev/null \
             || die "no coding agent called '${ag}' signs in here"
@@ -1190,7 +1193,7 @@ cmd_login() {
     # it. The one `--agent ID` names, else the one a session that names
     # none is.
     local ag product
-    ag="$(first_agent)"
+    ag="$(pick_agent)"
     [ "${1:-}" = --agent ] && ag="${2:-}"
     product="$(python3 "$AERIE_LIB/login-flow.py" product "$ag" 2>/dev/null)" || product="${ag:-a coding agent}"
     # On the controller there is nothing to run: an agent is installed
@@ -6321,13 +6324,18 @@ PY
     # failed check nobody can fix is worse than no check.
     # The other agents are each a person's choice: one missing is said as
     # skipped, with where it is installed, never as a failure.
+    # Which agents there are is this install's Library's to say, never a
+    # list here: none ships with AerieOS, so a node with none of them, or
+    # without any one of them, has nothing wrong with it.
     if on_node; then
-        check "claude on PATH" command -v claude
-        local ag
-        for ag in codex copilot grok; do
-            if command -v "$ag" >/dev/null 2>&1; then printf '  [ok]   %s on PATH\n' "$ag"
-            else printf '  [skip] %s is not installed here: the Library installs it\n' "$ag"; fi
-        done
+        local ag agcmd agname agany=0
+        while IFS=$'\t' read -r ag agcmd agname; do
+            [ -n "$ag" ] || continue
+            agany=1
+            if command -v "$agcmd" >/dev/null 2>&1; then printf '  [ok]   %s on PATH\n' "$agcmd"
+            else printf '  [skip] %s is not installed here: the Library installs it\n' "$agname"; fi
+        done < <(python3 -I "$AERIE_LIB/agentids.py" --programs 2>/dev/null)
+        [ "$agany" = 1 ] || printf '  [skip] no coding agent is in the Library yet: one added there installs on a node\n'
     fi
     # A session on a node asks about its own project's tree: inside
     # its view /workspace is the view's read-only root by design, and the
@@ -6581,6 +6589,8 @@ PY
     # row on the Nodes tab says who is signed in there.
     if ! on_node; then
         :
+    elif ! command -v claude >/dev/null 2>&1; then
+        :       # not installed here: there is no sign-in of it to speak of
     elif [ -n "${ANTHROPIC_API_KEY:-}" ]; then
         printf '  [ok]   ANTHROPIC_API_KEY set\n'
     elif [ -f "$HOME/.claude/.credentials.json" ]; then
@@ -6592,16 +6602,17 @@ PY
     # ...and each other agent installed here, said as Claude's is but never a
     # warning: which agents a person signs in to is theirs.
     if on_node; then
-        local ag nm who
-        for ag in codex copilot grok; do
-            command -v "$ag" >/dev/null 2>&1 || continue
-            case "$ag" in codex) nm=ChatGPT ;; grok) nm=Grok ;; *) nm=Copilot ;; esac
+        local ag agcmd nm who
+        while IFS=$'\t' read -r ag agcmd nm; do
+            # (the unnamed agent's is said above, by its own file)
+            [ -n "$ag" ] && [ "$ag" != "$(first_agent)" ] || continue
+            command -v "$agcmd" >/dev/null 2>&1 || continue
             if who="$(python3 "$AERIE_LIB/doctor-probes.py" signed "$ag" 2>/dev/null)"; then
                 printf '  [ok]   signed in to %s on this machine%s\n' "$nm" "$who"
             else
                 printf '  [skip] not signed in to %s on this machine: Sign in on the Installed page\n' "$nm"
             fi
-        done
+        done < <(python3 -I "$AERIE_LIB/agentids.py" --programs 2>/dev/null)
     fi
     return $ok
 }
