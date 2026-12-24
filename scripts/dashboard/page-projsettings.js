@@ -674,7 +674,13 @@ function rnFillAgents(off = rnPrefWas.agents_off, dflt = rnPrefWas.agent_default
   const box = $("rnAgents");
   if (!box) return;
   const was = new Set(String(off || "").split(",").filter(Boolean));
-  drawHTML(box, agentsLive().map(a => lrow(a.id, a.name, a.product, !was.has(a.id))).join(""));
+  // None in the Library yet (none ships with AerieOS): said, where an empty
+  // box under "One always stays on" said nothing; the pick of which one
+  // Start opens and how each is guarded have nothing to list, and are away.
+  const none = !agentsLive().length;
+  drawHTML(box, none ? `<div class="empty">No coding agent is in the Library yet: one added there is listed here, to allow or leave out of this space.</div>`
+    : agentsLive().map(a => lrow(a.id, a.name, a.product, !was.has(a.id))).join(""));
+  for (const id of ["rnAgentDefault", "rnAgentGuards"]){ const cell = $(id)?.closest(".fcell"); if (cell) cell.hidden = none; }
   // Which guards hold for which agent, said rather than implied.
   const g = $("rnAgentGuards");
   if (g) drawHTML(g, agentsLive().map(a => `<div><b>${esc(a.name)}</b>: ${esc(AGENT_GUARDS[a.id] || "")}${
