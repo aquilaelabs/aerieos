@@ -1160,7 +1160,7 @@ const ND_ROOM = [["room_floor_gb", "Disk kept free (GB)", "a build or a test doe
 const nodeRoomHas = (n, k) => n.config?.[k] == null ? "" : String(n.config[k]);
 function nodeRoomGroup(n){
   const c = nodeDraft(n).draft;
-  const inst = k => state?.settings?.[k]?.value ?? {room_floor_gb: 10, room_mem_pct: 92, container_mem_gb: 0}[k];
+  const inst = k => state?.settings?.settings?.[k]?.value ?? {room_floor_gb: 10, room_mem_pct: 92, container_mem_gb: 0}[k];
   return {head: "Room", says: "Blank is this install's, set in Controller settings.", fields: ND_ROOM.map(([k, label, help, lo, hi]) => {
     const id = `ndRoom-${n.id}-${k}`, v = c[`room.${k}`] ?? nodeRoomHas(n, k);
     return formField(id, `${label}: blank for ${inst(k)}`, `<input id="${esc(id)}" data-room="${esc(k)}" type="number" min="${lo}" max="${hi}" step="1" inputmode="numeric" placeholder="${esc(String(inst(k)))}" value="${esc(v)}">`, {help});
@@ -2326,8 +2326,9 @@ function renderNodesInto(i){
   // take the name being typed with it, because this list is not where it is.
   // Patched into what is there: a setting being typed, a fold turned
   // and what a press wrote into the row stay where they were.
-  patch(d.list, ndOffLine() + ndNotHereHtml() + rows + none
-    + (!nodesList.length ? `<div class="empty">The node list could not be read.</div>` : ""));
+  // (A read that failed returned above, with its own line and Read again:
+  // an empty list here is a list that was read, and `none` says what it is.)
+  patch(d.list, ndOffLine() + ndNotHereHtml() + rows + none);
   d.el.querySelectorAll("[data-ndcopyline]").forEach(b => b.onclick = async () => {
     await copyText(b.parentElement.querySelector("code").textContent, "the line is on the clipboard");
   });
