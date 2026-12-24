@@ -351,6 +351,20 @@ tmuxKill('claude-ep_silon');                                  // what follows st
 // node says it carries no Claude Code.
 await page.waitForFunction(() => document.querySelector('.pgrid .pcard[data-row="ep.silon"] :is([data-c], [data-tcinst])'), { timeout: 15000 });
 
+// An install with no coding agent in its Library at all (none ships with
+// AerieOS): the Spaces page still draws, and a card's button is the door
+// to the Library, not a Start for an agent that is not there.
+const noAgent = await page.evaluate(() => {
+  const kept = AGENTS.splice(0, AGENTS.length);
+  try {
+    const p = state.projects.find(x => x.name === 'alpha');
+    const html = agentButton(p), note = projectNote(p);
+    return { html, note: typeof note, add: /data-tcinst/.test(html) && />Add an agent</.test(html) && !/data-c=/.test(html) };
+  } catch (e) { return { error: String(e) }; }
+  finally { AGENTS.push(...kept); }
+});
+ok(!noAgent.error && noAgent.add, `with no coding agent known, a space's button opens the Library and nothing throws (${JSON.stringify(noAgent).slice(0, 240)})`);
+
 // A back/forward-cache restore (persisted pageshow) opens a dropped
 // terminal's socket again, rather than leaving it on "the connection
 // dropped". A shell of its own, so what it reconnects to is there.

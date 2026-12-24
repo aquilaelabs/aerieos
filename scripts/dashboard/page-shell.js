@@ -1280,7 +1280,7 @@ function agentInstall(p, ag){
   // is no node to start on: the server names it (no_agent).
   if (p.no_agent) return mayToolchains(p.no_agent) ? p.no_agent : "";
   const n = (p.session_nodes || []).find(x => x.id === p.session_node);
-  return n && n.where === "node" && !(n.agents || []).includes(ag.id) && mayToolchains(n.id) ? n.id : "";
+  return ag && n && n.where === "node" && !(n.agents || []).includes(ag.id) && mayToolchains(n.id) ? n.id : "";
 }
 // The agent a project's Start agent opens first: this account's pick for it,
 // else Claude.
@@ -1321,6 +1321,13 @@ function agentButton(p){
   const dead = claudeDeadWhy(p);
   // What this account's roles do not give is left out, not drawn dead.
   if (isBroken(p) || (!p.locked_me && !!writeWhy(p))) return "";
+  // No coding agent in this install's Library at all (none ships with
+  // AerieOS, and none has been added): the button is the door to the
+  // Library for an account that may install, and is left out otherwise.
+  if (!ag){
+    const on = p.no_agent || p.session_node || (p.session_nodes || [])[0]?.id || "";
+    return mayToolchains(on) ? `<button type="button" data-tcinst="${esc(on)}" data-agent="" title="No coding agent is in the Library yet: add one there to start a session">Add an agent</button>` : "";
+  }
   // What a press does, or why it is dead, in the button's own words: a
   // screen reader hears it, and a press on a dead one is told.
   const live = liveSessions();
