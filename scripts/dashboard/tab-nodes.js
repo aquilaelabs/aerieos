@@ -2396,6 +2396,14 @@ function renderRunnerInto(i){
     drawHTML(d.list, skTpl(`<div class="ndrow runnerpanel"><div class="ndruns"><div class="field ndrunhead"><b>Runners</b><span class="sp"></span><span class="actbar ndrunadd"><button type="button" class="primary" disabled>Add runner</button></span></div>${skRows(1)}</div></div>`));
     return;
   }
+  // The nodes' read failed: said, with Try again, as the Nodes page says
+  // it. An empty list after a failed read is not "No node yet".
+  if (nodesErr){
+    d.setBar("");
+    drawHTML(d.list, readFailed(nodesErr));
+    wireReadAgain(d.list, () => loadNodes());
+    return;
+  }
   const ns = liveAgents();
   const has = n => (n.reported?.services?.runners || []).length || Object.keys(n.services?.runners || {}).length;
   if (!ns.some(n => n.id === runnerNode)) runnerNode = (ns.find(has) || ns[0])?.id || "";

@@ -13,7 +13,7 @@
 
 "use strict";
 
-let profile = null;
+let profile = null, profileErr = "";
 // Typed and not yet saved, kept across the poll's redraws: a field that
 // emptied itself mid-sentence would be unusable (docs/design-language.md,
 // Settings; nothing takes effect until Save).
@@ -42,6 +42,9 @@ function openProfileTab(){
 function loadProfile(){
   return reading("profile", async () => {
     const j = await getJSON("/api/profile");
+    // Kept for the page to say with Try again: a first read that failed
+    // left the page on its placeholder for good, a toast its only word.
+    profileErr = j.error || "";
     if (j.error){ notify("profile: " + j.error, true); return; }
     profile = j;
   });
@@ -101,6 +104,13 @@ function profileDevices(rows, of = ""){
 function renderProfileInto(i){
   const d = docSurface(i, "profile");
   if (!d) return;
+  if (!profile && profileErr){
+    d.setBar("");
+    splitOff(d.list);
+    drawHTML(d.list, readFailed("Your profile could not be read: " + profileErr));
+    wireReadAgain(d.list, () => loadProfile().then(() => drawPanes()));
+    return;
+  }
   if (!profile){
     // Its template: every heading and field label here is the
     // page's own; what is yours to fill them is on its way.
