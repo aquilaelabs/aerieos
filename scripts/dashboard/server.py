@@ -16084,6 +16084,11 @@ def wire():
          agents_json=agents.rows_json)
     # The coding agents installed packs bring, beside the table's.
     give(agents, pack_source=toolpacks.offered_agents)
+    # The lists read off the agents' rows (the models and efforts a person
+    # may keep) were built above, before the kept packs could be read: read
+    # again now that they can. Built empty, every kept pick read as unset,
+    # and the next save of that person's settings wrote it back without them.
+    prefs.retable()
     give(workspace, packs_files=toolpacks.hosted_files)
     memory.configure(run=run, workspace=WORKSPACE,
                      claude_projects=CLAUDE_PROJECTS, tmux_name=tmux_name,
