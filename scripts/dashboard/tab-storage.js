@@ -233,10 +233,15 @@ function moveRead(share, land, mover){
 // with its clients), with Remove; and a form for a new one, every press a
 // system job the root agent runs, which writes the files whole and tells
 // Samba and NFS to read again. The SMB password an account sets is its Profile's.
+// Why a section's form is dead, as its line above the rows: the words
+// escaped, and "Features section" in them made the link to this machine's
+// Features (pageLink's markup escaped with the words was printed as text).
+// The plain words are what a control's title says.
+const stWhyHtml = why => !why ? "" : `<div class="sub dim">${esc(why).replace("Features section", pageLink("nodes", "Features section", ownNodeAt()))}</div>`;
 function storageShares(n){
   if (!n.own) return "";
   const admin = !!state?.admin && n.may_measure;
-  const why = !n.smb && !n.nfs ? `No Samba or NFS on this machine yet: Shares on its ${pageLink("nodes", "Features section", ownNodeAt())} installs them.`
+  const why = !n.smb && !n.nfs ? `No Samba or NFS on this machine yet: Shares on its Features section installs them.`
     : !n.live ? ND_UNREACHED : "";
   const shares = n.shares || [];
   // On an array taken over, each share at the top of /mnt/user has its
@@ -294,7 +299,7 @@ function storageShares(n){
         formField("stShareClients", "Clients", `<input type="text" id="stShareClients" placeholder="192.168.1.0/24, or * for any" data-ph-short="addresses, or *" autocomplete="off" spellcheck="false">`,
           {wide: true, hidden: true, attrs: `id="stShareNfsRow"`})]}].filter(Boolean),
     foot: [`<button type="button" class="primary" data-stshare="set">Save the share</button>`]})}</div>`;
-  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No share yet${n.smb || n.nfs ? ": the form below makes one" : ""}.</div>`}${form}`;
+  const body = `${stWhyHtml(why)}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No share yet${n.smb || n.nfs ? ": the form below makes one" : ""}.</div>`}${form}`;
   return docSection("storage", "shares", "Shares", shares.length ? String(shares.length) : "", body);
 }
 function wireStorageShares(root, n){
@@ -377,7 +382,7 @@ function heldPill(d, old){
 function storagePools(n){
   if (!n.own) return "";
   const admin = !!state?.admin && n.may_measure;
-  const why = !n.zfs ? `No zpool on this machine yet: Storage on its ${pageLink("nodes", "Features section", ownNodeAt())} installs it.`
+  const why = !n.zfs ? `No zpool on this machine yet: Storage on its Features section installs it.`
     : !n.live ? ND_UNREACHED : "";
   const pools = n.pools || [];
   const old = oldParityDisks(n.disks || []);
@@ -446,7 +451,7 @@ function storagePools(n){
   const adoptedRows = adopted.map(m => `<div class="row stack2 stpooladopted" data-pooladopted="${esc(m.where)}"><div class="grow">
       <div class="name">${esc(String(m.where).split("/").pop())} <span class="pill">${esc(m.fs || "pool")}</span>${m.mounted ? "" : ` <span class="pill warn">not mounted</span>`}</div>
       <div class="sub dim">Adopted from the old system at ${esc(m.where)}${m.ro ? ", read only" : ""}: released with its disks under The old system's disks.</div></div></div>`).join("");
-  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows || adoptedRows ? `<div class="rows">${rows}${adoptedRows}</div>` : `<div class="empty">No pool yet${n.zfs ? ": the form below makes one" : ""}.</div>`}${importBox}${form}`;
+  const body = `${stWhyHtml(why)}${rows || adoptedRows ? `<div class="rows">${rows}${adoptedRows}</div>` : `<div class="empty">No pool yet${n.zfs ? ": the form below makes one" : ""}.</div>`}${importBox}${form}`;
   const sick = pools.filter(p => !["online", ""].includes(p.health)).length;
   const count = pools.length + adopted.length;
   return docSection("storage", "pools", "Pools", count ? `${count}${sick ? `, ${sick} not online` : ""}` : "", body, {cls: sick ? "bad" : ""});
@@ -517,7 +522,7 @@ const SNAP_KINDS = [["hourly", "Hourly", "0 * * * *"], ["daily", "Daily, at 4:00
 function storageSnapshots(n){
   if (!n.own) return "";
   const admin = !!state?.admin && n.may_measure;
-  const why = !n.zfs ? `No zfs on this machine yet: Storage on its ${pageLink("nodes", "Features section", ownNodeAt())} installs it.`
+  const why = !n.zfs ? `No zfs on this machine yet: Storage on its Features section installs it.`
     : !n.live ? ND_UNREACHED : "";
   const pools = n.pools || [], snaps = n.snapshots || {}, scheds = storageScheds(n);
   const when = at => at ? fmtTime(at * 1000) : "";
@@ -544,7 +549,7 @@ function storageSnapshots(n){
       formField("stSnapKeep", "Keep", `<input type="number" id="stSnapKeep" min="1" max="200" value="7">`)]}],
     foot: [scheds.length ? actMore(scheds.map(x => `<button type="button" class="danger" data-stsnapsched="${esc(x.id)}">Remove ${esc(x.pool)} ${esc(x.kind)}</button>`), true) : "",
       `<button type="button" class="primary" data-stsnap="schedule">Save the schedule</button>`]})}</div>`;
-  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No pool yet: snapshots are a pool's.</div>`}${form}`;
+  const body = `${stWhyHtml(why)}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No pool yet: snapshots are a pool's.</div>`}${form}`;
   const total = pools.reduce((a, p) => a + ((snaps[p.name] || {}).count || 0), 0);
   return docSection("storage", "snapshots", "Snapshots", pools.length ? `${total}${scheds.length ? `, ${scheds.filter(x => x.on).length} scheduled` : ""}` : "", body);
 }
@@ -603,7 +608,7 @@ function arrayVerifyWord(v){
 function storageArray(n){
   if (!n.own) return "";
   const admin = !!state?.admin && n.may_measure;
-  const why = !n.mergerfs || !n.snapraid ? `No mergerfs or SnapRAID on this machine yet: Storage on its ${pageLink("nodes", "Features section", ownNodeAt())} installs them.`
+  const why = !n.mergerfs || !n.snapraid ? `No mergerfs or SnapRAID on this machine yet: Storage on its Features section installs them.`
     : !n.live ? ND_UNREACHED : "";
   const a = n.array || {}, has = (a.data || []).length > 0, scheds = storageScheds(n).filter(x => x.array);
   const old = oldParityDisks(n.disks || []);
@@ -664,7 +669,7 @@ function storageArray(n){
       foot: [`<button type="button" class="primary" data-starray="create">Make the array</button>`]})}</div>`;
     body = `<div class="empty">No array yet${n.mergerfs && n.snapraid ? ": the form below makes one" : ""}.</div>${form}`;
   }
-  return docSection("storage", "array", "Array", has ? `${(a.data || []).length} data, ${(a.parity || []).length} parity` : "", `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${body}`,
+  return docSection("storage", "array", "Array", has ? `${(a.data || []).length} data, ${(a.parity || []).length} parity` : "", `${stWhyHtml(why)}${body}`,
                     {cls: has && (!a.mounted || (a.data || []).some(x => !x.mounted)) ? "bad" : ""});
 }
 function wireStorageArray(root, n){
@@ -756,7 +761,7 @@ function storageOther(n){
       formField("stOtherPass", "Password", `<input type="password" id="stOtherPass" autocomplete="new-password">`, {hidden: true, attrs: `data-stotherk="smb"`}),
       `<div class="fcell fwide"><label class="ndcap"><input type="checkbox" id="stOtherRo"> read-only</label></div>`]}],
     foot: [`<button type="button" class="primary" data-stother="set">Mount it</button>`]})}</div>`;
-  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">Nothing else mounted${admin ? ": the form below mounts a disk or a share" : ""}.</div>`}${form}`;
+  const body = `${stWhyHtml(why)}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">Nothing else mounted${admin ? ": the form below mounts a disk or a share" : ""}.</div>`}${form}`;
   return docSection("storage", "other", "Other disks and shares", recs.length ? `${recs.length}, ${recs.filter(r => (live.find(x => x.id === r.id) || {}).mounted).length} mounted` : "", body);
 }
 function wireStorageOther(root, n){
@@ -832,7 +837,7 @@ function storageBackups(n){
       formField("stBackupDest", "To", `<input type="text" id="stBackupDest" list="stBackupPlaces" placeholder="/mnt/other/backup" autocomplete="off" spellcheck="false">
         <datalist id="stBackupPlaces">${places.map(([v, w]) => `<option value="${esc(v)}">${esc(w)}</option>`).join("")}</datalist>`)]}],
     foot: [`<button type="button" class="primary" data-stbackup="set">Add the backup</button>`]})}</div>`;
-  const body = `${why ? `<div class="sub dim">${esc(why)}</div>` : ""}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No backup yet${admin ? ": the form below adds one" : ""}.</div>`}${form}`;
+  const body = `${stWhyHtml(why)}${rows ? `<div class="rows">${rows}</div>` : `<div class="empty">No backup yet${admin ? ": the form below adds one" : ""}.</div>`}${form}`;
   const bad = recs.filter(r => { const st = live.find(x => x.name === r.name) || {}; return st.last_at && !st.ok; }).length;
   return docSection("storage", "backups", "Backups", recs.length ? `${recs.length}${bad ? `, ${bad} failed` : ""}` : "", body, {cls: bad ? "bad" : ""});
 }
