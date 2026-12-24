@@ -15,15 +15,15 @@ have; nothing else is reachable, signed in or not. So open it as soon as the
 container is up: until somebody claims it, whoever can reach the port can,
 for the 15 minutes after a start that the page takes a first account, a
 move or a restore; past that, restart AerieOS to open it again.
-The setup page follows: four steps, each a card with its state
+The setup page follows: one step, a card with its state
 and its own button. A first node cannot wait: **New VM** or
 **Enroll node** in its card opens the Nodes page's own dialogs, the card says
 when the machine dials in, and **Finish** stays shut, on the server too,
 until a node is enrolled, answering and running sessions: a hosting-only node
-holds no code, so a space would have nowhere to work or build. Then your
-name and email (no session starts without an author for its commits),
-Claude Code on that node, and a first space, which can wait: after Finish,
-Home's Getting started card keeps what is left of them. Where what grows is
+holds no code, so a space would have nowhere to work or build. The rest is
+done from the dashboard after Finish: your name and email on your Profile
+(no session starts without an author for its commits), a coding agent from
+the Library (none comes with AerieOS) and a first space. Where what grows is
 kept and when an idle session ends are not asked; their defaults are under
 Controller settings. A public hostname and hosting-only nodes come later,
 from the Network page and Enroll node.
@@ -286,10 +286,9 @@ the browsers signed in as this account (a line a browser, named with its
 system and the address it came from, this one first, each with **Sign out**,
 which ends that one's sign-in) and the devices (a line a device, with when it
 last called and **Disconnect**, which signs that one out). A device is a
-phone with the app or a PC with the companion, each signed in once with the
-account's password and its second factor where it has one, and each holding
-a token of its own: a phone's is that person; a PC's speaks only to the door
-devices sign in at. A password change signs the phones out with the
+phone with the app, signed in once with the account's password and its
+second factor where it has one, and holding a token of its own, which is
+that person's. A password change signs the phones out with the
 browsers. A browser's
 sign-in is bound to the browser it was made in: its cookie presented from
 another is refused, so one copied off a device opens nothing elsewhere. The plugins and MCP servers a person added to each coding agent

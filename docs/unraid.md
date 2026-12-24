@@ -240,10 +240,9 @@ notebook context.
    container to open it again). After
    that, `aerie users passwd <name>` changes a password and the Users page adds
    everyone else
-4. **Finish the setup page.** Its first step is the first node (**Enroll
-   node** or **New VM**, in its card); then your name and email,
-   Claude Code on the node and a first space, which can wait for Home's
-   Getting started card. The rest of the dashboard opens once a node that
+4. **Finish the setup page.** It asks for the first node (**Enroll
+   node** or **New VM**, in its card); your name and email, a coding agent
+   from the Library and a first space are done from the dashboard after. The rest of the dashboard opens once a node that
    runs sessions (not a hosting-only one) is enrolled and answering: nothing
    runs without one
 

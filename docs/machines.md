@@ -339,8 +339,8 @@ own machine's.
 
 **On the bell**: a disk SMART calls failing, a disk at 55 °C or
 over, a pool not online and an array slot whose disk is gone are each a
-row on the bell (kind disk, which Where the bell reaches you can send by
-email or a push), read off the census on every poll so a row leaves the
+row on the bell (kind disk, which Where the bell reaches you can send as
+a push), read off the census on every poll so a row leaves the
 moment it stops being true, and keyed on what is wrong so a dismissal
 holds until that changes. Each links to the Storage page, where Replace
 and the rest are.
@@ -703,8 +703,8 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   whose compose file sets none, every node's unless its own page sets its
   own ([nodes.md](nodes.md#room-a-node-keeps-for-itself)).
 - **Connected services**: every credential the install holds for an outside
-  service (a space's own git token, a model router's provider keys, the
-  tunnel's and the mail server's), whose it is, who added it and when, when
+  service (a space's own git token, a model router's provider keys and the
+  tunnel's), whose it is, who added it and when, when
   it was last used and when it expires where its service says, each opening
   where it is added and changed. *Forget*, an administrator's, takes one away
   at once, for a leak or a person gone. A person's own connections (their

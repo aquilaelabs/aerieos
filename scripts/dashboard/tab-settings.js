@@ -1081,7 +1081,7 @@ function connectionIntro(s){
   const when = t.expires ? fmtTime(t.expires * 1000, {year: "numeric", month: "numeric", day: "numeric"}) : "";
   const p = t.pending || {};
   return `<div class="hint">https with ${t.kind === "acme" ? "a Let's Encrypt certificate" : "the install's own certificate"} for ${esc((t.names || []).join(", ") || "this install")}${when ? `, until ${esc(when)}` : ""}${
-      t.kind === "self" ? "; a browser warns once until it is pinned, and the phone and the companion pin it by its fingerprint" : ""}.</div>
+      t.kind === "self" ? "; a browser warns once until it is pinned, and the phone app pins it by its fingerprint" : ""}.</div>
     <div class="field"><div class="sub mono">${esc(t.fingerprint || "")}</div></div>
     <div class="field"><div class="actbar"><span class="sp"></span><a class="btn" href="/api/tls?download=1" download="controller-certificate.pem">Download the certificate</a>${
       t.mode === "acme" ? `<button type="button" data-tlsissue${p.state && !["done", "failed"].includes(p.state) ? " disabled" : ""}>Ask Let's Encrypt now</button>` : ""}</div></div>${

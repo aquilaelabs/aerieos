@@ -135,7 +135,7 @@ Three rules follow from that and are held on their own:
 ### The device door
 
 - **Who depends on it**: the Android app, which signs in through it and
-  makes its terminal's cookie there, and a PC lent to a space.
+  makes its terminal's cookie there.
 - **Versioned by**: `DOOR` and `DOOR_MIN` in `scripts/dashboard/devices.py`.
   An app below the minimum is answered 426 with what to update.
 - **Held by**: `scripts/dashboard/test/devices.mjs`,

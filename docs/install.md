@@ -123,14 +123,16 @@ Then open the dashboard. The first page makes the owner account. It is open
 for 15 minutes after AerieOS starts, so somebody else on the network cannot
 claim the controller before you do; past that, restart AerieOS to open it
 again. The setup
-page after it is four steps, each a card with its own button: your first
+page after it asks for one thing, in a card with its own button: your first
 node (**Enroll node** for a machine you already have, **New VM**
-for a new VM), your name and email, Claude Code on that node, and a first
-space. The node cannot be skipped: nothing runs without one, so **Finish**
+for a new VM). It cannot be skipped: nothing runs without one, so **Finish**
 opens only once one is enrolled and answering, and it has to be one that
-runs sessions, not a hosting-only one. The other three can wait: Home keeps
-them in its Getting started card. Storage and the idle timeout are not
-asked; their defaults are under Controller settings. After Finish, each page
+runs sessions, not a hosting-only one. Everything else is done from the
+dashboard afterwards: your name and email on your Profile, a coding agent
+from the Library (none comes with AerieOS: you add the ones you use, and
+each installs on a node), and a first space from the Spaces page. Storage
+and the idle timeout are not asked; their defaults are under Controller
+settings. After Finish, each page
 gives a short tour the first time an account opens it; **Skip tour** with its
 box skips them all, and About or your Profile brings them back.
 
