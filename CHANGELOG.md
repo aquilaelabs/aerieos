@@ -2,14 +2,6 @@
 
 ## Unreleased
 
-### Fixed
-
-- The dashboard's status read asked git about every space in use on each poll, which could add seconds to every page's refresh on a controller with many spaces; it now asks only when a space's branch or remotes change (0656697)
-- Pressing New twice in a row for the same agent on a space, or Resume right after New, could start the second session in the slot the first had just taken; the page now counts a slot it just started as taken until the session shows (3c0d2c2)
-- On an install with no coding agent in its Library yet, the Spaces page failed to draw once a space existed; a space's button now says Add an agent and opens the Library (233bfb9)
-
-## 0.9.0-dev.7828: 2026-12-24
-
 - AerieOS is settling toward a stable 0.9.0, and from this release on a release carries only what has been tested through real use. That is why this one removes more than it adds: each feature under Removed was taken out because it has not been proven whole yet, not because it is abandoned, and each comes back in a later release once it has been tested further. Every removal says under its own line what happens to what you had set up. (a32791b)
 
 ### Added
@@ -39,6 +31,7 @@
 - What changes on a node by itself reaches its page within seconds, where it waited up to ten minutes for the node's next report: a container that exits, a disk plugged in or pulled, a mount that drops or comes back, a pool's health, an array sync's progress and a CI runner starting or finishing a job. An other disk you eject says unmounting until the machine has let go, and only then safe to pull; a machine you reboot or shut down keeps saying so until it is down or back (bc765fa)
 - Every list in the Library (Installed, Updates, one category, a source, a topic or a search) is laid out under each category's heading with its count, as the front page is (8bb82e2)
 - A Library entry's page is laid out under the questions it answers, in one order on every entry: Made by, In a session, Where it runs, What it asks for, Terms, Where it comes from. It was one column of sentences (722257b)
+- Upgrading from 0.9.0-dev.7546: a node that still runs a coding agent from the copy an earlier release installed (a node that was paused, locked to its console or away) is named on the Notifications page with its agents; add each from the Library and the node moves to it by itself (f51a6fc)
 
 ### Removed
 
@@ -58,6 +51,8 @@
 
 ### Fixed
 
+- The dashboard's status read asked git about every space in use on each poll, which could add seconds to every page's refresh on a controller with many spaces; it now asks only when a space's branch or remotes change (0656697)
+- Pressing New twice in a row for the same agent on a space, or Resume right after New, could start the second session in the slot the first had just taken; the page now counts a slot it just started as taken until the session shows (3c0d2c2)
 - A deploy of plain manifests in deploy/k8s applies them; the list AerieOS wrote beside them named itself among them, and kubectl refused every such deploy (2297ab4)
 - A session reaches a VM made in another repository of its own space, where aerie vm ssh said there was no route to it (fbd7135)
 - A link to a git host that fails says why in the repository's Settings, where Link was pressed, and says what it is doing while it runs; the reason was shown only on the Spaces list (c85e981)
@@ -124,6 +119,11 @@
 - A VM is made on a Debian or Ubuntu node that had no dnsmasq: VM host installs it now, where every create there failed starting the VM's network (b82f681)
 - The first VM made right after installing VM host is no longer refused; it failed for the first minute (7198b48)
 - A Library entry's page no longer says its license and what it asks for twice, or an empty 'From at .' where it has no repository (7356d1e)
+- Moving or copying a container whose environment could not be read no longer writes an empty environment over its own: the dialog says the read was refused and the container goes with its environment as it stands (0fc9e39)
+- Edit container says when the container's files could not be read, where it opened a blank editor as though that were the container's own (0fc9e39)
+- On the Storage page, the reason a form cannot be used links to the machine's Features section, where it printed the link's markup as text (25d01a1)
+- A node's Room fields show the values set in Controller settings, where they always showed the built-in defaults, and the Nodes page no longer says the node list could not be read under a list that was read and is empty (f1ec261)
+- The Containers page asked git about every space each time it was read, which slowed it on a controller with many spaces; it asks only about a space with a container on the page (3d6d6fe)
 
 ### Upgrading
 

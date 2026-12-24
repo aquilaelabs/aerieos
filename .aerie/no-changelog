@@ -1,57 +1,11 @@
 # Commits that need no changelog line and why, until the next release (aerie changelog skip).
-22c6345 proof tooling and a walk's stamp: nothing in what an install runs
-05fdd9b the release's own bookkeeping: the catalog floor follows the index the catalog signed
-6c72317 the second half of the fix the line 'Signing in to a coding agent on a node no longer makes the node read as having no coding agent' (edd7990) describes
-a805d52 the second half of the fix the line 'Grok's first session on a new node no longer stops at Do you trust the contents of this directory' describes
-68d80bf covered by the line for bbca338, whose Upgrading note it extends
-220785b part of the coding-agents change the line for bbca338 describes, never in a release
-5295cf9 a comment's wording; nothing an install runs
-f1935ef the unit tier's test setup; nothing an install runs
-72406a5 the front page's and the image label's words, no change to what the product does
-40b003c comments only
-6e02646 docs wording
-2b89adb part of the permissions change the section's line for 4abcac0 and its fix 926c9ac already say
-bc99a28 part of the permissions change the section's line for 4abcac0 and its fix 926c9ac already say
-d76319e part of the permissions change the section's line for 4abcac0 and its fix 926c9ac already say
-60d3943 part of the permissions change the section's line for 4abcac0 and its fix 926c9ac already say
-eccf59a part of the conversation archive, new in this release and said under Added
-972d7a5 part of the conversation archive, new in this release and said under Added
-14bc728 part of the removals the section's Removed lines already say
-90deb89 part of the removals the section's Removed lines already say
-123e4d5 part of the removals the section's Removed lines already say
-f08bd2a part of the removals the section's Removed lines already say
-53b5041 part of settings staging behind Save and Revert, said in the line for bf5bd32, and of the gear's line
-588ab1e part of settings staging behind Save and Revert, said in the line for bf5bd32, and of the gear's line
-55c4b5d part of settings staging behind Save and Revert, said in the line for bf5bd32, and of the gear's line
-03a3350 part of settings staging behind Save and Revert, said in the line for bf5bd32, and of the gear's line
-c589330 part of settings staging behind Save and Revert, said in the line for bf5bd32, and of the gear's line
-a5b3c69 the wording of a question new in this release, said in the line for 0d345f7
-6705520 a fault of the space's settings page, new in this release
-e8755af part of a fix the section already says (d6a8c78, 3783237, 65d5f46)
-52b43b3 part of a fix the section already says (d6a8c78, 3783237, 65d5f46)
-c2b41e6 part of a fix the section already says (d6a8c78, 3783237, 65d5f46)
-b8b8ad1 the request trace and a job's or a command's own wording: nothing a person using a release would notice
-2198a99 the request trace and a job's or a command's own wording: nothing a person using a release would notice
-e98565f the request trace and a job's or a command's own wording: nothing a person using a release would notice
-98879c2 the request trace and a job's or a command's own wording: nothing a person using a release would notice
-eaa083f the title of a dialog new in this release
-aa4c46f comments, docs and the repository's own tools: nothing that ships changes for the person using it
-3f781af comments, docs and the repository's own tools: nothing that ships changes for the person using it
-82bb5b9 comments, docs and the repository's own tools: nothing that ships changes for the person using it
-87cd562 comments, docs and the repository's own tools: nothing that ships changes for the person using it
-6bf4baa comments, docs and the repository's own tools: nothing that ships changes for the person using it
-575838f comments, docs and the repository's own tools: nothing that ships changes for the person using it
-034f0b9 comments, docs and the repository's own tools: nothing that ships changes for the person using it
-9cbe039 the gate and its own suite; the line for 9cbe039 says what a person meets
-4536b0d the gate and its own suite; the line for 9cbe039 says what a person meets
-273acaf a fault of installs with no coding agent, which only this release makes: the release before never had it
-0db12e9 the release's own upgrade snapshot and a pack's proof: nothing that ships changes for the person using it
-529dce5 the release's own upgrade snapshot and a pack's proof: nothing that ships changes for the person using it
-d8b7fe2 the release's own catalog floor, moved at each release: nothing for the person using it to notice
-18377cd mends two changes of this cycle that no release carried: the census ask dropped by the slow-start fix, and the word draining left after Pause new work
-dd132cb the catalog floor moved for the release, and a reason file: neither changes what a person uses
-66d948e the catalog floor moved for the release, and a reason file: neither changes what a person uses
-f773c03 the gate's own suite and the planner's refusal, a developer's tools: nothing a person using an install meets
-4ca3a63 the image's package list following the provisioner's: the dnsmasq line already says it
-5c32bfe a comment's wording, nothing a person meets
-37f9340 the section's categories put back in order, no line of its own
+233bfb9 each puts right what only this unreleased work shows (an install with no coding agent, which no standing release can be), words on an empty page, or the docs; none is a fault of a standing release
+6d7f42a each puts right what only this unreleased work shows (an install with no coding agent, which no standing release can be), words on an empty page, or the docs; none is a fault of a standing release
+c042c27 each puts right what only this unreleased work shows (an install with no coding agent, which no standing release can be), words on an empty page, or the docs; none is a fault of a standing release
+c148d94 each puts right what only this unreleased work shows (an install with no coding agent, which no standing release can be), words on an empty page, or the docs; none is a fault of a standing release
+262243d each puts right what only this unreleased work shows (an install with no coding agent, which no standing release can be), words on an empty page, or the docs; none is a fault of a standing release
+d223da9 each puts right what only this unreleased work shows (an install with no coding agent, which no standing release can be), words on an empty page, or the docs; none is a fault of a standing release
+9d5b0ea each puts right what only this unreleased work shows (an install with no coding agent, which no standing release can be), words on an empty page, or the docs; none is a fault of a standing release
+ebfe37f each puts right what only this unreleased work shows (an install with no coding agent, which no standing release can be), words on an empty page, or the docs; none is a fault of a standing release
+ec19e20 each puts right what only this unreleased work shows (an install with no coding agent, which no standing release can be), words on an empty page, or the docs; none is a fault of a standing release
+92d67c4 each puts right what only this unreleased work shows (an install with no coding agent, which no standing release can be), words on an empty page, or the docs; none is a fault of a standing release
