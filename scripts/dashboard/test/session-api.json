@@ -13,6 +13,7 @@
  "api": 2,
  "says": {"Authorization": "Bearer bbs_...", "X-Session-Api": "the session API it speaks (lib/bbapi.py CLI_API)"},
  "handshake": "the controller refuses a session API older than server.SESSION_API_MIN with 426 and what brings the command up to date",
+ "refuses": ["POST /api/discord"],
   "endpoints": [
   {"method": "GET", "path": "/api/trace", "sends": {"since": "number"}, "by": ["scripts/lib/trace-verbs.py"], "needs": "the diagnostics grant", "suite": "revs.mjs"},
   {"method": "GET", "path": "/api/transcripts", "by": ["scripts/lib/transcripts-verbs.py"], "ask": "?project=alpha", "reads": {"rows": "array", "rows[].id": "string", "rows[].at": "number", "rows[].bytes": "number", "rows[].first": "string", "rows[].agent": "string", "rows[].agent_name": "string", "rows[].label": "string", "rows[].note": "string", "rows[].kept": "boolean", "visible": "array"}},
