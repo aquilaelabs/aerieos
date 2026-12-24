@@ -1187,7 +1187,12 @@ def contracts():
 
     def git(*a):
         return subprocess.run(["git", *a], capture_output=True, check=False)
-    tag = newest_release(git("tag", "-l", "v[0-9]*").stdout.decode().split())
+    # The release before this commit's own: a tag's build runs this check on
+    # the tagged commit, where the newest tag is the commit itself, and held
+    # to itself a contract has dropped nothing, so every line of a dropped
+    # list read as stale and the tag's build failed.
+    here = set(git("tag", "--points-at", "HEAD").stdout.decode().split())
+    tag = newest_release([t for t in git("tag", "-l", "v[0-9]*").stdout.decode().split() if t not in here])
     if not tag:
         print("  [ok]   no release tag yet, so no client is held to a contract")
         return 0
