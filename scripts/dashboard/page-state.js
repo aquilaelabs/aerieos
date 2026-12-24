@@ -444,7 +444,7 @@ const mayToolchains = nid => state?.can?.["toolchains-write"] !== false
 // Which agent's session it is, the agent table says: Claude's here.
 // ...in its slot: the first is the name it always had, a second one
 // `claude-alpha~2`.
-const myAgentSession = (id, proj, slot = 1) => myTmux(tmuxName((agentById(id) || AGENTS[0]).id + "-" + proj) + (slot > 1 ? `~${slot}` : ""));
+const myAgentSession = (id, proj, slot = 1) => myTmux(tmuxName((agentById(id) || AGENTS[0])?.id + "-" + proj) + (slot > 1 ? `~${slot}` : ""));
 // Every agent session of THIS account on a project: [{agent, slot,
 // name, row}], each agent's slots in order, on whichever node.
 function mySlots(proj){

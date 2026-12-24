@@ -773,7 +773,7 @@ function nbArtVerSection(av, v){
                 : `stage ${esc(v.next[pt] || "")}; nothing is written until Save`}">
               ${pt[0].toUpperCase() + pt.slice(1)} → ${esc(v.next[pt] || "")}</button>`).join("")}
           <button type="button" data-verask="${esc(v.component || "")}"
-            title="ask the session whether ${esc(v.target)} should move; it proposes and asks first">Send to ${esc(sendAgent(project).name)}</button>
+            title="ask the session whether ${esc(v.target)} should move; it proposes and asks first">Send to ${esc(sendName(project))}</button>
           ${v.prev && !v.sealed ? `
           <button type="button" data-verunbump="${esc(v.component || "")}"
             title="take the version back to ${esc(v.prev)}; ${esc(v.target)}'s changelog lines return to Unreleased">↩ ${esc(v.prev)}</button>` : ""}
@@ -803,7 +803,7 @@ function nbArtVerSection(av, v){
             {hint: `No version yet. Setting one writes a <code>VERSION</code> file and commits it${v.unreleased
               ? `, dating the ${v.unreleased} logged change${v.unreleased === 1 ? "" : "s"} as its first section` : ""}.`})],
           foot: [`<button type="button" data-verask="${esc(v.component || "")}"
-            title="ask the session what the version should be; it proposes and asks first">Send to ${esc(sendAgent(project).name)}</button>`,
+            title="ask the session what the version should be; it proposes and asks first">Send to ${esc(sendName(project))}</button>`,
             `<button type="button" data-verlog="${esc(v.component || "")}"
             title="entries logged before the first version wait here">Changelog${v.unreleased ? ` (${v.unreleased} new)` : ""}</button>`,
             `<button type="button" class="primary" data-verinit="${esc(v.component || "")}"${state?.can?.version === false ? " disabled" : ""}
@@ -841,7 +841,7 @@ function nbArtVerAddFold(project, v){
           formField("verAddStart", "Starting version", `<input id="verAddStart" class="vstart" value="0.1.0" maxlength="20"
             inputmode="decimal" pattern="[0-9]+\\.[0-9]+\\.[0-9]+">`)],
           foot: [`<button type="button" data-verask="@fold"
-            title="put the question to this space's session, for this directory">Send to ${esc(sendAgent(project).name)}</button>`,
+            title="put the question to this space's session, for this directory">Send to ${esc(sendName(project))}</button>`,
                  `<button type="button" class="primary" data-veradd>Give it its own version</button>`]})}
       </details>`;
 }

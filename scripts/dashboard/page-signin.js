@@ -90,9 +90,10 @@ const signinSlow = (lg, a, n) => `<div class="hint warn sislow"${lg.since && Dat
 
 function signinBlock(n, id = ""){
   const a = agentOr(id);
+  if (!a) return "";
   id = a.id;
   const me = agentOn(id, n.id), lg = state?.signin || {};
-  const mine = lg.node === n.id && agentOr(lg.agent).id === id;
+  const mine = lg.node === n.id && agentOr(lg.agent)?.id === id;
   const cannot = signinCannot(n, id);
   const key = `${n.id}:${id}`;
   const said = signinSaid[key] ? `<div class="sub bad">${esc(signinSaid[key])}</div>` : "";
@@ -106,7 +107,7 @@ function signinBlock(n, id = ""){
     // the person enters on the provider's page; nothing is pasted back.
     inner = `
       <div class="sub">${lg.url
-        ? `<a href="${esc(lg.url)}" target="_blank" rel="noopener">Open the sign-in page ↗</a>, sign in to ${esc(a.provider)}, and enter this code there.`
+        ? `<a href="${esc(lg.url)}" target="_blank" rel="noopener">Open the sign-in page ↗</a>, sign in to ${esc(a.provider || a.name)}, and enter this code there.`
         : `Starting the sign-in on ${esc(n.name)}<span class="dots"></span>`}</div>
       ${lg.code ? `<div class="field"><code class="sicode">${esc(lg.code)}</code></div>` : ""}
       <div class="actbar">${lg.code ? `<span class="state">waiting for you to enter the code</span>` : signinWaitWords(lg, "waiting for the link")}
@@ -162,7 +163,7 @@ function signinBlock(n, id = ""){
 
 function wireSignin(root){
   root.querySelectorAll("[data-signin]").forEach(box => {
-    const id = box.dataset.signin, ag = agentOr(box.dataset.siagent).id;
+    const id = box.dataset.signin, ag = agentOr(box.dataset.siagent)?.id || "";
     const f = box.querySelector("#authCode");
     if (f){
       f.value = signinCode;
@@ -187,7 +188,7 @@ function wireSignin(root){
 // where a Start sends its press when that node has no sign-in of this
 // account's yet (the page opens the section once its rows land).
 function openNodeClaude(nodeId, agent = ""){
-  openInstalledOn(nodeId, agentOr(agent).id);
+  openInstalledOn(nodeId, agentOr(agent)?.id || "");
 }
 
 // Sign in on one node, however many times it takes. No terminal: the flow
@@ -196,7 +197,8 @@ function openNodeClaude(nodeId, agent = ""){
 // is read: a refusal is said on the row, since a press that changes nothing
 // repaints nothing.
 async function signIn(nodeId, btn, id = ""){
-  id = agentOr(id).id;
+  id = agentOr(id)?.id || "";
+  if (!id) return notify(agentGoneWhy(id), true);
   busy(btn, "Starting");
   signinCode = "";
   let j = {};
@@ -248,6 +250,7 @@ async function sendCode(){
 async function signOut(nodeId, btn, id = "", name = ""){
   const n = (nodesList || []).find(x => x.id === nodeId);
   const a = agentOr(id);
+  if (!a) return;
   id = a.id;
   if (!await askYes(`Sign out of ${a.name} on ${n?.name || name || "this node"}?\n\nYour ${a.name} sessions stop working there until you sign in again. Your sign-in on any other node stays.`)) return;
   busy(btn, "Signing out");

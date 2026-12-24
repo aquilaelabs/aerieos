@@ -197,7 +197,7 @@ function profileAgentsSection(){
   const rows = profile?.agent_signins || [];
   const on = rows.filter(r => agentOn(r.agent, r.node)).length;
   const lg = state?.signin || {};
-  const flow = lg.running ? rows.find(r => r.node === lg.node && r.agent === agentOr(lg.agent).id) : null;
+  const flow = lg.running ? rows.find(r => r.node === lg.node && r.agent === agentOr(lg.agent)?.id) : null;
   const body = !rows.length
     ? `<div class="empty">No node your spaces work on has a coding agent with a sign-in of its own yet: the Library installs one on a node.</div>`
     : tblWrap(PF_AGENT_COLS, rows.map(r => {

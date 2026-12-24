@@ -283,7 +283,7 @@ function nbRmStepRow(nb, r, idx, live){
   // carries nothing that changes the list or sends from it.
   const ro = projWriteWhy(nb.memProj);
   const send = nb.roadmapOrdering || ro ? "" : `<button class="eye go${on ? " sel" : ""}" type="button"${can ? "" : ` aria-disabled="true"`}
-      title="${esc(why)}" aria-label="send to ${esc(sendAgent(nb.memProj).name)}"
+      title="${esc(why)}" aria-label="send to ${esc(sendName(nb.memProj))}"
       aria-pressed="${on ? "true" : "false"}">${SPARK}</button>`;
   // In reorder mode a step can be dragged onto another item's row:
   // the same move as Move to, by hand.

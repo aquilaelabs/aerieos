@@ -173,7 +173,8 @@ function agentTab(id, name, node, slot = 1){
 // step, it was a third screen for one decision.
 function agentRestart(name, n, several, agent, slot = 1){
   const p = (state?.projects || []).find(x => x.name === name);
-  agent = agentOr(agent).id;
+  agent = agentOr(agent)?.id;
+  if (!agent) return;
   const [mk, ek] = agentKept(agent);
   // The conversation that slot is in, as the server knows it (said at its
   // start where it resumed one, and by its hooks with each prompt); one in
@@ -200,7 +201,8 @@ function agentRestart(name, n, several, agent, slot = 1){
 // restart that was about to happen by itself.
 async function restartNow(name, r, say = () => {}){
   const RESTART_WAIT_S = 240;
-  const n = r.restart, id = agentOr(r.agent).id, slot = r.slot || 1;
+  const n = r.restart, id = agentOr(r.agent)?.id || "", slot = r.slot || 1;
+  if (!id) return;
   const node = n.name || "the node";
   const j = await endSession(myAgentSession(id, name, slot), n.id, true).catch(e => ({error: failWords(e)}));
   if (j.error) return j.error;
@@ -232,7 +234,7 @@ async function restartNow(name, r, say = () => {}){
 // alone, since the record is a report and the session is the fact.
 function agentSigninFirst(id, name, nodeId){
   const a = agentOr(id);
-  if (agentSigned(a, {id: nodeId}) || agentLiveOn(a.id, name, {id: nodeId})) return false;
+  if (!a || agentSigned(a, {id: nodeId}) || agentLiveOn(a.id, name, {id: nodeId})) return false;
   resumeFor = null;
   if (state) drawProjects(state.projects);
   const at = (nodesList || []).find(n => n.id === nodeId)?.name
@@ -277,6 +279,7 @@ function resumeConversation(name, id, when, ev, agent = ""){
   if (!p) return;
   ev?.stopPropagation();
   const a = agentOr(agent);
+  if (!a) return notify(agentGoneWhy(agent), true);
   agent = a.id;
   const live = mySlots(name).find(x => x.row.claude?.conv === id);
   if (live){
@@ -323,13 +326,25 @@ function sendAgent(project){
   return AGENTS.find(a => live.has(myAgentSession(a.id, project)))
     || agentById((state?.projects || []).find(x => x.name === project)?.prefs?.agent_default) || AGENTS[0];
 }
+// Its name where a button says who a send reaches, and "an agent" on an
+// install with none in its Library yet: the button is drawn all the same,
+// and its press is told why nothing is there to take it (noSessionWhy).
+const sendName = project => sendAgent(project)?.name || "an agent";
+// Why a press that names an agent this install does not have did nothing:
+// a conversation of an agent since removed, or any Start with none installed.
+const agentGoneWhy = id => AGENTS.length && id
+  ? `${id} is not installed on this AerieOS any more: the Library adds it again, and its conversations resume in it alone`
+  : "no coding agent is installed yet: add one in the Library, then start a session here";
+// Why a send found no session to arrive in, in the press's own toast.
+const noSessionWhy = () => AGENTS.length ? "no session is running here: start one with Start agent first"
+  : "no coding agent is installed yet: add one in the Library, then start a session here";
 // ...and its tab, opened after a send to watch the answer: the session the
 // server says it typed into, else the one a send reaches. A ChatGPT or
 // Copilot session opens as itself; opening Claude's started a Claude session
 // beside it.
 function openSentTo(project, session = ""){
   const ag = (session && agentOfSession(tmuxBase(session))?.agent) || sendAgent(project);
-  startAgent(ag.id, project, null);
+  if (ag) startAgent(ag.id, project, null);
 }
 
 // Which of your sessions on a project a send goes to, where several run:
@@ -348,7 +363,9 @@ async function pickSend(project){
 // it at once, so a stray tap is work begun. The bug and roadmap sends ask in
 // their own send box; every other Send asks here.
 async function sendSure(project, what){
-  const a = sendAgent(project).name;
+  // No agent on the install: nothing to ask about, and the press says so.
+  if (!sendAgent(project)){ notify(noSessionWhy(), true); return false; }
+  const a = sendName(project);
   return await askYes(`Send ${what} to ${projLabel(project)}'s ${a} session?\n\n`
                  + `It arrives as a prompt, and ${a} starts on it at once.`);
 }
@@ -361,6 +378,7 @@ async function sendSure(project, what){
 // there (agentModelRides).
 function startAgent(id, name, sessionId, node, slot = 1, model = "", effort = ""){
   const a = agentOr(id), p = (state?.projects || []).find(x => x.name === name);
+  if (!a) return notify(agentGoneWhy(id), true);
   if (agentSigninFirst(a.id, name, node || p?.session_node || "")) return;
   if (!sessionId && p?.brief && slot === 1 && !agentLiveOn(a.id, name, {id: node || ""}))
     return openBrief(name, node || "", a.id);
@@ -432,6 +450,7 @@ async function openBrief(name, node, agent = ""){
   if (state) drawProjects(state.projects);
   const p = (state?.projects || []).find(x => x.name === name);
   const a = agentOr(agent);
+  if (!a) return;
   briefFor = {name, node, agent: a.id};
   $("briefTitle").textContent = `First ${a.name} session on ${projLabel(name)}`;
   $("briefErrWrap").hidden = true;
@@ -730,14 +749,14 @@ function placeResumeMenu(){
   // pack says it keeps them: said under Resume, so its missing rows have a
   // reason rather than the list being quietly short.
   const unfoundLines = () => Object.entries(rmConvs.unfound || {}).map(([id, u]) =>
-    `<div class="rmfirst rmnote">${esc(agentOr(id).name)}'s conversations are not where its pack says (${esc(u.expected)}), so they cannot be listed or resumed here: its pack needs correcting.</div>`).join("");
+    `<div class="rmfirst rmnote">${esc(agentOr(id)?.name || id)}'s conversations are not where its pack says (${esc(u.expected)}), so they cannot be listed or resumed here: its pack needs correcting.</div>`).join("");
   const convs = () => {
     if (rmConvs.project !== p.name || rmConvs.rows === null)
       return `<div class="rmstate">${rmConvs.error ? esc(rmConvs.error) : "Reading your conversations here…"}</div>`;
     const picked = here().find(a => a.id === rmAgent.agent);
     // One with nothing said in it and no label is not one to go on with (an
     // agent started and ended before a word): the Sessions view lists it.
-    const rows = rmConvs.rows.filter(r => picked && agentOr(r.agent).id === picked.id && (r.first || r.label));
+    const rows = rmConvs.rows.filter(r => picked && agentOr(r.agent)?.id === picked.id && (r.first || r.label));
     const allLink = () => `<button type="button" class="link rmall" data-rmall title="every conversation of yours on this space: read, label, keep or delete one">${
         rmConvs.rows.length === 1 ? "Your conversation here" : `All ${rmConvs.rows.length} conversations`}</button>`;
     if (!rows.length) return `<div class="rmstate">${picked ? `No ${esc(picked.name)} conversation here yet` : "None yet"}: one started here is kept to go on with.</div>${
@@ -753,7 +772,7 @@ function placeResumeMenu(){
     const CUT = 26;
     const says = x => x.label || x.first;
     const opt = x => { const w = says(x); return `<option value="${esc(x.id)}"${x.id === r.id ? " selected" : ""}>${
-      esc(w.length > CUT ? w.slice(0, CUT - 1).trimEnd() + "…" : w)} · ${esc(agentOr(x.agent).name)} · ${esc(ago(x.at))}${x.kept ? " · kept" : ""}</option>`; };
+      esc(w.length > CUT ? w.slice(0, CUT - 1).trimEnd() + "…" : w)} · ${esc(agentOr(x.agent)?.name || x.agent || "")} · ${esc(ago(x.at))}${x.kept ? " · kept" : ""}</option>`; };
     const under = r.note || (r.first && (r.label || r.first.length > CUT) ? r.first : "");
     return `<div class="rmline rmconv"><span class="rmwho rmpick"><select id="rmConvSel" aria-label="the conversation to go on with">${rows.map(opt).join("")}</select></span>${
         live ? `<span class="rmsays rmin">running in ${esc(agentSlotName(live.agent, live.slot))}</span>`
@@ -839,7 +858,9 @@ function placeResumeMenu(){
   // agent free, on that agent's kept model and effort.
   m.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => {
     // Read again on the press: a session started since the band was drawn has taken a slot.
-    const ag = agentOr(b.dataset.cvagent).id, {slot, held} = resumeSlot(p.name, ag, (rmConvs.rows || []).find(r => r.id === b.dataset.cv));
+    const ag = agentOr(b.dataset.cvagent)?.id || "";
+    if (!ag) return notify(agentGoneWhy(b.dataset.cvagent), true);
+    const {slot, held} = resumeSlot(p.name, ag, (rmConvs.rows || []).find(r => r.id === b.dataset.cv));
     if (held) return notify(`end your ${agentSlotName(agentById(ag), held)} session to resume this: it goes on only where it was recorded`, true);
     if (!slot) return notify(`every ${agentById(ag).name} session you may run here is running: end one to resume this`, true);
     startAgent(ag, p.name, b.dataset.cv, b.dataset.node, slot, ...kept(ag));

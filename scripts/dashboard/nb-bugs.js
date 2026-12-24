@@ -346,7 +346,7 @@ function nbBugsView({$, nb, project}){
               title="${b.status === "open"
                 ? `send this bug to the running session`
                 : `closed: reopen it first to send it`}"
-              >Send to ${esc(sendAgent(project).name)}</button>
+              >Send to ${esc(sendName(project))}</button>
             <button type="button" class="bEdit">Edit</button>
             ${b.status === "open"
               // Five at most on a bar, the rest behind More: six
@@ -479,7 +479,7 @@ function nbBugsView({$, nb, project}){
         // Same session the roadmap sends into, and the same reason it has to
         // exist first: there is no door into a session that is not running.
         if (!nb.roadmapSession){
-          notify("no session is running here: start one with Start agent first", true);
+          notify(noSessionWhy(), true);
           return;
         }
         const box = nb.sendBoxEl({
