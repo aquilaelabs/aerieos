@@ -173,7 +173,7 @@ function wireKeys(root){
     loadKeys();
   });
   on("bKeyChange", keysChange);
-  root.querySelectorAll("[data-keygo]").forEach(b => b.onclick = () => keysGo((keysData?.kept || [])[+b.dataset.keygo]));
+  root.querySelectorAll("[data-keygo]").forEach(b => b.onclick = () => { const r = (keysData?.kept || [])[+b.dataset.keygo]; if (r) keysGo(r); });
 }
 
 // ---- an account's own key store, on its Profile ---------------------------

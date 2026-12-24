@@ -598,7 +598,7 @@ function nodeUsbSection(n){
   const ctlCols = [{label: "Controller"}, {label: "Driver", w: "minmax(0,.7fr)"},
     ...(ctls.some(p => p.group) ? [{label: "IOMMU group", w: "minmax(0,.6fr)"}] : []), {label: "Carries", w: "minmax(0,1.6fr)"}];
   const ctlRows = ctls.map(p => {
-    const on = (hw.usb || []).filter(u => u.ctl === p.addr).map(u => u.name || `${u.vendor.slice(2)}:${u.product.slice(2)}`);
+    const on = (hw.usb || []).filter(u => u.ctl === p.addr).map(u => u.name || `${String(u.vendor || "").slice(2)}:${String(u.product || "").slice(2)}`);
     const mates = (hw.pci || []).filter(q => q.addr !== p.addr && p.group && q.group === p.group && q.host);
     const holder = vmsHere.find(v => (v.hw?.devices || []).some(d => d.type === "pci" && d.addr === p.addr));
     const cant = !hw.iommu ? ""

@@ -136,7 +136,7 @@ function phLanded(j, pressed){
   // The node is the header's: one with no adb is said so on the page, never
   // swapped here for the first that has it. Only a node that is gone, or
   // none picked yet, takes the first.
-  if (ph && !ph.nodes.some(n => n.id === phNode) && !machinesLive("phone").some(n => n.id === phNode)) phNode = ph.nodes[0]?.id || "";
+  if (ph && !(ph.nodes || []).some(n => n.id === phNode) && !machinesLive("phone").some(n => n.id === phNode)) phNode = (ph.nodes || [])[0]?.id || "";
 }
 
 // Why Connect or Pair cannot be pressed, said under its row in red
