@@ -41,6 +41,7 @@ import skillsshipped  # noqa: E402  (scripts/lib, which agents puts on the path 
 from names import PROJECT_NAME, agent_sessions, claude_session, running_session, tmux_name   # noqa: F401 - re-exported to the modules
 import urllib.parse
 import urllib.request
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import refusals  # noqa: E402
@@ -1075,33 +1076,43 @@ def _row_git_ready(base, over):
 # What git says of each project, kept until what it depends on moves:
 # three git forks per project on every /api/status, about sixty a poll on a
 # controller with twenty projects, and the status poll at 1.3s on average.
-# Keyed on what .git/HEAD says, .git/config's size and time and
-# .git's time: a branch switch rewrites HEAD and a remote change config, so
-# either asks git again; a .git that is a file (a worktree) is asked every
-# time, and nothing is kept longer than GIT_FACTS_S.
-GIT_FACTS_S = 60.0
+# Keyed on what .git/HEAD says and .git/config's size and time: a branch
+# switch rewrites HEAD and a remote change config, so either asks git
+# again. Not on .git's own time: every file made in it moves that (git's
+# index.lock on any status, the sync's own record every few seconds), so
+# a tree in use was asked on every poll. A .git that is a file (a
+# worktree) is asked every time. Nothing is kept longer than GIT_FACTS_S
+# and a share of it more, the share a tree's own: a .git gone bad is
+# noticed, and the trees do not all come due in one poll.
+GIT_FACTS_S = 300.0
 _git_facts_kept = {}
 
 
 def _git_stamp(d):
     # HEAD by its contents, a few bytes that are the branch itself, since a
     # share that keeps times to the second would not tell two switches in
-    # one second apart; config by its size and time, and .git's time.
+    # one second apart; config by its size and time.
     g = d / ".git"
     try:
         if not g.is_dir():
             return None
         c = (g / "config").stat()
-        return ((g / "HEAD").read_bytes()[:512], c.st_size, c.st_mtime_ns, g.stat().st_mtime_ns)
+        return ((g / "HEAD").read_bytes()[:512], c.st_size, c.st_mtime_ns)
     except OSError:
         return None
+
+
+def _git_facts_for(d):
+    """How long one tree's facts are kept: GIT_FACTS_S and up to half as
+    much again, by its path."""
+    return GIT_FACTS_S * (1 + (zlib.crc32(str(d).encode()) % 50) / 100)
 
 
 def _git_facts(d):
     """(git_ok, linked, fhost, forge, github, branch) for one project."""
     stamp = _git_stamp(d)
     hit = _git_facts_kept.get(str(d))
-    if stamp is not None and hit and hit[0] == stamp and time.time() - hit[1] < GIT_FACTS_S:
+    if stamp is not None and hit and hit[0] == stamp and time.time() - hit[1] < _git_facts_for(d):
         return hit[2]
     branch, git_ok, linked, github, fhost, forge = None, False, True, False, "", forges.OTHER
     if (d / ".git").exists():
