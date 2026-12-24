@@ -6,6 +6,7 @@
 
 - The dashboard's status read asked git about every space in use on each poll, which could add seconds to every page's refresh on a controller with many spaces; it now asks only when a space's branch or remotes change (0656697)
 - Pressing New twice in a row for the same agent on a space, or Resume right after New, could start the second session in the slot the first had just taken; the page now counts a slot it just started as taken until the session shows (3c0d2c2)
+- On an install with no coding agent in its Library yet, the Spaces page failed to draw once a space existed; a space's button now says Add an agent and opens the Library (233bfb9)
 
 ## 0.9.0-dev.7828: 2026-12-24
 
