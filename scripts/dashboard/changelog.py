@@ -673,6 +673,11 @@ def unroll(d, version):
             gs.append(g)
         else:
             have["entries"] = g["entries"] + have["entries"]
+    # In the categories' own order, a project's own (Upgrading) after them
+    # as they stood: the section's that Unreleased lacked went on the end,
+    # so a section folded into later entries read Changed, Fixed, Added.
+    order = [name for name, _ in CATEGORIES]
+    gs.sort(key=lambda g: order.index(g["name"]) if g["name"] in order else len(order))
     return not (put(d, gs) or {}).get("error")
 
 
