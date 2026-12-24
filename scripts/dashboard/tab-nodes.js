@@ -773,7 +773,9 @@ function nodeFeaturesSection(n){
     // ...for a few minutes at most: past that the machine has been changed
     // since by something else, and the row says what it reports.
     && Date.now() / 1000 - (la.ended || 0) < 300 ? la.feature : "";
-  const why = !n.reported ? ""
+  // Before its first report nothing is known of it: no feature is offered
+  // as not installed with a live Install on the strength of no answer.
+  const why = !n.reported ? "This node has not said what it has yet: its features are offered once it reports."
     : !n.reported.administers ? "This node's agent is not root on a managed machine, so its features are set on the machine itself."
     : !n.live ? ND_UNREACHED : "";
   const row = (fid, title, has, about, cant, more = "") => {

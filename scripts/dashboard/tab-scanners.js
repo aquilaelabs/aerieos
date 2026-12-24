@@ -182,10 +182,15 @@ function renderScannersInto(i){
   // at the foot, under the nodes that run them.
   const names = scannersVersions(lt.versions);
   patch(d.list, pageHead({line: [(n => ({value: n, label: n === 1 ? "node scanning" : "nodes scanning"}))((data.nodes || []).filter(x => x.deployed).length)], actions: scannersActs(data)})
-    + scannersScheduleSection(data.schedule || {}, deployed, data.may_all === false)
-    + (data.nodes || []).map(scannersNodeSection).join("")
-    + ((data.nodes || []).length ? "" : noNodeYet("the scanners run on a node"))
-    + scannersUncovered(data.uncovered || [])
+    // With no node there is nothing to time and nothing to cover: the one
+    // sentence that says so stands alone, where a timetable with a dead Run
+    // now, a Turn on with nothing to run on and "every space is covered"
+    // stood around it.
+    + ((data.nodes || []).length
+      ? scannersScheduleSection(data.schedule || {}, deployed, data.may_all === false)
+        + (data.nodes || []).map(scannersNodeSection).join("")
+        + scannersUncovered(data.uncovered || [])
+      : noNodeYet("the scanners run on a node"))
     + (names ? `<div class="field"><div class="hint">This AerieOS names ${esc(names)}.</div></div>` : ""));
   wireScannersTab(d.el);
 }
