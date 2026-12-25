@@ -65,7 +65,13 @@ async function start(){
   for (let tries = 1; ; tries++){
     const from = (() => { try { return readFileSync(`${W}/server.log`, 'utf8').length; } catch { return 0; } })();
     const c = await startOnce();
-    if (c.code === null || tries >= 3 || !/Address already in use/.test(c.log().slice(from))) return c;
+    if (c.code === null || tries >= 3 || !/Address already in use/.test(c.log().slice(from))){
+      // The log is this start's own: a start that lost its port to another
+      // suite left its traceback above, and that is not this controller's.
+      const whole = c.log;
+      c.log = () => whole().slice(from);
+      return c;
+    }
   }
 }
 const stop = async c => { if (c.code === null){ c.proc.kill('SIGTERM'); await Promise.race([c.exited, sleep(10000)]); c.proc.kill('SIGKILL'); } };

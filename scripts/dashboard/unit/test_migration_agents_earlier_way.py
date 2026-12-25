@@ -68,7 +68,7 @@ class EarlierWay(unittest.TestCase):
 
     def test_a_mac_is_named_where_the_database_keeps_its_earlier_name(self):
         self.nodes([("macbook", "online", {"distro": {"family": "macos"}}), ("oldmac", "retired", {"distro": {"family": "macos"}})],
-                   db="builderbot.db")
+                   db=m0059.DB_NAMES[1])
         self.run_it()
         said = self.notices()
         self.assertEqual(len(said), 1)
