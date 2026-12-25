@@ -505,6 +505,23 @@ class Job(threading.Thread):
             env["PATH"] = ":".join([*older, env["PATH"]])
         return env
 
+    def report_env(self, env, spec):
+        """What a sign-in reports with, put into its environment: the token
+        the controller minted for it, the controller's address with the pin
+        this node holds for it, and the node shape aerie's own checks look
+        for. The pin with the address, always: without it the report checked
+        the controller's certificate against the system's CAs, which a
+        controller's own certificate never passes, so the sign-in was kept
+        here and its row said reading the account until the next heartbeat
+        that reads sign-ins said so, minutes later."""
+        if spec.get("token"):
+            env["AERIE_TOKEN"] = str(spec["token"])
+        env.setdefault("AERIE_CONTROLLER", str(self.agent.state.get("controller") or ""))
+        env.setdefault("AERIE_CONTROLLER_PIN", str(self.agent.state.get("pin") or ""))
+        names.hand(env, "ROLE", "node", unless_set=True)
+        env.setdefault("AERIE_NODE", str(self.agent.state.get("name") or ""))
+        return env
+
     def store_bundle(self):
         """The controller's bundle fetched into the toolchain store as the
         job account, whose store it is; the directory it is in, or ''. A
@@ -584,11 +601,7 @@ class Job(threading.Thread):
         # What the flow reports with, and where: the token the controller
         # minted for this sign-in, the controller's address, and the node
         # shape bb's own checks look for.
-        if spec.get("token"):
-            env["AERIE_TOKEN"] = str(spec["token"])
-        env.setdefault("AERIE_CONTROLLER", str(self.agent.state.get("controller") or ""))
-        names.hand(env, "ROLE", "node", unless_set=True)
-        env.setdefault("AERIE_NODE", str(self.agent.state.get("name") or ""))
+        self.report_env(env, spec)
         argv = ["bash", os.path.join(into, "scripts", "aerie"), "login", "--flow", "--agent", agent]
         # Where sign-ins are sealed, the folder its opened copy lives
         # in is there before the login writes through the home's link to it;
