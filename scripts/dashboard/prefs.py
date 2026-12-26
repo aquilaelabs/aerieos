@@ -501,7 +501,11 @@ def set_for_user(uid, project, patch):
         users = d.setdefault("users", {})
         mine = users.setdefault(str(uid), {})
         cur = _clean_user(mine.get(str(project)))
-        for k in list(USER_CHOICES) + list(USER_TEXT):
+        # Every key a person's record has (_clean_user): the lists' and the
+        # texts', and Any model's pick, which is on neither and was read,
+        # held to its shape and never written: the pick was dropped on every
+        # save and the next session ran on the program's own default.
+        for k in list(cur):
             if k in patch:
                 cur[k] = patch[k]
         cur = _clean_user(cur)

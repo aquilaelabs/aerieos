@@ -118,6 +118,22 @@ class Gpu(unittest.TestCase):
         self.assertEqual(prefs.for_user("u_0000aaaa", "alpha")["codex_model"], "gpt-5.5")
         self.assertEqual(prefs.for_user("u_0000bbbb", "alpha")["codex_model"], "")
 
+    def test_any_models_pick_is_saved_read_and_cleared_as_the_others_are(self):
+        # Its model is a name as the router lists it, on no list here: it
+        # was read and held to its shape, and the save passed it over.
+        got = prefs.set_for_user("u_0000aaaa", "alpha", {"open_model": "qwen3-coder:30b", "codex_model": "gpt-5.5"})
+        self.assertEqual((got["open_model"], got["codex_model"]), ("qwen3-coder:30b", "gpt-5.5"))
+        self.assertEqual(prefs.for_user("u_0000aaaa", "alpha")["open_model"], "qwen3-coder:30b")
+        with open(prefs.FILE) as f:
+            self.assertIn('"open_model": "qwen3-coder:30b"', f.read())
+        self.assertEqual(prefs.for_user("u_0000bbbb", "alpha")["open_model"], "", "one person's, not another's")
+        # A save of something else leaves it, a name that is no model's shape unsets it, and "" clears it.
+        self.assertEqual(prefs.set_for_user("u_0000aaaa", "alpha", {"reply": "minimal"})["open_model"], "qwen3-coder:30b")
+        self.assertEqual(prefs.set_for_user("u_0000aaaa", "alpha", {"open_model": "a model; rm -rf /"})["open_model"], "")
+        prefs.set_for_user("u_0000aaaa", "alpha", {"open_model": "llama3.3:70b"})
+        self.assertEqual(prefs.set_for_user("u_0000aaaa", "alpha", {"open_model": ""})["open_model"], "")
+        self.assertEqual(prefs.for_user("u_0000aaaa", "alpha")["open_model"], "")
+
     def test_a_setting_that_was_removed_is_not_taken_back(self):
         # The daily snapshot switch and a space's own terminal colors went
         # with state 22: 0 days kept is no snapshot, Profile's colors are
