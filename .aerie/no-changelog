@@ -17,3 +17,4 @@ fa124f0 parts of the fix for links among a compose file's paths, which has its l
 09b38bc a suite's expectations for the hooks fix, which has its line
 a475dc7 two unit tests made independent of load and of their place in a run: nothing a person using AerieOS sees
 4d1da76 two unit tests made independent of load and of their place in a run: nothing a person using AerieOS sees
+842cb1b a suite made independent of when the page's poll lands: nothing a person using AerieOS sees
