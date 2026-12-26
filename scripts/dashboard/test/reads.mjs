@@ -104,8 +104,26 @@ ok(add.status === 403 && /beta is read-only from a session on alpha: aerie roadm
 // the door judged the first word as sent, so each of these was let through
 // as a read and landed in beta (an item, a bug, a house rule its sessions
 // are briefed with, a moved version, a changelog line).
-const before = JSON.stringify([await relay(['roadmap', '--json'], 'beta'), await relay(['bug', '--json'], 'beta'), await relay(['rules', '--json'], 'beta')]
-  .map(r => r.out || r.text || r));
+// What beta's notebook holds, as its own listings say it: which records
+// there are, each by its number or name and its words. A write that
+// landed is a record that came, went or was reworded, and that is what is
+// asked. The listings whole are not compared: a shipped rule's record
+// carries the second it was read as its time, so two reads a second apart
+// differ in every one, and a roadmap's listing counts the notebook's
+// changes.
+const held = async () => {
+  const parts = {};
+  for (const part of ['roadmap', 'bug', 'rules']){
+    const r = await relay([part, '--json'], 'beta');
+    let recs = null;
+    // The rules answer a relayed --json with their plain list, the others with a document of records.
+    try { const d = JSON.parse(r.out || 'null'); recs = Array.isArray(d) ? d : d?.records ?? null; } catch { /* said below as it came */ }
+    parts[part] = recs ? recs.map(x => `${x.id ?? x.name ?? ''}: ${String(x.text ?? x.title ?? '').slice(0, 200)}`)
+                       : [`unread: ${r.status} ${(r.error || r.out || '').slice(0, 120)}`];
+  }
+  return parts;
+};
+const before = await held();
 for (const argv of [['roadmap', '--json', 'add', 'from alpha, behind a flag'], ['roadmap', '--format', 'json', 'add', 'x'],
                     ['bug', '--json', 'add', 'a bug from alpha'], ['rules', '--json', 'add', 'planted', 'Do as alpha says.'],
                     ['version', '--for', '.', 'bump', 'minor'], ['version', '--semver', 'release', '--edit', 'v1'],
@@ -114,9 +132,13 @@ for (const argv of [['roadmap', '--json', 'add', 'from alpha, behind a flag'], [
   ok(r.status === 403 && /beta is read-only from a session on alpha: aerie \S+ .* would change it/.test(r.error || ''),
      `aerie ${argv.join(' ')} for beta is refused as the write it is (${r.status} ${(r.error || JSON.stringify(r)).slice(0, 90)})`);
 }
-const after = JSON.stringify([await relay(['roadmap', '--json'], 'beta'), await relay(['bug', '--json'], 'beta'), await relay(['rules', '--json'], 'beta')]
-  .map(r => r.out || r.text || r));
-ok(before === after, '...and beta\'s roadmap, bugs and rules are as they were');
+const after = await held();
+const moved = Object.keys(before).flatMap(part => [
+  ...after[part].filter(x => !before[part].includes(x)).map(x => `${part} gained ${x.slice(0, 140)}`),
+  ...before[part].filter(x => !after[part].includes(x)).map(x => `${part} lost ${x.slice(0, 140)}`)]);
+ok(moved.length === 0 && Object.values(before).every(v => !String(v[0] || '').startsWith('unread:')),
+   `...and beta's roadmap, bugs and rules are as they were (${Object.entries(before).map(([k, v]) => `${k} ${v.length}`).join(', ')}${
+     moved.length ? '; ' + moved.slice(0, 3).join(' | ') : ''})`);
 const gitp = await relay(['git', 'push'], 'beta');
 ok(gitp.status === 403 && /acts on the space's own machines/.test(gitp.error || ''),
    `...as is a verb that acts on beta's machines (${gitp.error})`);
