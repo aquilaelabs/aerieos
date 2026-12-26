@@ -1400,6 +1400,9 @@ start_account_envs() {
              GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 GIT_CONFIG_KEY_1 GIT_CONFIG_VALUE_1
              GIT_CONFIG_KEY_2 GIT_CONFIG_VALUE_2 GIT_CONFIG_KEY_3 GIT_CONFIG_VALUE_3 GIT_TERMINAL_PROMPT AERIE_TOOLCHAINS_OFF)
     for v in "${own[@]}"; do
+        # The token is no word of tmux's where the pane's command loads it
+        # from the session's own file (start's token_e).
+        [ "$v" = AERIE_TOKEN ] && [ -z "${token_e-1}" ] && continue
         [ -n "${!v:-}" ] && envs+=(-e "$v=${!v}")
     done
     # ...and each of them a script written before reads under the name it
@@ -1407,6 +1410,7 @@ start_account_envs() {
     # session alone, as today's name is.
     for v in ${PRODUCT_HANDED_VARIABLES:-}; do
         product_today "$v"
+        [ "$REPLY" = AERIE_TOKEN ] && [ -z "${token_e-1}" ] && continue
         case " ${own[*]} " in *" $REPLY "*) [ -n "${!REPLY:-}" ] && envs+=(-e "$v=${!REPLY}") ;; esac
     done
     # No history on disk: a person's shell and their
@@ -1576,6 +1580,18 @@ start() {
     # on the session this creates, and -A ignores it on an attach, which is
     # right: the session that exists already has its own.
     local -a envs=()
+    # The session's token is kept off the tmux client's command line where
+    # the pane's command is the session helper. That one loads the
+    # session's environment from its own file (isolate's --env) after sudo
+    # has reset what tmux handed it, so the -e value was read by nothing
+    # there, and for as long as the client ran it stood in its argv, which
+    # ps shows to a job on the node that is in no session's view. Where the
+    # pane's command is the session's own (no helper on this machine), -e is
+    # the one way the token reaches it, and it stays.
+    local token_e=1
+    if [ "${1:-}" = sudo ] && [ "${3:-}" = "${SESSION_BIN:-}" ] && [ "${4:-}" = enter ]; then
+        token_e=""
+    fi
     start_gradle_home
     start_account_envs
     forget_history

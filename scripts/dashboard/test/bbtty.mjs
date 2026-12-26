@@ -1379,6 +1379,17 @@ print(uid)`);
       ok(envRaw.split('\0').includes(`AERIE_TOKEN=${viewTok}`) && (statSync(envf).mode & 0o777) === 0o600
          && /^check$/m.test(readFileSync(calls, 'utf8')) && new RegExp(`^plan --project ${vproj} `, 'm').test(readFileSync(calls, 'utf8')),
          '...having asked the helper whether this node builds one and planned it first, with the environment in a file only the account reads');
+      // ...and the token in that file alone: the helper loads the session's
+      // environment from it after sudo has reset what tmux handed it, so a
+      // token among tmux's own words was read by nothing and stood in the
+      // client's command line for as long as the client ran.
+      const ofSession = k => { try {
+        return execFileSync('tmux', ['show-environment', '-t', `${ownerUid}~claude-${vproj}`, k],
+          { encoding: 'utf8', env: process.env, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      } catch { return ''; } };
+      ok(ofSession('AERIE_TOKEN') === '' && ofSession('BB_TOKEN') === '' && ofSession('AERIE_PROJECT') === `AERIE_PROJECT=${vproj}`,
+         `...and the token is none of tmux's words there, under today's name or an earlier one, where the rest still is (${
+           ofSession('AERIE_TOKEN') || ofSession('BB_TOKEN') ? 'a token is among them' : 'no token among them'}; ${ofSession('AERIE_PROJECT')})`);
       // The file is what the session runs with, so the project's own Gradle
       // home has to be in it: tmux's -e is overridden by it (report #54).
       const gh = envRaw.split('\0').find(l => l.startsWith('GRADLE_USER_HOME=')) || '';
