@@ -162,7 +162,7 @@ class Store(context: Context) {
      *  one dashboard's news is never taken for another's. */
     inner class Memory(private val id: String) {
         private fun k(name: String) = "$id.$name"
-        // The asks already notified, by id.
+        // The asks already notified, each by its number and its moment (NUMBER@AT).
         var notifiedAsks: Set<String>
             get() = plain.getStringSet(k("asks"), emptySet()) ?: emptySet()
             set(v) { plain.edit().putStringSet(k("asks"), v).apply() }

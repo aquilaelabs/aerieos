@@ -4,7 +4,7 @@
 # package manager, where docker comes from, and what the packages are
 # called. The core sources this file from beside it (the enroll script
 # puts the picked system's there) and calls nothing of a distribution's
-# by name. Written to the family's documentation and never run for real (dev).
+# by name. Run for real, end to end: one of the families the core asks no --dev for.
 FAMILY_PICKED=suse
 FAMILY_NAME="openSUSE and SLES"
 # The os-release IDs (ID and ID_LIKE) this file is for.
