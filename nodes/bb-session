@@ -1918,6 +1918,43 @@ def worktree_unfilled(wt):
     return os.path.isdir(admin) and not os.path.exists(os.path.join(admin, "index"))
 
 
+def works_unfilled(c, a, env):
+    """This session's own trees of its space's other repositories that hold
+    no files yet: the paths its environment names (AERIE_WORK_DIRS, which
+    bb-tty writes from session_dir), each held to .worktrees/<a repository
+    this session works in>/, so nothing else is ever laid out from here."""
+    ws = c["WORKSPACE"].rstrip("/")
+    out = []
+    for p in (env.get("AERIE_WORK_DIRS") or "").split():
+        if not os.path.isabs(p):
+            continue
+        p = os.path.normpath(p)
+        if p not in out and any(p.startswith(f"{ws}/.worktrees/{w}/") for w in a.get("works", [])) and worktree_unfilled(p):
+            out.append(p)
+    return out
+
+
+def lay_out(wt, env):
+    """The files of a worktree made with none, laid out by the account that
+    enters it. Said where git would not: a tree left empty reads as every
+    file deleted, and a commit made in it takes them off its branch."""
+    r = subprocess.run(["git", "-C", wt, "checkout", "-q", "-f", "HEAD"], env=env, stdin=subprocess.DEVNULL, check=False)
+    if r.returncode:
+        sys.stderr.write(f"the files of {wt} were not laid out (git checkout ended with {r.returncode}): "
+                         "run git checkout -f HEAD in it before anything is committed there\n")
+    return r.returncode == 0
+
+
+def fill_trees(c, a, env):
+    """Every tree of this session that was made with no files, laid out: the
+    one it starts in and its trees of the space's other repositories. Only
+    the first was, so a session that is not its space's owner's first had
+    each other repository as an empty folder: it read the owner's own tree
+    instead, and a commit in its own took every file off that branch."""
+    for wt in ([a["cwd"]] if worktree_unfilled(a["cwd"]) else []) + works_unfilled(c, a, env):
+        lay_out(wt, env)
+
+
 # What the controller granted each account on this node, kept by root where
 # only root writes: tty() writes it from the controller's answer, enter()
 # holds an account's own user to it. Under /run, so a restart of the machine,
@@ -2152,15 +2189,11 @@ def enter(c, a, command):
         try:
             _default_signals()
             os.chdir(a["cwd"])
-            # A worktree this helper made with no files in it (worktree):
-            # laid out here, as the account and inside its view, where
-            # whatever the repository's configuration runs is the session's own.
-            if worktree_unfilled(a["cwd"]):
-                r = subprocess.run(["git", "-C", a["cwd"], "checkout", "-q", "-f", "HEAD"], env=env,
-                                   stdin=subprocess.DEVNULL, check=False)
-                if r.returncode:
-                    sys.stderr.write("this worktree's files were not laid out (git checkout ended with "
-                                     f"{r.returncode}): run git checkout -f HEAD in it\n")
+            # The worktrees this helper made with no files in them
+            # (worktree): laid out here, as the account and inside its view,
+            # where whatever a repository's configuration runs is the
+            # session's own.
+            fill_trees(c, a, env)
             os.execvpe(command[0], command, env)
         except OSError as e:
             sys.stderr.write(f"bb-session: could not run {command[0]}: {e}\n")
