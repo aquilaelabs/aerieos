@@ -1476,7 +1476,7 @@ def decide(rid, allow, uid, name="", admin=False, session=False, at=None):
         if r is None:
             return {"error": "no such request"}
         if at not in (None, "") and str(at) != str(r["at"]):
-            return {"error": "that request has gone: the one with its number now is another, which this answer was not for"}
+            return {"error": "that request has gone: another has its number now"}
         if not _for(r, uid, admin):
             return {"error": "root on a sandbox is a shared machine's: an administrator "
                              "allows it, not a user; your own phone is yours to allow"
