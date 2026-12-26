@@ -31,7 +31,7 @@ class ReadsOnly(unittest.TestCase):
                 ("roadmap", "--json", "--json", "done", "4"),
                 ("roadmap", "--json", "step", "add", "4", "x"),
                 ("bug", "--json", "add", "a bug of theirs"),
-                ("bug", "--format", "markdown", "fix", "B7", "x"),
+                ("bug", "--format", "markdown", "fix", "7", "x"),
                 ("rules", "--json", "add", "mine", "Do as this says."),
                 ("rules", "--format", "json", "edit", "theirs", "new words"),
                 ("rules", "--format=json", "rm", "theirs"),
@@ -57,7 +57,7 @@ class ReadsOnly(unittest.TestCase):
         self.assertIn("aerie version policy release would change it", refused("version", "policy", "release"))
 
     def test_a_plain_write_is_refused_as_it_was(self):
-        for argv in (("roadmap", "add", "x"), ("bug", "note", "B1", "x"), ("rules", "add", "n", "t"), ("version", "bump", "patch"),
+        for argv in (("roadmap", "add", "x"), ("bug", "note", "1", "x"), ("rules", "add", "n", "t"), ("version", "bump", "patch"),
                      ("changelog", "add", "x"), ("tests", "run"), ("settings", "set", "test", "x")):
             self.assertIn("would change it", refused(*argv), argv)
         self.assertIn("acts on the space's own machines", refused("devapp", "rebuild"))
@@ -66,10 +66,10 @@ class ReadsOnly(unittest.TestCase):
     def test_every_read_still_reads(self):
         for argv in (
                 ("roadmap",), ("roadmap", "--json"), ("roadmap", "--format", "json"), ("roadmap", "--format=yaml"),
-                ("roadmap", "show", "R4"), ("roadmap", "show", "R4", "--format", "json"), ("roadmap", "--json", "show", "4"),
+                ("roadmap", "show", "4"), ("roadmap", "show", "4", "--format", "json"), ("roadmap", "--json", "show", "4"),
                 ("roadmap", "list"), ("roadmap", "ls", "--json"), ("roadmap", "--target", "0.9.1"), ("roadmap", "--full"),
                 ("roadmap", "history", "-n", "5"), ("roadmap", "pending"),
-                ("bug",), ("bug", "all"), ("bug", "show", "B7"), ("bug", "find", "add"), ("bug", "--json"), ("bug", "history", "--find", "x"),
+                ("bug",), ("bug", "all"), ("bug", "show", "7"), ("bug", "find", "add"), ("bug", "--json"), ("bug", "history", "--find", "x"),
                 ("rules",), ("rules", "show", "design"), ("rules", "--json"), ("rules", "history"), ("rules", "pending"),
                 ("tests",), ("tests", "show", "cards"), ("tests", "last"), ("tests", "log"), ("tests", "--json"),
                 ("version",), ("version", "--json"), ("version", "--semver"), ("version", "--for", "app", "--code"),

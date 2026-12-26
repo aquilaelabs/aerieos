@@ -1,6 +1,5 @@
 {
  "apps/android/app/proguard-rules.pro": 2,
- "image/mkosi.extra/etc/initramfs-tools/scripts/init-bottom/aerieos-os": 1,
  "image/mkosi.sandbox/etc/apt/sources.list.d/nvidia-container-toolkit.sources": 1,
  "nodes/install-controller.sh": 1,
  "nodes/provision-linux.sh": 3,
