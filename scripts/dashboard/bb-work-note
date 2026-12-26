@@ -162,16 +162,23 @@ def main():
                                 "told": rulehook.fired(project, req.get("session_id"))[:200]})
         others = r.get("others") or []
         ruled, names = str(r.get("rules") or ""), list(r.get("names") or [])
+        # The repository the controller kept it under: the other one of the
+        # space where the file is its, this session's own otherwise.
+        under = str(r.get("under") or project)
     else:
         sys.path.insert(0, here)
         import overlap                                        # noqa: E402
         overlap.configure(state=os.environ.get("DASHBOARD_STATE", "/config"),
                           workspace=os.environ.get("WORKSPACE", "/workspace"),
                           write_json=rulehook.write_json)
+        # Under the repository the file is in (where() names another one
+        # only from this session's own): its notes are where its sessions
+        # and the space's others meet it.
+        under = repo or project
         # Keyed by account and agent, named the same way.
         me = overlap.key(session, os.environ.get("AERIE_AGENT") or "")
-        others = [overlap.said(o) for o in overlap.others_touching(project, me, rel)]
-        overlap.note(project, me, rel, symbol)
+        others = [overlap.said(o) for o in overlap.others_touching(under, me, rel)]
+        overlap.note(under, me, rel, symbol)
         ruled, names = house_rules(repo or project, rel, rulehook.fired(project, req.get("session_id")))
     # ...and any house rule this file fires (roadmap #7). Here rather than in
     # the prompt hook because this is the half that knows which file is about
@@ -179,7 +186,7 @@ def main():
     # agent is edited, whether or not anybody said the word.
     said = []
     if others:
-        said.append(f"Another session on {project} has {rel} open: "
+        said.append(f"Another session on {under} has {rel} open: "
                     + ", ".join(others)
                     + ". You are each in your own worktree, so nothing is being "
                       "overwritten, but you will be merging against their version "

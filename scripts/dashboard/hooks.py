@@ -127,20 +127,26 @@ def verb(kind, req, me, uid, project):
         path = str(req.get("path") or "")[:400]
         if not path:
             return {"error": "a note names a file"}, 400
+        # A file in another repository of the session's space (the hook
+        # names it) is that repository's: kept among its notes, where a
+        # session of it and every other session of the space meet it, and
+        # judged by its own rules, never this one's. Kept under the
+        # session's own by its path there, it read as this repository's
+        # file of that name: two sessions on two files were told of each
+        # other, and a session of the other repository of nobody. A name
+        # outside the space is not taken.
+        repo = str(req.get("repo") or "")
+        judged = repo if repo and repo != project and _same_space(project, repo) else project
         # Keyed by account and agent: a person's Codex session is told
         # of their own Claude session's edits, and named for its agent.
         me_key = overlap.key(uid, agent, slot)
-        others = overlap.others_touching(project, me_key, path)
-        overlap.note(project, me_key, path, str(req.get("symbol") or "")[:120])
+        others = overlap.others_touching(judged, me_key, path)
+        overlap.note(judged, me_key, path, str(req.get("symbol") or "")[:120])
         by_uid = {u.get("uid"): n for n, u in store.items() if u.get("uid")}
         told = set(req.get("told") or []) if isinstance(req.get("told"), list) else set()
-        # A file in another repository of the session's space (the hook
-        # names it) is judged by that repository's own rules, never this
-        # one's; a name outside the space is not taken.
-        repo = str(req.get("repo") or "")
-        judged = repo if repo and repo != project and _same_space(project, repo) else project
         hit = [r for r in rules.matching(judged, path=path) if r["name"] not in told]
-        return {"ok": True, "others": [overlap.said(o, by_uid) for o in others],
+        # ...and which repository that was, for the hook's sentence.
+        return {"ok": True, "others": [overlap.said(o, by_uid) for o in others], "under": judged,
                 "rules": rules.said(hit, path=path), "names": [r["name"] for r in hit]}, 200
     if kind == "asked":
         text = str(req.get("text") or "").strip()[:800]

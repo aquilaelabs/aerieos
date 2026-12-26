@@ -2528,7 +2528,9 @@ once (`nodes.session_kill`, `{"kill_sessions": [...]}` in the work reply).
 The two hooks a session runs post from a node too: `POST /api/v1/hook`
 with the session's token takes a `note` (the file an edit is about to
 touch, answered with who else has it open: `aerie work` reads the same
-record), an `asked` line for the space's feed, and `started`, which
+record, kept under the repository the file is in, which is another of the
+session's space where its hook names one), an `asked` line for the
+space's feed, and `started`, which
 bb-tty sends when it is about to make the session, since the controller cannot
 see one start on a node. The account is the token's, never the request's.
 Keys reach a node's session the same way: the key row, the read-only
