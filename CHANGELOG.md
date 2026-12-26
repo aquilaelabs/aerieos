@@ -42,6 +42,7 @@
 - Codex, Copilot, Grok and Gemini ran a tool call with no gate when AerieOS's hook program was gone from under a running session (a bundle moved, a store unmounted); each is refused now with the reason, as Claude Code and OpenCode were (214e4d7)
 - A startup hook was checked against its approval and then run by its name, so a file changed between the two could run unapproved, as root for a root hook; a start now runs a copy of what was approved, kept where only root writes (64489b5)
 - A container a session built could bind its node's toolchain store, its caches or another container's data with nobody asked, where the node keeps those outside its system folders (under a data share): a bind of one of AerieOS's own stores is listed for a person now, as a system folder is (16a7913)
+- A tab that opened a running agent's session on a node whose tools were damaged was told the session's name was invalid; it says the tools are gone or damaged, and that an open session goes on (1e50404)
 
 ### Upgrading
 
