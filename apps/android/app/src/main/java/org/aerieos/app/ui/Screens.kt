@@ -409,16 +409,16 @@ fun ApprovalsScreen(store: Store) {
                     Dim("${a.str("asker").ifBlank { "a session" }} in ${a.str("project")} · ${a.int("left") / 60} min left to answer")
                     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                         Spacer(Modifier.weight(1f))
-                        OutlinedButton(onClick = { scope.launch { said = answer(api, a.int("id"), false); reloadPh() } }) { Text("Deny") }
+                        OutlinedButton(onClick = { scope.launch { said = answer(api, a.int("id"), false, at = a.optLong("at")); reloadPh() } }) { Text("Deny") }
                         // A phone's commands come one after another: the rest
                         // from this session run without asking until taken
                         // back.
                         if (kind == "phone") {
                             Spacer(Modifier.width(8.dp))
-                            OutlinedButton(onClick = { scope.launch { said = answer(api, a.int("id"), true, session = true); reloadPh() } }) { Text("This session") }
+                            OutlinedButton(onClick = { scope.launch { said = answer(api, a.int("id"), true, session = true, at = a.optLong("at")); reloadPh() } }) { Text("This session") }
                         }
                         Spacer(Modifier.width(8.dp))
-                        Button(onClick = { scope.launch { said = answer(api, a.int("id"), true); reloadPh() } }) { Text("Allow") }
+                        Button(onClick = { scope.launch { said = answer(api, a.int("id"), true, at = a.optLong("at")); reloadPh() } }) { Text("Allow") }
                     }
                 }
             }
@@ -450,8 +450,8 @@ fun ApprovalsScreen(store: Store) {
     }
 }
 
-suspend fun answer(api: Api, id: Int, allow: Boolean, session: Boolean = false): String = try {
-    api.decide(id, allow, session)
+suspend fun answer(api: Api, id: Int, allow: Boolean, session: Boolean = false, at: Long = 0L): String = try {
+    api.decide(id, allow, session, at)
     if (session) "allowed for this session: the rest run without asking" else if (allow) "allowed: the node is running it" else "denied"
 } catch (e: Exception) { e.message ?: e.toString() }
 

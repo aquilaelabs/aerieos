@@ -95,9 +95,12 @@ class Api(val base: String, private val user: String, private val password: Stri
         post("/api/members", json("action" to (if (accept) "accept" else "decline"), "id" to id))
     // `session`: Allow for this session, the rest of that session's phone
     // commands run without asking until it is taken back.
-    suspend fun decide(id: Int, allow: Boolean, session: Boolean = false) =
+    // `at`: the moment of the ask this answers, as it was shown. The server
+    // refuses an answer for an ask of another moment, so what was read is
+    // what is answered, whichever ask has the number now.
+    suspend fun decide(id: Int, allow: Boolean, session: Boolean = false, at: Long = 0L) =
         post("/api/phone", json("action" to (if (allow) "allow" else "deny"), "id" to id,
-                                "session" to (allow && session)))
+                                "session" to (allow && session), "at" to (if (at > 0L) at else null)))
     suspend fun phoneUntrust(node: String, project: String, askerUid: String) =
         post("/api/phone", json("action" to "untrust", "node" to node, "project" to project, "asker_uid" to askerUid))
     suspend fun pending(project: String) = get("/api/pending?project=${enc(project)}")
