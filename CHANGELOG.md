@@ -43,6 +43,7 @@
 - A startup hook was checked against its approval and then run by its name, so a file changed between the two could run unapproved, as root for a root hook; a start now runs a copy of what was approved, kept where only root writes (64489b5)
 - A container a session built could bind its node's toolchain store, its caches or another container's data with nobody asked, where the node keeps those outside its system folders (under a data share): a bind of one of AerieOS's own stores is listed for a person now, as a system folder is (16a7913)
 - A tab that opened a running agent's session on a node whose tools were damaged was told the session's name was invalid; it says the tools are gone or damaged, and that an open session goes on (1e50404)
+- One account's sessions in two spaces could reach each other's terminals on a node: from a session of one space, a line could be written to the same person's terminal in another space, and what was typed there read. A session's view has terminals of its own now, and no other terminal of the node is in it (db938c3)
 
 ### Upgrading
 
@@ -50,6 +51,7 @@
 - A container whose compose file binds or reads a path through a link that leads into its node's own system or another space's files, where the link was made by an account other than root, stops at its next build or start until a person presses Build or Rebuild on its row, where the link is now listed. A link only root made is not asked about (fe054e2)
 - A startup hook of your own in config/startup.d runs from a copy the start makes of it: one that finds other files by its own location (dirname of itself) must name the folder instead (64489b5)
 - A container whose compose file binds one of AerieOS's own stores on its node (the toolchain store, a cache, another container's data folder) asks a person once at its next build by a session, and names it in the dialog of Build or Rebuild on its row (16a7913)
+- Inside a session on a node, the session's own terminal has no name: tty says it is not one and a script that asks for its name (GPG_TTY set from tty) gets none, where /dev/tty is that terminal as ever. Terminals a session makes itself (tmux, script, ssh) are named as before (db938c3)
 
 ## 0.9.0-dev.7862: 2026-12-25
 
