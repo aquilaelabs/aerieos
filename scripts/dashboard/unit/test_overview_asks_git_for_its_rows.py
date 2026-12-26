@@ -14,7 +14,10 @@ class AsksGitForItsRows(unittest.TestCase):
     def test_a_project_on_another_node_is_not_asked_about(self):
         asked = []
         store = {"web": {"main": {}}, "api": {"main": {}, "next": {"ref": "next"}}}
-        with mock.patch.object(devapp, "available_cached", lambda: {"on": True}), \
+        # No queue, said here: the page's one job line asks it, and a
+        # stand-in another module left behind in this process was asked.
+        with mock.patch.object(devapp, "queue", None), \
+                mock.patch.object(devapp, "available_cached", lambda: {"on": True}), \
                 mock.patch.object(devapp, "containers", lambda: {"error": "", "containers": []}), \
                 mock.patch.object(devapp, "_load", lambda: store), \
                 mock.patch.object(devapp, "lans", lambda n: set()), \
