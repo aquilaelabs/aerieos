@@ -2043,6 +2043,28 @@ def schedule_queue(s, argv, by):
     return r
 
 
+def schedule_not_theirs(me, s):
+    """Why `me` may not save or run the schedule `s` as it would stand, or
+    "": an administrator may, and a space's own is its space's to judge.
+
+    Schedules Write was asked and nothing else, so through a role of their
+    own a person scheduled, and ran at once, a script as root on a sandbox
+    node, where every other root is an administrator's to allow, and as a
+    job on any node whatever Jobs their roles held. Nobody runs through a
+    schedule what they may not run as a job: never as root or as one of the
+    system's own, and on a node only with Jobs Write there."""
+    if users.is_admin(me) or s.get("space") or s.get("project"):
+        return ""
+    if s.get("system") or s.get("as") == "root":
+        return ("a schedule that runs as root, or one of the system's own jobs, is an administrator's to save or run: "
+                "yours run as the node's jobs account")
+    nid = str(s.get("node") or "")
+    if nid and users.may_node(me, "jobs", nid):
+        name = (nodes.node(nid) or {}).get("name") or nid
+        return f"a schedule runs as a job on its node, and your roles do not give Jobs Write on {name}"
+    return ""
+
+
 def _job_state(jid):
     return ((nodes.job(jid, with_log=False) or {}).get("state") or "") if jid else ""
 
@@ -13526,6 +13548,13 @@ class Handler(BaseHTTPRequestHandler):
         if self._refused("schedules"):
             return
         act, by = field(req, "action"), self._principal()
+        if act in ("save", "run"):
+            # ...as the record would stand after it: what it is, and what
+            # this save makes of it.
+            was = schedules.get(field(req, "id")) or {}
+            after = {**was, **({k: req.get(k) for k in ("as", "node", "system") if k in req} if act == "save" else {})}
+            if (why := schedule_not_theirs(self._who() or {}, after)):
+                return self._json({"error": why}, 403)
         if act == "save":
             r = schedules.save(req, by)
             if r.get("schedule"):

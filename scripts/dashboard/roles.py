@@ -61,7 +61,8 @@ AREAS = (
     ("jobs", "Jobs", "global", "the Jobs page", "run a command on a node"),
     # Scheduled scripts: an administrator's own cron, given to no
     # other role unless somebody says so.
-    ("schedules", "Schedules", "global", "the Schedules page and its runs", "add, change and run schedules"),
+    ("schedules", "Schedules", "global", "the Schedules page and its runs",
+     "add, change and run schedules, on the nodes its holder has Jobs Write on"),
     ("runner", "CI runner", "global", "the runner tab", "install and configure runners"),
     ("accounts", "Accounts and roles", "global", "the Users and Roles pages", "add accounts, give roles"),
     ("newprojects", "New spaces", "global", "the nodes a space may be made on", "make a space, and own it"),

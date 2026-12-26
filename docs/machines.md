@@ -936,6 +936,11 @@ are a person's alone: the page is its own area of a role (Schedules), which
 administrators hold and no other role is given unless somebody says so, and
 a session's token is refused at it whatever it asks; aerie has no verb for
 schedules, and a schedule's runs are not among the jobs a session reads.
+Held through a role of one's own, with no administrator's role, the area
+reaches what its holder may run as a job and no further: a schedule is saved
+and run on a node they hold Jobs Write on, as the jobs account. One that runs
+as root, or one of the machine's own (a snapshot's, the array's), is an
+administrator's to save or run, and the refusal says which it was.
 
 The static analysis scan is not a schedule here since 0.9.0: it is the
 Scanners page's own ([scanners.md](scanners.md)), which deploys AerieOS's

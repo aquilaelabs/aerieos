@@ -13,6 +13,7 @@
 - An account given Accounts and roles Write through a role of its own, with no administrator's role, could take more than it held: attach an Everywhere role to itself, turn a permission on one machine into every machine, give itself any role on a space it was on, set the password of an account that held more, or take the second-factor rule off the administrators' role. Each is refused now, with the reason. A role on a space is given by somebody who holds its permissions there: the space's owner or an administrator (4209578)
 - On the Files page, a thing deleted from a share or a pool could be moved to a folder outside it, where somebody who could write the top of that share had left a link at the trash folder's name. The trash is the root's own folder always (f53faa7)
 - On the appliance, the message shown when the data partition does not mount at start pointed at a feature by an internal number and at Safe mode, which needs that partition too. It says what to do: check the partition from another system (9b997d9)
+- A session could switch one of your global rules off for its own space by adding a rule that takes its place, with nobody asked where Add rules was auto: a command the global rule refused then ran. A session's rule that takes a global rule's place now waits for your approval whatever that dial says, and the note says which rule would stop applying (e402dae)
 
 ## 0.9.0-dev.7862: 2026-12-25
 
