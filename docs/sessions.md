@@ -251,7 +251,12 @@ is the session account's one sudo rule. Inside it `/workspace` holds only the
 space, its worktrees and the account's Claude share (other spaces'
 transcripts are empty); the account's home is the only home and its
 AerieOS cache keeps only this space's folder; `/tmp`, `/var/tmp` and
-`/dev/shm` are the session's own; the agent's stores keep only the
+`/dev/shm` are the session's own, and so are its terminals: `/dev/pts` is a
+devpts of the view's own, so no terminal of the node's is a name in it (one
+account's sessions are one user's, and a terminal's name was all that
+stood between a session and its person's terminal in another space), and
+one the session makes is seen by nobody else. Its own terminal has no name
+inside (`tty` says it is none; `/dev/tty` is it); the agent's stores keep only the
 emulator's logs and the space's own CI logs and artifacts; the toolchain
 store is read-only, so nothing a session writes can reach
 a command another account or a job runs (Flutter's own tree is the one

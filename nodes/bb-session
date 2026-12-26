@@ -18,6 +18,8 @@ mount, PID and IPC namespace in which:
     which is kept in the project's cache folder and outlives a restart of
     the session; /run/user is an empty
     folder, so no user manager's bus or socket of the host's is reached;
+  * /dev/pts is a devpts of the view's own: no terminal of the machine's
+    is a name in it, and one the session makes is seen by nobody else;
   * the agent's stores show only what a session reads: its own CI logs and
     artifacts, and the emulator's logs; jobs, compose files, the runner's
     checkouts and the terminal log are gone, and so is everything else in
@@ -246,6 +248,16 @@ def _real(path):
     name is the link, the folder was not covered at all."""
     path = (path or "").rstrip("/")
     return os.path.realpath(path) if path else ""
+
+
+def _tty_gid():
+    """The machine's tty group, which a terminal's write bit is for, or
+    None where it has none."""
+    import grp
+    try:
+        return grp.getgrnam("tty").gr_gid
+    except KeyError:
+        return None
 
 
 def _real_dir(path):
@@ -930,6 +942,17 @@ def plan(c, a, uid, wall=None):
     for t in ("/tmp", "/var/tmp", "/dev/shm"):
         if _real_dir(t):
             steps.append(("tmpfs", t, "mode=1777"))
+    # The node's terminals. Every terminal of the machine is a name in
+    # /dev/pts, and one account's sessions are one user's: a session of one
+    # space wrote to its person's terminal in another space, and opened it
+    # to read what was typed there (measured 26 Dec). The view has a devpts
+    # of its own. No other terminal is in it, one the session makes (a tmux
+    # of its own, script, ssh) is made there and seen by nobody else, and
+    # the session's own goes on through the descriptors it was started
+    # with. That one has no name inside (tty says "not a tty"); /dev/tty is
+    # it, as ever.
+    if _real_dir("/dev/pts"):
+        steps.append(("devpts", "/dev/pts"))
     # Not over a flutter this space switched off: its cover stays as it is.
     if flutter and "flutter" not in off:
         steps.append(("overlay", flutter, "/tmp/.bb-flutter"))
@@ -1258,6 +1281,14 @@ def _apply(step, uid, gid):
             opts = opts[: -len(",owned")] + f",uid={uid},gid={gid}"
         os.makedirs(target, exist_ok=True)
         _mount("tmpfs", target, "tmpfs", MS_NOSUID | MS_NODEV, opts)
+    elif kind == "devpts":
+        # An instance of the view's own, its multiplexer open to the
+        # session's account (/dev/ptmx leads to the instance mounted beside
+        # it), a terminal made in it its maker's, with the tty group's
+        # write bit where the machine has that group. Devices, so no nodev.
+        tty = _tty_gid()
+        _mount("devpts", target, "devpts", MS_NOSUID | MS_NOEXEC,
+               "newinstance,ptmxmode=0666,mode=0620" + (f",gid={tty}" if tty is not None else ""))
     elif kind == "bind":
         src = step[1]
         if not os.path.isdir(target):
