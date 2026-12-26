@@ -110,7 +110,11 @@ as the dashboard's account. Each runs only once an administrator has read
 it and approved it as it is, under Controller settings, Startup hooks: the
 dashboard's account can write that folder, and so can anything else that
 shares it, so a new one, or one changed since its approval, waits there
-until approved, root or not. (A container that is not started as root has
+until approved, root or not. What a start runs is a copy of the hook as it
+was approved, read once into a folder only root writes, so a file changed
+between the start's look at it and its run is not what runs; a hook that
+finds other files by its own location names the folder instead
+(`/config/startup.d`). (A container that is not started as root has
 no approvals and no root hooks: its hooks run as they are.) All hooks are
 idempotent: they check state before installing.
 

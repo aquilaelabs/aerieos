@@ -22,6 +22,10 @@
 #   root-hook approve NAME SHA  approve NAME as it is now, when its sha256 is SHA
 #   root-hook revoke NAME       take NAME's approval back
 #   root-hook check NAME        exit 0 when NAME may run as it is now
+#   root-hook stage NAME        copy NAME, as it was approved, where only root
+#                               writes, and print the copy's path: what a start
+#                               runs. Exit 1 when it may not run as it is now,
+#                               3 when no such copy can be kept on this machine
 #
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,6 +37,11 @@ HOOKS="$STATE/startup.d"
 DIR="$STATE/.root"
 LIST="$DIR/hooks.approved"
 ME="$(id -u)"
+# Where a start's copies are kept: a folder of root's own with nothing above
+# it another account writes, on a file system a program runs from. Not under
+# the state, whose every folder the dashboard's account can rename away.
+STAGED="${AERIE_ROOT_HOOK_STAGED:-/var/lib/aerieos-hooks}"
+STAGE_MAX=$((8 * 1024 * 1024))
 
 die() { printf 'root-hook: %s\n' "$*" >&2; exit 1; }
 
@@ -116,7 +125,37 @@ case "${1:-}" in
         sha="$(hook_sha "$n")" || exit 1
         [ -n "$sha" ] && [ "$(approved_sha "$n")" = "$sha" ]
         ;;
+    stage)
+        # What a start runs: the hook's bytes read once, held to the
+        # approval, and kept where only root writes. Asked whether it may
+        # run and then run by its name, the file could be changed between
+        # the two by whoever else writes the state's folder.
+        n="${2:-}"
+        name_ok "$n" || exit 1
+        want="$(approved_sha "$n")"
+        [ -n "$want" ] || exit 1
+        f="$HOOKS/$n"
+        [ -f "$f" ] && [ ! -L "$f" ] || exit 1
+        install -d -m 0755 "$STAGED" 2>/dev/null || exit 3
+        trusted "$STAGED" || exit 3
+        tmp="$(mktemp "$STAGED/.stage.XXXXXX" 2>/dev/null)" || exit 3
+        # One read of it, a plain file's worth and no more: a pipe or a
+        # device put there since the look above ends at the limit or the
+        # clock, and is not what was approved.
+        if ! timeout 20 head -c "$((STAGE_MAX + 1))" -- "$f" > "$tmp" 2>/dev/null \
+                || [ "$(stat -c %s "$tmp")" -gt "$STAGE_MAX" ] \
+                || [ "$(sha256sum "$tmp" | cut -d' ' -f1)" != "$want" ]; then
+            rm -f "$tmp" "$STAGED/$n"
+            exit 1
+        fi
+        chmod 0755 "$tmp"
+        mv -f "$tmp" "$STAGED/$n"
+        # A folder nothing runs from (mounted noexec) keeps no copy a
+        # start could use.
+        [ -x "$STAGED/$n" ] || { rm -f "$STAGED/$n"; exit 3; }
+        printf '%s\n' "$STAGED/$n"
+        ;;
     *)
-        die "list | approve NAME SHA256 | revoke NAME | check NAME"
+        die "list | approve NAME SHA256 | revoke NAME | check NAME | stage NAME"
         ;;
 esac

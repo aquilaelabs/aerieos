@@ -49,7 +49,7 @@ scripts/
   supervisor.sh                  keeps the box alive; the graceful shutdown
   mint-runner-token              root-only token helper (one of the two sudo commands)
   deploy-key                     root-only deploy key helper: make, keep, forget, load; each key sealed under the install key and opened only into the ssh agent (the other)
-  root-hook                      root-only helper keeping the root startup hooks an administrator approved (list, approve, revoke, check); a start runs one only as approved
+  root-hook                      root-only helper keeping the startup hooks an administrator approved (list, approve, revoke, check, stage); a start runs the copy it makes of one as approved
   secrets-carry                  root-only carrier of the secrets folder across a move on a machine of its own: pack, land (a third sudo command there)
   healthcheck.sh                 docker healthcheck
   aerie                          in-container helper CLI

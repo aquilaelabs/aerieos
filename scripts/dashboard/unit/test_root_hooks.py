@@ -4,6 +4,7 @@ it was approved, a change or a folder another account could write makes it
 wait again, and roothooks.py reads and changes them through it. Run as this
 account, whose files stand in for root's."""
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -84,6 +85,60 @@ class Helper(unittest.TestCase):
         self.assertNotIn(link.name, self.listed())
         self.assertNotEqual(self.run_("check", link.name)[0], 0)
         self.assertNotEqual(self.run_("approve", "../x.root.sh", "0" * 64)[0], 0)
+
+
+class Staged(Helper):
+    """What a start runs: a copy of the hook as it was approved, read once
+    into a folder only root writes. Asked whether it may run and then run
+    by its name, the file could be changed between the two by whoever else
+    writes the state's folder."""
+    def stage(self, name, staged=None):
+        p = subprocess.run(["bash", HELPER, "stage", name], capture_output=True, text=True, check=False,
+                           env=dict(os.environ, AERIE_ROOT_HOOK_STATE=str(self.state),
+                                    AERIE_ROOT_HOOK_STAGED=str(staged or self.state / "roots-own")))
+        return p.returncode, p.stdout.strip()
+
+    def approve(self, name):
+        self.assertEqual(self.run_("approve", name, self.listed()[name][0])[0], 0)
+
+    def test_a_copy_is_made_of_a_hook_as_it_was_approved_and_of_no_other(self):
+        name = self.hook.name
+        self.assertEqual(self.stage(name), (1, ""), "not approved: nothing to run")
+        self.approve(name)
+        rc, path = self.stage(name)
+        self.assertEqual((rc, path), (0, str(self.state / "roots-own" / name)))
+        self.assertEqual(Path(path).read_text(), "#!/bin/sh\necho hello\n")
+        self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o755, "the account runs it and cannot write it")
+        self.assertEqual(subprocess.run([path], capture_output=True, text=True, check=True).stdout, "hello\n")
+
+    def test_the_copy_is_what_was_read_whatever_the_name_holds_afterwards(self):
+        name = self.hook.name
+        self.approve(name)
+        _rc, path = self.stage(name)
+        self.hook.write_text("#!/bin/sh\necho changed\n")
+        self.assertEqual(Path(path).read_text(), "#!/bin/sh\necho hello\n", "the start runs what it read")
+        self.assertEqual(self.stage(name), (1, ""), "changed since its approval: it waits again")
+        self.assertFalse(os.path.exists(path), "...and no copy of the earlier approval is left to run")
+
+    def test_what_is_no_plain_file_is_never_copied(self):
+        name = self.hook.name
+        self.approve(name)
+        elsewhere = self.state / "elsewhere.sh"
+        elsewhere.write_text("#!/bin/sh\necho hello\n")
+        self.hook.unlink()
+        self.hook.symlink_to(elsewhere)
+        self.assertEqual(self.stage(name), (1, ""), "a link, though it leads to the same bytes")
+        self.hook.unlink()
+        os.mkfifo(self.hook)
+        self.assertEqual(self.stage(name), (1, ""), "a pipe")
+        self.assertEqual(self.stage("../etc/passwd"), (1, ""))
+        self.assertEqual(self.stage("30-off.disabled.sh"), (1, ""))
+
+    def test_a_machine_that_can_keep_no_copy_says_so_apart_from_a_refusal(self):
+        name = self.hook.name
+        self.approve(name)
+        (self.state / "a-file").write_text("x")
+        self.assertEqual(self.stage(name, self.state / "a-file" / "under"), (3, ""), "no folder can be made there")
 
 
 class Module(unittest.TestCase):
