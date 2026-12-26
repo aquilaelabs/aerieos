@@ -610,6 +610,9 @@ def _plan_spec(project, instance, action, extra=None):
     return {"project": project, "instance": instance, "action": action,
             "name": devapp._pname(project, instance), "files": files,
             "dirs": sorted(set(list(make) + ([d] if d else []))),
+            # What the node follows before it builds or starts: a path of
+            # the compose file that is a link only it can see (link_watch).
+            "links": devapp.link_watch(project, cfg, instance),
             # Said in the spec as well as implied by the shorter plan, so the
             # bookkeeping does not have to infer intent from a step count.
             "gate": bool(action == "rebuild" and devapp.missing_env(project, instance)),
@@ -677,6 +680,15 @@ def _compose_done(job, state):
     sp = (job or {}).get("spec") or {}
     project, instance = sp.get("project", ""), sp.get("instance") or devapp.MAIN
     action = sp.get("action")
+    # The links the job's node met among the compose file's paths, kept:
+    # what the row lists for a person to acknowledge, and what the next job
+    # carries as acknowledged. Of an instance built on one node and run on
+    # another, each node's word is kept for its own half.
+    for o in ((job or {}).get("outputs") or []) if project else []:
+        if isinstance(o, dict) and o.get("kind") == "compose" and isinstance(o.get("links"), list):
+            if devapp.links_said(project, instance, o["links"], half="build" if sp.get("ship") == "build" else "run",
+                                 alone=not sp.get("ship")):
+                devapp._bump()
     if sp.get("ship") == "build":
         # The build node's half: nothing is recorded against it; the
         # instance node's half follows, or the row says why it did not, in
@@ -728,6 +740,7 @@ def _compose_done(job, state):
                 "loading": "loading the image failed", "stopping": "stopping it failed",
                 "starting": "up failed", "testing": "the tests failed",
                 "preparing": "a bind directory could not be made on the node",
+                "links": "not started",
                 "checking out": "the branch's files could not be checked out on the node"}.get(step, "")
         # The row says what failed and the last line the step wrote, which
         # is where compose and docker put the reason ("No such image:
@@ -1137,7 +1150,7 @@ def state(project, instance=devapp.MAIN):
     if a["on"]:
         cfg = devapp._config(project, instance)
         out["needs_build"] = devapp.needs_build(cfg)
-        rs = devapp.risks(project, cfg)
+        rs = devapp.risks(project, cfg, instance)
         out["risks"] = rs
         out["problems"] = devapp.problems(project, cfg) + devapp.host_map()[1]
         # A compose that reserves the GPU on a node that cannot hand it to a

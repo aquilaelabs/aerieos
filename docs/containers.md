@@ -309,6 +309,14 @@ question, when its compose file asks for more than its own directory (until
 that list has been said yes to) or would run a service beside the app that
 the last build did not ship; a session's rebuild that meets either is a
 request on the bell naming them, and Allow is the yes.
+A path the compose file binds or reads is judged by where it leads, not by
+its name: a folder of the space's tree that is a link into the node's own
+system or another space's files is listed like the path it leads to. Where
+only the container's node can follow the link (one a session made in its
+tree there is never copied to the controller), the node does, before it
+builds or starts anything: it stops at a link nobody has said yes to, the
+row then lists it, and the yes holds while the link leads where it did. A
+link only root made is the machine's own arrangement and is not asked about.
 **Build from** picks the branch it is built from. A space's tree is shared, one checkout for every session and person on it, so this does not switch it:
 the build comes from a git worktree of that branch beside the space, marked
 with a `.bbignore` so the spaces list knows what it is, and the space's own

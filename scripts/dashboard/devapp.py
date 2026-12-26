@@ -4288,7 +4288,7 @@ def make_dirs(project, instance=MAIN):
     return {"ok": True, "made": made, "failed": failed, "unreachable": cannot}
 
 
-def risks(project, cfg):
+def risks(project, cfg, instance=None):
     """What this compose asks for beyond its own directory.
 
     The half of the blast radius no check on a COMMAND can bound. A container
@@ -4300,11 +4300,19 @@ def risks(project, cfg):
     Warned and confirmed rather than refused: a legitimate compose may want a
     host path (a media folder, the timezone file), and nothing here can tell
     which. The point is that it is never a surprise.
+
+    With `instance`, a path that is a link only that instance's node can
+    follow is judged by what the node said of it (node_links): a session's
+    link in its tree there is never synced here, so this side saw a
+    missing folder, listed nothing, and docker bound where the link led.
     """
     if cfg is None:
         return []
     out = []
     tree = str(WORKSPACE / project) + "/"
+    told = node_links(project, instance) if instance else {}
+    tail = {"system": " of the host: the node's own system, not a share",
+            "other": ": files of another space, not this one's"}
     for name, sv in sorted(_services(cfg).items()):
         # Privileges, capabilities, devices, the host's namespaces and
         # another container's, a loosened profile, a build that reaches
@@ -4329,14 +4337,12 @@ def risks(project, cfg):
             elif _others_tree(host, project):
                 out.append(f"{name} mounts {host}: files of another space, not this one's")
             else:
-                # ...and a path in the tree that is a link out of it, where
-                # this side can see it: judged by where it leads, not by its
-                # name (a link named data pointing at / passed as the tree's own).
-                real = _resolved(host)
-                if real and real != os.path.normpath(host) and (_system_path(real) or _behind_wall(real, tree)):
-                    out.append(f"{name} mounts {host}, a link to {real} of the host: the node's own system, not a share")
-                elif real and real != os.path.normpath(host) and _others_tree(real, project):
-                    out.append(f"{name} mounts {host}, a link to {real}: files of another space, not this one's")
+                # ...and a path in the tree that is a link out of it: judged
+                # by where it leads, not by its name (a link named data
+                # pointing at / passed as the tree's own), here where this
+                # side can see it and by its node's word where it cannot.
+                if (to := _link_led(host, project, tree, told)):
+                    out.append(f"{name} mounts {host}, a link to {to[0]}{tail[to[1]]}")
         # What compose reads off the host as it starts or builds, not a bind
         # and so not above: an env file, a build's folders.
         for host in _read_sources(sv):
@@ -4345,6 +4351,8 @@ def risks(project, cfg):
                 out.append(f"{name} reads {host} of the host into itself: the node's own system, not a share")
             elif _others_tree(host, project):
                 out.append(f"{name} reads {host} into itself: files of another space, not this one's")
+            elif (to := _link_led(host, project, tree, told)):
+                out.append(f"{name} reads {host}, a link to {to[0]}{tail[to[1]].replace(':', ', into itself:', 1)}")
     # A named volume whose driver options bind a host path is a bind by
     # another name, and no service's volumes list shows where it leads.
     for key, vol in sorted(((cfg.get("volumes") if isinstance(cfg, dict) else None) or {}).items()):
@@ -4355,6 +4363,8 @@ def risks(project, cfg):
                 out.append(f"the volume {key} is {dev} of the host by another name: the node's own system, not a share")
             elif _others_tree(dev, project):
                 out.append(f"the volume {key} is {dev} by another name: files of another space, not this one's")
+            elif (to := _link_led(dev, project, tree, told)):
+                out.append(f"the volume {key} is {dev} by another name, a link to {to[0]}{tail[to[1]]}")
     # A top-level secret or config from a file is a bind by another name.
     for kind in ("secrets", "configs"):
         for key, item in sorted(((cfg.get(kind) if isinstance(cfg, dict) else None) or {}).items()):
@@ -4363,7 +4373,116 @@ def risks(project, cfg):
                 out.append(f"{key} ({kind[:-1]}) is read from {host} of the host: the node's own system, not a share")
             elif host and _others_tree(host, project):
                 out.append(f"{key} ({kind[:-1]}) is read from {host}: files of another space, not this one's")
+            elif host and (to := _link_led(host, project, tree, told)):
+                out.append(f"{key} ({kind[:-1]}) is read from {host}, a link to {to[0]}{tail[to[1]]}")
     return out
+
+
+def _link_led(host, project, tree, told):
+    """Where a path of the compose that is a link leads, when that is the
+    node's own system or another space's files: (where, "system" or
+    "other"), or None. Followed here where this side has the path to look
+    at; where only the container's node has it, by what that node said."""
+    name = os.path.normpath(str(host))
+    real = _resolved(host)
+    if real and real != name:
+        if _system_path(real) or _behind_wall(real, tree):
+            return real, "system"
+        if _others_tree(real, project):
+            return real, "other"
+    said = told.get(name)
+    return (said[0], said[1]) if said else None
+
+
+def host_paths(cfg):
+    """Every host path a compose file binds or reads, as compose resolved
+    it: each service's binds, its env files and its build's folders, a
+    volume that is a host path by another name, a secret's or a config's
+    file. What its node follows before it builds or starts anything
+    (link_watch)."""
+    out = set()
+    for _name, sv in sorted(_services(cfg).items()):
+        out.update(_bind_sources(sv))
+        out.update(_read_sources(sv))
+    for _key, vol in sorted(((cfg.get("volumes") if isinstance(cfg, dict) else None) or {}).items()):
+        opts = vol.get("driver_opts") if isinstance(vol, dict) else None
+        out.add(str((opts or {}).get("device") or ""))
+    for kind in ("secrets", "configs"):
+        for _key, item in sorted(((cfg.get(kind) if isinstance(cfg, dict) else None) or {}).items()):
+            out.add(str(item.get("file") or "") if isinstance(item, dict) else "")
+    return sorted({os.path.normpath(p) for p in out if p.startswith("/")})
+
+
+LINK_KINDS = ("system", "other")
+# The steps of a plan a link is asked about before: what builds reads the
+# build's folders, and what starts binds.
+LINK_BEFORE = ("building", "starting")
+
+
+def _links_kept(project, instance):
+    """The record of what an instance's nodes said of links, by the half of
+    the work each does: {"run": {path: [where, kind]}, "build": {...}}."""
+    got = _read_rec(project, instance).get("node_links")
+    out = {}
+    for half in ("run", "build"):
+        rows = got.get(half) if isinstance(got, dict) else None
+        ok = {str(k): [str(v[0]), str(v[1])] for k, v in rows.items()
+              if isinstance(v, list) and len(v) == 2 and v[1] in LINK_KINDS} if isinstance(rows, dict) else {}
+        if ok:
+            out[half] = ok
+    return out
+
+
+def node_links(project, instance=MAIN):
+    """What the instance's node last said of the links among its compose
+    file's paths: {path: [where it leads, "system" or "other"]}. An
+    instance built on one node and run on another has the word of both."""
+    kept = _links_kept(project, instance)
+    return {**kept.get("build", {}), **kept.get("run", {})}
+
+
+def links_said(project, instance, links, half="run", alone=True):
+    """A node's word after a compose job, kept: the links it met among the
+    compose file's paths, whether it stopped at one or went through it as
+    acknowledged. The whole of what that node met, so a link that is gone
+    is off the list with its next job. `half` is which half of the work
+    the node does for an instance shipped between two ("build", "run");
+    `alone` says one node does both, and no other's word is kept. True
+    when the record changed."""
+    new = {}
+    for row in links if isinstance(links, list) else []:
+        if isinstance(row, (list, tuple)) and len(row) == 3 and str(row[2]) in LINK_KINDS \
+                and str(row[0]).startswith("/") and str(row[1]).startswith("/"):
+            new[os.path.normpath(str(row[0]))[:400]] = [os.path.normpath(str(row[1]))[:400], str(row[2])]
+        if len(new) >= 64:
+            break
+    was = _links_kept(project, instance)
+    now = {k: v for k, v in was.items() if not alone and k != half}
+    if new:
+        now[half] = new
+    if now == was:
+        return False
+    return set_field(project, instance, "node_links", now)
+
+
+def link_watch(project, cfg, instance=MAIN):
+    """What an instance's node needs to judge, where it is, a path of this
+    compose file that is a link: the paths, the folders that are a node's
+    own system, the workspace and what of it is this space's own, the steps
+    it asks before, and the links a person has acknowledged as they led.
+    The same tests risks() makes where this side can see a link; the node
+    answers with what it met (links_said)."""
+    if cfg is None:
+        return {}
+    ws = os.path.normpath(str(WORKSPACE))
+    own = {project, *((siblings(project) if siblings else None) or ())}
+    roots = ({f"{ws}/{n}" for n in own} | {f"{ws}/.worktrees/{n}" for n in own}
+             | {f"{ws}/{_slug(project)}-{_slug(i)}-build" for i in instances(project)})
+    rs = risks(project, cfg, instance)
+    acked = not rs or _read_rec(project, instance).get("risks_ack") == risk_digest(rs)
+    return {"paths": host_paths(cfg)[:256], "system": list(SYSTEM_ROOTS), "marks": ["aerieos-system"],
+            "workspace": ws, "own": sorted(roots), "before": list(LINK_BEFORE),
+            "ok": {k: v[0] for k, v in node_links(project, instance).items()} if acked else {}}
 
 
 def _others_tree(host, project):
@@ -4767,7 +4886,7 @@ def gpu_gate(project, instance=MAIN, cfg=None):
 
 def _risk_gate(project, instance=MAIN, ack=""):
     """The reason to stop before starting anything, or "" to go ahead."""
-    rs = risks(project, _config(project, instance))
+    rs = risks(project, _config(project, instance), instance)
     if not rs:
         return ""
     d = risk_digest(rs)
@@ -4795,7 +4914,7 @@ def unacked_risks(project, instance=MAIN):
     has acknowledged yet, or []: what a session's build on auto waits for a
     person over (auto runs at once unless the file
     reaches the host)."""
-    rs = risks(project, _config(project, instance))
+    rs = risks(project, _config(project, instance), instance)
     if not rs or _read_rec(project, instance).get("risks_ack") == risk_digest(rs):
         return []
     return rs
@@ -4806,7 +4925,7 @@ def ack_risks(project, instance=MAIN):
     AerieOS's own container deployed from its page) is their yes to what its
     compose asks for as it stands: kept as the row's own press keeps it, so
     the same file is not asked about again. "" always: no gate."""
-    rs = risks(project, _config(project, instance))
+    rs = risks(project, _config(project, instance), instance)
     if rs:
         d = risk_digest(rs)
         with _lock:

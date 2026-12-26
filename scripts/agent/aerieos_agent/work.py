@@ -132,6 +132,99 @@ def unstamped(argv, env):
     return argv[6:], env, said
 
 
+def led(path, machine=(0,), hops=64):
+    """Where an absolute path really leads, and whether an account other
+    than the machine's own made a link on the way: (real, made). What is
+    not there is taken as named, as docker would make it; a loop of links
+    leads nowhere, and is nobody's arrangement."""
+    todo = [p for p in str(path).split("/") if p and p != "."]
+    cur, made = "/", False
+    while todo:
+        name = todo.pop(0)
+        if name == "..":
+            cur = os.path.dirname(cur)
+            continue
+        nxt = cur.rstrip("/") + "/" + name
+        try:
+            s = os.lstat(nxt)
+            target = os.readlink(nxt) if stat.S_ISLNK(s.st_mode) else None
+        except OSError:
+            cur = nxt
+            continue
+        if target is None:
+            cur = nxt
+            continue
+        hops -= 1
+        if hops < 0:
+            return nxt, True
+        if s.st_uid not in machine:
+            made = True
+        if target.startswith("/"):
+            cur = "/"
+        todo = [p for p in target.split("/") if p and p != "."] + todo
+    return cur, made
+
+
+LINK_LEADS = {"system": "the node's own system", "other": "files of another space"}
+
+
+def links_led(watch, machine=(0,)):
+    """The paths of a compose file that are links here, made by an account
+    that is not the machine's own and leading into the node's system or
+    another space's files: (refused, held), each a list of [path, where it
+    leads, "system" or "other"], `held` the ones a person has acknowledged
+    as they lead now.
+
+    The controller judges a compose file's paths by their names and follows
+    a link only where it has the path to look at. A session's link in its
+    tree on this node never reaches it (a link out of the space is not
+    synced), so ./data that is a link to / read there as the tree's own
+    folder, and docker bound where it led. Followed here, where it is, by
+    the controller's own tests, which the job carries: its system folders,
+    the workspace and what of it is the space's own. A path named for what
+    it is (/etc/localtime) is the controller's to list by its name, and a
+    link only root made is the machine's own arrangement: neither is
+    judged here."""
+    if not isinstance(watch, dict):
+        return [], []
+    ws = str(watch.get("workspace") or "")
+    ws = os.path.normpath(ws) if ws.startswith("/") else ""
+    ws_real = led(ws, machine)[0] if ws else ""
+    system = [os.path.normpath(str(r)) for r in (watch.get("system") or []) if str(r).startswith("/")]
+    marks = [str(m) for m in (watch.get("marks") or []) if m]
+    own = [os.path.normpath(str(r)) for r in (watch.get("own") or []) if str(r).startswith("/")]
+    ok = watch.get("ok") if isinstance(watch.get("ok"), dict) else {}
+
+    def under(p, roots):
+        return any(p == r or p.startswith(r + "/") for r in roots)
+
+    def named(p):
+        # Under where the workspace really is, said by the workspace's own
+        # name: a node may keep it elsewhere, behind a link of its own.
+        if ws and ws_real != ws and under(p, [ws_real]):
+            return ws + p[len(ws_real):]
+        return p
+
+    def judged(p):
+        if p == "/" or under(p, system) or any(m in p.split("/") for m in marks):
+            return "system"
+        if ws and ((under(p, [ws]) and not under(p, own)) or (p != "/" and ws.startswith(p + "/"))):
+            return "other"
+        return ""
+
+    refused, held = [], []
+    for p in (watch.get("paths") or [])[:256]:
+        name = os.path.normpath(str(p))
+        if not name.startswith("/") or judged(name):
+            continue
+        real, made = led(name, machine)
+        real = named(real)
+        kind = judged(real) if made and real != name else ""
+        if kind:
+            (held if ok.get(name) == real else refused).append([name, real, kind])
+    return refused, held
+
+
 class WorkMixin:
     """Agent's project-work jobs: one of the parts class Agent (agent.py) is made of."""
 
@@ -175,6 +268,18 @@ class WorkMixin:
                 with open(path, "w") as f:
                     f.write(str(body))
             job.say(f"wrote {base} ({len(str(body))} bytes)\n")
+        # A path of the compose file that is a link out of the space, where
+        # only this node can follow it (links_led): nothing is built or
+        # started through one no person has acknowledged, and no folder is
+        # made or handed on where it leads. Asked again before each step
+        # that builds or starts, which is as near docker's own read of the
+        # path as a check can be made.
+        watch = spec.get("links") if isinstance(spec.get("links"), dict) else {}
+        gated = {str(n) for n in (watch.get("before") or [])}
+        refused, held = links_led(watch)
+        if refused and any(isinstance(s, dict) and str(s.get("name") or "") in gated for s in (spec.get("plan") or [])[:8]):
+            return self.link_refused(job, refused, held, 0)
+        unled = {n for n, _real, _kind in refused}
         # The bind directories, made here rather than by a throwaway
         # container over ssh: this process is already on the machine that
         # has them, and docker creating a missing bind source as root is the
@@ -183,6 +288,9 @@ class WorkMixin:
             d = str(d)
             if not d.startswith("/") or ".." in d.split("/"):
                 job.say(f"skipping a bind directory that is not a plain path: {d}\n")
+                continue
+            if os.path.normpath(d) in unled:
+                job.say(f"bind directory {d} is a link out of the space nobody has acknowledged: left as it is\n")
                 continue
             # A socket or a device that is there (the daemon's socket) is
             # bound as it is: making it a directory can only fail, and that
@@ -288,6 +396,10 @@ class WorkMixin:
                 argv = [str(a).replace("{cdir}", cdir) for a in (stp.get("argv") or [])]
             if not argv:
                 continue
+            if str(stp.get("name") or "") in gated:
+                refused, held = links_led(watch)
+                if refused:
+                    return self.link_refused(job, refused, held, done)
             job.step(str(stp.get("name") or "working"))
             # The command, then its output: a log of output with no command
             # is unreadable, and the controller's own runner has always
@@ -322,8 +434,21 @@ class WorkMixin:
                                     "failed_at": stp.get("name")})
                 return st_, code
             done += 1
-        job.outputs.append({"kind": "compose", "steps_done": done})
+        # The links it met and went through as acknowledged, or none: what
+        # the controller's record of them is kept by.
+        job.outputs.append({"kind": "compose", "steps_done": done,
+                            **({"links": (refused + held)[:64]} if watch else {})})
         return "succeeded", 0
+
+    def link_refused(self, job, refused, held, done):
+        """A compose job stopped at a link out of the space nobody has
+        acknowledged: each said in a line, and all of them sent with the
+        result, which is how the controller comes to list one and ask."""
+        for name, real, kind in refused:
+            job.say(f"{name} is a link to {real} on this node ({LINK_LEADS.get(kind, kind)}), and nobody has acknowledged it\n")
+        job.outputs.append({"kind": "compose", "steps_done": done, "failed_at": "links",
+                            "links": (refused + held)[:64]})
+        return "failed", 77
 
     def ship_step(self, job, stp, cdir, who=None):
         """One half of shipping an image: `upload` sends a file under
