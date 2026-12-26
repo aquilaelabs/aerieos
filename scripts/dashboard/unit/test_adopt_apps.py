@@ -175,7 +175,7 @@ class Read(unittest.TestCase):
             self.assertNotIn(gone, s, "a default is not said")
 
     def test_a_network_on_the_lan_is_the_lans_and_another_is_a_bridge(self):
-        out = json.dumps([{"addr_info": [{"local": "192.168.1.15"}]}])
+        out = json.dumps([{"addr_info": [{"local": "192.168.1.10"}]}])
         run = lambda *_a, **_k: type("R", (), {"stdout": out})()   # noqa: E731
         self.assertTrue(adopt.on_lan("192.168.1.0/24", "eth0", run=run))
         self.assertFalse(adopt.on_lan("172.18.0.0/16", "eth0", run=run))

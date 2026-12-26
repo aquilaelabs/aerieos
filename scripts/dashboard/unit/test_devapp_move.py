@@ -84,7 +84,7 @@ class Move(unittest.TestCase):
                          project_nodes=lambda p: self.nodes.get(p, []),
                          project_node=lambda p: (self.nodes.get(p) or [""])[0])
         write_json(devapp.FILE, {
-            "MeadowPress-Dev": {"main": {"ref": "claude/aquilaelabs-links", "built_ref": "abc"}},
+            "MeadowPress-Dev": {"main": {"ref": "claude/lumenfield-links", "built_ref": "abc"}},
             "meadowpress-test-plex": {"main": {"source": "file", "for": "MeadowPress-Dev"}}})
 
     def test_it_keeps_its_name_env_and_data(self):
@@ -92,7 +92,7 @@ class Move(unittest.TestCase):
         r = devapp.move_instance("MeadowPress-Dev", "main", "MeadowPress")
         self.assertTrue(r.get("ok"), r)
         self.assertEqual((r["instance"], r["name"], r["dropped_ref"]),
-                         ("meadowpress-dev", "meadowpress-dev", "claude/aquilaelabs-links"))
+                         ("meadowpress-dev", "meadowpress-dev", "claude/lumenfield-links"))
         self.assertEqual((devapp._pname("MeadowPress", "meadowpress-dev"),
                           devapp.env_path("MeadowPress", "meadowpress-dev")), was)
         d = devapp._load()

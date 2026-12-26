@@ -49,20 +49,20 @@ class SetupToken(unittest.TestCase):
 
 class FarNodes(unittest.TestCase):
     def test_a_lan_address_names_the_nodes_outside(self):
-        nodes = [("orion", "15.204.9.32"), ("sandbox", "192.168.1.77"), ("odd", "")]
-        self.assertEqual(move.far_nodes("http://192.168.1.15:7680", nodes), ["orion"])
+        nodes = [("orion", "1.2.3.4"), ("sandbox", "192.168.1.77"), ("odd", "")]
+        self.assertEqual(move.far_nodes("http://192.168.1.10:7680", nodes), ["orion"])
 
     def test_a_node_at_the_home_tunnels_hostname_follows_there(self):
-        nodes = [("orion", "15.204.9.32", "aerie.example.com"), ("vps2", "15.204.9.33", "")]
-        self.assertEqual(move.far_nodes("http://192.168.1.15:7680", nodes), ["vps2"], "one enrolled at the public hostname keeps it")
-        said = move.far_said(["vps2"], "http://192.168.1.15:7680")
+        nodes = [("orion", "1.2.3.4", "aerie.example.com"), ("vps2", "1.2.3.5", "")]
+        self.assertEqual(move.far_nodes("http://192.168.1.10:7680", nodes), ["vps2"], "one enrolled at the public hostname keeps it")
+        said = move.far_said(["vps2"], "http://192.168.1.10:7680")
         self.assertIn("Reach from outside", said)
         self.assertNotIn(". ", said, "one sentence")
         self.assertNotIn("the line the new home", said, "that line names the new home's local address too")
 
     def test_a_public_name_or_address_names_none(self):
-        self.assertEqual(move.far_nodes("https://aerie.example.com", [("orion", "15.204.9.32")]), [])
-        self.assertEqual(move.far_nodes("https://15.204.9.40", [("orion", "15.204.9.32")]), [])
+        self.assertEqual(move.far_nodes("https://aerie.example.com", [("orion", "1.2.3.4")]), [])
+        self.assertEqual(move.far_nodes("https://1.2.3.40", [("orion", "1.2.3.4")]), [])
 
 
 if __name__ == "__main__":

@@ -3550,7 +3550,7 @@ await section("Its name is editable while it is down", async () => {
 await section("a port only nginx reaches, with no route yet", async () => {
   const said = await page.evaluate(() => {
     const was = dockerList;
-    const row = { owner: 'aquilaeLabs', running: true, ports: ['127.0.0.1:8380->80/tcp', '9000->9000/tcp'] };
+    const row = { owner: 'Lumenfield', running: true, ports: ['127.0.0.1:8380->80/tcp', '9000->9000/tcp'] };
     dockerList = { ...(was || {}), node: 'n1', ports_local: true, nginx_ports: [] };
     const bare = dmUnrouted(row);
     dockerList = { ...(was || {}), node: 'n1', ports_local: true, nginx_ports: [8380] };
@@ -5821,7 +5821,7 @@ print(json.dumps({"asked": asked, "code": code}))`], { encoding: 'utf8' });
 
 // An empty listing says what the session can do next. With a compose
 // file at the root that is its own aerie devapp add, not the operator's Docker
-// tab, which is what it said to the aquilaeLabs session before its first
+// tab, which is what it said to a session before its first
 // instance existed.
 await section("B537: an empty listing says what the session can do next", async () => {
   const LIB = new globalThis.URL('../../lib', import.meta.url).pathname;

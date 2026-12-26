@@ -276,7 +276,7 @@ def _plan(project, instance, action, extra=None):
     # A shipped instance builds nothing on its node (the image came in the
     # tar), and pulls what it lacks: the tar carries the built images alone,
     # and with --pull never a service on a registry image (mariadb:11) met
-    # "No such image" and the move was undone (aquilaeLabs).
+    # "No such image" and the move was undone.
     up = {"name": "starting", "argv": stamped + base + ["up", "-d", "--remove-orphans"]
           + (["--no-build", "--pull", "missing"] if ship else []), "timeout": 1800, "env": env}
     # Every step reads the compose file with the same variables, the build's

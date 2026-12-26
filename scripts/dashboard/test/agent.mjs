@@ -855,7 +855,7 @@ print(json.dumps({
   'resolv': m.sessnet_resolv_text(*m.sessnet_resolvers((stub, up))),
   'on': m.session_conf({'stores': {}}, 'builder', True), 'off': m.session_conf({'stores': {}}, 'builder'),
   'pairs': pairs,
-  'fill': m.sessnet_fill([('192.168.1.15', 7680)], ['192.168.1.1'], pairs, peers, hosts),
+  'fill': m.sessnet_fill([('192.168.1.10', 7680)], ['192.168.1.1'], pairs, peers, hosts),
   'peers': peers, 'hosts': hosts,
   'table': m.sessnet_table(), 'live': live,
   # Each project's containers kept to their own network (R178): the bridge
@@ -878,7 +878,7 @@ print(json.dumps({
   'ctrlan': m.ctrnet_reach([{'name': 'alpha-app-1', 'compose': 'alpha', 'ips': ['172.18.0.2'], 'bridges': ['br-aaaaaaaaaaaa'], 'ports': [8080]},
                             {'name': 'beta-db-1', 'compose': 'beta', 'ips': ['172.20.0.3'], 'bridges': ['br-bbbbbbbbbbbb'], 'ports': [5432]}],
                            {'alpha': {'owner': 'alpha', 'to': ['alpha'], 'lan': True}, 'beta': {'owner': 'beta', 'to': ['beta']}}),
-  'ctrfill': m.ctrnet_fill(['br-aaaaaaaaaaaa'], [('br-aaaaaaaaaaaa', 'br-aaaaaaaaaaaa')], [('br-aaaaaaaaaaaa', 8080)], [('192.168.1.15', 7680)], ['192.168.1.1'], ['br-aaaaaaaaaaaa']),
+  'ctrfill': m.ctrnet_fill(['br-aaaaaaaaaaaa'], [('br-aaaaaaaaaaaa', 'br-aaaaaaaaaaaa')], [('br-aaaaaaaaaaaa', 8080)], [('192.168.1.10', 7680)], ['192.168.1.1'], ['br-aaaaaaaaaaaa']),
   'ctrtable': m.ctrnet_table(),
   'rules': rules, 'fresh': fresh, 'kept': kept, 'fixed': fixed, 'off': off.held,
   # What the node's own network already has in the range: a LAN, a VPN or a
@@ -912,7 +912,7 @@ print(json.dumps({
          `each session may reach its own space's containers, by compose space and by the name the operator gave, and no other (${JSON.stringify(sn.pairs)})`);
       ok(sn.fill.startsWith(`flush set inet ${SLUG}_sessnet ctl\nflush set inet ${SLUG}_sessnet dns\nflush set inet ${SLUG}_sessnet own\n`)
          && sn.fill.includes(`add element inet ${SLUG}_sessnet own { 10.231.0.2 . 172.18.0.2, 10.231.0.2 . 172.19.0.5, 10.231.0.6 . 172.20.0.3 }`)
-         && sn.fill.includes('ctl { 192.168.1.15 . 7680 }'),
+         && sn.fill.includes('ctl { 192.168.1.10 . 7680 }'),
          '...written as one transaction that replaces the sets whole, the controller and the resolvers with them');
       ok(JSON.stringify(sn.peers) === JSON.stringify([['10.231.0.2', '192.168.1.17', 8088], ['10.231.0.2', '192.168.1.17', 32400]])
          && JSON.stringify(sn.hosts) === JSON.stringify([['10.231.0.2', '192.168.1.40']]),
@@ -953,9 +953,9 @@ m.subprocess.run = lambda argv, **k: ran.append(argv[:3]) or R()
 m.docker_user = lambda on: ''
 m.sessnet_resolvers = lambda paths=None: (['192.168.1.1'], '')
 m.sessnet_containers = lambda: []
-m.sessnet_ctl = lambda url: [('192.168.1.15', 7680)]
+m.sessnet_ctl = lambda url: [('192.168.1.10', 7680)]
 class A:
-    state = {'controller': 'http://192.168.1.15:7680', 'session_net': {'on': True, 'own': {}}}
+    state = {'controller': 'http://192.168.1.10:7680', 'session_net': {'on': True, 'own': {}}}
     hello_at = 1
     refreshed = 0
     def refresh_session_tool(self): self.refreshed += 1

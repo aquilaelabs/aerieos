@@ -14,16 +14,16 @@ class Names(unittest.TestCase):
     def setUp(self):
         saved = (devapp._load, devapp._names)
         self.addCleanup(lambda: setattr(devapp, "_load", saved[0]) or setattr(devapp, "_names", saved[1]))
-        devapp._load = lambda: {"aquilaeLabs": {"aquilaelabs-site": {}, "main": {}},
+        devapp._load = lambda: {"Lumenfield": {"lumenfield-site": {}, "main": {}},
                                 "other": {"shared": {}}, "third": {"shared": {}}}
-        devapp._names = lambda: {("aquilaeLabs", "aquilaelabs-site"): "aquilaelabs-astrojs",
+        devapp._names = lambda: {("Lumenfield", "lumenfield-site"): "lumenfield-astrojs",
                                  ("other", "shared"): "other-web", ("third", "shared"): "third-web"}
 
     def test_by_the_name_the_page_lists(self):
-        self.assertEqual(devapp.row_named("aquilaelabs-astrojs"), ("aquilaeLabs", "aquilaelabs-site"))
+        self.assertEqual(devapp.row_named("lumenfield-astrojs"), ("Lumenfield", "lumenfield-site"))
 
     def test_by_its_own_name(self):
-        self.assertEqual(devapp.row_named("aquilaelabs-site"), ("aquilaeLabs", "aquilaelabs-site"))
+        self.assertEqual(devapp.row_named("lumenfield-site"), ("Lumenfield", "lumenfield-site"))
 
     def test_a_name_two_projects_share_names_neither(self):
         self.assertIsNone(devapp.row_named("shared"))

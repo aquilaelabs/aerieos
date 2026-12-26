@@ -4,6 +4,7 @@ its page does not name and the dispatcher dropped it, so lint printed FAIL
 and was clean; and the checks that compare against the newest release took
 git's version sort, which puts v0.9.0-dev.5341 above v0.9.0."""
 import importlib.util
+import inspect
 import os
 import shutil
 import subprocess
@@ -317,6 +318,19 @@ class Verdicts(unittest.TestCase):
         rc, said = self.run_check("unsaid")
         self.assertEqual(rc, 0, said)
         self.assertIn("no file names another project", said)
+
+    def test_an_address_the_repository_does_not_say_is_found_as_a_name_is(self):
+        # A machine's address is held as a name is, its numbers run
+        # together: found in a URL, a fixture's tuple or a config line, and
+        # not in an address that only begins the same.
+        tight = {checks.said_hash("198.51.100.23")}
+        found = lambda line: checks.unsaid_in(line, tight, set(), {len("1985110023")})   # noqa: E731
+        for line in ('nodes = [("far", "198.51.100.23")]', "http://198.51.100.23:7680/", "Address=198.51.100.23/24", "at 198.51.100.23."):
+            self.assertEqual(found(line), ["198.51.100.23"], line)
+        for line in ("198.51.100.230", "198.51.100.2", "198 51 100 23", "1.198.51.100", ""):
+            self.assertEqual(found(line), [], line)
+        # The tree's own check says which kind it found.
+        self.assertIn("is an address this repository does not say", inspect.getsource(checks.unsaid))
 
     def test_a_has_inside_a_has_is_refused_and_one_beside_another_is_not(self):
         # A browser drops a rule whose selector nests :has, every

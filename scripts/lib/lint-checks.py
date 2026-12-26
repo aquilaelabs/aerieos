@@ -1009,16 +1009,21 @@ def agentpath():
 # list is in the project's notebook. One set is matched however the name's
 # words are joined but by a space (Name, name, a-name, a.name, a_name), the
 # other across a space too, for a name ordinary words would not make.
+# An address of one of the maker's own machines is held the same way, its
+# numbers run together: a fixture takes one nobody has (1.2.3.4 for a
+# public one, since the code that asks whether an address is routable says
+# no to the documentation ranges).
 _UNSAID_TIGHT = frozenset((
-    "0930417631d146a6", "18b5c3511317576d", "1c7454ae163a3a77", "380748f177701518", "59b888d269ed5825",
-    "6e87fdb2c1f245a2", "7d6a3ef9b5108a68", "939eaa0641e023c5", "944691f4069f15df", "af07d431bed9b179",
-    "d3014d162f7cad1e", "ec17d0de05966bdc", "fbc4b01f101953ce",
+    "0930417631d146a6", "125da644b1bbd22d", "18b5c3511317576d", "1c7454ae163a3a77", "380748f177701518",
+    "3e47c7d0dbe5ad25", "4928887f49fc902d", "4f184979435e7245", "59b888d269ed5825", "6e87fdb2c1f245a2",
+    "7d6a3ef9b5108a68", "939eaa0641e023c5", "93c77ec53bc59c05", "944691f4069f15df", "9764201c873bf971",
+    "af07d431bed9b179", "bde60fd39bf34633", "d3014d162f7cad1e", "ec17d0de05966bdc", "fbc4b01f101953ce",
 ))
 _UNSAID_LOOSE = frozenset((
     "2a4061834f079991", "54e6c93c5cdce0ba", "59b888d269ed5825", "6e87fdb2c1f245a2", "944691f4069f15df",
     "f29540481bc5888e", "fdae6654b87780f1",
 ))
-_UNSAID_LENGTHS = frozenset((7, 8, 9, 10, 11, 12, 15, 16, 18))
+_UNSAID_LENGTHS = frozenset((7, 8, 9, 10, 11, 12, 15, 16, 17, 18))
 _UNSAID_PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 _UNSAID_SKIP = (".png", ".jpg", ".jpeg", ".gif", ".ico", ".woff2", ".zip", ".gz", ".xz", ".jar", ".keystore", ".pdf", ".apk", ".bin")
 
@@ -1053,8 +1058,9 @@ def unsaid_in(line, tight=_UNSAID_TIGHT, loose=_UNSAID_LOOSE, lengths=_UNSAID_LE
 
 
 def unsaid():
-    """No tracked file names another project of the maker's: where a bug was
-    met is said in words, and a sample takes a made-up name."""
+    """No tracked file names another project of the maker's or an address
+    of a machine of theirs: where a bug was met is said in words, and a
+    sample takes a made-up name."""
     import subprocess
     listed = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=False).stdout.split("\n")
     bad = []
@@ -1069,6 +1075,9 @@ def unsaid():
             continue
         for n, line in enumerate(text.split("\n"), 1):
             for words in unsaid_in(line):
+                if words.replace(".", "").isdigit():
+                    bad.append(f"{f}:{n}: '{words}' is an address this repository does not say: a fixture takes a made-up one")
+                    continue
                 bad.append(f"{f}:{n}: '{words}' is a name this repository does not say: say what happened in words, or give a sample a made-up name")
     for b in bad[:40]:
         print(f"  [FAIL] {b}")
