@@ -27,6 +27,8 @@
 - aerie work listed a worktree that had been removed and set aside as one still being worked in, with its files as open in two trees (0ba888b)
 - A session's token was written to its node's journal and auth.log each time a terminal opened there (it was a word of a command that sudo logs), and the node's log on its page showed those lines; the token reaches the terminal off the command line now, and a token in a node's log or a job's is said and not shown (be04c0f)
 - One person's two sessions of a coding agent on a space were named Claude: NAME 1 and Claude: NAME 2 in the tab strip and on the Sessions page, where the space's card calls them Claude and Claude 2 (4d1f661)
+- A notice of a node's waiting security updates, or of the restart they need, pointed at This controller whichever machine it was about, and several lines still sent a person to Advanced for Reboot, which is under Restart and shut down (6dfc14c)
+- aerie roadmap add --from left out an item's done steps and whether it was parked, so one moved between notebooks came back with every step open (751008d)
 
 ### Upgrading
 
