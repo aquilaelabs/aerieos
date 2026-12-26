@@ -395,7 +395,7 @@ def trees_said(project, tree, works="", workdirs=""):
     this session was given. A session in worktrees was told the folders
     alone, and worked in them: the owner's own trees."""
     ws = (os.environ.get("WORKSPACE") or "/workspace").rstrip("/")
-    mine = [(r, t.rstrip("/")) for r, t in [(project, tree), *zip(str(works).split(), str(workdirs).split())] if r and t]
+    mine = [(r, t.rstrip("/")) for r, t in [(project, tree), *zip(str(works).split(), str(workdirs).split(), strict=False)] if r and t]
     if not mine or all(t == f"{ws}/{r}" for r, t in mine):
         return ""
     lines = ["## This session's own trees", "",
