@@ -619,6 +619,32 @@ def _plan_spec(project, instance, action, extra=None):
             "plan": _plan(project, instance, action, extra)}
 
 
+def links_fresh(project, instance, principal):
+    """The instance's node asked again which of its compose file's paths
+    are links, where it told of one: before a session's build waits for a
+    person over a link that may have been taken out of the tree since. The
+    node's word is kept as after any compose job (devapp.links_said), and a
+    node that does not answer in time leaves the list as it was. Whether
+    it answered. Of an instance built on one node and run on another, the
+    one it runs on is asked."""
+    if devapp.queue is None or not devapp.node_links(project, instance):
+        return False
+    nid = devapp._instance_node(project, instance)
+    cfg = devapp._config(project, instance)
+    if not nid or cfg is None:
+        return False
+    r = devapp.queue.compose_read(principal, nid, {"name": devapp._pname(project, instance), "files": {}, "dirs": [],
+                                                   "links": devapp.link_watch(project, cfg, instance)})
+    if r.get("error") or r.get("state") != "succeeded":
+        return False
+    for o in r.get("outputs") or []:
+        if o.get("kind") == "compose" and isinstance(o.get("links"), list):
+            if devapp.links_said(project, instance, o["links"], alone=not shipped(project, instance)):
+                devapp._bump()
+            return True
+    return False
+
+
 def last_line(text):
     """The last line of a job's output that says something: not a command
     echo, not compose's progress lines ("Container x Creating"), not a
@@ -1877,6 +1903,11 @@ def request(project, instance, action, req, *, me, principal, dial="", test_cmd=
     # their Allow acknowledges it, so the same file is asked about once.
     if sess and dial == "auto" and action == "rebuild":
         reach = devapp.unacked_risks(project, instance)
+        # ...and a link its node told of is asked about there again first:
+        # taken out of the tree since, it is off the list, and nobody is
+        # asked about a link that is not there any more.
+        if reach and links_fresh(project, instance, principal):
+            reach = devapp.unacked_risks(project, instance)
         if reach:
             dial = "ask"
             req = dict(req, why=("Its compose file asks for more than its own folder: " + "; ".join(reach[:4])

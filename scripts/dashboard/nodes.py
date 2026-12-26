@@ -7462,6 +7462,24 @@ def node_path_state(principal, node_id, paths):
     return {"paths": out}
 
 
+def compose_read(principal, node_id, spec, timeout=15):
+    """A compose job that only reads (nothing in its plan), run on its node
+    and waited for as run_wait waits for a command: {"state", "outputs"},
+    what the node said of what it was asked to look at, or {"error"}. A
+    read nobody asked to see: its record is dropped once it is in hand,
+    and one that did not come back is taken out of the queue."""
+    r = job_add(principal, {"node": node_id}, "compose", dict(spec, plan=[], probe=True))
+    if r.get("error"):
+        return {"error": r["error"]}
+    j = _await_job(r["job"], timeout, grace=5)
+    if j:
+        job_forget(r["job"])
+        return {"state": j["state"], "outputs": [o for o in (j.get("outputs") or []) if isinstance(o, dict)]}
+    why = _no_answer(r["job"], node_id, timeout)
+    job_cancel(principal, r["job"])
+    return {"error": why}
+
+
 def _no_answer(job_id, node_id, timeout):
     """Why a waited-on job did not come back, in the words that are true.
 

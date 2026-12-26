@@ -15,6 +15,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -25,6 +26,7 @@ sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
 import agentpkg  # noqa: E402
 import devapp  # noqa: E402
 import devactions  # noqa: E402
+import nodes  # noqa: E402
 import statefile  # noqa: E402
 
 AGENT = agentpkg.load("compose_links")
@@ -382,6 +384,92 @@ class TheResult(Kept):
         devapp.links_said("web", "main", [[self.data, "/etc", "system"]])
         self.done("failed", [{"kind": "compose", "steps_done": 0, "failed_at": "preparing"}])
         self.assertEqual(self.kept()["node_links"], {"run": {self.data: ["/etc", "system"]}})
+
+
+class AskedAgain(Kept):
+    """Before a session's build waits for a person over a link its node
+    told of, the node is asked again: the session may have taken the link
+    out of its tree since, and nobody is asked about one that is not there."""
+    class Queue:
+        def __init__(self, answer):
+            self.answer, self.asked = answer, []
+
+        def compose_read(self, principal, nid, spec, timeout=15):
+            self.asked.append((principal, nid, spec))
+            return self.answer
+
+    def fresh(self, answer, node="n1"):
+        q = self.Queue(answer)
+        for name, value in (("queue", q), ("_instance_node", lambda p, i: node), ("_config", lambda p, i=None, env_extra=None: self.cfg),
+                            ("_bump", lambda: None)):
+            p = mock.patch.object(devapp, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+        p = mock.patch.object(devactions, "shipped", lambda project, instance: False)
+        p.start()
+        self.addCleanup(p.stop)
+        return devactions.links_fresh("web", "main", "session:s1"), q
+
+    def test_a_link_taken_out_since_is_off_the_list_before_anybody_is_asked(self):
+        devapp.links_said("web", "main", [[self.data, "/etc", "system"]])
+        self.assertEqual(len(devapp.risks("web", self.cfg, "main")), 1)
+        got, q = self.fresh({"state": "succeeded", "outputs": [{"kind": "compose", "steps_done": 0, "links": []}]})
+        self.assertTrue(got)
+        self.assertEqual(devapp.risks("web", self.cfg, "main"), [], "nothing left to ask a person about")
+        principal, nid, spec = q.asked[0]
+        self.assertEqual((principal, nid, spec["files"], spec["dirs"]), ("session:s1", "n1", {}, []), "a read: nothing written, nothing made")
+        self.assertEqual(spec["links"]["paths"], [self.data])
+
+    def test_one_still_there_is_kept_as_the_node_says_it_leads_now(self):
+        devapp.links_said("web", "main", [[self.data, "/etc", "system"]])
+        got, _q = self.fresh({"state": "succeeded", "outputs": [{"kind": "compose", "steps_done": 0, "links": [[self.data, "/root", "system"]]}]})
+        self.assertTrue(got)
+        self.assertEqual(devapp.node_links("web", "main"), {self.data: ["/root", "system"]})
+
+    def test_a_node_that_does_not_answer_leaves_the_list_as_it_was(self):
+        devapp.links_said("web", "main", [[self.data, "/etc", "system"]])
+        for answer in ({"error": "box is not answering"}, {"state": "failed", "outputs": []}, {"state": "succeeded", "outputs": [{"kind": "compose"}]}):
+            got, _q = self.fresh(answer)
+            self.assertFalse(got, answer)
+            self.assertEqual(devapp.node_links("web", "main"), {self.data: ["/etc", "system"]})
+
+    def test_a_node_that_told_of_none_is_not_asked(self):
+        got, q = self.fresh({"state": "succeeded", "outputs": []})
+        self.assertEqual((got, q.asked), (False, []))
+
+
+class ARead(unittest.TestCase):
+    """nodes.compose_read: a compose job with nothing to run, waited for,
+    its record dropped once its answer is in hand."""
+    def setUp(self):
+        nodes.configure(state=tempfile.mkdtemp())
+        mint = nodes.enroll_mint("user:test", "box")
+        nodes.enroll(nodes.authenticate(mint["token"]), {"cpu": 2, "mem_mb": 4096, "arch": "x86_64", "system": "linux",
+                                                         "session": {"up": True, "user": "b"}}, "10.0.0.5", user="bb")
+        self.nid = mint["id"]
+
+    def test_the_node_is_handed_a_plan_of_nothing_and_its_word_comes_back(self):
+        seen = {}
+
+        def node():
+            j = nodes.job_next(self.nid, 10)
+            seen.update(type=j.get("type"), spec=j.get("spec"), id=j.get("id"))
+            nodes.job_result(self.nid, j["id"], "succeeded", 0, "", [{"kind": "compose", "steps_done": 0, "links": [["/w/data", "/etc", "system"]]}])
+        t = threading.Thread(target=node)
+        t.start()
+        got = nodes.compose_read("user:test", self.nid, {"name": "web", "files": {}, "dirs": [], "links": {"paths": ["/w/data"]},
+                                                         "plan": [{"name": "starting", "argv": ["docker", "compose", "up"]}]})
+        t.join(10)
+        self.assertEqual(got, {"state": "succeeded", "outputs": [{"kind": "compose", "steps_done": 0, "links": [["/w/data", "/etc", "system"]]}]})
+        self.assertEqual((seen["type"], seen["spec"]["plan"], seen["spec"]["links"]), ("compose", [], {"paths": ["/w/data"]}),
+                         "whatever plan it was handed, the job has none: a read starts nothing")
+        self.assertIsNone(nodes.job(seen["id"]), "a read nobody asked to see leaves no record")
+
+    def test_a_node_that_does_not_take_it_is_said_and_the_job_taken_back(self):
+        got = nodes.compose_read("user:test", self.nid, {"name": "web", "files": {}, "dirs": []}, timeout=1)
+        self.assertIn("error", got)
+        states = [r["state"] for r in nodes._rows("SELECT state FROM jobs", ())]
+        self.assertNotIn("queued", states, "nothing left in the queue for the node to run later")
 
 
 if __name__ == "__main__":
