@@ -108,6 +108,36 @@ def house_rules(project, rel, told=()):
         return "", []
 
 
+def where(path, project, env):
+    """(repository, the path in it) for a file a session edited: "" and the
+    path under its own tree for its own repository, and for a file in
+    another repository of its space that repository and the path there, so
+    it is judged by THAT repository's rules: matched against this one's, by
+    its whole path, it fired neither's.
+
+    Recorded relative to a tree, so the same file in two worktrees is one
+    name, and the whole point is comparing across them. Another repository
+    is found by its own folder and by this session's worktree of it: only
+    the first was looked for, so a session whose trees are worktrees (every
+    one but its space's owner's first) had an edit there filed under its own
+    repository by an absolute path, which no rule of either matched and no
+    other session's note could meet."""
+    root = (env.get("AERIE_TREE") or "").rstrip("/")
+    rel = os.path.relpath(path, root) if root and (path == root or path.startswith(root + "/")) else path
+    ws = (env.get("WORKSPACE") or "/workspace").rstrip("/")
+    wts = (env.get("AERIE_WORKTREES") or f"{ws}/.worktrees").rstrip("/")
+    for d in (env.get("AERIE_WORKS") or "").split():
+        if not d or d == project:
+            continue
+        if path.startswith(f"{ws}/{d}/"):
+            return d, path[len(ws) + len(d) + 2:]
+        top = f"{wts}/{d}/"
+        if path.startswith(top) and "/" in path[len(top):]:
+            # .worktrees/REPO/FOLDER/the/file: any session's worktree of it.
+            return d, path[len(top):].split("/", 1)[1]
+    return "", rel
+
+
 def main():
     project, session = (sys.argv[1:3] + ["", ""])[:2]
     try:
@@ -120,19 +150,7 @@ def main():
         return
 
     here = os.path.dirname(os.path.abspath(__file__))
-    # Recorded relative to the tree, so the same file in two worktrees is one
-    # name, and the whole point is comparing across them.
-    root = os.environ.get("AERIE_TREE") or ""
-    rel = os.path.relpath(path, root) if root and path.startswith(root) else path
-    # A file in another repository of the session's space is judged by
-    # THAT repository's rules, against its path there: matched against
-    # this one's, by its whole path, it fired neither's.
-    repo = ""
-    ws = os.environ.get("WORKSPACE", "/workspace").rstrip("/")
-    for d in (os.environ.get("AERIE_WORKS") or "").split():
-        if d and d != project and path.startswith(f"{ws}/{d}/"):
-            repo, rel = d, path[len(ws) + len(d) + 2:]
-            break
+    repo, rel = where(path, project, os.environ)
     symbol = symbol_for(path, spec.get("old_string"))
     rulehook = hooklib()
     if rulehook.on_node():
