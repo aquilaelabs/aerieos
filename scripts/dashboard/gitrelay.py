@@ -459,7 +459,7 @@ def _lfs(root):
 
 # ---- the verbs --------------------------------------------------------------
 
-def run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=True):
+def run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=True, only=None):
     """{code, out, err, apply?} for one relayed verb, or {error} when it
     was refused before any git ran. A push is read for secrets first
     (pushscan): `scan` True holds one with findings ({held: [...]},
@@ -468,10 +468,13 @@ def run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=Tru
     whose own token is asked first. `token_why`: what keeps the
     person's token from being used now (gitcreds.usable), refused after the
     address's own refusals where the remote would need one (https).
-    `workflows` False refuses a push that changes a CI workflow file."""
+    `workflows` False refuses a push that changes a CI workflow file.
+    A held answer says what was read as `read` ({ref: commit}); `only`
+    given back with the approved push refuses it where any of those has
+    moved since, so what goes is what a person was shown."""
     try:
         return _run(project, cwd, verb, [str(a) for a in args], scan=scan, uid=uid, token_why=token_why,
-                    workflows=workflows)
+                    workflows=workflows, only=only)
     except Refused as e:
         return {"error": str(e)}
 
@@ -598,35 +601,114 @@ def bad_args(args):
     return ""
 
 
-def _push_ranges(d, name, pos, head_ref, branch, tree_refs):
-    """(base, src) for each branch a push writes: what it sends, against the
-    remote's copy of that branch as this tree last saw it, else the remote's
-    main, else nothing (git's empty tree)."""
+# Where the remote's own tips are fetched for a push's guards: outside what
+# the tree and the copy carry between them (_wanted), so never written back.
+BASE_NS = "refs/aerie-base"
+# The most refs one push's guards read; a push of more is named in parts.
+MAX_PUSHED = 200
+# The most commits of a push whose own added lines are read, the newest.
+HISTORY_READ = 500
+
+
+def _commit(d, rev):
+    """The commit `rev` names in the controller's copy, or "": a branch, a
+    tag, an id or any expression git takes."""
+    got = _git(d, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", timeout=30)
+    oid = got["out"].strip()
+    return oid if got["code"] == 0 and OID.fullmatch(oid) else ""
+
+
+def _pushed(d, flags, pos, head_ref, branch):
+    """[(source commit, destination ref)] for what a push writes, each
+    source resolved in the controller's copy. A source is whatever git
+    takes there (a branch, a tag, an id, work~0): one this could not turn
+    into a commit used to be passed over, and a push so written went out
+    with nothing of it read. It is refused now."""
+    out = []
+    if {"--delete", "-d"} & set(flags):
+        return out                                           # takes branches away and sends nothing
     specs = [a for a in pos[1:]]
-    pairs = []
     for s in specs:
-        s = s[1:] if s.startswith("+") else s
-        src, sep, dst = s.partition(":")
+        src, sep, dst = s.removeprefix("+").partition(":")
         if sep and not src:
-            continue
-        src_ref = head_ref if src in ("", "HEAD") else (src if src.startswith("refs/") else f"refs/heads/{src}")
-        dest = (dst if sep else src).removeprefix("refs/heads/")
-        pairs.append((src_ref, head_ref.removeprefix("refs/heads/") if dest in ("", "HEAD") else dest))
-    if not specs:
-        pairs.append((head_ref, branch))
+            continue                                         # ":name" takes a branch away and sends nothing
+        src = src or "HEAD"
+        dst = dst if sep and dst not in ("", "HEAD") else src
+        if dst == "HEAD":
+            dst = head_ref
+        if not dst.startswith("refs/"):
+            dst = f"refs/heads/{dst}"
+        oid = _commit(d, src)
+        if not oid:
+            raise Refused(f"aerie git push: '{src}' names no commit in this repository, so what it would send cannot be read")
+        if not ref_ok(dst):
+            raise Refused(f"aerie git push: '{dst.removeprefix('refs/heads/')}' is not a branch to push to: say it by name, "
+                          "as in SOURCE:BRANCH")
+        out.append((oid, dst))
+    if not specs and "--all" in flags:
+        heads = _git(d, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", timeout=60)
+        for line in heads["out"].splitlines():
+            oid, _, ref = line.partition(" ")
+            if OID.fullmatch(oid) and ref_ok(ref):
+                out.append((oid, ref))
+    elif not specs:
+        oid = _commit(d, "HEAD")
+        if oid and branch:
+            out.append((oid, f"refs/heads/{branch}"))
+    if {"--tags", "--follow-tags"} & set(flags):
+        tags = _git(d, "for-each-ref", "--format=%(refname)", "refs/tags", timeout=60)
+        for ref in tags["out"].splitlines():
+            oid = _commit(d, ref) if ref_ok(ref) else ""
+            if oid:
+                out.append((oid, ref))
+    if len(out) > MAX_PUSHED:
+        raise Refused(f"aerie git push: this would write {len(out)} branches and tags, more than is read before one "
+                      f"push ({MAX_PUSHED}): push them by name, some at a time")
+    return out
+
+
+def _push_ranges(d, name, pushed):
+    """(base, src) for each ref a push writes (`pushed`, from _pushed): what it sends, against what
+    the remote holds there now, as the remote itself says (ls-remote), else
+    the remote's main, else nothing (git's empty tree).
+
+    Nothing of it is read from the tree. The base was the tree's own
+    remote-tracking ref, a plain file a session writes: set to the commit
+    being pushed, it made the range empty, and with no range nothing was
+    read, so a push went out past the hold for what looks like a secret and
+    past a space that keeps sessions from changing its CI workflows. A base
+    the remote names that this copy does not have yet is fetched into a
+    place of the guards' own; one that cannot be had refuses the push, and
+    so does a remote that will not say what it holds: a push whose range
+    cannot be made is not passed unread."""
+    if not pushed:
+        return []
+    # ...its default branch, as it names it itself, then the two usual names.
+    mains = ("HEAD", "refs/heads/main", "refs/heads/master")
+    there = _git(d, "ls-remote", name, *sorted({ref for _, ref in pushed} | set(mains)), timeout=60)
+    if there["code"] != 0:
+        raise Refused(f"aerie git push: {name} did not say what it holds, so what this push would add to it cannot be read: "
+                      + (there["err"].strip().splitlines() or ["git ls-remote failed"])[-1][:200])
+    have = dict(reversed(line.split("\t", 1)) for line in there["out"].splitlines() if "\t" in line)
     empty, out = "", []
-    for src_ref, dest in pairs:
-        src = tree_refs.get(src_ref) or (src_ref if OID.fullmatch(src_ref) else "")
-        if not src:
-            continue
-        base = (tree_refs.get(f"refs/remotes/{name}/{dest}") or tree_refs.get(f"refs/remotes/{name}/main")
-                or tree_refs.get(f"refs/remotes/{name}/master") or "")
+    for n, (src, ref) in enumerate(pushed):
+        at = next((r for r in (ref, *mains) if OID.fullmatch(have.get(r, ""))), "")
+        base = have.get(at, "")
+        if base and not _commit(d, base):
+            # The remote's, and not here yet (somebody else's push): fetched
+            # by its name into the guards' own place, never the tree's.
+            _git(d, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", name, f"+{at}:{BASE_NS}/{n}", timeout=TIMEOUT)
+            if not _commit(d, base):
+                raise Refused(f"aerie git push: what {name} holds at {'its default branch' if at == 'HEAD' else at.removeprefix('refs/heads/')} could not be read "
+                              "here, so what this push would add to it cannot be told: aerie git fetch, then push again")
         if not base:
             if not empty:
                 e = _git(d, "hash-object", "-t", "tree", "/dev/null", timeout=30)
                 empty = e["out"].strip() if e["code"] == 0 else ""
+            if not empty:
+                raise Refused("aerie git push: git could not name its empty tree, so a first push cannot be read")
             base = empty
-        if base and base != src:
+        if base != src:
             out.append((base, src))
     return out
 
@@ -636,32 +718,46 @@ def _push_ranges(d, name, pos, head_ref, branch, tree_refs):
 WORKFLOW_PATHS = (".github/workflows/", ".gitea/workflows/", ".forgejo/workflows/", ".gitlab-ci.yml")
 
 
-def _workflow_files(d, name, pos, head_ref, branch, tree_refs):
+def _workflow_files(d, ranges):
     """The CI workflow files a push would change, read in the shadow
-    repository; a diff git cannot make counts as none."""
+    repository over the ranges _push_ranges made. A diff git cannot make
+    refuses the push: counted as none, it let the push through unread."""
     hit = []
-    for base, src in _push_ranges(d, name, pos, head_ref, branch, tree_refs):
+    for base, src in ranges:
         r = _git(d, "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", base, src, timeout=120)
-        if r["code"] == 0:
-            hit += [f for f in r["out"].splitlines() if f.startswith(WORKFLOW_PATHS[:3]) or f == WORKFLOW_PATHS[3]]
+        if r["code"] != 0:
+            raise Refused("aerie git push: what this push changes could not be listed, so whether it changes CI workflow "
+                          "files cannot be told: " + (r["err"].strip().splitlines() or ["git diff failed"])[-1][:200])
+        hit += [f for f in r["out"].splitlines() if f.startswith(WORKFLOW_PATHS[:3]) or f == WORKFLOW_PATHS[3]]
     return sorted(set(hit))
 
 
-def _scan(d, project, name, pos, head_ref, branch, tree_refs):
+def _scan(d, project, ranges):
     """The findings a push would send that nobody has okayed (pushscan): the
-    added lines of each branch it writes, against the remote's copy of that
-    branch as this tree last saw it, else the remote's main, else nothing.
-    Read in the shadow repository, so nothing the tree's config names runs;
-    a diff git cannot make counts as nothing to flag, said in the log. A
-    line okayed before is not counted toward the most that is read, so a
-    list that stops there (pushscan.capped) is all lines nobody has read."""
+    added lines of each ref it writes, over the ranges _push_ranges made
+    (against what the remote holds there now, else its main, else nothing).
+    Read in the shadow repository, so nothing the tree's config names runs.
+    A diff git cannot make refuses the push: counted as nothing to flag, it
+    let the push through unread. A line okayed before is not counted toward
+    the most that is read, so a list that stops there (pushscan.capped) is
+    all lines nobody has read."""
     found, known = [], pushscan.okayed(project)
-    for base, src in _push_ranges(d, name, pos, head_ref, branch, tree_refs):
+    for base, src in ranges:
         r = _git(d, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0",
                  "--diff-filter=AM", base, src, timeout=120)
         if r["code"] != 0:
-            continue
+            raise Refused("aerie git push: what this push adds could not be read before it goes: "
+                          + (r["err"].strip().splitlines() or ["git diff failed"])[-1][:200])
         found += pushscan.scan(r["out"][:20_000_000], known)
+        # ...and each commit's own added lines: the two ends alone do not
+        # show a line one commit of the push added and a later one took out,
+        # which goes to the remote in its history all the same. The newest
+        # of them, to a count; where git cannot say in time the ends stand.
+        each = _git(d, "log", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0", "--diff-filter=AM",
+                    "--format=", "-p", f"--max-count={HISTORY_READ}", src, *(["--not", base] if _commit(d, base) else []),
+                    timeout=120)
+        if each["code"] == 0:
+            found += pushscan.scan(each["out"][:20_000_000], known)
     seen, uniq = set(), []
     for f in found:
         if f["key"] not in seen:
@@ -670,7 +766,7 @@ def _scan(d, project, name, pos, head_ref, branch, tree_refs):
     return pushscan.fresh(project, uniq)[:pushscan.MAX_FINDINGS]
 
 
-def _run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=True):
+def _run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=True, only=None):
     if verb not in VERBS:
         raise Refused(f"aerie git takes {', '.join(VERBS)} or policy; plain git does everything else")
     why = bad_args(args)
@@ -725,19 +821,29 @@ def _run(project, cwd, verb, args, scan=True, uid="", token_why="", workflows=Tr
         net = [f for f in flags if f not in PULL_ONLY]
         if verb == "ls-remote":
             return _git(d, "ls-remote", *net, name, *pos[1:])
+        # What the push would add to the remote, worked out once for both
+        # guards from the remote's own word and the controller's copy.
+        pushed = _pushed(d, flags, pos, head_ref, branch) if verb == "push" and (scan or not workflows or only is not None) else []
+        read = {ref: oid for oid, ref in pushed}
+        if only is not None and read != {str(k): str(v) for k, v in only.items()}:
+            # Approved for the commits a person was shown, and the branch
+            # has moved since: what would go now is something nobody read.
+            raise Refused("aerie git push: what this push would send has changed since it was read and approved; "
+                          "push again and it is read again")
+        ranges = _push_ranges(d, name, pushed) if scan or not workflows else []
         if verb == "push" and not workflows:
-            changed = _workflow_files(d, name, pos, head_ref, branch, tree_refs)
+            changed = _workflow_files(d, ranges)
             if changed:
                 raise Refused(f"this push changes CI workflow files ({', '.join(changed[:4])}), and this space "
                               "does not let a session change them (Permissions, On the git host: Change CI "
                               "workflow files); push without them, or ask its owner to turn it on")
         if verb == "push" and scan:
             # Read before it goes: what nobody has okayed holds it.
-            found = _scan(d, project, name, pos, head_ref, branch, tree_refs)
+            found = _scan(d, project, ranges)
             if scan == "only":
-                return {"held": found}
+                return {"held": found, "read": read}
             if found:
-                return {"code": 1, "out": "", "err": "", "held": found}
+                return {"code": 1, "out": "", "err": "", "held": found, "read": read}
         if verb == "push" and len(pos) <= 1 and branch and not _last(cfg, f"branch.{branch}.merge") \
                 and not any(f in net for f in ("--all", "--tags", "--delete", "-d")):
             # A branch never pushed: its first push names it and sets its

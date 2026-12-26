@@ -1048,11 +1048,13 @@ def _owner_ask(kind, why, hint, project, cmd, to_uid, to_name, asker_name="", ex
                   extra=extra() if callable(extra) else extra)
 
 
-def ask_push(project, cwd, args, findings, asker_uid="", asker_name="", asker_admin=False):
+def ask_push(project, cwd, args, findings, asker_uid="", asker_name="", asker_admin=False, read=None):
     """A session's push held for a person: the lines pushscan
     flagged, in a box on the bell, for the account whose session pushes
     (and any administrator). Approve runs the push on the controller
-    (pusher) and okays those lines; Deny drops it. Returns the request."""
+    (pusher) and okays those lines; Deny drops it. Returns the request.
+    `read` is what was read, {ref: commit}: kept with the ask, so the
+    approved push is of those commits and of no later ones."""
     import pushscan                                       # noqa: PLC0415
     if not findings:
         return {"error": "nothing to ask about"}
@@ -1065,7 +1067,9 @@ def ask_push(project, cwd, args, findings, asker_uid="", asker_name="", asker_ad
     to_name = f"{asker_name or 'you'} (your own account)" if asker_uid else "the administrators"
     return _queue("push", why, ["git", "push", *[str(a) for a in args]], "", "", project, agents.SESSION_WORD, to, to_name,
                   asker_name, extra={"cwd": str(cwd), "args": [str(a) for a in args],
-                                     "findings": findings, "detail": pushscan.block(findings, limit=len(findings))})
+                                     "findings": findings, "detail": pushscan.block(findings, limit=len(findings)),
+                                     **({"read": {str(k)[:300]: str(v)[:64] for k, v in list(read.items())[:400]}}
+                                        if isinstance(read, dict) else {})})
 
 
 def ask_root(why, argv, nid, node_name, project, sandbox, by=agents.SESSION_WORD,

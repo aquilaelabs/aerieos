@@ -5499,9 +5499,13 @@ def _push_approved(rec, by):
     to = str(rec.get("to") or "")
     # Approved for its flagged lines, not for its workflow files.
     project = rec.get("project") or ""
+    # ...and for the commits that were read: a branch that moved between the
+    # hold and the Approve is refused, since what would go nobody was shown.
+    # (An ask kept by a build before this one names none, and goes as it did.)
     return gitrelay.run(project, rec.get("cwd") or str(WORKSPACE / project),
                         "push", rec.get("args") or [], scan=False, uid=to if to.startswith("u_") else "",
-                        workflows=forgeaccess.override(project).get("workflows") != "deny")
+                        workflows=forgeaccess.override(project).get("workflows") != "deny",
+                        only=rec.get("read") if isinstance(rec.get("read"), dict) else None)
 
 
 # ---- a session's hooks, from a node -------------------------------------------

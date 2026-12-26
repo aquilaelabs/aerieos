@@ -386,7 +386,7 @@ def run(me, req, project):
             # the push waits on a person, who reads them on the bell. The
             # node's bb waits on the ask the way aerie root run does, and the
             # push runs here when they approve, its apply handed back then.
-            a = phone.ask_push(project, str(cwd), argv[2:], r["held"],
+            a = phone.ask_push(project, str(cwd), argv[2:], r["held"], read=r.get("read"),
                                # The person, by their account's name: a session's own
                                # reads session:SPACE, which told the session nothing.
                                asker_uid=users.whose(me), asker_name=(users.account_of(me) or {}).get("name") or me.get("name") or "",
