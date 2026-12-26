@@ -822,12 +822,12 @@ fun ProfileScreen(store: Store) {
         }
     }
     }
-    // The account's conversations with Claude, on every project it has
+    // The account's conversations with its agents, on every project it has
     // them, newest first: the Profile tab's list, with the two things a
     // phone does with one.
     if (pf.value != null) item {
         SectionHead("Conversations")
-        if (logs.isEmpty()) Column(Modifier.padding(horizontal = 16.dp)) { Dim("none yet: a Claude session of yours writes one as it goes") }
+        if (logs.isEmpty()) Column(Modifier.padding(horizontal = 16.dp)) { Dim("none yet: a session of yours writes one as it goes") }
     }
     items(logs) { r -> LogRow(api, r, showProject = true) }
     }
@@ -906,7 +906,7 @@ fun MoreScreen(store: Store, isAdmin: Boolean, nav: NavHostController, onSignOut
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Tell me when Claude can take a message")
+                Text("Tell me when the agent can take a message")
                 Dim("a note, naming the space, when a session of yours is waiting on you: " +
                     "at once where the space's During-a-test-run setting interrupts a run, " +
                     "and when its tests finish where it waits for them")

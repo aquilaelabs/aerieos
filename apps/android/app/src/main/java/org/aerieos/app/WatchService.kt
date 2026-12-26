@@ -184,7 +184,7 @@ object Watch {
                        else task
             nm.notify(note, NotificationCompat.Builder(context, App.CH_NOTE)
                 .setSmallIcon(R.drawable.ic_stat_bb)
-                .setContentTitle(from + "${p.str("label").ifBlank { project }}: ${agentOf[project] ?: "Claude"} is waiting on you")
+                .setContentTitle(from + "${p.str("label").ifBlank { project }}: ${agentOf[project] ?: "Your agent"} is waiting on you")
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(openApp(context, "project/$project"))

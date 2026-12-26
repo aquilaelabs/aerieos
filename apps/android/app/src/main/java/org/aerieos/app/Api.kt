@@ -192,7 +192,7 @@ class Api(val base: String, private val user: String, private val password: Stri
         post("/api/devapp", json("project" to project, "instance" to instance, "action" to action))
     suspend fun tests(project: String) = get("/api/tests?project=${enc(project)}")
     suspend fun jobs() = get("/api/v1/jobs")
-    // A message into the account's own Claude session: the one thing a
+    // A message into the account's own session: the one thing a
     // phone cannot do without a terminal, and the server narrows it to the
     // caller's own conversation, control characters stripped.
     suspend fun say(session: String, node: String, text: String) =
