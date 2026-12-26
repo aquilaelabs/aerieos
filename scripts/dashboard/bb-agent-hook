@@ -648,6 +648,29 @@ def closed(command):
             f"echo {shlex.quote(GUARD_GONE)} >&2; exit 2; fi; exit $r")
 
 
+def closed_for(agent, command):
+    """The same for an agent whose hooks file this script writes: its hook
+    before a tool, refusing in that agent's own answer when this script
+    itself cannot be run. Each of them called it bare, and a hook that
+    could not start is one an agent passes over, so with the tools gone
+    from under a running session (a bundle moved, a store unmounted) its
+    every tool call ran with no gate. The answer is the one its own
+    refusals take: exit 2 and the reason, a decision on its output, or
+    the object its adapter's refusal is written as. An agent whose
+    adapter has no word for a refusal before a tool is called as it was."""
+    proto, pack = protocol(agent), adapter(agent) or {}
+    if proto == "exit":
+        return closed(command)
+    if proto == "decision":
+        said = {"permissionDecision": "deny", "permissionDecisionReason": GUARD_GONE}
+    else:
+        if "refuse" not in (((pack.get("hooks") or {}).get("answers") or {}).get("pre") or {}):
+            return command
+        said = _answer(pack, "pre", "refuse", reason=GUARD_GONE)
+    return (f"{command}; r=$?; if [ $r -eq 126 ] || [ $r -eq 127 ]; then "
+            f"printf '%s\\n' {shlex.quote(json.dumps(said))}; exit 0; fi; exit $r")
+
+
 def claude_settings(proj, who, where):
     """Claude Code's `hooks` settings from the same list, each command under
     `where` (bb-tty's directory by the name that outlives a bundle): one
@@ -727,10 +750,12 @@ def _fill(t, subs):
     return t
 
 
-def hooks_document(layout, evs, cmd, was=None):
+def hooks_document(layout, evs, cmd, was=None, shut=None):
     """The hooks file as a layout says it: every event this agent raises
     calling this script, in a file started afresh or, where the layout
-    keeps what is there, in the one read before (`was`)."""
+    keeps what is there, in the one read before (`was`). `shut` makes the
+    command before a tool one that refuses when this script cannot be run
+    (closed_for)."""
     doc = dict(was) if layout.get("keep") and isinstance(was, dict) else {}
     doc.update(layout.get("with") or {})
     cur, under = doc, list(layout.get("under") or ["hooks"])
@@ -746,7 +771,8 @@ def hooks_document(layout, evs, cmd, was=None):
         events = {name: [e for e in entries if not ours(e)] if isinstance(entries, list) else entries
                   for name, entries in cur[under[-1]].items()}
     for name, ev, seconds in evs:
-        hook = _fill(layout.get("handler") or {}, {"{command}": f"{cmd} {ev}", "{seconds}": seconds})
+        command = shut(f"{cmd} {ev}") if shut and ev == "pre" else f"{cmd} {ev}"
+        hook = _fill(layout.get("handler") or {}, {"{command}": command, "{seconds}": seconds})
         entry = _fill((layout.get("entries") or {}).get(ev) or layout.get("entry") or ["{handler}"], {"{handler}": hook})
         events[name] = (events[name] + entry) if isinstance(events.get(name), list) and isinstance(entry, list) else entry
     cur[under[-1]] = events
@@ -935,7 +961,7 @@ def pack_hooks(agent, home, cmd):
                 was = json.load(f)
         except (OSError, ValueError):
             was = None
-    doc = hooks_document(layout, agent_events(agent), cmd, was)
+    doc = hooks_document(layout, agent_events(agent), cmd, was, shut=lambda command: closed_for(agent, command))
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     tmp = path + ".new"
     with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:

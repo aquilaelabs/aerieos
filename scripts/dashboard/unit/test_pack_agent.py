@@ -218,7 +218,10 @@ class OnTheNode(unittest.TestCase):
         path = self.h.pack_hooks("kite", home, "/b/bb-agent-hook kite")
         self.assertEqual(path, os.path.join(os.path.realpath(home), ".kite", "hooks", "guards.json"))
         doc = json.loads(Path(path).read_text())
-        self.assertEqual(doc["hooks"]["PreToolUse"], [{"hooks": [{"type": "command", "command": "/b/bb-agent-hook kite pre", "timeout": 120}]}])
+        self.assertEqual(doc["hooks"]["PreToolUse"], [{"hooks": [{"type": "command", "timeout": 120,
+                                                                  "command": self.h.closed("/b/bb-agent-hook kite pre")}]}])
+        self.assertEqual(doc["hooks"]["Stop"], [{"hooks": [{"type": "command", "command": "/b/bb-agent-hook kite stop", "timeout": 3600}]}],
+                         "the hook before a tool alone is the one that refuses")
         self.assertEqual(self.h.protocol("kite"), "exit", "a refusal is exit 2 and the reason on stderr")
         flat = copy.deepcopy(KITE)
         flat["agent"]["hooks"]["shape"] = "flat"
@@ -227,6 +230,36 @@ class OnTheNode(unittest.TestCase):
         self.assertEqual(doc["version"], 1)
         self.assertEqual(doc["hooks"]["Stop"], [{"type": "command", "bash": "/b/h kite stop", "timeoutSec": 3600}])
         self.assertEqual(self.h.protocol("kite"), "decision", "a flat file's agent reads a refusal as a decision on stdout")
+
+    def ran(self, command):
+        got = subprocess.run(["sh", "-c", command], capture_output=True, text=True, check=False)
+        return got.returncode, got.stdout, got.stderr
+
+    def test_its_hook_before_a_tool_refuses_when_the_hook_itself_cannot_be_run(self):
+        # The tools gone from under a running session (a bundle moved, a
+        # store unmounted): an agent passes over a hook that could not
+        # start, so each of them ran its every tool call with no gate.
+        home, gone = os.environ["HOME"], os.path.join(self.d, "gone", "bb-agent-hook")
+        doc = json.loads(Path(self.h.pack_hooks("kite", home, f"{gone} kite")).read_text())
+        code, out, err = self.ran(doc["hooks"]["PreToolUse"][0]["hooks"][0]["command"])
+        self.assertEqual((code, out, err.strip().splitlines()[-1]), (2, "", self.h.GUARD_GONE), "exit 2 and the reason, as its refusals are")
+        flat = copy.deepcopy(KITE)
+        flat["agent"]["hooks"]["shape"] = "flat"
+        self.write(flat)
+        doc = json.loads(Path(self.h.pack_hooks("kite", home, f"{gone} kite")).read_text())
+        code, out, _err = self.ran(doc["hooks"]["PreToolUse"][0]["bash"])
+        self.assertEqual((code, json.loads(out)), (0, {"permissionDecision": "deny", "permissionDecisionReason": self.h.GUARD_GONE}),
+                         "a decision on its output, as its refusals are")
+
+    def test_a_hook_that_runs_answers_for_itself_whatever_it_says(self):
+        home, there = os.environ["HOME"], os.path.join(self.d, "there")
+        Path(there).write_text("#!/bin/sh\necho \"said by $1 at $2\"; echo why >&2; exit 3\n")
+        os.chmod(there, 0o755)
+        doc = json.loads(Path(self.h.pack_hooks("kite", home, f"{there} kite")).read_text())
+        self.assertEqual(self.ran(doc["hooks"]["PreToolUse"][0]["hooks"][0]["command"]), (3, "said by kite at pre\n", "why\n"))
+        os.chmod(there, 0o644)
+        code, _out, err = self.ran(doc["hooks"]["PreToolUse"][0]["hooks"][0]["command"])
+        self.assertEqual((code, err.strip().splitlines()[-1]), (2, self.h.GUARD_GONE), "one it may not run is one that is not there")
 
     def test_the_product_s_word_in_its_name_is_the_one_a_home_has_it_by(self):
         named = with_agent(hooks={**KITE["agent"]["hooks"], "file": ".kite/hooks/{slug}.json"})
@@ -524,7 +557,13 @@ class AnsweredInJson(unittest.TestCase):
         self.assertEqual(self.h.pack_hooks("gemini", self.home, "/b/h gemini"), os.path.realpath(path))
         doc = json.loads(Path(path).read_text())
         self.assertEqual(doc["mine"], {"Stop": [{"type": "command", "command": "./bell.sh"}]})
-        self.assertEqual(doc["aerieos"]["PreToolUse"], [{"matcher": "*", "hooks": [{"type": "command", "command": "/b/h gemini pre", "timeout": 120}]}])
+        self.assertEqual(doc["aerieos"]["PreToolUse"], [{"matcher": "*", "hooks": [{"type": "command", "timeout": 120,
+                                                                                    "command": self.h.closed_for("gemini", "/b/h gemini pre")}]}])
+        # ...which refuses in its own words when the hook cannot be run.
+        got = subprocess.run(["sh", "-c", doc["aerieos"]["PreToolUse"][0]["hooks"][0]["command"]], capture_output=True, text=True, check=False)
+        self.assertEqual((got.returncode, json.loads(got.stdout)),
+                         (0, self.h._answer(self.h.adapter("gemini"), "pre", "refuse", reason=self.h.GUARD_GONE)))
+        self.assertIn(self.h.GUARD_GONE, got.stdout)
         self.assertEqual(doc["aerieos"]["PreInvocation"], [{"type": "command", "command": "/b/h gemini prompt", "timeout": 900}])
         self.assertEqual(doc["aerieos"]["Stop"], [{"type": "command", "command": "/b/h gemini stop", "timeout": 3600}])
         self.assertEqual(doc["aerieos"]["SessionStart"], [{"type": "command", "command": "/b/h gemini start", "timeout": 30}])
@@ -685,7 +724,7 @@ class AProtocolNobodyHasMet(unittest.TestCase):
         self.h.pack_hooks("otter", self.home, "/b/h otter")
         doc = json.loads(Path(path).read_text())
         self.assertEqual((doc["theme"], doc["schema"], doc["agent"]["model"]), ("dark", 3, "o1"))
-        self.assertEqual(doc["agent"]["hooks"], {"before_tool": {"do": [{"run": "/b/h otter pre", "limit": 120}]},
+        self.assertEqual(doc["agent"]["hooks"], {"before_tool": {"do": [{"run": self.h.closed_for("otter", "/b/h otter pre"), "limit": 120}]},
                                                  "on_message": {"do": [{"run": "/b/h otter prompt", "limit": 900}]},
                                                  "on_done": {"do": [{"run": "/b/h otter stop", "limit": 3600}]}})
 
