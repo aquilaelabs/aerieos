@@ -44,6 +44,7 @@
 - A container a session built could bind its node's toolchain store, its caches or another container's data with nobody asked, where the node keeps those outside its system folders (under a data share): a bind of one of AerieOS's own stores is listed for a person now, as a system folder is (16a7913)
 - A tab that opened a running agent's session on a node whose tools were damaged was told the session's name was invalid; it says the tools are gone or damaged, and that an open session goes on (1e50404)
 - One account's sessions in two spaces could reach each other's terminals on a node: from a session of one space, a line could be written to the same person's terminal in another space, and what was typed there read. A session's view has terminals of its own now, and no other terminal of the node is in it (db938c3)
+- A Gemini session on a space of several repositories ran its commands in another repository's tree (its CLI takes the first of its folders by name). Gemini's pack in the catalog now gives it the session's own tree alone, which an install takes with the catalog's next refresh: Gemini asks before it reads or runs anything in the space's other repositories (82e676e)
 
 ### Upgrading
 
