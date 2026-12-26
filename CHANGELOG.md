@@ -37,10 +37,16 @@
 - A space's git access could be lost if the controller stopped at the wrong moment: its credential file was cut to nothing before it was written again (f9d87a3)
 - Four fields that take a sentence (what a release's file is for, a split roadmap item's title, a changelog's first line, an app's one line) were one-line inputs that showed about thirty characters of it on a phone; each wraps and grows now (58baebe)
 - The Users page offered an account that manages accounts every role's box and refused at Save the ones it may not give; a role that is not the viewer's to give is a dead box now, with what it holds and who gives it on the line under its row (cf137c4)
+- A folder of a space's tree that a session had made a link into its node's own system, or into another space's files, was bound into the space's container with nobody asked: the controller never has such a link to look at. The node now follows every path a compose file binds or reads before it builds or starts anything, stops at a link nobody has said yes to, and the container's row lists it for a person (fe054e2)
+- A session's token stood for a moment in the command line of the tmux client that made its terminal on a node, where a job on that node could read it; it is no longer among those words (15c784f)
+- Codex, Copilot, Grok and Gemini ran a tool call with no gate when AerieOS's hook program was gone from under a running session (a bundle moved, a store unmounted); each is refused now with the reason, as Claude Code and OpenCode were (214e4d7)
+- A startup hook was checked against its approval and then run by its name, so a file changed between the two could run unapproved, as root for a root hook; a start now runs a copy of what was approved, kept where only root writes (64489b5)
 
 ### Upgrading
 
 - A node's journal and auth.log may hold session tokens from terminals opened before this release. One is dead once its account's last session on that space has ended; ending the sessions still running there, or changing the account's password, ends the rest (1fb1e30)
+- A container whose compose file binds or reads a path through a link that leads into its node's own system or another space's files, where the link was made by an account other than root, stops at its next build or start until a person presses Build or Rebuild on its row, where the link is now listed. A link only root made is not asked about (fe054e2)
+- A startup hook of your own in config/startup.d runs from a copy the start makes of it: one that finds other files by its own location (dirname of itself) must name the folder instead (64489b5)
 
 ## 0.9.0-dev.7862: 2026-12-25
 
