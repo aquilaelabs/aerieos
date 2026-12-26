@@ -13097,6 +13097,11 @@ class Handler(BaseHTTPRequestHandler):
             target = (users.load().get("users") or {}).get(field(req, "name"))
             if not target:
                 return self._json({"error": f"no account called {field(req, 'name')}"}, 400)
+            # Whose account it is, asked as of every other change to one:
+            # the owner's, an administrator's and one that holds more than
+            # the asker are not signed out by somebody who is none of them.
+            if (why := users._verb_refused("device-signout", req, me)):
+                return self._json({"error": why}, 403)
             return self._result(devices.revoke({"name": field(req, "name"), **target}, field(req, "device"),
                                                by=me.get("name", "")))
         return self._result(users.verb(act, req, lambda: set(project_names(me)),
@@ -13144,10 +13149,20 @@ class Handler(BaseHTTPRequestHandler):
             if not users.is_admin(me) and (past := roles.beyond(me, {"scope": want, "perms": perms, "only": only})):
                 return self._json({"error": f"a role is given no area its maker does not hold, and you do not hold "
                                             f"{', '.join(past)} at that level: an administrator sets those"}, 403)
+            # ...nor writes over one that holds more than they do: what the
+            # new record holds was asked, never what it takes from a role
+            # others hold.
+            if (why := users.role_refused(me, field(req, "name"))):
+                return self._json({"error": why}, 403)
             return self._result(roles.set_role(field(req, "name"), want,
                                                req.get("perms") if isinstance(req.get("perms"), dict) else {},
                                                field(req, "note"),
                                                only=req.get("only") if isinstance(req.get("only"), dict) else {}))
+        if act in ("two-factor", "remove") and (why := users.role_refused(self._who() or {}, field(req, "name"))):
+            # A role that holds more than the asker, the administrators' own
+            # among them: its second-factor rule and the role itself are not
+            # theirs to take away.
+            return self._json({"error": why}, 403)
         if act == "two-factor":
             # Require a second factor of everybody holding this role.
             r = roles.set_two_factor(field(req, "name"), req.get("on") is True)

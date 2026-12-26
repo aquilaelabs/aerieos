@@ -1652,22 +1652,6 @@ def set_role(name, role):
     return {"ok": True, "name": name, "role": role}
 
 
-def set_roles(name, want):
-    """The roles of your own an account carries, beside its built-in role:
-    names the roles store knows; the built-in one stays what
-    set_role made it, so is_admin keeps meaning what it meant."""
-    known = roles.all_roles()
-    want = [str(r) for r in (want if isinstance(want, list) else []) if str(r) in known and str(r) not in roles.BUILTIN]
-    with _lock:
-        d = load()
-        u = d["users"].get(name)
-        if not u:
-            return {"error": f"no account called {name}"}
-        u["roles"] = [str(u.get("role") or "user")] + sorted(set(want))[:50]
-        _save(d)
-    return {"ok": True, "name": name, "roles": u["roles"]}
-
-
 def set_projects(name, projects):
     with _lock:
         d = load()
@@ -1914,6 +1898,36 @@ def _verb_refused(act, req, me):
         return "the admin role and an administrator's account are an administrator's to change"
     if field(req, "role") == "owner":
         return "there is one owner, made at the first run"
+    # ...and so is an account that holds, everywhere, more than the asker
+    # does: its password set, its name changed or the account removed is
+    # that account taken, and with it every area its roles hold (Accounts
+    # and roles Write alone set the password of an account with Jobs and
+    # Controller Write and signed in as it).
+    if not is_admin(me) and act in ("edit", "remove", "device-signout") and target:
+        past = sorted({a for r in (target.get("roles") or []) for a in roles.beyond(me, r)})
+        if past:
+            return (f"{target.get('name') or field(req, 'name')} holds {', '.join(past)}, which you do not hold at that level: "
+                    "an administrator changes that account")
+    return ""
+
+
+def role_refused(me, name):
+    """Why `me` may not change the role `name` (write over it, remove it,
+    set its two-factor rule), or "". An administrator may. Anybody else
+    with Accounts and roles Write changes a role that holds nothing past
+    what they hold themselves, and no built-in one: taking the second
+    factor off the administrators' role, emptying a role or removing one
+    off every account that held it asked nothing of who was asking."""
+    if me is None or me is ALL or is_admin(me):
+        return ""
+    r = roles.all_roles().get(str(name or ""))
+    if not r:
+        return ""
+    if str(name) in roles.BUILTIN:
+        return f"{name} is built in, and an administrator's alone to change"
+    past = roles.beyond(me, str(name))
+    if past:
+        return f"{name} holds {', '.join(past)}, which you do not hold at that level: an administrator changes it"
     return ""
 
 
@@ -1927,6 +1941,11 @@ def verb(act, req, seen, may_change=None, me=None):
     pw = req.get("password") or ""
     if (why := _verb_refused(act, req, me)):
         return {"error": why}
+    if act == "edit" and "roles" in req:
+        # This verb took a list of roles and set it with nothing asked of
+        # who gave what: the one door past the rule that nobody gives what
+        # they do not hold. Roles are given by assign, which holds it.
+        return {"error": "an account's roles are given on the Roles page, not with its other details"}
     if act == "add":
         for p in req.get("projects") or []:
             why = may_change(p) if may_change else ""
@@ -1955,8 +1974,6 @@ def verb(act, req, seen, may_change=None, me=None):
             r = profile_set(name, req["profile"])
         if not r.get("error") and field(req, "role"):
             r = set_role(name, field(req, "role")) if (get(name) or {}).get("role") != field(req, "role") else r
-        if not r.get("error") and isinstance(req.get("roles"), list):
-            r = set_roles(name, req["roles"])
         if not r.get("error") and isinstance(req.get("projects"), list):
             mine = {key_of(p) for p in seen()}
             want = [p for p in req["projects"] if key_of(str(p)) in mine]
@@ -2106,6 +2123,14 @@ def assign(me, name, global_roles=None, project_roles=None, may_join=None):
                     # one is the account's, above.
                     if role.get("scope") != "projects":
                         return {"error": f"{r} holds everywhere: give it under Everywhere roles"}, 400
+                    # Nobody gives on a space what they do not hold there:
+                    # one newly given is held to its giver's own areas on that
+                    # space. Whoever held Accounts and roles Write gave any
+                    # role on a space to an account already on it, their own
+                    # among them, holding nothing there themselves.
+                    if not is_admin(me) and str(r) not in (pr.get(p) or []) and (past := roles.beyond(me, str(r), project=p)):
+                        return {"error": f"{r} holds {', '.join(past)} on {p}, which you do not hold there: "
+                                         "the space's owner or an administrator gives it"}, 403
                     got.append(str(r))
                 if got:
                     pr[p] = sorted(set(got))

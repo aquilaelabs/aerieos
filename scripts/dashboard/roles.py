@@ -366,20 +366,39 @@ def set_role(name, scope="projects", perms=None, note="", only=None):
     return {"ok": True, "name": name, "scope": r["scope"], "perms": r["perms"], "only": r["only"]}
 
 
-def beyond(u, role):
-    """The areas a role holds past what the account `u` holds everywhere
-    itself, by name: what `u` would be giving that it does not have. A role
-    of its own with Accounts and roles Write let its holder write every
-    other area into a role and take it; nobody gives what they do not hold.
-    `role` is a role's name or a record of one as set_role takes it."""
+def beyond(u, role, project=None):
+    """The areas a role holds past what the account `u` holds itself, by
+    name: what `u` would be giving that it does not have. A role of its own
+    with Accounts and roles Write let its holder write every other area
+    into a role and take it; nobody gives what they do not hold. `role` is
+    a role's name or a record of one as set_role takes it.
+
+    Everywhere, unless `project` names a space: then a space's areas are
+    held to what `u` holds on that space, for a role given on it (a role on
+    one space was given by whoever held Accounts and roles Write, to
+    themselves among others, with nothing held there). An area held on
+    named machines alone is not held on every one: a role that takes it
+    everywhere is beyond its giver, where the best level of the named ones
+    used to be read as the level everywhere, and write on one machine made
+    a role with write on all."""
     r = role if isinstance(role, dict) else (all_roles().get(str(role)) or {})
     r = _clean({"scope": r.get("scope") or "projects", "perms": r.get("perms") or {}, "only": r.get("only") or {}})
 
     def under(have, want):
         return (LEVELS.index(have) if have in LEVELS else -1) < LEVELS.index(want)
-    out = {a for a, lvl in r["perms"].items() if lvl in LEVELS and under(level_of(u, a, everywhere=True), lvl)}
+
+    def have(a, inst=None):
+        if project is not None and a in PROJECT_AREAS:
+            return level_of(u, a, project=project)
+        return level_of(u, a, everywhere=True, instance=inst)
+    out = set()
+    for a, lvl in r["perms"].items():
+        if lvl not in LEVELS or a in r["only"]:
+            continue                      # one held on named machines is asked machine by machine, below
+        if under(have(a), lvl) or (a in INSTANCE_AREAS and nodes_for(u, a, lvl) is not None):
+            out.add(a)
     for a, per in r["only"].items():
-        out |= {a for inst, lvl in per.items() if lvl in LEVELS and under(level_of(u, a, everywhere=True, instance=inst), lvl)}
+        out |= {a for inst, lvl in per.items() if lvl in LEVELS and under(have(a, inst), lvl)}
     return sorted(out)
 
 

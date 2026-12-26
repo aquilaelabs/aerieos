@@ -302,8 +302,13 @@ class R155(unittest.TestCase):
             self.users._save(d)
         hal = self.users.get("hal")
         self.assertTrue(self.users.assignable(hal)["admin"])
-        r, st = self.users.assign(hal, "ann", ["ops"], {"alpha": ["dev"]})
+        # What an account holds already stays through hal's change of it...
+        r, st = self.users.assign(hal, "ann", ["ops"], {"gamma": ["dev"]})
         self.assertEqual(st, 200, r)
+        # ...and a role on a space is given by somebody who holds its areas there.
+        r, st = self.users.assign(hal, "ann", ["ops"], {"alpha": ["dev"]})
+        self.assertEqual(st, 403, r)
+        self.assertIn("dev holds projects on alpha, which you do not hold there", r["error"])
         r, st = self.users.assign(hal, "ann", ["admin"], None)
         self.assertEqual(st, 403, r)
         r, st = self.users.assign(hal, "adm", [], None)
@@ -343,6 +348,114 @@ class R155(unittest.TestCase):
         # Somebody who holds ops already keeps it through an edit by hal.
         r, st = self.users.assign(hal, "bea", ["hr", "ops"], None)
         self.assertEqual(st, 200, r)
+
+
+class WhatAnAccountManagerMayNot(unittest.TestCase):
+    """Accounts and roles Write through a role of one's own is not every
+    other area with it: its holder gives, takes and changes only what it
+    holds itself, on a space as everywhere, one machine or all."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        roles.configure(state=self.tmp, write_json=write_json)
+        import users
+        users.configure(state=self.tmp, write_json=write_json)
+        self.users = users
+        roles.set_role("hr", "global", {"accounts": "write"})
+        roles.set_role("ops", "global", {"jobs": "write", "controller": "write"})
+        roles.set_role("lead", "global", {"accounts": "write", "jobs": "write", "nodes": "read"},
+                       only={"jobs": {"n_1": "write"}, "nodes": {"n_1": "write", "n_2": "read"}})
+        roles.set_role("reader", "projects", {"projects": "read"})
+        roles.set_role("alpha_owner", "projects", dict(roles.OWNER_PERMS))
+        with users._lock:
+            d = users.load()
+            d["users"] = {
+                "boss": {"uid": "u_1", "role": "owner", "projects": ["*"]},
+                "hal": {"uid": "u_5", "role": "user", "projects": ["alpha"], "roles": ["hr"], "project_roles": {"alpha": ["reader"]}},
+                "lee": {"uid": "u_6", "role": "user", "projects": [], "roles": ["lead"]},
+                "own": {"uid": "u_8", "role": "user", "projects": ["alpha"], "roles": [], "project_roles": {"alpha": ["alpha_owner"]}},
+                "opp": {"uid": "u_9", "role": "user", "projects": [], "roles": ["ops"]},
+                "ann": {"uid": "u_2", "role": "user", "projects": ["alpha"], "roles": [], "project_roles": {"alpha": ["reader"]}},
+            }
+            users._save(d)
+        self.hal, self.lee, self.own, self.boss = (users.get(n) for n in ("hal", "lee", "own", "boss"))
+
+    def test_a_role_on_a_space_is_given_by_somebody_who_holds_its_areas_there(self):
+        # On alpha with a reader's role, hal gave himself the owner's.
+        r, st = self.users.assign(self.hal, "hal", None, {"alpha": ["alpha_owner"]})
+        self.assertEqual(st, 403, r)
+        self.assertIn("on alpha, which you do not hold there", r["error"])
+        self.assertEqual(self.users.get("hal")["project_roles"], {"alpha": ["reader"]})
+        r, st = self.users.assign(self.hal, "ann", None, {"alpha": ["alpha_owner"]})
+        self.assertEqual(st, 403, r)
+        # What he holds there he gives, and what an account holds already stays.
+        self.assertEqual(self.users.assign(self.hal, "ann", None, {"alpha": ["reader"]})[1], 200)
+        self.assertEqual(roles.beyond(self.hal, "reader", project="alpha"), [])
+        self.assertEqual(roles.beyond(self.own, "alpha_owner", project="alpha"), [], "the space's owner gives any role on it")
+        self.assertEqual(self.users.assign(self.boss, "ann", None, {"alpha": ["alpha_owner"]})[1], 200)
+        self.assertEqual(self.users.assign(self.hal, "ann", None, {"alpha": ["alpha_owner", "reader"]})[1], 200, "kept, not given")
+
+    def test_an_area_held_on_named_machines_is_not_held_on_every_one(self):
+        lee = self.lee
+        # Write on one machine made a role with write on all, by one request.
+        self.assertEqual(roles.beyond(lee, {"scope": "global", "perms": {"jobs": "write"}}), ["jobs"])
+        self.assertEqual(roles.beyond(lee, {"scope": "global", "perms": {"jobs": "read"}}), ["jobs"])
+        self.assertEqual(roles.beyond(lee, {"scope": "global", "perms": {"nodes": "read"}}), ["nodes"])
+        self.assertEqual(roles.beyond(lee, {"scope": "global", "perms": {"accounts": "write", "jobs": "write", "nodes": "read"}}),
+                         ["jobs", "nodes"], "its own role with the machines left out")
+        # What it holds machine by machine it gives machine by machine.
+        self.assertEqual(roles.beyond(lee, {"scope": "global", "perms": {}, "only": {"jobs": {"n_1": "write"}}}), [])
+        self.assertEqual(roles.beyond(lee, {"scope": "global", "perms": {}, "only": {"nodes": {"n_1": "write", "n_2": "read"}}}), [])
+        self.assertEqual(roles.beyond(lee, "lead"), [])
+        self.assertEqual(roles.beyond(lee, {"scope": "global", "perms": {}, "only": {"nodes": {"n_2": "write"}}}), ["nodes"])
+        self.assertEqual(roles.beyond(lee, {"scope": "global", "perms": {}, "only": {"jobs": {"n_2": "write"}}}), ["jobs"])
+        self.assertEqual(roles.beyond(lee, {"scope": "global", "perms": {"accounts": "write"}}), [])
+        # ...and an administrator holds every one.
+        self.assertEqual(roles.beyond(self.boss, {"scope": "global", "perms": {"jobs": "write", "nodes": "write"}}), [])
+
+    def test_an_account_that_holds_more_is_not_changed_removed_or_signed_out(self):
+        seen = lambda: set()                                                     # noqa: E731
+        for act, req in (("edit", {"name": "opp", "password": "a new password of mine 1"}),
+                         ("edit", {"name": "opp", "to": "mine"}), ("edit", {"name": "opp", "profile": {"email": "x@example.invalid"}}),
+                         ("remove", {"name": "opp"})):
+            with self.subTest(act=act, req=req):
+                r = self.users.verb(act, req, seen, me=self.hal)
+                self.assertIn("opp holds controller, jobs, which you do not hold at that level", r.get("error", ""), r)
+        self.assertIn("opp holds", self.users._verb_refused("device-signout", {"name": "opp"}, self.hal))
+        self.assertTrue(self.users.get("opp"), "still there")
+        # An account that holds no more than he does is his to change, and every one is an administrator's.
+        self.assertEqual(self.users._verb_refused("edit", {"name": "ann"}, self.hal), "")
+        self.assertEqual(self.users._verb_refused("remove", {"name": "ann"}, self.hal), "")
+        self.assertEqual(self.users._verb_refused("edit", {"name": "opp"}, self.boss), "")
+
+    def test_the_other_door_to_an_accounts_roles_is_shut(self):
+        # The account dialog's Save took a list of roles and set it, nothing asked.
+        r = self.users.verb("edit", {"name": "hal", "roles": ["user", "hr", "ops"]}, lambda: set(), me=self.hal)
+        self.assertIn("given on the Roles page", r.get("error", ""), r)
+        self.assertEqual(self.users.get("hal")["roles"], ["hr"])
+        self.assertFalse(hasattr(self.users, "set_roles"))
+        r = self.users.verb("edit", {"name": "ann", "roles": []}, lambda: set(), me=self.boss)
+        self.assertIn("given on the Roles page", r.get("error", ""), "for an administrator too: one door")
+
+    def test_a_role_that_holds_more_is_not_changed_removed_or_loosened(self):
+        hal = self.hal
+        for name, said in (("admin", "built in"), ("owner", "built in"), ("ops", "ops holds controller, jobs"),
+                           ("alpha_owner", "alpha_owner holds")):
+            with self.subTest(role=name):
+                self.assertIn(said, self.users.role_refused(hal, name))
+        self.assertEqual(self.users.role_refused(hal, "hr"), "", "one that holds what he holds")
+        self.assertEqual(self.users.role_refused(hal, "not-a-role"), "", "a new one is judged by what it would hold")
+        for name in ("admin", "ops", "hr"):
+            self.assertEqual(self.users.role_refused(self.boss, name), "")
+        self.assertEqual(self.users.role_refused(None, "ops"), "", "the shell at the console")
+        # ...and the server asks it before each of the three.
+        import inspect
+        import server
+        body = inspect.getsource(server.Handler._roles)
+        self.assertEqual(body.count("users.role_refused("), 2)
+        self.assertIn('act in ("two-factor", "remove")', body)
+        self.assertIn('users._verb_refused("device-signout", req, me)', inspect.getsource(server.Handler._users))
 
 
 class SessionAndAccount(unittest.TestCase):
