@@ -312,6 +312,14 @@ elif op == "add" and "--from" in rest:
                 if st.get("target"):
                     ride.append(("target-step", {"item_id": h["number"], "step": i, "version": str(st["target"]), "who": _who},
                                  f"step {i + 1} of {R(h['number'])} for {st['target']}"))
+            # ...and how far it is, after them: its steps' done marks, then
+            # its place on the shelf (a last step done finishes it, and a
+            # finished item is on no shelf).
+            marks = [i for i, st in enumerate(recs) if st.get("done")]
+            for i in marks:
+                ride.append(("step-done", {"item_id": h["number"], "step": i, "who": _who}, f"step {i + 1} of {R(h['number'])} done"))
+            if rec.get("shelved") and len(marks) < max(1, len(recs)):
+                ride.append(("shelve", {"item_id": h["number"], "on": True, "who": _who}, f"{R(h['number'])} parked"))
             for verb, args, summary in ride:
                 need(pending.hold(proj, "roadmap", verb, args, summary, number=h["number"], after=h["id"]))
             print(held_line(r)); any_held = True; continue
@@ -323,7 +331,20 @@ elif op == "add" and "--from" in rest:
                 need(roadmap.set_info(proj, nid, str(st["info"]), step=i, by=SESSION, who=_who))
             if st.get("target"):
                 need(roadmap.set_step_target(proj, nid, i, str(st["target"]), by=SESSION, who=_who))
-        print(f"added {R(nid)}: {r['item']['text']}" + (f" ({len(steps)} steps)" if steps else ""))
+        # What the record says of how far it is: its steps' done marks and
+        # whether it is parked, after everything a finished item no longer
+        # takes. They were left out without a word, so an item moved between
+        # notebooks came back with every step open and off its shelf. The
+        # last step done finishes it here as it does anywhere.
+        done, over = [i for i, st in enumerate(recs) if st.get("done")], False
+        for i in done:
+            over = bool(need(roadmap.step_done(proj, nid, i, by=SESSION, who=_who)).get("finished"))
+        parked = bool(rec.get("shelved")) and not over
+        if parked:
+            need(roadmap.shelve(proj, nid, True, by=SESSION, who=_who))
+        said = ([f"{len(steps)} step{'s' if len(steps) != 1 else ''}" + (f", {len(done)} done" if done else "")] if steps else []) \
+            + (["parked"] if parked else []) + (["every step done, so it is finished and off the list"] if over else [])
+        print(f"added {R(nid)}: {r['item']['text']}" + (f" ({'; '.join(said)})" if said else ""))
     if any_held:
         # Some of them wait for a person: the code says so, the lines which.
         sys.exit(EXIT_HELD)

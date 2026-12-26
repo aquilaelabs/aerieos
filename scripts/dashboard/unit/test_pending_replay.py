@@ -47,6 +47,20 @@ class Replay(unittest.TestCase):
         e = next(e for e in roadmap.history("p") if e["act"] == "add")
         self.assertEqual((e.get("agent"), e.get("who"), e.get("approved_by")), ("codex", "ann", "bob"))
 
+    def test_a_held_adds_done_marks_and_shelf_land_behind_it(self):
+        # What aerie roadmap add --from holds behind an item it could not
+        # add at once: approved together, the item has its marks and its shelf.
+        held = roadmap.add("p", "moved from another notebook", by=S, steps=["one", "two", "three"])["held"]
+        n = held["number"]
+        ride = [pending.hold("p", "roadmap", "step-done", {"item_id": n, "step": 0, "who": "ann"}, "step 1 done", number=n, after=held["id"]),
+                pending.hold("p", "roadmap", "step-done", {"item_id": n, "step": 2, "who": "ann"}, "step 3 done", number=n, after=held["id"]),
+                pending.hold("p", "roadmap", "shelve", {"item_id": n, "on": True, "who": "ann"}, "parked", number=n, after=held["id"])]
+        got = pending.approve("p", [held["id"], *[r["held"]["id"] for r in ride]])
+        self.assertEqual(len(got["approved"]), 4, got)
+        row = next(r for r in roadmap.items("p") if r["id"] == n)
+        self.assertEqual([bool(st.get("done")) for st in row["steps"]], [True, False, True])
+        self.assertTrue(row.get("shelved"))
+
     def test_a_held_rule_whose_name_was_taken_fails(self):
         held = rules.add("p", "tests", "run them", by=S)["held"]
         Path(self.tmp, "claude-prefs.json").write_text(json.dumps({"projects": {"p": {"gate": {"rules": "auto"}}}}))

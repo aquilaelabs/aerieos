@@ -95,7 +95,11 @@ _REPLAY = {"add": "add", "info": "set_info", "step-add": "add_step", "edit": "ed
            "split": "split",
            # A session asking for an item back off the shelf: held as a
            # request whatever the gate says, and a person's Approve replays it.
-           "unshelve": "shelve"}
+           "unshelve": "shelve",
+           # What a record added from a file says of how far it is (aerie
+           # roadmap add --from): a step's done mark and the item's place on
+           # the shelf, riding behind a held add as its details do.
+           "step-done": "step_done", "shelve": "shelve"}
 
 
 # A stored argument's name where it has moved since a record was held:
