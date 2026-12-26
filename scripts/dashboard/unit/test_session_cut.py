@@ -34,6 +34,10 @@ class Cut(unittest.TestCase):
                 (server.repos, "project_of", lambda p: space.get(p, "")),
                 (server.repos, "members", lambda key: [p for p, k in space.items() if k == key]),
                 (server.users, "cut_session_tokens", lambda pairs: self.cut.append(sorted(pairs))),
+                # No owner, said here: a bare session name is the owner's,
+                # and the accounts another module of this process left
+                # behind had one, whose token this then cut.
+                (server.users, "owner_uid", lambda: ""),
                 (server.nodes, "node", lambda nid: {"id": nid, "name": "box", "kind": "agent"} if nid == "n_1" else None),
                 (server.nodes, "session_kill", lambda nid, name: self.gone(self.there, name)),
                 (server.nodes, "session_kill_wait", lambda nid, name: self.gone(self.there, name))):
@@ -94,10 +98,15 @@ class Cut(unittest.TestCase):
             self.there = [f"{ADA}~claude-web"]
             server.end_session(f"{ADA}~claude-web", "n_1")
         self.assertEqual(self.cut, [])
-        # A session with no account in its name is nobody's token.
+        # A session with no account in its name is nobody's token where
+        # there is no owner, and the owner's where there is one.
         self.here = ["claude-solo"]
         server.end_session("claude-solo")
         self.assertEqual(self.cut, [])
+        self.here = ["claude-solo"]
+        with mock.patch.object(server.users, "owner_uid", lambda: BOB):
+            server.end_session("claude-solo")
+        self.assertEqual(self.cut, [[("solo", BOB)]])
 
     def test_a_setting_saved_ends_a_session_the_same_way(self):
         self.here = [f"{ADA}~claude-solo"]
