@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- In a space of several repositories, a session that was not its owner's first (another coding agent, a second session of one, another person's) had every repository but the first as an empty folder: git said every file was deleted, and a commit made there took them all off that branch. Every tree of a session is laid out when it starts now; one left empty by an earlier build fills at its session's next start (73744f3)
+
 ## 0.9.0-dev.7862: 2026-12-25
 
 - AerieOS is settling toward a stable 0.9.0, and from this release on a release carries only what has been tested through real use. That is why this one removes more than it adds: each feature under Removed was taken out because it has not been proven whole yet, not because it is abandoned, and each comes back in a later release once it has been tested further. Every removal says under its own line what happens to what you had set up. (a32791b)
