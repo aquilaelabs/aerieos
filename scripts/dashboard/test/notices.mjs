@@ -346,6 +346,39 @@ await section("a job's toast follows the job, and its end is kept", async () => 
   await page.evaluate(() => document.querySelectorAll('#toast .tst').forEach(t => t.remove()));
 });
 
+// ---- a machine's updates lead to that machine -------------------------------
+// A node's waiting security updates and the restart they need are raised for
+// every node, and each row said This controller and led to its page: for a
+// node that is not the controller's own machine, to a page of another
+// machine, or on an install in a container to one that says it is not its.
+await section("a row about a machine's own packages leads to that machine", async () => {
+  const r = await page.evaluate(() => {
+    const el = document.createElement('div');
+    document.body.append(el);
+    const rows = own => { el.innerHTML = attRow({ kind: 'host', what: 'security', node: 'box', id: 'n_suite', said: '1 security update waits', key: 'host:security:n_suite:1', ...own })
+      + attRow({ kind: 'host', what: 'reboot', node: 'box', id: 'n_suite', said: 'a restart runs the new kernel', key: 'host:reboot:n_suite', ...own }); };
+    const real = [openNodesTab, openMachineTab], out = { opened: [] };
+    openNodesTab = (id, what) => { out.opened.push(`node ${id} ${what}`); };
+    openMachineTab = what => { out.opened.push(`this controller ${what}`); };
+    const press = () => { wireNeeds(el, () => {}); return [...el.querySelectorAll('.bnote')].map(n => {
+      const a = [...n.querySelectorAll('.acts a')].find(x => !x.dataset.bdismiss);
+      a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return `${n.querySelector('.bfoot span').textContent.trim()} [${a.textContent.trim()}]`; }); };
+    try{
+      // Which machine a row is about is the row's own word (the server's), read before the nodes are.
+      rows({}); out.other = press();
+      rows({ own: true }); out.own = press();
+    }finally{ [openNodesTab, openMachineTab] = real; el.remove(); }
+    return out;
+  });
+  ok(r.other.join(' | ') === 'under Health [box] | under Restart and shut down [box]'
+     && r.opened.slice(0, 2).join(' | ') === 'node n_suite health | node n_suite onoff',
+     `a node's rows say which section of its own page and open it there (${r.other.join(' | ')}; ${r.opened.slice(0, 2).join(' | ')})`);
+  ok(r.own.join(' | ') === "under This controller's Updates [This controller] | under Restart and shut down [box]"
+     && r.opened.slice(2).join(' | ') === 'this controller updates | node n_suite onoff',
+     `...and the controller's own machine's updates are This controller's, its restart on its own page (${r.own.join(' | ')}; ${r.opened.slice(2).join(' | ')})`);
+});
+
 // ---- a row's link to a job opens the job -----------------------------------
 await section("a bell row's link to its job opens the job", async () => {
   const r = await page.evaluate(() => {

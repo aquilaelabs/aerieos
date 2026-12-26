@@ -823,7 +823,7 @@ Library's card installed (it installs none itself, and the section's
 line opens the Library until the driver is there), which writes
 what it found to the display marker in `/run` and restarts a dead server
 three times before saying so. The driver takes the card only after a reboot,
-which the section says and Reboot under Advanced does; bb-session binds the
+which the section says and Reboot under Restart and shut down does; bb-session binds the
 server's socket into each session's own `/tmp`, so `aerie emu start` inside a
 session finds `:0`. `aerie emu start` **tests** for
 the hardware path rather than trusting it: EGL has to answer on an X server

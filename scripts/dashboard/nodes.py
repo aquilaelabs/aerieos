@@ -5355,6 +5355,10 @@ def power_attention():
         if not own_machine(n):
             out += host
             continue
+        # Said on the row: its updates are This controller's, where a node's
+        # are on its own page, and the page that draws the row may not have
+        # read the nodes yet.
+        host = [dict(h, own=True) for h in host]
         up = rep.get("ups") or {}
         fe = (rep.get("features") or {}).get("ups") or {}
         if fe.get("installed") and up and not up.get("answers"):

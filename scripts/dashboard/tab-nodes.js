@@ -143,7 +143,7 @@ function nodeGpu(n){
   const nodriver = !!gd && !gd.installed;
   const word = up ? "display up: an emulator here renders on the card"
     : nodriver ? "no NVIDIA driver on it yet: an emulator here renders in software"
-    : reboot ? "driver installed; Reboot under Advanced lets it take the card"
+    : reboot ? "driver installed; Reboot under Restart and shut down lets it take the card"
     : /^down/.test(st) ? st
     : "no display for it: an emulator here renders in software";
   const cls = up ? "ok" : reboot && !nodriver ? "note" : "warn";
@@ -211,7 +211,7 @@ function nodeGpuSection(n){
   const [status, cls] = nodriver ? ["no driver", "warn"]
     : [[emuOn ? "emulator" : "", compOn ? "compute" : ""].filter(Boolean).join(" and ") || "not used", emuOn || compOn ? "ok" : ""];
   const emuLine = /^up/.test(st) ? `<div class="sub">An emulator started here renders on the card.</div>`
-    : /^reboot/.test(st) ? `<div class="sub warn">It starts when the machine restarts: Reboot under Advanced.</div>`
+    : /^reboot/.test(st) ? `<div class="sub warn">It starts when the machine restarts: Reboot under Restart and shut down.</div>`
     : /^down/.test(st) ? `<div class="sub bad">${esc(st.replace(/^down:\s*/, ""))}.</div>`
     : `<div class="sub dim">An emulator here renders in software.</div>`;
   const body = `

@@ -570,12 +570,28 @@ function attRow(a){
   if (a.kind === "power" || a.kind === "host"){
     const title = {battery: "On the UPS battery", low: "The UPS battery is low", replace: "The UPS battery needs replacing", silent: "The UPS does not answer",
                    security: "Security updates waiting", reboot: "A restart is needed"}[a.what] || "This controller";
+    // To the machine the row is about. A node's packages are said on its
+    // own page, under Health, and its restart is under Restart and shut
+    // down there; the controller's own machine's updates are This
+    // controller's, with its release. Every such row said This controller
+    // and led there, whichever machine it named: on an install in a
+    // container, to a page that says it is no page of this install's.
+    // The section alone is said: the press beside it is named for the
+    // machine, and the two fit one line on a phone.
+    const own = a.kind === "power" || a.own === true;
+    const where = a.kind === "power" ? "until the power is back"
+      : a.what === "reboot" ? "under Restart and shut down"
+      : own ? "under This controller's Updates" : "under Health";
+    const go = a.kind === "power" ? `<a href="#" data-bmachine="power">Nodes page</a>`
+      : a.what === "reboot" ? `<a href="#" data-bnode="${esc(a.id)}" data-bwhat="onoff">${esc(a.node)}</a>`
+      : own ? `<a href="#" data-bmachine="updates">This controller</a>`
+      : `<a href="#" data-bnode="${esc(a.id)}" data-bwhat="health">${esc(a.node)}</a>`;
     return `<div class="bnote att${a.bad ? " bad" : ""}">
       <div class="bt">${esc(title)} on ${esc(a.node)}</div>
       <div class="bsum">${esc(a.said)}</div>
-      <div class="bfoot"><span>${a.kind === "power" ? "until the power is back" : a.what === "reboot" ? "under Advanced on the Nodes page" : "under This controller's Updates"}</span>
+      <div class="bfoot"><span>${where}</span>
         <span class="acts">${a.key ? `<a href="#" data-bdismiss="${esc(a.key)}">Dismiss</a>` : ""}
-          ${a.kind === "power" || a.what === "reboot" ? `<a href="#" data-bmachine="${a.kind === "power" ? "power" : "advanced"}">Nodes page</a>` : `<a href="#" data-bmachine="updates">This controller</a>`}</span></div></div>`;
+          ${go}</span></div></div>`;
   }
   // A move's landing cut midway (B622): what is where, and the press that
   // finishes it, under Controller settings.

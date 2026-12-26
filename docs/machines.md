@@ -170,8 +170,9 @@ controller sends), enrolls, and leaves it running under systemd. From then
 on the node **dials out**: no port is opened on it, the controller holds no
 key that logs in anywhere, and the credential the node keeps
 (`/etc/aerieos/node.json`, 0600) opens its own record and nothing else.
-**Revoke**, under Advanced, ends it; the agent says so in its journal and the node goes
-quiet, keeping its history. The one-day life belongs to the *enrollment*
+**Un-enroll**, under Advanced, ends it: it takes AerieOS off a machine AerieOS set
+up (its agent, accounts, mounts, runners and files) and removes the node
+here. The one-day life belongs to the *enrollment*
 token only: the credential the node keeps afterwards does not expire, so an
 enrolled node needs nothing renewed.
 
@@ -669,8 +670,8 @@ and the build it is serving. Its sections, each with its own Apply and Revert:
   machine as a node the section is on **This controller**, with the update
   window and the older versions, and not here.
 - The container edition has no **Updates**: its image and its container
-  are its Docker manager's. Restarting or shutting down a machine is its row
-  on the Nodes page, under Advanced.
+  are its Docker manager's. Restarting or shutting down a machine is on its
+  page on the Nodes page, under Restart and shut down.
 - **Backup** and **Backup copies**: the backup password, under which
   a sealed copy of the configuration is written after every change onto the
   machine's pools and under the state (the five newest kept), Back up now,
