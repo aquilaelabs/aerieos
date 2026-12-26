@@ -693,9 +693,38 @@ def stop_push(uid, by="phone"):
 #
 # In memory and not on disk, deliberately: a request that outlived a restart
 # would be a question about a moment that has passed, answered blind.
+#
+# Its number is kept, though, and only its number (`asks` in the phone's
+# record, the last one given): the count began again at 1 with every start,
+# so a note still on a phone from before a restart, or a session still
+# waiting on its ask, named by that number whichever ask the new run gave
+# it to, and Approve on the old note allowed a command its reader never
+# saw. A number is given once for as long as the record is kept.
 _reqs = []
 _req_seq = 0
 MAX_REQS = 20
+
+
+def _numbered():
+    """The next ask's number, under _lock: one past the last any run of this
+    controller gave. Where the record cannot be read or written the count
+    goes on in memory, as it did: an ask is never refused for its number."""
+    global _req_seq
+    d = None
+    try:
+        d = load()
+        kept = d.get("asks")
+        last = kept if isinstance(kept, int) and not isinstance(kept, bool) and kept > 0 else 0
+    except (OSError, ValueError, TypeError, AttributeError, NameError):
+        last = 0
+    _req_seq = max(_req_seq, last) + 1
+    if isinstance(d, dict):
+        try:
+            d["asks"] = _req_seq
+            save(d)
+        except (OSError, ValueError, TypeError, NameError):
+            pass
+    return _req_seq
 
 # How long a session will wait before giving up. Fifteen minutes: the
 # ordinary case is that the tab is behind three others and the request is
@@ -972,10 +1001,8 @@ def _allow_if_trusted(q):
 
 def _queue(kind, why, argv, nid, node_name, project, by, to, to_name, asker="",
            extra=None):
-    global _req_seq
     with _lock:
-        _req_seq += 1
-        r = {"id": _req_seq, "at": int(time.time()), "why": why, "kind": kind,
+        r = {"id": _numbered(), "at": int(time.time()), "why": why, "kind": kind,
              "cmd": list(argv), "state": "pending", "by": by, "asker": asker,
              "node": nid, "node_name": node_name or nid, "project": project,
              "to": to, "out": "", "code": None}
@@ -1430,11 +1457,16 @@ def _find(rid):
     return None
 
 
-def decide(rid, allow, uid, name="", admin=False, session=False):
+def decide(rid, allow, uid, name="", admin=False, session=False, at=None):
     """The answer. Allowing runs it on the node, so the session never
     reaches the phone (or root) itself. Anybody else is refused: a phone
     question was put to the person who connected the phone, a root one to
-    the administrators."""
+    the administrators.
+
+    `at` is the moment of the ask the answer is for, where whoever answers
+    says it (the app's note does, from the ask as it was shown): an answer
+    for an ask of another moment is refused, so a note never answers a
+    request other than the one it showed, whatever became of the numbers."""
     try:
         rid = int(rid)
     except (TypeError, ValueError):
@@ -1443,6 +1475,8 @@ def decide(rid, allow, uid, name="", admin=False, session=False):
         r = _find(rid)
         if r is None:
             return {"error": "no such request"}
+        if at not in (None, "") and str(at) != str(r["at"]):
+            return {"error": "that request has gone: the one with its number now is another, which this answer was not for"}
         if not _for(r, uid, admin):
             return {"error": "root on a sandbox is a shared machine's: an administrator "
                              "allows it, not a user; your own phone is yours to allow"
@@ -2018,7 +2052,7 @@ def verb(action, req, who, fresh):
         return {"error": "lending a phone to a space is not part of this release"}, 400
     elif act == "allow" or act == "deny":
         r = decide(req.get("id"), act == "allow", uid, me, admin=users.is_admin(who),
-                   session=act == "allow" and bool(req.get("session")))
+                   session=act == "allow" and bool(req.get("session")), at=req.get("at"))
     elif act == "untrust":
         r = untrust(nid, uid, field(req, "project"), field(req, "asker_uid"), all_=bool(req.get("all")))
     elif act == "outcome":
