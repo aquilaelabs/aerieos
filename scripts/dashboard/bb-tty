@@ -1921,7 +1921,7 @@ agent_resume_id() {
 # written beside the launcher and handed to the agent its own way, and the
 # name the dashboard shows the project by on Claude's command.
 agent_briefing() {
-    local pre roadmap_block shown pref idir
+    local pre roadmap_block shown pref idir own_trees
     # What this session is handed, in front of it: the house rules first,
     # then the open roadmap, then the open bugs. This is the whole reason
     # the list is worth keeping: a note left in a conversation dies with
@@ -1943,6 +1943,14 @@ agent_briefing() {
     # since the briefing joined it, empty means the fetch failed.
     pre="$(AERIE_PROJECT="$proj" AERIE_UID="$account" AERIE_AGENT="$agent" aerie preamble --json 2>/dev/null || true)"
     roadmap_block="$(printf '%s' "$pre" | jq -r '.text // ""' 2>/dev/null || true)"
+    # ...and where this session's own trees are, where they are worktrees:
+    # the controller names each repository by its own folder, and only this
+    # side knows which tree of each the session was given (agent_trees). A
+    # session told the folders alone worked in them, the owner's own.
+    if [ -n "$roadmap_block" ]; then
+        own_trees="$(python3 "$(lasting_dir)/bb-agent-hook" --trees-said "$proj" "${dir:-}" "${AERIE_WORKS:-}" "${AERIE_WORK_DIRS:-}" 2>/dev/null || true)"
+        [ -n "$own_trees" ] && roadmap_block="$roadmap_block"$'\n\n'"$own_trees"
+    fi
     # Named as the dashboard shows the project, with its id, not by its
     # folder: the name is what the Claude app lists the session under,
     # as "myapp (P3)".
@@ -2260,8 +2268,9 @@ agent_session() {
     need_author "a ${agent_name} session"
     agent_base_command
     agent_resume_id
-    agent_briefing
+    # Its trees before its briefing: the briefing's last lines say where they are.
     agent_trees
+    agent_briefing
     agent_resume_other
     agent_trust
     agent_project_env

@@ -16,6 +16,8 @@
     bb-agent-hook --walls TREE WHO WORKS WORKDIRS   the folders the session in TREE is walled
                                                  from, one a line: the rule the hook's wall
                                                  reads, for Claude's deny list
+    bb-agent-hook --trees-said REPO TREE WORKS WORKDIRS   what a session in worktrees is told of
+                                                 its own trees, for the end of its briefing
     bb-agent-hook --allow AGENT                  what its session's start does so it need
                                                  not ask about the aerie verbs the controller
                                                  decides (agents.allow_plan), as JSON
@@ -381,6 +383,30 @@ def wall_rule(tree, who, works="", workdirs=""):
     trees = [real(t) for t in [tree] + [os.path.join(ws, w) for w in str(works).split()] + str(workdirs).split() if t]
     own = trees + ([real(os.path.join(share, who))] if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", str(who or "")) else [])
     return list(dict.fromkeys(real(d) for d in (ws, wts, share))), own, trees
+
+
+def trees_said(project, tree, works="", workdirs=""):
+    """What a session is told of its own trees where they are worktrees, ""
+    where each is its repository's own folder (the briefing's own lines are
+    right for that one, its space's owner's first).
+
+    The briefing is assembled on the controller, which names each
+    repository by its own folder; only the node knows which tree of each
+    this session was given. A session in worktrees was told the folders
+    alone, and worked in them: the owner's own trees."""
+    ws = (os.environ.get("WORKSPACE") or "/workspace").rstrip("/")
+    mine = [(r, t.rstrip("/")) for r, t in [(project, tree), *zip(str(works).split(), str(workdirs).split())] if r and t]
+    if not mine or all(t == f"{ws}/{r}" for r, t in mine):
+        return ""
+    lines = ["## This session's own trees", "",
+             f"This session works in trees of its own, each a worktree of a repository on this session's own branch, and "
+             f"not in the folders named above ({ws}/NAME). Those are the space's own trees, where its owner's first "
+             f"session works: read them freely, and write, build, test and commit in yours:", ""]
+    lines += [f"- {r}: {t}" + ("" if t != f"{ws}/{r}" else " (the space's own folder: this session has no other tree of it)")
+              for r, t in mine]
+    lines += ["", "It starts in the first. `aerie` answers for the repository whose tree it is run in, so before a bare verb for "
+              "another repository change into its tree here, never into the folder of that name above."]
+    return "\n".join(lines)
 
 
 def walls_listed(tree, who, works="", workdirs=""):
@@ -1387,6 +1413,10 @@ def main(argv):
         # The folders a session's tree is walled from, one a line, for
         # Claude's deny list: the rule the hook's wall reads (wall_rule).
         sys.stdout.write("".join(d + "\n" for d in walls_listed(*argv[1:])))
+        return 0
+    if argv[:1] == ["--trees-said"] and len(argv) == 5:
+        # A session's own trees, for the end of its briefing (bb-tty), or nothing.
+        sys.stdout.write(trees_said(*argv[1:]))
         return 0
     if argv[:1] == ["--agent-events"] and len(argv) == 2:
         print(json.dumps(agent_events(argv[1])))
