@@ -7,3 +7,5 @@ a673492 a lint baseline and a test's example values: nothing a person meets
 4d34748 a suite's own check, and docs and comments that say what the node script already does: nothing a person meets changes
 ab6f5bd the wording of refusals this unreleased work added: the line for the roles fix covers them
 8c8171c the words of a refusal this unreleased work added
+3f3f5de the second half of the fix for a note of another repository's file, which has its line
+39f8150 the second half of the fix for a session's token in a node's log, which its line says
