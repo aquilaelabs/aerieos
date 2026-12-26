@@ -20,6 +20,8 @@
 - On an install reached over plain http, a page of another site could sign your browser into somebody else's account on the dashboard, or out of yours. A sign-in and a sign-out are taken from the dashboard's own page there too, as every other change already was (8acaeeb)
 - A very large paste into a terminal could lose everything after its first part, and an account that may open a terminal, a log or a VM's screen could make the controller or a node hold an unbounded amount of memory through one connection. A message arrives whole now, and a single one is at most 16 MB (b190483)
 - A machine's Advanced actions stand in one order (pause, the locks, upkeep, then Un-enroll); a paused node reads paused, not draining, in a space's settings and in the node picker of the Containers dialogs; a wiki or Help link whose address holds underscores or asterisks (a file named __init__.py) leads where it says (9cc53fc)
+- A session on a space that reads another space could write to it: with an output flag first, its request to add a roadmap item, a bug or a house rule there, to move its version or to write its changelog was taken for a read. A space that is only read is only read now, whatever the words in front (cb23c62)
+- On a node, the agent wrote two small files in folders a job's account controls by following whatever link was left there; it no longer does (bb40a75)
 
 ## 0.9.0-dev.7862: 2026-12-25
 

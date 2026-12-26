@@ -1,3 +1,4 @@
 # Commits that need no changelog line and why, until the next release (aerie changelog skip).
 24d2811 the floor's move after a release changes nothing a person meets
 ad9234f a note in the design file, nothing a person using AerieOS meets
+6aa1897 a lint fix inside the commit before it (zip strict): nothing a person meets
