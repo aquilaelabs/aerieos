@@ -1426,8 +1426,8 @@ function nbArtWireChangelog(av, box){
         // No file yet. The first line can be written here as well as by
         // a session's `aerie changelog add`: the editor used to sit dead
         // until Claude made the file.
-        drawHTML(pane, formBox({fields: [formField("clFirst", "The first line", `<input id="clFirst" maxlength="300" autocomplete="off"
-              placeholder="what changed for the person using it, in their words" data-ph-short="what changed">`,
+        drawHTML(pane, formBox({fields: [formField("clFirst", "The first line", `<textarea id="clFirst" class="proseline" rows="1" maxlength="300"
+              placeholder="what changed for the person using it, in their words" data-ph-short="what changed"></textarea>`,
             {wide: true, hint: "No CHANGELOG.md yet: this line creates it, or a session's first entry does."})],
           foot: [`<button type="button" class="primary" id="clFirstGo">Create</button>`]}));
         pane.querySelector("#clFirstGo").onclick = async () => {

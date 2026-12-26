@@ -338,7 +338,7 @@ function nbWikiView({$, nb, project}){
     const a = ro ? null : nb.wkAdding;
     const add = a
       ? `<div class="field wkadd">${formBox({fields: [
-          formField("wkNewName", "Page name", `<input id="wkNewName" maxlength="200" autocomplete="off" placeholder="${articles().length ? "Getting started" : "Home"}" value="${esc(a.name)}">`,
+          formField("wkNewName", "Page name", `<input id="wkNewName" maxlength="120" autocomplete="off" placeholder="${articles().length ? "Getting started" : "Home"}" value="${esc(a.name)}">`,
             {help: "Home is the page a wiki opens on; _Sidebar and _Footer frame every page", wide: true}),
           formField("wkNewText", "Markdown", `<textarea class="wkText" id="wkNewText" spellcheck="true">${esc(a.text)}</textarea>`, {wide: true})],
         state: `<span class="state">Create writes the page now</span>`,

@@ -443,7 +443,7 @@ function tpAppCells(f){
     formField("tpAppName", "Name", `<input id="tpAppName" value="${esc(a.name)}" maxlength="60" autocomplete="off" placeholder="Notes">`, {help: "what the card says"}),
     formField("tpAppId", "Id", `<input id="tpAppId" value="${esc(a.id)}" maxlength="32" autocomplete="off" spellcheck="false" placeholder="notes"${ed ? " disabled" : ""}>`,
       {help: "its name as a container and in the address: lower-case letters, digits and dashes"}),
-    formField("tpAppWhat", "What it is", `<input id="tpAppWhat" value="${esc(a.what)}" maxlength="200" autocomplete="off" placeholder="a notebook with a web page" data-ph-short="one line">`,
+    formField("tpAppWhat", "What it is", `<textarea id="tpAppWhat" class="proseline" rows="1" maxlength="200" placeholder="a notebook with a web page" data-ph-short="one line">${esc(a.what)}</textarea>`,
       {help: "one line, as the card says it"}),
     formField("tpAppPort", "Port", `<input id="tpAppPort" type="number" min="1" max="65535" value="${esc(String(a.port || ""))}" placeholder="8080">`,
       {help: "the port it answers on; New container offers it, and a person can pick another", short: true}),

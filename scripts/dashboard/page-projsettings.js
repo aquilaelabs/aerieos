@@ -504,8 +504,8 @@ function rnDrawRelFiles(){
   const ro = rnFor && (state?.projects || []).find(x => x.name === rnFor)?.may_settings === false;
   // A row's Edit opens its form in place, as every record's does.
   const edit = (r, i) => `<div class="row rnrelf open" data-relf="${i}">${formBox({cls: "recform", fields: [
-      formField(`rnRelName${i}`, "File", `<input id="rnRelName${i}" data-relname maxlength="160" spellcheck="false" autocomplete="off" value="${esc(r.name)}" placeholder="myapp-@VER@.apk">`),
-      formField(`rnRelWhat${i}`, "What it is for", `<input id="rnRelWhat${i}" data-relwhat maxlength="400" autocomplete="off" value="${esc(r.what)}" placeholder="The Android app">`)],
+      formField(`rnRelName${i}`, "File", `<input id="rnRelName${i}" data-relname maxlength="120" spellcheck="false" autocomplete="off" value="${esc(r.name)}" placeholder="myapp-@VER@.apk">`),
+      formField(`rnRelWhat${i}`, "What it is for", `<textarea id="rnRelWhat${i}" class="proseline" rows="1" data-relwhat maxlength="400" placeholder="The Android app">${esc(r.what)}</textarea>`)],
     foot: [i >= 0 ? `<button type="button" class="danger lead" data-relrm="${i}">Delete</button>` : "",
       `<button type="button" class="stop" data-relstop>Cancel</button>`, `<button type="button" class="primary" data-relsave>Save</button>`]})}</div>`;
   const rows = (rnRelEdit === -1 ? edit({name: "", what: ""}, -1) : "")
@@ -541,7 +541,13 @@ function rnSaveRelFiles(files, typed = null){
       rnRelFiles = was.files; rnRelEdit = was.edit;
       rnDrawRelFiles();
       const row = typed && $("rnRelFiles")?.querySelector(`[data-relf="${was.edit}"]`);
-      if (row){ row.querySelector("[data-relname]").value = typed.name; row.querySelector("[data-relwhat]").value = typed.what; }
+      if (row){
+        row.querySelector("[data-relname]").value = typed.name;
+        // A prose line grows as it is typed in: told so, since what was typed is put back by hand.
+        const what = row.querySelector("[data-relwhat]");
+        what.value = typed.what;
+        what.dispatchEvent(new Event("input"));
+      }
     };
   }, () => postJSON("/api/prefs", {project: rnFor, scope: "repository", files}));
 }
