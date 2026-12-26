@@ -673,7 +673,11 @@ sleep 60
       // event a Claude session has them on, in the account's hooks file.
       const hk = existsSync(join(HOMEDIR, '.codex', 'hooks.json')) ? JSON.parse(readFileSync(join(HOMEDIR, '.codex', 'hooks.json'), 'utf8')) : {};
       const cmdOf = ev => (hk.hooks?.[ev] || []).flatMap(e => e.hooks || []).map(h => h.command).join(' ');
-      ok(/bb-agent-hook codex pre$/.test(cmdOf('PreToolUse')) && /bb-agent-hook codex prompt$/.test(cmdOf('UserPromptSubmit'))
+      // The hook before a tool refuses, as Codex takes a refusal (exit 2 and
+      // the reason), when the hook program itself cannot be run: an agent
+      // passes over a hook that could not start. Every other event calls it bare.
+      ok(/bb-agent-hook codex pre; r=\$\?; if \[ \$r -eq 126 \] \|\| \[ \$r -eq 127 \]; then echo .+ >&2; exit 2; fi; exit \$r$/.test(cmdOf('PreToolUse'))
+         && /bb-agent-hook codex prompt$/.test(cmdOf('UserPromptSubmit'))
          && /bb-agent-hook codex stop$/.test(cmdOf('Stop')) && /bb-agent-hook codex asking$/.test(cmdOf('PermissionRequest')),
          `...its guards are Codex's own hooks, written into the account's hooks.json (${Object.keys(hk.hooks || {}).join(', ')})`);
       // ...and what it need not ask about is its own rules file.
@@ -780,7 +784,9 @@ sleep 60
       ok(rcp.includes('--continue'), `...and a respawn continues Copilot's newest session (${rcp.slice(-3).join(' ')})`);
       const cph = existsSync(found(join(HOMEDIR, '.copilot', 'hooks'), '{slug}.json'))
         ? JSON.parse(readFileSync(found(join(HOMEDIR, '.copilot', 'hooks'), '{slug}.json'), 'utf8')) : {};
-      ok(cph.version === 1 && /bb-agent-hook copilot pre$/.test(cph.hooks?.preToolUse?.[0]?.bash || '')
+      ok(cph.version === 1
+         && /bb-agent-hook copilot pre; r=\$\?; if \[ \$r -eq 126 \] \|\| \[ \$r -eq 127 \]; then printf '%s\\n' '\{"permissionDecision": "deny", "permissionDecisionReason": ".+; exit 0; fi; exit \$r$/
+              .test(cph.hooks?.preToolUse?.[0]?.bash || '')
          && /bb-agent-hook copilot stop$/.test(cph.hooks?.agentStop?.[0]?.bash || ''),
          `...and its guards are Copilot's own hooks, in a file of AerieOS's in its hooks folder (${Object.keys(cph.hooks || {}).join(', ')})`);
       ok(dirs && existsSync(join(dirs, 'AGENTS.md')) && /THE HOUSE RULES/.test(readFileSync(join(dirs, 'AGENTS.md'), 'utf8'))
@@ -821,7 +827,7 @@ sleep 60
         ok(rgk.includes('-c'), `...and a respawn goes on with Grok's newest session (${rgk.slice(-2).join(' ')})`);
         const gkh = existsSync(found(join(HOMEDIR, '.grok', 'hooks'), '{slug}.json'))
           ? JSON.parse(readFileSync(found(join(HOMEDIR, '.grok', 'hooks'), '{slug}.json'), 'utf8')) : {};
-        ok(/bb-agent-hook grok pre$/.test(gkh.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command || '')
+        ok(/bb-agent-hook grok pre; r=\$\?; if \[ \$r -eq 126 \] \|\| \[ \$r -eq 127 \]; then echo .+ >&2; exit 2; fi; exit \$r$/.test(gkh.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command || '')
            && /bb-agent-hook grok stop$/.test(gkh.hooks?.Stop?.[0]?.hooks?.[0]?.command || '') && !gkh.hooks?.Notification,
            `...its guards Grok's own hooks in a file of AerieOS's, no asking mark among them (${Object.keys(gkh.hooks || {}).join(', ')})`);
         tmuxKill(`grok-${proj}`);
@@ -863,7 +869,10 @@ sleep 60
         const gmh = existsSync(gmHooks) ? JSON.parse(readFileSync(gmHooks, 'utf8')) : {};
         const mineOf = ev => gmh.aerieos?.[ev]?.[0] || {};
         ok(gmh.mine?.Stop?.[0]?.command === './bell.sh' && mineOf('PreToolUse').matcher === '*'
-           && /bb-agent-hook gemini pre$/.test(mineOf('PreToolUse').hooks?.[0]?.command || '')
+           // The hook before a tool refuses, in the agent's own answer, when the
+           // hook program itself cannot be run; every other event calls it bare.
+           && /bb-agent-hook gemini pre; r=\$\?; if \[ \$r -eq 126 \] \|\| \[ \$r -eq 127 \]; then printf '%s\\n' '\{"decision": "deny", "reason": ".+; exit 0; fi; exit \$r$/
+                .test(mineOf('PreToolUse').hooks?.[0]?.command || '')
            && /bb-agent-hook gemini prompt$/.test(mineOf('PreInvocation').command || '')
            && /bb-agent-hook gemini stop$/.test(mineOf('Stop').command || '')
            && /bb-agent-hook gemini start$/.test(mineOf('SessionStart').command || ''),
@@ -954,7 +963,10 @@ sleep 60
         const hooksFile = join(dnHome, JSON.parse(adapter).hooks.file);
         const hooks = existsSync(hooksFile) ? JSON.parse(readFileSync(hooksFile, 'utf8')) : {};
         const trust = existsSync(join(dnHome, 'config.toml')) ? readFileSync(join(dnHome, 'config.toml'), 'utf8') : '';
-        ok(/^off\|.*\/dunlin$/.test(dnEnv) && /bb-agent-hook dunlin pre$/.test(hooks.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command || '')
+        ok(/^off\|.*\/dunlin$/.test(dnEnv)
+           && /bb-agent-hook dunlin pre; r=\$\?; if \[ \$r -eq 126 \] \|\| \[ \$r -eq 127 \]; then echo .+ >&2; exit 2; fi; exit \$r$/
+                .test(hooks.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command || '')
+           && /bb-agent-hook dunlin stop$/.test(hooks.hooks?.Stop?.[0]?.hooks?.[0]?.command || '')
            && /\[folders\."[^"]*"\]\ntrusted = true/.test(trust),
            `...with its environment's words, its hooks file under its own home and its trust-this-folder question answered for the session's tree (${
              dnEnv}; ${Object.keys(hooks.hooks || {}).join(', ')}; ${trust.trim().split('\n')[0] || 'no trust written'})`);
