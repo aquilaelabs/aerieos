@@ -23,6 +23,7 @@
 - A session on a space that reads another space could write to it: with an output flag first, its request to add a roadmap item, a bug or a house rule there, to move its version or to write its changelog was taken for a read. A space that is only read is only read now, whatever the words in front (cb23c62)
 - On a node, the agent wrote two small files in folders a job's account controls by following whatever link was left there; it no longer does (bb40a75)
 - A refusal on the Users and Roles pages named a space by an internal key (hello-2 for a space shown as hello) and a role's permissions by internal words; each is named as the page shows it (2a4f5c8)
+- A session's note of a file it edits in another repository of its space was kept under the session's own repository: aerie work listed it there, the file of that name in its own repository read as open in two sessions, and a session started on the other repository was not told (ad499a5)
 
 ## 0.9.0-dev.7862: 2026-12-25
 
