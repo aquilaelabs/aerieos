@@ -1581,7 +1581,24 @@ def main(argv):
 #          stop_hook_active) and a check cannot loop
 #   brief  the briefing this conversation was last handed, by its hash
 def marks_dir():
-    return product.found(os.path.join(os.environ.get("HOME", ""), ".cache"), "{slug}/turns")
+    """Where the hooks keep their marks, between calls and between sessions.
+
+    In the account's own part of the cache where the session is an
+    account's (u/<account>/account/turns). A session's view covers the cache
+    with a folder of its own and keeps only the account's, the space's and
+    the machine's parts of it (bb-session plan), so a mark kept beside them
+    went with its session and was never seen by another: a conversation one
+    space's session had stamped was unknown to the next space's, so
+    `elsewhere` refused nothing, and a conversation resumed was handed its
+    whole briefing again at every start. Where no account's part is there
+    (the controller's own image, a test), under the cache as before."""
+    cache = os.path.join(os.environ.get("HOME", ""), ".cache")
+    who = os.environ.get("AERIE_AGENT_WHO", "")
+    if re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", who):
+        mine = os.path.join(product.found(cache, "{slug}/u"), who, "account")
+        if os.path.isdir(mine):
+            return os.path.join(mine, "turns")
+    return product.found(cache, "{slug}/turns")
 
 
 def _mark(agent, sid, kind):

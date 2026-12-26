@@ -2119,6 +2119,15 @@ agent_trust() {
 # agent_project_env: the project and the tree, for every bb verb the
 # session runs.
 agent_project_env() {
+    # The account's own part of the cache, made before the session's view
+    # is: a view keeps it where it is there (bb-session plan), and it is
+    # where the hooks keep what one session leaves for the next (a
+    # conversation's space, its briefing handed over: bb-agent-hook
+    # marks_dir). Nothing made it, so nothing was kept.
+    local mine
+    mine="$(cache_project_dir "$proj")"
+    mine="${mine%/project/*}/account"
+    ( umask 077; mkdir -p "$mine" ) 2>/dev/null || true
     # Every bb verb resolves the project as AERIE_PROJECT first and falls back
     # to the directory's name, which in a worktree is an account id. One
     # export rather than a special case in each of them.
