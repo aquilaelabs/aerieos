@@ -17,6 +17,7 @@
 - Schedules Write given through a role of its own, with no administrator's role, let its holder schedule and run a script as root on a sandbox node, and as a job on any node. A schedule that runs as root is an administrator's to save or run, and anybody else's runs on a node they hold Jobs Write on (ea0a8dd)
 - An approval request kept its number only until the controller restarted, so a notification still on a phone from before a restart could approve a different, newer request with the same number. A number is given once now, and the app's answer names the request it was shown (ea0a8dd)
 - The Android app sent an answer from the lock screen on Android 8 to 11, and on every version for the note of a session's held changes. It answers nothing while the phone is locked: it says to unlock it and keeps the note. A tool's install, a schedule and a deploy were each titled The phone on a node in the app, and a VM's and a deploy's request had no words on the dashboard's bell: each says what it is (ea0a8dd)
+- On an install reached over plain http, a page of another site could sign your browser into somebody else's account on the dashboard, or out of yours. A sign-in and a sign-out are taken from the dashboard's own page there too, as every other change already was (8acaeeb)
 
 ## 0.9.0-dev.7862: 2026-12-25
 

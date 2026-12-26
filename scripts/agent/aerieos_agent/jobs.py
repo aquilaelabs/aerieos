@@ -16,7 +16,7 @@ import urllib.request
 from . import http80
 from . import legacy
 from . import names
-from .base import ROOT_BUNDLE_DIR, NotHeld, agent_signins, fs_holds, log, oom_first, root_docker_env, unnamed_agent
+from .base import ROOT_BUNDLE_DIR, NotHeld, agent_signins, fs_holds, log, oom_first, open_dir, root_docker_env, unnamed_agent
 from .toolchains import sdk_env, store_changing
 
 
@@ -164,6 +164,41 @@ def spec_env(spec, by_root=False):
                 continue
             out[str(k)] = str(v)
     return out
+
+
+
+def link_input(cwd, name, dest, who):
+    """A job's fetched input, kept in its account's own folder, linked at
+    its name in the job's folder. As the job's account, like the fetch: by
+    its path as root, a job's folder the account had made a link had root
+    remove an entry where it led and put a link in its place. Where the
+    machine cannot act as the account, there is no link (and there was no
+    fetch either: that one says so)."""
+    link = os.path.join(cwd, name)
+    with contextlib.suppress(OSError, NotHeld), fs_holds(who):
+        if os.path.lexists(link):
+            os.remove(link)
+        os.symlink(dest, link)
+
+
+def stamp_used(cache):
+    """A project's cache marked as used now, which the room keeper's prune
+    by age reads (cache_clear's older_days): a directory's own mtime moves
+    only when an entry is added, not when a build reads what is there. The
+    stamp is in a folder the job's account writes, so it is opened there by
+    the folder itself and through no link at its name: by its path, root
+    made an empty file, or moved a file's time, wherever a link the account
+    had left there led."""
+    with contextlib.suppress(OSError):
+        at = open_dir(cache)
+        try:
+            fd = os.open(".used", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o644, dir_fd=at)
+            try:
+                os.utime(fd)
+            finally:
+                os.close(fd)
+        finally:
+            os.close(at)
 
 
 class Job(threading.Thread):
@@ -805,11 +840,7 @@ class Job(threading.Thread):
                 self.say(f"fetched {f} ({os.path.getsize(dest)} bytes)"
                          + (f" into {keep}" if keep else "") + "\n")
             if keep and os.path.dirname(dest) != cwd:
-                link = os.path.join(cwd, name)
-                with contextlib.suppress(OSError):
-                    if os.path.lexists(link):
-                        os.remove(link)
-                    os.symlink(dest, link)
+                link_input(cwd, name, dest, who)
         # A job with a source runs in a workspace of its own (docs/nodes.md
         # §6): the snapshot, materialized under the data store, with the
         # project's persistent cache beside it in the environment.
@@ -827,10 +858,7 @@ class Job(threading.Thread):
             # Its last use, which the room keeper's prune by age reads
             # (cache_clear's older_days): a directory's own mtime moves only
             # when an entry is added, not when a build reads what is there.
-            with contextlib.suppress(OSError):
-                with open(os.path.join(cache, ".used"), "a"):
-                    pass
-                os.utime(os.path.join(cache, ".used"))
+            stamp_used(cache)
             names.hand(env, "CACHE", cache)
             names.hand(env, "JOB_PROJECT", project)
             self.say(f"workspace {ws} ({src.get('files', '?')} files); cache {cache}\n")
