@@ -74,19 +74,34 @@ def frame(payload, opcode=2):
     return head + payload
 
 
+# The most one frame, or one message of several, may be: far past a paste
+# or a screen's update, and a bound on what one connection can make this end
+# hold. A frame's head may say 2^63 bytes, and this end waited for them all,
+# growing as they came.
+FRAME_MOST = 16 << 20
+
+
 class Frames:
-    """The browser's frames as they arrive: (opcode, payload) once whole."""
+    """The browser's messages as they arrive: (opcode, payload) once whole. A
+    message sent in several frames is handed back as one, under its first
+    frame's opcode: each part was read as a message of its own, and every
+    part after the first dropped. A frame or a message past FRAME_MOST ends
+    the connection: a close is handed back, then and for whatever follows."""
     def __init__(self):
-        self.buf = b""
+        self.buf = bytearray()
+        self.part = None        # (opcode, what has come) of a message still arriving
+        self.over = False
 
     def feed(self, data):
+        if self.over:
+            return [(8, b"")]
         self.buf += data
         out = []
         while True:
             b = self.buf
             if len(b) < 2:
                 return out
-            op, n, i = b[0] & 0x0F, b[1] & 0x7F, 2
+            fin, op, n, i = b[0] & 0x80, b[0] & 0x0F, b[1] & 0x7F, 2
             if n == 126:
                 if len(b) < 4:
                     return out
@@ -95,16 +110,36 @@ class Frames:
                 if len(b) < 10:
                     return out
                 n, i = struct.unpack(">Q", b[2:10])[0], 10
+            if n > FRAME_MOST or (self.part is not None and len(self.part[1]) + n > FRAME_MOST):
+                self.over, self.buf, self.part = True, bytearray(), None
+                out.append((8, b""))
+                return out
             masked = b[1] & 0x80
             if len(b) < i + (4 if masked else 0) + n:
                 return out
-            mask = b[i:i + 4] if masked else b"\0\0\0\0"
+            mask = bytes(b[i:i + 4]) if masked else b""
             i += 4 if masked else 0
-            body = b[i:i + n]
-            key = (mask * (n // 4 + 1))[:n]
-            data = (int.from_bytes(body, "big") ^ int.from_bytes(key, "big")).to_bytes(n, "big") if n else b""
-            self.buf = b[i + n:]
-            out.append((op, data))
+            # Unmasked whole: the mask repeated over the payload, one XOR of
+            # two integers, rather than a byte at a time.
+            body = bytes(b[i:i + n])
+            if masked and n:
+                key = (mask * (n // 4 + 1))[:n]
+                body = (int.from_bytes(body, "big") ^ int.from_bytes(key, "big")).to_bytes(n, "big")
+            del self.buf[:i + n]
+            if op >= 8:
+                # A close, a ping or a pong: whole by itself, between a message's parts too.
+                out.append((op, body))
+            elif op == 0:
+                if self.part is None:
+                    continue            # a part of no message
+                self.part[1].extend(body)
+                if fin:
+                    out.append((self.part[0], bytes(self.part[1])))
+                    self.part = None
+            elif fin:
+                out.append((op, body))
+            else:
+                self.part = (op, bytearray(body))
 
 
 def accept_key(client_key):
