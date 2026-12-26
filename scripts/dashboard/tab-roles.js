@@ -93,9 +93,12 @@ function rolesAccessFields(name){
   // server's word, the test a Save is held to) has its box dead where the
   // person does not hold it, and why on the row: the box was live and the
   // refusal came after the press. One the person holds stays theirs to take
-  // away.
-  const noG = r => (p.roles || []).includes(r.name) ? "" : d.nogive?.roles?.[r.name] || "";
-  const noP = (pn, r) => (p.project_roles?.[pn] || []).includes(r.name) ? "" : d.nogive?.projects?.[pn]?.[r.name] || "";
+  // away, and so does one ticked in what is staged here (the person held
+  // it when this was opened, and somebody took it away since): a tick is
+  // never one that cannot be taken off.
+  const noG = r => (p.roles || []).includes(r.name) || dr.roles.includes(r.name) ? "" : d.nogive?.roles?.[r.name] || "";
+  const noP = (pn, r) => (p.project_roles?.[pn] || []).includes(r.name) || (dr.project_roles[pn] || []).includes(r.name)
+    ? "" : d.nogive?.projects?.[pn]?.[r.name] || "";
   // In the words a Save refused it with (users.assign), before the press.
   const whyNot = (rs, no, how) => rs.filter(no).map(r =>
     `<div class="sub dim rnogive">${esc(r.label || r.name)} holds ${esc(no(r))}${how}</div>`).join("");

@@ -356,7 +356,9 @@ await section("a role past the giver's own is dead on its row, with why", async 
   // The person's fields as the page draws them from a fresh read of the
   // roles (the page's own read, as after a save).
   const fields = async name => {
-    await page.evaluate(async () => { openUsersTab(); rolesPeopleDraft = null; await loadRoles(); });
+    // What is staged is dropped once the read has landed: dropped before
+    // it, a draw in between staged the roles as they were again.
+    await page.evaluate(async () => { openUsersTab(); await loadRoles(); rolesPeopleDraft = null; });
     await page.waitForSelector(`.userstab [data-upick="${name}"]`, { timeout: 15000 });
     await page.click(`.userstab [data-upick="${name}"]`);
     await page.waitForSelector('.userstab #ueAccess [data-rglobal="jobber"]', { timeout: 15000 }).catch(() => {});
@@ -403,10 +405,17 @@ await section("a role past the giver's own is dead on its row, with why", async 
      && !held.why.some(t => /^mover /.test(t)),
      `a role the person holds on a space is live and ticked the same way (${more.map(r => r.status).join(',')}; ${JSON.stringify(held)})`);
   await api(owner.page, '/api/roles', { action: 'assign', name: 'w.kept', project_roles: { [ALPHA]: ['walker'] } });
+  // Taken away by somebody else while it is still ticked in what is staged
+  // here: the tick is live, to take off, and never a dead box that is ticked.
+  const stale = await page.evaluate(async a => { await loadRoles(); usersRedraw();
+    const b = document.querySelector(`.userstab #ueAccess [data-rproject="${a}"] [data-rprole="mover"]`);
+    return b ? [b.disabled, b.checked] : null; }, ALPHA);
+  ok(stale && stale[0] === false && stale[1] === true,
+     `...taken away by somebody else while still ticked here, the tick stays live to take off (${JSON.stringify(stale)})`);
   const gone = await onSpace();
   ok(gone.mover && gone.mover[0] === true && gone.mover[1] === false
      && gone.why.some(t => /^mover holds .* here, which you do not hold there: the space's owner or an administrator gives it\.$/.test(t)),
-     `...and taken away, its box is dead inside the space's row, with why (${JSON.stringify(gone)})`);
+     `...and opened afresh, its box is dead inside the space's row, with why (${JSON.stringify(gone)})`);
   ok(page.errors.length === 0, `[${who.name}] no console errors${page.errors.length ? ': ' + page.errors.slice(0, 2).join(' | ') : ''}`);
 });
 
