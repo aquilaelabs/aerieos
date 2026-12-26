@@ -151,10 +151,13 @@ def member_refusal(me, project, joining=False):
     if joining and (me or {}).get("role") == "owner":
         return ""
     who = _name_of(owner_of(project)) or "its owner"
+    # By the name the space is shown under: its key (hello-2 for a space
+    # shown as hello) is a word the page never says.
+    said = roles.shown(project)
     if invite_only(project):
-        return (f"{project} is invite only: {who} invites people to it, "
+        return (f"{said} is invite only: {who} invites people to it, "
                 "and an administrator joins by accepting one")
-    return f"only {who} or an administrator changes who is on {project}"
+    return f"only {who} or an administrator changes who is on {said}"
 
 
 def on_create(project, account):
