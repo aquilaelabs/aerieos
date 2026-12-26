@@ -165,10 +165,11 @@ def led(path, machine=(0,), hops=64):
     return cur, made
 
 
-LINK_LEADS = {"system": "the node's own system", "other": "files of another space"}
+LINK_LEADS = {"system": "the node's own system", "other": "files of another space",
+              "store": "AerieOS's own store on this node"}
 
 
-def links_led(watch, machine=(0,)):
+def links_led(watch, machine=(0,), stores=()):
     """The paths of a compose file that are links here, made by an account
     that is not the machine's own and leading into the node's system or
     another space's files: (refused, held), each a list of [path, where it
@@ -181,10 +182,12 @@ def links_led(watch, machine=(0,)):
     synced), so ./data that is a link to / read there as the tree's own
     folder, and docker bound where it led. Followed here, where it is, by
     the controller's own tests, which the job carries: its system folders,
-    the workspace and what of it is the space's own. A path named for what
-    it is (/etc/localtime) is the controller's to list by its name, and a
-    link only root made is the machine's own arrangement: neither is
-    judged here."""
+    the workspace and what of it is the space's own. `stores` are this
+    node's own (its toolchains, caches, artifacts, the agent's files, its
+    containers' data), which it knows best: a link into one is judged as
+    one into its system is. A path named for what it is (/etc/localtime) is
+    the controller's to list by its name, and a link only root made is the
+    machine's own arrangement: neither is judged here."""
     if not isinstance(watch, dict):
         return [], []
     ws = str(watch.get("workspace") or "")
@@ -193,6 +196,7 @@ def links_led(watch, machine=(0,)):
     system = [os.path.normpath(str(r)) for r in (watch.get("system") or []) if str(r).startswith("/")]
     marks = [str(m) for m in (watch.get("marks") or []) if m]
     own = [os.path.normpath(str(r)) for r in (watch.get("own") or []) if str(r).startswith("/")]
+    kept = [os.path.normpath(str(r)) for r in stores if str(r).startswith("/")]
     ok = watch.get("ok") if isinstance(watch.get("ok"), dict) else {}
 
     def under(p, roots):
@@ -206,9 +210,15 @@ def links_led(watch, machine=(0,)):
         return p
 
     def judged(p):
+        # The space's own trees, and the instance's own data folder among
+        # the node's stores, are its own wherever the node keeps them.
+        if under(p, own):
+            return ""
         if p == "/" or under(p, system) or any(m in p.split("/") for m in marks):
             return "system"
-        if ws and ((under(p, [ws]) and not under(p, own)) or (p != "/" and ws.startswith(p + "/"))):
+        if under(p, kept) or any(k.startswith(p + "/") for k in kept):
+            return "store"
+        if ws and (under(p, [ws]) or ws.startswith(p + "/")):
             return "other"
         return ""
 
@@ -276,7 +286,8 @@ class WorkMixin:
         # path as a check can be made.
         watch = spec.get("links") if isinstance(spec.get("links"), dict) else {}
         gated = {str(n) for n in (watch.get("before") or [])}
-        refused, held = links_led(watch)
+        mine = [str(v) for v in (self.state.get("stores") or {}).values()]
+        refused, held = links_led(watch, stores=mine)
         if refused and any(isinstance(s, dict) and str(s.get("name") or "") in gated for s in (spec.get("plan") or [])[:8]):
             return self.link_refused(job, refused, held, 0)
         unled = {n for n, _real, _kind in refused}
@@ -397,7 +408,7 @@ class WorkMixin:
             if not argv:
                 continue
             if str(stp.get("name") or "") in gated:
-                refused, held = links_led(watch)
+                refused, held = links_led(watch, stores=mine)
                 if refused:
                     return self.link_refused(job, refused, held, done)
             job.step(str(stp.get("name") or "working"))

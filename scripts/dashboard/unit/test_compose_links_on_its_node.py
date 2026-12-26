@@ -143,6 +143,26 @@ class Judged(Places):
             return os.stat_result((s.st_mode, s.st_ino, s.st_dev, s.st_nlink, 0, 0, s.st_size, s.st_atime, s.st_mtime, s.st_ctime))
         return lstat
 
+    def test_a_link_into_one_of_the_nodes_own_stores_is_refused_wherever_the_node_keeps_them(self):
+        # Its toolchains under a data share, as a node may keep them: no
+        # system folder, and every session there runs what is in it.
+        tools, appdata = os.path.join(self.share, "sdk"), os.path.join(self.share, "appdata")
+        os.makedirs(os.path.join(tools, "n_1", "bin"))
+        os.makedirs(os.path.join(appdata, "web"))
+        os.makedirs(os.path.join(appdata, "theirs"))
+        a = self.link("tools", os.path.join(tools, "n_1", "bin"))
+        b = self.link("up", self.share)                       # a folder that holds a store
+        c = self.link("mine", os.path.join(appdata, "web"))   # this instance's own data
+        d = self.link("theirs", os.path.join(appdata, "theirs"))
+        e = self.link("films", os.path.join(self.share, "films"))
+        w = self.watch([a, b, c, d, e])
+        w["own"] = w["own"] + [os.path.join(appdata, "web")]
+        refused, held = work.links_led(w, machine=(), stores=[tools, appdata, "relative", ""])
+        self.assertEqual(refused, [[a, os.path.join(tools, "n_1", "bin"), "store"], [b, self.share, "store"],
+                                   [d, os.path.join(appdata, "theirs"), "store"]])
+        self.assertEqual(held, [])
+        self.assertEqual(work.links_led(w, machine=())[0], [], "a node with no store there judges none")
+
     def test_a_job_with_nothing_to_follow_says_nothing(self):
         self.assertEqual(work.links_led({}), ([], []))
         self.assertEqual(work.links_led(None), ([], []))
@@ -392,6 +412,69 @@ class TheResult(Kept):
         self.assertEqual(self.kept()["node_links"], {"run": {self.data: ["/etc", "system"]}})
 
 
+class Node:
+    """A queue that knows one node, its stores where a node may keep them."""
+    def __init__(self, stores):
+        self.stores = stores
+
+    def node(self, nid):
+        return {"id": nid, "reported": {"stores": {role: {"path": path, "free_mb": 1} for role, path in self.stores.items()}}}
+
+
+class ItsNodesStores(Kept):
+    """A bind of one of AerieOS's own stores on the node is listed for a
+    person: under a data share it read as a share like any other, and a
+    container a session built on auto wrote the tools every session there
+    runs, or read another container's data, with nobody asked."""
+    STORES = {"toolchains": "/mnt/SDK", "cache": "/mnt/cache/aerie", "artifacts": "/mnt/artifacts", "data": "/mnt/pool/aerie-data",
+              "appdata": "/mnt/appdata"}
+
+    def setUp(self):
+        super().setUp()
+        for name, value in (("queue", Node(self.STORES)), ("_instance_node", lambda p, i: "n1")):
+            p = mock.patch.object(devapp, name, value)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def said(self, *binds, instance="main", **top):
+        return devapp.risks("web", {"services": {"app": {"volumes": [f"{b}:/x" for b in binds]}}, **top}, instance)
+
+    def test_each_store_is_named_by_what_it_holds(self):
+        self.assertEqual(self.said("/mnt/SDK/n_1/gemini/bin"),
+                         ["app mounts /mnt/SDK/n_1/gemini/bin of the host: AerieOS's own store on its node (the tools every session there runs), not a share"])
+        got = self.said("/mnt/cache/aerie", "/mnt/artifacts/web", "/mnt/pool/aerie-data/home", "/mnt/appdata/other")
+        for what in ("every space's caches", "what its jobs delivered", "the node agent's own files", "its containers' data"):
+            self.assertEqual(sum(what in line for line in got), 1, (what, got))
+
+    def test_a_folder_that_holds_a_store_is_one_and_a_share_beside_them_is_not(self):
+        self.assertEqual(len(self.said("/mnt/pool", "/mnt/cache")), 2, "each holds a store")
+        self.assertEqual(self.said("/mnt/media/films", "/mnt/SDK-other", "/srv/films", f"{self.ws}/web/data"), [])
+
+    def test_the_instances_own_data_folder_is_its_own(self):
+        self.assertEqual(self.said("/mnt/appdata/web", "/mnt/appdata/web/db"), [], "web's own instance is called web")
+        self.assertEqual(len(self.said("/mnt/appdata/web-next", "/mnt/appdata")), 2, "another instance's, and every container's")
+
+    def test_a_volume_that_is_a_store_by_another_name(self):
+        got = self.said(volumes={"v": {"driver_opts": {"type": "none", "o": "bind", "device": "/mnt/SDK"}}})
+        self.assertEqual(got, ["the volume v is /mnt/SDK of the host by another name: AerieOS's own store on its node "
+                               "(the tools every session there runs), not a share"])
+
+    def test_a_compose_file_read_for_no_instance_has_no_node_to_ask(self):
+        self.assertEqual(self.said("/mnt/SDK", instance=None), [])
+
+    def test_a_link_the_node_said_leads_into_a_store_is_listed_and_the_job_carries_its_own_folder(self):
+        devapp.links_said("web", "main", [[self.data, "/mnt/SDK/n_1", "store"]])
+        self.assertEqual(devapp.risks("web", self.cfg, "main"),
+                         [f"app mounts {self.data}, a link to /mnt/SDK/n_1 of the host: AerieOS's own store on its node, not a share"])
+        self.assertIn("/mnt/appdata/web", devapp.link_watch("web", self.cfg, "main")["own"])
+
+    def test_the_longest_store_a_path_is_in_is_the_one_said(self):
+        self.assertEqual(devapp._in_store("/mnt/pool/aerie-data/x", {"data": "/mnt/pool/aerie-data", "cache": "/mnt/pool"}), "data")
+        self.assertEqual(devapp._in_store("/mnt/pool/y", {"data": "/mnt/pool/aerie-data", "cache": "/mnt/pool"}), "cache")
+        self.assertEqual(devapp._in_store("relative", {"data": "/mnt/pool"}), "")
+        self.assertEqual(devapp._in_store("/", {"data": "/mnt/pool"}), "data", "the root holds every store (and is named as the system first)")
+
+
 class AskedAgain(Kept):
     """Before a session's build waits for a person over a link its node
     told of, the node is asked again: the session may have taken the link
@@ -399,6 +482,9 @@ class AskedAgain(Kept):
     class Queue:
         def __init__(self, answer):
             self.answer, self.asked = answer, []
+
+        def node(self, nid):
+            return {"id": nid, "reported": {}}
 
         def compose_read(self, principal, nid, spec, timeout=15):
             self.asked.append((principal, nid, spec))

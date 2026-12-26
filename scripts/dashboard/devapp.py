@@ -4312,7 +4312,11 @@ def risks(project, cfg, instance=None):
     tree = str(WORKSPACE / project) + "/"
     told = node_links(project, instance) if instance else {}
     tail = {"system": " of the host: the node's own system, not a share",
-            "other": ": files of another space, not this one's"}
+            "other": ": files of another space, not this one's",
+            "store": " of the host: AerieOS's own store on its node, not a share"}
+    # The stores AerieOS keeps on the instance's node, as the node reports
+    # them, and the one folder among them that is this instance's own.
+    stores, mine = _node_stores(project, instance) if instance else ({}, ())
     for name, sv in sorted(_services(cfg).items()):
         # Privileges, capabilities, devices, the host's namespaces and
         # another container's, a loosened profile, a build that reaches
@@ -4336,6 +4340,14 @@ def risks(project, cfg, instance=None):
                 out.append(f"{name} mounts {host} of the host: the node's own system, not a share")
             elif _others_tree(host, project):
                 out.append(f"{name} mounts {host}: files of another space, not this one's")
+            elif (role := _in_store(host, stores, mine)):
+                # One of AerieOS's own stores on the node, wherever the node
+                # keeps it: under a data share (/mnt/...) it read as a share
+                # like any other, and a container a session built on auto
+                # wrote the tools every session there runs, or read another
+                # container's data, with nobody asked. This instance's own
+                # data folder is its own.
+                out.append(f"{name} mounts {host} of the host: AerieOS's own store on its node ({STORE_SAID.get(role, role)}), not a share")
             else:
                 # ...and a path in the tree that is a link out of it: judged
                 # by where it leads, not by its name (a link named data
@@ -4363,6 +4375,9 @@ def risks(project, cfg, instance=None):
                 out.append(f"the volume {key} is {dev} of the host by another name: the node's own system, not a share")
             elif _others_tree(dev, project):
                 out.append(f"the volume {key} is {dev} by another name: files of another space, not this one's")
+            elif (role := _in_store(dev, stores, mine)):
+                out.append(f"the volume {key} is {dev} of the host by another name: AerieOS's own store on its node "
+                           f"({STORE_SAID.get(role, role)}), not a share")
             elif (to := _link_led(dev, project, tree, told)):
                 out.append(f"the volume {key} is {dev} by another name, a link to {to[0]}{tail[to[1]]}")
     # A top-level secret or config from a file is a bind by another name.
@@ -4376,6 +4391,39 @@ def risks(project, cfg, instance=None):
             elif host and (to := _link_led(host, project, tree, told)):
                 out.append(f"{key} ({kind[:-1]}) is read from {host}, a link to {to[0]}{tail[to[1]]}")
     return out
+
+
+# What each of a node's stores holds, as a person is told of a bind of one.
+STORE_SAID = {"toolchains": "the tools every session there runs", "cache": "every space's caches",
+              "artifacts": "what its jobs delivered", "data": "the node agent's own files",
+              "appdata": "its containers' data"}
+
+
+def _node_stores(project, instance):
+    """The stores AerieOS keeps on an instance's node, as the node reports
+    them, and this instance's own folders among them: ({role: path},
+    (path, ...)). Its own is its data folder in the node's appdata store,
+    which its compose file binds by AERIE_DEV_DATA."""
+    nid = _instance_node(project, instance)
+    n = queue.node(nid) if (queue is not None and nid) else None
+    st = ((n or {}).get("reported") or {}).get("stores")
+    stores = {str(role): os.path.normpath(str(v.get("path")))
+              for role, v in (st.items() if isinstance(st, dict) else ())
+              if isinstance(v, dict) and str(v.get("path") or "").startswith("/")}
+    mine = (posixpath.join(stores["appdata"], _pname(project, instance)),) if stores.get("appdata") else ()
+    return stores, mine
+
+
+def _in_store(host, stores, mine=()):
+    """The store of the node's a host path is, is in, or holds: its role,
+    or "" for none, and for what is the instance's own (`mine`)."""
+    path = os.path.normpath(str(host))
+    if not path.startswith("/") or any(path == o or path.startswith(o + "/") for o in mine):
+        return ""
+    for role, root in sorted(stores.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        if path == root or path.startswith(root + "/") or root.startswith(path.rstrip("/") + "/"):
+            return role
+    return ""
 
 
 def _link_led(host, project, tree, told):
@@ -4413,7 +4461,7 @@ def host_paths(cfg):
     return sorted({os.path.normpath(p) for p in out if p.startswith("/")})
 
 
-LINK_KINDS = ("system", "other")
+LINK_KINDS = ("system", "other", "store")
 # The steps of a plan a link is asked about before: what builds reads the
 # build's folders, and what starts binds.
 LINK_BEFORE = ("building", "starting")
@@ -4478,6 +4526,9 @@ def link_watch(project, cfg, instance=MAIN):
     own = {project, *((siblings(project) if siblings else None) or ())}
     roots = ({f"{ws}/{n}" for n in own} | {f"{ws}/.worktrees/{n}" for n in own}
              | {f"{ws}/{_slug(project)}-{_slug(i)}-build" for i in instances(project)})
+    # ...and its own data folder among the node's stores, which the node
+    # judges a link into as it judges its system (it knows its own stores).
+    roots |= set(_node_stores(project, instance)[1])
     rs = risks(project, cfg, instance)
     acked = not rs or _read_rec(project, instance).get("risks_ack") == risk_digest(rs)
     return {"paths": host_paths(cfg)[:256], "system": list(SYSTEM_ROOTS), "marks": ["aerieos-system"],

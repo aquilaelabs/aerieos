@@ -317,6 +317,11 @@ tree there is never copied to the controller), the node does, before it
 builds or starts anything: it stops at a link nobody has said yes to, the
 row then lists it, and the yes holds while the link leads where it did. A
 link only root made is the machine's own arrangement and is not asked about.
+A bind of one of AerieOS's own stores on the node (its toolchains, which
+every session there runs, its caches, what its jobs delivered, the agent's
+own files, another container's data) is listed too, wherever the node keeps
+them: under a data share they are no share like any other. A container's own
+data folder (`AERIE_DEV_DATA`) is its own.
 **Build from** picks the branch it is built from. A space's tree is shared, one checkout for every session and person on it, so this does not switch it:
 the build comes from a git worktree of that branch beside the space, marked
 with a `.bbignore` so the spaces list knows what it is, and the space's own
