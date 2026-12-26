@@ -22,13 +22,16 @@ const baseOf = path => path.replace(/\/+$/, "").split("/").pop() || "/";
 // after the tab is closed, when the session is all that is left.
 //
 // Two terminals in one directory would be indistinguishable, so the duplicates
-// (and only the duplicates) carry a number.
+// (and only the duplicates) carry a number. An agent's second session on a
+// space is no duplicate: it has its slot's own name (Claude 2), the one its
+// card, the Start dialog and its tab's own label say, where this said
+// "Claude: hello 1" and "Claude: hello 2" for Claude and Claude 2.
 function sessionLabels(){
   const list = (state?.sessions || []);
   // Through tmuxBase: an account's own sessions carry its prefix, and a
   // prefixed Claude session is still a Claude session.
   const of = s => { const b = tmuxBase(s.name), ag = agentOfSession(b);
-    return ag ? ag.agent.name + ": " + projLabel(projFor(ag.stem) ?? ag.stem)
+    return ag ? agentSlotName(ag.agent, ag.slot) + ": " + projLabel(projFor(ag.stem) ?? ag.stem)
            // A container's shell by the container, not by a
            // directory on the host it says nothing about.
            : b.startsWith("ctr-") ? "in " + b.slice(4)

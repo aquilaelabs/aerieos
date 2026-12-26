@@ -854,10 +854,20 @@ const taskLines = await page.evaluate(() => {
   state.sessions = [s('waiting', 'reading the emulator log')];
   renderSessionsInto(0);
   seen.idle = rows();
+  // An agent's two sessions on one space, by their slots' own names; two
+  // accounts' first sessions there are the duplicates that carry a number.
+  const two = (...names) => { state.sessions = names.map(name => ({name, attached: false, cwd: '', claude: {state: 'waiting', task: ''}}));
+    return [...sessionLabels().values()]; };
+  seen.slots = two('claude-alpha', 'claude-alpha~2');
+  seen.accounts = two('u_0000000a~claude-alpha', 'u_0000000b~claude-alpha');
   state.sessions = keep;
   renderSessionsInto(0);
   return seen;
 });
+ok(taskLines.slots.join(' | ') === 'Claude: alpha | Claude 2: alpha',
+   `an agent's second session on a space is named by its slot, as its card names it (${taskLines.slots.join(' | ')})`);
+ok(taskLines.accounts.join(' | ') === 'Claude: alpha 1 | Claude: alpha 2',
+   `...and two of one name are still told apart by a number (${taskLines.accounts.join(' | ')})`);
 ok(taskLines.working.some(t => /working on: reading the emulator log/.test(t)),
    'a working session says what it is working on');
 ok(!taskLines.idle.some(t => /emulator log/.test(t)),

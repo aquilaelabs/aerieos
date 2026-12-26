@@ -1073,6 +1073,8 @@ box, and nothing scrolls the page or the pane sideways on a phone. One name for 
 
 **A block of text to read is a box of its own, wrapped once.** Text written at a fixed width (a briefing, a commit's message, a log's words) is read with a paragraph's lines joined so it wraps to its box and never twice: at eighty columns in a narrower box each line broke again and left short tails down a phone. In a notebook view or a page that box is a read-only text box, the one thing there that scrolls its own text (`test/roadmap.mjs` fails any other scroller in a notebook: it takes the finger the page under it wanted); in a notice, behind its fold, it is the box for a block of text (`.ntbox`: sunk, edged, scrolling past its height). Where the exact string matters (what a session is sent), a Copy button on the line over the box takes it byte for byte and the box stays for reading. What the text is made of is facts under it (the facts rule), and what explains them a hint under those. `test/preamble.mjs` holds the briefing's.
 
+**A session has one name wherever it is named.** An agent's session on a space is named by its slot: Claude, and Claude 2 for the same person's second one, on the space's card, in the Start dialog, on its tab in the dock and on the Sessions page. A number after a name is for two sessions that would otherwise read the same (two people's first sessions on one space, two shells in one folder) and for nothing else: the tab strip said Claude: hello 1 and Claude: hello 2 for the two the card called Claude and Claude 2 (26 Dec).
+
 ### badges
 
 Applies to: scripts/dashboard/index.html, scripts/dashboard/nb-*.js; badge, pill, tag, severity, sev
