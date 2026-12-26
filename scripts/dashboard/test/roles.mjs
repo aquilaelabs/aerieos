@@ -334,6 +334,82 @@ await section("Accounts and roles Read alone", async () => {
      `a plain account sent to a space not theirs by link is not left on a notebook loading forever (${JSON.stringify(nb)})`);
 });
 
+// ---- what is not theirs to give is dead on the row -------------------------
+// An account that manages accounts through a role of its own gives what it
+// holds and nothing past it. Every role's box was live for it, and the ones
+// it may not give were refused at Save: the box is dead where the person
+// does not hold the role, with why on the row, and one the person holds
+// stays live to take away.
+await section("a role past the giver's own is dead on its row, with why", async () => {
+  const [owner] = CAST;
+  const who = { name: 'w.hr', pw: 'pw-w.hr-1', role: 'user', projects: [] };
+  make(who.name, 'user', []);
+  const sets = [
+    await api(owner.page, '/api/roles', { action: 'set', name: 'hr', scope: 'global', perms: { accounts: 'write' } }),
+    await api(owner.page, '/api/roles', { action: 'set', name: 'jobber', scope: 'global', perms: { jobs: 'write' } }),
+    await api(owner.page, '/api/roles', { action: 'assign', name: who.name, roles: ['hr'], project_roles: {} })];
+  ok(sets.every(r => r.status === 200), `hr (Accounts and roles Write) is ${who.name}'s, and jobber holds Jobs (${sets.map(r => r.status + (r.error ? ' ' + r.error : '')).join(', ')})`);
+  const page = await pageFor(who);
+  const rd = await api(page, '/api/roles');
+  ok(rd.status === 200 && !!rd.nogive?.roles?.jobber && !rd.nogive.roles.hr,
+     `the server names what is not his to give, and why (${JSON.stringify(rd.nogive?.roles)})`);
+  // The person's fields as the page draws them from a fresh read of the
+  // roles (the page's own read, as after a save).
+  const fields = async name => {
+    await page.evaluate(async () => { openUsersTab(); rolesPeopleDraft = null; await loadRoles(); });
+    await page.waitForSelector(`.userstab [data-upick="${name}"]`, { timeout: 15000 });
+    await page.click(`.userstab [data-upick="${name}"]`);
+    await page.waitForSelector('.userstab #ueAccess [data-rglobal="jobber"]', { timeout: 15000 }).catch(() => {});
+    await settled(page);
+  };
+  const look = async () => {
+    await fields('w.user1');
+    return page.evaluate(() => { const box = n => document.querySelector(`.userstab #ueAccess [data-rglobal="${n}"]`);
+      return { jobber: box('jobber') ? [box('jobber').disabled, box('jobber').checked] : null, hr: box('hr') ? box('hr').disabled : null,
+               admin: box('admin') ? [box('admin').disabled, box('admin').closest('label').classList.contains('nogive')] : null,
+               why: [...document.querySelectorAll('.userstab #ueAccess .rnogive')].filter(e => e.checkVisibility()).map(e => e.textContent.trim()),
+               red: [...document.querySelectorAll('.userstab #ueAccess .rnogive')].filter(e => e.classList.contains('bad')).length }; });
+  };
+  const dead = await look();
+  ok(dead.jobber && dead.jobber[0] === true && dead.jobber[1] === false && dead.hr === false
+     && dead.why.some(t => /^jobber holds .*Jobs.*, which you do not hold at that level: an administrator gives it\.$/.test(t)) && dead.red === 0,
+     `the box of a role past his own is dead, with why on the row and not in red; the one he holds is live (${JSON.stringify(dead)})`);
+  ok(dead.admin && dead.admin[0] === true && dead.admin[1] === true
+     && dead.why.some(t => /^Administrator holds \d+ areas, which you do not hold at that level: an administrator gives it\.$/.test(t)),
+     `...the built-in Administrator among them, ghosted, its many areas said as a count (${JSON.stringify(dead.admin)})`);
+  // Held by the person already, it is his to take away: live, ticked, and no line.
+  const giv = await api(owner.page, '/api/roles', { action: 'assign', name: 'w.user1', roles: ['jobber'] });
+  const kept = await look();
+  ok(giv.status === 200 && kept.jobber && kept.jobber[0] === false && kept.jobber[1] === true && !kept.why.some(t => /^jobber /.test(t)),
+     `...and one the person holds is live and ticked, to take away, with no line (${giv.status}; ${JSON.stringify(kept)})`);
+  await api(owner.page, '/api/roles', { action: 'assign', name: 'w.user1', roles: [] });
+  // The same on a space, where its line is inside the space's own row.
+  const all = await api(owner.page, '/api/roles');
+  const ALPHA = await owner.page.evaluate(ks => ks.find(k => projLabel(k) === 'alpha') || '', all.projects || []);
+  make('w.kept', 'user', ['alpha']);
+  const more = [
+    await api(owner.page, '/api/roles', { action: 'set', name: 'walker', scope: 'projects', perms: { projects: 'read' } }),
+    await api(owner.page, '/api/roles', { action: 'set', name: 'mover', scope: 'projects', perms: { projects: 'write' } }),
+    await api(owner.page, '/api/roles', { action: 'assign', name: who.name, project_roles: { [ALPHA]: ['walker'] } }),
+    await api(owner.page, '/api/roles', { action: 'assign', name: 'w.kept', project_roles: { [ALPHA]: ['walker', 'mover'] } })];
+  const onSpace = async () => {
+    await fields('w.kept');
+    return page.evaluate(a => { const box = n => document.querySelector(`.userstab #ueAccess [data-rproject="${a}"] [data-rprole="${n}"]`);
+      return { mover: box('mover') ? [box('mover').disabled, box('mover').checked] : null, walker: box('walker') ? box('walker').disabled : null,
+               why: [...document.querySelectorAll(`.userstab #ueAccess [data-rproject="${a}"] .rnogive`)].map(e => e.textContent.trim()) }; }, ALPHA);
+  };
+  const held = await onSpace();
+  ok(more.every(r => r.status === 200) && held.mover && held.mover[0] === false && held.mover[1] === true && held.walker === false
+     && !held.why.some(t => /^mover /.test(t)),
+     `a role the person holds on a space is live and ticked the same way (${more.map(r => r.status).join(',')}; ${JSON.stringify(held)})`);
+  await api(owner.page, '/api/roles', { action: 'assign', name: 'w.kept', project_roles: { [ALPHA]: ['walker'] } });
+  const gone = await onSpace();
+  ok(gone.mover && gone.mover[0] === true && gone.mover[1] === false
+     && gone.why.some(t => /^mover holds .* here, which you do not hold there: the space's owner or an administrator gives it\.$/.test(t)),
+     `...and taken away, its box is dead inside the space's row, with why (${JSON.stringify(gone)})`);
+  ok(page.errors.length === 0, `[${who.name}] no console errors${page.errors.length ? ': ' + page.errors.slice(0, 2).join(' | ') : ''}`);
+});
+
 // ---- requiring a second factor is the role's setting ---------------------
 // Its tick stages like the role's areas: nothing is written on the tick,
 // Save and Revert wake, Revert drops it, and Save writes it with the rest.

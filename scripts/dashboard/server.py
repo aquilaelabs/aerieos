@@ -9907,6 +9907,10 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"roles": rs, "areas": [list(a) for a in roles.AREAS], "people": people,
                            "projects": all_projects, "admin": can["admin"], "readonly": readonly,
                            "me": me.get("name") or "",
+                           # The roles this viewer may not give, with what each
+                           # holds past theirs: its box is dead with that on
+                           # its row, where it was live and the Save refused.
+                           "nogive": users.not_to_give(None if readonly else me, rs, all_projects),
                            "owner": users.owner_name() or "", "node_areas": sorted(roles.NODE_AREAS),
                            # What an area's row opens on: the nodes for
                            # a node area, each runner (NODE_ID/SLOT) for the

@@ -338,6 +338,14 @@ def areas_said(keys):
     return ", ".join(names.get(k, str(k)) for k in keys)
 
 
+def areas_short(keys, most=4):
+    """areas_said for a line or a toast: past `most` of them, how many
+    there are. The Administrator role holds twenty past an account that
+    manages accounts, and a sentence listing them all is a paragraph."""
+    keys = list(keys)
+    return areas_said(keys) if len(keys) <= most else f"{len(keys)} areas"
+
+
 def label(name):
     """How a role is named to a person: its label, or its name."""
     r = all_roles().get(str(name or ""))

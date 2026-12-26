@@ -396,6 +396,33 @@ class WhatAnAccountManagerMayNot(unittest.TestCase):
         self.assertEqual(self.users.assign(self.boss, "ann", None, {"alpha": ["alpha_owner"]})[1], 200)
         self.assertEqual(self.users.assign(self.hal, "ann", None, {"alpha": ["alpha_owner", "reader"]})[1], 200, "kept, not given")
 
+    def test_what_is_not_theirs_to_give_is_named_before_the_press(self):
+        # The Roles page's boxes: the ones a Save would refuse are known
+        # with their reason before anybody presses.
+        known = roles.all_roles()
+        got = self.users.not_to_give(self.hal, known, ["alpha"])
+        self.assertIn("ops", got["roles"])
+        self.assertIn("lead", got["roles"])
+        # The built-in Administrator too, its twenty areas said as a count.
+        self.assertRegex(got["roles"]["admin"], r"^\d+ areas$")
+        self.assertNotIn("user", got["roles"])
+        self.assertNotIn("owner", got["roles"])
+        self.assertNotIn("hr", got["roles"], "what he holds he gives")
+        self.assertRegex(got["roles"]["ops"], "Jobs")
+        self.assertEqual(sorted(got["projects"]), ["alpha"])
+        self.assertIn("alpha_owner", got["projects"]["alpha"])
+        self.assertNotIn("reader", got["projects"]["alpha"])
+        # Each is what assign answers for it, newly given.
+        for name in got["roles"]:
+            self.assertEqual(self.users.assign(self.hal, "ann", [name], None)[1], 403, name)
+        self.assertEqual(self.users.assign(self.hal, "ann", ["hr"], None)[1], 200)
+        # An administrator, the owner and a space's own owner there are refused nothing; a session is told nothing.
+        nothing = {"roles": {}, "projects": {}}
+        self.assertEqual(self.users.not_to_give(self.boss, known, ["alpha"]), nothing)
+        self.assertEqual(self.users.not_to_give(self.own, known, ["alpha"])["projects"], {})
+        self.assertEqual(self.users.not_to_give(None, known, ["alpha"]), nothing)
+        self.assertEqual(self.users.not_to_give({"session": "alpha", "name": "hal"}, known, ["alpha"]), nothing)
+
     def test_an_area_held_on_named_machines_is_not_held_on_every_one(self):
         lee = self.lee
         # Write on one machine made a role with write on all, by one request.

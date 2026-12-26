@@ -245,6 +245,11 @@ body:has(.modal:not([hidden])) :is(.tourcard,.tourring){display:none}
 .tfset .tfcodes pre{font:var(--f-data);margin:6px 0;white-space:pre-wrap}
 .ueaccess .upick{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
 .ueaccess label.pick{display:inline-flex;align-items:center;gap:6px;min-height:var(--tap)}
+/* A role that is not the viewer's to give: its box is dead and ghosted with
+   its words, as a dead button is, and the line under the row says why. */
+.ueaccess label.pick.nogive{opacity:.5;cursor:default}
+/* ...inside its space's row, across it, so the row's rule closes under it. */
+.rproj .rnogive{grid-column:1 / -1}
 .rsplit{display:grid;grid-template-columns:minmax(13rem,17rem) minmax(0,1fr);align-items:start}
 /* A person's or a role's row: the name with its
    pills on one line, and what is known of it one fact line under it. */

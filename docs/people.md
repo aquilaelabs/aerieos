@@ -106,7 +106,10 @@ space is given by somebody who holds its areas there, which is the
 space's owner or an administrator; and an account or a role that holds
 more than the asker (the owner's, an administrator's and the two built-in
 roles among them) is an administrator's to change, remove, sign out or
-set a password for. Each refusal names the areas it is about.
+set a password for. Each refusal names the areas it is about, and the
+Users page says it before the press: a role that is not the viewer's to
+give is a dead box on its row, with what it holds past theirs and who
+gives it on the line under it.
 
 A person may do what their roles give and nothing else: an account on a
 space's list with no role there works on nothing. A session does no

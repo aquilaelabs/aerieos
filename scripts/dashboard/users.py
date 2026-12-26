@@ -2051,6 +2051,32 @@ def assignable(me):
     return {"admin": False, "projects": owned}
 
 
+def not_to_give(me, known, projects):
+    """The roles `me` may not give, each with the areas it holds past
+    theirs: {"roles": {name: areas}, "projects": {space: {name: areas}}},
+    by the test assign holds a newly given role to. For the Roles page,
+    which draws such a role's box dead with that on its row: the box was
+    live, and the refusal came at Save. An administrator holds every area
+    and is refused none."""
+    out = {"roles": {}, "projects": {}}
+    if not me or me.get("session") or is_admin(me):
+        return out
+    for n, r in (known or {}).items():
+        r = r if isinstance(r, dict) else {}
+        # The owner's is nobody's to give, and the plain account's holds nothing.
+        if n in ("owner", "user"):
+            continue
+        if r.get("scope") == "global":
+            if (past := roles.beyond(me, n)):
+                out["roles"][n] = roles.areas_short(past)
+            continue
+        for p in projects or []:
+            # A space's own owner role is given on that space alone.
+            if r.get("project") in (None, "", p) and (past := roles.beyond(me, n, project=p)):
+                out["projects"].setdefault(p, {})[n] = roles.areas_short(past)
+    return out
+
+
 def assign(me, name, global_roles=None, project_roles=None, may_join=None):
     """Set an account's Everywhere roles and the roles it holds on each
     project, as far as `me` may (assignable): what is outside that is kept
@@ -2095,7 +2121,7 @@ def assign(me, name, global_roles=None, project_roles=None, may_join=None):
                 had = {str(x) for x in (u.get("roles") or [])}
                 for r in want:
                     if r not in had and (past := roles.beyond(me, r)):
-                        return {"error": f"{roles.label(r)} holds {roles.areas_said(past)}, which you do not hold at that level: "
+                        return {"error": f"{roles.label(r)} holds {roles.areas_short(past)}, which you do not hold at that level: "
                                          "an administrator gives it"}, 403
             # Everywhere roles only: a role on a project is given on it.
             onp = [r for r in want if r not in roles.BUILTIN and known[r].get("scope") != "global"]
@@ -2129,7 +2155,7 @@ def assign(me, name, global_roles=None, project_roles=None, may_join=None):
                     # role on a space to an account already on it, their own
                     # among them, holding nothing there themselves.
                     if not is_admin(me) and str(r) not in (pr.get(p) or []) and (past := roles.beyond(me, str(r), project=p)):
-                        return {"error": f"{roles.label(r)} holds {roles.areas_said(past)} on {roles.shown(p)}, which you do not hold there: "
+                        return {"error": f"{roles.label(r)} holds {roles.areas_short(past)} on {roles.shown(p)}, which you do not hold there: "
                                          "the space's owner or an administrator gives it"}, 403
                     got.append(str(r))
                 if got:

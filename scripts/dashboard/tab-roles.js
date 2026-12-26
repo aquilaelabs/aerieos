@@ -89,9 +89,20 @@ function rolesAccessFields(name){
   // Accounts and roles Read alone: the same fields, to read.
   const ro = !d.admin && !!d.readonly, dead = ro ? " disabled" : "";
   const everywhere = Object.values(d.roles || {}).filter(r => r.scope === "global" && r.name !== "owner");
+  // A role this viewer may not give (it holds areas past theirs: the
+  // server's word, the test a Save is held to) has its box dead where the
+  // person does not hold it, and why on the row: the box was live and the
+  // refusal came after the press. One the person holds stays theirs to take
+  // away.
+  const noG = r => (p.roles || []).includes(r.name) ? "" : d.nogive?.roles?.[r.name] || "";
+  const noP = (pn, r) => (p.project_roles?.[pn] || []).includes(r.name) ? "" : d.nogive?.projects?.[pn]?.[r.name] || "";
+  // In the words a Save refused it with (users.assign), before the press.
+  const whyNot = (rs, no, how) => rs.filter(no).map(r =>
+    `<div class="sub dim rnogive">${esc(r.label || r.name)} holds ${esc(no(r))}${how}</div>`).join("");
   const global = d.admin || ro ? `<div class="setrow col ctlrow">${lbl("", "Everywhere roles", "hold on every space and on AerieOS itself, as far as each one's areas say")}
-      <div class="upick" id="rolesGlobal">${everywhere.map(r => `<label class="pick"><input type="checkbox" data-rglobal="${esc(r.name)}"${
-        dr.roles.includes(r.name) ? " checked" : ""}${dead}> ${esc(r.label || r.name)}</label>`).join("")}</div></div>` : "";
+      <div class="upick" id="rolesGlobal">${everywhere.map(r => `<label class="pick${noG(r) ? " nogive" : ""}"><input type="checkbox" data-rglobal="${esc(r.name)}"${
+        dr.roles.includes(r.name) ? " checked" : ""}${dead || (noG(r) ? " disabled" : "")}> ${esc(r.label || r.name)}</label>`).join("")}</div>${
+        ro ? "" : whyNot(everywhere, noG, ", which you do not hold at that level: an administrator gives it.")}</div>` : "";
   // The projects it is on, and only those: holding a role on a project is
   // being on it, and a row of every project it is not on said
   // nothing a picker does not.
@@ -101,9 +112,10 @@ function rolesAccessFields(name){
     const have = dr.project_roles[pn] || [];
     return `<div class="rproj" data-rproject="${esc(pn)}">
       <b class="rprojname">${esc(projLabel(pn))}</b>
-      <span class="upick">${rolesOnProject(pn).map(r => `<label class="pick"><input type="checkbox" data-rprole="${esc(r.name)}"${
-        have.includes(r.name) ? " checked" : ""}${dead}> ${esc(r.label || r.name)}</label>`).join("")}</span>
+      <span class="upick">${rolesOnProject(pn).map(r => `<label class="pick${noP(pn, r) ? " nogive" : ""}"><input type="checkbox" data-rprole="${esc(r.name)}"${
+        have.includes(r.name) ? " checked" : ""}${dead || (noP(pn, r) ? " disabled" : "")}> ${esc(r.label || r.name)}</label>`).join("")}</span>
       ${ro ? "" : rmIcon(`data-rprojoff="${esc(pn)}"`, `Take ${p.name} off ${projLabel(pn)}`, {title: "take off this space: every role there goes"})}
+      ${ro ? "" : whyNot(rolesOnProject(pn), r => noP(pn, r), " here, which you do not hold there: the space's owner or an administrator gives it.")}
     </div>`;
   }).join("");
   // The projects it is not on that offer a role (another project's owner
@@ -111,14 +123,18 @@ function rolesAccessFields(name){
   const notOn = all.filter(pn => !on.includes(pn));
   const off = notOn.filter(pn => rolesOnProject(pn).length);
   const addPn = off.includes(rolesAddProj) ? rolesAddProj : off[0] || "";
+  // The roles there this viewer may give: the others are not offered, and
+  // with none the press is dead and says whose it is.
+  const addRoles = rolesOnProject(addPn).filter(r => !noP(addPn, r));
   // No role on a project it could join: there is nothing to put it on a
   // project with, and the place that makes one is named instead of an
   // empty picker.
   const add = ro ? "" : notOn.length && !off.length ? `<div class="sub dim raddon">No role on a space yet: one made on the ${pageLink("roles", "Roles page")} puts ${esc(p.name)} on a space.</div>`
     : off.length ? formBox({cls: "raddon", fields: [
       formField("rolesAddProj", "Space", `<select id="rolesAddProj">${optionList(off.map(pn => [pn, projLabel(pn)]), addPn)}</select>`),
-      formField("rolesAddRole", "Role there", `<select id="rolesAddRole">${optionList(rolesOnProject(addPn).map(r => [r.name, r.label || r.name]))}</select>`)],
-      foot: [`<button type="button" id="rolesAddOn"${rolesOnProject(addPn).length ? "" : " disabled"}>Add to space</button>`]}) : "";
+      formField("rolesAddRole", "Role there", `<select id="rolesAddRole">${optionList(addRoles.map(r => [r.name, r.label || r.name]))}</select>`)],
+      foot: [`<button type="button" id="rolesAddOn"${addRoles.length ? "" : " disabled"}>Add to space</button>`]})
+      + (addPn && !addRoles.length ? `<div class="sub dim rnogive">No role on ${esc(projLabel(addPn))} is yours to give: its owner or an administrator puts ${esc(p.name)} on it.</div>` : "") : "";
   return `${global}
     <div class="setrow col">${lbl("", d.admin || ro ? "Spaces" : "Your spaces", "a role on a space puts the account on it; taken off, it is not on it")}
       <div class="rprojects">${rows || `<div class="empty">on no space yet</div>`}</div>${add}</div>
