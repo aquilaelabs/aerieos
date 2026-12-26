@@ -2333,8 +2333,15 @@ case "$target" in
     [a-z]*:*)
         pa="${target%%:*}"
         case "$pa" in shell|ctr|*[!a-z0-9]*) ;; *)
-            if facts="$(python3 "$(dirname "$(readlink -f "$0")")/bb-agent-hook" --agent-facts "$pa" 2>/dev/null)"; then
+            hookp="$(dirname "$(readlink -f "$0")")/bb-agent-hook"
+            if facts="$(python3 "$hookp" --agent-facts "$pa" 2>/dev/null)"; then
                 eval "$facts"
+            elif [ ! -r "$hookp" ]; then
+                # The tools this script is one of are not whole: said, where
+                # the silence read as an agent nobody knows and the tab was
+                # told its session's name was invalid.
+                bad "AerieOS's tools on this node are gone or damaged, so an agent's session cannot be opened here." \
+                    "A session that is open goes on. The node's row says what is wrong."
             fi ;;
         esac ;;
 esac

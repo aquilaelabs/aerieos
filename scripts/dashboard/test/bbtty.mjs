@@ -14,7 +14,7 @@ import { ok, done, sleep, until, URL, DIR, tmuxKill, tmuxNew, tmuxFmt, takeOn, m
 // The folder a home keeps the accounts' cache in: today's slug on a new one.
 const cacheU = home => found(join(home, '.cache'), '{slug}/u');
 import { execFileSync, spawn } from 'child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync, existsSync, lstatSync, readlinkSync, rmSync, statSync, symlinkSync, realpathSync, readdirSync } from 'fs';
+import { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readFileSync, existsSync, lstatSync, readlinkSync, rmSync, statSync, symlinkSync, realpathSync, readdirSync, cpSync, copyFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 // The agents' rows as a node's bundle carries them, with the agents a
@@ -680,6 +680,27 @@ sleep 60
          && /bb-agent-hook codex prompt$/.test(cmdOf('UserPromptSubmit'))
          && /bb-agent-hook codex stop$/.test(cmdOf('Stop')) && /bb-agent-hook codex asking$/.test(cmdOf('PermissionRequest')),
          `...its guards are Codex's own hooks, written into the account's hooks.json (${Object.keys(hk.hooks || {}).join(', ')})`);
+      // The tools this script is one of with the hook program gone from
+      // them (a bundle damaged under a node that is running): an agent's
+      // tab says so, where the silence read as an agent nobody knows and
+      // the tab was told its session's name was invalid.
+      {
+        const gone = join(DIR, 'tools-gone', 'scripts');
+        mkdirSync(join(gone, 'dashboard'), { recursive: true });
+        cpSync(join(import.meta.dirname, '..', '..', 'lib'), join(gone, 'lib'), { recursive: true });
+        copyFileSync(BBTTY, join(gone, 'dashboard', 'bb-tty'));
+        const tab = arg => { try {
+          return execFileSync('bash', [join(gone, 'dashboard', 'bb-tty'), arg], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+            env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, WORKSPACE: join(DIR, 'ws'), HOME: HOMEDIR, BUILDER_HOME: HOMEDIR,
+                   DASHBOARD_STATE: join(DIR, 'state') } });
+        } catch (e) { return `${e.stdout || ''}${e.stderr || ''}`; } };
+        const said = tab(`codex:${proj}`), odd = tab('not a name!');
+        ok(/AerieOS's tools on this node are gone or damaged, so an agent's session cannot be opened here\./.test(said)
+           && !/Invalid session name/.test(said) && /Invalid session name: not a name!/.test(odd),
+           `with the hook program gone from its tools, an agent's tab says the tools are gone, and a name that is none is still called one (${
+             said.trim().split('\n')[0].slice(0, 90)} | ${odd.trim().split('\n')[0].slice(0, 40)})`);
+        rmSync(join(DIR, 'tools-gone'), { recursive: true, force: true });
+      }
       // ...and what it need not ask about is its own rules file.
       const cxRules = existsSync(join(HOMEDIR, '.codex', 'rules', 'aerieos.rules')) ? readFileSync(join(HOMEDIR, '.codex', 'rules', 'aerieos.rules'), 'utf8') : '';
       ok(cxRules.includes('prefix_rule(pattern=["aerie", "version"], decision="allow")')
