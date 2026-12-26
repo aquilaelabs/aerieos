@@ -1201,6 +1201,18 @@ print(uid)`);
     ok(existsSync(join(HOMEDIR, 'users', ownerUid)),
        '...and gets a home under users/ rather than the box\'s own');
     tmuxKill(`${ownerUid}~shell-wtproj-10`);
+    // The token handed in the environment, as bb-session tty and the node's
+    // agent hand it (a word of a command line is what ps shows and what sudo
+    // writes to the machine's log): the same terminal opens, and what is no
+    // token there opens none.
+    tmuxKill(`${ownerUid}~shell-wtproj-14`);
+    shell(`u:${ownerUid}:sh:14:wtproj`, { ...node, AERIE_TTY_TOKEN: ownerTok });
+    await until(() => alive(`${ownerUid}~shell-wtproj-14`));
+    ok(alive(`${ownerUid}~shell-wtproj-14`), 'a token handed in the environment opens the terminal the word opened');
+    tmuxKill(`${ownerUid}~shell-wtproj-14`);
+    const noTok = shell(`u:${ownerUid}:sh:14:wtproj`, { ...node, AERIE_TTY_TOKEN: 'bbs_not a token; id' });
+    ok(/without a session token/.test(noTok) && !alive(`${ownerUid}~shell-wtproj-14`),
+       `...and what is not a token's shape is no token (${noTok.trim().slice(0, 80)})`);
 
     // What the URL claims is not who the terminal is for. A session on
     // a node can start bb-tty itself with any words, so these are the URLs

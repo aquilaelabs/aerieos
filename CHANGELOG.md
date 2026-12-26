@@ -24,6 +24,12 @@
 - On a node, the agent wrote two small files in folders a job's account controls by following whatever link was left there; it no longer does (bb40a75)
 - A refusal on the Users and Roles pages named a space by an internal key (hello-2 for a space shown as hello) and a role's permissions by internal words; each is named as the page shows it (2a4f5c8)
 - A session's note of a file it edits in another repository of its space was kept under the session's own repository: aerie work listed it there, the file of that name in its own repository read as open in two sessions, and a session started on the other repository was not told (ad499a5)
+- aerie work listed a worktree that had been removed and set aside as one still being worked in, with its files as open in two trees (0ba888b)
+- A session's token was written to its node's journal and auth.log each time a terminal opened there (it was a word of a command that sudo logs), and the node's log on its page showed those lines; the token reaches the terminal off the command line now, and a token in a node's log or a job's is said and not shown (be04c0f)
+
+### Upgrading
+
+- A node's journal and auth.log may hold session tokens from terminals opened before this release. One is dead once its account's last session on that space has ended; ending the sessions still running there, or changing the account's password, ends the rest (be04c0f)
 
 ## 0.9.0-dev.7862: 2026-12-25
 
