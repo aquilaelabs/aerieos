@@ -4584,7 +4584,31 @@ cmd_build_or_test() {
     # session narrows a run to what it just changed. A whole suite is minutes;
     # the two files a change touches are seconds, and a verb that could not
     # say which meant every check cost the whole thing.
-    cmd_run "${args[@]}" -- sh -c "$cmd \"\$@\"" "$role" "$@"
+    local -a ROLE_ARGV
+    role_argv "$role" "$proj" "$cmd" "$@"
+    cmd_run "${args[@]}" -- "${ROLE_ARGV[@]}"
+}
+
+# ROLE_ARGV: what runs a space's build or test command, with the words typed
+# after the verb put after it. With none, the command runs as it is written:
+# it was always given a place for them ("$@"), and a setting that ends in a
+# subshell or a compound command ((cd DIR && ...), a loop) was then a line
+# sh cannot read, so the build ended in the shell's own "Syntax error: word
+# unexpected" with no word of the setting. A command that cannot be read at
+# all, and one no word can follow when words were typed, are each said
+# before anything runs, by the space and the setting they are.
+role_argv() {
+    local role="$1" proj="$2" cmd="$3" why
+    shift 3
+    why="$(sh -n -c "$cmd" 2>&1)" \
+        || die "$proj's $role command is not one sh can read (${why##*: }): it is the space's own setting, changed with aerie settings set $role '...' or in its settings dialog"
+    if [ $# -eq 0 ]; then
+        ROLE_ARGV=(sh -c "$cmd" "$role")
+        return 0
+    fi
+    sh -n -c "$cmd \"\$@\"" 2>/dev/null \
+        || die "$proj's $role command cannot take the words after it ($*): aerie $role puts them after the command, and this one ends in something no word can follow (a subshell, a compound command). Give the setting a command or a script that takes them: aerie settings set $role '...'"
+    ROLE_ARGV=(sh -c "$cmd \"\$@\"" "$role" "$@")
 }
 
 # aerie ci-labels: the runner labels the registry knows (phase 7), for a
