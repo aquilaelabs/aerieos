@@ -29,6 +29,10 @@
 - One person's two sessions of a coding agent on a space were named Claude: NAME 1 and Claude: NAME 2 in the tab strip and on the Sessions page, where the space's card calls them Claude and Claude 2 (cdfd60d)
 - A notice of a node's waiting security updates, or of the restart they need, pointed at This controller whichever machine it was about, and several lines still sent a person to Advanced for Reboot, which is under Restart and shut down (4e958c8)
 - aerie roadmap add --from left out an item's done steps and whether it was parked, so one moved between notebooks came back with every step open (24f24b8)
+- aerie build and aerie test failed with the shell's own Syntax error where the space's command ended in a subshell or a compound command; the command runs as it is written, and one that cannot take the words typed after the verb is said by its space and its setting (7e8728c)
+- A space's git access could be lost if the controller stopped at the wrong moment: its credential file was cut to nothing before it was written again (f9d87a3)
+- Four fields that take a sentence (what a release's file is for, a split roadmap item's title, a changelog's first line, an app's one line) were one-line inputs that showed about thirty characters of it on a phone; each wraps and grows now (58baebe)
+- The Users page offered an account that manages accounts every role's box and refused at Save the ones it may not give; a role that is not the viewer's to give is a dead box now, with what it holds and who gives it on the line under its row (cf137c4)
 
 ### Upgrading
 
