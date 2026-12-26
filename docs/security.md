@@ -307,6 +307,16 @@ what a session does on its own, the account's roles what it may do at all.
 A token minted for an account that has since been removed is no token, and
 a verb a person relays through the controller runs as that person.
 
+**Where a session's token is on its node.** In the session's own
+environment and in its account's own folder, and on no command line: a
+command line is what `ps` shows and what sudo writes to the machine's
+log. The agent leaves a terminal's token in a file only root reads, which
+`bb-session tty` reads once and removes, and bb-tty is handed it in its
+environment. A node's log read from its row, and a job's log on the Jobs
+page, say that a token was there and do not show one: a journal written
+by an earlier release holds the tokens of the terminals opened then, each
+dead once its account's last session on that space has ended.
+
 **A request from another site.** A change, and a read of `/api/`, sent with
 the browser's cookie is taken from the dashboard's own page alone
 (`Sec-Fetch-Site`), since some reads do things and another origin of the
