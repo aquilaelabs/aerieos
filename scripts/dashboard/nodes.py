@@ -3062,6 +3062,18 @@ LOG_STREAMS = {
               "argv": ["journalctl", "-b", "-1", "--no-pager", "-n", "{lines}"]},
 }
 LOG_LINES_MAX = 2000
+# One of this product's own tokens (a session's, a node's, an enrollment's)
+# in a log's text: said, never shown. A node's journal held a session's
+# token for every terminal opened on it, in the line sudo writes for the
+# command that carried one, and the lines written before that ended stay
+# there; a job's log is what its command printed. Long enough that a name
+# in somebody's build output is not taken for one.
+TOKEN_SHOWN = re.compile(r"(?<![A-Za-z0-9_-])bb[a-z]_[A-Za-z0-9_-]{24,}")
+
+
+def tokens_out(text):
+    """A log's text as a reader is shown it."""
+    return TOKEN_SHOWN.sub("<a token, not shown>", text) if isinstance(text, str) else text
 # The deployed nginx container's name on a node, or "" where the nginx tab has
 # not put one there: the server hands this in (nginxproxy.container_name).
 nginx_for = lambda nid: ""  # noqa: E731
@@ -3346,7 +3358,8 @@ def node_log_read(principal, target_id, stream="agent", lines=200, where="from i
     why = f"{principal} reads {tgt['name']}'s {stream} log {where}, by the Debug grant of their role, not asked for here"
     # Light: a read of a few hundred lines, beside whatever holds the
     # node's slot, rather than behind it.
-    return root_wait(principal, target_id, argv, why=why, timeout=LIGHT_S, light=True)
+    got = root_wait(principal, target_id, argv, why=why, timeout=LIGHT_S, light=True)
+    return dict(got, out=tokens_out(got["out"])) if "out" in got else got
 
 
 # A runner set up before keeps the labels it was given, which are stored with it.
@@ -9731,6 +9744,9 @@ def jobs_view(jid, q, mine, system=None, hidden=None):
         j = job(jid, with_log=not tail)
         if j and tail:
             j["log"], j["tail"] = job_tail(jid, tail, chunks=400), True
+        if j and j.get("log"):
+            # Whoever reads it: the job's own readers here take job() itself.
+            j["log"] = tokens_out(j["log"])
         if j and not seen(j):
             j = None
         return (shown(job_read(j)), 200) if j else ({"error": "no such job"}, 404)
