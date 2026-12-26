@@ -375,10 +375,16 @@ class TheResult(Kept):
 
     def test_a_job_stopped_at_a_link_is_kept_and_the_row_says_why(self):
         got = self.done("failed", [{"kind": "compose", "steps_done": 0, "failed_at": "links", "links": [[self.data, "/etc", "system"]]}])
-        self.assertEqual(got, f"not started: {self.data} is a link to /etc on this node (the node's own system), and nobody has acknowledged it")
+        self.assertEqual(got, f"nothing was run: {self.data} is a link to /etc on this node (the node's own system), and nobody has acknowledged it")
         self.assertEqual(self.kept()["node_links"], {"run": {self.data: ["/etc", "system"]}})
         self.assertEqual(devapp.risks("web", self.cfg, "main"),
                          [f"app mounts {self.data}, a link to /etc of the host: the node's own system, not a share"])
+
+    def test_one_met_after_a_step_ran_is_said_as_a_job_stopped_part_way(self):
+        # A build and a stop ran, and the link was made before the start:
+        # what the job did is not "nothing".
+        got = self.done("failed", [{"kind": "compose", "steps_done": 2, "failed_at": "links", "links": [[self.data, "/etc", "system"]]}])
+        self.assertTrue(got.startswith("stopped part way: "), got)
 
     def test_a_result_from_an_agent_that_follows_nothing_changes_no_record(self):
         devapp.links_said("web", "main", [[self.data, "/etc", "system"]])

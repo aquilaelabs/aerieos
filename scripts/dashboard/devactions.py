@@ -766,7 +766,10 @@ def _compose_done(job, state):
                 "loading": "loading the image failed", "stopping": "stopping it failed",
                 "starting": "up failed", "testing": "the tests failed",
                 "preparing": "a bind directory could not be made on the node",
-                "links": "not started",
+                # A link out of the space nobody has acknowledged: met
+                # before any step, or before a later one. Said of the job,
+                # not of the container, which may be running as it was.
+                "links": "nothing was run" if not steps else "stopped part way",
                 "checking out": "the branch's files could not be checked out on the node"}.get(step, "")
         # The row says what failed and the last line the step wrote, which
         # is where compose and docker put the reason ("No such image:
