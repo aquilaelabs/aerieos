@@ -15,3 +15,5 @@ f9b7eec a correction to the Roles page fix of the same unreleased batch, which h
 fa124f0 parts of the fix for links among a compose file's paths, which has its line
 19b0616 parts of the fix for links among a compose file's paths, which has its line
 09b38bc a suite's expectations for the hooks fix, which has its line
+a475dc7 two unit tests made independent of load and of their place in a run: nothing a person using AerieOS sees
+4d1da76 two unit tests made independent of load and of their place in a run: nothing a person using AerieOS sees
