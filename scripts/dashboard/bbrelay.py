@@ -98,19 +98,48 @@ def _argv(req):
 # with the forms of it that only look. Anything not listed is a write, or a
 # verb that acts on the project's machines, and is refused by name.
 READ_FORMS = {
-    "roadmap": ("", "list", "ls", "show", "history", "pending", "--json"),
-    "bug": ("", "list", "ls", "all", "show", "find", "history", "pending", "--json"),
-    "rules": ("", "show", "history", "pending", "--json"),
-    "tests": ("", "show", "drift", "flagged", "projection", "last", "log", "--json"),
+    "roadmap": ("", "list", "ls", "--target", "--full", "show", "history", "pending"),
+    "bug": ("", "list", "ls", "all", "show", "find", "history", "pending"),
+    "rules": ("", "show", "history", "pending"),
+    "tests": ("", "show", "drift", "flagged", "projection", "last", "log"),
     "history": None,                    # every form reads
-    "version": ("", "policy", "--list", "--for", "--json", "--semver", "--code", "--quad",
+    "version": ("", "policy", "--list", "--semver", "--code", "--quad",
                 "--win", "--moz", "--msi", "--pep440", "--file"),
-    "changelog": ("", "unreleased", "--for", "--json"),
-    "findings": ("", "history", "--level", "--find", "--json"),
+    "changelog": ("", "unreleased"),
+    "findings": ("", "history", "--level", "--find"),
     "catchup": None,
     "preamble": None,
-    "settings": ("", "--json"),
+    "settings": ("",),
 }
+# What a verb takes out of its words wherever it stands, before it reads
+# which form it was asked for, with how many words each takes after it: the
+# output's format (dash.format_flag) and a component's directory (the
+# version's and the changelog's --for). The door reads the words the same
+# way. Judged by the first word as it was sent, a write stood behind one of
+# these: from a session on a space that only reads another, `roadmap --json
+# add ...` added an item there, `rules --json add ...` a house rule its
+# sessions are then briefed with, and `version --for . bump minor` moved
+# its version.
+_TAKEN_OUT = {"--json": 0, "--format": 1, "--for": 1}
+# The verbs that look past their first word for what to do (the version's
+# scans every word for release and --edit): a read of one is its one word.
+_ONE_WORD = ("version", "changelog", "settings")
+
+
+def _as_read(argv):
+    """The words after the verb as the verb itself will read them: with the
+    format's flags and --for, and what each takes, left out."""
+    out, i = [], 1
+    while i < len(argv):
+        w = str(argv[i])
+        if w.startswith("--format="):
+            i += 1
+        elif w in _TAKEN_OUT:
+            i += 1 + _TAKEN_OUT[w]
+        else:
+            out.append(w)
+            i += 1
+    return out
 
 
 def _not_a_read(argv):
@@ -119,11 +148,13 @@ def _not_a_read(argv):
     forms = READ_FORMS.get(verb, ())
     if forms is None:
         return ""
-    first = argv[1] if len(argv) > 1 else ""
-    if verb in READ_FORMS and first in forms:
+    words = _as_read(argv)
+    first = words[0] if words else ""
+    if verb in READ_FORMS and first in forms and not (verb in _ONE_WORD and len(words) > 1):
         return ""
     if verb in READ_FORMS:
-        return (f"aerie {verb} {first} would change it, and a session on the space "
+        said = first if first not in forms else " ".join(words)
+        return (f"aerie {verb} {said} would change it, and a session on the space "
                 f"that reads it only reads")
     return f"aerie {verb} acts on the space's own machines, and reading it does not"
 

@@ -19,6 +19,7 @@
 - The Android app sent an answer from the lock screen on Android 8 to 11, and on every version for the note of a session's held changes. It answers nothing while the phone is locked: it says to unlock it and keeps the note. A tool's install, a schedule and a deploy were each titled The phone on a node in the app, and a VM's and a deploy's request had no words on the dashboard's bell: each says what it is (ea0a8dd)
 - On an install reached over plain http, a page of another site could sign your browser into somebody else's account on the dashboard, or out of yours. A sign-in and a sign-out are taken from the dashboard's own page there too, as every other change already was (8acaeeb)
 - A very large paste into a terminal could lose everything after its first part, and an account that may open a terminal, a log or a VM's screen could make the controller or a node hold an unbounded amount of memory through one connection. A message arrives whole now, and a single one is at most 16 MB (b190483)
+- A machine's Advanced actions stand in one order (pause, the locks, upkeep, then Un-enroll); a paused node reads paused, not draining, in a space's settings and in the node picker of the Containers dialogs; a wiki or Help link whose address holds underscores or asterisks (a file named __init__.py) leads where it says (9cc53fc)
 
 ## 0.9.0-dev.7862: 2026-12-25
 
