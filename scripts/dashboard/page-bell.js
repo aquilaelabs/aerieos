@@ -789,6 +789,15 @@ function askTag(a){
           // would run, what each run does, and where.
           : a.kind === "schedule" ? `${esc(a.words || "a schedule")}, ${esc(a.said || "an action")} in ${esc(a.project ? projLabel(a.project) : "a space")}${
               a.node_name ? ` on ${esc(a.node_name)}` : ""}: needs your answer`
+          // A VM a session asked for, or one thing done to one: which is the
+          // command under this line.
+          : a.kind === "vm" ? `a VM in ${esc(a.project ? projLabel(a.project) : "a space")}: needs your answer`
+          // A deploy to one of the space's Kubernetes environments, or its
+          // roll back. Both had no words here: the row read "needs your
+          // answer" and nothing else, over a command said to be adb's.
+          : a.kind === "deploy" ? `${(a.cmd || [])[1] === "rollback" ? "roll back" : "deploy to"} ${esc(a.env || "an environment")} in ${
+              esc(a.project ? projLabel(a.project) : "a space")}${a.production ? ", production" : ""}: needs your answer`
+          : a.kind === "phone" || !a.kind ? `the phone on ${esc(a.node_name || "a node")}: needs your answer`
           : "needs your answer");
 }
 
@@ -797,7 +806,7 @@ function askTag(a){
 // same of the same kinds.
 function askCmd(a){
   const pre = a.kind === "root" ? "# " : a.kind === "tests" ? "$ "
-    : ["rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm", "schedule"].includes(a.kind) ? "aerie " : "adb ";
+    : ["rebuild", "container", "sign", "sign-key", "release", "release-edit", "release-remove", "release-withdraw", "release-sign", "push", "pack", "vm", "schedule", "deploy"].includes(a.kind) ? "aerie " : "adb ";
   return pre + esc((a.cmd || []).join(" "));
 }
 

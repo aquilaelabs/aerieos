@@ -195,6 +195,21 @@ await section('a session\'s suites on the test node are asked for', async () => 
   ok(/^run the tests of alpha on usbbox: needs your answer$/.test(said[0] || '')
      && said[1] === '$ env AERIE_TEST_WORKERS=2 AERIE_TEST_TIMING=1 bash scripts/dashboard/test/run.sh --engine=firefox cards',
      `the bell says whose tests, on which node, and the command whole (${said.join(' | ')})`);
+  // Every kind of ask is said in words. A VM's and a deploy's had none (the
+  // row read "needs your answer" and nothing else), and a deploy's command
+  // was said to be adb's.
+  const kinds = await page.evaluate(() => [
+    askTag({ kind: 'deploy', cmd: ['k8s', 'deploy', 'staging', 'HEAD'], env: 'staging', project: 'alpha', production: true }),
+    askCmd({ kind: 'deploy', cmd: ['k8s', 'deploy', 'staging', 'HEAD'] }),
+    askTag({ kind: 'deploy', cmd: ['k8s', 'rollback', 'staging'], env: 'staging', project: 'alpha' }),
+    askTag({ kind: 'vm', cmd: ['vm', 'add', 'box'], project: 'alpha' }),
+    askTag({ kind: 'phone', node_name: 'usbbox', cmd: ['shell', 'ls'] }),
+    askCmd({ kind: 'phone', cmd: ['shell', 'ls'] }),
+  ]);
+  ok(kinds[0] === 'deploy to staging in alpha, production: needs your answer' && kinds[1] === 'aerie k8s deploy staging HEAD'
+     && kinds[2] === 'roll back staging in alpha: needs your answer' && kinds[3] === 'a VM in alpha: needs your answer'
+     && kinds[4] === 'the phone on usbbox: needs your answer' && kinds[5] === 'adb shell ls',
+     `a deploy, a VM and the phone are each said in words, and a deploy's command is aerie's (${kinds.join(' | ')})`);
   const yes = await call('/api/phone', { action: 'allow', id: held.id });
   const ran = await jobsOf();
   ok(yes.ok && ran.length === 1 && ran[0].spec?.argv?.at(-1) === 'cards', `Approve queues that run on the test node (${yes.error || JSON.stringify(ran.map(j => j.spec?.argv)).slice(0, 160)})`);
