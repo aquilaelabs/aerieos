@@ -14,6 +14,9 @@
 - On the Files page, a thing deleted from a share or a pool could be moved to a folder outside it, where somebody who could write the top of that share had left a link at the trash folder's name. The trash is the root's own folder always (f53faa7)
 - On the appliance, the message shown when the data partition does not mount at start pointed at a feature by an internal number and at Safe mode, which needs that partition too. It says what to do: check the partition from another system (9b997d9)
 - A session could switch one of your global rules off for its own space by adding a rule that takes its place, with nobody asked where Add rules was auto: a command the global rule refused then ran. A session's rule that takes a global rule's place now waits for your approval whatever that dial says, and the note says which rule would stop applying (e402dae)
+- Schedules Write given through a role of its own, with no administrator's role, let its holder schedule and run a script as root on a sandbox node, and as a job on any node. A schedule that runs as root is an administrator's to save or run, and anybody else's runs on a node they hold Jobs Write on (ea0a8dd)
+- An approval request kept its number only until the controller restarted, so a notification still on a phone from before a restart could approve a different, newer request with the same number. A number is given once now, and the app's answer names the request it was shown (ea0a8dd)
+- The Android app sent an answer from the lock screen on Android 8 to 11, and on every version for the note of a session's held changes. It answers nothing while the phone is locked: it says to unlock it and keeps the note. A tool's install, a schedule and a deploy were each titled The phone on a node in the app, and a VM's and a deploy's request had no words on the dashboard's bell: each says what it is (ea0a8dd)
 
 ## 0.9.0-dev.7862: 2026-12-25
 

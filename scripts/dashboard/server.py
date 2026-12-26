@@ -8046,6 +8046,23 @@ class Handler(BaseHTTPRequestHandler):
             return "this is read by this dashboard's own page, not by another site's"
         return ""
 
+    def _sign_in_elsewhere(self):
+        """Whether a sign-in was posted by a page that is not this
+        dashboard's own: the browser's word where it sends it, and where it
+        does not (plain http, which an install with no hostname serves) the
+        Origin held to the Host, as a change's is. A cross-origin POST
+        always carries one, `null` among them; a client that sends none (the
+        app, a tool) is not a page."""
+        site = self.headers.get("Sec-Fetch-Site", "")
+        return site in ("cross-site", "same-site") or bool(not site and self._ws_cross_origin())
+
+    def _sign_out_elsewhere(self):
+        """The same for the sign-out's link followed from another site's
+        page: the browser's word, or a Referer that is not of this Host
+        where it sends none."""
+        site = self.headers.get("Sec-Fetch-Site", "")
+        return site in ("cross-site", "same-site") or (not site and self._referer_elsewhere())
+
     def _referer_elsewhere(self):
         """Whether the request names, as its Referer, a page that is not of
         the Host it came to. No Referer says nothing either way: an address
@@ -8068,8 +8085,13 @@ class Handler(BaseHTTPRequestHandler):
                     logins.drop(users.uid_of(u), u["lid"])
         self.send_response(302)
         self.send_header("Location", "/login")
-        self.send_header("Set-Cookie",
-                         "bb_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
+        # The cookie is cleared for a browser that sent one. A request that
+        # came with none has no sign-in here to end, and one made by another
+        # site's page never carries it: clearing it then signed a visitor
+        # out from any page that could make their browser ask.
+        if any(part.strip().partition("=")[0] == "bb_session" for part in self.headers.get("Cookie", "").split(";")):
+            self.send_header("Set-Cookie",
+                             "bb_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -9240,7 +9262,7 @@ class Handler(BaseHTTPRequestHandler):
             # Asked by a page of another site or origin, it signs nobody out:
             # any page could link a visitor here. Typed, bookmarked or
             # pressed on this dashboard's own page, it does.
-            if self.headers.get("Sec-Fetch-Site", "") in ("cross-site", "same-site"):
+            if self._sign_out_elsewhere():
                 self.send_response(302)
                 self.send_header("Location", "/")
                 self.send_header("Content-Length", "0")
@@ -10736,8 +10758,7 @@ class Handler(BaseHTTPRequestHandler):
         # A sign-in posted by another site's page would sign this browser
         # into that site's own account here, where what the visitor then
         # saves lands with it: only this dashboard's own pages post one.
-        if self.path.split("?")[0] in ("/login", "/login/2fa", "/login/passkey") \
-                and self.headers.get("Sec-Fetch-Site", "") in ("cross-site", "same-site"):
+        if self.path.split("?")[0] in ("/login", "/login/2fa", "/login/passkey") and self._sign_in_elsewhere():
             return self._json({"error": "a sign-in is made on this dashboard's own page"}, 403)
         if self.path.split("?")[0] == "/login":
             return self._login_post()
